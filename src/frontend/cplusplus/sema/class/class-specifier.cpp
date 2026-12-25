@@ -4915,8 +4915,8 @@ AnalysisResult SemanticAnalysis::instantiated_member_body(
        body would need (a deleter's call operator, whose own body waits
        for the type to be complete) is needed only once the member is:
        kept in deferred_needs until then, as a defaulted special member's */
-    ScopedValue<Optional<sema::Function>> deferring(needs_deferred_by,
-                                                    needs_deferred_by);
+    ScopedValue<Optional<sema::FunctionOrVariable>> deferring(
+        needs_deferred_by, needs_deferred_by);
     defer_next_body_needs = !used;
     /* (what a used member's body wants is as used) */
     quiet_member_bodies += !used;
@@ -5373,6 +5373,10 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
     /* (a lambda-expression in it is named after the member) */
     ScopedValue<Optional<sema::Variable>> initializing(initializing_variable,
                                                        e);
+    ScopedValue<Optional<sema::FunctionOrVariable>> deferring(
+        needs_deferred_by, needs_deferred_by);
+    if (instantiation_depth && !entity_table[e].member_definition_needed)
+        needs_deferred_by = sema::FunctionOrVariable(e);
     QualifiedType type = e.type();
     InitializedValue value;
     value.evaluation = Constness::Unknown;
@@ -5594,6 +5598,16 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
             declarator, "class.temporary",
             "a static data member initializer with temporaries that is not "
             "folded");
+    if (value.evaluation == Constness::NotConstant && s.inline_ &&
+        !s.constexpr_ && !entity_table[e].constinit_) {
+        /* (the rule below is a non-inline member's: this one is initialized
+           dynamically) */
+        Entity &x = entity_table[e];
+        x.usable = Constness::NotConstant;
+        x.definition = value.node;
+        x.defined = true;
+        return AnalysisResult::WellFormed;
+    }
     if (value.evaluation == Constness::NotConstant) {
         const char *rule =
             "every initializer-clause of a static data member's in-class "

@@ -1107,7 +1107,7 @@ bool TemplateRules::deduce_parameter(TemplateParameterPosition position,
     if (earlier.explicit_ &&
         earlier.argument.kind == TemplateArgumentKind::Pack)
         return true;
-    if (earlier.explicit_ || earlier.found)
+    if (earlier.explicit_ || (earlier.found && !earlier.of_bound))
         return same(earlier.argument, found);
     deduced.set(position.index, {.argument = found, .found = true});
     return true;
@@ -1167,7 +1167,18 @@ bool TemplateRules::deduce_value(Expression parameter, TemplateArgument found,
             return false;
         return deduce_parameter(parameter.template_parameter(), value, deduced);
     }
-    if (own.is_dependent()) {
+    auto type_parameter = own.as_template_parameter();
+    if (type_parameter && array_bound) {
+        /* (/17: the bound's type may be any integral type, so that it gives
+           way to one deduced elsewhere) */
+        if (type_parameter->depth == depth &&
+            !deduced[type_parameter->index].explicit_ &&
+            !deduced[type_parameter->index].found)
+            deduced.set(type_parameter->index,
+                        {.argument = TemplateArgument::of_type(given),
+                         .found = true,
+                         .of_bound = true});
+    } else if (own.is_dependent()) {
         if (!deduce_type(own, given, deduced))
             return false;
     } else if (ordering && own.as_class() && !(own == given)) {

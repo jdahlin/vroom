@@ -1,0 +1,47 @@
+; FORMAT: diff
+-; PASSES: canon,float-pairs
+-; CHANGES: yes
+-; a product is the same with its operands exchanged: the loads go together
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+b0:
+-  v1:ptr = param 0.0
+-  v2:ptr = param 1.0
+-  v3:f32 = load.4 v2 align 4
+-  v104:ptr = ptradd v2, 8
+-  v4:f32 = load.4 v104 align 4
+-  v5:f32 = fmul v3, v4
+-  v6:f32 = fadd v5, 0x1p+0:f32
+-  v107:ptr = ptradd v2, 12
+-  v7:f32 = load.4 v107 align 4
+-  v108:ptr = ptradd v2, 4
+-  v8:f32 = load.4 v108 align 4
+-  v9:f32 = fmul v7, v8
+-  v10:f32 = fadd v9, 0x1p+0:f32
+-  store.4 v1, v6 align 4
+-  v202:ptr = ptradd v1, 4
+-  store.4 v202, v10 align 4
++  v0:ptr = param 0.0
++  v1:ptr = param 1.0
++  v2:ptr = ptradd v1, 8
++  v3:f64 = load.8 v1 align 4
++  v4:f64x2 = vsplat v3
++  v5:f32x4 = bitcast v4
++  v6:f64 = load.8 v2 align 4
++  v7:f64x2 = vsplat v6
++  v8:f32x4 = bitcast v7
++  v9:f32x4 = fmul v5, v8
++  v10:f64x2 = vsplat 0x1.000003f8p-7
++  v11:f32x4 = bitcast v10
++  v12:f32x4 = fadd v9, v11
++  v13:f64x2 = bitcast v12
++  v14:f64 = vextract v13, 0
++  store.8 v0, v14 align 4
+  ret
+}
++; pass float-pairs @f: changed, 1 instructions

@@ -51,6 +51,7 @@ Template:
 | What stands between two blocks is part of the block order that branches are lowered from: nothing is emitted between blocks that the order does not have | 2026-12-24 (return instead of a throw) | open |
 | The shape of the frame is decided once, from the final records and the final slots; giving out a slot after that is an internal error | 2026-12-24 (saves in the caller's frame) | open |
 | A lowering says which of its records reads an operand last; nothing after the allocator concludes it from the VIR instruction | 2026-12-24 (switch on a spilled value) | open |
+| A function's epilogue is one list of records, which every way out of it and both writers emit | 2026-12-25 (d8-d15) | open |
 | Unwind rows are made from the frame's state at each instruction, not as steps from the row before | 2026-12-24 (exception behind an early epilogue) | absolute offsets on x86-64; open |
 | A jump's argument list has its own length | 2026-12-24 (value of one side) | open |
 | Every record that can leave a block ends it, in the record's own description, so that no pass has to know which text jumps | 2026-12-24 (store in front of an asm goto) | open: the arm64 lowering marks the place with a label |
@@ -111,6 +112,27 @@ Template:
 - **Class**: a scope that begins too early.
 - **Structure**: `open_loop` takes its mark when it is called; what is evaluated once comes first.
 
+### 2026-12-25 Rust: a reference to a value made from parts of constants
+- **Symptom**: a reference that a function returns is to its own frame, at every level.  The
+  first needs no destructor at all.  Found by review.
+- **Reduced**: with `struct D(i32)`, which has a destructor,
+  ```
+  const Q: P = P { a: 1, b: 2 };
+  fn a() -> &'static P { &P { a: 7, ..Q } }
+  const K: (Option<D>, u32) = (None, 5);
+  fn b() -> &'static (Option<D>, u32) { &(K.0, 7) }
+  const Z: (([D; 0],), u32) = { let a = (([],), 5); a };
+  fn c() -> &'static (([D; 0],), u32) { &Z }
+  ```
+- **Root cause**: a struct expression with a base was never promoted; a field or an element was
+  taken to have whatever its type may have; and so was a part that has no bytes.
+- **Why nothing caught it**: the tests of the entries below took whole constants.
+- **Fix and test**: `CrateLowering::known_data` finds a part among the bytes of its constant, a
+  base is asked as any other operand, and `data_has` goes into parts without bytes.
+  `rust/run/promotion-parts.rs`.  What is left is in `doc/PLAN-rust.md`, "Known gaps".
+- **Class**: the one of the two entries below.
+- **Structure**: "not promoted" is a silent answer; the check in the plan would make it an error.
+
 ### 2026-12-25 Rust: a reference to a constant whose value is computed, or could have a cell
 - **Symptom**: a reference that a function returns is to its own frame, at every level.  And
   `&&K` of a constant with a `Cell` was one cell in memory that cannot be written: `set` crashed.
@@ -154,6 +176,22 @@ Template:
   destructors, made it false.
 - **Structure**: a value that needs no memory of its own is decided in one place, for its
   parts too.
+
+### 2026-12-25 arm64: an early return or sibling call leaves the caller's d8-d15 changed
+- **Symptom**: found by reading, in a review of the repository: a function whose inline asm clobbers one of d8-d15 returned
+  without restoring any of them, at `-O1` to `-O3`; a caller that kept a `double` there read another number.
+- **Reduced**: `int f(int a, int b) { __asm__ volatile("movi v8.2d, #0" ::: "d8"); if (a) return one(b); return two(b); }`.
+- **Root cause**: `a64_tail_expand` copies the epilogue to a return in the middle and to a sibling call.  It copied the
+  loads of the general registers; the vector pairs, which the prologue saves for such an asm and for `preserve_all`,
+  were loaded only in the epilogue at the function's end.  A `preserve_all` function escaped: its nine or more
+  general registers made the copy too long, so its returns branch to that one.
+- **Why nothing caught it**: the asm clobber tests (`vcc/vir_asm_clobbers.c`) have one return at the end and no sibling call; the
+  random asm programs' callers keep nothing in d8-d15.
+- **Fix and test**: the copy loads the vector pairs too, and they count in its length.
+  `vcc/a64_exits_restore_d8_d15.c` calls seven functions with d8-d15 set and compares all eight registers: 34 were changed at each of
+  `-O1` to `-O3` without the fix.
+- **Class**: new: one thing written in several places (the epilogue is written in three: the copy, the printer, the object writer).
+- **Structure**: the epilogue is one list of records that all three emit.
 
 ### 2026-12-24 Rust: a closure has more of a variable than it uses
 - **Symptom**: a string printed as nothing, read after it was freed, at every level; found
@@ -296,8 +334,6 @@ Template:
 - **Class**: A (that a block falls through is recorded nowhere, and what was put between did not ask).
 - **Structure**: the epilogue as a block of the layout, so that whoever asks for the next block
   gets it.
-
-
 
 ### 2026-12-24 A store in front of an asm goto is lost when the fall-through stores again
 - **Symptom**: arm64, `-O1` and up, both analyses: a local kept in its stack slot has its old

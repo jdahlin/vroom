@@ -1,4 +1,4 @@
-/* definition-policy.cpp: whether and when a function's definition is emitted, from the analysis alone (definition-policy.h) */
+/* definition-policy.cpp: whether and when a function's or variable's definition is emitted, from the analysis alone (definition-policy.h) */
 #include "frontend/cplusplus/definition-policy.h"
 #include "frontend/cplusplus/symbol-linkage.h"
 
@@ -12,6 +12,38 @@ bool implicit_trivial_default_constructor(EntityIndex e)
     return x.special == Entity::SpecialMember::Constructor && x.implicit &&
            x.trivial &&
            !analysis.type_table[x.type.unqualified()].parameter_count;
+}
+
+/* whether variable e is implicitly instantiated, a member of a class
+   template's specialization or a variable template's specialization, and
+   nothing requires its definition.  [temp.inst]/4: "the initialization (and any
+   associated side effects) of a static data member does not occur unless the
+   static data member is itself used in a way that requires the definition of
+   the static data member to exist": the uses in functions that nothing calls
+   are such, but not those in ones that are not instantiated.  (A thread's
+   object is initialized where it is used in any case.) */
+static bool static_member_unneeded(EntityIndex e)
+{
+    const SemanticAnalysis &analysis = sema::current_analysis();
+    const Entity &x = analysis.entity_table[e];
+    if (x.member_definition_needed || x.c11_thread_local ||
+        (x.gnu_flags & GnuFlag::Used) ||
+        analysis.explicitly_instantiated(analysis.declared_of(e)) !=
+            EntityDetails::InstantiationKind::None)
+        return false;
+    if (x.instantiation)
+        return !analysis.is_explicit_specialization(analysis.variable_of(e));
+    /* (its class, and the classes that one is nested in) */
+    for (auto scope = x.enclosing; !scope.is_global();
+         scope = analysis.entity_table[scope].enclosing) {
+        const Entity &c = analysis.entity_table[scope];
+        if (c.kind != Entity::Kind::ClassType ||
+            analysis.is_explicit_specialization(scope.to_class()))
+            return false;
+        if (c.instantiation)
+            return true;
+    }
+    return false;
 }
 
 DefinitionPolicy definition_policy(EntityIndex e)
@@ -29,6 +61,11 @@ DefinitionPolicy definition_policy(EntityIndex e)
         !x.enclosing.is_global() &&
         analysis.entity_table[x.enclosing].kind == Entity::Kind::ClassType &&
         analysis.entity_table[x.enclosing].instantiation;
+    if (x.kind == Entity::Kind::Variable) {
+        if (static_member_unneeded(e))
+            return DefinitionPolicy::WhenUsed;
+        return DefinitionPolicy::Always;
+    }
     /* ([abi:vague-inline]: an inline function is emitted where used, so
        one that nothing uses has no code, as clang makes none; an
        implicitly declared special member is inline, [class.default.ctor]/1,
