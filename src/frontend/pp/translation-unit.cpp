@@ -168,8 +168,6 @@ pp::Context *pp_open(const pp::Opts *o)
     p->identifier_hooks = o->asm_mode || (o->cxx >= 20 && o->cxx < 98);
     p->warning_cache_options =
         nullptr; /* (the region may be a previous TU's) */
-    p->unused_macros = nullptr;
-    p->unused_macro_count = p->unused_macro_capacity = 0;
     {
         const char *t = getenv("VCC_TRACK_DIAG");
 
@@ -204,9 +202,11 @@ pp::Context *pp_open(const pp::Opts *o)
     p->files = static_cast<pp::FileEntry *>(
         port::job_region_acquire(&pp::translation_unit_regions[5],
                                  (1u << 20) * sizeof(pp::FileEntry), "pp.fe"));
-    p->once_files = static_cast<const lex::File **>(common::arena_alloc(
-        &p->permanent_region, 256 * sizeof(*p->once_files)));
-    p->once_file_capacity = 256;
+    common::ArenaAllocator permanent = {&p->permanent_region};
+    p->unused_macros = decltype(p->unused_macros)(permanent);
+    p->macro_definition_sites = decltype(p->macro_definition_sites)(permanent);
+    p->once_files = decltype(p->once_files)(permanent);
+    p->once_files.reserve(256);
     p->pushed_macros =
         static_cast<decltype(p->pushed_macros)>(common::arena_alloc(
             &p->permanent_region, 4096 * sizeof(*p->pushed_macros)));
@@ -407,11 +407,10 @@ void fatal_jump_set(pp::Context *p, jmp_buf *jb)
 }
 
 /* the distinct file names in entry order (a hash set: TUs enter ~1000 files) */
-size_t file_names(const pp::Context *p, const char **lex_token_kind_names,
-                  size_t max, int nosys)
+void file_names(const pp::Context *p, common::vector<const char *> *names,
+                int nosys)
 {
     common::Owned<common::unordered_set<common::StringKey>> met;
-    size_t n = 0;
 
     for (uint32_t i = 0; i < p->file_count; i++) {
         const char *s = p->files[i].spelled_path;
@@ -420,12 +419,10 @@ size_t file_names(const pp::Context *p, const char **lex_token_kind_names,
         if (!s || p->files[i].lex_file == &p->builtin_file ||
             (nosys && p->files[i].is_system))
             continue;
-        if (n < max &&
-            met.insert(common::string_key(s, static_cast<uint32_t>(strlen(s))))
+        if (met.insert(common::string_key(s, static_cast<uint32_t>(strlen(s))))
                 .second)
-            lex_token_kind_names[n++] = s;
+            names->push_back(s);
     }
-    return n;
 }
 
 void pp_close(pp::Context *p)
@@ -514,24 +511,6 @@ void pp_close(pp::Context *p)
 
 /* ---- a prefix shared by units on several threads ---------------------- */
 
-/* room for one more of an arena's array */
-template <class T>
-static T *prefix_append(pp::Context *p, T **items, uint32_t *count,
-                        uint32_t *capacity)
-{
-    if (*count == *capacity) {
-        uint32_t grown = *capacity * 2 + 256;
-        auto *to = static_cast<T *>(
-            common::arena_alloc(&p->permanent_region, grown * sizeof(T)));
-
-        if (*count)
-            memcpy(static_cast<void *>(to), *items, *count * sizeof(T));
-        *items = to;
-        *capacity = grown;
-    }
-    return &(*items)[(*count)++];
-}
-
 /* one file however it was named (#include paths differ between the prefix
    and a unit) */
 static bool prefix_same_file(const lex::File *a, const lex::File *b)
@@ -542,9 +521,9 @@ static bool prefix_same_file(const lex::File *a, const lex::File *b)
 /* f's index + 1 among the prefix's files, 0: not one */
 static uint32_t prefix_file_find(pp::PrefixState *s, const lex::File *f)
 {
-    if (s->last_file < s->file_count && s->files[s->last_file].file == f)
+    if (s->last_file < s->files.size() && s->files[s->last_file].file == f)
         return s->last_file + 1;
-    for (uint32_t i = 0; i < s->file_count; i++)
+    for (uint32_t i = 0; i < s->files.size(); i++)
         if (pp::prefix_same_file(s->files[i].file, f)) {
             s->last_file = i;
             return i + 1;
@@ -556,9 +535,8 @@ static void prefix_link(pp::Context *p, uint32_t *head, uint32_t item)
 {
     pp::PrefixState *s = p->prefix;
 
-    *pp::prefix_append(p, &s->links, &s->link_count,
-                       &s->link_capacity) = {.item = item, .next = *head};
-    *head = s->link_count;
+    s->links.push_back({.item = item, .next = *head});
+    *head = s->links.size();
 }
 
 static void prefix_hidden_set(pp::PrefixState *s, uint32_t id, bool hidden)
@@ -615,14 +593,13 @@ VPRIV void prefix_included(pp::Context *p, const lex::File *from,
         return;
     }
     if (!found) {
-        *pp::prefix_append(p, &s->files, &s->file_count, &s->file_capacity) = {
-            .file = to,
-            .path = pp::string_copy(p, path, strlen(path)),
-            .includes = 0,
-            .macros = 0,
-            .system = sys,
-            .hidden = 0};
-        found = s->file_count;
+        s->files.push_back({.file = to,
+                            .path = pp::string_copy(p, path, strlen(path)),
+                            .includes = 0,
+                            .macros = 0,
+                            .system = sys,
+                            .hidden = 0});
+        found = s->files.size();
     }
     if (uint32_t includer = pp::prefix_file_find(s, from))
         pp::prefix_link(p, &s->files[includer - 1].includes, found - 1);
@@ -656,7 +633,10 @@ void prefix_track(pp::Context *p)
 {
     p->prefix = static_cast<pp::PrefixState *>(
         common::arena_alloc(&p->permanent_region, sizeof(pp::PrefixState)));
-    memset(p->prefix, 0, sizeof(*p->prefix));
+    common::ArenaAllocator permanent = {&p->permanent_region};
+    *p->prefix = pp::PrefixState{};
+    p->prefix->files = decltype(p->prefix->files)(permanent);
+    p->prefix->links = decltype(p->prefix->links)(permanent);
 }
 
 /* a copy of count of the prefix's records, with room for capacity */
@@ -687,10 +667,8 @@ void prefix_share(pp::Context *p, const pp::Context *from)
     memcpy(p->files, from->files, from->file_count * sizeof(*p->files));
     p->file_count = from->file_count;
     p->next_location_base = from->next_location_base;
-    p->once_file_count = from->once_file_count;
-    p->once_file_capacity = from->once_file_capacity;
-    p->once_files = pp::prefix_copy(p, from->once_files, from->once_file_count,
-                                    from->once_file_capacity);
+    p->once_files.clear();
+    p->once_files.append_range(from->once_files);
     p->pushed_macro_count = from->pushed_macro_count;
     p->pushed_macros =
         pp::prefix_copy(p, from->pushed_macros, from->pushed_macro_count, 4096);
@@ -717,9 +695,10 @@ void prefix_share(pp::Context *p, const pp::Context *from)
     if (from->prefix) {
         pp::prefix_track(p);
         *p->prefix = *from->prefix;
-        p->prefix->files =
-            pp::prefix_copy(p, from->prefix->files, from->prefix->file_count,
-                            from->prefix->file_capacity);
+        /* (the links are read only: this one hides, it does not record) */
+        p->prefix->files = decltype(p->prefix->files)(
+            common::ArenaAllocator{&p->permanent_region});
+        p->prefix->files.append_range(from->prefix->files);
     }
 }
 
@@ -733,7 +712,7 @@ void prefix_hide(pp::Context *p)
     s->hidden_macros = static_cast<uint64_t *>(
         common::arena_alloc(&p->permanent_region, words * sizeof(uint64_t)));
     memset(s->hidden_macros, 0, words * sizeof(uint64_t));
-    for (uint32_t i = 0; i < s->file_count; i++)
+    for (uint32_t i = 0; i < s->files.size(); i++)
         pp::prefix_file_mark(p, i, true);
     for (uint32_t k = 0; k < p->file_count; k++)
         if (p->files[k].lex_file &&

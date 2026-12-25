@@ -374,7 +374,7 @@ VPRIV void header_cache_region_begin(pp::Context *p, pp::HeaderCacheKey *k)
     level->files_at_start = p->contexts[p->context_depth - 1].file_index;
     level->location_base_at_start =
         p->files[level->files_at_start].location_base;
-    level->once_files_at_start = p->once_file_count;
+    level->once_files_at_start = p->once_files.size();
     level->line_marks_at_start = p->line_mark_count;
     level->pushed_macros_at_start = p->pushed_macro_count;
     level->errors_at_start = p->error_count;

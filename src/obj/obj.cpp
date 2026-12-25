@@ -123,6 +123,11 @@ static uint32_t newsym(obj::ElfObj *o, const char *name, uint32_t len,
     return o->nsym++;
 }
 
+void *ArenaAllocator::allocate(size_t bytes) const
+{
+    return obj::rpush(arena, bytes, 8);
+}
+
 void *ArenaAllocator::allocate_zeroed(size_t bytes) const
 {
     void *p = obj::rpush(arena, bytes, 64);

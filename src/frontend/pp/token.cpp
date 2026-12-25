@@ -217,7 +217,7 @@ VPRIV VNOINLINE void token_raw_next(pp::Context *p, pp::Ptok *t)
             if (p->output_text_mode > 1) [[unlikely]]
                 pp::comments_flush(p, c, c->source + c->lex_file->size);
             if (p->file_context_count == 1) {
-                if (p->unused_macro_count) [[unlikely]]
+                if (!p->unused_macros.empty()) [[unlikely]]
                     pp::unused_macros_report(p);
                 pp::token_eof_make(t);
                 return;

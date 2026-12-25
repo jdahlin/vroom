@@ -60,16 +60,13 @@ const char *coff_seh_proc(obj::ElfObj *o, uint32_t function_sym, uint32_t label)
     obj::CoffState *c = obj::coff_state(o);
     if (c->current >= 0)
         return "Starting a function before ending the previous one!";
-    c->frames = static_cast<obj::CoffSehFrame *>(obj::coff_grow(
-        o, c->frames, c->frame_count, &c->frame_capacity, sizeof *c->frames));
-    obj::CoffSehFrame *f = &c->frames[c->frame_count];
-    memset(f, 0, sizeof *f);
+    obj::CoffSehFrame *f = &c->frames.emplace_back();
     f->function = function_sym;
     f->begin_address = label;
     f->section = coff_seh_section_of(o, label);
-    f->first = c->code_count;
+    f->first = c->codes.size();
     f->frame_code = -1;
-    c->current = static_cast<int32_t>(c->frame_count++);
+    c->current = static_cast<int32_t>(c->frames.size() - 1);
     return nullptr;
 }
 
@@ -78,10 +75,10 @@ static void coff_unwind_code_add(obj::ElfObj *o, obj::CoffSehFrame *f, int op,
                                  uint32_t label, unsigned reg, uint64_t offset)
 {
     obj::CoffState *c = o->coff;
-    c->codes = static_cast<obj::CoffSehCode *>(obj::coff_grow(
-        o, c->codes, c->code_count, &c->code_capacity, sizeof *c->codes));
-    c->codes[c->code_count++] =
-        VCC_LITERAL(obj::CoffSehCode, (uint8_t)op, (uint8_t)reg, label, offset);
+    c->codes.push_back({.unwind_op = static_cast<uint8_t>(op),
+                        .reg = static_cast<uint8_t>(reg),
+                        .label = label,
+                        .offset = offset});
     f->count_of_ops++;
 }
 
@@ -354,7 +351,7 @@ static void coff_unwind_info_write(obj::ElfObj *o, obj::CoffSehFrame *f)
         return;
     uint32_t frag = obj::coff_fragment_latest(
         o, coff_xdata_pdata_section(o, f->section, 0));
-    obj::CoffSehCode *codes = o->coff->codes + f->first;
+    obj::CoffSehCode *codes = o->coff->codes.data() + f->first;
     obj::elf_data(o, frag);
     obj::elf_align(o, frag, 2, 0, 0, 0);
     f->unwind_data = obj::coff_label_here(o, frag);
@@ -478,7 +475,7 @@ VPRIV void coff_pdata_write(obj::ElfObj *o)
         obj::elf_error(o, "Unfinished frame!");
         return;
     }
-    for (auto &frame : common::vspan(c->frames, c->frame_count)) {
+    for (auto &frame : c->frames) {
         obj::CoffSehFrame *f = &frame;
         if (coff_seh_section_of(o, f->end_address) != f->section) {
             obj::elf_error(o,

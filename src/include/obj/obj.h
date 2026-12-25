@@ -191,6 +191,7 @@ struct ElfFix {
 /* a table's memory from ElfObj::arena */
 struct ArenaAllocator {
     common::Region *arena;
+    void *allocate(size_t bytes) const;
     void *allocate_zeroed(size_t bytes) const;
     static void release(void *)
     {

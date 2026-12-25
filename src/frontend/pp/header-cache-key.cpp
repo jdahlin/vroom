@@ -160,7 +160,7 @@ VPRIV pp::HeaderCacheKey *header_cache_key_get(uint32_t sig, const lex::File *f,
 VPRIV int once_file_find(const pp::Context *p, const lex::File *f)
 {
     /* the same file by any path (symlink, hard link, a/../a): clang's FileEntry */
-    for (uint32_t i = 0; i < p->once_file_count; i++)
+    for (uint32_t i = 0; i < p->once_files.size(); i++)
         if (p->once_files[i] == f ||
             (f->ino && p->once_files[i]->ino == f->ino &&
              p->once_files[i]->dev == f->dev))
@@ -170,16 +170,7 @@ VPRIV int once_file_find(const pp::Context *p, const lex::File *f)
 
 VPRIV void once_file_add(pp::Context *p, const lex::File *f)
 {
-    if (p->once_file_count == p->once_file_capacity) {
-        const auto **n = static_cast<const lex::File **>(common::arena_alloc(
-            &p->permanent_region,
-            2 * p->once_file_capacity * sizeof(const lex::File *)));
-
-        memcpy(n, p->once_files, p->once_file_count * sizeof(*n));
-        p->once_files = n;
-        p->once_file_capacity *= 2;
-    }
-    p->once_files[p->once_file_count++] = f;
+    p->once_files.push_back(f);
 }
 
 } // namespace pp

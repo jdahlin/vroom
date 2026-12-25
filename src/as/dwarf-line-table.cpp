@@ -61,27 +61,12 @@ static int dwarf_number_parse(as::Context *a, const char **pp, const char *e,
 static uint32_t dwarf_directory_find_from(as::Context *a, as::Text d,
                                           uint32_t from)
 {
-    for (uint32_t i = from; i < a->dwarf_directory_count; i++)
+    for (uint32_t i = from; i < a->dwarf_directories.size(); i++)
         if (a->dwarf_directories[i].length == d.length &&
             !memcmp(a->dwarf_directories[i].text, d.text, d.length))
             return i;
-    if (a->dwarf_directory_count == a->dwarf_directory_capacity) {
-        uint32_t nc;
-        if (a->dwarf_directory_capacity) {
-            nc = a->dwarf_directory_capacity * 2;
-        } else {
-            nc = 16;
-        }
-        auto *t = static_cast<as::Text *>(
-            as::region_alloc(&a->definitions, sizeof(as::Text) * nc));
-        if (a->dwarf_directory_count)
-            memcpy(t, a->dwarf_directories,
-                   sizeof *t * a->dwarf_directory_count);
-        a->dwarf_directories = t;
-        a->dwarf_directory_capacity = nc;
-    }
-    a->dwarf_directories[a->dwarf_directory_count] = d;
-    return a->dwarf_directory_count++;
+    a->dwarf_directories.push_back(d);
+    return a->dwarf_directories.size() - 1;
 }
 
 static uint32_t dwarf_directory_find(as::Context *a, as::Text d)
@@ -100,7 +85,8 @@ VPRIV int directive_file(as::Context *a, const char *p, const char *e)
         return as::error_report(a, "file number too large");
     if (a->gen_dwarf) { /* MC: the source's own debug information; its implicit file table goes (the rows stay) */
         a->gen_dwarf = 0;
-        a->dwarf_file_count = a->dwarf_directory_count = 0;
+        a->dwarf_files.clear();
+        a->dwarf_directories.clear();
     }
     char *b1 = static_cast<char *>(
              as::region_alloc(&a->definitions, static_cast<size_t>(e - p) + 1)),
@@ -168,30 +154,13 @@ VPRIV int directive_file(as::Context *a, const char *p, const char *e)
         a->dwarf_version = 5; /* (MC: .file 0 is DWARF 5's) */
     int v5 = a->dwarf_version >= 5;
     /* MC: a file named as the root file (file 0) is the root: N stays unassigned */
-    if (v5 && n && a->dwarf_file_count && a->dwarf_files[0].is_set && !hasmd5 &&
-        !a->dwarf_files[0].has_md5 &&
+    if (v5 && n && !a->dwarf_files.empty() && a->dwarf_files[0].is_set &&
+        !hasmd5 && !a->dwarf_files[0].has_md5 &&
         name.length == a->dwarf_files[0].name.length &&
         !memcmp(name.text, a->dwarf_files[0].name.text, name.length))
         return 0;
-    if (n >= a->dwarf_file_capacity) {
-        uint32_t nc;
-        if (a->dwarf_file_capacity) {
-            nc = a->dwarf_file_capacity;
-        } else {
-            nc = 16;
-        }
-        while (nc <= n)
-            nc *= 2;
-        auto *t = static_cast<as::DwarfFile *>(
-            as::region_alloc(&a->definitions, sizeof(as::DwarfFile) * nc));
-        memset(t, 0, sizeof *t * nc);
-        if (a->dwarf_file_count)
-            memcpy(t, a->dwarf_files, sizeof *t * a->dwarf_file_count);
-        a->dwarf_files = t;
-        a->dwarf_file_capacity = nc;
-    }
-    if (n >= a->dwarf_file_count)
-        a->dwarf_file_count = static_cast<uint32_t>(n) + 1;
+    if (n >= a->dwarf_files.size())
+        a->dwarf_files.resize(static_cast<size_t>(n) + 1);
     as::DwarfFile *f = &a->dwarf_files[n];
     int split = 0;
     /* below version 5 with -g (cc1as -debug-info-kind): MC's line table knows the compilation
@@ -215,7 +184,8 @@ VPRIV int directive_file(as::Context *a, const char *p, const char *e)
             split = 1;
         }
     }
-    if (!a->dwarf_directory_count) { /* directory 0: the root file's, else the compilation directory */
+    if (a->dwarf_directories
+            .empty()) { /* directory 0: the root file's, else the compilation directory */
         as::Text d = dir;
         if (n) {
             /* the compilation directory the job was given, else the process's */
@@ -263,7 +233,7 @@ VPRIV int directive_loc(as::Context *a, const char *p, const char *e)
     uint64_t fi, ln, col = 0;
     if (as::dwarf_number_parse(a, &p, e, &fi))
         return -1;
-    if (fi >= a->dwarf_file_count || !a->dwarf_files[fi].is_set)
+    if (fi >= a->dwarf_files.size() || !a->dwarf_files[fi].is_set)
         return as::error_report(a,
                                 "unassigned file number in '.loc' directive");
     if (as::dwarf_number_parse(a, &p, e, &ln))
@@ -327,21 +297,7 @@ VPRIV int directive_loc(as::Context *a, const char *p, const char *e)
    DWARF5 6.2.2: a row of the line number table */
 static as::DwarfRow *dwarf_line_row_new(as::Context *a)
 {
-    if (a->dwarf_row_count == a->dwarf_row_capacity) {
-        uint32_t nc;
-        if (a->dwarf_row_capacity) {
-            nc = a->dwarf_row_capacity * 2;
-        } else {
-            nc = 256;
-        }
-        auto *t = static_cast<as::DwarfRow *>(
-            as::region_alloc(&a->definitions, sizeof(as::DwarfRow) * nc));
-        if (a->dwarf_row_count)
-            memcpy(t, a->dwarf_rows, sizeof *t * a->dwarf_row_count);
-        a->dwarf_rows = t;
-        a->dwarf_row_capacity = nc;
-    }
-    return &a->dwarf_rows[a->dwarf_row_count++];
+    return &a->dwarf_rows.emplace_back();
 }
 
 /* DWARF5 6.2.5: append a row at the current address */
@@ -447,11 +403,9 @@ VPRIV void dwarf_line_program_finish(as::Context *a)
     int v5 = a->dwarf_version >= 5, coff = o->format == obj::ObjCoff;
     if (a->dwarf_row_is_pending)
         a->dwarf_row_is_pending = 0;
-    if (v5 && (!a->dwarf_file_count || !a->dwarf_files[0].is_set)) {
-        if (a->dwarf_file_count > 1 &&
+    if (v5 && (a->dwarf_files.empty() || !a->dwarf_files[0].is_set)) {
+        if (a->dwarf_files.size() > 1 &&
             a->dwarf_files[1].is_set) { /* no root file: file 1 is (MC) */
-            if (!a->dwarf_file_count)
-                a->dwarf_file_count = 1;
             a->dwarf_files[0] = a->dwarf_files[1];
             a->dwarf_files[0].directory = 0;
         } else {
@@ -459,7 +413,7 @@ VPRIV void dwarf_line_program_finish(as::Context *a)
             return;
         }
     }
-    for (uint32_t i = 1; i < a->dwarf_file_count; i++)
+    for (uint32_t i = 1; i < a->dwarf_files.size(); i++)
         if (!a->dwarf_files[i].is_set) {
             std::array<char, 64> m;
             snprintf(m.data(), sizeof m,
@@ -498,18 +452,17 @@ VPRIV void dwarf_line_program_finish(as::Context *a)
         obj::elf_data(o, ls);
     }
     int md5 = v5;
-    for (const auto &dwarf_file :
-         common::vspan(a->dwarf_files, a->dwarf_file_count))
+    for (const auto &dwarf_file : a->dwarf_files)
         if (dwarf_file.is_set && !dwarf_file.has_md5)
             md5 = 0;
     size_t cap = 256 +
-                 32 * static_cast<size_t>(a->dwarf_file_count +
-                                          a->dwarf_directory_count) +
-                 48 * static_cast<size_t>(a->dwarf_row_count);
+                 32 * static_cast<size_t>(a->dwarf_files.size() +
+                                          a->dwarf_directories.size()) +
+                 48 * static_cast<size_t>(a->dwarf_rows.size());
     if (!v5) { /* the strings are in the table */
-        for (uint32_t i = 1; i < a->dwarf_directory_count; i++)
+        for (uint32_t i = 1; i < a->dwarf_directories.size(); i++)
             cap += a->dwarf_directories[i].length;
-        for (uint32_t i = 1; i < a->dwarf_file_count; i++)
+        for (uint32_t i = 1; i < a->dwarf_files.size(); i++)
             cap += a->dwarf_files[i].name.length;
     }
     as::ByteSpan b = {
@@ -518,7 +471,7 @@ VPRIV void dwarf_line_program_finish(as::Context *a)
     auto *sfix = static_cast<uint32_t *>(as::region_alloc(
         &a->definitions,
         sizeof(uint32_t) * 2 *
-            (a->dwarf_file_count + a->dwarf_directory_count + 1)));
+            (a->dwarf_files.size() + a->dwarf_directories.size() + 1)));
     uint32_t nsfix = 0;
     /* DWARF5 6.2.4: unit_length (patched below), version */
     b.n = 4;
@@ -545,14 +498,14 @@ VPRIV void dwarf_line_program_finish(as::Context *a)
         b.n--;
     } /* (no maximum_operations_per_instruction) */
     if (!v5) { /* MC's emitV2FileDirTables: the directories but the compilation one, the files from 1 */
-        for (uint32_t i = 1; i < a->dwarf_directory_count; i++) {
+        for (uint32_t i = 1; i < a->dwarf_directories.size(); i++) {
             memcpy(b.p + b.n, a->dwarf_directories[i].text,
                    a->dwarf_directories[i].length);
             b.n += a->dwarf_directories[i].length;
             b.p[b.n++] = 0;
         }
         b.p[b.n++] = 0;
-        for (uint32_t i = 1; i < a->dwarf_file_count; i++) {
+        for (uint32_t i = 1; i < a->dwarf_files.size(); i++) {
             as::DwarfFile *f = &a->dwarf_files[i];
             memcpy(b.p + b.n, f->name.text, f->name.length);
             b.n += f->name.length;
@@ -568,9 +521,8 @@ VPRIV void dwarf_line_program_finish(as::Context *a)
     b.p[b.n++] = 1;
     b.p[b.n++] = dwarf::DW_LNCT_path;
     b.p[b.n++] = dwarf::DW_FORM_line_strp;
-    as::leb128_unsigned_append(&b, a->dwarf_directory_count);
-    for (const auto &dwarf_directory :
-         common::vspan(a->dwarf_directories, a->dwarf_directory_count)) {
+    as::leb128_unsigned_append(&b, a->dwarf_directories.size());
+    for (const auto &dwarf_directory : a->dwarf_directories) {
         sfix[2 * nsfix] = static_cast<uint32_t>(b.n);
         sfix[2 * nsfix + 1] = as::dwarf_line_str_add(o, ls, dwarf_directory);
         nsfix++;
@@ -587,9 +539,8 @@ VPRIV void dwarf_line_program_finish(as::Context *a)
         b.p[b.n++] = dwarf::DW_LNCT_MD5;
         b.p[b.n++] = dwarf::DW_FORM_data16;
     }
-    as::leb128_unsigned_append(&b, a->dwarf_file_count);
-    for (auto &dwarf_file :
-         common::vspan(a->dwarf_files, a->dwarf_file_count)) {
+    as::leb128_unsigned_append(&b, a->dwarf_files.size());
+    for (auto &dwarf_file : a->dwarf_files) {
         as::DwarfFile *f = &dwarf_file;
         sfix[2 * nsfix] = static_cast<uint32_t>(b.n);
         sfix[2 * nsfix + 1] = as::dwarf_line_str_add(o, ls, f->name);
@@ -609,19 +560,19 @@ program:;
        set only when it changes; discriminator returns to 0 after every row (6.2.5.1) */
     as::fragment_offsets_cache(o);
     auto *afix = static_cast<uint32_t *>(as::region_alloc(
-        &a->definitions, sizeof(uint32_t) * 2 * (a->dwarf_row_count + 1)));
+        &a->definitions, sizeof(uint32_t) * 2 * (a->dwarf_rows.size() + 1)));
     uint32_t nafix = 0;
     auto *done = static_cast<uint8_t *>(
-        as::region_alloc(&a->definitions, a->dwarf_row_count + 1));
-    memset(done, 0, a->dwarf_row_count + 1);
-    for (uint32_t s = 0; s < a->dwarf_row_count; s++) {
+        as::region_alloc(&a->definitions, a->dwarf_rows.size() + 1));
+    memset(done, 0, a->dwarf_rows.size() + 1);
+    for (uint32_t s = 0; s < a->dwarf_rows.size(); s++) {
         if (done[s])
             continue;
         uint32_t sc = obj::elf_frag(o, a->dwarf_rows[s].fragment)->sec;
         uint32_t file = 1, line = 1, col = 0, disc = 0, isa = 0, flags = 1;
         uint64_t last = 0;
         int first = 1;
-        for (uint32_t i = s; i < a->dwarf_row_count; i++) {
+        for (uint32_t i = s; i < a->dwarf_rows.size(); i++) {
             as::DwarfRow *l = &a->dwarf_rows[i];
             if (obj::elf_frag(o, l->fragment)->sec != sc)
                 continue;
@@ -843,29 +794,11 @@ static void gen_file_register(as::Context *a, uint32_t n, const char *dir,
 
 static void gen_dwarf_section_push(as::Context *a, uint32_t sec)
 {
-    for (auto gen_section :
-         common::vspan(a->gen_sections, a->gen_section_count))
+    for (auto gen_section : a->gen_sections)
         if (gen_section == sec)
             return;
-    if (a->gen_section_count == a->gen_section_capacity) {
-        uint32_t nc;
-        if (a->gen_section_capacity) {
-            nc = 2 * a->gen_section_capacity;
-        } else {
-            nc = 8;
-        }
-        auto *t = static_cast<uint32_t *>(
-            as::region_alloc(&a->definitions, sizeof(uint32_t) * nc));
-        auto *c = static_cast<uint8_t *>(as::region_alloc(&a->definitions, nc));
-        if (a->gen_section_count)
-            memcpy(t, a->gen_sections, sizeof *t * a->gen_section_count),
-                memcpy(c, a->gen_section_code, a->gen_section_count);
-        a->gen_sections = t;
-        a->gen_section_code = c;
-        a->gen_section_capacity = nc;
-    }
-    a->gen_section_code[a->gen_section_count] = 0;
-    a->gen_sections[a->gen_section_count++] = sec;
+    a->gen_section_code.push_back(0);
+    a->gen_sections.push_back(sec);
 }
 
 /* the first snippet: the main file (DWARF 5: the root, with its MD5), .text the first section */
@@ -887,18 +820,16 @@ VPRIV void gen_dwarf_start(as::Context *a, const char *text, size_t len)
         if (*name == '/')
             name++;
     }
-    a->gen_names = static_cast<as::GenName *>(
-        as::region_alloc(&a->definitions, sizeof *a->gen_names * 16));
-    a->gen_name_capacity = 16;
     if (a->dwarf_version >= 5) {
         std::array<uint8_t, 16> md5;
         as::md5(reinterpret_cast<const uint8_t *>(text), len, md5.data());
         as::gen_file_register(a, 0, a->debug_directory, name, md5.data());
         a->gen_file = 0;
     } else { /* (file 1 at the first instruction or label: MC's enabledGenDwarfForAssembly) */
-        a->gen_names[0] =
-            VCC_LITERAL(struct as::GenName, {name, (uint32_t)strlen(name)}, 1);
-        a->gen_name_count = 1;
+        a->gen_names.push_back(
+            {.name = {.text = name,
+                      .length = static_cast<uint32_t>(strlen(name))},
+             .file = 1});
         a->gen_file = 1;
         a->dwarf_table_is_due = 1;
     }
@@ -912,7 +843,7 @@ static int gen_dwarf_enabled(as::Context *a)
 {
     if (a->gen_dwarf != 1)
         return 0;
-    if (a->dwarf_version < 5 && !a->dwarf_file_count)
+    if (a->dwarf_version < 5 && a->dwarf_files.empty())
         as::gen_file_register(a, 1, nullptr, a->gen_names[0].name.text,
                               nullptr);
     return 1;
@@ -921,7 +852,7 @@ static int gen_dwarf_enabled(as::Context *a)
 static int gen_dwarf_in_section(as::Context *a)
 {
     uint32_t sec = obj::elf_frag(a->object, a->fragment_current)->sec;
-    for (uint32_t i = 0; i < a->gen_section_count; i++)
+    for (uint32_t i = 0; i < a->gen_sections.size(); i++)
         if (a->gen_sections[i] == sec)
             return static_cast<int>(i) + 1;
     return 0;
@@ -961,29 +892,20 @@ VPRIV int gen_dwarf_instruction(as::Context *a)
     a->gen_section_code[k - 1] = 1;
     if (a->cpp_file) { /* MC's emitDwarfFileDirective(0, "", name): the number of that name, else the next */
         uint32_t i = 0, n = static_cast<uint32_t>(strlen(a->cpp_file));
-        while (i < a->gen_name_count &&
+        while (i < a->gen_names.size() &&
                !(a->gen_names[i].name.length == n &&
                  !memcmp(a->gen_names[i].name.text, a->cpp_file, n)))
             i++;
-        if (i == a->gen_name_count) {
-            if (a->gen_name_count == a->gen_name_capacity) {
-                uint32_t nc = 2 * a->gen_name_capacity;
-                auto *t = static_cast<as::GenName *>(as::region_alloc(
-                    &a->definitions, sizeof(as::GenName) * nc));
-                memcpy(t, a->gen_names, sizeof *t * a->gen_name_count);
-                a->gen_names = t;
-                a->gen_name_capacity = nc;
-            }
+        if (i == a->gen_names.size()) {
             uint32_t f;
-            if (a->dwarf_file_count > 1) {
-                f = a->dwarf_file_count;
+            if (a->dwarf_files.size() > 1) {
+                f = a->dwarf_files.size();
             } else {
                 f = 1;
             }
             as::gen_file_register(a, f, nullptr, a->cpp_file, nullptr);
-            a->gen_names[i] =
-                VCC_LITERAL(struct as::GenName, {a->cpp_file, n}, f);
-            a->gen_name_count++;
+            a->gen_names.push_back(
+                {.name = {.text = a->cpp_file, .length = n}, .file = f});
         }
         a->gen_file = a->gen_names[i].file;
     }
@@ -1012,7 +934,7 @@ VPRIV void gen_dwarf_prefix(as::Context *a, as::Text w, const char *e)
     for (size_t i = 0; i < sizeof split / sizeof *split && !k; i++)
         k = as::text_equals(w, split[i]);
     if (!k || as::whitespace_skip(w.text + w.length, e) >= e ||
-        !a->dwarf_row_count)
+        a->dwarf_rows.empty())
         return;
     as::DwarfRow *l = as::dwarf_line_row_new(a);
     *l = l[-1];
@@ -1027,20 +949,6 @@ VPRIV void gen_dwarf_label(as::Context *a, const char *s, size_t n)
         (n && as::char_is_digit(static_cast<unsigned char>(s[0]))) ||
         !as::gen_dwarf_in_section(a))
         return;
-    if (a->gen_label_count == a->gen_label_capacity) {
-        uint32_t nc;
-        if (a->gen_label_capacity) {
-            nc = 2 * a->gen_label_capacity;
-        } else {
-            nc = 64;
-        }
-        auto *t = static_cast<as::GenLabel *>(
-            as::region_alloc(&a->definitions, sizeof(as::GenLabel) * nc));
-        if (a->gen_label_count)
-            memcpy(t, a->gen_labels, sizeof *t * a->gen_label_count);
-        a->gen_labels = t;
-        a->gen_label_capacity = nc;
-    }
     if (n && s[0] == '_')
         s++, n--;
     obj::ElfObj *o = a->object;
@@ -1057,8 +965,10 @@ VPRIV void gen_dwarf_label(as::Context *a, const char *s, size_t n)
     } else {
         line = top->statement_line;
     }
-    a->gen_labels[a->gen_label_count++] = VCC_LITERAL(
-        struct as::GenLabel, as::text_duplicate(a, s, n), a->gen_file, line, y);
+    a->gen_labels.push_back({.name = as::text_duplicate(a, s, n),
+                             .file = a->gen_file,
+                             .line = line,
+                             .symbol = y});
 }
 
 /* a temporary symbol at the end of section sec (its size after relaxation) */
@@ -1139,41 +1049,40 @@ VPRIV void gen_dwarf_finish(as::Context *a)
                            : static_cast<uint32_t>(RAarch64Abs32),
              addr64 = x86 ? static_cast<uint32_t>(RX866464)
                           : static_cast<uint32_t>(RAarch64Abs64);
-    if (a->gen_dwarf != 1 || !a->dwarf_row_count)
+    if (a->gen_dwarf != 1 || a->dwarf_rows.empty())
         return; /* (2: no input at all; MC: no line entries, no unit) */
     uint32_t kept =
         0; /* MC's finalizeDwarfSections: only the sections with instructions */
-    for (uint32_t i = 0; i < a->gen_section_count; i++)
+    for (uint32_t i = 0; i < a->gen_sections.size(); i++)
         if (a->gen_section_code[i])
             a->gen_sections[kept++] = a->gen_sections[i];
-    a->gen_section_count = kept;
+    a->gen_sections.resize(kept);
     uint32_t info = as::gen_dwarf_section_new(o, ".debug_info"),
              abbrev = as::gen_dwarf_section_new(o, ".debug_abbrev");
-    int ranges = a->gen_section_count > 1 && v >= 3;
+    int ranges = a->gen_sections.size() > 1 && v >= 3;
     uint32_t aranges = as::gen_dwarf_section_new(o, ".debug_aranges");
     uint32_t rng = 0;
-    uint32_t ns = a->gen_section_count;
+    uint32_t ns = a->gen_sections.size();
     size_t name_len = 0;
     const char *producer = a->dwarf_producer ? a->dwarf_producer : "vcc",
                *cdir = a->debug_directory;
     /* the unit's name as MC rebuilds it: its first other directory, "/", file 1 (else the root) */
     as::DwarfFile *root;
-    if (a->dwarf_file_count > 1 && a->dwarf_files[1].is_set) {
+    if (a->dwarf_files.size() > 1 && a->dwarf_files[1].is_set) {
         root = &a->dwarf_files[1];
     } else {
         root = &a->dwarf_files[0];
     }
-    for (const auto &gen_label :
-         common::vspan(a->gen_labels, a->gen_label_count))
+    for (const auto &gen_label : a->gen_labels)
         name_len += gen_label.name.length;
     size_t dl;
-    if (a->dwarf_directory_count > 1) {
+    if (a->dwarf_directories.size() > 1) {
         dl = a->dwarf_directories[1].length;
     } else {
         dl = 0;
     }
     size_t cap = 256 + 64 * static_cast<size_t>(ns) +
-                 32 * static_cast<size_t>(a->gen_label_count) + name_len +
+                 32 * static_cast<size_t>(a->gen_labels.size()) + name_len +
                  strlen(producer) + strlen(cdir) + root->name.length + dl;
     as::ByteSpan b = {
         .p = static_cast<uint8_t *>(as::region_alloc(&a->definitions, cap)),
@@ -1181,7 +1090,7 @@ VPRIV void gen_dwarf_finish(as::Context *a)
     auto *fx = static_cast<as::GenFixup *>(as::region_alloc(
         &a->definitions,
         sizeof(as::GenFixup) *
-            (8 + 2 * static_cast<size_t>(ns) + a->gen_label_count)));
+            (8 + 2 * static_cast<size_t>(ns) + a->gen_labels.size())));
     uint32_t nfx = 0;
     /* .debug_aranges: version 2, the unit's offset, address size 8, padded to 16; (start, length) per section */
     as::gen_put(&b, 0, 4);
@@ -1343,7 +1252,7 @@ VPRIV void gen_dwarf_finish(as::Context *a)
     as::gen_string(&b, cdir, strlen(cdir));
     as::gen_string(&b, producer, strlen(producer));
     as::gen_put(&b, dwarf::DW_LANG_Mips_Assembler, 2);
-    for (auto &gen_label : common::vspan(a->gen_labels, a->gen_label_count)) {
+    for (auto &gen_label : a->gen_labels) {
         as::GenLabel *l = &gen_label;
         b.p[b.n++] = 2;
         as::gen_string(&b, l->name.text, l->name.length);

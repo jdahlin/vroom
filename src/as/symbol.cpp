@@ -52,24 +52,12 @@ VPRIV as::Variable *variable_slot_find(as::Context *a, uint32_t y, int create)
         return &a->variables[at];
     }
     auto [at, added] =
-        a->variable_index.try_emplace(hash, a->variable_count, same);
+        a->variable_index.try_emplace(hash, a->variables.size(), same);
     if (!added)
         return &a->variables[at];
-    if (a->variable_count == a->variable_capacity) {
-        uint32_t capacity = a->variable_capacity * 2;
-        if (!capacity)
-            capacity = 32;
-        auto *moved = static_cast<as::Variable *>(
-            as::region_alloc(&a->definitions, sizeof(as::Variable) * capacity));
-        if (a->variable_count)
-            memcpy(moved, a->variables, sizeof(as::Variable) * at);
-        a->variables = moved;
-        a->variable_capacity = capacity;
-    }
-    a->variables[at] = {};
-    a->variables[at].symbol = y;
-    a->variable_count++;
-    return &a->variables[at];
+    as::Variable *added_variable = &a->variables.emplace_back();
+    added_variable->symbol = y;
+    return added_variable;
 }
 
 /* ---------------------------------------------------------------- symbols directives */
@@ -184,7 +172,7 @@ VPRIV int directive_size(as::Context *a, const char *p, const char *e)
 /* x86: the register sym was made an alias of, or NULL */
 VPRIV const char *register_alias_find(as::Context *a, uint32_t y)
 {
-    for (uint32_t i = a->register_alias_count; i-- > 0;)
+    for (uint32_t i = a->register_aliases.size(); i-- > 0;)
         if (a->register_aliases[i].sym == y) {
             if (a->register_aliases[i].reg[0]) {
                 return a->register_aliases[i].reg;
@@ -226,30 +214,15 @@ VPRIV int directive_symver(as::Context *a, const char *p, const char *e)
     obj::elf_reg(a->object, yo);
     uint32_t yv = as::symbol_intern(a, v.text, v.length);
     obj::elf_reg(a->object, yv);
-    if (a->symver_count == a->symver_capacity) {
-        uint32_t nc;
-        if (a->symver_capacity) {
-            nc = a->symver_capacity * 2;
-        } else {
-            nc = 16;
-        }
-        void *t = as::region_alloc(&a->definitions, sizeof *a->symvers * nc);
-        if (a->symver_count)
-            memcpy(t, a->symvers, sizeof *a->symvers * a->symver_count);
-        a->symvers = static_cast<decltype(a->symvers)>(t);
-        a->symver_capacity = nc;
-    }
-    a->symvers[a->symver_count].orig = yo;
-    a->symvers[a->symver_count].ver = yv;
-    a->symvers[a->symver_count].rm = static_cast<uint32_t>(rm);
-    a->symver_count++;
+    a->symvers.push_back(
+        {.orig = yo, .ver = yv, .rm = static_cast<uint32_t>(rm)});
     return 0;
 }
 
 VPRIV void symver_finish(as::Context *a)
 {
     obj::ElfObj *o = a->object;
-    for (const auto &symver : common::vspan(a->symvers, a->symver_count)) {
+    for (const auto &symver : a->symvers) {
         uint32_t yo = symver.orig, yv = symver.ver;
         obj::ElfSym *s = obj::elf_symp(o, yo), *t = obj::elf_symp(o, yv);
         if (symver.rm == 2) { /* .weakref yo -> yv */

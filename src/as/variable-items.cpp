@@ -34,23 +34,7 @@ VPRIV void fragment_offsets_cache(obj::ElfObj *o)
 /* close the current frag with a variable-size item; what follows goes to a new frag */
 VPRIV as::VariableItem *variable_item_add(as::Context *a, int kind)
 {
-    if (a->variable_item_count == a->variable_item_capacity) {
-        uint32_t nc;
-        if (a->variable_item_capacity) {
-            nc = a->variable_item_capacity * 2;
-        } else {
-            nc = 64;
-        }
-        void *t =
-            as::region_alloc(&a->definitions, sizeof *a->variable_items * nc);
-        if (a->variable_item_count)
-            memcpy(t, a->variable_items,
-                   sizeof *a->variable_items * a->variable_item_count);
-        a->variable_items = static_cast<as::VariableItem *>(t);
-        a->variable_item_capacity = nc;
-    }
-    as::VariableItem *v = &a->variable_items[a->variable_item_count++];
-    memset(v, 0, sizeof *v);
+    as::VariableItem *v = &a->variable_items.emplace_back();
     v->kind = static_cast<uint8_t>(kind);
     v->fragment = a->fragment_current;
     a->fragment_current = obj::elf_split(a->object, a->fragment_current);
@@ -265,7 +249,7 @@ static int variable_item_evaluate(as::Context *a, as::VariableItem *v,
 VPRIV void variable_items_finish(as::Context *a)
 {
     obj::ElfObj *o = a->object;
-    for (uint32_t i = 0; i < a->variable_item_count; i++)
+    for (uint32_t i = 0; i < a->variable_items.size(); i++)
         obj::elf_frag(o, a->variable_items[i].fragment)->aux = i + 1;
     uint32_t count =
         o->nsec + static_cast<uint32_t>(o->frags.cap / sizeof(obj::ElfFrag)) -
@@ -290,12 +274,12 @@ VPRIV void variable_items_finish(as::Context *a)
                                : 0));
         }
     auto *prev = static_cast<uint64_t *>(as::region_alloc(
-        &a->definitions, sizeof(uint64_t) * (a->variable_item_count + 1)));
+        &a->definitions, sizeof(uint64_t) * (a->variable_items.size() + 1)));
     /* pass -1 lays out the items with every jump short (MC's first layout); then each pass
 	   relaxes the jumps against the previous pass's layout and lays the rest out again */
     for (int it = -1;; it++) {
         int changed = 0;
-        for (uint32_t i = 0; i < a->variable_item_count; i++)
+        for (uint32_t i = 0; i < a->variable_items.size(); i++)
             prev[i] = a->variable_items[i].size;
         /* Jumps see the whole previous pass, while alignments/LEBs see the
 		 * live layout, including size changes earlier in this pass. */
@@ -308,7 +292,7 @@ VPRIV void variable_items_finish(as::Context *a)
                 off += p->size + (p->cont && p->aux ? prev[p->aux - 1] : 0);
             }
         }
-        for (uint32_t i = 0; i < a->variable_item_count; i++) {
+        for (uint32_t i = 0; i < a->variable_items.size(); i++) {
             as::VariableItem *v = &a->variable_items[i];
             uint64_t end = as::fragment_base(a, v->fragment) +
                            obj::elf_frag(o, v->fragment)->size,
@@ -436,7 +420,7 @@ VPRIV void variable_items_finish(as::Context *a)
             return;
         }
     }
-    for (uint32_t i = 0; i < a->variable_item_count; i++) {
+    for (uint32_t i = 0; i < a->variable_items.size(); i++) {
         as::VariableItem *v = &a->variable_items[i];
         uint64_t pad = v->size;
         obj::elf_frag(o, v->fragment)->aux = 0;

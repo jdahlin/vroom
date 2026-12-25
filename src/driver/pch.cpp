@@ -190,9 +190,7 @@ static void pch_arguments(Buffer *b, int argc, char **argv)
 VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
                     const char *output, int argc, char **argv)
 {
-    static thread_local const char **names;
-    static thread_local size_t cap;
-    size_t n;
+    common::Owned<common::vector<const char *>> names;
     std::array<char, 4096> real;
     std::array<char, 512> text;
     /* the text is built in the region of include_macros_text, which is
@@ -213,14 +211,7 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
         driver::path_resolve(cwd, job->main_file, where.data(), where.size());
     if (!port::path_real(main_path, real.data()))
         snprintf(real.data(), real.size(), "%s", main_path);
-    while (!names || (n = pp::file_names(p, names, cap, 0)) == cap) {
-        free(names);
-        if (cap)
-            cap = 2 * cap;
-        else
-            cap = 4096;
-        names = static_cast<const char **>(malloc(cap * sizeof(*names)));
-    }
+    pp::file_names(p, &names, 0);
     driver::buffer_append_string(&b, magic);
     pch_options_text(job, text.data(), text.size());
     driver::buffer_append_string(&b, text.data());
@@ -244,10 +235,9 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
     driver::buffer_append_string(&b, text.data());
     driver::buffer_append(&b, job->command_line_defines.data,
                           job->command_line_defines.length);
-    for (size_t i = 0; i < n; i++) {
+    for (const char *f : names) {
         port::FileStat st;
         std::array<char, 4096> path;
-        const char *f = names[i];
         std::array<char, 4096> joined;
 
         if (!strcmp(f, "<stdin>"))

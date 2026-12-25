@@ -267,8 +267,6 @@ VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
         uint64_t h = 1469598103934665603ull;
         unsigned long n = 0;
         char tmp[1 << 16], line[64];
-        std::array<const char *, 4096> fn{};
-        size_t nf;
         pp::Ptok t{};
         const int count_only = job->token_count_only;
 
@@ -305,9 +303,10 @@ VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
                 DRIVER_TOKENS_HASH_BYTES(common::intern_ents[t.id].s,
                                          common::intern_ents[t.id].len);
         }
-        nf = pp::file_names(p, fn.data(), 4096, 0);
-        for (size_t i = 0; i < nf; i++)
-            DRIVER_TOKENS_HASH_BYTES(fn[i], strlen(fn[i]) + 1);
+        common::Owned<common::vector<const char *>> names;
+        pp::file_names(p, &names, 0);
+        for (const char *name : names)
+            DRIVER_TOKENS_HASH_BYTES(name, strlen(name) + 1);
 #undef DRIVER_TOKENS_HASH_BYTES
         snprintf(line, sizeof(line), "%016llx %lu\n",
                  static_cast<unsigned long long>(h), n);

@@ -9,7 +9,7 @@ namespace pp
 VPRIV bool header_cache_region_is_allowed(const pp::Context *p)
 {
     /* (a header replayed from the cache would not say which macros it used) */
-    return p->header_cache_on && !p->unused_macro_count &&
+    return p->header_cache_on && p->unused_macros.empty() &&
            p->options_signature != PP_HEADER_CACHE_NONE &&
            p->recording.level_count < PP_HEADER_CACHE_LEVEL_MAX &&
            p->context_depth == p->file_context_count &&

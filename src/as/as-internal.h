@@ -18,6 +18,7 @@
 #include "as/as.h"
 #include "port/job-regions.h"
 #include "common/hash-table.h"
+#include "common/vector.h"
 #include "common/region.h"
 #include "arch/a64/a64.h"
 #include <stdarg.h>
@@ -92,10 +93,21 @@ struct Condition {
 /* the memory of the tables that live as long as Context::definitions */
 struct RegionAllocator {
     common::Region *region;
+    void *allocate(size_t bytes) const;
     void *allocate_zeroed(size_t bytes) const;
     static void release(void *)
     {
     }
+};
+template <typename T> using Vector = common::vector<T, as::RegionAllocator>;
+
+/* .symver: symbol, its versioned name, and whether the plain one goes */
+struct SymbolVersion {
+    uint32_t orig, ver, rm;
+};
+struct RegisterName {
+    uint32_t sym;
+    char reg[8];
 };
 
 struct NumericLabel {
@@ -196,17 +208,14 @@ struct Context {
     common::unordered_map<uint32_t, as::NumericLabel, common::hash<uint32_t>,
                           common::equal_to<uint32_t>, as::RegionAllocator>
         numeric_labels;
-    as::RegisterAlias *aliases;
-    uint32_t alias_count, alias_capacity;
+    as::Vector<as::RegisterAlias> aliases;
     common::BasicHashIndex<common::IndexSlot, as::RegionAllocator>
         alias_index; /* the newest .req of each name, in any case */
     /* in the order they were first set, and by symbol */
-    as::Variable *variables;
-    uint32_t variable_count, variable_capacity;
+    as::Vector<as::Variable> variables;
     common::BasicHashIndex<common::IndexSlot, as::RegionAllocator>
         variable_index;
-    struct PoolS *literal_pools;
-    uint32_t literal_pool_count, literal_pool_capacity;
+    as::Vector<struct PoolS> literal_pools;
     uint32_t macro_instance_count; /* \@ */
     uint64_t statement_count,
         statement_bytes; /* statistics: statements and their bytes */
@@ -216,46 +225,34 @@ struct Context {
     int altmacro_mode;  /* .altmacro mode */
     uint32_t end_line; /* the line after the input's last (errors at the end) */
     /* .cfi_*: instructions of all FDEs, the FDEs, the open one */
-    as::CfiInstruction *cfi_instructions;
-    uint32_t cfi_instruction_count, cfi_instruction_capacity;
-    as::FrameDescription *frame_descriptions;
-    uint32_t frame_description_count, frame_description_capacity;
+    as::Vector<as::CfiInstruction> cfi_instructions;
+    as::Vector<as::FrameDescription> frame_descriptions;
     int cfi_debug_frame_selected; /* .cfi_sections named .debug_frame */
     int in_frame_description,
         cfi_eh_frame_selected; /* inside .cfi_startproc; .cfi_sections without .eh_frame: 1 */
-    struct {
-        uint32_t orig, ver, rm;
-    } *symvers;
-    uint32_t symver_count, symver_capacity; /* .symver */
-    uint32_t *addrsig_symbols;
-    uint32_t addrsig_symbol_count, addrsig_symbol_capacity; /* .addrsig_sym */
+    as::Vector<as::SymbolVersion> symvers; /* .symver */
+    as::Vector<uint32_t> addrsig_symbols;  /* .addrsig_sym */
     /* .file N / .loc: DWARF line table (MC's MCDwarfLineTable, version 4 or 5) */
     int dwarf_version_option; /* -gdwarf-N (as_dwarf_version_set; 0: the target's default) */
     const char *
         debug_directory; /* -g: the compilation directory (as_debug_directory_set; NULL without -g) */
     int dwarf_version; /* this run's: the option, else 4 for COFF and 5 otherwise; .file 0 makes it 5 */
-    as::DwarfFile *dwarf_files;
-    uint32_t dwarf_file_count,
-        dwarf_file_capacity; /* file slots by number (0 = root) */
-    as::Text *dwarf_directories;
-    uint32_t dwarf_directory_count,
-        dwarf_directory_capacity; /* directories; [0] is the root file's */
-    as::DwarfRow *dwarf_rows, dwarf_row_pending;
-    uint32_t dwarf_row_count, dwarf_row_capacity;
-    int dwarf_row_is_pending, dwarf_table_is_due;
+    as::Vector<as::DwarfFile> dwarf_files;  /* slots by number (0 = root) */
+    as::Vector<as::Text> dwarf_directories; /* [0] is the root file's */
+    as::Vector<as::DwarfRow> dwarf_rows;
+    as::DwarfRow dwarf_row_pending;
+    int dwarf_row_is_pending,
+        dwarf_table_is_due; /* a .loc waits for its instruction; a table is due */
     /* -g on an assembler source (MC's GenDwarfForAssembly): on from as_begin while debug_directory is
 	   set and no .file N was seen; a row per instruction and a DW_TAG_label per label in its sections */
     int is_coff; /* object->format == OBJ_COFF, set by as_begin: the per-statement tests read this one flag */
     int gen_dwarf; /* 0 off, 1 on, 2 on and the main file still to register (first snippet) */
     uint32_t gen_file; /* the file number of its rows and labels */
-    uint32_t *gen_sections, gen_section_count,
-        gen_section_capacity; /* in order: .text first */
-    uint8_t
-        *gen_section_code; /* per gen_sections entry: it has an instruction */
-    as::GenLabel *gen_labels;
-    uint32_t gen_label_count, gen_label_capacity;
-    as::GenName *gen_names; /* cpp files given a number */
-    uint32_t gen_name_count, gen_name_capacity;
+    as::Vector<uint32_t> gen_sections; /* in order: .text first */
+    as::Vector<uint8_t>
+        gen_section_code; /* per gen_sections entry: it has an instruction */
+    as::Vector<as::GenLabel> gen_labels;
+    as::Vector<as::GenName> gen_names; /* cpp files given a number */
     const char
         *cpp_file; /* the last cpp line marker's file (NULL: none seen) */
     int64_t
@@ -264,18 +261,13 @@ struct Context {
         dwarf_producer; /* DW_AT_producer (as_dwarf_producer_set; NULL: "vcc") */
     /* variable-size items at the end of a split frag (.prefalign, alignment
 	   after one, .uleb128/.sleb128 of a label difference), relaxed at the end */
-    as::VariableItem *variable_items;
-    uint32_t variable_item_count,
-        variable_item_capacity; /* a .loc waits for its instruction; a table is due */
+    as::Vector<as::VariableItem> variable_items;
     uint32_t *variable_rank,
         variable_rank_count; /* section-order ranks during relaxation */
     uint64_t *variable_size_tree,
         *variable_offsets_previous; /* live sizes (Fenwick), previous-pass offsets */
-    struct {
-        uint32_t sym;
-        char reg[8];
-    } *register_aliases; /* x86: name = %reg, the register by another name */
-    uint32_t register_alias_count, register_alias_capacity;
+    as::Vector<as::RegisterName>
+        register_aliases; /* x86: name = %reg, the register by another name */
     uint32_t
         coff_symbol_definition; /* COFF: the symbol of the open .def, 0 none */
     int x64_lock_prefix,
@@ -306,6 +298,10 @@ static inline void *region_alloc(common::Region *r, size_t n)
     return r->base + u;
 }
 
+inline void *RegionAllocator::allocate(size_t bytes) const
+{
+    return as::region_alloc(region, bytes);
+}
 inline void *RegionAllocator::allocate_zeroed(size_t bytes) const
 {
     void *p = as::region_alloc(region, bytes);

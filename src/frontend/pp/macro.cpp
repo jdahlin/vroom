@@ -205,30 +205,17 @@ static bool va_opt_check(pp::Context *p, const pp::PpContext *c,
 static VNOINLINE VCOLD void unused_macro_add(pp::Context *p, uint32_t id,
                                              uint32_t loc)
 {
-    if (p->unused_macro_count == p->unused_macro_capacity) {
-        uint32_t capacity = p->unused_macro_capacity * 2 + 32;
-        auto *grown = static_cast<pp::UnusedMacro *>(common::arena_alloc(
-            &p->permanent_region, capacity * sizeof(pp::UnusedMacro)));
-
-        if (p->unused_macro_count)
-            memcpy(grown, p->unused_macros,
-                   p->unused_macro_count * sizeof(pp::UnusedMacro));
-        p->unused_macros = grown;
-        p->unused_macro_capacity = capacity;
-    }
-    p->unused_macros[p->unused_macro_count++] = {.id = id, .loc = loc};
+    p->unused_macros.push_back({.id = id, .loc = loc});
 }
 
 /* the candidate of id, taken off the list: its place in the source, or 0 */
 static uint32_t unused_macro_take(pp::Context *p, uint32_t id)
 {
-    for (uint32_t i = 0; i < p->unused_macro_count; i++)
+    for (uint32_t i = 0; i < p->unused_macros.size(); i++)
         if (p->unused_macros[i].id == id) {
             uint32_t loc = p->unused_macros[i].loc;
 
-            p->unused_macro_count--;
-            memmove(p->unused_macros + i, p->unused_macros + i + 1,
-                    (p->unused_macro_count - i) * sizeof(pp::UnusedMacro));
+            p->unused_macros.erase(p->unused_macros.begin() + i);
             return loc;
         }
     return 0;
@@ -263,11 +250,11 @@ VPRIV VNOINLINE void unused_macro_end(pp::Context *p, uint32_t id)
 
 VPRIV VNOINLINE VCOLD void unused_macros_report(pp::Context *p)
 {
-    uint32_t n = p->unused_macro_count;
+    auto unused = p->unused_macros;
 
-    p->unused_macro_count = 0;
-    for (uint32_t i = 0; i < n; i++)
-        pp::unused_macro_warn(p, p->unused_macros[i].loc);
+    p->unused_macros.clear();
+    for (const pp::UnusedMacro &macro : unused)
+        pp::unused_macro_warn(p, macro.loc);
 }
 
 VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
@@ -425,7 +412,7 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
                 pp::macro_note_at(p, om, nloc, "previous definition is here");
         }
     }
-    if (p->unused_macro_count) [[unlikely]]
+    if (!p->unused_macros.empty()) [[unlikely]]
         pp::unused_macro_end(p, m->name);
     if (p->prefix) [[unlikely]]
         pp::prefix_macro_defined(p, m->name);

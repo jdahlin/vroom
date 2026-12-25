@@ -357,7 +357,7 @@ static int symbol_assign(as::Context *a, as::Text n, const char *p,
         const char *ar = nullptr;
         if (q < t &&
             as::char_is_identifier_start(static_cast<unsigned char>(*q)) &&
-            a->register_alias_count) { /* X_ = X0: an alias of an alias */
+            !a->register_aliases.empty()) { /* X_ = X0: an alias of an alias */
             for (r = q; r < t &&
                         as::char_is_identifier(static_cast<unsigned char>(*r));
                  r++)
@@ -378,35 +378,15 @@ static int symbol_assign(as::Context *a, as::Text n, const char *p,
             else
                 q = ar - 1, r = ar + strlen(ar);
             if (r == (ar ? r : t) && r - q - 1 < 8) {
-                if (a->register_alias_count == a->register_alias_capacity) {
-                    uint32_t nc;
-                    if (a->register_alias_capacity) {
-                        nc = a->register_alias_capacity * 2;
-                    } else {
-                        nc = 32;
-                    }
-                    void *nb = as::region_alloc(
-                        &a->definitions, sizeof *a->register_aliases * nc);
-                    if (a->register_alias_count)
-                        memcpy(nb, a->register_aliases,
-                               sizeof *a->register_aliases *
-                                   a->register_alias_count);
-                    a->register_aliases =
-                        static_cast<decltype(a->register_aliases)>(nb),
-                    a->register_alias_capacity = nc;
-                }
-                a->register_aliases[a->register_alias_count].sym = y;
-                memset(a->register_aliases[a->register_alias_count].reg, 0, 8);
-                memcpy(a->register_aliases[a->register_alias_count].reg, q + 1,
-                       static_cast<size_t>(r - q - 1));
-                a->register_alias_count++;
+                auto &alias = a->register_aliases.emplace_back();
+                alias.sym = y;
+                memcpy(alias.reg, q + 1, static_cast<size_t>(r - q - 1));
                 return 0;
             }
         }
         for (
-            auto &register_aliase : common::vspan(
-                a->register_aliases,
-                a->register_alias_count)) /* (redefined as a value: no longer an alias) */
+            auto &register_aliase :
+            a->register_aliases) /* (redefined as a value: no longer an alias) */
             if (register_aliase.sym == y)
                 register_aliase.reg[0] = 0;
     }
@@ -422,7 +402,7 @@ static int symbol_assign(as::Context *a, as::Text n, const char *p,
         return as::error_report(a, "redefinition of '%.*s'",
                                 static_cast<int>(n.length), n.text);
     as::Variable *vr;
-    if (a->variable_count) {
+    if (!a->variables.empty()) {
         vr = as::variable_slot_find(a, y, 0);
     } else {
         vr = nullptr;
@@ -498,23 +478,8 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
             as::Text nm;
             if (as::name_parse(a, &p, e, &nm))
                 return -1;
-            if (a->addrsig_symbol_count == a->addrsig_symbol_capacity) {
-                uint32_t nc;
-                if (a->addrsig_symbol_capacity) {
-                    nc = a->addrsig_symbol_capacity * 2;
-                } else {
-                    nc = 64;
-                }
-                auto *t = static_cast<uint32_t *>(
-                    as::region_alloc(&a->definitions, sizeof(uint32_t) * nc));
-                if (a->addrsig_symbol_count)
-                    memcpy(t, a->addrsig_symbols,
-                           sizeof *t * a->addrsig_symbol_count);
-                a->addrsig_symbols = t;
-                a->addrsig_symbol_capacity = nc;
-            }
-            a->addrsig_symbols[a->addrsig_symbol_count++] =
-                as::symbol_intern(a, nm.text, nm.length);
+            a->addrsig_symbols.push_back(
+                as::symbol_intern(a, nm.text, nm.length));
             return 0;
         }
         if (AS_DIRECTIVE_IS("p2align") ||
@@ -867,24 +832,7 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
                 return -1;
             uint32_t ya = as::symbol_intern(a, al.text, al.length),
                      yt = as::symbol_intern(a, tg.text, tg.length);
-            if (a->symver_count == a->symver_capacity) {
-                uint32_t nc;
-                if (a->symver_capacity) {
-                    nc = a->symver_capacity * 2;
-                } else {
-                    nc = 16;
-                }
-                void *t =
-                    as::region_alloc(&a->definitions, sizeof *a->symvers * nc);
-                if (a->symver_count)
-                    memcpy(t, a->symvers, sizeof *a->symvers * a->symver_count);
-                a->symvers = static_cast<decltype(a->symvers)>(t);
-                a->symver_capacity = nc;
-            }
-            a->symvers[a->symver_count].orig = ya;
-            a->symvers[a->symver_count].ver = yt;
-            a->symvers[a->symver_count].rm = 2;
-            a->symver_count++;
+            a->symvers.push_back({.orig = ya, .ver = yt, .rm = 2});
             return 0;
         }
         if (AS_DIRECTIVE_IS("word")) {
@@ -1038,34 +986,19 @@ static int statement_assemble(as::Context *a, const char *p, const char *e)
         (q + 4 == e ||
          !as::char_is_identifier(static_cast<unsigned char>(q[4])))) {
         as::Text reg = as::text_trim(q + 4, e);
-        if (a->alias_count == a->alias_capacity) {
-            uint32_t nc;
-            if (a->alias_capacity) {
-                nc = a->alias_capacity * 2;
-            } else {
-                nc = 64;
-            }
-            auto *t = static_cast<as::RegisterAlias *>(as::region_alloc(
-                &a->definitions, sizeof(as::RegisterAlias) * nc));
-            if (a->alias_count)
-                memcpy(t, a->aliases, sizeof *t * a->alias_count);
-            a->aliases = t;
-            a->alias_capacity = nc;
-        }
-        a->aliases[a->alias_count].name =
-            as::text_duplicate(a, w.text, w.length);
-        a->aliases[a->alias_count].register_name =
-            as::text_duplicate(a, reg.text, reg.length);
+        auto alias = a->aliases.size();
         uint32_t hash = common::hash_spelling_caseless(w.text, w.length),
                  hidden = as::alias_find(a, w.text, w.length);
+        a->aliases.push_back(
+            {.name = as::text_duplicate(a, w.text, w.length),
+             .register_name = as::text_duplicate(a, reg.text, reg.length),
+             .older = 0});
         if (hidden == common::no_index) {
-            a->aliases[a->alias_count].older = 0;
-            a->alias_index.insert(hash, a->alias_count);
+            a->alias_index.insert(hash, alias);
         } else {
-            a->aliases[a->alias_count].older = hidden + 1;
-            a->alias_index.replace(hash, hidden, a->alias_count);
+            a->aliases[alias].older = hidden + 1;
+            a->alias_index.replace(hash, hidden, alias);
         }
-        a->alias_count++;
         return 0;
     }
     as::Macro *m;
@@ -1154,35 +1087,21 @@ void as_begin(as::Context *a, obj::ElfObj *o, const char *name)
     vregion_truncate(&a->expansion_text, 0);
     vregion_truncate(&a->definitions, 0);
     a->macro_instance_count = 0;
-    a->alias_count = 0;
-    a->alias_capacity = 0;
-    a->aliases = nullptr;
     a->file_name = name;
     a->ident_count = 0;
     a->end_seen = 0;
     a->altmacro_mode = 0;
     /* x86-64 state of a previous source (.intel_syntax, a prefix left pending) is not this one's */
     a->x64_intel_syntax = false;
-    a->register_alias_count = a->register_alias_capacity =
-        0; /* (their table was in the definitions region, truncated above) */
-    a->register_aliases = nullptr;
     a->x64_vex_derived = 0;
     a->x64_vex_derived_256 = false;
     a->x64_lock_prefix = 0;
     a->x64_operand_size = 0;
     a->x64_high_byte = 0;
     a->end_line = 0;
-    a->cfi_instruction_count = a->cfi_instruction_capacity =
-        a->frame_description_count = a->frame_description_capacity = 0;
     a->in_frame_description = 0;
     a->cfi_eh_frame_selected = 0;
     a->cfi_debug_frame_selected = 0;
-    a->symver_count = a->symver_capacity = 0;
-    a->addrsig_symbol_count = a->addrsig_symbol_capacity = 0;
-    a->dwarf_file_count = a->dwarf_file_capacity = a->dwarf_directory_count =
-        a->dwarf_directory_capacity = a->dwarf_row_count =
-            a->dwarf_row_capacity = 0;
-    a->variable_item_count = a->variable_item_capacity = 0;
     a->dwarf_row_is_pending = a->dwarf_table_is_due = 0;
     a->variable_rank = nullptr;
     a->is_coff = o->format == obj::ObjCoff;
@@ -1201,20 +1120,18 @@ void as_begin(as::Context *a, obj::ElfObj *o, const char *name)
     a->gen_file = 0;
     a->cpp_file = nullptr;
     a->cpp_line_delta = 0;
-    a->gen_section_count = a->gen_section_capacity = a->gen_label_count =
-        a->gen_label_capacity = a->gen_name_count = a->gen_name_capacity = 0;
     memset(&a->dwarf_row_pending, 0, sizeof a->dwarf_row_pending);
     a->dwarf_row_pending.flags = 1;
-    a->literal_pool_count = 0;
-    a->literal_pool_capacity = 0;
-    a->literal_pools = nullptr;
-    as::RegionAllocator definitions = {&a->definitions};
-    a->macros = decltype(a->macros)(definitions);
-    a->alias_index = decltype(a->alias_index)(definitions);
-    a->variables = nullptr;
-    a->variable_count = a->variable_capacity = 0;
-    a->variable_index = decltype(a->variable_index)(definitions);
-    a->numeric_labels = decltype(a->numeric_labels)(definitions);
+    /* (what the tables held was in the definitions region, truncated above) */
+    auto clear = [&]<typename... Tables>(Tables &...tables) {
+        ((tables = Tables(as::RegionAllocator{&a->definitions})), ...);
+    };
+    clear(a->macros, a->numeric_labels, a->aliases, a->alias_index,
+          a->variables, a->variable_index, a->literal_pools,
+          a->cfi_instructions, a->frame_descriptions, a->symvers,
+          a->addrsig_symbols, a->dwarf_files, a->dwarf_directories,
+          a->dwarf_rows, a->gen_sections, a->gen_section_code, a->gen_labels,
+          a->gen_names, a->variable_items, a->register_aliases);
     obj::elf_reset(o);
     uint32_t text_sec = as::section_standard_find(a, ".text");
     obj::elf_sec(o, text_sec)->align = 2;
@@ -1302,7 +1219,7 @@ int as_end(as::Context *a)
         a->failed = 0;
         as::error_report(a, "unmatched .ifs or .elses");
     }
-    if (!a->failed && a->literal_pool_count)
+    if (!a->failed && !a->literal_pools.empty())
         as::a64_as_pools_flush(a);
     if (!a->failed) {
         /* undefined numeric forward references */
@@ -1315,7 +1232,7 @@ int as_end(as::Context *a)
             }
     }
     if (!a->failed) {
-        for (uint32_t i = 0; i < a->variable_count; i++) {
+        for (uint32_t i = 0; i < a->variables.size(); i++) {
             as::Variable *vr = &a->variables[i];
             if (vr->value.add == static_cast<uint32_t>(-1))
                 continue;
@@ -1361,20 +1278,21 @@ int as_end(as::Context *a)
             }
         }
     }
-    if (!a->failed && a->variable_item_count)
+    if (!a->failed && !a->variable_items.empty())
         as::variable_items_finish(a);
-    if (!a->failed && a->frame_description_count)
+    if (!a->failed && !a->frame_descriptions.empty())
         as::eh_frame_emit(a);
     if (!a->failed && a->gen_dwarf)
         as::gen_dwarf_finish(a);
     if (!a->failed && a->dwarf_table_is_due)
         as::dwarf_line_program_finish(a);
-    if (!a->failed && a->symver_count)
+    if (!a->failed && !a->symvers.empty())
         as::symver_finish(a);
-    if (!a->failed && a->addrsig_symbol_count) {
+    if (!a->failed && !a->addrsig_symbols.empty()) {
         o->addrsig =
-            a->addrsig_symbols; /* in a->defs: lives until the next run, after the object is written */
-        o->naddrsig = a->addrsig_symbol_count;
+            a->addrsig_symbols
+                .data(); /* in a->defs: lives until the next run, after the object is written */
+        o->naddrsig = a->addrsig_symbols.size();
     }
     if (a->failed) {
         return -1;
@@ -1404,7 +1322,7 @@ uint32_t symbol_by_name(as::Context *a, const char *name, size_t len)
 /* sym + c as an operand expression: .set variables substituted, folded */
 obj::ElfVal symbol_value(as::Context *a, uint32_t y, int64_t c)
 {
-    if (a->variable_count) {
+    if (!a->variables.empty()) {
         as::Variable *vr = as::variable_slot_find(a, y, 0);
         if (vr && vr->value.add != static_cast<uint32_t>(-1)) {
             as::Value v = vr->value;

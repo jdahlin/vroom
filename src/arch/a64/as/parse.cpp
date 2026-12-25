@@ -581,28 +581,13 @@ static uint32_t pool_entry(as::Context *a, as::Value v, uint32_t size)
     uint32_t sec = obj::elf_frag(a->object, a->fragment_current)->sec;
     int plain = (v.add && !v.sub && !v.c) || (!v.add && !v.sub);
     if (plain)
-        for (auto &literal_pool :
-             common::vspan(a->literal_pools, a->literal_pool_count)) {
+        for (auto &literal_pool : a->literal_pools) {
             Pool *q = &literal_pool;
             if (q->sec == sec && q->size == size && q->v.add == v.add &&
                 q->v.sub == v.sub && q->v.c == v.c)
                 return q->label;
         }
-    if (a->literal_pool_count == a->literal_pool_capacity) {
-        uint32_t nc;
-        if (a->literal_pool_capacity) {
-            nc = a->literal_pool_capacity * 2;
-        } else {
-            nc = 64;
-        }
-        Pool *t = static_cast<Pool *>(
-            as::region_alloc(&a->definitions, sizeof *t * nc));
-        if (a->literal_pool_count)
-            memcpy(t, a->literal_pools, sizeof *t * a->literal_pool_count);
-        a->literal_pools = t;
-        a->literal_pool_capacity = nc;
-    }
-    Pool *q = &a->literal_pools[a->literal_pool_count++];
+    Pool *q = &a->literal_pools.emplace_back();
     q->sec = sec;
     q->label = as::symbol_temporary(a);
     q->v = v;
@@ -613,16 +598,17 @@ static uint32_t pool_entry(as::Context *a, as::Value v, uint32_t size)
 /* emitAll: per section in first-use order, align naturally, label, value */
 VPRIV int a64_as_pools_flush(as::Context *a)
 {
-    for (uint32_t i = 0; i < a->literal_pool_count; i++) {
+    for (uint32_t i = 0; i < a->literal_pools.size(); i++) {
         uint32_t sec = a->literal_pools[i].sec;
         int seen = 0;
-        for (const auto &literal_pool : common::vspan(a->literal_pools, i))
+        for (const auto &literal_pool :
+             common::vspan(a->literal_pools.data(), i))
             if (literal_pool.sec == sec)
                 seen = 1;
         if (seen)
             continue;
         a->fragment_current = sec;
-        for (uint32_t j = i; j < a->literal_pool_count; j++) {
+        for (uint32_t j = i; j < a->literal_pools.size(); j++) {
             Pool *q = &a->literal_pools[j];
             if (q->sec != sec)
                 continue;
@@ -640,7 +626,7 @@ VPRIV int a64_as_pools_flush(as::Context *a)
                 return -1;
         }
     }
-    a->literal_pool_count = 0;
+    a->literal_pools.clear();
     return 0;
 }
 
@@ -648,7 +634,7 @@ VPRIV int a64_as_pools_flush(as::Context *a)
 VPRIV int a64_as_pools_ltorg(as::Context *a)
 {
     uint32_t sec = obj::elf_frag(a->object, a->fragment_current)->sec, k = 0;
-    for (uint32_t j = 0; j < a->literal_pool_count; j++) {
+    for (uint32_t j = 0; j < a->literal_pools.size(); j++) {
         Pool *q = &a->literal_pools[j];
         if (q->sec != sec) {
             a->literal_pools[k++] = *q;
@@ -667,7 +653,7 @@ VPRIV int a64_as_pools_ltorg(as::Context *a)
         if (as::value_emit(a, static_cast<int>(q->size), &v))
             return -1;
     }
-    a->literal_pool_count = k;
+    a->literal_pools.resize(k);
     return 0;
 }
 

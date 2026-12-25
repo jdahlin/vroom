@@ -1349,7 +1349,7 @@ VPRIV int macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
         p->line_start_location = t->loc, p->line_start_name_active = 1,
         p->line_start_context_depth = p->context_depth;
 
-    if (p->unused_macro_count) [[unlikely]]
+    if (!p->unused_macros.empty()) [[unlikely]]
         pp::unused_macro_used(p, m->name);
     if (p->prefix) [[unlikely]]
         pp::prefix_macro_used(p, m->name);

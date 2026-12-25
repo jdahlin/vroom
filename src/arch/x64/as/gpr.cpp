@@ -996,7 +996,7 @@ int x64_direct_branch(as::Context *a, int condition, uint32_t symbol, int mod)
     if (a->dwarf_row_is_pending)
         as::dwarf_line_row_append(a);
     a->x64_operand_size = 0;
-    if (condition >= 0 && !a->variable_count &&
+    if (condition >= 0 && a->variables.empty() &&
         !(obj::elf_symp(a->object, symbol)->flags & obj::EsymAbs))
         return as::variable_item_label_branch_add(a, condition, symbol);
     return as::x64_branch(a, condition, as::symbol_value(a, symbol, 0), mod);

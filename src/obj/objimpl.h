@@ -19,6 +19,7 @@
 #include "port/memory.h"
 #include "obj/obj.h"
 #include "common/hash.h"
+#include "common/vector.h"
 
 /* functions one file defines and another calls (external: each file compiles alone) */
 #ifndef VPRIV
@@ -27,6 +28,8 @@
 
 namespace obj
 {
+
+template <typename T> using Vector = common::vector<T, obj::ArenaAllocator>;
 
 static inline void *reserve(size_t n)
 {
@@ -95,16 +98,14 @@ struct CoffSehFrame {
     int32_t frame_code; /* the SET_FPREG code (index in the frame), -1 none */
     uint8_t handles_unwind, handles_except, in_epilogue;
 };
+struct CoffFileName {
+    const char *name;
+    uint32_t length;
+};
 struct CoffState {
-    struct {
-        const char *name;
-        uint32_t length;
-    } *files;
-    uint32_t file_count, file_capacity;
-    obj::CoffSehFrame *frames;
-    uint32_t frame_count, frame_capacity;
-    obj::CoffSehCode *codes;
-    uint32_t code_count, code_capacity;
+    obj::Vector<obj::CoffFileName> files;
+    obj::Vector<obj::CoffSehFrame> frames;
+    obj::Vector<obj::CoffSehCode> codes;
     int32_t current; /* the open frame, -1 none */
     uint32_t late_sections[8],
         late_count; /* written after the sections coff_finish creates (coff_section_late) */
@@ -112,8 +113,6 @@ struct CoffState {
 };
 /* platform/win/coff.cpp */
 VPRIV obj::CoffState *coff_state(obj::ElfObj *o);
-VPRIV void *coff_grow(obj::ElfObj *o, void *old, uint32_t count,
-                      uint32_t *capacity, size_t size);
 VPRIV uint32_t coff_fragment_latest(obj::ElfObj *o, uint32_t sec);
 VPRIV uint32_t coff_label_here(obj::ElfObj *o, uint32_t frag);
 /* platform/win/unwind.cpp: .pdata for every frame (coff_finish, before the layout) */

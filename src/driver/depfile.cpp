@@ -26,20 +26,11 @@ VPRIV int depfile_write(const pp::Context *p, const char *cwd,
                         int outfd, int errfd)
 {
     /* (not kept between jobs: vbuild's job threads end without freeing) */
-    common::AutoFree<const char *> names = nullptr;
-    size_t cap = 0;
-    size_t n, col;
+    common::Owned<common::vector<const char *>> names;
+    size_t col;
 
-    /* grown until every file fits (a full table may have been cut short) */
-    while (!names || (n = pp::file_names(p, names, cap, nosys)) == cap) {
-        free(names);
-        if (cap) {
-            cap = 2 * cap;
-        } else {
-            cap = 4096;
-        }
-        names = static_cast<const char **>(malloc(cap * sizeof(*names)));
-    }
+    pp::file_names(p, &names, nosys);
+    size_t n = names.size();
     driver::Buffer d = {.region = &driver::buffer_region[3]};
     int r;
 

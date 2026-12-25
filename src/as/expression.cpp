@@ -312,7 +312,7 @@ static int expression_primary_parse(as::ExpressionReader *l, as::Value *v)
         }
         uint32_t y = as::symbol_intern(a, s, static_cast<size_t>(p - s));
         *v = VCC_LITERAL(as::Value, y, 0, 0);
-        if (a->register_alias_count) {
+        if (!a->register_aliases.empty()) {
             const char *rn = as::register_alias_find(a, y);
             if (rn) { /* an alias of a register: as the register */
                 uint64_t h = 1469598103934665603ull;
@@ -325,7 +325,7 @@ static int expression_primary_parse(as::ExpressionReader *l, as::Value *v)
                 return 0;
             }
         }
-        if (a->variable_count) {
+        if (!a->variables.empty()) {
             as::Variable *vr = as::variable_slot_find(a, y, 0);
             /* (COFF: a variable naming a symbol stays itself; at the end it is that symbol's alias, MC) */
             if (vr && vr->value.add != static_cast<uint32_t>(-1) &&

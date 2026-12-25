@@ -730,7 +730,7 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
                  static_cast<bool>(
                      pp::macro_table_get(p, c->lexed_tokens[b + 1].id)));
 
-            if (p->unused_macro_count) [[unlikely]]
+            if (!p->unused_macros.empty()) [[unlikely]]
                 pp::unused_macro_end(p, c->lexed_tokens[b + 1].id);
             pp::macro_define_record(p, c->lexed_tokens[b + 1].id, nullptr);
             if (shown)

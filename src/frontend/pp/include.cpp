@@ -808,7 +808,7 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
             pp::dependency_add(p, path, sys);
         /* (clang runs the #ifndef, which uses the macro, until it has learnt
            the guard: -Wunused-macros) */
-        if (p->unused_macro_count && !pp::include_guard_is_known(p, f))
+        if (!p->unused_macros.empty() && !pp::include_guard_is_known(p, f))
             [[unlikely]]
             pp::unused_macro_used(p, fi->guard_macro);
         return;

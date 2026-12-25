@@ -36,14 +36,17 @@ void collect_vas_obj(const Host &h, const Options &o, Collected *out)
             target = "--target=x86_64-linux-gnu";
         if (!strncmp(names[i], "win64-", 6))
             target = "--target=x86_64-w64-mingw32";
-        collector.test(names[i]).source(path).probe(
-            {.argv = {"v++", target, "-c", names[i], "-o", "@OBJECT@"},
-             .format = ProbeFormat::Assembled,
-             .output_file = "@OBJECT@",
-             .expectation = text_format("%s.object", path)});
+        char *expect = text_format("%s.object", path);
+        char *debug_expect = text_format("%s.g.object", path);
+        /* (a source whose object names the current directory has the -g object alone) */
+        if (file_exists(expect) || !file_exists(debug_expect))
+            collector.test(names[i]).source(path).probe(
+                {.argv = {"v++", target, "-c", names[i], "-o", "@OBJECT@"},
+                 .format = ProbeFormat::Assembled,
+                 .output_file = "@OBJECT@",
+                 .expectation = expect});
         /* -g: MC's debug information for an assembler source, with the producer and compilation directory the
            expected object was made with; a source clang rejects has no -g object */
-        char *debug_expect = text_format("%s.g.object", path);
         if (!file_exists(debug_expect))
             continue;
         Test &debug =

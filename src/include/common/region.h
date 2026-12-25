@@ -137,5 +137,17 @@ static inline VUSE VRETNONNULL VNONNULL(1) void *arena_alloc(common::Arena *a,
                                "preprocessor arena full");
 }
 
+/* a container's memory from an arena, never given back alone */
+struct ArenaAllocator {
+    common::Arena *arena;
+    void *allocate(size_t bytes) const
+    {
+        return common::arena_alloc(arena, bytes);
+    }
+    static void release(void *)
+    {
+    }
+};
+
 } // namespace common
 #endif
