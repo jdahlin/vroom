@@ -51,6 +51,45 @@ static inline uint32_t hash_bytes(const char *s, size_t n)
     return static_cast<uint32_t>(h);
 }
 
+/* a 64-bit key: an index, two of them (pair_key), an address.  Every bit of the
+   result depends on every lower bit of the key and `& mask` is a bucket */
+constexpr uint32_t hash_u64(uint64_t key)
+{
+    return static_cast<uint32_t>((key * 0x9e3779b97f4a7c15ull) >> 32);
+}
+
+/* two 32-bit words as the one key of a map or a set */
+constexpr uint64_t pair_key(uint32_t a, uint32_t b)
+{
+    return uint64_t{a} << 32 | b;
+}
+
+/* a key of several words, a word at a time: seed is the hash so far */
+constexpr uint64_t hash_combine(uint64_t seed, uint64_t word)
+{
+    uint64_t h = (seed ^ word) * 0xff51afd7ed558ccdull;
+    return h ^ h >> 32;
+}
+
+/* a spelling of any case, for the tables built at compile time (FNV-1a: a byte
+   at a time, so that a constant expression can do it) */
+constexpr uint32_t hash_spelling_caseless(const char *s, size_t n)
+{
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < n; i++)
+        h = (h ^ (static_cast<uint8_t>(s[i]) | 32)) * 16777619u;
+    return h ^ h >> 15;
+}
+
+/* ... and one whose case counts */
+constexpr uint32_t hash_spelling(const char *s, size_t n)
+{
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < n; i++)
+        h = (h ^ static_cast<uint8_t>(s[i])) * 16777619u;
+    return h ^ h >> 15;
+}
+
 /* vhash_bytes, never 0 (0 marks an empty entry in the tables that store it) */
 static inline uint32_t hash_string(const char *s, uint32_t n)
 {

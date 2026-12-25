@@ -1,0 +1,678 @@
+/*
+ * The hash tables.  Every table of the tree is one of these; writing another
+ * (a probe loop, buckets, a growth) is refused by `vtest --check hash-tables`,
+ * whose list of exceptions says why each is one.
+ *
+ *   HashMap<K, V>     std::unordered_map's interface where we use it: find,
+ *                     contains, try_emplace, insert_or_assign, operator[],
+ *                     size, empty, clear, reserve, begin and end; an entry
+ *                     is `first` and `second`
+ *   HashSet<K>        the same for a set: contains, insert
+ *   HashIndex         from a hash to the index of an entry in an array the
+ *                     caller keeps, for entries that are their own keys (an
+ *                     interner's records).  The caller compares:
+ *                       auto [at, added] = index.try_emplace(hash, records.size(),
+ *                           [&](uint32_t i) { return records[i] == record; });
+ *                       if (added)
+ *                           records.append(record);
+ *                     ClearableHashIndex is one that is cleared often
+ *   FixedHashIndex<N> a HashIndex whose N slots are its own: no allocation,
+ *                     and one can be made at compile time
+ *   atomic_table_get  a table of pointers many threads read and add to
+ *                     without a lock
+ *   OwnedTable<T>     a T that gives its memory back at the end of its scope
+ *
+ * A string is a key through StringIndex (string-index.h).
+ *
+ * What differs from the standard library's: the entries are in one array, open
+ * addressing with linear probing, doubled at 3/4 full, so inserting moves them
+ * (an iterator or a reference lives until the next insertion); keys and values
+ * are trivially copyable; nothing is erased; an allocation that fails ends the
+ * job (fail.h).  The iteration order depends on the hashes: nothing the user
+ * sees may depend on it.
+ *
+ * A zero table is empty and ready, so one may be in a structure that is
+ * cleared with memset, and it has no destructor: release() gives the memory
+ * back.  clear() keeps the memory; for all but HashIndex it takes constant
+ * time, whatever the table has grown to.
+ *
+ * Allocator: where the slots come from, HeapAllocator (malloc) or a module's
+ * own, over its region:
+ *   void *allocate_zeroed(size_t bytes);   never null
+ *   void release(void *p);
+ */
+#ifndef VCC_COMMON_HASH_TABLE_H
+#define VCC_COMMON_HASH_TABLE_H
+
+#include <array>
+#include <atomic>
+#include <limits>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <type_traits>
+#include <utility>
+
+#include "common/fail.h"
+#include "common/hash.h"
+
+namespace common
+{
+
+struct HeapAllocator {
+    static void *allocate_zeroed(size_t bytes)
+    {
+        void *p = calloc(1, bytes);
+        if (!p)
+            common::out_of_memory();
+        return p;
+    }
+    static void release(void *p)
+    {
+        free(p);
+    }
+};
+
+/* an integer's, an enumerator's or a pointer's hash */
+template <typename Key> struct Hash {
+    uint32_t operator()(const Key &key) const
+    {
+        if constexpr (std::is_pointer_v<Key>)
+            return common::hash_u64(reinterpret_cast<uintptr_t>(key));
+        else
+            return common::hash_u64(static_cast<uint64_t>(key));
+    }
+};
+
+/*
+ * What the tables share: the slots, the probe and the growth.  Slot says
+ * whether it is taken (`taken(generation)`, false for zero bytes) and its
+ * hash (`hashed()`).  A slot is taken when its generation is the table's, so
+ * a new generation empties the table; a Slot without one ignores it.
+ */
+template <typename Slot, typename Allocator> class ProbeTable : Allocator
+{
+    static_assert(std::is_trivially_copyable_v<Slot>);
+
+  public:
+    ProbeTable() = default;
+    explicit ProbeTable(Allocator from) : Allocator(from)
+    {
+    }
+    uint32_t size() const
+    {
+        return used;
+    }
+    bool empty() const
+    {
+        return !used;
+    }
+    /* the slots there is room for */
+    uint32_t capacity() const
+    {
+        return slot_count;
+    }
+    /* room for n entries in all without growing */
+    void reserve(uint32_t n)
+    {
+        uint64_t wanted = first_slots;
+        while (uint64_t{n} * 4 > wanted * 3)
+            wanted *= 2;
+        if (wanted > slot_count)
+            rehash(wanted);
+    }
+    void clear()
+    {
+        used = 0;
+        if (Slot::has_generation && generation != UINT32_MAX) {
+            generation++;
+            if (slot_count > cleared_slots)
+                slot_count = cleared_slots;
+            return;
+        }
+        generation = 1;
+        if (allocated)
+            memset(static_cast<void *>(slots), 0, sizeof(Slot) * allocated);
+    }
+    void release()
+    {
+        Allocator::release(slots);
+        slots = nullptr;
+        slot_count = allocated = used = generation = 0;
+    }
+
+  protected:
+    static constexpr uint32_t first_slots = 16;
+    /* a cleared table uses this many of its slots until it grows again: the
+       few entries of a small function after a large one stay close together */
+    static constexpr uint32_t cleared_slots = 256;
+
+    /* the slot `same` accepts among those of the hash, or null */
+    template <typename Same> Slot *lookup(uint32_t hash, Same same) const
+    {
+        if (!slot_count)
+            return nullptr;
+        Slot *slot = probe(hash, same);
+        if (slot->taken(generation))
+            return slot;
+        return nullptr;
+    }
+    /* ... or the free one a new entry takes; the caller fills it and counts it */
+    template <typename Same> Slot *place(uint32_t hash, Same same)
+    {
+        if (slot_count) {
+            Slot *slot = probe(hash, same);
+            if (slot->taken(generation) || has_room())
+                return slot;
+        }
+        rehash(uint64_t{slot_count} * 2);
+        return probe(hash, [](const Slot &) { return false; });
+    }
+
+    Slot *slots = nullptr;
+    uint32_t slot_count = 0; /* a power of two, or 0 */
+    uint32_t allocated = 0;  /* at least slot_count */
+    uint32_t used = 0;
+    uint32_t generation = 0;
+
+  private:
+    bool has_room() const
+    {
+        return (uint64_t{used} + 1) * 4 <= uint64_t{slot_count} * 3;
+    }
+    /* (a quarter of the slots is free: a free one ends each search) */
+    template <typename Same> Slot *probe(uint32_t hash, Same same) const
+    {
+        uint32_t mask = slot_count - 1;
+        uint32_t at = hash & mask;
+        while (slots[at].taken(generation) && !same(slots[at]))
+            at = (at + 1) & mask;
+        return &slots[at];
+    }
+    [[gnu::noinline]] void rehash(uint64_t wanted)
+    {
+        if (wanted < first_slots)
+            wanted = first_slots;
+        if (wanted > uint32_t{1} << 31)
+            common::out_of_memory();
+        if (wanted <= allocated) {
+            spread(static_cast<uint32_t>(wanted));
+            return;
+        }
+        Slot *old = slots;
+        uint32_t old_count = slot_count, old_generation = generation;
+
+        slots = static_cast<Slot *>(Allocator::allocate_zeroed(
+            static_cast<size_t>(wanted) * sizeof(Slot)));
+        slot_count = allocated = static_cast<uint32_t>(wanted);
+        generation = 1;
+        for (uint32_t i = 0; i < old_count; i++) {
+            if (!old[i].taken(old_generation))
+                continue;
+            Slot *slot =
+                probe(old[i].hashed(), [](const Slot &) { return false; });
+            *slot = old[i];
+            slot->take(generation);
+        }
+        if (old)
+            Allocator::release(old);
+    }
+    /* the entries over the first `wanted` slots of the memory there is: each
+       goes where the new generation has a free slot, and one of the old that it
+       meets there is the next to move */
+    void spread(uint32_t wanted)
+    {
+        uint32_t old_count = slot_count, old_generation = generation;
+
+        if (generation == UINT32_MAX) {
+            release_generations(old_count);
+            old_generation = 1;
+        }
+        generation = old_generation + 1;
+        slot_count = wanted;
+        for (uint32_t i = 0; i < old_count; i++) {
+            if (!slots[i].taken(old_generation))
+                continue;
+            Slot moved = slots[i];
+            slots[i].take(0);
+            for (bool more = true; more;) {
+                Slot *slot =
+                    probe(moved.hashed(), [](const Slot &) { return false; });
+                more = slot->taken(old_generation);
+                Slot displaced = *slot;
+                *slot = moved;
+                slot->take(generation);
+                moved = displaced;
+            }
+        }
+    }
+    /* the generations start again: 1 for the entries of the first `count`
+       slots, 0 for all else */
+    void release_generations(uint32_t count)
+    {
+        for (uint32_t i = 0; i < allocated; i++)
+            slots[i].take(
+                static_cast<uint32_t>(i < count && slots[i].taken(generation)));
+    }
+};
+
+/* ---- maps and sets ---- */
+
+template <typename Key, typename Value, typename Hasher> struct MapSlot {
+    static constexpr bool has_generation = true;
+    Key first;
+    uint32_t generation;
+    Value second;
+    bool taken(uint32_t current) const
+    {
+        return generation == current;
+    }
+    void take(uint32_t current)
+    {
+        generation = current;
+    }
+    uint32_t hashed() const
+    {
+        return Hasher()(first);
+    }
+};
+
+template <typename Key, typename Hasher> struct SetSlot {
+    static constexpr bool has_generation = true;
+    Key first;
+    uint32_t generation;
+    bool taken(uint32_t current) const
+    {
+        return generation == current;
+    }
+    void take(uint32_t current)
+    {
+        generation = current;
+    }
+    uint32_t hashed() const
+    {
+        return Hasher()(first);
+    }
+};
+
+/* over the taken slots */
+template <typename Slot> class TableIterator
+{
+  public:
+    TableIterator(Slot *first, Slot *last, uint32_t current)
+        : at(first), end(last), generation(current)
+    {
+    }
+    Slot &operator*() const
+    {
+        return *at;
+    }
+    Slot *operator->() const
+    {
+        return at;
+    }
+    TableIterator &operator++()
+    {
+        ++at;
+        skip();
+        return *this;
+    }
+    bool operator==(const TableIterator &o) const
+    {
+        return at == o.at;
+    }
+    void skip()
+    {
+        while (at != end && !at->taken(generation))
+            ++at;
+    }
+
+  private:
+    Slot *at, *end;
+    uint32_t generation;
+};
+
+template <typename Slot, typename Key, typename Hasher, typename Allocator>
+class KeyedTable : public ProbeTable<Slot, Allocator>
+{
+    using Base = ProbeTable<Slot, Allocator>;
+
+  public:
+    using Base::Base;
+    using iterator = TableIterator<Slot>;
+    using const_iterator = TableIterator<const Slot>;
+
+    const_iterator begin() const
+    {
+        const_iterator i = at(this->slots);
+        i.skip();
+        return i;
+    }
+    const_iterator end() const
+    {
+        return at(this->slots + this->slot_count);
+    }
+    iterator begin()
+    {
+        iterator i = at(this->slots);
+        i.skip();
+        return i;
+    }
+    iterator end()
+    {
+        return at(this->slots + this->slot_count);
+    }
+    iterator find(const Key &key)
+    {
+        if (Slot *slot = slot_of(key))
+            return at(slot);
+        return end();
+    }
+    const_iterator find(const Key &key) const
+    {
+        if (const Slot *slot = slot_of(key))
+            return at(slot);
+        return end();
+    }
+    bool contains(const Key &key) const
+    {
+        return slot_of(key);
+    }
+
+  protected:
+    Slot *slot_of(const Key &key) const
+    {
+        return this->lookup(Hasher()(key),
+                            [&](const Slot &s) { return s.first == key; });
+    }
+    /* the key's slot, and whether it is new (its value not set) */
+    std::pair<Slot *, bool> slot_made(const Key &key)
+    {
+        Slot *slot = this->place(Hasher()(key),
+                                 [&](const Slot &s) { return s.first == key; });
+        if (slot->taken(this->generation))
+            return {slot, false};
+        slot->first = key;
+        slot->take(this->generation);
+        this->used++;
+        return {slot, true};
+    }
+    iterator at(Slot *slot)
+    {
+        return {slot, this->slots + this->slot_count, this->generation};
+    }
+    const_iterator at(const Slot *slot) const
+    {
+        return {slot, this->slots + this->slot_count, this->generation};
+    }
+};
+
+template <typename Key, typename Value, typename Hasher = Hash<Key>,
+          typename Allocator = HeapAllocator>
+class HashMap
+    : public KeyedTable<MapSlot<Key, Value, Hasher>, Key, Hasher, Allocator>
+{
+    using Slot = MapSlot<Key, Value, Hasher>;
+    using Base = KeyedTable<Slot, Key, Hasher, Allocator>;
+
+  public:
+    using Base::Base;
+    using typename Base::iterator;
+
+    /* the key's entry, made with the value when there is none; whether it
+       was made */
+    std::pair<iterator, bool> try_emplace(const Key &key,
+                                          const Value &value = Value())
+    {
+        Value kept = value; /* (it may be in this table, which moves) */
+        auto [slot, added] = this->slot_made(key);
+        if (added)
+            slot->second = kept;
+        return {this->at(slot), added};
+    }
+    std::pair<iterator, bool> insert_or_assign(const Key &key,
+                                               const Value &value)
+    {
+        Value kept = value;
+        auto [slot, added] = this->slot_made(key);
+        slot->second = kept;
+        return {this->at(slot), added};
+    }
+    /* the key's value, Value() when it is new */
+    Value &operator[](const Key &key)
+    {
+        return try_emplace(key).first->second;
+    }
+};
+
+template <typename Key, typename Hasher = Hash<Key>,
+          typename Allocator = HeapAllocator>
+class HashSet : public KeyedTable<SetSlot<Key, Hasher>, Key, Hasher, Allocator>
+{
+    using Base = KeyedTable<SetSlot<Key, Hasher>, Key, Hasher, Allocator>;
+
+  public:
+    using Base::Base;
+    using typename Base::iterator;
+
+    /* the key's entry; whether it was not there before */
+    std::pair<iterator, bool> insert(const Key &key)
+    {
+        auto [slot, added] = this->slot_made(key);
+        return {this->at(slot), added};
+    }
+};
+
+/* ---- indexes ---- */
+
+inline constexpr uint32_t no_index = UINT32_MAX;
+
+/* what try_emplace found: the entry's index, and whether it is the new one */
+struct IndexResult {
+    uint32_t index;
+    bool added;
+};
+
+struct IndexSlot {
+    static constexpr bool has_generation = false;
+    uint32_t hash;
+    uint32_t next; /* the index + 1; 0: free */
+    void set(uint32_t hash_, uint32_t index, uint32_t)
+    {
+        hash = hash_;
+        next = index + 1;
+    }
+    bool taken(uint32_t) const
+    {
+        return next;
+    }
+    void take(uint32_t)
+    {
+    }
+    uint32_t hashed() const
+    {
+        return hash;
+    }
+    uint32_t index() const
+    {
+        return next - 1;
+    }
+};
+
+struct ClearableIndexSlot {
+    static constexpr bool has_generation = true;
+    uint32_t hash;
+    uint32_t held;
+    uint32_t generation;
+    void set(uint32_t hash_, uint32_t index, uint32_t current)
+    {
+        hash = hash_;
+        held = index;
+        generation = current;
+    }
+    bool taken(uint32_t current) const
+    {
+        return generation == current;
+    }
+    void take(uint32_t current)
+    {
+        generation = current;
+    }
+    uint32_t hashed() const
+    {
+        return hash;
+    }
+    uint32_t index() const
+    {
+        return held;
+    }
+};
+
+/* The hash's low bits choose the slot: hash_u64 or hash_bytes, or one of them
+   over a weaker hash.  The slots keep it, so growing asks nothing of the
+   caller, and `same(index)` is asked only of entries whose hash is equal.
+   Indexes are below UINT32_MAX. */
+template <typename Slot, typename Allocator = HeapAllocator>
+class BasicHashIndex : public ProbeTable<Slot, Allocator>
+{
+    using Base = ProbeTable<Slot, Allocator>;
+
+  public:
+    using Base::Base;
+
+    /* the index with this hash that `same` accepts, or no_index */
+    template <typename Same> uint32_t find(uint32_t hash, Same same) const
+    {
+        if (const Slot *slot = this->lookup(hash, matching(hash, same)))
+            return slot->index();
+        return no_index;
+    }
+    /* that index, or `index`, which has the hash from now on */
+    template <typename Same>
+    IndexResult try_emplace(uint32_t hash, uint32_t index, Same same)
+    {
+        Slot *slot = this->place(hash, matching(hash, same));
+        if (slot->taken(this->generation))
+            return {slot->index(), false};
+        slot->set(hash, index, this->generation);
+        this->used++;
+        return {index, true};
+    }
+    /* `index` entered; the caller knows that no equal entry is */
+    void insert(uint32_t hash, uint32_t index)
+    {
+        try_emplace(hash, index, [](uint32_t) { return false; });
+    }
+
+  private:
+    template <typename Same> static auto matching(uint32_t hash, Same &same)
+    {
+        return [hash, &same](const Slot &slot) {
+            return slot.hash == hash && same(slot.index());
+        };
+    }
+};
+
+using HashIndex = BasicHashIndex<IndexSlot>;
+using ClearableHashIndex = BasicHashIndex<ClearableIndexSlot>;
+
+/* N slots (a power of two) for fewer than N entries, of which only the index is
+   kept: `same` is asked of every entry met */
+template <size_t N, typename Entry = uint16_t> class FixedHashIndex
+{
+    static_assert(N && !(N & (N - 1)));
+
+  public:
+    constexpr void insert(uint32_t hash, uint32_t index)
+    {
+        /* (one slot stays free, which ends each search) */
+        if (++used >= N || index >= std::numeric_limits<Entry>::max())
+            VBUG("a FixedHashIndex is full");
+        size_t at = hash & (N - 1);
+        while (slots[at])
+            at = (at + 1) & (N - 1);
+        slots[at] = static_cast<Entry>(index + 1);
+    }
+    template <typename Same>
+    constexpr uint32_t find(uint32_t hash, Same same) const
+    {
+        for (size_t at = hash & (N - 1); slots[at]; at = (at + 1) & (N - 1))
+            if (same(uint32_t{slots[at]} - 1))
+                return uint32_t{slots[at]} - 1;
+        return no_index;
+    }
+
+  private:
+    std::array<Entry, N> slots{};
+    size_t used = 0;
+};
+
+/* ---- shared between threads ---- */
+
+/*
+ * The entry `same` accepts in a table of 1 << bits pointers, all null at first,
+ * that threads read and add to at once: from the hash's high bits on, `limit`
+ * slots at most.  Without one, what `make()` returns is published in the first
+ * free slot; it is asked once at most, and may return null to add nothing.  Null
+ * when there is no entry and none was published: make declined, or the slots
+ * are taken.  A published entry is never removed, nor may what `same` reads of
+ * it change.
+ */
+template <typename T, typename Same, typename Make>
+T *atomic_table_get(std::atomic<T *> *slots, uint32_t bits, uint64_t hash,
+                    uint32_t limit, Same same, Make make)
+{
+    T *mine = nullptr;
+    uint32_t mask = (uint32_t{1} << bits) - 1;
+    auto at = static_cast<uint32_t>(hash >> (64 - bits));
+
+    for (uint32_t k = 0; k < limit; k++, at = (at + 1) & mask) {
+        T *entry = slots[at].load(std::memory_order_acquire);
+        if (!entry) {
+            if (!mine)
+                mine = make();
+            if (!mine)
+                return nullptr;
+            if (slots[at].compare_exchange_strong(entry, mine,
+                                                  std::memory_order_acq_rel,
+                                                  std::memory_order_acquire))
+                return mine;
+        }
+        /* (another thread's, when it was free a moment ago) */
+        if (same(entry))
+            return entry;
+    }
+    return nullptr;
+}
+
+/* ---- owners ---- */
+
+template <typename Table> class OwnedTable : public Table
+{
+  public:
+    using Table::Table;
+    OwnedTable() = default;
+    ~OwnedTable()
+    {
+        this->release();
+    }
+    OwnedTable(const OwnedTable &) = delete;
+    OwnedTable &operator=(const OwnedTable &) = delete;
+    OwnedTable(OwnedTable &&other) noexcept : Table(other)
+    {
+        static_cast<Table &>(other) = Table();
+    }
+    OwnedTable &operator=(OwnedTable &&other) noexcept
+    {
+        if (this != &other) {
+            this->release();
+            static_cast<Table &>(*this) = other;
+            static_cast<Table &>(other) = Table();
+        }
+        return *this;
+    }
+};
+
+} // namespace common
+#endif
