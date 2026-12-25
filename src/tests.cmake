@@ -180,6 +180,12 @@ if(NOT MSVC) # (the list's commands are sh, true, false and sleep)
     --out ${OUT}/vtest-tests-selftest -j 4)
   vcc_test_properties(vtest-tests-selftest PROPERTIES LABELS "x86;fast" TIMEOUT 60 PASS_REGULAR_EXPRESSION
     "user +\\*\\*\\*Not run.*slow +\\*\\*\\*Failed.*\n4 passed, 4 failed, 1 skipped or disabled, of 9 tests")
+  # a run leaves nothing: a test's TMPDIR goes when it ends, killed or not, and a file among the sources fails the run
+  vcc_add_test(NAME vtest-tests-leftovers COMMAND sh -c
+    [=[rm -rf "$2" && mkdir -p "$2" && cd "$2" && "$1/vtest" --tests --list "$3" --out build/out -j 3 > log; test $? = 8 &&
+      grep -q "^2 passed, 1 failed" log && grep -q "^left behind: ./sub/left-behind" log && test -d build/out && test ! -e build/out/tmp]=]
+    sh ${OUT} ${OUT}/vtest-tests-leftovers ${SRC}/test/test-list/leftovers.list)
+  vcc_test_properties(vtest-tests-leftovers PROPERTIES LABELS "x86;fast" TIMEOUT 60)
 endif()
 set(BENCH "${SRC}/scripts")
 cmake_host_system_information(RESULT vcc_cores QUERY NUMBER_OF_LOGICAL_CORES)
