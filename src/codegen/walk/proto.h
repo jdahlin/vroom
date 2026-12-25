@@ -12,15 +12,15 @@ VPRIV void walk_array_elements_clear(CodegenContext *e,
 VPRIV int64_t walk_slot_permanent(CodegenContext *e, uint64_t size,
                                   uint32_t align); /* for the whole function */
 /* a bit-field initialized */ /* an object initialized by init (0: none) */
-VPRIV bool walk_type_is_wide(cc::Context *c, cc::AstQualifiedType t);
+VPRIV bool walk_type_is_wide(cc::Unit *c, cc::AstQualifiedType t);
 VPRIV bool walk_type_is_in_memory(
     CodegenContext *e,
     cc::AstQualifiedType
         t); /* values of t are held by address (records, arrays, x87 long double) */
 VPRIV void codegen_constructor_entry_append(
-    cc::Context *c, common::Buffer *b, uint32_t s,
+    cc::Unit *c, common::Buffer *b, uint32_t s,
     bool fini); /* arch/a64/codegen/func.cpp (shared) */
-VPRIV bool walk_type_is_signed(cc::Context *c, cc::AstQualifiedType t);
+VPRIV bool walk_type_is_signed(cc::Unit *c, cc::AstQualifiedType t);
 
 /* ---------------- the lowering interface (layer 2) ---------------- */
 
@@ -65,8 +65,8 @@ VPRIV int64_t virbuild_walk_slot_temporary(CodegenContext *e, uint64_t size,
                                            uint32_t align);
 VPRIV bool virbuild_walk_type_is_in_memory(CodegenContext *e,
                                            cc::AstQualifiedType t);
-VPRIV bool virbuild_walk_type_is_signed(cc::Context *c, cc::AstQualifiedType t);
-VPRIV int virbuild_walk_type_size(cc::Context *c, cc::AstQualifiedType t);
+VPRIV bool virbuild_walk_type_is_signed(cc::Unit *c, cc::AstQualifiedType t);
+VPRIV int virbuild_walk_type_size(cc::Unit *c, cc::AstQualifiedType t);
 VPRIV uint32_t virbuild_walk_user_label_find(CodegenContext *e, uint32_t l);
 VPRIV CodegenValue virbuild_walk_value_emit(CodegenContext *e, uint32_t n);
 VPRIV int virbuild_walk_value_to_register(CodegenContext *e, CodegenValue *v);

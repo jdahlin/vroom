@@ -26,17 +26,17 @@ void Checker::enter(const Environment &in)
 {
     environment = in;
     environment.allows_unknown = true;
-    scope.resize(0);
-    expressions.resize(0);
-    patterns.resize(0);
-    locals.resize(0);
-    open_instances.resize(0);
-    program.projections.resize(0);
-    contradictions.resize(0);
-    irrefutable.resize(0);
-    closures.resize(0);
-    hidden.resize(0);
-    open_values.resize(0);
+    scope.clear();
+    expressions.clear();
+    patterns.clear();
+    locals.clear();
+    open_instances.clear();
+    program.projections.clear();
+    contradictions.clear();
+    irrefutable.clear();
+    closures.clear();
+    hidden.clear();
+    open_values.clear();
     closure = nullptr;
     loops = nullptr;
     in_alternative = false;
@@ -122,14 +122,15 @@ bool Checker::check_body(Type *of)
     SignatureTypes signature = program.signature_of(viewed);
     result = program.opened_result(f, environment);
     for (uint32_t i = 0; i < f.opaques.count; i++)
-        hidden.append({.syntax = f.opaques[i], .type = environment.opened[i]});
+        hidden.push_back(
+            {.syntax = f.opaques[i], .type = environment.opened[i]});
     if (f.result)
         require_size(f.result->at, result);
     in_unsafe = f.is_unsafe;
     for (uint32_t i = 0; i < f.parameters.count; i++) {
         check_pattern(f.parameters[i].pattern, signature.parameters[i],
                       Binding::Value);
-        irrefutable.append(f.parameters[i].pattern);
+        irrefutable.push_back(f.parameters[i].pattern);
         require_size(f.parameters[i].type->at, signature.parameters[i]);
     }
     Type *body = check_block(f.body, result, true);
@@ -144,7 +145,7 @@ void Checker::used_constants(OwnedArray<Type *> &out) const
 {
     for (const Expression *e : expressions)
         if (e->kind == Expression::Kind::Path && e->constant && e->callee)
-            out.append(e->callee);
+            out.push_back(e->callee);
 }
 
 bool Checker::check_constant(Constant &c)
@@ -206,9 +207,9 @@ void Checker::check_impl_function(const Impl &i, Function *own,
     /* (for any arguments: what the parameters stand for is not looked at) */
     OwnedArray<Type *> given;
     for (const Generic &g : i.generics)
-        given.append(program.some_argument(g));
+        given.push_back(program.some_argument(g));
     for (const Generic &g : own->generics)
-        given.append(program.some_argument(g));
+        given.push_back(program.some_argument(g));
     Type *of_impl =
         program.with_parameters(types.definition(own, unit.pool.list(given)));
     const uint32_t errors = unit.errors;
@@ -217,9 +218,9 @@ void Checker::check_impl_function(const Impl &i, Function *own,
         return;
     OwnedArray<Type *> arguments;
     for (Type *argument : trait.arguments)
-        arguments.append(argument);
+        arguments.push_back(argument);
     for (uint32_t n = i.generics.count; n < of_impl->arguments.count; n++)
-        arguments.append(of_impl->arguments[n]);
+        arguments.push_back(of_impl->arguments[n]);
     SignatureTypes a = program.signature_of(of_impl);
     SignatureTypes b = program.signature_of(
         types.definition(declared, unit.pool.list(arguments)));
@@ -332,7 +333,7 @@ void Checker::check_coherence(Impl &i)
     if (i.trait->module->in_core) {
         OwnedArray<Type *> unknown;
         for (uint32_t n = 0; n < i.generics.count; n++)
-            unknown.append(types.unknown());
+            unknown.push_back(types.unknown());
         Environment in{
             .outer = i.generics,
             .arguments = {.items = unknown.data(), .count = i.generics.count},
@@ -518,11 +519,11 @@ void Checker::check_parameters_used(Impl &i)
     program.open_generics(i.generics, in);
     OwnedArray<Type *> used;
     in.self = program.self_of(i, in);
-    used.append(in.self);
+    used.push_back(in.self);
     if (i.trait)
         for (Type *t :
              program.convert_trait(*i.trait_path, in.self, in, false).arguments)
-            used.append(t);
+            used.push_back(t);
     program.scope = nullptr;
     for (uint32_t n = 0; n < i.generics.count; n++) {
         const Generic &g = i.generics[n];
@@ -909,7 +910,7 @@ void Checker::finish_expression(Expression *e)
         OwnedArray<Pattern *> arms;
         for (const Arm &arm : e->arms)
             if (!arm.guard)
-                arms.append(arm.pattern);
+                arms.push_back(arm.pattern);
         const Variant *missing = nullptr;
         switch (patterns_cover(program, arms, used_type(e->left), missing)) {
         case Coverage::All:
@@ -1053,7 +1054,7 @@ bool Checker::settle_once()
         if (match == Match::Several)
             program.projections[kept++] = p;
         else if (found && !types.unify(p.result, found))
-            contradictions.append(
+            contradictions.push_back(
                 {.expected = p.result, .found = found, .at = reached});
     }
     program.projections.resize(kept);
@@ -1108,7 +1109,7 @@ bool Checker::settle_casts()
         const OpenCast cast = open_casts[0];
         for (size_t i = 1; i < open_casts.size(); i++)
             open_casts[i - 1] = open_casts[i];
-        open_casts.resize(open_casts.size() - 1);
+        open_casts.pop_back();
         coerce_cast(cast.value, cast.to);
     }
     settle();
@@ -1124,7 +1125,7 @@ void Checker::reveal()
     checked->is_revealing = true;
     OwnedArray<Type *> found;
     for (const Hidden &h : hidden)
-        found.append(types.erase(types.resolve(h.type, true)));
+        found.push_back(types.erase(types.resolve(h.type, true)));
     checked->hidden = unit.pool.list(found);
     checked->is_revealing = outer;
 }
@@ -1256,7 +1257,7 @@ bool Checker::finish(uint32_t errors_before)
         unsatisfied(checked->function->result->at, unmet);
     for (Pattern *p : irrefutable) {
         OwnedArray<Pattern *> one;
-        one.append(p);
+        one.push_back(p);
         const Variant *missing = nullptr;
         Type *t = p->type;
         if (patterns_cover(program, one, t, missing) != Coverage::All)

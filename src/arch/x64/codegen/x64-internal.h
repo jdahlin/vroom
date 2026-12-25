@@ -334,7 +334,7 @@ VPRIV bool x64_vex_three_operands(const char *text);
 VPRIV void x64_label_name_append(common::Buffer *b, uint32_t s, uint32_t l);
 VPRIV void x64_register_name_append(common::Buffer *b, int r, int sz);
 VPRIV bool codegen_symbol_needs_got(
-    cc::Context *c, uint32_t ref); /* arch/a64/codegen/value.cpp (shared) */
+    cc::Unit *c, uint32_t ref); /* arch/a64/codegen/value.cpp (shared) */
 VPRIV int x64_memory_base_register(CodegenContext *e, const CodegenLvalue *l,
                                    uint32_t *ref);
 VPRIV bool x64_target_has_no_simd(CodegenContext *e);

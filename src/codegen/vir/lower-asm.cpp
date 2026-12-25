@@ -152,7 +152,7 @@ void asm_x87_plan(CodegenContext *e, AsmPlan *o, uint32_t address, bool st1,
 bool asm_x87_free_place(CodegenContext *e, const AstAsmStatement *a,
                         const AsmPlan *plan, uint32_t i, bool *st1)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     std::array<bool, 2> used = {false, false};
 
     for (uint32_t k = 0; k < a->nout + a->nin; k++) {
@@ -187,7 +187,7 @@ bool asm_x87_free_place(CodegenContext *e, const AstAsmStatement *a,
    two consecutive registers, %H the second (GCC's, as the direct emitter) */
 bool asm_is_pair(CodegenContext *e, const char *cs, uint32_t en)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     if (CODEGEN_IS_X64(c))
         return strchr(cs, 'A') && codegen_type_size(c, N(en)->ty) > 8;
@@ -206,7 +206,7 @@ uint8_t asm_register_pair_take(CodegenContext *e, uint32_t *used)
 }
 
 /* an expression the builder can take the address of */
-bool asm_is_lvalue(cc::Context *c, uint32_t en)
+bool asm_is_lvalue(cc::Unit *c, uint32_t en)
 {
     return N(en)->op == cc::AstNodeVariable || N(en)->op == cc::AstNodeIndex ||
            N(en)->op == cc::AstNodeMember ||
@@ -217,7 +217,7 @@ bool asm_is_lvalue(cc::Context *c, uint32_t en)
    float's or double's stored to a slot */
 uint32_t asm_x87_address(CodegenContext *e, uint32_t en)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     cc::AstQualifiedType t = N(en)->ty;
     CodegenLvalue l;
 
@@ -344,7 +344,7 @@ int asm_clobber_float(const char *s, bool *bad)
 void asm_alternative_choose(CodegenContext *e, const AstAsmStatement *a,
                             const char **cons, char *buffer)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     uint32_t nops = a->nout + a->nin;
     unsigned alternatives = 1;
 
@@ -482,7 +482,7 @@ void asm_clobber_x64(const char *s, uint32_t *integer, uint32_t *vector,
    the builder does not take it in a general register */
 vir::Type asm_integer_type(CodegenContext *e, cc::AstQualifiedType t)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
 
     if (codegen_type_is_pointer(c, t))
@@ -500,7 +500,7 @@ vir::Type asm_integer_type(CodegenContext *e, cc::AstQualifiedType t)
    Type::Void */
 vir::Type asm_raw_type(CodegenContext *e, cc::AstQualifiedType t)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
 
     if (!codegen_type_is_float(c, t) && !codegen_type_is_record_like(c, t))
@@ -517,7 +517,7 @@ vir::Type asm_raw_type(CodegenContext *e, cc::AstQualifiedType t)
    take it; *lane its lane's bytes, 0 for a scalar (a vector is in memory) */
 vir::Type asm_vector_type(CodegenContext *e, cc::AstQualifiedType t, int *lane)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
 
     *lane = 0;
@@ -590,7 +590,7 @@ uint8_t asm_vector_register_take(CodegenContext *e, uint32_t *used, bool low)
    bound to, -1 none */
 int asm_register_variable(CodegenContext *e, uint32_t en)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     if (N(en)->op != cc::AstNodeVariable ||
         !codegen_symbol_is_local_variable(c, N(en)->a))
@@ -697,8 +697,8 @@ const AsmPlan *asm_input_in_output(const AstAsmStatement *a,
    statement with a dozen of them (FFmpeg's CABAC) would run out.  A local's
    slot is addressed from the frame, `disp(%rsp)`, unless the statement names
    r12, a realigned frame's base; a symbol of this module, `name(%rip)` */
-bool asm_address_is_direct(cc::Context *c, const vir::Function &f,
-                           uint32_t value, bool names_r12)
+bool asm_address_is_direct(cc::Unit *c, const vir::Function &f, uint32_t value,
+                           bool names_r12)
 {
     const vir::Insn &address = f.insns[value];
 
@@ -747,7 +747,7 @@ void asm_goto_terminate(CodegenContext *e, uint32_t index,
 namespace gen
 {
 
-bool FunctionBuilder::asm_address_is_direct(cc::Context *c, Value address,
+bool FunctionBuilder::asm_address_is_direct(cc::Unit *c, Value address,
                                             bool names_r12) const
 {
     return codegen::asm_address_is_direct(c, *f, address.id, names_r12);
@@ -840,7 +840,7 @@ uint64_t asm_constant_bits(Scalar s)
    when it is not one this handles (the function then falls back) */
 VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const AstAsmStatement *a = &c->asms[index];
     uint32_t nops = a->nout + a->nin, used = 0, fixed_used = 0;
     uint32_t clobbered_integer = 0, clobbered_float = 0;

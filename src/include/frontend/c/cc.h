@@ -117,7 +117,7 @@ struct Ctype {
 /*
  * x86-64 calling conventions.  A function type's `ext` is 0 for the target's own convention (System V
  * on Linux, Microsoft x64 on Windows) or the other one, written as ms_abi or sysv_abi; it is part of
- * the type (clang: incompatible function pointer types).  cc_func_abi (ccint.h) gives the effective
+ * the type (clang: incompatible function pointer types).  cc::func_abi (unit.h) gives the effective
  * one.  The va_list kinds: __builtin_va_list (System V: struct __va_list_tag[1]; Windows: char *) and
  * __builtin_ms_va_list (char *, every x86-64 OS); cc_valist_is_ms tells them apart.
  */
@@ -354,7 +354,7 @@ struct Sym {
 
 /*
  * A symbol as the back end reads it, for a unit another front end built
- * (ast_builder_emit): the unit symbol table, one
+ * (ast_builder_unit_symbols_build): the unit symbol table, one
  * entry per symbol of the unit, same numbering as c->syms.  The back end
  * reads a C++ unit's symbols here and never in c->syms, which stays the C
  * front end's.  The fields are what SymbolInfo (codegen-internal.h) reports.
@@ -726,10 +726,17 @@ struct
 
 void builtin_disable(uint64_t *bits, const char *name);
 
-struct Context;
+struct Unit;
 
-/* parse and analyse the whole TU; returns the number of errors */
-int translation_unit_run(pp::Context *p, const cc::Options *o);
+/* generates code for an analysed TU; returns the number of errors (codegen_unit_emit) */
+using UnitEmit = int(cc::Unit *c, const cc::Options *o);
+
+/* parse and analyse the whole TU and, when o->emit is set and it has no error, call emit;
+   returns the number of errors */
+int translation_unit_run(pp::Context *p, const cc::Options *o,
+                         cc::UnitEmit *emit);
+/* the declaration cache's counters (all TUs of the process) */
+void declaration_cache_statistics_format(char *buf, size_t n);
 /* lazy bodies kept and parsed so far (all TUs of the process) */
 void lazy_body_statistics(char *buf, size_t n);
 /* VCC_DRCOV: header-cache hits that start and end at file-scope declaration boundaries */

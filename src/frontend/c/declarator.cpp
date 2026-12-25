@@ -361,7 +361,7 @@ static void declarator_array_suffix_parse(cc::Context *c,
 
         cc::token_expect(c, lex::LexTokenRightSquare, "']'");
         if (!cc::type_is_integer(c, AST_NODE(n)->ty)) {
-            pp::DiagSpan r = cc::node_range(c, n);
+            diag::Span r = cc::node_range(c, n);
 
             cc::report(c, "error", AST_NODE(n)->loc, &r, 1, nullptr, 0,
                        "size of array has non-integer type '%s'",
@@ -388,7 +388,7 @@ static void declarator_array_suffix_parse(cc::Context *c,
             v = 1;
         }
         if (negative) {
-            pp::DiagSpan r = cc::node_range(c, n);
+            diag::Span r = cc::node_range(c, n);
 
             if (name)
                 cc::report(c, "error", r.b, &r, 1, nullptr, 0,

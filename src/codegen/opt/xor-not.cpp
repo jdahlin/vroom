@@ -9,7 +9,7 @@
 namespace codegen
 {
 
-VPRIV bool em_xor_not(cc::Context *c, cc::AstQualifiedType ty, int op, I128 rhs)
+VPRIV bool em_xor_not(cc::Unit *c, cc::AstQualifiedType ty, int op, I128 rhs)
 {
     if (op != lex::LexTokenCaret || !codegen_type_is_integer(c, ty) ||
         codegen_type_is_bitint(c, ty))

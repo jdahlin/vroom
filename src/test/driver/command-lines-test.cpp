@@ -367,6 +367,16 @@ void rust_sysroot()
 
 } // namespace
 
+/* the page of a unit's diagnostics, with one and with none */
+static void diagnostics_page()
+{
+    CHECK(run({"-fsyntax-only", "-fdiagnostics-add-output=html:file=page.html", "wrong.c"}) != 0);
+    CHECK(contains("page.html", "<section class=\"error\"><pre>"));
+    CHECK(contains("page.html", "<p class=\"sum\">1 error, 0 warnings</p>"));
+    CHECK(run({"-fsyntax-only", "-fdiagnostics-add-output=html:file=page.html", "a.c"}) == 0);
+    CHECK(contains("page.html", "<p>No diagnostics.</p>\n"));
+}
+
 /* a unit with a precompiled header goes to the analysis it has without one: sema2 from C++20, whose
    messages end in the rule */
 static void precompiled_header()
@@ -418,5 +428,6 @@ int main(int argc, char **argv)
     rust_sysroot();
     sysroot_headers();
     precompiled_header();
+    diagnostics_page();
     return check_failures != 0;
 }

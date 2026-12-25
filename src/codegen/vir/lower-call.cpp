@@ -71,7 +71,7 @@ uint64_t virbuild_register_bytes(CodegenContext *e)
 void virbuild_sysv_wide_classify(CodegenContext *e, cc::AstQualifiedType t,
                                  WalkArgument *a, bool unnamed)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     x64_abi_classify_named(e, t, a);
     a->is_unnamed = unnamed;
     uint64_t width = virbuild_register_bytes(e);
@@ -117,7 +117,7 @@ bool virbuild_wide_record_in_memory(CodegenContext *e, cc::AstQualifiedType t)
 VPRIV void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
                              WalkArgument *a, bool unnamed)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
     int k = KIND(c, t);
 
@@ -546,7 +546,7 @@ VPRIV bool virbuild_small_vector_result(CodegenContext *e,
                                         cc::AstQualifiedType t, uint32_t *n,
                                         uint32_t *es, uint32_t *stride)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     if (CODEGEN_IS_X64(c) || !codegen_type_is_vector(c, t) ||
         codegen_type_is_bool_vector(c, t) || codegen_type_size(c, t) > 4)
         return false;
@@ -609,7 +609,7 @@ VPRIV uint32_t virbuild_small_vector_result_pack(CodegenContext *e, int raddr,
 VPRIV int virbuild_bool_vector_result(CodegenContext *e, cc::AstQualifiedType t,
                                       uint32_t *n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     if (CODEGEN_IS_X64(c) || !codegen_type_is_bool_vector(c, t))
         return 0;
     *n = T(c, t)->n;
@@ -1042,7 +1042,7 @@ static uint32_t virbuild_call_signature_make(CodegenContext *e,
                                              uint32_t *rpc)
 {
     VirbuildContext *context = e->vir_builder;
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     uint32_t o = context->f.extra_count;
 
     virbuild_extra_append(e, nullptr, 3 + 2 * static_cast<uint32_t>(n));
@@ -1267,7 +1267,7 @@ VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
                                  cc::AstQualifiedType rt)
 {
     VirbuildContext *context = e->vir_builder;
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     uint32_t callee = 0, sig = 0, rpc = 0, o = 0, v = 0;
 
     /* (a boolean vector result through x8: into the result's slot) */
@@ -1639,7 +1639,7 @@ VPRIV void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
                            const WalkArgument *r, bool variadic)
 {
     VirbuildContext *context = e->vir_builder;
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     SymbolInfo function =
         SymbolInfo::of(c, e->walk_state->function_symbol, false);
 
@@ -1968,7 +1968,7 @@ VPRIV void virbuild_ret(CodegenContext *e, CodegenValue *v,
                         cc::AstQualifiedType t, uint32_t lbl)
 {
     VirbuildContext *context = e->vir_builder;
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     if (v) {
         uint32_t x = 0;

@@ -18,7 +18,7 @@ namespace codegen
 {
 
 struct Svproof {
-    cc::Context *c;
+    cc::Unit *c;
     unsigned budget, n, first;
     EmSwitchCase cases[64];
     std::array<uint64_t, 64> value;
@@ -29,7 +29,7 @@ struct Svproof {
     cc::AstQualifiedType ty;
 };
 
-static bool sv_integer(cc::Context *c, cc::AstQualifiedType t)
+static bool sv_integer(cc::Unit *c, cc::AstQualifiedType t)
 {
     uint64_t z = codegen_type_size(c, t);
     return codegen_type_is_integer(c, t) && !codegen_type_is_bitint(c, t) &&
@@ -41,7 +41,7 @@ static bool sv_integer(cc::Context *c, cc::AstQualifiedType t)
 /* cc_eval is called only after this small pure integer expression proof. */
 static bool sv_constant(Svproof *p, uint32_t n, uint64_t *v)
 {
-    cc::Context *c = p->c;
+    cc::Unit *c = p->c;
     if (!n || !p->budget--)
         return false;
     const cc::Node *x = N(n);
@@ -78,7 +78,7 @@ static bool sv_constant(Svproof *p, uint32_t n, uint64_t *v)
 
 static bool sv_terminal(Svproof *p, uint32_t n, unsigned depth)
 {
-    cc::Context *c = p->c;
+    cc::Unit *c = p->c;
     if (!n || !p->budget-- || depth > 4)
         return false;
     const cc::Node *x = N(n);
@@ -154,7 +154,7 @@ static bool sv_terminal(Svproof *p, uint32_t n, unsigned depth)
     return true;
 }
 
-VPRIV bool em_switch_values_plan(cc::Context *c, uint32_t n,
+VPRIV bool em_switch_values_plan(cc::Unit *c, uint32_t n,
                                  EmSwitchValuesRecipe *r)
 {
     if (n > 0x0fffffffu || N(n)->op != cc::AstNodeSwitch)

@@ -17,6 +17,7 @@
 #include "common/format.h"
 #include "../cplusplus-internal.h"
 #include "../dump/dump.h"
+#include "codegen/emit.h"
 #include "frontend/cplusplus/compile.h"
 #include "../sema2/sema2.h"
 #include "common/span.h"
@@ -159,15 +160,16 @@ class Reporter final : public sema2::DiagnosticSink
   public:
     Reporter(pp::Context *p, const SourceFiles &files) : p(p), files(files)
     {
-        pp::diag_fatal_returns(p);
+        diag::fatal_returns_set(pp::diagnostics(p));
     }
 
     void report(int level, SourceLocation location, const char *text,
                 size_t length, const char *flag = "")
     {
-        pp::diag_record_emit(p, pp::diag_record_text_begin(p, level,
-                                                           place(location),
-                                                           text, length, flag));
+        diag::record_emit(pp::diagnostics(p),
+                          diag::record_text_begin(pp::diagnostics(p), level,
+                                                  place(location), text, length,
+                                                  flag));
     }
 
     /* the preprocessor's and the parser's, kept until asked for: each
@@ -188,12 +190,12 @@ class Reporter final : public sema2::DiagnosticSink
     /* sema2's, as each is made */
     void report(const Report &made) override
     {
-        pp::DiagRecord *d = pp::diag_record_text_begin(
-            p, level_of(made.severity), place(made.at), made.message,
-            strlen(made.message), made.group);
+        diag::Record *d = diag::record_text_begin(
+            pp::diagnostics(p), level_of(made.severity), place(made.at),
+            made.message, strlen(made.message), made.group);
         if (made.promoted)
-            pp::diag_record_promoted_set(d);
-        pp::diag_record_emit(p, d);
+            diag::record_promoted_set(d);
+        diag::record_emit(pp::diagnostics(p), d);
     }
 
   private:
@@ -202,17 +204,17 @@ class Reporter final : public sema2::DiagnosticSink
         switch (severity) {
         case DiagnosticSeverity::Ignored:
         case DiagnosticSeverity::Note:
-            return pp::DiagLevelNote;
+            return diag::LevelNote;
         case DiagnosticSeverity::Remark:
-            return pp::DiagLevelRemark;
+            return diag::LevelRemark;
         case DiagnosticSeverity::Warning:
-            return pp::DiagLevelWarning;
+            return diag::LevelWarning;
         case DiagnosticSeverity::Error:
             break;
         case DiagnosticSeverity::Fatal:
-            return pp::DiagLevelFatal;
+            return diag::LevelFatal;
         }
-        return pp::DiagLevelError;
+        return diag::LevelError;
     }
 
     /* the location in the engine's source map, the file added when first
@@ -228,12 +230,12 @@ class Reporter final : public sema2::DiagnosticSink
             if (a.index == e->index)
                 return a.base + (location - e->base);
         const SourceFile &file = e->file;
-        uint32_t base = pp::diag_source_add(
+        uint32_t base = pp::source_add(
             p, file.name, chars_of(file.physical_characters), file.size);
         for (size_t i = 0; i < file.line_directive_count(); i++) {
             SourceFile::LineDirective d = file.line_directive(i);
-            pp::diag_source_line_mark(p, base, d.offset, d.physical_line + 1,
-                                      d.line, d.name);
+            pp::source_line_mark(p, base, d.offset, d.physical_line + 1, d.line,
+                                 d.name);
         }
         added.append({.index = e->index, .base = base});
         return base + (location - e->base);
@@ -269,12 +271,12 @@ static void compile_dependency(void *context, const char *path, bool system)
 
 /* Pass: codegen and emit (VIR optimization, target lowering, assembly/object
    emission) for the lowered unit. */
-static bool pass_codegen_and_emit(Optional<cc::Context &> lowered)
+static bool pass_codegen_and_emit(Optional<cc::Unit &> lowered)
 {
     if (!lowered)
         return true;
-    bool emitted = !cc::ast_builder_emit(&*lowered);
-    cc::ast_builder_close(&*lowered);
+    bool emitted = !codegen::codegen_built_unit_emit(&*lowered);
+    codegen::codegen_built_unit_close(&*lowered);
     return emitted;
 }
 
@@ -299,10 +301,10 @@ struct Parse {
 };
 
 /* the code generator's unit the analysis lowers into */
-static cc::Context &open_unit(pp::Context *p, const cc::Options *co,
-                              SourceFiles &files)
+static cc::Unit &open_unit(pp::Context *p, const cc::Options *co,
+                           SourceFiles &files)
 {
-    cc::Context &unit = *cc::ast_builder_open(p, co);
+    cc::Unit &unit = *cc::ast_builder_open(p, co);
     if (files.floating_point_pragma_seen)
         cc::ast_builder_floating_environment(&unit);
     if (co->debug)
@@ -324,7 +326,7 @@ static int
 analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
                          const cc::Options *co, const DumpRequest &request,
                          TokenStream &tokens, DiagnosticConsumer &diagnostics,
-                         common::Buffer *out, Optional<cc::Context &> &lowered)
+                         common::Buffer *out, Optional<cc::Unit &> &lowered)
 {
     /* 1: the parse */
     Parse parse(tokens, diagnostics, request);
@@ -366,17 +368,18 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
 
     /* 3: the lowering, of a well-formed translation unit */
     if (co->emit && !analysis.errors()) {
-        cc::Context &unit = open_unit(p, co, tokens.files);
+        cc::Unit &unit = open_unit(p, co, tokens.files);
         analysis.lower(unit, o->path);
         if (analysis.errors())
-            cc::ast_builder_close(&unit);
+            codegen::codegen_built_unit_close(&unit);
         else
             lowered = unit;
     }
     if (analysis.errors() && older_than_cplusplus20(o->edition))
-        pp::diag_closing_note(
-            p, "vcc's C++ analysis has the rules of C++20 and later only; an "
-               "older -std= is analysed by C++20's");
+        diag::closing_note_set(
+            pp::diagnostics(p),
+            "vcc's C++ analysis has the rules of C++20 and later only; an "
+            "older -std= is analysed by C++20's");
     if (analysis.errors() || syntax_errors)
         return 1;
     return 0;
@@ -620,7 +623,7 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
         (*tokens_object).read_c_preprocessor(*p);
         dump_preprocessed(*tokens_object, out.get());
     } else {
-        Optional<cc::Context &> lowered;
+        Optional<cc::Unit &> lowered;
         {
             OwnedObject<TokenStream> tokens_object(pp);
             TokenStream &tokens = *tokens_object;

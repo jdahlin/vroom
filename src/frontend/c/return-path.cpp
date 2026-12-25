@@ -435,7 +435,7 @@ static void return_path_step_add(cc::Context *c, cc::ReturnPath *path,
     s = &path->st[static_cast<size_t>(path->n++)];
     s->b = b, s->e = e, s->what = what, s->tb = s->te = 0;
     if (q) {
-        pp::DiagSpan r = cc::node_range(c, q);
+        diag::Span r = cc::node_range(c, q);
 
         s->tb = r.b, s->te = r.e;
     }
@@ -675,7 +675,7 @@ static uint32_t return_path_step_at(const cc::ReturnPathStep &s)
 
 /* the steps as labels "(1) 'x > 0' is false", ..., the last at the closing brace */
 static void return_path_report(cc::Context *c, uint32_t body,
-                               cc::ReturnPathReachState *f, pp::DiagRecord *d,
+                               cc::ReturnPathReachState *f, diag::Record *d,
                                uint32_t rbrace, const cc::Sym *y)
 {
     cc::ReturnPath path = {.f = f};
@@ -705,15 +705,18 @@ static void return_path_report(cc::Context *c, uint32_t body,
             else
                 snprintf(buf.data(), sizeof buf, "(%d) the condition %s", i + 1,
                          s->what);
-            pp::diag_record_label_add(c->p, d, s->tb, s->te, buf.data());
+            diag::record_label_add(pp::diagnostics(c->p), d, s->tb, s->te,
+                                   buf.data());
         } else {
             snprintf(buf.data(), sizeof buf, "(%d) %s", i + 1, s->what);
-            pp::diag_record_label_add(c->p, d, s->b, s->e, buf.data());
+            diag::record_label_add(pp::diagnostics(c->p), d, s->b, s->e,
+                                   buf.data());
         }
     }
     snprintf(buf.data(), sizeof buf, "(%d) '%.*s' ends here without a return",
              i + 1, CC_IDENTIFIER(y->name));
-    pp::diag_record_label_add(c->p, d, rbrace, rbrace + 1, buf.data());
+    diag::record_label_add(pp::diagnostics(c->p), d, rbrace, rbrace + 1,
+                           buf.data());
 }
 
 /* clang's -Wreturn-type at the body's closing brace (flow.c decides: k 1 "in all control
@@ -727,7 +730,7 @@ CC_PRIVATE VNOINLINE void return_type_check(cc::Context *c, uint32_t s,
     uint8_t small[64];
     cc::ReturnPathReachState f = {.brk = false};
     bool end = false;
-    pp::DiagRecord *d = nullptr;
+    diag::Record *d = nullptr;
 
     d = cc::report_warning_begin(
         c, "return-type", true, nullptr, rbrace,
@@ -755,10 +758,11 @@ CC_PRIVATE VNOINLINE void return_type_check(cc::Context *c, uint32_t s,
             f.ret) /* some paths return: show one that does not */
             cc::return_path_report(c, body, &f, d, rbrace, y);
     }
-    pp::diag_record_help_set(
-        c->p, d, "'%.*s' returns '%s': end it with a return statement",
-        CC_IDENTIFIER(y->name), cc::tyname(c, AST_TYPE(c, y->ty)->base));
-    pp::diag_record_emit(c->p, d);
+    diag::record_help_set(pp::diagnostics(c->p), d,
+                          "'%.*s' returns '%s': end it with a return statement",
+                          CC_IDENTIFIER(y->name),
+                          cc::tyname(c, AST_TYPE(c, y->ty)->base));
+    diag::record_emit(pp::diagnostics(c->p), d);
     if (f.lab != small)
         free(f.lab);
 }

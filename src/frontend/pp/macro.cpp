@@ -136,17 +136,17 @@ static VNOINLINE VCOLD void macro_named_variadic_warn(pp::Context *p,
         if (vt[i].kind == lex::LexTokenIdentifier &&
             vt[i + 1].kind == lex::LexTokenEllipsis) {
             static constexpr const char *const g[] = {"pedantic", nullptr};
-            pp::DiagInfo d = {.what = "warning",
-                              .loc = c->location + vt[i + 1].off,
-                              .r = nullptr,
-                              .nr = 0,
-                              .fx = nullptr,
-                              .nfx = 0,
-                              .ms = nullptr,
-                              .mlen = 0};
+            diag::Info d = {.what = "warning",
+                            .loc = c->location + vt[i + 1].off,
+                            .r = nullptr,
+                            .nr = 0,
+                            .fx = nullptr,
+                            .nfx = 0,
+                            .ms = nullptr,
+                            .mlen = 0};
 
-            if (pp::diag_warning_report(
-                    p, "variadic-macros", false, g, &d,
+            if (diag::warning_report(
+                    &p->diagnostics, "variadic-macros", false, g, &d,
                     "named variadic macros are a GNU extension"))
                 PP_HEADER_CACHE_REGION_REJECT(
                     p); /* (a replay would not say it) */
@@ -224,18 +224,18 @@ static uint32_t unused_macro_take(pp::Context *p, uint32_t id)
 
 static void unused_macro_warn(pp::Context *p, uint32_t loc)
 {
-    pp::DiagInfo d = {.what = "warning",
-                      .loc = loc,
-                      .r = nullptr,
-                      .nr = 0,
-                      .fx = nullptr,
-                      .nfx = 0,
-                      .ms = nullptr,
-                      .mlen = 0};
+    diag::Info d = {.what = "warning",
+                    .loc = loc,
+                    .r = nullptr,
+                    .nr = 0,
+                    .fx = nullptr,
+                    .nfx = 0,
+                    .ms = nullptr,
+                    .mlen = 0};
 
     /* (the level is the one where the macro is defined) */
-    pp::diag_warning_report(p, "unused-macros", false, nullptr, &d,
-                            "macro is not used");
+    diag::warning_report(&p->diagnostics, "unused-macros", false, nullptr, &d,
+                         "macro is not used");
 }
 
 VPRIV VNOINLINE void unused_macro_used(pp::Context *p, uint32_t id)
@@ -393,23 +393,23 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
         if (o && !o.disabled() && om != m && !om->builtin &&
             !pp::macro_is_same(om, m)) [[unlikely]] {
             uint32_t nloc = c->location + vt[b].off;
-            pp::DiagSpan r = {.b = nloc, .e = nloc + vt[b].len};
-            pp::DiagInfo d = {.what = "warning",
-                              .loc = nloc,
-                              .r = &r,
-                              .nr = 0,
-                              .fx = nullptr,
-                              .nfx = 0,
-                              .ms = nullptr,
-                              .mlen = 0};
+            diag::Span r = {.b = nloc, .e = nloc + vt[b].len};
+            diag::Info d = {.what = "warning",
+                            .loc = nloc,
+                            .r = &r,
+                            .nr = 0,
+                            .fx = nullptr,
+                            .nfx = 0,
+                            .ms = nullptr,
+                            .mlen = 0};
 
             /* (in <built-in>: the predefines are exempt, -D on the command line is not, as clang) */
             if ((c->lex_file != &p->builtin_file ||
                  vt[b].off >= p->options->predef_cmdl) &&
-                pp::diag_warning_report(p, "macro-redefined", true, nullptr, &d,
-                                        "'%.*s' macro redefined",
-                                        static_cast<int>(vt[b].len),
-                                        c->source + vt[b].off))
+                diag::warning_report(&p->diagnostics, "macro-redefined", true,
+                                     nullptr, &d, "'%.*s' macro redefined",
+                                     static_cast<int>(vt[b].len),
+                                     c->source + vt[b].off))
                 pp::macro_note_at(p, om, nloc, "previous definition is here");
         }
     }

@@ -21,24 +21,24 @@ CC_PRIVATE uint32_t node_new(cc::Context *c, int op, cc::AstQualifiedType ty,
 }
 
 /* the character range of n for a diagnostic (implicit conversions: their operand's) */
-CC_PRIVATE pp::DiagSpan node_range_bare(cc::Context *c, uint32_t n)
+CC_PRIVATE diag::Span node_range_bare(cc::Context *c, uint32_t n)
 {
     while (n && !c->span[n].e && AST_NODE(n)->op == cc::AstNodeCast &&
            AST_NODE(n)->a)
         n = AST_NODE(n)->a;
     if (!n)
-        return VCC_LITERAL(pp::DiagSpan, 0, 0);
+        return VCC_LITERAL(diag::Span, 0, 0);
     if (!c->span[n].e)
-        return VCC_LITERAL(pp::DiagSpan, AST_NODE(n)->loc,
+        return VCC_LITERAL(diag::Span, AST_NODE(n)->loc,
                            pp::token_end_find(c->p, AST_NODE(n)->loc));
-    return VCC_LITERAL(pp::DiagSpan, c->span[n].b,
+    return VCC_LITERAL(diag::Span, c->span[n].b,
                        pp::token_end_find(c->p, c->span[n].e));
 }
 
 /* ... with its outermost parentheses (clang's ParenExpr) */
-CC_PRIVATE pp::DiagSpan node_range(cc::Context *c, uint32_t n)
+CC_PRIVATE diag::Span node_range(cc::Context *c, uint32_t n)
 {
-    pp::DiagSpan r;
+    diag::Span r;
 
     while (n && !c->span[n].e && AST_NODE(n)->op == cc::AstNodeCast &&
            AST_NODE(n)->a)

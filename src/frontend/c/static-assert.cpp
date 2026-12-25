@@ -22,13 +22,14 @@ static VCOLD void static_assert_layout_note(cc::Context *c,
     int npad = 0;
     uint64_t end = 0, sorted = 0;
     bool flex = false, bits = false;
-    pp::DiagRecord *d = nullptr;
+    diag::Record *d = nullptr;
 
     if (!g->nfield || !cc::type_complete(c, t))
         return;
-    d = pp::diag_record_begin(
-        c->p, pp::DiagLevelNote, g->loc, "'%s' is %llu bytes (alignment %u)",
-        cc::tyname(c, t), static_cast<unsigned long long>(g->size), g->align);
+    d = diag::record_begin(pp::diagnostics(c->p), diag::LevelNote, g->loc,
+                           "'%s' is %llu bytes (alignment %u)",
+                           cc::tyname(c, t),
+                           static_cast<unsigned long long>(g->size), g->align);
     d->id = "vcc_record_layout";
     for (uint32_t i = 0; i < g->nfield; i++) {
         const cc::Field *f = &g->f[i];
@@ -52,8 +53,8 @@ static VCOLD void static_assert_layout_note(cc::Context *c,
             npad++;
             snprintf(b.data(), sizeof b, "%llu bytes of padding after this",
                      static_cast<unsigned long long>(f->off / 8 - end));
-            pp::diag_record_label_add(
-                c->p, d, pf->loc, pp::token_end_find(c->p, pf->loc), b.data());
+            diag::record_label_add(pp::diagnostics(c->p), d, pf->loc,
+                                   pp::token_end_find(c->p, pf->loc), b.data());
         }
         if (f->bitfield) {
             uint64_t e = (f->off + f->width + 7) / 8;
@@ -66,8 +67,8 @@ static VCOLD void static_assert_layout_note(cc::Context *c,
         npad++;
         snprintf(b.data(), sizeof b, "%llu bytes of padding at the end",
                  static_cast<unsigned long long>(g->size - end));
-        pp::diag_record_label_add(
-            c->p, d, g->f[g->nfield - 1].loc,
+        diag::record_label_add(
+            pp::diagnostics(c->p), d, g->f[g->nfield - 1].loc,
             pp::token_end_find(c->p, g->f[g->nfield - 1].loc), b.data());
     }
     /* the members in decreasing alignment (no bit-fields, no flexible array) */
@@ -85,17 +86,17 @@ static VCOLD void static_assert_layout_note(cc::Context *c,
                         valign_up(sorted, a) + cc::type_size(c, g->f[i].ty);
         sorted = valign_up(sorted, g->align);
         if (n && sorted < g->size)
-            pp::diag_record_help_set(
-                c->p, d,
+            diag::record_help_set(
+                pp::diagnostics(c->p), d,
                 "ordering its members by decreasing alignment "
                 "makes it %llu bytes",
                 static_cast<unsigned long long>(sorted));
     }
-    pp::diag_record_emit(c->p, d);
+    diag::record_emit(pp::diagnostics(c->p), d);
 }
 
 /* the records named by "sizeof(struct X)" / "sizeof(AST_TYPE)" in the source text of r */
-static VCOLD void static_assert_sizeof_layouts(cc::Context *c, pp::DiagSpan r)
+static VCOLD void static_assert_sizeof_layouts(cc::Context *c, diag::Span r)
 {
     size_t len = 0;
     const char *t = pp::source_text(c->p, r.b, r.e, &len), *e = nullptr;
@@ -146,7 +147,7 @@ static VCOLD void static_assert_sizeof_layouts(cc::Context *c, pp::DiagSpan r)
 /* an integer literal as written (clang's IntegerLiteral), not a folded constant */
 static bool static_assert_is_integer_literal(cc::Context *c, uint32_t e)
 {
-    pp::DiagSpan r = cc::node_range(c, e);
+    diag::Span r = cc::node_range(c, e);
     size_t len = 0;
     const char *t = pp::source_text(c->p, r.b, r.e, &len);
 
@@ -177,7 +178,7 @@ static uint32_t static_assert_failed_term(cc::Context *c, uint32_t e)
 static VCOLD VNOINLINE void
 static_assert_failure_report(cc::Context *c, uint32_t e, const char *msg)
 {
-    pp::DiagSpan r;
+    diag::Span r;
     size_t len = 0;
     const char *t = nullptr;
 
@@ -199,9 +200,9 @@ static_assert_failure_report(cc::Context *c, uint32_t e, const char *msg)
         return;
     }
     {
-        pp::DiagRecord *d = nullptr;
+        diag::Record *d = nullptr;
 
-        pp::diag_report_site_pc = port::return_address();
+        diag::report_site_pc = port::return_address();
         cc::report_error_limit(c), c->errors++, c->ndiag++;
         const char *selected_2 = nullptr;
         if (msg[0]) {
@@ -209,18 +210,17 @@ static_assert_failure_report(cc::Context *c, uint32_t e, const char *msg)
         } else {
             selected_2 = "";
         }
-        d = pp::diag_record_begin(
-            c->p, pp::DiagLevelError, r.b,
+        d = diag::record_begin(
+            pp::diagnostics(c->p), diag::LevelError, r.b,
             "static assertion failed due to requirement '%.*s'%s%s",
             static_cast<int>(len), t, selected_2, msg);
-        pp::diag_record_label_add(c->p, d, r.b, r.e, nullptr);
+        diag::record_label_add(pp::diagnostics(c->p), d, r.b, r.e, nullptr);
         /* a size that is the target's: say what it is on the other one */
         if (memmem(t, len, "long double", 11))
-            pp::diag_record_help_set(
-                c->p, d,
-                "'long double' has 8 bytes on Apple (it is "
-                "'double') and 16 on Arm Linux (binary128)");
-        pp::diag_record_emit(c->p, d);
+            diag::record_help_set(pp::diagnostics(c->p), d,
+                                  "'long double' has 8 bytes on Apple (it is "
+                                  "'double') and 16 on Arm Linux (binary128)");
+        diag::record_emit(pp::diagnostics(c->p), d);
     }
     while (AST_NODE(e)->op == cc::AstNodeCast && !c->span[e].e)
         e = AST_NODE(e)->a;
@@ -233,7 +233,7 @@ static_assert_failure_report(cc::Context *c, uint32_t e, const char *msg)
             !(cc::static_assert_is_integer_literal(c, AST_NODE(e)->a) &&
               cc::static_assert_is_integer_literal(
                   c, AST_NODE(e)->b))) { /* clang: nothing to evaluate */
-            std::array<pp::DiagSpan, 2> rr = {r, r};
+            std::array<diag::Span, 2> rr = {r, r};
             size_t ol = 0;
             const char *op = pp::source_text(
                 c->p, AST_NODE(e)->loc,

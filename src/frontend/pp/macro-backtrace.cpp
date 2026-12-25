@@ -89,8 +89,8 @@ VPRIV bool location_is_object_macro(pp::Context *p, uint32_t loc)
 
 /* "expanded from macro 'M'" at the body token spelled like the diagnosed one (the last #define before) */
 
-static void expansion_note_scan(pp::Context *p, pp::DiagRecord *top,
-                                pp::DiagRecord *after, const pp::Macro *m,
+static void expansion_note_scan(pp::Context *p, diag::Record *top,
+                                diag::Record *after, const pp::Macro *m,
                                 uint32_t before, const char *ms, uint32_t mlen,
                                 bool rng)
 {
@@ -146,16 +146,16 @@ static void expansion_note_scan(pp::Context *p, pp::DiagRecord *top,
         }
     }
     if (loc) {
-        pp::DiagRecord *n = pp::diag_record_begin(
-            p, pp::DiagLevelNote, loc, "expanded from macro '%.*s'",
+        diag::Record *n = diag::record_begin(
+            &p->diagnostics, diag::LevelNote, loc, "expanded from macro '%.*s'",
             static_cast<int>(common::intern_ents[m->name].len),
             common::intern_ents[m->name].s);
 
         if (len > 1 &&
             rng) /* (clang: the diagnostic's own ranges mapped into the macro; none, none) */
-            pp::diag_record_label_add(p, n, loc, loc + len, nullptr);
+            diag::record_label_add(&p->diagnostics, n, loc, loc + len, nullptr);
         n->id = "note_macro_expansion_here";
-        pp::diag_record_note_insert(top, after, n);
+        diag::record_note_insert(top, after, n);
     }
 }
 
@@ -330,9 +330,9 @@ static int expansion_chain_build(pp::Context *p, const pp::Macro *m,
 
 /* clang: an operand range in an argument of the invocation at b is shown in the note on the
    parameter's use in the body (with its parentheses), the use nearest the diagnosed token */
-static void expansion_argument_spans(pp::Context *p, pp::DiagRecord *k,
+static void expansion_argument_spans(pp::Context *p, diag::Record *k,
                                      const pp::ExpansionFrame *f, uint32_t b,
-                                     const pp::DiagRecordSpan *os, int nos)
+                                     const diag::RecordSpan *os, int nos)
 {
     const pp::FileEntry *e;
     const lex::Token *t;
@@ -394,9 +394,9 @@ static void expansion_argument_spans(pp::Context *p, pp::DiagRecord *k,
                 f->ft[lo - 1].kind == lex::LexTokenLeftParen &&
                 f->ft[hi + 1].kind == lex::LexTokenRightParen)
                 lo--, hi++;
-            pp::diag_record_label_add(p, k, f->base + f->ft[lo].off,
-                                      f->base + f->ft[hi].off + f->ft[hi].len,
-                                      nullptr);
+            diag::record_label_add(&p->diagnostics, k, f->base + f->ft[lo].off,
+                                   f->base + f->ft[hi].off + f->ft[hi].len,
+                                   nullptr);
         }
     }
 }
@@ -508,7 +508,7 @@ static uint32_t xargs(const lex::Token *q, const char *src, uint32_t b,
 }
 
 /* "the expansion of 'M' here: `...`" on the innermost note; false: nothing to add */
-static bool expansion_help_build(pp::Context *p, pp::DiagRecord *k,
+static bool expansion_help_build(pp::Context *p, diag::Record *k,
                                  const pp::ExpansionFrame *fr, int n,
                                  uint32_t b)
 {
@@ -542,18 +542,18 @@ static bool expansion_help_build(pp::Context *p, pp::DiagRecord *k,
                              &out);
     if (out.n >= pp::BacktraceBytes || !out.n)
         return false;
-    pp::diag_record_help_set(
-        p, k, "the expansion of '%.*s' here: `%.*s`",
+    diag::record_help_set(
+        &p->diagnostics, k, "the expansion of '%.*s' here: `%.*s`",
         static_cast<int>(common::intern_ents[fr[n - 1].m->name].len),
         common::intern_ents[fr[n - 1].m->name].s, static_cast<int>(out.n),
         out.s);
     return true;
 }
 
-static void expansion_note_add(pp::Context *p, pp::DiagRecord *top,
-                               pp::DiagRecord *after, const pp::Macro *m,
+static void expansion_note_add(pp::Context *p, diag::Record *top,
+                               diag::Record *after, const pp::Macro *m,
                                uint32_t before, const char *ms, uint32_t mlen,
-                               const pp::DiagRecordSpan *os, int nos, bool rng)
+                               const diag::RecordSpan *os, int nos, bool rng)
 {
     std::array<pp::ExpansionFrame, 64> fr;
     int budget = 4096, n = pp::expansion_chain_build(p, m, ms, mlen, before,
@@ -570,30 +570,29 @@ static void expansion_note_add(pp::Context *p, pp::DiagRecord *top,
         n > lim) /* clang: the first half and the last, "skipping N" between */
         head = (lim + 1) / 2, tail = lim / 2;
     for (int i = 0; i < n; i++) {
-        pp::DiagRecord *k;
+        diag::Record *k;
 
         if (i == head && tail) {
-            k = pp::diag_record_begin(
-                p, pp::DiagLevelNote, UINT32_MAX,
-                "(skipping %d expansions in backtrace; use "
-                "-fmacro-backtrace-limit=0 to see all)",
-                n - head - tail);
-            pp::diag_record_note_insert(top, after, k), after = k;
+            k = diag::record_begin(&p->diagnostics, diag::LevelNote, UINT32_MAX,
+                                   "(skipping %d expansions in backtrace; use "
+                                   "-fmacro-backtrace-limit=0 to see all)",
+                                   n - head - tail);
+            diag::record_note_insert(top, after, k), after = k;
             i = n - tail;
         }
-        k = pp::diag_record_begin(
-            p, pp::DiagLevelNote, fr[static_cast<size_t>(i)].loc,
+        k = diag::record_begin(
+            &p->diagnostics, diag::LevelNote, fr[static_cast<size_t>(i)].loc,
             "expanded from macro '%.*s'",
             static_cast<int>(
                 common::intern_ents[fr[static_cast<size_t>(i)].m->name].len),
             common::intern_ents[fr[static_cast<size_t>(i)].m->name].s);
         if (rng) /* (clang: the diagnostic's own ranges mapped into the macro) */
-            pp::diag_record_label_add(p, k, fr[static_cast<size_t>(i)].loc,
-                                      fr[static_cast<size_t>(i)].loc +
-                                          fr[static_cast<size_t>(i)].len,
-                                      nullptr);
+            diag::record_label_add(
+                &p->diagnostics, k, fr[static_cast<size_t>(i)].loc,
+                fr[static_cast<size_t>(i)].loc + fr[static_cast<size_t>(i)].len,
+                nullptr);
         k->id = "note_macro_expansion_here";
-        pp::diag_record_note_insert(top, after, k), after = k;
+        diag::record_note_insert(top, after, k), after = k;
         if (n == 1 && nos)
             pp::expansion_argument_spans(p, k, &fr[0], before, os, nos);
         if (i == n - 1)
@@ -632,14 +631,14 @@ VPRIV bool fixit_is_in_macro(const pp::Context *p, uint32_t b, uint32_t e)
     }
 }
 
-VPRIV void expansion_notes_adjust(pp::Context *p, pp::DiagRecord *top,
-                                  pp::DiagRecord *d)
+VPRIV void expansion_notes_adjust(pp::Context *p, diag::Record *top,
+                                  diag::Record *d)
 {
     const pp::Macro *xm;
     uint32_t b, ee;
     bool any = false;
 
-    std::array<pp::DiagRecordSpan, 8> os;
+    std::array<diag::RecordSpan, 8> os;
     int nos = 0;
     bool had = d->nspan > 0; /* (ranges of its own, before the invocation's) */
 
@@ -659,7 +658,7 @@ VPRIV void expansion_notes_adjust(pp::Context *p, pp::DiagRecord *top,
     }
     if (!any && (isalnum(static_cast<unsigned char>(d->ms[0])) ||
                  d->ms[0] == '_')) /* (clang: a name has a range, '{' not) */
-        pp::diag_record_label_add(p, d, b, ee, nullptr);
+        diag::record_label_add(&p->diagnostics, d, b, ee, nullptr);
     pp::expansion_note_add(p, top, d, xm, b, d->ms, d->mlen, os.data(), nos,
                            had);
 }

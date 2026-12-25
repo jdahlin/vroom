@@ -47,7 +47,7 @@ VPRIV void *virbuild_pass_scratch_get(CodegenContext *e, uint64_t bytes)
 VPRIV void virbuild_function_start(CodegenContext *e)
 {
     VirbuildContext *context = e->vir_builder;
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     uint32_t flags = 0;
     uint32_t symbol = e->walk_state->function_symbol;
 

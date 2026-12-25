@@ -575,7 +575,7 @@ void CrateLowering::refuse_destructor(Type *t, Location at)
     for (const uint32_t refused : refused_drops)
         if (refused == at.at)
             return;
-    refused_drops.append(at.at);
+    refused_drops.push_back(at.at);
     const Spelled spelled(program.types, t);
     program.unit.error(at, "E0493",
                        "destructor of `%s` cannot be evaluated at compile-time",
@@ -750,7 +750,7 @@ void FunctionLowering::free_box(Type *t, Value address)
     const List<FieldLayout> &fields = program.layout_of(t).variants[0];
     OwnedArray<Value> arguments;
     for (const FieldLayout &field : fields)
-        arguments.append(load(
+        arguments.push_back(load(
             field.type, b.offset(address, static_cast<int64_t>(field.offset))));
     call_function(types.definition(program.box_free, t->arguments),
                   arguments.data(), {});
@@ -779,8 +779,8 @@ Symbol CrateLowering::drop_symbol(Type *of)
     if (of->drop_symbol)
         return of->drop_symbol;
     of->drop_symbol = private_function(".Ldrop.%u");
-    pending_drops.append(of);
-    drops.append(of);
+    pending_drops.push_back(of);
+    drops.push_back(of);
     return of->drop_symbol;
 }
 

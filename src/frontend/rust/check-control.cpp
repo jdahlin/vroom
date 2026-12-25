@@ -51,16 +51,16 @@ void Checker::join(Join &j, Expression *e, Type *expected)
             if (!coerce(callable, pointer))
                 mismatch(callable->at, pointer, callable->type);
         j.type = pointer;
-        j.callables.resize(0);
+        j.callables.clear();
     }
     if (TypeTable::known(e->type)->is(Type::Kind::Never))
-        j.endless.append(e);
+        j.endless.push_back(e);
     else if (!j.type)
         j.type = TypeTable::known(e->type);
     else if (!coerce(e, j.type))
         mismatch(e->at, j.type, e->type);
     if (pointer && j.type == TypeTable::known(e->type))
-        j.callables.append(e);
+        j.callables.push_back(e);
 }
 
 Type *Checker::joined(Join &j)
@@ -117,7 +117,7 @@ void Checker::check_statement(Statement &s)
     if (s.defines) {
         auto *place = unit.pool.make<Local>();
         place->macro = s.defines;
-        scope.append(place);
+        scope.push_back(place);
         return;
     }
     if (!s.pattern) {
@@ -132,7 +132,7 @@ void Checker::check_statement(Statement &s)
         t = types.unknown();
         if (s.annotation)
             t = program.convert(*s.annotation, environment);
-        irrefutable.append(s.pattern);
+        irrefutable.push_back(s.pattern);
         pattern_scope = scope.size();
         check_pattern(s.pattern, t, Binding::Value);
         for (size_t i = pattern_scope; i < scope.size(); i++)
@@ -164,7 +164,7 @@ void Checker::check_statement(Statement &s)
                        "`else` clause of `let...else` does not diverge");
         ended = before;
     } else {
-        irrefutable.append(s.pattern);
+        irrefutable.push_back(s.pattern);
     }
     pattern_scope = scope.size();
     check_matched(s.value, s.pattern, t);
@@ -184,7 +184,7 @@ void Checker::check_condition(Expression *e)
         unit.unsupported(e->at, "a condition of this many parts");
         return;
     }
-    expressions.append(e);
+    expressions.push_back(e);
     e->adjustment = Adjustment::None;
     e->adjusted = nullptr;
     e->type = types.boolean;
@@ -304,7 +304,7 @@ Type *Checker::for_element(Expression *e)
     e->peeled = 0;
     if (over->kind == Expression::Kind::Range && over->left &&
         (over->right || !over->is_inclusive)) {
-        expressions.append(over);
+        expressions.push_back(over);
         over->type = types.unit_type;
         over->adjustment = Adjustment::None;
         over->adjusted = nullptr;
@@ -355,7 +355,7 @@ Type *Checker::check_for(Expression *e)
     Type *element = for_element(e);
     pattern_scope = outer;
     check_pattern(e->pattern, element, Binding::Value);
-    irrefutable.append(e->pattern);
+    irrefutable.push_back(e->pattern);
     OpenLoop open{.loop = e, .outer = loops};
     e->broken = false;
     loops = &open;

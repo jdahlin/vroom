@@ -175,7 +175,7 @@ static X64SimdPlan x64_simd_plan_for(CodegenContext *e, int op,
                                      bool b_vector, bool unary,
                                      unsigned width = 16)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     X64SimdPlan none = {};
     cc::AstQualifiedType et = T(c, vt)->base;
     auto size = static_cast<unsigned>(codegen_type_size(c, et));
@@ -652,7 +652,7 @@ static const X64StencilGroup *x64_stencil_select(CodegenContext *e, uint32_t n,
                                                  unsigned *variant,
                                                  uint32_t *key)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     const uint32_t *arg = &c->lists[x->b];
     unsigned count = x->c - 1;
@@ -702,7 +702,7 @@ static const X64StencilGroup *x64_stencil_select(CodegenContext *e, uint32_t n,
 static const X64Instruction *x64_instruction_select(CodegenContext *e,
                                                     uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     auto row = static_cast<unsigned>(c->ipool[N(c->lists[x->b + x->c - 1])->a]);
     const X64Instruction *in = &x64_instructions[row];
@@ -731,7 +731,7 @@ static bool x64_instruction_has_control(const X64Instruction *in)
 static void x64_instruction_append(CodegenContext *e, common::Buffer *rb,
                                    uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     const X64Instruction *in = x64_instruction_select(e, n);
     const uint32_t *arg = &c->lists[x->b];
@@ -827,7 +827,7 @@ static void x64_instruction_append(CodegenContext *e, common::Buffer *rb,
 }
 /* whether operand i of builtin call n (a stencil or an instruction) is in
    its block (not a constant) */
-static bool x64_stencil_operand_in_block(cc::Context *c, uint32_t n, unsigned i)
+static bool x64_stencil_operand_in_block(cc::Unit *c, uint32_t n, unsigned i)
 {
     const cc::Node *x = N(n);
     auto row = static_cast<unsigned>(c->ipool[N(c->lists[x->b + x->c - 1])->a]);
@@ -843,7 +843,7 @@ VPRIV bool x64_x86_stencil_operand(CodegenContext *e, uint32_t n, unsigned i)
     return codegen::x64_stencil_operand_in_block(e->compile_context, n, i);
 }
 
-bool x64_stencil_operands(cc::Context *c, uint32_t n, uint32_t *in_block)
+bool x64_stencil_operands(cc::Unit *c, uint32_t n, uint32_t *in_block)
 {
     const cc::Node *x = N(n);
 
@@ -866,7 +866,7 @@ bool x64_stencil_operands(cc::Context *c, uint32_t n, uint32_t *in_block)
 VPRIV void x64_x86_stencil_append(CodegenContext *e, common::Buffer *rb,
                                   uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     if (N(n)->aux == cc::CcBuiltinX86Instruction) {
         x64_instruction_append(e, rb, n);
         return;
@@ -910,7 +910,7 @@ VPRIV void x64_x86_stencil_append(CodegenContext *e, common::Buffer *rb,
 /* builtin call n's checks (features, constants) as it is built */
 VPRIV void x64_x86_stencil_check(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     if (N(n)->aux == cc::CcBuiltinX86Instruction) {
         x64_instruction_select(e, n);
         return;
@@ -1171,7 +1171,7 @@ VPRIV bool x64_vector_plan_get(CodegenContext *e, int op,
                                cc::AstQualifiedType vt, bool a_vector,
                                bool b_vector, bool unary, X64VectorPlan *out)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     X64SimdPlan p =
         x64_simd_plan_for(e, op, vt, a_vector, b_vector, unary,
                           static_cast<unsigned>(codegen_type_size(c, vt)));
@@ -1197,7 +1197,7 @@ VPRIV bool x64_x86_operation_code(CodegenContext *e, int op,
                                   cc::AstQualifiedType vt, uint32_t *code,
                                   bool *swapped)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     X64SimdPlan p = x64_simd_plan_for(
         e, op, vt, true, true, false,
         static_cast<unsigned>(codegen_type_size(e->compile_context, vt)));
@@ -1225,7 +1225,7 @@ VPRIV bool x64_x86_operation_code(CodegenContext *e, int op,
 VPRIV bool x64_x86_constant_argument(CodegenContext *e, uint32_t n,
                                      cc::Value *out)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     if (cc::eval(c, n, out) && out->kind == cc::CcValueInteger)
         return true;
@@ -1244,7 +1244,7 @@ VPRIV bool x64_x86_constant_argument(CodegenContext *e, uint32_t n,
 
 /* the code of a builtin of the instruction table that takes vectors (and a
    constant) to a vector; the target must have its feature */
-static bool x64_table_code(cc::Context *c, CodegenContext *e, uint32_t n,
+static bool x64_table_code(cc::Unit *c, CodegenContext *e, uint32_t n,
                            uint32_t fn, uint32_t *code, unsigned *operands)
 {
     const cc::Node *x = N(n);
@@ -1335,7 +1335,7 @@ static const struct X64HalvedBuiltin {
 
 /* the code of the half's instruction of such a builtin, node n; the target
    must have AVX2 */
-static bool x64_halved_code(cc::Context *c, uint32_t n, uint32_t fn,
+static bool x64_halved_code(cc::Unit *c, uint32_t n, uint32_t fn,
                             uint32_t *code, bool *count)
 {
     const cc::Node *x = N(n);
@@ -1490,7 +1490,7 @@ static constexpr auto x64_mixed_builtins = std::to_array<X64MixedBuiltin>({
 });
 
 /* argument n's integer constant: e as in x64_float_code */
-static bool x64_known_argument(cc::Context *c, CodegenContext *e, uint32_t n,
+static bool x64_known_argument(cc::Unit *c, CodegenContext *e, uint32_t n,
                                int64_t *known)
 {
     cc::Value value{};
@@ -1504,7 +1504,7 @@ static bool x64_known_argument(cc::Context *c, CodegenContext *e, uint32_t n,
     return true;
 }
 
-static bool x64_mixed_code(cc::Context *c, CodegenContext *e, uint32_t n,
+static bool x64_mixed_code(cc::Unit *c, CodegenContext *e, uint32_t n,
                            uint32_t fn, X86Operator *out)
 {
     const cc::Node *x = N(n);
@@ -1569,7 +1569,7 @@ static bool x64_mixed_code(cc::Context *c, CodegenContext *e, uint32_t n,
 }
 
 /* the gathers: a zmm one whose mask is all ones, a ymm one by its mask, a vector */
-static bool x64_gather_code(cc::Context *c, CodegenContext *e, uint32_t n,
+static bool x64_gather_code(cc::Unit *c, CodegenContext *e, uint32_t n,
                             uint32_t fn, X86Operator *out)
 {
     constexpr uint32_t qwords = vir::VirInsnFlagGatherQwords,
@@ -1644,7 +1644,7 @@ VPRIV bool x64_mixed_builtin_code(CodegenContext *e, uint32_t n,
    min, sqrt, round, the permutes, and as vir::Op::X86Dot the fused
    multiply-add and the blends (all lanes, the current rounding), node n in
    function fn; e: the walker's state, for the constants it holds, or null */
-static bool x64_float_code(cc::Context *c, CodegenContext *e, uint32_t n,
+static bool x64_float_code(cc::Unit *c, CodegenContext *e, uint32_t n,
                            uint32_t fn, X86Operator *out)
 {
     const cc::Node *x = N(n);
@@ -1869,7 +1869,7 @@ VPRIV bool x64_float_builtin_code(CodegenContext *e, uint32_t n,
     return codegen::x64_float_code(e->compile_context, e, n, fn, out);
 }
 
-X86Operator x64_operator_of(cc::Context *c, uint32_t n, uint32_t fn)
+X86Operator x64_operator_of(cc::Unit *c, uint32_t n, uint32_t fn)
 {
     X86Operator out;
     const cc::Node *x = N(n);
@@ -1985,7 +1985,7 @@ bool x64_shuffle_of(const int *bytes, X86Shuffle *out)
 
 VPRIV int x64_x86_crossing_builtin(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     if (x->aux != cc::CcBuiltinX86Stencil || x->c < 2)
         return 0;
