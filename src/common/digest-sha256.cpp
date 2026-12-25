@@ -2,6 +2,7 @@
  * SHA-256 (FIPS 180-4), for Mach-O code signatures.
  */
 #include <array>
+#include "common/bytes.h"
 #include "common/digest.h"
 #include <string.h>
 
@@ -99,9 +100,7 @@ void digest_sha256(const void *data, size_t len, uint8_t out[32])
         tl = 128;
     }
     uint64_t bits = static_cast<uint64_t>(len) * 8;
-    for (int i = 0; i < 8; i++)
-        t[tl - 1 - static_cast<size_t>(i)] =
-            static_cast<uint8_t>(bits >> (8 * i));
+    vbytes_store_u64_be(t.data() + tl - 8, bits);
     sha_block(h.data(), t.data());
     if (tl == 128)
         sha_block(h.data(), t.data() + 64);

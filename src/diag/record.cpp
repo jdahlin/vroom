@@ -79,7 +79,7 @@ VPRIV int diag_level_from_name(const char *what)
 static char *dstr(pp::Context *p, const char *s, size_t n)
 {
     char *r =
-        static_cast<char *>(common::arena_alloc(&p->permanent_region, n + 1));
+        static_cast<char *>(common::region_alloc(&p->permanent_region, n + 1));
 
     memcpy(r, s, n);
     r[n] = 0;
@@ -116,7 +116,7 @@ pp::DiagRecord *diag_record_begin_va(pp::Context *p, int level, uint32_t loc,
                                      const char *fmt, va_list ap)
 {
     auto *d = static_cast<pp::DiagRecord *>(
-        common::arena_alloc(&p->permanent_region, sizeof(pp::DiagRecord)));
+        common::region_alloc(&p->permanent_region, sizeof(pp::DiagRecord)));
     std::array<char, 2048> msg;
     int n = vsnprintf(msg.data(), sizeof(msg), fmt, ap);
 
@@ -195,7 +195,7 @@ void diag_record_label_add(pp::Context *p, pp::DiagRecord *d, uint32_t b,
         } else {
             c = 4;
         }
-        auto *n = static_cast<pp::DiagRecordSpan *>(common::arena_alloc(
+        auto *n = static_cast<pp::DiagRecordSpan *>(common::region_alloc(
             &p->permanent_region, c * sizeof(pp::DiagRecordSpan)));
 
         if (d->nspan)
@@ -258,7 +258,7 @@ void diag_record_fixit_add(pp::Context *p, pp::DiagRecord *d, uint32_t b,
         } else {
             c = 4;
         }
-        auto *n = static_cast<pp::DiagRecordFixit *>(common::arena_alloc(
+        auto *n = static_cast<pp::DiagRecordFixit *>(common::region_alloc(
             &p->permanent_region, c * sizeof(pp::DiagRecordFixit)));
 
         if (d->nfix)

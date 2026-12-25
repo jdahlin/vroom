@@ -13,13 +13,13 @@ CC_PRIVATE uint32_t builtin_strncmp_zero_fold(cc::Context *c,
 {
     cc::Value cv;
 
-    if (args->n != 3 || !cc::eval(c, args->v[2], &cv) ||
+    if (args->size() != 3 || !cc::eval(c, (*args)[2], &cv) ||
         cv.kind != cc::CcValueInteger || cv.i)
         return 0;
     uint32_t n =
         cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt), loc);
     for (int i = 2; i >= 0; i--)
-        n = cc::lowering_sequence(c, args->v[i], n);
+        n = cc::lowering_sequence(c, (*args)[i], n);
     return n;
 }
 
@@ -55,8 +55,8 @@ CC_PRIVATE uint32_t builtin_narrow_math_build(cc::Context *c, const char *name,
         uint32_t fn = cc::node_new(c, cc::AstNodeVariable, ft, loc);
         AST_NODE(fn)->a = s;
         cc::IdList args;
-        cc::id_list_init(&args);
-        cc::id_list_append(c, &args, AST_NODE(arg)->a);
+        cc::id_list_init(c, &args);
+        cc::id_list_append(&args, AST_NODE(arg)->a);
         uint32_t n = cc::node_new(c, cc::AstNodeCall,
                                   cc::type_basic(cc::AstTypeFloat), loc);
         AST_NODE(n)->a = cc::conversion_decay(c, fn);
@@ -93,7 +93,7 @@ CC_PRIVATE uint32_t builtin_fp_sign_build(cc::Context *c, const char *name,
     cc::AstQualifiedType t = cc::type_basic(selected);
     if ((AST_TYPE(c, ft)->flags &
          (cc::AstTypeFlagNoPrototype | cc::AstTypeFlagVariadic)) ||
-        args->n != (copy ? 2 : 1) ||
+        args->size() != (copy ? 2 : 1) ||
         !cc::type_is_compatible(
             c, ft,
             cc::builtin_signature_function_type(c, copy ? (extended ? "DDD"
@@ -104,11 +104,11 @@ CC_PRIVATE uint32_t builtin_fp_sign_build(cc::Context *c, const char *name,
                                                                     : "dd"))))
         return 0;
     cc::Value a, b;
-    if (!cc::builtin_has_effects(c, args->v[0], true) &&
-        cc::eval(c, args->v[0], &a) && a.kind == cc::CcValueFloat &&
+    if (!cc::builtin_has_effects(c, (*args)[0], true) &&
+        cc::eval(c, (*args)[0], &a) && a.kind == cc::CcValueFloat &&
         (!copy ||
-         (!cc::builtin_has_effects(c, args->v[1], true) &&
-          cc::eval(c, args->v[1], &b) && b.kind == cc::CcValueFloat))) {
+         (!cc::builtin_has_effects(c, (*args)[1], true) &&
+          cc::eval(c, (*args)[1], &b) && b.kind == cc::CcValueFloat))) {
         U128 q = 0;
         if (a.ld) {
             q = a.q;
@@ -125,9 +125,9 @@ CC_PRIVATE uint32_t builtin_fp_sign_build(cc::Context *c, const char *name,
         /* Keep the original constant node: converting through host double
 		   would quiet or canonicalize a signaling NaN payload. */
         if (((q ^ sign) >> 127)) {
-            return cc::neg(c, args->v[0]);
+            return cc::neg(c, (*args)[0]);
         }
-        return args->v[0];
+        return (*args)[0];
     }
     if (extended)
         return 0;
@@ -152,14 +152,14 @@ CC_PRIVATE uint32_t builtin_fp_sign_build(cc::Context *c, const char *name,
     std::array<uint32_t, 2> tmp;
     std::array<uint32_t, 2> raw;
     std::array<uint32_t, 2> pre;
-    for (uint32_t i = 0; i < args->n; i++) {
+    for (uint32_t i = 0; i < args->size(); i++) {
         uint32_t s = cc::symbol_new(c, cc::AstSymbolVariable, 0, t, loc);
         c->syms[s].sc = cc::AstStorageAuto;
         tmp[i] = cc::node_new(c, cc::AstNodeVariable, t, loc);
         AST_NODE(tmp[i])->a = s;
         AST_NODE(tmp[i])->flags = cc::AstNodeFlagLvalue;
         pre[i] = cc::node_new_operands(c, cc::AstNodeAssign, t, loc, tmp[i],
-                                       args->v[i]);
+                                       (*args)[i]);
         uint32_t ptr = cc::cast_insert(c, cc::address_of_build(c, tmp[i], loc),
                                        cc::type_pointer(c, bits),
                                        cc::AstCastPointerToPointer);
@@ -217,7 +217,7 @@ CC_PRIVATE uint32_t builtin_fast_math_build(cc::Context *c, const char *name,
     cc::AstQualifiedType t = cc::type_basic(selected);
     if ((AST_TYPE(c, ft)->flags &
          (cc::AstTypeFlagNoPrototype | cc::AstTypeFlagVariadic)) ||
-        args->n != (power ? 2 : 1) ||
+        args->size() != (power ? 2 : 1) ||
         !cc::type_is_compatible(
             c, ft,
             cc::builtin_signature_function_type(c, power    ? "ddd"
@@ -227,8 +227,8 @@ CC_PRIVATE uint32_t builtin_fast_math_build(cc::Context *c, const char *name,
     cc::Value exponent;
     double e = 0.5;
     if (power) {
-        if (cc::builtin_has_effects(c, args->v[1], true) ||
-            !cc::eval(c, args->v[1], &exponent) ||
+        if (cc::builtin_has_effects(c, (*args)[1], true) ||
+            !cc::eval(c, (*args)[1], &exponent) ||
             exponent.kind != cc::CcValueFloat || exponent.ld)
             return 0;
         e = exponent.f;
@@ -246,8 +246,8 @@ CC_PRIVATE uint32_t builtin_fast_math_build(cc::Context *c, const char *name,
     }
     if (e == 0.25 || e == 0.5) {
         cc::IdList one;
-        cc::id_list_init(&one);
-        cc::id_list_append(c, &one, args->v[0]);
+        cc::id_list_init(c, &one);
+        cc::id_list_append(&one, (*args)[0]);
         int selected_2 = 0;
         if (e == 0.25) {
             selected_2 = cc::CcBuiltinFastRoot4;
@@ -262,7 +262,7 @@ CC_PRIVATE uint32_t builtin_fast_math_build(cc::Context *c, const char *name,
     } else {
         n = static_cast<unsigned>(e);
     }
-    uint32_t pre[8], np = 0, value = args->v[0],
+    uint32_t pre[8], np = 0, value = (*args)[0],
                      result = cc::node_float_new(c, 1.0, t, loc);
     for (;;) {
         /* Every reusable factor is materialized, including the original base:

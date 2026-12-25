@@ -30,56 +30,18 @@ namespace ld
 static void dso_tab_put(ld::Context *ctx, const char *name, uint32_t d,
                         uint32_t idx)
 {
-    uint32_t len = static_cast<uint32_t>(strlen(name)),
-             h = ld::name_hash(name, len);
-
-    if (!ctx->dso.symbols.v ||
-        (ctx->dso.symbols.n + 1) * 2 > ctx->dso.symbols.mask) {
-        uint32_t m = 0;
-        if (ctx->dso.symbols.v) {
-            m = (ctx->dso.symbols.mask + 1) * 2;
-        } else {
-            m = 4096;
-        }
-        auto *nv = static_cast<ld::DsoSym *>(
-            ld::region_alloc(static_cast<size_t>(m) * sizeof(ld::DsoSym)));
-        memset(nv, 0, static_cast<size_t>(m) * sizeof(ld::DsoSym));
-
-        for (uint32_t k = 0; ctx->dso.symbols.v && k <= ctx->dso.symbols.mask;
-             k++)
-            if (ctx->dso.symbols.v[k].name) {
-                uint32_t j = ctx->dso.symbols.v[k].h & (m - 1);
-
-                while (nv[j].name)
-                    j = (j + 1) & (m - 1);
-                nv[j] = ctx->dso.symbols.v[k];
-            }
-        ctx->dso.symbols.v = nv;
-        ctx->dso.symbols.mask = m - 1;
-    }
-    uint32_t j = h & ctx->dso.symbols.mask;
-
-    for (; ctx->dso.symbols.v[j].name; j = (j + 1) & ctx->dso.symbols.mask)
-        if (ctx->dso.symbols.v[j].h == h && ctx->dso.symbols.v[j].len == len &&
-            !memcmp(ctx->dso.symbols.v[j].name, name, len))
-            return; /* an earlier object's definition wins */
-    ctx->dso.symbols.n++;
-    ctx->dso.symbols.v[j] = VCC_LITERAL(ld::DsoSym, .name = name, .len = len,
-                                        .h = h, .dso = d, .idx = idx);
+    /* (an earlier object's definition wins) */
+    ctx->dso.symbols.try_emplace(ld::name_key(name), {.dso = d, .idx = idx});
 }
 
 VPRIV const ld::DsoSym *dso_lookup(ld::Context *ctx, const char *name)
 {
-    if (!ctx->dso.symbols.v)
+    if (ctx->dso.symbols.empty())
         return nullptr;
-    uint32_t len = static_cast<uint32_t>(strlen(name)),
-             h = ld::name_hash(name, len), j = h & ctx->dso.symbols.mask;
-
-    for (; ctx->dso.symbols.v[j].name; j = (j + 1) & ctx->dso.symbols.mask)
-        if (ctx->dso.symbols.v[j].h == h && ctx->dso.symbols.v[j].len == len &&
-            !memcmp(ctx->dso.symbols.v[j].name, name, len))
-            return &ctx->dso.symbols.v[j];
-    return nullptr;
+    auto at = ctx->dso.symbols.find(ld::name_key(name));
+    if (at == ctx->dso.symbols.end())
+        return nullptr;
+    return &at->second;
 }
 
 /* a defined, exported .dynsym entry of its default version */
@@ -186,8 +148,8 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
                     DBAD("%s: invalid .gnu.version_d", d->path);
                 const uint8_t *e = b + vd->sh_offset + off;
                 uint16_t ndx = 0;
-                uint32_t aux = ld::u32_load(e + 12),
-                         next = ld::u32_load(e + 16);
+                uint32_t aux = vbytes_load_u32(e + 12),
+                         next = vbytes_load_u32(e + 16);
 
                 memcpy(&ndx, e + 4, 2);
                 ndx &= 0x7fff;
@@ -196,7 +158,7 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
                 } else {
                     if (!common::checked_range(off + aux, 8, vd->sh_size))
                         DBAD("%s: invalid .gnu.version_d", d->path);
-                    uint32_t nm = ld::u32_load(e + aux);
+                    uint32_t nm = vbytes_load_u32(e + aux);
 
                     if (nm >= d->dstrsz)
                         DBAD("%s: invalid version name", d->path);
@@ -257,9 +219,9 @@ VPRIV void dso_add(ld::Context *ctx, const char *path, const uint8_t *buf,
             d->soname = path;
         }
     }
-    uint32_t di = ctx->dso.dsos.n;
+    uint32_t di = ctx->dso.dsos.size();
 
-    VVEC_PUSH(ctx->dso.dsos, d, ld::region_alloc);
+    ctx->dso.dsos.push_back(d);
     for (uint32_t k = 1; k < d->ndsym; k++)
         if (ld::dso_sym_def(d, k))
             ld::dso_tab_put(ctx, d->dstr + d->dsym[k].st_name, di, k);
@@ -403,13 +365,12 @@ static void expand_script(ld::Context *ctx, ld::InputVector *outv,
             for (uint32_t k = 0;
                  port::path_access_at(ctx->options.directory_fd, file,
                                       port::ACCESS_READ) &&
-                 k < ctx->options.library_directories.n;
+                 k < ctx->options.library_directories.size();
                  k++) {
                 c = static_cast<char *>(ld::region_alloc(
-                    strlen(ctx->options.library_directories.v[k]) +
-                    strlen(word) + 2));
-                sprintf(c, "%s/%s", ctx->options.library_directories.v[k],
-                        word);
+                    strlen(ctx->options.library_directories[k]) + strlen(word) +
+                    2));
+                sprintf(c, "%s/%s", ctx->options.library_directories[k], word);
                 file = c;
             }
         }
@@ -451,7 +412,7 @@ VPRIV void input_expand(ld::Context *ctx, ld::InputVector *outv,
     }
     in.buf = b;
     in.size = n;
-    VVEC_PUSH(*outv, in, ld::region_alloc);
+    outv->push_back(in);
 }
 
 } // namespace ld

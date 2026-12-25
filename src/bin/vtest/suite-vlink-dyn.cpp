@@ -178,68 +178,70 @@ char *judge(void *, const Instance &instance)
     const Mode &m = *chosen;
     char *tag = text_format("%s-%s", program, m.name);
     char *obj = text_format("%s/%s.o", c->work, tag);
-    Array<char *> a;
-    a.add() = text_format("--target=%s", c->host.triple);
+    common::vector<char *> a;
+    a.push_back(text_format("--target=%s", c->host.triple));
     if (!strcmp(c->host.cpu, "aarch64")) {
         /* the target's glibc headers (host.cpp: the sysroot's, else this system's) */
-        a.add() = text_dup("-isystem");
-        a.add() = text_format("%s/freestanding", c->host.headers);
-        a.add() = text_dup("-isystem");
-        a.add() = text_dup(c->host.arch_include);
-        a.add() = text_dup("-isystem");
-        a.add() = text_dup(c->host.system_include);
+        a.push_back(text_dup("-isystem"));
+        a.push_back(text_format("%s/freestanding", c->host.headers));
+        a.push_back(text_dup("-isystem"));
+        a.push_back(text_dup(c->host.arch_include));
+        a.push_back(text_dup("-isystem"));
+        a.push_back(text_dup(c->host.system_include));
     }
-    a.add() = text_dup("-O1");
-    a.add() = text_dup("-c");
+    a.push_back(text_dup("-O1"));
+    a.push_back(text_dup("-c"));
     for (const char *f : m.compile)
         if (*f)
-            a.add() = text_dup(f);
-    a.add() = text_format("%s/src/test/vlink-dyn/%s.c", c->root, program);
-    a.add() = text_dup("-o");
-    a.add() = obj;
+            a.push_back(text_dup(f));
+    a.push_back(text_format("%s/src/test/vlink-dyn/%s.c", c->root, program));
+    a.push_back(text_dup("-o"));
+    a.push_back(obj);
     char *err = nullptr;
-    if (compile_capture(c->root, a.v, a.n, &err, nullptr))
+    if (compile_capture(c->root, a.data(), static_cast<int>(a.size()), &err,
+                        nullptr))
         return text_format("compile: %.300s", text_or_empty(err));
     /* a shared object beside the program (NAME-lib.c, always -fPIC), which it loads by the image's directory, or
        is linked against (a program named *imported*) */
-    Array<char *> inputs;
-    inputs.add() = obj;
+    common::vector<char *> inputs;
+    inputs.push_back(obj);
     char *lib_source =
         text_format("%s/src/test/vlink-dyn/%s-lib.c", c->root, program);
     if (file_exists(lib_source)) {
         char *lib_object = text_format("%s/%s-lib.o", c->work, tag);
-        Array<char *> b;
-        b.add() = text_format("--target=%s", c->host.triple);
-        b.add() = text_dup("-O1");
-        b.add() = text_dup("-fPIC");
-        b.add() = text_dup("-c");
-        b.add() = lib_source;
-        b.add() = text_dup("-o");
-        b.add() = lib_object;
+        common::vector<char *> b;
+        b.push_back(text_format("--target=%s", c->host.triple));
+        b.push_back(text_dup("-O1"));
+        b.push_back(text_dup("-fPIC"));
+        b.push_back(text_dup("-c"));
+        b.push_back(lib_source);
+        b.push_back(text_dup("-o"));
+        b.push_back(lib_object);
         char *lib_err = nullptr;
-        if (compile_capture(c->root, b.v, b.n, &lib_err, nullptr))
+        if (compile_capture(c->root, b.data(), static_cast<int>(b.size()),
+                            &lib_err, nullptr))
             return text_format("compile lib: %.300s", text_or_empty(lib_err));
         char *lib = text_format("%s/%s-lib.so", c->work, tag);
         if (char *why =
                 native_link_shared(c->host, c->work, lib, &lib_object, 1))
             return why;
         if (strstr(program, "imported"))
-            inputs.add() = lib;
+            inputs.push_back(lib);
     }
-    Array<char *> extra;
+    common::vector<char *> extra;
     for (const char *f : m.link)
         if (*f)
-            extra.add() = text_dup(f);
-    if (inputs.n > 1) {
-        extra.add() = text_dup("-rpath");
-        extra.add() = c->work;
+            extra.push_back(text_dup(f));
+    if (std::ssize(inputs) > 1) {
+        extra.push_back(text_dup("-rpath"));
+        extra.push_back(c->work);
     }
     if (!strcmp(m.name, "dynlist"))
-        extra.add() = text_format(
-            "--dynamic-list=%s/src/test/vlink-dyn/exported.list", c->root);
-    NativeResult r =
-        native_link_and_run(c->host, c->work, tag, inputs.v, inputs.n, extra.v,
-                            extra.n, m.pie, m.static_link);
+        extra.push_back(text_format(
+            "--dynamic-list=%s/src/test/vlink-dyn/exported.list", c->root));
+    NativeResult r = native_link_and_run(
+        c->host, c->work, tag, inputs.data(), static_cast<int>(inputs.size()),
+        extra.data(), static_cast<int>(extra.size()), m.pie, m.static_link);
     if (r.why)
         return r.why;
     if (r.exit_code)
@@ -284,13 +286,13 @@ int run_suite(const Host &h, const Options &o)
     workspace = collector.fixtures().add<Context, workspace_up>("workspace",
                                                                 FixtureSuite);
     std::array<const char *, 1> suffixes = {".c"};
-    Array<char *> files;
+    common::vector<char *> files;
     files_below(text_format("%s/src/test/vlink-dyn", h.source_root),
                 suffixes.data(), 1, &files);
-    Array<const char *> mode_names;
+    common::vector<const char *> mode_names;
     for (const Mode &m : modes)
-        mode_names.add() = m.name;
-    for (int i = 0; i < files.n; i++) {
+        mode_names.push_back(m.name);
+    for (int i = 0; i < std::ssize(files); i++) {
         char *program = text_dup(files[i]);
         program[strlen(program) - 2] = 0;
         /* NAME.aarch64.c: another target's program is not ours */
@@ -302,7 +304,8 @@ int run_suite(const Host &h, const Options &o)
         if (strstr(program, "-lib"))
             continue;
         Test &test = collector.test(program)
-                         .parametrize("mode", mode_names.v, mode_names.n)
+                         .parametrize("mode", mode_names.data(),
+                                      static_cast<int>(mode_names.size()))
                          .uses({workspace});
         for (const Mode &m : modes) {
             /* dlsym needs the loader */

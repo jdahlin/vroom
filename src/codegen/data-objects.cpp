@@ -12,6 +12,7 @@
  * statics it points to get emitted too.  Errors (an object too large, a non-constant initializer)
  * longjmp to e->bail and drop this object only.
  */
+#include "common/bytes.h"
 #include "port/jump.h"
 #include <algorithm>
 #include "common/keep-extremum.h"
@@ -37,9 +38,8 @@ static void codegen_data_store(CodegenContext *e, uint64_t off, uint64_t v,
                off + static_cast<uint64_t>(n) - e->data.n);
         e->data.n = off + static_cast<uint64_t>(n);
     }
-    for (int i = 0; i < n; i++)
-        e->data.p[off + static_cast<uint64_t>(i)] =
-            static_cast<char>(v >> (8 * i));
+    common::bytes_store(
+        static_cast<uint8_t *>(static_cast<void *>(e->data.p)) + off, v, n);
     if (n && off < e->relocation_end) [[unlikely]]
         for (uint32_t j = 0; j < e->relocation_count;
              j++) /* overwritten: the relocation goes */
@@ -474,7 +474,7 @@ static void codegen_data_item_append(CodegenContext *e, uint64_t size,
 }
 
 /* the bytes in e->data with e->rel, as directives */
-static void codegen_data_directives_append(CodegenContext *e, common::Tbuf *b,
+static void codegen_data_directives_append(CodegenContext *e, common::Buffer *b,
                                            uint64_t size)
 {
     uint64_t o = 0;
@@ -586,7 +586,7 @@ VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s)
 {
     cc::Context *c = e->compile_context;
     SymbolInfo y = SymbolInfo::of(c, s, false);
-    common::Tbuf *b = &e->out;
+    common::Buffer *b = &e->out;
     size_t start = b->n;
     uint64_t size = codegen_type_size(c, y.type);
     uint32_t align = codegen_symbol_alignment(c, s);
@@ -933,7 +933,7 @@ VPRIV void codegen_string_literal_emit(CodegenContext *e, uint32_t i)
 {
     cc::Context *c = e->compile_context;
     const Cstr *s = &c->strs[i];
-    common::Tbuf *b = &e->out;
+    common::Buffer *b = &e->out;
     size_t start = b->n;
     bool nul = false;
     uint64_t n = static_cast<uint64_t>(s->n) * s->esz;
@@ -973,12 +973,12 @@ VPRIV void codegen_string_literal_emit(CodegenContext *e, uint32_t i)
             common::vtext_string_append(
                 b, "\t.section\t.rodata,\"a\",@progbits\n");
         else
-            common::vtext_format_append(
+            common::buffer_format_append(
                 b, "\t.section\t.rodata.str%u.%u,\"aMS\",@progbits,%u\n",
                 s->esz, s->esz, s->esz);
         if (s->esz > 1)
-            common::vtext_format_append(b, "\t.p2align\t%d\n",
-                                        s->esz == 2 ? 1 : 2);
+            common::buffer_format_append(b, "\t.p2align\t%d\n",
+                                         s->esz == 2 ? 1 : 2);
         codegen_item_close(e, h);
         h = codegen_item_open(e, CodegenItemLabel);
         memcpy(codegen_item_room_need(e, 4), &ref, 4);
@@ -1004,11 +1004,12 @@ VPRIV void codegen_string_literal_emit(CodegenContext *e, uint32_t i)
     else if (nul)
         common::vtext_string_append(b, "\t.section\t.rodata,\"a\",@progbits\n");
     else
-        common::vtext_format_append(
+        common::buffer_format_append(
             b, "\t.section\t.rodata.str%u.%u,\"aMS\",@progbits,%u\n", s->esz,
             s->esz, s->esz);
     if (s->esz > 1)
-        common::vtext_format_append(b, "\t.p2align\t%d\n", s->esz == 2 ? 1 : 2);
+        common::buffer_format_append(b, "\t.p2align\t%d\n",
+                                     s->esz == 2 ? 1 : 2);
     common::vtext_string_append(b, ".L.str.");
     common::vtext_unsigned_append(b, i);
     common::vtext_string_append(b, ":\n");

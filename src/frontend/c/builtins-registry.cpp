@@ -12,11 +12,11 @@ CC_PRIVATE void builtin_arity_check(cc::Context *c, uint32_t loc, unsigned want,
                                     const cc::IdList *args)
 {
     pp::DiagSpan r = {.b = loc, .e = pp::token_end_find(c->p, loc)};
-    unsigned have = args->n;
+    unsigned have = args->size();
 
     if (have &&
         AST_NODE_IS_ERROR(
-            args->v
+            args->data()
                 [have -
                  1])) /* the ')' was missing (cc_builtin_arguments_parse): said */
         return;

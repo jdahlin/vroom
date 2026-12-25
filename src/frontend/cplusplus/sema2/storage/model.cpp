@@ -8,8 +8,8 @@
 #include "member-pointer-value.h"
 #include "../model/lookup.h"
 #include "common/fail.h"
+#include "common/hash.h"
 #include "frontend/sema2-x86-builtins.h"
-#include <bit>
 #include <ranges>
 
 namespace cplusplus::sema2
@@ -2680,8 +2680,8 @@ Storage::HiddenKey Storage::hidden_key(Name name, ParameterList types) const
 {
     uint32_t number = name.packed();
     for (Parameter parameter : types)
-        number = std::rotl(number, 5) * 0x9e3779b1u ^
-                 parameter.type.unqualified().stored().hashed();
+        number = common::hash_u64(common::pair_key(
+            number, parameter.type.unqualified().stored().hashed()));
     return {.number = number};
 }
 
@@ -2695,7 +2695,7 @@ Storage::HiddenKey Storage::hidden_key(Declaration hidden) const
 Optional<Class> Scope::hidden_class(Name name) const
 {
     for (Optional<DeclarationIndex> d =
-             home->hidden_names.find(slot, home->hidden_key(name));
+             home->newest_hidden(slot, home->hidden_key(name));
          d; d = home->declarations[*d].next) {
         Declaration declared(*home, *d);
         if (declared.name() == name)
@@ -3172,8 +3172,8 @@ Optional<Function> Class::default_constructor() const
 
 Optional<Function> Class::selected_default_constructor() const
 {
-    return handle<Function>(*home,
-                            home->selected_default_constructors.find(index()));
+    return handle<Function>(
+        *home, kept_in(home->selected_default_constructors, index()));
 }
 
 Optional<Expression> Class::default_construction() const
@@ -3724,11 +3724,10 @@ Optional<Expression> DataMember::default_initializer() const
 Optional<Expression>
 DataMember::initializer_in(Optional<Function> constructor) const
 {
-    Optional<ExpressionIndex> bound;
+    DeclarationIndex in;
     if (constructor)
-        bound = home->bound_initializers.find(index(), constructor->index());
-    else
-        bound = home->bound_initializers.find(index());
+        in = constructor->index();
+    auto bound = kept_in(home->bound_initializers, {index(), in});
     if (bound)
         return Expression(*home, *bound);
     return default_initializer();

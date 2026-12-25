@@ -4,6 +4,7 @@
  * files ([lex.phases]/1.1 leaves the mapping implementation-defined).
  */
 #include <algorithm>
+#include "common/format.h"
 #include "common/keep-extremum.h"
 #include <array>
 #include <stdio.h>
@@ -142,9 +143,8 @@ uint32_t Lexer::scan_universal_character_name(uint32_t at, uint32_t *code_point,
         if (!is_hexadecimal_digit(d.character) ||
             (!delimited && found == digits))
             break;
-        auto v = static_cast<unsigned>((d.character | 32) - 'a' + 10);
-        if (is_digit(d.character))
-            v = d.character - '0';
+        const auto v = static_cast<unsigned>(
+            common::hex_digit_value(static_cast<int>(d.character)));
         if (value > 0x10FFFF)
             value = 0x110000; /* stays out of range */
         else
@@ -311,10 +311,7 @@ VPRIV uint32_t code_point_of_unicode_name(const char *name, size_t n)
         for (size_t k = p + 1; hex && k < n; k++) {
             char c = name[k];
             hex = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F');
-            auto v = static_cast<uint32_t>(c - 'A' + 10);
-            if (c <= '9')
-                v = static_cast<uint32_t>(c - '0');
-            cp = cp << 4 | v;
+            cp = cp << 4 | static_cast<uint32_t>(common::hex_digit_value(c));
         }
         /* the name is spelled with exactly four digits below U+10000 */
         unsigned expected = 4;

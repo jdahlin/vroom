@@ -1,0 +1,8 @@
+exit 1
+src/ld/a.cpp:4: return (v + a - 1) / a * a;
+src/ld/a.cpp:8: return (v + a - 1) & ~(a - 1);
+src/ld/a.cpp:12: return (v + a - 1) & -static_cast<int64_t>(a);
+src/ld/a.cpp:21: p[i] = static_cast<uint8_t>(v >> (8 * i));
+src/ld/a.cpp:24: static_cast<uint8_t>(v >> 8 * i);
+src/ld/a.cpp:31: for (; v > 127; v >>= 7)
+bytes: 6 written by hand: use common/bytes.h (valign_up, align_up_power, bytes_store) and common/leb128.h

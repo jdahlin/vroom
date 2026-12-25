@@ -190,6 +190,24 @@ argument in the thread.
   banned; `std::sort` gets a comparator (libc++ keeps the plain one in its
   dylib); `std::atomic` only of lock-free sizes.  Reasons and measurements:
   `doc/RESEARCH-std-freestanding.md`; CI runs the check.
+- **Two bump allocators**: `common/block-arena.h` (`BlockArena`, takes blocks as it fills) and
+  `common/region.h` (`Region`, over reserved address space).  Write no other:
+  `vtest --check arenas` (CI, and the pre-commit hook).
+- **One growable array: `common/vector.h`** (`vector`, with `std::vector`'s names; the C++
+  front end's is `OwnedArray`).  Call no `realloc` and double no capacity of your own.
+  `vtest --check arrays` (CI, and the pre-commit hook) refuses it; an exception is a row
+  there with its reason.
+- **One byte and text buffer: `common/buffer.h`** (`Buffer`; `text-buffer.h` has the code
+  generator's appends to it, `OwnedBuffer` frees one), written by `port::file_write_all`.
+  `vtest --check buffers` (CI, and the pre-commit hook).
+- **One hash table: `common/hash-table.h`** (`unordered_map`, `unordered_set`, `HashIndex`,
+  `FixedHashIndex`, and `atomic_table_get` for what threads share).  Write no probe
+  loop, bucket array or growth of your own, and no class around it that only
+  forwards; what it cannot do is added to it.  `vtest --check hash-tables` (CI, and
+  the pre-commit hook) refuses others; an exception is a row there with its reason.
+- **One set of hash functions, `common/hash.h`, and of byte helpers, `common/bytes.h`**
+  (load, store, `valign_up`) and `common/leb128.h`: `vtest --check hashes` and
+  `vtest --check bytes` (CI, and the pre-commit hook).
 - Modern C++: `.clang-tidy` enables clang-tidy's
   modernize checks by name (`auto`, range-`for`, designated initializers,
   named casts, `= default`, `override`, structured bindings, ...);

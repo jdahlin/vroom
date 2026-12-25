@@ -42,23 +42,22 @@ struct VariableState {
 };
 
 struct Tracker {
-    vir::Function *function;
-    const vir::AllocOut *out;
-    uint32_t *symbols; /* the variables, sorted */
-    uint32_t variable_count;
+    vir::Function *function{};
+    const vir::AllocOut *out{};
+    uint32_t *symbols{}; /* the variables, sorted */
+    uint32_t variable_count{};
     uint32_t
-        *entry; /* per block, per variable: the current record at its entry */
-    VariableState *state;
-    uint32_t block, next_record;
+        *entry{}; /* per block, per variable: the current record at its entry */
+    VariableState *state{};
+    uint32_t block{}, next_record{};
     uint32_t *
-        previous; /* the state at the last point, and the locations that changed since */
-    uint32_t *changed;
-    uint32_t location_count;
+        previous{}; /* the state at the last point, and the locations that changed since */
+    uint32_t *changed{};
+    uint32_t location_count{};
     uint32_t *
-        moving; /* the variables whose value is a value (constants and memory never move) */
-    uint32_t moving_count;
-    vir::DebugRun *runs;
-    uint32_t run_count, run_capacity;
+        moving{}; /* the variables whose value is a value (constants and memory never move) */
+    uint32_t moving_count{};
+    common::vector<vir::DebugRun> runs;
 };
 
 void *debug_allocate(size_t n)
@@ -178,24 +177,12 @@ void debug_run_close(Tracker *t, uint32_t v, uint32_t point)
     if (s.start == DEBUG_NO_RECORD)
         return;
     if (s.start < point) {
-        if (t->run_count == t->run_capacity) {
-            uint32_t capacity = 64;
-
-            if (t->run_capacity)
-                capacity = t->run_capacity * 2;
-            void *grown = realloc(t->runs, capacity * sizeof(vir::DebugRun));
-
-            if (!grown)
-                common::out_of_memory();
-            t->runs = static_cast<vir::DebugRun *>(grown);
-            t->run_capacity = capacity;
-        }
-        t->runs[t->run_count++] = vir::DebugRun{.start = s.start,
-                                                .end = point,
-                                                .variable = t->symbols[v],
-                                                .record = s.record,
-                                                .number = s.number,
-                                                .kind = s.kind};
+        t->runs.push_back({.start = s.start,
+                           .end = point,
+                           .variable = t->symbols[v],
+                           .record = s.record,
+                           .number = s.number,
+                           .kind = s.kind});
     }
     s.start = DEBUG_NO_RECORD;
 }
@@ -381,7 +368,7 @@ void debug_locations_build(vir::Function *f, const vir::TargetRegisters *regs,
     Tracker t = {.function = f, .out = out, .block = VIR_BLOCK_NONE};
     uint32_t n = 0;
 
-    *d = vir::DebugLocations{.runs = nullptr, .run_count = 0};
+    *d = {};
     if (!f->debug_value_count || !f->block_count)
         return;
     t.symbols =
@@ -411,15 +398,13 @@ void debug_locations_build(vir::Function *f, const vir::TargetRegisters *regs,
 
     vir::alloc_observe(f, regs, out, &observer);
     /* (made as they close: put them by start, which is by block too) */
-    if (t.run_count)
-        std::sort(t.runs, t.runs + t.run_count,
-                  [](const vir::DebugRun &x, const vir::DebugRun &y) {
-                      if (x.start != y.start)
-                          return x.start < y.start;
-                      return x.variable < y.variable;
-                  });
+    std::sort(t.runs.begin(), t.runs.end(),
+              [](const vir::DebugRun &x, const vir::DebugRun &y) {
+                  if (x.start != y.start)
+                      return x.start < y.start;
+                  return x.variable < y.variable;
+              });
     d->runs = t.runs;
-    d->run_count = t.run_count;
     free(t.symbols);
     free(t.state);
     free(t.entry);
@@ -430,8 +415,7 @@ void debug_locations_build(vir::Function *f, const vir::TargetRegisters *regs,
 
 void debug_locations_free(vir::DebugLocations *d)
 {
-    free(d->runs);
-    *d = vir::DebugLocations{.runs = nullptr, .run_count = 0};
+    d->runs.release();
 }
 
 } // namespace vir
