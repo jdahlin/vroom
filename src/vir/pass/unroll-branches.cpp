@@ -369,7 +369,7 @@ bool loop_trips(const vir::Function *f, BranchLoop *loop)
                 loop->narrow_signed = latch_signed;
                 latched = true;
                 const vir::Insn &add = *addp;
-                counts = f->insns[lt].op == vir::Op::Br &&
+                counts = counts && f->insns[lt].op == vir::Op::Br &&
                          add.op == vir::Op::Add && add.a == p &&
                          vir::alias::integer_constant(f, add.b, &s) &&
                          (!step_value || s == step);

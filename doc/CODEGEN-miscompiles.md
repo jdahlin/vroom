@@ -55,10 +55,60 @@ Template:
 | Unwind rows are made from the frame's state at each instruction, not as steps from the row before | 2026-12-24 (exception behind an early epilogue) | absolute offsets on x86-64; open |
 | A jump's argument list has its own length | 2026-12-24 (value of one side) | open |
 | Every record that can leave a block ends it, in the record's own description, so that no pass has to know which text jumps | 2026-12-24 (store in front of an asm goto) | open: the arm64 lowering marks the place with a label |
+| Which bytes of a value an instruction reads is one question, answered from the reader's own type, for every rule that leaves bytes unmade | 2026-12-25 (upper half of a splat) | open |
+| Each reason a pass has to refuse has a fixture that was seen to change without it | 2026-12-25 (byte and int latches) | open |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
 
 ## Entries
+
+### 2026-12-25 Too few rounds of a loop that steps its counter as a byte on one way and an int on another
+- **Symptom**: a loop ends too early, `-O1` and up, x86-64 and arm64.  Found by review.
+- **Reduced**: with `s` all 0 but `s[2] = 'a'` this is 259 rounds, and was 3:
+  ```
+  int i = 254, n = 0;
+  while (i != 257) {
+      n++;
+      if (s[n & 1023] == 'a') { i = (unsigned char)(i + 1); continue; }
+      if (s[n & 1023] == 'b') return -n;
+      i = i + 1;
+  }
+  ```
+- **Root cause**: `loop_trips` of `unroll-branches` counts rounds by one step, which every latch
+  has to take.  It did compare the widths of the latches, and set `counts` to false; the next
+  statement assigned `counts` anew, from the last latch alone.
+- **Why nothing caught it**: the comparison had no test, so nothing showed that it did nothing.
+  The pass's fixtures have one latch, or latches that step alike.
+- **Fix and test**: the assignment keeps what the comparison found.
+  `vcc/loop-latches-byte-and-int.c` fails without the fix at `-O1`, `-O2` and `-O3`, and
+  `vir/pass/unroll-branches/keep-never-narrow-latch-first.vir` does; `...-last.vir` has the other
+  order, which was right.
+- **Class**: new: a check whose answer is overwritten.
+- **Structure**: a check that refuses returns, so that no later statement can take it back; and each
+  reason to refuse has a `keep-never` fixture that was seen to change without it.
+
+### 2026-12-25 The upper half of a splat of 8 bytes is zero behind an insert of 4
+- **Symptom**: x86-64, `-O1` and up, SSE2, v3 and v4: lanes 2 and 3 of a vector are 0.  Found by
+  the review of a pull request that fixed the mirror case.
+- **Reduced**: with `F` four floats and `D` two doubles,
+  ```
+  F f(const double *p, float x) { F v = (F)(D){*p, *p}; v[1] = x; return v; }
+  ```
+- **Root cause**: the lowering of `vsplat` leaves out the `shufpd` that copies the low 8 bytes up
+  when the next instruction is a `vinsert` into lane 1, which writes the upper half.  It asked for
+  the splat's lane width, 8, and took the insert's to be the same.  That held while a `bitcast`
+  stood between vectors of two types; since the lowering reads through those (`copied_value`,
+  `folds.cpp`) the insert can be of a float, whose lane 1 is in the lower half.
+- **Why nothing caught it**: the rule's test (`asm-shape/x64-vector-zero-and-low.c`) has 8-byte
+  lanes only, and no run test wrote a narrow lane of a vector made from wide ones.  The VIR is right,
+  so the verifier and `vtest vir-equiv` have nothing to say.
+- **Fix and test**: the insert's lanes have to be 8 bytes wide.  The other places of
+  `arch/x64/vir/instructions.cpp` and `folds.cpp` that leave out an instruction for the one behind it
+  were read for the same: they compare the widths or the types.  `vcc/splat-then-narrow-insert.c`
+  (and `-avx2`), which fails without the fix at `-O1`, `-O2` and `-O3`.
+- **Class**: A (which bytes the reader reads was taken from its lane number alone).
+- **Structure**: one question, "which bytes of v does instruction q read", answered from q's own
+  type, for every rule that leaves bytes unmade; `splats_low` (`operators.cpp`) already asks so.
 
 ### 2026-12-25 Rust: what the ends of a `for` loop's range leave behind is dropped in the loop
 - **Symptom**: a double free, or a lock that is released after the first iteration, at every
