@@ -826,6 +826,9 @@ class ExpressionRules
                                                 SyntaxElement list);
     Analysed<Expression> type_conversion(SyntaxElement at, SyntaxElement type,
                                          SyntaxElement list);
+    /* [expr.type.conv]/2: T{...} of the clauses, `made` its value: around it
+       still where the expression is part of a symbol */
+    Expression braced_as_written(Expression made, Type to, Expression clauses);
     /* P0849R8 (C++23): auto(x), or auto{x}; ... of `value`, analysed */
     Analysed<Expression> decay_copy(SyntaxElement at, SyntaxElement list,
                                     bool braced);

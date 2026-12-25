@@ -1063,6 +1063,7 @@ TemplateRules::substituted_list(Substitution &substitution, EnableIfIndex first,
                 asked.parameters = context.scope().index();
             }
             Expression written = context.expression(asked.condition);
+            Restore<bool> as_written(context.nesting.condition, true);
             auto value = substitution.expression(written);
             if (!value)
                 return value.failure();
@@ -2303,7 +2304,7 @@ Checked TemplateRules::instantiate_members(Substitution &substitution,
         if (auto f = member.as_function();
             f && (f->inherited_from() || f->is_implicit()))
             continue;
-        Restore<bool> hard(substitution.diagnoses_access, true);
+        Restore<bool> hard(substitution.diagnoses_failures, true);
         Restore<Location> of_member(substitution.point, member.where());
         failed.add(instantiate_using_enums(pattern, previous, member.where()));
         previous = member.where();

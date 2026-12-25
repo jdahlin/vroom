@@ -281,11 +281,14 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
     if (region->kind() != QualifiedRegion::Kind::Class) {
         ScratchFrame<Scope> declaring(context.scratch);
         NameLookup(context).declaring(nominated, name, declaring);
-        if (declaring.size() > 1)
+        /* (the namespace itself before its inline ones: a declaration of
+           its own is met first) */
+        bool own = !declaring.empty() && declaring[0] == nominated;
+        if (declaring.size() > 1 && !own)
             return context.not_yet(identifier, "dcl.meaning",
                                    "a member that several namespaces of an "
                                    "inline namespace set declare");
-        if (declaring.size() == 1)
+        if (declaring.size() == 1 && !own)
             nominated = declaring[0];
     }
     return enclosed_by(here, nominated, identifier, name);

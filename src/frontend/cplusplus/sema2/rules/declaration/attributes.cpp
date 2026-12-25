@@ -260,6 +260,11 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("availability"),
     rule("suppress", AttributeMeaning::Hint, vendor | scope_bit(Namespace::Gsl),
          anything, "", "dcl.attr.grammar"),
+    /* -Wdangling-gsl */
+    rule("Owner", AttributeMeaning::Hint, scope_bit(Namespace::Gsl), anything,
+         "", "dcl.attr.grammar"),
+    rule("Pointer", AttributeMeaning::Hint, scope_bit(Namespace::Gsl), anything,
+         "", "dcl.attr.grammar"),
     /* -Wthread-safety and -Wconsumed */
     hint("capability"),
     hint("reentrant_capability"),

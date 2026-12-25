@@ -6,6 +6,7 @@
  */
 #include <algorithm>
 #include "source-location.h"
+#include "../template/implied-checks.h"
 #include "../template/templates.h"
 #include "../class/special-members.h"
 #include "../../context/specializations.h"
@@ -1290,17 +1291,20 @@ Checked ExpressionRules::call_arguments(
 {
     /* (every argument's errors, not the first one's alone) */
     Failures failures;
+    ExpansionChecks checks(context);
     for (SyntaxElement argument : written_arguments) {
         /* [temp.variadic]/5: of the argument before it */
         if (argument.is(PreprocessingOpOrPunc::Ellipsis)) {
             if (failures)
                 continue;
+            checks.expanded(argument, out->back());
             auto expansion = pack_expansion(argument, out->back());
             if (expansion)
                 out->set(out->size() - 1, *expansion);
             failures.add(expansion);
             continue;
         }
+        checks.begin();
         auto analysed = InitializationRules(context).clause(argument);
         if (analysed)
             out->append(*analysed);

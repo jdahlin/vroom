@@ -417,6 +417,9 @@ class Context : public Diagnostics
         /* [expr.const]/13: in an immediate function context ([ext:clang_later_edition_features]
            if consteval) */
         bool immediate = false;
+        /* [ext:gnu_attributes]: in an enable_if condition, part of its
+           function's symbol as written ([impl.clang]) */
+        bool condition = false;
         /* the innermost switch's promoted condition's type */
         Optional<Type> switch_type;
         /* the scope its body is entered from ([stmt.dcl]/3) */
@@ -1325,6 +1328,12 @@ class Context : public Diagnostics
        the target's members: __va_list_tag in the global namespace or
        std::__va_list, neither found by name lookup */
     Type builtin_va_list(Location at);
+    /* ... of no namespace, though x86-64's is written in the global one */
+    bool is_va_list_tag(Class c) const
+    {
+        return va_list_class && Declaration(*va_list_class) == Declaration(c) &&
+               va_list_form() == VaListForm::TagArray;
+    }
     /* [dcl.enum]: an enumeration declared, a member of the current
        scope, with its region (its enumerators' when scoped); the
        underlying type `fixed` by an enum-base, or None */

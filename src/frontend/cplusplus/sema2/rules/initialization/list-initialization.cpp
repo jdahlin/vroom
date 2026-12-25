@@ -6,6 +6,7 @@
  * aggregate-initialization.cpp's.
  */
 #include "initialization.h"
+#include "../template/implied-checks.h"
 #include "../template/class-deduction.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
@@ -151,12 +152,16 @@ Analysed<Expression> InitializationRules::braced_list(BracedInitList list)
     ScratchFrame<Expression> clauses(context.scratch);
     /* the clauses are independent of each other */
     Failures failures;
+    ExpansionChecks checks(context);
     for (syntax::ListClause one : written) {
+        checks.begin();
         auto value = clause(one.item);
         /* [temp.variadic]/5 */
-        if (value && one.expansion)
+        if (value && one.expansion) {
+            checks.expanded(one.expansion, *value);
             value =
                 ExpressionRules(context).pack_expansion(one.expansion, *value);
+        }
         if (value && one.designation)
             value = designated_clause(one.designation, *value);
         if (value) {

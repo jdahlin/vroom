@@ -668,19 +668,28 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
                               static_cast<uint8_t>(DependentConstruct::Braced),
                               CheckedSpan<const Expression>(&given, 1), *to);
     }
-    bool scalar = to->is_arithmetic() || to->as_enumeration();
-    if (made && scalar && context.in_template() &&
-        made->kind() != ExpressionKind::Dependent) {
-        /* ([dcl.init.list]/3.8: the enumeration's is the value T(v)) */
-        if (to->as_enumeration() && count == 1 &&
-            clauses->operand(0).type().is_arithmetic() &&
-            made->kind() == ExpressionKind::Conversion)
-            return Expression(new (context) ConversionExpression(
-                made->operand(), *to, made->conversion(), WrittenCast::Braced));
-        return Expression(new (context) ConversionExpression(
-            *made, *to, ConversionKind::Identity, WrittenCast::Braced));
-    }
-    return made;
+    if (!made)
+        return made.failure();
+    return braced_as_written(*made, *to, *clauses);
+}
+
+/* T{e} of a scalar T where the expression is part of a symbol: kept around
+   what initializes it */
+Expression ExpressionRules::braced_as_written(Expression made, Type to,
+                                              Expression clauses)
+{
+    bool scalar = to.is_arithmetic() || to.as_enumeration();
+    if (!scalar || !(context.in_template() || context.nesting.condition) ||
+        made.kind() == ExpressionKind::Dependent)
+        return made;
+    /* ([dcl.init.list]/3.8: the enumeration's is the value T(v)) */
+    if (to.as_enumeration() && clauses.operand_count() == 1 &&
+        clauses.operand(0).type().is_arithmetic() &&
+        made.kind() == ExpressionKind::Conversion)
+        return {new (context) ConversionExpression(
+            made.operand(), to, made.conversion(), WrittenCast::Braced)};
+    return {new (context) ConversionExpression(
+        made, to, ConversionKind::Identity, WrittenCast::Braced)};
 }
 
 /* P0849R8 (C++23's [expr.type.conv]/1): auto(x) and auto{x}, of the type
