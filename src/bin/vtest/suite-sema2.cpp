@@ -306,7 +306,7 @@ void run_one(Run &r)
         return;
     }
     /* [.../]NAME:LINE:COL: error: MESSAGE, NAME the test's file; an error
-       elsewhere counts as line 0, which clang never has.  A note "in
+       elsewhere counts as line 0, as clang's in the record.  A note "in
        instantiation of ... requested here" is an error line too: the
        oracle's err= lists an instantiation's point with its error (inst=),
        of notes one after another the last one's, the outermost */
@@ -414,8 +414,11 @@ void run_one(Run &r)
     bool same = true;
     for (int i = 0; i < std::ssize(r.errors); i++) {
         bool ours = contains(lines, r.errors[i]);
-        /* (clang's own mistake, which sema2 need not make) */
-        if (!ours && (differs(r, r.errors[i]) || any_answer(r, r.errors[i])))
+        /* (clang's own mistake, which sema2 need not make; an error of clang's
+           alone in another file, where the record has no line to tell one
+           from another by) */
+        if (!ours && (!r.errors[i] || differs(r, r.errors[i]) ||
+                      any_answer(r, r.errors[i])))
             counted++;
         else
             same = same && ours;
