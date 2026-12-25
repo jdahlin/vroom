@@ -462,3 +462,10 @@ if(vtest_dep)
   # opt-in: the suite needs work/testsuites, perf and clang, so ordinary presets leave it out
   vcc_test_properties(llvm-test-suite-O1 PROPERTIES DISABLED TRUE)
 endif()
+# virprove (off unless VCC_ALIVE2): wrong and right changes as in a dump, each file with the verdict it must get
+if(VCC_ALIVE2)
+  file(GLOB virprove_wrong CONFIGURE_DEPENDS "${SRC}/test/virprove/wrong/*.txt")
+  file(GLOB virprove_right CONFIGURE_DEPENDS "${SRC}/test/virprove/right/*.txt")
+  vcc_add_test(NAME virprove-wrong COMMAND ${OUT}/virprove --expect --limit 60 --timeout 60000 ${virprove_wrong})
+  vcc_add_test(NAME virprove-right COMMAND ${OUT}/virprove --expect --limit 60 --timeout 60000 ${virprove_right})
+endif()
