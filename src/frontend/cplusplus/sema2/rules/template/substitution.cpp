@@ -637,6 +637,14 @@ void Substitution::mark_objects(Expression pattern, Expression made)
             c && !(of_new && c->is_constructed_elsewhere()))
             context.mark_constructed(*c, at, use);
     switch (made.kind()) {
+    case ExpressionKind::Construct:
+        if (made.called().is_defaulted() && made.argument_count() == 0)
+            context.mark_default_constructor_used(*made.type().as_class(), at);
+        break;
+    case ExpressionKind::ValueInitialize:
+        if (auto c = made.type().element_type().as_class())
+            context.mark_default_constructor_used(*c, at);
+        break;
     case ExpressionKind::New: {
         /* [expr.new]/24: the destructor is potentially invoked for the
            elements of an array */
@@ -647,6 +655,8 @@ void Substitution::mark_objects(Expression pattern, Expression made)
             use = ObjectUse::Made;
         if (c && (array || !c->is_constructed_elsewhere()))
             context.mark_constructed(*c, at, use);
+        if (c && !made.object_initializer())
+            context.mark_default_constructor_used(*c, at);
         break;
     }
     case ExpressionKind::Delete: {

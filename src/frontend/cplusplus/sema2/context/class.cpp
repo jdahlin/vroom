@@ -152,9 +152,10 @@ void Context::mark_constructed(Class c, Location at, ObjectUse use)
     /* (the subobjects with the first; a constructor or destructor defined
        later marks them itself: where one is another unit's, the other alone
        does here) */
-    if (made && !c.is_constructed_elsewhere())
+    if (made && !c.is_constructed_elsewhere()) {
         mark_subobjects(c, ObjectUse::MadeAndDestroyed);
-    else if (destroyed && !trivially_destroyed && !c.is_destroyed_elsewhere())
+        mark_subobjects_defaulted(c);
+    } else if (destroyed && !trivially_destroyed && !c.is_destroyed_elsewhere())
         mark_subobjects(c, ObjectUse::Destroyed);
 }
 
@@ -176,7 +177,10 @@ void Context::default_argument_used(Expression argument)
     for (uint32_t i = run.first; i < run.first + run.count; i++) {
         /* (a copy: another default argument's adds to them) */
         ConstructedClass made = argument_objects[i];
-        mark_constructed(made.class_, made.at, made.use);
+        if (made.default_constructor)
+            mark_default_constructor_used(made.class_, made.at);
+        else
+            mark_constructed(made.class_, made.at, made.use);
     }
 }
 
@@ -199,16 +203,25 @@ void Context::mark_default_constructor_used(Class c, Location at)
     if (!c.is_defined() || scope().is_templated() ||
         !c.default_constructor_is_implicit())
         return;
-    /* (a default argument's objects are made where it is used) */
-    if (!within.in_default_argument) {
-        if (get_record(c).default_constructor_used)
-            return;
-        get_record(c).default_constructor_used = true;
+    if (within.in_default_argument) {
+        argument_objects.append({.class_ = c,
+                                 .at = at,
+                                 .use = ObjectUse::Made,
+                                 .default_constructor = true});
+        return;
     }
-    if (c.is_constructed_elsewhere()) {
-        mark_constructed(c, at, ObjectUse::Made);
-        mark_subobjects(c, ObjectUse::MadeAndDestroyed);
-    }
+    mark_constructed(c, at, ObjectUse::Made);
+    /* (mark_constructed goes on where `c` declares no other constructor) */
+    if (!c.is_constructed_elsewhere() || get_record(c).default_constructor_used)
+        return;
+    get_record(c).default_constructor_used = true;
+    mark_subobjects(c, ObjectUse::MadeAndDestroyed);
+    mark_subobjects_defaulted(c);
+}
+
+void Context::mark_subobjects_defaulted(Class c)
+{
+    Location at = Declaration(c).where();
     for (BaseClass base : c.bases())
         mark_default_constructor_used(base.base, at);
     if (c.key() == ClassKey::Union)

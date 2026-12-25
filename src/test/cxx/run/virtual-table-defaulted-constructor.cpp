@@ -31,7 +31,7 @@ int argument(const Holder<4> &from = Holder<4>())
 }
 template <class T> int in_template()
 {
-    Holder<5> local;
+    Holder<8> local;
     return get(local.held);
 }
 int after_template()
@@ -52,5 +52,5 @@ int main()
 {
     int sum = get(variable.held) + get(derived) * 10 + get(nested.held[1].held) * 100 + argument() * 1000;
     int more = after_template() + allocated() * 10 + get(Constructed(0).held.held) * 100;
-    return sum != 4321 || more != 765;
+    return sum != 4321 || more != 765 || in_template<int>() != 8;
 }

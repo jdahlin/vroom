@@ -87,6 +87,8 @@ struct ConstructedClass {
     Class class_;
     Location at;
     ObjectUse use = ObjectUse::MadeAndDestroyed;
+    /* (of a default argument: Context::mark_default_constructor_used) */
+    bool default_constructor = false;
 };
 
 /* [temp.mem]/1: the template-heads around a declaration, innermost first */
@@ -1289,6 +1291,8 @@ class Context : public Diagnostics
        defaulted on its first declaration, makes the subobjects of `c` here,
        with their own default constructors, though `c` declares others */
     void mark_default_constructor_used(Class c, Location at);
+    /* ... those of the subobjects of `c`, by its own implicit one */
+    void mark_subobjects_defaulted(Class c);
     uint32_t constructed_count() const;
     /* its default constructor is called for a subobject; false: known */
     bool mark_default_constructed(Class c);
