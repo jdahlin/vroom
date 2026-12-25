@@ -306,9 +306,11 @@ Analysed<Expression> InitializationRules::aggregate_list_initialize(
             return construct(entity.written, list.where(), c, one);
         }
         auto made = copy_initialize(destination, *single);
-        /* ([impl.clang]: {b ? T{x} : T{y}} is as T{b ? T{x} : T{y}}) */
-        if (made && made->kind() == ExpressionKind::Conditional)
-            context.mark_written_object(*made);
+        /* ([impl.clang]: {b ? T{x} : T{y}} is as T{b ? T{x} : T{y}}, and
+           {T(x)} as T{T(x)}) */
+        if (made && (made->kind() == ExpressionKind::Conditional ||
+                     made->kind() == ExpressionKind::Aggregate))
+            written_object(*made);
         return made;
     }
     /* (a library's initializer_list that is an aggregate: [impl.clang]

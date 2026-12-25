@@ -1241,6 +1241,7 @@ class Context : public Diagnostics
        end_constant: the answer found, or none to leave it unknown */
     void refuse_constant(Variable variable);
     void refuse_initializer(Variable variable);
+    void keep_temporaries(Variable variable);
     bool begin_constant(Variable variable);
     void end_constant(Variable variable, Optional<Optional<uint64_t>> found);
     /* [dcl.array]/7 ([basic.link]/11): a later declaration's array bound

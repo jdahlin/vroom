@@ -1,0 +1,13 @@
+vtest-expect exit=0
+body abd ~d ~c ~b ~a |1
+~d ~c ~b ~a |2
+body n ~d ~c ~b |3
+body t ~t |4
+~i |5
+body g ~g |6
+~w body |7
+~l body |8
+~x |9
+~x |10
+|11
+~x 

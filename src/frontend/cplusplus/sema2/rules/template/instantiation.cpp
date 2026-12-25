@@ -1303,12 +1303,6 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
             if (missing)
                 return special.must_initialize(used.where(), of, *missing);
             if (!delegates)
-                if (Checked outlived =
-                        InitializationRules(context).subobjects_outlive(
-                            of, with_values, values.span(), used.where());
-                    !outlived)
-                    return outlived;
-            if (!delegates)
                 if (Checked called =
                         InitializationRules(context)
                             .default_initialize_subobjects(
@@ -1318,6 +1312,12 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
                     !called)
                     return called;
             /* (their default member initializers are instantiated now) */
+            if (!delegates)
+                if (Checked outlived =
+                        InitializationRules(context).subobjects_outlive(
+                            of, with_values, values.span(), used.where());
+                    !outlived)
+                    return outlived;
             if (Checked bound = SourceLocationRules(context).bind_constructor(
                     used, used.where());
                 !bound)

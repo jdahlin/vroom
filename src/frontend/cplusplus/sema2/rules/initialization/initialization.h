@@ -488,6 +488,7 @@ class InitializationRules
     Analysed<Expression>
     parenthesized_array(Type type, Location at,
                         const ScratchFrame<Expression> &values);
+    Analysed<Expression> copy_of_listed(Type type, Expression list);
     Analysed<Expression>
     parenthesized_aggregate(Class c, Location at,
                             const ScratchFrame<Expression> &values);

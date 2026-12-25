@@ -63,6 +63,28 @@ Template:
 
 ## Entries
 
+### 2026-12-25 C++23: the temporaries of a for-range-initializer end before the loop
+- **Symptom**: `for (auto &c : range(X()))`, where `range` returns something that refers to its argument, read a destroyed object in
+  C++23 and later; every level and target.
+- **Reduced**: `cxx/run/sema2-range-for-temporaries.cpp`.
+- **Root cause**: P2718R0 ([class.temporary]/7) was not implemented, though `__cpp_range_based_for` had its value.
+- **Why nothing caught it**: the values of the feature macros are clang's, and no test compares them with what is implemented.
+- **Fix and test**: the range's variable keeps every temporary of its initializer, in lowering and in the constant evaluator; not a
+  parameter object.  The test's output differs without it.
+- **Class**: a feature that is advertised and not implemented.
+- **Structure**: none known.
+
+### 2026-12-25 The temporaries of a default member initializer's list end before the constructor's body
+- **Symptom**: with `H h = {'a'};`, `H` an aggregate with a reference member, the body of a constructor the user wrote read a destroyed
+  temporary; every level and target.
+- **Reduced**: `cxx/run/sema2-default-member-initializer-temporaries.cpp`; found by the review of PR 1685, whose refusal of the form hid it.
+- **Root cause**: each member's initialization ended its temporaries as a full-expression, as a mem-initializer's does.  clang and GCC
+  keep those of a default member initializer's own list until the constructor is left.
+- **Why nothing caught it**: the front end refused the program.
+- **Fix and test**: they are extended, in lowering and in the constant evaluator.  The test's output differs without it.
+- **Class**: a rule stated for one of two sources of an initializer and applied to both.
+- **Structure**: none known.
+
 ### 2026-12-25 The temporaries of `T({x})` live too long
 - **Symptom**: `H h({'a'});` and `H h = H({'a'});` of an aggregate with a reference member destroyed the temporary at the end of `h`'s scope,
   not of the declaration; every level and target.

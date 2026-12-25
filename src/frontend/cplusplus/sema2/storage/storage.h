@@ -1340,6 +1340,8 @@ struct Storage {
         bool initialized_outside = false;
         /* [temp.dep.expr]/3: declared as an array of unknown bound */
         bool completed_array = false;
+        /* Variable::keeps_temporaries */
+        bool keeps_temporaries = false;
         /* Variable::is_initializer_refused */
         bool initializer_refused = false;
         /* [temp.inst]/3: such a member's definition, instantiated */

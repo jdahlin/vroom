@@ -188,6 +188,19 @@ Analysed<Optional<Expression>> InitializationRules::construct_by_conversion(
     return Optional<Expression>();
 }
 
+/* T({x}): a copy of what the copy constructor's parameter is bound to, made
+   as the object itself.  A temporary that a member of that is bound to, and a
+   std::initializer_list's array, ends with the full-expression all the same
+   ([class.temporary]/6.9) */
+Analysed<Expression> InitializationRules::copy_of_listed(Type type,
+                                                         Expression list)
+{
+    auto made = copy_initialize(type, list);
+    if (made)
+        context.mark_from_parentheses(*made);
+    return made;
+}
+
 /* [dcl.init]/8, /17.6.2: an object of a class with no constructor written to
    call, or default-constructed by an implicit one */
 Analysed<Expression> InitializationRules::construct_implicitly(
@@ -209,7 +222,7 @@ Analysed<Expression> InitializationRules::construct_implicitly(
     bool listed = arguments.size() == 1 &&
                   arguments[0].kind() == ExpressionKind::BracedList;
     if (listed && !c.is_aggregate() && !list_arguments)
-        return list_initialize(type, arguments[0], true);
+        return copy_of_listed(type, arguments[0]);
     /* ([dcl.init]/17.6.2.2: one that no constructor's parameter takes
        initializes the aggregate's first element) */
     bool from_list = listed && c.is_aggregate();
@@ -223,13 +236,9 @@ Analysed<Expression> InitializationRules::construct_implicitly(
     if (arguments.size() == 1 &&
         (from_list || (arguments[0].type().as_class() &&
                        derived_to_base(arguments[0].type(), type)))) {
-        auto made = copy_initialize(type, arguments[0]);
-        /* (T({x}) is a copy of what the constructor's parameter is bound to:
-           a temporary that a member of that is bound to ends with the
-           full-expression, [class.temporary]/6.9) */
-        if (made && from_list)
-            context.mark_from_parentheses(*made);
-        return made;
+        if (from_list)
+            return copy_of_listed(type, arguments[0]);
+        return copy_initialize(type, arguments[0]);
     }
     if (c.is_aggregate() &&
         context.has(LanguageFeature::ParenthesizedAggregateInitialization))
@@ -377,7 +386,7 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
         if (!viable)
             return viable.failure();
         if (!*viable)
-            return list_initialize(type, arguments[0], true);
+            return copy_of_listed(type, arguments[0]);
     }
     auto best = resolution.best_viable_function(attempt);
     if (!best)
@@ -700,51 +709,123 @@ static bool binds_temporary(Expression value)
     }
 }
 
+/* whether the aggregate `value` is a std::initializer_list with elements */
+static bool holds_backing_array(Expression value)
+{
+    if (!value.argument_count())
+        return false;
+    Expression first = value.argument(0);
+    return first.kind() == ExpressionKind::Conversion &&
+           first.conversion() == ConversionKind::BackingArray;
+}
+
+/* which of an object's elements are asked for a temporary: all, or those
+   whose temporaries do not end with the full-expression */
+enum class BoundIn : uint8_t { Every, OwnLists };
+
+static BoundTemporary bound_in_elements(Type type, Expression value,
+                                        BoundIn elements);
+
 /* ... `value` the initializer of a `type`, its elements' too */
-static BoundTemporary bound_temporary(Type type, Expression value)
+static BoundTemporary bound_temporary(Type type, Expression value,
+                                      BoundIn elements)
 {
     if (type.as_reference()) {
         if (binds_temporary(value))
             return BoundTemporary::Reference;
         return BoundTemporary::None;
     }
-    auto of = type.as_class();
-    if (!of || value.kind() != ExpressionKind::Aggregate)
+    if (value.kind() == ExpressionKind::Conversion &&
+        value.conversion() == ConversionKind::BackingArray)
+        return BoundTemporary::BackingArray;
+    if (value.kind() != ExpressionKind::Aggregate)
         return BoundTemporary::None;
     /* [impl.clang]: only what the mem-initializer's own braced-init-list
        binds; a temporary of T(x) or T{x} ends with the full-expression */
-    if (value.from_parentheses() || value.is_written_object())
+    if (elements == BoundIn::OwnLists && type.as_class() &&
+        (value.from_parentheses() || value.is_written_object()))
         return BoundTemporary::None;
-    BoundTemporary found = BoundTemporary::None;
-    uint32_t place = of->bases().size();
+    return bound_in_elements(type, value, elements);
+}
+
+/* ... of the aggregate `value`: a class's bases and members, an array's
+   elements */
+static BoundTemporary bound_in_elements(Type type, Expression value,
+                                        BoundIn elements)
+{
+    if (auto array = type.as_array()) {
+        for (Expression one : value.arguments())
+            if (auto found = bound_temporary(array->element(), one, elements);
+                found != BoundTemporary::None)
+                return found;
+        return BoundTemporary::None;
+    }
+    auto of = type.as_class();
+    if (!of)
+        return BoundTemporary::None;
+    uint32_t place = 0;
+    uint32_t count = value.argument_count();
+    for (BaseClass base : of->bases()) {
+        if (place >= count)
+            return BoundTemporary::None;
+        if (auto found = bound_temporary(Type::of_class(base.base),
+                                         value.argument(place++), elements);
+            found != BoundTemporary::None)
+            return found;
+    }
     for (Declaration d : of->members()) {
         auto member = d.as_data_member();
-        if (!member || place >= value.argument_count())
+        if (!member || place >= count)
             continue;
-        Expression one = value.argument(place++);
-        if (one.kind() == ExpressionKind::Conversion &&
-            one.conversion() == ConversionKind::BackingArray)
-            found = BoundTemporary::BackingArray;
-        else if (found == BoundTemporary::None)
-            found = bound_temporary(member->type(), one);
+        if (auto found = bound_temporary(member->type(),
+                                         value.argument(place++), elements);
+            found != BoundTemporary::None)
+            return found;
     }
-    return found;
+    return BoundTemporary::None;
+}
+
+/* ... `value` a default member initializer.  [impl.clang]: the temporaries
+   of its own list of an aggregate, or of T{x}, are let through, not those of
+   T(x) and of a conditional's operands, nor a std::initializer_list's array */
+static BoundTemporary bound_by_default(Type type, Expression value)
+{
+    if (type.as_reference())
+        return bound_temporary(type, value, BoundIn::Every);
+    if (!type.as_class())
+        return BoundTemporary::None;
+    if (value.kind() == ExpressionKind::Comma)
+        return bound_by_default(type, value.right());
+    if (value.kind() == ExpressionKind::Conditional) {
+        if (value.is_written_object())
+            return BoundTemporary::None;
+        auto found = bound_temporary(type, value.if_true(), BoundIn::Every);
+        if (found != BoundTemporary::None)
+            return found;
+        return bound_temporary(type, value.if_false(), BoundIn::Every);
+    }
+    if (value.kind() != ExpressionKind::Aggregate)
+        return BoundTemporary::None;
+    bool listed = !value.from_parentheses() || value.is_written_object();
+    if (listed && !holds_backing_array(value))
+        return BoundTemporary::None;
+    return bound_in_elements(type, value, BoundIn::Every);
 }
 
 static Failed dangling_member(Context &context, DataMember member, Location at,
-                              BoundTemporary bound)
+                              BoundTemporary bound, bool subobject)
 {
     Declaration named(member);
+    const char *what = "member";
+    if (subobject)
+        what = "subobject of member";
     if (bound == BoundTemporary::BackingArray)
         return context.ill_formed(
             at, "class.base.init",
-            "backing array for 'std::initializer_list' member '{}' is a "
+            "backing array for 'std::initializer_list' {} '{}' is a "
             "temporary object whose lifetime would be shorter than the "
             "lifetime of the constructed object",
-            named.name());
-    const char *what = "member";
-    if (!member.type().as_reference())
-        what = "subobject of member";
+            what, named.name());
     return context.ill_formed(
         at, "class.base.init",
         "reference {} '{}' binds to a temporary object whose lifetime would "
@@ -757,12 +838,21 @@ static Failed dangling_member(Context &context, DataMember member, Location at,
 Checked InitializationRules::no_temporary_bound(DataMember member,
                                                 Expression value)
 {
-    BoundTemporary bound = bound_temporary(member.type(), value);
+    BoundTemporary bound =
+        bound_temporary(member.type(), value, BoundIn::OwnLists);
     if (bound == BoundTemporary::None)
         return done;
-    Failed failed = dangling_member(context, member, value.where(), bound);
+    bool subobject = !member.type().as_reference() &&
+                     !initializer_list_element(member.type());
+    Failed failed =
+        dangling_member(context, member, value.where(), bound, subobject);
     Location where = Declaration(member).where();
-    if (bound == BoundTemporary::BackingArray)
+    if (bound == BoundTemporary::BackingArray && subobject)
+        context.note(where, "member with 'std::initializer_list' subobject "
+                            "declared here");
+    else if (subobject)
+        context.note(where, "member with reference subobject declared here");
+    else if (bound == BoundTemporary::BackingArray)
         context.note(where, "'std::initializer_list' member declared here");
     else
         context.note(where, "reference member declared here");
@@ -777,10 +867,10 @@ Checked InitializationRules::no_temporary_bound_by_default(DataMember member,
     auto value = member.default_initializer();
     if (!value || context.scope().is_templated())
         return done;
-    BoundTemporary bound = bound_temporary(member.type(), *value);
+    BoundTemporary bound = bound_by_default(member.type(), *value);
     if (bound == BoundTemporary::None)
         return done;
-    Failed failed = dangling_member(context, member, at, bound);
+    Failed failed = dangling_member(context, member, at, bound, false);
     context.note(Declaration(member).where(),
                  "initializing field '{}' with default member initializer",
                  Declaration(member).name());

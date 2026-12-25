@@ -1749,6 +1749,11 @@ Optional<Specialization> Variable::parameter_object() const
     return none_value;
 }
 
+bool Variable::keeps_temporaries() const
+{
+    return record().keeps_temporaries;
+}
+
 bool Variable::is_initializer_refused() const
 {
     return record().initializer_refused;

@@ -1511,6 +1511,14 @@ void Context::refuse_initializer(Variable variable)
         .initializer_refused = true;
 }
 
+void Context::keep_temporaries(Variable variable)
+{
+    storage
+        .variables[storage.declarations[variable.index()]
+                       .detail.variable_record()]
+        .keeps_temporaries = true;
+}
+
 bool Context::begin_constant(Variable variable)
 {
     Storage::VariableRecord &record =

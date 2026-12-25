@@ -537,7 +537,8 @@ bool Evaluator::initialize_members(ConstantAddress place, Class c,
         bool made = false;
         if (found->initializer)
             made =
-                initialize_member(place, member, *found->initializer, false) &&
+                initialize_member(place, member, *found->initializer,
+                                  constructor && found->keeps_temporaries()) &&
                 end_full_expression(temporaries, *found->initializer);
         else if (found->anonymous)
             made =

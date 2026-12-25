@@ -1214,6 +1214,8 @@ class Lowering
         /* the argument of a call not made yet, which the function called
            destroys (destroyed_by_callee) */
         bool argument = false;
+        /* [expr.call]/7: a parameter object the caller destroys */
+        bool parameter = false;
         /* made on one path only: whether it was */
         Optional<codegen::gen::Value> flag;
         /* the function's result object ([class.copy.elision]/1.1) */

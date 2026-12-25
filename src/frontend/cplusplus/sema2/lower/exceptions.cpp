@@ -590,6 +590,9 @@ void Lowering::try_statement(Statement s, FunctionBuilder &b,
     if (!b.is_terminated()) {
         if (destructor)
             leave(b);
+        /* (the temporaries the default member initializers keep) */
+        if (constructor)
+            destroy_live(mark, live.size(), b);
         b.branch(done_);
     }
     bool reached = live[mark].node != 0;

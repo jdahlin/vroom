@@ -1295,6 +1295,11 @@ void Lowering::automatic_variable(Variable v, FunctionBuilder &b)
         b.fill(slot, scalar_bytes(*scalar), 0, scalar_bytes(*scalar));
     if (auto initializer = v.initializer())
         initialize(v.type(), *initializer, slot, !v.is_copied_array(), b);
+    /* (a parameter object is no temporary) */
+    if (v.keeps_temporaries())
+        for (uint32_t i = mark; i < live.size(); i++)
+            live[i].extended = live[i].extended ||
+                               (!live[i].unwinding_only && !live[i].parameter);
     if (v.is_copied_array())
         copied_array = mark;
     else
@@ -1613,7 +1618,8 @@ void Lowering::initialize_members(Class c, Value at,
             this_value = at;
         Type type = member.type();
         if (found->initializer)
-            initialize_member(member, *found->initializer, place, false, b);
+            initialize_member(member, *found->initializer, place,
+                              constructor && found->keeps_temporaries(), b);
         else
             default_initialize(type, place, b);
         this_value = object;
@@ -2249,7 +2255,7 @@ void Lowering::pass_argument(Expression argument, Type type, const Passed &p,
                      .unwinding_only = true,
                      .argument = true});
     else if (p.by_address && !trivially_destructible(type))
-        live.append({.of = type, .at = object});
+        live.append({.of = type, .at = object, .parameter = true});
     if (p.by_address)
         object = b.to_piece(object, Scalar::Ptr);
     append_pieces(object, type, p, arguments, b);
