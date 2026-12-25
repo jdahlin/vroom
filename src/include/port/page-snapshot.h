@@ -16,4 +16,24 @@ void *page_snapshot_map(int snapshot, size_t n, size_t room);
 void page_snapshot_unmap(void *p, size_t room);
 void page_snapshot_close(int snapshot);
 
+/* those as a container's memory names them (common/owned-array.h) */
+struct PageSnapshots {
+    static int snapshot_make(const void *p, size_t n)
+    {
+        return page_snapshot_make(p, n);
+    }
+    static void *snapshot_map(int snapshot, size_t n, size_t room)
+    {
+        return page_snapshot_map(snapshot, n, room);
+    }
+    static void snapshot_unmap(void *p, size_t room)
+    {
+        page_snapshot_unmap(p, room);
+    }
+    static void snapshot_close(int snapshot)
+    {
+        page_snapshot_close(snapshot);
+    }
+};
+
 } // namespace port

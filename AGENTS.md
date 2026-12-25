@@ -196,7 +196,7 @@ argument in the thread.
   `common/region.h` (`Region`, over reserved address space).  Write no other:
   `vtest --check arenas` (CI, and the pre-commit hook).
 - **One growable array: `common/vector.h`** (`vector`, with `std::vector`'s names; the C++
-  front end's is `OwnedArray`).  Call no `realloc` and double no capacity of your own.
+  and Rust front ends' is `common/owned-array.h`'s `OwnedArray`).  Call no `realloc` and double no capacity of your own.
   `vtest --check arrays` (CI, and the pre-commit hook) refuses it; an exception is a row
   there with its reason.
 - **One byte and text buffer: `common/buffer.h`** (`Buffer`; `text-buffer.h` has the code

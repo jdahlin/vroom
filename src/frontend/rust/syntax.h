@@ -18,7 +18,7 @@
 #include "common/int128.h"
 #include "common/hash-table.h"
 #include "features.h"
-#include "frontend/cplusplus/owned.h"
+#include "common/owned-array.h"
 
 namespace rust
 {
@@ -28,7 +28,7 @@ namespace rust
 using Bits = common::UInt128;
 using SignedBits = common::Int128;
 
-using cplusplus::OwnedArray;
+using common::OwnedArray;
 template <typename Key, typename Value>
 using OwnedMap = common::Owned<common::unordered_map<Key, Value>>;
 template <typename Key>

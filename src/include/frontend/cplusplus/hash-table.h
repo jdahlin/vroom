@@ -12,37 +12,16 @@
 namespace cplusplus
 {
 
-struct TableAllocator {
-    static void *allocate(size_t bytes)
-    {
-        void *p = heap_malloc(bytes);
-        if (!p)
-            common::out_of_memory();
-        return p;
-    }
-    static void *allocate_zeroed(size_t bytes)
-    {
-        void *p = heap_calloc(1, bytes);
-        if (!p)
-            common::out_of_memory();
-        return p;
-    }
-    static void release(void *p)
-    {
-        heap_free(p);
-    }
-};
-
 template <typename Key, typename Value, typename Hasher = common::hash<Key>,
           typename KeyEqual = common::equal_to<Key>>
 using unordered_map = common::Owned<
-    common::unordered_map<Key, Value, Hasher, KeyEqual, TableAllocator>>;
+    common::unordered_map<Key, Value, Hasher, KeyEqual, CountedHeap>>;
 template <typename Key, typename Hasher = common::hash<Key>,
           typename KeyEqual = common::equal_to<Key>>
 using unordered_set =
-    common::Owned<common::unordered_set<Key, Hasher, KeyEqual, TableAllocator>>;
+    common::Owned<common::unordered_set<Key, Hasher, KeyEqual, CountedHeap>>;
 using HashIndex =
-    common::Owned<common::BasicHashIndex<common::IndexSlot, TableAllocator>>;
+    common::Owned<common::BasicHashIndex<common::IndexSlot, CountedHeap>>;
 
 /* the value a unordered_map has of the key, if any */
 template <typename Key, typename Value, typename Hasher>

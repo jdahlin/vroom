@@ -109,7 +109,7 @@ Features common_features(bool is_arm)
     return feature_named("sse2", is_arm) | feature_named("fxsr", is_arm);
 }
 
-void write_features(Features of, cplusplus::OwnedArray<char> &out)
+void write_features(Features of, common::OwnedArray<char> &out)
 {
     for (size_t i = 0; i < x86_features.size(); i++) {
         if (!(of >> i & 1))

@@ -124,10 +124,9 @@ Done.
 
 **LY3. The declaration cache** to `frontend/c/`.  `sources.cmake` already takes it
 out of the driver's sources by hand, and that exception goes.  Outside C only
-`v++` uses it, for `declaration_cache_statistics_format`.  With it, Rust's
-arrays: it takes `OwnedArray` from the C++ front end's `owned.h`, which cannot move to
-`common/` (it uses `port/`); `common/vector.h` has what Rust needs, as `hash-table.h`
-does for its tables.
+`v++` uses it, for `declaration_cache_statistics_format`.  (Rust's arrays are done:
+`OwnedArray` and `StableArray` are in `common/`, and take what they need of `port/`
+as a parameter, their memory.)
 
 **LY4. C no longer calls code generation.**
 - `translation_unit_run` takes the generator as a function argument, passed by

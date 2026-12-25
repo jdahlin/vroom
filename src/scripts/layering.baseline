@@ -11,8 +11,6 @@ above src/frontend/c/ast-builder.cpp src/include/codegen/emit.h
 above src/frontend/c/cc-internal.h src/include/codegen/emit.h
 above src/frontend/c/cc-internal.h src/include/driver/declaration-cache.h
 above src/frontend/c/translation-unit.cpp src/include/codegen/gen.h
-above src/frontend/rust/features.h src/include/frontend/cplusplus/owned.h
-above src/frontend/rust/syntax.h src/include/frontend/cplusplus/owned.h
 above src/include/common/buffer.h src/include/port/file.h
 above src/include/common/intern.h src/include/port/crc32c.h
 above src/include/common/response-files.h src/include/port/fd.h
