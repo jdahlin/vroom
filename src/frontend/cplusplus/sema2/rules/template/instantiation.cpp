@@ -1396,7 +1396,13 @@ Checked TemplateRules::define_local_member(Substitution &substitution,
             if (!parameter.default_argument)
                 continue;
             DefinitionApart apart(context);
+            /* (in its class, not in the function around that) */
+            EnteredScope written_in(context, function->member_of()->members());
+            OutsideFunction outside(context);
+            ClosureIndex closures = context.next_closure();
             auto value = substitution.initializer(*parameter.default_argument);
+            context.closures_written_in(closures, *function,
+                                        function->parameters().size() - at);
             if (!value) {
                 failed.add(value.failure());
                 continue;
