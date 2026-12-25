@@ -1781,6 +1781,7 @@ class Parser
        an object */
     bool names_data_member(const DeclaratorFacts &facts);
     bool declared_for_member(const DeclaratorFacts &facts, uint32_t name);
+    bool parameter_types_implied(const DeclaratorFacts &facts);
     NodeIndex parameter_declaration_clause(Optional<bool &> placeholder = {});
     NodeIndex parameter_declaration(Optional<bool &> placeholder = {});
     NodeIndex trailing_return_type();

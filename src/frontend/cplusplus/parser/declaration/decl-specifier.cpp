@@ -63,6 +63,40 @@ static bool arguments_dependent(Parser &p, unsigned first, unsigned end)
     return false;
 }
 
+/* whether the qualified name from ahead up to after stands where no
+   expression could have it: a cv-qualifier before or after it, a
+   declarator-id after it, or ptr-operators that no operand follows */
+bool only_type_stands(Parser &p, unsigned ahead, unsigned after)
+{
+    TokenIndex first = p.position + ahead;
+    if (first > 0) {
+        StandardKeyword before = p.keyword_of(p.tokens[first - 1]);
+        if (before == StandardKeyword::Const ||
+            before == StandardKeyword::Volatile)
+            return true;
+    }
+    if (p.at_identifier(after))
+        return true;
+    unsigned end = after;
+    while (p.at(PreprocessingOpOrPunc::Star, end) ||
+           p.at(PreprocessingOpOrPunc::Ampersand, end) ||
+           p.at(PreprocessingOpOrPunc::AmpersandAmpersand, end))
+        end++;
+    if (p.at(StandardKeyword::Const, end) ||
+        p.at(StandardKeyword::Volatile, end))
+        return true;
+    /* (a name declared nowhere is no operand: the declarator-id) */
+    if (end > after && p.at_identifier(end) &&
+        !p.at(PreprocessingOpOrPunc::ColonColon, end + 1) &&
+        p.names.lookup_unqualified(p.tokens.identifier(p.position + end)) ==
+            NameKind::NotDeclared)
+        return true;
+    return end > after && (p.at(PreprocessingOpOrPunc::Greater, end) ||
+                           p.at(PreprocessingOpOrPunc::GreaterGreater, end) ||
+                           p.at(PreprocessingOpOrPunc::Comma, end) ||
+                           p.at(PreprocessingOpOrPunc::RightParenthesis, end));
+}
+
 NameClass classify(Parser &p, unsigned ahead, unsigned *length,
                    bool template_ids, bool in_expression)
 {
@@ -297,11 +331,13 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
                not a declaration */
             if (class_name && class_known &&
                 p.names.has_dependent_base(scope)) {
-                /* outside a template nothing is dependent, and a name with
-                   a declarator-id after it (S::iterator it;) can only be a
-                   type: the argument's base member, for analysis to find */
-                if (!p.names.within_template() && p.at_identifier(after))
-                    return NameClass::Unknown;
+                /* outside a template nothing is dependent, and a name where
+                   only a type can stand (S::iterator it;, S::iterator *>,
+                   const S::value_type) is one: the argument's base member,
+                   for analysis to find */
+                if (!p.names.within_template() &&
+                    only_type_stands(p, ahead, after))
+                    return NameClass::Type;
                 return NameClass::Dependent;
             }
             return NameClass::Unknown;
