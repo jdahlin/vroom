@@ -3,7 +3,6 @@
 struct S0 { int m0; };
 #pragma vtordisp(0)
 struct S1 : virtual S0 { void* m0; [[msvc::no_unique_address]] S0 m1; double m2[3]; };
-#pragma vtordisp(pop)
 struct S2 : S0, S1 { virtual void f(); S2(); int m0; void* m1; };
 #pragma vtordisp(push,2)
 struct S3 : S0, S1, virtual S2 { S3(); S0 m0; char m1; short m2:13; };

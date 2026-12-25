@@ -2127,9 +2127,7 @@ void TemplateDeclarationRules::class_template(
                 auto of = SpecializationRules(rules, place)
                               .specialized_template(id, DeclarationKind::Class);
                 if (of)
-                    (void)SpecializationRules(rules, place)
-                        .partial_specialization(*of, id, parameters,
-                                                constraints);
+                    declare_partial(*of, id, parameters, constraints);
                 return;
             }
             if (!s.identifier()) {
@@ -2149,7 +2147,8 @@ void TemplateDeclarationRules::class_template(
             if (!same_abi_tag(context, *declared, effects.symbol,
                               context.location(s.identifier())) ||
                 !ClassRules(rules, place)
-                     .template_attributes(s, *declared, false, effects))
+                     .template_attributes(s, s.identifier(), *declared, false,
+                                          effects))
                 return;
             if (!(effects.symbol == SymbolAttributes()))
                 (void)no_effects(context, effects);
@@ -2277,8 +2276,18 @@ void TemplateDeclarationRules::qualified_partial_declaration(
     auto of = SpecializationRules(rules, place)
                   .specialized_template(id, DeclarationKind::Class);
     if (of)
-        (void)SpecializationRules(rules, place)
-            .partial_specialization(*of, id, parameters, constraints);
+        declare_partial(*of, id, parameters, constraints);
+}
+
+void TemplateDeclarationRules::declare_partial(
+    Template of, SimpleTemplateId id,
+    const ScratchFrame<TemplateParameter> &parameters,
+    const TemplateConstraints &constraints)
+{
+    if (auto declared =
+            SpecializationRules(rules, place)
+                .partial_specialization(of, id, parameters, constraints))
+        ClassRules(rules, place).note_displacement(id, *declared);
 }
 
 /* whether the constraint names a non-type template parameter's value */

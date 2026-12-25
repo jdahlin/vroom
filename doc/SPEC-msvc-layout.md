@@ -9,9 +9,14 @@ A class is laid out once as if it had no pointer of its own, then what lies behi
 - The bases that are not virtual, those with a leading vfptr first, then the members.  An own vfptr goes to the front.
 - An own vbptr goes behind the last base that is not virtual, where no such base has one; the first that has shares its.
 - The virtual bases, in the order they are constructed, behind the members, each at its own alignment.
-- A vtordisp, 4 bytes right before a virtual base, where the class overrides one of its virtual functions and declares a
-  constructor or destructor, or where a base had one for it.  `#pragma vtordisp(0)` gives none, `(2)` one to each virtual base
-  with a virtual function.
+- A vtordisp, 4 bytes right before a virtual base, where the class overrides one of its virtual functions and has a constructor
+  or destructor that may run code meanwhile, or where a base had one for it.  A destructor defaulted on its first declaration
+  runs none; with a default constructor so defaulted no constructor counts, else every declared one does (a template, a
+  defaulted copy constructor, a deleted one), but for those inherited.
+- `#pragma vtordisp(0)` gives no vtordisp, `(2)` one to each virtual base with a virtual function, `(1)` and none the rule above.
+  It acts as it is read, whatever follows: `vtordisp(push)` alone saves the value, `vtordisp(pop) junk` pops.  Of a class or
+  template declared more than once a later declaration's value replaces 0, and 2 replaces none; an explicit specialization has
+  its own.
 - `#pragma pack` limits the alignment of members, bases and both pointers, never what `alignas` or `__declspec(align)` requires.
 - `__declspec(empty_bases)`: an empty base lies at 0 and takes no room, an own vbptr goes behind the furthest base, and no byte
   is put between such a class and an empty base before it.
@@ -33,8 +38,8 @@ puts later members into that padding), and a class of only such members beside o
 
 ## Where clang differs from cl.exe
 
-Checked on 12,300 classes in random hierarchies and 1,400 with such members (2026-12-25); without the two attributes and
-the first row clang 23 has cl.exe's layout.
+Checked on 16,500 classes in random hierarchies, 4,200 of them with defaulted, deleted and other constructors and
+destructors, and on 1,400 with such members (2026-12-25).
 
 | Class | cl.exe 19.52, v++ | clang 23 |
 |---|---|---|
@@ -42,6 +47,10 @@ the first row clang 23 has cl.exe's layout.
 | `struct S : A { [[msvc::no_unique_address]] E e; }` | `e` behind the base, size 8 | `e` at 0, size 4 |
 | `struct S { int b; [[msvc::no_unique_address]] E m, n; }` | `n` at 4, size 8 | `n` at 1, size 4 |
 | `struct __declspec(empty_bases) S : V, E, virtual A {}`, `V` with a vfptr | `V` at 0 | the vbptr at 0, `V` at 8 |
+| one that overrides a function of its virtual base, `S() = default;` or `~S() = default;` | no vtordisp | a vtordisp |
+| `union U { [[msvc::no_unique_address]] E e; }`, as such a member | takes no room | takes a byte |
+
+clang ignores a malformed `#pragma vtordisp` whole, and goes by the value where the class is defined.
 
 Microsoft's [x64 ABI conventions](https://learn.microsoft.com/en-us/cpp/build/x64-software-conventions) describe scalars,
 arrays, aggregates, unions and padding.  Everything C++ adds is observed compiler behaviour: the assertions in

@@ -174,8 +174,10 @@ Location SourceReader::location(SyntaxElement written) const
     return Location(written.first_token());
 }
 
-LayoutPragmas SourceReader::layout_pragmas(SyntaxRef written) const
+LayoutPragmas SourceReader::layout_pragmas(SyntaxElement written) const
 {
+    if (written.is_token())
+        return tokens.layout_pragma_at(written.token());
     return tokens.layout_pragma_at(written.first_token());
 }
 

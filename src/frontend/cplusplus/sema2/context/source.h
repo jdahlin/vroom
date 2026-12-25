@@ -131,7 +131,7 @@ class SourceReader
     Location location(SyntaxElement written) const;
     Location location(SyntaxRef written) const;
     /* [cpp.pragma]: those `written` begins under */
-    LayoutPragmas layout_pragmas(SyntaxRef written) const;
+    LayoutPragmas layout_pragmas(SyntaxElement written) const;
     /* a literal at `at` with a base prefix: 0xff, 0377 or 0b1 */
     bool writes_bits(Location at) const;
     /* [ext:clang_pragma_attribute]: the target("...") features of the

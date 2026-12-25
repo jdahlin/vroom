@@ -693,13 +693,15 @@ Evaluated Evaluator::derived_to_base(Expression at, ConstantAddress object,
     Class::BaseSubobjects found = from->find_base(*to);
     uint64_t offset = found.first_offset;
     /* [class.mi]/4: where a virtual base class is, the most derived object
-       says: a variable of the class itself is one */
+       says: a variable of the class itself is one, or an array's first
+       element */
     if (found.virtual_base) {
         Optional<Variable> whole;
         if (object.base() == ConstantAddress::Base::Variable &&
             !object.offset())
             whole = context.declaration(object.declaration()).as_variable();
-        if (!whole || !(whole->type().unqualified() == derived.unqualified()))
+        if (!whole || !(innermost_element(whole->type()).unqualified() ==
+                        derived.unqualified()))
             return unsupported(at, "a conversion to a virtual base class");
         for (BaseClass shared : from->virtual_bases())
             if (shared.base.index() == *found.virtual_base)

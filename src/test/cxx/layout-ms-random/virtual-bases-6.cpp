@@ -8,7 +8,6 @@ struct S4 : virtual S3, S2 { long long :0; };
 #pragma pack(push,8)
 #pragma vtordisp(1)
 struct S5 : S3 { virtual void k()=0; };
-#pragma vtordisp(pop)
 #pragma pack(pop)
 struct S6 { virtual void h(); short m0; short m1; };
 struct S7 : virtual S1 { virtual void g(); virtual void k()=0; int m0; };

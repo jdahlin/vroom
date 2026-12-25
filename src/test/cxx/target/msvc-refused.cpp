@@ -175,4 +175,20 @@ struct Empty {
 struct Shares : Empty {
     [[msvc::no_unique_address]] Empty e;
 };
+#elif REFUSED == 21
+struct A {
+};
+struct B : virtual A {
+    int x;
+};
+struct Holds {
+    int B::*member;
+    int after;
+};
+#elif REFUSED == 22
+struct Declared;
+struct Holds {
+    int Declared::*members[2];
+    int after;
+};
 #endif

@@ -220,7 +220,7 @@ class MicrosoftClassLayout
                        Optional<DataMember> member);
     bool place_member(DataMember member);
     uint64_t member_offset(const Component &wanted);
-    /* [ext:microsoft_no_unique_address]: an empty member that may share its
+    /* [dcl.attr.nouniqueaddr], [impl.clang]: an empty member that may share its
        place, or the class refused */
     bool empty_member(DataMember member, Class type, uint32_t wanted);
     bool not_shared(Location at);

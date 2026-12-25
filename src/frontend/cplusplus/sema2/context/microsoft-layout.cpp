@@ -41,18 +41,29 @@ static bool holds_one_of(Class c, const IndexSet<DeclarationIndex> &classes)
     return found;
 }
 
-/* a constructor or destructor that the program declares */
-static bool declares_structor(Class c)
+/* cl.exe's (SPEC-msvc-layout.md): a constructor or destructor is taken to run
+   the program's code in a class under construction.  A destructor defaulted
+   on its first declaration does not, and with a default constructor so
+   defaulted no constructor does, whatever the others are; an inherited one is
+   its base class's.  (clang counts every one declared.) */
+static bool has_structor_code(Class c)
 {
     auto destructor = c.destructor();
-    bool found = destructor && !destructor->is_implicit();
+    bool ends =
+        destructor && !destructor->is_implicit() && !destructor->is_defaulted();
+    bool begins = false;
     for (Declaration d : c.members()) {
         auto f = d.as_function();
         if (auto t = d.as_template(); t && t->pattern())
             f = t->pattern()->as_function();
-        found = found || (f && f->is_constructor() && !f->is_implicit());
+        if (!f || !f->is_constructor() || f->is_implicit() ||
+            f->inherited_from())
+            continue;
+        if (f->is_defaulted() && f->parameters().empty())
+            return ends;
+        begins = true;
     }
-    return found;
+    return begins || ends;
 }
 
 /* `c` or a base class of it has a bit-field; `seen` are those asked */
@@ -268,7 +279,7 @@ void MicrosoftClassLayout::displaced_bases(
         for (BaseClass inner : base.base.virtual_bases())
             if (inner.construction_displacement)
                 out.insert(inner.base.index());
-    if (mode == ConstructionDisplacement::Never || !declares_structor(c))
+    if (mode == ConstructionDisplacement::Never || !has_structor_code(c))
         return;
     IndexSet<DeclarationIndex> first;
     for (Declaration d : c.members())
@@ -441,8 +452,15 @@ bool MicrosoftClassLayout::place_member(DataMember member)
         return true;
     }
     auto natural = context.member_object_layout(member.type());
-    if (!natural)
+    if (!natural) {
+        /* (any other type without a layout was refused where it is written) */
+        if (member.element_type().as_member_pointer())
+            context.not_yet(member.where(), "abi:member-pointers",
+                            "a member that points to a member of a class that "
+                            "is incomplete or has a virtual base by "
+                            "Microsoft's ABI");
         return false;
+    }
     in_unit = false;
     uint32_t demanded = asked.alignment;
     if (auto of = member.element_type().as_class()) {
@@ -535,6 +553,8 @@ bool MicrosoftClassLayout::empty_member(DataMember member, Class type,
         else if (!first_member)
             only_empty = true;
         (void)holds(type, held, overlapping);
+    } else if (!first_member) {
+        only_empty = true;
     }
     size = std::max(size, offset + 1);
     if (!first_member)

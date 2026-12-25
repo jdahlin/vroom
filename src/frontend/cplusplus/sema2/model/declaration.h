@@ -129,8 +129,11 @@ enum class ThreadModel : uint8_t {
 /* [cpp.pragma] #pragma vtordisp(N): which virtual bases of a class have a
    displacement for the time it is constructed (BaseClass::
    construction_displacement): none that it adds, those whose virtual functions
-   it overrides, or all */
+   it overrides, or all.  Without one it is the second, as Default, which
+   replaces an earlier declaration's, or Unsaid */
 enum class ConstructionDisplacement : uint8_t {
+    Unsaid,
+    Default,
     Overridden,
     Never,
     Always,
@@ -276,8 +279,7 @@ struct SymbolAttributes {
     /* #pragma pack(N) where a class is defined: the most a member is
        aligned to in bytes (0: no limit) */
     uint8_t alignment_limit = 0;
-    ConstructionDisplacement displacement =
-        ConstructionDisplacement::Overridden;
+    ConstructionDisplacement displacement = ConstructionDisplacement::Unsaid;
     /* [ext:microsoft_declspec] empty_bases: a class's bases of no bytes lie at
        its start */
     bool empty_bases = false;
@@ -391,7 +393,7 @@ struct SymbolAttributes {
         packed = packed || other.packed;
         if (other.alignment_limit)
             alignment_limit = other.alignment_limit;
-        if (other.displacement != ConstructionDisplacement::Overridden)
+        if (other.displacement != ConstructionDisplacement::Unsaid)
             displacement = other.displacement;
         empty_bases = empty_bases || other.empty_bases;
         no_unique_address = no_unique_address || other.no_unique_address;
@@ -421,7 +423,7 @@ struct SymbolAttributes {
         rest.dependent_alignment = none_value;
         rest.packed = false;
         rest.alignment_limit = 0;
-        rest.displacement = ConstructionDisplacement::Overridden;
+        rest.displacement = ConstructionDisplacement::Unsaid;
         rest.empty_bases = false;
         rest.alias_alignment = 0;
         rest.dependent_of_alias = false;
@@ -431,7 +433,7 @@ struct SymbolAttributes {
     {
         return alignment || dependent_alignment || packed || alignment_limit ||
                alias_alignment || empty_bases ||
-               displacement != ConstructionDisplacement::Overridden;
+               displacement != ConstructionDisplacement::Unsaid;
     }
     friend bool operator==(const SymbolAttributes &,
                            const SymbolAttributes &) = default;

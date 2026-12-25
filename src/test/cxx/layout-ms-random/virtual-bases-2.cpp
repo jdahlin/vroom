@@ -2,13 +2,11 @@
 // the static_asserts hold what cl.exe 19.52 gives (/d1reportAllClassLayout).
 #pragma vtordisp(1)
 struct S0 {  };
-#pragma vtordisp(pop)
 #pragma pack(push,1)
 struct S1 { virtual void l()=0; };
 #pragma pack(pop)
 #pragma vtordisp(2)
 struct S2 : S0, virtual S1 { S2(); };
-#pragma vtordisp(pop)
 struct S3 : S0 { virtual ~S3(); long long m0[3]; };
 struct __declspec(empty_bases) S4 { S4(); short m0:3; char m1:6; };
 struct S5 : S0 { virtual void g(); [[msvc::no_unique_address]] S4 m0; };

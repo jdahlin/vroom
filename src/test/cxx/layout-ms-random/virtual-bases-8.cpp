@@ -4,7 +4,6 @@ struct S0 { virtual void h(); void* m0; };
 struct S1 : virtual S0 { virtual void f(); };
 #pragma vtordisp(2)
 struct S2 : S0, S1 { S2(); };
-#pragma vtordisp(pop)
 struct S3 : S0, virtual S2 { virtual void h(); };
 struct S4 : S2, virtual S0, virtual S1 { S4(); [[msvc::no_unique_address]] S3 m0; int m1; };
 #pragma pack(push,2)

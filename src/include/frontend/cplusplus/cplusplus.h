@@ -1021,8 +1021,8 @@ class WaitingSymbolPragmas
 struct LayoutPragmas {
     /* #pragma pack's value (1, 2, 4, 8, 16), 0 none */
     uint8_t alignment_limit = 0;
-    /* #pragma vtordisp's: 0, 1 or 2 */
-    uint8_t displacement = 1;
+    /* #pragma vtordisp's: 0, 1 or 2; 3, none, does what 1 does */
+    uint8_t displacement = 3;
     /* one that analysis has no rules for: ms_struct on, options align */
     bool unknown = false;
     friend bool operator==(const LayoutPragmas &,
