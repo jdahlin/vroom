@@ -139,12 +139,10 @@ struct CodegenPrepassState {
         borrowed; /* the address-of argument being walked, which its callee does not keep */
     bool
         record_calls; /* VIR's inlining sizes: the direct calls go to codegen_prepass_calls */
-    uint32_t call_count;
 };
 
 /* the direct calls of the function being walked, until codegen_function_walk_ensure publishes them */
-static thread_local CodegenCallEdge *codegen_prepass_calls;
-static thread_local uint32_t codegen_prepass_call_capacity;
+static thread_local common::vector<CodegenCallEdge> codegen_prepass_calls;
 
 /* a local is read or written here: count it for register allocation (8x per loop level) */
 static void codegen_prepass_local_note(CodegenPrepassState *state, uint32_t s)
@@ -745,24 +743,8 @@ static void codegen_prepass_call_edge(CodegenPrepassState *state,
 
     if (!state->record_calls)
         return;
-    if (state->call_count == codegen_prepass_call_capacity) {
-        uint32_t selected = 0;
-        if (codegen_prepass_call_capacity) {
-            selected = 2 * codegen_prepass_call_capacity;
-        } else {
-            selected = 1024;
-        }
-        auto *g = static_cast<CodegenCallEdge *>(realloc(
-            codegen_prepass_calls,
-            static_cast<size_t>(codegen_prepass_call_capacity = selected) *
-                sizeof(CodegenCallEdge)));
-
-        if (!g)
-            common::out_of_memory();
-        codegen_prepass_calls = g;
-    }
-    codegen_prepass_calls[state->call_count++] =
-        VCC_LITERAL(CodegenCallEdge, codegen_symbol_canonical(c, callee), site);
+    codegen_prepass_calls.push_back(VCC_LITERAL(
+        CodegenCallEdge, codegen_symbol_canonical(c, callee), site));
 }
 
 static int codegen_prepass_node_walk(CodegenPrepassState *state, uint32_t n);
@@ -790,6 +772,7 @@ VPRIV void codegen_function_walk_ensure(CodegenUnit *unit, cc::Context *c,
         return;
     st = 0;
     if (std::atomic_compare_exchange_strong(&unit->walked[s], &st, 1)) {
+        codegen_prepass_calls.clear();
         if (unit->options->fail_walk) [[unlikely]]
             codegen_walk_fail_named(unit, c, s);
         CodegenPrepassState codegen_prepass_state = {
@@ -832,20 +815,20 @@ VPRIV void codegen_function_walk_ensure(CodegenUnit *unit, cc::Context *c,
             unit->function_node_counts[s] =
                 static_cast<uint16_t>(codegen_prepass_state.nodes);
         }
-        if (codegen_prepass_state
-                .call_count) { /* (a search reads them once walked[s] is 2) */
+        if (!codegen_prepass_calls
+                 .empty()) { /* (a search reads them once walked[s] is 2) */
             uint32_t k = 0;
 
             {
                 VLOCK(unit->call_edge_mutex);
                 k = unit->call_edge_count;
-                unit->call_edge_count += codegen_prepass_state.call_count;
+                unit->call_edge_count += codegen_prepass_calls.size();
             }
-            memcpy(unit->call_edges + k, codegen_prepass_calls,
-                   static_cast<size_t>(codegen_prepass_state.call_count) *
+            memcpy(unit->call_edges + k, codegen_prepass_calls.data(),
+                   static_cast<size_t>(codegen_prepass_calls.size()) *
                        sizeof *unit->call_edges);
             unit->call_edge_offsets[s] = k,
-            unit->call_edge_counts[s] = codegen_prepass_state.call_count;
+            unit->call_edge_counts[s] = codegen_prepass_calls.size();
         }
         if (unit->stats)
             unit->walk_nanoseconds +=

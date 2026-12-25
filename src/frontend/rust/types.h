@@ -172,7 +172,6 @@ struct Type {
     TypeParameter *parameter = nullptr;
     ClosureType *closure = nullptr;
 
-    Type *next_of_hash = nullptr;
     Layout *layout = nullptr;
     bool is_laying_out = false;
     /* what has no size at its end (Program::unsized_tail) */
@@ -333,8 +332,13 @@ class TypeTable
 
     Unit &unit;
     Program &program;
-    static constexpr size_t bucket_count = 1024;
-    List<Type *> buckets;
+    /* a type without unknowns, by its content */
+    struct Interned {
+        Type *type;
+        uint64_t hashed() const;
+        bool operator==(const Interned &other) const;
+    };
+    unordered_set<Interned> interned;
     OwnedArray<Type *> trail;
     uint32_t next_serial = 0;
 };

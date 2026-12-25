@@ -84,15 +84,15 @@ struct RunSummary {
     int pass = 0, fail = 0, xfail = 0, xpass = 0, not_run = 0;
     bool complete =
         false; /* a valid `end` with "complete":true and nothing wrong before it */
-    Array<RunResult> results_list;
+    common::vector<RunResult> results_list;
     char *suite = nullptr, *level = nullptr; /* from the header */
     char *cwd = nullptr,
          *tool_digest =
              nullptr; /* where it ran; the digest of the vtest that ran it */
-    Array<char *> command; /* argv of the run, from the header */
-    Array<char *>
+    common::vector<char *> command; /* argv of the run, from the header */
+    common::vector<char *>
         environment; /* the managed variables as the run had them: NAME=VALUE, or !NAME when unset */
-    Array<char *> failures; /* "id [stage] detail" of each FAIL */
+    common::vector<char *> failures; /* "id [stage] detail" of each FAIL */
     char *problem =
         nullptr; /* the first thing wrong, with its line, else null (malloc'ed) */
 };

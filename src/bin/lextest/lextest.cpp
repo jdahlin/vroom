@@ -13,6 +13,7 @@
  *                                 touched: pure lexing speed of one core
  */
 #include <array>
+#include "common/hash.h"
 #include "common/cmdlib.h"
 #include "port/clock.h"
 #include "port/resources.h"
@@ -28,6 +29,7 @@
 #include "port/darwin/pmc.h"
 #include "port/performance-counters.h"
 #include "common/span.h"
+#include "common/vector.h"
 
 /* llvm::write_escaped, as used by clang's token dump */
 static void lextest_stringify(const char *s, size_t n)
@@ -88,9 +90,8 @@ static int lextest_dump(const char *arg)
     return 0;
 }
 
-static char **lextest_paths;
-static size_t *lextest_path_lengths;
-static size_t lextest_path_count;
+static common::vector<char *> lextest_paths;
+static common::vector<size_t> lextest_path_lengths;
 static std::atomic<size_t> lextest_next_file;
 static size_t lextest_repetitions =
     1;                       /* bench -r: uncached, every file reps times */
@@ -102,7 +103,6 @@ static void lextest_list_read(const char *list)
 {
     FILE *fp = fopen(list, "r");
     std::array<char, 4096> line;
-    size_t cap = 0;
 
     if (!fp) {
         perror(list);
@@ -114,21 +114,11 @@ static void lextest_list_read(const char *list)
         if (!n)
             continue;
         line[n] = 0;
-        if (lextest_path_count == cap) {
-            if (cap) {
-                cap = cap * 2;
-            } else {
-                cap = 4096;
-            }
-            lextest_paths = static_cast<char **>(
-                realloc(lextest_paths, cap * sizeof(*lextest_paths)));
-            lextest_path_lengths = static_cast<size_t *>(realloc(
-                lextest_path_lengths, cap * sizeof(*lextest_path_lengths)));
-        }
-        lextest_path_lengths[lextest_path_count] = n;
-        lextest_paths[lextest_path_count] = static_cast<char *>(
-            calloc(1, n + 8)); /* lex_file_get hashes by words: path[n + 7] */
-        memcpy(lextest_paths[lextest_path_count++], line.data(), n);
+        /* lex_file_get hashes by words: path[n + 7] */
+        char *path = static_cast<char *>(calloc(1, n + 8));
+        memcpy(path, line.data(), n);
+        lextest_paths.push_back(path);
+        lextest_path_lengths.push_back(n);
     }
     fclose(fp);
 }
@@ -142,11 +132,11 @@ static void *lextest_worker(void *arg)
     size_t i{};
 
     while ((i = std::atomic_fetch_add(&lextest_next_file, 1)) <
-           lextest_path_count * lextest_repetitions) {
+           lextest_paths.size() * lextest_repetitions) {
         lex::File u;
         const lex::File *f{};
         if (lextest_repetitions > 1) {
-            if (lex::file_load_uncached(lextest_paths[i % lextest_path_count],
+            if (lex::file_load_uncached(lextest_paths[i % lextest_paths.size()],
                                         &u)) {
                 f = &u;
             } else {
@@ -175,7 +165,7 @@ static int lextest_bench(int nthr, const char *list)
     lextest_list_read(list);
     t0 = port::clock_seconds();
     if (lextest_prefetch)
-        for (size_t i = 0; i < lextest_path_count; i++)
+        for (size_t i = 0; i < lextest_paths.size(); i++)
             lex::file_prefetch(lextest_paths[i], lextest_path_lengths[i]);
     for (int i = 0; i < nthr; i++)
         port::thread_start(&th[static_cast<size_t>(i)], 0, false,
@@ -186,8 +176,8 @@ static int lextest_bench(int nthr, const char *list)
     wall = port::clock_seconds() - t0;
     for (int i = 0; i < nthr; i++)
         cpu += lextest_cpu_time[static_cast<size_t>(i)];
-    printf("%zu files, %.1f MB, %.2f M tokens, %u identifiers\n",
-           lextest_path_count, lextest_total_bytes / 1e6,
+    printf("%u files, %.1f MB, %.2f M tokens, %u identifiers\n",
+           lextest_paths.size(), lextest_total_bytes / 1e6,
            lextest_total_tokens / 1e6, common::intern_count());
     printf("wall %.1f ms with %d threads (%.2f GB/s), cpu %.1f ms (%.2f GB/s "
            "per core)\n",
@@ -206,9 +196,10 @@ static int lextest_core(const char *list, int repetitions)
     double t0{}, best = 1e9;
 
     lextest_list_read(list);
-    src = static_cast<const char **>(calloc(lextest_path_count, sizeof(*src)));
-    sz = static_cast<size_t *>(calloc(lextest_path_count, sizeof(*sz)));
-    for (size_t i = 0; i < lextest_path_count; i++) {
+    src =
+        static_cast<const char **>(calloc(lextest_paths.size(), sizeof(*src)));
+    sz = static_cast<size_t *>(calloc(lextest_paths.size(), sizeof(*sz)));
+    for (size_t i = 0; i < lextest_paths.size(); i++) {
         const lex::File *f = lex::file_get(
             lextest_paths[i], lextest_path_lengths[i]); /* maps + warms */
 
@@ -231,7 +222,7 @@ static int lextest_core(const char *list, int repetitions)
     int pmc = getenv("PMC") && !pmc_init(getenv("PMC"));
     uint64_t c0[PmcN], c1[PmcN], cb[PmcN] = {0};
     port::Perf vbest = {.ins = ~0ull, .cyc = ~0ull}, v0;
-    uint64_t h = 1469598103934665603ull;
+    uint64_t h = common::fnv1a_seed;
 
     for (int r = 0; r < repetitions; r++) {
         toks = 0;
@@ -239,7 +230,7 @@ static int lextest_core(const char *list, int repetitions)
             pmc_read(c0);
         v0 = port::performance_now();
         t0 = port::thread_cpu_seconds();
-        for (size_t i = 0; i < lextest_path_count; i++)
+        for (size_t i = 0; i < lextest_paths.size(); i++)
             if (src[i])
                 toks += lex::tokenize(src[i], sz[i], out, scratch);
         t0 = port::thread_cpu_seconds() - t0;
@@ -259,13 +250,10 @@ static int lextest_core(const char *list, int repetitions)
         }
     }
     /* untimed: a hash of every token record (src/scripts/vbench.py's correctness check) */
-    for (size_t i = 0; i < lextest_path_count; i++)
+    for (size_t i = 0; i < lextest_paths.size(); i++)
         if (src[i]) {
             size_t n = lex::tokenize(src[i], sz[i], out, scratch);
-            const auto *q = reinterpret_cast<const unsigned char *>(out);
-
-            for (size_t k = 0; k < n * sizeof(lex::Token); k++)
-                h = (h ^ q[k]) * 1099511628211ull;
+            h = common::hash_fnv1a(out, n * sizeof(lex::Token), h);
         }
     printf("%.1f MB, %.2f M tokens: best of %d %.1f ms = %.2f GB/s, %.1f "
            "ns/token\n",
@@ -288,21 +276,21 @@ static int lextest_core(const char *list, int repetitions)
 /* every identifier's id spells the identifier: same spelling <=> same id */
 static int lextest_identifier_check(const char *list)
 {
-    char *buf = nullptr;
-    size_t cap = 0, bad = 0, n = 0;
+    common::vector<char> spelled;
+    size_t bad = 0, n = 0;
 
     lextest_list_read(list);
     if (getenv("PREFETCH")) /* through the I/O threads */
-        for (size_t i = 0; i < lextest_path_count; i++)
+        for (size_t i = 0; i < lextest_paths.size(); i++)
             lex::file_prefetch(lextest_paths[i], lextest_path_lengths[i]);
-    for (size_t i = 0; i < lextest_path_count; i++) {
+    for (size_t i = 0; i < lextest_paths.size(); i++) {
         const lex::File *f =
             lex::file_get(lextest_paths[i], lextest_path_lengths[i]);
 
         if (!f)
             continue;
-        if (cap < f->size + 1)
-            buf = static_cast<char *>(realloc(buf, cap = f->size + 1));
+        spelled.resize_for_overwrite(f->size + 1);
+        char *buf = spelled.data();
         for (uint32_t j = 0; j < f->ntok; j++) {
             const lex::Token *t = &f->tok[j];
             size_t l{};

@@ -246,20 +246,12 @@ VPRIV void x64_dbgrow(CodegenContext *e, uint32_t loc)
 
     if (!codegen_debug_location_get(e, loc, &file, &line, &col))
         return;
-    if (e->debug_row_count && !e->debug_rows[e->debug_row_count - 1].mark &&
-        e->debug_rows[e->debug_row_count - 1].record_index >= nin)
-        e->debug_row_count--; /* nothing emitted for the previous one */
-    if (e->debug_row_count == e->debug_row_capacity) {
-        if (e->debug_row_capacity) {
-            e->debug_row_capacity = 2 * e->debug_row_capacity;
-        } else {
-            e->debug_row_capacity = 256;
-        }
-        e->debug_rows = static_cast<CodegenDebugRow *>(realloc(
-            e->debug_rows, e->debug_row_capacity * sizeof *e->debug_rows));
-    }
-    e->debug_rows[e->debug_row_count++] = VCC_LITERAL(
-        struct CodegenDebugRow, nin, file, line, col, inline_call, 0);
+    if (!e->debug_rows.empty() &&
+        !e->debug_rows[e->debug_rows.size() - 1].mark &&
+        e->debug_rows[e->debug_rows.size() - 1].record_index >= nin)
+        e->debug_rows.pop_back(); /* nothing emitted for the previous one */
+    e->debug_rows.push_back(VCC_LITERAL(struct CodegenDebugRow, nin, file, line,
+                                        col, inline_call, 0));
 }
 
 VPRIV void x64_label(CodegenContext *e, uint32_t l)
@@ -302,7 +294,7 @@ VPRIV void x64_begin(CodegenContext *e, uint32_t s)
     memset(context->callee_save_slots, 0, sizeof context->callee_save_slots);
     memset(context->vector_save_slots, 0, sizeof context->vector_save_slots);
     context->vector_save_bytes = 0;
-    e->debug_row_count = 0;
+    e->debug_rows.clear();
     e->raw.n = 0;
     e->asm_statement_count = 0;
 }
@@ -381,7 +373,7 @@ VPRIV void x64_finish(CodegenContext *e, uint32_t s, uint32_t result)
         .jump_op = X64OpJmp,
         .label_op = X64OpLabel,
     };
-    common::Tbuf *b = &e->out;
+    common::Buffer *b = &e->out;
     size_t start = 0;
     X64CompactDebug d = {.context = e, .cursor = 0};
 
@@ -394,13 +386,14 @@ VPRIV void x64_finish(CodegenContext *e, uint32_t s, uint32_t result)
         e->x64_context->record_count = record_unreachable_remove(
             e->x64_context->records, e->x64_context->record_count,
             sizeof(Record), offsetof(Record, opcode), x64_flow_table(),
-            X64OpCount, e->debug_row_count ? x64_compact_remap : nullptr, &d);
+            X64OpCount, !e->debug_rows.empty() ? x64_compact_remap : nullptr,
+            &d);
     d.cursor = 0;
     x64_preserved_registers_save(e, s, result);
     /* (every level: clang's -O0 instruction selection emits no jump to the next block either) */
     e->x64_context->record_count = record_fallthrough_drop(
         e->x64_context->records, e->x64_context->record_count, &layout,
-        e->debug_row_count ? x64_compact_remap : nullptr, &d);
+        !e->debug_rows.empty() ? x64_compact_remap : nullptr, &d);
     if (e->unit->options->opt >= 1 && !e->unit->cleanups_disabled)
         x64_dead(e);
     x64_two_address_convert(e);

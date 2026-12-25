@@ -49,7 +49,7 @@ bool is_blank(char c)
 }
 
 /* Tcl list words of [begin, end): nested braces, quoted words, no expansion */
-bool words_read(const char *begin, const char *end, Array<Word> *out)
+bool words_read(const char *begin, const char *end, common::vector<Word> *out)
 {
     const char *p = begin;
     while (p < end) {
@@ -57,7 +57,7 @@ bool words_read(const char *begin, const char *end, Array<Word> *out)
             p++;
             continue;
         }
-        Word &w = out->add();
+        Word &w = out->emplace_back();
         if (*p == '{') {
             int depth = 1;
             const char *start = ++p;
@@ -178,7 +178,7 @@ Tri selector_text(const char *expr)
 }
 
 /* the selector in WORDS[from, to): a list of words */
-Tri selector_words(Array<Word> &words, int from, int to)
+Tri selector_words(common::vector<Word> &words, int from, int to)
 {
     if (from < to && word_is(words[from], "target"))
         from++;
@@ -203,8 +203,9 @@ Tri selector_words(Array<Word> &words, int from, int to)
     Tri value = Tri::No;
     for (int i = from; i < to; i++) {
         if (words[i].is_list)
-            value = tri_or(value,
-                           selector_words(words[i].kids, 0, words[i].kids.n));
+            value = tri_or(
+                value, selector_words(words[i].kids, 0,
+                                      static_cast<int>(words[i].kids.size())));
         else
             value = tri_or(value, selector_text(words[i].text));
     }
@@ -215,11 +216,11 @@ Tri selector(Word &w)
 {
     if (!w.is_list)
         return selector_text(w.text);
-    return selector_words(w.kids, 0, w.kids.n);
+    return selector_words(w.kids, 0, static_cast<int>(w.kids.size()));
 }
 
 /* shlex.split for option strings: blanks, quotes and backslashes */
-void shell_split(const char *text, Array<char *> *out)
+void shell_split(const char *text, common::vector<char *> *out)
 {
     const char *p = text;
     while (*p) {
@@ -246,13 +247,13 @@ void shell_split(const char *text, Array<char *> *out)
                 word[n++] = *p++;
         }
         word[n] = 0;
-        out->add() = word;
+        out->push_back(word);
     }
 }
 
 } // namespace
 
-bool dg_directives(const char *source, Array<Word> *out)
+bool dg_directives(const char *source, common::vector<Word> *out)
 {
     const char *line = source;
     while (*line) {
@@ -307,13 +308,13 @@ bool dg_directives(const char *source, Array<Word> *out)
                     return false;
                 again = find_char(rest, rest_size, again + 1, '{');
             }
-            Word &list = out->add();
+            Word &list = out->emplace_back();
             list.is_list = true;
             if (!words_read(line + at, line + finish, &list.kids))
                 return false;
             /* the directive is the one braced word the scan read: its words are the list's first kid */
-            Array<Word> inner;
-            if (list.kids.n != 1 || !list.kids[0].is_list)
+            common::vector<Word> inner;
+            if (std::ssize(list.kids) != 1 || !list.kids[0].is_list)
                 return false;
             inner = list.kids[0].kids;
             list.kids = inner;
@@ -329,21 +330,21 @@ bool dg_directives(const char *source, Array<Word> *out)
 namespace
 {
 
-bool has_target_changing(Array<char *> &opts)
+bool has_target_changing(common::vector<char *> &opts)
 {
     bool found = false;
-    for (int i = 0; i < opts.n; i++)
+    for (int i = 0; i < std::ssize(opts); i++)
         found |= in_list(opts[i],
                          {"-m32", "-mx32", "-mbig-endian", "-mlittle-endian"});
     return found;
 }
 
 /* one directive of an action; null when it applies (flags added), else why not */
-const char *directive_apply(Array<Word> &d, const char *action,
-                            Array<char *> *flags)
+const char *directive_apply(common::vector<Word> &d, const char *action,
+                            common::vector<char *> *flags)
 {
     const char *name = d[0].text;
-    int argc = d.n - 1;
+    int argc = static_cast<int>(d.size()) - 1;
     if (!strcmp(name, "dg-options") || !strcmp(name, "dg-additional-options")) {
         if (argc < 1 || argc > 2 || d[1].is_list)
             return "malformed options";
@@ -353,14 +354,14 @@ const char *directive_apply(Array<Word> &d, const char *action,
         if (applies == Tri::Unknown)
             return "unknown options selector";
         if (applies == Tri::Yes) {
-            Array<char *> opts;
+            common::vector<char *> opts;
             shell_split(d[1].text, &opts);
             if (has_target_changing(opts))
                 return "unsupported target-changing options";
             if (!strcmp(name, "dg-options"))
-                flags->n = 0;
-            for (int i = 0; i < opts.n; i++)
-                flags->add() = opts[i];
+                flags->clear();
+            for (int i = 0; i < std::ssize(opts); i++)
+                flags->push_back(opts[i]);
         }
         return nullptr;
     }
@@ -377,7 +378,7 @@ const char *directive_apply(Array<Word> &d, const char *action,
         return nullptr;
     }
     if (!strcmp(name, "dg-require-effective-target")) {
-        Tri applies = selector_words(d, 1, d.n);
+        Tri applies = selector_words(d, 1, static_cast<int>(d.size()));
         if (applies == Tri::Yes)
             return nullptr;
         if (applies == Tri::No)
@@ -412,14 +413,14 @@ const char *directive_apply(Array<Word> &d, const char *action,
 
 bool dg_replaces_default_options(const char *source)
 {
-    Array<Word> ds;
+    common::vector<Word> ds;
     if (!dg_directives(source, &ds))
         return false;
-    for (int i = 0; i < ds.n; i++) {
-        Array<Word> &d = ds[i].kids;
-        if (d.n < 2 || !word_is(d[0], "dg-options"))
+    for (int i = 0; i < std::ssize(ds); i++) {
+        common::vector<Word> &d = ds[i].kids;
+        if (std::ssize(d) < 2 || !word_is(d[0], "dg-options"))
             continue;
-        if (d.n == 2 || selector(d[2]) == Tri::Yes)
+        if (std::ssize(d) == 2 || selector(d[2]) == Tri::Yes)
             return true;
     }
     return false;
@@ -428,17 +429,17 @@ bool dg_replaces_default_options(const char *source)
 void dg_configure(const char *source, bool torture, DgConfiguration *out,
                   const char *default_action)
 {
-    Array<Word> ds;
+    common::vector<Word> ds;
     if (!dg_directives(source, &ds)) {
         out->reason = "malformed or unsupported directive syntax";
         return;
     }
     const char *action = default_action;
     int actions = 0;
-    for (int i = 0; i < ds.n; i++)
-        if (ds[i].kids.n && word_is(ds[i].kids[0], "dg-do")) {
+    for (int i = 0; i < std::ssize(ds); i++)
+        if (!ds[i].kids.empty() && word_is(ds[i].kids[0], "dg-do")) {
             actions++;
-            if (ds[i].kids.n > 1)
+            if (std::ssize(ds[i].kids) > 1)
                 action = ds[i].kids[1].text;
             else
                 action = nullptr;
@@ -451,20 +452,20 @@ void dg_configure(const char *source, bool torture, DgConfiguration *out,
         out->reason = "unsupported dg-do action";
         return;
     }
-    Array<char *> flags;
-    for (int i = 0; i < ds.n; i++) {
-        Array<Word> &d = ds[i].kids;
-        if (!d.n || d[0].is_list) {
+    common::vector<char *> flags;
+    for (int i = 0; i < std::ssize(ds); i++) {
+        common::vector<Word> &d = ds[i].kids;
+        if (d.empty() || d[0].is_list) {
             out->reason = "malformed or unsupported directive syntax";
             return;
         }
         if (!strcmp(d[0].text, "dg-additional-sources")) {
-            if (d.n < 2 || d.n > 3 || d[1].is_list) {
+            if (std::ssize(d) < 2 || std::ssize(d) > 3 || d[1].is_list) {
                 out->reason = "malformed dg-additional-sources";
                 return;
             }
             Tri applies = Tri::Yes;
-            if (d.n == 3)
+            if (std::ssize(d) == 3)
                 applies = selector(d[2]);
             if (applies == Tri::Unknown) {
                 out->reason = "unknown additional-sources selector";
@@ -480,11 +481,11 @@ void dg_configure(const char *source, bool torture, DgConfiguration *out,
         }
     }
     if (!torture && !dg_replaces_default_options(source)) {
-        out->flags.add() = text_dup("-ansi");
-        out->flags.add() = text_dup("-pedantic-errors");
+        out->flags.push_back(text_dup("-ansi"));
+        out->flags.push_back(text_dup("-pedantic-errors"));
     }
-    for (int i = 0; i < flags.n; i++)
-        out->flags.add() = flags[i];
+    for (int i = 0; i < std::ssize(flags); i++)
+        out->flags.push_back(flags[i]);
     out->action = action;
 }
 
@@ -502,7 +503,7 @@ void remove_all(char *text, const char *from)
 } // namespace
 
 const char *dg_legacy_options(const char *path, const char *opt,
-                              Array<char *> *flags, bool *present)
+                              common::vector<char *> *flags, bool *present)
 {
     size_t length = 0;
     char *text = file_text(path, &length);
@@ -546,8 +547,8 @@ const char *dg_legacy_options(const char *path, const char *opt,
         char *tail = work + strlen(set_flags);
         char *ret = strstr(tail, "\nreturn 0");
         if (ret && !ret[strlen("\nreturn 0")]) {
-            Array<Word> parsed;
-            if (words_read(tail, ret, &parsed) && parsed.n == 1 &&
+            common::vector<Word> parsed;
+            if (words_read(tail, ret, &parsed) && std::ssize(parsed) == 1 &&
                 !parsed[0].is_list) {
                 shell_split(parsed[0].text, flags);
                 return nullptr;

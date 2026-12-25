@@ -14,6 +14,7 @@
  * front end reads the file, and its developer outputs (-fcxx-dump=,
  * dump/dump.h), it reads itself from o->arguments.
  */
+#include "common/format.h"
 #include "../cplusplus-internal.h"
 #include "../dump/dump.h"
 #include "frontend/cplusplus/compile.h"
@@ -415,12 +416,7 @@ bool template_depth_value(const char *argument, uint32_t &depth)
         return false;
     uint64_t value = 0;
     for (; *digit; digit++) {
-        uint32_t one = radix;
-        const char letter = static_cast<char>(*digit | 0x20);
-        if (*digit >= '0' && *digit <= '9')
-            one = static_cast<uint32_t>(*digit - '0');
-        else if (letter >= 'a' && letter <= 'f')
-            one = static_cast<uint32_t>(letter - 'a' + 10);
+        const auto one = static_cast<uint32_t>(common::hex_digit_value(*digit));
         if (one >= radix)
             return false;
         value = value * radix + one;

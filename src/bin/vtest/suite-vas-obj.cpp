@@ -26,43 +26,45 @@ constexpr const char *clang_producer =
 void collect_vas_obj(const Host &h, const Options &o, Collected *out)
 {
     char *dir = text_format("%s/src/test/vas-obj", h.source_root);
-    Array<char *> names;
+    common::vector<char *> names;
     for (const char *suffix : {".s", ".S"}) {
         char **found = nullptr;
         int n = directory_names(dir, suffix, &found);
         for (int i = 0; i < n; i++)
-            names.add() = found[i];
+            names.push_back(found[i]);
     }
     Collector collector;
-    for (int i = 0; i < names.n; i++) {
-        char *path = text_format("%s/%s", dir, names.v[i]);
+    for (char *name : names) {
+        char *path = text_format("%s/%s", dir, name);
         const char *target = "--target=aarch64-linux-gnu";
-        if (!strncmp(names.v[i], "x86-", 4))
+        if (!strncmp(name, "x86-", 4))
             target = "--target=x86_64-linux-gnu";
-        if (!strncmp(names.v[i], "win64-", 6))
+        if (!strncmp(name, "win64-", 6))
             target = "--target=x86_64-w64-mingw32";
-        collector.test(names.v[i])
-            .source(path)
-            .probe({.argv = {"v++", target, "-c", names.v[i], "-o", "@OBJECT@"},
-                    .format = ProbeFormat::Assembled,
-                    .output_file = "@OBJECT@",
-                    .expectation = text_format("%s.object", path)});
+        char *expect = text_format("%s.object", path);
+        char *debug_expect = text_format("%s.g.object", path);
+        /* (a source whose object names the current directory has the -g object alone) */
+        if (file_exists(expect) || !file_exists(debug_expect))
+            collector.test(name).source(path).probe(
+                {.argv = {"v++", target, "-c", name, "-o", "@OBJECT@"},
+                 .format = ProbeFormat::Assembled,
+                 .output_file = "@OBJECT@",
+                 .expectation = expect});
         /* -g: MC's debug information for an assembler source, with the producer and compilation directory the
            expected object was made with; a source clang rejects has no -g object */
-        char *debug_expect = text_format("%s.g.object", path);
         if (!file_exists(debug_expect))
             continue;
         Test &debug =
-            collector.test(text_format("%s -g", names.v[i]))
+            collector.test(text_format("%s -g", name))
                 .source(path)
                 .probe({.argv = {"v++", target, "-g",
                                  "-fdebug-compilation-dir=/vtest",
                                  "-dwarf-debug-producer", clang_producer, "-c",
-                                 names.v[i], "-o", "@OBJECT@"},
+                                 name, "-o", "@OBJECT@"},
                         .format = ProbeFormat::Assembled,
                         .output_file = "@OBJECT@",
                         .expectation = debug_expect});
-        if (!strcmp(names.v[i], "symver.s"))
+        if (!strcmp(name, "symver.s"))
             debug.xfail("TODO.md WIN6: .symver names are in the symbol table "
                         "before the -g sections' symbols (MC: after)");
     }

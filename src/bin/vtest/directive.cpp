@@ -41,7 +41,7 @@ const char *marker_rest(const char *marker, const Line &line, size_t *length)
     return line.text + i + m;
 }
 
-void words(const char *text, size_t length, Array<char *> *out)
+void words(const char *text, size_t length, common::vector<char *> *out)
 {
     size_t i = 0;
     while (i < length) {
@@ -51,8 +51,8 @@ void words(const char *text, size_t length, Array<char *> *out)
         while (i < length && !is_blank(text[i]))
             i++;
         if (i > start)
-            out->add() =
-                text_format("%.*s", static_cast<int>(i - start), text + start);
+            out->push_back(
+                text_format("%.*s", static_cast<int>(i - start), text + start));
     }
 }
 
@@ -134,7 +134,7 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
             spaces++;
         if (spaces == length)
             continue;
-        Array<char *> w;
+        common::vector<char *> w;
         words(rest, length, &w);
         if (spaces >= 2) {
             if (!in_rows) {
@@ -142,15 +142,16 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
                               "a continuation line outside parametrize");
                 return false;
             }
-            if (w.n != out->columns.n) {
+            if (std::ssize(w) != std::ssize(out->columns)) {
                 *error = fail(
                     path, number,
                     text_format("a parametrize row of %d cells, %d columns",
-                                w.n, out->columns.n));
+                                static_cast<int>(w.size()),
+                                static_cast<int>(out->columns.size())));
                 return false;
             }
             for (char *cell : w)
-                out->cells.add() = cell;
+                out->cells.push_back(cell);
             continue;
         }
         in_rows = false;
@@ -158,7 +159,7 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
         const char *text = rest + spaces + strlen(key);
         const size_t text_length = length - spaces - strlen(key);
         if (!strcmp(key, "test")) {
-            if (w.n != 2) {
+            if (std::ssize(w) != 2) {
                 *error = fail(path, number, "test takes one word");
                 return false;
             }
@@ -176,30 +177,30 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
             }
             out->kind = w[1];
         } else if (!strcmp(key, "tags")) {
-            for (int i = 1; i < w.n; i++)
-                out->tags.add() = w[i];
+            for (int i = 1; i < std::ssize(w); i++)
+                out->tags.push_back(w[i]);
         } else if (!strcmp(key, "parametrize")) {
             if (seen_parametrize) {
                 *error = fail(path, number, "a second parametrize");
                 return false;
             }
             seen_parametrize = true;
-            Array<char *> names;
+            common::vector<char *> names;
             char *copy =
                 text_format("%.*s", static_cast<int>(text_length), text);
             for (char *c = copy; *c; c++)
                 if (*c == '(' || *c == ')' || *c == ',')
                     *c = ' ';
             words(copy, strlen(copy), &names);
-            if (!names.n) {
+            if (names.empty()) {
                 *error = fail(path, number, "parametrize names no column");
                 return false;
             }
             for (char *n : names)
-                out->columns.add() = n;
+                out->columns.push_back(n);
             in_rows = true;
         } else if (!strcmp(key, "requires")) {
-            for (int i = 1; i < w.n; i++) {
+            for (int i = 1; i < std::ssize(w); i++) {
                 char *eq = strchr(w[i], '=');
                 if (!eq || eq == w[i] || !eq[1]) {
                     *error = fail(path, number,
@@ -208,7 +209,7 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
                                               w[i]));
                     return false;
                 }
-                DirectiveRequire &r = out->requires_.add();
+                DirectiveRequire &r = out->requires_.emplace_back();
                 r.key = text_format("%.*s", static_cast<int>(eq - w[i]), w[i]);
                 r.values = text_dup(eq + 1);
                 r.line = number;
@@ -221,17 +222,17 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
                 }
             }
         } else if (!strcmp(key, "units")) {
-            for (int i = 1; i < w.n; i++)
-                out->units.add() = w[i];
+            for (int i = 1; i < std::ssize(w); i++)
+                out->units.push_back(w[i]);
         } else if (!strcmp(key, "flags")) {
-            for (int i = 1; i < w.n; i++) {
-                out->flags.add() = w[i];
-                out->flag_lines.add() = number;
+            for (int i = 1; i < std::ssize(w); i++) {
+                out->flags.push_back(w[i]);
+                out->flag_lines.push_back(number);
             }
         } else if (!strcmp(key, "xfail")) {
-            DirectiveXfail &x = out->xfails.add();
+            DirectiveXfail &x = out->xfails.emplace_back();
             x.line = number;
-            for (int i = 1; i < w.n; i++) {
+            for (int i = 1; i < std::ssize(w); i++) {
                 char *eq = strchr(w[i], '=');
                 if (!eq) {
                     *error = fail(path, number,
@@ -280,12 +281,12 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
             return false;
         }
     }
-    if (seen_parametrize && out->cells.n == 0) {
+    if (seen_parametrize && out->cells.empty()) {
         *error = fail(path, 1, "parametrize has no rows");
         return false;
     }
     /* every ${name} of the flags is a column */
-    for (int t = 0; t < out->flags.n; t++)
+    for (int t = 0; t < std::ssize(out->flags); t++)
         for (const char *token = out->flags[t], *p = token;
              (p = strstr(p, "${")); p += 2) {
             const char *close = strchr(p, '}');
@@ -306,24 +307,26 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
 
 char *directive_row_suffix(const DirectiveSpec &spec, int row)
 {
-    if (!spec.columns.n)
+    if (spec.columns.empty())
         return text_dup("");
     char *text = text_dup("[");
-    for (int c = 0; c < spec.columns.n; c++) {
+    for (int c = 0; c < std::ssize(spec.columns); c++) {
         const char *comma = ",";
         if (!c)
             comma = "";
-        text = text_format("%s%s%s=%s", text, comma, spec.columns[c],
-                           spec.cells[row * spec.columns.n + c]);
+        text = text_format(
+            "%s%s%s=%s", text, comma, spec.columns[c],
+            spec.cells[row * static_cast<int>(spec.columns.size()) + c]);
     }
     return text_format("%s]", text);
 }
 
-void directive_row_flags(const DirectiveSpec &spec, int row, Array<char *> *out)
+void directive_row_flags(const DirectiveSpec &spec, int row,
+                         common::vector<char *> *out)
 {
     /* one pass over each token: a value that contains "${name}" is not scanned again */
     for (char *token : spec.flags) {
-        Array<char> text;
+        common::vector<char> text;
         for (const char *at = token; *at;) {
             const char *value = nullptr;
             size_t name_length = 0;
@@ -331,23 +334,26 @@ void directive_row_flags(const DirectiveSpec &spec, int row, Array<char *> *out)
                 const char *close = strchr(at, '}');
                 if (close) {
                     name_length = static_cast<size_t>(close - at - 2);
-                    for (int c = 0; c < spec.columns.n; c++)
+                    for (int c = 0; c < std::ssize(spec.columns); c++)
                         if (strlen(spec.columns[c]) == name_length &&
                             !strncmp(spec.columns[c], at + 2, name_length))
                             if (!value) /* a repeated column name: the first cell */
-                                value = spec.cells[row * spec.columns.n + c];
+                                value =
+                                    spec.cells[row * static_cast<int>(
+                                                         spec.columns.size()) +
+                                               c];
                 }
             }
             if (value) {
                 for (const char *v = value; *v; v++)
-                    text.add() = *v;
+                    text.push_back(*v);
                 at += name_length + 3;
             } else {
-                text.add() = *at++;
+                text.push_back(*at++);
             }
         }
-        text.add() = 0;
-        out->add() = text_dup(text.v);
+        text.push_back(0);
+        out->push_back(text_dup(text.data()));
     }
 }
 

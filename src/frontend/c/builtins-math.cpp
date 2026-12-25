@@ -23,8 +23,8 @@ CC_PRIVATE uint32_t fpclassify_build(cc::Context *c, const uint32_t *v,
      * then NaN and infinity, and finally distinguish normal/subnormal.
      * A class code is evaluated as its corresponding test is reached. */
     cc::IdList unary;
-    cc::id_list_init(&unary);
-    cc::id_list_append(c, &unary, cc::node_rvalue(c, saved[5]));
+    cc::id_list_init(c, &unary);
+    cc::id_list_append(&unary, cc::node_rvalue(c, saved[5]));
     uint32_t n = cc::conditional_build(
         c,
         cc::builtin_node_new(c, cc::CcBuiltinIsnormal,
@@ -56,17 +56,17 @@ CC_PRIVATE uint32_t builtin_isfpclass_build(cc::Context *c,
     I128 mask = 0;
     uint32_t pre = 0;
     cc::IdList args;
-    cc::id_list_init(&args);
-    cc::id_list_append(c, &args, argv[0]);
-    cc::id_list_append(c, &args, argv[1]);
-    if (!cc::type_is_float(c, AST_NODE(args.v[0])->ty)) {
-        cc::report_error(c, AST_NODE(args.v[0])->loc,
+    cc::id_list_init(c, &args);
+    cc::id_list_append(&args, argv[0]);
+    cc::id_list_append(&args, argv[1]);
+    if (!cc::type_is_float(c, AST_NODE(args[0])->ty)) {
+        cc::report_error(c, AST_NODE(args[0])->loc,
                          "floating point classification requires argument "
                          "of floating point type (passed in '%s')",
-                         cc::tyname(c, AST_NODE(args.v[0])->ty));
+                         cc::tyname(c, AST_NODE(args[0])->ty));
         return cc::node_error_new(c, loc);
     }
-    if (!cc::constant_integer(c, args.v[1], &mask)) {
+    if (!cc::constant_integer(c, args[1], &mask)) {
         cc::report_error(c, loc, "argument to '%s' must be a constant integer",
                          b->name);
         return cc::node_error_new(c, loc);
@@ -77,10 +77,10 @@ CC_PRIVATE uint32_t builtin_isfpclass_build(cc::Context *c,
             static_cast<long long>(mask));
         return cc::node_error_new(c, loc);
     }
-    uint32_t a = cc::lowering_once(c, cc::node_rvalue(c, args.v[0]), &pre);
+    uint32_t a = cc::lowering_once(c, cc::node_rvalue(c, args[0]), &pre);
     cc::IdList unary;
-    cc::id_list_init(&unary);
-    cc::id_list_append(c, &unary, cc::node_rvalue(c, a));
+    cc::id_list_init(c, &unary);
+    cc::id_list_append(&unary, cc::node_rvalue(c, a));
     uint32_t sign = cc::builtin_node_new(
         c, cc::CcBuiltinSignbit, cc::type_basic(cc::AstTypeInt), loc, &unary);
     /* Each pair is the negative/positive membership bit, except NaNs,
@@ -129,27 +129,27 @@ CC_PRIVATE uint32_t builtin_math_call_build(cc::Context *c,
         unsigned nargs = 2;
 
         cc::builtin_arguments_parse(c, &args);
-        if (args.n != nargs) {
+        if (args.size() != nargs) {
             cc::builtin_arity_check(c, loc, nargs, &args);
             return cc::node_error_new(c, loc);
         }
-        return cc::builtin_isfpclass_build(c, b, args.v, loc);
+        return cc::builtin_isfpclass_build(c, b, args.data(), loc);
     }
     case cc::CcBuiltinFpclassify: {
         *handled = true;
         cc::builtin_arguments_parse(c, &args);
-        if (args.n != 6) {
+        if (args.size() != 6) {
             cc::builtin_arity_check(c, loc, 6, &args);
             return cc::node_error_new(c, loc);
         }
-        if (!cc::type_is_float(c, AST_NODE(args.v[5])->ty)) {
-            cc::report_error(c, AST_NODE(args.v[5])->loc,
+        if (!cc::type_is_float(c, AST_NODE(args[5])->ty)) {
+            cc::report_error(c, AST_NODE(args[5])->loc,
                              "floating point classification requires argument "
                              "of floating point type (passed in '%s')",
-                             cc::tyname(c, AST_NODE(args.v[5])->ty));
+                             cc::tyname(c, AST_NODE(args[5])->ty));
             return cc::node_error_new(c, loc);
         }
-        return cc::fpclassify_build(c, args.v, loc);
+        return cc::fpclassify_build(c, args.data(), loc);
     }
     default:
         return 0;

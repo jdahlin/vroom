@@ -632,7 +632,7 @@ static const X64StencilGroup *x64_stencil_find(unsigned row, uint32_t key,
 }
 
 /* code as .byte lines */
-static void x64_stencil_bytes_append(common::Tbuf *rb, const uint8_t *code,
+static void x64_stencil_bytes_append(common::Buffer *rb, const uint8_t *code,
                                      unsigned length)
 {
     for (unsigned i = 0; i < length; i += 16) {
@@ -728,7 +728,7 @@ static bool x64_instruction_has_control(const X64Instruction *in)
 /* the instruction of builtin call n on the block at rdi (the result at 0,
    operand k at 16 * (k + 1)): the operands in xmm1, xmm2 and xmm0 (a
    pointer in rax), the result from xmm1 or eax/rax */
-static void x64_instruction_append(CodegenContext *e, common::Tbuf *rb,
+static void x64_instruction_append(CodegenContext *e, common::Buffer *rb,
                                    uint32_t n)
 {
     cc::Context *c = e->compile_context;
@@ -863,7 +863,7 @@ bool x64_stencil_operands(cc::Context *c, uint32_t n, uint32_t *in_block)
    block of the result and the operands.  The code runs as a leaf function
    would: on a stack aligned as at a call's entry, below this function's red
    zone; rbx (which it keeps) holds the stack pointer meanwhile */
-VPRIV void x64_x86_stencil_append(CodegenContext *e, common::Tbuf *rb,
+VPRIV void x64_x86_stencil_append(CodegenContext *e, common::Buffer *rb,
                                   uint32_t n)
 {
     cc::Context *c = e->compile_context;
@@ -888,7 +888,9 @@ VPRIV void x64_x86_stencil_append(CodegenContext *e, common::Tbuf *rb,
     for (unsigned i = shape->stored;
          i < static_cast<unsigned>(shape->stored) + shape->patched; i++) {
         unsigned constant = (fixup[i] >> 24) - 1;
-        code[fixup[i] & 0xffffff] = static_cast<uint8_t>(key >> (8 * constant));
+        std::array<uint8_t, 4> key_bytes{};
+        vbytes_store_u32(key_bytes.data(), key);
+        code[fixup[i] & 0xffffff] = key_bytes[constant];
     }
     common::vtext_string_append(rb, "\tpushq\t%rbx\n\tmovq\t%rsp, %rbx\n"
                                     "\tsubq\t$128, %rsp\n\tandq\t$-16, %rsp\n"

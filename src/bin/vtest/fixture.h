@@ -65,7 +65,7 @@ class FixtureSet
                           std::is_trivially_destructible_v<T>,
                       "a fixture's value is default constructed in its slot "
                       "and has no destructor to run");
-        Slot &s = slots_.add();
+        Slot &s = slots_.emplace_back();
         s.name = name;
         s.scope = scope;
         s.size = sizeof(T);
@@ -73,19 +73,19 @@ class FixtureSet
         if constexpr (!std::is_null_pointer_v<decltype(Teardown)>)
             s.teardown = &teardown_thunk<T, Teardown>;
         for (FixtureAny n : needs) {
-            if (n.slot < 0 || n.slot >= slots_.n - 1)
+            if (n.slot < 0 || n.slot >= std::ssize(slots_) - 1)
                 declaration_error(name, "needs a fixture declared before it");
             if (scope == FixtureSuite && slots_[n.slot].scope == FixtureCase)
                 declaration_error(name,
                                   "is suite scope but needs a case fixture");
-            s.needs.add() = n.slot;
+            s.needs.push_back(n.slot);
         }
-        return FixtureRef<T>{.slot = slots_.n - 1};
+        return FixtureRef<T>{.slot = static_cast<int>(slots_.size()) - 1};
     }
 
     int count() const
     {
-        return slots_.n;
+        return static_cast<int>(slots_.size());
     }
 
   private:
@@ -95,7 +95,7 @@ class FixtureSet
         const char *name = nullptr;
         unsigned scope = FixtureSuite;
         size_t size = 0;
-        Array<int> needs = {};
+        common::vector<int> needs;
         const char *(*setup)(FixtureFrame &, void *) = nullptr;
         void (*teardown)(void *) = nullptr;
     };
@@ -113,7 +113,7 @@ class FixtureSet
     }
     [[noreturn]] static void declaration_error(const char *name,
                                                const char *what);
-    Array<Slot> slots_ = {};
+    common::vector<Slot> slots_;
 };
 
 /* the values of one case: indexed by slot */
@@ -150,7 +150,7 @@ class FixtureRun
     void closure(bool *needed) const;
     int count() const
     {
-        return set_.slots_.n;
+        return static_cast<int>(set_.slots_.size());
     }
 
   private:

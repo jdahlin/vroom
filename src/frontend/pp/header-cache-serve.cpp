@@ -51,7 +51,7 @@ static VNOINLINE void header_cache_counter_spell(pp::Context *p,
                                                  unsigned cbase, pp::Ptok *t)
 {
     char *b = static_cast<char *>(
-             common::arena_alloc(&p->permanent_region, t->len + 24 * 4 + 32)),
+             common::region_alloc(&p->permanent_region, t->len + 24 * 4 + 32)),
          *w = b;
     uint32_t at = 0;
 

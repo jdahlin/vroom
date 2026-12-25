@@ -27,7 +27,7 @@ struct Source {
     size_t length = 0;
 };
 
-Array<Source> sources;
+common::vector<Source> sources;
 unsigned long long seed = 1;
 
 const std::array<const char *, 81> words = {"add",
@@ -189,8 +189,7 @@ char *judge_mutant(void *, const Instance &instance)
     int index = atoi(instance.value("n"));
     Random rng;
     rng.state = seed * 1000003ULL + static_cast<unsigned long long>(index);
-    const Source &src =
-        sources[static_cast<int>(rng.below(static_cast<size_t>(sources.n)))];
+    const Source &src = sources[static_cast<int>(rng.below(sources.size()))];
     bool no_verify = rng.below(2) == 0;
     size_t length = 0;
     char *data = mutate(&rng, src, &length);
@@ -226,14 +225,14 @@ int run_mutate(const Host &h, const Options &o)
 {
     char *directory = text_format("%s/src/test/vir", h.source_root);
     const std::array<const char *, 1> suffixes = {".vir"};
-    Array<char *> files;
+    common::vector<char *> files;
     files_below(directory, suffixes.data(), 1, &files);
-    for (int i = 0; i < files.n; i++) {
+    for (int i = 0; i < std::ssize(files); i++) {
         char *path = text_format("%s/%s", directory, files[i]);
-        Source &s = sources.add();
+        Source &s = sources.emplace_back();
         s.text = file_text(path, &s.length);
         if (!s.text) {
-            sources.n--;
+            sources.pop_back();
             continue;
         }
         bool expanded = false;
@@ -252,10 +251,11 @@ int run_mutate(const Host &h, const Options &o)
     if (const char *e = getenv("VTEST_SEED"))
         seed = strtoull(e, nullptr, 10);
     Collector collector;
-    Array<const char *> numbers;
+    common::vector<const char *> numbers;
     for (int i = 0; i < count; i++)
-        numbers.add() = text_format("%d", i);
-    collector.test("mutant").parametrize("n", numbers.v, numbers.n);
+        numbers.push_back(text_format("%d", i));
+    collector.test("mutant").parametrize("n", numbers.data(),
+                                         static_cast<int>(numbers.size()));
     return collector_run("vir-mutate", collector, judge_mutant, nullptr, o,
                          true);
 }

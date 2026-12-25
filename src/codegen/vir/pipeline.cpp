@@ -69,14 +69,14 @@ VPRIV bool virbuild_function_finish(CodegenContext *e)
     f->signature = context->function_signature;
     codegen::debug_locals_in_memory(e);
     context->current_block = VIRBUILD_BLOCK_NONE; /* (no more records) */
-    if (context->indirect_count &&
+    if (!context->indirect_targets.empty() &&
         context->indirect_dispatch != VIRBUILD_BLOCK_NONE) {
         uint32_t list =
             f->insns[f->blocks[context->indirect_dispatch].first +
                      f->blocks[context->indirect_dispatch].insn_count - 1]
                 .c;
 
-        for (uint32_t k = 0; k < context->indirect_count; k++)
+        for (uint32_t k = 0; k < context->indirect_targets.size(); k++)
             f->blocks[f->extra[list + 1 + k]].flags |= vir::VirBlockFlagAddr;
     }
     /* a label nothing defines: its block is reached by nothing, and canon drops it */
@@ -100,7 +100,7 @@ VPRIV bool virbuild_function_finish(CodegenContext *e)
     }
     virbuild_empty_blocks_thread(e);
     /* the joins' predecessors, and what is reached where that matters */
-    bool check = unfilled || context->indirect_count;
+    bool check = unfilled || !context->indirect_targets.empty();
 
     if (check) {
         if (!vir::dominators_build(f))
@@ -115,7 +115,7 @@ VPRIV bool virbuild_function_finish(CodegenContext *e)
 
             if (reached && (k.pad & VIRBUILD_BLOCK_UNFILLED))
                 virbuild_fail(e, VIRBUILD_FAILURE(block_without_terminator));
-            if (!reached && context->indirect_count &&
+            if (!reached && !context->indirect_targets.empty() &&
                 b == context->indirect_dispatch)
                 virbuild_fail(e, VIRBUILD_FAILURE(label_address));
         }

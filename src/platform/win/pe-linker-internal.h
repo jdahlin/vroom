@@ -12,6 +12,8 @@
  */
 #ifndef VCC_PE_LINKER_INTERNAL_H
 #define VCC_PE_LINKER_INTERNAL_H
+#include "common/buffer.h"
+#include "port/file.h"
 #include "port/path.h"
 #include "port/process.h"
 #include "port/msvc-toolchain.h"
@@ -134,7 +136,6 @@ struct PeSymbol {
     ld::PeArchive *archive;   /* lazy: where */
     uint32_t member_offset;
     ld::PeSymbol *wrapped; /* import thunk: the __imp_ symbol */
-    ld::PeSymbol *hash_next;
 };
 
 /* ---------------- files ---------------- */
@@ -174,8 +175,7 @@ struct PeFile {
     ld::PeChunk **
         sparse; /* per section: its chunk, NULL (discarded) or PE_PENDING_COMDAT */
     ld::PeSymbol **syms; /* per symbol index */
-    ld::PeChunk **chunks;
-    uint32_t nchunks, chunk_capacity;
+    common::vector<ld::PeChunk *> chunks;
     const char *directives;
     size_t directives_len;
     uint32_t feat00;
@@ -190,102 +190,93 @@ struct PeFile {
 };
 
 struct PeArchive {
-    const char *path;
-    const uint8_t *data;
-    size_t size;
-    const char *longnames;
-    size_t longnames_size;
-    uint32_t *seen; /* member offsets loaded (open hash, 0 = empty) */
-    uint32_t seen_capacity, seen_count;
+    const char *path{};
+    const uint8_t *data{};
+    size_t size{};
+    const char *longnames{};
+    size_t longnames_size{};
+    common::unordered_set<uint32_t> seen; /* member offsets loaded */
     struct {
         const char *name;
         uint32_t offset;
-    } *symbols;
-    uint32_t nsymbols;
+    } *symbols{};
+    uint32_t nsymbols{};
 };
 
 /* ---------------- output ---------------- */
 
 struct PePartial {
-    const char *name;
-    uint32_t chars;
-    ld::PeChunk **chunks;
-    uint32_t nchunks, capacity;
+    const char *name{};
+    uint32_t chars{};
+    common::vector<ld::PeChunk *> chunks;
 };
 
 struct PeOutput {
-    const char *name;
-    uint32_t chars; /* characteristics written to the header */
-    ld::PeChunk **chunks;
-    uint32_t nchunks, capacity;
-    uint32_t rva, virtual_size, raw_size, file_offset;
-    uint32_t index;         /* 1-based once assigned */
-    uint32_t strtab_offset; /* long name of a discardable section, or 0 */
-    int32_t str;            /* its string (pe-write.c), or -1 */
-    bool removed;
+    const char *name{};
+    uint32_t chars{}; /* characteristics written to the header */
+    common::vector<ld::PeChunk *> chunks;
+    uint32_t rva{}, virtual_size{}, raw_size{}, file_offset{};
+    uint32_t index{};         /* 1-based once assigned */
+    uint32_t strtab_offset{}; /* long name of a discardable section, or 0 */
+    int32_t str{};            /* its string (pe-write.c), or -1 */
+    bool removed{};
 };
 
 /* ---------------- configuration ---------------- */
 
 struct PeConfig {
-    const char *output;
-    bool dll;
-    uint64_t image_base;
-    bool image_base_set;
-    uint16_t subsystem;
-    uint16_t major_subsystem, minor_subsystem;
-    bool subsystem_version_set;
-    uint16_t major_os, minor_os, major_image, minor_image;
-    uint64_t stack_reserve, stack_commit, heap_reserve, heap_commit;
-    uint32_t file_align, section_align;
-    bool dynamic_base, high_entropy_va, nx_compat, ts_aware,
-        large_address_aware, no_seh;
-    bool appcontainer, integrity_check, relocatable, no_isolation, no_bind;
-    bool gc;
-    bool msvc_gc_set; /* /OPT or /DEBUG decided cfg.gc */
+    const char *output{};
+    bool dll{};
+    uint64_t image_base{};
+    bool image_base_set{};
+    uint16_t subsystem{};
+    uint16_t major_subsystem{}, minor_subsystem{};
+    bool subsystem_version_set{};
+    uint16_t major_os{}, minor_os{}, major_image{}, minor_image{};
+    uint64_t stack_reserve{}, stack_commit{}, heap_reserve{}, heap_commit{};
+    uint32_t file_align{}, section_align{};
+    bool dynamic_base{}, high_entropy_va{}, nx_compat{}, ts_aware{},
+        large_address_aware{}, no_seh{};
+    bool appcontainer{}, integrity_check{}, relocatable{}, no_isolation{},
+        no_bind{};
+    bool gc{};
+    bool msvc_gc_set{}; /* /OPT or /DEBUG decided cfg.gc */
     bool
-        force_unresolved; /* /FORCE:UNRESOLVED: undefined symbols are warnings, bound to the image base */
-    int debug; /* 0: -s, 1: -S (symbol table only), 2: DWARF and symbol table */
-    bool build_id;
-    bool insert_timestamp;
-    const char *entry;
-    bool no_entry;
-    const char *implib;
-    bool export_all, export_all_set, exclude_all;
-    bool auto_import, pseudo_relocs;
-    bool allow_multiple;
-    const char *map_file;
-    bool verbose;
-    bool kill_at;
-    bool demangle;
-    bool fatal_warnings;
-    bool allow_duplicate_weak;
-    const char *output_def;
-    const char *
-        *includes; /* --require-defined, -include: GC roots that must resolve */
-    uint32_t nincludes;
-    const char **optional_includes; /* -u: GC roots, may stay undefined */
-    uint32_t noptional_includes;
-    const char **exclude_libs;
-    uint32_t nexclude_libs;
-    bool exclude_libs_all;
-    const char **exclude_symbols;
-    uint32_t nexclude_symbols;
-    ld::PeExport *exports;
-    uint32_t nexports, export_capacity;
-    struct {
+        force_unresolved{}; /* /FORCE:UNRESOLVED: undefined symbols are warnings, bound to the image base */
+    int debug{}; /* 0: -s, 1: -S (symbol table only), 2: DWARF and symbol table */
+    bool build_id{};
+    bool insert_timestamp{};
+    const char *entry{};
+    bool no_entry{};
+    const char *implib{};
+    bool export_all{}, export_all_set{}, exclude_all{};
+    bool auto_import{}, pseudo_relocs{};
+    bool allow_multiple{};
+    const char *map_file{};
+    bool verbose{};
+    bool kill_at{};
+    bool demangle{};
+    bool fatal_warnings{};
+    bool allow_duplicate_weak{};
+    const char *output_def{};
+    common::vector<const char *>
+        includes; /* --require-defined, -include: GC roots that must resolve */
+    common::vector<const char *>
+        optional_includes; /* -u: GC roots, may stay undefined */
+    common::vector<const char *> exclude_libs;
+    bool exclude_libs_all{};
+    common::vector<const char *> exclude_symbols;
+    common::vector<ld::PeExport> exports;
+    struct AlignCommon {
         const char *name;
         uint32_t align;
-    } *align_comm;
-    uint32_t nalign_comm, align_comm_capacity;
-    struct {
+    };
+    common::vector<AlignCommon> align_comm;
+    struct Rename {
         const char *from, *to;
-    } *alternate_names;
-    uint32_t nalternate_names, alternate_names_capacity;
-    struct {
-        const char *from, *to;
-    } *merges;
-    uint32_t nmerges, merge_capacity;
+    };
+    common::vector<Rename> alternate_names;
+    common::vector<Rename> merges;
 };
 
 #define PE_PENDING_COMDAT ((ld::PeChunk *)1)

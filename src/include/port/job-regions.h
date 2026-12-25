@@ -37,6 +37,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include "common/bytes.h"
 #include "port/memory.h"
 #include "port/sync.h"
 #include <stdint.h>
@@ -138,7 +139,7 @@ static inline VUSE VNONNULL(1) void *job_region_acquire(port::JobRegion *r,
             common::asan_unpoison(r->p, r->cap);
             port::memory_unmap(r->p, r->cap);
         }
-        n = (n + VJOB_REGION_PAGE - 1) & ~(VJOB_REGION_PAGE - 1);
+        n = common::align_up_power(n, VJOB_REGION_PAGE);
         if (r->cap <
             n) /* sizes that grow with the TU: double, from 64 MB of address space */
             r->cap = r->cap * 2 > n        ? r->cap * 2
@@ -169,7 +170,7 @@ static inline void job_region_release(port::JobRegion *r, size_t used)
                                 r->cap - port::job_region_keep_bytes);
         return;
     }
-    used = (used + VJOB_REGION_PAGE - 1) & ~(VJOB_REGION_PAGE - 1);
+    used = common::align_up_power(used, VJOB_REGION_PAGE);
     used = std::min(used, r->cap);
     if (used <= port::job_region_keep_bytes) {
         memset(r->p, 0, used);

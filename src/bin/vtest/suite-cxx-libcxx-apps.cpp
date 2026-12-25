@@ -86,17 +86,18 @@ int compile_app(const AppsContext &apps, const char *path, int index, int level,
                 const char *standard, char **err)
 {
     char *object = text_format("%s/apps-%d-%d.o", apps.scratch, index, level);
-    Array<char *> args;
+    common::vector<char *> args;
     for (const char *a : std::array<const char *, 5>{"-x", "c++", standard,
                                                      "-nostdinc++", "-isystem"})
-        args.add() = text_dup(a);
-    args.add() = apps.library;
-    args.add() = text_format("-O%d", level);
-    args.add() = text_dup("-c");
-    args.add() = text_dup(path);
-    args.add() = text_dup("-o");
-    args.add() = object;
-    int status = compile_capture(apps.directory, args.v, args.n, err, nullptr);
+        args.push_back(text_dup(a));
+    args.push_back(apps.library);
+    args.push_back(text_format("-O%d", level));
+    args.push_back(text_dup("-c"));
+    args.push_back(text_dup(path));
+    args.push_back(text_dup("-o"));
+    args.push_back(object);
+    int status = compile_capture(apps.directory, args.data(),
+                                 static_cast<int>(args.size()), err, nullptr);
     unlink(object);
     return status;
 }
@@ -155,7 +156,7 @@ int run_apps(const Host &h, const Options &o)
         "workspace", FixtureSuite);
     char *directory = text_format("%s/src/test/libcxx-apps", h.source_root);
     const std::array<const char *, 1> suffixes = {".cpp"};
-    Array<char *> files;
+    common::vector<char *> files;
     files_below(directory, suffixes.data(), 1, &files);
     for (char *file : files)
         collector.test(file).uses({workspace});

@@ -78,18 +78,19 @@ bool framed(const char *text)
 char *assemble(const Context *c, const char *name, const char *const *flags,
                int flag_count, char **assembly)
 {
-    Array<char *> a;
-    a.add() = text_dup("--target=x86_64-linux-gnu");
+    common::vector<char *> a;
+    a.push_back(text_dup("--target=x86_64-linux-gnu"));
     for (int i = 0; i < flag_count; i++)
         if (*flags[i])
-            a.add() = text_dup(flags[i]);
-    a.add() = text_dup("-S");
-    a.add() = text_format("%s/src/test/x86-leaf-frame/leaf.c", c->root);
-    a.add() = text_dup("-o");
+            a.push_back(text_dup(flags[i]));
+    a.push_back(text_dup("-S"));
+    a.push_back(text_format("%s/src/test/x86-leaf-frame/leaf.c", c->root));
+    a.push_back(text_dup("-o"));
     char *out = text_format("%s/%s.s", c->work, name);
-    a.add() = out;
+    a.push_back(out);
     char *err = nullptr;
-    if (compile_capture(c->root, a.v, a.n, &err, nullptr))
+    if (compile_capture(c->root, a.data(), static_cast<int>(a.size()), &err,
+                        nullptr))
         return text_format("%s: %.400s", name, text_or_empty(err));
     size_t n = 0;
     *assembly = file_text(out, &n);
@@ -140,14 +141,15 @@ char *check_variant(const Context *c, const Variant &v)
     }
     /* the program, run natively */
     char *obj = text_format("%s/%s.o", c->work, v.name);
-    Array<char *> a;
-    a.add() = text_dup("--target=x86_64-linux-gnu");
-    a.add() = text_dup("-c");
-    a.add() = text_format("%s/%s.s", c->work, v.name);
-    a.add() = text_dup("-o");
-    a.add() = obj;
+    common::vector<char *> a;
+    a.push_back(text_dup("--target=x86_64-linux-gnu"));
+    a.push_back(text_dup("-c"));
+    a.push_back(text_format("%s/%s.s", c->work, v.name));
+    a.push_back(text_dup("-o"));
+    a.push_back(obj);
     char *err = nullptr;
-    if (compile_capture(c->root, a.v, a.n, &err, nullptr))
+    if (compile_capture(c->root, a.data(), static_cast<int>(a.size()), &err,
+                        nullptr))
         return text_format("assemble: %.300s", text_or_empty(err));
     NativeResult r = native_link_and_run(c->host, c->work, v.name, &obj, 1,
                                          nullptr, 0, false);

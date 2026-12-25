@@ -20,6 +20,7 @@
  * Unicode: UTF-8 for char and char8_t, UTF-16 for char16_t, UTF-32 for
  * char32_t and the 32-bit wchar_t (UTF-16 for a 16-bit one).
  */
+#include "common/format.h"
 #include "../cplusplus-internal.h"
 
 namespace cplusplus
@@ -28,9 +29,7 @@ namespace cplusplus
 /* the value of a hexadecimal-digit */
 static unsigned escape_digit_value(unsigned char h)
 {
-    if (is_digit(h))
-        return h - '0';
-    return static_cast<unsigned>((h | 32) - 'a' + 10);
+    return static_cast<unsigned>(common::hex_digit_value(h));
 }
 
 /* the largest value one code unit of an encoding holds */

@@ -87,7 +87,7 @@ VPRIV int x64_asm_register_find(const char *s)
 }
 
 /* a register's name for an operand of size bytes; h: the high byte (ah ...) */
-static void x64_asm_register_append(common::Tbuf *b, int r, int size, bool h)
+static void x64_asm_register_append(common::Buffer *b, int r, int size, bool h)
 {
     static const auto n64 = std::to_array<const char *const>(
         {"rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi"});
@@ -131,7 +131,8 @@ static void x64_asm_register_append(common::Tbuf *b, int r, int size, bool h)
 }
 
 /* a local label of this function, as print.c names it */
-static void x64_asm_label_append(CodegenContext *e, common::Tbuf *b, uint32_t l)
+static void x64_asm_label_append(CodegenContext *e, common::Buffer *b,
+                                 uint32_t l)
 {
     common::vtext_string_append(b, ".LBB");
     common::vtext_unsigned_append(b, e->walk_state->function_symbol);
@@ -141,7 +142,7 @@ static void x64_asm_label_append(CodegenContext *e, common::Tbuf *b, uint32_t l)
 
 /* a memory operand as AT&T text; mark: a local's displacement is the printer's to place (the
    Windows frame: X_ASMFRAME, then the offset below the save area) */
-static void x64_asm_memory_append(cc::Context *c, common::Tbuf *b,
+static void x64_asm_memory_append(cc::Context *c, common::Buffer *b,
                                   const CodegenLvalue *l, bool mark)
 {
     if (l->kind == CodegenLvalueSymbol) {
@@ -215,7 +216,7 @@ VPRIV void x64_callee_save_use(CodegenContext *e, int r)
     }
 }
 
-VPRIV void x64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
+VPRIV void x64_asm_template_append(CodegenContext *e, common::Buffer *rb,
                                    const AstAsmStatement *a, uint32_t loc,
                                    const X64AsmOperand *op, uint32_t nplus,
                                    const uint32_t *labels, uint32_t serial)
@@ -432,7 +433,7 @@ VPRIV int x64_asm_register_lookup(const char *s)
     return x64_asm_register_find(s);
 }
 
-VPRIV void x64_asm_flag_output_append(common::Tbuf *rb, const char *condition,
+VPRIV void x64_asm_flag_output_append(common::Buffer *rb, const char *condition,
                                       int r)
 {
     common::vtext_string_append(rb, "\n\tset");

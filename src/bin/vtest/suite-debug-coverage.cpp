@@ -44,7 +44,7 @@ char *die_value(const char *die, const char *attribute_name,
 }
 
 /* the variables of f and the percent of f's bytes each is located for */
-void coverage(const char *object, Array<Located> *found)
+void coverage(const char *object, common::vector<Located> *found)
 {
     char *dump = command_output(
         text_format("%s --debug-info '%s'", dwarfdump_command, object));
@@ -95,7 +95,7 @@ void coverage(const char *object, Array<Located> *found)
             if (!any && (strstr(chunk, "DW_AT_location") ||
                          strstr(chunk, "DW_AT_const_value")))
                 covered = size;
-            Located &l = found->add();
+            Located &l = found->emplace_back();
             l.name = strndup(name + 1, static_cast<size_t>(close - name - 1));
             l.percent = static_cast<int>(100 * covered / size);
         }
@@ -104,7 +104,7 @@ void coverage(const char *object, Array<Located> *found)
 
 bool coverage_verify(const char *base, const char *wanted, char **detail)
 {
-    Array<Located> got;
+    common::vector<Located> got;
     coverage(text_format("%s.obj", base), &got);
     char *copy = text_dup(wanted);
     char *failures = text_dup("");
@@ -115,9 +115,9 @@ bool coverage_verify(const char *base, const char *wanted, char **detail)
         *equals = 0;
         const char *floor = equals + 1;
         int have = -1;
-        for (int i = 0; i < got.n; i++)
-            if (!strcmp(got.v[i].name, item))
-                have = got.v[i].percent;
+        for (int i = 0; i < std::ssize(got); i++)
+            if (!strcmp(got[i].name, item))
+                have = got[i].percent;
         if (!strcmp(floor, "missing")) {
             if (have >= 0)
                 failures =

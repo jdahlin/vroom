@@ -7,7 +7,7 @@ namespace codegen
 
 /* ---------------- printer: records -> assembly text ---------------- */
 
-VPRIV void a64_print_label(common::Tbuf *b, uint32_t fid, uint32_t l)
+VPRIV void a64_print_label(common::Buffer *b, uint32_t fid, uint32_t l)
 {
     common::vtext_string_append(b, ".LBB");
     common::vtext_hex_digits_append(b, fid);
@@ -15,7 +15,8 @@ VPRIV void a64_print_label(common::Tbuf *b, uint32_t fid, uint32_t l)
     common::vtext_hex_digits_append(b, l);
 }
 
-static void a64_print_move_immediate(common::Tbuf *b, int rd, int x, uint64_t v)
+static void a64_print_move_immediate(common::Buffer *b, int rd, int x,
+                                     uint64_t v)
 {
     int nz = 0, nf = 0, chunks = x ? 4 : 2;
     bool first = true, neg = false;
@@ -100,7 +101,7 @@ static inline int a64_print_load_is_wide(const A64Record *i)
                             i->condition == 1);
 }
 
-static void a64_print_memory(common::Tbuf *b, const A64Record *i)
+static void a64_print_memory(common::Buffer *b, const A64Record *i)
 {
     int64_t off = i->immediate;
     int sz = i->size, scaled = 0, base = i->rn;
@@ -178,7 +179,7 @@ static constexpr auto a64_alu_names =
          {A64OpCls, "cls"},     {A64OpRbit, "rbit"},   {A64OpRev, "rev"},
          {A64OpRev16, "rev16"}, {A64OpRev32, "rev32"}});
 
-static void a64_print_three_registers(common::Tbuf *b, const char *mn,
+static void a64_print_three_registers(common::Buffer *b, const char *mn,
                                       const A64Record *i)
 {
     common::vtext_char_append(b, '\t');
@@ -191,7 +192,7 @@ static void a64_print_three_registers(common::Tbuf *b, const char *mn,
     a64_register_name_append(b, i->rm, i->size);
 }
 
-static void a64_print_add_immediate(common::Tbuf *b, const A64Record *i)
+static void a64_print_add_immediate(common::Buffer *b, const A64Record *i)
 {
     int op = i->opcode;
     int64_t v = i->immediate;
@@ -290,8 +291,8 @@ static bool a64_print_text_is_register(const char *p, size_t n)
     return r < 32;
 }
 
-VPRIV void a64_record_print(cc::Context *c, common::Tbuf *b, const A64Record *i,
-                            uint32_t fid, const char *raw)
+VPRIV void a64_record_print(cc::Context *c, common::Buffer *b,
+                            const A64Record *i, uint32_t fid, const char *raw)
 {
     switch (i->opcode) {
     case A64OpLabel:

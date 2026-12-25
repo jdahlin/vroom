@@ -15,3 +15,4 @@ const char *s = "struct in_string {";
 #define M struct macro_struct {
 struct Outer { struct inner_name { }; };
 struct value_type { };
+struct unordered_map {};

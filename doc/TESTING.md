@@ -207,7 +207,7 @@ src/scripts/vlink-macho.py --base DIR      # vld's Mach-O linker vs a base build
 build/linux/src/vtest vlink-pe-bad   # corrupt COFF objects/archives/import records (src/test/vlink-pe-bad, 533 inputs written at collection): vlink -m i386pep links or fails with an error, in process; asan CI job (<0.2 s)
 build/linux/src/task-test           # port/task.cpp: the pool and budget (also under TSan, <1 s)
 build/linux/src/vtest pic         # GOT and TLS relocations and symbols per -fno-pic/-fPIE/-fPIC (clang's, checked in: src/test/pic/*.expect, <0.1 s)
-build/linux/src/vtest --tests -R unit-common   # src/common and src/port unit tests (src/test/common, CMake targets unit-common-*, host compiler, ASan+UBSan, <1 s)
+build/linux/src/vtest --tests -R unit-common   # src/common and src/port unit tests (src/test/common, CMake targets unit-common-*, host compiler, ASan+UBSan; the ones with threads under TSan too, unit-common-*-tsan)
 build/linux/src/vtest vir -j 6    # VIR: parser/printer round trip, verifier rules, canon, dominators, generated exposure cases (src/test/vir, in process, 0.5 s)
 build/linux/src/vtest bitint -j 6 [-O L]   # wide _BitInt operations, float conversions, constants, _ExtInt, C90 modes and the calling convention, vcc caller and callee, run natively (src/test/bitint/generated: expected values checked in; 0.2 s)
 build/linux/src/vtest contracts   # wide-integer constraints, declaration-cache replay, _ExtInt warnings, C90 digraph/stdin/batch contracts, both targets (0.1 s)
@@ -246,6 +246,12 @@ build/linux/src/vtest cxx-spec [--bless] [-k PAT] # vcc against the standard's o
 vtest --gen spec-examples [--draft D]; src/tools/gen-spec-examples.py [--draft D] [--check]   # work/spec/cxx-spec's examples (the first writes the tests, no clang; the second chooses wrappings with clang++-23): manifest.tsv/UNEXTRACTED.md in src/test/cxx/spec/D (clang++-23 picks only the wrapping, ~45 s); --render: the tests into work/spec/conformance-examples (no clang; fetch-testsuites.sh spec does it)
 vtest --check cxx-spec-anchors --check   # no new analysis function of 40+ lines without a [label], no comment on clang's behaviour without [ext:]/[impl.]; today's in src/scripts/cxx-spec-anchors.baseline (--bless) (<1 s)
 build/linux/src/vtest --check cxx-layering   # no C++ parser file (parser/, lexer/, preprocessor/, intro/) includes sema2; sema2's directories include only the layers below them (doc/PLAN-sema2.md "Layers") (<1 s)
+build/linux/src/vtest --check arenas   # no bump allocator written by hand (the linked header of its blocks): common/region.h (over reserved address space) and common/block-arena.h (takes blocks as it fills); exceptions in src/bin/vtest/check-arenas.cpp (<1 s)
+build/linux/src/vtest --check arrays   # no array grown by hand (realloc, a capacity that doubles): common/vector.h has the only one; the exceptions, each with how many and why, are in src/bin/vtest/check-arrays.cpp (<1 s)
+build/linux/src/vtest --check buffers   # no byte or text buffer written by hand (a structure of a char or uint8_t pointer and a capacity) and no loop over short writes: common/buffer.h and port/file.h's file_write_all; exceptions in src/bin/vtest/check-buffers.cpp (<1 s)
+build/linux/src/vtest --check bytes   # no value stored a byte at a time in a loop, rounded up to a multiple or written as LEB128 by hand: common/bytes.h and common/leb128.h; exceptions in src/bin/vtest/check-bytes.cpp (<1 s)
+build/linux/src/vtest --check hash-tables   # no hash table written by hand (a probe's step, a slot or bucket chosen by a hash): common/hash-table.h has the only ones; the exceptions, each with how many and why, are in src/bin/vtest/check-hash-tables.cpp (<1 s)
+build/linux/src/vtest --check hashes   # no hash function written by hand (the multipliers and seeds of the known ones): common/hash.h; exceptions in src/bin/vtest/check-hashes.cpp (<1 s)
 build/linux/src/vtest --check cxx-nullptr [--check]   # no nullptr in the C++ front end, generated .inc files included (only optional.h, owned.h, stable-array.h and the nullptr type excepted): absence is Optional, an empty run CheckedSpan, an absent string "" (<1 s)
 vtest --check syntax-conformance -j 6 [--suites]   # the C++ syntax tree against the grammar the views are generated from (vtest --gen syntax-views --check: syntax-views.inc current); --suites adds clang's C++ tests (<2 s, ~10 s)
 src/scripts/itanium-abi.py [--check]      # work/spec/itanium-abi-index.tsv from the fetched ABI (fetch-testsuites.sh itanium-abi); section text in work/itanium-abi/
@@ -317,14 +323,15 @@ src/scripts/vcc-diff.py batch -j 6 --cmp --kernel --bin-dir build/linux/src-tsan
 Both variants are `-O1 -g` with their own `obj/`; the normal build is
 unchanged.  `--bin-dir DIR` (or `VCC_BIN=DIR`) picks the tools in every
 harness that imports `vcc-diff.py`.  The big reservations (16 GB shared pp
-region, 4 GB arenas, all MAP_NORESERVE) need no special handling; on Linux
+region, 2 GB arenas, all MAP_NORESERVE) need no special handling; on Linux
 (CI) run ASan with `ASAN_OPTIONS=detect_leaks=0` (LeakSanitizer is on by
 default there; vcc exits with its arenas mapped) and the default 8 MB stack
 (`ulimit -s unlimited` leaves `vstack_guard_low()` without a stack bottom).  A TSan batch takes
 65-100 s (15-20x the normal build), an ASan suite 12-25 s.  The bump arenas are
-poisoned in ASan builds (`include/common/asan.h`): vregion/varena
-(`region.h`: preprocessor, assembler, object writer), the C front end's heap,
-vlink's regions and the C++ front end's type and entity tables
+poisoned in ASan builds (`include/common/asan.h`): `Region`
+(`region.h`: lexer, preprocessor, assembler, object writer), the C front end's
+heap, `BlockArena` (`block-arena.h`: vlink, VIR units, the Rust front end) and the
+C++ front end's type and entity tables
 (`stable-array.h`) keep a 1 MB window past the allocation point poisoned and
 unpoison each allocation as it goes out; a reset or mark goes through
 `vregion_truncate`, and a released job region is unpoisoned.  Not poisoned:

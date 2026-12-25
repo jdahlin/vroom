@@ -44,31 +44,10 @@ bool string_less(char *a, char *b)
     return strcmp(a, b) < 0;
 }
 
-/* the whole standard output of a command */
-char *capture(const char *command)
-{
-    FILE *p = popen(command, "r");
-    if (!p)
-        return nullptr;
-    size_t n = 0, cap = 1 << 16;
-    char *text = static_cast<char *>(malloc(cap));
-    size_t got = 0;
-    while ((got = fread(text + n, 1, cap - n - 1, p)) > 0) {
-        n += got;
-        if (cap - n < 2) {
-            cap *= 2;
-            text = static_cast<char *>(realloc(text, cap));
-        }
-    }
-    text[n] = 0;
-    pclose(p);
-    return text;
-}
-
 /* a command's first output line, e.g. the path of a tool; null when empty */
 char *first_line(const char *command)
 {
-    char *out = capture(command);
+    char *out = vtest_suite::command_output(command);
     if (!out)
         return nullptr;
     char *nl = strchr(out, '\n');
@@ -130,7 +109,7 @@ struct JsonReader {
     }
 };
 
-bool baseline_load(const Context &c, Array<Entry> *out)
+bool baseline_load(const Context &c, common::vector<Entry> *out)
 {
     char *path = c.path("src/scripts/cxx-lint-baseline.json");
     size_t length = 0;
@@ -146,7 +125,7 @@ bool baseline_load(const Context &c, Array<Entry> *out)
         if (!check || !r.accept(':') || !r.accept('{'))
             return false;
         while (!r.accept('}')) {
-            Entry &e = out->add();
+            Entry &e = out->emplace_back();
             e.check = check;
             e.path = r.string();
             if (!e.path || !r.accept(':'))
@@ -163,19 +142,19 @@ bool baseline_load(const Context &c, Array<Entry> *out)
     return true;
 }
 
-void baseline_save(const Context &c, Array<Entry> &entries)
+void baseline_save(const Context &c, common::vector<Entry> &entries)
 {
-    std::sort(entries.v, entries.v + entries.n, entry_less);
+    std::sort(entries.begin(), entries.end(), entry_less);
     char *path = c.path("src/scripts/cxx-lint-baseline.json");
     FILE *f = fopen(path, "w");
     free(path);
     if (!f)
         return;
     fputs("{", f);
-    for (int i = 0; i < entries.n; i++) {
+    for (int i = 0; i < std::ssize(entries); i++) {
         bool first_of_check =
             i == 0 || strcmp(entries[i - 1].check, entries[i].check);
-        bool last_of_check = i + 1 == entries.n ||
+        bool last_of_check = i + 1 == std::ssize(entries) ||
                              strcmp(entries[i + 1].check, entries[i].check);
         if (first_of_check) {
             if (i > 0)
@@ -192,9 +171,9 @@ void baseline_save(const Context &c, Array<Entry> &entries)
     fclose(f);
 }
 
-int count_of(Array<Entry> &table, const char *check, const char *path)
+int count_of(common::vector<Entry> &table, const char *check, const char *path)
 {
-    for (int i = 0; i < table.n; i++)
+    for (int i = 0; i < std::ssize(table); i++)
         if (!strcmp(table[i].check, check) && !strcmp(table[i].path, path))
             return table[i].n;
     return 0;
@@ -223,9 +202,9 @@ char *quoted(const char *s)
     return vtest_suite::text_format("'%s'", s);
 }
 
-bool path_wanted(const char *file, Array<char *> &paths)
+bool path_wanted(const char *file, common::vector<char *> &paths)
 {
-    for (int i = 0; i < paths.n; i++) {
+    for (int i = 0; i < std::ssize(paths); i++) {
         size_t n = strlen(paths[i]);
         while (n > 1 && paths[i][n - 1] == '/')
             n--;
@@ -237,7 +216,7 @@ bool path_wanted(const char *file, Array<char *> &paths)
 }
 
 /* the "file" values of compile_commands.json */
-void database_files(const char *text, Array<char *> *files)
+void database_files(const char *text, common::vector<char *> *files)
 {
     const char *p = text;
     while ((p = strstr(p, "\"file\"")) != nullptr) {
@@ -253,7 +232,7 @@ void database_files(const char *text, Array<char *> *files)
             static_cast<char *>(malloc(static_cast<size_t>(p - start) + 1));
         memcpy(s, start, static_cast<size_t>(p - start));
         s[p - start] = 0;
-        files->add() = s;
+        files->push_back(s);
     }
 }
 
@@ -327,14 +306,14 @@ int run_lint(Context &c)
     char *build = vtest_suite::text_format("%s/build/linux/src", root);
     if (build_env)
         build = vtest_suite::text_dup(build_env);
-    Array<char *> paths;
-    for (int i = 0; i < c.files.n; i++) {
+    common::vector<char *> paths;
+    for (int i = 0; i < std::ssize(c.files); i++) {
         char *absolute = realpath(c.files[i], nullptr);
         if (absolute)
-            paths.add() = absolute;
+            paths.push_back(absolute);
     }
-    if (!paths.n)
-        paths.add() = src;
+    if (paths.empty())
+        paths.push_back(src);
     char *database_path =
         vtest_suite::text_format("%s/compile_commands.json", build);
     size_t length = 0;
@@ -352,13 +331,13 @@ int run_lint(Context &c)
                 pch);
         return 1;
     }
-    Array<char *> all, files;
+    common::vector<char *> all, files;
     database_files(database, &all);
-    for (int i = 0; i < all.n; i++)
+    for (int i = 0; i < std::ssize(all); i++)
         if (ends_with(all[i], ".cpp") && path_wanted(all[i], paths))
-            files.add() = all[i];
-    Array<Entry> counts;
-    if (files.n) {
+            files.push_back(all[i]);
+    common::vector<Entry> counts;
+    if (!files.empty()) {
         char *run = tool("run-clang-tidy");
         char *tidy = tool("clang-tidy");
         if (!run || !tidy) {
@@ -400,17 +379,17 @@ int run_lint(Context &c)
             }
             command = vtest_suite::text_format("%s '%s'", command, selected);
         }
-        for (int i = 0; i < files.n; i++) {
+        for (int i = 0; i < std::ssize(files); i++) {
             char *q = quoted(files[i]);
             command = vtest_suite::text_format("%s %s", command, q);
             free(q);
         }
         command = vtest_suite::text_format("%s 2>/dev/null", command);
-        char *out = capture(command);
+        char *out = vtest_suite::command_output(command);
         if (!out)
             return 2;
         /* each finding once: check, file, line, column */
-        Array<char *> seen;
+        common::vector<char *> seen;
         size_t src_length = strlen(src);
         for (char *rest = out, *line = nullptr; (line = strsep(&rest, "\n"));) {
             char *file = nullptr, *position = nullptr, *checks = nullptr;
@@ -426,11 +405,11 @@ int run_lint(Context &c)
             const char *relative = real + strlen(root) + 1;
             for (char *rest2 = checks, *check = nullptr;
                  (check = strsep(&rest2, ","));)
-                seen.add() = vtest_suite::text_format("%s\t%s\t%s", check,
-                                                      relative, position);
+                seen.push_back(vtest_suite::text_format("%s\t%s\t%s", check,
+                                                        relative, position));
         }
-        std::sort(seen.v, seen.v + seen.n, string_less);
-        for (int i = 0; i < seen.n; i++) {
+        std::sort(seen.begin(), seen.end(), string_less);
+        for (int i = 0; i < std::ssize(seen); i++) {
             if (i > 0 && !strcmp(seen[i], seen[i - 1]))
                 continue;
             char *tab1 = strchr(seen[i], '\t');
@@ -439,11 +418,11 @@ int run_lint(Context &c)
             check[tab1 - seen[i]] = 0;
             char *path = vtest_suite::text_dup(tab1 + 1);
             path[tab2 - tab1 - 1] = 0;
-            if (counts.n && !strcmp(counts[counts.n - 1].check, check) &&
-                !strcmp(counts[counts.n - 1].path, path)) {
-                counts[counts.n - 1].n++;
+            if (!counts.empty() && !strcmp(counts.back().check, check) &&
+                !strcmp(counts.back().path, path)) {
+                counts.back().n++;
             } else {
-                Entry &e = counts.add();
+                Entry &e = counts.emplace_back();
                 e.check = check;
                 e.path = path;
                 e.n = 1;
@@ -451,7 +430,7 @@ int run_lint(Context &c)
         }
     }
     int total = 0;
-    for (int i = 0; i < counts.n; i++)
+    for (int i = 0; i < std::ssize(counts); i++)
         total += counts[i].n;
     if (c.report) {
         struct Total {
@@ -459,14 +438,14 @@ int run_lint(Context &c)
             const char *check = nullptr;
             int files = 0;
         };
-        Array<Total> totals;
-        for (int i = 0; i < counts.n; i++) {
-            if (totals.n &&
-                !strcmp(totals[totals.n - 1].check, counts[i].check)) {
-                totals[totals.n - 1].n += counts[i].n;
-                totals[totals.n - 1].files++;
+        common::vector<Total> totals;
+        for (int i = 0; i < std::ssize(counts); i++) {
+            if (!totals.empty() &&
+                !strcmp(totals.back().check, counts[i].check)) {
+                totals.back().n += counts[i].n;
+                totals.back().files++;
             } else {
-                Total &t = totals.add();
+                Total &t = totals.emplace_back();
                 t.n = counts[i].n;
                 t.check = counts[i].check;
                 t.files = 1;
@@ -474,7 +453,7 @@ int run_lint(Context &c)
         }
         for (;;) { /* selection by (n, check) descending */
             int best = -1;
-            for (int i = 0; i < totals.n; i++) {
+            for (int i = 0; i < std::ssize(totals); i++) {
                 if (totals[i].n < 0)
                     continue;
                 if (best < 0 || totals[i].n > totals[best].n ||
@@ -490,17 +469,17 @@ int run_lint(Context &c)
         }
         c.print("%8d in all", total);
     }
-    Array<Entry> base;
+    common::vector<Entry> base;
     baseline_load(c, &base);
     if (c.bless) {
-        Array<Entry> out;
+        common::vector<Entry> out;
         if (c.checks) {
-            for (int i = 0; i < base.n; i++)
+            for (int i = 0; i < std::ssize(base); i++)
                 if (!wanted_check(c.checks, base[i].check))
-                    out.add() = base[i];
+                    out.push_back(base[i]);
         }
-        for (int i = 0; i < counts.n; i++)
-            out.add() = counts[i];
+        for (int i = 0; i < std::ssize(counts); i++)
+            out.push_back(counts[i]);
         baseline_save(c, out);
         c.print("cxx-lint: %s/src/scripts/cxx-lint-baseline.json written, %d "
                 "findings",
@@ -508,7 +487,7 @@ int run_lint(Context &c)
         return 0;
     }
     int worse = 0, better = 0;
-    for (int i = 0; i < counts.n; i++) {
+    for (int i = 0; i < std::ssize(counts); i++) {
         if (!wanted_check(c.checks, counts[i].check))
             continue;
         int was = count_of(base, counts[i].check, counts[i].path);
@@ -518,12 +497,12 @@ int run_lint(Context &c)
             worse++;
         }
     }
-    for (int i = 0; i < base.n; i++)
+    for (int i = 0; i < std::ssize(base); i++)
         if (wanted_check(c.checks, base[i].check) &&
             count_of(counts, base[i].check, base[i].path) < base[i].n)
             better++;
     bool named_file = false;
-    for (int i = 0; i < c.files.n; i++)
+    for (int i = 0; i < std::ssize(c.files); i++)
         named_file = named_file || ends_with(c.files[i], ".cpp");
     if (better && !named_file)
         c.print("cxx-lint: %d counts below the baseline: --bless lowers them",
