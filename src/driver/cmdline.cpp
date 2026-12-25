@@ -377,10 +377,10 @@ bool handle_embed_dir(Job *job, const char *, const char *v)
 
 bool handle_imacros(Job *job, const char *, const char *v)
 {
-    driver::buffer_append_string(&job->include_macros_text,
+    common::buffer_string_append(&job->include_macros_text,
                                  "#__include_macros \"");
-    driver::buffer_append_string(&job->include_macros_text, v);
-    driver::buffer_append_string(&job->include_macros_text, "\"\n##\n");
+    common::buffer_string_append(&job->include_macros_text, v);
+    common::buffer_string_append(&job->include_macros_text, "\"\n##\n");
     return true;
 }
 
@@ -392,9 +392,9 @@ bool handle_include(Job *job, const char *, const char *v)
         job->include_later[static_cast<size_t>(job->include_file_count - 1)] =
             v;
     job->include_file_count++;
-    driver::buffer_append_string(&job->include_text, "#include \"");
-    driver::buffer_append_string(&job->include_text, v);
-    driver::buffer_append_string(&job->include_text, "\"\n");
+    common::buffer_string_append(&job->include_text, "#include \"");
+    common::buffer_string_append(&job->include_text, v);
+    common::buffer_string_append(&job->include_text, "\"\n");
     return true;
 }
 
@@ -408,15 +408,15 @@ bool handle_define(Job *job, const char *, const char *v)
 {
     if (!strncmp(v, "__KERNEL__", 10) && (!v[10] || v[10] == '='))
         job->vcc_kernel = 1;
-    driver::buffer_append_define(&job->command_line_defines, v);
+    driver::define_append(&job->command_line_defines, v);
     return true;
 }
 
 bool handle_undef(Job *job, const char *, const char *v)
 {
-    driver::buffer_append_string(&job->command_line_defines, "#undef ");
-    driver::buffer_append_string(&job->command_line_defines, v);
-    driver::buffer_append_string(&job->command_line_defines, "\n");
+    common::buffer_string_append(&job->command_line_defines, "#undef ");
+    common::buffer_string_append(&job->command_line_defines, v);
+    common::buffer_string_append(&job->command_line_defines, "\n");
     return true;
 }
 

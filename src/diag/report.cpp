@@ -87,7 +87,7 @@ void diag_record_emit(pp::Context *p, pp::DiagRecord *d)
         for (pp::DiagRecord *k = top->kids; k; k = k->next)
             if (!k->emitted)
                 r(p, &b, k), k->emitted = 1;
-        (void)!port::file_write_bytes(fd, b.p, b.n);
+        (void)port::file_write_all(fd, b.p, b.n);
         free(b.p);
     }
     if (d->level >= pp::DiagLevelError)
@@ -188,12 +188,12 @@ static void write_file(pp::Context *p, const char *f, const common::Buffer *b)
     if (!port::path_is_absolute(f) && p->options->cwd)
         snprintf(path.data(), sizeof(path), "%s/%s", p->options->cwd, f),
             f = path.data();
-    if ((out = port::file_create(f, 0644)) >= 0) {
-        (void)!port::file_write_bytes(out, b->p, b->n);
-        port::file_close(out);
-    } else {
+    bool written = (out = port::file_create(f, 0644)) >= 0 &&
+                   port::file_write_all(out, b->p, b->n);
+    if (!written)
         dprintf(fd, "vcc: error: cannot write '%s': %s\n", f, strerror(errno));
-    }
+    if (out >= 0)
+        port::file_close(out);
 }
 
 void diag_finish(pp::Context *p)
@@ -218,7 +218,7 @@ void diag_finish(pp::Context *p)
 
         pp::diag_sarif_log_write(p, &b);
         if (p->options->diag_format == pp::DiagFormatSarif)
-            (void)!port::file_write_bytes(fd, b.p, b.n);
+            (void)port::file_write_all(fd, b.p, b.n);
         if (p->options->sarif_file)
             write_file(p, p->options->sarif_file, &b);
         free(b.p);

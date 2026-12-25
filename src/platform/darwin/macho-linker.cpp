@@ -47,6 +47,7 @@
 #include "common/span.h"
 #include "common/archive-reader.h"
 #include "port/process.h"
+#include "common/buffer.h"
 #include <unistd.h>
 
 constexpr auto MACHO_NONE = 0xffffffffu;
@@ -919,31 +920,6 @@ static void macho_relocations_process(MachoContext *ctx, int pass, uint8_t *img)
 
 /* ---------------- output helpers ---------------- */
 
-using MachoBuffer = common::vector<uint8_t>;
-static void macho_buffer_append(MachoBuffer *b, const void *d, size_t n)
-{
-    if (n)
-        memcpy(b->extend(n), d, n);
-}
-static void macho_buffer_append_u32(MachoBuffer *b, uint32_t v)
-{
-    macho_buffer_append(b, &v, 4);
-}
-static void macho_buffer_append_u64(MachoBuffer *b, uint64_t v)
-{
-    macho_buffer_append(b, &v, 8);
-}
-static void macho_buffer_append_u16(MachoBuffer *b, uint16_t v)
-{
-    macho_buffer_append(b, &v, 2);
-}
-static void macho_buffer_pad(MachoBuffer *b, size_t a)
-{
-    static std::array<const uint8_t, 16> z = {0};
-    while (b->size() % a)
-        macho_buffer_append(b, z.data(), 1);
-}
-
 /* the global ids in ids[0..n) in the order of their names (unique, so any
    sort gives one order) */
 static void macho_global_ids_sort_by_name(MachoContext *ctx, uint32_t *ids,
@@ -1565,11 +1541,11 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
         return macho_link_finish(ctx, 1);
 
     /* ---- __LINKEDIT ---- */
-    MachoBuffer le;
+    common::Buffer le = {};
     /* chained fixups */
     uint64_t cf_off = 0;
     {
-        MachoBuffer cf;
+        common::Buffer cf = {};
         uint32_t segidx[ld::MachoSegmentCount +
                         1]; /* LC_SEGMENT ordinal of each of our segments */
         uint32_t si = 1;
@@ -1582,13 +1558,13 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
         }
         /* header (28 bytes), padded to 32 */
         for (int i = 0; i < 8; i++)
-            macho_buffer_append_u32(&cf, 0);
-        auto starts_off = cf.size();
+            common::buffer_value_append<uint32_t>(&cf, 0);
+        auto starts_off = static_cast<uint32_t>(cf.n);
         uint32_t seg_count = nsegs;
-        macho_buffer_append_u32(&cf, seg_count);
-        size_t seginfo_at = cf.size();
+        common::buffer_value_append<uint32_t>(&cf, seg_count);
+        size_t seginfo_at = cf.n;
         for (uint32_t i = 0; i < seg_count; i++)
-            macho_buffer_append_u32(&cf, 0);
+            common::buffer_value_append<uint32_t>(&cf, 0);
         for (int s = ld::SegDataConst; s <= ld::SegData; s++) {
             if (!segpresent[static_cast<size_t>(s)])
                 continue;
@@ -1599,18 +1575,19 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
                 first++;
             if (first == ctx->fixups.size() || ctx->fixups[first].address >= hi)
                 continue;
-            macho_buffer_pad(&cf, 4);
-            uint32_t info_off = cf.size() - starts_off;
-            memcpy(cf.data() + seginfo_at + 4 * segidx[s], &info_off, 4);
+            common::buffer_align(&cf, 4);
+            auto info_off = static_cast<uint32_t>(cf.n - starts_off);
+            memcpy(cf.p + seginfo_at + 4 * segidx[s], &info_off, 4);
             auto pages = static_cast<uint16_t>((hi - lo) / MACHO_PAGE_SIZE);
             uint32_t sz = 22 + 2 * pages;
-            macho_buffer_append_u32(&cf, sz);
-            macho_buffer_append_u16(&cf,
-                                    static_cast<uint16_t>(MACHO_PAGE_SIZE));
-            macho_buffer_append_u16(&cf, 6); /* DYLD_CHAINED_PTR_64_OFFSET */
-            macho_buffer_append_u64(&cf, lo - MACHO_IMAGE_BASE);
-            macho_buffer_append_u32(&cf, 0);
-            macho_buffer_append_u16(&cf, pages);
+            common::buffer_value_append<uint32_t>(&cf, sz);
+            common::buffer_value_append<uint16_t>(
+                &cf, static_cast<uint16_t>(MACHO_PAGE_SIZE));
+            common::buffer_value_append<uint16_t>(
+                &cf, 6); /* DYLD_CHAINED_PTR_64_OFFSET */
+            common::buffer_value_append<uint64_t>(&cf, lo - MACHO_IMAGE_BASE);
+            common::buffer_value_append<uint32_t>(&cf, 0);
+            common::buffer_value_append<uint16_t>(&cf, pages);
             for (uint16_t p = 0; p < pages; p++) {
                 uint16_t st = 0xffff;
                 for (uint32_t k = first;
@@ -1620,40 +1597,41 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
                             (ctx->fixups[k].address - lo) % MACHO_PAGE_SIZE);
                         break;
                     }
-                macho_buffer_append_u16(&cf, st);
+                common::buffer_value_append<uint16_t>(&cf, st);
             }
         }
-        macho_buffer_pad(&cf, 4);
-        auto imports_off = cf.size();
-        MachoBuffer names;
-        macho_buffer_append(&names, "", 1);
+        common::buffer_align(&cf, 4);
+        auto imports_off = static_cast<uint32_t>(cf.n);
+        common::Buffer names = {};
+        common::buffer_append(&names, "", 1);
         for (uint32_t i = 0; i < ctx->imports.size(); i++) {
-            auto no = names.size();
-            macho_buffer_append(&names, ctx->globals[ctx->imports[i]].name,
-                                strlen(ctx->globals[ctx->imports[i]].name) + 1);
+            auto no = static_cast<uint32_t>(names.n);
+            common::buffer_append(&names, ctx->globals[ctx->imports[i]].name,
+                                  strlen(ctx->globals[ctx->imports[i]].name) +
+                                      1);
             const MachoGlobalSymbol &import = ctx->globals[ctx->imports[i]];
             uint32_t weak_import = 0;
             if (!import.strong_reference &&
                 !macho_libsystem_is_exported(import.name))
                 weak_import = 1u << 8;
-            macho_buffer_append_u32(
+            common::buffer_value_append<uint32_t>(
                 &cf,
                 1u | weak_import | no << 9); /* lib ordinal 1 (libSystem) */
         }
-        auto symbols_off = cf.size();
-        macho_buffer_append(&cf, names.data(), names.size());
-        names.release();
-        macho_buffer_pad(&cf, 8);
+        auto symbols_off = static_cast<uint32_t>(cf.n);
+        common::buffer_append(&cf, names.p, names.n);
+        common::buffer_release(&names);
+        common::buffer_align(&cf, 8);
         std::array<uint32_t, 7> hdr = {
             0, starts_off, imports_off, symbols_off, ctx->imports.size(), 1, 0};
-        memcpy(cf.data(), hdr.data(), sizeof hdr);
-        cf_off = le.size();
-        macho_buffer_append(&le, cf.data(), cf.size());
-        cf.release();
+        memcpy(cf.p, hdr.data(), sizeof hdr);
+        cf_off = le.n;
+        common::buffer_append(&le, cf.p, cf.n);
+        common::buffer_release(&cf);
     }
-    uint64_t cf_size = le.size() - cf_off;
+    uint64_t cf_size = le.n - cf_off;
     /* exports trie: __mh_execute_header at offset 0 */
-    uint64_t ex_off = le.size();
+    uint64_t ex_off = le.n;
     {
         static constexpr char nm[] = "__mh_execute_header";
         std::array<uint8_t, 2 + sizeof nm + 1> root{};
@@ -1662,13 +1640,13 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
         memcpy(root.data() + 2, nm, sizeof nm);
         root[2 + sizeof nm] = static_cast<uint8_t>(
             2 + sizeof nm + 1); /* child offset (uleb, < 128) */
-        macho_buffer_append(&le, root.data(), sizeof root);
+        common::buffer_append(&le, root.data(), sizeof root);
         std::array<uint8_t, 4> child = {
             2, 0, 0, 0}; /* terminal: flags 0, address 0; no children */
-        macho_buffer_append(&le, child.data(), sizeof child);
-        macho_buffer_pad(&le, 8);
+        common::buffer_append(&le, child.data(), sizeof child);
+        common::buffer_align(&le, 8);
     }
-    uint64_t ex_size = le.size() - ex_off;
+    uint64_t ex_size = le.n - ex_off;
 
     /* symbol table: locals, external definitions, imports */
     common::vector<MachoOutputSymbol> syms;
@@ -1752,38 +1730,38 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
             syms.size() - 1; /* reused: symbol index of the import */
         nundef++;
     }
-    MachoBuffer strt;
-    macho_buffer_append(&strt, " ", 2);
-    macho_buffer_pad(&le, 8);
-    uint64_t sym_off = le.size();
+    common::Buffer strt = {};
+    common::buffer_append(&strt, " ", 2);
+    common::buffer_align(&le, 8);
+    uint64_t sym_off = le.n;
     for (const auto &sym : syms) {
-        MachoNlist n = {.string_index = strt.size(),
+        MachoNlist n = {.string_index = static_cast<uint32_t>(strt.n),
                         .type = sym.type,
                         .section_number = sym.section,
                         .description = sym.description,
                         .value = sym.address};
-        macho_buffer_append(&strt, sym.name, strlen(sym.name) + 1);
-        macho_buffer_append(&le, &n, sizeof n);
+        common::buffer_append(&strt, sym.name, strlen(sym.name) + 1);
+        common::buffer_append(&le, &n, sizeof n);
     }
     /* indirect symbols: __stubs then __got */
-    uint64_t ind_off = le.size();
+    uint64_t ind_off = le.n;
     for (uint32_t k = 0; k < ctx->stub_globals.size(); k++)
-        macho_buffer_append_u32(
+        common::buffer_value_append<uint32_t>(
             &le, ctx->globals[ctx->stub_globals[k]].common_alignment);
     for (uint32_t k = 0; k < ctx->got_globals.size(); k++)
-        macho_buffer_append_u32(
+        common::buffer_value_append<uint32_t>(
             &le, ctx->globals[ctx->got_globals[k]].import_index != MACHO_NONE
                      ? ctx->globals[ctx->got_globals[k]].common_alignment
                      : 0x80000000u);
     uint32_t nind = ctx->stub_globals.size() + ctx->got_globals.size();
-    macho_buffer_pad(&le, 8); /* dyld wants the string pool 8-aligned */
-    uint64_t str_off = le.size();
-    macho_buffer_pad(&strt, 8);
-    macho_buffer_append(&le, strt.data(), strt.size());
-    strt.release();
-    uint64_t str_size = le.size() - str_off;
-    macho_buffer_pad(&le, 16);
-    uint64_t sig_off = le.size();
+    common::buffer_align(&le, 8); /* dyld wants the string pool 8-aligned */
+    uint64_t str_off = le.n;
+    common::buffer_align(&strt, 8);
+    common::buffer_append(&le, strt.p, strt.n);
+    common::buffer_release(&strt);
+    uint64_t str_size = le.n - str_off;
+    common::buffer_align(&le, 16);
+    uint64_t sig_off = le.n;
 
     /* code signature size */
     const char *ident = nullptr;
@@ -1802,7 +1780,7 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
 
     /* ---- the image ---- */
     auto *img = static_cast<uint8_t *>(ctx->memory.allocate_zeroed(filesize));
-    MachoBuffer lc;
+    common::Buffer lc = {};
     uint32_t header_flags = 0x1 | 0x4 | 0x80 | 0x200000;
     if (ctx->has_tlv)
         header_flags |= 0x800000u;
@@ -1817,24 +1795,24 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
             header_flags,
             0}; /* NOUNDEFS DYLDLINK TWOLEVEL PIE (TLV: MH_HAS_TLV_DESCRIPTORS,
                    or dyld never registers the image's TLV template) */
-        macho_buffer_append(&lc, mh.data(), sizeof mh);
+        common::buffer_append(&lc, mh.data(), sizeof mh);
     }
 #define MACHO_SEGMENT_COMMAND_WRITE(name, vmaddr, vmsize, fo, fs, maxp, initp, \
                                     nsec, fl)                                  \
     do {                                                                       \
         char sn[16] = {0};                                                     \
         strncpy(sn, name, 16);                                                 \
-        macho_buffer_append_u32(&lc, ld::LcSegment64);                         \
-        macho_buffer_append_u32(&lc, 72 + 80 * (nsec));                        \
-        macho_buffer_append(&lc, sn, 16);                                      \
-        macho_buffer_append_u64(&lc, vmaddr);                                  \
-        macho_buffer_append_u64(&lc, vmsize);                                  \
-        macho_buffer_append_u64(&lc, fo);                                      \
-        macho_buffer_append_u64(&lc, fs);                                      \
-        macho_buffer_append_u32(&lc, maxp);                                    \
-        macho_buffer_append_u32(&lc, initp);                                   \
-        macho_buffer_append_u32(&lc, nsec);                                    \
-        macho_buffer_append_u32(&lc, fl);                                      \
+        common::buffer_value_append<uint32_t>(&lc, ld::LcSegment64);           \
+        common::buffer_value_append<uint32_t>(&lc, 72 + 80 * (nsec));          \
+        common::buffer_append(&lc, sn, 16);                                    \
+        common::buffer_value_append<uint64_t>(&lc, vmaddr);                    \
+        common::buffer_value_append<uint64_t>(&lc, vmsize);                    \
+        common::buffer_value_append<uint64_t>(&lc, fo);                        \
+        common::buffer_value_append<uint64_t>(&lc, fs);                        \
+        common::buffer_value_append<uint32_t>(&lc, maxp);                      \
+        common::buffer_value_append<uint32_t>(&lc, initp);                     \
+        common::buffer_value_append<uint32_t>(&lc, nsec);                      \
+        common::buffer_value_append<uint32_t>(&lc, fl);                        \
     } while (0)
     MACHO_SEGMENT_COMMAND_WRITE("__PAGEZERO", 0, MACHO_IMAGE_BASE, 0, 0, 0, 0,
                                 0, 0);
@@ -1859,19 +1837,19 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
             MachoOutputSection *os = &ctx->output_sections[entry];
             if (os->segment_index != s)
                 continue;
-            macho_buffer_append(&lc, os->name, 16);
-            macho_buffer_append(&lc, os->segment_name, 16);
-            macho_buffer_append_u64(&lc, os->address);
-            macho_buffer_append_u64(&lc, os->size);
-            macho_buffer_append_u32(&lc,
-                                    static_cast<uint32_t>(os->file_offset));
+            common::buffer_append(&lc, os->name, 16);
+            common::buffer_append(&lc, os->segment_name, 16);
+            common::buffer_value_append<uint64_t>(&lc, os->address);
+            common::buffer_value_append<uint64_t>(&lc, os->size);
+            common::buffer_value_append<uint32_t>(
+                &lc, static_cast<uint32_t>(os->file_offset));
             uint32_t al = 0;
             while ((1u << al) < os->align)
                 al++;
-            macho_buffer_append_u32(&lc, al);
-            macho_buffer_append_u32(&lc, 0);
-            macho_buffer_append_u32(&lc, 0);
-            macho_buffer_append_u32(&lc, os->flags);
+            common::buffer_value_append<uint32_t>(&lc, al);
+            common::buffer_value_append<uint32_t>(&lc, 0);
+            common::buffer_value_append<uint32_t>(&lc, 0);
+            common::buffer_value_append<uint32_t>(&lc, os->flags);
             uint32_t selected_2 = 0;
             if (entry == ctx->stubs_section) {
                 selected_2 = 0;
@@ -1880,38 +1858,38 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
             } else {
                 selected_2 = 0;
             }
-            macho_buffer_append_u32(&lc, selected_2);
+            common::buffer_value_append<uint32_t>(&lc, selected_2);
             uint32_t selected_3 = 0;
             if (entry == ctx->stubs_section) {
                 selected_3 = 12;
             } else {
                 selected_3 = 0;
             }
-            macho_buffer_append_u32(&lc, selected_3);
-            macho_buffer_append_u32(&lc, 0);
+            common::buffer_value_append<uint32_t>(&lc, selected_3);
+            common::buffer_value_append<uint32_t>(&lc, 0);
         }
     }
     MACHO_SEGMENT_COMMAND_WRITE("__LINKEDIT", segstart[ld::SegLinkedit],
                                 macho_value_align_up(le_size, MACHO_PAGE_SIZE),
                                 segfile[ld::SegLinkedit], le_size, 1, 1, 0, 0);
-    macho_buffer_append_u32(&lc, ld::LcDyldChainedFixups);
-    macho_buffer_append_u32(&lc, 16);
-    macho_buffer_append_u32(
+    common::buffer_value_append<uint32_t>(&lc, ld::LcDyldChainedFixups);
+    common::buffer_value_append<uint32_t>(&lc, 16);
+    common::buffer_value_append<uint32_t>(
         &lc, static_cast<uint32_t>(segfile[ld::SegLinkedit] + cf_off));
-    macho_buffer_append_u32(&lc, static_cast<uint32_t>(cf_size));
-    macho_buffer_append_u32(&lc, ld::LcDyldExportsTrie);
-    macho_buffer_append_u32(&lc, 16);
-    macho_buffer_append_u32(
+    common::buffer_value_append<uint32_t>(&lc, static_cast<uint32_t>(cf_size));
+    common::buffer_value_append<uint32_t>(&lc, ld::LcDyldExportsTrie);
+    common::buffer_value_append<uint32_t>(&lc, 16);
+    common::buffer_value_append<uint32_t>(
         &lc, static_cast<uint32_t>(segfile[ld::SegLinkedit] + ex_off));
-    macho_buffer_append_u32(&lc, static_cast<uint32_t>(ex_size));
-    macho_buffer_append_u32(&lc, ld::LcSymtab);
-    macho_buffer_append_u32(&lc, 24);
-    macho_buffer_append_u32(
+    common::buffer_value_append<uint32_t>(&lc, static_cast<uint32_t>(ex_size));
+    common::buffer_value_append<uint32_t>(&lc, ld::LcSymtab);
+    common::buffer_value_append<uint32_t>(&lc, 24);
+    common::buffer_value_append<uint32_t>(
         &lc, static_cast<uint32_t>(segfile[ld::SegLinkedit] + sym_off));
-    macho_buffer_append_u32(&lc, syms.size());
-    macho_buffer_append_u32(
+    common::buffer_value_append<uint32_t>(&lc, syms.size());
+    common::buffer_value_append<uint32_t>(
         &lc, static_cast<uint32_t>(segfile[ld::SegLinkedit] + str_off));
-    macho_buffer_append_u32(&lc, static_cast<uint32_t>(str_size));
+    common::buffer_value_append<uint32_t>(&lc, static_cast<uint32_t>(str_size));
     {
         std::array<uint32_t, 18> d = {
             ld::LcDysymtab,
@@ -1932,73 +1910,74 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
             nind,
             0,
             0};
-        macho_buffer_append(&lc, d.data(), sizeof d);
-        macho_buffer_append_u32(&lc, 0);
-        macho_buffer_append_u32(&lc, 0);
+        common::buffer_append(&lc, d.data(), sizeof d);
+        common::buffer_value_append<uint32_t>(&lc, 0);
+        common::buffer_value_append<uint32_t>(&lc, 0);
     }
     {
-        size_t at = lc.size();
-        macho_buffer_append_u32(&lc, ld::LcLoadDylinker);
-        macho_buffer_append_u32(&lc, dylinker_sz);
-        macho_buffer_append_u32(&lc, 12);
-        macho_buffer_append(&lc, dylinker, strlen(dylinker) + 1);
-        while (lc.size() - at < dylinker_sz)
-            macho_buffer_append(&lc, "", 1);
+        size_t at = lc.n;
+        common::buffer_value_append<uint32_t>(&lc, ld::LcLoadDylinker);
+        common::buffer_value_append<uint32_t>(&lc, dylinker_sz);
+        common::buffer_value_append<uint32_t>(&lc, 12);
+        common::buffer_append(&lc, dylinker, strlen(dylinker) + 1);
+        while (lc.n - at < dylinker_sz)
+            common::buffer_append(&lc, "", 1);
     }
-    size_t uuid_at = lc.size() + 8;
-    macho_buffer_append_u32(&lc, ld::LcUuid);
-    macho_buffer_append_u32(&lc, 24);
-    macho_buffer_append_u64(&lc, 0);
-    macho_buffer_append_u64(&lc, 0);
-    macho_buffer_append_u32(&lc, ld::LcBuildVersion);
-    macho_buffer_append_u32(&lc, 24);
-    macho_buffer_append_u32(&lc, 1); /* macOS */
+    size_t uuid_at = lc.n + 8;
+    common::buffer_value_append<uint32_t>(&lc, ld::LcUuid);
+    common::buffer_value_append<uint32_t>(&lc, 24);
+    common::buffer_value_append<uint64_t>(&lc, 0);
+    common::buffer_value_append<uint64_t>(&lc, 0);
+    common::buffer_value_append<uint32_t>(&lc, ld::LcBuildVersion);
+    common::buffer_value_append<uint32_t>(&lc, 24);
+    common::buffer_value_append<uint32_t>(&lc, 1); /* macOS */
     uint32_t selected_4 = 0;
     if (minos) {
         selected_4 = minos;
     } else {
         selected_4 = 0x000b0000;
     }
-    macho_buffer_append_u32(&lc, selected_4);
+    common::buffer_value_append<uint32_t>(&lc, selected_4);
     uint32_t selected_5 = 0;
     if (macho_sdk_version) {
         selected_5 = macho_sdk_version;
     } else {
         selected_5 = minos;
     }
-    macho_buffer_append_u32(&lc, selected_5);
-    macho_buffer_append_u32(&lc, 0);
-    macho_buffer_append_u32(&lc, ld::LcSourceVersion);
-    macho_buffer_append_u32(&lc, 16);
-    macho_buffer_append_u64(&lc, 0);
-    macho_buffer_append_u32(&lc, ld::LcMain);
-    macho_buffer_append_u32(&lc, 24);
-    macho_buffer_append_u64(&lc,
-                            ctx->globals[gmain].address - MACHO_IMAGE_BASE);
-    macho_buffer_append_u64(&lc, 0);
+    common::buffer_value_append<uint32_t>(&lc, selected_5);
+    common::buffer_value_append<uint32_t>(&lc, 0);
+    common::buffer_value_append<uint32_t>(&lc, ld::LcSourceVersion);
+    common::buffer_value_append<uint32_t>(&lc, 16);
+    common::buffer_value_append<uint64_t>(&lc, 0);
+    common::buffer_value_append<uint32_t>(&lc, ld::LcMain);
+    common::buffer_value_append<uint32_t>(&lc, 24);
+    common::buffer_value_append<uint64_t>(&lc, ctx->globals[gmain].address -
+                                                   MACHO_IMAGE_BASE);
+    common::buffer_value_append<uint64_t>(&lc, 0);
     {
-        size_t at = lc.size();
-        macho_buffer_append_u32(&lc, ld::LcLoadDylib);
-        macho_buffer_append_u32(&lc, libsys_sz);
-        macho_buffer_append_u32(&lc, 24);
-        macho_buffer_append_u32(&lc, 2);
-        macho_buffer_append_u32(&lc, macho_version_parse("1359.40.3"));
-        macho_buffer_append_u32(&lc, 0x10000);
-        macho_buffer_append(&lc, libsys, strlen(libsys) + 1);
-        while (lc.size() - at < libsys_sz)
-            macho_buffer_append(&lc, "", 1);
+        size_t at = lc.n;
+        common::buffer_value_append<uint32_t>(&lc, ld::LcLoadDylib);
+        common::buffer_value_append<uint32_t>(&lc, libsys_sz);
+        common::buffer_value_append<uint32_t>(&lc, 24);
+        common::buffer_value_append<uint32_t>(&lc, 2);
+        common::buffer_value_append<uint32_t>(&lc,
+                                              macho_version_parse("1359.40.3"));
+        common::buffer_value_append<uint32_t>(&lc, 0x10000);
+        common::buffer_append(&lc, libsys, strlen(libsys) + 1);
+        while (lc.n - at < libsys_sz)
+            common::buffer_append(&lc, "", 1);
     }
-    macho_buffer_append_u32(&lc, ld::LcCodeSignature);
-    macho_buffer_append_u32(&lc, 16);
-    macho_buffer_append_u32(
+    common::buffer_value_append<uint32_t>(&lc, ld::LcCodeSignature);
+    common::buffer_value_append<uint32_t>(&lc, 16);
+    common::buffer_value_append<uint32_t>(
         &lc, static_cast<uint32_t>(segfile[ld::SegLinkedit] + sig_off));
-    macho_buffer_append_u32(&lc, sig_size);
-    if (lc.size() != 32 + sizeofcmds)
+    common::buffer_value_append<uint32_t>(&lc, sig_size);
+    if (lc.n != 32 + sizeofcmds)
         macho_error_report(ctx,
-                           "internal: load commands are %u bytes, expected %u",
-                           lc.size(), 32 + sizeofcmds);
-    memcpy(img, lc.data(), lc.size());
-    lc.release();
+                           "internal: load commands are %zu bytes, expected %u",
+                           lc.n, 32 + sizeofcmds);
+    memcpy(img, lc.p, lc.n);
+    common::buffer_release(&lc);
 
     /* section contents */
     for (auto &object : common::vspan(ctx->objects, ctx->object_count)) {
@@ -2066,8 +2045,8 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
                             (f->address - ctx->output_sections[osi].address),
                         w);
     }
-    memcpy(img + segfile[ld::SegLinkedit], le.data(), le.size());
-    le.release();
+    memcpy(img + segfile[ld::SegLinkedit], le.p, le.n);
+    common::buffer_release(&le);
 
     /* UUID: from the content before the signature */
     {
@@ -2139,20 +2118,13 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
                                strerror(errno));
             return macho_link_finish(ctx, 1);
         }
-        size_t done = 0;
-        while (done < filesize) {
-            ptrdiff_t w =
-                port::file_write_bytes(fd, img + done, filesize - done);
-            if (w <= 0) {
-                macho_error_report(ctx, "cannot write %s: %s", tmp.data(),
-                                   strerror(errno));
-                break;
-            }
-            done += static_cast<size_t>(w);
-        }
+        bool written = port::file_write_all(fd, img, filesize);
+        if (!written)
+            macho_error_report(ctx, "cannot write %s: %s", tmp.data(),
+                               strerror(errno));
         port::file_close(fd);
-        if (done != filesize || port::path_rename_at(dirfd, tmp.data(), out)) {
-            if (done == filesize)
+        if (!written || port::path_rename_at(dirfd, tmp.data(), out)) {
+            if (written)
                 macho_error_report(ctx, "cannot rename to %s: %s", out,
                                    strerror(errno));
             port::path_remove_at(dirfd, tmp.data());

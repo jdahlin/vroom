@@ -768,16 +768,7 @@ static bool pe_write_run()
     if (pe_error_count)
         return false;
     int fd = port::file_create_at(pe_dirfd, cfg.output, 0755);
-    bool ok = fd >= 0;
-    size_t done = 0;
-    while (ok && done < pe_file_size) {
-        ptrdiff_t w =
-            port::file_write_bytes(fd, img + done, pe_file_size - done);
-        if (w <= 0)
-            ok = false;
-        else
-            done += static_cast<size_t>(w);
-    }
+    bool ok = fd >= 0 && port::file_write_all(fd, img, pe_file_size);
     if (!ok)
         pe_error("cannot write %s: %s", cfg.output, strerror(errno));
     if (fd >= 0)

@@ -23,7 +23,7 @@ VPRIV int codegen_commit_fail(CodegenCommitContext *context, const char *msg)
 
 VPRIV size_t codegen_item_open(CodegenContext *e, uint32_t kind)
 {
-    common::Tbuf *b = &e->out;
+    common::Buffer *b = &e->out;
     size_t h = 0;
 
     if (!codegen_context_is_direct(e))
@@ -38,7 +38,7 @@ VPRIV size_t codegen_item_open(CodegenContext *e, uint32_t kind)
 
 VPRIV void codegen_item_close(CodegenContext *e, size_t h)
 {
-    common::Tbuf *b = &e->out;
+    common::Buffer *b = &e->out;
 
     if (h == SIZE_MAX)
         return;
@@ -213,8 +213,8 @@ static int codegen_commit_symbol_header(CodegenCommitContext *context,
         /* x86 alignment participates in branch relaxation, including when
 		 * an earlier branch has split the current subsection into frags. */
         context->name_buffer.n = 0;
-        common::vtext_format_append(&context->name_buffer, "\t.p2align %u\n",
-                                    h->alignment_log2);
+        common::buffer_format_append(&context->name_buffer, "\t.p2align %u\n",
+                                     h->alignment_log2);
         if (as::snippet_assemble(context->assembler, context->name_buffer.p,
                                  context->name_buffer.n))
             return -1;

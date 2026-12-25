@@ -168,7 +168,7 @@ static void tokens_hash_cache_write(const char *refpath,
     fd = port::file_create(tmp, 0666);
     if (fd < 0)
         return;
-    if (port::file_write_bytes(fd, b, static_cast<size_t>(n)) == n &&
+    if (port::file_write_all(fd, b, static_cast<size_t>(n)) &&
         !port::file_close(fd))
         port::path_rename(tmp, path);
     else

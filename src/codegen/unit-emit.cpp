@@ -104,7 +104,7 @@ VPRIV void codegen_work_enqueue(CodegenUnit *unit, uint32_t item)
 
 /* the regions of a ctx[i] (codegen_context_init takes a set, ecx_free gives it back) */
 /* a quoted assembler string */
-VPRIV void codegen_string_quote_append(common::Tbuf *b, const char *s)
+VPRIV void codegen_string_quote_append(common::Buffer *b, const char *s)
 {
     common::vtext_char_append(b, '"');
     for (; *s; s++) {
@@ -222,7 +222,7 @@ static bool codegen_round_chunk_reuse(CodegenContext *e, uint32_t s)
 {
     const CodegenKeep *keep = e->unit->previous_keep;
     const CodegenKeepEntry *k = nullptr;
-    common::Tbuf *b = &e->out;
+    common::Buffer *b = &e->out;
     size_t start = 0;
 
     if (!keep || s >= keep->index_count || !keep->indexes[s])
@@ -629,7 +629,7 @@ static port::JobRegionPool codegen_round_pool = VJOB_REGION_POOL_INIT(20);
  * in its own discard COMDAT as clang writes them (every TU that needs one has its copy; the linker
  * keeps one); the MinGW runtime's pseudo-relocations fix one up when NAME lives in a DLL.
  */
-static void win64_tail(cc::Context *c, common::Tbuf *b,
+static void win64_tail(cc::Context *c, common::Buffer *b,
                        std::atomic<uint8_t> *refptr, bool stack_guard)
 {
     for (uint32_t s = 0; refptr && s < codegen_symbol_count(c); s++)
@@ -681,7 +681,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
     }
     CodegenContext *ctx = nullptr;
     double t0 = port::clock_seconds(), t1 = 0.0, t2 = 0.0;
-    common::Tbuf hdr;
+    common::Buffer hdr = {};
     int errors = 0;
     port::JobRegion *er = port::job_region_pool_take(&codegen_round_pool),
                     *xr[64];
@@ -927,7 +927,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         for (uint32_t i = 0; i < unit.debug_files.size(); i++) {
             const char *f = unit.debug_files[i];
 
-            common::vtext_format_append(&hdr, "\t.file\t%u ", i + 1 + !v5);
+            common::buffer_format_append(&hdr, "\t.file\t%u ", i + 1 + !v5);
             if (!v5 && !port::path_is_absolute(f)) {
                 codegen_string_quote_append(&hdr, dir);
                 common::vtext_char_append(&hdr, ' ');
@@ -950,7 +950,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         common::vtext_string_append(&hdr, "\n\t.text\n");
     }
     {
-        common::Tbuf tail;
+        common::Buffer tail = {};
         auto *iov = static_cast<port::FileChunk *>(
             malloc((static_cast<size_t>(unit.chunk_count) + 2) *
                    sizeof(port::FileChunk)));
@@ -1082,7 +1082,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
             /* exceptions: the word holding the personality routine's address, the operand of
                .cfi_personality 155 (arch/x64/codegen/print.cpp) */
             if (c->eh_personality)
-                common::vtext_format_append(
+                common::buffer_format_append(
                     &tail,
                     "\t.section\t.data.rel.ro,\"aw\",@progbits\n"
                     "\t.p2align\t3\n.Lvcc_personality:\n"
@@ -1102,7 +1102,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         if (!unit.errors && write_out && !*again && o->emit == 2) {
             if (unit.object_text) {
                 /* the text, gathered once, through the assembler */
-                static thread_local common::Tbuf all;
+                static thread_local common::Buffer all;
                 const char *msg = nullptr;
 
                 if (!all.p)
@@ -1125,7 +1125,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                 unit.errors++;
             }
         } else if (!unit.errors && write_out && !*again) {
-            static thread_local common::Tbuf all, mo;
+            static thread_local common::Buffer all, mo;
 
             if (CODEGEN_IS_DARWIN(c)) {
                 /* -S for Mach-O: the text in Apple's dialect (darwin.c) */

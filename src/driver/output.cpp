@@ -32,22 +32,6 @@ VPRIV const char *path_resolve(const char *cwd, const char *path, char *buf,
     return buf;
 }
 
-VPRIV int output_write_all(int fd, const char *p, size_t n)
-{
-    port::vaddress_touch(p, n);
-    while (n) {
-        ptrdiff_t w = port::file_write_bytes(fd, p, n);
-
-        if (w < 0 && errno == EINTR)
-            continue;
-        if (w <= 0)
-            return -1;
-        p += w;
-        n -= static_cast<size_t>(w);
-    }
-    return 0;
-}
-
 /* outputs go to a temporary next to the target, renamed over it when complete:
    an interrupted or failed job leaves the old file or none, never a torn one */
 
@@ -85,7 +69,7 @@ VPRIV int output_file_write(const char *cwd, const char *path, const char *s,
     bool tmp = driver::output_temporary_name(t.data(), sizeof(t), f);
 
     fd = port::file_create(t.data(), 0666);
-    if (fd < 0 || driver::output_write_all(fd, s, n) || port::file_close(fd) ||
+    if (fd < 0 || !port::file_write_all(fd, s, n) || port::file_close(fd) ||
         (tmp && port::path_rename(t.data(), f))) {
         int e = errno;
 
@@ -102,7 +86,7 @@ VPRIV int output_write(const char *cwd, const char *out, int outfd,
 {
     if (out && strcmp(out, "-"))
         return driver::output_file_write(cwd, out, s, n, errfd);
-    if (driver::output_write_all(outfd, s, n)) {
+    if (!port::file_write_all(outfd, s, n)) {
         return 1;
     }
     return 0;

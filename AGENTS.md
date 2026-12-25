@@ -198,6 +198,9 @@ argument in the thread.
   front end's is `OwnedArray`).  Call no `realloc` and double no capacity of your own.
   `vtest --check arrays` (CI, and the pre-commit hook) refuses it; an exception is a row
   there with its reason.
+- **One byte and text buffer: `common/buffer.h`** (`Buffer`; `text-buffer.h` has the code
+  generator's appends to it, `OwnedBuffer` frees one), written by `port::file_write_all`.
+  `vtest --check buffers` (CI, and the pre-commit hook).
 - **One hash table: `common/hash-table.h`** (`unordered_map`, `unordered_set`, `HashIndex`,
   `FixedHashIndex`, and `atomic_table_get` for what threads share).  Write no probe
   loop, bucket array or growth of your own, and no class around it that only

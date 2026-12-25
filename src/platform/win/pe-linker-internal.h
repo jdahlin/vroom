@@ -12,6 +12,8 @@
  */
 #ifndef VCC_PE_LINKER_INTERNAL_H
 #define VCC_PE_LINKER_INTERNAL_H
+#include "common/buffer.h"
+#include "port/file.h"
 #include "port/path.h"
 #include "port/process.h"
 #include "port/msvc-toolchain.h"

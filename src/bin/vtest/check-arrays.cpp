@@ -20,9 +20,6 @@ namespace
 {
 
 constexpr std::array exceptions = {
-    Exception{.path = "src/driver/job-buffer.cpp",
-              .places = 1,
-              .why = "a job's output: pages of a region that jobs reuse"},
     Exception{.path = "src/frontend/c/literal.cpp",
               .places = 1,
               .why = "the pieces of one string literal, on the stack up to 8"},

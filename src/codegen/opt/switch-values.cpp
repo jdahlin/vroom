@@ -301,7 +301,7 @@ VPRIV void em_switch_values_emit(CodegenContext *e)
             &e->out, CODEGEN_IS_WIN64(e->compile_context)
                          ? "\t.section\t.rdata,\"dr\"\n"
                          : "\t.section\t.rodata,\"a\",@progbits\n");
-        common::vtext_format_append(&e->out, "\t.p2align\t%u\n", p2);
+        common::buffer_format_append(&e->out, "\t.p2align\t%u\n", p2);
         codegen_item_close(e, h);
         if (codegen_context_is_direct(e)) {
             h = codegen_item_open(e, CodegenItemLabel);

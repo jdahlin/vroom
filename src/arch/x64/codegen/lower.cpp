@@ -373,7 +373,7 @@ VPRIV void x64_finish(CodegenContext *e, uint32_t s, uint32_t result)
         .jump_op = X64OpJmp,
         .label_op = X64OpLabel,
     };
-    common::Tbuf *b = &e->out;
+    common::Buffer *b = &e->out;
     size_t start = 0;
     X64CompactDebug d = {.context = e, .cursor = 0};
 

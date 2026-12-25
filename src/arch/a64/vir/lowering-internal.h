@@ -363,8 +363,8 @@ VPRIV void a64_vir_function_body_lower(A64VirContext *context31);
 /* inline-assembly.cpp */
 VPRIV void a64_vir_asm_lower(A64VirContext *context32, uint32_t b,
                              const vir::Insn *in, uint8_t res);
-VPRIV void a64_vir_sve_access(common::Tbuf *rb, const char *op, uint32_t d);
-VPRIV void a64_vir_pair_access(common::Tbuf *rb, const char *op, uint32_t d);
+VPRIV void a64_vir_sve_access(common::Buffer *rb, const char *op, uint32_t d);
+VPRIV void a64_vir_pair_access(common::Buffer *rb, const char *op, uint32_t d);
 /* moves.cpp: a move between VIR register bytes of one class */
 VPRIV void a64_vir_register_copy(A64VirContext *context33, uint8_t dst,
                                  uint8_t src);

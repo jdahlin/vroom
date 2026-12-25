@@ -805,8 +805,7 @@ class OwnedBuffer
     }
     ~OwnedBuffer()
     {
-        if (!(buffer.flags & common::VbufferInline))
-            heap_free(buffer.p);
+        common::buffer_release(&buffer);
     }
     OwnedBuffer(const OwnedBuffer &) = delete;
     OwnedBuffer &operator=(const OwnedBuffer &) = delete;

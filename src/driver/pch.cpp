@@ -141,7 +141,7 @@ VPRIV size_t defines_delta(const char *prefix, size_t prefix_length,
 /* the build's options a worker analyses the prefix with: not the files, the
    output and dependency options, the PCH options (one `arg` line each, an
    option's separate value one of its own) */
-static void pch_arguments(Buffer *b, int argc, char **argv)
+static void pch_arguments(common::Buffer *b, int argc, char **argv)
 {
     static constexpr auto with_value =
         std::to_array<const char *>({"-o", "-MF", "-MT", "-MQ", "-x",
@@ -149,7 +149,7 @@ static void pch_arguments(Buffer *b, int argc, char **argv)
     std::array<char, 64> text;
 
     snprintf(text.data(), text.size(), "arguments\n");
-    driver::buffer_append_string(b, text.data());
+    common::buffer_string_append(b, text.data());
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
         bool skip = false;
@@ -177,13 +177,13 @@ static void pch_arguments(Buffer *b, int argc, char **argv)
                 continue;
             value = argv[++i];
         }
-        driver::buffer_append_string(b, "arg ");
-        driver::buffer_append_string(b, a);
+        common::buffer_string_append(b, "arg ");
+        common::buffer_string_append(b, a);
         if (value) {
-            driver::buffer_append_string(b, "\narg ");
-            driver::buffer_append_string(b, value);
+            common::buffer_string_append(b, "\narg ");
+            common::buffer_string_append(b, value);
         }
-        driver::buffer_append_string(b, "\n");
+        common::buffer_string_append(b, "\n");
     }
 }
 
@@ -193,17 +193,7 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
     common::Owned<common::vector<const char *>> names;
     std::array<char, 4096> real;
     std::array<char, 512> text;
-    /* the text is built in the region of include_macros_text, which is
-       read first */
-    size_t macros_length = job->include_macros_text.length;
-    char *macros = nullptr;
-    if (macros_length) {
-        macros = static_cast<char *>(malloc(macros_length));
-        if (!macros)
-            return 1;
-        memcpy(macros, job->include_macros_text.data, macros_length);
-    }
-    Buffer b = {.region = &driver::buffer_region[3]};
+    common::Buffer b = {};
 
     std::array<char, 4096> where;
     /* relative to the job's directory */
@@ -212,29 +202,29 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
     if (!port::path_real(main_path, real.data()))
         snprintf(real.data(), real.size(), "%s", main_path);
     pp::file_names(p, &names, 0);
-    driver::buffer_append_string(&b, magic);
+    common::buffer_string_append(&b, magic);
     pch_options_text(job, text.data(), text.size());
-    driver::buffer_append_string(&b, text.data());
+    common::buffer_string_append(&b, text.data());
     /* the build's own -include files, after a chained parent's text: the
        header the TU includes may be the main file's alone (CMake) */
-    size_t pre = strlen(job->pch_header.data()) + job->include_text.length +
-                 job->include_macros_text.length;
+    size_t pre = strlen(job->pch_header.data()) + job->include_text.n +
+                 job->include_macros_text.n;
     if (pre) {
         snprintf(text.data(), text.size(), "parent %zu\n", pre);
-        driver::buffer_append_string(&b, text.data());
-        driver::buffer_append(&b, macros, macros_length);
-        driver::buffer_append_string(&b, job->pch_header.data());
-        driver::buffer_append(&b, job->include_text.data,
-                              job->include_text.length);
+        common::buffer_string_append(&b, text.data());
+        common::buffer_append(&b, job->include_macros_text.p,
+                              job->include_macros_text.n);
+        common::buffer_string_append(&b, job->pch_header.data());
+        common::buffer_append(&b, job->include_text.p, job->include_text.n);
     }
-    driver::buffer_append_string(&b, "header ");
-    driver::buffer_append_string(&b, real.data());
-    driver::buffer_append_string(&b, "\n");
+    common::buffer_string_append(&b, "header ");
+    common::buffer_string_append(&b, real.data());
+    common::buffer_string_append(&b, "\n");
     snprintf(text.data(), text.size(), "defines %zu\n",
-             job->command_line_defines.length);
-    driver::buffer_append_string(&b, text.data());
-    driver::buffer_append(&b, job->command_line_defines.data,
-                          job->command_line_defines.length);
+             job->command_line_defines.n);
+    common::buffer_string_append(&b, text.data());
+    common::buffer_append(&b, job->command_line_defines.p,
+                          job->command_line_defines.n);
     for (const char *f : names) {
         port::FileStat st;
         std::array<char, 4096> path;
@@ -260,16 +250,15 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
         snprintf(text.data(), text.size(), "input %lld %lld %llx ",
                  static_cast<long long>(st.st_size),
                  static_cast<long long>(st.st_mtim.tv_sec), hash);
-        driver::buffer_append_string(&b, text.data());
-        driver::buffer_append_string(&b, path.data());
-        driver::buffer_append_string(&b, "\n");
+        common::buffer_string_append(&b, text.data());
+        common::buffer_string_append(&b, path.data());
+        common::buffer_string_append(&b, "\n");
     }
     pch_arguments(&b, argc, argv);
-    driver::buffer_append_string(&b,
+    common::buffer_string_append(&b,
                                  "end\n"); /* a truncated file is not a PCH */
-    int written =
-        driver::output_file_write(cwd, output, b.data, b.length, job->errfd);
-    free(macros);
+    int written = driver::output_file_write(cwd, output, b.p, b.n, job->errfd);
+    common::buffer_release(&b);
     return written;
 }
 
@@ -423,8 +412,8 @@ VPRIV int pch_use(Job *job)
         d++;
         const char *de = d + dl;
         q = de;
-        const char *tu = job->command_line_defines.data;
-        size_t tu_length = job->command_line_defines.length;
+        const char *tu = job->command_line_defines.p;
+        size_t tu_length = job->command_line_defines.n;
         if (!tu)
             tu_length = 0;
         /* what each command line ends up defining ("-DM=1 -UM -DM=2" is 2) */
@@ -565,19 +554,12 @@ VPRIV int pch_use(Job *job)
     if (!status && recipe_defines_length) {
         /* the PCH's -D come before the unit's own, as on the command line it
            was built with (the C replay includes the header in this job) */
-        Buffer &c = job->command_line_defines;
-        size_t own = c.length;
-        char *saved = nullptr;
-        if (own && c.data) {
-            saved = static_cast<char *>(malloc(own));
-            if (saved)
-                memcpy(saved, c.data, own);
-        }
-        c.length = 0;
-        driver::buffer_append(&c, recipe_defines, recipe_defines_length);
-        if (saved)
-            driver::buffer_append(&c, saved, own);
-        free(saved);
+        common::Buffer defines = {};
+        common::buffer_append(&defines, recipe_defines, recipe_defines_length);
+        common::buffer_append(&defines, job->command_line_defines.p,
+                              job->command_line_defines.n);
+        common::buffer_release(&job->command_line_defines);
+        job->command_line_defines = defines;
     }
     free(s);
     return status;
@@ -642,11 +624,11 @@ VPRIV void pch_implicit(Job *job)
     }
     /* the PCH replaces the -include: its line is the first of the text */
     char *nl = static_cast<char *>(
-        memchr(job->include_text.data, 0x0a, job->include_text.length));
+        memchr(job->include_text.p, 0x0a, job->include_text.n));
     if (nl) {
-        auto cut = static_cast<size_t>(nl + 1 - job->include_text.data);
-        memmove(job->include_text.data, nl + 1, job->include_text.length - cut);
-        job->include_text.length -= cut;
+        auto cut = static_cast<size_t>(nl + 1 - job->include_text.p);
+        memmove(job->include_text.p, nl + 1, job->include_text.n - cut);
+        job->include_text.n -= cut;
     }
 }
 

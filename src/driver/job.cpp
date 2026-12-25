@@ -4,7 +4,7 @@
  *
  * Callers: v++, one
  * job per call and per thread.  The job is thread safe and touches no process state: the working
- * directory, environment and file descriptors come in through driver_environment (driver.h).  The only per-thread state is the buffer regions (job-buffer.c) and the
+ * directory, environment and file descriptors come in through driver_environment (driver.h).  The only per-thread state is the
  * object state (output.c: one assembler, one ElfObj, one output buffer per thread).
  *
  * The order in driver_job_run_one matters: the option loop (cmdline.c) and its checks come first, defaults
@@ -213,24 +213,24 @@ static void job_pp_options_finish(driver::Job *job,
     } else {
         job->pp_options.markers = 1;
     }
-    job->pp_options.predef_cmdl = static_cast<unsigned>(job->predefines.length);
+    job->pp_options.predef_cmdl = static_cast<unsigned>(job->predefines.n);
     if (job->target_win64 &&
         job->unicode) /* clang's driver: -municode is -DUNICODE, before the user's -D */
-        driver::buffer_append_string(&job->predefines, "#define UNICODE 1\n");
-    if (job->command_line_defines.length)
-        driver::buffer_append(&job->predefines, job->command_line_defines.data,
-                              job->command_line_defines.length);
-    job->pp_options.predef_incl = static_cast<unsigned>(job->predefines.length);
-    if (job->include_macros_text.length)
-        driver::buffer_append(&job->predefines, job->include_macros_text.data,
-                              job->include_macros_text.length);
+        common::buffer_string_append(&job->predefines, "#define UNICODE 1\n");
+    if (job->command_line_defines.n)
+        common::buffer_append(&job->predefines, job->command_line_defines.p,
+                              job->command_line_defines.n);
+    job->pp_options.predef_incl = static_cast<unsigned>(job->predefines.n);
+    if (job->include_macros_text.n)
+        common::buffer_append(&job->predefines, job->include_macros_text.p,
+                              job->include_macros_text.n);
     if (job->pch_header[0]) { /* -include-pch: first of all (clang) */
-        driver::buffer_append_string(&job->predefines, job->pch_header.data());
+        common::buffer_string_append(&job->predefines, job->pch_header.data());
     }
-    if (job->include_text.length)
-        driver::buffer_append(&job->predefines, job->include_text.data,
-                              job->include_text.length);
-    job->pp_options.imacros = job->include_macros_text.length != 0;
+    if (job->include_text.n)
+        common::buffer_append(&job->predefines, job->include_text.p,
+                              job->include_text.n);
+    job->pp_options.imacros = job->include_macros_text.n != 0;
     /* -fcxx-prefix=P: the C preprocessor reads P as an -include and pauses
        before the main file (main_enter) */
     bool prefix_read = false;
@@ -254,13 +254,16 @@ static void job_pp_options_finish(driver::Job *job,
            P no more) */
         prefix_read = *prefix != 0 && (job->syntax_only || env->cxx_prefix);
         if (prefix_read && !env->cxx_prefix) {
-            driver::buffer_append_string(&job->predefines, "#include \"");
-            driver::buffer_append_string(&job->predefines, prefix);
-            driver::buffer_append_string(&job->predefines, "\"\n");
+            common::buffer_string_append(&job->predefines, "#include \"");
+            common::buffer_string_append(&job->predefines, prefix);
+            common::buffer_string_append(&job->predefines, "\"\n");
         }
     }
-    driver::buffer_append(&job->predefines, "", 1);
-    job->pp_options.predef = job->predefines.data;
+    /* its NUL, and zeros after it for the lexers, which read ahead */
+    common::buffer_append(&job->predefines, "", 1);
+    if (common::buffer_reserve(&job->predefines, 256))
+        memset(job->predefines.p + job->predefines.n, 0, 256);
+    job->pp_options.predef = job->predefines.p;
     /* (a named pipe's bytes are in stdin_src too; it keeps its name, so a
        quoted include is looked for beside it) */
     if (job->stdin_src && !strcmp(job->main_file, "-")) {
@@ -326,8 +329,7 @@ static void job_pp_options_finish(driver::Job *job,
     }
 }
 
-static void job_init(driver::Job *job, port::JobRegion *br,
-                     const driver::Environment *env);
+static void job_init(driver::Job *job, const driver::Environment *env);
 
 static void job_defaults(driver::Job *job)
 {
@@ -366,30 +368,25 @@ struct CxxBoundary {
     /* the unit's own command line parsed again (cxx_delta), until the
        translation unit is compiled */
     driver::Job *delta_job;
-    port::JobRegion *delta_regions;
     char *defines; /* the macros of the delta (cxx_delta) */
     static constexpr size_t defines_capacity = 1 << 16;
 };
 
 static void cxx_delta_release(driver::CxxBoundary *b)
 {
-    if (!b->delta_regions)
-        return;
     driver::Job *j = b->delta_job;
     if (j) {
         free(j->warning_arguments);
         free(j->cxx_arguments);
-        driver::buffer_free(&j->predefines);
-        driver::buffer_free(&j->command_line_defines);
-        driver::buffer_free(&j->include_text);
-        driver::buffer_free(&j->include_macros_text);
+        common::buffer_release(&j->predefines);
+        common::buffer_release(&j->command_line_defines);
+        common::buffer_release(&j->include_text);
+        common::buffer_release(&j->include_macros_text);
         free(j);
     }
     free(b->defines);
     b->defines = nullptr;
-    port::job_region_pool_give(&driver::buffer_pool, b->delta_regions);
     b->delta_job = nullptr;
-    b->delta_regions = nullptr;
 }
 
 /* the unit's own command line after a precompiled header's prefix: the job
@@ -405,14 +402,13 @@ static int cxx_delta(void *context, CplusplusDelta *out)
     /* the job lives until the unit is compiled (the path and arguments
        given out are in it): cxx_delta_release, after cplusplus_compile */
     auto *j = static_cast<driver::Job *>(calloc(1, sizeof(driver::Job)));
-    b->delta_regions = port::job_region_pool_take(&driver::buffer_pool);
     b->delta_job = j;
     b->defines = static_cast<char *>(malloc(b->defines_capacity));
     if (!j || !b->defines) {
         dprintf(b->job->errfd, "vcc: error: out of memory\n");
         return 0;
     }
-    driver::job_init(j, b->delta_regions, b->env);
+    driver::job_init(j, b->env);
     j->pch_cwd = b->env->cwd;
     driver::searchpath_alloc(j, b->delta_argc, b->env);
     if (driver::cmdline_parse(j, b->delta_argc, b->delta_argv) ||
@@ -430,9 +426,9 @@ static int cxx_delta(void *context, CplusplusDelta *out)
     /* what the unit's command line defines that the prefix's does not,
        whole lines (a macro's last) in the order given */
     size_t n = defines_delta(
-        b->job->command_line_defines.data, b->job->command_line_defines.length,
-        j->command_line_defines.data, j->command_line_defines.length,
-        b->defines, b->defines_capacity);
+        b->job->command_line_defines.p, b->job->command_line_defines.n,
+        j->command_line_defines.p, j->command_line_defines.n, b->defines,
+        b->defines_capacity);
     if (n == SIZE_MAX) {
         dprintf(b->job->errfd,
                 "vcc: error: the macros of the command line are more than %zu "
@@ -491,8 +487,8 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
     o.gnu = !job->strict_standard;
     o.sema2 = uses_sema2(job, job->debug);
     o.old_for_debug_info = !o.sema2 && uses_sema2(job, false);
-    o.predefines = job->predefines.data;
-    o.predefines_length = job->predefines.length - 1; /* (its '\0') */
+    o.predefines = job->predefines.p;
+    o.predefines_length = job->predefines.n - 1; /* (its '\0') */
     o.search = &job->pp_options;
     o.errfd = job->errfd;
     o.arguments = job->cxx_arguments;
@@ -769,28 +765,23 @@ static void job_compile(driver::Job *job, pp::Context *p,
 static void job_preprocess(driver::Job *job, pp::Context *p,
                            const driver::Environment *env)
 {
-    driver::Buffer o = {.data = nullptr};
+    const char *text = nullptr;
+    size_t length = 0;
 
     {
-        const char *s;
-        size_t l;
-
-        pp::text_render(p, &s, &l);
-        o.data = VUNCONST(char *, s);
-        o.length = l;
+        pp::text_render(p, &text, &length);
         if (job->dump_macros) {
             char *m;
 
-            pp::macros_dump(p, &m, &l);
-            o.data = m; /* freed with the process or the next job: small */
-            o.length = l;
+            pp::macros_dump(p, &m, &length);
+            text = m; /* freed with the process or the next job: small */
         }
     }
     if (job->report_time) {
         dprintf(job->errfd,
                 "v++: %.1f ms, %zu bytes out; include candidates %lu, %lu "
                 "ruled out by the directory cache (%lu dirs probed)\n",
-                (port::clock_seconds() - job->start_time) * 1e3, o.length,
+                (port::clock_seconds() - job->start_time) * 1e3, length,
                 std::atomic_load(&pp::include_lookup_count),
                 std::atomic_load(&pp::include_guard_skip_count),
                 std::atomic_load(&pp::directory_probe_count));
@@ -801,14 +792,14 @@ static void job_preprocess(driver::Job *job, pp::Context *p,
             !job->dependency_print_mode &&
             (!job->output_file ||
              !strcmp(job->output_file, "-"))) /* -M: nothing */
-            driver::output_write(env->cwd, job->output_file, env->outfd, o.data,
-                                 o.length, job->errfd);
+            driver::output_write(env->cwd, job->output_file, env->outfd, text,
+                                 length, job->errfd);
         job->status = 1;
     } else if (job->compare_file) {
-        job->status = driver::tokens_compare(
-            o.data, o.length, job->compare_file, !job->compare_no_cache);
+        job->status = driver::tokens_compare(text, length, job->compare_file,
+                                             !job->compare_no_cache);
     } else if (job->object_mode) {
-        job_assemble_buffer(job, env, o.data, o.length);
+        job_assemble_buffer(job, env, text, length);
         if (!job->status && job->depfile)
             job->status = driver::depfile_write(
                 p, env->cwd, job->depfile, job->depfile_target,
@@ -824,7 +815,7 @@ static void job_preprocess(driver::Job *job, pp::Context *p,
         else
             job->status =
                 driver::output_write(env->cwd, job->output_file, env->outfd,
-                                     o.data, o.length, job->errfd);
+                                     text, length, job->errfd);
         if (!job->status && job->depfile && !job->dependency_print_mode)
             job->status = driver::depfile_write(
                 p, env->cwd, job->depfile, job->depfile_target,
@@ -835,7 +826,7 @@ static void job_preprocess(driver::Job *job, pp::Context *p,
 
 static VNOINLINE int job_run_one(int argc, char **argv,
                                  const driver::Environment *env);
-static void job_cleanup(driver::Job *job, port::JobRegion *br);
+static void job_cleanup(driver::Job *job);
 
 /* (--explain apart: a call at the top of driver_job_run_one costs its token loop registers) */
 /* a unit of a precompiled header, here: the prefix path with the unit's
@@ -923,18 +914,16 @@ static bool job_run_several(int argc, char **argv,
         common::out_of_memory();
     InputWords given = {
         .words = words, .kinds = kinds, .count = 0, .inputs = 0};
-    port::JobRegion *regions = driver::buffer_region =
-        port::job_region_pool_take(&driver::buffer_pool);
     driver::Job job;
 
-    driver::job_init(&job, regions, env);
+    driver::job_init(&job, env);
     job.input_words = &given;
     driver::searchpath_alloc(&job, argc, env);
     bool ended = driver::cmdline_parse(&job, argc, argv) != 0;
     bool one_output =
         job.output_file && (job.preprocess_explicit || !job.syntax_only_given);
     int parse_status = job.status;
-    driver::job_cleanup(&job, regions);
+    driver::job_cleanup(&job);
     if (ended) {
         *status = parse_status;
         return true;
@@ -1001,15 +990,10 @@ int job_run(int argc, char **argv, const driver::Environment *env)
 }
 
 /* a job before its command line: the defaults the options start from */
-static void job_init(driver::Job *job, port::JobRegion *br,
-                     const driver::Environment *env)
+static void job_init(driver::Job *job, const driver::Environment *env)
 {
     *job = driver::Job{
         .errfd = env->errfd,
-        .predefines = {.region = &br[0]},
-        .command_line_defines = {.region = &br[1]},
-        .include_text = {.region = &br[2]},
-        .include_macros_text = {.region = &br[3]},
 #if defined(__x86_64__) && !defined(__APPLE__)
         .target_x64 = 1,
 #endif
@@ -1173,7 +1157,7 @@ static void job_execute(driver::Job *job, pp::Context *p,
 }
 
 /* Stage 5: release job buffers, regions, and per-thread object state. */
-static void job_cleanup(driver::Job *job, port::JobRegion *br)
+static void job_cleanup(driver::Job *job)
 {
     common::job_fail_fd = 2;
     common::job_name = nullptr;
@@ -1181,36 +1165,32 @@ static void job_cleanup(driver::Job *job, port::JobRegion *br)
     free(job->cxx_arguments);
     job->warning_arguments = nullptr;
     job->cxx_arguments = nullptr;
-    driver::buffer_free(&job->predefines);
-    driver::buffer_free(&job->command_line_defines);
-    driver::buffer_free(&job->include_text);
-    driver::buffer_free(&job->include_macros_text);
-    port::job_region_pool_give(&driver::buffer_pool, br);
-    driver::buffer_region = nullptr;
+    common::buffer_release(&job->predefines);
+    common::buffer_release(&job->command_line_defines);
+    common::buffer_release(&job->include_text);
+    common::buffer_release(&job->include_macros_text);
     driver::object_state_release();
 }
 
 static VNOINLINE int job_run_one(int argc, char **argv,
                                  const driver::Environment *env)
 {
-    port::JobRegion *br = driver::buffer_region =
-        port::job_region_pool_take(&driver::buffer_pool);
     driver::Job jobstore, *job = &jobstore;
     driver::direct_output = env->direct_output;
-    driver::job_init(job, br, env);
+    driver::job_init(job, env);
 
     if (!job_parse_and_validate(job, argc, argv, env) ||
         !job_resolve_mode_and_outputs(job, env)) {
-        job_cleanup(job, br);
+        job_cleanup(job);
         return job->status;
     }
     if (job->raw_assembler == 1) {
         driver::source_assemble(job, env);
-        job_cleanup(job, br);
+        job_cleanup(job);
         return job->status;
     }
     if (!job_prepare_preprocessor(job, env, argc, argv)) {
-        job_cleanup(job, br);
+        job_cleanup(job);
         return job->status;
     }
 
@@ -1224,7 +1204,7 @@ static VNOINLINE int job_run_one(int argc, char **argv,
             common::job_jb = nullptr;
             cplusplus_analysis_binding_restore(saved_cxx_binding);
             job->status = common::job_failure_status();
-            job_cleanup(job, br);
+            job_cleanup(job);
             return job->status;
         }
         common::job_jb = &jo;
@@ -1234,7 +1214,7 @@ static VNOINLINE int job_run_one(int argc, char **argv,
     }
     if (!p) {
         job->status = 1;
-        job_cleanup(job, br);
+        job_cleanup(job);
         return job->status;
     }
 
@@ -1269,7 +1249,7 @@ static VNOINLINE int job_run_one(int argc, char **argv,
         cplusplus_prefix_keep_context(*env->cxx_prefix_out, &job->pp_options);
     else
         pp::pp_close(p);
-    job_cleanup(job, br);
+    job_cleanup(job);
     return job->status;
 }
 

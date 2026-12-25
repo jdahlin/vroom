@@ -63,6 +63,15 @@ repos:
         files: ^src/.*\.(cpp|h|inc)$
         exclude: ^src/(test|headers|runtime)/
         pass_filenames: false
+      # One byte and text buffer, common/buffer.h (vtest --check buffers, CI's buffers
+      # step): none written by hand beside it.
+      - id: buffers
+        name: no byte or text buffer but common/buffer.h's
+        language: system
+        entry: .github/ci/pre-commit-vtest-check.sh buffers
+        files: ^src/.*\.(cpp|h|inc)$
+        exclude: ^src/(test|headers|runtime)/
+        pass_filenames: false
       # One hash table, common/hash-table.h (vtest --check hash-tables, CI's
       # hash-tables step): none written by hand beside it.
       - id: hash-tables

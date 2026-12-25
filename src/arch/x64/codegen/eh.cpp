@@ -62,7 +62,7 @@ static uint32_t x64_eh_call_site_action(CodegenContext *e, uint32_t node)
     return codegen_eh_action_record(e, &state->eh_lsda, &k);
 }
 
-VPRIV void x64_lsda_append(CodegenContext *e, common::Tbuf *b, uint32_t s)
+VPRIV void x64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s)
 {
     WalkState *state = e->walk_state;
     cc::Context *c = e->compile_context;
@@ -108,8 +108,8 @@ VPRIV void x64_lsda_append(CodegenContext *e, common::Tbuf *b, uint32_t s)
     uint32_t after = 0;
     auto gap = [&](uint32_t until) {
         if (after)
-            common::vtext_format_append(b, "\t.uleb128 .Lvcceh%u_%u-", f,
-                                        after);
+            common::buffer_format_append(b, "\t.uleb128 .Lvcceh%u_%u-", f,
+                                         after);
         else
             common::vtext_string_append(b, "\t.uleb128 0\n\t.uleb128 ");
         if (after) {
@@ -117,11 +117,11 @@ VPRIV void x64_lsda_append(CodegenContext *e, common::Tbuf *b, uint32_t s)
             common::vtext_string_append(b, "\n\t.uleb128 ");
         }
         if (until)
-            common::vtext_format_append(b, ".Lvcceh%u_%u-", f, until);
+            common::buffer_format_append(b, ".Lvcceh%u_%u-", f, until);
         else
-            common::vtext_format_append(b, ".Lfunc_end%u-", s);
+            common::buffer_format_append(b, ".Lfunc_end%u-", s);
         if (after)
-            common::vtext_format_append(b, ".Lvcceh%u_%u", f, after);
+            common::buffer_format_append(b, ".Lvcceh%u_%u", f, after);
         else
             codegen_symbol_name_append(c, b, s);
         common::vtext_string_append(b, "\n\t.byte\t0\n\t.uleb128 0\n");
@@ -133,20 +133,20 @@ VPRIV void x64_lsda_append(CodegenContext *e, common::Tbuf *b, uint32_t s)
             continue;
         gap(state->eh_sites[k].cs_start);
         after = state->eh_sites[k].cs_end;
-        common::vtext_format_append(b, "\t.uleb128 .Lvcceh%u_%u-", f,
-                                    state->eh_sites[k].cs_start);
+        common::buffer_format_append(b, "\t.uleb128 .Lvcceh%u_%u-", f,
+                                     state->eh_sites[k].cs_start);
         codegen_symbol_name_append(c, b, s);
-        common::vtext_format_append(
+        common::buffer_format_append(
             b, "\n\t.uleb128 .Lvcceh%u_%u-.Lvcceh%u_%u\n", f,
             state->eh_sites[k].cs_end, f, state->eh_sites[k].cs_start);
         if (landing_pads[k]) {
-            common::vtext_format_append(b, "\t.uleb128 .Lvcceh%u_%u-", f,
-                                        landing_pads[k]);
+            common::buffer_format_append(b, "\t.uleb128 .Lvcceh%u_%u-", f,
+                                         landing_pads[k]);
             codegen_symbol_name_append(c, b, s);
             common::vtext_char_append(b, '\n');
         } else
             common::vtext_string_append(b, "\t.byte\t0\n");
-        common::vtext_format_append(b, "\t.uleb128 %u\n", cs_action[k]);
+        common::buffer_format_append(b, "\t.uleb128 %u\n", cs_action[k]);
     }
     gap(0);
     codegen_lsda_tables_append(b, c, &state->eh_lsda, f);

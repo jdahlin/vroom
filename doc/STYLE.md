@@ -143,6 +143,10 @@ A target's code in a shared module carries both: `a64_as_`, `x64_ld_`.
 - A growable array is `common/vector.h`'s `vector`, with an allocator where its
   memory is a region's, and `Owned<vector<T>>` where the scope's end frees it.
   `vtest --check arrays` refuses one grown by hand, as below.
+- Bytes or text that grow are a `common::Buffer` (`common/buffer.h`; the C++
+  front end's owner of one is `OwnedBuffer`, the code generator's fast appends to
+  one are `common/text-buffer.h`), written out by `port::file_write_all`.
+  `vtest --check buffers` refuses another.
 - A hash table is one of `common/hash-table.h`'s, used directly:
   `unordered_map` and `unordered_set`, or `HashIndex`, which finds an entry of an
   array by its hash.  `vtest --check hash-tables` refuses one written by hand;

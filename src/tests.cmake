@@ -268,7 +268,7 @@ if(vtest_dep)
     endif()
   endforeach()
   # the source checks (vtest check): one process each, no Python
-  foreach(check std-headers type-names conditional-operator arenas arrays hash-tables cxx-nullptr cxx-layering cxx-spec-anchors host-portability)
+  foreach(check std-headers type-names conditional-operator arenas arrays buffers hash-tables cxx-nullptr cxx-layering cxx-spec-anchors host-portability)
     vcc_add_test(NAME check-${check} COMMAND ${OUT}/vtest --check ${check} --check WORKING_DIRECTORY "${SRC}/..")
     vcc_test_properties(check-${check} PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
   endforeach()

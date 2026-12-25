@@ -1,5 +1,6 @@
 /* Writing the output file, and the parallel build-id hash chunk. */
 
+#include "port/file.h"
 #include "port/memory.h"
 #include "port/fd.h"
 #include "ld-internal.h"
@@ -92,23 +93,11 @@ VPRIV int output_file_write(ld::Context *ctx)
                          ctx->options.output_path, strerror(errno));
         return 1;
     }
-    uint64_t off = 0;
-    while (off < ctx->layout.file_size) {
-        uint64_t selected_2 = 0;
-        if (ctx->layout.file_size - off > (1 << 30)) {
-            selected_2 = static_cast<uint64_t>((1 << 30));
-        } else {
-            selected_2 = ctx->layout.file_size - off;
-        }
-        ptrdiff_t w =
-            port::file_write_bytes(fd, ctx->output.image + off, selected_2);
-        if (w <= 0) {
-            ld::error_report(ctx, "write %s: %s", ctx->options.output_path,
-                             strerror(errno));
-            port::file_close(fd);
-            return 1;
-        }
-        off += static_cast<uint64_t>(w);
+    if (!port::file_write_all(fd, ctx->output.image, ctx->layout.file_size)) {
+        ld::error_report(ctx, "write %s: %s", ctx->options.output_path,
+                         strerror(errno));
+        port::file_close(fd);
+        return 1;
     }
     port::file_close(fd);
     return 0;

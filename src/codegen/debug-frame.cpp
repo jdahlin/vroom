@@ -464,7 +464,7 @@ VPRIV void codegen_debug_statement_leave(CodegenContext *e, uint32_t scope)
     e->debug_scope_current = scope;
 }
 
-VPRIV void codegen_debug_row_append(CodegenContext *e, common::Tbuf *b,
+VPRIV void codegen_debug_row_append(CodegenContext *e, common::Buffer *b,
                                     uint32_t function, uint32_t row)
 {
     const struct CodegenDebugRow *r = &e->debug_rows[row];
@@ -477,11 +477,11 @@ VPRIV void codegen_debug_row_append(CodegenContext *e, common::Tbuf *b,
         first++;
     if (first == row)
         end = " prologue_end";
-    common::vtext_format_append(b, "\t.loc\t%u %u %u%s\n", r->file, r->line,
-                                r->column, end);
+    common::buffer_format_append(b, "\t.loc\t%u %u %u%s\n", r->file, r->line,
+                                 r->column, end);
     if ((e->unit->debug_frames && !e->debug_scopes.empty()) ||
         (e->unit->debug_inline_trees && !e->debug_inlines.empty()))
-        common::vtext_format_append(b, ".Ldbg_r%u_%u:\n", function, row);
+        common::buffer_format_append(b, ".Ldbg_r%u_%u:\n", function, row);
 }
 
 /* a noted position as the line rows have it */

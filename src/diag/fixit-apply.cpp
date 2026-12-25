@@ -258,8 +258,7 @@ static void diag_fixit_file_write(pp::Context *p, int fd, const lex::File *f,
     }
     if (!port::path_stat(fp, &st))
         (void)port::file_set_mode(out, st.st_mode & 07777);
-    if (port::file_write_bytes(out, o.p ? o.p : "", o.n) !=
-            static_cast<ptrdiff_t>(o.n) ||
+    if (!port::file_write_all(out, o.p ? o.p : "", o.n) ||
         port::file_close(out) || port::path_rename(tmp.data(), fp)) {
         dprintf(fd, "vcc: error: cannot write '%s': %s\n", fp, strerror(errno));
         port::path_remove(tmp.data());
@@ -303,7 +302,7 @@ VPRIV void diag_fixit_output(pp::Context *p)
             i = j;
         }
         if (b.n)
-            (void)!port::file_write_bytes(fd, b.p, b.n);
+            (void)port::file_write_all(fd, b.p, b.n);
         free(b.p), x.release();
     }
 }

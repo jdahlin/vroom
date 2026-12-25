@@ -31,11 +31,11 @@ VPRIV int depfile_write(const pp::Context *p, const char *cwd,
 
     pp::file_names(p, &names, nosys);
     size_t n = names.size();
-    driver::Buffer d = {.region = &driver::buffer_region[3]};
+    common::Buffer d = {};
     int r;
 
-    driver::buffer_append_string(&d, target);
-    driver::buffer_append_string(&d, ":");
+    common::buffer_string_append(&d, target);
+    common::buffer_string_append(&d, ":");
     col = strlen(target) + 1;
     for (size_t i = first ? static_cast<size_t>(-1) : 0; i + 1 < n + 1;
          i++) { /* first: Darwin's SDKSettings.json */
@@ -53,14 +53,14 @@ VPRIV int depfile_write(const pp::Context *p, const char *cwd,
             f += 2;
         l = strlen(f);
         if (col + l + 3 > 75) { /* room for a trailing " \\" */
-            driver::buffer_append_string(&d, " \\\n ");
+            common::buffer_string_append(&d, " \\\n ");
             col = 2;
         }
-        driver::buffer_append_string(&d, " ");
-        driver::buffer_append_string(&d, f);
+        common::buffer_string_append(&d, " ");
+        common::buffer_string_append(&d, f);
         col += l + 1;
     }
-    driver::buffer_append_string(&d, "\n");
+    common::buffer_string_append(&d, "\n");
     if (phony)
         for (size_t i = first ? static_cast<size_t>(-1) : 1; i + 1 < n + 1;
              i += i == static_cast<size_t>(-1)
@@ -75,15 +75,15 @@ VPRIV int depfile_write(const pp::Context *p, const char *cwd,
 
             while (f[0] == '.' && f[1] == '/')
                 f += 2;
-            driver::buffer_append_string(&d, f);
-            driver::buffer_append_string(&d, ":\n");
+            common::buffer_string_append(&d, f);
+            common::buffer_string_append(&d, ":\n");
         }
     if (depfile) {
-        r = driver::output_file_write(cwd, depfile, d.data, d.length, errfd);
+        r = driver::output_file_write(cwd, depfile, d.p, d.n, errfd);
     } else {
-        r = driver::output_write(cwd, out, outfd, d.data, d.length, errfd);
+        r = driver::output_write(cwd, out, outfd, d.p, d.n, errfd);
     }
-    driver::buffer_free(&d);
+    common::buffer_release(&d);
     return r;
 }
 

@@ -117,15 +117,15 @@ VPRIV bool debug_row_is_printed(const CodegenContext *e, uint32_t r)
     return true;
 }
 
-VPRIV void debug_rows_append(CodegenContext *e, common::Tbuf *b,
+VPRIV void debug_rows_append(CodegenContext *e, common::Buffer *b,
                              uint32_t function, uint32_t *row, uint32_t k)
 {
     for (; *row < e->debug_rows.size() &&
            (k == UINT32_MAX || e->debug_rows[*row].record_index == k);
          ++*row)
         if (e->debug_rows[*row].mark)
-            common::vtext_format_append(b, ".Ldbg_v%u_%u:\n", function,
-                                        e->debug_rows[*row].mark - 1);
+            common::buffer_format_append(b, ".Ldbg_v%u_%u:\n", function,
+                                         e->debug_rows[*row].mark - 1);
         else if (codegen::debug_row_is_printed(e, *row))
             codegen_debug_row_append(e, b, function, *row);
 }
