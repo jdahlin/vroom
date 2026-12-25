@@ -5,6 +5,7 @@
  * still (a member template's own parameters).
  */
 #include "../../context/specializations.h"
+#include "../basic/dependent-base-lookup.h"
 #include "class-deduction.h"
 #include "templates.h"
 #include "../basic/argument-dependent-lookup.h"
@@ -31,6 +32,8 @@ Analysed<Expression> Substitution::callee(Expression pattern)
         auto object = expression(pattern.dependent_object());
         if (!object)
             return object.failure();
+        member_object =
+            SharedOperand{.from = pattern.dependent_object(), .to = *object};
         auto named = written_name(pattern.dependent_named());
         if (!named)
             return named.failure();
@@ -267,6 +270,8 @@ Substitution::dependent(Expression pattern,
     Location at = pattern.where();
     ExpressionRules expressions(context);
     if (pattern.kind() == ExpressionKind::DependentMember) {
+        member_object = SharedOperand{.from = pattern.dependent_object(),
+                                      .to = operands[0]};
         auto member = dependent_member(pattern);
         if (!member)
             return member.failure();
@@ -276,7 +281,7 @@ Substitution::dependent(Expression pattern,
         Optional<Expression> operand;
         if (!operands.empty())
             operand = operands[0];
-        return CoroutineRules(context, at)
+        return CoroutineRules(context, at, pattern.operator_lookup_point())
             .instantiated(
                 static_cast<CoroutineKeyword>(pattern.dependent_operator()),
                 operand);
@@ -629,6 +634,19 @@ Substitution::dependent(Expression pattern,
                  (*named)->dependent_name_arguments()->arguments())
                 specified.append(argument);
         }
+        /* ([basic.lookup.argdep]/1: an unqualified name's alone) */
+        WrittenQualifier qualifier = callee.written_qualifier();
+        bool unqualified = qualifier.levels == 0 && !qualifier.global;
+        /* [temp.dep]/3: a member of a dependent base, which the lookup of an
+           unqualified name does not find */
+        if (unqualified && !qualified && found.empty() &&
+            !ArgumentDependentLookup(context, name, found, call_arguments)
+                 .next()) {
+            auto members = unfound_member(callee, at);
+            if (!members)
+                return members.failure();
+            found = *members;
+        }
         if (found.empty() && !qualified) {
             if (Checked visible = declared_too_late(callee, call_arguments, at);
                 !visible)
@@ -638,19 +656,33 @@ Substitution::dependent(Expression pattern,
         if (explicit_ || unfound)
             given = CheckedSpan<const TemplateArgument>(specified.span());
         /* [class.mfct.non-static]/3: a member of the instance */
-        auto object = expressions.implied_object(at, found);
-        if (!object)
-            return object.failure();
-        if (*object)
-            return expressions.member_function_call(
-                SyntaxElement(), at, name, **object, found, call_arguments,
-                written, at, none_value, given);
-        /* ([basic.lookup.argdep]/1: an unqualified name's alone) */
-        WrittenQualifier qualifier = callee.written_qualifier();
-        bool unqualified = qualifier.levels == 0 && !qualifier.global;
-        return expressions.named_call(SyntaxElement(), at, name, found,
-                                      unqualified, call_arguments, written,
-                                      none_value, given);
+        auto call = [&](const LookupResult &candidates,
+                        Optional<bool &> none_viable) -> Analysed<Expression> {
+            auto object = expressions.implied_object(at, candidates);
+            if (!object)
+                return object.failure();
+            if (*object)
+                return expressions.member_function_call(
+                    SyntaxElement(), at, name, **object, candidates,
+                    call_arguments, written, at, none_value, given);
+            return expressions.named_call(SyntaxElement(), at, name, candidates,
+                                          unqualified, call_arguments, written,
+                                          none_value, given, none_viable);
+        };
+        /* [impl.clang]: with -fms-compatibility, a dependent base's member
+           where no function found takes the arguments */
+        if (!unqualified || !context.microsoft_compatible())
+            return call(found, none_value);
+        bool none_viable = false;
+        auto made = call(found, none_viable);
+        if (!none_viable)
+            return made;
+        auto members = unfound_member(callee, at);
+        if (!members)
+            return members.failure();
+        if (members->empty())
+            return call(found, none_value);
+        return call(*members, none_value);
     }
     default:
         return context.not_yet(at, "temp.inst",
@@ -658,14 +690,49 @@ Substitution::dependent(Expression pattern,
     }
 }
 
+/* [temp.dep]/3: the members of the classes around the call of the name
+   `callee`, which its lookup did not find: those of dependent bases */
+Analysed<LookupResult> Substitution::unfound_member(Expression callee,
+                                                    Location at)
+{
+    LookupResult found;
+    for (Optional<Scope> s = callee.unresolved_scope(); s && found.empty();
+         s = s->enclosing()) {
+        auto owner = s->owner();
+        if (!owner || !owner->as_class())
+            continue;
+        known_outside(*owner);
+        auto instance = instance_of(*owner);
+        if (!instance || !instance->as_class())
+            continue;
+        Class c = *instance->as_class();
+        if (Checked made = TemplateRules(context).complete(c); !made)
+            return made.failure();
+        auto members = DependentBaseLookup(context).called_member(
+            c, callee.unresolved_name(), at);
+        if (!members)
+            return members.failure();
+        found = *members;
+    }
+    return found;
+}
+
 /* [temp.dep.expr]/5: E1.name, E1 substituted, the name looked up in its
    class */
 Analysed<MemberLookup> Substitution::dependent_member(Expression pattern)
 {
     Location at = pattern.where();
-    auto object = expression(pattern.dependent_object());
-    if (!object)
-        return object.failure();
+    Optional<Expression> made;
+    if (member_object && member_object->from == pattern.dependent_object())
+        made = member_object->to;
+    member_object = none_value;
+    if (!made) {
+        auto object = expression(pattern.dependent_object());
+        if (!object)
+            return object.failure();
+        made = *object;
+    }
+    Expression object = *made;
     auto named = written_name(pattern.dependent_named());
     if (!named)
         return named.failure();
@@ -673,7 +740,7 @@ Analysed<MemberLookup> Substitution::dependent_member(Expression pattern)
         return invalid_arguments(at);
     auto parts = (*named)->as_dependent_name();
     bool arrow = pattern.is_dependent_arrow();
-    MemberLookup still{.object = *object,
+    MemberLookup still{.object = object,
                        .place = at,
                        .name = parts->name,
                        .found = {},
@@ -682,14 +749,14 @@ Analysed<MemberLookup> Substitution::dependent_member(Expression pattern)
                        .written = **named,
                        .written_qualifier = pattern.written_qualifier()};
     bool of_object = in_object_class(parts->qualifier);
-    if (object->is_type_dependent() ||
+    if (object.is_type_dependent() ||
         (!parts->qualifier.is_placeholder() && !of_object &&
          parts->qualifier.is_dependent()))
         return still;
     Optional<Class> naming;
     if (of_object) {
         auto qualified = object_class_member(
-            at, *object, parts->qualifier.as_dependent_name()->name, arrow);
+            at, object, parts->qualifier.as_dependent_name()->name, arrow);
         if (!qualified)
             return qualified.failure();
         naming = *qualified;
@@ -709,7 +776,7 @@ Analysed<MemberLookup> Substitution::dependent_member(Expression pattern)
             return still;
     }
     auto found = ExpressionRules(context).member_lookup(
-        at, SyntaxElement(), at, *object, parts->name, arrow, naming,
+        at, SyntaxElement(), at, object, parts->name, arrow, naming,
         converts_to);
     if (!found)
         return found.failure();

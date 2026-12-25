@@ -104,6 +104,14 @@ void MemberRules::member_specification(syntax::MemberSpecification written,
         Restore<bool> saves(context.saves_checks,
                             context.scope().is_templated());
         ImpliedChecks checks(context, context.saved_checks);
+        if (e.is(SyntaxKind::Unparsed)) {
+            if (QualifiedNameRules(context).kept_names(e))
+                context.not_yet(e, "class.mem",
+                                "a member-declaration the parser kept as "
+                                "tokens");
+            context.lose_member(defined);
+            continue;
+        }
         MemberDeclaration(e).visit(Overloaded{
             [&](MemberDeclaration d) {
                 /* (the parser's error: the class is analysed without it) */
@@ -343,6 +351,9 @@ void MemberRules::member_bit_field(SyntaxElement member, SyntaxElement gnu,
         return;
     }
     own.symbol.alias_alignment = flags.alias.bytes;
+    if (parts.declarator)
+        redeclared_parameter(context, context.location(parts.declarator),
+                             context.name(parts.declarator));
     (void)bit_field(parts, type, flags, own.symbol);
 }
 
@@ -677,12 +688,25 @@ Analysed<Optional<int64_t>> BitFieldRules::width_value(Location at,
     auto constant = initialization.constant_value(prvalue);
     if (!constant)
         return constant.failure();
-    if (!*constant)
-        return context.ill_formed(at, "expr.const",
+    Optional<ConstantValue> value = *constant;
+    /* [impl.clang]: one that folds is taken, with a warning */
+    if (!value) {
+        EvaluationResult folded =
+            Evaluator(context, EvaluationPurpose::StaticData)
+                .fold_integer(prvalue);
+        if (folded.status != EvaluationStatus::Value)
+            return context.ill_formed(at, "expr.const",
+                                      "expression is not an integral constant "
+                                      "expression");
+        context.extension_warning(at, "gnu-folding-constant",
                                   "expression is not an integral constant "
-                                  "expression");
+                                  "expression; folding it to a constant is a "
+                                  "GNU extension");
+        initialization.explain_not_constant(prvalue, prvalue.type());
+        value = folded.value;
+    }
     common::Int128 requested =
-        context.integer_of(**constant, prvalue.type().representation());
+        context.integer_of(*value, prvalue.type().representation());
     bool negative =
         context.is_signed(prvalue.type().representation()) && requested < 0;
     if (!negative && (requested < 0 || requested > INT64_MAX))
@@ -691,6 +715,9 @@ Analysed<Optional<int64_t>> BitFieldRules::width_value(Location at,
         return Optional<int64_t>(INT64_MIN);
     return Optional<int64_t>(static_cast<int64_t>(requested));
 }
+
+/* (its place in its class is counted in 32 bits) */
+static constexpr int64_t widest_bit_field = int64_t{1} << 30;
 
 /* [class.bit]/1, /3: of a bit-field of `type`, unnamed or not, the width
    `width` (none when it depends on a template parameter).  "A bit-field
@@ -722,14 +749,31 @@ Checked BitFieldRules::check_bit_field(Location at, Name name, Type type,
     if (*width == 0 && !(name == Name(0)))
         return context.ill_formed(at, "class.bit",
                                   "named bit-field '{}' has zero width", name);
+    if (*width > widest_bit_field)
+        return context.not_yet(at, "class.bit", "a bit-field this wide");
     if (dependent)
         return done;
-    /* /1: "the extra bits are padding bits": not laid out yet */
     auto layout = context.layout(type);
-    if (!layout || static_cast<uint64_t>(*width) > layout->size * 8 ||
-        *width > UINT8_MAX)
+    if (!layout)
+        return context.not_yet(at, "class.bit", "a bit-field of this type");
+    /* /1: "the extra bits are padding bits" */
+    uint64_t bits = layout->size * 8;
+    auto asked = static_cast<uint64_t>(*width);
+    if (asked > bits && context.microsoft_layout()) {
+        if (name == Name(0))
+            return context.ill_formed(at, "class.bit",
+                                      "width of anonymous bit-field ({} bits) "
+                                      "exceeds the size of its type ({} bits)",
+                                      *width, common::Int128{bits});
+        return context.ill_formed(at, "class.bit",
+                                  "width of bit-field '{}' ({} bits) exceeds "
+                                  "the size of its type ({} bits)",
+                                  name, *width, common::Int128{bits});
+    }
+    /* (a value's bits are counted in a byte: of a _BitInt alone more) */
+    if (std::min(asked, bits) > UINT8_MAX)
         return context.not_yet(at, "class.bit",
-                               "a bit-field wider than its type");
+                               "a bit-field of more than 255 bits of value");
     return done;
 }
 
@@ -762,9 +806,9 @@ BitFieldRules::unnamed_bit_field(const syntax::MemberDeclaratorParts &parts,
         !checked)
         return checked;
     Optional<ExpressionIndex> dependent;
-    uint8_t known = 0;
+    uint32_t known = 0;
     if (*width)
-        known = static_cast<uint8_t>(**width);
+        known = static_cast<uint32_t>(**width);
     else
         dependent = expression->index();
     context.declare_unnamed_bit_field(*context.scope().owner()->as_class(),
@@ -830,9 +874,9 @@ Checked MemberRules::bit_field(const syntax::MemberDeclaratorParts &parts,
         return declared.failure();
     SymbolAttributes of_field = asked;
     /* (a pattern's width that depends is a bit-field of some width) */
-    uint8_t known = 1;
+    uint32_t known = 1;
     if (*width)
-        known = static_cast<uint8_t>(**width);
+        known = static_cast<uint32_t>(**width);
     else
         of_field.dependent_width = expression->index();
     context.make_bit_field(*declared, known);
@@ -854,13 +898,17 @@ void MemberRules::member_function_definition(
 {
     /* [class.ctor]/1, /7: a constructor, of no decl-specifiers and no
        return type */
-    DeclSpecifiers specifiers{.typeless = !written.decl_specifier_seq(),
+    DeclSpecifiers specifiers{.attributes = written.attribute_specifier_seq(),
+                              .typeless = !written.decl_specifier_seq(),
                               .placeholder_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
+    uint32_t unknown = context.unnamed_types.unknown;
     if (written.decl_specifier_seq())
         return_type =
             rules.decl_specifier_seq(written.decl_specifier_seq(), true,
                                      specifiers, {.deferred = deferred});
+    if (!return_type && context.unnamed_types.unknown != unknown)
+        return_type = Type::fundamental(FundamentalType::Int);
     if (!return_type)
         return;
     auto meaning =
@@ -1116,12 +1164,16 @@ MemberRules::member_function(const DeclaratorMeaning &meaning, Type returns,
             context.drop_parameters(meaning.parameters);
             return checked.failure();
         }
+    bool refused = false;
     if (name.is_operator() || name.is_literal_operator())
         if (Checked checked = OperatorFunctionRules(context).operator_function(
                 context.location(id), name, parameters, true, static_);
             !checked) {
-            context.drop_parameters(meaning.parameters);
-            return checked.failure();
+            if (checked.failure().why != Failure::Diagnosed) {
+                context.drop_parameters(meaning.parameters);
+                return checked.failure();
+            }
+            refused = true;
         }
     /* [class.mem]/5: "A member shall not be declared twice in the
        member-specification, except that a nested class or member class
@@ -1178,6 +1230,12 @@ MemberRules::member_function(const DeclaratorMeaning &meaning, Type returns,
                                                  returns, meaning.parameters,
                                                  false, constexpr_.kind, false);
     LinkageRules(context).declared(declared);
+    if (refused) {
+        declared.mark_refused(context);
+        if (Scope around = context.scope().outside_template_parameters();
+            around.owner() && around.owner()->as_class())
+            context.member_failed(*around.owner()->as_class());
+    }
     if (meaning.conversion_return && returns.has_placeholder())
         declared.know_return_type(context, *meaning.conversion_return);
     if (deferred)
@@ -1195,6 +1253,20 @@ MemberRules::member_function(const DeclaratorMeaning &meaning, Type returns,
         declared.constexpr_kind() == ConstexprKind::Consteval)
         context.ill_formed(id, "dcl.constexpr",
                            "destructor cannot be declared consteval");
+    /* ... nor "an allocation function, or a deallocation function" */
+    if (name.is_allocation() &&
+        declared.constexpr_kind() == ConstexprKind::Consteval)
+        context.ill_formed(id, "dcl.constexpr",
+                           "'{}' cannot be declared consteval", name);
+    if (ConversionFunctionId conversion = syntax::conversion_declarator_id(id);
+        conversion && of.is_pattern()) {
+        ScratchFrame<SyntaxElement> operators(context.scratch);
+        syntax::conversion_type_parts(conversion, &operators);
+        if (!operators.empty())
+            context.conversion_operators.append(
+                {.function = declared,
+                 .where = context.location(operators.back())});
+    }
     if (name.is_destructor())
         declared.mark_destructor_of(context, of);
     else if (meaning.names_constructor) {
@@ -1328,7 +1400,9 @@ Analysed<DataMember> MemberRules::data_member(SyntaxElement id, Type type,
     if (type.is_array_of_unknown_bound())
         object = type.as_array()->element();
     /* (a dependent type is complete or not in each specialization) */
-    if (Checked made = TemplateRules(context).complete(object); !made)
+    if (Checked made =
+            TemplateRules(context).complete(object, context.location(id));
+        !made)
         return made.failure();
     /* (a member class's member of the class template around it, whose
        specialization is complete where the member class's is) */
@@ -1352,6 +1426,10 @@ Analysed<DataMember> MemberRules::data_member(SyntaxElement id, Type type,
     if (incomplete)
         return context.ill_formed(id, "class.mem",
                                   "field has incomplete type '{}'", object);
+    if (element.qualifiers().space)
+        return context.ill_formed(id, "ext:clang_address_space",
+                                  "field may not be qualified with an address "
+                                  "space");
     if (Checked checked = not_abstract(context, context.location(id), type,
                                        AbstractUse::DataMember);
         !checked)

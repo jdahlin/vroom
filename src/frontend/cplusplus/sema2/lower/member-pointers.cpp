@@ -121,19 +121,6 @@ void Lowering::store_adjustment(Type type, Value at, Value adjustment,
     b.store(place, adjustment);
 }
 
-/* what a pointer to `member` as a member of its type's class adds to an
-   offset in the class that declares it: [conv.mem]/2 a base's offset in a
-   derived class, [expr.static.cast]/12 the reverse */
-int64_t Lowering::member_adjustment(Type pointer, Class owner)
-{
-    Class c = *pointer.as_member_pointer()->class_type().as_class();
-    if (Declaration(c) == Declaration(owner))
-        return 0;
-    if (auto up = c.find_base(owner); up.count)
-        return static_cast<int64_t>(up.first_offset);
-    return -static_cast<int64_t>(owner.find_base(c).first_offset);
-}
-
 /* the evaluator's constant `value` of a pointer to data member */
 int64_t Lowering::data_member_offset(Type pointer, uint64_t value)
 {
@@ -143,7 +130,7 @@ int64_t Lowering::data_member_offset(Type pointer, uint64_t value)
     Class of = *member.scope().owner()->as_class();
     uint64_t offset = of.offset_in_named() + member.as_data_member()->offset();
     return static_cast<int64_t>(offset) +
-           member_adjustment(pointer, of.enclosing_named());
+           context.member_adjustment(pointer, value, of.enclosing_named());
 }
 
 /* ... of a pointer to member function: the two words */
@@ -153,15 +140,17 @@ Lowering::MemberFunctionWords Lowering::member_function_words(Type pointer,
     if (!value)
         return {};
     Function f = *context.member_of_value(value).as_function();
-    int64_t adjustment =
-        member_adjustment(pointer, *f.scope().owner()->as_class());
+    int64_t adjustment = context.member_adjustment(
+        pointer, value, *f.scope().owner()->as_class());
     if (marks_adjustment())
         adjustment *= 2;
-    if (f.is_virtual() &&
-        itanium_alone(f.where(), "expr.unary.op",
-                      "a pointer to a virtual member function by Microsoft's "
-                      "ABI"))
-        return {.function = table_thunk_symbol(f), .adjustment = adjustment};
+    if (f.is_virtual() && context.microsoft_layout()) {
+        auto slot = virtual_slot(*f.object_class(), f);
+        if (!slot)
+            return {};
+        return {.function = table_thunk_symbol(f, slot->index),
+                .adjustment = adjustment + static_cast<int64_t>(slot->within)};
+    }
     if (!f.is_virtual())
         return {.function = function_symbol(f), .adjustment = adjustment};
     auto entry = static_cast<int64_t>(8 * f.vtable_slot());
@@ -296,8 +285,9 @@ int64_t Lowering::conversion_adjustment(Expression e)
     if (e.conversion() != ConversionKind::MemberOfBase &&
         e.conversion() != ConversionKind::MemberOfDerived)
         return 0;
-    return member_adjustment(
-        e.type(),
+    /* (no constant's: by the two classes alone) */
+    return context.member_adjustment(
+        e.type(), 0,
         *e.operand().type().as_member_pointer()->class_type().as_class());
 }
 

@@ -54,6 +54,17 @@ static Optional<Name> name_of(const Context &context,
     return none_value;
 }
 
+bool names_packs_around(const Context &context, Class closure, uint32_t since)
+{
+    for (uint32_t i = since; i < context.closure_pack_count(); i++) {
+        ClosurePack named = context.named_pack(i);
+        if (!declared_in(closure, {.parameter = named.parameter,
+                                   .variable = named.variable}))
+            return true;
+    }
+    return false;
+}
+
 void left_to_expansion(Context &context, Closure closure, Expression captured)
 {
     if (!context.pack_named)
@@ -94,6 +105,7 @@ Checked unexpanded_in(Context &context, const UnexpandedPacks &packs,
         }
         return done;
     }
+    context.unexpanded_in_lambda = static_cast<bool>(closure);
     if (names.empty())
         return context.ill_formed(at, "temp.variadic",
                                   "{} contains an unexpanded parameter pack",

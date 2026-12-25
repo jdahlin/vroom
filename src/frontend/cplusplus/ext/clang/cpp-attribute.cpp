@@ -48,6 +48,13 @@ int64_t cpp_attribute_value(const ImplementationDefinedBehavior &b,
         scope = "clang";
         scope_length = 5;
     }
+    /* [impl.clang] with Microsoft's layout no_unique_address is msvc's */
+    if (b.microsoft_abi &&
+        std::string_view(name, length) == "no_unique_address") {
+        if (std::string_view(scope, scope_length) == "msvc")
+            return 201803;
+        return 0;
+    }
     if (!scope_length)
         for (const auto &a : table18)
             if (strlen(a.name) == length && !memcmp(a.name, name, length))

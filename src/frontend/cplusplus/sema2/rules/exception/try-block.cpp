@@ -89,7 +89,7 @@ Analysed<Statement> StatementRules::guarded(Location at, Statement body,
     }
     bool of_function = context.scope().kind() == ScopeKind::FunctionParameters;
     if (of_function)
-        ConstantExpressionRules(context).check_addressed(
+        (void)ConstantExpressionRules(context).check_addressed(
             context.enclosing_function());
     if (failed)
         return failed.failed();
@@ -136,8 +136,8 @@ exception_declaration(Context &context, syntax::ExceptionDeclaration written)
             return formed.failure();
         made.type = *formed;
     } else if (SyntaxElement named = written.declarator()) {
-        auto meaning =
-            declarations.composed_declarator(named, made.type, false);
+        auto meaning = declarations.composed_declarator(
+            named, made.type, false, {.of = DeclaratorOf::Exception});
         if (!meaning)
             return meaning.failure();
         if (meaning->function) {
@@ -147,6 +147,9 @@ exception_declaration(Context &context, syntax::ExceptionDeclaration written)
         }
         made = {.type = meaning->type, .id = meaning->id};
     }
+    if (made.id)
+        redeclared_parameter(context, context.location(made.id),
+                             context.name(made.id));
     if (Checked checked = expanded(context, made.type,
                                    context.location(written), "exception type");
         !checked)

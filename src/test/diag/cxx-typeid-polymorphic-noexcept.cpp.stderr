@@ -1,4 +1,4 @@
-cxx-typeid-polymorphic-noexcept.cpp:7:15: error: static assertion failed due to requirement 'noexcept(typeid(*static_cast<D *>(0)))': throws [dcl.pre]
+cxx-typeid-polymorphic-noexcept.cpp:7:15: error: static assertion failed due to requirement 'noexcept(typeid(*static_cast<D *>(nullptr)))': throws [dcl.pre]
     7 | static_assert(noexcept(typeid(*static_cast<D *>(nullptr))), "throws");
       |               ^
 1 error generated.

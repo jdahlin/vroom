@@ -76,6 +76,10 @@ struct DeclSpecifiers {
     /* ... with const or volatile, of no type: ill-formed, in words that
        depend on the declarator */
     bool only_qualifiers = false;
+    /* [impl.clang]: they name a type that no lookup finds, which was
+       reported: a function's definition is analysed as of int, for the errors
+       of the rest of it */
+    bool type_unknown = false;
     /* [dcl.fct.spec]/3: explicit, where it is written */
     SyntaxElement explicit_;
     /* [dcl.fct.spec]/4: explicit ( constant-expression ): false, or
@@ -98,6 +102,9 @@ struct DeclSpecifiers {
     bool register_allowed = false;
     SyntaxElement register_;
     SyntaxElement placeholder;
+    /* [diff.cpp03.dcl.dcl]/1: C++03's storage-class-specifier auto, beside a
+       type-specifier (clang's extension) */
+    SyntaxElement auto_storage;
     /* [dcl.type.auto.deduct]/6: its type-constraint, if any */
     SyntaxElement type_constraint;
     /* ... the type the specifiers name carries the type-constraint (not a

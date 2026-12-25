@@ -78,11 +78,24 @@ bool Evaluator::is_unknown(ConstantAddress object) const
 
 /* [basic.life], [expr.add]: an object is there: no null pointer, no object that
    has ended, none past the end of an array */
-bool Evaluator::ready(ConstantAddress at, Expression why)
+Evaluated Evaluator::outside_lifetime(ConstantAddress at, Expression why,
+                                      ObjectAccess access)
+{
+    (void)violated(Violation::OutsideLifetime, why);
+    if (memory.deleted(at.number())) {
+        failure.violation = Violation::DeletedObject;
+        /* ([impl.clang]: an assignment to one is said to read it) */
+        if (access == ObjectAccess::Assignment)
+            access = ObjectAccess::Read;
+    }
+    failure.access = access;
+    return {};
+}
+
+bool Evaluator::ready(ConstantAddress at, Expression why, ObjectAccess access)
 {
     if (at.is_null()) {
-        (void)stated(why, "read of dereferenced null pointer is not allowed "
-                          "in a constant expression");
+        (void)null_read(why);
         return false;
     }
     /* ([impl.clang]: what a definition's evaluation went on after may have
@@ -96,11 +109,8 @@ bool Evaluator::ready(ConstantAddress at, Expression why)
                           "not allowed in a constant expression");
         return false;
     }
-    if (at.base() == Base::Object &&
-        (!memory.find(at.number()) || !alive(at))) {
-        (void)violated(Violation::OutsideLifetime, why);
-        return false;
-    }
+    if (at.base() == Base::Object && (!memory.find(at.number()) || !alive(at)))
+        return static_cast<bool>(outside_lifetime(at, why, access));
     return true;
 }
 
@@ -180,6 +190,8 @@ Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
                                 ConstantAddress place, Type type,
                                 Optional<DataMember> bit_field)
 {
+    /* [ext:clang_atomic]: an _Atomic object is read as its T */
+    type = type.atomic_value();
     uint32_t size = scalar_size(context, type);
     uint32_t offset = place.offset();
     if (!size)
@@ -221,7 +233,7 @@ Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
     if (which == FundamentalType::LongDouble ||
         which == FundamentalType::Float128)
         return valued(context.read_floating(from.bytes + offset, which));
-    if (which == FundamentalType::Float16 || which == FundamentalType::Bfloat16)
+    if (is_half_format(which))
         return value(context.half_kept(static_cast<uint16_t>(raw), which));
     if (which == FundamentalType::Float)
         return value(common::kept_of_float(static_cast<uint32_t>(raw)));
@@ -281,7 +293,7 @@ Evaluated Evaluator::uninitialized(Expression at, ConstantAddress from)
 /* [class.union]: the outermost union member on the way to `place` that is not
    active, as `at` names it */
 Evaluated Evaluator::inactive(Expression at, const ConstantView &in,
-                              ConstantAddress place, const char *use)
+                              ConstantAddress place)
 {
     (void)stated(at, "read of an inactive member of a union is not allowed in "
                      "a constant expression");
@@ -305,7 +317,6 @@ Evaluated Evaluator::inactive(Expression at, const ConstantView &in,
         if (active == union_position(*c, member))
             continue;
         failure.violation = Violation::InactiveMember;
-        failure.what = use;
         failure.member = member;
         failure.active = none_value;
         for (Declaration d : c->members())
@@ -321,6 +332,9 @@ Evaluated Evaluator::local_value(Expression name)
 {
     auto place = memory.named(name.named().index(), frame.base);
     if (!place || (defining && is_unknown(memory.address(*place))))
+        return {};
+    if (auto variable = name.named().as_variable();
+        variable && context.has_refused_default(*variable))
         return {};
     Type type = name.type();
     ConstantView held = memory.view(*place);
@@ -450,20 +464,6 @@ Evaluated Evaluator::mutable_read(Expression at)
     return {};
 }
 
-bool Evaluator::in_active_member(Expression object, ConstantAddress place)
-{
-    auto in = view(place);
-    /* (which member of an object not known is active is not either) */
-    if (!in || !in->unions || active(*in, place, object.type()) ||
-        (defining && is_unknown(place)))
-        return true;
-    (void)inactive(object, *in, place, "assignment to");
-    if (failure.violation == Violation::Stated)
-        failure.what = "assignment to an inactive member of a union is not "
-                       "allowed in a constant expression";
-    return false;
-}
-
 /* [expr.ass]: the object at `place` may be assigned to, by `e` */
 bool Evaluator::assignable(Expression e, ConstantAddress place)
 {
@@ -478,7 +478,7 @@ bool Evaluator::assignable(Expression e, ConstantAddress place)
     }
     /* [class.union]: through a pointer, which makes no member active */
     return object.kind() != ExpressionKind::Indirection ||
-           in_active_member(object, place);
+           in_active_member(object, place, ObjectAccess::Assignment);
 }
 
 /* [expr.ass]: the value `e` gives its object, its right operand's and the
@@ -499,6 +499,7 @@ Evaluated Evaluator::assigned_value(Expression e, ConstantValue right,
 bool Evaluator::store(Expression at, ConstantAddress to, Type type,
                       ConstantValue stored, Optional<DataMember> bit_field)
 {
+    type = type.atomic_value();
     uint32_t size = 0;
     if (type.as_reference())
         size = static_cast<uint32_t>(context.pointer_layout().size);
@@ -528,9 +529,7 @@ bool Evaluator::store(Expression at, ConstantAddress to, Type type,
     }
     if (FundamentalType which = type.representation();
         which == FundamentalType::LongDouble ||
-        which == FundamentalType::Float128 ||
-        which == FundamentalType::Float16 ||
-        which == FundamentalType::Bfloat16) {
+        which == FundamentalType::Float128 || is_half_format(which)) {
         context.write_floating(stored, which, bytes);
         memset(mask, 0xff, size);
         return true;
@@ -548,6 +547,31 @@ bool Evaluator::store(Expression at, ConstantAddress to, Type type,
 }
 
 /* ---- variables ---- */
+
+/* `variable` is initialized where it is written: neither it nor what it is in
+   was made from a template, at a point of instantiation ([temp.point]) */
+static bool initialized_in_place(Variable variable)
+{
+    if (variable.instantiated_from() || variable.specialization())
+        return false;
+    for (Optional<Scope> s = variable.scope(); s; s = s->enclosing()) {
+        Optional<Declaration> owner = s->owner();
+        if (s->kind() == ScopeKind::FunctionParameters)
+            if (auto of = s->function())
+                owner = *of;
+        if (!owner)
+            continue;
+        auto f = owner->as_function();
+        auto c = owner->as_class();
+        if ((f && f->explicitly() == Explicitly::Specialized) ||
+            (c && c->explicitly() == Explicitly::Specialized))
+            return true;
+        if (owner->instantiated_from() || (f && f->specialization()) ||
+            (c && c->specialization()))
+            return false;
+    }
+    return true;
+}
 
 /* [expr.const] */
 Evaluated Evaluator::variable_value(Expression name, Variable variable)
@@ -601,8 +625,18 @@ Evaluated Evaluator::variable_value(Expression name, Variable variable)
             return violated(Violation::OutsideLifetime, name, variable);
         return violated(Violation::UnknownInitializer, name, variable);
     }
+    /* [expr.const]/5.8: a variable "whose initialization ... is reachable":
+       not one initialized after the variable that reads it is */
+    const bool in_place = initialized_in_place(variable);
+    if (as_of && in_place && context.is_before(*as_of, initializer->where()))
+        return violated(Violation::UnknownInitializer, name, variable);
     EvaluationResult result;
     {
+        Restore<Optional<Location>> then(as_of);
+        if (purpose == EvaluationPurpose::Language && in_place)
+            as_of = initializer->where();
+        else
+            as_of = none_value;
         /* (a constexpr variable has no object to read: its initializer is
            a constant expression, which lowering's fold evaluates as one) */
         Restore<EvaluationPurpose> as(purpose);
@@ -638,6 +672,8 @@ Evaluated Evaluator::locate_name(Expression name)
     auto variable = named.as_variable();
     if (!variable)
         return unsupported(name, "an object of this kind");
+    if (context.has_refused_default(*variable))
+        return violated(Violation::None, name);
     bool reference = static_cast<bool>(variable->type().as_reference());
     if (auto place = memory.named(variable->index(), frame.base)) {
         if (auto alias = memory[*place].alias)
@@ -653,8 +689,12 @@ Evaluated Evaluator::locate_name(Expression name)
     if (initializing && initializing->variable == variable->index() &&
         !reference && !initializing->object.is_null())
         return value(initializing->object);
-    if (defining && variable->scope().kind() == ScopeKind::FunctionParameters)
-        return violated(Violation::None, name);
+    if (defining && variable->scope().kind() == ScopeKind::FunctionParameters) {
+        if (frame.function && frame.function->parameter_scope() ==
+                                  Optional<Scope>(variable->scope()))
+            return violated(Violation::None, name);
+        return violated(Violation::NonConstantVariable, name, *variable);
+    }
     if (reference) {
         Evaluated known = variable_value(name, *variable);
         /* [expr.const]/8 (P2280R4): a reference of unknown binding refers to
@@ -672,12 +712,42 @@ Evaluated Evaluator::locate_name(Expression name)
         return known;
     }
     if (auto layout = context.layout(variable->type());
-        layout && layout->size > ConstantAddress::size_limit)
-        return unsupported(name, "an object of this size");
+        layout && layout->size > ConstantAddress::size_limit) {
+        if (layout->size > UINT32_MAX ||
+            union_objects(variable->type()) != Optional<uint32_t>(0U))
+            return unsupported(name, "an object of this size");
+        return value(ConstantAddress::of_large_variable(variable->index()));
+    }
     return value(ConstantAddress::of_variable(variable->index()));
 }
 
 /* ---- glvalues ---- */
+
+/* the type of the whole object that `object` is in */
+Optional<Type> Evaluator::whole_type(ConstantAddress object)
+{
+    if (auto in = view(object))
+        return context.bound_type(in->type);
+    if (object.base() == Base::Variable)
+        return context.declaration(object.declaration()).as_variable()->type();
+    return none_value;
+}
+
+/* whether `c` is `base`, or has it as a base class subobject, at `offset`
+   (`whole`: of a most derived object, whose virtual bases are its) */
+static bool base_at(Class c, Class base, uint64_t offset, bool whole = true)
+{
+    bool found = c == base && !offset;
+    for (BaseClass direct : c.bases())
+        if (!found && !direct.virtual_ && offset >= direct.offset)
+            found = base_at(direct.base, base, offset - direct.offset, false);
+    if (whole)
+        for (BaseClass shared : c.virtual_bases())
+            if (!found && offset >= shared.offset)
+                found =
+                    base_at(shared.base, base, offset - shared.offset, false);
+    return found;
+}
 
 /* [conv.ptr], [class.derived] */
 Evaluated Evaluator::derived_to_base(Expression at, ConstantAddress object,
@@ -693,17 +763,22 @@ Evaluated Evaluator::derived_to_base(Expression at, ConstantAddress object,
     Class::BaseSubobjects found = from->find_base(*to);
     uint64_t offset = found.first_offset;
     /* [class.mi]/4: where a virtual base class is, the most derived object
-       says: a variable of the class itself is one */
+       says: a variable of the class itself is one, or an array's
+       element */
     if (found.virtual_base) {
-        Optional<Variable> whole;
-        if (object.base() == ConstantAddress::Base::Variable &&
-            !object.offset())
-            whole = context.declaration(object.declaration()).as_variable();
-        if (!whole || !(whole->type().unqualified() == derived.unqualified()))
+        Optional<Class> most;
+        if (auto whole = whole_type(object))
+            most = innermost_element(*whole).as_class();
+        uint64_t into = object.offset();
+        if (most && most->size())
+            into %= most->size();
+        if (!most || !base_at(*most, *from, into))
             return unsupported(at, "a conversion to a virtual base class");
-        for (BaseClass shared : from->virtual_bases())
+        for (BaseClass shared : most->virtual_bases())
             if (shared.base.index() == *found.virtual_base)
                 offset += shared.offset;
+        offset += object.offset() - into;
+        return value(object.at_offset(static_cast<uint32_t>(offset), false));
     }
     return value(object.moved(static_cast<uint32_t>(offset)));
 }
@@ -717,15 +792,14 @@ Evaluated Evaluator::base_to_derived(Expression at, ConstantAddress object,
     auto to = derived.as_class();
     if (!from || !to)
         return unsupported(at, "this conversion to a derived class");
+    if (object.is_past_end())
+        return stated(at, "cannot access derived class of pointer past the "
+                          "end of object");
     uint64_t offset = to->find_base(*from).first_offset;
     if (unknown_reference(object))
         return stated(at, "cannot cast an object of unknown dynamic type to a "
                           "derived class");
-    Optional<Type> whole;
-    if (auto in = view(object))
-        whole = context.bound_type(in->type);
-    else if (object.base() == Base::Variable)
-        whole = context.declaration(object.declaration()).as_variable()->type();
+    Optional<Type> whole = whole_type(object);
     Optional<Class> c;
     /* (an array's element, a new-expression's too) */
     if (whole)
@@ -734,14 +808,16 @@ Evaluated Evaluator::base_to_derived(Expression at, ConstantAddress object,
         return unsupported(at, "this conversion to a derived class");
     /* (the object is the class's or a base of it, or a member or element
        in it is of the class) */
-    if (*c != *to && c->find_base(*to).count != 1) {
-        auto layout = context.layout(Type::of_class(*c));
+    auto layout = context.layout(Type::of_class(*c));
+    uint64_t begin = object.offset() - offset;
+    if (layout && layout->size)
+        begin %= layout->size;
+    if (!base_at(*c, *to, begin)) {
         FoundSubobject found;
         if (!layout || !layout->size ||
             !find_subobject(context, Type::of_class(*c),
-                            static_cast<uint32_t>((object.offset() - offset) %
-                                                  layout->size),
-                            derived.unqualified(), none_value, found))
+                            static_cast<uint32_t>(begin), derived.unqualified(),
+                            none_value, found))
             return stated(at, "cannot cast object to the derived class it is "
                               "no base of");
     }
@@ -856,11 +932,19 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
                               memory.kept(static_cast<uint32_t>(known.value)),
                               at, held, none_value);
         }
-        if (!ready(at, glvalue))
+        if (!ready(at, glvalue) ||
+            !in_active_member(glvalue.object(), object.address(),
+                              ObjectAccess::Read))
             return {};
         auto in = view(at);
         if (!in)
             return violated(Violation::None, glvalue);
+        if (at.base() == Base::Temporary &&
+            !context.bound_type(in->type).is_const())
+            return stated(glvalue,
+                          "read of temporary is not allowed in a constant "
+                          "expression outside the expression that created "
+                          "the temporary");
         ConstantView whole = *in;
         /* (found by its own type, not the pointer's) */
         whole.unions = 0;
@@ -991,6 +1075,16 @@ Evaluated Evaluator::locate_type_info(Expression e)
         if (object.address().is_null())
             return stated(e, "dereferenced null pointer is not allowed in a "
                              "constant expression");
+        /* (a variable itself, whatever is known of its value) */
+        if (ConstantAddress at = object.address();
+            at.base() == Base::Variable && !at.offset()) {
+            Type of =
+                context.declaration(at.declaration()).as_variable()->type();
+            auto c = of.as_class();
+            if (c && *c == *e.identified_object()->type().as_class())
+                return value(ConstantAddress::of_type_info(
+                    memory.type_info_number(Type::of_class(*c).stored())));
+        }
         Optional<DynamicType> dynamic = dynamic_type(e, object.address());
         if (!dynamic)
             return {};
@@ -1016,7 +1110,8 @@ Evaluated Evaluator::locate_through_pointer(Expression access, bool extend)
     DataMember member =
         *context.member_of_value(pointer.value).as_data_member();
     Class of = *member.scope().owner()->as_class();
-    object = related_object(access, object.address(), of.enclosing_named());
+    object = related_object(access, object.address(), pointer.value,
+                            of.enclosing_named());
     if (!object)
         return object;
     ConstantAddress named =
@@ -1043,13 +1138,26 @@ static bool reaches_one(Class of, Class owner)
    `access`: a base of it, or, where "the dynamic type of E1 ... contains the
    member", a class derived from it */
 Evaluated Evaluator::related_object(Expression access, ConstantAddress object,
-                                    Class owner)
+                                    uint64_t pointer, Class owner)
 {
     if (object.is_null() || object.is_past_end())
         return stated(access, "cannot access field of null pointer or of one "
                               "past the end of an object");
     Type left = access.left().type();
     auto c = left.as_class();
+    if (auto offset = Context::member_offset_of_value(pointer)) {
+        /* (the left operand's class is the pointer's, or derived from it) */
+        Class of =
+            *access.right().type().as_member_pointer()->class_type().as_class();
+        if (*c != of) {
+            Evaluated base =
+                derived_to_base(access, object, left, Type::of_class(of));
+            if (!base)
+                return base;
+            object = base.address();
+        }
+        return value(object.moved(static_cast<uint32_t>(*offset)));
+    }
     if (c && Declaration(*c) == Declaration(owner))
         return value(object);
     if (!c || !reaches_one(*c, owner))
@@ -1061,20 +1169,51 @@ Evaluated Evaluator::related_object(Expression access, ConstantAddress object,
                            Type::of_class(owner));
 }
 
-/* [conv.mem]/2, [expr.static.cast]/12: whether the member the pointer value
-   designates is reached through the class `e`, a pointer to member, is of */
-bool Evaluator::member_of_type(Expression e, uint64_t pointer)
+/* where `owner` is in `of`, or less where `of` is in `owner`; the first of
+   more */
+static int64_t offset_between(Class of, Class owner)
+{
+    if (auto up = of.find_base(owner); up.count)
+        return static_cast<int64_t>(up.first_offset);
+    return -static_cast<int64_t>(owner.find_base(of).first_offset);
+}
+
+/* [conv.mem]/2, [expr.static.cast]/12: the pointer to member value converted
+   to the type of `e`, another class's, which the member it designates has to
+   be reached through */
+Evaluated Evaluator::converted_member(Expression e, uint64_t pointer)
 {
     if (!pointer)
-        return true;
+        return value(pointer);
     Declaration member = context.member_of_value(pointer);
     Class owner = member.scope().owner()->as_class()->enclosing_named();
     auto to = e.type().as_member_pointer()->class_type().as_class();
-    if (to && reaches_one(*to, owner))
-        return true;
-    (void)unsupported(e.where(), "expr.const",
-                      "a pointer to a member of this class");
-    return false;
+    auto from = e.operand().type().as_member_pointer()->class_type().as_class();
+    auto offset = Context::member_offset_of_value(pointer);
+    if (to && !offset && reaches_one(*to, owner))
+        return value(pointer);
+    /* (which of more: known of the class converted from) */
+    if (to && from && !context.microsoft_layout() &&
+        (*to == *from || reaches_one(*to, *from)) &&
+        (offset || reaches_one(*from, owner))) {
+        int64_t there = offset.value_or(offset_between(*from, owner)) +
+                        offset_between(*to, *from);
+        if (there >= 0 && *to != owner && to->find_base(owner).count > 1)
+            return value(MemberPointerValue::through(pointer, there));
+        if (reaches_one(*to, owner) && offset_between(*to, owner) == there)
+            return value(static_cast<uint32_t>(pointer));
+        return stated(e, "the class of this pointer to member neither contains "
+                         "the original member nor is a base or derived class "
+                         "of the class containing it");
+    }
+    /* [conv.mem]/2 (CWG170): of neither a base of the class nor a class
+       derived from it */
+    if (to && !to->find_base(owner).count && !owner.find_base(*to).count)
+        return stated(e, "the class of this pointer to member neither contains "
+                         "the original member nor is a base or derived class "
+                         "of the class containing it");
+    return unsupported(e.where(), "expr.const",
+                       "a pointer to a member of this class");
 }
 
 /* [expr.ref] */
@@ -1097,6 +1236,34 @@ static bool default_creates(Class c)
            (!constructor || !constructor->is_deleted());
 }
 
+/* [class.union]/6: `member` of the union assigned through `at`, of which an
+   object is made when it is not active */
+bool Evaluator::makes_active(ConstantAddress union_, Class c, DataMember member,
+                             Expression at)
+{
+    auto now = active_member(union_, c);
+    if (!now || **now == union_position(c, member))
+        return true;
+    if (defining && is_unknown(union_))
+        return static_cast<bool>(violated(Violation::None, at));
+    /* "... has class type and a non-trivial or deleted default constructor":
+       none is made */
+    auto of = innermost_element(member.type()).as_class();
+    if (of && !default_creates(*of)) {
+        (void)inactive(at, *view(union_), member_place(union_, member));
+        failure.access = ObjectAccess::Assignment;
+        return false;
+    }
+    for (ConstantAddress filled : filling)
+        if (filled.same_place(union_))
+            return static_cast<bool>(stated_in_call(
+                at, "assignment would change active union member "
+                    "during the initialization of a different "
+                    "member"));
+    activate(union_, c, member);
+    return true;
+}
+
 /* [class.union]/6: "In an assignment expression of the form E1 = E2 that
    uses either the built-in assignment operator or a trivial assignment
    operator, for each element X of S(E1), if modification of X would have
@@ -1113,20 +1280,18 @@ Evaluated Evaluator::locate_assigned(Expression glvalue)
             return locate(glvalue);
         auto c = glvalue.object().type().as_class();
         if (c && c->key() == ClassKey::Union) {
-            /* S(E1) contains A.B "if B names a union member of a non-class,
-               non-array type, or of a class type with a trivial default
-               constructor that is not deleted, or an array of such types" */
+            ConstantAddress there =
+                member_place(object.address(), glvalue.accessed_member());
             DataMember member = glvalue.accessed_member();
-            auto made = member.type().element_type().as_class();
-            if (made && !default_creates(*made)) {
-                ConstantAddress place = member_place(object.address(), member);
-                if (!in_active_member(glvalue, place))
-                    return {};
-                return value(place);
-            }
-            if (!modifiable(glvalue, object.address()))
+            Type type = member.type();
+            if (context.layout(type) &&
+                there.base() == ConstantAddress::Base::Object)
+                memory.restart_part(there.number(), there.offset(),
+                                    own_size(context, type), class_index(type));
+            if (!modifiable(glvalue, object.address(),
+                            own_size(context, Type::of_class(*c))) ||
+                !makes_active(object.address(), *c, member, glvalue))
                 return {};
-            activate(object.address(), *c, glvalue.accessed_member());
         }
         return value(member_place(object.address(), glvalue.accessed_member()));
     }
@@ -1217,7 +1382,7 @@ bool Evaluator::in_const_part(ConstantAddress at, Type root) const
     }
 }
 
-bool Evaluator::modifiable(Expression at, ConstantAddress to)
+bool Evaluator::modifiable(Expression at, ConstantAddress to, uint32_t size)
 {
     if (to.is_null()) {
         (void)stated(at, "assignment to dereferenced null pointer is not "
@@ -1234,10 +1399,9 @@ bool Evaluator::modifiable(Expression at, ConstantAddress to)
         return false;
     }
     auto place = memory.find(to.number());
-    if (!place) {
-        (void)violated(Violation::OutsideLifetime, at);
-        return false;
-    }
+    if (!place)
+        return static_cast<bool>(
+            outside_lifetime(to, at, ObjectAccess::Assignment));
     if (*place < probe_floor) {
         (void)violated(Violation::Modification, at);
         return false;
@@ -1253,11 +1417,9 @@ bool Evaluator::modifiable(Expression at, ConstantAddress to)
             stated(at, "assignment to temporary is not allowed in a constant "
                        "expression outside the expression that created the "
                        "temporary"));
-    if (!alive(to) || memory.part_ended(to.number(), to.offset(), 1)) {
-        (void)misallocated(at, "assignment to object outside its lifetime is "
-                               "not allowed in a constant expression");
-        return false;
-    }
+    if (!alive(to) || memory.part_ended(to.number(), to.offset(), size))
+        return static_cast<bool>(
+            outside_lifetime(to, at, ObjectAccess::Assignment));
     if (memory[*place].read_only) {
         /* (a mutable member of a const object may be modified,
            [dcl.type.cv]/4) */
@@ -1383,6 +1545,50 @@ Evaluated Evaluator::assign(Expression e, ConstantValue &before)
     return place;
 }
 
+/* clang's words for an access through no name of the member */
+static const char *outside_union_member(ObjectAccess access)
+{
+    switch (access) {
+    case ObjectAccess::Read:
+        break;
+    case ObjectAccess::Assignment:
+        return "assignment to an inactive member of a union is not allowed in "
+               "a constant expression";
+    case ObjectAccess::MemberCall:
+        return "member call on an inactive member of a union is not allowed "
+               "in a constant expression";
+    case ObjectAccess::Destruction:
+        return "destruction of an inactive member of a union is not allowed "
+               "in a constant expression";
+    }
+    return "read of an inactive member of a union is not allowed in a "
+           "constant expression";
+}
+
+/* whether the object `glvalue` designates, at `at`, is in no variant member
+   that is not active */
+bool Evaluator::in_active_member(Expression glvalue, ConstantAddress at,
+                                 ObjectAccess access)
+{
+    auto in = view(at);
+    if (at.base() == Base::Variable)
+        if (auto of = context.declaration(at.declaration()).as_variable();
+            of->is_constexpr() &&
+            of->constant_state() == ConstantState::Constant &&
+            !is_scalar_value(of->type()))
+            in = memory.kept(static_cast<uint32_t>(of->constant_value()));
+    /* (which member of an object not known is active is not either) */
+    if (!in || !in->unions ||
+        (defining && at.base() == Base::Object && is_unknown(at)) ||
+        active(*in, at, glvalue.type()))
+        return true;
+    (void)inactive(glvalue, *in, at);
+    failure.access = access;
+    if (failure.violation == Violation::Stated)
+        failure.what = outside_union_member(access);
+    return false;
+}
+
 /* [class.copy.assign]/12: a trivial copy assignment */
 Evaluated Evaluator::assign_class(Expression e, Class)
 {
@@ -1398,18 +1604,25 @@ Evaluated Evaluator::assign_class(Expression e, Class)
         source = locate(operand);
     if (!source)
         return source;
-    Evaluated object = locate_assigned(assigned);
+    /* [class.union]/6: an assignment expression alone creates a variant
+       member */
+    Evaluated object;
+    if (e.is_assigning_call())
+        object = locate(assigned);
+    else
+        object = locate_assigned(assigned);
     if (!object) {
         /* (clang's word for a class's assignment operator) */
         if (failure.violation == Violation::InactiveMember)
-            failure.what = "member call on";
+            failure.access = ObjectAccess::MemberCall;
         return object;
     }
+    if ((e.is_assigning_call() ||
+         assigned.kind() == ExpressionKind::Indirection) &&
+        !in_active_member(assigned, object.address(), ObjectAccess::MemberCall))
+        return {};
     if (!modifiable(assigned, object.address()))
         return noted_at(e.where());
-    if (assigned.kind() == ExpressionKind::Indirection &&
-        !in_active_member(assigned, object.address()))
-        return {};
     if (!object.address().same_place(source.address()) &&
         !copy(object.address(), source.address(), assigned.type(), e))
         return {};
@@ -1446,7 +1659,9 @@ Evaluated Evaluator::constant_address(uint64_t bits, Expression at,
         Optional<Variable> own;
         if (initializing)
             own = context.declaration(initializing->variable).as_variable();
-        bool per_thread = own && own->is_thread_local();
+        bool per_thread =
+            own && (own->is_thread_local() ||
+                    own->storage_duration() != StorageDuration::Static);
         if (per_thread && a.same_object(object))
             return violated(Violation::PointerToVariable, at, *own);
         if (self && a.same_object(object))
@@ -1490,6 +1705,61 @@ Evaluated Evaluator::constant_address(uint64_t bits, Expression at,
     return {};
 }
 
+/* [expr.const]/11: nor is "a pointer-to-member value ... that designates an
+   immediate function" one */
+Evaluated Evaluator::constant_member(uint64_t bits, Expression at)
+{
+    if (bits)
+        if (auto f = context.member_of_value(bits).as_function();
+            f && f->constexpr_kind() == ConstexprKind::Consteval)
+            return stated(at, "pointer to a consteval declaration is not a "
+                              "constant expression");
+    return value(bits);
+}
+
+/* whether the value there is whole */
+static bool holds_value(const Context &context, const ConstantView &from,
+                        const ValuePlace &found)
+{
+    auto size = static_cast<uint32_t>(context.pointer_layout().size);
+    if (found.kind != ValuePlace::Kind::Reference &&
+        found.kind != ValuePlace::Kind::VirtualTablePointer)
+        size = static_cast<uint32_t>(context.layout(found.type)->size) *
+               found.count;
+    const uint8_t *mask = from.mask + found.offset;
+    if (found.member)
+        return bit_field_bits(mask, *found.member) ==
+               low_wide_bits(found.member->bit_width());
+    bool whole = true;
+    for (uint32_t i = 0; i < size; i++)
+        whole = whole && mask[i] == 0xff;
+    return whole;
+}
+
+/* [class.copy.ctor]/14: a class's trivial copy reads each of its members'
+   values (a union's, its object representation) */
+bool Evaluator::fully_initialized(ConstantAddress place, Class c, Expression at)
+{
+    auto from = view(place);
+    if (!from || c.key() == ClassKey::Union)
+        return true;
+    bool whole = true;
+    auto visit = [&](const ValuePlace &found) {
+        whole = holds_value(context, *from, found);
+        return whole;
+    };
+    FoundSubobject found;
+    if (from->unions &&
+        !find_subobject(context, context.bound_type(from->type), place.offset(),
+                        Type::of_class(c), none_value, found))
+        return true;
+    uint32_t unions = found.union_;
+    (void)each_value(context, Type::of_class(c), place.offset(), *from, unions,
+                     false, visit);
+    return whole || static_cast<bool>(
+                        stated_in_call(at, "subobject is not initialized"));
+}
+
 /* the object at `place` kept, once each of its values is a constant
    ([expr.const]/11); its kept block's number */
 Evaluated Evaluator::kept_value(ConstantAddress place, Type type, Expression at,
@@ -1510,16 +1780,7 @@ Evaluated Evaluator::kept_value(ConstantAddress place, Type type, Expression at,
             found.kind != ValuePlace::Kind::VirtualTablePointer)
             size = static_cast<uint32_t>(context.layout(found.type)->size) *
                    found.count;
-        const uint8_t *mask = from.mask + found.offset;
-        bool whole = true;
-        if (found.member) {
-            whole = bit_field_bits(mask, *found.member) ==
-                    low_wide_bits(found.member->bit_width());
-        } else {
-            for (uint32_t i = 0; i < size; i++)
-                whole = whole && mask[i] == 0xff;
-        }
-        if (!whole) {
+        if (!holds_value(context, from, found)) {
             (void)stated(at, "subobject is not initialized");
             return false;
         }
@@ -1534,6 +1795,13 @@ Evaluated Evaluator::kept_value(ConstantAddress place, Type type, Expression at,
             memcpy(memory.kept(block).bytes + found.offset, &address.value,
                    size);
         }
+        if (found.kind == ValuePlace::Kind::Scalar &&
+            found.type.as_member_pointer() &&
+            /* (a pointer to a member function has 16 bytes, its value the
+               first 8) */
+            !constant_member(
+                raw_bytes(from.bytes + found.offset, std::min(size, 8U)), at))
+            return false;
         if (found.is_mutable && place.base() == Base::Object && self)
             memset(memory.kept(block).mask + found.offset, 0, size);
         return true;

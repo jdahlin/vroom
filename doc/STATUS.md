@@ -61,8 +61,8 @@ and no pre-IR: older notes and commit messages that name them describe the past.
 same tag (C23), `_Decimal*`, nested functions, `_Float32/64/128`, blocks.
 
 **C++.**  Written for C++20, the default edition, and later.  Of clang's 1,017 C++20
-runs 951 agree with clang, 41 meet something not written yet and 25 are not parsed;
-none is wrong.  An older `-std=` is accepted and mostly analysed by C++20's rules.
+runs 1,015 agree with clang and 2, both of `SemaCXX/coroutines.cpp`, meet something not
+written yet; none is wrong.  An older `-std=` is accepted and mostly analysed by C++20's rules.
 What the first analysis did and this one does not is in
 [PLAN-sema2-migration.md](PLAN-sema2-migration.md).
 
@@ -89,12 +89,12 @@ x86-64 Linux, `94116f7718`:
 | Suites | Result |
 |---|---|
 | C: `vcc` -O0, `gcc` -O2, `tcc` -O2, `gcc-dg` -O0, `gcc-execute` | 570, 1,615, 105 pass; the last two at `20d057578a`: 1,850 and 120 pass, 36 expected failures in `gcc-dg` |
-| C++: `cxx-run` -O0 and -O2 | 3,873 and 3,883 pass; 10 expected failures at -O0 |
+| C++: `cxx-run` -O0 to -O3 | 4,280 pass at each (2026-12-25) |
 | C++: `cxx-spec`, `cxx-mangle`, `cxx-mangle-unit`, `cxx-abi` | 590, 15, 45, 23 pass |
 | VIR: `vir`, `vir-shape`, `vir-vectorize`, `vir-slots` | 1,523, 84, 4, 44 pass |
 | `abi`, `eh`, `bitint`, `x86-intrinsics`, `builtin-consistency` | 44, 43, 76, 2,101, 2 pass; 2 expected failures in `bitint` |
 | `vas-obj`, `vlink-opts`, `vlink-dyn` | 226, 79, 48 pass; 1 expected failure in `vas-obj` |
-| `diag`, `debug-info` | 823, 20 pass |
+| `diag`, `debug-info` | 919, 20 pass |
 | `vtest --check all` | clean |
 
 Not run for this review: arm64, macOS, Windows, the sanitizer builds, fuzzing.

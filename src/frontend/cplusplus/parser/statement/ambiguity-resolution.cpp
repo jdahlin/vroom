@@ -95,8 +95,15 @@ Parser::Reading Parser::reading_at(unsigned ahead)
         case NameClass::Type:
             return Reading::Either;
         /* a concept-name: C<T> is an expression, C auto x a declaration */
-        case NameClass::Concept:
-            return Reading::Either;
+        case NameClass::Concept: {
+            unsigned end = ahead + length;
+            if (at(PreprocessingOpOrPunc::Less, end))
+                end = angle_group_end(end);
+            if (end && (at(StandardKeyword::Auto, end) ||
+                        at(StandardKeyword::Decltype, end)))
+                return Reading::Declaration;
+            return Reading::Expression;
+        }
         /* [temp.res]/2: a dependent name without typename is assumed not
            to name a type */
         case NameClass::Dependent:
@@ -113,8 +120,12 @@ Parser::Reading Parser::reading_at(unsigned ahead)
                when a declarator's name follows it (Z z; Z *z;), else an
                expression, which analysis diagnoses or binds by
                argument-dependent lookup ([basic.lookup.argdep]) */
+            /* (with -fms-compatibility a dependent base may have the type,
+               which the analysis says) */
             if (length == 1 && at_identifier(ahead) &&
-                undeclared_for_certain(tokens.identifier(position + ahead))) {
+                (undeclared_for_certain(tokens.identifier(position + ahead)) ||
+                 names_dependent_base_member(
+                     tokens.identifier(position + ahead)))) {
                 if (at_identifier(ahead + 1) ||
                     ((at(PreprocessingOpOrPunc::Star, ahead + 1) ||
                       at(PreprocessingOpOrPunc::Ampersand, ahead + 1) ||
@@ -124,12 +135,38 @@ Parser::Reading Parser::reading_at(unsigned ahead)
                     return Reading::Declaration;
                 return Reading::Expression;
             }
+            /* (N::f(); of an undeclared N, in a template too) */
+            if (length == 1 && at_identifier(ahead) &&
+                at(PreprocessingOpOrPunc::ColonColon, ahead + 1) &&
+                at_identifier(ahead + 2) &&
+                at(PreprocessingOpOrPunc::LeftParenthesis, ahead + 3) &&
+                undeclared_for_certain(tokens.identifier(position + ahead),
+                                       true))
+                return Reading::Expression;
             return Reading::Unknown;
         case NameClass::Constructor:
             return Reading::Unknown;
         }
     }
     return Reading::Expression;
+}
+
+/* whether the statement at `ahead` is a name, or a qualified template-id with
+   the keyword template, and no more */
+bool Parser::name_alone(unsigned ahead)
+{
+    if (at_identifier(ahead) && at(PreprocessingOpOrPunc::Semicolon, ahead + 1))
+        return true;
+    unsigned end = ahead;
+    while (at_identifier(end) && at(PreprocessingOpOrPunc::ColonColon, end + 1))
+        end += 2;
+    if (end == ahead || !at(StandardKeyword::Template, end) ||
+        !at_identifier(end + 1))
+        return false;
+    end += 2;
+    if (at(PreprocessingOpOrPunc::Less, end))
+        end = angle_group_end(end);
+    return end && at(PreprocessingOpOrPunc::Semicolon, end);
 }
 
 /*
@@ -156,7 +193,7 @@ bool Parser::call_of_undeclared_template_id(unsigned ahead)
     for (uint32_t declared : friend_names)
         if (declared == name)
             return true;
-    return undeclared_for_certain(name, true);
+    return undeclared_before_less(name);
 }
 
 /*

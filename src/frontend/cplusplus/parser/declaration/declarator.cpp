@@ -718,8 +718,12 @@ NodeIndex Parser::ptr_operator(Derivation *kind)
             ;
     } else {
         cv_qualifier_seq();
-        while (at_gnu_attribute()) {
-            gnu_attribute_specifier();
+        /* [ext:clang_ptrauth_qualifier] one among them */
+        while (at_gnu_attribute() || at_ptrauth_qualifier()) {
+            if (at_gnu_attribute())
+                gnu_attribute_specifier();
+            else
+                clang_ptrauth_qualifier();
             if (failed())
                 return 0;
             cv_qualifier_seq();

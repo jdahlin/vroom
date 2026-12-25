@@ -62,6 +62,12 @@ class ConstantAddress
     {
         return {Base::Variable, variable.position()};
     }
+    /* one of more than size_limit bytes, without a union: its offsets take
+       the union path's place */
+    static ConstantAddress of_large_variable(DeclarationIndex variable)
+    {
+        return {large_variable, variable.position()};
+    }
     static ConstantAddress of_function(DeclarationIndex function)
     {
         return {Base::Function, function.position()};
@@ -90,6 +96,8 @@ class ConstantAddress
     }
     constexpr Base base() const
     {
+        if (is_large())
+            return Base::Variable;
         return static_cast<Base>(bits >> 60);
     }
     constexpr bool is_null() const
@@ -98,12 +106,14 @@ class ConstantAddress
     }
     constexpr uint32_t offset() const
     {
-        return static_cast<uint32_t>(bits) & offset_mask;
+        return static_cast<uint32_t>(bits) & offset_bits_of();
     }
     /* [class.union]/2: which union members it was reached through, their
        positions added up: two members of one type are at one offset */
     constexpr uint32_t union_path() const
     {
+        if (is_large())
+            return 0;
         return static_cast<uint32_t>(bits) >> offset_bits;
     }
     constexpr ConstantAddress through_union(uint32_t position) const
@@ -146,8 +156,8 @@ class ConstantAddress
     constexpr ConstantAddress at_offset(uint32_t offset, bool past_end) const
     {
         ConstantAddress made;
-        made.bits =
-            (bits & ~(past_end_bit | offset_mask)) | (offset & offset_mask);
+        uint32_t mask = offset_bits_of();
+        made.bits = (bits & ~(past_end_bit | mask)) | (offset & mask);
         if (past_end)
             made.bits |= past_end_bit;
         return made;
@@ -167,7 +177,8 @@ class ConstantAddress
     /* "represent the same address" ([basic.compound]/3) */
     constexpr bool same_place(ConstantAddress other) const
     {
-        return ((bits ^ other.bits) & ~(past_end_bit | path_mask)) == 0 &&
+        uint32_t path = ~offset_bits_of();
+        return ((bits ^ other.bits) & ~(past_end_bit | path)) == 0 &&
                same_evaluation(other);
     }
     /* [lex.string]/9: "whether successive evaluations of a string-literal
@@ -180,7 +191,7 @@ class ConstantAddress
     }
     /* (serials and positions past this are not kept) */
     static constexpr uint32_t index_mask = (1U << 27) - 1;
-    /* an object of more bytes has no addresses here */
+    /* an object of more bytes has no addresses here, but for a variable */
     static constexpr uint32_t size_limit = 1U << 26;
 
   private:
@@ -188,6 +199,17 @@ class ConstantAddress
     static constexpr uint32_t offset_mask = (1U << offset_bits) - 1;
     static constexpr uint32_t path_mask = ~offset_mask;
     static constexpr uint64_t past_end_bit = uint64_t{1} << 59;
+    static constexpr auto large_variable = static_cast<Base>(15);
+    constexpr bool is_large() const
+    {
+        return bits >> 60 == static_cast<uint8_t>(large_variable);
+    }
+    constexpr uint32_t offset_bits_of() const
+    {
+        if (is_large())
+            return UINT32_MAX;
+        return offset_mask;
+    }
     ConstantAddress(Base base, uint32_t index)
         : bits(uint64_t{static_cast<uint8_t>(base)} << 60 | uint64_t{index}
                                                                 << 32)

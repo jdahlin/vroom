@@ -133,6 +133,38 @@ ReturnAdjustment return_adjustment(Function f, Function overridden)
             .repeated = none.repeated};
 }
 
+Optional<uint64_t> constant_return_offset(Function f, Function overridden)
+{
+    ReturnAdjustment direct = return_adjustment(f, overridden);
+    if (direct.found.virtual_base)
+        return none_value;
+    if (!direct.repeated)
+        return direct.found.first_offset;
+    for (BaseClass base : f.object_class()->bases()) {
+        Class first = *overridden.object_class();
+        SubobjectPlace at{.of = first, .in = none_value, .within = 0};
+        if (Declaration(base.base) != Declaration(first)) {
+            Class::BaseSubobjects found = base.base.find_base(first);
+            if (found.count != 1 || found.virtual_base)
+                continue;
+            at.within = found.first_offset;
+        }
+        Optional<Function> between =
+            final_overrider(base.base, {.function = overridden,
+                                        .destructor = false,
+                                        .slot = overridden.vtable_slot(),
+                                        .at = at})
+                .function;
+        if (!between || *between == f)
+            continue;
+        auto outer = constant_return_offset(f, *between);
+        auto inner = constant_return_offset(*between, overridden);
+        if (outer && inner)
+            return *outer + *inner;
+    }
+    return none_value;
+}
+
 /* the virtual base classes a walk of the subobjects has been in: each is
    one subobject, however many paths lead to it ([class.mi]/4) */
 using VirtualBasesMet = IndexSet<DeclarationIndex>;

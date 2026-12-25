@@ -5,6 +5,7 @@
  * specializations.
  */
 #include "../class/access.h"
+#include "../class/classes.h"
 #include "../declaration/attributes.h"
 #include "template-declaration.h"
 #include "templates.h"
@@ -23,6 +24,20 @@ static Checked
 friend_template_defaults(Context &context,
                          const ScratchFrame<TemplateParameter> &parameters,
                          bool definition);
+
+/* [temp.param]/14: the first of a friend declaration's parameters that needs
+   a default template-argument, one before it having one */
+static Optional<Location>
+missing_default(const ScratchFrame<TemplateParameter> &parameters)
+{
+    bool defaulted = false;
+    for (TemplateParameter parameter : parameters) {
+        if (defaulted && !parameter.default_argument && !parameter.pack)
+            return parameter.where;
+        defaulted = defaulted || parameter.default_argument;
+    }
+    return none_value;
+}
 
 /* [temp.friend]/3: "When a friend declaration refers to a class template,
    all specializations of that class template, whether implicitly
@@ -73,12 +88,9 @@ void FriendRules::friend_class_template(
                            "friend type templates must use an elaborated type");
         return;
     }
-    /* ([impl.clang]: not looked at in a class template) */
+    /* ([impl.clang]: looked at in a class template's instantiations) */
     if (!parameters.empty() && parameters[0].position.depth == 0)
-        if (Checked checked =
-                friend_template_defaults(context, parameters, false);
-            !checked)
-            return;
+        (void)friend_template_defaults(context, parameters, false);
     SyntaxElement id = elaborated->identifier();
     Name name = context.name(id);
     Scope of_class = context.scope().outside_template_parameters();
@@ -111,11 +123,21 @@ void FriendRules::friend_class_template(
             context.declare_hidden_template(region, context.location(id), name,
                                             DeclarationKind::Class, parameters);
         declared.constrain(context, constraints);
+        ClassRules(rules, place).note_displacement(id, declared);
         context.friend_templates.append(declared.index());
         context.befriend(befriending, declared);
+        if (auto missing = missing_default(parameters))
+            context.friend_defaults.append({.befriending = befriending,
+                                            .declared = declared,
+                                            .missing = *missing});
         return;
     }
     befriend_class_template(befriending, *found, id, parameters, constraints);
+    if (auto missing = missing_default(parameters))
+        context.friend_defaults.append({.befriending = befriending,
+                                        .declared = *found,
+                                        .missing = *missing,
+                                        .declared_before = true});
 }
 
 void FriendRules::befriend_class_template(
@@ -140,19 +162,23 @@ void FriendRules::befriend_class_template(
                         "dependent expression");
         return;
     }
-    /* ([impl.clang]: in a class template a member template's is compared for
-       each specialization of the class) */
-    if (same == Equivalence::Different &&
-        !(befriending.is_pattern() &&
-          found.scope().kind() == ScopeKind::Class)) {
-        Location clause = context.location(id);
-        if (constraints.requires_clause)
-            clause = constraints.requires_clause->where();
-        context.ill_formed(clause, "temp.over.link",
-                           "requires clause differs in template "
-                           "redeclaration");
-        return;
+    if (same == Equivalence::Different) {
+        Context::OtherConstraints differ =
+            TemplateDeclarationRules(rules, place)
+                .other_constraints(id, found, parameters, constraints);
+        if (!befriending.is_pattern()) {
+            (void)TemplateDeclarationRules::constraints_differ(context, found,
+                                                               differ);
+            return;
+        }
+        /* ([impl.clang]: compared for each specialization of the class; a
+           member template's with its arguments) */
+        if (found.scope().kind() != ScopeKind::Class)
+            context.friend_constraints.append({.befriending = befriending,
+                                               .declared = found,
+                                               .differ = differ});
     }
+    ClassRules(rules, place).note_displacement(id, found);
     context.befriend(befriending, found);
 }
 

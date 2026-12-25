@@ -1,0 +1,6 @@
+_Z1vIiEvv weak comdat
+_ZN1M5rightIcEENS_5RightEv weak comdat
+_ZN1MplENS_4LeftEPFNS_5RightEvE weak comdat
+_ZN1N6calledEPFvvE global
+main global
+runs global

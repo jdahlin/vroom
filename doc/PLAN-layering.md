@@ -125,8 +125,9 @@ Done.
 
 **LY3. The declaration cache** to `frontend/c/`, with a header of C's own; `v++`
 has the one function it uses, `declaration_cache_statistics_format`, from `cc.h`.
-With it, Rust's arrays: `common/vector.h`, not `OwnedArray` of the C++ front end's
-`owned.h`, which cannot move to `common/` (it uses `port/`).
+With it, Rust's arrays: `common/vector.h`, not the C++ front end's `OwnedArray`.
+That one and `StableArray` are in `common/` since: what they need of `port/` is a
+parameter, their memory.
 Done.
 
 **LY4. C no longer calls code generation.**

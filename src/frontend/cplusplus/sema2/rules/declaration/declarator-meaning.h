@@ -15,6 +15,8 @@ namespace cplusplus::sema2
    Other a typedef-name's too */
 enum class DeclaratorOf : uint8_t {
     Other,
+    Parameter,
+    Exception,
     Typedef,
     Friend,
     NonStaticMember,
@@ -46,6 +48,10 @@ struct DeclaratorPlace {
     /* [temp.expl.spec], [temp.explicit]: its declarator-id may be a
        template-id (a friend's always may) */
     bool template_id = false;
+    /* [basic.lookup.unqual]/10: a friend's: the class granting friendship,
+       whose names its template-arguments are, not those of the region the
+       friend is in */
+    Optional<Scope> arguments_in;
     /* [dcl.fct]/18: of an abbreviated function template */
     Optional<const AbbreviatedHead &> abbreviated;
     /* [class.mem]/6: in a class being defined: what waits for the outermost

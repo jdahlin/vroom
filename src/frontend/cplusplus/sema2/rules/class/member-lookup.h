@@ -39,6 +39,9 @@ class MemberLookupRules
     /* [class.member.lookup]/4-/7: S(name, c); an ambiguous result is an
        error at `at` */
     Analysed<ClassLookup> lookup(Class c, Name name, Location at);
+    /* ... for a using-declarator, which may name what a using_if_exists one
+       did not find */
+    Analysed<ClassLookup> introduced(Class c, Name name, Location at);
     Analysed<ClassLookup> lookup(Class c, Name name, SyntaxElement at)
     {
         return lookup(c, name, context.location(at));

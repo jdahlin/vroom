@@ -1,0 +1,80 @@
+sema2-constexpr-declarations.cpp:8:12: error: non-constexpr declaration of 'Q::Q' follows constexpr declaration [dcl.constexpr]
+    4 | struct Q { Q() = default; Q(const Q &) = default; Q(int); ~Q(); };
+      |            - previous declaration is here
+  ...
+    8 |     friend Q::Q() noexcept;
+      |            ^
+sema2-constexpr-declarations.cpp:4:12: note: previous declaration is here
+sema2-constexpr-declarations.cpp:9:12: error: non-constexpr declaration of 'Q::Q' follows constexpr declaration [dcl.constexpr]
+    4 | struct Q { Q() = default; Q(const Q &) = default; Q(int); ~Q(); };
+      |                           - previous declaration is here
+  ...
+    9 |     friend Q::Q(const Q &) noexcept;
+      |            ^
+sema2-constexpr-declarations.cpp:4:27: note: previous declaration is here
+sema2-constexpr-declarations.cpp:11:22: error: constexpr declaration of 'W' follows non-constexpr declaration [dcl.constexpr]
+   11 |     friend constexpr W::W();
+      |                      ^
+sema2-constexpr-declarations.cpp:13:37: error: constexpr variable declaration must be a definition [dcl.constexpr]
+   13 | void local() { extern constexpr int i; }
+      |                                     ^
+sema2-constexpr-declarations.cpp:14:34: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]
+   14 | constexpr int nothing() { return undeclared; }
+      |                                  ^
+sema2-constexpr-declarations.cpp:14:15: error: no return statement in constexpr function [dcl.constexpr]
+   14 | constexpr int nothing() { return undeclared; }
+      |               ^
+sema2-constexpr-declarations.cpp:16:25: error: a return statement without an operand in a function that does not return void [stmt.return]
+   16 | constexpr int empty() { return; }
+      |                         ^
+sema2-constexpr-declarations.cpp:18:33: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]
+   18 | constexpr int called() { return undeclared(); }
+      |                                 ^
+sema2-constexpr-declarations.cpp:19:15: error: constexpr variable 'k3' must be initialized by a constant expression [dcl.constexpr]
+   18 | constexpr int called() { return undeclared(); }
+      |               - declared here
+   19 | constexpr int k3 = called();
+      |               ^    - undefined function 'called' cannot be used in a constant expression
+sema2-constexpr-declarations.cpp:19:20: note: undefined function 'called' cannot be used in a constant expression
+sema2-constexpr-declarations.cpp:18:15: note: declared here
+sema2-constexpr-declarations.cpp:20:16: error: cannot initialize a variable of type 'int *const' with an rvalue of type 'int' [dcl.init]
+   20 | constexpr int *unconvertible = 42 - 42;
+      |                ^
+sema2-constexpr-declarations.cpp:22:68: error: reference to local variable 'c' declared in enclosing function 'outer' [class.local]
+   22 | void outer(char c) { struct X { static constexpr char f() { return c; } }; }
+      |                 -                                                  ^
+      |                 |
+      |                 'c' declared here
+sema2-constexpr-declarations.cpp:22:17: note: 'c' declared here
+sema2-constexpr-declarations.cpp:22:55: error: constexpr function never produces a constant expression [dcl.constexpr]
+   22 | void outer(char c) { struct X { static constexpr char f() { return c; } }; }
+      |                 -                                     ^            - function parameter 'c' with unknown value cannot be used in a constant expression
+      |                 |
+      |                 declared here
+sema2-constexpr-declarations.cpp:22:68: note: function parameter 'c' with unknown value cannot be used in a constant expression
+sema2-constexpr-declarations.cpp:22:17: note: declared here
+sema2-constexpr-declarations.cpp:25:13: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+   23 | void variable(int k)
+      |                   - declared here
+   24 | {
+   25 |     int arr[k];
+      |             ^ function parameter 'k' with unknown value cannot be used in a constant expression
+sema2-constexpr-declarations.cpp:25:13: note: function parameter 'k' with unknown value cannot be used in a constant expression
+sema2-constexpr-declarations.cpp:23:19: note: declared here
+sema2-constexpr-declarations.cpp:27:9: error: constexpr variable 'n' must be initialized by a constant expression [dcl.constexpr]
+   27 |         sizeof(arr) * 3;
+      |         ^
+sema2-constexpr-declarations.cpp:31:43: error: reference to non-static member function must be called [expr.ref]
+   31 | void cases(int n) { switch (n) { case M().zero: case id(0): return; } }
+      |                                           ^
+sema2-constexpr-declarations.cpp:31:54: error: duplicate case value '0' [stmt.switch]
+   31 | void cases(int n) { switch (n) { case M().zero: case id(0): return; } }
+      |                                       -              ^
+      |                                       |
+      |                                       previous case defined here
+sema2-constexpr-declarations.cpp:31:39: note: previous case defined here
+sema2-constexpr-declarations.cpp:34:25: warning: expression is not an integral constant expression; folding it to a constant is a GNU extension [-Wgnu-folding-constant]
+   34 | struct Folded { int c : (S *)(long)(sp) == (S *)(long)(sp); };
+      |                         ^ cast that performs the conversions of a reinterpret_cast is not allowed in a constant expression
+sema2-constexpr-declarations.cpp:34:25: note: cast that performs the conversions of a reinterpret_cast is not allowed in a constant expression
+2 warnings and 15 errors generated.

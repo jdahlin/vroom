@@ -1,0 +1,83 @@
+sema2-address-space.cpp:10:11: error: cannot initialize a variable of type '__attribute__((address_space(2))) int *' with an lvalue of type '__attribute__((address_space(1))) int *' [dcl.init]
+   10 | int A(2) *p2 = p1;
+      |           ^
+sema2-address-space.cpp:11:7: error: cannot initialize a variable of type 'void *' with an lvalue of type '__attribute__((address_space(1))) int *' [dcl.init]
+   11 | void *none = p1;
+      |       ^
+sema2-address-space.cpp:13:25: error: parameter may not be qualified with an address space [ext:clang_address_space]
+   13 | void parameter(A(1) int p, A(1) int *fine);
+      |                         ^
+sema2-address-space.cpp:14:21: error: field may not be qualified with an address space [ext:clang_address_space]
+   14 | struct M { A(1) int field; A(1) int *pointer; A(1) static int shared; };
+      |                     ^
+sema2-address-space.cpp:15:6: error: binding reference of type 'int' to value of type '__attribute__((address_space(1))) int' changes address space [ext:clang_address_space]
+   15 | int &r = number;
+      |      ^
+sema2-address-space.cpp:16:12: error: binding reference of type 'const int' to value of type '__attribute__((address_space(1))) int' changes address space [ext:clang_address_space]
+   16 | const int &rc = number;
+      |            ^
+sema2-address-space.cpp:19:12: error: reinterpret_cast from '__attribute__((address_space(1))) int *' to 'int *' is not allowed [expr.reinterpret.cast]
+   19 |   int *b = reinterpret_cast<int *>(p1);
+      |            ^
+sema2-address-space.cpp:20:12: error: static_cast from '__attribute__((address_space(1))) int *' to 'int *' is not allowed [expr.static.cast]
+   20 |   int *c = static_cast<int *>(p1);
+      |            ^
+sema2-address-space.cpp:21:12: error: const_cast from '__attribute__((address_space(1))) int *' to 'int *' is not allowed [expr.const.cast]
+   21 |   int *d = const_cast<int *>(p1);
+      |            ^
+sema2-address-space.cpp:24:12: error: automatic variable qualified with an address space [ext:clang_address_space]
+   24 |   A(1) int automatic;
+      |            ^
+sema2-address-space.cpp:27:3: error: cannot initialize object parameter of type 'B' with an expression of type '__attribute__((address_space(1))) D' [ext:clang_address_space]
+   27 |   obj.f();
+      |   ^
+sema2-address-space.cpp:28:6: error: comparison of distinct pointer types ('__attribute__((address_space(1))) int *' and 'int *') [expr.type]
+   28 |   p1 == q;
+      |      ^
+sema2-address-space.cpp:29:5: error: incompatible operand types ('__attribute__((address_space(1))) int *' and '__attribute__((address_space(2))) int *') [expr.cond]
+   29 |   1 ? p1 : p2;
+      |     ^
+sema2-address-space.cpp:31:9: error: vcc does not analyse a second address_space attribute yet [ext:clang_address_space]
+   31 | A(1) A(2) int two;
+      |         ^
+sema2-address-space.cpp:33:4: error: multiple address spaces specified for type [ext:clang_address_space]
+   33 | A(2) One again;
+      |    ^
+sema2-address-space.cpp:34:5: error: address space is negative [ext:clang_address_space]
+   34 | A(-1) int negative;
+      |     ^
+sema2-address-space.cpp:35:11: error: address space is larger than the maximum supported (8388580) [ext:clang_address_space]
+   35 | A(99999999) int large;
+      |           ^
+sema2-address-space.cpp:36:6: error: 'address_space' attribute requires an integer constant [ext:clang_address_space]
+   36 | A("x") int text;
+      |      ^
+sema2-address-space.cpp:37:3: error: 'address_space' attribute takes one argument [ext:clang_address_space]
+   37 | A() int empty;
+      |   ^
+sema2-address-space.cpp:43:3: error: binding reference of type 'int' to value of type '__attribute__((address_space(1))) int' changes address space [ext:clang_address_space]
+   43 |   to_reference(number);
+      |   ^
+sema2-address-space.cpp:44:3: error: no matching function for call to 'to_pointer' [over.match.viable]
+   44 |   to_pointer(p1);
+      |   ^
+sema2-address-space.cpp:45:5: error: no matching member function for call to 'f' [over.match.viable]
+   40 | struct S { void f(); void f() const; };
+      |                 -         - candidate function not viable: 'this' object is in address space '1', but method expects object in generic address space
+      |                 |
+      |                 candidate function not viable: 'this' object is in address space '1', but method expects object in generic address space
+  ...
+   45 |   s.f();
+      |     ^
+sema2-address-space.cpp:40:17: note: candidate function not viable: 'this' object is in address space '1', but method expects object in generic address space
+sema2-address-space.cpp:40:27: note: candidate function not viable: 'this' object is in address space '1', but method expects object in generic address space
+sema2-address-space.cpp:46:5: error: no matching constructor for initialization of 'B' [over.match.viable]
+   46 |   B copy = obj;
+      |     ^
+sema2-address-space.cpp:5:8: note: candidate constructor not viable: cannot bind reference in address space '1' to object in generic address space in 1st argument
+    5 | struct B { int v; int f(); };
+      |        ^
+sema2-address-space.cpp:5:8: note: candidate constructor not viable: cannot bind reference in address space '1' to object in generic address space in 1st argument
+    5 | struct B { int v; int f(); };
+      |        ^
+23 errors generated.

@@ -1,0 +1,22 @@
+sema2-templates-c-linkage-ill-formed.cpp:14:1: error: templates must have C++ linkage [temp.pre]
+   14 | template <class T> using Same = T;
+      | ^
+sema2-templates-c-linkage-ill-formed.cpp:15:1: error: templates must have C++ linkage [temp.pre]
+   15 | template <class T> void N::h(T) {}
+      | ^
+sema2-templates-c-linkage-ill-formed.cpp:16:20: error: templates must have C++ linkage [temp.pre]
+   16 | template <class T> template <class U> void A<T>::g() {}
+      |                    ^
+sema2-templates-c-linkage-ill-formed.cpp:17:1: error: templates must have C++ linkage [temp.pre]
+   17 | void abbreviated(auto);
+      | ^
+sema2-templates-c-linkage-ill-formed.cpp:18:1: error: templates must have C++ linkage [temp.pre]
+   18 | template <> void A<int>::f();
+      | ^
+sema2-templates-c-linkage-ill-formed.cpp:19:13: error: templates must have C++ linkage [temp.pre]
+   19 | template <> template <> void A<int>::g<int>();
+      |             ^
+sema2-templates-c-linkage-ill-formed.cpp:21:15: error: templates must have C++ linkage [temp.pre]
+   21 | namespace M { template <class T> void in_namespace(T); }
+      |               ^
+7 errors generated.

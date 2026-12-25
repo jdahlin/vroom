@@ -1,0 +1,6 @@
+_Z2of5StoreIJ4WordEE weak comdat
+_ZN3BoxI4WordE4madeEi weak comdat
+_ZN5StoreIJ4WordEE3sumIiEENS0_4unitET_S3_ weak comdat
+_ZN5StoreIJ4WordEE4madeEi weak comdat
+_ZN5StoreIJ4WordEE6sharedE weak comdat
+main global

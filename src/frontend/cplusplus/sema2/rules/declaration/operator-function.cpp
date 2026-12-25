@@ -139,6 +139,38 @@ Checked OperatorFunctionRules::literal_operator(Location id,
     return done;
 }
 
+/* [over.inc]/1: "If the function is a non-static member function with one
+   parameter (which shall be of type int) or a non-member function with two
+   parameters (the second shall be of type int)" */
+Checked OperatorFunctionRules::postfix_parameter(Name name,
+                                                 ParameterList parameters,
+                                                 bool member)
+{
+    bool increment = name.operator_token() == PreprocessingOpOrPunc::PlusPlus;
+    if (!increment &&
+        name.operator_token() != PreprocessingOpOrPunc::MinusMinus)
+        return done;
+    uint32_t before = 1;
+    if (member &&
+        !(!parameters.empty() && (*parameters.begin()).explicit_object))
+        before = 0;
+    if (parameters.size() != before + 1)
+        return done;
+    Optional<Parameter> last;
+    for (Parameter parameter : parameters)
+        last = parameter;
+    if (last->type.is_dependent() ||
+        last->type.unqualified() == Type::fundamental(FundamentalType::Int))
+        return done;
+    const char *which = "decrement";
+    if (increment)
+        which = "increment";
+    return context.ill_formed(last->where, "over.inc",
+                              "parameter of overloaded post-{} operator must "
+                              "have type 'int' (not '{}')",
+                              which, last->type);
+}
+
 /* [over.oper]/7: "An operator function shall either be a non-static
    member function or be a non-member function that has at least one
    parameter whose type is a class, a reference to a class, an
@@ -208,7 +240,7 @@ Checked OperatorFunctionRules::operator_function(Location id, Name name,
     if (member && !explicit_object)
         operands++;
     if ((operands == 1 && form.unary) || (operands == 2 && form.binary))
-        return done;
+        return postfix_parameter(name, parameters, member);
     const char *arity = "binary";
     if (form.unary && form.binary)
         arity = "unary or binary";

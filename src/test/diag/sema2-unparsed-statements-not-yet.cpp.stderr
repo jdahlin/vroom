@@ -1,4 +1,4 @@
-sema2-unparsed-statements-not-yet.cpp:5:30: error: expected '}' to end the enumerator-list ([dcl.enum])
+sema2-unparsed-statements-not-yet.cpp:5:30: error: expected '}' or ',' after an enumerator-definition ([dcl.enum])
     5 |     enum S { value = T::error; };
       |                              ^
 1 error generated.

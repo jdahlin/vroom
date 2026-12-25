@@ -24,8 +24,6 @@ namespace cplusplus::sema2
 Analysed<Statement> CoroutineRules::returned(CoroutineReturnStatement statement)
 {
     keyword = "co_return";
-    if (Checked started = start(); !started)
-        return started.failure();
     Optional<Expression> operand;
     if (SyntaxElement written = syntax::co_returned_operand(statement)) {
         auto value = InitializationRules(context).clause(written);
@@ -33,10 +31,9 @@ Analysed<Statement> CoroutineRules::returned(CoroutineReturnStatement statement)
             return value.failure();
         operand = *value;
     }
-    if (context.coroutine.templated)
-        return new (context)
-            ReturnNode(at, suspend(CoroutineKeyword::Return, operand));
-    auto returned = return_value(operand);
+    if (Checked started = start(); !started)
+        return started.failure();
+    auto returned = resolved(CoroutineKeyword::Return, operand);
     if (!returned)
         return returned.failure();
     return new (context) ReturnNode(at, *returned);

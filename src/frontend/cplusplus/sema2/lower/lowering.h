@@ -7,6 +7,7 @@
 
 #include "bit-field-units.h"
 #include "../context/context.h"
+#include "microsoft-tables.h"
 #include "vtable-layout.h"
 #include "../context/evaluation/evaluator.h"
 #include "../model/index-set.h"
@@ -67,6 +68,14 @@ inline bool is_half(WideKind kind)
 /* the size, and the alignment, of the object */
 /* whether `e` is an operator whose operands' excess precision it keeps */
 bool excess_operation(Expression e);
+
+/* the bits of what the destructor in a Microsoft table takes */
+enum class DeletingFlag : uint8_t {
+    Free = 1,
+    Array = 2,
+    /* freed by the global function, whatever the class declares */
+    Global = 4,
+};
 
 inline uint32_t wide_bytes(WideKind kind)
 {
@@ -146,7 +155,6 @@ class Lowering
     void store_adjustment(Type type, codegen::gen::Value at,
                           codegen::gen::Value adjustment,
                           codegen::gen::FunctionBuilder &b);
-    int64_t member_adjustment(Type pointer, Class owner);
     int64_t data_member_offset(Type pointer, uint64_t value);
     MemberFunctionWords member_function_words(Type pointer, uint64_t value);
     Optional<uint64_t> member_value(Expression e);
@@ -235,10 +243,23 @@ class Lowering
     }
     bool passed_as(Type type, bool result, Passed &out) const;
     /* [abi:calls]: what a function takes, by the language: its result, the
-       object pointer of a member function ([class.this]/1), the VTT of a
-       base object constructor or destructor ([abi:vtable-ctor-vtt]), the
-       declared parameters, then a call's arguments through the ellipsis */
+       object pointer of a member function ([class.this]/1), what a
+       constructor or destructor is told besides, the declared parameters,
+       then a call's arguments through the ellipsis */
     struct CallShape {
+        enum class Hidden : uint8_t {
+            None,
+            /* [abi:vtable-ctor-vtt]: a base object constructor's or
+               destructor's VTT */
+            Vtt,
+            /* [impl.clang], Microsoft's ABI: whether a constructor's object
+               is a complete one, whose virtual bases it makes (an int, after
+               the parameters unless there is an ellipsis) */
+            MostDerived,
+            /* ... what a deleting destructor does (DeletingFlag, an
+               unsigned int) */
+            Flags,
+        };
         struct Taken {
             Type type;
             /* [ext:gnu_attributes]: a pass_object_size parameter's code,
@@ -250,7 +271,7 @@ class Lowering
         bool member = false;
         /* a constructor or destructor that returns its object's address */
         bool returns_object = false;
-        bool vtt = false;
+        Hidden hidden = Hidden::None;
         bool variadic = false;
         OwnedArray<Taken> parameters;
 
@@ -280,6 +301,8 @@ class Lowering
            returns is a parameter after the object's (result_group), and is
            returned */
         bool result_after_object = false;
+        /* the group of the shape's hidden parameter */
+        uint32_t hidden_group = 0;
         Passed result;
         OwnedArray<Group> groups;
         /* the group of each of the shape's parameters (its size's is the
@@ -289,7 +312,7 @@ class Lowering
 
         void add(const Passed &passed, bool unnamed);
     };
-    static constexpr uint32_t object_group = 0, vtt_group = 1, result_group = 1;
+    static constexpr uint32_t object_group = 0, result_group = 1;
     static uint32_t piece_count(const Passed &p);
     void abi_signature(const CallShape &shape, AbiSignature &out) const;
     /* Apple's arm64 ABI ("C++ ABI: Constructors and destructors ... return
@@ -324,9 +347,11 @@ class Lowering
     /* a base class subobject under construction or destruction
        ([abi:mangling-special-ctor-dtor]: the base object variants): the
        VTT its constructor or destructor is given, when its class has
-       virtual bases */
+       virtual bases, or the delegating constructor's own answer to whether
+       the object is a complete one (none: it is not) */
     struct BaseSubobject {
         Optional<codegen::gen::Value> vtt;
+        Optional<codegen::gen::Value> most_derived;
     };
     /* [dcl.init] (initialization.cpp): the object of class or array type at
        `at` initialized by `initializer`, a prvalue of the type;
@@ -845,6 +870,7 @@ class Lowering
                          codegen::gen::FunctionBuilder &b);
     void discarded(Expression e, codegen::gen::FunctionBuilder &b);
     /* (a result of class type into `into`, or a temporary: its address) */
+    codegen::gen::Value os_log(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value builtin_call(Expression e,
                                      codegen::gen::FunctionBuilder &b,
                                      Optional<codegen::gen::Value> into);
@@ -920,6 +946,9 @@ class Lowering
        its class has no virtual bases */
     Symbol constructor_symbol(Function f, bool complete);
     bool complete_variant_elsewhere(Function f);
+    void refuse_condition_alone(Function f, const OwnedBuffer &name);
+    /* a function with an enable_if condition has a symbol */
+    bool conditions_used = false;
     Symbol complete_constructor(Function f);
     Symbol complete_destructor(Class c);
     /* [ext:gnu_attributes]: what is asked of a function's or variable's
@@ -1365,10 +1394,23 @@ class Lowering
     void leave(codegen::gen::FunctionBuilder &b, bool result_made = false);
     void call_structor(Symbol structor, bool destructor, codegen::gen::Value at,
                        codegen::gen::FunctionBuilder &b, bool may_throw = true,
-                       Optional<BaseSubobject> base = none_value);
-    /* the parameters every variant of a constructor or destructor of class
-       `c` begins with, but the object: its VTT, of a base object one */
-    static bool takes_vtt(Class c, bool complete);
+                       Optional<BaseSubobject> base = none_value,
+                       CallShape::Hidden hidden = CallShape::Hidden::None);
+    codegen::gen::Value destructor_object(Class c, codegen::gen::Value at,
+                                          bool complete,
+                                          codegen::gen::FunctionBuilder &b);
+    /* what a constructor or destructor of class `c` is given besides the
+       object and its parameters: `complete`, the complete object one */
+    CallShape::Hidden hidden_parameter(Class c, bool destructor,
+                                       bool complete) const;
+    /* ... its value for a complete object (`base` none), or a base class
+       subobject */
+    codegen::gen::Value hidden_argument(CallShape::Hidden hidden,
+                                        const Optional<BaseSubobject> &base,
+                                        codegen::gen::FunctionBuilder &b);
+    /* the parameter the function being lowered is given, kept */
+    void take_hidden(CallShape::Hidden hidden, codegen::gen::Value given,
+                     codegen::gen::FunctionBuilder &b);
     /* [class.virtual] (virtual-tables.cpp): a polymorphic class's virtual
        table ([abi:vtable-components]) and type_info object
        ([abi:rtti-layout]), defined here or in the unit of its key
@@ -1388,6 +1430,11 @@ class Lowering
         Optional<Symbol> vtable, vtt, typeinfo, complete, deleting;
         /* table_home, once asked */
         Optional<TableHome> home = none_value;
+        /* Microsoft's: the first of its vftables and of its vbtables in
+           table_symbols, in the order MicrosoftTables gives them, and the
+           hierarchy its type information describes */
+        Optional<uint32_t> function_tables, base_tables;
+        Optional<Symbol> hierarchy;
     };
     OwnedArray<ClassSymbols> class_symbols;
     ClassSymbols &symbols_of(Class c);
@@ -1430,9 +1477,82 @@ class Lowering
                                      codegen::gen::FunctionBuilder &b);
     /* [class.virtual]/2: the address of the final overrider of virtual
        function `f` of the object `object` points to, read from its
-       virtual table */
-    codegen::gen::Value virtual_callee(Function f, codegen::gen::Value object,
+       virtual table; Microsoft's: `object` becomes what the function is
+       given */
+    codegen::gen::Value virtual_callee(Function f, codegen::gen::Value &object,
                                        codegen::gen::FunctionBuilder &b);
+    /* [impl.clang], Microsoft's ABI (microsoft-virtual-tables.cpp) */
+    MicrosoftTables microsoft_tables;
+    OwnedArray<Symbol> table_symbols;
+    uint32_t function_table_symbols(Class c);
+    uint32_t base_table_symbols(Class c);
+    Symbol function_table(Class c, const TablePointer &pointer);
+    Symbol base_table(Class c, const TablePointer &pointer);
+    /* the bytes of a table or a piece of type information, its symbol named
+       before what it holds */
+    Symbol table_object(Class c, const OwnedBuffer &name, uint32_t size,
+                        uint32_t alignment);
+    Symbol object_locator(Class c, const TablePointer &pointer,
+                          CheckedSpan<const Class> path);
+    Symbol hierarchy_descriptor(Class c);
+    Symbol base_descriptor(Class c, const MicrosoftBase &where,
+                           uint32_t contained);
+    Symbol type_descriptor(Type type);
+    struct BaseDescriptor {
+        MicrosoftBase where;
+        Symbol symbol;
+        /* the next of the same class (0: none), one more than its place */
+        uint32_t next = 0;
+    };
+    OwnedArray<BaseDescriptor> base_descriptors;
+    /* ... the last of each class, one more than its place */
+    unordered_map<uint32_t, uint32_t> last_base_descriptor;
+    /* the pointers to the vftables of `c` and the vtordisps, or (of a
+       complete object, before anything is constructed) to the vbtables, of
+       the object at `at` */
+    void store_function_tables(Class c, codegen::gen::Value at,
+                               codegen::gen::FunctionBuilder &b);
+    void store_base_tables(Class c, codegen::gen::Value at,
+                           codegen::gen::FunctionBuilder &b);
+    /* how far a virtual base is from its class's own object, by the object's
+       vbtable: `entry` bytes into the one whose pointer is at `pointer` */
+    codegen::gen::Value base_table_offset(codegen::gen::Value pointer,
+                                          int64_t entry,
+                                          codegen::gen::FunctionBuilder &b);
+    /* where `function`, or (none) the destructor, of `c` is called through;
+       none, and refused, where it has no table */
+    Optional<VirtualSlot> virtual_slot(Class c, Optional<Function> function);
+    /* the object of class `c` at `at`, as the function in `slot` is given
+       it */
+    codegen::gen::Value slot_object(codegen::gen::Value at, Class c,
+                                    const VirtualSlot &slot,
+                                    codegen::gen::FunctionBuilder &b);
+    /* how far past the object's start `this` is given to the virtual
+       function, or (none) to the destructor: a table's place in `c` */
+    int64_t given_past(Class c, Optional<Function> function);
+    /* the vftable of the subobject at `offset` in an object of class `c` */
+    Optional<Symbol> function_table_at(Class c, uint64_t offset);
+    Symbol microsoft_thunk(const FunctionTableEntry &entry);
+    Symbol table_entry_symbol(const VirtualMember &member);
+    codegen::gen::Value adjusted_object(const MicrosoftThunk &thunk,
+                                        codegen::gen::Value object,
+                                        codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value adjusted_result(const MicrosoftThunk &thunk,
+                                        codegen::gen::Value result,
+                                        codegen::gen::FunctionBuilder &b);
+    /* the body of ??_E: the object at `object`, or the elements of an array
+       from there, destroyed and freed as `flags` says */
+    void vector_deleting_body(Class c, codegen::gen::Value object,
+                              codegen::gen::Value flags,
+                              codegen::gen::FunctionBuilder &b);
+    void free_as_global(Class c, codegen::gen::Value object, bool array,
+                        codegen::gen::Value size,
+                        codegen::gen::FunctionBuilder &b);
+    /* the object the run-time library is asked about, which begins with a
+       vftable pointer: `offset` from `at` */
+    codegen::gen::Value polymorphic_part(Class c, codegen::gen::Value at,
+                                         codegen::gen::Value &offset,
+                                         codegen::gen::FunctionBuilder &b);
     /* the bodies of the destructor variants that call another: a deleting
        one the complete object's, then operator delete(void*, size_t) of
        its storage ([class.dtor]/12); a complete object's one of a class
@@ -1454,17 +1574,20 @@ class Lowering
         VtableComponent entry;
         Symbol symbol;
         bool emitted = false;
-        /* it calls what the object's virtual table has for the function
+        /* it calls what is there in the object's virtual table
            (table_thunk_symbol), not the function */
-        bool through_table = false;
+        Optional<uint32_t> table_slot;
+        /* Microsoft's (`entry` says what it calls) */
+        Optional<FunctionTableEntry> microsoft;
     };
     OwnedArray<ThunkBody> thunks;
     /* [impl.clang], the Microsoft ABI: what a pointer to the virtual
        member function `f` holds, a function that calls the final
-       overrider */
-    Symbol table_thunk_symbol(Function f);
+       overrider, the entry `slot` of the table */
+    Symbol table_thunk_symbol(Function f, uint32_t slot);
     Symbol thunk_symbol(const VtableComponent &entry);
     void thunk_body(const ThunkBody &body);
+    void table_thunk_body(const ThunkBody &body);
     codegen::gen::Value adjusted(codegen::gen::Value pointer, int64_t constant,
                                  int64_t entry, bool result,
                                  codegen::gen::FunctionBuilder &b);
@@ -1485,6 +1608,8 @@ class Lowering
                                         codegen::gen::FunctionBuilder &b);
     /* the VTT the constructor or destructor being lowered was given */
     Optional<codegen::gen::Value> vtt_value;
+    /* ... or whether its object is a complete one */
+    Optional<codegen::gen::Value> most_derived;
     /* [expr.new], [expr.delete], [expr.prim.id.dtor] (new-delete.cpp) */
     codegen::gen::Value new_expression(Expression e,
                                        codegen::gen::FunctionBuilder &b);
@@ -1615,6 +1740,10 @@ class Lowering
                                      codegen::gen::FunctionBuilder &b);
     void destroy_virtually(Class c, bool deleting, codegen::gen::Value at,
                            codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value destroy_through_table(Class c,
+                                              Flags<DeletingFlag> flags,
+                                              codegen::gen::Value at,
+                                              codegen::gen::FunctionBuilder &b);
     void call_destructor(codegen::gen::Value callee, bool deleting,
                          codegen::gen::Value at, bool may_throw,
                          codegen::gen::FunctionBuilder &b);

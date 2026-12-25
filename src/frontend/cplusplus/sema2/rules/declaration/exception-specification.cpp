@@ -101,6 +101,7 @@ Checked DeclarationRules::noexcept_specifier(SyntaxElement written,
     if (declares)
         object = declarator_object(list, place);
     if (declares && place.of != DeclaratorOf::Other &&
+        place.of != DeclaratorOf::Parameter &&
         place.of != DeclaratorOf::Typedef && place.deferred) {
         list.exception = context.exception_specification({});
         place.deferred->await({.specification = *list.exception,

@@ -734,17 +734,26 @@ void BackEnd::align(Symbol object, uint32_t alignment)
 
 /* the bytes of `symbol`, with the addresses as the unit's relocations */
 void BackEnd::raw_data(uint32_t symbol, CheckedSpan<const uint8_t> bytes,
-                       CheckedSpan<const StoredAddress> addresses)
+                       CheckedSpan<const StoredAddress> addresses,
+                       Optional<Symbol> before)
 {
     relocations.resize(0);
-    for (const StoredAddress &stored : addresses)
+    for (const StoredAddress &stored : addresses) {
+        uint8_t size = 8;
+        if (stored.in_image)
+            size = 4;
         relocations.append({.offset = stored.offset,
                             .reference = stored.symbol.reference(),
                             .addend = stored.addend,
-                            .size = 8,
-                            .image_relative = false});
+                            .size = size,
+                            .image_relative = stored.in_image});
+    }
+    uint32_t reference = 0;
+    if (before)
+        reference = before->reference();
     cc::ast_builder_symbol_raw_data(&unit, symbol, bytes.data(), bytes.size(),
-                                    relocations.data(), relocations.size());
+                                    relocations.data(), relocations.size(),
+                                    reference);
 }
 
 void BackEnd::contents(Symbol object, CheckedSpan<const uint8_t> bytes,
@@ -790,7 +799,7 @@ Symbol BackEnd::defined_contents(const char *name, size_t length,
                                         length, type, storage, flags, 0);
     cc::ast_builder_symbol_align(&unit, s, alignment);
     raw_data(s, {data.bytes.data(), data.bytes.size()},
-             {data.addresses.data(), data.addresses.size()});
+             {data.addresses.data(), data.addresses.size()}, data.before);
     cc::ast_builder_toplevel(&unit, s);
     return Symbol(s);
 }

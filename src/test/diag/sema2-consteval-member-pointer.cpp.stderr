@@ -1,0 +1,17 @@
+sema2-consteval-member-pointer.cpp:18:16: error: constexpr variable 'kept' must be initialized by a constant expression [dcl.constexpr]
+   18 | constexpr auto kept = &A::get;
+      |                ^      - pointer to a consteval declaration is not a constant expression
+sema2-consteval-member-pointer.cpp:18:23: note: pointer to a consteval declaration is not a constant expression
+sema2-consteval-member-pointer.cpp:21:31: error: cannot take address of consteval function 'get' outside of an immediate invocation [expr.prim.id]
+   21 |     int (A::*local)() const = &A::get;
+      |                               ^
+sema2-consteval-member-pointer.cpp:22:26: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+   22 |     int (*other)() = &A::one;
+      |                          ^
+sema2-consteval-member-pointer.cpp:17:12: error: cannot take address of consteval function 'get' outside of an immediate invocation [expr.prim.id]
+   17 | auto bad = &A::get;
+      |            ^
+sema2-consteval-member-pointer.cpp:18:23: error: cannot take address of consteval function 'get' outside of an immediate invocation [expr.prim.id]
+   18 | constexpr auto kept = &A::get;
+      |                       ^
+5 errors generated.

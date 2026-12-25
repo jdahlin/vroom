@@ -1,0 +1,7 @@
+_ZN5StoreIJ5Bytes9AlsoBytesEE4dataEv weak comdat
+_ZN5StoreIJ5WordsEE4dataEv weak comdat
+_ZN5StoreIJ5WordsEE4madeIiEENS0_4unitET_ weak comdat
+_ZNK5SizedI5BytesE5countEv weak comdat
+_ZNK5SizedI9AlsoBytesE5countEv weak comdat
+_ZNK9AlsoBytes4sizeEv weak comdat
+main global

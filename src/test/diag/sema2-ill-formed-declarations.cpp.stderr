@@ -1,21 +1,6 @@
 sema2-ill-formed-declarations.cpp:128:8: error: an enum-base in the opaque-enum-declaration of an unscoped enumeration ([dcl.enum])
   128 | enum E2;
       |        ^
-sema2-ill-formed-declarations.cpp:237:7: error: a type-name that lookup finds declared, not an undeclared name ([basic.lookup.unqual])
-  237 | const f(int);
-      |       ^
-sema2-ill-formed-declarations.cpp:241:7: error: a type-name that lookup finds declared, not an undeclared name ([basic.lookup.unqual])
-  241 | const x;
-      |       ^
-sema2-ill-formed-declarations.cpp:242:8: error: a type-name that lookup finds declared, not an undeclared name ([basic.lookup.unqual])
-  242 | inline y;
-      |        ^
-sema2-ill-formed-declarations.cpp:246:18: error: a type-name that lookup finds declared, not an undeclared name ([basic.lookup.unqual])
-  246 | struct S { const f(); explicit g(); };
-      |                  ^
-sema2-ill-formed-declarations.cpp:246:32: error: a type-name that lookup finds declared, not an undeclared name ([basic.lookup.unqual])
-  246 | struct S { const f(); explicit g(); };
-      |                                ^
 sema2-ill-formed-declarations.cpp:266:18: error: expected a type-name or decltype-specifier after '~' ([expr.prim.id.unqual])
   266 | void f(A a) { a.~auto(); }
       |                  ^
@@ -208,9 +193,12 @@ sema2-ill-formed-declarations.cpp:203:16: error: template parameter has a differ
   203 | template<class T> struct A;
       |                ^
 sema2-ill-formed-declarations.cpp:202:32: note: previous template declaration is here
-sema2-ill-formed-declarations.cpp:209:26: error: requires clause differs in template redeclaration [temp.over.link]
+sema2-ill-formed-declarations.cpp:209:16: error: type constraint differs in template redeclaration [temp.over.link]
+  208 | template<C T> struct A;
+      |                      - previous template declaration is here
   209 | template<class T> struct A;
-      |                          ^
+      |                ^
+sema2-ill-formed-declarations.cpp:208:22: note: previous template declaration is here
 sema2-ill-formed-declarations.cpp:214:6: error: template specialization requires 'template<>' [temp.expl.spec]
   214 | void Q<int>();
       |      ^
@@ -226,6 +214,21 @@ sema2-ill-formed-declarations.cpp:228:48: error: function template partial speci
 sema2-ill-formed-declarations.cpp:233:27: error: function template partial specialization is not allowed [temp.class.spec]
   233 | template<class T> void N::f<T*>() {}
       |                           ^
+sema2-ill-formed-declarations.cpp:237:1: error: a type specifier is required for all declarations [dcl.type]
+  237 | const f(int);
+      | ^
+sema2-ill-formed-declarations.cpp:241:1: error: a type specifier is required for all declarations [dcl.type]
+  241 | const x;
+      | ^
+sema2-ill-formed-declarations.cpp:242:1: error: a type specifier is required for all declarations [dcl.type]
+  242 | inline y;
+      | ^
+sema2-ill-formed-declarations.cpp:246:18: error: a type specifier is required for all declarations [dcl.type]
+  246 | struct S { const f(); explicit g(); };
+      |                  ^
+sema2-ill-formed-declarations.cpp:246:23: error: 'explicit' can only appear on non-static member functions [dcl.fct.spec]
+  246 | struct S { const f(); explicit g(); };
+      |                       ^
 sema2-ill-formed-declarations.cpp:251:8: error: nested name specifier 'n48::E' for declaration does not refer into a class, class template or class template partial specialization [dcl.meaning]
   251 | int E::a;
       |        ^

@@ -25,7 +25,8 @@ void DeferredMembers::declared(Function function,
         return;
     uint32_t left = 0;
     for (Parameter parameter : function.parameters())
-        if (parameter.has_default && !parameter.default_argument)
+        if (parameter.has_default && !parameter.default_argument &&
+            !parameter.default_refused)
             left++;
     /* (the last ones recorded, but for those of a lambda-expression or a
        class in the parameters' types) */
@@ -139,6 +140,8 @@ uint32_t DeferredMembers::function_arguments(DeclarationRules &rules,
                 pending[next].initializer, parameter.type,
                 function.constexpr_kind() == ConstexprKind::Consteval))
             context.set_default_argument(function, i, *value);
+        else if (value.diagnosed())
+            context.parameter_default_refused(parameter.where);
         context.closures_written_in(closures, function,
                                     function.parameters().size() - i);
         next++;

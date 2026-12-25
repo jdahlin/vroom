@@ -18,6 +18,7 @@
  * ([temp.res]/8), and instantiated by each call.  In a template the
  * closure type is the pattern of each instantiation's own.
  */
+#include "../template/unexpanded-packs.h"
 #include "../class/class-completion.h"
 #include "../declaration/coroutine-definition.h"
 #include "lambda.h"
@@ -25,6 +26,7 @@
 #include "../../context/unexpanded.h"
 #include "../class/special-members.h"
 #include "../declaration/attributes.h"
+#include "../overload/enable-if.h"
 #include "../initialization/initialization.h"
 #include "../statement/statements.h"
 #include "../template/constraint-expressions.h"
@@ -44,7 +46,7 @@ Expression LambdaRules::made(Location at, Closure closure,
 }
 
 /* the operator's body ([dcl.fct.def.general]) */
-Checked LambdaRules::body(LambdaExpression written, LambdaBody &lambda,
+Checked LambdaRules::body(syntax::CompoundStatement written, LambdaBody &lambda,
                           Type returns, FunctionParameters parameters)
 {
     Restore<uint32_t> evaluated(context.within.unevaluated, 0);
@@ -55,11 +57,12 @@ Checked LambdaRules::body(LambdaExpression written, LambdaBody &lambda,
     FunctionScope scope(context, returns, context.parameter_list(parameters),
                         lambda.call);
     context.nesting.member_defined = member_defined;
+    context.coroutine.definition = lambda.call->where();
     Scope parameter_scope = context.scope();
     lambda.constants = context.constant_names.size();
     ExpressionIndex start = context.next_expression();
     StatementRules statements(context);
-    auto analysed = statements.compound_statement(written.compound_statement());
+    auto analysed = statements.compound_statement(written);
     if (lambda.constexpr_)
         if (Checked literal = FunctionDefinitionRules::literal_signature(
                 context, *lambda.call, context.parameter_list(parameters));
@@ -70,9 +73,13 @@ Checked LambdaRules::body(LambdaExpression written, LambdaBody &lambda,
     if (lambda.constexpr_)
         has_result = static_cast<bool>(
             FunctionDefinitionRules(declarations)
-                .constexpr_result(*lambda.call, static_cast<bool>(analysed)));
-    if (!analysed)
+                .constexpr_result(*lambda.call, static_cast<bool>(analysed),
+                                  !analysed && !analysed.unsupported()));
+    if (!analysed) {
+        if (!analysed.unsupported())
+            (void)CoroutineRules::finish(context, *lambda.call, false);
         return analysed.failure();
+    }
     if (Checked deduced =
             PlaceholderRules(context).finish_return_deduction(*lambda.call);
         !deduced)
@@ -80,7 +87,7 @@ Checked LambdaRules::body(LambdaExpression written, LambdaBody &lambda,
     if (Checked checked = constant_names_captured(lambda, start); !checked)
         return checked.failure();
     Function call = *lambda.call;
-    if (Checked checked = CoroutineRules::finish(context, call); !checked)
+    if (Checked checked = CoroutineRules::finish(context, call, true); !checked)
         return checked.failure();
     SpecialMemberRules special(context);
     special.prepare_calls(call);
@@ -317,18 +324,20 @@ Checked LambdaRules::declarator_specifiers(LambdaDeclarator declared,
                 static_lambda(specifiers, closure.has_lambda_capture());
             !checked)
             return checked;
-    if (Checked checked =
-            attributes(context, declared.attribute_specifier_seq(),
-                       AttributeSubject::Type);
-        !checked)
-        return checked;
     ScratchFrame<SyntaxElement> gnu(context.scratch);
     syntax::gnu_attribute_specifiers(SyntaxRef(declared), &gnu);
-    for (SyntaxElement e : gnu)
+    /* (a seq of GNU's alone is one of those) */
+    bool standard = true;
+    for (SyntaxElement e : gnu) {
+        standard = standard && !(e == declared.attribute_specifier_seq());
         if (Checked checked =
                 attributes(context, e, AttributeSubject::Function, effects);
             !checked)
             return checked;
+    }
+    if (standard)
+        return attributes(context, declared.attribute_specifier_seq(),
+                          AttributeSubject::Type);
     return done;
 }
 
@@ -482,8 +491,10 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     bool generic = !parameters.empty();
     if (outer)
         lambda.generic_depth = outer->generic_depth;
+    if (generic)
+        lambda.own_depth = parameters[0].position.depth;
     if (generic && !lambda.generic_depth)
-        lambda.generic_depth = parameters[0].position.depth;
+        lambda.generic_depth = lambda.own_depth;
     Scope declared_in = context.scope();
     if (generic)
         declared_in = context.template_parameter_scope(parameters);
@@ -515,8 +526,16 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
         if (declared.trailing_return_type()) {
             EnteredScope in(context,
                             *context.parameter_list(list).declarator_scope());
+            context.unexpanded_in_lambda = false;
             auto type = declarations.type_id(
                 declared.trailing_return_type().type_id(), true);
+            if (type)
+                if (Checked checked = expanded(
+                        context, *type,
+                        context.location(declared.trailing_return_type()),
+                        "declaration type");
+                    !checked)
+                    type = checked.failure();
             if (type)
                 returns = *type;
             else
@@ -526,6 +545,10 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     if (Checked checked = object_parameter(written, closure, specifiers, list);
         !checked)
         return checked.failure();
+    if (effects.diagnose_count)
+        if (Checked checked = EnableIfRules(context).diagnoses(effects, list);
+            !checked)
+            return checked.failure();
     TemplateConstraints constraints;
     if (Checked checked = operator_constraints(written, lambda, auto_,
                                                parameters, list, constraints);
@@ -551,10 +574,23 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     call.add_symbol_attributes(context, by_pragma);
     if (specifiers.static_)
         call.mark_static_member(context);
-    if (Checked analysed = body(written, lambda, returns, list); !analysed)
+    uint32_t packs = context.closure_pack_count();
+    bool unexpanded_return = !trailing && context.unexpanded_in_lambda;
+    context.unexpanded_in_lambda = false;
+    if (Checked analysed =
+            body(written.compound_statement(), lambda, returns, list);
+        !analysed) {
+        context.lambda_without_packs =
+            context.unexpanded_in_lambda &&
+            !names_packs_around(context, closure_class, packs);
         return analysed.failure();
-    if (!trailing)
+    }
+    if (!trailing) {
+        context.lambda_without_packs =
+            unexpanded_return &&
+            !names_packs_around(context, closure_class, packs);
         return trailing.failure();
+    }
     if (lambda.in_template) {
         implicit_packs(closure, call, explicit_captures);
         return new (context) LambdaNode(at, closure_class);
@@ -565,6 +601,80 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
          c = closure.next_capture(*c))
         values.append(closure.capture(*c).initializer);
     return made(at, closure, values);
+}
+
+/* [ext:clang_blocks]: a block literal, analysed as a lambda-expression that
+   captures by copy; its type is a pointer to block of its body's type */
+Analysed<Expression> LambdaRules::block(ClangBlockLiteral written)
+{
+    Location at = context.location(written);
+    if (Checked checked = attributes(context, written.attribute_specifier_seq(),
+                                     AttributeSubject::Function);
+        !checked)
+        return checked.failure();
+    Class closure_class =
+        context.declare_closure(at, context.closure_function());
+    Closure closure = *closure_class.closure();
+    Optional<LambdaBody &> outer = context.active_lambda();
+    LambdaBody lambda{.closure = closure_class,
+                      .call = none_value,
+                      .outer = outer,
+                      .enclosing = context.enclosing_function(),
+                      .introducer = at,
+                      .capture_default = CaptureDefault::Copy,
+                      .in_template = context.in_template()};
+    if (outer)
+        lambda.generic_depth = outer->generic_depth;
+    Restore<Optional<Class>> around(context.lambda_closure, closure_class);
+    EnteredScope members(context, closure_class.members());
+    ScratchFrame<TemplateParameter> none(context.scratch);
+    FunctionParameters list = context.parameters_start();
+    if (LambdaDeclarator declared = written.lambda_declarator()) {
+        AttributeEffects effects;
+        syntax::LambdaSpecifiers specifiers;
+        if (Checked checked =
+                declarator_specifiers(declared, lambda, specifiers, effects);
+            !checked)
+            return checked.failure();
+        DeclarationRules declarations(context);
+        ScratchFrame<PlaceholderParameter> auto_(context.scratch);
+        auto clause = lambda_parameters(
+            declarations, declared, list,
+            {.clause = declared, .placeholders = auto_, .parameters = none});
+        if (!clause)
+            return clause.failure();
+        list = *clause;
+    }
+    list.object_cv = {.const_ = true};
+    declare_operator(lambda, none, Type::placeholder(), list,
+                     ConstexprKind::None, {});
+    (*lambda.call).mark_inline(context);
+    if (Checked analysed = body(written.compound_statement(), lambda,
+                                Type::placeholder(), list);
+        !analysed)
+        return analysed.failure();
+    if (lambda.in_template)
+        return block_of(at, new (context) LambdaNode(at, closure_class));
+    ClassCompletion(context).complete(closure_class);
+    ScratchFrame<Expression> values(context.scratch);
+    for (Optional<CaptureIndex> c = closure.first_capture(); c;
+         c = closure.next_capture(*c))
+        values.append(closure.capture(*c).initializer);
+    return block_of(at, made(at, closure, values));
+}
+
+Expression LambdaRules::block_of(Location at, Expression closure)
+{
+    /* (a template's: known in the instantiation) */
+    if (closure.kind() == ExpressionKind::Lambda)
+        return new (context) BlockLiteralNode(at, closure, closure.type());
+    Function call = *closure.type().as_class()->closure()->call_function();
+    FunctionParameters parameters = call.declared_parameters();
+    parameters.object_cv = {};
+    return new (context)
+        BlockLiteralNode(at, closure,
+                         context.block_pointer_to(context.function_type(
+                             call.return_type(), parameters)));
 }
 
 /* [temp.param], [dcl.spec.auto]/2: the parameters of a generic lambda's

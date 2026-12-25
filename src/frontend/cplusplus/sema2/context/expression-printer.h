@@ -25,6 +25,9 @@ class ExpressionPrinter
     void print(Expression e, unsigned allowed = 99);
     void designator(Expression e);
     void print_written(Expression e, unsigned allowed);
+    /* a pointer, a pointer to member, std::nullptr_t or a function: of its
+       values only the null one has a spelling */
+    static bool holds_address(Type type);
     /* a value of the model of `type`, as clang prints an APValue */
     void value(ConstantValue v, Type type);
     /* the values of a binary operator's operands, `l op r` */

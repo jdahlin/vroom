@@ -34,6 +34,18 @@ bool Parser::pack_index_follows()
            !at(PreprocessingOpOrPunc::LeftBracket, 3);
 }
 
+/* whether a pack of types indexed is followed by ( or {: an explicit type
+   conversion */
+bool Parser::initializer_after_pack_index()
+{
+    unsigned length = 0;
+    if (classify_name(0, &length, false) != NameClass::Type)
+        return false;
+    unsigned end = group_end(2);
+    return at(PreprocessingOpOrPunc::LeftParenthesis, end) ||
+           at(PreprocessingOpOrPunc::LeftBrace, end);
+}
+
 NodeIndex Parser::clang_pack_index(SyntaxKind kind)
 {
     size_t mark = begin_node();

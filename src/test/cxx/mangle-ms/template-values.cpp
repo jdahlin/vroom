@@ -29,6 +29,15 @@ void all() {
   pk(); pk(1); pk(1,2.0,'c'); pn<>(); pn<1,2,-3>(); tt<X1>(); tt<Al>();
 }
 
+namespace parameter_object {
+struct X { int v; };
+template <const X &r> int value() { return r.v; }
+template <X x> int through() { return value<x>(); }
+int both() { return through<X{1}>() + through<X{2}>(); }
+}
+// MANGLE: ??$value@$1??__N2UX@parameter_object@@H00@@@parameter_object@@YAHXZ
+// MANGLE: ??$value@$1??__N2UX@parameter_object@@H01@@@parameter_object@@YAHXZ
+// MANGLE: ??__N2UX@parameter_object@@H01@@
 // MANGLE: ??$arr@$2UArr@@3H00@01@02@@@@@YAXXZ
 // MANGLE: ??$au@$M$$T0A@@@YAXXZ
 // MANGLE: ??$au@$MH02@@YAXXZ

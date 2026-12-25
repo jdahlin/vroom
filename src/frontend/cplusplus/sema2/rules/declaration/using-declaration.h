@@ -48,16 +48,26 @@ class UsingRules
     /* [namespace.udecl]/5: "A using-declaration shall not name a
        template-id." (clang's words) */
     [[nodiscard]] Failed template_id_named(UsingDeclarator written);
-    Checked unresolved_introduced(SyntaxElement id, Name name);
+    /* (none: one was there already) */
+    Analysed<Optional<Declaration>> unresolved_introduced(Location at,
+                                                          Name name);
+    /* the attributes after a using-declarator that `listed` keeps and
+       those before its declaration, but
+       using_if_exists none that would change something: whether it is
+       there */
+    Analysed<bool> using_if_exists(const syntax::ListedUsing &listed,
+                                   const AttributeEffects &leading);
     Checked using_declarator(UsingDeclarator written, bool typename_,
                              bool if_exists);
     Checked member_using_declarator(UsingDeclarator written,
-                                    MemberAccessGiven access, bool pack);
+                                    MemberAccessGiven access, bool pack,
+                                    bool if_exists);
     /* the members `name` of `base`, a base class of the class whose scope is
        current, introduced in it */
     Checked introduce_members(Location at, Class base, Name name,
                               bool typename_, MemberAccessGiven access,
-                              Optional<Type> conversion = none_value);
+                              Optional<Type> conversion = none_value,
+                              bool if_exists = false);
     /* (none: it was there already) */
     Analysed<Optional<Declaration>> introduce(Location id, Declaration target);
     Context &context;

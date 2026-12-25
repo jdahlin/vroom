@@ -1,0 +1,85 @@
+sema2-condition-attributes.cpp:21:10: error: too large [ext:clang_diagnose_if]
+   21 |     nine.take();
+      |          ^
+sema2-condition-attributes.cpp:10:60: note: from 'diagnose_if' attribute on 'take':
+   10 |     void take() const diagnose(this->n > limit, "too large");
+      |                                                            ^
+sema2-condition-attributes.cpp:24:10: error: nothing to add to [ext:clang_diagnose_if]
+   24 |     zero + 1;
+      |          ^
+sema2-condition-attributes.cpp:11:67: note: from 'diagnose_if' attribute on 'operator+':
+   11 |     void operator+(int) const diagnose(n == 0, "nothing to add to");
+      |                                                                   ^
+sema2-condition-attributes.cpp:26:9: error: assigned [ext:clang_diagnose_if]
+   26 |     one = 1;
+      |         ^
+sema2-condition-attributes.cpp:12:58: note: from 'diagnose_if' attribute on 'operator=':
+   12 |     void operator=(int) const diagnose(n == 1, "assigned");
+      |                                                          ^
+sema2-condition-attributes.cpp:27:23: error: converted [ext:clang_diagnose_if]
+   27 |     bool a = one, b = two;
+      |                       ^
+sema2-condition-attributes.cpp:13:55: note: from 'diagnose_if' attribute on 'operator':
+   13 |     operator bool() const diagnose(n == 2, "converted");
+      |                                                       ^
+sema2-condition-attributes.cpp:32:18: error: never zero [ext:clang_diagnose_if]
+   30 | template <int N> int never() diagnose(N == 0, "never zero") { return N; }
+      |                                                           - from 'diagnose_if' attribute on 'never':
+   31 | int (*fine)() = never<1>;
+   32 | int (*wrong)() = never<0>;
+      |                  ^
+sema2-condition-attributes.cpp:30:59: note: from 'diagnose_if' attribute on 'never':
+sema2-condition-attributes.cpp:38:5: error: not nil [ext:clang_diagnose_if]
+   36 |     auto f = [](int i) diagnose(i, "not nil") {};
+      |                                             - from 'diagnose_if' attribute on 'operator()':
+   37 |     f(0);
+   38 |     f(1);
+      |     ^
+sema2-condition-attributes.cpp:36:45: note: from 'diagnose_if' attribute on 'operator()':
+sema2-condition-attributes.cpp:44:5: error: expression contains unexpanded parameter pack 'Each' [temp.variadic]
+   44 |     []() diagnose(Each, "unexpanded") {}();
+      |     ^
+sema2-condition-attributes.cpp:43:6: error: one is set [ext:clang_diagnose_if]
+   43 |     ([]() diagnose(Each, "one is set") {}(), ...);
+      |      ^                               - from 'diagnose_if' attribute on 'operator()':
+  ...
+   46 | template void packs<false, true>();
+      |               - in instantiation of function template specialization 'packs' requested here
+sema2-condition-attributes.cpp:43:38: note: from 'diagnose_if' attribute on 'operator()':
+sema2-condition-attributes.cpp:46:15: note: in instantiation of function template specialization 'packs' requested here
+sema2-condition-attributes.cpp:49:45: error: no matching function for call to 'even' [over.match.viable]
+   48 | int even(int n) enable(n % 2 == 0);
+      |     - candidate disabled: off
+   49 | template <int N> int in_template() { return even(N) + even(4); }
+      |                                             ^
+sema2-condition-attributes.cpp:48:5: note: candidate disabled: off
+sema2-condition-attributes.cpp:53:34: error: member access into incomplete type 'Open' [expr.ref]
+   51 | struct Open {
+      |        - definition of 'Open' is not complete until the closing '}'
+   52 |     bool b;
+   53 |     void early(Open o) enable(o.b);
+      |                                  ^
+sema2-condition-attributes.cpp:51:8: note: definition of 'Open' is not complete until the closing '}'
+sema2-condition-attributes.cpp:62:27: error: member access into incomplete type 'Defining' [expr.ref]
+   59 | struct Defining {
+      |        - definition of 'Defining' is not complete until the closing '}'
+  ...
+   62 |     char size[sizeof(one().x)];
+      |                           ^
+sema2-condition-attributes.cpp:59:8: note: definition of 'Defining' is not complete until the closing '}'
+sema2-condition-attributes.cpp:71:11: error: out-of-line definition of 'f' does not match any declaration in 'Two' [dcl.meaning]
+   71 | void Two::f(int n) enable(n == 1) {}
+      |           ^
+sema2-condition-attributes.cpp:75:7: error: no matching member function for call to 'f' [over.match.viable]
+   75 |     t.f(1);
+      |       ^
+sema2-condition-attributes.cpp:69:10: note: candidate disabled: off
+   69 |     void f(int n) enable(n == 0);
+      |          ^
+sema2-condition-attributes.cpp:79:23: error: no matching function for call to 'here' [over.match.viable]
+   78 | int here(int line = __builtin_LINE()) enable(line == 1000);
+      |     - candidate disabled: off
+   79 | int at_another_line = here();
+      |                       ^
+sema2-condition-attributes.cpp:78:5: note: candidate disabled: off
+14 errors generated.

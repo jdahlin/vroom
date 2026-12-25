@@ -32,10 +32,14 @@ ConversionFunctionRules::conversion_type(ConversionFunctionId written)
     ScratchFrame<SyntaxElement> operators(context.scratch);
     TypeSpecifierSeq specifiers =
         syntax::conversion_type_parts(written, &operators);
-    if (Checked checked = rules.defines_no_type(specifiers, "a type specifier");
-        !checked)
-        return checked.failure();
     DeclSpecifiers allowed{.placeholder_allowed = true};
+    if (Checked checked = rules.defines_no_type(specifiers, "a type specifier");
+        !checked) {
+        /* ([impl.clang]: a class defined there is declared all the same) */
+        if (ClassSpecifier::accepts(syntax::type_definition(specifiers).kind()))
+            (void)rules.decl_specifier_seq(specifiers, true, allowed);
+        return checked.failure();
+    }
     auto type = rules.decl_specifier_seq(specifiers, true, allowed);
     if (!type)
         return type;

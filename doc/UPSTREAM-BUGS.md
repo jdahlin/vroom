@@ -59,6 +59,18 @@ clang names the guard of `b` `?$TSS1@?1??g@@YAHXZ@4HA`, cl `?$TSS0@...`: clang n
 static local variable (`getStaticLocalNumber`), cl those that have a guard.  Linked together at
 `-O2`, where each unit has `g` inline, `b` is initialized twice.  v++ has clang's names.
 
+## 5. Microsoft's ABI: three class layouts that are not cl's
+
+Found 2026-12-25, clang 23.1.6 against cl 19.52, `--target=x86_64-pc-windows-msvc`: `#pragma pack` and a member whose class has
+a small `__declspec(align)`, `[[msvc::no_unique_address]]` in a class with bases, `__declspec(empty_bases)` with a vfptr base and
+a virtual one.  The table with each result is in SPEC-msvc-layout.md.  v++ has cl's.  The first:
+
+```c++
+struct __declspec(align(2)) S { int x; };
+#pragma pack(push, 2)
+struct T { char c; S s; };   // cl: size 6, align 2, s at 2; clang: 8, 4, 4
+```
+
 ## Related: warning analysis
 
 `vtest cxx-sema` also notes that clang 23's `-Wthread-safety` crashes on
@@ -111,3 +123,24 @@ goes away.  No standalone reproducer yet; the instance is vcc's tree at
 `7bd2a8333f`, with `initialize` taking `written` by value.  Every `-fsema2`
 compile with an initializer crashes the MSVC-built `v++`; clang's and GCC's
 builds are correct.
+
+## M2. The table entry a covariant override adds passes a wrong `this` during construction
+
+Found 2026-12-25, cl 19.52.37032 for x64, at every level.  A covariant override of a virtual base's function gets an entry of
+its own after the inherited ones.  The inherited entry adjusts `this` by the vtordisp, the added one does not
+(`?self@M@@UEAAPEAU1@XZ`, not `?self@M@@$4PPPPPPPM@A@EAAPEAU1@XZ`), so a call through it while a more derived object is being
+made has a wrong `this`:
+
+```cpp
+extern "C" int printf(const char *, ...);
+struct A { virtual A *self() { return this; } int a = 1; };
+struct M : virtual A { M(); M *self() override { printf("%d", m); return this; } int m = 2; };
+struct Pad { long long pad[4] = {7, 7, 7, 7}; };
+struct Z : M, Pad {};
+void through(M *m) { printf(" %s\n", m->self() == m ? "same" : "wrong this"); }
+M::M() { through(this); }
+int main() { Z z; }
+```
+
+cl prints garbage and "wrong this", clang and v++ "2 same".  v++ keeps the adjusting entry: with a complete object both do the
+same, and either compiler's table works with the other's calls.

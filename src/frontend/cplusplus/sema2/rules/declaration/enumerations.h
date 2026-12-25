@@ -40,6 +40,9 @@ class EnumerationRules
     void elaborated_enum_key(SyntaxElement key);
     Analysed<Enumeration> enumeration_head(const syntax::EnumHeadParts &head,
                                            bool defining);
+    Checked redeclares(const syntax::EnumHeadParts &head, FundamentalType fixed,
+                       Optional<Type> dependent, Enumeration earlier,
+                       bool defining);
     DeclarationRules &rules;
     Context &context;
     const DeclarationPlace place;

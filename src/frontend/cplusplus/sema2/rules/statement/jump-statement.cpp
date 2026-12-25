@@ -26,6 +26,13 @@ Analysed<Statement> StatementRules::jump_statement(syntax::Jump written)
     case StandardKeyword::Return: {
         auto made = return_statement(written);
         context.return_refused = context.return_refused || !made;
+        /* ([impl.clang]: one of an undeclared name alone is none, another
+           with an error in its operand is kept) */
+        SyntaxElement operand = syntax::return_operand(written);
+        bool none = made.diagnosed() && operand && context.undeclared &&
+                    syntax::is_one_token(operand) &&
+                    *context.undeclared == context.location(operand);
+        context.return_accepted = context.return_accepted || !none;
         return made;
     }
     case StandardKeyword::Break:
@@ -49,12 +56,8 @@ Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
         return context.ill_formed(written, "except.handle",
                                   "return in the catch of a function try "
                                   "block of a constructor is illegal");
-    /* [stmt.return.coroutine]/1: "A coroutine shall not enclose a return
-       statement ([stmt.return])." */
-    if (context.coroutine.promise || context.coroutine.templated)
-        return context.ill_formed(written, "stmt.return.coroutine",
-                                  "return statement not allowed in "
-                                  "coroutine; did you mean 'co_return'?");
+    /* (reported once the body is known to be a coroutine's or not,
+       CoroutineRules::finish) */
     if (!context.coroutine.returns)
         context.coroutine.returns = context.location(written);
     uint32_t binaries = context.binary_count();
@@ -123,6 +126,9 @@ StatementRules::returned(Location at, Optional<Expression> value, bool checked)
         (!value || (value->type().is_void() &&
                     value->kind() != ExpressionKind::BracedList)))
         return new (context) ReturnNode(at, value);
+    if (auto within = context.enclosing_function();
+        !value && within && within->constexpr_kind() != ConstexprKind::None)
+        Function(*within).mark_diagnosed_body(context);
     if (!value)
         return context.ill_formed(at, "stmt.return",
                                   "a return statement without an operand "

@@ -3,6 +3,7 @@
  * of class type, as a call of the operator function overload resolution
  * chooses ([over.unary], [over.binary], [over.ass]).
  */
+#include "../overload/enable-if.h"
 #include "constant-expression.h"
 #include "decltype-operand.h"
 #include "expressions.h"
@@ -616,6 +617,10 @@ Analysed<Expression> ExpressionRules::operator_call(
         if (object.category() == ValueCategory::Prvalue)
             object = new (context) Materialize(object);
         object = to_member_class(object, f);
+        if (Checked checked =
+                EnableIfRules(context).diagnose(at, f, converted, object);
+            !checked)
+            return checked.failure();
         Expression pointer = new (context) AddressOf(object.where(), object);
         call = Expression(new (context) MemberCall(at, f, pointer, converted,
                                                    false, assigns));
@@ -624,7 +629,7 @@ Analysed<Expression> ExpressionRules::operator_call(
            is interpreted as operator @ ( x , y )" */
         context.operators_chosen++;
         auto passed = pass_arguments(SyntaxElement(), at, parameters, operands,
-                                     written, sequences, 0, &converted);
+                                     written, sequences, 0, &converted, f);
         if (!passed)
             return passed.failure();
         call =

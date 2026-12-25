@@ -684,6 +684,14 @@ void SpecialMemberRules::prepare_calls(Function f)
    left */
 bool SpecialMemberRules::is_trivially_copyable(Class c)
 {
+    bool copyable = c.is_trivially_copyable() || copies_bytes(c);
+    if (copyable && c.is_defined())
+        context.mark_trivially_copyable(c);
+    return copyable;
+}
+
+bool SpecialMemberRules::copies_bytes(Class c)
+{
     if (c.has_nontrivial_destructor())
         return false;
     if (is_plain(c))

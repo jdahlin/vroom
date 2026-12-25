@@ -5,6 +5,7 @@
 #include "class-completion.h"
 #include "access.h"
 #include "special-members.h"
+#include "../declaration/attributes.h"
 #include "../../context/overriders.h"
 #include "../expression/class-traits.h"
 #include "../expression/expressions.h"
@@ -196,7 +197,7 @@ static bool has_constexpr_constructor(Class c, bool default_)
    constructor" */
 static bool constexpr_constructible(Class c, bool default_)
 {
-    if (c.is_aggregate())
+    if (c.is_closure() || c.is_aggregate())
         return true;
     if (!c.has_constructors())
         return default_;
@@ -286,22 +287,25 @@ static bool structural_class(Class c, const ClassProperties &found)
 /* [class.default.ctor]/3: "A default constructor is trivial if it is not
    user-provided and if": /3.1 no virtual functions and no virtual base
    classes, /3.2 the direct bases' are, /3.3 no default member initializer
-   (counted as the members are declared), /3.4 the members' are.  A
-   member's class with no default constructor at all has no trivial one
+   (counted as the members are declared), /3.4 the members' are.  A base or
+   a member's class with no default constructor at all has no trivial one
    either; one with no other than a template's specialization calls that */
 static bool nontrivial_default_constructor(Class c)
 {
     bool found = !c.has_trivial_default_constructor() || c.is_dynamic();
     if (c.has_constructors() && !c.default_constructor())
         found = found || c.has_default_constructor_template();
+    auto trivial = [](Class of) {
+        return of.has_trivial_default_constructor() &&
+               (of.default_constructor() ||
+                of.default_constructor_is_implicit());
+    };
     for (BaseClass base : c.bases())
-        found = found || !base.base.has_trivial_default_constructor();
+        found = found || !trivial(base.base);
     for (Declaration d : c.members())
         if (auto member = d.as_data_member())
             if (auto inner = member->element_type().as_class())
-                found = found || !inner->has_trivial_default_constructor() ||
-                        !(inner->default_constructor() ||
-                          inner->default_constructor_is_implicit());
+                found = found || !trivial(*inner);
     return found;
 }
 
@@ -453,6 +457,8 @@ void ClassCompletion::complete(Class defined)
     found.undestroyable_subobject =
         found.restricted_destructor && undestroyable_subobject(defined);
     defined.record_properties(context, found);
+    if (auto at = Declaration(defined).symbol_attributes().signs_vtable)
+        (void)vtable_signed(context, *at, defined);
     /* [impl.clang] Apple's "POD for the purpose of layout" is C++11's */
     if (context.apple_layout() && is_pod(context, Type::of_class(defined)))
         defined.keep_tail_padding(context);

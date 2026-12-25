@@ -1,7 +1,7 @@
 cxx-raw-unterminated.cpp:1:17: error: raw string missing terminating delimiter )x"
     1 | const char *s = R"x(abc;
       |                 ^
-cxx-raw-unterminated.cpp:1:1: error: the declaration does not end: expected ';' ([dcl.pre])
+cxx-raw-unterminated.cpp:1:17: error: the declaration does not end: expected ';' ([dcl.pre])
     1 | const char *s = R"x(abc;
-      | ^
+      |                 ^
 2 errors generated.

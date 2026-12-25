@@ -95,12 +95,23 @@ void Mangler::scalar_value(Type of, ConstantValue held, bool exact)
             named = context.type_of(*function);
         if (auto data = member.as_data_member())
             named = data->type();
-        if (exact && named && !(*named == designator->member_type())) {
+        /* (as a member of another class than declares it) */
+        Class owner = member.scope().owner()->as_class()->enclosing_named();
+        bool converted = *designator->class_type().as_class() != owner;
+        if (converted) {
+            writer.write(itanium::Terminal::McMemberConversion);
+            type(of);
+        } else if (exact && named && !(*named == designator->member_type())) {
             writer.write(itanium::Terminal::CvCast);
             type(of);
         }
         writer.write(itanium::OperatorName::AdAddressOf);
         entity_reference(member);
+        if (!converted)
+            return;
+        if (int64_t offset = context.member_adjustment(of, value, owner))
+            writer.signed_number(offset);
+        writer.write(itanium::Terminal::EEnd);
         return;
     }
     auto pointer = of.as_pointer();

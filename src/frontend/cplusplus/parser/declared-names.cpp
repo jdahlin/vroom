@@ -98,6 +98,8 @@ DeclaredNames::find_uncached(ScopeIndex in, uint32_t name, unsigned depth,
         if (ignoring_non_types && d.kind != NameKind::TypeName &&
             d.kind != NameKind::TemplateName)
             continue;
+        if (namespaces_only && d.kind != NameKind::NamespaceName)
+            continue;
         if (ignoring_non_scopes && d.kind != NameKind::TypeName &&
             d.kind != NameKind::TemplateName &&
             d.kind != NameKind::NamespaceName)
@@ -134,6 +136,11 @@ DeclaredNames::find_uncached(ScopeIndex in, uint32_t name, unsigned depth,
     if (depth > 16)
         return none_value;
     for (const Scope::Searched &other : s.searched_with) {
+        /* (a block's using-directives: nominated_within, at their
+           namespace) */
+        if (s.kind == ScopeKind::Block &&
+            scopes[other.region].kind == ScopeKind::Namespace)
+            continue;
         if (other.dependent && ignoring_dependent_bases)
             continue;
         /* (the bases of a base that is not dependent, a specialization
@@ -162,6 +169,37 @@ DeclaredNames::find_uncached(ScopeIndex in, uint32_t name, unsigned depth,
         }
     }
     return none_value;
+}
+
+/* [namespace.udir]/2: "During unqualified name lookup, the names appear as if
+   they were declared in the nearest enclosing namespace which contains both
+   the using-directive and the nominated namespace": what the directives of the
+   blocks inside `in`, a namespace, make `name` there */
+Optional<const DeclaredNames::Declaration &>
+DeclaredNames::nominated_within(ScopeIndex in, uint32_t name) const
+{
+    Optional<const Declaration &> found;
+    for (ScopeIndex s = current_scope; !(s == in); s = scopes[s].enclosing) {
+        if (scopes[s].kind != ScopeKind::Block)
+            continue;
+        for (const Scope::Searched &other : scopes[s].searched_with) {
+            if (scopes[other.region].kind != ScopeKind::Namespace)
+                continue;
+            ScopeIndex around = other.region;
+            while (!(around == in) && !(around == global_namespace))
+                around = scopes[around].enclosing;
+            if (!(around == in))
+                continue;
+            bool concrete = false;
+            Optional<const Declaration &> d =
+                find(other.region, name, 1, concrete);
+            if (d && (!found || d->kind == NameKind::FunctionTemplate))
+                found = d;
+        }
+        if (s == global_namespace)
+            break;
+    }
+    return found;
 }
 
 Optional<const DeclaredNames::Declaration &>
@@ -302,6 +340,7 @@ ScopeIndex DeclaredNames::enter(ScopeKind kind)
     Scope &s = scopes.make();
     s.kind = kind;
     s.enclosing = current_scope;
+    s.heads = template_parameters_in_effect.size();
     current_scope = ScopeIndex{(scopes.size() - 1)};
     return current_scope;
 }
@@ -605,6 +644,21 @@ void DeclaredNames::rollback(Mark m)
     current_scope = m.current;
 }
 
+/* [temp.local]/6: the parameter `name` of the template-heads in effect that
+   are not the ones of the class `in` or around it: a member template's own,
+   defined outside the class */
+Optional<const DeclaredNames::Declaration &>
+DeclaredNames::own_parameter(ScopeIndex in, uint32_t name) const
+{
+    bool concrete = false;
+    for (size_t i = template_parameters_in_effect.size(); i > scopes[in].heads;
+         i--)
+        if (auto d =
+                find(template_parameters_in_effect[i - 1], name, 0, concrete))
+            return d;
+    return none_value;
+}
+
 NameKind DeclaredNames::lookup_unqualified(uint32_t name,
                                            Optional<ScopeIndex &> scope,
                                            Optional<bool &> dependent)
@@ -615,7 +669,8 @@ NameKind DeclaredNames::lookup_unqualified(uint32_t name,
        ends as soon as a declaration is found for the name." */
     while (answers.size() < answer_count)
         answers.append({});
-    const uint32_t flags = complete_contexts << 2 |
+    const uint32_t flags = complete_contexts << 3 |
+                           static_cast<uint32_t>(namespaces_only) << 2 |
                            static_cast<uint32_t>(ignoring_non_types) << 1 |
                            static_cast<uint32_t>(ignoring_non_scopes);
     Answer &answer = answers[common::hash_u64(common::pair_key(
@@ -627,6 +682,7 @@ NameKind DeclaredNames::lookup_unqualified(uint32_t name,
         Optional<const Declaration &> d;
         bool concrete = false;
         bool parameters_searched = false;
+        bool within_directives = false;
         ScopedValue<bool> bases(ignoring_dependent_bases, true);
         ScopeIndex granting = befriended.after;
         for (ScopeIndex s = current_scope;; s = scopes[s].enclosing) {
@@ -643,6 +699,12 @@ NameKind DeclaredNames::lookup_unqualified(uint32_t name,
                 if (d)
                     break;
             }
+            /* (those of the member template's own head before the class) */
+            if (scopes[s].kind == ScopeKind::Class) {
+                d = own_parameter(s, name);
+                if (d)
+                    break;
+            }
             /* [class.mem]/6: in a complete-class context the class is
                complete: the region with every member is searched first, so
                that a member template declared after a function of the same
@@ -651,6 +713,14 @@ NameKind DeclaredNames::lookup_unqualified(uint32_t name,
                 d = find(scopes[s].complete, name, 0, concrete);
             if (!d)
                 d = find(s, name, 0, concrete);
+            if (scopes[s].kind == ScopeKind::Namespace && within_directives &&
+                (!d || d->kind == NameKind::Function))
+                if (auto other = nominated_within(s, name);
+                    other && (!d || other->kind == NameKind::FunctionTemplate))
+                    d = other;
+            if (scopes[s].kind == ScopeKind::Block &&
+                !scopes[s].searched_with.empty())
+                within_directives = true;
             if (d || s == global_namespace)
                 break;
             /* (once: the granting class may be a member of the other) */
@@ -712,6 +782,8 @@ bool DeclaredNames::finds_template_parameter(uint32_t name)
                 if (find(template_parameters_in_effect[i], name, 0, concrete))
                     return true;
         }
+        if (scopes[s].kind == ScopeKind::Class && own_parameter(s, name))
+            return true;
         if (find(s, name, 0, concrete))
             return scopes[s].kind == ScopeKind::TemplateParameter;
         if (s == global_namespace)

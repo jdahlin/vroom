@@ -59,11 +59,12 @@ enum class Violation : uint8_t {
     None,
     /* `what` is the whole note */
     Stated,
-    /* `what`, of an allocation, which no definition is checked for */
-    Allocation,
+    /* `what`, which no definition is checked for */
+    StatedInCall,
     NonConstantVariable,    /* [expr.const]/5.8 */
     UnknownInitializer,     /* [expr.const]/4 */
-    OutsideLifetime,        /* [basic.life]/1 */
+    OutsideLifetime,        /* [basic.life]/1, by `access` */
+    DeletedObject,          /* ... of storage deleted since */
     InitializerNotConstant, /* [expr.const]/4 */
     Modification,           /* [expr.const]/5.16 */
     ReinterpretCast,        /* [expr.const]/5.15 */
@@ -79,11 +80,35 @@ enum class Violation : uint8_t {
     /* `what`, whose {} is the expression's type: of a const or volatile
        object */
     StatedOfType,
-    Uninitialized,  /* [dcl.init]/12, of `variable` when it is one's */
-    MutableMember,  /* [expr.const]/5.9: `member` */
-    InactiveMember, /* [expr.const]/5.10: `what` is done to `member`; `active`
-                       is, or none */
+    Uninitialized, /* [dcl.init]/12, of `variable` when it is one's */
+    MutableMember, /* [expr.const]/5.9: `member` */
+    /* [basic.life]/9: `variable`, or a part of it, where its scope ends */
+    DestroyedBefore,
+    InactiveMember, /* [expr.const]/5.10: `member`; `active` is, or none */
+    /* [impl.clang]: what clang's memcmp, memchr and memcpy, `at`, do not read
+       or copy in a constant expression.  Of arrays of `type` and `other`,
+       not both of narrow characters; of one of `type`; an object of `type`,
+       which is incomplete */
+    ComparedTypes,
+    SearchedType,
+    IncompleteType,
+    /* ... the source (`low`: the destination) is no object's address: null,
+       or the number `value` */
+    CopyOfNoObject,
+    /* ... from objects of `type` to ones of `other`; between ones of `type`,
+       which is incomplete or not trivially copyable */
+    CopyConversion,
+    CopyIncomplete,
+    CopyNontrivial,
+    /* ... `value` bytes, no multiple of the `high` of `type`; `value`
+       elements, more than the source (`low`: the destination) has */
+    CopyRemainder,
+    CopyRange,
+    CopyOverlap,
 };
+
+/* what is done with an object that does not allow it */
+enum class ObjectAccess : uint8_t { Read, Assignment, MemberCall, Destruction };
 
 /* what an evaluation came to */
 struct EvaluationResult {
@@ -107,6 +132,8 @@ struct EvaluationResult {
     common::Int128 exact = 0;
     /* an EnumerationRange's values */
     uint64_t low = 0, high = 0;
+    /* the types a memory function's violation is about */
+    Optional<Type> type, other;
     /* an Unsupported's place and rule, a Stated violation's note */
     Optional<Location> unsupported_at;
     const char *subclause = "";
@@ -114,6 +141,7 @@ struct EvaluationResult {
     /* [expr.const]/11: the initialization is constant, and this is why the
        object's destruction is not */
     bool in_destruction = false;
+    ObjectAccess access = ObjectAccess::Read;
 };
 
 /* [impl.clang]: an object larger than this is not evaluated */
@@ -163,6 +191,9 @@ class Evaluator
     /* ... of a new-expression's bound or a value converted in a list, as
        constant as in a constant expression otherwise */
     EvaluationResult evaluate_operand(Expression prvalue);
+    /* [impl.clang]: the integer clang folds what is no constant expression
+       to, as static data's, and whatever it allocated */
+    EvaluationResult fold_integer(Expression prvalue);
     /* ... that a read of the variable `name` names is */
     EvaluationResult evaluate_read(Expression name);
     /* [impl.clang]: does __builtin_constant_p's operand have a value, the
@@ -195,19 +226,25 @@ class Evaluator
     /* ... that object, of `type`, kept: its block */
     EvaluationResult static_object(Location at, Type type,
                                    CheckedSpan<const MemberValue> values);
+    /* [ext:gnu_compound_literals]: the object of static storage duration
+       `initializer`, a prvalue, initializes: its kept block */
+    EvaluationResult static_object(Expression initializer);
     /* [ext:gnu_attributes]: the value of an enable_if's `condition`, a
        prvalue of type bool, with the variables of `scope` the parameters
        initialized with `arguments`, one each (none: not known), which are
-       of the types `parameters` */
+       of the types `parameters`; `this` is `object`'s address (none: not
+       known) */
     EvaluationResult
     condition(Expression condition, Optional<Scope> scope,
               ParameterList parameters,
-              CheckedSpan<const Optional<Expression>> arguments);
+              CheckedSpan<const Optional<Expression>> arguments,
+              Optional<Expression> object = none_value);
     /* ... a diagnose_if's, not manifestly constant-evaluated ([impl.clang]) */
     EvaluationResult
     diagnosed(Expression condition, Optional<Scope> scope,
               ParameterList parameters,
-              CheckedSpan<const Optional<Expression>> arguments);
+              CheckedSpan<const Optional<Expression>> arguments,
+              Optional<Expression> object = none_value);
     /* [ext:gnu_attributes]: __builtin_object_size(pointer, kind)
        where the expression tells the object */
     EvaluationResult object_bytes(Expression pointer, uint64_t kind);
@@ -299,7 +336,8 @@ class Evaluator
     [[gnu::cold]] Evaluated mutable_read(Expression at);
     /* a violation whose note is `note` */
     [[gnu::cold]] Evaluated stated(Expression at, const char *note);
-    [[gnu::cold]] Evaluated misallocated(Expression at, const char *note);
+    [[gnu::cold]] Evaluated null_read(Expression at);
+    [[gnu::cold]] Evaluated stated_in_call(Expression at, const char *note);
     [[gnu::cold]] Evaluated unsupported(Location at, const char *subclause,
                                         const char *what);
     [[gnu::cold]] Evaluated unsupported(Expression at, const char *what)
@@ -313,8 +351,7 @@ class Evaluator
     /* a read of an object without a value, by `at` */
     [[gnu::cold]] Evaluated uninitialized(Expression at, ConstantAddress from);
     [[gnu::cold]] Evaluated inactive(Expression at, const ConstantView &in,
-                                     ConstantAddress place,
-                                     const char *use = "read of");
+                                     ConstantAddress place);
     /* [impl.clang]: in a definition's evaluation, what comes after a failed
        part is evaluated too, for the violations every invocation has;
        false: the failure ends the evaluation */
@@ -374,11 +411,14 @@ class Evaluator
     Evaluated member_pointers_equal(Expression comparison, uint64_t left,
                                     uint64_t right);
     /* `bytes` further on in the storage of the object `from` is into */
-    Evaluated displaced(Expression at, ConstantAddress from, int64_t bytes);
+    Evaluated displaced(Expression at, ConstantAddress from,
+                        common::Int128 bytes);
     Evaluated pointer_sum(Expression at, Type pointer, ConstantAddress from,
-                          int64_t elements);
+                          common::Int128 elements);
     Evaluated pointer_difference(Expression at, Type pointer,
                                  ConstantAddress left, ConstantAddress right);
+    Designated designated(ConstantAddress at, Type type) const;
+    Checked ordered(Expression at, ConstantAddress left, ConstantAddress right);
     Evaluated pointer_comparison(Expression at, BinaryOperator op,
                                  ConstantAddress left, ConstantAddress right);
     /* the array an element of type `element` is in */
@@ -396,8 +436,8 @@ class Evaluator
     Evaluated locate_through_pointer(Expression access, bool extend);
     Evaluated locate_type_info(Expression e);
     Evaluated related_object(Expression access, ConstantAddress object,
-                             Class owner);
-    bool member_of_type(Expression e, uint64_t pointer);
+                             uint64_t pointer, Class owner);
+    Evaluated converted_member(Expression e, uint64_t pointer);
     Evaluated temporary(Expression materialize, bool extend);
     Evaluated base_to_derived(Expression at, ConstantAddress object, Type base,
                               Type derived);
@@ -409,7 +449,19 @@ class Evaluator
     /* the bytes of an object that has them here */
     Optional<ConstantView> view(ConstantAddress at);
     bool is_unknown(ConstantAddress object) const;
-    bool ready(ConstantAddress at, Expression why);
+    bool ready(ConstantAddress at, Expression why,
+               ObjectAccess access = ObjectAccess::Read);
+    [[gnu::cold]] Evaluated outside_lifetime(ConstantAddress at, Expression why,
+                                             ObjectAccess access);
+    bool fully_initialized(ConstantAddress place, Class c, Expression at);
+    bool makes_active(ConstantAddress union_, Class c, DataMember member,
+                      Expression at);
+    Optional<uint16_t *> active_member(ConstantAddress union_, Class c);
+    bool callable(Expression call, ConstantAddress object);
+    Optional<Type> whole_type(ConstantAddress object);
+    bool not_begun(Expression glvalue, ConstantAddress at) const;
+    bool in_active_member(Expression glvalue, ConstantAddress at,
+                          ObjectAccess access);
     Evaluated load(Expression glvalue, ConstantAddress from);
     /* the member subobject of the object at `object` */
     ConstantAddress member_place(ConstantAddress object,
@@ -433,16 +485,13 @@ class Evaluator
     bool under_construction(ConstantAddress at, Class c) const;
     bool in_const_part(ConstantAddress at, Type root) const;
     /* `to` may be modified (/5.16), by `at` */
-    bool modifiable(Expression at, ConstantAddress to);
+    bool modifiable(Expression at, ConstantAddress to, uint32_t size = 1);
     /* [bit.cast]: the object at `place` given __builtin_bit_cast's value */
     bool bit_cast(ConstantAddress place, Expression e);
     bool no_source(Expression e);
     bool castable(Expression at, Type type, bool from);
     /* what an assignment, a vector's too, asks of its object, and the value
        it gives it */
-    /* [class.union]: whether `place`, which `object` designates, is in no
-       inactive member; stated where it is */
-    bool in_active_member(Expression object, ConstantAddress place);
     bool assignable(Expression e, ConstantAddress place);
     Evaluated assigned_value(Expression e, ConstantValue right,
                              ConstantAddress place, ConstantValue before);
@@ -457,6 +506,7 @@ class Evaluator
     Evaluated variable_value(Expression name, Variable variable);
     Evaluated kept_value(ConstantAddress place, Type type, Expression at,
                          Optional<DeclarationIndex> self);
+    Evaluated constant_member(uint64_t bits, Expression at);
     Evaluated constant_address(uint64_t bits, Expression at,
                                Optional<DeclarationIndex> self,
                                ConstantAddress object, bool reference);
@@ -492,6 +542,17 @@ class Evaluator
     void set_virtual_tables(ConstantAddress place, Class c, Class most_derived,
                             uint32_t offset);
     bool destroy(ConstantAddress place, Type type, Expression at);
+    /* no part of the object at `place` of the stack that ends with it has
+       ended before */
+    bool still_there(uint32_t place);
+    bool part_destroyed(uint32_t object, Type type, uint32_t offset) const;
+    static Optional<DeclarationIndex> class_index(Type type)
+    {
+        if (auto c = type.as_class())
+            return c->index();
+        return none_value;
+    }
+    uint64_t listed_bytes(Expression list) const;
     void destroyed_later(ConstantAddress object, Type type);
     /* the temporaries made since `mark` end with their full-expression */
     bool end_full_expression(uint32_t mark, Expression at);
@@ -569,14 +630,17 @@ class Evaluator
     /* (a class result initializes the object `into`) */
     Evaluated call(Expression e, ConstantAddress into = {});
     Evaluated builtin_call(Expression call, BuiltinId builtin);
-    Evaluated element_at(Expression at, ConstantAddress from, uint64_t i,
-                         Type type, bool bytes);
+    struct ReadArray;
+    ReadArray read_array(ConstantAddress from, Type type, bool bytes);
+    Evaluated element_at(Expression at, const ReadArray &array, uint64_t i);
     Evaluated compared_elements(Expression call, bool strings, bool bounded,
                                 bool bytes);
     /* strlen and wcslen; strchr and wcschr (through the terminating NUL);
        memchr and wmemchr, of a count */
     enum class Search : uint8_t { Length, String, Bytes, Elements };
     Evaluated searched(Expression call, Search search);
+    [[gnu::cold]] Evaluated not_copied(Violation violation, Expression call,
+                                       Type type);
     Evaluated copied_bytes(Expression call, bool overlapping, bool counted);
     Optional<Evaluated> library_builtin(Expression call);
     Evaluated extremum(Expression call, bool maximum, bool numbers);
@@ -691,6 +755,9 @@ class Evaluator
     /* inside a variable's initializer, where a failed read may depend on
        which variable is being evaluated ([expr.const]/5.8): no marks */
     bool in_initializer = false;
+    /* [expr.const]/5.18: what a new-expression allocated need not be
+       deallocated (fold_integer) */
+    bool may_leak = false;
     uint64_t visit_count = 0;
     uint32_t temporary_count = 0;
     EvaluationResult failure;
@@ -720,6 +787,9 @@ class Evaluator
     /* [ext:gnu_attributes] [impl.clang]: ... of any type, in an enable_if's
        condition */
     bool reads_const = false;
+    /* a condition whose parameters are bound to a call's arguments: a
+       __builtin_constant_p in it asks of those */
+    bool of_call = false;
     /* a definition's evaluation, and the first violation in it that does
        not depend on what is not known */
     bool defining = false;
@@ -734,6 +804,21 @@ class Evaluator
         Class of;
     };
     OwnedArray<UnderConstruction> constructing;
+    /* the member whose initializer is evaluated, of the object made
+       innermost */
+    struct Beginning {
+        ConstantAddress object;
+        Class of;
+        DeclarationIndex member;
+    };
+    Optional<Beginning> beginning;
+    /* where the variable is initialized whose initializer is asked for only
+       now: what is initialized after it was not known there */
+    Optional<Location> as_of;
+    /* [impl.clang]: an address is folded to an integer, and back */
+    bool folds_addresses = false;
+    /* the unions a member of which is being initialized */
+    OwnedArray<ConstantAddress> filling;
     /* [impl.clang]: what __builtin_constant_p speculates on is evaluated */
     bool probing = false;
     /* ... and the addresses folding has converted to integers: a number that

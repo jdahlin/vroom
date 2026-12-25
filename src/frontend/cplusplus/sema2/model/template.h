@@ -45,6 +45,9 @@ struct TemplateParameter {
     /* [temp.param]/12: where its default template-argument is, from this
        declaration or a prior one ([temp.param]/13) */
     Optional<Location> default_argument;
+    /* ... which was in error: the template is one all the same, and what uses
+       the default refused */
+    bool default_refused = false;
     /* [temp.param]/12: the default analysed in the template's parameter
        scope ([temp.local]/6, earlier parameters named in it): a type
        parameter's type, a non-type parameter's expression (none: not
@@ -58,6 +61,9 @@ struct TemplateParameter {
        own parameters (Template::parameter_position), and its default */
     Optional<DeclarationIndex> template_;
     Optional<DeclarationIndex> default_template;
+    /* [temp.param]/17: of a pack that is an expansion, with the arguments
+       around it: a Pack of each parameter's type, or template */
+    Optional<SpecializationIndex> expanded;
 };
 
 /* [temp.arg]/1: "There are three forms of template-argument,

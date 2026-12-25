@@ -87,6 +87,13 @@ Checked VariableTemplateRules::variable_template(
         return checked;
     if (Checked checked = rules.not_mutable(specifiers, meaning.id); !checked)
         return checked;
+    /* [dcl.meaning]/3.4: a qualified declarator-id "shall refer to a
+       previously declared member of" what its qualifier names */
+    if (Scope target = *context.scope().enclosing();
+        !member && meaning.place.qualified && !target.find(name)) {
+        EnteredScope in_target(context, target);
+        return rules.no_previous_declaration(meaning, false, true);
+    }
     if (place.specializes_member_template)
         TemplateDeclarationRules(rules, place)
             .storage_of_specialization(specifiers);
@@ -126,6 +133,31 @@ Checked VariableTemplateRules::variable_template(
     Optional<Type> deduced_later;
     DeclaratorMeaning typed = meaning;
     if (type.has_placeholder() && !type.as_deduced_class()) {
+        OwnedArray<TemplateArgument> own;
+        Optional<Context::DeducingSpecialization> specialization;
+        if (syntax::is_template_id(meaning.id)) {
+            SimpleTemplateId id(meaning.id);
+            auto of = SpecializationRules(rules, place)
+                          .specialized_template(id, DeclarationKind::Variable);
+            if (!of)
+                return of.failure();
+            ScratchFrame<SyntaxElement> items(context.scratch);
+            template_argument_items(id.template_id().arguments(), &items);
+            ScratchFrame<TemplateArgument> arguments(context.scratch);
+            if (Checked checked =
+                    SpecializationRules(rules, place)
+                        .specialized_arguments(*of, items, id, &arguments);
+                !checked)
+                return checked;
+            for (TemplateArgument argument : arguments)
+                own.append(argument);
+            specialization = Context::DeducingSpecialization{
+                .of = *of,
+                .arguments = {own.data(), own.size()},
+                .partial = true};
+        }
+        Restore<Optional<Context::DeducingSpecialization>> deducing(
+            context.deducing_specialization, specialization);
         auto analysed = PlaceholderRules(context).placeholder_initializer(
             meaning.id, specifiers.placeholder, initializer);
         if (!analysed)
@@ -413,6 +445,9 @@ Checked VariableTemplateRules::explicit_variable(
         deducing_from = deduced->initial;
         typed.type = deduced->replacement;
     } else if (type.has_placeholder()) {
+        Restore<Optional<Context::DeducingSpecialization>> deducing(
+            context.deducing_specialization,
+            Context::DeducingSpecialization{.of = of, .arguments = arguments});
         auto analysed = PlaceholderRules(context).placeholder_initializer(
             meaning.id, specifiers.placeholder, initializer);
         if (!analysed)
@@ -576,7 +611,7 @@ Analysed<Variable> TemplateRules::variable_specialization(
         return checked.failure();
     uint32_t errors = context.errors();
     auto made = instantiate_variable(of, kept, at);
-    if (!made && context.errors() != errors &&
+    if (context.errors() != errors &&
         context.instantiation_depth < backtrace_limit) {
         /* (an error that was reported is no substitution failure) */
         Diagnostics::Reported reported(context);
@@ -743,8 +778,12 @@ Checked TemplateRules::initialize_instance(Variable made, Variable pattern,
             return done;
         return default_initialized(made, at);
     }
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Variable, .place = at});
     ClosureIndex closures = context.next_closure();
     auto value = substitution.expression(*initializer);
+    if (value.diagnosed())
+        initialization.check_omitted_elements(made, at);
     if (!value)
         return value.failure();
     /* [abi:closure-types]: "the initializers of inline or templated
@@ -753,8 +792,6 @@ Checked TemplateRules::initialize_instance(Variable made, Variable pattern,
     Expression initial = *value;
     bound_given(made, initial);
     if (!(initial.type() == made.type())) {
-        InitializationRules initialization(
-            context, {.kind = InitializedEntity::Kind::Variable, .place = at});
         auto converted = initialization.copy_initialize(made.type(), initial);
         if (!converted)
             return converted.failure();

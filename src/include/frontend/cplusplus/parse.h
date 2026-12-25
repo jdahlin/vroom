@@ -99,6 +99,9 @@ class TokenStream
     /* the token is the first of a name that is no identifier (operator +,
        [over.oper]/1): identifier() is id for it from now on */
     void name_token(TokenIndex i, uint32_t id);
+    /* the ':' at i is a :: from now on (an error that is reported); false:
+       another thread reads the tokens too */
+    bool read_as_scope(TokenIndex i);
     /* the preprocessing token the token came from (a concatenated string
        literal's first piece, with the concatenation's prefix and kind) */
     PreprocessingToken preprocessing(TokenIndex i);
@@ -114,7 +117,7 @@ class TokenStream
 
     /* source_files::layout_pragma at token i (#pragma pack, ms_struct,
        options align): its regions are found as the tokens are made */
-    uint8_t layout_pragma_at(TokenIndex i);
+    LayoutPragmas layout_pragma_at(TokenIndex i);
     /* source_files::target_pragma at token i (found as layout_pragma_at) */
     uint32_t target_pragma_at(TokenIndex i);
     /* [ext:gnu_pragmas] the visibility #pragma GCC visibility gives a
@@ -159,8 +162,8 @@ class TokenStream
     /* the tokens at which source_files::layout_pragma changed, and what it
        changed to */
     OwnedArray<TokenIndex> layout_change_at;
-    OwnedArray<uint8_t> layout_change_to;
-    uint8_t layout_pragma_before = 0;
+    OwnedArray<LayoutPragmas> layout_change_to;
+    LayoutPragmas layout_pragma_before;
     OwnedArray<TokenIndex> target_change_at;
     OwnedArray<uint32_t> target_change_to;
     uint32_t target_pragma_before = 0;
@@ -588,6 +591,7 @@ class DeclaredNames
         missed_lookup = base.missed_lookup;
         ignoring_non_types = base.ignoring_non_types;
         ignoring_non_scopes = base.ignoring_non_scopes;
+        namespaces_only = base.namespaces_only;
     }
 
     /* [basic.scope.namespace]/1: a namespace-definition's region; a
@@ -887,6 +891,8 @@ class DeclaredNames
         /* its ByName, counted from 1 (0: none yet; few regions are large) */
         mutable uint32_t by_name = 0;
         ScopeIndex enclosing;
+        /* the template-heads in effect where it was first entered */
+        uint32_t heads = 0;
         OwnedArray<Declaration> declarations;
         struct Searched {
             ScopeIndex region;
@@ -955,6 +961,10 @@ class DeclaredNames
     Optional<const Declaration &> find(ScopeIndex in, uint32_t name,
                                        unsigned depth = 0,
                                        Optional<bool &> concrete = {}) const;
+    Optional<const Declaration &> own_parameter(ScopeIndex in,
+                                                uint32_t name) const;
+    Optional<const Declaration &> nominated_within(ScopeIndex in,
+                                                   uint32_t name) const;
     Optional<const Declaration &>
     find_uncached(ScopeIndex in, uint32_t name, unsigned depth,
                   Optional<bool &> concrete) const;
@@ -988,6 +998,13 @@ class DeclaredNames
     mutable bool ignoring_dependent_bases = false;
     /* lookup_unqualified_nested: also keeps namespace-names */
     bool ignoring_non_scopes = false;
+
+  public:
+    /* [basic.lookup.udir]/1: "In a using-directive or
+       namespace-alias-definition, during the lookup for a namespace-name or
+       for a name in a nested-name-specifier only namespace names are
+       considered" */
+    bool namespaces_only = false;
 };
 
 /* ---- the parser ---------------------------------------------------------- */
@@ -1027,6 +1044,7 @@ enum class ExtensionKeyword : uint8_t {
     Float128,
     Float16,
     Bfloat16,
+    Fp16,
     Complex,
     Nullability,
     Offsetof,
@@ -1047,6 +1065,8 @@ enum class ExtensionKeyword : uint8_t {
     Declspec,
     /* [ext:microsoft_unaligned] __unaligned, _unaligned */
     Unaligned,
+    /* [ext:clang_ptrauth_qualifier] __ptrauth */
+    Ptrauth,
     /* [ext:microsoft_seh] __try, __finally, __leave (and their _
        spellings, -fms-compatibility's) */
     SehTry,
@@ -1140,6 +1160,10 @@ struct DeclSpecifierFacts {
     /* in: [temp.res]/5's contexts, where a qualified-id that names a member
        of an unknown specialization is assumed to name a type */
     bool implicit_typename = false;
+    /* ... nor can anything but a type be named: an exception-declaration's */
+    bool only_type = false;
+    /* in: an enum-base, after whose type a { or a ; follows */
+    bool enum_base = false;
     /* in: an alias-declaration's type-id, whose first specifier is a type
        ([dcl.typedef]/2) */
     bool alias_type_id = false;
@@ -1287,7 +1311,6 @@ class Parser
         counters = base.counters;
         keyword_kinds.clone_from(base.keyword_kinds);
         extension_kinds.clone_from(base.extension_kinds);
-        fp16_keyword = base.fp16_keyword;
     }
 
     /* [basic.link]: translation-unit; the tree's root */
@@ -1368,13 +1391,8 @@ class Parser
         if (t.kind != TokenKind::Keyword || t.keyword < 0 ||
             static_cast<size_t>(t.keyword) >= extension_kinds.size())
             return ExtensionKeyword::None;
-        /* __fp16 is a type of its own that promotes to float, which is not
-           analysed: <f16cintrin.h> only casts bits to it, where _Float16
-           gives the same value, so only a system header has it */
-        if (t.keyword == fp16_keyword &&
-            !tokens.files.in_system_header(t.location)) [[unlikely]]
-            return ExtensionKeyword::None;
-        return extension_kinds[static_cast<size_t>(t.keyword)];
+        ExtensionKeyword k = extension_kinds[static_cast<size_t>(t.keyword)];
+        return k;
     }
     bool at(ExtensionKeyword k, unsigned ahead = 0)
     {
@@ -1438,10 +1456,20 @@ class Parser
        ([implimits]/2), and the most this implementation accepts */
     unsigned nesting = 0;
     static constexpr unsigned nesting_limit = 1024;
+    /* the concept last defined: still a concept-name when its
+       constraint-expression did not parse */
+    uint32_t defined_concept = 0;
+    /* whether the last template-head read has a pack before its last
+       parameter, and the undeclared name its requires-clause names */
+    bool pack_not_last = false;
+    Optional<TokenIndex> undeclared_constraint;
     /* the current declaration went past the limit, at this token: its
        diagnostic is this one, whatever a tentative parse made of it */
     bool nesting_limit_exceeded = false;
     TokenIndex nesting_limit_at = 0;
+    /* the token before which an expression-statement's missing ';' was
+       reported (0: none) */
+    TokenIndex without_semicolon = 0;
     /* the tentative parses of the current declaration, and the most it may
        make: past them it is refused as nesting past the limit is (a
        grammar that backtracks exponentially fails, it does not hang) */
@@ -1519,6 +1547,8 @@ class Parser
            template, a later step's entity): the declaration is erroneous
            even when it named something the parser does not know */
         bool whatever_the_names = false;
+        /* a ';' is where a braced-init-list lacks its '}' */
+        bool unclosed_list = false;
     } failure;
     bool failed() const
     {
@@ -1671,10 +1701,14 @@ class Parser
     NodeIndex gnu_typeof_specifier();
     /* ---- ext/clang/atomic.cpp: _Atomic(T) */
     NodeIndex clang_atomic_type_specifier();
+    /* ---- ext/clang/ptrauth-qualifier.cpp: __ptrauth(k, a, d) */
+    bool at_ptrauth_qualifier();
+    NodeIndex clang_ptrauth_qualifier();
     /* ---- ext/clang/bit-int.cpp: _BitInt(N) */
     NodeIndex clang_bit_int_type_specifier();
     /* [ext:clang_pack_indexing] identifier ... [ constant-expression ] */
     bool pack_index_follows();
+    bool initializer_after_pack_index();
     NodeIndex clang_pack_index(SyntaxKind kind);
     NodeIndex clang_block_literal();
     /* ---- ext/gnu/asm-label.cpp: declarator asm ( "name" ) attributes */
@@ -1712,6 +1746,8 @@ class Parser
     /* enum-specifier or elaborated-enum-specifier in a decl-specifier-seq */
     NodeIndex enum_specifier_or_elaborated(DeclSpecifierFacts &facts);
     NodeIndex enumerator_list(bool scoped, ScopeIndex region);
+    /* to the ',' or '}' after an enumerator that did not end */
+    void skip_to_enumerator_end();
     NodeIndex using_enum_declaration();
 
     /* ---- [namespace.udecl], [dcl.asm] */
@@ -1723,6 +1759,7 @@ class Parser
     /* ---- [dcl.spec], [dcl.type], [dcl.type.simple], [dcl.type.elab] */
     /* unknown_names: a name the parser cannot classify counts as one */
     bool at_decl_specifier(bool unknown_names);
+    bool ends_declarator_id(unsigned ahead);
     NodeIndex decl_specifier_seq(DeclSpecifierFacts &facts,
                                  bool type_specifiers_only);
     /* the name at tokens[ahead ...]: ::_opt (identifier ::)* identifier,
@@ -1818,8 +1855,14 @@ class Parser
        step's (in_template: also in a template that is no class template's
        member, where only the parser's diagnostic reports it; type_name: a
        type-name of a decl-specifier, in any template or class) */
+    bool is_reserved(TokenIndex identifier) const;
     bool undeclared_for_certain(uint32_t name, bool in_template = false,
                                 bool type_name = false);
+    bool undeclared_before_less(uint32_t name);
+    /* [impl.clang]: with -fms-compatibility the undeclared name, in a member
+       of a class template, is taken for a member of a dependent base (the
+       analysis says whether there is one) */
+    bool names_dependent_base_member(uint32_t name);
     /* whether a declaration kept as tokens may declare the name: one of
        them spells it, or a using or namespace may bring names in; true
        when there are too many to look through */
@@ -1901,7 +1944,6 @@ class Parser
     NodeIndex designated_initializer_list();
     /* the declarator is the function-definition's: its parameters' scope
        goes on through the body ([basic.scope.param]/1) */
-    void defaultable_declarator(const DeclaratorFacts &declarator, bool member);
     NodeIndex function_body(const DeclaratorFacts &declarator,
                             bool member = false);
 
@@ -1913,6 +1955,7 @@ class Parser
        than the enclosing statement's or declaration's is open: inside one,
        the statement's failure is the reading's. */
     NodeIndex statement();
+    Optional<NodeIndex> statement_attempt(FailureState &failed_with);
     /* the statement without recovery */
     NodeIndex statement_alternative();
     /* the tokens of the statement at the current token, to its ';' or the
@@ -1966,6 +2009,7 @@ class Parser
     /* a statement f(x, y); of such a friend f and declared objects */
     bool call_of_undeclared_name(unsigned ahead);
     bool call_of_undeclared_template_id(unsigned ahead);
+    bool name_alone(unsigned ahead);
     /* parse the tokens as declaration() or expression() by [stmt.ambig] */
     template <class Declaration, class Expression>
     NodeIndex declaration_or_expression(Reading r, Declaration declaration,
@@ -2066,6 +2110,7 @@ class Parser
     unsigned angle_group_end(unsigned ahead);
     /* angle_group_end of the current token, then a ( or a :: */
     bool angle_group_follows_call();
+    bool angle_group_compares();
     bool angle_group_follows_call_with_arguments();
     /* the token ahead is a , ) ] } or ; (no operand continues after it) */
     bool ends_expression_at(unsigned ahead);
@@ -2160,7 +2205,6 @@ class Parser
     ParserStatistics counters;
     OwnedArray<StandardKeyword> keyword_kinds;
     OwnedArray<ExtensionKeyword> extension_kinds;
-    int fp16_keyword = -1; /* __fp16's index in the keyword table */
 };
 
 } // namespace cplusplus

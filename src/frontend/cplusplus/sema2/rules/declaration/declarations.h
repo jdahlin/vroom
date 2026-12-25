@@ -46,6 +46,9 @@ struct VirtualSpecifiers {
    keyword) */
 Optional<ClassKey> class_key(SyntaxElement keyword);
 Checked no_template_parameter(Context &context, SyntaxElement id);
+/* ... which the declaration of `name` in the current scope would redeclare:
+   reported, and declared all the same */
+void redeclared_parameter(Context &context, Location at, Name name);
 Failed tag_mismatch(Context &context, syntax::ElaboratedClassSpecifier written,
                     Class named);
 
@@ -182,6 +185,9 @@ class DeclarationRules
     /* (placeholder: a trailing-return-type may have one) */
     Analysed<Type> type_id(SyntaxElement written, bool placeholder = false,
                            Optional<AliasAlignment &> alias = none_value);
+    /* [temp.res]/5: a type-id where only a type can be: typename may be
+       left out ([impl.clang]: of the builtins' too) */
+    Analysed<Type> only_type_id(SyntaxElement written);
     /* the type of a type-id's specifiers, and with its declarator's; and
        the alignment of the typedef-name written */
     struct NamedType {
@@ -433,12 +439,15 @@ class DeclarationRules
         SyntaxElement class_template;
         SyntaxElement bit_int;
         SyntaxElement atomic;
+        SyntaxElement ptrauth;
         AttributeEffects::VectorSize vector;
+        AttributeEffects::AddressSpace space;
         bool befriends = false;
         bool class_defined = false;
         bool decltype_auto = false;
     };
     Checked decl_specifier(SyntaxElement specifier, SpecifiersSoFar &seq);
+    static void take_made_type(AttributeEffects &effects, SpecifiersSoFar &seq);
     Checked type_attributes(SyntaxElement specifier, SpecifiersSoFar &seq);
     Checked gnu_attributes(SyntaxElement specifier, SpecifiersSoFar &seq);
     Checked placeholder_specifier(SyntaxElement specifier, const char *word,
@@ -466,6 +475,14 @@ class DeclarationRules
     Analysed<Type> bit_int_specifier(ClangBitIntTypeSpecifier written,
                                      bool is_unsigned);
     Analysed<Type> atomic_qualified(SyntaxElement written, Type type);
+    /* [ext:clang_ptrauth_qualifier] (ptrauth-qualifier.cpp): `written`, a
+       qualifier of `type` */
+    void ptrauth_qualifier(SyntaxElement written, Type type);
+    Analysed<Optional<common::Int128>> ptrauth_argument(SyntaxElement written);
+    Failed names_no_function(SyntaxElement id, Name name, DeclaratorOf of,
+                             Optional<Type> converted_to = none_value);
+    void declarators_without_type(SyntaxElement list,
+                                  const DeclSpecifiers &specifiers);
     /* (`deduces`, [dcl.type.class.deduct]/1: where the template-name of a
        class template is a placeholder for a class deduced) */
     Analysed<Type> template_as_type(SyntaxElement identifier, Template of,
@@ -553,9 +570,11 @@ class DeclarationRules
                                        bool deduces,
                                        bool needs_typename = false);
     Analysed<Type> typename_specifier(TypenameSpecifier written);
-    /* [dcl.type.simple]: the class a type-name names */
+    /* [dcl.type.simple]: the class a type-name names (`required`: a
+       decl-specifier, where nothing but a type can be) */
     Analysed<Type> type_name(SyntaxElement identifier,
-                             Optional<AliasAlignment &> alias, bool deduces);
+                             Optional<AliasAlignment &> alias, bool deduces,
+                             bool required = false);
 };
 
 /* [ext:clang_using_declarator_attributes]: an attribute-specifier-seq of a

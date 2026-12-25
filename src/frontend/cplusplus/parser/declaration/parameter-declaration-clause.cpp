@@ -67,9 +67,10 @@ bool Parser::parameters_follow(DeclaratorForm form)
         return false;
     if (at_attribute_specifier(1))
         return true; /* a parameter's attribute-specifier-seq */
-    /* [dcl.ptr]/1 ptr-operator: decltype ( ... ) :: * starts a pointer to
+    /* [dcl.mptr]/1: decltype ( ... ) :: * and U :: * start a pointer to
        member (a nested-name-specifier), not a decl-specifier-seq */
-    if (at(StandardKeyword::Decltype, 1) && at_ptr_operator_at(1))
+    if ((at(StandardKeyword::Decltype, 1) || at_identifier(1)) &&
+        at_ptr_operator_at(1))
         return false;
     /* a type-name, not a name the parser cannot classify: (a) with a
        undeclared is a parenthesized declarator-id (unless this is the
@@ -278,7 +279,13 @@ NodeIndex Parser::parameter_declaration(Optional<bool &> placeholder)
         FlagSet implicit(parameters_implicit_typename, false);
         if (list_initialization_missing())
             return 0;
-        if (collecting_members) {
+        if (at(PreprocessingOpOrPunc::RightParenthesis) ||
+            at(PreprocessingOpOrPunc::Comma)) {
+            /* (a recovery point: the function is declared all the same; of a
+               class read in two passes the second says it) */
+            if (!collecting_members || deferring)
+                violation("expected an expression", "expr.prim", position);
+        } else if (collecting_members) {
             /* a default argument is a complete-class context
                ([class.mem]/6): not read in the first pass over the
                member-specification (member-declaration.cpp) */

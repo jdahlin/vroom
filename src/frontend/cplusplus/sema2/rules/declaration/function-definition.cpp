@@ -56,12 +56,21 @@ FunctionDefinitionRules::function_definition(syntax::FunctionDefinition written)
     QualifiedId qualified_id =
         syntax::qualified_declarator_id(syntax::function_declarator(written));
     DeferredAccessCheck access(context);
-    DeclSpecifiers specifiers{.typeless = !written.decl_specifier_seq(),
+    DeclSpecifiers specifiers{.attributes = written.attribute_specifier_seq(),
+                              .typeless = !written.decl_specifier_seq(),
                               .placeholder_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
+    Context::UnnamedTypes before = context.unnamed_types;
     if (written.decl_specifier_seq())
         return_type = rules.decl_specifier_seq(written.decl_specifier_seq(),
                                                true, specifiers);
+    specifiers.type_unknown =
+        !return_type && context.unnamed_types.unknown != before.unknown;
+    bool missing =
+        specifiers.type_unknown ||
+        (!return_type && context.unnamed_types.missing != before.missing);
+    if (missing)
+        return_type = Type::fundamental(FundamentalType::Int);
     if (!return_type)
         return return_type.failure();
     /* (the declaration analysed without a misplaced specifier) */
@@ -69,6 +78,8 @@ FunctionDefinitionRules::function_definition(syntax::FunctionDefinition written)
         misplaced_specifiers(specifiers, static_cast<bool>(qualified_id));
     auto defined = function_defined(written, qualified_id, specifiers,
                                     *return_type, access);
+    if (missing && defined)
+        return Failed{Failure::Diagnosed};
     if (misplaced && (defined || defined.failure().why == Failure::Diagnosed))
         return *misplaced;
     return defined;
@@ -167,10 +178,9 @@ Analysed<Function> FunctionDefinitionRules::function_defined(
                                   "expected the class name after '~' to "
                                   "name a destructor");
     if (!rules.names_typeless(specifiers.typeless, *meaning))
-        return context.not_yet(written, "class.ctor",
-                               "a function definition without "
-                               "decl-specifiers that declares no "
-                               "constructor");
+        return context.ill_formed(written, "dcl.type",
+                                  "a type specifier is required for all "
+                                  "declarations");
     if (Checked checked = rules.not_constinit(specifiers); !checked)
         return checked.failure();
     /* [dcl.typedef]/1: not "in the decl-specifier-seq of a
@@ -291,7 +301,8 @@ Checked FunctionDefinitionRules::parameters_complete(Function function)
     /* (each part's errors are its own) */
     Failures failed;
     for (Parameter parameter : function.parameters()) {
-        if (Checked made = TemplateRules(context).complete(parameter.type);
+        if (Checked made = TemplateRules(context).complete(parameter.type,
+                                                           parameter.where);
             !made) {
             failed.add(made.failure());
             continue;
@@ -322,7 +333,8 @@ Checked FunctionDefinitionRules::return_type_complete(Context &context,
     Type type = function.return_type();
     if (!type.as_class() || type.is_dependent())
         return done;
-    if (Checked made = TemplateRules(context).complete(type); !made)
+    if (Checked made = TemplateRules(context).complete(type, function.where());
+        !made)
         return made;
     /* [temp.res]/8: a member class of the current instantiation defined
        later */
@@ -533,7 +545,7 @@ static Checked subobject_destructors(Context &context, Class c)
             !checked)
             return checked;
     }
-    return done;
+    return access.virtual_bases_accessible(c);
 }
 
 /* [dcl.fct.def.delete]/4: "The deleted definition of a function shall be
@@ -610,8 +622,10 @@ Checked FunctionDefinitionRules::special_member(syntax::FunctionBody written,
     bool assignment =
         function.name() == Name::operator_of(PreprocessingOpOrPunc::Equal);
     bool constructor = function.is_constructor();
-    if (!constructor && !assignment)
+    if (!constructor && !assignment) {
+        context.defaulted_in_error.append(function.index());
         return not_defaulted(written);
+    }
     uint32_t count = parameters.size();
     Optional<ReferenceType> reference;
     bool by_value = false;
@@ -844,8 +858,11 @@ Analysed<Statement> FunctionDefinitionRules::function_body_statement(
     syntax::FunctionBody written, Type return_type,
     FunctionParameters parameters, Optional<Function> defined, Location at)
 {
-    if (written.defaulted())
+    if (written.defaulted()) {
+        if (defined)
+            context.defaulted_in_error.append(defined->index());
         return not_defaulted(written, false);
+    }
     if (written.deleted())
         return context.not_yet(written, "dcl.fct.def.delete",
                                "a deleted definition");
@@ -903,6 +920,7 @@ Analysed<Statement> FunctionDefinitionRules::function_body_statement(
     /* [basic.scope.param]/1: the body is in the function parameter scope */
     FunctionScope scope(context, return_type,
                         context.parameter_list(parameters), defined);
+    context.coroutine.definition = at;
     Scope parameter_scope = context.scope();
     /* [class.base.init]/9: what the ctor-initializer does not name is
        default-initialized, which must be possible */
@@ -946,11 +964,14 @@ Analysed<Statement> FunctionDefinitionRules::function_body_statement(
         body = *uninitialized;
     /* (one without a return statement is defined all the same) */
     bool returns = true;
+    bool parsed = !context.after_syntax_errors ||
+                  syntax::statements_parsed(context.scratch, written);
     if (defined)
         returns = static_cast<bool>(constexpr_result(
-            Function(*defined),
-            body && (!context.after_syntax_errors ||
-                     syntax::statements_parsed(context.scratch, written))));
+            Function(*defined), body && parsed,
+            !body && !body.unsupported() && !uninitialized && parsed));
+    if (!body && defined && !body.unsupported())
+        (void)CoroutineRules::finish(context, Function(*defined), false);
     /* [dcl.fct.def.general]: the definition gives the function its body,
        and its parameters' names */
     if (body && defined) {
@@ -959,7 +980,8 @@ Analysed<Statement> FunctionDefinitionRules::function_body_statement(
                 PlaceholderRules(context).finish_return_deduction(f);
             !deduced)
             return deduced.failure();
-        if (Checked checked = CoroutineRules::finish(context, f); !checked)
+        if (Checked checked = CoroutineRules::finish(context, f, true);
+            !checked)
             return checked.failure();
         SpecialMemberRules(context).prepare_calls(f);
         if (Checked checked = LocalClassRules(context).definition(f, *body);
@@ -970,7 +992,7 @@ Analysed<Statement> FunctionDefinitionRules::function_body_statement(
             !checked)
             return checked.failure();
         f.define(context, *body, parameters, parameter_scope);
-        if (returns && f.constexpr_kind() == ConstexprKind::Constexpr &&
+        if (returns && f.constexpr_kind() != ConstexprKind::None &&
             !f.specialization())
             if (Checked checked =
                     ConstantExpressionRules(context).definition(f, *body);
@@ -990,18 +1012,25 @@ Analysed<Statement> FunctionDefinitionRules::function_body_statement(
    the function ... could be an evaluated subexpression of a core constant
    expression", no diagnostic required: flowing off the end of a function
    that returns a value ([stmt.return]/2), which clang diagnoses where no
-   return statement is written.  Of a body with errors only a coroutine's
-   says so: the others' may be in the return statement */
-Checked FunctionDefinitionRules::constexpr_result(Function f, bool complete)
+   return statement is written.  A body with errors (`diagnosed`, or a
+   coroutine's) says so when it has none that is well-formed */
+Checked FunctionDefinitionRules::constexpr_result(Function f, bool complete,
+                                                  bool diagnosed)
 {
     if (f.constexpr_kind() == ConstexprKind::None || f.is_constructor() ||
         Declaration(f).name().is_destructor() || f.return_type().is_void() ||
         f.return_type().is_dependent() ||
-        f.declared_return_type().has_placeholder() || context.coroutine.returns)
+        f.declared_return_type().has_placeholder() || f.has_diagnosed_body())
         return done;
     auto coroutine = context.coroutine.failed;
-    if (!complete && !(coroutine && coroutine->why == Failure::Diagnosed))
+    diagnosed = diagnosed && !context.return_accepted;
+    if (context.coroutine.returns && !diagnosed)
         return done;
+    if (!complete && !diagnosed &&
+        !(coroutine && coroutine->why == Failure::Diagnosed))
+        return done;
+    if (diagnosed)
+        f.mark_diagnosed_body(context);
     const char *kind = "constexpr";
     if (f.constexpr_kind() == ConstexprKind::Consteval)
         kind = "consteval";

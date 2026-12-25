@@ -1,0 +1,17 @@
+_Z3oneUa9enable_ifILi0EEPv global
+_Z3oneUa9enable_ifILi1EEPc global
+_Z3oneUa9enable_ifIXfL0p_EEPi global
+_Z4castIPiEiT_ weak comdat
+_Z4castUa9enable_ifIXfL0p_EEPi global
+_Z4endsUa9enable_ifIXcmcv5Plain_ELb1EEEv global
+_Z4endsUa9enable_ifIXcmcv8Constant_ELb1EEEv global
+_Z4lineUa9enable_ifIXeqfL0p_Li46EEEi global
+_Z4linel global
+_Z4madeIiEUa9enable_ifILb1EEiT_ weak comdat
+_Z5knownUa9enable_ifIXfL0p_EEi global
+_Z5knowni global
+_Z7literalPKc global
+_Z7literalUa9enable_ifIXclL_Z20__builtin_constant_pEfL0p_EEEPKc global
+_Z7throughILi1EEiv weak comdat
+_Z8by_valueILi3EEUa9enable_ifIXgtLi3ELi2EEEii weak comdat
+main global

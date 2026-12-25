@@ -58,7 +58,7 @@ sema2-template-heads-misplaced.cpp:21:99: error: a member of a lambda should not
 sema2-template-heads-misplaced.cpp:21:155: error: a 'decltype' specifier cannot be used in a declarative nested name specifier [dcl.meaning]
    21 | auto l = [] {}; template <> void decltype(l)::operator()<int>() const; template void decltype(l)::operator()() const; template <class T> int decltype(l)::x<T *>;
       |                                                                                                                                                           ^
-sema2-template-heads-misplaced.cpp:21:155: error: 'x' is not a variable template [temp.names]
+sema2-template-heads-misplaced.cpp:21:155: error: no member named 'x' in '(lambda at sema2-template-heads-misplaced.cpp:21:10)' [basic.lookup.qual]
    21 | auto l = [] {}; template <> void decltype(l)::operator()<int>() const; template void decltype(l)::operator()() const; template <class T> int decltype(l)::x<T *>;
       |                                                                                                                                                           ^
 sema2-template-heads-misplaced.cpp:22:50: error: out-of-line definition of 'f' does not match any declaration in 'X' [dcl.meaning]

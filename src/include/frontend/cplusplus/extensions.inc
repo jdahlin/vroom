@@ -57,8 +57,8 @@ EXTENSION(GnuInt128, "gnu_int128", Gnu,
 EXTENSION(GnuFloat128, "gnu_float128", Gnu,
           "GCC manual 6.12, Additional Floating Types: __float128, IEEE binary128")
 EXTENSION(ClangFloat16, "clang_float16", Clang,
-          "clang Language Extensions, Half-Precision Floating Point: _Float16 and __bf16, "
-          "types of 16 bits")
+          "clang Language Extensions, Half-Precision Floating Point: _Float16, __fp16 "
+          "and __bf16, types of 16 bits")
 EXTENSION(ClangCharTypeKeywords, "clang_char_type_keywords", Clang,
           "clang: __char16_t and __char32_t, the spellings of char16_t and char32_t that libc++ "
           "uses where the standard's keywords are off (C++03)")
@@ -144,6 +144,9 @@ EXTENSION(ClangNullability, "clang_nullability", Clang,
           "clang Language Extensions, Nullability: _Nonnull, _Nullable, _Nullable_result "
           "and _Null_unspecified as cv-qualifiers, which do not change the type; "
           "_Nullable also after a class-key")
+EXTENSION(ClangPtrauthQualifier, "clang_ptrauth_qualifier", Clang,
+          "clang Pointer Authentication, __ptrauth qualifier: __ptrauth(key, address, extra), "
+          "how a pointer is signed in memory")
 EXTENSION(ClangMusttail, "clang_musttail", Clang,
           "clang Attributes, musttail: [[clang::musttail]] return f(x); a call guaranteed to be a "
           "tail call")
@@ -176,6 +179,9 @@ EXTENSION(ClangBitInt, "clang_bit_int", Clang,
 EXTENSION(ClangPackIndexing, "clang_pack_indexing", Clang,
           "clang Language Extensions, Pack indexing: C++26's T...[I] and e...[I] "
           "(P2662R3) in every language mode (libc++'s tuple)")
+EXTENSION(ClangAddressSpace, "clang_address_space", Clang,
+          "clang: __attribute__((address_space(N))), a qualifier of a type: the "
+          "numbered memory its objects are in")
 EXTENSION(ClangExtVectorType, "clang_ext_vector_type", Clang,
           "clang Language Extensions, Vectors and Extended Vectors: "
           "__attribute__((ext_vector_type(N))) on an alias-declaration, a vector of N "

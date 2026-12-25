@@ -5,5 +5,8 @@ cxx_cxx98_default_argument_instantiation.cpp:10:25: error: no matching construct
    10 |     void operator()(T = T()) {}
       |                         ^
 cxx_cxx98_default_argument_instantiation.cpp:7:5: note: candidate constructor not viable: requires 1 argument, but 0 were provided
+cxx_cxx98_default_argument_instantiation.cpp:17:5: note: in instantiation of default function argument expression for 'X::operator()' required here
+   17 |     n();
+      |     ^
 1 error generated.
 vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

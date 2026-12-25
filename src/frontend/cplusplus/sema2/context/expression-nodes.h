@@ -610,10 +610,13 @@ struct IndirectCall : ExpressionNode {
                          ExpressionKind::IndirectCall,
                          {.call_through = {.callee = callee.index()}})
     {
-        /* (a function pointer's, or the function E1.*E2 designates) */
+        /* (a function or block pointer's, or the function E1.*E2
+           designates) */
         Type function = callee.type();
         if (auto pointer = function.as_pointer())
             function = pointer->pointee();
+        else if (auto block = function.as_block_pointer())
+            function = *block;
         returns(function.as_function_type()->return_type());
         record.payload.call_through.arguments =
             made_in().listed(arguments.span());
@@ -798,6 +801,17 @@ struct LambdaNode : ExpressionNode {
                          {.call = {.function = of.index()}})
     {
         typed(made_in().dependent_type());
+    }
+};
+
+/* [ext:clang_blocks]: a block literal of type `block`, with what the closure
+   object `closure` captures */
+struct BlockLiteralNode : ExpressionNode {
+    BlockLiteralNode(Location at, Expression closure, Type block)
+        : ExpressionNode(at, block, ValueCategory::Prvalue,
+                         ExpressionKind::BlockLiteral,
+                         {.unary = {.glvalue = closure.index()}})
+    {
     }
 };
 

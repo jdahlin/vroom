@@ -231,6 +231,9 @@ void MicrosoftMangler::fundamental_type(FundamentalType of)
     case FundamentalType::Float16:
         artificial_type("U", "_Float16", true);
         return;
+    case FundamentalType::Fp16:
+        artificial_type("U", "_Half", true);
+        return;
     case FundamentalType::Bfloat16:
         artificial_type("U", "__bf16", true);
         return;

@@ -17,7 +17,9 @@ Optional<ConstantAddress> ConstantMemory::push(StoredType type, uint32_t size,
         return none_value;
     /* (the bytes of an object without a value are zero too: padding is
        static data's, [dcl.init]/6) */
-    memset(stack.extend(wanted), 0, size_t{wanted} * 8);
+    /* (an array of no elements has no bytes) */
+    if (wanted)
+        memset(stack.extend(wanted), 0, size_t{wanted} * 8);
     objects.append(
         {.block = {.at = at, .size = size, .unions = unions, .type = type},
          .serial = serial});
@@ -46,7 +48,8 @@ ConstantMemory::allocate(StoredType type, uint32_t size, uint32_t unions,
     uint32_t wanted = footprint(size, unions);
     if (serial > ConstantAddress::index_mask || wanted > UINT32_MAX / 2 - at)
         return none_value;
-    memset(heap.extend(wanted), 0, size_t{wanted} * 8);
+    if (wanted)
+        memset(heap.extend(wanted), 0, size_t{wanted} * 8);
     places.append(heap_bit | (allocations.size() + 1));
     allocations.append(
         {.object =
@@ -77,7 +80,9 @@ uint32_t ConstantMemory::keep(uint32_t object)
     uint32_t wanted = footprint(block.size, block.unions);
     uint32_t from = block.at;
     block.at = kept_bytes.size();
-    memcpy(kept_bytes.extend(wanted), stack.data() + from, size_t{wanted} * 8);
+    if (wanted)
+        memcpy(kept_bytes.extend(wanted), stack.data() + from,
+               size_t{wanted} * 8);
     kept_blocks.append(block);
     objects[object].kept = kept_blocks.size();
     return kept_blocks.size() - 1;

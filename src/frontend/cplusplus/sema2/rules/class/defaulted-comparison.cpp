@@ -202,8 +202,7 @@ Checked ComparisonRules::declared(Function function, Class of,
     Type reference = context.reference_to(
         context.qualified(object, CvQualifiers{.const_ = true}), true);
     if (member && !function.object_class())
-        return context.not_yet(where, "class.compare.default",
-                               "a static comparison operator function");
+        return Failed{Failure::Diagnosed};
     FunctionParameters given = function.declared_parameters();
     if (member && given.object_ref == RefQualifier::Rvalue)
         return context.ill_formed(where, "class.compare.default",

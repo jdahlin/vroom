@@ -1,0 +1,25 @@
+character_names.c:5:16: error: expected ';' after top level declarator
+    5 | int no_name = a\N{NOT A NAME};
+      |                ^
+      |                ;
+character_names.c:6:18: error: expected ';' after top level declarator
+    6 | int too_large = a\u{110000000};
+      |                  ^
+      |                  ;
+character_names.c:8:25: error: expected ';' after top level declarator
+    8 | int mathematical = a∂b;
+      |                       ^
+      |                       ;
+character_names.c:9:13: error: expected expression
+    9 | int basic = \u{20}a;
+      |             ^
+character_names.c:10:5: error: pasting formed 'x\N{no}', an invalid preprocessing token
+   10 | int paste(x, \N{no});
+      |     ^
+character_names.c:11:5: error: pasting formed 'x\u{20}', an invalid preprocessing token
+   11 | int paste(x, \u{20});
+      |     ^
+character_names.c:13:12: error: use of undeclared identifier 'xé'
+   13 | int same = xé;
+      |            ^~
+7 errors generated.

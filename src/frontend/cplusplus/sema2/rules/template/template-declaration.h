@@ -86,8 +86,20 @@ class TemplateDeclarationRules
     [[gnu::cold]] Failed
     other_template_head(SyntaxElement id, Template earlier,
                         const ScratchFrame<TemplateParameter> &parameters);
+    /* ... with the template-parameters of `earlier` and other constraints,
+       in a type-constraint or the requires-clause */
+    [[gnu::cold]] Context::OtherConstraints
+    other_constraints(SyntaxElement id, Template earlier,
+                      const ScratchFrame<TemplateParameter> &parameters,
+                      const TemplateConstraints &constraints);
+    [[gnu::cold]] static Failed
+    constraints_differ(Context &context, Template earlier,
+                       Context::OtherConstraints of);
 
   private:
+    Checked no_c_linkage(syntax::TemplateDeclaration written,
+                         SyntaxElement declaration,
+                         const ScratchFrame<TemplateParameter> &parameters);
     void alias_template(syntax::AliasDeclaration written,
                         const ScratchFrame<TemplateParameter> &parameters,
                         const TemplateConstraints &constraints);
@@ -161,6 +173,9 @@ class TemplateDeclarationRules
         syntax::ElaboratedClassSpecifier written, SimpleTemplateId id,
         const ScratchFrame<TemplateParameter> &parameters,
         const TemplateConstraints &constraints);
+    void declare_partial(Template of, SimpleTemplateId id,
+                         const ScratchFrame<TemplateParameter> &parameters,
+                         const TemplateConstraints &constraints);
     void templated_function_definition(
         syntax::FunctionDefinition written,
         const ScratchFrame<TemplateParameter> &parameters,

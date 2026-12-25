@@ -31,7 +31,7 @@ class LinkageRules
     /* ... `made`, which is remembered, ... */
     void c_declared(Declaration made);
     /* ... `defined` now, though defined in another namespace */
-    Checked c_redefinition(SyntaxElement id, Function defined);
+    Checked c_redefinition(SyntaxElement id, Declaration made);
     /* `used` is odr-used at `at` */
     void use(Declaration used, Location at);
     /* [impl.clang] the linkage of `used`, a specialization, is asked: so is

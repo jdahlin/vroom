@@ -975,7 +975,9 @@ bool Mangler::takes_parameters_of(Template parameter,
         TemplateParameter a = parameter.parameter(i);
         TemplateParameter b = given.parameter(i);
         if (a.kind != b.kind || a.pack != b.pack ||
-            (a.kind == TemplateParameterKind::NonType && a.type != b.type))
+            (a.kind == TemplateParameterKind::NonType &&
+             equivalent(context, context.bound_type(a.type),
+                        context.bound_type(b.type)) != Equivalence::Same))
             return false;
         if (!same_constraint(constraint_of(a), constraint_of(b)))
             return false;
@@ -994,6 +996,21 @@ bool Mangler::takes_parameters_of(Template parameter,
    one, each Tp before it of a pack */
 void Mangler::template_param_decl(const TemplateParameter &parameter)
 {
+    /* (each parameter that the expansion of a pack made) */
+    if (parameter.expanded) {
+        for (TemplateArgument element :
+             context.specialization(*parameter.expanded).arguments()) {
+            TemplateParameter one = parameter;
+            one.expanded = none_value;
+            one.pack = false;
+            if (parameter.kind == TemplateParameterKind::NonType)
+                one.type = element.type;
+            else
+                one.template_ = element.template_index();
+            template_param_decl(one);
+        }
+        return;
+    }
     if (parameter.pack)
         writer.write(itanium::Terminal::TpPackParameterDecl);
     switch (parameter.kind) {
@@ -1170,8 +1187,9 @@ void Mangler::template_args(Specialization specialization,
                   !context.elements(argument).argument_count())))
                 template_param_decl(parameter);
             if (parameter.kind == TemplateParameterKind::Template &&
-                !takes_parameters_of(context.parameter_template(parameter),
-                                     argument))
+                (parameter.expanded ||
+                 !takes_parameters_of(context.parameter_template(parameter),
+                                      argument)))
                 template_param_decl(parameter);
         }
         template_arg(specialization.argument(i),
@@ -2250,6 +2268,9 @@ static itanium::Builtin builtin(FundamentalType which)
         return itanium::Builtin::Float16;
     case FundamentalType::Bfloat16:
         return itanium::Builtin::Bfloat16;
+    /* [ext:clang_float16] */
+    case FundamentalType::Fp16:
+        return itanium::Builtin::Fp16;
     /* [ext:gnu_float128] */
     case FundamentalType::Float128:
         return itanium::Builtin::Float128;
@@ -2659,6 +2680,12 @@ void Mangler::cv_qualifiers(CvQualifiers cv)
 {
     /* [abi:mangle.qualified-type]: a vendor extended qualifier precedes
        the CV-qualifiers ([ext:microsoft_unaligned], clang's name) */
+    if (cv.space) {
+        std::array<char, 8> name{};
+        snprintf(name.data(), name.size(), "AS%d", cv.space - 1);
+        writer.write(itanium::Terminal::UVendorQualifier);
+        writer.source_name(name.data());
+    }
     if (cv.unaligned_) {
         writer.write(itanium::Terminal::UVendorQualifier);
         writer.source_name("__unaligned");

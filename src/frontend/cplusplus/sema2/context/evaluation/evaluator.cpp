@@ -41,9 +41,15 @@ Evaluated Evaluator::stated(Expression at, const char *note)
     return {};
 }
 
-Evaluated Evaluator::misallocated(Expression at, const char *note)
+Evaluated Evaluator::null_read(Expression at)
 {
-    (void)violated(Violation::Allocation, at);
+    return stated(at, "read of dereferenced null pointer is not allowed in a "
+                      "constant expression");
+}
+
+Evaluated Evaluator::stated_in_call(Expression at, const char *note)
+{
+    (void)violated(Violation::StatedInCall, at);
     failure.what = note;
     return {};
 }
@@ -135,7 +141,7 @@ static bool is_unconditional(const EvaluationResult &result)
     case Violation::UndefinedFunction:
     case Violation::DepthExceeded:
     case Violation::PointerToVariable:
-    case Violation::Allocation:
+    case Violation::StatedInCall:
         return false;
     /* ([impl.clang]: a bit_cast of an uninitialized object counts, another
        read of one does not) */
@@ -143,8 +149,9 @@ static bool is_unconditional(const EvaluationResult &result)
         return result.at->kind() == ExpressionKind::BitCast &&
                !(result.variable && result.variable->scope().kind() ==
                                         ScopeKind::FunctionParameters);
+    /* (its own parameters have no violation: another function's do) */
     case Violation::NonConstantVariable:
-        return result.variable->scope().kind() != ScopeKind::FunctionParameters;
+        return true;
     case Violation::Stated:
         return !result.at || result.at->kind() != ExpressionKind::This;
     case Violation::ReinterpretCast:
@@ -152,12 +159,24 @@ static bool is_unconditional(const EvaluationResult &result)
     case Violation::StatedOfType:
     case Violation::MutableMember:
     case Violation::InactiveMember:
+    case Violation::DeletedObject:
+    case Violation::DestroyedBefore:
     case Violation::Modification:
     case Violation::NonConstexprCall:
     case Violation::EnumerationRange:
     case Violation::Operation:
     case Violation::StepsExceeded:
     case Violation::ElementRange:
+    case Violation::ComparedTypes:
+    case Violation::SearchedType:
+    case Violation::IncompleteType:
+    case Violation::CopyOfNoObject:
+    case Violation::CopyConversion:
+    case Violation::CopyIncomplete:
+    case Violation::CopyNontrivial:
+    case Violation::CopyRemainder:
+    case Violation::CopyRange:
+    case Violation::CopyOverlap:
         return true;
     }
     return true;
@@ -225,7 +244,7 @@ EvaluationResult Evaluator::outermost(bool two_words, Run run)
         Restore<bool> another(defining, false);
         steps = 0;
         result = run();
-        if (auto made = memory.leaked(allocated); result && made)
+        if (auto made = memory.leaked(allocated); result && made && !may_leak)
             result = stated(context.expression(*made),
                             "allocation performed here was not deallocated");
     }
@@ -297,14 +316,13 @@ EvaluationResult Evaluator::evaluate(Expression e)
         if (pointer && result.value && !folding())
             result = constant_address(result.value, e, none_value, {},
                                       !e.is_prvalue());
+        if (e.is_prvalue() && e.type().as_member_pointer() && !folding())
+            result = constant_member(result.value, e);
         if (!result || !end_full_expression(mark, e))
             return Evaluated{};
         if (!probing && !pointer &&
             is_address_number(result.constant(), e.type().representation())) {
-            if (folding())
-                return violated(Violation::None, e);
-            return unsupported(e.where(), "expr.const",
-                               "an address as the value of an integer");
+            return violated(Violation::None, e);
         }
         /* (an address is a relocation, which lowering's code makes) */
         if (folding() && pointer && result.value) {
@@ -459,15 +477,28 @@ EvaluationResult Evaluator::static_object(Location at, Type type,
     });
 }
 
+EvaluationResult Evaluator::static_object(Expression initializer)
+{
+    return outermost(false, [&] {
+        Evaluated object = locate(new (context) Materialize(initializer), true);
+        if (!object)
+            return Evaluated{};
+        return kept_value(object.address(), initializer.type(), initializer,
+                          none_value);
+    });
+}
+
 /* [impl.clang]: (as clang: an argument without a value is an error only where
    the condition reads it) */
 EvaluationResult
 Evaluator::condition(Expression condition, Optional<Scope> scope,
                      ParameterList parameters,
-                     CheckedSpan<const Optional<Expression>> arguments)
+                     CheckedSpan<const Optional<Expression>> arguments,
+                     Optional<Expression> object)
 {
     Optional<EvaluationResult> refused;
     Restore<bool> reads(reads_const, true);
+    Restore<bool> binds(of_call, true);
     EvaluationResult result = outermost(false, [&]() -> Evaluated {
         ScratchFrame<DeclarationIndex> variables(context.scratch);
         if (scope)
@@ -498,7 +529,18 @@ Evaluator::condition(Expression condition, Optional<Scope> scope,
                 refused = failure;
             failure = {};
         }
-        return prvalue(condition);
+        if (object) {
+            if (Evaluated on = locate(*object))
+                frame.object = on.address();
+            else if (failure.status == EvaluationStatus::Unsupported)
+                refused = failure;
+            failure = {};
+        }
+        uint32_t mark = memory.top();
+        Evaluated met = prvalue(condition);
+        if (met && !end_full_expression(mark, condition))
+            return {};
+        return met;
     });
     if (result.status == EvaluationStatus::NotConstant && refused)
         return *refused;
@@ -508,10 +550,11 @@ Evaluator::condition(Expression condition, Optional<Scope> scope,
 EvaluationResult
 Evaluator::diagnosed(Expression condition, Optional<Scope> scope,
                      ParameterList parameters,
-                     CheckedSpan<const Optional<Expression>> arguments)
+                     CheckedSpan<const Optional<Expression>> arguments,
+                     Optional<Expression> object)
 {
     Restore<bool> dynamic(dynamic_initializer, true);
-    return this->condition(condition, scope, parameters, arguments);
+    return this->condition(condition, scope, parameters, arguments, object);
 }
 
 /* [expr.const]/2: "A variable or temporary object o is
@@ -547,6 +590,8 @@ EvaluationResult Evaluator::initialize_variable(Variable variable,
                 if (scalar && type.atomic_value().as_pointer() && scalar.value)
                     scalar = constant_address(scalar.value, init, none_value,
                                               {}, false);
+                if (scalar && type.atomic_value().as_member_pointer())
+                    scalar = constant_member(scalar.value, init);
                 if (!scalar || !end_full_expression(mark, init))
                     return Evaluated{};
                 return scalar;

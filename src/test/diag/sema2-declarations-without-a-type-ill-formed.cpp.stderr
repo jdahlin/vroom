@@ -1,0 +1,47 @@
+sema2-declarations-without-a-type-ill-formed.cpp:4:1: error: a type specifier is required for all declarations [dcl.type]
+    4 | const b;
+      | ^
+sema2-declarations-without-a-type-ill-formed.cpp:5:1: error: a type specifier is required for all declarations [dcl.type]
+    5 | static x = 3;
+      | ^
+sema2-declarations-without-a-type-ill-formed.cpp:6:1: error: a type specifier is required for all declarations [dcl.type]
+    6 | const f(const a)
+      | ^
+sema2-declarations-without-a-type-ill-formed.cpp:6:9: error: a type specifier is required for all declarations [dcl.type]
+    6 | const f(const a)
+      |         ^
+sema2-declarations-without-a-type-ill-formed.cpp:8:9: error: a type specifier is required for all declarations [dcl.type]
+    8 |     if (const n = 0) {
+      |         ^
+sema2-declarations-without-a-type-ill-formed.cpp:10:10: error: a type specifier is required for all declarations [dcl.type]
+   10 |     for (const n = 0; const m = 0;) {
+      |          ^
+sema2-declarations-without-a-type-ill-formed.cpp:10:23: error: a type specifier is required for all declarations [dcl.type]
+   10 |     for (const n = 0; const m = 0;) {
+      |                       ^
+sema2-declarations-without-a-type-ill-formed.cpp:12:18: error: a type specifier is required for all declarations [dcl.type]
+   12 |     (void)sizeof(const);
+      |                  ^
+sema2-declarations-without-a-type-ill-formed.cpp:13:14: error: a type specifier is required for all declarations [dcl.type]
+   13 |     (void)[](const) {};
+      |              ^
+sema2-declarations-without-a-type-ill-formed.cpp:14:5: warning: 'auto' storage class specifier is not permitted in C++11, and will not be supported in future releases [-Wauto-storage-class]
+   14 |     auto int i = 1;
+      |     ^
+sema2-declarations-without-a-type-ill-formed.cpp:15:5: warning: 'auto' storage class specifier is not permitted in C++11, and will not be supported in future releases [-Wauto-storage-class]
+   15 |     auto int g();
+      |     ^
+sema2-declarations-without-a-type-ill-formed.cpp:15:5: error: illegal storage class on function [dcl.stc]
+   15 |     auto int g();
+      |     ^
+sema2-declarations-without-a-type-ill-formed.cpp:16:9: error: redefinition of 'i' [basic.def.odr]
+   14 |     auto int i = 1;
+      |              - previous definition is here
+   15 |     auto int g();
+   16 |     int(i);
+      |         ^
+sema2-declarations-without-a-type-ill-formed.cpp:14:14: note: previous definition is here
+sema2-declarations-without-a-type-ill-formed.cpp:20:11: error: a type specifier is required for all declarations [dcl.type]
+   20 |     const n;
+      |           ^
+2 warnings and 12 errors generated.

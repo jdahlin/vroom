@@ -203,6 +203,14 @@ Analysed<Expression> LambdaRules::captured(Location at, Declaration entity,
         return new (context) VariableName(at, *variable);
     if (auto earlier = find(*lambda.closure.closure(), entity))
         return member_of_closure(at, lambda, earlier->member);
+    /* (the instantiation of a generic lambda's body, whose closure type is
+       complete) */
+    if (lambda.capture_default != CaptureDefault::None &&
+        Type::of_class(lambda.closure).is_complete())
+        return context.ill_formed(at, "expr.prim.lambda.capture",
+                                  "reference to local variable '{}' declared "
+                                  "in enclosing function",
+                                  entity.name());
     /* [expr.prim.lambda.capture]/8: "if the entity is not explicitly
        captured and there is no capture-default, the program is
        ill-formed" (as clang puts it) */
@@ -245,6 +253,31 @@ Analysed<Expression> LambdaRules::captured(Location at, Declaration entity,
     if (!member)
         return member.failure();
     return member_of_closure(at, lambda, *member);
+}
+
+/* [basic.def.odr]/4: the name of a reference usable in constant expressions
+   is no odr-use of it: it is the object or function it refers to, of static
+   storage duration */
+Optional<Variable> LambdaRules::static_referent(Variable reference)
+{
+    auto type = reference.type().as_reference();
+    auto initializer = reference.initializer();
+    if (!type || !initializer)
+        return none_value;
+    /* (a template's, of the type referred to: bound to it in each
+       instantiation) */
+    if (initializer->kind() == ExpressionKind::Dependent &&
+        initializer->dependent_form() == DependentForm::Initialize)
+        for (Expression bound : initializer->operands())
+            if (bound.type() == type->referred())
+                initializer = bound;
+    if (initializer->kind() != ExpressionKind::Name)
+        return none_value;
+    auto object = initializer->named().as_variable();
+    if (object && !object->type().as_reference() &&
+        object->storage_duration() == StorageDuration::Static)
+        return object;
+    return none_value;
 }
 
 /* [expr.const]/3: "A variable is usable in constant expressions after its
@@ -370,18 +403,9 @@ Analysed<Expression> LambdaRules::named(Location at, Declaration entity)
         return context.not_yet(at, "expr.prim.lambda.capture",
                                "an init-capture named in its "
                                "lambda-declarator");
-    /* [basic.def.odr]/4: the name of a reference usable in constant
-       expressions is no odr-use of it: it is the object or function it
-       refers to, of static storage duration */
-    if (variable && variable->type().as_reference() &&
-        variable->initializer() &&
-        variable->initializer()->kind() == ExpressionKind::Name) {
-        Declaration referent = variable->initializer()->named();
-        auto object = referent.as_variable();
-        if (object && !object->type().as_reference() &&
-            object->storage_duration() == StorageDuration::Static)
+    if (variable)
+        if (auto object = static_referent(*variable))
             return new (context) VariableName(at, *object);
-    }
     /* [basic.def.odr]/4: the name of a variable usable in constant
        expressions is no odr-use where the lvalue-to-rvalue conversion is
        applied to it: known once the body is analysed */
@@ -391,6 +415,111 @@ Analysed<Expression> LambdaRules::named(Location at, Declaration entity)
         return name;
     }
     return captured(at, entity, *lambda);
+}
+
+/* [impl.clang]: the lambda-expression that captures `entity`, named in
+   `lambda`'s body in a dependent full-expression: the outermost one, when no
+   template is around it and each lambda-expression between can capture it */
+Optional<LambdaRules::LambdaBody &>
+LambdaRules::capture_ready(Declaration entity, LambdaBody &lambda)
+{
+    for (Optional<LambdaBody &> in = lambda; in; in = in->outer) {
+        Declaration closure = in->closure;
+        if (closure.index().precedes(entity.index()))
+            return none_value;
+        if (in->capture_default == CaptureDefault::None &&
+            !find(*in->closure.closure(), entity))
+            return none_value;
+        if (in->outer)
+            continue;
+        if (in->in_template)
+            return none_value;
+        return in;
+    }
+    return none_value;
+}
+
+/* ... each instantiation of a generic lambda-expression between captures it,
+   as one that no template is around then */
+void LambdaRules::left_to_instantiation(Location at, Declaration entity,
+                                        LambdaBody &lambda)
+{
+    for (Optional<LambdaBody &> in = lambda; in; in = in->outer) {
+        Declaration closure = in->closure;
+        if (closure.index().precedes(entity.index()) ||
+            (in->capture_default == CaptureDefault::None &&
+             !find(*in->closure.closure(), entity)))
+            return;
+        if ((in->outer || in->in_template) &&
+            in->closure.closure()->is_generic())
+            context.instantiated_captures.append(
+                {.closure = in->closure, .entity = entity, .at = at});
+    }
+}
+
+/* whether `lambda` has captured `entity`, or can */
+bool LambdaRules::can_capture(Declaration entity, LambdaBody &lambda)
+{
+    for (Optional<LambdaBody &> in = lambda; in; in = in->outer) {
+        Declaration closure = in->closure;
+        if (closure.index().precedes(entity.index()) ||
+            find(*in->closure.closure(), entity))
+            return true;
+        if (in->capture_default == CaptureDefault::None ||
+            Type::of_class(in->closure).is_complete())
+            return false;
+    }
+    return true;
+}
+
+/* what the pattern `from` of `lambda`, a generic lambda-expression, left to
+   its instantiation: the variables it captures if it can, and the calls that
+   the arguments of the templates around it resolve, not its own: `this` is
+   captured, or cannot be, where the closure type is made (as clang, whose
+   instantiation makes the whole body).  `made` is its call operator */
+Checked LambdaRules::instantiated_captures(Closure from,
+                                           const LambdaBody &lambda,
+                                           Function made,
+                                           Substitution &substitution,
+                                           bool dependent)
+{
+    /* (some may be added) */
+    uint32_t count = context.instantiated_captures.size();
+    for (uint32_t i = 0; i < count; i++) {
+        Context::InstantiatedCapture left = context.instantiated_captures[i];
+        if (!(left.closure == from.type()))
+            continue;
+        LambdaBody inside = lambda;
+        inside.call = made;
+        if (left.call) {
+            Restore<Optional<LambdaBody &>> body(context.lambda_body, inside);
+            FunctionScope scope(context, made.return_type(), made.parameters(),
+                                made);
+            auto call = substitution.expression(*left.call);
+            if (!call)
+                return call.failure();
+            if (dependent && call->is_type_dependent())
+                context.instantiated_captures.append(
+                    {.closure = lambda.closure, .call = *call, .at = left.at});
+            continue;
+        }
+        Declaration entity = *left.entity;
+        if (auto instance = substitution.renamed(entity))
+            entity = *instance;
+        else if (auto local =
+                     substitution.enclosing_instance(*entity.as_variable()))
+            entity = *local;
+        if (dependent) {
+            context.instantiated_captures.append(
+                {.closure = lambda.closure, .entity = entity, .at = left.at});
+            continue;
+        }
+        if (!can_capture(entity, inside))
+            continue;
+        if (auto as = captured(left.at, entity, inside); !as)
+            return as.failure();
+    }
+    return done;
 }
 
 /* the names in `lambda`'s body, its expressions from `body_start` on, of
@@ -403,13 +532,30 @@ Checked LambdaRules::constant_names_captured(LambdaBody &lambda,
     if (context.constant_names.size() == lambda.constants)
         return done;
     context.find_value_reads(body_start, lambda.constants);
+    context.find_dependent_names(body_start, lambda.constants);
     Failures failures;
     for (uint32_t i = lambda.constants; i < context.constant_names.size();
          i++) {
         Context::ConstantName constant = context.constant_names[i];
+        Expression name = constant.name;
+        /* [expr.prim.lambda.capture]/7.3: named in a full-expression that
+           depends on a generic lambda's parameter, it is captured by the
+           outermost lambda-expression, if all can capture it; else each
+           instantiation decides */
+        if (constant.dependent) {
+            left_to_instantiation(name.where(), name.named(), lambda);
+            auto outermost = capture_ready(name.named(), lambda);
+            if (!outermost)
+                continue;
+            auto as = captured(name.where(), name.named(), *outermost);
+            failures.add(as);
+            if (as && !outermost->outer &&
+                Declaration(outermost->closure) == Declaration(lambda.closure))
+                context.name_captured(name, *as);
+            continue;
+        }
         if (constant.value_read)
             continue;
-        Expression name = constant.name;
         auto as = captured(name.where(), name.named(), lambda);
         failures.add(as);
         if (as)
@@ -436,6 +582,12 @@ LambdaRules::this_outside(Location at, Optional<LambdaBody &> outer,
                                   "lambda expression in default argument "
                                   "cannot capture any entity");
     Optional<Class> class_ = context.enclosing_initializer_class();
+    if (auto lambda = context.active_lambda()) {
+        while (lambda->outer)
+            lambda = lambda->outer;
+        if (lambda->initializer_class)
+            class_ = lambda->initializer_class;
+    }
     CvQualifiers cv;
     if (enclosing) {
         class_ = enclosing->object_class();
@@ -459,9 +611,12 @@ Analysed<Optional<Expression>> LambdaRules::captured_this(Location at,
         auto value = this_outside(at, lambda.outer, lambda.enclosing);
         if (!value || !*value)
             return value;
+        /* (not captured, which member_function_call sees) */
         if (context.within.unevaluated > 0)
-            return value;
-        if (lambda.capture_default == CaptureDefault::None) {
+            return Optional<Expression>(new (context)
+                                            ThisPointer(at, (*value)->type()));
+        if (lambda.capture_default == CaptureDefault::None ||
+            Type::of_class(lambda.closure).is_complete()) {
             Failed failed =
                 context.ill_formed(at, "expr.prim.lambda.capture",
                                    "'this' cannot be implicitly captured in "
@@ -483,6 +638,19 @@ Analysed<Optional<Expression>> LambdaRules::captured_this(Location at,
     return Optional<Expression>(new (context) LvalueToRvalue(held));
 }
 
+/* whether `e` names a variable declared after `closure`: its parameter, or
+   one of its body */
+static bool names_local_of(Expression e, Class closure)
+{
+    if (e.kind() == ExpressionKind::Name && e.named().as_variable() &&
+        Declaration(closure).index().precedes(e.named().index()))
+        return true;
+    bool names = false;
+    for (Expression operand : e.operands())
+        names = names || names_local_of(operand, closure);
+    return names;
+}
+
 /* [expr.prim.lambda.capture]/7.3: what a potentially-evaluated expression
    names, "where the enclosing full-expression depends on a generic lambda
    parameter", is captured where the lambda-expression is written; here the
@@ -490,13 +658,22 @@ Analysed<Optional<Expression>> LambdaRules::captured_this(Location at,
    clang for any non-static member among the candidates) */
 Checked
 LambdaRules::dependent_member_call(Location at, const LookupResult &found,
+                                   Expression call,
                                    const ScratchFrame<Expression> &arguments,
                                    CheckedSpan<const TemplateArgument> given)
 {
     auto lambda = context.active_lambda();
-    if (!lambda || !lambda->generic_depth || context.within.unevaluated > 0 ||
+    if (!lambda || context.within.unevaluated > 0 ||
         !names_non_static_member(found) ||
         !ExpressionRules(context).implies_object(*found.first()))
+        return done;
+    /* (whatever the instantiation chooses is called on the object) */
+    if (!names_static_member(found)) {
+        if (auto captured = captured_this(at, *lambda); !captured)
+            return captured.failure();
+        return done;
+    }
+    if (!lambda->generic_depth)
         return done;
     /* (of an enclosing template's parameter alone: each instantiation
        decides) */
@@ -508,9 +685,29 @@ LambdaRules::dependent_member_call(Location at, const LookupResult &found,
     for (TemplateArgument argument : given)
         unexpanded_packs(context, argument, named);
     bool depends = false;
-    for (const UnexpandedPack &one : named)
-        depends = depends || (one.parameter &&
-                              one.parameter->depth >= *lambda->generic_depth);
+    uint32_t deepest = 0;
+    for (const UnexpandedPack &one : named) {
+        if (!one.parameter)
+            continue;
+        depends = depends || one.parameter->depth >= *lambda->generic_depth;
+        deepest = std::max<uint32_t>(deepest, one.parameter->depth);
+    }
+    /* (each generic lambda-expression around that is instantiated once the
+       call can be resolved) */
+    bool resolved = false;
+    for (Optional<LambdaBody &> in = lambda; in; in = in->outer) {
+        if (!in->own_depth || *in->own_depth <= deepest ||
+            (!in->outer && !in->in_template))
+            continue;
+        bool local = false;
+        for (Expression argument : arguments)
+            local = local || names_local_of(argument, in->closure);
+        if (local)
+            continue;
+        context.instantiated_captures.append(
+            {.closure = in->closure, .call = call, .at = at});
+        resolved = true;
+    }
     /* (without a capture-default, the instantiation's error) */
     for (Optional<LambdaBody &> in = lambda; in; in = in->outer) {
         if (find(*in->closure.closure(), none_value))
@@ -518,10 +715,11 @@ LambdaRules::dependent_member_call(Location at, const LookupResult &found,
         if (in->capture_default == CaptureDefault::None)
             return done;
     }
+    if (!depends && resolved)
+        return done;
     /* (dependent on an enclosing template alone: clang captures as the
-       instantiation chooses, which only a set of non-static members
-       decides here) */
-    if (!depends && names_static_member(found))
+       instantiation chooses) */
+    if (!depends)
         return context.not_yet(at, "expr.prim.lambda.capture",
                                "a generic lambda's call of static and "
                                "non-static members that an enclosing "
@@ -635,6 +833,11 @@ Checked LambdaRules::init_capture(const syntax::CaptureParts &parts,
                                   "'{}' can appear only once in a capture "
                                   "list",
                                   name);
+    /* (clang's words, and what it takes it for) */
+    if (parts.misplaced)
+        (void)context.ill_formed(parts.ellipsis, "expr.prim.lambda.capture",
+                                 "ellipsis in pack init-capture must appear "
+                                 "before the name of the capture");
     DeclarationRules declarations(context);
     auto initial = PlaceholderRules(context).placeholder_initializer(
         parts.identifier, parts.identifier, parts.initializer);
