@@ -426,6 +426,18 @@ bool handle_macro_prefix_map(Job *job, const char *, const char *v)
     return true;
 }
 
+bool handle_edition(Job *job, const char *a, const char *val)
+{
+    for (const int year : {2015, 2018, 2021, 2024}) {
+        if (atoi(val) == year && strlen(val) == 4) {
+            job->rust_edition = year;
+            return true;
+        }
+    }
+    dprintf(job->errfd, "error: invalid value '%s' in '%s'\n", val, a);
+    return false;
+}
+
 struct CxxStandard {
     const char *name;
     int year;
@@ -1001,6 +1013,9 @@ constexpr auto option_defs = std::to_array<OptionDef>({
            "Language standard (c89..c23, gnu89..gnu23, c++98..c++26, "
            "gnu++98..26).",
            ArgKind::Equals, handle_std),
+    opt_fn(OptionGroup::Language, "--edition", "YEAR",
+           "Edition of a Rust crate: 2015, 2018, 2021 or 2024 (default).",
+           ArgKind::EqualsOrSeparate, handle_edition),
     opt_fn(OptionGroup::Language, "-fexceptions", nullptr,
            "Enable exception handling.", ArgKind::Flag, handle_exceptions),
     opt_fn(OptionGroup::Language, "-fno-exceptions", nullptr,
@@ -1929,6 +1944,17 @@ VPRIV const char *selected_triple(const driver::Job &job)
     if (job.darwin)
         return "arm64-apple-darwin";
     return "aarch64-unknown-linux-gnu";
+}
+
+VPRIV bool option_value_follows(const char *a)
+{
+    for (const auto &opt : option_defs)
+        if ((opt.arg == ArgKind::Separate ||
+             opt.arg == ArgKind::JoinedOrSeparate ||
+             opt.arg == ArgKind::EqualsOrSeparate) &&
+            !strcmp(a, opt.spelling))
+            return true;
+    return false;
 }
 
 /* 0 to continue; 1 to end the job (job->status is set). */

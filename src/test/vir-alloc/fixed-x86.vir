@@ -43,7 +43,7 @@ b0:
   v5:i64 = srem v3, v2                  ; r0, r3 -> r1
   ; move r4 <- r2 (v0)
   ; move r2 <- r3 (v2)
-  ; reload r0 <- v4 (ss1)
+  ; reload r0 <- v4 (ss1), dies
   v6:i64 = lshr v4, v2                  ; r0, r2 -> r0
   v7:i64 = sub v5, v6                   ; r1, r0 -> r1
   ; swap operands
@@ -51,7 +51,7 @@ b0:
   ; move r0 <- r1 (v8)
   ; move r2 <- r1 (v8)
   v9:i64 = udiv v8, v8                  ; r0, r2 -> r0
-  ; reload r2 <- v1 (ss0)
+  ; reload r2 <- v1 (ss0), dies
   v10:i64 = add v9, v1                  ; r0, r2 -> r0
   ; swap operands
   v11:i64 = mul v2, v10                 ; r3, r0 -> r0

@@ -322,8 +322,8 @@ VPRIV bool x64_vir_value_is_sign_extended(X64VirContext *context21, uint32_t v);
 VPRIV void x64_vir_words_note(X64VirContext *context, const vir::Insn &in);
 VPRIV void x64_vir_memory_block_lower(X64VirContext *context22,
                                       const vir::Insn *i, int dst, int src);
-VPRIV bool x64_vir_flags_are_of_result(X64VirContext *context23, int reg,
-                                       int size, int64_t constant,
+VPRIV bool x64_vir_flags_are_of_result(X64VirContext *context23, uint32_t value,
+                                       int reg, int size, int64_t constant,
                                        uint8_t *condition);
 VPRIV uint8_t x64_vir_condition_lower(X64VirContext *context24, uint32_t b,
                                       uint32_t v, uint32_t value, int reg);
@@ -353,6 +353,7 @@ VPRIV bool vir_folds_into_next(X64VirContext *context29, uint32_t b,
 VPRIV bool vir_offset_sum_fits(X64VirContext *context30, uint32_t index,
                                int64_t k);
 /* folds.cpp: an i64 lshr whose one use, the next and, keeps no bit past 31: 32-bit */
+VPRIV void x64_vir_copies_bypass(vir::Function *f);
 VPRIV bool vir_shift_is_narrow(X64VirContext *context31, uint32_t b, uint32_t v,
                                int64_t *k);
 /* folds.cpp: the store index when load v, the op after it and a store form a read-modify-write, else 0 */

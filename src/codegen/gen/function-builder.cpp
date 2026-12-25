@@ -210,10 +210,11 @@ const uint32_t *Signature::words(uint32_t *count)
 
 FunctionBuilder::FunctionBuilder(vir::Function *function, vir::Target target,
                                  uint32_t symbol, Signature &signature,
-                                 bool windows)
+                                 bool windows, bool wraps)
     : f(function)
 {
     microsoft = windows;
+    signed_wraps = wraps;
     if (windows)
         signature.microsoft();
     x86_64 = target == vir::Target::X8664linux;
@@ -1157,7 +1158,7 @@ Value FunctionBuilder::binary(Binary op, Value a, Value b, bool is_signed,
             o = vir::Op::Ashr;
         break;
     }
-    if (no_signed_wrap && !is_float &&
+    if (no_signed_wrap && !signed_wraps && !is_float &&
         (op == Binary::Add || op == Binary::Sub || op == Binary::Mul))
         flags = vir::VirInsnFlagNsw;
     if ((op == Binary::Div || op == Binary::Rem) && !is_float) {

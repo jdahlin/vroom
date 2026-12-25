@@ -10,7 +10,7 @@
  *
  * Bytes nobody wrote read as a hash of the seed and the address, so two runs with one seed see
  * the same memory.  The log is text: one line per call, volatile access and return, then the
- * bytes written outside the frame.
+ * bytes changed outside the frame.
  */
 #include "common/int128.h"
 #include <algorithm>
@@ -302,6 +302,7 @@ class Machine
     uint32_t based_on(uint32_t v) const;
     bool check_based(uint32_t v, uint64_t addr);
     uint64_t unwritten_word(uint64_t seed, uint64_t addr) const;
+    bool byte_changed(const Page &p, uint64_t o) const;
     uint8_t byte_read(uint64_t addr);
     void byte_write(uint64_t addr, uint8_t b);
     bool in_literal(uint64_t addr) const;
@@ -2063,6 +2064,16 @@ void Machine::rmw_log(const vir::Insn *in, uint64_t addr, uint32_t w,
         common::buffer_string_append(log_, " (no store)\n");
 }
 
+/* byte o of page p was written, and not with what was there at the start: a store of what was just
+   loaded may be left out */
+bool Machine::byte_changed(const Page &p, uint64_t o) const
+{
+    const auto before = static_cast<uint8_t>(
+        unwritten_word(options_.seed, (p.base + o) & ~7ull) >> (o % 8 * 8));
+
+    return (p.written[o / 64] >> (o % 64) & 1) && p.bytes[o] != before;
+}
+
 void Machine::memory_log()
 {
     Page **outside =
@@ -2079,14 +2090,14 @@ void Machine::memory_log()
     for (uint32_t i = 0; i < n; i++) {
         const Page *p = outside[i];
         for (uint64_t o = 0; o < PAGE;) {
-            if (!(p->written[o / 64] >> (o % 64) & 1)) {
+            if (!byte_changed(*p, o)) {
                 o++;
                 continue;
             }
             common::buffer_string_append(log_, "mem ");
             log_hex(log_, p->base + o, 1);
             common::buffer_string_append(log_, ":");
-            for (; o < PAGE && (p->written[o / 64] >> (o % 64) & 1); o++) {
+            for (; o < PAGE && byte_changed(*p, o); o++) {
                 std::array<char, 3> byte = {
                     ' ', "0123456789abcdef"[p->bytes[o] >> 4],
                     "0123456789abcdef"[p->bytes[o] & 15]};

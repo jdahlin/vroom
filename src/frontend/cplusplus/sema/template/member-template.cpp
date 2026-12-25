@@ -175,12 +175,8 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
        parameters name the slot it takes */
     if (index != function_templates.size()) {
         index = function_templates.size();
-        for (auto &parameter :
-             template_parameter_entities.run(first, parameters.size())) {
-            Optional<sema::Declared> e = parameter;
-            if (entity_table[e].kind != Entity::Kind::TemplateEntity)
-                entity_table[e].template_record = TemplateRef::at(index);
-        }
+        set_template_of_parameters(TemplateRef::at(index), first,
+                                   parameters.size());
     }
     /* [temp.mem]/3: "A member function template shall not be virtual." */
     if (s.virtual_)
@@ -361,12 +357,7 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
     /* [dcl.fct.default]/4: the trailing parameters with a default
        argument, which a call may leave out (deduce_from_call) and its
        specializations take (instantiate) */
-    for (const ParameterMeaning &p : function_parameters) {
-        if (!p.default_argument)
-            record.default_arguments = 0;
-        else
-            record.default_arguments++;
-    }
+    record.default_arguments = trailing_default_arguments(function_parameters);
     record.gnu_flags = attributes.gnu_flags;
     record.enable_if = attributes.enable_if;
     record.abi_tag = attributes.abi_tag;
@@ -862,8 +853,10 @@ AnalysisResult SemanticAnalysis::member_template_call(
     }
     /* [dcl.spec.auto]/12: its return type is needed by the call */
     if (entity_table[f].kind == Entity::Kind::Function &&
-        contains_placeholder(signature(index_of(f)).result()))
-        deduce_member_body_now(function_of(index_of(f)));
+        contains_placeholder(signature(index_of(f)).result())) {
+        VTRY(u, undeduced_use(n.first_token(),
+                              function_or_variable_of(index_of(f))));
+    }
     if (!entity_table[f].nonstatic_member) {
         Optional<sema::Function> callee;
         if (explicit_object_pending && entity_table[f].explicit_object)
@@ -979,7 +972,8 @@ AnalysisResult SemanticAnalysis::bound_member_call(
         named_in = object_class;
     /* [class.access]/4: "access control is applied to the function
        selected by overload resolution" */
-    VTRY(allowed, member_access_allowed(at, f, named_in));
+    const Optional<sema::Class> naming = through;
+    VTRY(allowed, member_access_allowed(at, f, named_in, naming));
     if (x.enclosing != index_of(object_class)) {
         /* [class.access.base]/6: the object converts to the naming class;
            access to the member through it was checked above (a public

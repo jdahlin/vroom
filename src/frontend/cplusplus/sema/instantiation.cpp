@@ -1750,6 +1750,99 @@ AnalysisResult SemanticAnalysis::define_member_enumeration(sema::Declared e)
     return AnalysisResult::WellFormed;
 }
 
+/* (an inline member: any other's initializer is part of its declaration.
+   [impl.clang] one of a placeholder type gets its type with the class, and
+   a constexpr one of no literal type is an error there) */
+bool SemanticAnalysis::defer_static_initializer(SyntaxRef declarator,
+                                                sema::Variable e,
+                                                SyntaxElement initializer,
+                                                const Specified &s)
+{
+    const bool is_inline =
+        s.inline_ || (s.constexpr_ && tokens.files.behavior.edition >=
+                                          StandardEdition::Cplusplus17);
+    if (!is_inline || !instantiation_depth || explicitly_instantiating ||
+        contains_placeholder(e.type()) ||
+        placeholder_class_template(e.type()) ||
+        (s.constexpr_ && literal_type(e.type()) == Constness::NotConstant))
+        return false;
+    Entity &x = entity_table[e];
+    x.initializer_deferred = true;
+    x.value = deferred_static_initializers.size();
+    x.usable = Constness::Unknown;
+    x.constexpr_ = s.constexpr_;
+    x.inline_ = true;
+    x.defined = true;
+    deferred_static_initializers.append(
+        {.scope = current_scope,
+         .defining_class = scope_of(defining_class),
+         .declarator = declarator,
+         .declaration = current_declaration,
+         .initializer = initializer,
+         .class_instantiating = class_instantiating,
+         .access = declaration_access});
+    return true;
+}
+
+/* [temp.inst]/4: e is named: the initializer that waits is analysed, as the
+   class instantiation saw it */
+AnalysisResult SemanticAnalysis::define_static_member(sema::Declared e)
+{
+    if (!entity_table[e].initializer_deferred)
+        return AnalysisResult::WellFormed;
+    entity_table[e].initializer_deferred = false;
+    const DeferredStaticInitializer d =
+        deferred_static_initializers[entity_table[e].value];
+    entity_table[e].value = 0;
+    /* [temp.expl.spec]/7: a member explicitly specialized since */
+    if (entity_table[e].details().explicitly_instantiated ==
+        EntityDetails::InstantiationKind::Specialization)
+        return AnalysisResult::WellFormed;
+    Specified s;
+    s.constexpr_ = entity_table[e].constexpr_;
+    s.inline_ = !s.constexpr_;
+    InstantiationContext context;
+    enter_instantiation(context, scope_at(d.scope), d.declaration);
+    defining_class = class_or_none(d.defining_class);
+    declaration_access = d.access;
+    ScopedValue<uint32_t> record(class_instantiating, d.class_instantiating);
+    AnalysisResult r{};
+    {
+        /* ([temp.deduct]/8: an error here is not in the immediate context of
+           a substitution that names e) */
+        ScopedValue<unsigned> heard(diagnostics.suppressed, 0u);
+        ScopedValue<unsigned> outside(substituting, 0u);
+        r = static_member_initializer(d.declarator, variable_of(e.index()),
+                                      d.initializer, s);
+    }
+    leave_instantiation(context);
+    /* [impl.clang] the error is the template's declaration's */
+    if (r == AnalysisResult::IllFormed) {
+        definition_failures++;
+        use_ill_formed(d.declarator);
+    }
+    return r;
+}
+
+/* [temp.inst]/3: "the initialization (and any associated side effects) of a
+   static data member does not occur unless the static data member is itself
+   used in a way that requires the definition of the static data member to
+   exist": an unevaluated operand does not, but for an array whose bound the
+   initializer gives; a constant evaluation in one that reads the member
+   defines it (evaluate_constant) */
+AnalysisResult SemanticAnalysis::define_named_static_member(sema::Declared e)
+{
+    if (!entity_table[e].initializer_deferred)
+        return AnalysisResult::WellFormed;
+    const struct Type &t = type_table[entity_table[e].type.unqualified()];
+    const bool bound_needed = t.kind == Type::Kind::Array && !t.bound_known;
+    /* (a default argument is analysed as an unevaluated operand, once) */
+    const bool in_default = default_argument_function && evaluated_in_default();
+    if (unevaluated && !in_default && !bound_needed)
+        return AnalysisResult::WellFormed;
+    return define_static_member(e);
+}
+
 /* [temp.inst]/4: the definition of a static data member of a class
    template's specialization is instantiated where it is needed, among them
    where the completeness of its type matters ([basic.types]/6: an array of
@@ -2421,6 +2514,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
             progress = true;
         }
     } while (progress);
+    report_temporary_references();
     if (!at_end)
         return;
     /* [temp.explicit]/10, /12: an explicit instantiation definition

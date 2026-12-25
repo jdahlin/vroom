@@ -890,7 +890,7 @@ AnalysisResult SemanticAnalysis::ranked_function(
                         }
                     }
                 } else if (argument.overload_name) {
-                    a = overload_set_sequence(argument, target);
+                    a = overload_set_sequence(argument, target, user_defined);
                 } else if (c.builtin ==
                                OverloadCandidate::Builtin::ContextualBool &&
                            class_operand(argument)) {

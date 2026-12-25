@@ -112,6 +112,7 @@ struct Job {
     int target_msvc;  /* Microsoft x64 ABI; target_win64 is set too */
     int ms_bitfields; /* -mms-bitfields / -mno-ms-bitfields; -1: the target's default (on for Windows) */
     const char *sysroot; /* --sysroot= */
+    int rust_edition;    /* --edition=, or 0 */
     const char *
         resource_dir; /* -resource-dir=: Windows takes DIR/include in place of vcc's own headers */
     int no_builtin_includes; /* -nobuiltininc: Windows leaves out vcc's own headers (or DIR/include) */
@@ -255,6 +256,9 @@ VPRIV int cmdline_parse(driver::Job *job, int argc, char **argv);
 /* the target as written, or the default one's triple */
 VPRIV const char *selected_triple(const driver::Job &job);
 VPRIV int cmdline_check(driver::Job *job, int outfd);
+/* whether option a, written so, has its value in the next argument
+   (-isystem DIR, not -isystemDIR) */
+VPRIV bool option_value_follows(const char *a);
 /* optimization.c */
 VPRIV int optimization_level(const char *s);
 VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,

@@ -1,0 +1,21 @@
+moves-out.rs:29:9: error: cannot move out of type `Whole`, which implements the `Drop` trait [E0509]
+   29 |     let part = w.part;
+      |         ^
+moves-out.rs:22:13: error: cannot move out of a place that does not own its value [E0507]
+   22 |     let a = *r;
+      |             ^
+moves-out.rs:24:18: error: cannot move out of a place that does not own its value [E0507]
+   24 |     let b = pair.0;
+      |                  ^
+moves-out.rs:26:13: error: cannot move out of a place that does not own its value [E0507]
+   26 |     let c = array[0];
+      |             ^
+moves-out.rs:27:13: error: cannot move out of a place that does not own its value [E0507]
+   27 |     let e = KEPT;
+      |             ^
+moves-out.rs:30:17: error: cannot move out of type `Whole`, which implements the `Drop` trait [E0509]
+   30 |     let Whole { other, .. } = Whole { part: D(1), other: D(2) };
+      |                 ^
+moves-out.rs:31:22: error: cannot move out of a place that does not own its value [E0507]
+   31 |     if let Some(x) = *&Some(D(3)) {}
+      |                      ^

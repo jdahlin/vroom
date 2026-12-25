@@ -15,6 +15,7 @@
  * which sweep 5 clears for the values of the function (22.3).
  */
 #include <algorithm>
+#include "common/scoped-cleanup.h"
 #include "common/keep-extremum.h"
 #include <array>
 #include <bit>
@@ -1093,7 +1094,7 @@ static void alloc_edit_add(vir::Allocator *a, uint32_t pos, uint32_t kind,
     e->kind = static_cast<uint8_t>(kind);
     e->dst = static_cast<uint8_t>(dst);
     e->src = static_cast<uint8_t>(src);
-    e->pad = 0;
+    e->dies = false;
     e->value = v;
     if (kind != vir::VirEditSwap && kind != vir::VirEditStore && dst < 128 &&
         (a->registers->callee[VIR_REGISTER_CLASS(dst)] >>
@@ -1625,12 +1626,46 @@ static void alloc_move_add(vir::Allocator *a, uint32_t kind, uint32_t dst,
     }
 }
 
+/* move i of ax.pm is in a cycle of more than two registers and no slot: one trip through the
+   scratch register is k + 1 moves, exchanges are 3 (k - 1).  (The pending moves are cycles alone:
+   each destination is read by one of them.) */
+static bool alloc_cycle_is_long(const vir::Allocator *a, uint32_t i)
+{
+    const vir::AllocParallelMove *pm = ax.pm;
+    uint32_t length = 1;
+
+    if (pm[i].dst & VIR_LOCATION_SLOT)
+        return false;
+    for (uint32_t at = pm[i].src; at != pm[i].dst; length++) {
+        if (at & VIR_LOCATION_SLOT)
+            return false;
+        at = pm[ax.ldm[at]].src;
+    }
+    return length > 2;
+}
+
+/* whether the scratch register may hold a value over the n moves in ax.pm.  Not on arm64 when one of
+   them is of a slot or makes a constant: that takes its second scratch register then, with which
+   it addresses the slots of a large frame. */
+static bool alloc_scratch_may_hold(const vir::Allocator *a, uint32_t n)
+{
+    bool holds = true;
+
+    if (a->function->target == vir::Target::X8664linux)
+        return true;
+    for (const auto &move : common::vspan(ax.pm, n))
+        holds &= move.kind == vir::VirEditMove &&
+                 !((move.dst | move.src) & VIR_LOCATION_SLOT);
+    return holds;
+}
+
 /* sequence the n parallel moves in ax.pm (unique destinations) into a->move; nmask: the
  * registers of the target's entry state (not free as temporaries) */
 static void alloc_moves_sequence(vir::Allocator *a, uint32_t n,
                                  const uint64_t *nmask)
 {
     vir::AllocParallelMove *pm = ax.pm;
+    const bool scratch_holds = vir::alloc_scratch_may_hold(a, n);
     uint32_t g = ++ax.lgen, done = 0;
 
     if (!g) {
@@ -1717,6 +1752,7 @@ static void alloc_moves_sequence(vir::Allocator *a, uint32_t n,
             if (t == vir::VirRegisterNone && !(pm[i].dst & VIR_LOCATION_SLOT) &&
                 !(pm[i].src & VIR_LOCATION_SLOT) &&
                 pm[i].kind == vir::VirEditMove &&
+                !(scratch_holds && alloc_cycle_is_long(a, i)) &&
                 /* (an exchange puts d's value where s is) */
                 vir::alloc_register_may_hold(a, pm[i].src, held)) {
                 uint32_t s = vir::alloc_location_index(pm[i].src);
@@ -2428,14 +2464,19 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
                     continue;
                 uint32_t arg = f->extra[f->insns[t].c + j];
 
-                if (arg < q && ax.reg[arg] < 128 &&
-                    VIR_REGISTER_CLASS(ax.reg[arg]) == c &&
-                    (a->registers->callee[c] >>
-                         VIR_REGISTER_NUMBER(ax.reg[arg]) &
-                     1)) {
+                if (arg >= q || ax.reg[arg] >= 128 ||
+                    VIR_REGISTER_CLASS(ax.reg[arg]) != c)
+                    continue;
+                if (a->registers->callee[c] >>
+                        VIR_REGISTER_NUMBER(ax.reg[arg]) &
+                    1) {
                     h = ax.reg[arg];
                     break;
                 }
+                /* (a value passed to two parameters named its register to one: a loop's, and
+                   that of the way past the loop) */
+                if (h == vir::VirRegisterNone)
+                    h = ax.reg[arg];
             }
             int vr = vir::alloc_argument_register_vote(a, b, j, c, h);
 
@@ -2528,6 +2569,9 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
                         }
                 } else if ((ax.vfl[q] & vir::VirAllocFlagCrossesCall) &&
                            (late || (u == e && t->op == vir::Op::Br)) &&
+                           !(l != VIR_BLOCK_NONE && !loop_header &&
+                             !(ax.vfl[q] & vir::VirAllocFlagCallFirst) &&
+                             r == static_cast<int>(h)) &&
                            !vir::alloc_late_parameter_keeps_callee_saved(
                                a, c, static_cast<uint32_t>(r))) {
                     r = -1;
@@ -3087,7 +3131,8 @@ static bool alloc_preconditions_check(vir::Allocator *a)
  * a slot's address, a block entered through its address), is in no loop, and dominates
  * every block that can be reached from it.  Each way through the function then passes S
  * once or never, and a return that S does not dominate is reached without the frame.
- * VIR_BLOCK_NONE when that is the entry, or the dominator tree is not in block order.
+ * 0 when that is the entry, or the dominator tree is not in block order; VIR_BLOCK_NONE
+ * when no block needs the frame.
  */
 static uint32_t alloc_dominator_common(const vir::Function *f, uint32_t x,
                                        uint32_t y)
@@ -3121,19 +3166,54 @@ static bool alloc_block_is_return_only(const vir::Function *f, uint32_t t)
     return false;
 }
 
+/* s, or the block above it that is in no loop and that nothing leaves but to return: 0, the
+   entry, when there is no other */
+static uint32_t alloc_save_point_settle(vir::Allocator *a, uint32_t s)
+{
+    const vir::Function *f = a->function;
+    const uint32_t nb = f->block_count;
+    bool ch = true;
+
+    while (ch) {
+        ch = false;
+        while (s && a->loops->inner[s] != VIR_BLOCK_NONE) {
+            if (f->blocks[s].immediate_dominator < s) {
+                s = f->blocks[s].immediate_dominator;
+            } else {
+                s = 0;
+            }
+        }
+        if (!s)
+            return 0;
+        for (uint32_t b = s; b < nb && !ch; b++) {
+            if (!vir::block_dominates(f, s, b))
+                continue;
+            for (uint32_t x = ax.soff[b]; x < ax.soff[b + 1]; x++)
+                if (!vir::block_dominates(f, s, ax.succ[x]) &&
+                    !vir::alloc_block_is_return_only(f, ax.succ[x])) {
+                    s = vir::alloc_dominator_common(f, s, ax.succ[x]);
+                    ch = true;
+                    break;
+                }
+        }
+        if (!s)
+            return 0;
+    }
+    return s;
+}
+
 static uint32_t alloc_save_point_find(vir::Allocator *a,
                                       const vir::AllocOptions *opt)
 {
     vir::Function *f = a->function;
     uint32_t nb = f->block_count, s = VIR_BLOCK_NONE;
-    bool ch = true;
 
     for (uint32_t b = 0; b < nb; b++) {
         const vir::Block *k = &f->blocks[b];
         bool need = b && (k->flags & vir::VirBlockFlagAddr);
 
         if (k->immediate_dominator == VIR_BLOCK_NONE)
-            return VIR_BLOCK_NONE; /* (an unreachable block: not worth the care) */
+            return 0; /* (an unreachable block: not worth the care) */
         for (uint32_t i = k->first + k->parameter_count;
              i < k->first + k->insn_count && !need; i++) {
             uint32_t n = 0;
@@ -3167,7 +3247,7 @@ static uint32_t alloc_save_point_find(vir::Allocator *a,
             }
             n = vir::alloc_insn_operands(a, i);
             if (a->failed)
-                return VIR_BLOCK_NONE;
+                return 0;
             for (auto operand : common::vspan(a->operands, n))
                 need |= f->insns[operand].op == vir::Op::Slotaddr;
         }
@@ -3179,36 +3259,85 @@ static uint32_t alloc_save_point_find(vir::Allocator *a,
             }
         }
         if (!s)
-            return VIR_BLOCK_NONE;
+            return 0;
     }
     if (s == VIR_BLOCK_NONE)
         return VIR_BLOCK_NONE;
-    while (ch) {
-        ch = false;
-        while (s && a->loops->inner[s] != VIR_BLOCK_NONE) {
-            if (f->blocks[s].immediate_dominator < s) {
-                s = f->blocks[s].immediate_dominator;
-            } else {
-                s = 0;
-            }
+    return alloc_save_point_settle(a, s);
+}
+
+/* a register byte (or an edge move's location) is a register the function saves, or a slot */
+static bool alloc_location_needs_frame(const vir::Allocator *a, uint32_t at)
+{
+    if (at & VIR_LOCATION_SLOT)
+        return true;
+    return at < vir::VirRegisterScratch0 &&
+           (a->used_callee[VIR_REGISTER_CLASS(at)] >> VIR_REGISTER_NUMBER(at) &
+            1);
+}
+
+/* block b, its values placed, touches a spill slot or writes a callee-saved register, or an edge
+   from it does (whose moves run in front of the block it goes to) */
+static bool alloc_block_needs_frame(vir::Allocator *a, uint32_t b)
+{
+    const vir::Function *f = a->function;
+    const vir::Block &k = f->blocks[b];
+    uint32_t position = ax.boff[b];
+
+    for (uint32_t i = k.first; i < k.first + k.insn_count; i++) {
+        const vir::Insn &in = f->insns[i];
+
+        if (i >= k.first + k.parameter_count) {
+            const uint32_t n = vir::alloc_insn_operands(a, i);
+            for (uint32_t j = 0; j < n; j++)
+                if (ax.opr[position++] == vir::VirRegisterNone &&
+                    ax.slot[a->operands[j]] != VIR_BLOCK_NONE)
+                    return true;
         }
-        if (!s)
-            return VIR_BLOCK_NONE;
-        for (uint32_t b = s; b < nb && !ch; b++) {
-            if (!vir::block_dominates(f, s, b))
-                continue;
-            for (uint32_t x = ax.soff[b]; x < ax.soff[b + 1]; x++)
-                if (!vir::block_dominates(f, s, ax.succ[x]) &&
-                    !vir::alloc_block_is_return_only(f, ax.succ[x])) {
-                    s = vir::alloc_dominator_common(f, s, ax.succ[x]);
-                    ch = true;
-                    break;
-                }
-        }
-        if (!s)
-            return VIR_BLOCK_NONE;
+        if (in.type == vir::Type::Void || in.type == vir::Type::Multi)
+            continue;
+        if (alloc_location_needs_frame(a, ax.opr[position++]) ||
+            (ax.slot[i] != VIR_BLOCK_NONE && ax.sdef[i]))
+            return true;
     }
-    return s;
+    const uint32_t last = ax.boff[f->block_count + 2 + b];
+    for (uint32_t j = ax.boff[f->block_count + 1 + b]; j < last; j++) {
+        const vir::Edit &edit = ax.edit[j];
+        if (edit.kind == vir::VirEditReload || edit.kind == vir::VirEditStore ||
+            alloc_location_needs_frame(a, edit.dst))
+            return true;
+    }
+    for (uint32_t j = ax.soff[b]; j < ax.soff[b + 1]; j++) {
+        if (ax.eidx[j] == VIR_BLOCK_NONE)
+            continue;
+        const vir::AllocEdge &edge = ax.edge[ax.eidx[j]];
+        for (uint32_t m = edge.first; m < edge.first + edge.count; m++)
+            if (alloc_location_needs_frame(a, ax.move[m].dst) ||
+                (ax.move[m].kind != vir::VirEditRematerialize &&
+                 (ax.move[m].src & VIR_LOCATION_SLOT)))
+                return true;
+    }
+    return false;
+}
+
+/* the save point s of the blocks that ask for a frame themselves (VIR_BLOCK_NONE: none does),
+   widened to those that spill or write a saved register, which only the placing decided */
+static uint32_t alloc_save_point_spills(vir::Allocator *a, uint32_t s)
+{
+    const vir::Function *f = a->function;
+
+    for (uint32_t b = 0; b < f->block_count && s; b++) {
+        if ((s != VIR_BLOCK_NONE && vir::block_dominates(f, s, b)) ||
+            !alloc_block_needs_frame(a, b))
+            continue;
+        if (s == VIR_BLOCK_NONE)
+            s = b;
+        else
+            s = vir::alloc_dominator_common(f, s, b);
+    }
+    if (!s || s == VIR_BLOCK_NONE)
+        return s;
+    return alloc_save_point_settle(a, s);
 }
 
 /* Spill slots shared by interference: after allocation, the values that have
@@ -3609,78 +3738,193 @@ uint32_t alloc_loop_depth(const Allocator *a, uint32_t b)
     return a->loops->loops[l].depth;
 }
 
+/* where the stores of a value that are deeper in loops than its definition go */
+struct StorePlace {
+    uint32_t defined = 0;            /* the block of its definition */
+    uint32_t block = VIR_BLOCK_NONE; /* dominates every such store */
+    uint32_t next = 0; /* the next value stored at the end of that block */
+    bool own = false;  /* the block has a store already */
+};
+
+/* a store of the value at loop depth `depth`, in block b or on an edge from it */
+void alloc_store_note(const Allocator *a, StorePlace *place, uint32_t b,
+                      uint32_t depth)
+{
+    const Function *f = a->function;
+
+    if (depth <= alloc_loop_depth(a, place->defined))
+        return;
+    if (place->block == VIR_BLOCK_NONE)
+        place->block = b;
+    while (!block_dominates(f, place->block, b))
+        place->block = f->blocks[place->block].immediate_dominator;
+}
+
+/* block b is in no loop that the definition's block is not in */
+bool alloc_loops_hold(const Allocator *a, uint32_t b, uint32_t defined)
+{
+    uint32_t l = a->loops->inner[defined];
+
+    while (l != VIR_BLOCK_NONE && l != a->loops->inner[b])
+        l = a->loops->loops[l].parent;
+    return l == a->loops->inner[b];
+}
+
+/* the register that holds v at the end of block b */
+uint32_t alloc_end_register(const Allocator *a, uint32_t b, uint32_t v)
+{
+    for (uint32_t x = ax.end_off[b]; x < ax.end_off[b] + ax.end_n[b]; x++)
+        if (ax.pv[x] == v)
+            return ax.pr[x];
+    return VirRegisterNone;
+}
+
+/* the move stores its value in the value's own slot */
+bool alloc_move_is_store(const Allocator *a, const EdgeMove *move)
+{
+    return (move->dst & VIR_LOCATION_SLOT) &&
+           !(move->src & VIR_LOCATION_SLOT) && move->kind == VirEditMove &&
+           (move->dst & ~VIR_LOCATION_SLOT) == ax.slot[move->value];
+}
+
+/* value v is stored in place->block, in front of the loops its stores are in: not at its
+   definition, which a round may pass that needs no store */
+void alloc_store_place(const Allocator *a, StorePlace *place, uint32_t v)
+{
+    const Function *f = a->function;
+
+    while (!alloc_loops_hold(a, place->block, place->defined))
+        place->block = f->blocks[place->block].immediate_dominator;
+    const Op last = f->insns[block_terminator(f, place->block)].op;
+    if (place->block == place->defined ||
+        (last != Op::Br && last != Op::Brif) ||
+        alloc_end_register(a, place->block, v) == VirRegisterNone) {
+        ax.sdef[v] = 1;
+        place->block = VIR_BLOCK_NONE;
+    }
+}
+
+/* a store of v in block b, or on an edge from it, is one too many: its slot is current */
+bool alloc_store_is_covered(const Allocator *a, const StorePlace &place,
+                            uint32_t v, uint32_t b)
+{
+    return ax.sdef[v] || (place.block != VIR_BLOCK_NONE &&
+                          block_dominates(a->function, place.block, b));
+}
+
 /*
- * A value with a store (an eviction's or an edge's) deeper in loops than its definition is
- * stored at its definition instead, once, and every other store of it goes: a value is
- * never written again, so its slot stays current.
+ * The stores of a value (evictions' and edges') deeper in loops than its definition are one
+ * instead, in front of those loops: a value is never written again, so its slot stays current.
+ * The place is the nearest block that all of them lie behind and that is in no loop but the
+ * definition's; the definition itself when there is none in between.
  */
 bool alloc_stores_hoist(Allocator *a)
 {
-    Function *f = a->function;
-    uint32_t nb = f->block_count;
-    auto *depth = static_cast<uint32_t *>(
-        malloc(static_cast<size_t>(f->insn_count) * sizeof(uint32_t)));
+    const Function *f = a->function;
+    const uint32_t nb = f->block_count;
 
-    if (!depth)
+    if (!a->loops->count)
+        return true;
+    const common::AutoFree places = static_cast<StorePlace *>(
+        malloc(static_cast<size_t>(f->insn_count) * sizeof(StorePlace)));
+    const common::AutoFree first =
+        static_cast<uint32_t *>(calloc(nb, sizeof(uint32_t)));
+    StorePlace *place = places;
+    uint32_t *stored = first; /* per block: the values stored at its end */
+
+    if (!place || !stored)
         return false;
     for (uint32_t b = 0; b < nb; b++) {
         const Block *k = &f->blocks[b];
 
         for (uint32_t i = k->first; i < k->first + k->insn_count; i++)
-            depth[i] = alloc_loop_depth(a, b);
+            place[i] = StorePlace{.defined = b};
     }
     for (uint32_t b = 0; b < nb; b++)
         for (uint32_t e = ax.boff[nb + 1 + b]; e < ax.boff[nb + 2 + b]; e++)
-            if (ax.edit[e].kind == VirEditStore &&
-                alloc_loop_depth(a, b) > depth[ax.edit[e].value])
-                ax.sdef[ax.edit[e].value] = 1;
+            if (ax.edit[e].kind == VirEditStore)
+                alloc_store_note(a, &place[ax.edit[e].value], b,
+                                 alloc_loop_depth(a, b));
     for (uint32_t g = 0; g < a->edge_count; g++) {
         const AllocEdge *edge = &ax.edge[g];
-        uint32_t from = alloc_loop_depth(a, edge->from);
-        uint32_t to = alloc_loop_depth(a, edge->to);
+        /* an edge out of a loop runs once per entry */
+        const uint32_t depth = std::min(alloc_loop_depth(a, edge->from),
+                                        alloc_loop_depth(a, edge->to));
 
-        from =
-            std::min(to, from); /* an edge out of a loop runs once per entry */
-        for (uint32_t m = edge->first; m < edge->first + edge->count; m++) {
-            const EdgeMove *move = &ax.move[m];
+        for (uint32_t m = edge->first; m < edge->first + edge->count; m++)
+            if (alloc_move_is_store(a, &ax.move[m]))
+                alloc_store_note(a, &place[ax.move[m].value], edge->from,
+                                 depth);
+    }
+    for (uint32_t b = 0; b < nb; b++) {
+        const Block *k = &f->blocks[b];
 
-            if ((move->dst & VIR_LOCATION_SLOT) &&
-                !(move->src & VIR_LOCATION_SLOT) && move->kind == VirEditMove &&
-                (move->dst & ~VIR_LOCATION_SLOT) == ax.slot[move->value] &&
-                from > depth[move->value])
-                ax.sdef[move->value] = 1;
+        for (uint32_t v = k->first; v < k->first + k->insn_count; v++) {
+            if (place[v].block != VIR_BLOCK_NONE && !ax.sdef[v])
+                alloc_store_place(a, &place[v], v);
+            else
+                place[v].block = VIR_BLOCK_NONE;
         }
     }
-    free(depth);
-    /* the stores the definition's makes redundant */
+    /* the stores that makes redundant */
     uint32_t kept = 0;
     uint32_t e = 0;
 
     for (uint32_t b = 0; b < nb; b++) {
-        uint32_t end = ax.boff[nb + 2 + b];
+        const uint32_t end = ax.boff[nb + 2 + b];
 
         ax.boff[nb + 1 + b] = kept;
-        for (; e < end; e++)
-            if (ax.edit[e].kind != VirEditStore || !ax.sdef[ax.edit[e].value])
-                ax.edit[kept++] = ax.edit[e];
+        for (; e < end; e++) {
+            const uint32_t v = ax.edit[e].value;
+
+            if (ax.edit[e].kind == VirEditStore) {
+                const bool first_there = place[v].block == b && !place[v].own;
+
+                if (!first_there && alloc_store_is_covered(a, place[v], v, b))
+                    continue;
+                place[v].own |= first_there;
+            }
+            ax.edit[kept++] = ax.edit[e];
+        }
     }
-    ax.boff[2 * nb + 1] = a->edit_count = kept;
+    ax.boff[2 * nb + 1] = kept;
     for (uint32_t g = 0; g < a->edge_count; g++) {
         AllocEdge *edge = &ax.edge[g];
         uint32_t n = edge->first;
 
         for (uint32_t m = edge->first; m < edge->first + edge->count; m++) {
-            const EdgeMove *move = &ax.move[m];
-            bool redundant =
-                (move->dst & VIR_LOCATION_SLOT) &&
-                !(move->src & VIR_LOCATION_SLOT) && move->kind == VirEditMove &&
-                (move->dst & ~VIR_LOCATION_SLOT) == ax.slot[move->value] &&
-                ax.sdef[move->value];
+            const uint32_t v = ax.move[m].value;
 
-            if (!redundant)
-                ax.move[n++] = *move;
+            if (!alloc_move_is_store(a, &ax.move[m]) ||
+                !alloc_store_is_covered(a, place[v], v, edge->from))
+                ax.move[n++] = ax.move[m];
         }
         edge->count = n - edge->first;
+    }
+    /* the new ones, each behind its block's edits: from the last block back, in place */
+    uint32_t made = 0;
+    for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
+        if (place[v].block == VIR_BLOCK_NONE || place[v].own)
+            continue;
+        place[v].next = stored[place[v].block];
+        stored[place[v].block] = v;
+        made++;
+    }
+    a->edit_count = kept + made;
+    for (uint32_t b = nb; b-- > 0 && made;) {
+        const uint32_t from = ax.boff[nb + 1 + b];
+        const uint32_t end = ax.boff[nb + 2 + b];
+
+        ax.boff[nb + 2 + b] = end + made;
+        for (uint32_t v = stored[b]; v; v = place[v].next)
+            ax.edit[end + --made] =
+                Edit{.pos = alloc_block_last(f, b),
+                     .kind = VirEditStore,
+                     .dst = VirRegisterNone,
+                     .src = static_cast<uint8_t>(alloc_end_register(a, b, v)),
+                     .value = v};
+        memmove(&ax.edit[from + made], &ax.edit[from],
+                static_cast<size_t>(end - from) * sizeof(Edit));
     }
     return true;
 }
@@ -3812,6 +4056,9 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
                         : VIR_BLOCK_NONE;
     if (a->failed)
         return false;
+    const bool entry_needs_frame = a->save_point == 0;
+    if (entry_needs_frame)
+        a->save_point = VIR_BLOCK_NONE;
     if (a->save_point != VIR_BLOCK_NONE)
         for (uint32_t b = 0; b < nb; b++)
             ax.inp[b] = !vir::block_dominates(f, a->save_point, b);
@@ -3899,6 +4146,11 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
     ax.boff[2 * nb + 1] = a->edit_count;
     if (!alloc_stores_hoist(a))
         return false;
+    if (opt && opt->shrink_spills && !a->linear && !entry_needs_frame) {
+        a->save_point = vir::alloc_save_point_spills(a, a->save_point);
+        if (!a->save_point)
+            a->save_point = VIR_BLOCK_NONE;
+    }
     vir::alloc_spill_slots_share(a);
     out->slot = ax.slot;
     out->spill_defined = ax.sdef;

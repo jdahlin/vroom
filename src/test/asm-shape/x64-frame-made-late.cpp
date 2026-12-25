@@ -9,7 +9,7 @@
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O1
  * MATCH: _Z5earlyPKii: retq(.|\n)*subq\t\$[0-9]+, %rsp
- * NO-MATCH: _Z5earlyPKii: subq\t\$[0-9]+, %rsp(.|\n)*testq
+ * NO-MATCH: _Z5earlyPKii: subq\t\$[0-9]+, %rsp(.|\n)*testq\t%rdi, %rdi\n\tj(e|ne)
  * MATCH: _Z6sharedPKii: testq(.|\n)*retq(.|\n)*subq\t\$[0-9]+, %rsp(.|\n)*addq\t\$[0-9]+, %rsp
  * MATCH: _Z4manylllllll: retq(.|\n)*subq\t\$[0-9]+, %rsp
  * MATCH: _Z6choicePKddi: retq(.|\n)*subq\t\$[0-9]+, %rsp

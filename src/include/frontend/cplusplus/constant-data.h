@@ -80,6 +80,11 @@ class ConstantData
     /* whether __builtin_is_constant_evaluated is true in the initializer
        being written: in all of it or in none ([expr.const]/14) */
     bool manifest = true;
+    /* the object being written is of thread storage duration */
+    bool per_thread = false;
+    /* an element of a parenthesized aggregate initialization is being
+       written, which extends no temporary */
+    bool parenthesized = false;
 
     const struct Type &record(QualifiedType t) const
     {

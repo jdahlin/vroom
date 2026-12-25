@@ -239,6 +239,9 @@ struct PassingRules {
 
     /* in memory whatever its bytes are */
     static Passing in_memory(const Extent &of, bool result);
+    /* SysV 3.2.3: an argument through the ellipsis that would travel in a
+       register of over 16 bytes is in memory */
+    static Passing unnamed(const Passing &named);
     Passing extended(Extended kind, bool result) const;
     bool vector(const VectorShape &of, bool result, Passing &out) const;
     /* an aggregate its size alone decides, so that a front end need not
@@ -374,6 +377,11 @@ enum class Runtime : uint8_t {
     Divxc3,
     Multc3, /* binary128 */
     Divtc3,
+    /* [ext:gnu_library_builtins] libatomic's, of an object of any size */
+    AtomicLoad,
+    AtomicStore,
+    AtomicExchange,
+    AtomicCompareExchange,
 };
 /* h as the reference of a symaddr, which the back end resolves */
 uint32_t runtime_reference(Runtime h);
@@ -390,9 +398,11 @@ class FunctionBuilder
 {
   public:
     /* f is the function VIR's thread context builds into (vir::function_begin);
-       symbol is the reference the back end resolves (CODEGEN_REFERENCE_MAKE) */
+       symbol is the reference the back end resolves (CODEGEN_REFERENCE_MAKE).
+       wraps: signed arithmetic wraps round (-fwrapv), whatever binary() is told */
     FunctionBuilder(vir::Function *f, vir::Target target, uint32_t symbol,
-                    Signature &signature, bool windows = false);
+                    Signature &signature, bool windows = false,
+                    bool wraps = false);
     /* for a fragment of a function another builder is making (the C walker's):
        instructions go on in f's last block; finish_fragment() ends it, with
        the last block open for the caller to go on in */
@@ -726,6 +736,7 @@ class FunctionBuilder
     bool aapcs_list = false;
     /* Windows x64: every signature, the function's and its calls', is Microsoft's */
     bool microsoft = false;
+    bool signed_wraps = false; /* -fwrapv */
 };
 
 /* the functions a front end built while its analysis was alive, kept until

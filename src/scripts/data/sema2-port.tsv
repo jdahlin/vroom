@@ -2366,7 +2366,6 @@ sema/expression/lambda-capture.cpp:SemanticAnalysis::closure_member	15	lambdas	p
 sema/expression/lambda-capture.cpp:SemanticAnalysis::closure_object	50	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
 sema/expression/lambda-capture.cpp:SemanticAnalysis::copy_array	35	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
 sema/expression/lambda-capture.cpp:SemanticAnalysis::enclosing_capture_type	70	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
-sema/expression/lambda-capture.cpp:SemanticAnalysis::enclosing_captures_before	15	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
 sema/expression/lambda-capture.cpp:SemanticAnalysis::implicit_captures	178	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
 sema/expression/lambda-capture.cpp:SemanticAnalysis::init_capture	97	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
 sema/expression/lambda-capture.cpp:SemanticAnalysis::lambda_captures_of	17	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation

@@ -26,6 +26,7 @@ Every fix of a miscompile adds an entry here, in the pull request that has the f
 Template:
 
 ```
+
 ### YYYY-MM-DD Title: the wrong behaviour in a few words
 - **Symptom**: what was seen, where, at which levels and targets.
 - **Reduced**: the smallest source.
@@ -49,11 +50,131 @@ Template:
 | The virtual table is laid out of all the class's members, the implicitly declared among them | 2026-12-24 (implicit assignment) | open; refused meanwhile |
 | What stands between two blocks is part of the block order that branches are lowered from: nothing is emitted between blocks that the order does not have | 2026-12-24 (return instead of a throw) | open |
 | The shape of the frame is decided once, from the final records and the final slots; giving out a slot after that is an internal error | 2026-12-24 (saves in the caller's frame) | open |
+| A lowering says which of its records reads an operand last; nothing after the allocator concludes it from the VIR instruction | 2026-12-24 (switch on a spilled value) | open |
+| Unwind rows are made from the frame's state at each instruction, not as steps from the row before | 2026-12-24 (exception behind an early epilogue) | absolute offsets on x86-64; open |
+| A jump's argument list has its own length | 2026-12-24 (value of one side) | open |
 | Every record that can leave a block ends it, in the record's own description, so that no pass has to know which text jumps | 2026-12-24 (store in front of an asm goto) | open: the arm64 lowering marks the place with a label |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
 
 ## Entries
+
+### 2026-12-24 Rust: a closure has more of a variable than it uses
+- **Symptom**: a string printed as nothing, read after it was freed, at every level; found
+  by writing a program for each known gap of the front end.
+- **Reduced**:
+  ```
+  let s = (String::from("a"), String::from("b"));
+  let f = || { let _x = s.0; };
+  f();
+  println!("{}", s.1);                       // empty
+  fn reader(&self) -> impl Fn() -> u32 + '_ { || self.count }   // refers to the variable self
+  ```
+- **Root cause**: a closure captured whole variables, as before the 2021 edition, on the
+  assumption that only its size could tell.  That was true while no value had a destructor
+  that moved, and never of a closure that is returned: it refers to a variable of the
+  function that has ended.
+- **Why nothing caught it**: the plan listed it as a difference in size.  There is no borrow
+  checker, which in the 2018 edition refuses both programs.  Valgrind sees the first; it was
+  not run on such a program.
+- **Fix and test**: the pull request that adds this entry; captures are places (`Capture::steps`); `rust/run/core-captures.rs`.
+  Without the fix the first program above prints an empty line, and the second, called after
+  its function has returned, crashes at `-O0`.
+- **Class**: a new one: a rule of the language left out with an argument that a later step made
+  false.
+- **Structure**: what a front end leaves out is refused, not approximated, where the program
+  would be valid.
+
+### 2026-12-24 Rust: `self: &&Self` is given the wrong pointer
+- **Symptom**: a method whose receiver is a reference to a reference, or to an `Rc`, read its
+  fields from the pointer's own memory.
+- **Reduced**: `impl S { fn f(self: &&Self) -> u32 { self.n } }`, called as `(&&s).f()`: a crash
+  at `-O0` and `-O2`.
+- **Root cause**: only `Box<Self>`, `Rc<Self>` and the like were known as receivers that are not
+  `Self` or one reference to it; any other was taken for `&self`.
+- **Why nothing caught it**: no test had such a receiver, and nothing refused one that was not
+  understood.
+- **Fix and test**: the pull request that adds this entry; `rust/run/core-receivers.rs`.
+- **Class**: A (what the front end does not know of a receiver is recorded nowhere).
+- **Structure**: a receiver's type is compared with what the call passes, as every argument is.
+
+### 2026-12-24 A switch on a spilled value goes to the wrong case
+- **Symptom**: x86-64, `-O1` to `-O3`: with the selector in a spill slot the first compare reads the
+  slot itself (`cmpq $0, 128(%rsp)`) and the next ones a register that was never loaded
+  (`cmpq $1, %r12`); in the table form the jump is indexed by it.  Never on main: found by the
+  review of the pull request that made it, in 6 of 130 generated programs.
+- **Reduced**: sixteen values live over a loop with a `switch` on one of them (the test).
+- **Root cause**: 592d636a38 marks a reload that only its own instruction reads as dying there, and
+  the fold took that for "no record reads it behind the next branch".  A switch is one VIR
+  instruction and many records, with branches between them.  The older mark, on loads, had an
+  exception for it that the new one did not take over.
+- **Why nothing caught it**: the allocation checker sees VIR instructions, and the fold comes after
+  it.  No test switched on a spilled value.
+- **Fix and test**: a switch's selector never gets the mark, nor a reload that a cast hands on in
+  its own register; `cxx/run/switch-on-spilled-value.cpp` (without the fix: wrong at `-O1` to `-O3`),
+  `vir-alloc/reload-read-by-switch.vir`.
+- **Class**: B (one fact about liveness, derived in two places).
+- **Structure**: the lowering of an instruction knows which record reads an operand last, and
+  should be what says so.
+
+### 2026-12-24 An exception thrown behind an early epilogue crashes
+- **Symptom**: x86-64, `-O1` to `-O3`: a function with a tail call or a return in its middle, and
+  behind it a call with arguments on the stack that throws: the unwinder crashes.  On main.
+- **Reduced**: `u f(u (*p)(u, u), u a, u b, u c) { u k = id(c); if (b == 1) return p(a, k); return
+  eight(a, b, c, k, k + 1, k + 2, k + 3, k + 4) ^ k; }`, where `eight` throws.
+- **Root cause**: the stack arguments' `subq` was followed by `.cfi_adjust_cfa_offset 16`, which
+  counts from the last offset the assembler wrote.  That was the epilogue's 8: vas, as clang's
+  assembler, does not bring the offset back at `.cfi_restore_state`.
+- **Why nothing caught it**: the exception tests throw from calls with register arguments, or from
+  functions with one epilogue, at the end.
+- **Fix and test**: the printer writes the offset itself (`.cfi_def_cfa_offset`);
+  `cxx/run/except.throw-behind-early-epilogue.cpp` (without the fix: aborts at `-O1` to `-O3`).
+- **Class**: B (the printer and the assembler each keep the offset).
+- **Structure**: rows made from the frame's state, none relative to the row before.
+
+### 2026-12-24 A tail call reads its target from the frame it has left
+- **Symptom**: x86-64, `-O1` to `-O3`: `addq $664, %rsp; jmpq *(%rcx,%rax,1)` with `%rcx` in the old
+  frame.  Wrong when a signal handler runs between the two.  Never on main: found by review.
+- **Reduced**: `S z[2] = {q[0], q[1]}; return z[i & 1].f(a, b);`
+- **Root cause**: the fold of e775868524 asked whether the epilogue leaves the address registers
+  alone, not whether what they point to is still there.
+- **Why nothing caught it**: it takes a signal at one instruction.
+- **Fix and test**: a load that may be from the frame is not marked for a tail call to read;
+  `asm-shape/x64-tail-call-target-in-frame.cpp` (without the fix: `jmpq *(` in `from_frame`).
+- **Class**: A (that the frame ends is recorded nowhere).
+- **Structure**: the epilogue as a record that writes the frame, so that no load moves over it.
+
+### 2026-12-24 Behind a merged branch a value is that of one side
+- **Symptom**: both targets, `-O1` to `-O3`: a jump passes on the wrong side's value, or one that
+  does not dominate it, which the verifier or the allocation checker then refuses.  Never on
+  main: found by `asm-random` in CI.
+- **Reduced**: `test/vir/pass/thread-branches/change-read-by-jump-after-merge.vir`.
+- **Root cause**: how long a jump's argument list is, its target's parameters say.  thread-branches
+  gave a block new parameters before it renamed the jumps there, so the rename went on into
+  whatever list came next in the pool.
+- **Why nothing caught it**: the pass's fixtures had one value to merge, or no list right behind.
+- **Fix and test**: the jumps get their new lists before anything is renamed; the fixture above
+  (without the fix: the loop multiplies by one side's value).  Ordinary code met it too:
+  `cxx/run/branch-decided-value-passed-on.cpp` lost an assignment at `-O2` without the fix.
+- **Class**: a new one: a length kept somewhere else than the list.
+- **Structure**: the list has its length, and the verifier compares it with the target's.
+
+### 2026-12-24 `-fwrapv` is ignored by sema2's lowering
+- **Symptom**: with `-fsema2 -fwrapv` (or `-fno-strict-overflow`), `-O1` and up, a signed sum that
+  wraps is taken for one that cannot: `p[i + 1]` with `i` the greatest int reads four bytes past
+  2^31 elements up instead of as many down, and crashes.  On main; not in a project.
+- **Reduced**: `int indexed(const int *p, int i) { return p[i + 1]; }`
+- **Root cause**: `nsw` on an instruction is a promise that the front end makes.  The old
+  lowering asks the option each time it makes it, sema2's read the type alone ([expr.pre]/4) in
+  two places, and the builder that both go through wrote down what it was told.
+- **Why nothing caught it**: the one test of the option (`cxx/run/vir-direct-wrapv`) runs under
+  sema2 too, but compares `x + 1 > x`, which nothing folded.  It failed when the simplifier learnt
+  `x + 1 > y`.
+- **Fix and test**: the builder knows the option (`FunctionBuilder`, `signed_wraps`) and drops the
+  promise; `cxx/run/signed-sum-wraps.cpp` (without the fix: a crash at `-O1` and `-O2`).
+- **Class**: B (two lowerings, and an option that only one of them read).
+- **Structure**: what an option takes away is taken away in the builder, not where each front end
+  asks for an operation.
 
 ### 2026-12-24 A function returns instead of throwing behind a loop
 - **Symptom**: a loop followed by a block that does not return (`throw`, `abort()`): when the
@@ -79,6 +200,8 @@ Template:
 - **Class**: A (that a block falls through is recorded nowhere, and what was put between did not ask).
 - **Structure**: the epilogue as a block of the layout, so that whoever asks for the next block
   gets it.
+
+
 
 ### 2026-12-24 A store in front of an asm goto is lost when the fall-through stores again
 - **Symptom**: arm64, `-O1` and up, both analyses: a local kept in its stack slot has its old
@@ -643,6 +766,37 @@ Template:
 - **Fix and test**: `rust/run/semantics.rs`, `panic-format.rs` and `panic-inclusive.rs` fail without the fixes.
 - **Class**: new: three rules of the language that were not known.
 - **Structure**: none known.
+### 2026-12-24 A class with a `<1 x double>` is passed in registers (sema2)
+- **Symptom**: none in a project; found while moving a test of what sema2 refuses.  x86-64
+  Linux, `-fsema2`, every level: the callee read the arguments after the class from the wrong
+  registers when clang or GCC compiled the other side.
+- **Reduced**: `typedef double D __attribute__((vector_size(8))); struct S { D d; long n; };
+  int h(S, int k) { return k; }` read `k` from `esi`; clang passes `S` in memory, `k` in `edi`.
+- **Root cause**: the shared rules refused such a field by its lane's type, but both front ends
+  describe every vector as lanes of 64-bit integers.  The first front end had a check of its own
+  before that; sema2 had none, so the rules' refusal could not be reached.
+- **Why nothing caught it**: the ABI tests are built with the default analysis, and no class in
+  them had this vector.
+- **Fix and test**: the commit that adds this entry; the field is of class MEMORY in both front
+  ends.  `cxx/abi/vector_unions` has the classes (refused before by the default analysis).
+- **Class**: B.
+- **Structure**: one description of a class's fields for the calling convention, made by the
+  shared part from what a front end says of each type.
+
+### 2026-12-24 A member's `vector_size` after its name is dropped
+- **Symptom**: SIMDe in WebKit did not compile where such a member was subscripted; where it was
+  not, the class had the scalar's size and layout.  Every target and level.
+- **Reduced**: `struct S { int v __attribute__((vector_size(16))); };` had `sizeof(S) == 4`.  The
+  same with `mode`.
+- **Root cause**: the attributes that give a declarator its type were applied to variables,
+  parameters and typedefs, each by its own code; the code for non-static data members read past
+  them.
+- **Why nothing caught it**: the tests put the attribute in a typedef, as the intrinsics' headers
+  do, and an attribute that a declaration ignores is not reported.
+- **Fix and test**: the commit "vector_size and mode of a member's declarator give it its type";
+  `cxx/run/member-vector-size.cpp` fails without it.
+- **Class**: B.
+- **Structure**: an attribute that changes a type is an error where it is not applied.
 
 ### 2026-12-24 A store behind a load is not seen in a loop
 - **Symptom**: none in a project; found by a review of the pass, before it reached main.
@@ -1011,3 +1165,17 @@ Template:
 - **Fix and test**: `TemplateRules::enclose(Closure)`, `Function::class_of_instance`.
   `cxx/run/sema2-lambda-in-class-template.cpp`.
 - **Class**: a dependent entity lowered.
+
+### 2026-12-25 A default initializer's or default argument's lambda made again by each use in a template (sema2)
+- **Symptom**: found in review: "no matching function for call" for `[this](auto w)` in a member initializer of a local class of a
+  template; silent: a static variable of such a lambda was one per use, and its symbol that of a lambda of the function's body, which
+  another unit's lambda may have.
+- **Reduced**: `template <class T> struct A { int n = [](auto) { static int i; return ++i; }(1); static int f() { return A{}.n + A{}.n; } };`
+  and `static int k(int d = [](auto) { ... }(1))` called as `k()` in a member's body.
+- **Root cause**: an aggregate's `A{}` and a call in a template's body kept the pattern's default member initializer and default
+  arguments as operands; substituting the body made their lambda-expressions again, in the function.
+- **Why nothing caught it**: a lambda without state gives the same value each time; no symbol test had an object or call in a template.
+- **Fix and test**: `InitializationRules::awaits_initializer` leaves such an object to the instantiation;
+  `Substitution::default_argument` takes the called instance's.  `cxx/run/sema2-lambda-default-in-template.cpp` counts and compares
+  the symbols.
+- **Class**: a pattern's expression used for the instance's own.

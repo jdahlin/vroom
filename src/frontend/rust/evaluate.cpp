@@ -83,6 +83,15 @@ bool run_finish(void *context, const vir::RunMemory &memory)
 void CrateLowering::make_now(Symbol symbol)
 {
     vir::ContextScope inner;
+    for (size_t i = 0; i < pending_drops.size(); i++) {
+        Type *found = pending_drops[i];
+        if (found->drop_symbol != symbol)
+            continue;
+        pending_drops[i] = pending_drops[pending_drops.size() - 1];
+        pending_drops.resize(pending_drops.size() - 1);
+        make_drop(found);
+        return;
+    }
     for (OwnedArray<Type *> *waiting : {&pending, &pending_closures})
         for (size_t i = 0; i < waiting->size(); i++) {
             Type *found = (*waiting)[i];
@@ -92,8 +101,7 @@ void CrateLowering::make_now(Symbol symbol)
                 (*waiting)[k - 1] = (*waiting)[k];
             waiting->resize(waiting->size() - 1);
             if (found->is(Type::Kind::Closure)) {
-                lower_body(found, program.closure_signature(found),
-                           found->closure->expression->at);
+                make_closure(found);
                 return;
             }
             if (found->function->is_being_made) {
@@ -120,7 +128,8 @@ static uint32_t variant_of(const Type &t, const Layout &layout, uint64_t at,
                            const StaticData &data)
 {
     if (layout.is_tagless) {
-        if (number_at(data, at, codegen::gen::scalar_size(layout.niche)))
+        if (number_at(data, at + layout.niche_offset,
+                      codegen::gen::scalar_size(layout.niche)))
             return layout.pointer_variant;
         return 1 - layout.pointer_variant;
     }

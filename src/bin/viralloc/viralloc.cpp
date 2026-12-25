@@ -162,6 +162,7 @@ static uint32_t viralloc_function_allocate(vir::Function *f, const vir::Unit *u,
             o.error_message);
         return 1;
     }
+    vir::dying_reloads_mark(f, &o);
     if (print) {
         common::buffer_format_append(out, "; alloc @%s regs %u,%u,%u,%u%s\n",
                                      vir::function_name(u, f), r[0], r[1], r[2],

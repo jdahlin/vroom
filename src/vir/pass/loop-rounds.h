@@ -247,13 +247,8 @@ inline uint32_t LoopRounds::renamed(uint32_t v) const
 inline void LoopRounds::debug_values_add(vir::Editor &ed, uint32_t v) const
 {
     vir::Function *f = ed.f;
-    const vir::DebugValue *first = f->debug_values,
-                          *last = first + ed.old_debug_value_count;
-    const vir::DebugValue *r = std::lower_bound(
-        first, last, v,
-        [](const vir::DebugValue &d, uint32_t q) { return d.before < q; });
 
-    for (auto k = static_cast<uint32_t>(r - first);
+    for (uint32_t k = ed.debug_value_from(v);
          k < ed.old_debug_value_count && f->debug_values[k].before == v; k++) {
         vir::DebugValue d = f->debug_values[k];
 

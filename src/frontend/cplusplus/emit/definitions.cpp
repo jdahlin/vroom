@@ -1345,10 +1345,19 @@ bool CEmitter::function_definition(sema::Declared e)
 bool CEmitter::raw_object(uint32_t s, QualifiedType object,
                           SemanticIndex definition, EntityIndex variable)
 {
+    ScopedValue<Optional<sema::Declared>> owner(static_owner,
+                                                analysis.declared_of(variable));
+    ScopedValue<uint32_t> named(static_temporaries, 0u);
+    return raw_data(s, object, definition, variable);
+}
+
+/* ... the variable's object, or a temporary of its initializer */
+bool CEmitter::raw_data(uint32_t s, QualifiedType object,
+                        SemanticIndex definition, EntityIndex variable)
+{
     RawObject raw;
-    if (!constants.build(object, definition, variable, raw))
-        return false;
-    return raw_data_set(s, raw);
+    return constants.build(object, definition, variable, raw) &&
+           raw_data_set(s, raw);
 }
 
 /* the symbol s holds the object raw: its bytes and the symbols its
@@ -1390,6 +1399,10 @@ bool CEmitter::raw_data_set(uint32_t s, const RawObject &raw)
                 return false;
             sym = made.symbol;
             extra_addend = made.addend;
+        } else if (r.target.kind == RawObjectTarget::Kind::MemberTemporary) {
+            sym = member_temporary_data(r.target.literal);
+            if (!sym)
+                return false;
         } else if (r.target.kind == RawObjectTarget::Kind::VcallThunk) {
             sym =
                 vcall_thunk(analysis.function_of(r.target.entity), r.target.at);

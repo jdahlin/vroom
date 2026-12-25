@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 
+#include "frontend/pp/pp.h"
 #include "port/fd.h"
 #include "port/file.h"
 
@@ -266,6 +267,19 @@ void Unit::report(Location at, const char *code, const char *format,
         dprintf(errfd, " that this one led to");
     dprintf(errfd, "\n");
     show_line(errfd, call);
+}
+
+std::string_view Unit::string_of(const Token &t)
+{
+    return {static_cast<const char *>(static_cast<const void *>(t.text.items)),
+            t.text.count};
+}
+
+std::string_view Unit::architecture() const
+{
+    if (target == pp::PpLinuxX8664 || target == pp::PpWin64)
+        return "x86_64";
+    return "aarch64";
 }
 
 void Unit::error(Location at, const char *code, const char *format, ...)

@@ -1322,6 +1322,8 @@ class Substitution
                                  ArgumentMatching matching,
                                  ScratchFrame<TemplateArgument> &made);
     [[gnu::noinline]] SubstitutedByKind of_kind(Expression pattern);
+    Analysed<Optional<Expression>> default_argument(Expression call,
+                                                    Expression written);
     [[gnu::noinline]] Analysed<Expression>
     of_substituted_operands(Expression pattern);
     [[gnu::noinline]] Analysed<Expression> size_of(Expression pattern);

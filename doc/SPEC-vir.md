@@ -1296,9 +1296,12 @@ distance a constant goes first. Evicting writes no code: it gives `v` a slot
 if it has none and clears the register. A value with a slot is stored once,
 after its definition (15.3), so its slot is current wherever it is live.
 Stores are otherwise placed where a value first leaves its register; after the
-sweep, a value with such a store (an eviction's or an edge's) deeper in loops
-than its definition is stored after its definition instead, and its other
-stores go.
+sweep, the stores of a value (an eviction's or an edge's) that are deeper in
+loops than its definition become one, at the end of the nearest block that
+dominates them all and is in no loop but the definition's; stores behind that
+block go. When it is the definition's own block (or the value is in no register
+at its end), the value is stored after its definition and every other store
+goes.
 
 A slot is shared with an earlier value of the same size class whose linear
 range ended before `v`'s definition (bounded probe of a free list).
@@ -1350,8 +1353,9 @@ otherwise is in its slot, stored at its definition; so is every value when one
 of the invokes is laid out behind the pad. A `VB_ADDR`
 block starts with every live-in value in its slot and none in a register. A
 cycle is broken with a free register (one the target's entry state does not
-use), else an exchange of two registers, else the scratch register (a cycle
-through a slot); a move an exchange already did is dropped.
+use), else, when it is of two registers, an exchange of them, else the scratch
+register once (a longer cycle, or one through a slot); a move an exchange
+already did is dropped.
 
 **Webs.** A block parameter and its `br` arguments (not constants) are one
 variable, a web (union-find). Two webs are not joined when both have a
@@ -1367,7 +1371,8 @@ members a member's loop ranges cover leave too. The members that stay share:
   to cross a call;
 - the parameter's entry: a web parameter that crosses a call and is not used
   before one (`CALLFIRST`), or is only passed on to the block's `br`, enters in
-  the web's slot. One that is only passed on to a loop header's parameter
+  the web's slot. Inside a loop it keeps the register it is hinted to when
+  that is free and its own block does not call: the paths that do call store it. One that is only passed on to a loop header's parameter
   already placed takes that parameter's place, register or slot.
 On the edge, an argument stored in the web's slot needs no move to a parameter
 that enters in it. Effect on `sqlite3VdbeExec` (1664 functions of sqlite3.c
@@ -1409,6 +1414,24 @@ values in caller-saved registers that live across a call move to free
 callee-saved ones, by edits before S's first instruction. The output names S
 (`spoint`); the lowering places the prologue there and decides, from the code it
 produced, whether the blocks in front can run without the frame.
+With `shrink_spills` (x86-64) S is looked for again when the values are placed: a block that
+reloads, spills or writes a callee-saved register, or has an edge that does, needs the frame
+too, so a function without calls gets a save point, and one whose S did not cover its
+spills a wider one.
+
+15.13 **Copies the target does not make.**  Before allocation a lowering may let the readers of
+a value that is another one's register read that one: arm64 for `i2p` and `p2i`, x86-64 from
+`-O1` for a `bitcast` between vectors and for lane 0 of a vector that `fadd`, `fsub`, `fmul` or
+`fdiv` reads, and for the low half of an `i64` that 32-bit arithmetic or a compare reads.  The
+types no longer fit then, so an instruction whose lowering takes its width from an operand's type
+(a store) has to keep a scalar one, and such an `icmp` is marked `VirInsnFlagLowHalf`.
+
+15.14 **Reloads that die.**  The allocator leaves a reloaded value in its register as long as
+nothing else wants that, mostly for no reader.  `vir::dying_reloads_mark(f, out)` sets `dies` on
+each reload whose register nothing reads after the instruction it stands before, in the block or
+over an edge; x86-64 then reads the slot in that instruction (`cmp 8(%rsp), %eax`).
+A `switch` reads its selector more than once, so its reload is never one; nor is one that a cast
+hands on in the same register, as the cast may be no instruction.
 
 15.11 **Checking.** `vir_alloc_check(f, regs, out, msg)` walks the function
 forward with the allocator's output, tracking which value each register and

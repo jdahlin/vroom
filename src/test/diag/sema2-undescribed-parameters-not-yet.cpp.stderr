@@ -1,7 +1,7 @@
-sema2-undescribed-parameters-not-yet.cpp:14:5: error: vcc does not analyse lowering a function of these parameter types yet [abi:calls]
-   14 | int counted(Mixed, int last, ...) { return 2; } /* va_start counts them */
-      |     ^
 sema2-undescribed-parameters-not-yet.cpp:15:5: error: vcc does not analyse lowering a function of these parameter types yet [abi:calls]
-   15 | int destroyed(Mixed, Owner) { return 3; }       /* it destroys the last */
+   15 | int counted(Mixed, int last, ...) { return 2; } /* va_start counts them */
+      |     ^
+sema2-undescribed-parameters-not-yet.cpp:16:5: error: vcc does not analyse lowering a function of these parameter types yet [abi:calls]
+   16 | int destroyed(Mixed, Owner) { return 3; }       /* it destroys the last */
       |     ^
 2 errors generated.

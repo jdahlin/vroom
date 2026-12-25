@@ -1,0 +1,61 @@
+; FORMAT: diff
+-; PASSES: canon,induction-offsets
+-; CHANGES: yes
+-; EQUIV: @f 0 5 ; @f 1 5 ; @f 7 5 ; @f 4294967290 5
+-; the reader is in a branch of the body: the low half is made at the head of the body
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
+-func @f %s {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+-  v3:i32 = trunc v0
+-  v2:i32 = trunc v1
+-  br b1(0, v1)
+-b1(v4:i32, v5:i64):
+-  v6:i32 = icmp.slt v4, v3
+-  brif v6, b2, b3
++  v2:i32 = trunc v0
++  v3:i64 = ext.4s v2
++  br b1(v1, 0)
++b1(v4:i64, v5:i64):
++  v6:i32 = icmp.slt v5, v3
++  brif v6, b2, b6
+b2:
+-  v7:i64 = ext.4s v4
+-  v8:i64 = add v5, v7
+-  v10:i32 = and v3, 1
+-  brif v10, b4, b5
++  v7:i32 = trunc v5
++  v8:i64 = add v4, v5
++  v9:i32 = and v2, 1
++  brif v9, b3, b4
++b3:
++  v10:i32 = xor v7, 3
++  v11:i64 = ext.4u v10
++  br b5(v11)
+b4:
+-  v20:i32 = xor v4, 3
+-  v21:i64 = ext.4u v20
+-  br b6(v21)
+-b5:
+-  br b6(1)
+-b6(v24:i64):
+-  v22:i64 = add v8, v24
+-  v9:i32 = add v4, 1 nsw
+-  br b1(v9, v22)
+-b3:
+-  ret v5
++  br b5(1)
++b5(v12:i64):
++  v13:i64 = add v8, v12
++  v14:i64 = add v5, 1
++  br b1(v13, v14)
++b6:
++  ret v4
+}
++; pass induction-offsets @f: changed, 23 instructions

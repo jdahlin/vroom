@@ -1,0 +1,47 @@
+; FORMAT: diff
+-; PASSES: canon,thread-branches
+-; CHANGES: no
+-; EQUIV: @f 0 5 9 ; @f 1 5 9 ; @f 2 0 9 ; @f 4294967295 7 0
+-; the second test heads a loop: a way in past it would be a second entry
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int) -> int
+-func @f %s {
++sig %s0 = (int, int, int) -> int
++
++func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  v3:i32 = trunc v0
+  brif v3, b1, b2
+b1:
+  v4:i64 = mul v1, 3
+  br b3(v4, 0)
+b2:
+  v5:i64 = xor v1, 7
+  br b3(v5, 0)
+-b3(v6:i64, v60:i64):
+-  v61:i64 = add v60, 1
+-  brif v3, b4, b5
++b3(v6:i64, v7:i64):
++  v8:i64 = add v7, 1
++  brif v3, b4, b6
+b4:
+-  v62:i32 = icmp.slt v61, 4
+-  brif v62, b6, b5
++  v9:i32 = icmp.slt v8, 4
++  brif v9, b5, b6
++b5:
++  v10:i64 = add v6, v2
++  br b3(v10, v8)
+b6:
+-  v63:i64 = add v6, v2
+-  br b3(v63, v61)
+-b5:
+-  v64:i64 = add v6, v61
+-  ret v64
++  v11:i64 = add v6, v8
++  ret v11
+}

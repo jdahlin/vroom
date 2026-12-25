@@ -1142,6 +1142,14 @@ static bool deduction_may_succeed(const Types &table, QualifiedType p,
                 pf.parameter_count != af.parameter_count)
                 return false;
         }
+        /* (a pointer to an object or void never matches a pointer to
+           function: no conversion makes one of the other, [conv.ptr],
+           [conv.fctptr]) */
+        if (k != Type::Kind::Function && k != Type::Kind::Dependent &&
+            k != Type::Kind::TemplateParameter &&
+            pr.kind == Type::Kind::Pointer &&
+            table[pr.operand.unqualified()].kind == Type::Kind::Function)
+            return false;
         /* (a T** never matches a pointer to a class or function: no
            conversion adds a level of pointer) */
         if ((k == Type::Kind::ClassType || k == Type::Kind::Function ||
@@ -2014,6 +2022,15 @@ AnalysisResult SemanticAnalysis::deduce_from_call(
                 return not_supported_because(
                     at, "temp.deduct.call",
                     "a pack element argument that does not deduce");
+            failed.value() = true;
+            return AnalysisResult::WellFormed;
+        }
+        /* ([temp.deduct.type]/5: a pattern that names the pack in non-deduced
+           contexts only, const type_identity_t<T> &...: the pack is empty
+           ([temp.arg.explicit]/4), so the function has no parameter for this
+           argument) */
+        if (!one_set[fpack] && failed && elements.empty() &&
+            !deduces_parameter_from(p, first_deducible)) {
             failed.value() = true;
             return AnalysisResult::WellFormed;
         }

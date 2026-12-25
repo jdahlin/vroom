@@ -230,7 +230,7 @@ class Mangler
     void parameter(Variable of);
     /* [abi:mangle.abi-tag]: the tags written after `entity`'s name, its
        own and derived_tags */
-    void abi_tags(Declaration entity);
+    void abi_tags(Declaration entity, Optional<Name> own);
     void unqualified_name_without_tags(Declaration entity);
     /* [impl.clang]: the tags of the names written: `used` has a namespace's
        too, which is not spelled */

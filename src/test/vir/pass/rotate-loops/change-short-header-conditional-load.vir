@@ -1,0 +1,58 @@
+; FORMAT: diff
+-; PASSES: canon,rotate-loops
+-; CHANGES: yes
+-; EQUIV: @f 0 0 0 ; @f 0 0 1 ; @f 0 0 5
+-; the load is behind an `if` of the body: the load stays there; the short test is turned round
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int) -> none
+-func @f %s {
++sig %s0 = (int, int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = param 2.0
+  v3:i32 = trunc v2
+-  br b1(0)
+-  b1(v4:i32):
+-  v5:i32 = icmp.slt v4, v3
+-  brif v5, b2, b3
+-  b2:
+-  v8:i32 = and v4, 1
+-  brif v8, b4, b5
+-  b4:
+-  v40:ptr = ptradd v0, 64:i64
+-  v10:i32 = load.4u v0
+-  store.4 v40, v10
++  v4:i32 = icmp.sgt v3, 0
++  brif v4, b2, b1
++b1:
++  br b8
++b2:
++  br b3(0)
++b3(v5:i32):
++  v6:i32 = and v5, 1
++  brif v6, b4, b5
++b4:
++  v7:ptr = ptradd v0, 64
++  v8:i32 = load.4u v0
++  store.4 v7, v8
+  br b5
+-  b5:
+-  v30:i32 = add v4, 1
+-  br b1(v30)
+-  b3:
++b5:
++  v9:i32 = add v5, 1
++  v10:i32 = icmp.slt v9, v3
++  brif v10, b6, b7
++b6:
++  br b3(v9)
++b7:
++  br b8
++b8:
+  ret
+}
++; pass rotate-loops @f: changed, 18 instructions
