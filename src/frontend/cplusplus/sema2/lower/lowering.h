@@ -11,6 +11,7 @@
 #include "../context/evaluation/evaluator.h"
 #include "../model/index-set.h"
 #include "back-end.h"
+#include "debug-information.h"
 #include "visibility.h"
 
 namespace cplusplus::sema2
@@ -107,7 +108,8 @@ class Lowering
           initialization(context, EvaluationPurpose::StaticObject),
           conditions(context, EvaluationPurpose::Language),
           visibilities(context, back_end.default_visibility(),
-                       back_end.hides_inlines())
+                       back_end.hides_inlines()),
+          debug(context, back_end)
     {
     }
     uint64_t constant_visits() const
@@ -909,6 +911,7 @@ class Lowering
     /* [ext:gnu_attributes]: what is asked of a function's or variable's
        symbol, by its template too; done to the symbol made for it */
     SymbolAttributes asked_of(Declaration entity) const;
+    void code_attributes(const SymbolAttributes &asked, Symbol made);
     void symbol_attributes(Declaration entity, Symbol made);
     /* [temp.explicit]/2: an explicit instantiation definition's
        specialization, emitted */
@@ -979,6 +982,7 @@ class Lowering
     Evaluator initialization;
     Evaluator conditions;
     SymbolVisibilities visibilities;
+    DebugInformation debug;
     void give_visibility(Symbol made, SymbolVisibility v);
     void type_symbol_visibility(Symbol made, Type type);
     void declared_type_visibility(Symbol declared, Type type);
@@ -1033,6 +1037,8 @@ class Lowering
     /* the function being lowered, and the names of its static locals so
        far ([abi:mangling-scope]'s discriminators) */
     Optional<Function> lowered;
+    /* ... and its body */
+    Optional<Statement> body_block;
     uint32_t next_early = 0;
     void number_closures(Function f);
     /* set: only the objects defined after it are named */
@@ -1121,7 +1127,19 @@ class Lowering
         Optional<BaseSubobject> base;
         /* Cleanup's */
         Optional<Function> function;
+        /* an object or a part of one, no storage or lock held for it */
+        bool is_made() const
+        {
+            return kind == Kind::Object || kind == Kind::Elements;
+        }
     };
+    /* whether the parts made of an object that is not whole yet are kept in
+       `live`: an exception destroys them, and so does the end of a
+       coroutine suspended between them */
+    bool guards_parts() const
+    {
+        return back_end.exceptions() || suspending.active;
+    }
     OwnedArray<LiveObject> live;
     /* [basic.start.dynamic]: the variables to initialize before main (or
        only to register the destruction of) */
@@ -1301,7 +1319,7 @@ class Lowering
                  Optional<BaseSubobject> base = none_value);
     void destroy_live(uint32_t first, uint32_t last,
                       codegen::gen::FunctionBuilder &b,
-                      bool result_made = false);
+                      bool result_made = false, bool suspended = false);
     void end_scope(uint32_t mark, codegen::gen::FunctionBuilder &b);
     void end_full_expression(uint32_t mark, codegen::gen::FunctionBuilder &b);
     void initialize_aggregate(Expression aggregate, codegen::gen::Value at,

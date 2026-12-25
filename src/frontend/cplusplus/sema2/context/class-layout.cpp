@@ -437,8 +437,9 @@ bool ClassLayout::place_member(DataMember member)
                                  elements->count, elements->type.size(), true);
     }
     /* (a member's empty subobjects matter to the members that may share
-       an offset with them alone: each other one begins past its end) */
-    if (elements && c.has_overlapping_members())
+       an offset with them, and to the virtual bases, which are placed later:
+       each other one begins past its end) */
+    if (elements && (c.has_overlapping_members() || c.has_virtual_bases()))
         record_empty(
             elements->type, offset, true, false,
             {.count = elements->count, .stride = elements->type.size()});

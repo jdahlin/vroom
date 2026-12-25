@@ -1,6 +1,0 @@
-cxx-refused-with-debug-info.cpp:5:17: error: the rules of [expr.new] are not implemented yet: an over-aligned new without std::align_val_t declared
-    5 | V *f() { return new V; }
-      |                 ^ refused by vcc's frontend/cplusplus/sema/expression/new-expression.cpp:613 (new_expression)
-cxx-refused-with-debug-info.cpp:5:17: note: refused by vcc's frontend/cplusplus/sema/expression/new-expression.cpp:613 (new_expression)
-1 error generated.
-vcc: note: -g selects vcc's previous C++ analysis; -fsema2 selects the one used without -g, whose debug information has functions and lines but no variables or types yet

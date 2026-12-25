@@ -1,4 +1,4 @@
-; expect unknown: a counterexample, where an address made a number and a pointer again is anyone's
+; expect assumed: a number made of one address stays in that object
 ; function f after canon
 ; slots
 vir 1

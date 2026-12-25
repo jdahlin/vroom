@@ -334,16 +334,18 @@ Checked CoroutineRules::storage_function(Class promise, bool delete_,
         return found.failure();
     if (found->found.empty())
         return done;
-    for (Declaration d : found->found)
-        if (!d.as_function())
-            return context.not_yet(at, "dcl.fct.def.coroutine",
-                                   "a promise type's allocation function "
-                                   "template");
     for (const ScratchFrame<Expression> *arguments :
          std::array{&first, &second}) {
         OverloadResolution resolution(context, at, name, *arguments);
-        for (Declaration d : found->found)
-            resolution.consider(*d.as_function());
+        CandidateFunctions candidates(context, *arguments);
+        for (Declaration d : found->found) {
+            /* (/12: a usual deallocation function, which is no template) */
+            if (delete_ && !d.as_function())
+                continue;
+            if (Checked considered = candidates.consider(resolution, d);
+                !considered)
+                return considered;
+        }
         OverloadResolution::Attempt attempt(resolution);
         auto viable = resolution.any_viable(attempt);
         if (!viable)

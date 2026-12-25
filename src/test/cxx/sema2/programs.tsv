@@ -146,6 +146,7 @@ anonymous-unions	compiles
 argdep-overloads-beside-template	compiles
 arithmetic	compiles
 arm-rbit-cls	compiles
+array-as-constant-argument	compiles
 array-bound-class-conversion	compiles
 array-bound-pack-expansion	compiles
 array-cookies-sized	compiles
@@ -815,6 +816,7 @@ constrained-placeholder	compiles
 constrained-special-member-declared	compiles
 constraint-call-in-unevaluated-operand	compiles
 constraint-lookup-in-class-definition	compiles
+constructible-nested-class-of-specialization	compiles
 constructor-braced-argument-copy-list	compiles
 constructor-default-arguments	compiles
 constructor-defined-after-specialization	compiles
@@ -909,6 +911,8 @@ dcl.fct-abbreviated-friend	compiles
 dcl.fct-abbreviated-template-parameter-pack	compiles
 dcl.fct.abbreviated-nested	compiles
 dcl.fct.def.coroutine-body	compiles
+dcl.fct.def.coroutine-destroyed-inside	compiles
+dcl.fct.def.coroutine-destroyed-inside-exceptions	compiles
 dcl.fct.def.coroutine-exceptions	compiles
 dcl.fct.def.default-out-of-class-member-template-subobject	compiles
 dcl.fct.def.default-ref-qualified-assignment	compiles
@@ -1142,6 +1146,7 @@ elementwise-scalar-saturation	compiles
 elementwise-sqrt-vector	compiles
 empty-base-copy-mem-initializer	compiles
 empty-base-of-xvalue	compiles
+empty-member-beside-virtual-base	compiles
 empty-member-value-init	compiles
 empty-pack-base-initializer	compiles
 empty-subobjects	compiles
@@ -2879,6 +2884,7 @@ sema2-inherited-object-parameter	compiles
 sema2-injected-class-name-templates	compiles
 sema2-injected-name-arguments	compiles
 sema2-inline-assembly	compiles
+sema2-inline-code-with-debug-info	compiles
 sema2-inline	compiles
 sema2-instrument-functions	compiles
 sema2-int128-bit-fields	compiles
@@ -3011,10 +3017,10 @@ sema2-parser-found-names	compiles
 sema2-partial-ordering-array-bound	compiles
 sema2-partial-own-arguments	compiles
 sema2-partial-specialization-const-reference	compiles
-sema2-partial-specialization-inline-namespace	compiles
-sema2-partial-specialization	compiles
 sema2-partial-specialization-converted-value	compiles
 sema2-partial-specialization-enclosing-type	compiles
+sema2-partial-specialization-inline-namespace	compiles
+sema2-partial-specialization	compiles
 sema2-passed-by-target-rules	compiles
 sema2-placeholder-parameter-declarators	compiles
 sema2-placeholder-partial-specialization	compiles
@@ -3696,8 +3702,8 @@ temp.variadic.own-pack-before-pack	compiles
 template-aliases	compiles
 template-arg-mixin-members	compiles
 template-argument-greater-equal	compiles
-template-argument-list-closed-by-shift-token	compiles
 template-argument-list-closed-by-shift-token-first-analysis	compiles
+template-argument-list-closed-by-shift-token	compiles
 template-argument-local-static-inline-function	compiles
 template-argument-local-static-specialization	compiles
 template-argument-member-pointer-qualification	compiles

@@ -121,6 +121,8 @@ bool Lowering::coroutine_body(Function f, CoroutineLowering &out)
     name.get()->n = length;
     common::buffer_append(name.get(), ".destroy", 8);
     out.destroy = back_end.defined_function(name.data(), name.size(), true);
+    for (Symbol part : std::array{out.resume, out.destroy})
+        code_attributes(asked_of(f), part);
 
     begin_function(out.resume, false);
     out.active = true;
@@ -375,7 +377,7 @@ void Lowering::resumption(BlockLabel at, BlockLabel going_on,
     b.branch_if(b.load(frame_place(CoroutineField::Destroying, b)), destroyed,
                 going_on);
     b.place(destroyed);
-    destroy_live(0, live.size(), b);
+    destroy_live(0, live.size(), b, false, true);
     b.branch(suspending.leave);
 }
 

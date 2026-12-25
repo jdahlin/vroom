@@ -20,15 +20,17 @@ using codegen::gen::SwitchArm;
 using codegen::gen::Value;
 
 /* the objects from `first` to `last` destroyed, the last made first, but the
-   function's result when it is returned (`result_made`) */
+   function's result when it is returned (`result_made`); of a coroutine
+   destroyed where it is `suspended`, the parts of an object, too */
 void Lowering::destroy_live(uint32_t first, uint32_t last, FunctionBuilder &b,
-                            bool result_made)
+                            bool result_made, bool suspended)
 {
     Restore<Optional<uint32_t>> depth(unwinding_depth);
     for (uint32_t i = last; i > first; i--) {
         /* (a copy: lowering a cleanup may append) */
         LiveObject object = live[i - 1];
-        if (object.unwinding_only || (result_made && object.is_result))
+        if ((object.unwinding_only && !(suspended && object.is_made())) ||
+            (result_made && object.is_result))
             continue;
         /* (one that throws unwinds through those around it) */
         unwinding_depth = i - 1;
@@ -114,6 +116,7 @@ Value Lowering::statement_expression(Expression e, FunctionBuilder &b,
                                      Optional<Value> into)
 {
     uint32_t mark = live.size();
+    DebugBlock block(debug);
     Restore<bool> inside(in_statement_expression, true);
     Value result{};
     Optional<Statement> last;
@@ -122,6 +125,8 @@ Value Lowering::statement_expression(Expression e, FunctionBuilder &b,
             statement(*last, b);
         last = s;
     }
+    if (last && !e.type().is_void())
+        debug.place(last->where(), b);
     if (last && e.type().is_void())
         statement(*last, b);
     else if (last && into)
@@ -287,6 +292,7 @@ void Lowering::loop(Statement s, FunctionBuilder &b)
 {
     using codegen::gen::Label;
     uint32_t mark = live.size();
+    DebugBlock block(debug);
     if (auto init = s.init_statement())
         statement(*init, b);
     uint32_t iteration = live.size();
@@ -304,6 +310,7 @@ void Lowering::loop(Statement s, FunctionBuilder &b)
     if (auto condition = s.loop_condition();
         condition && !constant(*condition).value_or(0)) {
         ends = true;
+        debug.place(condition->where(), b);
         Label ended = exit;
         if (live.size() > iteration)
             ended = b.label();
@@ -328,6 +335,7 @@ void Lowering::loop(Statement s, FunctionBuilder &b)
     b.place(advance);
     if (auto increment = s.increment()) {
         uint32_t increment_mark = live.size();
+        debug.place(increment->where(), b);
         discarded(*increment, b);
         end_full_expression(increment_mark, b);
     }
@@ -421,6 +429,7 @@ void Lowering::switch_statement(Statement s, FunctionBuilder &b)
 {
     using codegen::gen::Label;
     uint32_t mark = live.size();
+    DebugBlock block(debug);
     if (auto init = s.init_statement())
         statement(*init, b);
     Expression condition = *s.loop_condition();

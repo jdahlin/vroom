@@ -428,6 +428,22 @@ Analysed<Type> ExpressionRules::operand_type(SyntaxElement written)
     return e->type();
 }
 
+/* whether a default member initializer of `c`, or the one of the template it
+   is instantiated from, is not analysed yet */
+static bool initializers_wait(Class c)
+{
+    for (Declaration d : c.members()) {
+        if (!d.as_data_member())
+            continue;
+        DataMember written = *d.as_data_member();
+        if (auto origin = d.instantiated_from())
+            written = *origin->as_data_member();
+        if (written.has_default_initializer() && !written.default_initializer())
+            return true;
+    }
+    return false;
+}
+
 /* [ext:clang_type_traits] `which` asked about `types`; of a dependent
    type, a value-dependent expression, asked again at each instantiation
    ([temp.dep.constexpr]) */
@@ -448,14 +464,14 @@ Analysed<Expression> ExpressionRules::trait_value(Location at,
     const TraitRow &shape = trait_row(which);
     /* [impl.clang], [class.mem]/6: the implicit default constructor of a
        class with default member initializers is not usable until the class
-       around it is complete: it is not constructible, there alone */
+       around it is complete: it is not constructible, there alone (a
+       specialization's are instantiated when they are needed) */
     if (which == TypeTraitKind::IsConstructible && types.size() == 1 &&
         within_incomplete_class(types[0])) {
         Class c = *types[0].unqualified().as_class();
         if (Checked made = TemplateRules(context).complete(c); !made)
             return made.failure();
-        if (c.has_default_member_initializer() &&
-            c.default_constructor_is_implicit())
+        if (initializers_wait(c) && c.default_constructor_is_implicit())
             return new (context)
                 TypeTraitExpression(at, result, 0, which, types);
     }

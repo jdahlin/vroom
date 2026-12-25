@@ -395,7 +395,7 @@ void Lowering::retire(uint32_t index)
 
 void Lowering::constructed(Type type, Value at, Optional<BaseSubobject> base)
 {
-    if (!back_end.exceptions() || trivially_destructible(type))
+    if (!guards_parts() || trivially_destructible(type))
         return;
     LiveObject made{.of = type, .at = at, .unwinding_only = true};
     made.base = base;
@@ -609,6 +609,8 @@ void Lowering::handler(Statement s, bool rethrows, BlockLabel done_,
                        FunctionBuilder &b)
 {
     uint32_t mark = live.size();
+    DebugBlock block(debug);
+    debug.place(s.where(), b);
     Value exception = b.load(pointer_at(*exception_slot));
     auto type = s.caught_type();
     auto variable = s.caught_variable();

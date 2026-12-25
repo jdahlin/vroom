@@ -1,9 +1,10 @@
 /*
  * back-end.h: what sema2's lowering asks of the code generator
  * (doc/PLAN-sema2.md, "Lowering"): symbols, their data, their functions
- * built as VIR.  The one place sema2 meets the back end's unit, which is
- * the C front end's symbol table today (back-end.cpp); a symbol table of
- * the back end's own replaces back-end.cpp alone.
+ * built as VIR.  With debug-information.h, -g's records, the one place sema2
+ * meets the back end's unit, which is the C front end's symbol table today
+ * (back-end.cpp); a symbol table of the back end's own replaces the two
+ * alone.
  */
 #pragma once
 
@@ -346,6 +347,7 @@ class BackEnd final : public codegen::gen::LaneTables
                            codegen::gen::Scalar scalar);
 
   private:
+    friend class DebugInformation;
     void raw_data(uint32_t symbol, CheckedSpan<const uint8_t> bytes,
                   CheckedSpan<const StoredAddress> addresses);
     struct ConstantWords {
