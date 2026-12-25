@@ -151,6 +151,13 @@ vcc_test_properties(equiv-dump-lost-width PROPERTIES LABELS "passes;vir;fast"
 vcc_add_test(NAME equiv-dump-unwritten-unused COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/unwritten-unused.txt)
 vcc_test_properties(equiv-dump-unwritten-unused PROPERTIES LABELS "passes;vir;fast"
   PASS_REGULAR_EXPRESSION "@f: after pair-loads: differs")
+# the simplifier's rules on small made-up functions (bin/virtest/rule-units.cpp): each shape is still rewritten, and
+# does the same afterwards; virprove-rules below proves them
+if(NOT MSVC) # (the command is sh's)
+  vcc_add_test(NAME simplify-rules COMMAND sh -c [=["$1" --rules > "$2" && "$1" --equiv-dump --seeds 4 "$2"]=]
+    sh ${OUT}/virtest ${OUT}/simplify-rules.txt)
+  vcc_test_properties(simplify-rules PROPERTIES LABELS "passes;vir;fast" TIMEOUT 300)
+endif()
 # vtest --tests itself on a made-up list (src/test/test-list/selftest.list): a pass, an exit status, an output
 # pattern across lines, a skip code, a failed fixture setup and the test that needs it, a timeout, WILL_FAIL and an
 # environment value with a semicolon
@@ -472,5 +479,9 @@ if(VCC_ALIVE2)
   file(GLOB virprove_wrong CONFIGURE_DEPENDS "${SRC}/test/virprove/wrong/*.txt")
   file(GLOB virprove_right CONFIGURE_DEPENDS "${SRC}/test/virprove/right/*.txt")
   vcc_add_test(NAME virprove-wrong COMMAND ${OUT}/virprove --expect --limit 60 --timeout 60000 ${virprove_wrong})
+  vcc_add_test(NAME virprove-rules COMMAND sh -c
+    [=["$1/virtest" --rules > "$2" && "$1/virprove" -j 4 --limit 20 --timeout 15000 "$2"]=]
+    sh ${OUT} ${OUT}/virprove-rules.txt)
+  vcc_test_properties(virprove-rules PROPERTIES TIMEOUT 1800 PROCESSORS 4)
   vcc_add_test(NAME virprove-right COMMAND ${OUT}/virprove --expect --limit 60 --timeout 60000 ${virprove_right})
 endif()

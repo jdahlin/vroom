@@ -26,12 +26,14 @@
  *
  *   virtest --equiv [--passes A,B,...] [--seeds N] FILE...
  *   virtest --equiv-dump [--seeds N] FILE...
+ *   virtest --rules
  *   virtest --run [--seed N] [--steps N] [--args X,Y,...] FILE
  *
  * --equiv runs each function of each file in the interpreter (vir/interpret.h) on N seeds
  * (default 4), runs the passes (default compact), runs it again and compares the logs
  * (SPEC-vir.md 13.9): a function is equal, differs (an error), has UB before the passes (not a
  * difference), or cannot be run (an instruction the interpreter lacks, too many steps).
+ * --rules prints such a dump of made-up functions, for each rule of the simplifier (rule-units.cpp).
  * --equiv-dump reads what `v++ -fvir-dump-after=all` printed: each function's runs after
  * a row of the compiler's pass table are compared with those after the row before it.
  * --run prints each function's log, `; status` first; --args gives the argument pieces.
@@ -55,6 +57,7 @@
 #include "virtest.h"
 #include "edit-test.h"
 #include "gen-test.h"
+#include "rule-units.h"
 
 /* the streams of the call in progress (one per thread: run_to) */
 static thread_local FILE *virtest_out = stdout, *virtest_err = stderr;
@@ -622,6 +625,7 @@ enum {
     OptPasses,
     OptEquiv,
     OptEquivDump,
+    OptRules,
     OptRun
 };
 static constexpr common::CmdlibOption virtest_options[] = {
@@ -656,6 +660,12 @@ static constexpr common::CmdlibOption virtest_options[] = {
      .metavar = nullptr,
      .description = "The same from row to row of v++ -fvir-dump-after=all's "
                     "output (FILE...; --seeds N).",
+     .attached = false},
+    {.id = OptRules,
+     .spelling = "--rules",
+     .metavar = nullptr,
+     .description = "Print small functions that the simplifier's rules "
+                    "rewrite, before and after, as such a dump.",
      .attached = false},
     {.id = OptRun,
      .spelling = "--run",
@@ -1685,6 +1695,8 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
             bless = true;
         else if (option == OptSelftest)
             return virtest_selftest();
+        else if (option == OptRules)
+            return rule_units_write(virtest_out, virtest_err) != 0;
         else if (option == OptPasses)
             cli_passes = argv[++i];
         else if (option == OptEquiv || option == OptEquivDump ||

@@ -138,6 +138,36 @@ By pass, both corpora, passes with at least 10 changes (checked is proved + boun
 | `induction-offsets` | 20 | 2 (10%) | 0 | 0 | 17 | 1 |
 | `x86-operators` | 17 | 0 (0%) | 0 | 0 | 17 | 0 |
 
+## The simplifier's rules
+
+`virtest --rules` (`src/bin/virtest/rule-units.cpp`) prints functions of a few
+instructions that the rules of `simplify/rules.cpp` and `lanes.cpp` rewrite:
+95 shapes, each with every choice of constant, condition, width and flag from
+its pools, 44207 functions, of which the pass rewrites 31886.  They reach every
+rule (line coverage, 2026-12-25) but those on the target's own operators
+(`X86`), which only the compiler has.
+
+| Functions | Proved | Bounded | Assumed | Vacuous | Refuted | Unknown |
+|---|---|---|---|---|---|---|
+| 31886 | 31351 | 12 | 371 | 144 | 0 | 8 |
+
+Assumed: outside memory below 2^63.  Vacuous: two constants whose sum overflows
+under `nsw`.  Unknown: `x / 3 cc y / 3` of `i64`, exact; of `i32` it is proved.
+
+A rule looks at its constants, so what is proved is the constants tried, not all
+of them: the ends of each range and both sides of a rule's own limits.
+
+Whether a wrong rule would be seen: 17 mistakes made in the rules one at a time
+(a flag kept, a bound off by one, a guard left out).  14 were refuted.  The
+other three changed nothing a program can see: two left the pass's output as it
+was, and the third was a guard stricter than it has to be
+(`sign_extended_compare` refuses an unsigned compare with a negative constant,
+which is right too).  The interpreter saw 10 of the 14 on the same functions.
+
+Tests: `simplify-rules` runs them in the interpreter, in CI, and fails when a
+shape is no longer rewritten; `virprove-rules` proves them, where `VCC_ALIVE2` is
+set (4 minutes).  A new rule gets a shape.
+
 ## Found
 
 1. **C front end: alignment claims that are false (fixed).**  Elements and
@@ -167,6 +197,6 @@ up at every bound tried (1, 2 and 4 rounds, up to 250 s).
 | A1 | Decide 6.7 against `i2p(p2i(p))` | open |
 | A2 | The loop passes: most of the time limits.  Smaller functions written for the purpose, one per pass, rather than a longer limit | open |
 | A3 | String literals and data items from the unit, x86 operations with a simple meaning (`pshufd`, `blend`) as vector operations | open |
-| A4 | Generated single-instruction units for each rule in `simplify/rules.cpp`, as Alive2 is used on InstCombine: the only way here to cover a rule for all constants | open |
+| A4 | Generated units for each rule of the simplifier, as Alive2 is used on InstCombine | done (2026-12-25): no rule refuted; for the constants tried, not for all |
 | A5 | A `vtest` suite, run where `virprove` was built: wrong changes never proved, right ones proved | done (2026-12-24) |
 | A6 | Whether a plain load may take an older value across an `aload` | done (2026-12-24): no, as in LLVM; SPEC-vir 10.3 says so, and the passes already asked for it |
