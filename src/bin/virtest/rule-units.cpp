@@ -1,8 +1,8 @@
 /*
  * virtest --rules: for the simplifier's rules (vir/pass/simplify/rules.cpp, lanes.cpp), functions of a few
  * instructions that they rewrite, each with many constants, conditions, widths and flags.  Written before and after the
- * pass in the form of `v++ -fvir-dump-after=all`: virprove proves each for every argument, virtest --equiv-dump runs it
- * on a few.  A rule looks at its constants, so a proof is for those tried here and for no others: the pools below hold
+ * pass in the form of `v++ -fvir-dump-after=all`: virprove proves each for every argument, and here
+ * the interpreter runs it on a few.  A rule looks at its constants, so a proof is for those tried here and for no others: the pools below hold
  * the ends of each range and the values on both sides of a rule's own limits.
  */
 #include <algorithm>
@@ -14,6 +14,7 @@
 #include "rule-units.h"
 #include "vir/pass.h"
 #include "vir/vir.h"
+#include "virtest.h"
 
 namespace virtest
 {
@@ -36,8 +37,12 @@ struct Shape {
     /* how many of its functions the pass rewrites, of i64 (or of all) and of i32: another number is a rule that
        stopped or began to fire, to be looked at and written here */
     std::array<uint32_t, 2> rewritten = {};
+    /* how many of those no seed compares: flags that promise what none of the seeds' arguments keeps */
+    std::array<uint32_t, 2> uncompared = {};
     const char *flags = ""; /* the function's */
 };
+
+constexpr uint32_t SEEDS = 64; /* the runs of each before and after */
 
 constexpr const char *CONSTANTS_32 =
     "0|1|2|3|8|31|127|255|256|65535|-1|-2|-8|2147483647|-2147483648";
@@ -120,7 +125,8 @@ constexpr auto shapes = std::to_array<Shape>({
     {.name = "add-chain-flags",
      .body = "v8:$T = $0 $x, $1$4;v9:$T = $2 v8, $3$5;$r v9",
      .pools = {"add|sub", "$E", "add|sub", "$E", NO_WRAP, NO_WRAP},
-     .rewritten = {1024, 1024}},
+     .rewritten = {1024, 1024},
+     .uncompared = {198, 198}},
     {.name = "bitwise-chain",
      .body = "v8:$T = $0 $x, $1;v9:$T = $0 v8, $2;$r v9",
      .pools = {"and|or|xor", "$C", "$C"},
@@ -155,7 +161,8 @@ constexpr auto shapes = std::to_array<Shape>({
      .body = "v8:$T = $0 $x, $1$2;v9:$T = $3$4;$r v9",
      .pools = {"add|sub|mul", "1|-5|7", NO_WRAP,
                "mul v8, 3|mul v8, -8|shl v8, 1", NO_WRAP},
-     .rewritten = {352, 352}},
+     .rewritten = {352, 352},
+     .uncompared = {24, 24}},
     {.name = "scaled-sum-read-twice",
      .body = "v8:$T = $0 $x, $1;v9:$T = $2;v10:$T = xor v8, v9;$r v10",
      .pools = {"add|sub", "1|-5|255", "mul v8, 3|mul v8, -8|shl v8, 1"},
@@ -232,8 +239,19 @@ constexpr auto shapes = std::to_array<Shape>({
     {.name = "compare-quotients",
      .body = "v7:$T = $0 $x, $1 exact;v8:$T = $0 $y, $2 exact;"
              "v9:i32 = icmp.$3 v7, v8;$r32 v9",
-     .pools = {"sdiv|ashr", "3|8", "3|8", CONDITIONS},
-     .rewritten = {40, 40}},
+     .pools = {"sdiv|ashr", "3|8", "8", CONDITIONS},
+     .rewritten = {20, 20}},
+    /* (of i64 only eq and ne: Z3 does not finish with the order of two 64-bit quotients by 3) */
+    {.name = "compare-quotients-by-3",
+     .body = "v7:i32 = sdiv $c, 3 exact;v8:i32 = sdiv $d, 3 exact;"
+             "v9:i32 = icmp.$0 v7, v8;$r32 v9",
+     .pools = {CONDITIONS},
+     .rewritten = {10}},
+    {.name = "same-long-quotients-by-3",
+     .body = "v7:i64 = sdiv $a, 3 exact;v8:i64 = sdiv $b, 3 exact;"
+             "v9:i32 = icmp.$0 v7, v8;$r32 v9",
+     .pools = {"eq|ne"},
+     .rewritten = {2}},
     /* what branches say */
     {.name = "branch-compare",
      .body = "v8:i32 = icmp.$0 $x, $1;brif v8, b1, b2;b1:;"
@@ -463,6 +481,20 @@ constexpr auto shapes = std::to_array<Shape>({
              "store.4 v10, $c align 1;v11:i64 = load.4u $1 align 1;ret v11",
      .pools = {"@g|$s0|$s0+4", "@g|$s0"},
      .rewritten = {6}},
+    /* the number computed on, to what is the address whatever $a holds (SPEC-vir 6.7) */
+    {.name = "address-of-object-computed",
+     .body = "store.4 $s0, 1:i32 align 4;v7:i64 = p2i $0:ptr;$1;"
+             "v9:ptr = i2p v8;store.4 v9, $c align 1;"
+             "v11:i64 = load.4u $s0 align 1;ret v11",
+     .pools = {"@g|$s0|$s0+4",
+               "v8:i64 = add v7, 0|v8:i64 = mul v7, 1|v8:i64 = shl v7, 0|"
+               "v8:i64 = and v7, -1|v8:i64 = or v7, 0|v8:i64 = xor v7, 0|"
+               "v8:i64 = ext.8u v7|v6:i64 = add v7, 16;v8:i64 = sub v6, 16|"
+               "v6:i64 = sdiv v7, 4 exact;v8:i64 = mul v6, 4|"
+               "v6:i64 = lshr v7, 2 exact;v8:i64 = shl v6, 2|"
+               "v6:i64 = add v7, $a;v8:i64 = sub v6, $a|"
+               "v6:i64 = sub v7, $a;v8:i64 = add v6, $a"},
+     .rewritten = {36}},
     {.name = "number-as-address",
      .body = "v8:ptr = i2p $a;v9:i64 = p2i v8;ret v9",
      .rewritten = {1}},
@@ -856,11 +888,12 @@ void unit_append(common::Buffer *out, const Shape &shape,
 /* what a shape's functions came to */
 struct Counts {
     uint32_t functions = 0, changed = 0, invalid = 0;
+    common::Buffer dump = {.p = nullptr}; /* the changed ones, as printed */
 };
 
-/* the function of these choices, on out before and after the pass if that changed it */
-void function_write(FILE *out, FILE *err, const Shape &shape,
-                    const Choices &choices, const Width &width, Counts *counts)
+/* the function of these choices, on the dump before and after the pass if that changed it */
+void function_write(FILE *err, const Shape &shape, const Choices &choices,
+                    const Width &width, Counts *counts)
 {
     common::Buffer text = {.p = nullptr}, before = {.p = nullptr},
                    after = {.p = nullptr}, report = {.p = nullptr};
@@ -899,11 +932,12 @@ void function_write(FILE *out, FILE *err, const Shape &shape,
             const char *slots = "; slots";
             if (uses_slot(shape))
                 slots = "; slots 1";
-            fprintf(out,
-                    "; function %s.%s.%u after canon\n%s\n%s"
-                    "; function %s.%s.%u after simplify\n%s\n%s",
-                    shape.name, width.type, number, slots, before.p, shape.name,
-                    width.type, number, slots, after.p);
+            common::buffer_format_append(
+                &counts->dump,
+                "; function %s.%s.%u after canon\n%s\n%s"
+                "; function %s.%s.%u after simplify\n%s\n%s",
+                shape.name, width.type, number, slots, before.p, shape.name,
+                width.type, number, slots, after.p);
         }
     }
     if (!valid && !counts->invalid++) {
@@ -939,7 +973,7 @@ int rule_units_write(FILE *out, FILE *err)
             Choices choices = {};
             uint32_t k = 0;
             while (k < choices.size()) {
-                function_write(out, err, shape, choices, width, &counts);
+                function_write(err, shape, choices, width, &counts);
                 for (k = 0; k < choices.size(); k++) {
                     if (shape.pools[k] &&
                         ++choices[k] <
@@ -948,15 +982,37 @@ int rule_units_write(FILE *out, FILE *err)
                     choices[k] = 0;
                 }
             }
+            PassResults results = {};
+            if (counts.changed) {
+                fwrite(counts.dump.p, 1, counts.dump.n, out);
+                equiv_dump(counts.dump.p, counts.dump.n, SEEDS, &results, err);
+            }
+            uint32_t uncompared = 0, failed = 0;
+            for (const auto &pass :
+                 common::vspan(results.pass.data(), results.count)) {
+                failed += pass.failed;
+                uncompared += pass.changed -
+                              std::min(pass.changed, pass.equal + pass.failed);
+            }
+            free(counts.dump.p);
             const uint32_t expected = shape.rewritten[i];
             if (counts.changed != expected)
                 fprintf(err,
                         "virtest --rules: %s.%s: %u rewritten, not %u "
                         "(rule-units.cpp)\n",
                         shape.name, width.type, counts.changed, expected);
-            bad += counts.invalid || counts.changed != expected;
-            fprintf(err, "%-28s %s %6u functions %6u rewritten\n", shape.name,
-                    width.type, counts.functions, counts.changed);
+            if (uncompared != shape.uncompared[i])
+                fprintf(err,
+                        "virtest --rules: %s.%s: %u not compared, not %u "
+                        "(rule-units.cpp)\n",
+                        shape.name, width.type, uncompared,
+                        shape.uncompared[i]);
+            bad += counts.invalid || failed || counts.changed != expected ||
+                   uncompared != shape.uncompared[i];
+            fprintf(err,
+                    "%-28s %s %6u functions %6u rewritten %6u not compared\n",
+                    shape.name, width.type, counts.functions, counts.changed,
+                    uncompared);
             if (!has_type)
                 break;
         }

@@ -145,19 +145,20 @@ By pass, both corpora, passes with at least 10 changes (checked is proved + boun
 
 `virtest --rules` (`src/bin/virtest/rule-units.cpp`) prints functions of a few
 instructions that the rules of `simplify/rules.cpp` and `lanes.cpp` rewrite:
-117 shapes, each with every choice of constant, condition, width and flag from
-its pools, 49246 functions, of which the pass rewrites 33316.  They reach every
+120 shapes, each with every choice of constant, condition, width and flag from
+its pools, 49214 functions, of which the pass rewrites 33324.  They reach every
 rule (line coverage, 2026-12-25; what is left are refusals and full arrays) but
 those on the target's own operators (`X86`), which only the compiler has.
 
 | Functions | Proved | Bounded | Assumed | Vacuous | Refuted | Unknown |
 |---|---|---|---|---|---|---|
-| 33316 | 33114 | 12 | 6 | 176 | 0 | 8 |
+| 33324 | 33094 | 12 | 42 | 176 | 0 | 0 |
 
-Assumed: `i2p(p2i(p))` of a slot's or symbol's address (finding 2 below), without
-that assumption refuted.  Vacuous: chains whose `nsw` and `nuw` no
-argument keeps, both at once in most.  Unknown: `x / 3 cc y / 3` of `i64`,
-exact; of `i32` it is proved.
+Assumed: a slot's or symbol's address through an integer, as it was or computed on to the
+same number (finding 2 below), without that assumption refuted.  Vacuous: chains whose `nsw` and `nuw` no
+argument keeps, both at once in most.  Not tried: the order of two exact quotients by 3
+of `i64`, which Z3 does not finish; `eq` and `ne` of them, and all ten conditions of
+`i32`, are proved.
 
 A rule looks at its constants, so what is proved is the constants tried, not all
 of them: the ends of each range and both sides of a rule's own limits.
@@ -172,10 +173,10 @@ which is right too), and two rewrote a value that something else still reads
 
 Tests: `simplify-rules`, in CI, runs them in the interpreter on 64 seeds.  It
 fails when a shape is rewritten another number of times than it says
-(`rewritten`: a rule that stopped or began to fire), and when more than the 444
-known have undefined behaviour before the pass on every seed, so that nothing is
-compared.  `virprove-rules` proves them, where `VCC_ALIVE2` is set (4 minutes),
-and fails when more are unknown, vacuous, assumed or unsupported than above.  A new rule
+(`rewritten`: a rule that stopped or began to fire), or has another number of functions
+that no seed compares than it says (`uncompared`: undefined before the pass on every seed; two
+shapes of flags).  `virprove-rules` proves them, where `VCC_ALIVE2` is set (2 to 4 minutes),
+and fails when one is unknown or unsupported, or more are vacuous or assumed than above.  A new rule
 gets a shape.
 
 ## Found
@@ -192,19 +193,17 @@ gets a shape.
    `p` may only reach that object, where 6.7 let `i2p`'s result reach any exposed
    one, and Alive2 refuted the change.  LLVM 23 makes the same change for a
    parameter, a global and a stack slot (`opt -passes=instcombine`;
-   `-disable-i2p-p2i-opt` turns it off for a slot), and leaves `i2p(p2i(p) + n)`
-   alone.  6.7 now says the same: a program that reaches another object
+   `-disable-i2p-p2i-opt` turns it off for a slot), also through `(p + n) - n` and an exact
+   quotient times its divisor, and leaves `i2p(p2i(p) + n)` alone.  6.7 now says the same: a program that reaches another object
    through the round trip is undefined.  virprove takes it so, and says it
    with the proof, where the pass left no round trip.  Where it left some, the
    others are still pointers to anything exposed, and a counterexample is unknown.
 
-   Open, from reading its output, not from a proof: the vectorizer makes
-   `i2p(p2i(@a) + 4k)` the sum `ptradd(i2p(p2i(@a)), 4k)`, whose base 6.7 now
-   bases on `@a` alone where the original could reach any exposed object.  No wrong
-   code is known from it: the round trip stayed as it was in the loops tried,
-   and `alias.cpp` does not look through `i2p`.  `simplify-moved` and
-   `simplify-factored` run later and could fold it.  Settle it with the loop
-   passes: the vectorizer keeps the sum under the `i2p`, or marks that base.
+   Checking 6.7 against what makes pointers found two miscompiles (jdahlin/vroom#1637,
+   doc/CODEGEN-miscompiles.md): the vectorizer made `i2p(p2i(@a) + 4k)` the sum
+   `ptradd(i2p(p2i(@a)), 4k)`, which `simplify-factored` then folded to `ptradd(@a, 4k)`, so a
+   load of the neighbouring object left the loop; and C's builder made `(long)a + d` a
+   `ptradd`.  Neither came from a proof: the first is for A2 to prove.
 
 Not found: the lost width in `hoist-loop-addresses`
 (`src/test/vir-equiv/lost-width.txt`), which `virtest --equiv` reports.  Z3 gives

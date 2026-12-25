@@ -159,34 +159,130 @@ uint64_t constant_bits(const vir::Insn &in)
     return uint64_t{in.c} << 32 | in.b;
 }
 
-/* The pointer whose address `i2p` in reads, passed on or with constants added that cancel (6.7), where that is
-   based on one slot or symbol (a parameter, a pointer from memory, a call's result and an `i2p` are based on the
-   exposed set, as any `i2p` is); 0: it reads something else */
+/* An integer as `factor` times the address of a pointer, plus constants and other values; without a pointer in it, all
+   of these */
+struct AddressSum {
+    std::map<uint32_t, uint64_t>
+        factors; /* by value; of a `p2i`, by its pointer */
+    uint64_t constant = 0;
+    bool operator==(const AddressSum &) const = default;
+};
+
+AddressSum sum_combine(const AddressSum &a, const AddressSum &b,
+                       uint64_t factor)
+{
+    AddressSum sum = a;
+    sum.constant += factor * b.constant;
+    for (const auto &[value, count] : b.factors) {
+        const uint64_t total = sum.factors[value] += factor * count;
+        if (!total)
+            sum.factors.erase(value);
+    }
+    return sum;
+}
+
+/* What v is, whatever values its operands hold: the operations that leave a number as it was are looked through (6.7),
+   depth of them.
+   (A pointer's own value id and a number's cannot meet: they are different instructions.) */
+AddressSum address_sum(const vir::Function &f, uint32_t v, unsigned depth)
+{
+    const vir::Insn &in = f.insns[v];
+    const AddressSum itself = {.factors = {{v, 1}}};
+    if (in.type != vir::Type::I64 || !depth)
+        return itself;
+    if (in.op == vir::Op::Iconst)
+        return {.constant = constant_bits(in)};
+    if (in.op == vir::Op::P2i)
+        return {.factors = {{in.a, 1}}};
+    if (in.op == vir::Op::Ext && VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == 3)
+        return address_sum(f, in.a, depth - 1);
+    if (in.op == vir::Op::Neg)
+        return sum_combine({}, address_sum(f, in.a, depth - 1), -uint64_t{1});
+    if (in.op == vir::Op::Add)
+        return sum_combine(address_sum(f, in.a, depth - 1),
+                           address_sum(f, in.b, depth - 1), 1);
+    if (in.op == vir::Op::Sub)
+        return sum_combine(address_sum(f, in.a, depth - 1),
+                           address_sum(f, in.b, depth - 1), -uint64_t{1});
+    if (in.op == vir::Op::Select) {
+        const AddressSum chosen = address_sum(f, in.b, depth - 1);
+        if (chosen == address_sum(f, in.c, depth - 1))
+            return chosen;
+        return itself;
+    }
+    /* the rest by a constant */
+    if (in.op != vir::Op::Mul && in.op != vir::Op::Shl &&
+        in.op != vir::Op::And && in.op != vir::Op::Or &&
+        in.op != vir::Op::Xor && in.op != vir::Op::Sdiv &&
+        in.op != vir::Op::Udiv && in.op != vir::Op::Lshr &&
+        in.op != vir::Op::Ashr)
+        return itself;
+    const AddressSum right = address_sum(f, in.b, depth - 1);
+    if (!right.factors.empty())
+        return itself;
+    const uint64_t constant = right.constant;
+    switch (in.op) {
+    case vir::Op::And:
+        if (constant == UINT64_MAX)
+            return address_sum(f, in.a, depth - 1);
+        return itself;
+    case vir::Op::Or:
+    case vir::Op::Xor:
+    case vir::Op::Lshr:
+    case vir::Op::Ashr:
+        if (!constant)
+            return address_sum(f, in.a, depth - 1);
+        return itself;
+    case vir::Op::Sdiv:
+    case vir::Op::Udiv:
+        if (constant == 1)
+            return address_sum(f, in.a, depth - 1);
+        return itself;
+    default:
+        break;
+    }
+    /* times a constant, or an exact quotient's own divisor again */
+    uint64_t factor = constant;
+    if (in.op == vir::Op::Shl) {
+        if (constant > 63)
+            return itself;
+        factor = uint64_t{1} << constant;
+    }
+    const vir::Insn &quotient = f.insns[in.a];
+    if (quotient.flags & vir::VirInsnFlagExact) {
+        const AddressSum by = address_sum(f, quotient.b, depth - 1);
+        const bool divides =
+            quotient.op == vir::Op::Sdiv || quotient.op == vir::Op::Udiv;
+        const bool shifts =
+            quotient.op == vir::Op::Lshr || quotient.op == vir::Op::Ashr;
+        if (by.factors.empty() && ((divides && by.constant == factor) ||
+                                   (shifts && by.constant < 64 &&
+                                    uint64_t{1} << by.constant == factor)))
+            return address_sum(f, quotient.a, depth - 1);
+    }
+    return sum_combine({}, address_sum(f, in.a, depth - 1), factor);
+}
+
+/* The pointer whose address `i2p` in reads, passed on or computed on to the same number whatever the other operands hold
+   (6.7), where that is based on one slot or symbol (a parameter, a pointer from memory, a call's result and an `i2p` are
+   based on the exposed set, as any `i2p` is); 0: it reads something else */
 uint32_t round_trip(const vir::Function &f, const vir::Insn &in)
 {
-    uint64_t added = 0;
-    uint32_t v = in.a;
-    while (f.insns[v].op == vir::Op::Add || f.insns[v].op == vir::Op::Sub) {
-        const vir::Insn &sum = f.insns[v];
-        const vir::Insn &constant = f.insns[sum.b];
-        if (constant.op != vir::Op::Iconst)
-            return 0;
-        if (sum.op == vir::Op::Add)
-            added += constant_bits(constant);
-        else
-            added -= constant_bits(constant);
-        v = sum.a;
-    }
-    if (added || f.insns[v].op != vir::Op::P2i)
+    const AddressSum sum = address_sum(f, in.a, 8);
+    if (sum.constant || sum.factors.size() != 1 ||
+        sum.factors.begin()->second != 1)
         return 0;
-    uint32_t root = f.insns[v].a;
+    const uint32_t pointer = sum.factors.begin()->first;
+    if (f.insns[pointer].type != vir::Type::Ptr)
+        return 0;
+    uint32_t root = pointer;
     while (f.insns[root].op == vir::Op::Ptradd)
         root = f.insns[root].a;
     const vir::Op op = f.insns[root].op;
     if (op == vir::Op::Param || op == vir::Op::I2p || op == vir::Op::Call ||
         op == vir::Op::Load)
         return 0;
-    return f.insns[v].a;
+    return pointer;
 }
 
 /* how many bytes a load or store moves */

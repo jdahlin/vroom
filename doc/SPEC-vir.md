@@ -262,7 +262,10 @@ UB.
 - the union of what the alternatives are based on, if it is a `select` or a
   block parameter;
 - **the exposed set**, in every other case (`i2p`, `load`, `param`, `proj`,
-  a call result, a non-symbol `iconst`).
+  a call result, a non-symbol `iconst`), with two exceptions.  A `load` that reads
+  a pointer the function itself stored there, all its bytes from that one store, is
+  based on what the stored pointer is based on, so a pass may replace it by that pointer
+  (LLVM does).  The other is `i2p` of a pointer's own address (6.7).
 
 A `param` is a pointer made before the function's slots were: no slot of the function
 is in its exposed set.  The memory at the `sret` parameter (group `0xffff`) is
@@ -303,17 +306,22 @@ an equivalence run of that pass must not be given an argument that makes one.
 
 6.7 `p2i` gives the address. `i2p` gives a pointer to that address based on
 the exposed set, with one exception, the round trip: where the integer is the
-value of `p2i q`, passed on as it was (as a value, a block parameter or through
-memory) or with constants added that cancel out, the result is based on what `q`
-is based on. So `i2p(p2i q)` is `q`, and the simplifier makes it that. An access
-through it to another object is immediate UB (6.2). With anything else
-computed on the way the result is based on the exposed set, also where the sum
-is `q`'s address again; no pass may make `i2p(p2i q + i)` a `ptradd q, i`. LLVM
-folds the same round trip and keeps the same sum.
+value of `p2i q` *identically*, the result is based on what `q` is based on.
+Identically means by what the instructions between them compute, whatever values
+their other operands hold: passed on as it was (as a value, a block parameter or
+through memory), `v + 0`, `v * 1`, `v & -1`, `(v + n) - n`, `(v sdiv 8 exact) * 8`.
+So `i2p(p2i q)` is `q`, and the simplifier makes it that; an access
+through it to another object is immediate UB (6.2). An integer that is `q`'s address
+only for some values of the other operands, `p2i q + i` where `i` happens to be 0 or
+the distance to another object, gives a pointer based on the exposed set: no pass may
+make `i2p(p2i q + i)` a `ptradd q, i`. LLVM folds the same round trips and keeps the same
+sum.
 
-A `p2i` that nothing uses exposes nothing: a pass may drop it (LLVM does too),
-so a program that guesses a slot's address reaches it only while some `p2i`'s value
-is used.
+A `p2i` that nothing uses exposes nothing: a pass may drop it (LLVM does too).
+The same goes for one used only by a round trip that folds: the slot is no longer
+exposed after the fold. What is exposed is thus asked of the function as it is
+now, not of the source, and a program that guesses a slot's address reaches it only while
+some `p2i`'s value is used otherwise.
 
 No pass may replace a pointer, or an integer that is a pointer's address, by
 another value because they compare equal (R3): the two may be based on different
