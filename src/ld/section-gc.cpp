@@ -37,26 +37,26 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
             /* lld MarkLive::scanEhFrameSection: kept, but its relocations do not
 			 * keep the functions; a CIE's (the personality) keep their targets, an
 			 * FDE's only outside code and section groups (an LSDA) */
-            uint32_t nrec = 0;
-            ld::EhFrameRecord *rec = ld::eh_frame_records_split(ctx, i, &nrec);
+            common::vector<ld::EhFrameRecord> rec =
+                ld::eh_frame_records_split(ctx, i);
             const ld::Object *o = ctx->inputs.objects[is->object];
 
             live[i] = 1;
-            for (uint32_t r = 0; rec && r < nrec; r++)
-                for (uint32_t k = rec[r].first_relocation;
-                     k < rec[r].end_relocation; k++) {
+            for (const ld::EhFrameRecord &record : rec)
+                for (uint32_t k = record.first_relocation;
+                     k < record.end_relocation; k++) {
                     uint32_t t = ld::relocation_symbol_input_section(
                         ctx, o, ctx->inputs.sections[i].rela[k].r_info >> 32);
 
                     if (t == LD_NONE)
                         continue;
-                    if (!rec[r].is_cie &&
+                    if (!record.is_cie &&
                         ((ctx->inputs.sections[t].flags & ld::ShfExecinstr) ||
                          ctx->inputs.sections[t].next_group_member))
                         continue;
                     LD_SECTION_GARBAGE_MARK(t);
                 }
-            free(rec);
+            rec.release();
             continue;
         }
         const char *n = is->name;

@@ -372,7 +372,7 @@ static driver::Snapshot *snapshot_take(const cc::Context *c,
     const driver::Snapshot *par = driver::snapshot_ancestor_find(n);
     size_t sz[driver::DriverSnapshotArrayCount],
         tot = 0, off[driver::DriverSnapshotArrayCount];
-    std::array<char *, driver::DriverSnapshotArrayCount> img;
+    std::array<char *, driver::DriverSnapshotArrayCount> img{};
     driver::SnapshotCoder k = {.heap = c->heap,
                                .heap_size =
                                    static_cast<size_t>(c->hp - c->heap),
@@ -477,7 +477,7 @@ static void snapshot_restore(cc::Context *c, const driver::Snapshot *s,
                                .target_heap = c->heap,
                                .location_base = base,
                                .failed = false};
-    std::array<char *, driver::DriverSnapshotArrayCount> img;
+    std::array<char *, driver::DriverSnapshotArrayCount> img{};
 
     /* ASan: the heap past this TU's first allocations is poisoned */
     common::asan_unpoison(c->heap,
@@ -525,8 +525,7 @@ static void snapshot_restore(cc::Context *c, const driver::Snapshot *s,
     c->span = keep.span, c->paren = keep.paren;
     c->lzt = keep.lzt, c->lzf = keep.lzf, c->lzs = keep.lzs;
     /* malloc'd and per TU: the snapshot's would be shared (and realloc'ed) by every TU restoring it */
-    c->cases = keep.cases, c->ncase = keep.ncase, c->capcase = keep.capcase,
-    c->case_base = keep.case_base;
+    c->cases = keep.cases, c->case_base = keep.case_base;
     c->heap = keep.heap, c->hend = keep.hend, c->ptrc = keep.ptrc;
     c->hp = c->heap + s->arrays[driver::DriverSnapshotArrayHeap].bytes;
 #if VCC_ASAN
@@ -538,8 +537,7 @@ static void snapshot_restore(cc::Context *c, const driver::Snapshot *s,
     common::asan_poison(c->hp, (size_t)(c->heap_poisoned - c->hp));
 #endif
     c->dc = keep.dc;
-    c->drb = keep.drb, c->ndrb = keep.ndrb,
-    c->cdrb = keep.cdrb; /* (VCC_DRCOV: this TU's) */
+    c->drb = keep.drb; /* (VCC_DRCOV: this TU's) */
     c->dr = keep.dr, c->dr_on = keep.dr_on;
     /* (a list in the recording TU's heap, not translated: -Wpsabi reports a
        prefix definition's result at its name) */

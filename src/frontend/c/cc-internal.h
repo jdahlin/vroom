@@ -273,10 +273,10 @@ inline constexpr auto CC_DECLARATOR_OPERATIONS_MAX = 1u << 20;
 /* member scratch for cc_record_body_parse, per thread and kept across TUs: a stack
  * (a nested body pushes its members above the enclosing one's) */
 struct RecordScratch {
-    cc::Field *fs;
-    uint32_t *fa; /* aligned() per member */
-    uint8_t *fp;  /* packed per member */
-    uint32_t n, cap;
+    common::vector<cc::Field> fs;
+    common::vector<uint32_t> fa; /* aligned() per member */
+    common::vector<uint8_t> fp;  /* packed per member */
+    uint32_t n{};                /* the members on the stack */
 };
 
 /* ---------------- across files ---------------- */

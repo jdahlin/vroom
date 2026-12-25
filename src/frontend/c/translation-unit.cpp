@@ -381,10 +381,10 @@ CC_PRIVATE void translation_unit_free(cc::Context *c)
     port::job_region_release(&cc::regions[21],
                              CC_TRANSLATION_UNIT_USED_BYTES(
                                  c->nnode, c->paren)); /* indexed by node */
-    free(c->cases);
-    free(c->pweak);
+    c->cases.release();
+    c->pweak.release();
     free(c->utd);
-    free(c->rtq);
+    c->rtq.release();
 #undef CC_TRANSLATION_UNIT_USED_BYTES
     port::job_region_pool_give(&cc::region_pool, cc::regions);
     cc::regions = nullptr;
@@ -449,9 +449,9 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
     if (getenv("VCC_TEST_VBUG") != nullptr)
         [[unlikely]] /* test hook: vcc-driver.py, an internal error in a job */
         VBUG("VCC_TEST_VBUG");
-    c->drb = nullptr, c->ndrb = c->cdrb = 0;
+    c->drb = {};
     if (cc::replay_coverage_is_active())
-        cc::replay_coverage_boundary(c), c->ndrb = 0; /* (allocates) */
+        c->drb.reserve(4096); /* (its memory: the coverage is on) */
     cc::replay_region_begin(c);
     if (!setjmp(c->bail)) {
         driver::declaration_cache_begin(c);
@@ -459,7 +459,7 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
         c->ntk = 1;
         cc::translation_unit_parse(c);
         cc::lazy_body_closure(c);
-        if (c->npweak) [[unlikely]]
+        if (!c->pweak.empty()) [[unlikely]]
             cc::pragma_weak_finish(c);
         /* clang: a tentative definition of a never completed struct/union/enum */
         for (uint32_t i = 1; i < c->nsym; i++) {
@@ -493,7 +493,7 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
     if (o->emit && !c->errors && !pp::error_count(p))
         c->errors += codegen_unit_emit(c, o);
     errors = c->errors;
-    if (c->drb)
+    if (c->drb.data())
         cc::replay_coverage_finish(c);
     cc::replay_region_end(c);
     driver::declaration_cache_end(c);
@@ -507,7 +507,7 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
 
 CC_PRIVATE void translation_unit_parse(cc::Context *c)
 {
-    cc::RecoveryPoint r;
+    cc::RecoveryPoint r{};
 
     if (CC_RECOVERY_ARM(c, &r))
         cc::recovery_restore(
@@ -518,7 +518,7 @@ CC_PRIVATE void translation_unit_parse(cc::Context *c)
             cc::replay_region_close(
                 c); /* (a recording open; before a snapshot can be taken) */
         driver::declaration_cache_boundary(c);
-        if (c->drb) [[unlikely]]
+        if (c->drb.data()) [[unlikely]]
             cc::replay_coverage_boundary(c);
         if (c->dr && cc::replay_boundary(c)) [[unlikely]]
             continue; /* replayed: at a boundary again */

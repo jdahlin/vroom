@@ -44,6 +44,7 @@
 #include "frontend/pp/pp.h"
 #include "port/job-regions.h"
 #include "common/region.h"
+#include "common/vector.h"
 
 /* functions one file defines and another calls (external: each file compiles alone) */
 #ifndef VPRIV
@@ -526,11 +527,12 @@ struct Context {
         marker_builtin_line; /* predefined macros before the command line (+1); <built-in>'s line */
     const char *marker_file_name; /* the current file's presumed name */
     uint32_t marker_file_name_length;
-    struct {
+    struct DefineEvent {
         uint32_t id;
         const pp::Macro *m;
-    } *define_events; /* -dD: <built-in>'s #define/#undef, until printed */
-    uint32_t define_event_count, define_event_capacity;
+    };
+    common::vector<DefineEvent>
+        define_events; /* -dD: <built-in>'s #define/#undef, until printed */
     int define_events_printed;
     /* header cache */
     int header_cache_on; /* on (pp_text_render or pp_token_next, not disabled) */

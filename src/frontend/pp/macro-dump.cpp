@@ -110,7 +110,7 @@ static void macro_define_event_print(pp::Context *p, uint32_t id,
  * <built-in>'s directives (the command line's -D/-U) one by one */
 VPRIV void macro_define_events_flush(pp::Context *p)
 {
-    auto *done = static_cast<uint8_t *>(calloc(p->define_event_count + 1, 1));
+    auto *done = static_cast<uint8_t *>(calloc(p->define_events.size() + 1, 1));
 
     p->define_events_printed = 1;
     for (int k = 0; k < p->options->ndd_order; k++) {
@@ -119,20 +119,19 @@ VPRIV void macro_define_events_flush(pp::Context *p)
                                           common::intern_hash(s, strlen(s))),
                  any = 0;
 
-        for (uint32_t i = 0; id && i < p->define_event_count; i++)
+        for (uint32_t i = 0; id && i < p->define_events.size(); i++)
             if (p->define_events[i].id == id)
                 done[i] = 1, any = 1;
         if (any && pp::macro_table_get(p, id))
             pp::macro_define_event_print(p, id,
                                          pp::macro_table_get(p, id).macro());
     }
-    for (uint32_t i = 0; i < p->define_event_count; i++)
+    for (uint32_t i = 0; i < p->define_events.size(); i++)
         if (!done[i])
             pp::macro_define_event_print(p, p->define_events[i].id,
                                          p->define_events[i].m);
     free(done);
-    free(p->define_events);
-    p->define_events = nullptr;
+    p->define_events.release();
 }
 
 /* -dD: a #define (m) or #undef (NULL) in the text, where it is; <built-in>'s
@@ -141,15 +140,7 @@ VPRIV void macro_define_event_record(pp::Context *p, uint32_t id,
                                      const pp::Macro *m, bool builtin)
 {
     if (builtin && !p->define_events_printed) {
-        if (p->define_event_count == p->define_event_capacity)
-            p->define_events = static_cast<decltype(p->define_events)>(realloc(
-                p->define_events,
-                (p->define_event_capacity = p->define_event_capacity
-                                                ? 2 * p->define_event_capacity
-                                                : 1024) *
-                    sizeof(*p->define_events)));
-        p->define_events[p->define_event_count].id = id;
-        p->define_events[p->define_event_count++].m = m;
+        p->define_events.push_back({.id = id, .m = m});
         return;
     }
     if (!p->define_events_printed)
@@ -159,7 +150,7 @@ VPRIV void macro_define_event_record(pp::Context *p, uint32_t id,
 
 int macros_dump(pp::Context *p, char **out, size_t *len)
 {
-    uint32_t *ids = nullptr, nid = 0, capid = 0;
+    common::vector<uint32_t> ids;
     char *b = nullptr;
     size_t n = 0, cap = 0;
 
@@ -173,18 +164,15 @@ int macros_dump(pp::Context *p, char **out, size_t *len)
 
             if (!m || m->kind == pp::PpMacroBuiltin)
                 continue;
-            if (nid == capid)
-                ids = static_cast<uint32_t *>(realloc(
-                    ids, (capid = capid ? capid * 2 : 1024) * sizeof(*ids)));
-            ids[nid++] = d << PP_MACRO_PAGE_BITS | k;
+            ids.push_back(d << PP_MACRO_PAGE_BITS | k);
         }
     }
-    std::sort(ids, ids + nid, pp::macro_name_before);
-    for (uint32_t i = 0; i < nid; i++) {
-        const auto *m = pp::macro_table_get(p, ids[i]).macro();
-        pp::macro_dump_one(&b, &n, &cap, ids[i], m);
+    std::sort(ids.begin(), ids.end(), pp::macro_name_before);
+    for (uint32_t id : ids) {
+        const auto *m = pp::macro_table_get(p, id).macro();
+        pp::macro_dump_one(&b, &n, &cap, id, m);
     }
-    free(ids);
+    ids.release();
     *out = static_cast<char *>(b ? b : calloc(1, 1));
     *len = n;
     return 0;

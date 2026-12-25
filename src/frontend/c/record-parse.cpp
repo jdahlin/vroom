@@ -15,22 +15,9 @@ thread_local cc::RecordScratch record_scratch_thread;
 
 static void record_scratch_grow(cc::RecordScratch *x, uint32_t need)
 {
-    uint32_t cap = 0;
-    if (x->cap) {
-        cap = x->cap;
-    } else {
-        cap = 1024;
-    }
-
-    while (cap < need)
-        cap *= 2;
-    x->fs = static_cast<cc::Field *>(realloc(x->fs, cap * sizeof(cc::Field)));
-    x->fa = static_cast<uint32_t *>(realloc(x->fa, cap * sizeof(uint32_t)));
-    x->fp = static_cast<uint8_t *>(realloc(x->fp, cap));
-    if (!x->fs || !x->fa || !x->fp) {
-        common::out_of_memory();
-    }
-    x->cap = cap;
+    x->fs.resize_for_overwrite(need);
+    x->fa.resize_for_overwrite(need);
+    x->fp.resize_for_overwrite(need);
 }
 
 /* clang: a member declaration not ended by ';': a warning before the '}' (on as if it
@@ -76,7 +63,7 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
     c->types.tags[ti].flags |= cc::AstRecordFlagBeingDefined;
     c->in_struct++;
     cc::token_expect(c, lex::LexTokenLeftBrace, "'{'");
-    cc::RecoveryPoint rv;
+    cc::RecoveryPoint rv{};
 
     if (CC_RECOVERY_ARM(c, &rv)) {
         cc::recovery_restore(
@@ -85,7 +72,7 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
         nf = x->n - base;
     }
     while (!cc::token_is(c, lex::LexTokenRightBrace)) {
-        cc::DeclarationSpecifiers ds;
+        cc::DeclarationSpecifiers ds{};
 
         if (cc::token_is(c, lex::LexTokenEof)) {
             cc::report_error(c, pp::token_end_find(c->p, c->prevloc),
@@ -135,7 +122,7 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
                  (c->o->ms_anon && cc::type_complete(c, ds.ty)))) {
                 if (nf >= (1u << 20))
                     cc::report_fatal(c, ds.loc, "too many members");
-                if (base + nf >= x->cap)
+                if (base + nf >= x->fs.size())
                     cc::record_scratch_grow(x, base + nf + 1);
                 x->fs[base + nf] =
                     VCC_LITERAL(cc::Field, .ty = ds.ty, .loc = ds.loc);
@@ -151,7 +138,7 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
             continue;
         }
         for (;;) {
-            cc::Declarator d;
+            cc::Declarator d{};
             uint32_t first = 0, nops = 0;
             cc::AstQualifiedType t = ds.ty;
             cc::Field f = {.name = 0};
@@ -172,7 +159,7 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
                 uint64_t bits = AST_TYPE_KIND(c, t) == cc::AstTypeBool
                                     ? 1
                                     : cc::type_integer_bits(c, t);
-                pp::DiagSpan wr;
+                pp::DiagSpan wr{};
 
                 cc::constant_expression_parse(c, &w, &wn);
                 wr = wn ? cc::node_range(c, wn)
@@ -259,7 +246,7 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
                                     "previous declaration is here");
                     break;
                 }
-            if (base + nf >= x->cap)
+            if (base + nf >= x->fs.size())
                 cc::record_scratch_grow(x, base + nf + 1);
             if (d.at.aligned > ds.align) {
                 x->fa[base + nf] = d.at.aligned;
@@ -321,13 +308,13 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
 {
     I128 v = -1, mn = 0, mx = 0;
     bool any = false;
-    cc::IdList cs;
+    cc::IdList cs{};
     cc::AstQualifiedType fixed = 0;
 
     CC_REPLAY_TAG_WRITE_LOG(c, ti);
     cc::id_list_init(&cs);
     if (cc::token_accept(c, lex::LexTokenColon)) {
-        cc::DeclarationSpecifiers ds;
+        cc::DeclarationSpecifiers ds{};
         uint32_t baseloc = cc::tok(c)->loc, colon = c->prevloc;
         cc::Tag *r = &c->types.tags[ti];
         cc::AstQualifiedType old = c->types.ty[r->ty].base;
@@ -453,7 +440,7 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
                                      "underlying type '%s'",
                                      cc::tyname(c, fixed));
                 else {
-                    std::array<char, 48> b;
+                    std::array<char, 48> b{};
                     cc::format_i128(b.data(), sizeof b, v);
                     cc::report_error(c, loc2,
                                      "enumerator value %s is not representable "
@@ -487,7 +474,7 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
         }
         if (!fixed && (v < INT32_MIN || v > INT32_MAX) && c->o->std != 23)
             [[unlikely]] {
-            std::array<char, 48> b;
+            std::array<char, 48> b{};
 
             cc::format_i128(b.data(), sizeof b, v);
             CC_REPORT_EXTENSION(c, "c23-extensions", cc::warning_group_pedantic,

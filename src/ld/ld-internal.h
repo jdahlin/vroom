@@ -907,8 +907,9 @@ VPRIV uint32_t input_section_create(ld::Context *ctx, const char *name,
                                     uint32_t align);
 /* eh-frame.c */
 VPRIV bool eh_frame_is_input(ld::Context *ctx, const ld::InputSection *is);
-VPRIV ld::EhFrameRecord *eh_frame_records_split(ld::Context *ctx, uint32_t si,
-                                                uint32_t *nrec);
+/* none: not one record, or an error, which is reported */
+VPRIV common::vector<ld::EhFrameRecord> eh_frame_records_split(ld::Context *ctx,
+                                                               uint32_t si);
 VPRIV uint32_t relocation_symbol_input_section(ld::Context *ctx,
                                                const ld::Object *o, uint32_t y);
 VPRIV void eh_frame_merge(ld::Context *ctx);

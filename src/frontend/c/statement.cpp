@@ -107,7 +107,7 @@ static bool statement_case_before(const cc::SwitchCaseOrder &a,
 
 static void statement_switch_duplicates_check(cc::Context *c)
 {
-    uint32_t n = c->ncase - c->case_base, count = 0;
+    uint32_t n = c->cases.size() - c->case_base, count = 0;
     cc::SwitchCaseOrder *a = nullptr, *high = nullptr;
 
     if (n <= 64)
@@ -165,7 +165,7 @@ static void statement_switch_enum_warn(cc::Context *c, cc::AstQualifiedType et,
                                        uint32_t cnd)
 {
     const cc::Tag *t = &c->types.tags[AST_TYPE(c, et)->aux];
-    std::array<uint32_t, 3> miss;
+    std::array<uint32_t, 3> miss{};
     uint32_t nmiss = 0;
     char b[512];
     size_t k = 0;
@@ -174,7 +174,7 @@ static void statement_switch_enum_warn(cc::Context *c, cc::AstQualifiedType et,
         const cc::Sym *y = &c->syms[c->lists[t->enums + i]];
         bool seen = false;
 
-        for (uint32_t j = c->case_base; j < c->ncase && !seen; j++)
+        for (uint32_t j = c->case_base; j < c->cases.size() && !seen; j++)
             seen = c->cases[j].lo <= y->val && y->val <= c->cases[j].hi;
         /* an enumerator repeating an earlier one's value counts once */
         for (uint32_t j = 0; j < i && !seen; j++)
@@ -469,7 +469,7 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
         CC_REPORT_EXTENSION_MICROSOFT(c, "asm", "language-extension-token",
                                       cc::warning_group_pedantic, loc,
                                       "extension used");
-    cc::IdList outs, ins, clob, labs;
+    cc::IdList outs{}, ins{}, clob{}, labs{};
     int pending = 0;
     bool invalid = false;
 
@@ -744,7 +744,7 @@ CC_PRIVATE uint32_t compound_statement_parse(cc::Context *c,
 {
     uint32_t loc = cc::tok(c)->loc, n = 0, sedone = 0;
     uint8_t fp_state = c->fp_state;
-    cc::IdList items, locals;
+    cc::IdList items{}, locals{};
 
     cc::id_list_init(&items);
     cc::id_list_init(&locals);
@@ -771,7 +771,7 @@ CC_PRIVATE uint32_t compound_statement_parse(cc::Context *c,
         cc::token_expect_semicolon(c, "at end of declaration");
     }
     {
-        cc::RecoveryPoint r;
+        cc::RecoveryPoint r{};
 
         if (CC_RECOVERY_ARM(c, &r))
             cc::recovery_restore(
@@ -864,7 +864,7 @@ static uint32_t labeled_statement_body_parse(cc::Context *c, uint32_t loc)
     if (pend || (cc::token_is_declaration_start(c, cc::tok(c)) &&
                  !(cc::token_is(c, lex::LexTokenIdentifier) &&
                    cc::token_peek(c, 1)->kind == lex::LexTokenColon))) {
-        cc::IdList items;
+        cc::IdList items{};
 
         if (cc::keyword_map != cc::keyword_map_c23)
             cc::report_warning(
@@ -962,7 +962,8 @@ static uint32_t labeled_statement_head_parse(cc::Context *c)
             hi = cc::constant_truncate(c, hi, c->switch_ty);
         if (c->in_switch) {
             for (uint32_t i = c->case_base;
-                 c->ncase - c->case_base < 64 && i < c->ncase; i++)
+                 c->cases.size() - c->case_base < 64 && i < c->cases.size();
+                 i++)
                 if (lo <= c->cases[i].hi && c->cases[i].lo <= hi) {
                     char b[48];
                     I128 d = 0;
@@ -982,17 +983,7 @@ static uint32_t labeled_statement_head_parse(cc::Context *c)
                                     "previous case defined here");
                     break;
                 }
-            if (c->ncase == c->capcase) {
-                if (c->capcase) {
-                    c->capcase = c->capcase * 2;
-                } else {
-                    c->capcase = 64;
-                }
-                c->cases = static_cast<cc::SwitchCase *>(
-                    realloc(c->cases, c->capcase * sizeof(*c->cases)));
-            }
-            c->cases[c->ncase++] =
-                VCC_LITERAL(struct cc::SwitchCase, lo, hi, vloc);
+            c->cases.push_back({.lo = lo, .hi = hi, .loc = vloc});
         }
         s = 0;
         c->ipool[c->nipool] = lo;
@@ -1025,7 +1016,7 @@ static uint32_t labeled_statement_head_parse(cc::Context *c)
 
 static uint32_t labeled_statement_parse(cc::Context *c, bool sed)
 {
-    cc::IdList labels;
+    cc::IdList labels{};
     uint32_t loc = cc::tok(c)->loc, last = 0, body = 0;
     bool named = true;
 
@@ -1103,7 +1094,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
         cnd = cc::statement_condition_parse(c, "if");
         {
             /* clang: runtime-behaviour warnings only in reachable code */
-            cc::Value cv;
+            cc::Value cv{};
             int k = 0;
             if (cc::eval(c, cnd, &cv) && cv.kind == cc::CcValueInteger) {
                 k = static_cast<int>(cv.i != 0);
@@ -1169,8 +1160,8 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
     }
     case cc::KW_for: {
         uint32_t init = 0, cnd = 0, step = 0, body = 0, n = 0;
-        cc::IdList sb;
-        cc::RecoveryPoint r;
+        cc::IdList sb{};
+        cc::RecoveryPoint r{};
         uint32_t open = 0;
 
         cc::next(c);
@@ -1188,7 +1179,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
         }
         c->for_head = true;
         if (cc::token_is_declaration_start(c, cc::tok(c))) {
-            cc::IdList items;
+            cc::IdList items{};
 
             cc::id_list_init(&items);
             cc::declaration_parse(c, &items, false);
@@ -1270,18 +1261,19 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
             uint32_t sb = c->case_base;
             bool sd = c->sw_default;
 
-            c->case_base = c->ncase;
+            c->case_base = c->cases.size();
             c->sw_default = false;
             c->cnd++, body = cc::statement_sub_parse(c), c->cnd--;
             if (!c->sw_default && AST_TYPE_KIND(c, et) == cc::AstTypeEnum)
                 cc::statement_switch_enum_warn(c, et, cnd);
             if (!c->sw_default) {
-                cc::Value cv;
+                cc::Value cv{};
 
                 if (cc::eval(c, cnd, &cv) && cv.kind == cc::CcValueInteger) {
                     bool hit = false;
 
-                    for (uint32_t i = c->case_base; i < c->ncase && !hit; i++)
+                    for (uint32_t i = c->case_base; i < c->cases.size() && !hit;
+                         i++)
                         hit = cv.i >= c->cases[i].lo && cv.i <= c->cases[i].hi;
                     if (!hit) {
                         pp::DiagSpan r = cc::node_range(c, cnd);
@@ -1302,7 +1294,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
                 }
             }
             cc::statement_switch_duplicates_check(c);
-            c->ncase = c->case_base, c->case_base = sb;
+            c->cases.resize(c->case_base), c->case_base = sb;
             c->sw_default = sd;
         }
         c->in_switch--;
@@ -1361,7 +1353,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
                        cc::type_is_void(c, AST_NODE(e)->ty) &&
                        !(AST_NODE(e)->flags & cc::AstNodeFlagError)) {
                 pp::DiagSpan r = cc::node_range(c, e);
-                std::array<char, 256> f;
+                std::array<char, 256> f{};
 
                 snprintf(
                     f.data(), sizeof f, "%s",

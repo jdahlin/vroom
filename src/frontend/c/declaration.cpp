@@ -534,7 +534,7 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
         c->toplevel[c->ntoplevel++] = s;
     if (kind == cc::AstSymbolFunction && at.overloadable)
         cc::mangle_overload_name_set(c, s);
-    if (c->npweak) [[unlikely]]
+    if (!c->pweak.empty()) [[unlikely]]
         cc::pragma_weak_declared(c, s);
     return s;
 }
@@ -548,7 +548,7 @@ static void declaration_kr_parameters_parse(cc::Context *c,
     cc::scope_open(c);
     c->in_proto++;
     while (!cc::token_is(c, lex::LexTokenLeftBrace)) {
-        cc::DeclarationSpecifiers ds;
+        cc::DeclarationSpecifiers ds{};
 
         if (!cc::declaration_specifiers_parse(c, &ds, true)) {
             if (!cc::token_is(c, lex::LexTokenIdentifier) ||
@@ -558,7 +558,7 @@ static void declaration_kr_parameters_parse(cc::Context *c,
             cc::declaration_specifiers_unknown_type_report(c, &ds, true);
         }
         for (;;) {
-            cc::Declarator d;
+            cc::Declarator d{};
             uint32_t first = 0, nops = 0, i = 0;
             cc::AstQualifiedType t = 0;
 
@@ -651,7 +651,7 @@ static void wide_return_note(cc::Context *c, uint32_t s,
 
 CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
 {
-    cc::DeclarationSpecifiers ds;
+    cc::DeclarationSpecifiers ds{};
     uint32_t dbeg = cc::tok(c)->loc;
     bool attr_decl = cc::token_is(c, lex::LexTokenLeftSquare) &&
                      cc::token_peek(c, 1)->kind == lex::LexTokenLeftSquare;
@@ -709,7 +709,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
         return;
     }
     for (;;) {
-        cc::Declarator d;
+        cc::Declarator d{};
         uint32_t first = 0, nops = 0, s = 0;
         cc::AstQualifiedType t = 0;
 

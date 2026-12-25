@@ -260,6 +260,17 @@ template <typename T, typename Allocator = HeapAllocator> class vector
         *place = value;
         return place;
     }
+    /* the element that follows the removed one */
+    iterator erase(const_iterator at)
+    {
+        auto index = static_cast<size_t>(at - elements);
+        check(index);
+        T *place = elements + index;
+        count--;
+        memmove(static_cast<void *>(place), place + 1,
+                (count - index) * sizeof(T));
+        return place;
+    }
     /* n elements more, their bytes not set: the first */
     T *extend(size_t n)
     {

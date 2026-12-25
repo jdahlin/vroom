@@ -18,13 +18,13 @@ VPRIV bool eh_frame_is_input(ld::Context *ctx, const ld::InputSection *is)
 }
 
 /* the records of input section si, relocations given to the record holding them; NULL on error */
-VPRIV ld::EhFrameRecord *eh_frame_records_split(ld::Context *ctx, uint32_t si,
-                                                uint32_t *nrec)
+VPRIV common::vector<ld::EhFrameRecord> eh_frame_records_split(ld::Context *ctx,
+                                                               uint32_t si)
 {
     const ld::InputSection *is = &ctx->inputs.sections[si];
     const char *path = ctx->inputs.objects[is->object]->path;
-    ld::EhFrameRecord *v = nullptr;
-    uint32_t n = 0, cap = 0, r = 0;
+    common::vector<ld::EhFrameRecord> v;
+    uint32_t r = 0;
 
     for (uint64_t off = 0; off + 4 <= is->size;) {
         uint32_t len = ld::u32_load(is->data + off);
@@ -34,16 +34,16 @@ VPRIV ld::EhFrameRecord *eh_frame_records_split(ld::Context *ctx, uint32_t si,
                 ctx,
                 "%s:(.eh_frame+0x%llx): 64-bit DWARF records are not supported",
                 path, static_cast<unsigned long long>(off));
-            free(v);
-            return nullptr;
+            v.release();
+            return v;
         }
         if (len == 0) /* a terminator */
             break;
         if (len < 4 || off + 4 + len > is->size) {
             ld::error_report(ctx, "%s:(.eh_frame+0x%llx): CIE/FDE too small",
                              path, static_cast<unsigned long long>(off));
-            free(v);
-            return nullptr;
+            v.release();
+            return v;
         }
         uint32_t id = ld::u32_load(is->data + off + 4);
         ld::EhFrameRecord e = {.offset = static_cast<uint32_t>(off),
@@ -55,8 +55,8 @@ VPRIV ld::EhFrameRecord *eh_frame_records_split(ld::Context *ctx, uint32_t si,
                 ld::error_report(ctx,
                                  "%s:(.eh_frame+0x%llx): invalid CIE reference",
                                  path, static_cast<unsigned long long>(off));
-                free(v);
-                return nullptr;
+                v.release();
+                return v;
             }
             e.cie_offset = static_cast<uint32_t>(off + 4 - id);
         }
@@ -66,25 +66,16 @@ VPRIV ld::EhFrameRecord *eh_frame_records_split(ld::Context *ctx, uint32_t si,
         while (r < is->rela_count && is->rela[r].r_offset < off + e.size)
             r++;
         e.end_relocation = r;
-        if (n == cap) {
-            if (cap) {
-                cap = 2 * cap;
-            } else {
-                cap = 16;
-            }
-            v = static_cast<ld::EhFrameRecord *>(realloc(v, cap * sizeof *v));
-        }
-        v[n++] = e;
+        v.push_back(e);
         off += e.size;
     }
     for (uint32_t k = 1; k < is->rela_count; k++)
         if (is->rela[k].r_offset < is->rela[k - 1].r_offset) {
             ld::error_report(ctx, "%s:(.eh_frame): relocations are not sorted",
                              path);
-            free(v);
-            return nullptr;
+            v.release();
+            return v;
         }
-    *nrec = n;
     return v;
 }
 
@@ -205,8 +196,8 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
             uint32_t sec{};
             ld::EhFrameRecord rec{};
             ld::Vector<uint32_t> fdes;
-        } *cies = nullptr;
-        uint32_t ncie = 0, capc = 0;
+        };
+        common::vector<Cie> cies;
         ld::Vector<uint32_t> rest;
 
         for (auto section : id->sections) {
@@ -216,13 +207,13 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
                 rest.push_back(si);
                 continue;
             }
-            uint32_t nrec = 0;
-            ld::EhFrameRecord *rec = ld::eh_frame_records_split(ctx, si, &nrec);
+            common::vector<ld::EhFrameRecord> rec =
+                ld::eh_frame_records_split(ctx, si);
 
             /* replaced by its records: the start is set below (crtbeginT.o's
                is empty, and __EH_FRAME_BEGIN__ of it still is the start) */
             ctx->inputs.sections[si].eh_frame_start = UINT32_MAX;
-            if (!rec) {
+            if (rec.empty()) {
                 ctx->inputs.sections[si].kind = ld::LdSectionKindNone;
                 continue;
             }
@@ -234,7 +225,7 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
             const ld::EhFrameRecord *last_ce = nullptr;
             uint32_t last_c = 0;
 
-            for (const auto &record : common::vspan(rec, nrec)) {
+            for (const auto &record : rec) {
                 if (record.is_cie)
                     continue;
                 const ld::InputSection *is = &ctx->inputs.sections[si];
@@ -249,7 +240,7 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
                 if (!last_ce || last_ce->offset != record.cie_offset) {
                     const ld::EhFrameRecord *ce = nullptr;
 
-                    for (const auto &entry : common::vspan(rec, nrec))
+                    for (const auto &entry : rec)
                         if (entry.is_cie && entry.offset == record.cie_offset)
                             ce = &entry;
                     if (!ce) {
@@ -260,22 +251,12 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
                     }
                     uint32_t c = 0;
 
-                    while (c < ncie &&
+                    while (c < cies.size() &&
                            !ld::eh_frame_cie_is_same(ctx, cies[c].sec,
                                                      &cies[c].rec, si, ce))
                         c++;
-                    if (c == ncie) {
-                        if (ncie == capc) {
-                            if (capc) {
-                                capc = 2 * capc;
-                            } else {
-                                capc = 8;
-                            }
-                            cies = static_cast<Cie *>(
-                                realloc(cies, capc * sizeof *cies));
-                        }
-                        cies[ncie++] =
-                            VCC_LITERAL(struct Cie, .sec = si, .rec = *ce);
+                    if (c == cies.size()) {
+                        cies.push_back({.sec = si, .rec = *ce});
                     }
                     last_ce = ce;
                     last_c = c;
@@ -284,7 +265,7 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
 
                 cies[last_c].fdes.push_back(p);
             }
-            free(rec);
+            rec.release();
             ctx->inputs.sections[si].kind =
                 ld::LdSectionKindNone; /* replaced by its records */
         }
@@ -295,12 +276,12 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
             out.push_back(rest[k]);
         uint32_t out0 = out.size();
 
-        for (uint32_t c = 0; c < ncie; c++) {
-            uint32_t cp = ld::eh_frame_record_section_make(ctx, cies[c].sec,
-                                                           &cies[c].rec);
+        for (auto &cie : cies) {
+            uint32_t cp =
+                ld::eh_frame_record_section_make(ctx, cie.sec, &cie.rec);
 
             out.push_back(cp);
-            for (unsigned int fde : cies[c].fdes) {
+            for (unsigned int fde : cie.fdes) {
                 ctx->inputs.sections[fde].eh_frame_cie_piece = cp + 1;
                 out.push_back(fde);
                 ctx->layout.eh_frame_fdes.push_back(fde);
@@ -326,7 +307,7 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
                 ctx->inputs.sections[section].eh_frame_start = out[out0] + 1;
         id = &ctx->script.input_descriptions[d];
         id->sections = out;
-        free(cies);
+        cies.release();
     }
 }
 
