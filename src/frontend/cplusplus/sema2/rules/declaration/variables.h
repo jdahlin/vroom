@@ -14,8 +14,21 @@ class InitializationRules;
 class VariableRules
 {
   public:
+    /* [class.static.data]: a static data member's declaration */
+    struct MemberPlace {
+        /* /3: in its class */
+        bool in_class = false;
+        /* [temp.static]/1: where the names of its definition outside its
+           class template are looked up: the template-head's parameters, then
+           the class */
+        Optional<Scope> head;
+    };
+    explicit VariableRules(DeclarationRules &rules, MemberPlace place)
+        : rules(rules), context(rules.context), place(place)
+    {
+    }
     explicit VariableRules(DeclarationRules &rules)
-        : rules(rules), context(rules.context)
+        : VariableRules(rules, MemberPlace())
     {
     }
     /* [dcl.type.class.deduct]/1: "deduced from the initializer" */
@@ -146,6 +159,7 @@ class VariableRules
     Analysed<Variable> block_variable(SyntaxElement id, Type type);
     DeclarationRules &rules;
     Context &context;
+    const MemberPlace place;
 };
 
 } // namespace cplusplus::sema2

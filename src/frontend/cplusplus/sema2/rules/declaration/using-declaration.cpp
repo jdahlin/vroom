@@ -15,6 +15,7 @@
  */
 
 #include "declarations.h"
+#include "../module/modules.h"
 #include "../basic/qualified-lookup.h"
 #include "../template/templates.h"
 #include "../../syntax/syntax.h"
@@ -173,8 +174,7 @@ Checked UsingRules::using_declarator(UsingDeclarator written, bool typename_,
             context.note(target.where(), "target of using declaration");
             return failed;
         }
-        if (Checked exported =
-                DeclarationRules(context).exported_target(id, target);
+        if (Checked exported = ModuleRules(context).exported_target(id, target);
             !exported)
             return exported.failure();
         if (auto introduced = introduce(context.location(id), target);

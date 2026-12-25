@@ -71,7 +71,7 @@ TemplateDeclarationRules::member_region(NestedNameSpecifier written)
     uint32_t kept = context.deferred_access.size();
     Restore<bool> deferring(context.defer_access, true);
     Restore<Optional<const TemplateHeads &>> defining(
-        context.nesting.member_heads, rules.heads);
+        context.nesting.member_heads, place.heads);
     auto named = qualifier(context, written);
     context.deferred_access.resize(kept);
     if (!named)
@@ -156,7 +156,7 @@ Analysed<bool> TemplateDeclarationRules::own_head(QualifiedRegion region,
 {
     uint32_t levels = TemplateRules::heads_around(region.members());
     uint32_t written = 0;
-    for (auto head = rules.heads; head; head = head->outer)
+    for (auto head = place.heads; head; head = head->outer)
         written++;
     if (written > levels + 1)
         return context.ill_formed(at, "temp.mem",
@@ -169,7 +169,7 @@ Analysed<bool> TemplateDeclarationRules::own_head(QualifiedRegion region,
                                   "definition of a member of '{}'",
                                   *region.owner());
     bool own = written > levels;
-    auto head = rules.heads;
+    auto head = place.heads;
     /* [temp.param]/12: "A default template-argument shall not be specified in
        the template-parameter-lists of the definition of a member of a class
        template that appears outside of the member's class." */
@@ -250,10 +250,10 @@ Scope TemplateDeclarationRules::head_scope(Scope target)
     ScratchFrame<TemplateParameter> visible(context.scratch);
     bool own = false;
     uint16_t levels = 0;
-    for (auto head = rules.heads; head; head = head->outer)
+    for (auto head = place.heads; head; head = head->outer)
         levels++;
     own = levels > TemplateRules::heads_around(target);
-    for (auto head = rules.heads; head; head = head->outer) {
+    for (auto head = place.heads; head; head = head->outer) {
         for (TemplateParameter parameter : head->parameters) {
             if (!own && parameter.name &&
                 hidden_by_member(target, *parameter.name,
