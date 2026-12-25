@@ -63,6 +63,22 @@ Template:
 
 ## Entries
 
+### 2026-12-25 A default member initializer lost when a member template is used in its own class
+- **Symptom**: a member of a specialization of a member template was left uninitialized, its default member initializer
+  forgotten; sema2, every level and target.  With a union or a const member the constructor was refused instead.
+- **Reduced**: `struct I { template <int k> struct B { int v = 5 + k; }; B<1> c; };`: `I().c.v` is whatever was there.
+- **Root cause**: `B<1>` is defined while `I` is not complete, before `B`'s initializers are analysed.  The instance copied
+  the initializers its template had at that moment, and "none analysed yet" was read as "none written".
+- **Why nothing caught it**: the tests' member templates are used after their class, or in a class template, whose members
+  are instantiated when all of it is known.  Found in Chromium's `InvalidationSet`, where the member is a union and the
+  constructor was refused.
+- **Fix and test**: an instance keeps that an initializer is written, and has its template's until its own is made
+  (`DataMember::default_initializer`); `cxx/run/default-initializer-of-member-template-in-its-class.cpp`, which fails without
+  it.
+- **Class**: new: a part of the program that waits is taken for one that is not there.
+- **Structure**: "written, not yet analysed" and "not written" are different answers of one question; no reader can get the
+  second for the first.
+
 ### 2026-12-25 An operator declared after a template is called by its signature
 - **Symptom**: a function template whose return type, alias or constraint has an operator of dependent operands
   (`decltype(o << t)`) chose, for a pointer, an operator that is only visible where the template is named: another

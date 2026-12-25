@@ -155,13 +155,19 @@ Checked Substitution::member_specialization(Declaration named)
             return done;
         if (Checked found = member_specialization(*owner); !found)
             return found;
-        /* [temp.inst]/2: a type of a member class, named by it before
-           anything else needed that complete */
+        /* [temp.inst]/2: a type or static data member of a member class,
+           named by it before anything else needed that complete */
         auto around = instance_of(*owner);
+        if (!around || !around->as_class() || *around == *owner ||
+            (!c && !named.as_enumeration() && !named.as_variable()))
+            return done;
+        if (Checked complete =
+                TemplateRules(context).complete(*around->as_class());
+            !complete)
+            return complete;
         /* ([temp.inst]/2: its members are declared in order, and this one's
            place is not reached) */
-        if (around && around->as_class() && !(*around == *owner) &&
-            named.as_variable() &&
+        if (named.as_variable() &&
             !Type::of_class(*around->as_class()).is_complete()) {
             Failed failed = context.ill_formed(
                 point, "temp.inst",
@@ -171,10 +177,7 @@ Checked Substitution::member_specialization(Declaration named)
                          "not-yet-instantiated member is declared here");
             return failed;
         }
-        if (!around || !around->as_class() || *around == *owner ||
-            (!c && !named.as_enumeration()))
-            return done;
-        return TemplateRules(context).complete(*around->as_class());
+        return done;
     }
     Template of = specialization->of();
     if (Checked found = member_specialization(of); !found)

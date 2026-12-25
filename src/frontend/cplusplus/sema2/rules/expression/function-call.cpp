@@ -646,6 +646,14 @@ bool names_static_member(LookupResult found)
     return static_;
 }
 
+LookupResult template_candidates(LookupResult found)
+{
+    for (Declaration d : found)
+        if (!d.as_function())
+            return found;
+    return {};
+}
+
 bool names_non_static_member(LookupResult found)
 {
     bool non_static = false;
@@ -909,9 +917,11 @@ ExpressionRules::template_name_call(const WrittenCall &call)
                                call.written.arguments());
     if (names_variable_template(*looked_up))
         return call_through(call);
-    return template_id_call(call.written, call.name, *looked_up,
-                            !call.parenthesized, context.scope(),
-                            call.arguments, call.items);
+    LookupResult found = *looked_up;
+    if (!call.parenthesized)
+        found = template_candidates(found);
+    return template_id_call(call.written, call.name, found, !call.parenthesized,
+                            context.scope(), call.arguments, call.items);
 }
 
 /* a call of the unqualified name `name` that waits for the instantiation

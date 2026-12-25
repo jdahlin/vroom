@@ -3733,6 +3733,10 @@ bool designates_lane(Expression glvalue)
 
 Optional<Expression> DataMember::default_initializer() const
 {
+    if (!record().initializer &&
+        initializer_instantiation() != Instantiation::NotBegun)
+        if (auto origin = Declaration(*this).instantiated_from())
+            return origin->as_data_member()->default_initializer();
     return handle<Expression>(*home, record().initializer);
 }
 

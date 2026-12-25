@@ -574,6 +574,10 @@ Substitution::dependent(Expression pattern,
                     found = members->found;
                 }
         }
+        /* (of a template-id lookup found no template for) */
+        bool unfound = callee.type().as_dependent_name().has_value();
+        if (unfound && !qualified)
+            found = template_candidates(found);
         for (Declaration d : found)
             if (!d.as_function() && !d.as_template())
                 return context.not_yet(at, "temp.dep.candidate",
@@ -615,8 +619,6 @@ Substitution::dependent(Expression pattern,
                                           "invalid with the template's "
                                           "arguments");
         }
-        /* (of a template-id lookup found no template for) */
-        bool unfound = callee.type().as_dependent_name().has_value();
         if (unfound) {
             auto named = written_name(callee.type());
             if (!named)

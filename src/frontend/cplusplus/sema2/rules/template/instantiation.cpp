@@ -2359,12 +2359,10 @@ void TemplateRules::keep_default_initializers(Class made)
         auto origin = member.instantiated_from();
         if (!origin)
             continue;
-        Optional<Expression> initializer =
-            origin->as_data_member()->default_initializer();
-        if (!initializer)
-            continue;
-        context.default_member_initializer(*data, *initializer);
-        Specializations(context).instantiation(*data, Instantiation::Used);
+        /* (`origin`'s may wait for the class it is in to be complete,
+           [class.mem]/6) */
+        if (origin->as_data_member()->has_default_initializer())
+            context.await_member_initializer(*data);
     }
 }
 
@@ -2462,6 +2460,13 @@ Checked TemplateRules::member_initializer(DataMember member)
     /* [class.mem]/6: written and not yet analysed, its class is not complete
        (clang's words) */
     if (state == Instantiation::Used && !member.default_initializer()) {
+        if (auto origin = Declaration(member).instantiated_from()) {
+            Instantiation written =
+                origin->as_data_member()->initializer_instantiation();
+            if (written == Instantiation::Diagnosed ||
+                written == Instantiation::Unsupported)
+                return instantiation_state(written);
+        }
         Class within = *member.scope().owner()->as_class();
         /* (in a template the use is the instantiation's, which asks again) */
         if (within.is_pattern())

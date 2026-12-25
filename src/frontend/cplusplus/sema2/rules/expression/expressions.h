@@ -81,6 +81,13 @@ struct NewParts {
 
 /* a non-static member function, or a template of one, among `found` */
 bool names_non_static_member(LookupResult found);
+
+/* [temp.names]/2.3: of what unqualified lookup `found` for the name of a
+   template-id that is called, what is called.  Functions, none of them a
+   template, make the name that of a template argument-dependent lookup finds:
+   that lookup's alone ([impl.clang]: a class member or a block's declaration
+   too, for all of [basic.lookup.argdep]/3) */
+LookupResult template_candidates(LookupResult found);
 /* ... a static one (or a non-member) */
 bool names_static_member(LookupResult found);
 /* the state of an exception specification whose analysis failed */

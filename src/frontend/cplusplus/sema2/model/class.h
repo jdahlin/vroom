@@ -585,7 +585,9 @@ class DataMember : public Declaration
     /* [class.union.anon]/4: it, or a member of the anonymous union or struct it
        is, has a default member initializer */
     bool has_variant_initializer() const;
-    /* [class.mem]/10: its default member initializer, once analysed */
+    /* [class.mem]/10: its default member initializer, once analysed; of a
+       specialization's member its template's until it is made ([temp.inst]/3),
+       which may be analysed later than the specialization is defined */
     Optional<Expression> default_initializer() const;
     /* ... as `constructor` (none: the implicit default constructor) uses
        it, its source location builtins naming the constructor */
