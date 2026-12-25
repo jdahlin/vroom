@@ -1360,7 +1360,7 @@ class Context : public Diagnostics
     Declaration declare_using(Location at, Declaration target);
     /* [namespace.alias]/1: `name` a synonym for the namespace `target` */
     Declaration declare_using(Location at, Declaration target, Name name);
-    void declare_unresolved_using(Location at, Name name);
+    Declaration declare_unresolved_using(Location at, Name name);
     /* [basic.link]/6: `target`, a member of the innermost enclosing
        namespace, named by a block-scope declaration in the current scope */
     Declaration declare_in_block(Location at, Declaration target);

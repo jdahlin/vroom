@@ -1874,6 +1874,8 @@ namespace.udecl.member-template-beside-overloads	compiles
 namespace.udecl.member-templates-beside-own	compiles
 namespace.udecl.member-templates-pack-beside-own	compiles
 namespace.udecl.own-after-member-templates	compiles
+namespace.udecl.typename-out-of-class	compiles
+namespace.udecl.typename-pack	compiles
 namespace.udir-block-directive-in-template	compiles
 namespace.udir-call-several-namespaces	compiles
 namespace.udir-function-beside-templates-of-two-namespaces	compiles

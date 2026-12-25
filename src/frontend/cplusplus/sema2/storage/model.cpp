@@ -4132,7 +4132,8 @@ Optional<BaseUsing> Declaration::as_base_using() const
     return BaseUsing{.qualifier = Type::bound(*home, record.type),
                      .typename_ = (record.value & 1) != 0,
                      .constructors = (record.value & 2) != 0,
-                     .resolved = (record.value & 4) != 0};
+                     .resolved = (record.value & 4) != 0,
+                     .if_exists = (record.value & 8) != 0};
 }
 
 Optional<BaseUsing> LookupResult::base_using() const

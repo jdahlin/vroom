@@ -1239,9 +1239,8 @@ Analysed<Type> DeclarationRules::found_type(SyntaxElement identifier,
     }
     /* [namespace.udecl]/20: "the name introduced by the using-declaration is
        treated as a typedef-name" */
-    if (auto using_ = found.as_base_using(); using_ && using_->typename_)
-        return context.dependent_name_type(using_->qualifier,
-                                           context.name(identifier));
+    if (auto introduced = introduced_typename(context, found))
+        return *introduced;
     if (auto of = found.as_template())
         return template_as_type(identifier, *of);
     /* [temp.param]/3: a type-parameter's identifier is a typedef-name of
@@ -1437,6 +1436,9 @@ Analysed<Type> DeclarationRules::type_named_in(
                 return given.failure();
             arguments = *given;
         }
+        if (found && !template_id)
+            if (auto introduced = introduced_typename(context, *found))
+                return *introduced;
         if (unknown || (found && !template_id && found->as_base_using()))
             return context.dependent_name_type(Type::of_class(of), name,
                                                arguments);

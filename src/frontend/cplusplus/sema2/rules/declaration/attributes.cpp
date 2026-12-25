@@ -141,7 +141,8 @@ constexpr auto rules = std::to_array<AttributeRule>({
     rule("visibility", AttributeMeaning::Visibility, vendor, anything, "",
          "ext:gnu_attributes"),
     rule("using_if_exists", AttributeMeaning::UsingIfExists, vendor, anything,
-         "", "namespace.udecl"),
+         "named declarations, types, and value declarations",
+         "namespace.udecl"),
     rule("abi_tag", AttributeMeaning::AbiTag, vendor, anything, "",
          "abi:mangle.abi-tag"),
     /*
@@ -1324,6 +1325,9 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
        members' names (the namespace's name is), but is one of the tags of
        their types */
     case AttributeMeaning::UsingIfExists:
+        if (effects && effects->of_using_declarator)
+            return effect(context, a, r, *effects);
+        return misplaced(context, a, r, named.text(), subject);
     case AttributeMeaning::AbiTag:
         if (taken)
             return effect(context, a, r, *effects);

@@ -1,0 +1,50 @@
+vcc: note: -fsema2: analysed what parsed, after syntax errors
+sema2-using-if-exists-misplaced.cpp:13:20: error: expected ';' after the using-directive ([namespace.udir])
+   13 | using namespace NS UIE;
+      |                    ^
+sema2-using-if-exists-misplaced.cpp:6:13: error: 'using_if_exists' attribute only applies to named declarations, types, and value declarations [namespace.udecl]
+    6 | using alias UIE = NS::x;
+      |             ^
+sema2-using-if-exists-misplaced.cpp:7:27: error: 'using_if_exists' attribute only applies to named declarations, types, and value declarations [namespace.udecl]
+    7 | template <class> using ta UIE = NS::x;
+      |                           ^
+sema2-using-if-exists-misplaced.cpp:8:10: error: 'using_if_exists' attribute only applies to named declarations, types, and value declarations [namespace.udecl]
+    8 | void f() UIE;
+      |          ^
+sema2-using-if-exists-misplaced.cpp:9:7: error: 'using_if_exists' attribute only applies to named declarations, types, and value declarations [namespace.udecl]
+    9 | int v UIE;
+      |       ^
+sema2-using-if-exists-misplaced.cpp:10:8: error: 'using_if_exists' attribute only applies to named declarations, types, and value declarations [namespace.udecl]
+   10 | struct UIE C {};
+      |        ^
+sema2-using-if-exists-misplaced.cpp:11:6: error: 'using_if_exists' attribute only applies to named declarations, types, and value declarations [namespace.udecl]
+   11 | enum UIE En { };
+      |      ^
+sema2-using-if-exists-misplaced.cpp:12:18: error: 'using_if_exists' attribute only applies to named declarations, types, and value declarations [namespace.udecl]
+   12 | struct M { int m UIE; void g() UIE; [[clang::using_if_exists]] int n; };
+      |                  ^
+sema2-using-if-exists-misplaced.cpp:12:32: error: 'using_if_exists' attribute only applies to named declarations, types, and value declarations [namespace.udecl]
+   12 | struct M { int m UIE; void g() UIE; [[clang::using_if_exists]] int n; };
+      |                                ^
+sema2-using-if-exists-misplaced.cpp:12:46: error: 'using_if_exists' attribute only applies to named declarations, types, and value declarations [namespace.udecl]
+   12 | struct M { int m UIE; void g() UIE; [[clang::using_if_exists]] int n; };
+      |                                              ^
+sema2-using-if-exists-misplaced.cpp:14:10: error: 'using_if_exists' attribute only applies to named declarations, types, and value declarations [namespace.udecl]
+   14 | [[clang::using_if_exists]] int w;
+      |          ^
+sema2-using-if-exists-misplaced.cpp:15:15: error: 'using_if_exists' attribute only applies to named declarations, types, and value declarations [namespace.udecl]
+   15 | typedef int T UIE;
+      |               ^
+sema2-using-if-exists-misplaced.cpp:16:1: error: 'using_if_exists' attribute only applies to named declarations, types, and value declarations [namespace.udecl]
+   16 | UIE int z;
+      | ^
+sema2-using-if-exists-misplaced.cpp:17:14: error: 'using_if_exists' attribute only applies to named declarations, types, and value declarations [namespace.udecl]
+   17 | void p(int q UIE);
+      |              ^
+sema2-using-if-exists-misplaced.cpp:17:14: error: 'using_if_exists' attribute only applies to named declarations, types, and value declarations [namespace.udecl]
+   17 | void p(int q UIE);
+      |              ^
+sema2-using-if-exists-misplaced.cpp:18:1: warning: ISO C++ does not allow an attribute list to appear here [-Wcxx-attribute-extension]
+   18 | [[clang::using_if_exists]] using NS::x;
+      | ^
+1 warning and 15 errors generated.

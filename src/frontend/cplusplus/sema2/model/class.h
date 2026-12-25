@@ -495,6 +495,8 @@ struct BaseUsing {
     bool constructors = false;
     /* the base was known: what it introduces is in the scope already */
     bool resolved = false;
+    /* [ext:clang_using_declarator_attributes] using_if_exists */
+    bool if_exists = false;
 };
 
 /* [temp.friend], [temp.inst]/3: a class template's friend declaration that

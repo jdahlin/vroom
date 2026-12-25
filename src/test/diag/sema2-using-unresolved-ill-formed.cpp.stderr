@@ -1,9 +1,16 @@
 sema2-using-unresolved-ill-formed.cpp:8:18: error: reference to unresolved using declaration 'x' [namespace.udecl]
+    7 | using N::x __attribute__((using_if_exists));
+      |          - using declaration annotated with 'using_if_exists' here
     8 | int f() { return x; }
       |                  ^
+sema2-using-unresolved-ill-formed.cpp:7:10: note: using declaration annotated with 'using_if_exists' here
 sema2-using-unresolved-ill-formed.cpp:10:29: error: reference to unresolved using declaration 'x' [namespace.udecl]
+    7 | using N::x __attribute__((using_if_exists));
+      |          - using declaration annotated with 'using_if_exists' here
+  ...
    10 | int qualified() { return M::x; }
       |                             ^
+sema2-using-unresolved-ill-formed.cpp:7:10: note: using declaration annotated with 'using_if_exists' here
 sema2-using-unresolved-ill-formed.cpp:13:10: error: target of using declaration conflicts with declaration already in scope [namespace.udecl]
    12 | int x;
       |     - conflicting declaration

@@ -130,6 +130,7 @@ struct AttributeEffects {
     /* using_if_exists: a using-declarator's (elsewhere it is refused by
        `at`) */
     bool if_exists = false;
+    bool of_using_declarator = false;
     /* vector_size or ext_vector_type: its argument */
     struct VectorSize {
         SyntaxElement at, size;

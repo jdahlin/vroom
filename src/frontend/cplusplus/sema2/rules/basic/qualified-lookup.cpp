@@ -38,6 +38,14 @@ Analysed<LookupResult> QualifiedNameRules::lookup(QualifiedRegion region,
                                                   Name name, Location at,
                                                   LookupFor which)
 {
+    return NameLookup::resolved(context, introduced(region, name, at, which),
+                                name, at);
+}
+
+Analysed<LookupResult> QualifiedNameRules::introduced(QualifiedRegion region,
+                                                      Name name, Location at,
+                                                      LookupFor which)
+{
     NameLookup names(context, which);
     /* [class.qual], [dcl.enum]/11: a class's members, an enumeration's
        enumerators (no inline namespaces) */
@@ -65,10 +73,7 @@ Analysed<LookupResult> QualifiedNameRules::lookup(QualifiedRegion region,
             return LookupResult();
         return context.lookup_in(enumerator->scope(), name);
     }
-    return NameLookup::resolved(
-        context,
-        names.in_namespace(region.members(), name, context.location(at)), name,
-        context.location(at));
+    return names.in_namespace(region.members(), name, at);
 }
 
 /* the region a declaration found before a :: nominates */
@@ -106,6 +111,19 @@ static Analysed<QualifiedRegion> region_of_type(Context &context,
                               "'{}' is not a class, namespace, or "
                               "enumeration",
                               named);
+}
+
+Optional<Type> introduced_typename(Context &context, Declaration found)
+{
+    auto using_ = found.as_base_using();
+    if (!using_ || !using_->typename_)
+        return none_value;
+    /* ([temp.variadic]/5: of a pack, what its expansion introduces in the
+       class) */
+    Type qualifier = using_->qualifier;
+    if (qualifier.as_pack_expansion())
+        qualifier = Type::of_class(*found.scope().owner()->as_class());
+    return context.dependent_name_type(qualifier, found.name());
 }
 
 /* [basic.lookup.qual]/1: the lookup of a name before a ::, the first by
@@ -629,9 +647,8 @@ bool QualifierNames::dependent_component(const Component &c, Declaration found)
     /* [namespace.udecl]/20: "the name introduced by the
        using-declaration is treated as a typedef-name", of a dependent
        type */
-    if (auto using_ = found.as_base_using(); using_ && using_->typename_) {
-        result.dependent =
-            context.dependent_name_type(using_->qualifier, c.name);
+    if (auto introduced = introduced_typename(context, found)) {
+        result.dependent = *introduced;
         result.written.levels = WrittenQualifier::Unnamed;
         return true;
     }

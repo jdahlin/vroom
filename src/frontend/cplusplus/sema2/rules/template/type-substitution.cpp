@@ -497,8 +497,7 @@ Analysed<Class> Substitution::object_class_member(Location at,
     if (auto c = type.as_class()) {
         if (Checked complete = TemplateRules(context).complete(*c); !complete)
             return complete.failure();
-        auto found =
-            MemberLookupRules(context).lookup(*c, name, SyntaxElement());
+        auto found = MemberLookupRules(context).lookup(*c, name, at);
         if (!found)
             return found.failure();
         if (auto first = found->found.first()) {
@@ -530,7 +529,7 @@ Substituted<TemplateArgument> Substitution::dependent_template(Type named,
     if (Checked complete = TemplateRules(context).complete(*c); !complete)
         return complete.failure();
     auto found = QualifiedNameRules(context).lookup(
-        QualifiedRegion::of_class(*c), parts->name, SyntaxElement());
+        QualifiedRegion::of_class(*c), parts->name, point);
     if (!found)
         return found.failure();
     Optional<Template> of;
@@ -578,7 +577,7 @@ Substituted<Type> Substitution::member_type(Type written)
     if (Checked complete = TemplateRules(context).complete(*c); !complete)
         return complete.failure();
     auto found = QualifiedNameRules(context).lookup(
-        QualifiedRegion::of_class(*c), parts->name, SyntaxElement());
+        QualifiedRegion::of_class(*c), parts->name, point);
     if (!found)
         return found.failure();
     Optional<Declaration> first = found->first();

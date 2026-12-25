@@ -501,7 +501,7 @@ SemaCXX/typo-correction.cpp	not-parsed
 SemaCXX/undefined-partial-specialization.cpp	agree
 SemaCXX/uninitialized.cpp	agree
 SemaCXX/unsafe-buffer-usage-diag-type.cpp	agree
-SemaCXX/using-if-exists.cpp	not-yet	namespace.udecl
+SemaCXX/using-if-exists.cpp	agree
 SemaCXX/vector.cpp	not-yet	ext:gnu_vector_size
 SemaCXX/verbose-trap.cpp	agree
 SemaCXX/void-lambda-return-init.cpp	agree

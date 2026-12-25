@@ -2087,12 +2087,12 @@ Declaration Context::declare_type_alias(Location at, Name name, Type type)
                               .internal = false})};
 }
 
-void Context::declare_unresolved_using(Location at, Name name)
+Declaration Context::declare_unresolved_using(Location at, Name name)
 {
-    declare(name, at,
-            {.detail = DeclarationDetail::unresolved_using(),
-             .defined = true,
-             .internal = false});
+    return {storage, declare(name, at,
+                             {.detail = DeclarationDetail::unresolved_using(),
+                              .defined = true,
+                              .internal = false})};
 }
 
 void Context::keep_static_assert(Location at, MemberAssertion assertion)
@@ -2156,6 +2156,8 @@ Declaration Context::declare_base_using(Location at, Name name,
         flags |= 2;
     if (using_.resolved)
         flags |= 4;
+    if (using_.if_exists)
+        flags |= 8;
     VariableRecordIndex record =
         storage.variables.append({.type = using_.qualifier.stored(),
                                   .initializer = none_value,
