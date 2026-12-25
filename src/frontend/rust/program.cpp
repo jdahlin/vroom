@@ -25,6 +25,7 @@ static constexpr auto lang_markers = std::to_array<MarkerRow>({
     {.name = "pointee_trait", .marker = Marker::Always},
     {.name = "tuple_trait", .marker = Marker::Tuple},
     {.name = "fn_ptr_trait", .marker = Marker::FunctionPointer},
+    {.name = "transmute_trait", .marker = Marker::Transmutable},
     {.name = "copy", .marker = Marker::Copy},
     {.name = "discriminant_kind", .marker = Marker::Always},
     {.name = "fn", .marker = Marker::Callable},

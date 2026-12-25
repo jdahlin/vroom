@@ -1504,6 +1504,8 @@ Match Program::satisfies(const TraitRef &wanted, bool commits)
         return is_async_callable(wanted, commits);
     case Marker::Tuple:
         return match_if(t->is(Type::Kind::Tuple));
+    case Marker::Transmutable:
+        return is_transmutable(wanted);
     case Marker::FunctionPointer:
         return match_if(t->is(Type::Kind::Function));
     case Marker::Integer:

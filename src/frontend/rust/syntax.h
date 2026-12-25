@@ -1034,6 +1034,7 @@ enum class Marker : uint8_t {
     AsyncCallable, /* AsyncFn, AsyncFnMut, AsyncFnOnce */
     Tuple,
     FunctionPointer,
+    Transmutable, /* TransmuteFrom */
     Integer,
     Signed,
     Unsigned,

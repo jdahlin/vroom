@@ -461,6 +461,7 @@ class Program
     const Trait *coerce_trait = nullptr;
     /* whether a shared reference to a t may change it */
     bool has_cell(Type *t);
+    Match is_transmutable(const TraitRef &wanted);
     bool parts_need_drop(Type *t);
 
     Trait *copy_trait = nullptr, *equal_trait = nullptr, *total_trait = nullptr,
