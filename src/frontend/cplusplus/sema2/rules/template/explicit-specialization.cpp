@@ -548,18 +548,9 @@ Checked DeclarationRules::explicit_function_specialization(
         meaning = constrained(written.requires_clause(), *meaning);
     if (!meaning)
         return meaning.failure();
-    /* [class.ctor]/1 (CWG1435): "out-of-line constructor ... cannot have
-       template arguments" (clang) */
-    if (specifiers.typeless && syntax::is_template_id(meaning->id) &&
-        target->kind() == ScopeKind::Class &&
-        context.name(syntax::unqualified_name(meaning->id).name) ==
-            target->owner()->name())
-        return context.ill_formed(meaning->id, "class.ctor",
-                                  "a constructor's declarator-id shall not be "
-                                  "a template-id");
-    if (!names_typeless(specifiers.typeless, *meaning))
-        return context.not_yet(written, "temp.expl.spec",
-                               "this explicit specialization");
+    if (Checked named = specialized_typeless(specifiers, *meaning, *target);
+        !named)
+        return named.failure();
     if (Checked checked = return_placeholder(specifiers, *meaning); !checked)
         return checked.failure();
     meaning = entity_attributes(context, written.attribute_specifier_seq(),
@@ -791,6 +782,39 @@ Checked DeclarationRules::explicit_member_specialization_declaration(
                                      written);
 }
 
+/* [dcl.type]/3: an explicit specialization in `target` without a
+   type-specifier declares a constructor, a destructor or a conversion
+   function */
+Checked DeclarationRules::specialized_typeless(const DeclSpecifiers &specifiers,
+                                               const DeclaratorMeaning &meaning,
+                                               Scope target)
+{
+    bool constructor_name =
+        specifiers.typeless && target.kind() == ScopeKind::Class &&
+        !syntax::destructor_declarator_id(meaning.id) &&
+        context.name(syntax::unqualified_name(meaning.id).name) ==
+            target.owner()->name();
+    /* [class.ctor]/1 (CWG1435): "out-of-line constructor ... cannot have
+       template arguments" (clang) */
+    if (constructor_name && meaning.function &&
+        syntax::is_template_id(meaning.id))
+        return context.ill_formed(meaning.id, "class.ctor",
+                                  "a constructor's declarator-id shall not be "
+                                  "a template-id");
+    if (names_typeless(specifiers.typeless, meaning))
+        return done;
+    /* [class.qual]/2 (CWG147): "the name is instead considered to name the
+       constructor of class C", which A<int>::A<int>(A<int>::a) then takes
+       for the type of a variable */
+    if (constructor_name)
+        return context.ill_formed(
+            syntax::unqualified_name(meaning.id).name, "class.qual",
+            "qualified reference to '{}' is a constructor name rather than a "
+            "type in this context",
+            target.owner()->name());
+    return no_constructor(meaning);
+}
+
 Checked DeclarationRules::specialization_declarator(
     syntax::DeclSpecifierSeq written_specifiers,
     AttributeSpecifierSeq attributes, const SpecializationDeclarator &parts,
@@ -822,9 +846,9 @@ Checked DeclarationRules::specialization_declarator(
     access.waived();
     if (!meaning)
         return meaning.failure();
-    if (!names_typeless(specifiers.typeless, *meaning))
-        return context.not_yet(written, "temp.expl.spec",
-                               "this explicit-specialization");
+    if (Checked named = specialized_typeless(specifiers, *meaning, *target);
+        !named)
+        return named;
     meaning =
         entity_attributes(context, specifiers.attributes, specifiers.effects,
                           parts.gnu, *meaning, meaning->declared(false, false));
@@ -845,6 +869,12 @@ Checked DeclarationRules::specialization_declarator(
     if (!declared)
         return declared.failure();
     context.used_by.entity = *declared;
+    if (!specializing_member_template)
+        if (Checked counted = template_headers(
+                declared->scope(), declared->specialization().has_value(),
+                meaning->id);
+            !counted)
+            return counted;
     return noreturn_declared(*meaning, specifiers.attributes, *declared, true);
 }
 

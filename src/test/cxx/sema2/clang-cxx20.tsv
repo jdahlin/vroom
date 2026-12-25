@@ -9,7 +9,7 @@ CXX/class/class.bit/p1.cpp	agree
 CXX/class/class.compare/class.compare.default/p1.cpp	agree
 CXX/class/class.compare/class.compare.default/p2.cpp	agree
 CXX/class/class.compare/class.compare.default/p3.cpp	agree
-CXX/class/class.compare/class.compare.default/p4.cpp	not-yet	expr.const
+CXX/class/class.compare/class.compare.default/p4.cpp	agree
 CXX/class/class.compare/class.compare.default/p5.cpp	agree
 CXX/class/class.compare/class.compare.secondary/p2.cpp	agree
 CXX/class/class.compare/class.eq/p1.cpp	agree
@@ -69,7 +69,7 @@ CXX/drs/cwg18xx.cpp	agree
 CXX/drs/cwg193.cpp	agree
 CXX/drs/cwg199.cpp	agree
 CXX/drs/cwg19xx.cpp	agree
-CXX/drs/cwg1xx.cpp	not-yet	temp.expl.spec
+CXX/drs/cwg1xx.cpp	agree
 CXX/drs/cwg201.cpp	agree
 CXX/drs/cwg2026.cpp	agree
 CXX/drs/cwg20xx.cpp	agree
@@ -221,7 +221,7 @@ SemaCXX/GH190333.cpp	agree
 SemaCXX/GH195416.cpp	agree
 SemaCXX/GH222605.cpp	agree
 SemaCXX/GH62596.cpp	agree
-SemaCXX/GH83461.cpp	not-parsed
+SemaCXX/GH83461.cpp	agree
 SemaCXX/P1155.cpp	agree
 SemaCXX/PR172001.cpp	agree
 SemaCXX/PR172001.cpp#2	agree
@@ -263,7 +263,7 @@ SemaCXX/builtin-std-move.cpp	agree
 SemaCXX/builtin-std-move.cpp#2	agree
 SemaCXX/builtin-type-order.cpp	agree
 SemaCXX/builtin-type-order.cpp#2	agree
-SemaCXX/builtin_vectorelements.cpp	not-parsed
+SemaCXX/builtin_vectorelements.cpp	agree
 SemaCXX/c99.cpp	agree
 SemaCXX/char8_t.cpp	agree
 SemaCXX/co_await-ast.cpp	agree
@@ -337,9 +337,9 @@ SemaCXX/coroutines.cpp	not-yet	dcl.fct.def.coroutine
 SemaCXX/coroutines.cpp#2	not-yet	dcl.fct.def.coroutine
 SemaCXX/crash-GH10518.cpp	agree
 SemaCXX/crash-GH49103-2.cpp	agree
-SemaCXX/crash-GH67914.cpp	not-parsed
+SemaCXX/crash-GH67914.cpp	agree
 SemaCXX/crash-GH76228.cpp	agree
-SemaCXX/crash-GH78388.cpp	not-parsed
+SemaCXX/crash-GH78388.cpp	agree
 SemaCXX/ctad-copy-init-list-narrowing.cpp	agree
 SemaCXX/ctad.cpp	agree
 SemaCXX/cxx-deprecated.cpp	agree
@@ -348,7 +348,7 @@ SemaCXX/cxx11-attributes-on-using-declaration.cpp	agree
 SemaCXX/cxx11-default-member-initializers.cpp	agree
 SemaCXX/cxx17-compat.cpp	agree
 SemaCXX/cxx1y-generic-lambdas-capturing.cpp	not-yet	ext:clang_blocks
-SemaCXX/cxx1y-variable-templates_top_level.cpp	not-parsed
+SemaCXX/cxx1y-variable-templates_top_level.cpp	agree
 SemaCXX/cxx1z-constexpr-lambdas.cpp	agree
 SemaCXX/cxx1z-decomposition.cpp	agree
 SemaCXX/cxx20-c99-designator.cpp	agree

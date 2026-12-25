@@ -220,8 +220,15 @@ NodeIndex Parser::class_or_decltype(ScopeIndex *region)
         kind = names.lookup_unqualified(name, found);
     else if (known)
         kind = names.lookup_qualified(scope, name, found);
+    /* (a name no declaration has is sema2's to diagnose, [impl.clang]
+       "no template named": no comparison stands here) */
+    bool undeclared_template = tokens.files.behavior.sema2 &&
+                               kind == NameKind::NotDeclared && !qualifier &&
+                               at(PreprocessingOpOrPunc::Less) &&
+                               undeclared_for_certain(name, true);
     if (at(PreprocessingOpOrPunc::Less) &&
-        (template_keyword || is_template_kind(kind) || (qualifier && !known))) {
+        (template_keyword || is_template_kind(kind) || (qualifier && !known) ||
+         undeclared_template)) {
         template_id_rest(id_mark, id_first, SyntaxKind::SimpleTemplateId);
         if (failed())
             return 0;
@@ -267,7 +274,8 @@ NodeIndex Parser::class_or_decltype(ScopeIndex *region)
        reading makes it a class-name, [impl.clang] "no template named",
        "unknown class name") */
     if (kind == NameKind::NotDeclared && !qualifier && !in_mem_initializer_id &&
-        undeclared_for_certain(name, true) && !at(PreprocessingOpOrPunc::Less))
+        undeclared_for_certain(name, true) &&
+        (undeclared_template || !at(PreprocessingOpOrPunc::Less)))
         return NodeIndex{};
     if (kind == NameKind::NotDeclared && (!qualifier || known) && !in_class) {
         unknown_name = true;

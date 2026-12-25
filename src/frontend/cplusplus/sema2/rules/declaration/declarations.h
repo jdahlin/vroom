@@ -1283,6 +1283,9 @@ class DeclarationRules
                               const SpecializationDeclarator &parts,
                               SyntaxElement written);
     Analysed<Scope> specialized_in(SyntaxElement declarator);
+    Checked specialized_typeless(const DeclSpecifiers &specifiers,
+                                 const DeclaratorMeaning &meaning,
+                                 Scope target);
     Analysed<Function> specialized_function(const DeclaratorMeaning &meaning,
                                             const DeclSpecifiers &specifiers);
     Checked specialized_static_member(const DeclaratorMeaning &meaning,

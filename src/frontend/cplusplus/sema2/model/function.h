@@ -430,8 +430,6 @@ class Function : public Declaration
     bool is_ill_formed_comparison() const;
     /* ... whose errors are reported: it stays undefined */
     bool is_comparison_reported() const;
-    /* a defaulted friend comparison declared again after its class */
-    bool is_comparison_redeclared() const;
     Optional<Name> deleted_message() const;
     /* [special]/1: implicitly declared, as defaulted */
     bool is_implicit() const;
@@ -584,7 +582,6 @@ class Function : public Declaration
     void mark_non_literal_variable(Context &context);
     void mark_virtual_written(Context &context, bool virtual_, bool override_);
     void mark_comparison_reported(Context &context);
-    void mark_comparison_redeclared(Context &context);
     void mark_ill_formed_comparison(Context &context, bool ill_formed);
     /* [class.ctor]: a constructor of `of` */
     void mark_constructor_of(Context &context, Class of, bool eligible = true);

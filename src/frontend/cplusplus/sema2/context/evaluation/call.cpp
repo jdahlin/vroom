@@ -293,11 +293,6 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
             return {};
         return violated(Violation::NonConstexprCall, call, f);
     }
-    /* ([impl.clang]: clang takes the last declaration for the function's
-       only one, a FIXME of its own: has the call undefined) */
-    if (f.is_comparison_redeclared())
-        return unsupported(call, "the constant evaluation of a defaulted "
-                                 "comparison declared again");
     auto body = f.body();
     if (!body) {
         bool instantiates = f.specialization() || f.instantiated_from();

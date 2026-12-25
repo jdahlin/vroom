@@ -22,6 +22,20 @@ friend_template_defaults(Context &context,
                          const ScratchFrame<TemplateParameter> &parameters,
                          bool definition);
 
+/* [temp.param]/14: the first of a friend declaration's parameters that needs
+   a default template-argument, one before it having one */
+static Optional<Location>
+missing_default(const ScratchFrame<TemplateParameter> &parameters)
+{
+    bool defaulted = false;
+    for (TemplateParameter parameter : parameters) {
+        if (defaulted && !parameter.default_argument && !parameter.pack)
+            return parameter.where;
+        defaulted = defaulted || parameter.default_argument;
+    }
+    return none_value;
+}
+
 /* [temp.friend]/3: "When a friend declaration refers to a class template,
    all specializations of that class template, whether implicitly
    instantiated, partially specialized or explicitly specialized, are
@@ -71,12 +85,9 @@ void DeclarationRules::friend_class_template(
                            "friend type templates must use an elaborated type");
         return;
     }
-    /* ([impl.clang]: not looked at in a class template) */
+    /* ([impl.clang]: looked at in a class template's instantiations) */
     if (!parameters.empty() && parameters[0].position.depth == 0)
-        if (Checked checked =
-                friend_template_defaults(context, parameters, false);
-            !checked)
-            return;
+        (void)friend_template_defaults(context, parameters, false);
     SyntaxElement id = elaborated->identifier();
     Name name = context.name(id);
     Scope of_class = context.scope().outside_template_parameters();
@@ -110,9 +121,18 @@ void DeclarationRules::friend_class_template(
         declared.constrain(context, constraints);
         context.friend_templates.append(declared.index());
         context.befriend(befriending, declared);
+        if (auto missing = missing_default(parameters))
+            context.friend_defaults.append({.befriending = befriending,
+                                            .declared = declared,
+                                            .missing = *missing});
         return;
     }
     befriend_class_template(befriending, *found, id, parameters, constraints);
+    if (auto missing = missing_default(parameters))
+        context.friend_defaults.append({.befriending = befriending,
+                                        .declared = *found,
+                                        .missing = *missing,
+                                        .declared_before = true});
 }
 
 void DeclarationRules::befriend_class_template(

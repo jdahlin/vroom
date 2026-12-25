@@ -1888,11 +1888,6 @@ bool Function::is_comparison_reported() const
     return record().comparison_reported;
 }
 
-bool Function::is_comparison_redeclared() const
-{
-    return record().comparison_redeclared;
-}
-
 bool Function::is_ill_formed_comparison() const
 {
     return record().ill_formed_comparison;

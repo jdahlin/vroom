@@ -79,6 +79,9 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
        dependent type */
     uint32_t class_name = 0;
     bool class_known = false, dependent = false;
+    /* it names the specialization of a function, variable or concept
+       template, which has no members */
+    bool no_class = false;
     for (;;) {
         bool template_keyword = false;
         if (qualified && p.at(StandardKeyword::Template, i)) {
@@ -223,6 +226,10 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
                    specialization, and so are its members */
                 class_name = name;
                 class_known = false;
+            } else if (arguments && is_template_kind(kind)) {
+                class_name = name;
+                class_known = false;
+                no_class = true;
             } else {
                 *length = after - ahead;
                 return NameClass::Unknown;
@@ -235,6 +242,12 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
         if (opaque) {
             if (member_type_template && arguments)
                 return NameClass::Type;
+            /* (an error whatever it is: a declaration's type where a
+               declarator-id follows it) */
+            if (no_class && p.at_identifier(after))
+                return NameClass::Type;
+            if (no_class)
+                return NameClass::NotAType;
             if (!dependent)
                 return NameClass::Unknown;
             return NameClass::Dependent;

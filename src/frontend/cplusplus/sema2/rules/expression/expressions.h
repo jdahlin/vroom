@@ -365,6 +365,9 @@ class ExpressionRules
     Failed names_no_value(SyntaxElement at, Declaration named);
     Failed non_static_named(SyntaxElement at);
     Analysed<Expression> function_value(Location at, Function function);
+    Checked specialization_not_being_deduced(
+        SimpleTemplateId written, Template of,
+        CheckedSpan<const TemplateArgument> arguments);
     Checked not_being_deduced(SyntaxElement identifier, Name name,
                               Optional<Declaration> found);
     Analysed<Expression> unary_operation(UnaryOperation written);

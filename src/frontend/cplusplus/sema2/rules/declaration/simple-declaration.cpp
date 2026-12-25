@@ -1193,8 +1193,6 @@ Checked DeclarationRules::revealed_friend(const WrittenFunction &written,
                                                  written.meaning.parameters);
         !merged)
         return merged;
-    if (hidden.is_defaulted())
-        hidden.mark_comparison_redeclared(context);
     context.reveal(hidden);
     return done;
 }

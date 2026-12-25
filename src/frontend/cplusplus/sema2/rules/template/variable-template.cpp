@@ -98,6 +98,29 @@ Checked DeclarationRules::variable_template(
     Optional<Type> deduced_later;
     DeclaratorMeaning typed = meaning;
     if (type.has_placeholder() && !type.as_deduced_class()) {
+        OwnedArray<TemplateArgument> own;
+        Optional<Context::DeducingSpecialization> specialization;
+        if (syntax::is_template_id(meaning.id)) {
+            SimpleTemplateId id(meaning.id);
+            auto of = specialized_template(id, DeclarationKind::Variable);
+            if (!of)
+                return of.failure();
+            ScratchFrame<SyntaxElement> items(context.scratch);
+            template_argument_items(id.template_id().arguments(), &items);
+            ScratchFrame<TemplateArgument> arguments(context.scratch);
+            if (Checked checked =
+                    specialized_arguments(*of, items, id, &arguments);
+                !checked)
+                return checked;
+            for (TemplateArgument argument : arguments)
+                own.append(argument);
+            specialization = Context::DeducingSpecialization{
+                .of = *of,
+                .arguments = {own.data(), own.size()},
+                .partial = true};
+        }
+        Restore<Optional<Context::DeducingSpecialization>> deducing(
+            context.deducing_specialization, specialization);
         auto analysed = placeholder_initializer(
             meaning.id, specifiers.placeholder, initializer);
         if (!analysed)
@@ -361,6 +384,9 @@ Checked DeclarationRules::explicit_variable(
         deducing_from = deduced->initial;
         typed.type = deduced->replacement;
     } else if (type.has_placeholder()) {
+        Restore<Optional<Context::DeducingSpecialization>> deducing(
+            context.deducing_specialization,
+            Context::DeducingSpecialization{.of = of, .arguments = arguments});
         auto analysed = placeholder_initializer(
             meaning.id, specifiers.placeholder, initializer);
         if (!analysed)
@@ -514,7 +540,7 @@ Analysed<Variable> TemplateRules::variable_specialization(
         return checked.failure();
     uint32_t errors = context.errors();
     auto made = instantiate_variable(of, kept, at);
-    if (!made && context.errors() != errors &&
+    if (context.errors() != errors &&
         context.instantiation_depth < backtrace_limit) {
         /* (an error that was reported is no substitution failure) */
         Diagnostics::Reported reported(context);
@@ -680,6 +706,12 @@ Checked TemplateRules::initialize_instance(Variable made, Variable pattern,
        variables" */
     context.closures_written_in(closures, made, 0);
     Expression initial = *value;
+    /* [dcl.array]/8: an array of unknown bound has the bound its
+       initializer gives it */
+    if (auto array = made.type().as_array();
+        array && !array->has_bound() && initial.type().as_array())
+        context.complete_variable_type(
+            made, context.qualified(initial.type(), made.type().qualifiers()));
     if (!(initial.type() == made.type())) {
         InitializationRules initialization(
             context, {.kind = InitializedEntity::Kind::Variable, .place = at});

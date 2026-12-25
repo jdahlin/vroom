@@ -770,14 +770,15 @@ Checked DeclarationRules::explicit_instantiation(ExplicitInstantiation written)
             /* /3: "An explicit instantiation shall not use a
                storage-class-specifier ... An explicit instantiation of a
                function template ... shall not use the inline, constexpr,
-               or consteval specifiers" */
+               or consteval specifiers" (of a variable's, the declarator
+               tells) */
             if (specifiers.inline_ ||
-                specifiers.constexpr_.kind != ConstexprKind::None ||
+                specifiers.constexpr_.kind == ConstexprKind::Consteval ||
                 specifiers.storage.kind != StorageClass::None) {
                 result = context.ill_formed(
                     d.decl_specifier_seq(), "temp.explicit",
-                    "an explicit instantiation with a storage class, inline, "
-                    "constexpr or consteval specifier");
+                    "an explicit instantiation with a storage class, inline "
+                    "or consteval specifier");
                 return;
             }
             if (specifiers.typedef_ || specifiers.friend_ ||
@@ -841,14 +842,16 @@ Checked DeclarationRules::explicit_instantiation(ExplicitInstantiation written)
 }
 
 /* [temp.explicit]/4: in an enclosing namespace of its template, the
-   template's for an unqualified name; [temp.spec]/5.1, [temp.explicit]/14:
+   template's for an unqualified name ([impl.clang]: not asked of a variable
+   template's, which a using-directive may find); [temp.spec]/5.1, [temp.explicit]/14:
    defined once, and declared before */
 Checked DeclarationRules::may_instantiate(SyntaxElement at, Declaration named,
                                           Explicitly before, bool qualified,
                                           bool definition)
 {
     if (!context.scope().encloses(named.scope()) ||
-        (!qualified && !in_namespace_of(context.scope(), named)))
+        (!qualified && !named.as_variable() &&
+         !in_namespace_of(context.scope(), named)))
         return context.ill_formed(at, "temp.explicit",
                                   "explicit instantiation of '{}' not in its "
                                   "template's namespace",
@@ -1069,6 +1072,17 @@ Checked DeclarationRules::explicitly_instantiated_function(
                                "this explicit-instantiation");
     if (Checked checked = return_placeholder(specifiers, *meaning); !checked)
         return checked.failure();
+    /* /3; [dcl.constexpr]/9: "A constexpr specifier used in an object
+       declaration declares the object as const" */
+    if (specifiers.constexpr_.kind == ConstexprKind::Constexpr) {
+        if (meaning->function)
+            return context.ill_formed(specifiers.constexpr_.at, "temp.explicit",
+                                      "explicit instantiation cannot be "
+                                      "'constexpr'");
+        DeclaratorMeaning constant = *meaning;
+        constant.type = context.qualified(constant.type, {.const_ = true});
+        meaning = constant;
+    }
     if (!meaning->function) {
         if (syntax::is_template_id(meaning->id))
             return explicitly_instantiated_variable(*meaning, definition);

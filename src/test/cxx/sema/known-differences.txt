@@ -37,6 +37,7 @@ SemaCXX/builtin_vectorelements.cpp:50 as line 49
 SemaCXX/builtin_vectorelements.cpp:51 as line 49
 SemaCXX/builtin_vectorelements.cpp:54 as line 49
 SemaCXX/builtin_vectorelements.cpp:58 as line 49
+SemaCXX/builtin_vectorelements.cpp:61 as line 49: the note of line 58's instantiation
 SemaCXX/cxx11-default-member-initializers.cpp:29 the test expects this error (PR215166); clang 23.1.6 still marks the member invalid when a substitution asks for the class's constructor, and gives none
 SemaCXX/member-enum-declarations.cpp:85 the note "in instantiation of template class" S3<char>: clang gives it with the -Wconstant-conversion warning of line 83, before the error, so its record does not list it with the error
 SemaCXX/paren-list-agg-init.cpp:444 the member initializer a({1, 2}) of a class template's constructor initializes the first element of the aggregate; the test expects no error (GH176161), clang 23 loses the inner list at instantiation, and its constant evaluation then fails
@@ -110,3 +111,7 @@ SemaCXX/aggregate-default-member-initializers.cpp:47 a temporary a default membe
 SemaCXX/aggregate-default-member-initializers.cpp:48 a temporary a default member initializer binds is destroyed in a constant expression; the test expects no error, clang 23 has it wrong
 SemaCXX/gh196469-default-member-init-lambda-capture.cpp:17 the immediate invocation in the init-capture has no value; the test expects the error, clang 23 reports none
 CXX/drs/cwg0xx.cpp:1103 [dcl.fct.default]/9 "If the function is redeclared thereafter in the namespace with additional default arguments, the additional arguments are also known at any point following the redeclaration where the using-declaration is in scope" (CWG66); the test says the call should be accepted, clang 23 refuses it
+CXX/class/class.compare/class.compare.default/p4.cpp:28 a defaulted comparison declared again after its class is defined ([dcl.fct.def.default]/5) and constexpr; clang 23 takes the last declaration for the definition, a FIXME of the test's
+CXX/class/class.compare/class.compare.default/p4.cpp:35 as line 28; the test expects no error
+CXX/class/class.compare/class.compare.default/p4.cpp:191 as line 28; the test expects no error
+CXX/class/class.compare/class.compare.default/p4.cpp:210 as line 28; the test says that it should be accepted

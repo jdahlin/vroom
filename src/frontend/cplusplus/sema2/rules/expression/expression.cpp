@@ -220,6 +220,35 @@ Analysed<Expression> ExpressionRules::template_id(SimpleTemplateId written)
     return variable_template_id(written, *looked_up, WrittenQualifier());
 }
 
+/* [dcl.spec.auto]/11: a specialization of `of` named in the initializer its
+   declaration deduces its type from */
+Checked ExpressionRules::specialization_not_being_deduced(
+    SimpleTemplateId written, Template of,
+    CheckedSpan<const TemplateArgument> arguments)
+{
+    Optional<Context::DeducingSpecialization> deducing =
+        context.deducing_specialization;
+    if (!deducing || !(Declaration(deducing->of) == Declaration(of)) ||
+        deducing->arguments.size() != arguments.size())
+        return done;
+    TemplateRules templates(context);
+    OwnedArray<TemplateArgument> named;
+    for (TemplateArgument argument : arguments)
+        named.append(argument);
+    for (uint32_t i = 0; i < named.size(); i++)
+        if (templates.equivalent(deducing->arguments[i], named[i]) !=
+            Equivalence::Same)
+            return done;
+    const char *what = "explicit";
+    if (deducing->partial)
+        what = "partial";
+    return context.ill_formed(written, "dcl.spec.auto",
+                              "variable template {} specialization of '{}' "
+                              "declared with deduced type 'auto' cannot appear "
+                              "in its own initializer",
+                              what, of.name());
+}
+
 /* ... of the templates `found` names */
 Analysed<Expression> ExpressionRules::variable_template_id(
     SimpleTemplateId written, LookupResult found, WrittenQualifier qualifier)
@@ -242,6 +271,10 @@ Analysed<Expression> ExpressionRules::variable_template_id(
     bool dependent = false;
     for (TemplateArgument argument : given)
         dependent = dependent || context.is_dependent(argument);
+    if (Checked checked =
+            specialization_not_being_deduced(written, *of, given.span());
+        !checked)
+        return checked.failure();
     /* [temp.names]/8: a concept-id is a bool prvalue, its satisfaction */
     if (of->is_concept()) {
         Type bool_ = Type::fundamental(FundamentalType::Bool);

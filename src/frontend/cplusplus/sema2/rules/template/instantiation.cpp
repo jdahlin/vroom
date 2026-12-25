@@ -1782,6 +1782,25 @@ TemplateRules::constrained_friend(Class made, Function function,
     return found;
 }
 
+/* [temp.param]/14, of the friend declarations of `t` in `pattern` */
+static Checked friend_defaults_in_order(Context &context, Class pattern,
+                                        Template t)
+{
+    Checked checked = done;
+    for (Context::FriendDefaults &d : context.friend_defaults) {
+        if (d.befriending.index() != pattern.index() ||
+            d.declared.index() != t.index())
+            continue;
+        if (d.declared_before)
+            checked = context.ill_formed(d.missing, "temp.param",
+                                         "a template parameter missing a "
+                                         "default argument after one that has "
+                                         "one");
+        d.declared_before = true;
+    }
+    return checked;
+}
+
 /* [temp.inst]/3: the friends' declarations are instantiated with the
    class: one declared elsewhere is befriended as it is; one a definition
    here first declared (hidden) is made with the class's arguments, its
@@ -1802,6 +1821,8 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
         bool made_template = t && t->pattern() &&
                              t->templated() == DeclarationKind::Function &&
                              t->depth() != 0;
+        if (t && which == Friends::DeclaredHere)
+            failed.add(friend_defaults_in_order(context, pattern, *t));
         auto function = friend_.as_function();
         bool declared_here =
             made_template ||

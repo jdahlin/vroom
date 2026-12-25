@@ -3396,6 +3396,7 @@ temp.inst-static-member-array-of-member-class-crtp	compiles
 temp.inst-unchosen-overload-not-instantiated	compiles
 temp.inst-unused-friend-body	compiles
 temp.inst-unused-return-type-never-instantiated	compiles
+temp.inst-variable-template-array-bound	compiles
 temp.inst.array-is-first-use	compiles
 temp.inst.crtp-member-class-data	compiles
 temp.inst.friend-simple-template-id	compiles

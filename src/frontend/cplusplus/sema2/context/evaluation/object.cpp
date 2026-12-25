@@ -1054,6 +1054,13 @@ bool Evaluator::member_of_type(Expression e, uint64_t pointer)
     auto to = e.type().as_member_pointer()->class_type().as_class();
     if (to && reaches_one(*to, owner))
         return true;
+    /* [conv.mem]/2 (CWG170): of neither a base of the class nor a class
+       derived from it */
+    if (to && !to->find_base(owner).count && !owner.find_base(*to).count)
+        return static_cast<bool>(
+            stated(e, "the class of this pointer to member neither contains "
+                      "the original member nor is a base or derived class of "
+                      "the class containing it"));
     (void)unsupported(e.where(), "expr.const",
                       "a pointer to a member of this class");
     return false;

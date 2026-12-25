@@ -300,11 +300,6 @@ void Function::mark_comparison_reported(Context &context)
     mutable_record(context).comparison_reported = true;
 }
 
-void Function::mark_comparison_redeclared(Context &context)
-{
-    mutable_record(context).comparison_redeclared = true;
-}
-
 void Function::mark_ill_formed_comparison(Context &context, bool ill_formed)
 {
     mutable_record(context).ill_formed_comparison = ill_formed;

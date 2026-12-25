@@ -312,6 +312,11 @@ NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
                    template_keyword) {
             /* a member or base class the parser does not know */
             *known = false;
+        } else if (arguments) {
+            /* (of a function, variable or concept template, which the
+               lookup of a name before :: does not find: whatever the rest
+               is, analysis says that it is no class) */
+            *known = false;
         } else {
             /* [basic.lookup.qual]/1: "If the name found does not
                designate a namespace or a class, enumeration, or dependent

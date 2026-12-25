@@ -928,6 +928,9 @@ DeclarationRules::template_id_type(SimpleTemplateId written,
        implementation's (clang's builtin templates, __make_integer_seq) */
     if (!found && context.is_reserved(context.name(name)))
         return builtin_template_id(written);
+    if (!found)
+        return context.ill_formed(name, "temp.names", "no template named '{}'",
+                                  context.name(name));
     if (!of)
         return context.ill_formed(name, "temp.names", "'{}' is not a template",
                                   context.name(name));

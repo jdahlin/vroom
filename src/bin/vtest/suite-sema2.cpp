@@ -16,7 +16,8 @@
  *   crash      v++ ended by a signal: always a failure
  *
  * A line of src/test/cxx/sema/known-differences.txt (a mistake of clang 23's, with the reason) may
- * differ.  src/test/cxx/sema2/clang-cxx20.tsv is the expectation: a run that agreed there must agree now, and
+ * differ, and one the test marks "0+ {{}}" need not have an error: whatever is said there passes it (a
+ * test that the front end does not crash).  src/test/cxx/sema2/clang-cxx20.tsv is the expectation: a run that agreed there must agree now, and
  * a run that agrees now and did not there asks for `vtest sema2 --bless` in the commit that made
  * the fix.  The summary counts the outcomes and the subclauses most refused: what to write next.
  */
@@ -84,6 +85,26 @@ bool differs(const Run &r, int line)
 {
     char *entry = text_format("\n%s:%d ", r.test, line);
     return suite.differences && strstr(suite.differences, entry);
+}
+
+/* the test takes any answer on the line: its directive is "0+ {{}}", none
+   or more diagnostics of any text */
+bool any_answer(const Run &r, int line)
+{
+    char *text = file_text(r.path, nullptr);
+    const char *at = text;
+    for (int i = 1; at && i < line; i++) {
+        at = strchr(at, '\n');
+        if (at)
+            at++;
+    }
+    bool any = false;
+    if (at) {
+        const char *directive = strstr(at, " 0+ {{}}");
+        any = directive && directive < at + strcspn(at, "\n");
+    }
+    free(text);
+    return any;
 }
 
 /* [N,N,...] -> numbers */
@@ -364,7 +385,8 @@ void run_one(Run &r)
     for (int i = 0; i < r.errors.n; i++) {
         bool ours = contains(lines, r.errors.v[i]);
         /* (clang's own mistake, which sema2 need not make) */
-        if (!ours && differs(r, r.errors.v[i]))
+        if (!ours &&
+            (differs(r, r.errors.v[i]) || any_answer(r, r.errors.v[i])))
             counted++;
         else
             same = same && ours;

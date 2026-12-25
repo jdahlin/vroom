@@ -573,6 +573,14 @@ class Context : public Diagnostics
         Scope scope;
     };
     Optional<Deducing> deducing;
+    /* ... and a partial or explicit specialization of a variable template,
+       the arguments its declarator-id has */
+    struct DeducingSpecialization {
+        Template of;
+        CheckedSpan<const TemplateArgument> arguments;
+        bool partial = false;
+    };
+    Optional<DeducingSpecialization> deducing_specialization;
     /* [basic.stc.dynamic]/2: which of the global allocation and
        deallocation functions are declared implicitly so far (Aligned: those
        with a std::align_val_t parameter too) */
@@ -607,6 +615,17 @@ class Context : public Diagnostics
     /* [temp.friend]: the templates only friend declarations declared, which
        a declaration in their namespace finds (reveal) */
     OwnedArray<DeclarationIndex> friend_templates;
+    /* [temp.param]/14: the friend declarations of class templates in class
+       templates with a parameter, at `missing`, that needs a default
+       template-argument: an error in each instantiation that finds the
+       template declared before ([impl.clang]) */
+    struct FriendDefaults {
+        Class befriending;
+        Template declared;
+        Location missing;
+        bool declared_before = false;
+    };
+    OwnedArray<FriendDefaults> friend_defaults;
     /* [temp.expl.spec]/3: the explicit specializations class templates keep
        of their member function templates, of arguments that depend on the
        class template's parameters */

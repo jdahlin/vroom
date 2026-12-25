@@ -1219,8 +1219,6 @@ struct Storage {
         bool ill_formed_comparison : 1 = false;
         /* ... whose errors are reported: it stays undefined */
         bool comparison_reported : 1 = false;
-        /* ... one its class defaulted, declared again after it */
-        bool comparison_redeclared : 1 = false;
         /* [class.abstract]/2: declared with a pure-specifier */
         bool pure : 1 = false;
         /* [dcl.fct.def.delete]/1: defined as deleted */
