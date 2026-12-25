@@ -1,0 +1,9 @@
+pattern-constant-types.rs:14:9: error: mismatched types: expected `&[u8]`, found `&[u8; 2]` [E0308]
+   14 |         S::BYTES => 1,
+      |         ^
+pattern-constant-types.rs:20:9: error: mismatched types: expected `&str`, found `&&str` [E0308]
+   20 |         S::TEXT => 1,
+      |         ^
+pattern-constant-types.rs:26:9: error: mismatched types: expected `&S`, found `S` [E0308]
+   26 |         S::N => 1,
+      |         ^

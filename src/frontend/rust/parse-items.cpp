@@ -343,6 +343,28 @@ void Parser::target_features(Attributes &given)
     expect(TokenKind::RightParenthesis);
 }
 
+/* = "text", or (name = "text") */
+List<uint8_t> Parser::test_text(const char *name)
+{
+    const bool is_list = name && take(TokenKind::LeftParenthesis);
+    if (is_list) {
+        if (!at_word(name))
+            fail(name);
+        advance();
+    }
+    List<uint8_t> text;
+    if (is_list || at(TokenKind::Equal)) {
+        expect(TokenKind::Equal);
+        text = current.text;
+        expect(TokenKind::String);
+    }
+    if (is_list) {
+        take(TokenKind::Comma);
+        expect(TokenKind::RightParenthesis);
+    }
+    return text;
+}
+
 /* one attribute, without its #[ ] */
 void Parser::attribute(Attributes &given)
 {
@@ -399,7 +421,16 @@ void Parser::attribute(Attributes &given)
             expect(TokenKind::RightParenthesis);
         }
     } else if (unit.is_named(name, "test")) {
+        given.is_test = true;
+    } else if (unit.is_named(name, "bench")) {
         given.is_left_out = true;
+        skip_attribute_arguments();
+    } else if (unit.is_named(name, "should_panic")) {
+        given.test.panics = true;
+        given.test.expected = test_text("expected");
+    } else if (unit.is_named(name, "ignore")) {
+        given.test.is_ignored = true;
+        given.test.reason = test_text(nullptr);
     } else if (unit.is_named(name, "cfg")) {
         expect(TokenKind::LeftParenthesis);
         if (!configuration())
@@ -476,7 +507,51 @@ Attributes Parser::attributes()
         expect(TokenKind::RightBracket);
     }
     refuse_unknown(given);
+    given.is_test = given.is_test && !given.is_left_out;
+    if (given.is_test) {
+        if (!matching && !at_macro_call() && !at_function())
+            misplaced_test();
+        given.is_left_out = !unit.is_test || scope->root() != unit.root;
+    }
     return given;
+}
+
+/* whether what is next is a function, in a macro's fragment or not */
+bool Parser::at_function() const
+{
+    for (uint32_t n = 0;; n++) {
+        switch (ahead(n).kind) {
+        case TokenKind::Fn:
+            return true;
+        case TokenKind::LeftParenthesis: /* pub(crate) */
+            n = closing(position + n) - position;
+            break;
+        case TokenKind::OpenGroup:
+        case TokenKind::CloseGroup:
+        case TokenKind::Pub:
+        case TokenKind::Const:
+        case TokenKind::Async:
+        case TokenKind::Unsafe:
+        case TokenKind::Extern:
+        case TokenKind::String:
+            break;
+        default:
+            return false;
+        }
+    }
+}
+
+void Parser::misplaced_test()
+{
+    unit.error(current.at, nullptr,
+               "the `#[test]` attribute may only be used on a free function");
+}
+
+/* given: an item's of an impl, a trait or an extern block */
+void Parser::refuse_test(const Attributes &given)
+{
+    if (given.is_test && at_function())
+        misplaced_test();
 }
 
 void Parser::refuse_unknown(const Attributes &given)
@@ -1062,6 +1137,7 @@ void Parser::external_block()
     expect(TokenKind::LeftBrace);
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
         const Attributes given = attributes();
+        refuse_test(given);
         if (given.is_left_out) {
             skip_item();
             continue;
@@ -1757,6 +1833,7 @@ void Parser::trait_members(Trait *t, Members &out)
 {
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
         const Attributes given = attributes();
+        refuse_test(given);
         if (given.is_left_out) {
             skip_item();
             continue;
@@ -1852,6 +1929,7 @@ void Parser::implementation_members(Impl *i, Members &out)
 {
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
         Attributes given = attributes();
+        refuse_test(given);
         if (given.is_left_out) {
             skip_item();
             continue;
@@ -2069,6 +2147,12 @@ void Parser::known_item(const Attributes &given)
             f->intrinsic = Intrinsic::DropInPlace;
         if (given.lang)
             unit.lang_items.append({.name = given.lang, .function = f});
+        /* (one in a function's body is not run: nothing names it) */
+        if (given.is_test && scope->nearest() == scope) {
+            auto *test = unit.pool.make<TestCase>();
+            *test = given.test;
+            f->test = test;
+        }
         if (f->has_self)
             unit.error(f->at, nullptr,
                        "`self` parameter is only allowed in associated "
