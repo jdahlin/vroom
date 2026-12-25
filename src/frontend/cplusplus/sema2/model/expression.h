@@ -944,6 +944,12 @@ class Expression : public Handle<ExpressionIndex>
     /* the clauses of the braced-init-list a Construct or an Aggregate was
        written with, T{...} */
     Optional<uint32_t> written_clauses() const;
+    /* how a Construct was written, T{...}, T(...), (T)e or static_cast<T>(e);
+       Implicit when that is not known */
+    WrittenCast written_construction() const;
+    /* ... and whether of one clause or argument (its others are default
+       arguments) */
+    bool written_of_one() const;
     /* [expr.call]/1: the function a Call or a MemberCall calls */
     Function called() const;
     /* [expr.call]/2: a MemberCall's object, as a pointer to it (the value

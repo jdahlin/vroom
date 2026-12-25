@@ -132,7 +132,7 @@ struct Job {
     InputWords *input_words;  /* filled when the inputs are counted */
     char sysroot_directories
         [4]
-        [4200]; /* Windows: the system directories under it and -resource-dir's include (searchpath.c) */
+        [4200]; /* the system directories under it, and for Windows -resource-dir's include (searchpath.cpp) */
     int unicode;      /* -municode (Windows: UNICODE) */
     int target_linux; /* aarch64 Linux */
     int hosted, no_standard_includes, asm_mode, undefine_predefined,

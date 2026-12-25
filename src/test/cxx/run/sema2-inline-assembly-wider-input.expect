@@ -1,0 +1,4 @@
+vtest-expect exit=0
+123456789abcdef 89abcdef 2345
+0 0 0
+0 0

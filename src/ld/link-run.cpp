@@ -118,6 +118,13 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
         if (std::atomic_load(&ctx->diagnostics.error_count))
             return 1;
     }
+    for (uint32_t i = 0; i < ctx->options.dynamic_symbols.n; i++) {
+        const char *glob = ctx->options.dynamic_symbols.v[i];
+        size_t size = strlen(glob) + sizeof "{;};";
+        char *list = static_cast<char *>(ld::region_alloc(size));
+        int length = snprintf(list, size, "{%s;};", glob);
+        ld::dynamic_list_parse(ctx, list, static_cast<size_t>(length));
+    }
     ld::input_sections_alloc(ctx, 0);
     ld::parallel_for(ctx->inputs.objects.n, ld::input_sections_fill, ctx);
     ld::comdat_groups_deduplicate(ctx);

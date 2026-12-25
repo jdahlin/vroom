@@ -620,6 +620,41 @@ Checked object_size_parameter(Context &context,
     return done;
 }
 
+/* [ext:gnu_attributes]: the priority of an init_priority, a constructor or
+   a destructor attribute (`named`), any integral constant expression */
+Analysed<uint16_t> written_priority(Context &context, SyntaxElement written,
+                                    const char *named)
+{
+    auto value = ExpressionRules(context).expression(written);
+    if (!value)
+        return value.failure();
+    if (value->is_type_dependent() || value->is_value_dependent())
+        return context.not_yet(written, "ext:gnu_attributes",
+                               "a dependent priority of an attribute");
+    if (!value->type().is_integral() &&
+        !value->type().is_unscoped_enumeration())
+        return context.ill_formed(written, "ext:gnu_attributes",
+                                  "'{}' attribute requires an integer constant",
+                                  named);
+    InitializationRules conversion(context,
+                                   {.kind = InitializedEntity::Kind::Argument,
+                                    .written = {},
+                                    .place = context.location(written)});
+    auto converted = conversion.converted_constant(
+        Type::fundamental(context.size_type()), *value, "priority");
+    if (!converted)
+        return converted.failure();
+    uint64_t priority = UINT64_MAX;
+    if (*converted)
+        priority = (**converted).low;
+    if (priority > 65535)
+        return context.ill_formed(written, "ext:gnu_attributes",
+                                  "'{}' attribute requires integer constant "
+                                  "between 0 and 65535 inclusive",
+                                  named);
+    return static_cast<uint16_t>(priority);
+}
+
 /* [ext:gnu_attributes]: init_priority(N), 101 to 65535 (libc++'s own, in
    a system header, below) */
 Checked initialization_priority(Context &context,
@@ -627,15 +662,13 @@ Checked initialization_priority(Context &context,
                                 AttributeEffects &effects)
 {
     SyntaxElement only = syntax::attribute_only_argument(a.arguments);
-    if (!only || !only.is_token() ||
-        context.literal_kind(only) != LiteralKind::IntegerLiteral)
+    if (!only)
         return context.not_yet(a.name, "ext:gnu_attributes",
                                "an init_priority of this argument");
-    uint64_t priority = context.integer_literal_value(only);
-    if (priority > 65535)
-        return context.ill_formed(only, "ext:gnu_attributes",
-                                  "'init_priority' attribute requires integer "
-                                  "constant between 0 and 65535 inclusive");
+    auto written = written_priority(context, only, "init_priority");
+    if (!written)
+        return written.failure();
+    uint64_t priority = *written;
     if (priority < 101 && !context.in_system_header(context.location(only))) {
         ModelInteger asked{.value = priority, .is_signed = false};
         return context.ill_formed(only, "ext:gnu_attributes",
@@ -654,15 +687,13 @@ Checked at_start_or_exit(Context &context, const syntax::SyntaxAttribute &a,
 {
     SyntaxElement only = syntax::attribute_only_argument(a.arguments);
     if (only) {
-        uint64_t priority = UINT64_MAX;
-        if (only.is_token() &&
-            context.literal_kind(only) == LiteralKind::IntegerLiteral)
-            priority = context.integer_literal_value(only);
-        if (priority > 65535)
-            return context.not_yet(a.name, "ext:gnu_attributes",
-                                   "a constructor or destructor attribute "
-                                   "with this priority");
-        effects.symbol.priority = static_cast<uint16_t>(priority);
+        const char *named = "destructor";
+        if (meaning == AttributeMeaning::Constructor)
+            named = "constructor";
+        auto priority = written_priority(context, only, named);
+        if (!priority)
+            return priority.failure();
+        effects.symbol.priority = *priority;
     }
     if (meaning == AttributeMeaning::Constructor)
         effects.symbol.before_main = true;

@@ -282,6 +282,17 @@ static bool is_input_script(const uint8_t *b, size_t n)
 VPRIV void input_expand(ld::Context *ctx, ld::InputVector *outv,
                         ld::InputArgument in, int depth);
 
+static bool is_below_sysroot(const ld::Context *ctx, const char *path)
+{
+    const char *sysroot = ctx->options.sysroot;
+    if (!sysroot || !*sysroot)
+        return false;
+    size_t n = strlen(sysroot);
+    while (n && sysroot[n - 1] == '/')
+        n--;
+    return !strncmp(path, sysroot, n) && path[n] == '/';
+}
+
 static void expand_script(ld::Context *ctx, ld::InputVector *outv,
                           const ld::InputArgument &in, const char *t, size_t n,
                           int depth)
@@ -357,6 +368,16 @@ static void expand_script(ld::Context *ctx, ld::InputVector *outv,
         }
         const char *file = word;
 
+        /* (as lld: an absolute name in a script below --sysroot is below it
+           too, where there is one) */
+        if (word[0] == '/' && is_below_sysroot(ctx, path)) {
+            size_t size = strlen(ctx->options.sysroot) + strlen(word) + 1;
+            char *below = static_cast<char *>(ld::region_alloc(size));
+            snprintf(below, size, "%s%s", ctx->options.sysroot, word);
+            if (!port::path_access_at(ctx->options.directory_fd, below,
+                                      port::ACCESS_READ))
+                file = below;
+        }
         if (word[0] != '/' && strncmp(word, "-l", 2) &&
             port::path_access_at(ctx->options.directory_fd, word,
                                  port::ACCESS_READ)) {

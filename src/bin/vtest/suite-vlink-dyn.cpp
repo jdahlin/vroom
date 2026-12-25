@@ -33,7 +33,7 @@ struct Mode {
         static_link; /* -static against libc.a (ifuncs through IRELATIVE, TLS set up by libc) */
 };
 
-const std::array<Mode, 7> modes = {{
+const std::array<Mode, 8> modes = {{
     {.name = "pie",
      .compile = {"-fPIE", ""},
      .pie = true,
@@ -58,6 +58,11 @@ const std::array<Mode, 7> modes = {{
      .compile = {"-fPIE", ""},
      .pie = true,
      .link = {"", "", ""}},
+    {.name = "dynsym", /* the same names by --export-dynamic-symbol, globs */
+     .compile = {"-fPIE", ""},
+     .pie = true,
+     .link = {"--export-dynamic-symbol=listed_one", "--export-dynamic-symbol",
+              "listed_t*"}},
     {.name = "static",
      .compile = {"-fno-pic", ""},
      .pie = false,

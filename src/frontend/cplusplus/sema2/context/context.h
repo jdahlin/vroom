@@ -185,6 +185,10 @@ class Context : public Diagnostics
     void parenthesized(Expression e);
     /* [expr.type.conv]: the object `e` was written T{...} of `clauses` */
     void braced(Expression e, uint32_t clauses);
+    /* [expr.type.conv], [expr.cast]: `made` is what the cast `written` makes of
+       `arguments` */
+    void constructed(Expression made, WrittenCast written,
+                     CheckedSpan<const Expression> arguments);
     /* A failed lowering fold says nothing about constant-expression eligibility. */
     void mark_lowering_nonconstant(Expression e);
     /* how many operator functions overload resolution has chosen */

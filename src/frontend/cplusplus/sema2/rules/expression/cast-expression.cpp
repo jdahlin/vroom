@@ -504,11 +504,14 @@ Analysed<Expression> ExpressionRules::class_cast(Location at, Type to, Class c,
     }
     ScratchFrame<Expression> arguments(context.scratch);
     arguments.append(operand);
-    return InitializationRules(context,
-                               {.kind = InitializedEntity::Kind::Temporary,
-                                .place = at,
-                                .cast = cast_spelling(kinds)})
-        .construct({}, at, c, arguments);
+    auto made = InitializationRules(context,
+                                    {.kind = InitializedEntity::Kind::Temporary,
+                                     .place = at,
+                                     .cast = cast_spelling(kinds)})
+                    .construct({}, at, c, arguments);
+    if (made)
+        context.constructed(*made, kinds, arguments.span());
+    return made;
 }
 
 /* [ext:clang_vla]: `made` after the bounds its type-id wrote */
@@ -852,9 +855,12 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
                       .written = at,
                       .destination = destination_of(at),
                       .cast = cast_spelling(WrittenCast::Functional)});
-        return initialization.of_type(
+        auto made = initialization.of_type(
             initialization.direct_initialize(*to, context.location(at), values),
             *to);
+        if (made)
+            context.constructed(*made, WrittenCast::Functional, values.span());
+        return made;
     }
     return explicit_conversion(at, *to, values[0], WrittenCast::Functional);
 }

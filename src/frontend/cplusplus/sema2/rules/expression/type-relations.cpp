@@ -428,6 +428,8 @@ Analysed<bool> ExpressionRules::binds_temporary(Location at, Type to, Type from)
 Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
                                               CheckedSpan<const Type> types)
 {
+    bool converts = trait == TypeTraitKind::IsConvertible ||
+                    trait == TypeTraitKind::IsNothrowConvertible;
     auto complete = [&](Type t) -> Checked {
         t = t.element_type();
         auto c = t.unqualified().as_class();
@@ -435,7 +437,8 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
             return done;
         if (Checked made = TemplateRules(context).complete(*c); !made)
             return made;
-        if (!t.unqualified().is_complete())
+        /* ([impl.clang]: a conversion of or to one is only not possible) */
+        if (!converts && !t.unqualified().is_complete())
             return context.ill_formed(
                 at, "ext:clang_type_traits",
                 "incomplete type '{}' used in type trait expression", t);
@@ -520,6 +523,16 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
         return false;
     if (trivially && !calls_only_trivial(*expression))
         return false;
+    /* ([impl.clang]: no object of an incomplete class is made, the result or
+       a constructor's parameter) */
+    if (converts) {
+        if (types[1].as_class() && !types[1].is_complete())
+            return false;
+        for (Expression operand : expression->operands())
+            if (operand.is_prvalue() && operand.type().as_class() &&
+                !operand.type().is_complete())
+                return false;
+    }
     if (nothrow) {
         auto throwing = potentially_throwing(*expression);
         if (!throwing)
@@ -536,8 +549,7 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
         trait != TypeTraitKind::IsNothrowConvertible)
         return true;
     Type object = types[0];
-    if (trait == TypeTraitKind::IsConvertible ||
-        trait == TypeTraitKind::IsNothrowConvertible)
+    if (converts)
         object = types[1];
     object = object.element_type();
     auto c = object.as_class();

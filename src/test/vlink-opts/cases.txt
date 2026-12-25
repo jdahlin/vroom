@@ -81,3 +81,5 @@ help|ver|--help
 ifunc-with-script|err|-T ../rt/link.ld ifunc-x64.o
 static-shared-object|imgmsg|-static a.o x.o shared.so
 Bstatic-shared-object|imgmsg|a.o x.o -Bstatic shared.so -Bdynamic
+sysroot-script|img|--sysroot=sysroot a.o sysroot/lib/libscript.so
+sysroot-script-library|img|--sysroot=sysroot -Lsysroot/lib a.o -lscript
