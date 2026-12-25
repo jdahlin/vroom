@@ -84,21 +84,9 @@ enum { CcSymbolNamespaceTag = 16 };
      cc::AstNodeFlagError) /* an error node: say nothing more about it */
 
 /* lists: append to a temporary vector, then freeze into c->lists */
-struct IdList {
-    uint32_t *v;
-    uint32_t n, cap;
-    uint32_t inl[16];
-
-    auto begin() const
-    {
-        return v;
-    }
-
-    auto end() const
-    {
-        return v + n;
-    }
-};
+using IdList =
+    common::vector<uint32_t,
+                   common::InlineAllocator<64, cc::HeapTableAllocator>>;
 
 /* ---------------- builtins ---------------- */
 
@@ -603,8 +591,8 @@ CC_PRIVATE void report_forward_note(cc::Context *c, cc::AstQualifiedType t);
 CC_PRIVATE uint32_t node_new_operands(cc::Context *c, int op,
                                       cc::AstQualifiedType ty, uint32_t loc,
                                       uint32_t a, uint32_t b);
-CC_PRIVATE void id_list_init(cc::IdList *v);
-CC_PRIVATE void id_list_append(cc::Context *c, cc::IdList *v, uint32_t x);
+CC_PRIVATE void id_list_init(cc::Context *c, cc::IdList *v);
+CC_PRIVATE void id_list_append(cc::IdList *v, uint32_t x);
 CC_PRIVATE uint32_t id_list_freeze(cc::Context *c, const cc::IdList *v);
 CC_PRIVATE uint32_t node_integer_new(cc::Context *c, I128 v,
                                      cc::AstQualifiedType ty, uint32_t loc);

@@ -170,13 +170,15 @@ template <typename Slot, typename Allocator> class ProbeTable
     }
     void release()
     {
-        memory.release(slots);
+        memory_release(memory, slots, allocated);
         slots = nullptr;
         slot_count = allocated = used = generation = 0;
     }
     /* the entries of `other`, a copy, in place of its own */
     void clone_from(const ProbeTable &other)
     {
+        if (this == &other)
+            return;
         release();
         if (other.empty())
             return;
@@ -274,6 +276,7 @@ template <typename Slot, typename Allocator> class ProbeTable
         }
         Slot *old = slots;
         uint32_t old_count = slot_count, old_generation = generation;
+        uint32_t old_allocated = allocated;
 
         slots = static_cast<Slot *>(
             memory.allocate_zeroed(static_cast<size_t>(wanted) * sizeof(Slot)));
@@ -288,7 +291,7 @@ template <typename Slot, typename Allocator> class ProbeTable
             slot->take(generation);
         }
         if (old)
-            memory.release(old);
+            memory_release(memory, old, old_allocated);
     }
     /* the entries over the first `wanted` slots of the memory there is: each
        goes where the new generation has a free slot, and one of the old that it
@@ -496,12 +499,13 @@ class KeyedTable : public ProbeTable<Slot, Allocator>
     /* the key's slot, and whether it is new (its value not set) */
     std::pair<Slot *, bool> slot_made(const Key &key)
     {
-        Slot *slot = this->place(Hasher()(key), [&](const Slot &s) {
-            return KeyEqual()(s.first, key);
+        Key kept = key; /* (it may be in this table, which moves) */
+        Slot *slot = this->place(Hasher()(kept), [&](const Slot &s) {
+            return KeyEqual()(s.first, kept);
         });
         if (slot->taken(this->generation))
             return {slot, false};
-        slot->first = key;
+        slot->first = kept;
         slot->take(this->generation);
         this->used++;
         return {slot, true};

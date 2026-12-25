@@ -42,7 +42,8 @@ static inline void vtext_region_init(common::Buffer *b, port::JobRegion *r,
 static inline VNONNULL(1) void vtext_need(common::Buffer *b, size_t n)
 {
     if (b->n + n > b->cap) [[unlikely]]
-        (void)common::buffer_make_room(b, n);
+        if (!common::buffer_make_room(b, n))
+            VBUG("vtext_* append to a sticky buffer");
 }
 
 static inline VNONNULL(1) void vtext_append(common::Buffer *b, const char *s,

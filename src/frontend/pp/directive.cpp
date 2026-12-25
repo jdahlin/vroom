@@ -166,10 +166,9 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
                                void *mc, uint32_t *eoff)
 {
     /* (C++ asks for 256, [implimits]; clang has no limit) */
-    std::array<uint32_t, 256> few;
-    uint32_t *params = few.data();
-    uint32_t room = few.size();
-    uint32_t np = 0;
+    common::Owned<common::vector<
+        uint32_t, common::InlineAllocator<256 * sizeof(uint32_t)>>>
+        params;
     uint32_t i = b + 1;
     uint32_t *pidx = nullptr;
     bool va = false;
@@ -188,20 +187,12 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
             for (;;) {
                 if (i >= e)
                     return "invalid macro parameter list";
-                if (np == room) {
-                    auto *more = static_cast<uint32_t *>(
-                        mem(mc, 2 * sizeof(uint32_t) * room));
-
-                    memcpy(more, params, sizeof(uint32_t) * room);
-                    params = more;
-                    room *= 2;
-                }
                 if (vt[i].kind == lex::LexTokenEllipsis) {
-                    params[np++] = cc::KwVaArgs;
+                    params.push_back(cc::KwVaArgs);
                     va = true;
                     i++;
                 } else if (vt[i].kind == lex::LexTokenIdentifier) {
-                    params[np++] = vt[i++].id;
+                    params.push_back(vt[i++].id);
                     if (i < e && vt[i].kind == lex::LexTokenEllipsis) {
                         va = true; /* GNU named variadic */
                         i++;
@@ -223,7 +214,7 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
         m->parameter_list = vt + b + 1;
         m->parameter_list_count = i - b - 1;
     }
-    m->parameter_count = np;
+    m->parameter_count = params.size();
     if (va)
         m->flags |= pp::PpMacroFlagVariadic;
     for (uint32_t j = i; j < e; j++) {
@@ -240,14 +231,14 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
         (m->body[0].kind == lex::LexTokenHashHash ||
          m->body[m->body_count - 1].kind == lex::LexTokenHashHash))
         return "'##' cannot appear at either end of a macro expansion";
-    if (np) {
+    if (!params.empty()) {
         pidx = static_cast<uint32_t *>(
             mem(mc, sizeof(uint32_t) * (m->body_count + 1)));
         for (uint32_t j = 0; j < m->body_count; j++) {
             pidx[j] = 0;
             if (m->body[j].kind != lex::LexTokenIdentifier)
                 continue;
-            for (uint32_t k = 0; k < np; k++)
+            for (uint32_t k = 0; k < params.size(); k++)
                 if (params[k] == m->body[j].id) {
                     pidx[j] = k + 1;
                     break;

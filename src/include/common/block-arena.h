@@ -50,10 +50,10 @@ class BlockArena
             next = block->next;
             size_t size = block->size;
             asan_unpoison(block, size);
-            if constexpr (requires { Memory::release(block, size); })
-                Memory::release(block, size);
-            else
-                Memory::release(block);
+            Memory memory{};
+            memory_release(memory,
+                           static_cast<uint8_t *>(static_cast<void *>(block)),
+                           size);
         }
         blocks = nullptr;
         at = end = nullptr;

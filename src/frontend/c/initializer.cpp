@@ -673,9 +673,9 @@ static uint64_t initializer_list_designation_path(cc::Context *c,
 	 * elements resume there after the entire range has been installed. */
     if (depth > 1) {
         for (auto entry : common::vspan(path.data(), depth))
-            cc::id_list_append(c, cursor, entry);
+            cc::id_list_append(cursor, entry);
     } else {
-        cc::id_list_append(c, cursor, static_cast<uint32_t>(hi));
+        cc::id_list_append(cursor, static_cast<uint32_t>(hi));
     }
     /* path through anonymous members acts as nested designators */
     if (depth > 1) {
@@ -774,22 +774,22 @@ static uint64_t initializer_list_designation(cc::Context *c,
                                              cc::InitializerList *l, bool st)
 {
     cc::IdList cursor;
-    cc::id_list_init(&cursor);
+    cc::id_list_init(c, &cursor);
     uint64_t pos = cc::initializer_list_designation_path(c, l, st, &cursor);
-    if (cursor.n > 1) {
+    if (cursor.size() > 1) {
         cc::InitializerList *small[16],
             **parents = static_cast<cc::InitializerList **>(
-                cursor.n <= 16
+                cursor.size() <= 16
                     ? small
-                    : cc::heap_allocate(c, cursor.n *
+                    : cc::heap_allocate(c, cursor.size() *
                                                sizeof(cc::InitializerList *)));
         parents[0] = l;
-        for (uint32_t i = 1; i < cursor.n; i++)
+        for (uint32_t i = 1; i < cursor.size(); i++)
             parents[i] =
-                cc::initializer_list_child(c, parents[i - 1], cursor.v[i - 1]);
-        for (uint32_t i = cursor.n; --i > 0;)
+                cc::initializer_list_child(c, parents[i - 1], cursor[i - 1]);
+        for (uint32_t i = cursor.size(); --i > 0;)
             cc::initializer_list_continue(
-                c, parents[i], static_cast<uint64_t>(cursor.v[i]) + 1, st);
+                c, parents[i], static_cast<uint64_t>(cursor[i]) + 1, st);
     }
     return pos;
 }
@@ -892,7 +892,7 @@ static uint32_t initializer_list_finish(cc::Context *c, cc::InitializerList *l,
     cc::AstQualifiedType ty = l->ty;
     cc::IdList v;
 
-    cc::id_list_init(&v);
+    cc::id_list_init(c, &v);
     if (l->array && l->unknown)
         ty = cc::type_array(c, AST_TYPE(c, ty)->base, l->max, 0);
     n = cc::node_new(c, cc::AstNodeInitializer, ty, loc);
@@ -906,20 +906,19 @@ static uint32_t initializer_list_finish(cc::Context *c, cc::InitializerList *l,
                 x = r->node;
             }
 
-            cc::id_list_append(c, &v, r->lo);
-            cc::id_list_append(c, &v, r->hi);
-            cc::id_list_append(c, &v, x);
+            cc::id_list_append(&v, r->lo);
+            cc::id_list_append(&v, r->hi);
+            cc::id_list_append(&v, x);
         }
         AST_NODE(n)->aux = 1;
-        AST_NODE(n)->c = v.n / 3;
+        AST_NODE(n)->c = v.size() / 3;
     } else {
         for (uint64_t i = 0; i < l->n; i++)
             cc::id_list_append(
-                c, &v,
-                l->sub[i] ? cc::initializer_list_finish(c, l->sub[i], loc)
-                          : l->slot[i]);
+                &v, l->sub[i] ? cc::initializer_list_finish(c, l->sub[i], loc)
+                              : l->slot[i]);
         AST_NODE(n)->aux = l->isunion ? 2 : 0;
-        AST_NODE(n)->c = v.n;
+        AST_NODE(n)->c = v.size();
         AST_NODE(n)->a = l->ufield;
     }
     AST_NODE(n)->b = cc::id_list_freeze(c, &v);

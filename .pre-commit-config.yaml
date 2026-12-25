@@ -45,55 +45,12 @@ repos:
         entry: build/linux/src/vtest --check syntax-audit
         files: ^src/frontend/cplusplus/.*\.cpp$
         require_serial: true
-      # Two bump allocators, common/region.h and block-arena.h (vtest --check arenas, CI's arenas
-      # step): none written by hand beside them.
-      - id: arenas
-        name: no bump allocator but common/'s two
+      # One implementation of each data structure, in common/: arenas, arrays, buffers, hash
+      # tables, hash functions, and the byte and LEB128 helpers (CI's steps of the same names).
+      - id: shared-containers
+        name: no data structure but common/'s
         language: system
-        entry: .github/ci/pre-commit-vtest-check.sh arenas
-        files: ^src/.*\.(cpp|h|inc)$
-        exclude: ^src/(test|headers|runtime)/
-        pass_filenames: false
-      # One growable array, common/vector.h (vtest --check arrays, CI's arrays
-      # step): none grown by hand beside it.
-      - id: arrays
-        name: no growable array but common/vector.h's
-        language: system
-        entry: .github/ci/pre-commit-vtest-check.sh arrays
-        files: ^src/.*\.(cpp|h|inc)$
-        exclude: ^src/(test|headers|runtime)/
-        pass_filenames: false
-      # One byte and text buffer, common/buffer.h (vtest --check buffers, CI's buffers
-      # step): none written by hand beside it.
-      - id: buffers
-        name: no byte or text buffer but common/buffer.h's
-        language: system
-        entry: .github/ci/pre-commit-vtest-check.sh buffers
-        files: ^src/.*\.(cpp|h|inc)$
-        exclude: ^src/(test|headers|runtime)/
-        pass_filenames: false
-      # Bytes are stored and aligned by common/bytes.h, LEB128 written by common/leb128.h.
-      - id: bytes
-        name: no byte store, rounding up or LEB128 by hand
-        language: system
-        entry: .github/ci/pre-commit-vtest-check.sh bytes
-        files: ^src/.*\.(cpp|h|inc)$
-        exclude: ^src/(test|headers|runtime)/
-        pass_filenames: false
-      # The hash functions are common/hash.h's (vtest --check hashes).
-      - id: hashes
-        name: no hash function but common/hash.h's
-        language: system
-        entry: .github/ci/pre-commit-vtest-check.sh hashes
-        files: ^src/.*\.(cpp|h|inc)$
-        exclude: ^src/(test|headers|runtime)/
-        pass_filenames: false
-      # One hash table, common/hash-table.h (vtest --check hash-tables, CI's
-      # hash-tables step): none written by hand beside it.
-      - id: hash-tables
-        name: no hash table but common/hash-table.h's
-        language: system
-        entry: .github/ci/pre-commit-vtest-check.sh hash-tables
+        entry: .github/ci/pre-commit-vtest-check.sh arenas,arrays,buffers,bytes,hashes,hash-tables
         files: ^src/.*\.(cpp|h|inc)$
         exclude: ^src/(test|headers|runtime)/
         pass_filenames: false

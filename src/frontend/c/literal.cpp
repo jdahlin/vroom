@@ -595,8 +595,9 @@ CC_PRIVATE uint32_t literal_string_parse(cc::Context *c)
 {
     uint32_t loc = cc::tok(c)->loc;
     int kind = lex::LexTokenString;
-    size_t count = 0, cap = 8;
-    pp::Ptok local[8], *tokens = local;
+    common::Owned<
+        common::vector<pp::Ptok, common::InlineAllocator<8 * sizeof(pp::Ptok)>>>
+        tokens;
 
     /* The final prefix applies to every token, even a narrow escape before
 	 * the prefixed token. Save the complete run before decoding; pp's
@@ -604,18 +605,7 @@ CC_PRIVATE uint32_t literal_string_parse(cc::Context *c)
     pp::temporary_hold(c->p, 1);
     while (cc::token_kind_is_string(cc::tok(c)->kind)) {
         pp::Ptok *t = cc::tok(c);
-        if (count == cap) {
-            cap *= 2;
-            auto *more =
-                static_cast<pp::Ptok *>(malloc(cap * sizeof(pp::Ptok)));
-            if (!more)
-                cc::report_fatal(c, loc, "out of memory");
-            memcpy(more, tokens, count * sizeof(*more));
-            if (tokens != local)
-                free(tokens);
-            tokens = more;
-        }
-        tokens[count++] = *t;
+        tokens.push_back(*t);
         if (t->kind != lex::LexTokenString) {
             if (kind != lex::LexTokenString && kind != t->kind)
                 cc::report_error(c, t->loc,
@@ -626,11 +616,10 @@ CC_PRIVATE uint32_t literal_string_parse(cc::Context *c)
         }
         cc::next(c);
     }
-    uint32_t r = cc::literal_string_build(c, common::vspan(tokens, count), loc);
+    uint32_t r = cc::literal_string_build(
+        c, common::vspan(tokens.data(), tokens.size()), loc);
 
     pp::temporary_hold(c->p, 0);
-    if (tokens != local)
-        free(tokens);
     return r;
 }
 

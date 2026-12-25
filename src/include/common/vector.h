@@ -219,7 +219,7 @@ template <typename T, typename Allocator = HeapAllocator> class vector
     }
     void release()
     {
-        memory.release(elements);
+        memory_release(memory, elements, room);
         elements = nullptr;
         count = room = 0;
     }
@@ -234,6 +234,8 @@ template <typename T, typename Allocator = HeapAllocator> class vector
     [[gnu::noinline]] void grow(size_t n)
     {
         static_assert(std::is_trivially_copyable_v<T>);
+        if constexpr (requires { Allocator::alignment; })
+            static_assert(alignof(T) <= Allocator::alignment);
         size_t wanted = common::vector_capacity(room, n, sizeof(T));
         if (!wanted || wanted > UINT32_MAX)
             common::out_of_memory();
@@ -242,10 +244,10 @@ template <typename T, typename Allocator = HeapAllocator> class vector
                 static_cast<void *>(elements), wanted * sizeof(T)));
         } else {
             void *moved = memory.allocate(wanted * sizeof(T));
-            if (count)
+            if (count && moved != elements)
                 memcpy(moved, static_cast<const void *>(elements),
                        count * sizeof(T));
-            memory.release(elements);
+            memory_release(memory, elements, room);
             elements = static_cast<T *>(moved);
         }
         room = static_cast<uint32_t>(wanted);

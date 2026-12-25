@@ -234,11 +234,11 @@ static uint32_t vector_swizzle_build(cc::Context *c, uint32_t n, uint32_t id,
         rv = *AST_TYPE(c, cc::type_vector(c, et, (uint32_t)p));
         rv.ext = static_cast<uint16_t>(k);
         rt = AST_QUALIFIED_TYPE(cc::type_intern(c, &rv), 0);
-        cc::id_list_init(&args);
-        cc::id_list_append(c, &args, a);
-        cc::id_list_append(c, &args, a);
+        cc::id_list_init(c, &args);
+        cc::id_list_append(&args, a);
+        cc::id_list_append(&args, a);
         for (uint64_t i = 0; i < p / es; i++)
-            cc::id_list_append(c, &args,
+            cc::id_list_append(&args,
                                cc::node_integer_new(
                                    c, i < static_cast<uint64_t>(k) ? ix[i] : -1,
                                    cc::type_basic(cc::AstTypeInt), loc));
@@ -1428,14 +1428,15 @@ CC_PRIVATE VNOINLINE uint32_t overload_pick(cc::Context *c, uint32_t head,
     for (uint32_t s = head; s; s = c->syms[s].ovl) {
         const cc::Ctype *f = AST_TYPE(c, c->syms[s].ty);
         std::array<int, 64> r;
-        bool ok = args->n <= 64 &&
-                  (args->n == f->n ||
-                   (args->n > f->n && (f->flags & cc::AstTypeFlagVariadic)));
+        bool ok =
+            args->size() <= 64 &&
+            (args->size() == f->n ||
+             (args->size() > f->n && (f->flags & cc::AstTypeFlagVariadic)));
         bool better = false, worse = false;
 
-        for (uint32_t i = 0; ok && i < args->n; i++) {
+        for (uint32_t i = 0; ok && i < args->size(); i++) {
             if (i < f->n) {
-                r[i] = cc::overload_rank(c, args->v[i],
+                r[i] = cc::overload_rank(c, (*args)[i],
                                          c->types.params[f->aux + i]);
             } else {
                 r[i] = 5;
@@ -1446,14 +1447,14 @@ CC_PRIVATE VNOINLINE uint32_t overload_pick(cc::Context *c, uint32_t head,
             continue;
         if (!best) {
             best = s, nbest = 1;
-            memcpy(br.data(), r.data(), args->n * sizeof(int));
+            memcpy(br.data(), r.data(), args->size() * sizeof(int));
             continue;
         }
-        for (uint32_t i = 0; i < args->n; i++)
+        for (uint32_t i = 0; i < args->size(); i++)
             better |= r[i]<br[i], worse |= r[i]> br[i];
         if (better && !worse) {
             best = s, nbest = 1;
-            memcpy(br.data(), r.data(), args->n * sizeof(int));
+            memcpy(br.data(), r.data(), args->size() * sizeof(int));
         } else if (better == worse) {
             /* clang: equal conversions, the one with more enable_if attributes wins (glibc's "prefer this overload") */
             int have = c->attr[c->syms[s].attrs].enable_if,
@@ -1461,7 +1462,7 @@ CC_PRIVATE VNOINLINE uint32_t overload_pick(cc::Context *c, uint32_t head,
 
             if (!better && have > held) {
                 best = s, nbest = 1;
-                memcpy(br.data(), r.data(), args->n * sizeof(int));
+                memcpy(br.data(), r.data(), args->size() * sizeof(int));
             } else if (have == held) {
                 nbest++;
             }

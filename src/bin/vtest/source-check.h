@@ -35,6 +35,7 @@ struct Context {
     const char *root = ".";
     bool check = false, bless = false, list = false, verbose = false;
     bool report = false;
+    bool partial = false; /* a selftest's tree: most files are not there */
     int jobs = 0;
     const char *checks = nullptr; /* --checks A,B: only these (lint) */
     int lines = 0; /* --lines N: a check's own threshold; 0: its default */

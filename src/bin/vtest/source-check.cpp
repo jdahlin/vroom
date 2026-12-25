@@ -3,6 +3,7 @@
  */
 #include "source-check.h"
 #include <algorithm>
+#include <string_view>
 #include <stdarg.h>
 #include <stdio.h>
 #include <host/posix.h>
@@ -114,6 +115,7 @@ int selftest(Check *check, Context &c)
     fixture.root = vtest_suite::text_format("%s/%s/tree", c.root, base);
     fixture.check = true;
     fixture.verbose = true;
+    fixture.partial = true;
     walk(fixture, "src");
     int code = run_check(check, fixture);
     const char *shown = "";
@@ -354,10 +356,9 @@ int check_main(int argc, char **argv)
             c.files.push_back(argv[i]);
     }
     if (!name) {
-        fprintf(
-            stderr,
-            "usage: vtest --check NAME|all [--check] [--bless] [--list] [-v] "
-            "[--selftest] [--root DIR] [FILE...]\nchecks:\n");
+        fprintf(stderr, "usage: vtest --check NAME[,NAME...]|all [--check] "
+                        "[--bless] [--list] [-v] "
+                        "[--selftest] [--root DIR] [FILE...]\nchecks:\n");
         for (Check *k = first_check; k; k = k->next)
             fprintf(stderr, "  %-18s %s\n", k->name, k->about);
         return 2;
@@ -365,13 +366,19 @@ int check_main(int argc, char **argv)
     if (!strcmp(argv[1], "gen")) /* vtest --gen NAME is the check gen-NAME */
         name = vtest_suite::text_format("gen-%s", name);
     bool all = !strcmp(name, "all");
-    Check *one = nullptr;
-    for (Check *k = first_check; k && !all; k = k->next)
-        if (!strcmp(k->name, name))
-            one = k;
-    if (!all && !one) {
-        fprintf(stderr, "vtest check: no check %s\n", name);
-        return 2;
+    common::Owned<common::vector<const Check *>> chosen;
+    for (std::string_view names = name; !all && !names.empty();) {
+        std::string_view one = names.substr(0, names.find(','));
+        names.remove_prefix(std::min(one.size() + 1, names.size()));
+        Check *k = first_check;
+        while (k && one != k->name)
+            k = k->next;
+        if (!k) {
+            fprintf(stderr, "vtest check: no check %.*s\n",
+                    static_cast<int>(one.size()), one.data());
+            return 2;
+        }
+        chosen.push_back(k);
     }
     double started = port::clock_seconds();
     if (!test)
@@ -383,7 +390,7 @@ int check_main(int argc, char **argv)
             if (!k->in_all)
                 continue;
             c.check = true;
-        } else if (k != one) {
+        } else if (!std::ranges::contains(chosen, k)) {
             continue;
         }
         double begun = port::clock_seconds();
@@ -454,6 +461,14 @@ int refuse_code(Context &c, const ForbiddenCode &rule)
         for (size_t place : places)
             print_line(c, f, place, lines.at(place));
         found += count - allowed;
+    }
+    for (const Exception &e : rule.exceptions) {
+        if (c.partial || std::ranges::any_of(c.tree, [&](const SourceFile &f) {
+                return !strcmp(f.path, e.path);
+            }))
+            continue;
+        c.print("%s: no such file, but a row in %s", e.path, rule.source);
+        outdated = true;
     }
     if (found)
         c.print("%s: %d %s: %s", rule.name, found, rule.what, rule.instead);

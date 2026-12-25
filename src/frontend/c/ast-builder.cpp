@@ -833,9 +833,9 @@ uint32_t ast_builder_list(cc::Context *c, const uint32_t *items, uint32_t count)
 {
     cc::IdList l;
 
-    cc::id_list_init(&l);
+    cc::id_list_init(c, &l);
     for (auto item : common::vspan(items, count))
-        cc::id_list_append(c, &l, item);
+        cc::id_list_append(&l, item);
     return cc::id_list_freeze(c, &l);
 }
 
@@ -945,18 +945,18 @@ uint32_t ast_builder_builtin_call(cc::Context *c, const char *name,
        arguments) */
     if (cc::builtin_is_atomic(b)) {
         cc::IdList atomic;
-        cc::id_list_init(&atomic);
+        cc::id_list_init(c, &atomic);
         for (auto arg : common::vspan(args, count))
-            cc::id_list_append(c, &atomic, arg);
+            cc::id_list_append(&atomic, arg);
         return cc::builtin_atomic_apply(c, b, &atomic, 0);
     }
     /* the lock-free queries: constants where the size decides, else the
        runtime call */
     if (b->id == cc::CcBuiltinAtomicLockFree) {
         cc::IdList query;
-        cc::id_list_init(&query);
+        cc::id_list_init(c, &query);
         for (auto arg : common::vspan(args, count))
-            cc::id_list_append(c, &query, arg);
+            cc::id_list_append(&query, arg);
         return cc::builtin_atomic_lock_free_apply(c, b, &query, 0);
     }
     /* the typed overflow builtins (__builtin_sadd_overflow, ...): the
@@ -968,12 +968,12 @@ uint32_t ast_builder_builtin_call(cc::Context *c, const char *name,
         b->sig[1] != '.' && count == 3) {
         const cc::Ctype *f = AST_TYPE(c, cc::builtin_type(c, b));
         cc::IdList typed;
-        cc::id_list_init(&typed);
+        cc::id_list_init(c, &typed);
         for (uint32_t i = 0; i < count; i++) {
             uint32_t a = args[i];
             if (i < 2)
                 a = cc::conversion_apply(c, a, c->types.params[f->aux + i]);
-            cc::id_list_append(c, &typed, a);
+            cc::id_list_append(&typed, a);
         }
         return cc::builtin_node_new(c, b->id, t, 0, &typed);
     }
@@ -995,9 +995,9 @@ uint32_t ast_builder_builtin_call(cc::Context *c, const char *name,
     if (b->id == cc::CcBuiltinCpuSupports || b->id == cc::CcBuiltinCpuIs ||
         b->id == cc::CcBuiltinCpuInit) {
         cc::IdList queried;
-        cc::id_list_init(&queried);
+        cc::id_list_init(c, &queried);
         for (auto arg : common::vspan(args, count))
-            cc::id_list_append(c, &queried, cc::conversion_decay(c, arg));
+            cc::id_list_append(&queried, cc::conversion_decay(c, arg));
         return cc::builtin_x86_cpu_build(c, b, &queried, 0);
     }
     /* the x86 vector builtins expanded into lanes, as the parsed call does:
@@ -1006,12 +1006,12 @@ uint32_t ast_builder_builtin_call(cc::Context *c, const char *name,
         b->id == cc::CcBuiltinX86Stencil || b->id == cc::CcBuiltinX86Pcmpstr) {
         const cc::Ctype *f = AST_TYPE(c, cc::builtin_type(c, b));
         cc::IdList typed;
-        cc::id_list_init(&typed);
+        cc::id_list_init(c, &typed);
         for (uint32_t i = 0; i < count; i++) {
             uint32_t a = args[i];
             if (i < f->n)
                 a = cc::conversion_apply(c, a, c->types.params[f->aux + i]);
-            cc::id_list_append(c, &typed, a);
+            cc::id_list_append(&typed, a);
         }
         if (b->id == cc::CcBuiltinX86Instruction)
             return cc::builtin_x86_instruction_build(c, b, &typed, t, 0);
@@ -1024,9 +1024,9 @@ uint32_t ast_builder_builtin_call(cc::Context *c, const char *name,
     if (b->id == cc::CcBuiltinIsfpclass && count == 2)
         return cc::builtin_isfpclass_build(c, b, args, 0);
     cc::IdList list;
-    cc::id_list_init(&list);
+    cc::id_list_init(c, &list);
     for (auto arg : common::vspan(args, count))
-        cc::id_list_append(c, &list, arg);
+        cc::id_list_append(&list, arg);
     /* (nan of a string folding does not know: the library's, as C's) */
     if ((b->id == cc::CcBuiltinNan || b->id == cc::CcBuiltinNanf ||
          b->id == cc::CcBuiltinNans) &&
@@ -1062,10 +1062,10 @@ CC_PRIVATE uint32_t library_call_build(cc::Context *c, const char *name,
     const cc::Ctype *f = AST_TYPE(c, ft);
     cc::IdList typed;
 
-    cc::id_list_init(&typed);
+    cc::id_list_init(c, &typed);
     for (uint32_t i = 0; i < args.size(); i++)
         cc::id_list_append(
-            c, &typed,
+            &typed,
             cc::conversion_apply(c, args[i], c->types.params[f->aux + i]));
     uint32_t s = cc::symbol_new(c, cc::AstSymbolBuiltin, 0, ft, loc);
 
@@ -1079,7 +1079,7 @@ CC_PRIVATE uint32_t library_call_build(cc::Context *c, const char *name,
 
     AST_NODE(call)->a = cc::conversion_decay(c, fn);
     AST_NODE(call)->b = cc::id_list_freeze(c, &typed);
-    AST_NODE(call)->c = typed.n;
+    AST_NODE(call)->c = typed.size();
     return call;
 }
 

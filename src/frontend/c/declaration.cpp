@@ -810,7 +810,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
 
                 AST_NODE(n)->aux =
                     1; /* inferred type: its bounds are evaluated by the initializer */
-                cc::id_list_append(c, out, n);
+                cc::id_list_append(out, n);
             }
             if (cc::declaration_comma_typo(c))
                 return;
@@ -1072,7 +1072,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                     c, cc::AstNodeDeclaration, cc::type_basic(cc::AstTypeVoid),
                     d.loc, s, v);
 
-                cc::id_list_append(c, out, n);
+                cc::id_list_append(out, n);
             }
         } else {
             cc::Sym *y = &c->syms[s];
@@ -1117,7 +1117,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                         c, cc::AstNodeDeclaration,
                         cc::type_basic(cc::AstTypeVoid), d.loc, s, 0);
 
-                    cc::id_list_append(c, out, n);
+                    cc::id_list_append(out, n);
                     if (cc::uninitialized_is_tracked(c, y->ty)) {
                         c->uv_any |= 1;
                         y->flags |= cc::AstSymbolFlagUninitializedPending;
@@ -1132,11 +1132,10 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                  cc::type_is_array(c, vm) || cc::type_is_pointer(c, vm);
                  vm = AST_TYPE(c, vm)->base)
                 if (AST_TYPE(c, vm)->flags & cc::AstTypeFlagVla) {
-                    cc::id_list_append(
-                        c, out,
-                        cc::node_new_operands(c, cc::AstNodeDeclaration,
-                                              cc::type_basic(cc::AstTypeVoid),
-                                              d.loc, s, 0));
+                    cc::id_list_append(out, cc::node_new_operands(
+                                                c, cc::AstNodeDeclaration,
+                                                cc::type_basic(cc::AstTypeVoid),
+                                                d.loc, s, 0));
                     break;
                 }
         }

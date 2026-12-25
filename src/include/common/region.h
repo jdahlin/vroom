@@ -19,9 +19,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "common/bytes.h"
+#include "common/allocator.h"
 #include "common/asan.h"
 #include "common/attributes.h"
+#include "common/bytes.h"
 #include "common/fail.h"
 
 namespace common
@@ -130,6 +131,7 @@ static inline VUSE VRETNONNULL VNONNULL(1) void *region_alloc(common::Region *a,
 
 /* a container's memory from a region, never given back alone */
 struct RegionAllocator {
+    static constexpr size_t alignment = 8;
     common::Region *region;
     void *allocate(size_t bytes) const
     {
@@ -141,8 +143,9 @@ struct RegionAllocator {
         memset(p, 0, bytes);
         return p;
     }
-    static void release(void *)
+    static void release(void *p, size_t bytes)
     {
+        common::region_memory_release(p, bytes);
     }
 };
 

@@ -65,8 +65,9 @@ struct RegionAllocator {
         return allocate_zeroed(bytes);
     }
     static void *allocate_zeroed(size_t bytes);
-    static void release(void *)
+    static void release(void *p, size_t bytes)
     {
+        common::region_memory_release(p, bytes);
     }
 };
 template <typename Key, typename Value>

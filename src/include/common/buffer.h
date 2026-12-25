@@ -217,13 +217,15 @@ static inline bool buffer_align(common::Buffer *b, size_t alignment)
     return true;
 }
 
-/* the heap's storage given back, the buffer empty; the caller's stays its own */
+/* the heap's storage given back, the buffer empty and as sticky as it was; the
+   caller's stays its own */
 static inline void buffer_release(common::Buffer *b)
 {
     if (!(b->flags &
           (common::VbufferInline | common::VbufferFixed | common::VbufferFd)))
         free(b->p);
-    *b = {};
+    *b = {.flags =
+              static_cast<unsigned char>(b->flags & common::VbufferSticky)};
 }
 
 static inline bool buffer_string_append(common::Buffer *b, const char *s)

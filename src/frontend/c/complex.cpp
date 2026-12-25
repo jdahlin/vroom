@@ -441,10 +441,10 @@ static uint32_t complex_helper_call(cc::Context *c, int op,
     c->syms[s].flags |= cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed;
     fn = cc::node_new(c, cc::AstNodeVariable, ft, loc);
     AST_NODE(fn)->a = s;
-    cc::id_list_init(&args);
+    cc::id_list_init(c, &args);
     for (auto entry : common::vspan(a, 4))
         cc::id_list_append(
-            c, &args, cc::conversion_apply(c, cc::node_rvalue(c, entry), et));
+            &args, cc::conversion_apply(c, cc::node_rvalue(c, entry), et));
     n = cc::node_new(c, cc::AstNodeCall, ct, loc);
     AST_NODE(n)->a = cc::conversion_decay(c, fn);
     AST_NODE(n)->b = cc::id_list_freeze(c, &args);
@@ -705,34 +705,30 @@ static uint32_t complex_atomic_increment(cc::Context *c, uint32_t n, int op,
         AST_NODE(pointers[static_cast<size_t>(i)])->a = vars[i];
     }
     cc::IdList args, body;
-    cc::id_list_init(&args);
-    cc::id_list_init(&body);
+    cc::id_list_init(c, &args);
+    cc::id_list_init(c, &body);
     if (pre) {
         cc::id_list_append(
-            c, &body,
-            cc::node_new_operands(c, cc::AstNodeDeclaration,
-                                  cc::type_basic(cc::AstTypeVoid), loc,
-                                  AST_NODE(AST_NODE(pre)->a)->a, 0));
+            &body, cc::node_new_operands(c, cc::AstNodeDeclaration,
+                                         cc::type_basic(cc::AstTypeVoid), loc,
+                                         AST_NODE(AST_NODE(pre)->a)->a, 0));
         cc::id_list_append(
-            c, &body,
-            cc::statement_new(c, cc::AstNodeExpression, loc, pre, 0, 0));
+            &body, cc::statement_new(c, cc::AstNodeExpression, loc, pre, 0, 0));
     }
     for (auto var : vars)
         cc::id_list_append(
-            c, &body,
-            cc::node_new_operands(c, cc::AstNodeDeclaration,
-                                  cc::type_basic(cc::AstTypeVoid), loc,
-                                  AST_NODE(var)->a, 0));
-    cc::id_list_append(c, &args, address);
-    cc::id_list_append(c, &args, pointers[0]);
+            &body, cc::node_new_operands(c, cc::AstNodeDeclaration,
+                                         cc::type_basic(cc::AstTypeVoid), loc,
+                                         AST_NODE(var)->a, 0));
+    cc::id_list_append(&args, address);
+    cc::id_list_append(&args, pointers[0]);
     cc::id_list_append(
-        c, &args,
-        cc::node_integer_new(c, 5, cc::type_basic(cc::AstTypeInt), loc));
+        &args, cc::node_integer_new(c, 5, cc::type_basic(cc::AstTypeInt), loc));
     uint32_t load =
         cc::builtin_node_new(c, cc::CcBuiltinAtomicLoad,
                              cc::type_basic(cc::AstTypeVoid), loc, &args);
     cc::id_list_append(
-        c, &body, cc::statement_new(c, cc::AstNodeExpression, loc, load, 0, 0));
+        &body, cc::statement_new(c, cc::AstNodeExpression, loc, load, 0, 0));
     uint32_t re = cc::binary_build(
         c, inc ? lex::LexTokenPlus : lex::LexTokenMinus,
         cc::node_rvalue(c, cc::complex_part(c, vars[0], 0)),
@@ -741,19 +737,16 @@ static uint32_t complex_atomic_increment(cc::Context *c, uint32_t n, int op,
         c, t, cc::conversion_apply(c, re, et),
         cc::node_rvalue(c, cc::complex_part(c, vars[0], 1)), loc);
     uint32_t update = cc::assignment_build(c, 0, vars[1], desired, loc);
-    args.n = 0;
-    cc::id_list_append(c, &args, address);
-    cc::id_list_append(c, &args, pointers[0]);
-    cc::id_list_append(c, &args, pointers[1]);
+    args.clear();
+    cc::id_list_append(&args, address);
+    cc::id_list_append(&args, pointers[0]);
+    cc::id_list_append(&args, pointers[1]);
     cc::id_list_append(
-        c, &args,
-        cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt), loc));
+        &args, cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt), loc));
     cc::id_list_append(
-        c, &args,
-        cc::node_integer_new(c, 5, cc::type_basic(cc::AstTypeInt), loc));
+        &args, cc::node_integer_new(c, 5, cc::type_basic(cc::AstTypeInt), loc));
     cc::id_list_append(
-        c, &args,
-        cc::node_integer_new(c, 5, cc::type_basic(cc::AstTypeInt), loc));
+        &args, cc::node_integer_new(c, 5, cc::type_basic(cc::AstTypeInt), loc));
     uint32_t cas =
         cc::builtin_node_new(c, cc::CcBuiltinAtomicCmpxchg,
                              cc::type_basic(cc::AstTypeBool), loc, &args);
@@ -761,7 +754,7 @@ static uint32_t complex_atomic_increment(cc::Context *c, uint32_t n, int op,
         c, lex::LexTokenEqualEqual, cc::type_basic(cc::AstTypeInt), cas,
         cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt), loc), loc);
     cc::id_list_append(
-        c, &body,
+        &body,
         cc::statement_new(
             c, cc::AstNodeDo, loc, retry,
             cc::statement_new(c, cc::AstNodeExpression, loc, update, 0, 0), 0));
@@ -772,12 +765,12 @@ static uint32_t complex_atomic_increment(cc::Context *c, uint32_t n, int op,
         selected = 1;
     }
     cc::id_list_append(
-        c, &body,
+        &body,
         cc::statement_new(
             c, cc::AstNodeExpression, loc,
             cc::node_rvalue(c, vars[static_cast<size_t>(selected)]), 0, 0));
-    uint32_t block = cc::statement_new(c, cc::AstNodeBlock, loc, 0,
-                                       cc::id_list_freeze(c, &body), body.n);
+    uint32_t block = cc::statement_new(
+        c, cc::AstNodeBlock, loc, 0, cc::id_list_freeze(c, &body), body.size());
     uint32_t out = cc::node_new(c, cc::AstNodeStatementExpression, t, loc);
     AST_NODE(out)->a = block;
     AST_NODE(out)->aux = static_cast<uint16_t>(op);

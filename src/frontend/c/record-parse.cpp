@@ -312,7 +312,7 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
     cc::AstQualifiedType fixed = 0;
 
     CC_REPLAY_TAG_WRITE_LOG(c, ti);
-    cc::id_list_init(&cs);
+    cc::id_list_init(c, &cs);
     if (cc::token_accept(c, lex::LexTokenColon)) {
         cc::DeclarationSpecifiers ds{};
         uint32_t baseloc = cc::tok(c)->loc, colon = c->prevloc;
@@ -498,7 +498,7 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
         c->syms[s].val = static_cast<int64_t>(v);
         cc::symbol_bind(c, s);
         cc::scope_prototype_bindings_save(c, s);
-        cc::id_list_append(c, &cs, s);
+        cc::id_list_append(&cs, s);
         if (!cc::token_accept(c, lex::LexTokenComma))
             break;
     }
@@ -565,7 +565,7 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
                 y->ty = cc::type_basic(cc::AstTypeInt);
         }
         c->types.tags[ti].enums = cc::id_list_freeze(c, &cs);
-        c->types.tags[ti].nenum = cs.n;
+        c->types.tags[ti].nenum = cs.size();
     }
 }
 

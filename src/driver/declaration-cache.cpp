@@ -401,6 +401,8 @@ static driver::Snapshot *snapshot_take(const cc::Context *c,
             return nullptr;
         }
     }
+    /* (ASan: the heap is copied whole, with what was released in it) */
+    common::asan_unpoison(c->heap, sz[driver::DriverSnapshotArrayHeap]);
     for (int a = 0; a < driver::DriverSnapshotArrayCount; a++) {
         size_t m = 0;
 

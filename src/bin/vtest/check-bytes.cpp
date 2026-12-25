@@ -23,9 +23,6 @@ namespace
 {
 
 constexpr std::array exceptions = {
-    Exception{.path = "src/arch/x64/codegen/simd.cpp",
-              .places = 1,
-              .why = "each byte goes to an offset of its own"},
     Exception{.path = "src/bin/vtest/suite-vlink-pe-bad.cpp",
               .places = 1,
               .why = "stops at the end of the input it damages"},

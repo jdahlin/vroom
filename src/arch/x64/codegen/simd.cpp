@@ -888,7 +888,9 @@ VPRIV void x64_x86_stencil_append(CodegenContext *e, common::Buffer *rb,
     for (unsigned i = shape->stored;
          i < static_cast<unsigned>(shape->stored) + shape->patched; i++) {
         unsigned constant = (fixup[i] >> 24) - 1;
-        code[fixup[i] & 0xffffff] = static_cast<uint8_t>(key >> (8 * constant));
+        std::array<uint8_t, 4> key_bytes{};
+        vbytes_store_u32(key_bytes.data(), key);
+        code[fixup[i] & 0xffffff] = key_bytes[constant];
     }
     common::vtext_string_append(rb, "\tpushq\t%rbx\n\tmovq\t%rsp, %rbx\n"
                                     "\tsubq\t$128, %rsp\n\tandq\t$-16, %rsp\n"

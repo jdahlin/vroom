@@ -20,18 +20,9 @@ namespace
 {
 
 constexpr std::array exceptions = {
-    Exception{.path = "src/frontend/c/literal.cpp",
-              .places = 1,
-              .why = "the pieces of one string literal, on the stack up to 8"},
-    Exception{.path = "src/frontend/c/node.cpp",
-              .places = 2,
-              .why = "IdList: on the stack up to 16, copied by the block"},
     Exception{.path = "src/frontend/lex/lex.cpp",
               .places = 1,
               .why = "a queue: grows into a ring in its order"},
-    Exception{.path = "src/frontend/pp/directive.cpp",
-              .places = 1,
-              .why = "a macro's parameters, on the stack until many"},
     Exception{.path = "src/frontend/pp/text-output.cpp",
               .places = 1,
               .why = "the -E text: pages kept for the next job"},
@@ -44,9 +35,6 @@ constexpr std::array exceptions = {
     Exception{.path = "src/include/common/scratch.h",
               .places = 1,
               .why = "a block sized for each use, its contents not kept"},
-    Exception{.path = "src/include/common/softfloat.h",
-              .places = 3,
-              .why = "the digits of a big decimal, inline until long"},
     Exception{.path = "src/include/frontend/cplusplus/owned.h",
               .places = 3,
               .why = "the C++ front end's array: page snapshots, checked by "

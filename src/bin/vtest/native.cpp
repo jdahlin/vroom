@@ -114,7 +114,7 @@ bool link_run(common::vector<char *> &a, const char *directory, const char *log)
         if (slash) {
             *slash = 0;
 #ifdef _WIN32
-            a.v[0] = text_format("%s/vlink.exe", self.data());
+            a[0] = text_format("%s/vlink.exe", self.data());
 #else
             a[0] = text_format("%s/vlink", self.data());
 #endif

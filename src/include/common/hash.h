@@ -59,11 +59,13 @@ static inline uint32_t hash_bytes(const char *s, size_t n)
     return static_cast<uint32_t>(h);
 }
 
-/* a 64-bit key: an index, two of them (pair_key), an address.  Every bit of the
-   result depends on every lower bit of the key and `& mask` is a bucket */
+/* a 64-bit key: an index, two of them (pair_key), an address.  `& mask` is a
+   bucket: every bit of the result depends on the bits below it of both halves of
+   the key (the multiplication alone would leave the high ones at the top) */
 constexpr uint32_t hash_u64(uint64_t key)
 {
-    return static_cast<uint32_t>((key * 0x9e3779b97f4a7c15ull) >> 32);
+    return static_cast<uint32_t>(((key ^ key >> 32) * 0x9e3779b97f4a7c15ull) >>
+                                 32);
 }
 
 /* two 32-bit words as the one key of a map or a set */

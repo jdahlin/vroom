@@ -4,7 +4,12 @@
  *
  *   void *allocate(size_t bytes);          bytes that are not set
  *   void *allocate_zeroed(size_t bytes);   zeros
- *   void release(void *p);                 null is nothing; a region's does nothing
+ *   void release(void *p);                 null is nothing
+ *   void release(void *p, size_t bytes);   instead of it, for memory of which
+ *                                          the size must be known: a region
+ *                                          keeps it, and poisons it in an ASan
+ *                                          build (a handle or a pointer kept
+ *                                          from before a growth is reported)
  *   void *reallocate(void *p, size_t bytes);
  *                                          optional: p, larger or smaller and maybe
  *                                          moved, where a container would else
@@ -20,6 +25,7 @@
 #include <stddef.h>
 #include <stdlib.h>
 
+#include "common/asan.h"
 #include "common/fail.h"
 
 namespace common
@@ -54,6 +60,73 @@ class HeapAllocator
     }
 };
 
+/* the `count` elements at p, which came from `memory`, given back to it (T may
+   be incomplete where the allocator takes no size) */
+template <typename Allocator, typename T>
+inline void memory_release(Allocator &memory, T *p, size_t count)
+{
+    if constexpr (requires { memory.release(p, count); })
+        memory.release(p, count * sizeof(T));
+    else
+        memory.release(p);
+}
+
+/* a region's release: nothing is given back, but its use is an error */
+inline void region_memory_release(void *p, size_t bytes)
+{
+    if constexpr (VCC_ASAN)
+        if (p)
+            asan_poison(p, bytes);
+}
+
+/* a container's first `Bytes` in the container itself, the rest from Next: for a
+   short array that is made often.  A copy of a container with an entry has the
+   first one's memory, as any copied handle */
+template <size_t Bytes, typename Next = HeapAllocator> class InlineAllocator
+{
+  public:
+    static constexpr size_t inline_bytes = Bytes;
+
+    /* (own stays unset, which a defaulted one's {} would clear) */
+    InlineAllocator() : next()
+    {
+    }
+    explicit InlineAllocator(Next from) : next(from)
+    {
+    }
+    InlineAllocator(const InlineAllocator &other) : next(other.next)
+    {
+    }
+    InlineAllocator &operator=(const InlineAllocator &other)
+    {
+        next = other.next;
+        return *this;
+    }
+    ~InlineAllocator() = default;
+
+    void *allocate(size_t bytes)
+    {
+        if (bytes <= Bytes)
+            return own;
+        return next.allocate(bytes);
+    }
+    void release(void *p, size_t bytes)
+    {
+        if (p != own)
+            memory_release(next, static_cast<unsigned char *>(p), bytes);
+    }
+
+  private:
+    Next next;
+    alignas(16) unsigned char own[Bytes];
+};
+
+/* whether the container's first entries are in the container itself: a move of
+   the handle would point into the one it came from */
+template <typename Container>
+constexpr bool container_is_inline =
+    requires { Container::allocator_type::inline_bytes; };
+
 /* a container that gives its memory back at the end of its scope */
 template <typename Container> struct Owned : public Container {
     using Container::Container;
@@ -64,11 +137,14 @@ template <typename Container> struct Owned : public Container {
     }
     Owned(const Owned &) = delete;
     Owned &operator=(const Owned &) = delete;
-    Owned(Owned &&other) noexcept : Container(other)
+    Owned(Owned &&other) noexcept
+        requires(!container_is_inline<Container>)
+        : Container(other)
     {
         static_cast<Container &>(other) = Container();
     }
     Owned &operator=(Owned &&other) noexcept
+        requires(!container_is_inline<Container>)
     {
         if (this != &other) {
             this->release();

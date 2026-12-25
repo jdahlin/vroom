@@ -435,9 +435,9 @@ static void asm_operands_parse(cc::Context *c, cc::IdList *ops, bool out,
                                  c->strs[cons - 1].s);
             e = cc::conversion_decay(c, e);
         }
-        cc::id_list_append(c, ops, name);
-        cc::id_list_append(c, ops, cons);
-        cc::id_list_append(c, ops, e);
+        cc::id_list_append(ops, name);
+        cc::id_list_append(ops, cons);
+        cc::id_list_append(ops, e);
         if (!cc::token_accept(c, lex::LexTokenComma))
             break;
     }
@@ -501,8 +501,8 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
         *seen = 1;
         cc::next(c);
     }
-    cc::id_list_init(&outs), cc::id_list_init(&ins), cc::id_list_init(&clob),
-        cc::id_list_init(&labs);
+    cc::id_list_init(c, &outs), cc::id_list_init(c, &ins),
+        cc::id_list_init(c, &clob), cc::id_list_init(c, &labs);
     cc::token_expect(c, lex::LexTokenLeftParen, "'('");
     a->tmpl = cc::asm_string_parse(c);
     if (!toplevel && cc::asm_colons_parse(c, &pending)) {
@@ -530,7 +530,7 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
                             cc::report_error(
                                 c, clobber_loc,
                                 "unknown register name '%s' in asm", name);
-                        cc::id_list_append(c, &clob, clobber);
+                        cc::id_list_append(&clob, clobber);
                     } while (cc::token_accept(c, lex::LexTokenComma));
                 }
                 if (cc::asm_colons_parse(c, &pending)) {
@@ -540,9 +540,8 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
                                 cc::report_fatal(c, cc::tok(c)->loc,
                                                  "expected identifier");
                             cc::id_list_append(
-                                c, &labs,
-                                cc::label_reference(c, cc::tok(c)->id,
-                                                    cc::tok(c)->loc));
+                                &labs, cc::label_reference(c, cc::tok(c)->id,
+                                                           cc::tok(c)->loc));
                             cc::next(c);
                         } while (cc::token_accept(c, lex::LexTokenComma));
                     }
@@ -552,16 +551,16 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
     }
     cc::token_expect(c, lex::LexTokenRightParen, "')'");
     a = &c->asms[ai];
-    a->nout = outs.n / 3;
-    a->nin = ins.n / 3;
+    a->nout = outs.size() / 3;
+    a->nin = ins.size() / 3;
     a->ops = static_cast<AstAsmOperand *>(
         cc::heap_allocate(c, (a->nout + a->nin + 1) * sizeof(AstAsmOperand)));
     for (uint32_t i = 0; i < a->nout; i++)
-        a->ops[i] = VCC_LITERAL(AstAsmOperand, outs.v[3 * i], outs.v[3 * i + 1],
-                                outs.v[3 * i + 2]);
+        a->ops[i] = VCC_LITERAL(AstAsmOperand, outs[3 * i], outs[3 * i + 1],
+                                outs[3 * i + 2]);
     for (uint32_t i = 0; i < a->nin; i++)
-        a->ops[a->nout + i] = VCC_LITERAL(AstAsmOperand, ins.v[3 * i],
-                                          ins.v[3 * i + 1], ins.v[3 * i + 2]);
+        a->ops[a->nout + i] = VCC_LITERAL(AstAsmOperand, ins[3 * i],
+                                          ins[3 * i + 1], ins[3 * i + 2]);
     /* clang: a symbolic operand name is used once in a statement */
     for (uint32_t i = 1; i < a->nout + a->nin; i++)
         for (uint32_t k = 0; k < i; k++)
@@ -573,14 +572,14 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
                     common::intern_ents[a->ops[i].name].s);
                 break;
             }
-    a->nclob = clob.n;
+    a->nclob = clob.size();
     a->clob = static_cast<uint32_t *>(
-        cc::heap_allocate(c, (clob.n + 1) * sizeof(uint32_t)));
-    memcpy(a->clob, clob.v, clob.n * sizeof(uint32_t));
-    a->nlabel = labs.n;
+        cc::heap_allocate(c, (clob.size() + 1) * sizeof(uint32_t)));
+    std::ranges::copy(clob, a->clob);
+    a->nlabel = labs.size();
     a->labels = static_cast<uint32_t *>(
-        cc::heap_allocate(c, (labs.n + 1) * sizeof(uint32_t)));
-    memcpy(a->labels, labs.v, labs.n * sizeof(uint32_t));
+        cc::heap_allocate(c, (labs.size() + 1) * sizeof(uint32_t)));
+    std::ranges::copy(labs, a->labels);
     cc::token_expect_semicolon(c, "after asm statement");
     n = cc::statement_new(c, cc::AstNodeAsm, loc, ai, 0, 0);
     return n;
@@ -672,16 +671,16 @@ static void compound_statement_item_parse(cc::Context *c, uint32_t loc,
                                           uint32_t *sedone)
 {
     if (se &&
-        items->n >
+        items->size() >
             *sedone) { /* a statement expression: the one before was not the last */
-        uint32_t ls = items->v[items->n - 1];
+        uint32_t ls = (*items)[items->size() - 1];
 
         while (AST_NODE(ls)->op == cc::AstNodeLabel)
             ls = AST_NODE(ls)->c;
         if (AST_NODE(ls)->op == cc::AstNodeExpression && AST_NODE(ls)->a)
             cc::unused_set_only_check(c, AST_NODE(ls)->a),
                 cc::unused_value_check(c, AST_NODE(ls)->a, false);
-        *sedone = items->n;
+        *sedone = items->size();
     }
     if (cc::token_is(c, lex::LexTokenEof)) {
         cc::report(c, "error", pp::main_file_end(c->p), nullptr, 0, nullptr, 0,
@@ -733,9 +732,9 @@ static void compound_statement_item_parse(cc::Context *c, uint32_t loc,
         /* A flat label list is part of this block: in particular, its last
 		 * labeled expression still supplies a statement expression's value. */
         for (uint32_t i = 0; i < AST_NODE(n)->c; i++)
-            cc::id_list_append(c, items, c->lists[AST_NODE(n)->b + i]);
+            cc::id_list_append(items, c->lists[AST_NODE(n)->b + i]);
     } else {
-        cc::id_list_append(c, items, n);
+        cc::id_list_append(items, n);
     }
 }
 
@@ -746,8 +745,8 @@ CC_PRIVATE uint32_t compound_statement_parse(cc::Context *c,
     uint8_t fp_state = c->fp_state;
     cc::IdList items{}, locals{};
 
-    cc::id_list_init(&items);
-    cc::id_list_init(&locals);
+    cc::id_list_init(c, &items);
+    cc::id_list_init(c, &locals);
     cc::token_expect(c, lex::LexTokenLeftBrace, "'{'");
     cc::scope_open(c);
     /* __label__ a, b; */
@@ -765,7 +764,7 @@ CC_PRIVATE uint32_t compound_statement_parse(cc::Context *c,
             c->labels[l].local = 1;
             c->labels[l].shadow = cc::scope_get(c->ldir, cc::tok(c)->id);
             *cc::scope_slot(c, c->ldir, cc::tok(c)->id) = l;
-            cc::id_list_append(c, &locals, l);
+            cc::id_list_append(&locals, l);
             cc::next(c);
         } while (cc::token_accept(c, lex::LexTokenComma));
         cc::token_expect_semicolon(c, "at end of declaration");
@@ -795,8 +794,8 @@ CC_PRIVATE uint32_t compound_statement_parse(cc::Context *c,
     if (last) {
         *last = cc::type_basic(cc::AstTypeVoid);
         uint32_t ls = 0;
-        if (items.n) {
-            ls = items.v[items.n - 1];
+        if (!items.empty()) {
+            ls = items[items.size() - 1];
         } else {
             ls = 0;
         }
@@ -813,14 +812,14 @@ CC_PRIVATE uint32_t compound_statement_parse(cc::Context *c,
             *last = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(e)->ty);
         }
     }
-    for (uint32_t i = locals.n; i-- > 0;) {
-        Label *l = &c->labels[locals.v[i]];
+    for (uint32_t i = locals.size(); i-- > 0;) {
+        Label *l = &c->labels[locals[i]];
 
         *cc::scope_slot(c, c->ldir, l->name) = l->shadow;
     }
     cc::scope_close(c);
     n = cc::statement_new(c, cc::AstNodeBlock, loc, 0,
-                          cc::id_list_freeze(c, &items), items.n);
+                          cc::id_list_freeze(c, &items), items.size());
     return n;
 }
 
@@ -870,11 +869,12 @@ static uint32_t labeled_statement_body_parse(cc::Context *c, uint32_t loc)
             cc::report_warning(
                 c, "c23-extensions", true, nullptr, dl, nullptr, 0, nullptr, 0,
                 "label followed by a declaration is a C23 extension");
-        cc::id_list_init(&items);
+        cc::id_list_init(c, &items);
         cc::declaration_parse(c, &items, false);
         /* Declaration packing does not introduce a lexical scope. */
-        uint32_t n = cc::statement_new(c, cc::AstNodeBlock, loc, 0,
-                                       cc::id_list_freeze(c, &items), items.n);
+        uint32_t n =
+            cc::statement_new(c, cc::AstNodeBlock, loc, 0,
+                              cc::id_list_freeze(c, &items), items.size());
 
         AST_NODE(n)->aux = 1;
         return n;
@@ -1020,11 +1020,11 @@ static uint32_t labeled_statement_parse(cc::Context *c, bool sed)
     uint32_t loc = cc::tok(c)->loc, last = 0, body = 0;
     bool named = true;
 
-    cc::id_list_init(&labels);
+    cc::id_list_init(c, &labels);
     do {
         last = cc::labeled_statement_head_parse(c);
         named &= AST_NODE(last)->op == cc::AstNodeLabel;
-        cc::id_list_append(c, &labels, last);
+        cc::id_list_append(&labels, last);
     } while (cc::token_at_label(c));
     c->se_direct = sed;
     body = cc::labeled_statement_body_parse(c, AST_NODE(last)->loc);
@@ -1032,18 +1032,19 @@ static uint32_t labeled_statement_parse(cc::Context *c, bool sed)
         /* Keep labeled declarations in the enclosing block, including all
 		 * declarators and their cleanup/stack lifetimes. */
         for (uint32_t i = 0; i < AST_NODE(body)->c; i++)
-            cc::id_list_append(c, &labels, c->lists[AST_NODE(body)->b + i]);
+            cc::id_list_append(&labels, c->lists[AST_NODE(body)->b + i]);
     } else if (sed && named) {
         /* In a statement expression the value is the final expression,
 		 * with its labels emitted immediately before it. */
-        cc::id_list_append(c, &labels, body);
+        cc::id_list_append(&labels, body);
     } else {
         AST_NODE(last)->c = body;
     }
-    if (labels.n == 1)
+    if (labels.size() == 1)
         return last;
-    uint32_t n = cc::statement_new(c, cc::AstNodeBlock, loc, 0,
-                                   cc::id_list_freeze(c, &labels), labels.n);
+    uint32_t n =
+        cc::statement_new(c, cc::AstNodeBlock, loc, 0,
+                          cc::id_list_freeze(c, &labels), labels.size());
 
     AST_NODE(n)->aux =
         1; /* synthetic label list, flattened by cc_compound_statement_item_parse */
@@ -1181,10 +1182,11 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
         if (cc::token_is_declaration_start(c, cc::tok(c))) {
             cc::IdList items{};
 
-            cc::id_list_init(&items);
+            cc::id_list_init(c, &items);
             cc::declaration_parse(c, &items, false);
-            init = cc::statement_new(c, cc::AstNodeBlock, loc, 0,
-                                     cc::id_list_freeze(c, &items), items.n);
+            init =
+                cc::statement_new(c, cc::AstNodeBlock, loc, 0,
+                                  cc::id_list_freeze(c, &items), items.size());
         } else {
             uint32_t e = 0;
 
@@ -1217,9 +1219,9 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
             cc::unused_set_only_check(c, step);
         if (c->o->std != 89)
             cc::scope_close(c);
-        cc::id_list_init(&sb);
-        cc::id_list_append(c, &sb, step);
-        cc::id_list_append(c, &sb, body);
+        cc::id_list_init(c, &sb);
+        cc::id_list_append(&sb, step);
+        cc::id_list_append(&sb, body);
         n = cc::statement_new(c, cc::AstNodeFor, loc, init, cnd,
                               cc::id_list_freeze(c, &sb));
         return n;
