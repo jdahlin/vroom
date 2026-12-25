@@ -1,4 +1,4 @@
-/* rust-run-needs: newer */
+/* rust-run-needs: newer std */
 /* rust-run-edition: 2015 */
 /* What the first edition had: `async`, `await` and `dyn` as names, a trait's
    parameters without names, a trait's name as the type of its objects. */
