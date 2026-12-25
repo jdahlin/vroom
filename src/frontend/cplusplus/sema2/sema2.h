@@ -54,7 +54,7 @@ class Analysis
     Analysis &operator=(const Analysis &) = delete;
 
     /* [basic.link]/1: the parsed translation unit's declarations in order,
-       then what waits for its end ([temp.point]/8's definitions, the uses
+       then what waits for its end ([temp.point]/7's definitions, the uses
        checked against it) */
     void translation_unit();
     /* a translation unit analysed without error, as code in the back end's

@@ -10,7 +10,7 @@ namespace cplusplus::sema2
 {
 
 /* what waits for all of a translation unit's declarations:
-   [temp.point]/8's definitions at its end, the uses that needed a
+   [temp.point]/7's definitions at its end, the uses that needed a
    definition */
 void end_of_translation_unit(Context &context);
 
