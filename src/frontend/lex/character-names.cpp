@@ -5,6 +5,7 @@
 #include "common/format.h"
 #include "common/keep-extremum.h"
 #include <array>
+#include <string_view>
 #include <stdio.h>
 #include <string.h>
 
@@ -88,12 +89,12 @@ constexpr auto hangul_t = std::to_array<const char *>(
  */
 uint32_t code_point_of_unicode_name(const char *name, size_t n)
 {
-    static constexpr char hangul[] = "HANGUL SYLLABLE ";
-    if (n > sizeof hangul - 1 && !memcmp(name, hangul, sizeof hangul - 1)) {
-        const char *rest = name + sizeof hangul - 1;
-        size_t rest_length = n - (sizeof hangul - 1);
+    static constexpr std::string_view hangul = "HANGUL SYLLABLE ";
+    if (n > hangul.size() && !memcmp(name, hangul.data(), hangul.size())) {
+        const char *rest = name + hangul.size();
+        size_t rest_length = n - hangul.size();
         for (uint32_t s = 0; s < 19 * 21 * 28; s++) {
-            std::array<char, 16> syllable;
+            std::array<char, 16> syllable{};
             int k = snprintf(syllable.data(), sizeof syllable, "%s%s%s",
                              hangul_l[s / (21 * 28)],
                              hangul_v[s % (21 * 28) / 28], hangul_t[s % 28]);
@@ -124,7 +125,7 @@ uint32_t code_point_of_unicode_name(const char *name, size_t n)
     }
 
     /* the last block whose first name is not after the name */
-    char current[128];
+    std::array<char, 128> current{};
     size_t length = 0;
     uint32_t cp = 0;
     size_t blocks =
@@ -132,9 +133,9 @@ uint32_t code_point_of_unicode_name(const char *name, size_t n)
     size_t lo = 0, hi = blocks;
     while (hi - lo > 1) {
         size_t mid = (lo + hi) / 2;
-        decode_name_entry(unicode_name_block_offsets[mid], current, &length,
-                          &cp);
-        if (compare_names(current, length, name, n) <= 0)
+        decode_name_entry(unicode_name_block_offsets[mid], current.data(),
+                          &length, &cp);
+        if (compare_names(current.data(), length, name, n) <= 0)
             lo = mid;
         else
             hi = mid;
@@ -143,8 +144,8 @@ uint32_t code_point_of_unicode_name(const char *name, size_t n)
     for (size_t k = 0; k < UNICODE_NAME_BLOCK &&
                        lo * UNICODE_NAME_BLOCK + k < UNICODE_NAME_COUNT;
          k++) {
-        at = decode_name_entry(at, current, &length, &cp);
-        int c = compare_names(current, length, name, n);
+        at = decode_name_entry(at, current.data(), &length, &cp);
+        int c = compare_names(current.data(), length, name, n);
         if (!c)
             return cp;
         if (c > 0)

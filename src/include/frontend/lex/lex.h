@@ -137,7 +137,7 @@ struct File {
     uint64_t dev,
         ino; /* the file's identity (0, 0: unknown): #pragma once, as clang */
     /* which of these it has, where a dialect lexes it otherwise */
-    IdentifierCharacters dialect_characters;
+    IdentifierCharacters dialect_characters{};
 };
 
 /* clang's name for a token kind (as in -dump-raw-tokens) */
