@@ -205,6 +205,7 @@ Reached FunctionLowering::reach(Expression *e)
     if (at.owned) {
         scheduled[scheduled.size() - 1].is_extended = is_extended;
         at.owned->temporary = e;
+        at.owned->at = e->at;
     }
     return at;
 }
@@ -214,9 +215,9 @@ Reached FunctionLowering::reach(Expression *e)
 Symbol FunctionLowering::shared_symbol(Expression *e)
 {
     if (CrateLowering::is_place(*e) || e->adjustment != Adjustment::None ||
-        program.has_cell(e->type))
+        !crate.is_shareable(*e))
         return 0;
-    const Symbol constant = constant_of(*e);
+    const Symbol constant = crate.symbol_named(*e);
     if (constant)
         return constant;
     return crate.promoted(*e, used_type(e));
@@ -299,19 +300,6 @@ Value FunctionLowering::constant_at(Symbol constant, Type *t, Value into)
         into = slot_of(t);
     store(t, into, v);
     return into;
-}
-
-Symbol FunctionLowering::constant_of(const Expression &e)
-{
-    if (e.kind != Expression::Kind::Path || e.adjustment != Adjustment::None ||
-        !e.constant || e.constant->is_static || program.needs_drop(e.type))
-        return 0;
-    if (!e.callee)
-        return crate.constant_symbol(*e.constant);
-    Type *own = program.implementation_of(e.callee);
-    if (!own)
-        return 0;
-    return crate.associated_symbol(own, e.type);
 }
 
 /* T::N: its bits, or what the function of its value returns */
@@ -583,10 +571,12 @@ Value FunctionLowering::evaluate_assign(Expression *e)
         return {};
     }
     Owned *place = owned_place(e->left);
-    if (place)
+    if (place) {
         drop_owned(*place);
-    else
+    } else {
+        refuse_drop(t, e->left->at);
         drop_at(t, address);
+    }
     store(t, address, v);
     if (place)
         set_flags(*place, true);

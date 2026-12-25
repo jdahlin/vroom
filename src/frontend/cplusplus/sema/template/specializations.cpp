@@ -3432,13 +3432,13 @@ SemanticAnalysis::explicitly_instantiated(sema::Declared f) const
                 EntityDetails::InstantiationKind::None ||
             x.enclosing.is_global() ||
             entity_table[x.enclosing].kind != Entity::Kind::ClassType ||
-            (x.inline_ && !x.inline_for_linkage) || x.instantiation)
+            x.instantiation)
             return x.details().explicitly_instantiated;
         /* [temp.explicit]/10: an explicit instantiation declaration of a
-           class names its static data members as well (an inline one is
-           still instantiated, /12): another unit defines them (libstdc++'s
-           extern template class numpunct<char>, whose id the library
-           defines) */
+           class names its static data members as well: another unit defines
+           them (libstdc++'s extern template class numpunct<char>, whose id
+           the library defines), [impl.clang] an inline one too: /12 lets
+           its initializer be instantiated, for its value */
         if (class_explicitly_instantiated(x) ==
             EntityDetails::InstantiationKind::Declaration)
             return EntityDetails::InstantiationKind::Declaration;
