@@ -357,14 +357,16 @@ char *judge_rerun()
         const char *declared, *stage;
         bool covered;
     };
-    static constexpr std::array<Cover, 8> covers = {
+    static constexpr std::array<Cover, 10> covers = {
         {{.declared = nullptr, .stage = "output", .covered = true},
          {.declared = nullptr, .stage = "exit", .covered = true},
-         {.declared = nullptr, .stage = "signal", .covered = true},
+         {.declared = nullptr, .stage = "signal", .covered = false},
+         {.declared = nullptr, .stage = "timeout", .covered = false},
          {.declared = nullptr, .stage = "lost", .covered = false},
          {.declared = "output", .stage = "output", .covered = true},
          {.declared = "output", .stage = "signal", .covered = false},
          {.declared = "output", .stage = "link", .covered = false},
+         {.declared = "timeout", .stage = "timeout", .covered = true},
          {.declared = "signal", .stage = "signal", .covered = true}}};
     for (const Cover &v : covers)
         if (xfail_covers(v.declared, v.stage) != v.covered)
@@ -495,8 +497,45 @@ char *judge_summary()
     return nullptr;
 }
 
+char *unsupported_judge(void *, int index)
+{
+    if (index < 2)
+        return unsupported("needs what this host lacks");
+    return nullptr;
+}
+
+/* a run whose every case is unsupported tested nothing: status 5, not 0; one that passes makes it 0 */
+char *judge_unsupported()
+{
+    for (int cases = 2; cases <= 3; cases++) {
+        CheckCases inner;
+        inner.suite = "accounting-inner";
+        for (int i = 0; i < cases; i++)
+            inner.names.add() = text_format("case-%d", i);
+        inner.judge = unsupported_judge;
+        Options o;
+        o.jobs = 1;
+        o.quiet = true;
+        Capture c;
+        capture_begin(&c);
+        int status = check_run(&inner, o);
+        char *out = nullptr, *err = nullptr;
+        size_t a = 0, b = 0;
+        capture_end(&c, &out, &a, &err, &b);
+        int want = 0;
+        if (cases == 2)
+            want = 5;
+        if (status != want)
+            return text_format("%d cases, 2 unsupported: status %d, not %d",
+                               cases, status, want);
+    }
+    return nullptr;
+}
+
 char *judge(void *context, int index)
 {
+    if (index == 17)
+        return judge_unsupported();
     if (index == 16)
         return judge_summary();
     if (index == 15)
@@ -542,6 +581,7 @@ int run_suite(const Host &h, const Options &o)
     outer.names.add() = text_dup("restricted-input");
     outer.names.add() = text_dup("prune");
     outer.names.add() = text_dup("summary");
+    outer.names.add() = text_dup("all-unsupported");
     outer.judge = judge;
     outer.forked = true;
     return collector_run_cases(&outer, o);

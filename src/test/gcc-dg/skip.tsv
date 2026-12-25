@@ -100,7 +100,7 @@ fold-cstring	xfail	vcc gap: vcc link: undefined symbol: blah
 fold-cvect	drop	clang: clang compile: address of vector element requested
 fpermitted-flt-eval-methods_2	drop	clang: clang compile: unknown argument: '-fpermitted-flt-eval-methods=c11'
 fuse-caller-save	drop	clang: clang compile: unknown argument: '-fipa-ra'
-fwrapv-2	xfail	vcc gap: vcc execution signal 6: (no diagnostic)
+fwrapv-2	xfail@signal	vcc gap: vcc execution signal 6: (no diagnostic)
 gcov-info-to-gcda	drop	clang: clang compile: unknown argument: '-fprofile-info-section'
 gimplefe-14	drop	clang: clang compile: unknown argument: '-fgimple'
 gnu-compoundlit-2	drop	clang: clang compile: fields must have a constant size: 'variable length array in structure' extension will never be supported
@@ -121,8 +121,8 @@ gnu11-empty-init-warn-8	drop	clang: clang compile: unknown argument: '-fzero-ini
 gnu11-typeof-3	drop	clang: clang compile: redeclaration of 'i' with a different type: 'typeof ((_Atomic(int))ai)' (aka '_Atomic(int)') vs 'typeof (+ai)' (aka 'int')
 gnu23-empty-init-1	drop	clang: clang compile: fields must have a constant size: 'variable length array in structure' extension will never be supported
 gnu23-tag-alias-1	drop	clang: clang compile: incompatible pointer types initializing 'struct bar *' with an expression of type 'struct bar *' [-Wincompatible-pointer-types]
-gnu23-tag-alias-2	xfail	vcc gap: vcc execution signal 6: (no diagnostic)
-gnu23-tag-alias-5	xfail	vcc gap: vcc execution signal 6: (no diagnostic)
+gnu23-tag-alias-2	xfail@signal	vcc gap: vcc execution signal 6: (no diagnostic)
+gnu23-tag-alias-5	xfail@signal	vcc gap: vcc execution signal 6: (no diagnostic)
 gnu23-tag-alias-6	drop	clang: clang compile: fields must have a constant size: 'variable length array in structure' extension will never be supported
 gnu23-tag-alias-7	drop	clang: clang execution -6: (no diagnostic)
 gnu23-tag-alias-8	drop	clang: clang compile: fields must have a constant size: 'variable length array in structure' extension will never be supported
