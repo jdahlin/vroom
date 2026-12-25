@@ -206,9 +206,12 @@ void Checker::check_variant_pattern(Pattern *p, Type *type, Binding mode)
     p->variant = variant_of_path(*p->path, n, of);
     if (!p->variant) {
         const PathSegment &last = p->path->last();
-        unit.error(p->at, "E0531",
-                   "cannot find struct, variant or constant `%.*s`",
-                   unit.length_of(last.name), unit.text_of(last.name));
+        if (p->is_assigned)
+            unit.error(p->at, "E0070", "invalid left-hand side of assignment");
+        else
+            unit.error(p->at, "E0531",
+                       "cannot find struct, variant or constant `%.*s`",
+                       unit.length_of(last.name), unit.text_of(last.name));
         for (const FieldPattern &f : p->fields)
             check_pattern(f.pattern, types.unknown(), mode);
         return;
@@ -389,7 +392,8 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
         p->first && p->first->kind == Expression::Kind::ByteString;
     bool looks_through =
         kind != Pattern::Kind::Wildcard && kind != Pattern::Kind::Binding &&
-        kind != Pattern::Kind::Reference && kind != Pattern::Kind::Or;
+        kind != Pattern::Kind::Reference && kind != Pattern::Kind::Or &&
+        !p->is_assigned;
     while (looks_through && type->is(Type::Kind::Reference)) {
         Type *element = TypeTable::known(type->element);
         if (is_string && !element->is(Type::Kind::Reference))
