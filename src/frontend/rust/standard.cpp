@@ -171,6 +171,8 @@ fn __start<T: crate::process::Termination + 'static>(main: fn() -> T, argc: isiz
     crate::sys_common::cleanup();
     code as isize
 }
+/* (--test) */
+fn __call_test<T: crate::process::Termination + 'static>(function: fn() -> T) -> i32 { function().report() }
 )rust";
 
 std::string_view standard_source(bool has_files)

@@ -563,6 +563,7 @@ static int job_compile_rust(const driver::Job *job, pp::Context *p,
     o.is_msvc = job->target_msvc;
     o.errfd = job->errfd;
     o.is_library = job->rust_library;
+    o.is_test = job->rust_test;
     if (job->rust_configuration.length)
         o.configuration = {job->rust_configuration.data,
                            job->rust_configuration.length};

@@ -1,0 +1,32 @@
+vtest-expect exit=101
+
+running 6 tests
+test a_passes ... ok
+test b_ends ... FAILED
+test c_ends_without_a_panic - should panic ... FAILED
+test d_is_killed ... FAILED
+test e_says_nothing ... FAILED
+test f_passes ... ok
+
+failures:
+
+---- b_ends stdout ----
+one
+two
+
+---- c_ends_without_a_panic stdout ----
+three
+
+---- d_is_killed stdout ----
+before
+note: the test's process was ended by signal 9
+
+
+failures:
+    b_ends
+    c_ends_without_a_panic
+    d_is_killed
+    e_says_nothing
+
+test result: FAILED. 2 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out
+
