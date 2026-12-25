@@ -273,7 +273,8 @@ void Lowering::explicit_variables(Optional<Location> at)
    weak, in each unit that uses it ([abi:vague]) */
 Symbol Lowering::implicit_member(Class c, bool destructor, bool complete)
 {
-    if (!c.has_virtual_bases())
+    /* (Microsoft's ABI has one constructor for both) */
+    if (!c.has_virtual_bases() || (context.microsoft_layout() && !destructor))
         complete = false;
     for (const ImplicitMember &made : implicit_members)
         if (made.of == c && made.destructor == destructor &&
@@ -2439,6 +2440,31 @@ bool Lowering::unit_local(Declaration entity, const SymbolName &name)
     return name.unit_local() || has_local_symbol(entity);
 }
 
+/* [ext:gnu_attributes]: overloads that differ in their enable_if conditions
+   alone have one name by Microsoft's ABI */
+void Lowering::refuse_condition_alone(Function f, const OwnedBuffer &name)
+{
+    if (f.parameters().declared().conditions)
+        conditions_used = true;
+    if (!conditions_used)
+        return;
+    for (Declaration d : f.scope()) {
+        auto other = d.as_function();
+        if (!other || *other == f || !(other->name() == f.name()) ||
+            !symbols[other->index()])
+            continue;
+        OwnedBuffer its;
+        SymbolName mangler(context, its.get());
+        mangler.symbol(*other);
+        if (its.size() == name.size() &&
+            !memcmp(its.data(), name.data(), name.size())) {
+            refuse(f.where(), "ext:gnu_attributes",
+                   "overloads with one name by Microsoft's ABI");
+            return;
+        }
+    }
+}
+
 Symbol Lowering::function_symbol(Function f)
 {
     if (auto made = symbols[f.index()])
@@ -2454,6 +2480,8 @@ Symbol Lowering::function_symbol(Function f)
     OwnedBuffer name;
     SymbolName mangler(context, name.get());
     mangler.symbol(f);
+    if (context.microsoft_layout())
+        refuse_condition_alone(f, name);
     bool emitted = false;
     Symbol made = variant_symbol(f, unit_local(f, mangler), name, emitted);
     back_end.preserve(made, f.parameters().declared().convention);

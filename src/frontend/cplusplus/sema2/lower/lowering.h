@@ -938,6 +938,9 @@ class Lowering
        its class has no virtual bases */
     Symbol constructor_symbol(Function f, bool complete);
     bool complete_variant_elsewhere(Function f);
+    void refuse_condition_alone(Function f, const OwnedBuffer &name);
+    /* a function with an enable_if condition has a symbol */
+    bool conditions_used = false;
     Symbol complete_constructor(Function f);
     Symbol complete_destructor(Class c);
     /* [ext:gnu_attributes]: what is asked of a function's or variable's

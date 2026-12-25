@@ -156,7 +156,7 @@ class MicrosoftMangler
     void signed_number(int64_t value);
     /* the 32 bits of `value`, unsigned */
     void word(int64_t value);
-    void number_of(Type type, ConstantValue held);
+    void number_of(Type of, ConstantValue held);
     void text(std::string_view characters);
     void refuse(const char *label, const char *what);
 

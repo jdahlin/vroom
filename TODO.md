@@ -274,8 +274,7 @@ by its effect, whoever found it and however sure it is.
   (`struct D { int q; }; struct Y : D { int v; }; union U { int a; Y b; }; constexpr int f() { U u{1}; u.b.q = 6;
   return u.b.q; }`: `locate_assigned` does not go through the derived-to-base conversion).  An array or pointer is taken for a `bool` template argument,
   `noexcept` or `explicit`, which clang refuses.  Each with a run test.
-- [ ] **R24-167 The rest of C++ for Windows.**  Names, calls and array cookies of `x86_64-pc-windows-msvc` are made; refused are
-  vtables and RTTI (with them objects of classes with virtual functions or bases, whose layout is made: SPEC-msvc-layout.md),
+- [ ] **R24-167 The rest of C++ for Windows.**  Names, calls, array cookies of `x86_64-pc-windows-msvc` , class layout, virtual tables and RTTI are made; refused are
   landing pads (so most code needs `-fno-exceptions`), dynamic `thread_local`, pointers to members of classes with virtual bases,
   some places of `[[msvc::no_unique_address]]` members, and names that hold the address of a subobject or a pointer to a virtual member; all C++ for MinGW is.  SPEC-msvc-mangling.md has the
   names that are refused.  Of Microsoft's library `<cstdio>` and `<cstring>` compile; `<type_traits>` does not (a partial

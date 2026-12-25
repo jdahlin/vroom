@@ -147,7 +147,8 @@ parameter's type is deduced, `M` and the type follow:
 | empty pack | `$S`; of types or templates `$$V`; between two packs `$$Z` |
 
 A class template is its class key and name, an alias template `$$Y` and its
-name. The address of a subobject, and a pointer to a virtual member function or
+name. A template parameter object is `??__N`, its value and `@`, also as the
+argument of a reference (`$1`). The address of a subobject, and a pointer to a virtual member function or
 to a member of a class with virtual bases, are refused. See
 `template-values.cpp`, `template-parameters.cpp` and `declarations.cpp`.
 
@@ -210,4 +211,9 @@ letters (private, protected, public):
 | `$R0`, `$R2`, `$R4` P E D N | the same, then by entry E of the vbtable whose pointer is P bytes before, then N added |
 
 A thunk that adjusts the result (a covariant one) is public and has the type
-of the function it stands for.
+of the function it stands for.  cl leaves out the vtordisp in the table entry a
+covariant override adds, which gives a wrong `this` during construction
+(doc/UPSTREAM-BUGS.md, M2); v++, as clang, has it.  Two more differences have no
+effect: cl adjusts by a constant (`$4`) in some entries where v++ and clang go by
+the vbtable (`$R4`), and `??_R1`'s bits for private inheritance (1, 4, 8) are
+sometimes missing in cl's for a base that is ambiguous, to which no cast goes.
