@@ -14,12 +14,12 @@ did.  Each has its item in [TODO.md](../TODO.md).
 
 | Gone | Now | Item |
 |---|---|---|
-| C++ code for macOS and Windows (Microsoft names, vtables, RTTI, exceptions; Apple's array cookies, constructors that return `this`, dynamic `thread_local`) | an error; `-fsyntax-only` works, C is as before | R24-154 |
-| `-fcxx-prefix=`, `vbuild --shared-prefix` | unknown options; the headers are analysed in each file | R24-155 |
-| Rules of C++98 to C++17 where they differ from C++20's | some are kept, by `diff/language-features.inc`; the rest follow C++20 | R24-156 |
-| `-Wpsabi`, and some warnings of later editions' features | not given | R24-157 |
-| The `cxx-sema` suite: verdicts, types, lookups and layouts of clang's tests in every edition | `vtest sema2`: the error lines of the C++20 runs | R24-158 |
-| Most of `-fcxx-dump=`'s analysis outputs, `bindings` among them | `declaration-claims`, `lookup-claims`, `layout-claims` | R24-158 |
+| C++ code for macOS and Windows (Microsoft names, vtables, RTTI, exceptions; Apple's array cookies, constructors that return `this`, dynamic `thread_local`) | an error; `-fsyntax-only` works, C is as before | R24-160 |
+| `-fcxx-prefix=`, `vbuild --shared-prefix` | unknown options; the headers are analysed in each file | R24-161 |
+| Rules of C++98 to C++17 where they differ from C++20's | some are kept, by `diff/language-features.inc`; the rest follow C++20 | R24-162 |
+| `-Wpsabi`, and some warnings of later editions' features | not given | R24-163 |
+| The `cxx-sema` suite: verdicts, types, lookups and layouts of clang's tests in every edition | `vtest sema2`: the error lines of the C++20 runs | R24-164 |
+| Most of `-fcxx-dump=`'s analysis outputs, `bindings` among them | `declaration-claims`, `lookup-claims`, `layout-claims` | R24-164 |
 
 sema2 also takes more time: 48 % more instructions than sema1 on Stockfish at
 `-O0`, and 1,209 G against 1,103 G on Skia's files (2026-12-23).

@@ -28,7 +28,7 @@ namespace
 constexpr const char *frontend = "src/frontend/cplusplus/";
 constexpr int default_minimum_lines = 40;
 /* the parser's directories by the standard's clauses.  sema2/rules/ is to follow once its 121
-   findings are gone (TODO.md, R24-159) */
+   findings are gone (TODO.md, R24-165) */
 constexpr std::array<const char *, 9> clause_directories = {
     "basic",  "class",    "declaration", "exception", "expression",
     "module", "overload", "statement",   "template"};

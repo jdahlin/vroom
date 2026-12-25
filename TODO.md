@@ -215,17 +215,17 @@ by its effect, whoever found it and however sure it is.
   to member function (`bit-cast-member-pointer`), `sizeof(Z::x)` of an alias the parser cannot look into
   (`sizeof-member-of-opaque-alias`).  *Validate:* the named tests, `git show 289b103f21:src/test/cxx/run/NAME.cpp`, without
   their `-fno-sema2`.
-- [ ] **R24-154 C++ code for Windows and macOS.**  `v++` refuses to make any (`driver/compile.cpp`); the first analysis did,
+- [ ] **R24-160 C++ code for Windows and macOS.**  `v++` refuses to make any (`driver/compile.cpp`); the first analysis did,
   and it is deleted.  Missing for Windows: Microsoft names, vtables with virtual bases (vbptr, vtordisp), RTTI, exceptions,
   dynamic `thread_local`, the layout of a polymorphic class under `#pragma pack` and of virtual bases.  For macOS: array
   cookies, constructors that return `this`, dynamic `thread_local`, `__builtin_arm_clz`.  *Validate:* the tests of `289b103f21`:
   `src/test/cxx/{apple,mangle-ms,target}`, `asm-shape/a64-apple-sema2-packed-aggregates.cpp`,
   `asm-shape/x64-windows-long-double-libcalls.cpp`; the cross jobs of `msvc.yml`.
-- [ ] **R24-155 A shared header prefix for C++** (`-fcxx-prefix=`, `vbuild --shared-prefix`), on sema2: what made Skia's
+- [ ] **R24-161 A shared header prefix for C++** (`-fcxx-prefix=`, `vbuild --shared-prefix`), on sema2: what made Skia's
   library build in 6 s (doc/PLAN-cxx-prefix.md).  What it stood on has no caller now: `pp::main_enter` and
   the frozen prefix in `frontend/pp/translation-unit.cpp`, `share_from` in the lexer and parser, `stable-array.h`'s
   snapshots.  Use it or delete it.  *Validate:* `src/test/cxx/prefix` and `suite-cxx-prefix.cpp` of `289b103f21`.
-- [ ] **R24-156 Rules of C++98 to C++17 that sema2 lacks.**  A dynamic exception specification that names types is refused
+- [ ] **R24-162 Rules of C++98 to C++17 that sema2 lacks.**  A dynamic exception specification that names types is refused
   (`std::unexpected` is not called); C++98's implicit copies, value-initialization and explicit instantiation in another
   namespace follow C++20.  `<functional>`, `<regex>` and others are refused at C++17 (R24-143).  Of every tenth program of
   `cxx/run` with `-fsyntax-only`, 318 of 411 are taken as C++11 (the first analysis: 352), 336 as C++14 (354), 343 as C++17
@@ -233,16 +233,16 @@ by its effect, whoever found it and however sure it is.
   vir-direct-exception-specification,vir-direct-many-handlers,override-throw-in-specialization,explicit-instantiation-other-scope,
   bit-field-width-folded-new,temp.class.spec-late-member-partial-template-template}.cpp`, `src/test/eh/cxx_dynamic_spec*.cpp`
   and the `-std=c++98` to `c++17` cases of `src/test/diag/cxx*`.
-- [ ] **R24-157 C++ warnings that are not given**: `-Wpsabi` of vectors over 16 bytes, and extension warnings before C++11 and
+- [ ] **R24-163 C++ warnings that are not given**: `-Wpsabi` of vectors over 16 bytes, and extension warnings before C++11 and
   C++20.  *Validate:* `src/test/diag/{psabi_x86_vector_cxx*,cxx_new_array_class_bound,cxx_new_array_const_class_bound,
   cxx-adl-only-template-id-cxx17}.cpp` of `289b103f21`.
-- [ ] **R24-158 The `cxx-sema` suite compared more than `vtest sema2` does**: declaration and expression types, name lookup,
+- [ ] **R24-164 The `cxx-sema` suite compared more than `vtest sema2` does**: declaration and expression types, name lookup,
   layouts and symbols of clang's tests, in every edition, with clang's answers in `src/test/cxx/sema/clang-*.tsv`.  sema2
   prints `-fcxx-dump=declaration-claims`, `lookup-claims` and `layout-claims`, which nothing compares now.  The review
   findings against the first analysis's code were in this file too (`git show 289b103f21:TODO.md`); what they say of the language
   is worth trying on sema2: friend access by overload, unexpanded packs, member classes defined outside their class,
   `enable_if` redeclarations.
-- [ ] **R24-159 `vtest --check cxx-spec-anchors` reads the parser only.**  In `sema2/rules/` 87 functions of 40 lines or
+- [ ] **R24-165 `vtest --check cxx-spec-anchors` reads the parser only.**  In `sema2/rules/` 87 functions of 40 lines or
   more cite no `[label]` and 34 comments say what clang does without `[impl.clang]`.  Fix these, then add the directory to
   `check-anchors.cpp`.
 - [ ] **R24-134 [P] sema2: order and lifetime around temporaries (#1628).**  `f()[W().ar]`, `f()[p()]` and `*(f() + p())`
