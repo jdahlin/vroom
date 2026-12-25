@@ -35,7 +35,7 @@ static void shorten(common::Buffer *out, size_t first)
     if (length <= longest)
         return;
     std::array<uint8_t, 16> digest{};
-    common::digest_md5(out->p + first, length, digest.data());
+    common::digest_md5(out->p + first, length, digest);
     out->n = first;
     print(out, "??@");
     for (uint8_t byte : digest) {
@@ -339,46 +339,46 @@ void MicrosoftMangler::operator_name(Name name)
     };
     using enum PreprocessingOpOrPunc;
     static constexpr auto rows = std::to_array<Row>({
-        {Equal, "?4"},
-        {GreaterGreater, "?5"},
-        {LessLess, "?6"},
-        {Exclamation, "?7"},
-        {EqualEqual, "?8"},
-        {ExclamationEqual, "?9"},
-        {LeftBracket, "?A"},
-        {Arrow, "?C"},
-        {Star, "?D"},
-        {PlusPlus, "?E"},
-        {MinusMinus, "?F"},
-        {Minus, "?G"},
-        {Plus, "?H"},
-        {Ampersand, "?I"},
-        {ArrowStar, "?J"},
-        {Slash, "?K"},
-        {Percent, "?L"},
-        {Less, "?M"},
-        {LessEqual, "?N"},
-        {Greater, "?O"},
-        {GreaterEqual, "?P"},
-        {Comma, "?Q"},
-        {LeftParenthesis, "?R"},
-        {Tilde, "?S"},
-        {Caret, "?T"},
-        {Bar, "?U"},
-        {AmpersandAmpersand, "?V"},
-        {BarBar, "?W"},
-        {StarEqual, "?X"},
-        {PlusEqual, "?Y"},
-        {MinusEqual, "?Z"},
-        {SlashEqual, "?_0"},
-        {PercentEqual, "?_1"},
-        {GreaterGreaterEqual, "?_2"},
-        {LessLessEqual, "?_3"},
-        {AmpersandEqual, "?_4"},
-        {BarEqual, "?_5"},
-        {CaretEqual, "?_6"},
-        {Count, "?__L"},
-        {Spaceship, "?__M"},
+        {.token = Equal, .code = "?4"},
+        {.token = GreaterGreater, .code = "?5"},
+        {.token = LessLess, .code = "?6"},
+        {.token = Exclamation, .code = "?7"},
+        {.token = EqualEqual, .code = "?8"},
+        {.token = ExclamationEqual, .code = "?9"},
+        {.token = LeftBracket, .code = "?A"},
+        {.token = Arrow, .code = "?C"},
+        {.token = Star, .code = "?D"},
+        {.token = PlusPlus, .code = "?E"},
+        {.token = MinusMinus, .code = "?F"},
+        {.token = Minus, .code = "?G"},
+        {.token = Plus, .code = "?H"},
+        {.token = Ampersand, .code = "?I"},
+        {.token = ArrowStar, .code = "?J"},
+        {.token = Slash, .code = "?K"},
+        {.token = Percent, .code = "?L"},
+        {.token = Less, .code = "?M"},
+        {.token = LessEqual, .code = "?N"},
+        {.token = Greater, .code = "?O"},
+        {.token = GreaterEqual, .code = "?P"},
+        {.token = Comma, .code = "?Q"},
+        {.token = LeftParenthesis, .code = "?R"},
+        {.token = Tilde, .code = "?S"},
+        {.token = Caret, .code = "?T"},
+        {.token = Bar, .code = "?U"},
+        {.token = AmpersandAmpersand, .code = "?V"},
+        {.token = BarBar, .code = "?W"},
+        {.token = StarEqual, .code = "?X"},
+        {.token = PlusEqual, .code = "?Y"},
+        {.token = MinusEqual, .code = "?Z"},
+        {.token = SlashEqual, .code = "?_0"},
+        {.token = PercentEqual, .code = "?_1"},
+        {.token = GreaterGreaterEqual, .code = "?_2"},
+        {.token = LessLessEqual, .code = "?_3"},
+        {.token = AmpersandEqual, .code = "?_4"},
+        {.token = BarEqual, .code = "?_5"},
+        {.token = CaretEqual, .code = "?_6"},
+        {.token = Count, .code = "?__L"},
+        {.token = Spaceship, .code = "?__M"},
     });
     PreprocessingOpOrPunc token = name.operator_token();
     for (const Row &row : rows)
@@ -426,13 +426,14 @@ void MicrosoftMangler::plain_name(Declaration entity)
         uint64_t unit = 0;
         if (auto path = context.main_path)
             unit = common::digest_xxh3(*path, strlen(*path)) & UINT32_MAX;
-        std::array<char, 8> digits;
+        std::array<char, 8> digits{};
         size_t count = 0;
         do {
             digits[digits.size() - ++count] = "0123456789ABCDEF"[unit & 15];
             unit >>= 4;
         } while (unit);
-        print(made.get(), "?A0x", Text{digits.end() - count, count});
+        print(made.get(), "?A0x",
+              Text{.data = digits.end() - count, .length = count});
         source_name({made.data(), made.size()});
         return;
     }
@@ -515,11 +516,11 @@ void MicrosoftMangler::unnamed_type_name(Declaration entity)
             after = (*first).name();
             kind = "<unnamed-enum-";
         }
-    print(made.get(), Text{kind.data(), kind.size()});
+    print(made.get(), Text{.data = kind.data(), .length = kind.size()});
     if (after) {
         size_t length = 0;
         const char *spelled = context.spelling(*after, &length);
-        print(made.get(), Text{spelled, length});
+        print(made.get(), Text{.data = spelled, .length = length});
     } else {
         names_unit_local = names_unit_local || has_local_symbol(entity) ||
                            entity.scope().kind() == ScopeKind::Namespace;
@@ -553,14 +554,14 @@ void MicrosoftMangler::function_class(Function function)
     }
     /* (in the order of an ordinary, a static and a virtual member) */
     std::string_view letters = "QSU";
-    if (function.member_access() == MemberAccess::Private)
+    /* (a lambda's __invoke, which has no name in a program, is private) */
+    bool invoker = function.member_of()->is_closure() &&
+                   !function.name().is_operator() &&
+                   !function.is_called_on_object();
+    if (invoker || function.member_access() == MemberAccess::Private)
         letters = "ACE";
     else if (function.member_access() == MemberAccess::Protected)
         letters = "IKM";
-    /* (a lambda's __invoke, which has no name in a program) */
-    else if (function.member_of()->is_closure() &&
-             !function.name().is_operator() && !function.is_called_on_object())
-        letters = "ACE";
     size_t which = 0;
     if (!function.is_called_on_object())
         which = 1;
@@ -757,7 +758,7 @@ void MicrosoftMangler::parameter(Type of, ParameterAdjustment adjustment)
         remember(asked);
 }
 
-/* [ext:clang_pass_object_size]: the size's parameter is written as an
+/* [impl.clang], pass_object_size: the size's parameter is written as an
    enumeration of clang's */
 void MicrosoftMangler::pass_object_size(uint8_t object_size)
 {

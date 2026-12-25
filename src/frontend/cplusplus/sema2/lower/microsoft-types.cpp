@@ -51,12 +51,12 @@ void MicrosoftMangler::number(common::UInt128 magnitude, bool negative)
         print(out, static_cast<char>('0' + static_cast<int>(magnitude) - 1));
         return;
     }
-    std::array<char, 32> digits;
+    std::array<char, 32> digits{};
     size_t count = 0;
     for (; magnitude != 0; magnitude >>= 4)
         digits[digits.size() - ++count] =
             static_cast<char>('A' + static_cast<int>(magnitude & 15));
-    print(out, Text{digits.end() - count, count}, '@');
+    print(out, Text{.data = digits.end() - count, .length = count}, '@');
 }
 
 void MicrosoftMangler::type(Type written, Qualified qualified)
@@ -106,7 +106,14 @@ void MicrosoftMangler::class_type(Declaration named)
     if (named.as_enumeration()) {
         text("W4");
     } else {
-        switch (named.as_class()->key()) {
+        /* (one nothing instantiated: its template's) */
+        Class of = *named.as_class();
+        if (auto made = of.specialization();
+            made && !Type::of_class(of).is_complete())
+            if (auto pattern = made->of().pattern())
+                if (auto written = pattern->as_class())
+                    of = *written;
+        switch (of.key()) {
         case ClassKey::Union:
             text("T");
             break;
@@ -148,60 +155,87 @@ void MicrosoftMangler::fundamental_type(FundamentalType of)
         artificial_type("U", {made.data(), made.size()}, true);
         return;
     }
+    std::string_view code;
     switch (of) {
     case FundamentalType::Void:
-        return text("X");
+        code = "X";
+        break;
     case FundamentalType::SignedChar:
-        return text("C");
+        code = "C";
+        break;
     case FundamentalType::Char:
-        return text("D");
+        code = "D";
+        break;
     case FundamentalType::UnsignedChar:
-        return text("E");
+        code = "E";
+        break;
     case FundamentalType::ShortInt:
-        return text("F");
+        code = "F";
+        break;
     case FundamentalType::UnsignedShortInt:
-        return text("G");
+        code = "G";
+        break;
     case FundamentalType::Int:
-        return text("H");
+        code = "H";
+        break;
     case FundamentalType::UnsignedInt:
-        return text("I");
+        code = "I";
+        break;
     case FundamentalType::LongInt:
-        return text("J");
+        code = "J";
+        break;
     case FundamentalType::UnsignedLongInt:
-        return text("K");
+        code = "K";
+        break;
     case FundamentalType::Float:
-        return text("M");
+        code = "M";
+        break;
     case FundamentalType::Double:
-        return text("N");
+        code = "N";
+        break;
     case FundamentalType::LongDouble:
-        return text("O");
+        code = "O";
+        break;
     case FundamentalType::LongLongInt:
-        return text("_J");
+        code = "_J";
+        break;
     case FundamentalType::UnsignedLongLongInt:
-        return text("_K");
+        code = "_K";
+        break;
     case FundamentalType::Int128:
-        return text("_L");
+        code = "_L";
+        break;
     case FundamentalType::UnsignedInt128:
-        return text("_M");
+        code = "_M";
+        break;
     case FundamentalType::Bool:
-        return text("_N");
+        code = "_N";
+        break;
     case FundamentalType::Char8T:
-        return text("_Q");
+        code = "_Q";
+        break;
     case FundamentalType::Char16T:
-        return text("_S");
+        code = "_S";
+        break;
     case FundamentalType::Char32T:
-        return text("_U");
+        code = "_U";
+        break;
     case FundamentalType::WcharT:
-        return text("_W");
+        code = "_W";
+        break;
     case FundamentalType::StdNullptrT:
-        return text("$$T");
+        code = "$$T";
+        break;
     case FundamentalType::Float16:
-        return artificial_type("U", "_Float16", true);
+        artificial_type("U", "_Float16", true);
+        return;
     case FundamentalType::Bfloat16:
-        return artificial_type("U", "__bf16", true);
+        artificial_type("U", "__bf16", true);
+        return;
     /* (Windows' va_list is a char *) */
     case FundamentalType::BuiltinVaList:
-        return text("PEAD");
+        code = "PEAD";
+        break;
     case FundamentalType::None:
     case FundamentalType::BitPreciseInt:
     case FundamentalType::UnsignedBitPreciseInt:
@@ -210,7 +244,9 @@ void MicrosoftMangler::fundamental_type(FundamentalType of)
     case FundamentalType::Count:
         break;
     }
-    refuse("msvc.fundamental", "this fundamental type in a Microsoft name");
+    if (code.empty())
+        refuse("msvc.fundamental", "this fundamental type in a Microsoft name");
+    text(code);
 }
 
 void MicrosoftMangler::compound_type(Type written)
@@ -265,7 +301,7 @@ void MicrosoftMangler::compound_type(Type written)
         vector_type(*vector);
         return;
     }
-    /* [ext:clang_complex], [ext:clang_atomic]: templates of clang's own */
+    /* [ext:gnu_complex], [ext:clang_atomic]: templates of clang's own */
     Optional<Type> element;
     std::string_view of = "?$_Complex@";
     if (auto complex = written.as_complex())
@@ -324,8 +360,10 @@ void MicrosoftMangler::vector_type(VectorType vector)
     uint64_t bits = context.layout(vector.type())->size * 8;
     OwnedBuffer made;
     if (!vector.is_extended() && (bits == 64 || bits >= 128)) {
-        if (bits == 64 && of == FundamentalType::LongLongInt)
-            return artificial_type("T", "__m64", false);
+        if (bits == 64 && of == FundamentalType::LongLongInt) {
+            artificial_type("T", "__m64", false);
+            return;
+        }
         print(made.get(), "__m", bits);
         std::string_view letter = "T";
         bool intel = bits >= 128;
@@ -337,8 +375,10 @@ void MicrosoftMangler::vector_type(VectorType vector)
         } else if (of != FundamentalType::Float) {
             intel = false;
         }
-        if (intel)
-            return artificial_type(letter, {made.data(), made.size()}, false);
+        if (intel) {
+            artificial_type(letter, {made.data(), made.size()}, false);
+            return;
+        }
         made.get()->n = 0;
     }
     {

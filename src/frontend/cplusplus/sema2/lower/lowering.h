@@ -276,6 +276,10 @@ class Lowering
         };
         Described described = Described::Whole;
         bool has_result = false;
+        /* Microsoft's ABI: the address for a class a member function
+           returns is a parameter after the object's (result_group), and is
+           returned */
+        bool result_after_object = false;
         Passed result;
         OwnedArray<Group> groups;
         /* the group of each of the shape's parameters (its size's is the
@@ -285,7 +289,7 @@ class Lowering
 
         void add(const Passed &passed, bool unnamed);
     };
-    static constexpr uint32_t object_group = 0, vtt_group = 1;
+    static constexpr uint32_t object_group = 0, vtt_group = 1, result_group = 1;
     static uint32_t piece_count(const Passed &p);
     void abi_signature(const CallShape &shape, AbiSignature &out) const;
     /* Apple's arm64 ABI ("C++ ABI: Constructors and destructors ... return
@@ -1061,6 +1065,10 @@ class Lowering
     /* the object this constructor or destructor returns, where the target's
        do (structor_returns_object) */
     Optional<codegen::gen::Value> returned_object;
+    /* a return of a class whose object is made, or is in `pieces` */
+    void return_class(const codegen::gen::Passing &p,
+                      const codegen::gen::Value *pieces,
+                      codegen::gen::FunctionBuilder &b);
     /* [dcl.inline]/6: inline functions used and not lowered yet (each is
        emitted where it is used, after the unit's own functions) */
     OwnedArray<Function> inline_used;

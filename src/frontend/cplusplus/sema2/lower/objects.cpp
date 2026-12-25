@@ -300,7 +300,14 @@ void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
         out.has_result = true;
         out.result = {.scalar = Scalar::Ptr};
     }
-    if (out.has_result && out.result.aggregate)
+    if (context.microsoft_layout() && shape.member &&
+        shape.returns.as_class()) {
+        out.result_after_object = true;
+        auto layout = context.layout(shape.returns);
+        out.result.passing = PassingRules::in_memory(
+            {.size = layout->size, .align = layout->alignment}, true);
+        out.signature.result(Scalar::Ptr);
+    } else if (out.has_result && out.result.aggregate)
         out.signature.result(out.result.passing);
     else if (out.has_result)
         out.signature.result(out.result.scalar);
@@ -308,6 +315,8 @@ void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
         out.signature.variadic();
     const Passed pointer{.scalar = Scalar::Ptr};
     if (shape.member)
+        out.add(pointer, false);
+    if (out.result_after_object)
         out.add(pointer, false);
     if (shape.vtt)
         out.add(pointer, false);

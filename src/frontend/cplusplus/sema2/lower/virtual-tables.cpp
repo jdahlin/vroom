@@ -669,7 +669,8 @@ void Lowering::thunk_body(const ThunkBody &body)
     vir::Function built{};
     FunctionBuilder b = body_builder(built, abi.signature);
     OwnedArray<Value> arguments;
-    bool aggregate = abi.has_result && abi.result.aggregate;
+    bool aggregate =
+        abi.has_result && abi.result.aggregate && !abi.result_after_object;
     if (aggregate && abi.result.passing.kind == Passing::Kind::Result)
         arguments.append(b.result_pointer());
     uint32_t object = arguments.size();
@@ -697,7 +698,9 @@ void Lowering::thunk_body(const ThunkBody &body)
         b.return_pieces(abi.result.passing, pieces.data());
     } else {
         Scalar scalar = Scalar::I32;
-        if (abi.has_result)
+        if (abi.result_after_object)
+            scalar = Scalar::Ptr;
+        else if (abi.has_result)
             scalar = abi.result.scalar;
         Value value = b.call(callee, abi.signature, arguments.data(),
                              arguments.size(), scalar, abi.has_result);

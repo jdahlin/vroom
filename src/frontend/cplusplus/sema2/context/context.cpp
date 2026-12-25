@@ -547,6 +547,9 @@ void Context::record_local_instance(Variable pattern, Variable instance)
         storage.local_instances.try_emplace(
             {Declaration(pattern).index(), Declaration(*function).index()},
             Declaration(instance).index());
+    if (instance.storage_duration() != StorageDuration::Automatic)
+        static_patterns.try_emplace(Declaration(instance).index(),
+                                    Declaration(pattern).index());
 }
 
 Optional<Variable> Context::local_instance(Variable pattern,
@@ -1246,6 +1249,9 @@ uint32_t Context::block_number(Declaration local) const
         return block_number(*from);
     auto function = local.scope().function();
     if (local.as_variable()) {
+        if (auto from = static_patterns.find(local.index());
+            from != static_patterns.end())
+            return block_number(Declaration(storage, from->second));
         for (LocalStatic at : local_statics.of(function))
             if (at.variable == local.index())
                 return at.block;

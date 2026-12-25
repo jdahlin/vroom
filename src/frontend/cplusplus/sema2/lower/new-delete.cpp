@@ -58,7 +58,7 @@ static Elements elements_of(Type type)
 
 /* [abi:array-cookies]: the bytes before the elements: the count, and room
    to align them; Apple's arm64: the element's size, then the count, then
-   the room */
+   the room; Microsoft's: the count, then the room */
 uint64_t Lowering::cookie_bytes(Type element) const
 {
     uint64_t least = 8;
@@ -72,6 +72,8 @@ Value Lowering::cookie_count(Value elements, uint64_t cookie,
 {
     if (back_end.target() == vir::Target::A64Darwin)
         return b.offset(elements, 8 - static_cast<int64_t>(cookie));
+    if (context.microsoft_layout())
+        return b.offset(elements, -static_cast<int64_t>(cookie));
     return b.offset(elements, int64_t{-8});
 }
 
@@ -518,7 +520,10 @@ void Lowering::delete_expression(Expression e, FunctionBuilder &b)
         live.resize(mark);
         deallocate(freed, b);
     } else if (form.array) {
-        freed.size = none_value;
+        /* ([impl.clang]: Microsoft's ABI keeps no count for a sized
+           deallocation function's sake, which is given an element's) */
+        if (!context.microsoft_layout())
+            freed.size = none_value;
         if (form.cookie) {
             uint64_t cookie = cookie_bytes(elements.of);
             freed.storage = b.offset(object, -static_cast<int64_t>(cookie));

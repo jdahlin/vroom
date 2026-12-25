@@ -64,7 +64,7 @@ static void md5_block(std::array<uint32_t, 4> &state, const uint8_t *block)
     state[3] += d;
 }
 
-void digest_md5(const void *data, size_t len, uint8_t out[16])
+void digest_md5(const void *data, size_t len, std::array<uint8_t, 16> &out)
 {
     std::array<uint32_t, 4> state = {0x67452301, 0xefcdab89, 0x98badcfe,
                                      0x10325476};
@@ -85,7 +85,7 @@ void digest_md5(const void *data, size_t len, uint8_t out[16])
     if (size == 128)
         md5_block(state, last.data() + 64);
     for (uint32_t i = 0; i < 4; i++)
-        vbytes_store_u32(out + size_t{4} * i, state[i]);
+        vbytes_store_u32(out.data() + size_t{4} * i, state[i]);
 }
 
 } // namespace common

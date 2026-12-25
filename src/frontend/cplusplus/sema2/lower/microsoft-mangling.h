@@ -39,7 +39,7 @@ class MicrosoftMangler
        has none ([msvc.name]) */
     void symbol(Declaration entity);
     /* ... of a constructor or destructor */
-    void structor_symbol(Function structor, MicrosoftStructor which);
+    void structor_symbol(Function function, MicrosoftStructor which);
     /* ... of the implicitly-defined default constructor or the destructor
        of `c` */
     void implicit_member_symbol(Class c, bool destructor,
@@ -106,7 +106,7 @@ class MicrosoftMangler
     void convention(CallingConvention of);
     void return_type(Function function);
     void placeholder_return(Type written, Qualified qualified);
-    void parameter(Type type, ParameterAdjustment adjustment);
+    void parameter(Type of, ParameterAdjustment adjustment);
     void pass_object_size(uint8_t object_size);
     /* [msvc.object] */
     void variable_encoding(Variable variable);

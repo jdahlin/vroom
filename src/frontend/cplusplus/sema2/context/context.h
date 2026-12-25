@@ -2084,6 +2084,8 @@ class Context : public Diagnostics
         uint32_t block = 0;
     };
     BlockEntities<LocalStatic> local_statics;
+    /* ... an instantiation's, the variables of its pattern they are from */
+    unordered_map<DeclarationIndex, DeclarationIndex> static_patterns;
     /* the blocks of the function whose body is analysed: the number of the
        last one begun and that of the innermost (block_number()) */
     struct BlockNumbers {

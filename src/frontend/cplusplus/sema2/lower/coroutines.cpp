@@ -527,7 +527,7 @@ void Lowering::coroutine_result(uint32_t unreturned, FunctionBuilder &b)
             b.load_pieces(p, at, p.align, pieces.data());
         leave(b);
         if (!failed)
-            b.return_pieces(p, pieces.data());
+            return_class(p, pieces.data(), b);
         return;
     }
     Value value;

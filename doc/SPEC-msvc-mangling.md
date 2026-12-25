@@ -32,9 +32,24 @@ is entered in a ten-entry name table. A repeat is its single-digit index
 without a trailing `@`. Constructor, destructor and operator names use the
 special codes below rather than an identifier; enclosing scope names still
 enter the table. The name table is shared with named types in the signature.
-Named class and namespace scopes are supported. Local, anonymous and template
-scopes are refused. `basics.cpp`, `c-linkage.cpp`, `classes.cpp`, `nested-classes.cpp` and
-`special-members.cpp` check ordinary, C-linkage and repeated names.
+An unnamed namespace is `?A0x` and eight hexadecimal digits, a hash of the main
+file's path; an unnamed type is `<unnamed-type-NAME>` after what it names or
+declares, else numbered. The scope of an entity of a block is `?`, the block's
+number, `?`, and the function's whole name. A function's own block is 1; the
+others count from 2 in the order they begin, with those of `if`, `for`, `while`
+and `switch` statements that declare nothing counted too (an instantiation's
+blocks have its template's numbers). A template's name is `?$`, the name and
+the arguments ([msvc.template]) with tables of their own, and enters the outer
+table as a whole. `basics.cpp`, `c-linkage.cpp`, `classes.cpp`,
+`nested-classes.cpp` and `block-scope.cpp` check these names.
+
+The tests are in `src/test/cxx/mangle-ms` (`vtest cxx-mangle-unit`); their
+symbols are clang's. Known differences from clang: `__restrict` of a member
+function or a reference (`I`) is not in our types and missing; a `const` or
+array parameter in a nested function type; the names of dynamic initializers
+(`??__E`, internal) are our own. A static variable of an inline function is
+guarded by our own runtime's guard, not Microsoft's `??_B` or `$TSS` one, so
+such a variable is not shared with objects of cl.exe.
 
 ## [msvc.fundamental] Fundamental types
 
@@ -99,16 +114,36 @@ write parameter types and `@`, or `Z` in place of `@` for variadic functions.
 The signature ends `Z`, except the nested noexcept case in [msvc.cv].
 Parameter types with multi-byte encodings occupy a ten-entry type table;
 repetitions use the digit of the earlier entry. Nested function signatures
-share this table with the enclosing signature. See `members.cpp`,
-`special-members.cpp`, `variadic.cpp` and `function-pointers.cpp`.
+share this table with the enclosing signature. See `variadic.cpp` and `function-pointers.cpp`.
 
 ## [msvc.object] Variables
 
 A namespace variable's storage code is `3`; private, protected and public
 static members use `0`, `1`, `2`. Follow it with the type and cv code. A
 pointer object has `E` and its pointee's cv after the type. This does not
-cover local statics, non-static fields or the Microsoft object model. See
-`fundamental.cpp`, `members.cpp`, `pointers.cpp` and `qualifiers.cpp`.
+cover non-static fields or the Microsoft object model. See
+`fundamental.cpp`, `pointers.cpp` and `qualifiers.cpp`.
+
+## [msvc.template] Template arguments
+
+A type is written as such (`$$C` before a cv-qualified one, `$$A6` for a
+function type, `$$B` for an array). A value begins with `$`; where the
+parameter's type is deduced, `M` and the type follow:
+
+| Value | Code |
+|---|---|
+| integer, enumerator, null pointer | `0` and the number, signed in 64 bits |
+| `float`, `double`, `_Float16`, `__bf16` | `A`, `B`, `V`, `W` and the bits as a number |
+| address of an object or function | `1?` and its name and type |
+| pointer to data member | `0` and the offset; null is -1, or 0 with a virtual table pointer |
+| pointer to member function | `1?` and the function; `H?`, the function and an adjustment under multiple inheritance |
+| class object | `2` (a union `7`), its class, its elements in order, `@`; an array `3`, the element type, each element and `@`, `@` |
+| empty pack | `$S`; of types or templates `$$V`; between two packs `$$Z` |
+
+A class template is its class key and name, an alias template `$$Y` and its
+name. The address of a subobject, and a pointer to a virtual member function or
+to a member of a class with virtual bases, are refused. See
+`template-values.cpp`, `template-parameters.cpp` and `declarations.cpp`.
 
 ## [msvc.special] Special and operator names
 
@@ -116,7 +151,7 @@ Constructors use `?0`, ordinary destructors `?1` after the initial `?`.
 Deleting destructors, vftables, RTTI, and thunks need separate productions.
 The operator table below is checked by `operators.cpp` and
 `operators-more.cpp`; the harness requires a fixture for every implemented
-operator code; other operators and allocation functions are refused.
+operator code.
 
 | Operator | Code | Operator | Code | Operator | Code |
 |---|---|---|---|---|---|

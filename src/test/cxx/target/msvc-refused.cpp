@@ -1,0 +1,86 @@
+/* What Microsoft's ABI has another way of and v++ does not make yet: each
+   REFUSED is one case, an error and never Linux's code (suite-cxx-target.cpp) */
+#if REFUSED == 1
+struct A {
+    virtual int f();
+};
+int A::f()
+{
+    return 1;
+}
+#elif REFUSED == 2
+struct A {
+    virtual int f();
+};
+int call(A &a)
+{
+    return a.f();
+}
+#elif REFUSED == 3
+struct A {
+    int x;
+};
+struct B : virtual A {
+};
+void make()
+{
+    B b;
+}
+#elif REFUSED == 4
+struct A {
+    virtual ~A();
+};
+void remove(A *a)
+{
+    delete a;
+}
+#elif REFUSED == 5
+struct A {
+    virtual int f();
+};
+struct B : A {
+};
+B *cast(A *a)
+{
+    return dynamic_cast<B *>(a);
+}
+#elif REFUSED == 6
+struct A {
+    virtual int f();
+};
+auto member()
+{
+    return &A::f;
+}
+#elif REFUSED == 7
+struct A {
+    ~A();
+};
+void g();
+void unwinds()
+{
+    A a;
+    g();
+}
+#elif REFUSED == 8
+void raise()
+{
+    throw 1;
+}
+#elif REFUSED == 9
+int f();
+thread_local int dynamic = f();
+int read()
+{
+    return dynamic;
+}
+#elif REFUSED == 10
+template <int *P> void f()
+{
+}
+int a[4];
+void g()
+{
+    f<&a[1]>();
+}
+#endif

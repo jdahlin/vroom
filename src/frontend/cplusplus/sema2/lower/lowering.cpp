@@ -390,6 +390,15 @@ void Lowering::return_nothing(FunctionBuilder &b)
         b.return_void();
 }
 
+void Lowering::return_class(const Passing &p, const Value *pieces,
+                            FunctionBuilder &b)
+{
+    if (returned_object)
+        return_nothing(b);
+    else
+        b.return_pieces(p, pieces);
+}
+
 bool Lowering::finish_void_body(Location at, vir::Function &built,
                                 FunctionBuilder &b)
 {
@@ -553,12 +562,16 @@ void Lowering::function(Function f, Optional<Symbol> as)
         b.variadic();
     returned = result;
     /* (SPEC-vir.md 9.3: the sret pointer read first, with the parameters) */
-    if (result.aggregate && result.passing.kind == Passing::Kind::Result) {
+    result_in_memory =
+        result.aggregate && result.passing.kind == Passing::Kind::Result;
+    if (result_in_memory && !abi.result_after_object)
         result_object = b.result_pointer();
-        result_in_memory = true;
-    }
     OwnedArray<Value> incoming;
     incoming_pieces(abi, incoming, b);
+    if (abi.result_after_object) {
+        result_object = incoming[result_group];
+        returned_object = result_object;
+    }
     if (member)
         this_value = incoming[object_group];
     if (shape.returns_object)
@@ -1094,7 +1107,7 @@ void Lowering::return_statement(Statement s, FunctionBuilder &b)
             if (p.kind == Passing::Kind::Registers && !failed)
                 b.load_pieces(p, at, p.align, pieces.data());
             if (!failed)
-                b.return_pieces(p, pieces.data());
+                return_class(p, pieces.data(), b);
             return;
         }
         if (in_statement_expression && !elided.empty())
@@ -1109,7 +1122,7 @@ void Lowering::return_statement(Statement s, FunctionBuilder &b)
             b.load_pieces(p, at, p.align, pieces.data());
         leave(b);
         if (!failed)
-            b.return_pieces(p, pieces.data());
+            return_class(p, pieces.data(), b);
         return;
     }
     /* [dcl.init.ref]: a reference result is bound to the operand's
@@ -2003,11 +2016,14 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
         destination = into.value_or(Value{});
         if (!into)
             destination = temporary(shape.returns, b);
-        if (result.passing.kind == Passing::Kind::Result)
+        if (result.passing.kind == Passing::Kind::Result &&
+            !abi.result_after_object)
             arguments.append(destination);
     }
     if (object_pointer)
         arguments.append(b.to_piece(*object_pointer, Scalar::Ptr));
+    if (abi.result_after_object)
+        arguments.append(b.to_piece(destination, Scalar::Ptr));
     if (base && base->vtt)
         arguments.append(b.to_piece(*base->vtt, Scalar::Ptr));
     /* [expr.call]/8: "the initialization and destruction of each parameter
@@ -2043,8 +2059,12 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     }
     if (has_result && result.aggregate) {
         std::array<Value, 4> pieces{};
-        b.call(callee, abi.signature, arguments.data(), arguments.size(),
-               &result.passing, pieces.data());
+        if (abi.result_after_object)
+            (void)b.call(callee, abi.signature, arguments.data(),
+                         arguments.size(), Scalar::Ptr, true);
+        else
+            b.call(callee, abi.signature, arguments.data(), arguments.size(),
+                   &result.passing, pieces.data());
         b.unwind_to({});
         if (result.passing.kind == Passing::Kind::Registers)
             b.store_pieces(result.passing, destination,
