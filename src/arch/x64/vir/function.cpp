@@ -736,14 +736,6 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
         static_cast<uint32_t *>(common::vector_reserve(
             context->lowering_labels, &context->lowering_label_capacity,
             f->block_count + 1, sizeof *x64_vir_context.label));
-    e->vir_try = true;
-    e->vir_failure_reason = nullptr;
-    if (VSETJMP(e->bail_jump)) {
-        *why = e->vir_failure_reason ? e->vir_failure_reason
-                                     : VIRBUILD_FAILURE(x64_lowering_failed);
-        e->vir_try = false;
-        return false;
-    }
     e->is_reachable = true;
     x64_begin(e, sym);
     e->x64_context->stack_pointer_frame = spframe;
@@ -933,7 +925,6 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
             x->records[--x->record_count];
     }
     x64_finish(e, sym, x64_vir_result_registers(f));
-    e->vir_try = false;
     *why = nullptr;
     return true;
 }

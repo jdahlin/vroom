@@ -129,6 +129,13 @@ foreach(target x86_64 aarch64)
     sh ${OUT}/v++ ${SRC}/test/driver/allocation-check.c ${object} ${target}-linux-gnu)
   vcc_test_properties(allocation-check-failure-${target} PROPERTIES LABELS "checks;fast")
 endforeach()
+# a refusal at the start of arm64's lowering, before it has made anything, is an error with its reason
+if(NOT MSVC) # (the command is sh's)
+  vcc_add_test(NAME lowering-refusal COMMAND sh -c
+    [=[rm -f "$3"; VCC_TEST_EXCEPTIONS_LOWERING=1 "$1" --target=aarch64-linux-gnu -c "$2" -o "$3" 2> "$3.err"; test $? = 1 && test ! -e "$3" && grep -q "cannot compile function '_Z6caught.*an invoke or landing pad the lowering does not take" "$3.err"]=]
+    sh ${OUT}/v++ ${SRC}/test/driver/lowering-refusal.cpp ${OUT}/lowering-refusal.o)
+  vcc_test_properties(lowering-refusal PROPERTIES LABELS "checks;fast")
+endif()
 # virtest --equiv-dump on the dumps of two made-up pipelines (src/test/vir-equiv): one that drops a slot and keeps what
 # the function does, and one whose `simplify` adds 2 for 1, which it must name
 vcc_add_test(NAME equiv-dump-right COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/right.txt)
