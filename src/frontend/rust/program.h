@@ -204,7 +204,8 @@ class Program
     /* what <T as Trait>::Name stands for */
     Type *projected(const TypeParameter &p);
     /* how a call of f uses it, itself or through a reference */
-    Use use_of_call(Type *f);
+    /* ... with that many arguments, if it is known */
+    Use use_of_call(Type *f, int arguments = -1);
     /* the bounds in scope say that wanted.self() has the trait; the only one
        that does is `by` */
     Match match_bounds(const TraitRef &wanted, bool commits, const Bound *&by);
@@ -249,6 +250,7 @@ class Program
     bool meets_packed = false;
     /* the enum's discriminants numbered and its tag chosen */
     void number_variants(Adt &a);
+    void number_wide(Adt &a, Variant &v, Type *number);
     /* the discriminant of a's variant v, as `number` */
     Evaluation number_of_variant(Adt &a, uint32_t v, Type *number, Bits &bits);
     static Type *number_of(const Adt &a, TypeTable &types);

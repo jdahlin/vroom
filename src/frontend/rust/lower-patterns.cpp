@@ -22,6 +22,15 @@ Value FunctionLowering::load_tag(Type *t, Value address)
     if (layout.is_single)
         return b.integer(codegen::gen::scalar_type(t->adt->tag),
                          t->adt->variants[layout.largest].value);
+    if (t->adt->has_wide_tag) {
+        Value index = size_constant(0);
+        for (const Variant &v : t->adt->variants)
+            if (v.index)
+                index = b.select(wide_compare(Compare::Eq, types.usize, address,
+                                              wide_number(v.bits)),
+                                 size_constant(v.index), index);
+        return index;
+    }
     if (!layout.is_tagless)
         return load_scalar(t->adt->tag, address);
     const Scalar scalar = layout.tag.scalar;
@@ -76,6 +85,15 @@ Value FunctionLowering::discriminant(Type *t, Value address)
     if (layout.is_tagless)
         tag = Scalar::I32;
     return b.convert(load_tag(t, address), tag, Scalar::I64);
+}
+
+/* ... of an enum whose are of 128 bits */
+Value FunctionLowering::wide_discriminant(Type *t, Value address)
+{
+    const Layout &layout = program.layout_of(t);
+    if (layout.is_single)
+        return wide_number(t->adt->variants[layout.largest].bits);
+    return make_wide(open_wide(address));
 }
 
 Value FunctionLowering::local_slot(Local *local)

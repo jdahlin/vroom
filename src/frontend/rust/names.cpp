@@ -718,9 +718,10 @@ void Collector::report(Import &i)
     if (imports_macro(unit, i))
         return;
     /* (one that no module here defines) */
-    if (unit.is_named(path.last().name, "offset_of") &&
-        may_be_built_in(unit, path))
-        return;
+    for (const char *name : {"offset_of", "requires", "ensures"})
+        if (unit.is_named(path.last().name, name) &&
+            may_be_built_in(unit, path))
+            return;
     Resolved r = unit.resolve(path, segments, Namespace::Type, true);
     uint32_t at = r.next;
     if (at >= segments)

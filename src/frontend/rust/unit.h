@@ -170,6 +170,7 @@ class Unit
     /* what cfg() asks of the target */
     int target = 0; /* pp::PpLinuxX8664, ... */
     bool has_debug_assertions = false, checks_overflow = false;
+    bool checks_contracts = false;
     bool is_msvc = false;
     /* the library is 1.97's, not 1.49's or the stand-in */
     bool has_newer_library = false;

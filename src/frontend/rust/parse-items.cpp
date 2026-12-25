@@ -366,8 +366,14 @@ void Parser::represent(Representation &r)
         r.is_c = true;
         return;
     }
+    if (unit.is_named(name, "simd")) {
+        r.is_simd = true;
+        /* (core::arch's, arch.cpp) */
+        r.is_vector = scope->in_core && r.is_c;
+        return;
+    }
     for (const char *number : {"u8", "i8", "u16", "i16", "u32", "i32", "u64",
-                               "i64", "usize", "isize"})
+                               "i64", "u128", "i128", "usize", "isize"})
         if (unit.is_named(name, number)) {
             r.number = name;
             return;
@@ -401,9 +407,6 @@ void Parser::represent(Representation &r)
             r.packed = static_cast<uint32_t>(bytes);
         return;
     }
-    if (scope->in_core && unit.is_named(name, "simd"))
-        r.is_vector = true;
-    /* (of the library's: only simd's alignment differs) */
     if (!scope->in_core)
         unsupported("this representation");
 }
@@ -513,6 +516,10 @@ void Parser::attribute(Attributes &given)
             expect(TokenKind::CloseGroup);
     } else if (unit.is_named(name, "track_caller")) {
         given.is_tracked = true;
+    } else if ((unit.is_named(name, "requires") ||
+                unit.is_named(name, "ensures")) &&
+               at(TokenKind::LeftParenthesis)) {
+        contract_clause(unit.is_named(name, "ensures"));
     } else if (unit.is_named(name, "rustc_std_internal_symbol")) {
         given.is_internal = scope->in_core;
         given.keeps_name = !scope->in_core;
@@ -572,6 +579,8 @@ void Parser::attribute(Attributes &given)
         while (!at(TokenKind::End) && !closes(current.kind)) {
             if (at_word("deref_patterns"))
                 scope->root()->has_deref_patterns = true;
+            if (at_word("fn_traits"))
+                scope->root()->has_fn_traits = true;
             if (at_word("specialization") || at_word("min_specialization"))
                 scope->root()->may_specialize = !scope->in_core;
             skip_tree();
@@ -698,6 +707,7 @@ void Parser::attribute(Attributes &given)
 Attributes Parser::attributes()
 {
     Attributes given;
+    clauses = {};
     while (at(TokenKind::Hash)) {
         advance();
         expect(TokenKind::LeftBracket);
@@ -1335,10 +1345,14 @@ Convention Parser::calling_convention()
     if (is_unwinding)
         name.remove_suffix(strlen("-unwind"));
     /* (the Fn traits' own, "rust-call": their calls are not made by it) */
-    const bool is_rust = (name == "Rust" && !is_unwinding) ||
-                         (scope->in_core && name == "rust-call");
-    if (!is_rust && name != "C" &&
-        (name != "system" || unit.target == pp::PpWin64))
+    const bool is_rust =
+        (name == "Rust" && !is_unwinding) || name.starts_with("rust-");
+    const bool is_windows = unit.target == pp::PpWin64;
+    const bool is_own =
+        name == "C" || name == "cdecl" || name == "unadjusted" ||
+        (name == "system" && !is_windows) ||
+        (name == "sysv64" && !is_windows && unit.architecture() == "x86_64");
+    if (!is_rust && !is_own)
         unsupported("this calling convention");
     advance();
     return {.is_c = !is_rust, .is_unwinding = is_unwinding};
@@ -1349,6 +1363,8 @@ Function *Parser::function(bool in_block)
 {
     auto *f = unit.pool.make<Function>();
     f->module = scope;
+    const Contract given = clauses;
+    clauses = {};
     expect(TokenKind::Fn);
     f->at = current.at;
     f->name = identifier();
@@ -1369,12 +1385,22 @@ Function *Parser::function(bool in_block)
     where_clause(f->generics);
     if (in_block && take(TokenKind::Semicolon))
         return f;
+    clauses = given;
+    Contract contract;
+    written_contract(contract);
     if (!at(TokenKind::LeftBrace) && !at(TokenKind::OpenGroup)) {
         fail("{");
         return f;
     }
     f->body = unit.pool.make<Block>();
-    read_later({.into = f->body, .function = f});
+    UnreadBody later{.into = f->body, .function = f};
+    if (unit.checks_contracts &&
+        (contract[0].is_there || contract[1].is_there)) {
+        auto *kept = unit.pool.make<Contract>();
+        *kept = contract;
+        later.contract = kept;
+    }
+    read_later(later);
     skip_tree();
     return f;
 }
@@ -1458,7 +1484,18 @@ void Parser::make_intrinsic(Function &f)
         f.is_c = true;
         f.link_name = unit.intern(unit.pool.text(
             in_c.data(), in_c.size(), suffix.data(), suffix.size(), ""));
-    } else if (f.intrinsic == Intrinsic::None && !f.body) {
+        return;
+    }
+    std::string_view name{unit.text_of(f.name),
+                          static_cast<size_t>(unit.length_of(f.name))};
+    constexpr std::string_view simd = "simd_";
+    if (name.starts_with(simd)) {
+        name.remove_prefix(simd.size());
+        f.lanes = lanes_named(name);
+        if (f.lanes)
+            f.intrinsic = Intrinsic::Lanes;
+    }
+    if (f.intrinsic == Intrinsic::None && !f.body) {
         f.body = unit.pool.make<Block>();
         f.body->refused = "this intrinsic";
     }
@@ -2759,7 +2796,8 @@ void Parser::file()
         item(attributes());
 }
 
-void Parser::function_body(Block &into, const Function *function)
+void Parser::function_body(Block &into, const Function *function,
+                           const Contract *contract)
 {
     /* (a function in a function's body is as deep as it is written) */
     if (scope->in_core)
@@ -2771,6 +2809,8 @@ void Parser::function_body(Block &into, const Function *function)
     const char *refused = into.refused;
     into = *made;
     into.refused = refused;
+    if (contract)
+        contract_body(into, *contract);
     if (function && function->coroutine != Coroutine::None)
         coroutine_body(into, *function);
 }
@@ -2844,7 +2884,8 @@ void parse_crate(Unit &unit, uint32_t source, Module *root)
     for (uint32_t i = 0; i < bodies.size(); i++) {
         const UnreadBody body = bodies[i];
         if (body.kind == UnreadBody::Kind::Function)
-            Parser(unit, bodies, body).function_body(*body.into, body.function);
+            Parser(unit, bodies, body)
+                .function_body(*body.into, body.function, body.contract);
         else if (body.kind == UnreadBody::Kind::Constant)
             Parser(unit, bodies, body).constant_value(*body.constant);
     }

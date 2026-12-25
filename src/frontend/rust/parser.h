@@ -76,11 +76,26 @@ struct Attributes {
 /* a function's body, read once the crate's items are: it may call a macro by
    a path to one that is defined after it.  So may a constant's value, and what
    is a call among the items themselves */
+/* a place in the tokens */
+struct Stream {
+    List<Token> tokens;
+    uint32_t position = 0;
+    Token current;
+};
+
+/* #[requires(c)], #[ensures(|result| c)]: at its delimiter */
+struct ContractClause {
+    Stream at;
+    bool is_there = false;
+};
+using Contract = std::array<ContractClause, 2>;
+
 struct UnreadBody {
     enum class Kind : uint8_t { Function, Constant, Items, Read };
     Kind kind = Kind::Function;
     Block *into = nullptr;
     const Function *function = nullptr; /* ... whose body it is */
+    const Contract *contract = nullptr;
     Constant *constant = nullptr;
     /* Items: Parser's */
     const char *beside = "", *inside = "";
@@ -109,7 +124,8 @@ class Parser
     /* the file's items */
     void file();
     /* a block as `into` */
-    void function_body(Block &into, const Function *function);
+    void function_body(Block &into, const Function *function,
+                       const Contract *contract);
     void constant_value(Constant &of);
     /* a call among items; false: its macro is not there yet, unless is_last */
     bool late_items(bool is_last);
@@ -120,11 +136,6 @@ class Parser
 
   private:
     /* where the parser is: in a file, or in what a macro's call became */
-    struct Stream {
-        List<Token> tokens;
-        uint32_t position = 0;
-        Token current;
-    };
     /* a rule's side as it is read, and the variables of its matcher */
     struct MacroNodes {
         OwnedArray<MacroNode> nodes;
@@ -427,6 +438,16 @@ class Parser
     Expression *coroutine_expression();
     Expression *yield_expression();
     Expression *for_await(Expression *loop, const Token &label);
+    void contract_clause(bool ensures);
+    void written_contract(Contract &out);
+    Expression *condition_of(const ContractClause &clause,
+                             OwnedArray<Statement> &statements);
+    Expression *library_call(Location at,
+                             common::VspanRange<const char *const> names,
+                             List<Expression *> arguments);
+    void contract_body(Block &into, const Contract &contract);
+    /* those of the attributes before the function that comes */
+    Contract clauses;
     void returns_coroutine(Function *f, OwnedArray<TypeSyntax *> &found);
     void coroutine_body(Block &into, const Function &f);
     Pattern *binding_of(Name name, Location at);

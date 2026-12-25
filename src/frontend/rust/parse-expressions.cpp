@@ -1226,7 +1226,8 @@ void Parser::expression_statement(OwnedArray<Statement> &out, Expression *&tail)
     s.at = current.at;
     bool is_complete = false;
     s.value = statement_expression(is_complete);
-    if (at(TokenKind::RightBrace) || at(TokenKind::End)) {
+    /* (a contract's condition is in parentheses) */
+    if (closes(current.kind) || at(TokenKind::End)) {
         tail = s.value;
         return;
     }

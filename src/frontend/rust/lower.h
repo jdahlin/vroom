@@ -498,6 +498,8 @@ class FunctionLowering
     Value shift(Operator op, Type *t, Value x, Value y, Type *amount);
     Value convert_number(Value v, Type *from, Type *to);
     Value float_to_integer(Value v, Type *from, Type *to);
+    /* `as` between numbers */
+    Value cast_number(Value v, Type *from, Type *to);
     /* is_negated: != */
     Value tuples_differ(Type *t, Value x, Value y);
     Value compare_wide(Compare how, Value x, Value y);
@@ -522,6 +524,35 @@ class FunctionLowering
     /* where one of the two types is wide */
     Value wide_convert(Value v, Type *from, Type *to);
     Value count_bits(Intrinsic what, Type *t, Value x);
+    Value wide_number(Bits bits);
+    Value wide_discriminant(Type *t, Value address);
+
+    /* ---- vectors, by address (lower-vectors.cpp) ---- */
+    struct Lanes {
+        Type *element = nullptr;
+        uint64_t count = 0, size = 0; /* one's */
+        Value address;
+    };
+    Lanes lanes_of(Type *t, Value v);
+    Value lane_address(const Lanes &of, uint64_t at);
+    Value lane(const Lanes &of, uint64_t at);
+    Value lane_at(const Lanes &of, Value index);
+    Value is_set(const Lanes &mask, uint64_t at);
+    Value bit_of(Value bytes, uint64_t at);
+    void choose(Type *t, Value condition, Value yes, Value no, Value into);
+    Value lane_binary(codegen::gen::Binary op, Type *t, Value x, Value y);
+    Value lane_funnel(bool is_left, Type *t, const Value *of);
+    Value lane_library(const char *name, Type *t, const Value *of,
+                       uint32_t count);
+    Value lane_each(Intrinsic does, Type *t, const Value *of);
+    Value lane_result(const LaneIntrinsic &row, Type *t, Type *made,
+                      const Value *of, uint32_t count);
+    Value reduce(const LaneIntrinsic &row, const Lanes &of, const Value *begin);
+    void store_where(const Lanes &of, Value condition, uint64_t at,
+                     Value address);
+    void lane_memory(const LaneIntrinsic &row, Type *definition,
+                     const Value *arguments, const Lanes &to);
+    Value lanes_intrinsic(Type *definition, const Value *arguments, Value into);
 
     /* ---- control flow (lower-control.cpp) ---- */
     Value evaluate_block(const Block *block, Value into);
@@ -707,6 +738,9 @@ class FunctionLowering
                        Value into = {});
     Value call_generic(const char *name, Type *definition,
                        const Value *arguments, Value into);
+    /* ... with t alone */
+    Value call_generic_of(const char *name, Type *t, const Value *arguments,
+                          Value into);
     Value overflowing(Binary op, Type *definition, const Value *arguments,
                       Value into);
     Value swap_bytes(Type *t, Value x);

@@ -304,7 +304,9 @@ Type *Checker::check_loop(Expression *e, Type *expected, bool demanded)
         open.is_in_condition = false;
     } else {
         j.is_demanded = demanded;
-        if (demanded)
+        if (e->takes_returns)
+            j.type = result;
+        else if (demanded)
             j.type = expected;
         else if (e->is_try_block)
             j.type = types.unknown(); /* (a `?` in it may say it) */
@@ -425,6 +427,14 @@ bool Checker::is_label(const Expression &jump, const Expression &loop) const
 Type *Checker::check_jump(Expression *e)
 {
     if (e->kind == Expression::Kind::Return) {
+        const OpenLoop *body = loops;
+        while (body && !body->loop->takes_returns)
+            body = body->outer;
+        e->loop = nullptr;
+        if (body) {
+            e->loop = body->loop;
+            body->loop->broken = true;
+        }
         if (!result)
             unit.error(e->at, "E0572",
                        "return statement outside of a function");
@@ -438,7 +448,9 @@ Type *Checker::check_jump(Expression *e)
     OpenLoop *target = loops;
     while (e->name && target && !is_label(*e, *target->loop))
         target = target->outer;
-    while (!e->name && target && target->loop->is_try_block != e->is_try_block)
+    while (!e->name && target &&
+           (target->loop->is_try_block != e->is_try_block ||
+            (target->loop->takes_returns && !e->is_try_block)))
         target = target->outer;
     if (!e->name && target && target->is_in_condition) {
         unit.error(e->at, "E0590",

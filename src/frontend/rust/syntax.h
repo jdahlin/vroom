@@ -288,6 +288,7 @@ struct Module {
        a block's last temporaries outlive its variables */
     uint32_t edition = 2024;
     bool has_deref_patterns = false; /* a root's */
+    bool has_fn_traits = false;
     /* a crate with #![feature(specialization)]: any of its impls may have more
        special ones */
     bool may_specialize = false;
@@ -668,7 +669,9 @@ struct Expression {
     /* (or the Break that is all of its body) */
     bool is_labeled_block = false; /* a Loop that is one */
     bool is_try_block = false;     /* ... that is `try { }`, or its Break */
-    bool has_rest = false;         /* a Struct's `..` without a value */
+    /* ... that is a function's body: what `return` and `?` in it leave */
+    bool takes_returns = false;
+    bool has_rest = false; /* a Struct's `..` without a value */
     /* its temporaries end with it, not with a statement around it */
     bool ends_temporaries = false;
     /* a const { } in what an `if`, && or || may not come to, whose value is
@@ -788,6 +791,7 @@ struct Block {
 /* ---- items ---- */
 
 enum class Intrinsic : uint8_t;
+struct LaneIntrinsic;
 
 /* #[test], and the attributes beside it (reference.attributes.testing) */
 struct TestCase {
@@ -864,6 +868,7 @@ struct Function {
     Module *module = nullptr;
     Visibility visibility; /* a trait's or its impl's: public */
     Intrinsic intrinsic{};
+    const LaneIntrinsic *lanes = nullptr; /* Intrinsic::Lanes */
     Impl *impl = nullptr;
     Trait *trait = nullptr;         /* declared in this trait */
     const TestCase *test = nullptr; /* with --test alone */
@@ -888,7 +893,8 @@ struct Variant {
     List<FieldSyntax> fields;
     Expression *discriminant = nullptr;
     bool is_numbering = false; /* that is being evaluated */
-    int64_t value = 0;
+    int64_t value = 0;         /* its index, if Adt::has_wide_tag */
+    common::UInt128 bits = 0;  /* the discriminant then */
     uint32_t index = 0;
     Adt *adt = nullptr;
     bool is_default = false; /* #[default] */
@@ -911,6 +917,7 @@ struct Representation {
     uint32_t packed = 0; /* a field's alignment at most; 0: its own */
     /* one of core::arch's, which is in a vector register */
     bool is_vector = false;
+    bool is_simd = false; /* repr(simd): lanes, in one field, an array */
 };
 
 struct Adt {
@@ -932,6 +939,8 @@ struct Adt {
     /* an enum's discriminants: how they are kept, once numbered */
     bool is_numbered = false;
     codegen::gen::Scalar tag = codegen::gen::Scalar::U8;
+    /* repr(i128): two words are its tag, and `tag` is of what variant that is */
+    bool has_wide_tag = false;
 };
 
 /* An associated constant's value may differ by its impl's arguments: it is a

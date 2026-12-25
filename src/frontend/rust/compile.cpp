@@ -471,6 +471,7 @@ int compile(const CompileOptions &options, pp::Context *p,
     unit.is_test = options.is_test;
     unit.has_debug_assertions = options.has_debug_assertions;
     unit.checks_overflow = options.checks_overflow;
+    unit.checks_contracts = options.checks_contracts;
     unit.errfd = options.errfd;
     bool is_read = read_crates(unit, options);
     /* (-MD: its modules' files; the root is the job's main file) */

@@ -7,6 +7,8 @@
 
 #include <stdint.h>
 
+#include <string_view>
+
 namespace rust
 {
 
@@ -106,7 +108,60 @@ enum class Intrinsic : uint8_t {
     Splat, /* 64 bits in each lane of a vector */
     LoadUnaligned,
     StoreUnaligned,
+    Lanes, /* core::intrinsics::simd's (Function::lanes) */
 };
+
+/* what one of core::intrinsics::simd does with its vectors, one lane after
+   the other (lower-vectors.cpp) */
+enum class OnLanes : uint8_t {
+    Each, /* the lanes' own intrinsic, of each */
+    And,
+    Or,
+    Xor,
+    Negate,
+    FunnelLeft, /* the high half of two lanes shifted as one */
+    FunnelRight,
+    Library, /* a function of C's library */
+    Equal,   /* the comparisons: all bits set, or none */
+    NotEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
+    Cast,
+    Insert,
+    Extract,
+    Splat,
+    Shuffle,
+    Gather,
+    Scatter,
+    MaskedLoad,
+    MaskedStore,
+    Select,
+    SelectBits, /* its mask is an integer or bytes, a bit for a lane */
+    Bitmask,    /* ... which this one makes */
+    OffsetEach, /* pointers */
+    /* one value of all lanes */
+    ReduceAdd,
+    ReduceMultiply,
+    ReduceLesser,
+    ReduceGreater,
+    ReduceAnd,
+    ReduceOr,
+    ReduceXor,
+    ReduceAll, /* of a mask */
+    ReduceAny
+};
+
+struct LaneIntrinsic {
+    std::string_view name; /* after simd_ */
+    OnLanes does;
+    Intrinsic each = Intrinsic::None;
+    const char *function = nullptr;
+};
+
+/* null: none that is known */
+const LaneIntrinsic *lanes_named(std::string_view name);
 
 } // namespace rust
 #endif

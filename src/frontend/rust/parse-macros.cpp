@@ -798,7 +798,7 @@ bool Parser::at_bang(uint32_t n) const
     return ahead(n).kind == TokenKind::Not && opens(ahead(n + 1).kind);
 }
 
-Parser::Stream Parser::here() const
+Stream Parser::here() const
 {
     return {.tokens = tokens, .position = position, .current = current};
 }

@@ -449,7 +449,7 @@ int on_or_off(std::string_view text)
     return 0;
 }
 
-/* rustc's -C options for what a program does */
+/* rustc's -C and -Z options for what a program does */
 bool handle_rust_codegen(Job *job, const char *a, const char *val)
 {
     std::string_view value = val;
@@ -461,6 +461,8 @@ bool handle_rust_codegen(Job *job, const char *a, const char *val)
         int *into = &job->rust_overflow_checks;
         if (std::string_view(a).starts_with("-Cdebug"))
             into = &job->rust_debug_assertions;
+        else if (std::string_view(a).starts_with("-Zcontract"))
+            into = &job->rust_contract_checks;
         *into = on_or_off(value);
         is_known = *into != 0;
     }
@@ -1094,6 +1096,9 @@ constexpr auto option_defs = std::to_array<OptionDef>({
            ArgKind::Prefix, handle_rust_codegen),
     opt_fn(OptionGroup::Language, "-Cdebug-assertions", "=on|=off",
            "Whether a Rust program has its debug_assert! (default: at -O0).",
+           ArgKind::Prefix, handle_rust_codegen),
+    opt_fn(OptionGroup::Language, "-Zcontract-checks", "=yes|=no",
+           "Whether a Rust program checks its functions' contracts.",
            ArgKind::Prefix, handle_rust_codegen),
     opt_fn(OptionGroup::Language, "--cfg", "SPEC",
            "Set a condition of a Rust crate's #[cfg]: name or name=\"value\".",

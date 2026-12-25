@@ -438,6 +438,13 @@ void FunctionLowering::set_tag(Type *t, const Variant &v, Value address)
             store_scalar(layout.tag.scalar, b.offset(address, at + 8), value);
         return;
     }
+    if (t->adt->has_wide_tag) {
+        store_scalar(Scalar::U64, address,
+                     size_constant(static_cast<uint64_t>(v.bits)));
+        store_scalar(Scalar::U64, b.offset(address, int64_t{8}),
+                     size_constant(static_cast<uint64_t>(v.bits >> 64)));
+        return;
+    }
     Scalar tag = t->adt->tag;
     store_scalar(tag, address,
                  b.integer(codegen::gen::scalar_type(tag), v.value));
@@ -738,17 +745,22 @@ Value FunctionLowering::evaluate_cast(Expression *e)
     if (from->is(Type::Kind::Pointer) && form_of(from) == Form::Memory &&
         form_of(to) == Form::Scalar)
         v = open_fat(v).address;
+    if (from->is(Type::Kind::Adt) && from->adt->has_wide_tag) {
+        Type *number = types.named(from->adt->representation.number);
+        v = wide_discriminant(from, v);
+        if (to->is_wide())
+            return v;
+        return convert_number(v, number, to);
+    }
     if (from->is(Type::Kind::Adt) && program.layout_of(from).is_single) {
         v = b.integer(
             vir::Type::I64,
             from->adt->variants[program.layout_of(from).largest].value);
         from = types.isize;
     }
-    if (from->is(Type::Kind::Float) && to->is(Type::Kind::Integer))
-        return float_to_integer(v, from, to);
     if (form_of(to) != Form::Scalar && !to->is_wide())
         return v;
-    return convert_number(v, from, to);
+    return cast_number(v, from, to);
 }
 
 /* ---- all of them ---- */

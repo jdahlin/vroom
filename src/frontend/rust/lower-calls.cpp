@@ -487,8 +487,14 @@ Value FunctionLowering::evaluate_method_call(Expression *e, Value into)
 Value FunctionLowering::call_generic(const char *name, Type *definition,
                                      const Value *arguments, Value into)
 {
+    return call_generic_of(name, program.signature_of(definition).result,
+                           arguments, into);
+}
+
+Value FunctionLowering::call_generic_of(const char *name, Type *t,
+                                        const Value *arguments, Value into)
+{
     Function *f = program.prelude_function(name);
-    Type *t = program.signature_of(definition).result;
     return call_function(types.definition(f, unit.pool.list(&t, 1)), arguments,
                          into);
 }
@@ -711,6 +717,8 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
     case Intrinsic::AtomicGreater:
     case Intrinsic::AtomicFence:
         return atomic(definition, arguments, into);
+    case Intrinsic::Lanes:
+        return lanes_intrinsic(definition, arguments, into);
     case Intrinsic::Instruction:
         return instruction(*definition, arguments, into);
     case Intrinsic::Splat: {
@@ -972,6 +980,8 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         b.trap();
         return {};
     case Intrinsic::Discriminant:
+        if (signature_types.result->is_wide())
+            return wide_discriminant(t, arguments[0]);
         return b.convert(discriminant(t, arguments[0]), Scalar::I64,
                          scalar_of(*signature_types.result));
     case Intrinsic::Nothing:

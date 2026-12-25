@@ -560,6 +560,9 @@ Type *Checker::check_binary(Expression *e)
         hint = types.pointer(types.unknown(), false);
     Type *left = check(e->left, hint);
     if (operator_compares(e->op)) {
+        /* (a call's associated type is known once its parameters are) */
+        if (TypeTable::known(left)->is(Type::Kind::Unknown))
+            left = settled(left);
         check(e->right, left);
         if (TypeTable::known(left)->is(Type::Kind::Never))
             return types.boolean;

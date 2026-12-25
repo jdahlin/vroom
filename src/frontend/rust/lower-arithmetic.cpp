@@ -29,9 +29,7 @@ void FunctionLowering::panic_if(Value condition, const char *message)
 Value FunctionLowering::number(Type *t, Bits bits)
 {
     if (t->is_wide())
-        return make_wide(
-            {.low = size_constant(static_cast<uint64_t>(bits)),
-             .high = size_constant(static_cast<uint64_t>(bits >> 64))});
+        return wide_number(bits);
     return b.integer(scalar_type(scalar_of(*t)), static_cast<int64_t>(bits));
 }
 
@@ -233,6 +231,13 @@ Value FunctionLowering::float_to_integer(Value v, Type *from, Type *to)
     store(to, made, convert_number(v, from, to));
     b.place(end);
     return load(to, made);
+}
+
+Value FunctionLowering::cast_number(Value v, Type *from, Type *to)
+{
+    if (from->is(Type::Kind::Float) && to->is(Type::Kind::Integer))
+        return float_to_integer(v, from, to);
+    return convert_number(v, from, to);
 }
 
 /* ---- comparisons ---- */

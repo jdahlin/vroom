@@ -55,7 +55,8 @@ struct CompileOptions {
     bool panic_aborts = false; /* -Cpanic=abort */
     /* cfg!(debug_assertions), and whether arithmetic panics on overflow */
     bool has_debug_assertions = false, checks_overflow = false;
-    bool is_msvc = false; /* cfg(target_env = "msvc") */
+    bool checks_contracts = false; /* requires and ensures */
+    bool is_msvc = false;          /* cfg(target_env = "msvc") */
     int errfd = 2;
 };
 

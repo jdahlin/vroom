@@ -1101,12 +1101,12 @@ TraitRef Program::with_self(const TraitRef &of, Type *self)
     return {.trait = of.trait, .arguments = unit.pool.list(arguments)};
 }
 
-Use Program::use_of_call(Type *f)
+Use Program::use_of_call(Type *f, int arguments)
 {
     f = TypeTable::known(f);
     switch (f->kind) {
     case Type::Kind::Reference: {
-        Use through = use_of_call(f->element);
+        Use through = use_of_call(f->element, arguments);
         if (f->is_mutable && through != Use::Read)
             return Use::Write;
         return Use::Read;
@@ -1127,6 +1127,13 @@ Use Program::use_of_call(Type *f)
     }
     case Type::Kind::Adt: {
         TraitRef wanted = open_ref(*call_shared_trait, f);
+        /* (it may have impls for other numbers of them) */
+        OwnedArray<Type *> elements;
+        for (int i = 0; i < arguments; i++)
+            elements.append(types.unknown());
+        Type *tuple = types.tuple(unit.pool.list(elements));
+        if (arguments >= 0 && !types.unify(wanted.arguments[1], tuple))
+            return Use::Move;
         if (satisfies(wanted, false) != Match::None)
             return Use::Read;
         wanted.trait = call_mutable_trait;

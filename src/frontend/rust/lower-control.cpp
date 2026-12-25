@@ -643,7 +643,7 @@ void FunctionLowering::return_value(Value v)
 
 Value FunctionLowering::evaluate_jump(Expression *e)
 {
-    if (e->kind == Expression::Kind::Return) {
+    if (e->kind == Expression::Kind::Return && !e->loop) {
         Value v;
         if (e->left)
             v = evaluate(e->left);

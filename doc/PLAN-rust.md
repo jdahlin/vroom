@@ -174,7 +174,7 @@ call by path a macro defined further down.
 - A generic function that instantiates itself ends in an error after 128, a type or
   expression nested past a fixed depth in "not supported yet".
 - Overflow panics at `-O0` and wraps from `-O1`, as rustc's debug and release
-  builds; `-Coverflow-checks=on|off`, `-Cdebug-assertions=on|off` and
+  builds; `-Coverflow-checks=on|off`, `-Cdebug-assertions=on|off`, `-Zcontract-checks=yes|no` and
   `-Cpanic=abort|unwind` are rustc's options.  1.97's library is compiled as its
   release build is.  `extern crate libc;`, `test` and the others that are beside
   the library are found there.  Bounds and division are always checked.  Without 1.97's std a
@@ -265,13 +265,16 @@ not asked for): `macro` items, trait aliases, `auto trait` and negative impls,
 `const trait`, `extern type`, `super let` and `pin!`, `try` blocks, `do yeet`,
 `x.match { }`, `box p`, `deref!(p)` and the patterns of `deref_patterns`,
 `linkage`, `#[thread_local]`, `#[global_allocator]`, specialization with
-`default impl`, defaults of associated types, `type A = impl B`.  `become` is a `return`: it
+`default impl`, defaults of associated types, `type A = impl B`, the Fn traits
+implemented by hand, `#[requires]` and `#[ensures]` (`-Zcontract-checks=yes`),
+`repr(simd)` with `core::intrinsics::simd` (each lane by itself,
+`lower-vectors.cpp`), `repr(i128)` enums.  `become` is a `return`: it
 takes stack.
 
 rustc 1.97's own tests of `tests/ui` that are to run (`//@ run-pass`), by hand
-with 1.97's library: 3087 of 3781 pass before coroutines (571 do not compile or
-time out, 71 fail when run, 52 need a procedural macro), and 106 are for other
-targets or for LLVM.  Of the 120 about coroutines and `async`, 98 pass.
+with 1.97's library: about 3310 of 3781 pass (3213 with coroutines, and the
+tests of `rust-call`, contracts and vectors run by themselves since); 52 need a
+procedural macro, and 106 are for other targets or for LLVM.  Of the 120 about coroutines and `async`, 98 pass.
 
 Refused with an error at the construct: `${count(x)}`,
 `const { }` in a pattern, and in a
@@ -284,7 +287,7 @@ Found by a review of the first version, not fixed yet:
 
 - E0080 for a `panic!` does not give the panic's message.
 - A constant cannot be evaluated if it converts between a float and a 128-bit
-  integer or calls a function of the C library that does more than copy.
+  integer or calls a function of the C library that does more than copy or round.
 - A call of a closure in a constant is accepted, where rustc refuses it.
 - A variable of `let x;` that is read before it has a value, or given two, is
   accepted (E0381, E0384).

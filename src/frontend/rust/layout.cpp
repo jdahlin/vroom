@@ -149,6 +149,17 @@ Evaluation Program::number_of_variant(Adt &a, uint32_t v, Type *number,
     return done;
 }
 
+/* an enum's of 128 bits */
+void Program::number_wide(Adt &a, Variant &v, Type *number)
+{
+    if (number_of_variant(a, v.index, number, v.bits) != Evaluation::Done)
+        unit.unsupported(v.at, "this expression as a discriminant");
+    for (const Variant &other : a.variants)
+        if (other.index < v.index && other.bits == v.bits)
+            unit.error(v.at, "E0081",
+                       "a discriminant's value is assigned more than once");
+}
+
 void Program::number_variants(Adt &a)
 {
     if (a.is_numbered)
@@ -156,6 +167,7 @@ void Program::number_variants(Adt &a)
     a.is_numbered = true;
     int64_t next = 0, least = 0, greatest = 0;
     Type *number = number_of(a, types);
+    a.has_wide_tag = number->is_wide();
     for (Variant &v : a.variants) {
         if (v.discriminant) {
             Bits bits = 0;
@@ -163,6 +175,10 @@ void Program::number_variants(Adt &a)
                 unit.unsupported(v.discriminant->at,
                                  "this expression as a discriminant");
             next = static_cast<int64_t>(bits);
+        }
+        if (a.has_wide_tag) {
+            number_wide(a, v, number);
+            next = v.index;
         }
         for (const Variant &other : a.variants)
             if (other.index < v.index && other.value == next)
@@ -187,6 +203,12 @@ void Program::number_variants(Adt &a)
         {.scalar = Scalar::I32, .least = INT32_MIN, .greatest = INT32_MAX},
         {.scalar = Scalar::I64, .least = INT64_MIN, .greatest = INT64_MAX},
     });
+    if (a.has_wide_tag) {
+        a.tag = Scalar::I64;
+        if (a.derives & (derive::PartialOrd | derive::Ord))
+            unit.unsupported(a.at, "comparing a discriminant this large");
+        return;
+    }
     if (a.representation.number) {
         a.tag = scalar_of(*number);
         /* (derives compare two as an isize) */
@@ -317,6 +339,8 @@ Niche Program::niche_of(Type *t, const Layout &layout)
         return niche_among(layout.variants[0]);
     if (layout.is_single)
         return niche_among(layout.variants[layout.largest]);
+    if (a.has_wide_tag)
+        return {};
     if (layout.is_tagless) {
         Niche left = layout.tag;
         /* (before the first, or behind the last) */
@@ -547,6 +571,8 @@ Layout *Program::laid_out(Type *t)
             variants.resize(0);
             if (!made->is_single)
                 tag_size = codegen::gen::scalar_size(t->adt->tag);
+            if (tag_size && t->adt->has_wide_tag)
+                tag_size *= 2;
             made->align =
                 static_cast<uint32_t>(std::max<uint64_t>(tag_size, 1));
             made->size = tag_size;
@@ -591,6 +617,14 @@ Layout *Program::laid_out(Type *t)
             variants.append(unit.pool.list(fields));
         }
         made->align = std::max(made->align, t->adt->representation.align);
+        /* (as an array of its own size, but for one that is packed: then of
+           the largest power of two that divides it) */
+        if (t->adt->representation.is_simd && made->size) {
+            uint64_t align = std::bit_ceil(made->size);
+            if (made->packed)
+                align = made->size & -made->size;
+            made->align = static_cast<uint32_t>(align);
+        }
         break;
     }
     case Type::Kind::Slice:

@@ -1417,7 +1417,8 @@ void Checker::erase()
         e->peeled = count;
         /* (a type with impls of the Fn traits: core's own do) */
         if (t->is(Type::Kind::Object))
-            e->calls_by = program.use_of_call(t);
+            e->calls_by =
+                program.use_of_call(t, static_cast<int>(e->items.count));
         if (t->is(Type::Kind::Closure) || t->is(Type::Kind::Adt) ||
             t->is(Type::Kind::Object)) {
             /* (called where it is) */

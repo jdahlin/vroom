@@ -72,7 +72,7 @@ Form CrateLowering::form_of(Type *t)
             return Form::Memory;
         return Form::Scalar;
     case Type::Kind::Adt:
-        if (Program::is_plain_enum(*t))
+        if (Program::is_plain_enum(*t) && !t->adt->has_wide_tag)
             return Form::Scalar;
         return Form::Memory;
     default:
@@ -142,6 +142,8 @@ void CrateLowering::scalar_fields(Type *t, uint64_t at, OwnedArray<Field> &out)
     if (t->is(Type::Kind::Adt) && t->adt->is_enum && !layout.is_tagless &&
         !layout.is_single)
         out.append({.offset = at, .scalar = t->adt->tag});
+    if (t->is(Type::Kind::Adt) && t->adt->has_wide_tag && !layout.is_single)
+        out.append({.offset = at + 8, .scalar = t->adt->tag});
     for (const List<FieldLayout> &variant : layout.variants)
         for (const FieldLayout &field : variant)
             scalar_fields(field.type, at + field.offset, out);

@@ -2344,7 +2344,49 @@ bool Machine::move_bytes(uint64_t to, uint64_t from, uint64_t n)
     return true;
 }
 
-/* a function no one has the body of: those that only copy, compare or divide */
+/* the C library's functions that round, and fma: whether it is one of them */
+static bool round_library(std::string_view name, const Value *a, uint32_t n,
+                          Value &made)
+{
+    struct Row {
+        std::string_view name;
+        double (*wide)(double);
+        float (*single)(float);
+    };
+    static constexpr auto rows = std::to_array<Row>({
+        {.name = "floor", .wide = floor, .single = floorf},
+        {.name = "ceil", .wide = ceil, .single = ceilf},
+        {.name = "trunc", .wide = trunc, .single = truncf},
+        {.name = "round", .wide = round, .single = roundf},
+        {.name = "rint", .wide = rint, .single = rintf},
+    });
+    if (n == 3 && name == "fma") {
+        made.lo =
+            from_f64(fused(as_f64(a[0].lo), as_f64(a[1].lo), as_f64(a[2].lo)));
+        return true;
+    }
+    if (n == 3 && name == "fmaf") {
+        made.lo =
+            from_f32(fused(as_f32(a[0].lo), as_f32(a[1].lo), as_f32(a[2].lo)));
+        return true;
+    }
+    if (n != 1 || name.empty())
+        return false;
+    const std::string_view short_name = name.substr(0, name.size() - 1);
+    for (const Row &row : rows) {
+        if (name == row.name)
+            made.lo = from_f64(row.wide(as_f64(a[0].lo)));
+        else if (name.back() == 'f' && short_name == row.name)
+            made.lo = from_f32(row.single(as_f32(a[0].lo)));
+        else
+            continue;
+        return true;
+    }
+    return false;
+}
+
+/* a function no one has the body of: those that only copy, compare, divide or
+   round */
 bool Machine::call_library(std::string_view name, const Value *a, uint32_t n,
                            uint32_t id)
 {
@@ -2368,6 +2410,11 @@ bool Machine::call_library(std::string_view name, const Value *a, uint32_t n,
         for (uint64_t i = 0; i < a[2].lo && !values_[id].lo; i++)
             values_[id].lo = static_cast<uint32_t>(byte_read(a[0].lo + i) -
                                                    byte_read(a[1].lo + i));
+        return true;
+    }
+    Value rounded = {};
+    if (round_library(name, a, n, rounded)) {
+        values_[id] = rounded;
         return true;
     }
     const bool is_signed = name == "__divti3" || name == "__modti3";

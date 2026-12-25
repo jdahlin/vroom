@@ -243,6 +243,7 @@ class Checker
     Type *find_associated(Type *of, const PathSegment &s, SelfMode mode);
     void take_constant(Expression &call);
     void require_features(Location at, const Function &callee);
+    bool is_called_unit(const Expression &callee);
     Type *check_call(Expression *e, Type *expected);
     Type *check_variant_call(Expression *e, Type *expected);
     Type *call_through(Expression *e, uint32_t count, Type *t);

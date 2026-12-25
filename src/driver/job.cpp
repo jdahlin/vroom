@@ -556,6 +556,7 @@ static int job_compile_rust(const driver::Job *job, pp::Context *p,
     if (job->rust_debug_assertions)
         o.has_debug_assertions = job->rust_debug_assertions == 1;
     o.checks_overflow = o.has_debug_assertions;
+    o.checks_contracts = job->rust_contract_checks == 1;
     if (job->rust_overflow_checks)
         o.checks_overflow = job->rust_overflow_checks == 1;
     if (job->rust_configuration.length)

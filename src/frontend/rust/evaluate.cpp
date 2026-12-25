@@ -164,6 +164,16 @@ static uint32_t variant_of(const Type &t, const Layout &layout, uint64_t at,
             value |= number_at(data, at + layout.tag.offset + size, size);
         return layout.variant_at(value);
     }
+    if (t.adt->has_wide_tag) {
+        constexpr uint64_t word = 8;
+        const auto high =
+            static_cast<common::UInt128>(number_at(data, at + word, word));
+        const common::UInt128 bits = high << 64 | number_at(data, at, word);
+        for (const Variant &v : t.adt->variants)
+            if (v.bits == bits)
+                return v.index;
+        return t.adt->variants.count;
+    }
     const uint64_t size = codegen::gen::scalar_size(t.adt->tag);
     constexpr uint32_t bits_per_byte = 8;
     uint64_t mask = UINT64_MAX;

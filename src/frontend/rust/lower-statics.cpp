@@ -59,7 +59,9 @@ void CrateLowering::write_tag(StaticData &out, uint64_t at, Type *t,
     const Layout &layout = program.layout_of(t);
     if (layout.is_single)
         return;
-    if (!layout.is_tagless)
+    if (t->adt->has_wide_tag)
+        write_bytes(out, at, v.bits, 2 * sizeof(uint64_t));
+    else if (!layout.is_tagless)
         write_bytes(out, at, static_cast<uint64_t>(v.value),
                     codegen::gen::scalar_size(t->adt->tag));
     else if (v.index != layout.largest)

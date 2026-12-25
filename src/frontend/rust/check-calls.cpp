@@ -242,7 +242,8 @@ Type *Checker::find_of_trait(Type *of, const PathSegment &s, SelfMode mode)
             (!f->has_self || mode_of(program, *f) != mode))
             continue;
         /* (f.call(args) is not stable Rust) */
-        if (!f->trait || f->trait->marker == Marker::Callable)
+        if (!f->trait || (f->trait->marker == Marker::Callable &&
+                          !environment.module->root()->has_fn_traits))
             continue;
         if (mode == SelfMode::Value &&
             f->trait == program.into_iterator_trait && was_borrowed(of))
@@ -576,7 +577,20 @@ Type *Checker::call_through(Expression *e, uint32_t count, Type *t)
     uint32_t peeled = count;
     while (t->is(Type::Kind::Adt)) {
         TraitRef callable = program.open_ref(*program.call_trait, t);
-        if (program.satisfies(callable, true) != Match::None) {
+        OwnedArray<Type *> taken;
+        for (uint32_t i = 0; i < e->items.count; i++)
+            taken.append(types.unknown());
+        /* (of several impls, one that takes as many) */
+        const size_t mark = types.mark();
+        Type *tuple = types.tuple(unit.pool.list(taken));
+        Match match = Match::None;
+        if (types.unify(callable.arguments[1], tuple))
+            match = program.satisfies(callable, true);
+        if (match == Match::None) {
+            types.undo(mark);
+            match = program.satisfies(callable, true);
+        }
+        if (match != Match::None) {
             settle();
             check_arguments(e,
                             TypeTable::known(callable.arguments[1])->arguments,
@@ -639,6 +653,17 @@ void Checker::take_constant(Expression &call)
     path.segments[segments - 1].has_arguments = true;
 }
 
+/* a struct without fields that has an impl of FnOnce: S(a) */
+bool Checker::is_called_unit(const Expression &callee)
+{
+    Type *t = TypeTable::known(callee.type);
+    if (callee.variant->shape != Variant::Shape::Unit ||
+        !t->is(Type::Kind::Adt) || !program.call_trait)
+        return false;
+    return program.satisfies(program.open_ref(*program.call_trait, t), false) !=
+           Match::None;
+}
+
 Type *Checker::check_call(Expression *e, Type *expected)
 {
     without_implicit(e->left);
@@ -655,7 +680,7 @@ Type *Checker::check_call(Expression *e, Type *expected)
         callee->variant = nullptr;
         callee->is_known = false;
         callee->type = check_path(callee, nullptr);
-        if (callee->variant)
+        if (callee->variant && !is_called_unit(*callee))
             return check_variant_call(e, expected);
     } else {
         check(callee, nullptr);
