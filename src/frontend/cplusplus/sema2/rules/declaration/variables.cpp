@@ -451,6 +451,8 @@ Analysed<Variable> VariableRules::variable_defined(
         return default_initialized(object, type, *declared);
     auto initialized =
         initialized_variable(object, type, *declared, deduced.initial);
+    if (initialized.diagnosed())
+        context.refuse_initializer(*declared);
     /* [abi:closure-types]: "the initializers of inline or templated
        variables" */
     bool constexpr_member =

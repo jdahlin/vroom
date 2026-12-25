@@ -1,4 +1,6 @@
 clang: reject
-vcc: refused
-verdict: refused
-refused: the C++ front end does not handle a declaration the parser kept as tokens yet
+vcc: reject
+verdict: other-lines
+error: expected a string-literal ([dcl.asm])
+reference lines: 51 52
+our lines: 21 30 33 43 51

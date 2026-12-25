@@ -1308,6 +1308,27 @@ bool FunctionBuilder::constant_offset(Value v, uint64_t &bytes) const
     return true;
 }
 
+bool FunctionBuilder::pointer_number(Value p, uint64_t &number) const
+{
+    uint32_t base = p.id;
+
+    number = 0;
+    while (f->insns[base].op == vir::Op::Ptradd) {
+        uint64_t added = 0;
+        if (!constant_offset({f->insns[base].b, vir::Type::I64}, added))
+            return false;
+        number += added;
+        base = f->insns[base].a;
+    }
+    if (f->insns[base].op == vir::Op::I2p)
+        base = f->insns[base].a;
+    const vir::Insn &at = f->insns[base];
+    if (at.op != vir::Op::Iconst)
+        return false;
+    number += uint64_t{at.c} << 32 | at.b;
+    return true;
+}
+
 Value FunctionBuilder::constant_address(Value p) const
 {
     uint64_t bytes = 0;

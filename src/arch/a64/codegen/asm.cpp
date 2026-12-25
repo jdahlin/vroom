@@ -46,6 +46,10 @@ VPRIV void a64_asm_template_append(CodegenContext *e, common::Buffer *rb,
     uint32_t nops = a->nout + a->nin;
     bool basic = nops == 0 && a->nclob == 0 && a->nlabel == 0;
     uint64_t uniq = 0;
+    /* ("+": an input tied to the output, numbered after the inputs) */
+    uint32_t nplus = 0;
+    for (uint32_t k = 0; k < a->nout; k++)
+        nplus += *c->strs[a->ops[k].constraint - 1].s == '+';
 
     /* %=: unique in the object and the same with any thread count: the
 	   function's symbol and the place among its emitted asms that use %=
@@ -107,7 +111,7 @@ VPRIV void a64_asm_template_append(CodegenContext *e, common::Buffer *rb,
 
                         if (port::intern_ents[lb->name].len == len &&
                             !memcmp(port::intern_ents[lb->name].s, p + 1, len))
-                            idx = static_cast<int>(nops + k);
+                            idx = static_cast<int>(nops + nplus + k);
                     }
                 if (idx < 0)
                     codegen_fatal_report(e, loc,
@@ -126,13 +130,21 @@ VPRIV void a64_asm_template_append(CodegenContext *e, common::Buffer *rb,
             if (static_cast<uint32_t>(idx) >= nops) {
                 uint32_t k = static_cast<uint32_t>(idx) - nops;
 
-                if (k >= a->nlabel)
+                if (k < nplus) {
+                    uint32_t output = 0;
+                    while (*c->strs[a->ops[output].constraint - 1].s != '+' ||
+                           k--)
+                        output++;
+                    idx = static_cast<int>(output);
+                } else if ((k -= nplus) >= a->nlabel) {
                     codegen_fatal_report(e, loc,
                                          "invalid operand number %d in inline "
                                          "asm string (%u operands, %u labels)",
                                          idx, nops, a->nlabel);
-                a64_print_label(rb, e->top_symbol, labels[k]);
-                continue;
+                } else {
+                    a64_print_label(rb, e->top_symbol, labels[k]);
+                    continue;
+                }
             }
             {
                 const A64AsmOperand *o = &op[idx];

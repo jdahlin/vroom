@@ -1,4 +1,6 @@
 clang: reject
-vcc: refused
-verdict: refused
-refused: the rules of [ext.gnu] are not implemented yet: an unrecognized GNU or __declspec attribute: alias ( "f1_ifunc" )
+vcc: reject
+verdict: other-lines
+error: vcc does not analyse the attribute 'alias' yet [dcl.attr.grammar]
+reference lines: 7 14 19 25 30
+our lines: 7 14 19 25 30 43
