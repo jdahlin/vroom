@@ -39,20 +39,6 @@ static bool one_of(const char *letters, char letter)
     return letter && strchr(letters, letter);
 }
 
-/* the conditions of a flag output "=@cc<cond>" (GCC manual 6.48.2.4): the
-   x86 condition codes, each with its negations */
-static bool flag_condition(const char *text)
-{
-    static constexpr std::array<const char *, 30> conditions = {
-        "a",  "ae",  "b",  "be",  "c",  "e",   "g",  "ge",  "l",  "le",
-        "o",  "p",   "s",  "z",   "na", "nae", "nb", "nbe", "nc", "ne",
-        "ng", "nge", "nl", "nle", "no", "np",  "ns", "nz",  "pe", "po"};
-    bool known = false;
-    for (const char *condition : conditions)
-        known = known || !strcmp(text, condition);
-    return known;
-}
-
 static Optional<Scalar> integer_of_size(uint64_t size)
 {
     switch (size) {
@@ -141,8 +127,8 @@ bool AssemblyLowering::clobber(const AssemblyPart &part)
     /* ("unwind": the asm may throw, and has no unwind edge here) */
     if (!strcmp(name.data(), "unwind"))
         return refuse("an asm that may unwind");
-    if (!codegen::gen::asm_clobber(target, name.data(), clobbered,
-                                   clobbered_vector))
+    if (!codegen::gen::asm_clobber(target, name.data(), general_file.clobbered,
+                                   vector_file.clobbered))
         return refuse("an asm clobber of this register");
     return true;
 }
@@ -153,14 +139,57 @@ bool AssemblyLowering::in_one_register(const Operand &operand)
     return layout && layout->size <= 8;
 }
 
+/* the output of this name, by its number */
+Optional<uint32_t> AssemblyLowering::output_named(const char *name,
+                                                  size_t length) const
+{
+    uint32_t number = 0;
+    for (AssemblyPart part : assembly.parts()) {
+        if (part.kind != AssemblyPartKind::Output)
+            continue;
+        if (!(part.name == Name(0))) {
+            size_t spelled_length = 0;
+            const char *spelled =
+                lowering.context.spelling(part.name, &spelled_length);
+            if (spelled_length == length && !memcmp(spelled, name, length))
+                return number;
+        }
+        number++;
+    }
+    return none_value;
+}
+
+/* [impl.clang] "X", any operand: the place clang gives a value of its type */
+void AssemblyLowering::any_class(const Operand &made, Classes &classes)
+{
+    Type type = made.expression.type();
+    auto scalar = lowering.scalar_of(type);
+    auto layout = lowering.context.layout(type);
+    const bool floating = scalar && codegen::gen::scalar_is_float(*scalar);
+    const uint64_t size = layout->size;
+    if (floating || type.as_vector()) {
+        if (!x64 || (floating && size <= 8) || (!floating && size == 16))
+            classes.in_vector = true;
+        else
+            classes.in_memory = true;
+        return;
+    }
+    if (!scalar || size > 8) {
+        classes.in_memory = true;
+        return;
+    }
+    classes.in_register = true;
+    classes.immediate = !made.output && *scalar != Scalar::Ptr;
+}
+
 /* the letters of `constraint`, after an output's = or + */
 bool AssemblyLowering::constraint_classes(const char *constraint, Operand &made,
                                           Classes &classes)
 {
     const char *registers = "rpg", *memory = "mQog", *vectors = "wxy";
-    const char *immediates = "iInJKLMNsg";
+    const char *immediates = "iInJKLMNsgS";
     if (x64) {
-        registers = "rqRQg";
+        registers = "rqRQgp";
         memory = "mogV";
         vectors = "xv";
         immediates = "inIJKLMNOeZsg";
@@ -171,8 +200,10 @@ bool AssemblyLowering::constraint_classes(const char *constraint, Operand &made,
     for (const char *c = constraint; *c; c++) {
         if (*c == '&') {
             made.early = true;
-        } else if (*c == '%') {
-            /* (commutative) */
+        } else if (one_of("%?!*", *c)) {
+            /* (commutative, and hints for the choice between alternatives) */
+        } else if (*c == '#') {
+            c += strcspn(c, ",") - 1;
         } else if (*c == ',') {
             /* alternatives ("r,m"): the operand may take any of them, as
                the union of their classes ("rm") where no other operand's
@@ -196,16 +227,34 @@ bool AssemblyLowering::constraint_classes(const char *constraint, Operand &made,
                rax alone */
             classes.fixed = register_numbers[0];
             classes.in_register = true;
-        } else if (x64 && made.output && !strncmp(c, "@cc", 3) &&
-                   flag_condition(c + 3)) {
-            /* the condition into a register (the back end's setcc) */
-            if (label_count)
-                return refuse("a flag output of asm goto");
+        } else if (made.output && !strncmp(c, "@cc", 3)) {
+            /* the condition into a register (the back end's setcc, cset) */
             classes.in_register = true;
             break;
+        } else if (*c == 'X') {
+            any_class(made, classes);
+        } else if (!made.output && *c == '[') {
+            made.tied = output_named(c + 1, strcspn(c + 1, "]"));
+            if (!made.tied)
+                return refuse("a matching asm constraint of this form");
+            c += strcspn(c, "]");
         } else if (x64 && c[0] == 'W' && c[1] == 's') {
             /* a symbol's address (+ offset), printed without a '$' */
             classes.immediate = true;
+            c++;
+        } else if (!x64 && c[0] == 'U' && c[1] == 'c') {
+            /* one of w8-w11 or of w12-w15 */
+            classes.in_register = true;
+            made.first = 8;
+            if (c[2] == 'j')
+                made.first = 12;
+            c += 2;
+        } else if (x64 && c[0] == 'Y' && c[1] == 'z') {
+            classes.in_vector = true;
+            classes.fixed = 0;
+            c++;
+        } else if (x64 && c[0] == 'Y' && one_of("it2", c[1])) {
+            classes.in_vector = true;
             c++;
         } else if (!x64 && *c == 'Z') {
             classes.immediate = true;
@@ -271,19 +320,20 @@ bool AssemblyLowering::input_kind(const char *constraint,
     return refuse("an asm immediate that is not an integer constant");
 }
 
-bool AssemblyLowering::fix_register(uint32_t reg, Operand &made)
+bool AssemblyLowering::fix_register(uint32_t reg, Operand &made,
+                                    RegisterFile &file)
 {
     made.reg = reg;
     uint32_t bit = 1U << reg;
     bool is_read = !made.output || made.in_out || made.early;
-    if ((clobbered & bit) || (made.output && (written & bit)) ||
-        (is_read && (read & bit)))
+    if ((file.clobbered & bit) || (made.output && (file.written & bit)) ||
+        (is_read && (file.read & bit)))
         return refuse("two asm operands in one register");
     if (made.output)
-        written |= bit;
+        file.written |= bit;
     if (is_read)
-        read |= bit;
-    used |= bit;
+        file.read |= bit;
+    file.used |= bit;
     return true;
 }
 
@@ -303,8 +353,20 @@ bool AssemblyLowering::variable_register(const Operand &made, Classes &classes)
     auto label = variable->symbol_attributes().asm_label;
     if (!label)
         return true;
+    if (made.kind == Kind::VectorRegister) {
+        size_t length = 0;
+        const char *spelled = lowering.context.spelling(*label, &length);
+        OwnedBuffer name;
+        common::buffer_append(name.get(), spelled, length);
+        common::buffer_append(name.get(), "", 1);
+        auto number = codegen::gen::asm_vector_register(target, name.data());
+        if (!number)
+            return refuse("a register variable not in a vector register");
+        classes.fixed = *number;
+        return true;
+    }
     auto number = lowering.context.general_register(*label);
-    if (!number || made.kind == Kind::VectorRegister)
+    if (!number)
         return refuse("a register variable not in a general register");
     if (classes.fixed && *classes.fixed != *number)
         return refuse("a register variable under a constraint of another "
@@ -345,6 +407,9 @@ bool AssemblyLowering::constrain(const AssemblyPart &part)
     } else if (classes.in_vector && !classes.in_register) {
         made.kind = Kind::VectorRegister;
     } else if (!made.output && classes.immediate) {
+        /* (what is a constant of any operand's is one of "i") */
+        if (strchr(constraint, 'X'))
+            constraint = "i";
         if (!input_kind(constraint, classes, made))
             return false;
     } else if (classes.in_memory && !classes.in_register) {
@@ -359,22 +424,34 @@ bool AssemblyLowering::constrain(const AssemblyPart &part)
         !variable_register(made, classes))
         return false;
     if (classes.fixed && made.kind == Kind::Register &&
-        !fix_register(*classes.fixed, made))
+        !fix_register(*classes.fixed, made, general_file))
+        return false;
+    if (classes.fixed && made.kind == Kind::VectorRegister &&
+        !fix_register(*classes.fixed, made, vector_file))
         return false;
     operands.append(made);
     return true;
 }
 
 /* a general register no operand has and the asm does not clobber, in the
-   order the C front end's lowering takes them */
-uint32_t AssemblyLowering::take()
+   order the C front end's lowering takes them; one of the four from `first`
+   up when it is given */
+uint32_t AssemblyLowering::take(uint32_t first)
 {
+    if (first) {
+        for (uint32_t reg = first; reg < first + 4; reg++)
+            if (!(general_file.used & (1U << reg))) {
+                general_file.used |= 1U << reg;
+                return reg;
+            }
+        return no_register;
+    }
     if (x64) {
         static constexpr std::array<uint8_t, 11> order = {0, 1, 2,  6,  7, 8,
                                                           9, 3, 13, 14, 15};
         for (uint8_t reg : order)
-            if (!(used & (1U << reg))) {
-                used |= 1U << reg;
+            if (!(general_file.used & (1U << reg))) {
+                general_file.used |= 1U << reg;
                 return reg;
             }
         return no_register;
@@ -383,8 +460,8 @@ uint32_t AssemblyLowering::take()
         /* (x16-x18: the linker's, the lowering's and the platform's) */
         if (reg >= 16 && reg <= 18)
             continue;
-        if (!(used & (1U << reg))) {
-            used |= 1U << reg;
+        if (!(general_file.used & (1U << reg))) {
+            general_file.used |= 1U << reg;
             return reg;
         }
     }
@@ -403,8 +480,8 @@ uint32_t AssemblyLowering::take_vector(bool low)
         uint32_t reg = i;
         if (!x64)
             reg = a64_order[i];
-        if ((!low || reg < 8) && !(used_vector & (1U << reg))) {
-            used_vector |= 1U << reg;
+        if ((!low || reg < 8) && !(vector_file.used & (1U << reg))) {
+            vector_file.used |= 1U << reg;
             return reg;
         }
     }
@@ -422,6 +499,12 @@ bool AssemblyLowering::immediate_operand(Operand &made)
     made.value = lowering.expression(made.expression, b);
     if (lowering.failed)
         return false;
+    uint64_t number = 0;
+    if (b.pointer_number(made.value, number)) {
+        made.value = b.integer(vir::Type::I64, static_cast<int64_t>(number));
+        return true;
+    }
+    made.value = b.constant_address(made.value);
     if (!b.is_constant(made.value))
         return refuse("an asm operand that is not a constant address");
     return true;
@@ -467,14 +550,16 @@ bool AssemblyLowering::bytes_operand(Operand &made)
 }
 
 /* a vector of 16 bytes in a vector register (of 8 on arm64, whose d
-   register is a floating-point one's: its bytes as a double's) */
+   register is a floating-point one's: its bytes as a double's; there too an
+   __int128, a long double or a class of 16 bytes) */
 bool AssemblyLowering::vector_operand(Operand &made)
 {
     Type type = made.expression.type();
     ObjectLayout layout = *lowering.context.layout(type);
     bool half = !x64 && layout.size == 8;
+    auto of_lanes = type.as_vector();
     if (made.kind != Kind::VectorRegister || (layout.size != 16 && !half) ||
-        is_bool_vector(*type.as_vector()))
+        (of_lanes && is_bool_vector(*of_lanes)))
         return refuse("an asm register operand of this type");
     made.scalar = Scalar::F64;
     made.type = vir::Type::F64;
@@ -487,7 +572,18 @@ bool AssemblyLowering::vector_operand(Operand &made)
     }
     uint32_t align = layout.alignment;
     Value held{};
-    if (made.expression.is_prvalue()) {
+    auto scalar = lowering.scalar_of(type);
+    if (!of_lanes && made.expression.kind() == ExpressionKind::LvalueToRvalue) {
+        held = lowering.address(made.expression.operand(), b);
+        align = lowering.alignment_of(made.expression.operand(), align);
+    } else if (made.expression.is_prvalue() && !of_lanes && scalar) {
+        held = b.slot(16, 16);
+        b.store({.address = held, .scalar = *scalar, .align = 16},
+                lowering.expression(made.expression, b));
+        align = 16;
+    } else if (made.expression.is_prvalue() && !of_lanes) {
+        return refuse("an asm vector register operand of this type");
+    } else if (made.expression.is_prvalue()) {
         held = lowering.expression(made.expression, b);
     } else {
         held = lowering.address(made.expression, b);
@@ -522,11 +618,12 @@ bool AssemblyLowering::register_operand(Operand &made)
     auto scalar = lowering.scalar_of(type);
     bool floating = scalar && codegen::gen::scalar_is_float(*scalar);
     bool in_vector = made.kind == Kind::VectorRegister;
-    if (in_vector && !floating)
-        return refuse("an asm vector register operand of this type");
-    if (!in_vector && (floating || type.as_class()))
-        return bytes_operand(made);
-    if (!scalar)
+    auto layout = lowering.context.layout(type);
+    if (in_vector && !x64 && layout && layout->size == 16)
+        return vector_operand(made);
+    if (type.as_class() || (!in_vector && floating))
+        return bytes_operand(made) && (!in_vector || vector_bits(made));
+    if (!scalar || (in_vector && !floating && layout->size > 8))
         return refuse("an asm register operand of this type");
     if (made.output) {
         made.place = {.address = lowering.address(made.expression, b),
@@ -546,7 +643,43 @@ bool AssemblyLowering::register_operand(Operand &made)
     }
     made.scalar = *scalar;
     made.type = codegen::gen::scalar_type(*scalar);
-    return !lowering.failed;
+    if (lowering.failed)
+        return false;
+    return !in_vector || floating || vector_bits(made);
+}
+
+/* an integer's, a pointer's or a class's bits, in a general register so far,
+   in a vector register: there they are a floating-point value's (on x86-64
+   of 4 or 8 bytes, as [impl.clang]) */
+bool AssemblyLowering::vector_bits(Operand &made)
+{
+    const uint32_t size = codegen::gen::scalar_size(made.scalar);
+    if (x64 && size < 4)
+        return refuse("an asm vector register operand of this type");
+    made.bits_of_integer = true;
+    made.type = vir::Type::F32;
+    if (size == 8)
+        made.type = vir::Type::F64;
+    if (!made.output || made.in_out)
+        made.value = to_vector(made, made.value);
+    return true;
+}
+
+Value AssemblyLowering::to_vector(const Operand &o, Value value)
+{
+    if (o.scalar == Scalar::Ptr)
+        value = b.convert(value, Scalar::Ptr, Scalar::U64);
+    return b.bitcast(value, o.type);
+}
+
+Value AssemblyLowering::from_vector(const Operand &o, Value value)
+{
+    if (o.type == vir::Type::F32)
+        return b.bitcast(value, vir::Type::I32);
+    value = b.bitcast(value, vir::Type::I64);
+    if (o.scalar == Scalar::Ptr)
+        value = b.convert(value, Scalar::U64, Scalar::Ptr);
+    return value;
 }
 
 /* the template prints the operand: %N, %[name], each with a modifier letter
@@ -598,7 +731,8 @@ bool AssemblyLowering::matching_value(Operand &made)
     Operand &out = operands[*made.tied];
     if (out.type == made.type)
         return true;
-    if (out.whole || made.whole || codegen::gen::scalar_is_float(made.scalar) ||
+    if (out.whole || made.whole || out.bits_of_integer ||
+        made.bits_of_integer || codegen::gen::scalar_is_float(made.scalar) ||
         codegen::gen::scalar_is_float(out.scalar))
         return refuse("a matching asm operand of another type");
     if (codegen::gen::scalar_size(made.scalar) >
@@ -634,7 +768,7 @@ bool AssemblyLowering::evaluate(Operand &made)
         if (x64)
             made.value = b.constant_address(made.value);
         if (x64 && lowering.back_end.asm_address_is_direct(
-                       b, made.value, (used >> 12 & 1) != 0)) {
+                       b, made.value, (general_file.used >> 12 & 1) != 0)) {
             made.reg = no_register;
             return true;
         }
@@ -647,6 +781,15 @@ bool AssemblyLowering::evaluate(Operand &made)
     if (made.tied)
         return matching_value(made);
     if (made.kind == Kind::VectorRegister) {
+        if (made.reg != no_register) {
+            made.bits =
+                codegen::gen::asm_vector_stand_in_bits(target, made.reg);
+            vector_file.clobbered |= 1U << made.reg;
+            if (!made.bits) {
+                made.reg |= 1U << 6;
+                return true;
+            }
+        }
         uint32_t reg = take_vector(made.low);
         if (reg == no_register)
             return refuse("more asm operands than registers");
@@ -658,9 +801,9 @@ bool AssemblyLowering::evaluate(Operand &made)
         made.bits = codegen::gen::asm_stand_in_bits(target, made.reg);
         if (!made.bits)
             return true;
-        clobbered |= 1U << made.reg;
+        general_file.clobbered |= 1U << made.reg;
     }
-    made.reg = take();
+    made.reg = take(made.first);
     if (made.reg == no_register)
         return refuse("more asm operands than registers");
     return true;
@@ -682,7 +825,7 @@ bool AssemblyLowering::output_slots()
         if (!o.is_result())
             continue;
         o.slot = b.slot(16, 16);
-        o.slot_reg = take();
+        o.slot_reg = take(0);
         if (o.slot_reg == no_register)
             return refuse("more asm operands than registers");
         if (o.in_out)
@@ -697,8 +840,11 @@ bool AssemblyLowering::output_slots()
                 o.value = other.value;
                 from_input = true;
             }
-        if (!from_input)
-            o.value = slot_value(o);
+        if (from_input)
+            continue;
+        o.value = slot_value(o);
+        if (o.bits_of_integer)
+            o.value = to_vector(o, o.value);
     }
     return true;
 }
@@ -721,9 +867,9 @@ bool AssemblyLowering::describe()
         if (!o.is_result())
             continue;
         if (o.kind == Kind::VectorRegister)
-            clobbered_vector |= 1U << VIR_REGISTER_NUMBER(o.reg);
+            vector_file.clobbered |= 1U << VIR_REGISTER_NUMBER(o.reg);
         else
-            clobbered |= 1U << o.reg;
+            general_file.clobbered |= 1U << o.reg;
         if (label_count)
             continue;
         add_word(i, o.reg, o.kind, o.bits);
@@ -752,9 +898,9 @@ bool AssemblyLowering::describe()
     words[1] = inputs;
     /* (arm64's x19-x28 in an operand: the prologue saves them) */
     if (!x64)
-        clobbered |= used & 0x1ff80000U;
-    words.append(clobbered);
-    words.append(clobbered_vector);
+        general_file.clobbered |= general_file.used & 0x1ff80000U;
+    words.append(general_file.clobbered);
+    words.append(vector_file.clobbered);
     if (results > 1)
         result_type = vir::Type::Multi;
     return true;
@@ -780,6 +926,8 @@ void AssemblyLowering::write_results(Value made)
         Value value = made;
         if (result_type == vir::Type::Multi)
             value = b.asm_result(made, o.type, values.size());
+        if (o.bits_of_integer)
+            value = from_vector(o, value);
         if (o.in_register)
             value = b.convert(value, *o.in_register, o.scalar);
         values.append(value);
@@ -823,11 +971,11 @@ void AssemblyLowering::statement()
     for (AssemblyPart part : assembly.parts())
         if (part.kind == AssemblyPartKind::Clobber && !clobber(part))
             return;
-    used = clobbered;
+    general_file.used = general_file.clobbered;
     /* (v8-v15 are callee-saved, xmm14 and xmm15 the lowering's) */
-    used_vector = clobbered_vector | 0xff00U;
+    vector_file.used = vector_file.clobbered | 0xff00U;
     if (x64)
-        used_vector = clobbered_vector | 0xc000U;
+        vector_file.used = vector_file.clobbered | 0xc000U;
     for (AssemblyPart part : assembly.parts())
         if (part.operand && !constrain(part))
             return;

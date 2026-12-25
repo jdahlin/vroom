@@ -1,4 +1,6 @@
 gcc: reject
-vcc: refused
-verdict: refused
-refused: cannot compile function 'test': VIR: inline asm: a register two operands or a clobber fix
+vcc: reject
+verdict: other-lines
+error: invalid input constraint '{}' in asm
+reference lines: 56 57 58 60 62 63 64 66 67 68 69 70 73 74 76 81 82 84 85 86
+our lines: 56 57 58 60 62 63 64 65 66 67 68 69 70 72 73 74 75 76 78

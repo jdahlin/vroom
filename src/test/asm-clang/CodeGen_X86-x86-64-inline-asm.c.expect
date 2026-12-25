@@ -1,4 +1,3 @@
 clang: reject
-vcc: refused
-verdict: refused
-refused: cannot compile function 'pr40890': VIR: inline asm: an input in no register, memory or immediate
+vcc: accept
+verdict: we-accept

@@ -32,8 +32,11 @@ void x64_vir_asm_operand_set(X64VirContext *context, X64AsmOperand *o,
     case A64AsmOperandVectorRegister:
         o->kind = X64AsmOperandRegister;
         o->register_number = x64_vir_asm_register(r);
-        if (vir_asm_has_stand_in(d))
+        if (vir_asm_has_stand_in(d)) {
             o->register_number = vir_asm_template_register(d);
+            if (vir_asm_descriptor_kind(d) == A64AsmOperandVectorRegister)
+                o->register_number += Xmm0;
+        }
         return;
     case A64AsmOperandPair: /* (its text: rax, as clang's) */
         o->kind = X64AsmOperandRegister;
@@ -135,12 +138,31 @@ void x64_vir_stand_in_move(common::Buffer *rb, bool load, uint32_t d)
 
     if (load)
         std::swap(from, to);
-    snprintf(line.data(), sizeof line, "\tmovq\t%%%s, %%%s\n",
-             x64_vir_asm_register_name(from), x64_vir_asm_register_name(to));
+    if (vir_asm_descriptor_kind(d) == A64AsmOperandVectorRegister)
+        snprintf(line.data(), sizeof line, "\tmovaps\t%%xmm%u, %%xmm%u\n", from,
+                 to);
+    else
+        snprintf(line.data(), sizeof line, "\tmovq\t%%%s, %%%s\n",
+                 x64_vir_asm_register_name(from),
+                 x64_vir_asm_register_name(to));
     common::vtext_string_append(rb, line.data());
 }
 
 } // namespace
+
+/* flag outputs ("=@cc<cond>"): the condition into the output's register, on
+   each way out of the statement before anything changes the flags */
+static void x64_vir_flag_outputs(cc::Unit *c, common::Buffer *rb,
+                                 const AstAsmStatement *a,
+                                 const X64AsmOperand *op)
+{
+    for (uint32_t k = 0; k < a->nout; k++) {
+        const char *flag = strstr(c->strs[a->ops[k].constraint - 1].s, "@cc");
+
+        if (flag)
+            x64_asm_flag_output_append(rb, flag + 3, op[k].register_number);
+    }
+}
 
 /* an asm or asmgoto (block b's terminator: its labels the successors', the
    fallthrough a jump, as an invoke's normal edge); p: the operands'
@@ -320,13 +342,8 @@ VPRIV void x64_vir_asm_lower(X64VirContext *context, uint32_t b,
             x64_vir_pair_access(rb, false, pairs[k]);
             rb->n--; /* (the last newline) */
         }
-    /* flag outputs ("=@cc<cond>"): the condition into the output's register */
-    for (uint32_t k = 0; k < a->nout; k++) {
-        const char *flag = strstr(c->strs[a->ops[k].constraint - 1].s, "@cc");
-
-        if (flag)
-            x64_asm_flag_output_append(rb, flag + 3, op[k].register_number);
-    }
+    if (!leaves)
+        x64_vir_flag_outputs(c, rb, a, op);
     for (uint32_t k = 0; k < no; k++) {
         uint32_t d = f->extra[in->b + 2 + k];
 
@@ -346,6 +363,7 @@ VPRIV void x64_vir_asm_lower(X64VirContext *context, uint32_t b,
             common::vtext_unsigned_append(rb, trampolines[k - 1]);
             common::vtext_char_append(rb, ':');
         }
+        x64_vir_flag_outputs(c, rb, a, op);
         for (uint32_t s = 0; s < nslot; s++) {
             /* (the output's whole register: the slot is 8 bytes) */
             common::vtext_string_append(rb, "\n\tmovq\t%");

@@ -1,4 +1,6 @@
 gcc: reject
-vcc: refused
-verdict: refused
-refused: cannot compile function 'test': VIR: inline asm: an output in no register or memory
+vcc: reject
+verdict: other-lines
+error: invalid output constraint '={v0}' in asm
+reference lines: 23 34 45
+our lines: 14 25 35 46
