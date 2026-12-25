@@ -1854,7 +1854,8 @@ InitializationRules::converted_constant(Type destination, Expression value,
         value = *called;
     }
     constants.constant_evaluated(value);
-    Type from = value.type().unqualified();
+    /* (an array's too, whose elements' cv-qualifiers are its own) */
+    Type from = context.unqualified(value.type());
     Type to = destination.unqualified();
     if (from.is_floating_point() && to.is_integral())
         return context.ill_formed(value.where(), "expr.const",

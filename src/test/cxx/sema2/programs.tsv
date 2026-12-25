@@ -146,6 +146,7 @@ anonymous-unions	compiles
 argdep-overloads-beside-template	compiles
 arithmetic	compiles
 arm-rbit-cls	compiles
+array-as-constant-argument	compiles
 array-bound-class-conversion	compiles
 array-bound-pack-expansion	compiles
 array-cookies-sized	compiles
@@ -1138,6 +1139,7 @@ elementwise-scalar-saturation	compiles
 elementwise-sqrt-vector	compiles
 empty-base-copy-mem-initializer	compiles
 empty-base-of-xvalue	compiles
+empty-member-beside-virtual-base	compiles
 empty-member-value-init	compiles
 empty-pack-base-initializer	compiles
 empty-subobjects	compiles
