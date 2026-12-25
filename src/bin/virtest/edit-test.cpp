@@ -419,7 +419,7 @@ struct Inlining {
                    error.message);
             exit(1);
         }
-        vir::function_load(&f, &unit, unit.function_count - 1);
+        vir::function_load(&f, &unit, unit.functions.size() - 1);
     }
 
     ~Inlining()
@@ -431,7 +431,7 @@ struct Inlining {
     {
         const vir::Unit &u = static_cast<Inlining *>(context)->unit;
 
-        for (uint32_t i = 0; i + 1 < u.function_count; i++)
+        for (uint32_t i = 0; i + 1 < u.functions.size(); i++)
             if (u.function_symbols[i] == symbol)
                 return &u.functions[i];
         return nullptr;

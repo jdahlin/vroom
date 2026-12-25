@@ -15,6 +15,7 @@
 #include <bit>
 
 #include "codegen/gen.h"
+#include "common/bytes.h"
 #include "common/fail.h"
 #include "vir/edit.h"
 
@@ -25,11 +26,6 @@ namespace
 {
 
 constexpr uint64_t FRAME_ALIGNMENT = 16;
-
-uint64_t rounded(uint64_t at, uint64_t alignment)
-{
-    return (at + alignment - 1) / alignment * alignment;
-}
 
 uint32_t value_bytes(vir::Type t)
 {
@@ -62,7 +58,7 @@ class FrameConversion
 {
   public:
     FrameConversion(vir::Function *function, uint64_t header,
-                    const Array<uint32_t> &stack_slots)
+                    const common::vector<uint32_t> &stack_slots)
         : f(function), size(header), on_stack(stack_slots)
     {
     }
@@ -79,39 +75,39 @@ class FrameConversion
     /* a place of `bytes` in the frame */
     uint64_t place(uint64_t bytes, uint64_t alignment)
     {
-        uint64_t at = rounded(size, alignment);
+        uint64_t at = valign_up(size, alignment);
         size = at + bytes;
         return at;
     }
 
     vir::Function *f;
     uint64_t size;
-    const Array<uint32_t> &on_stack;
+    const common::vector<uint32_t> &on_stack;
     /* by slot: its place, all ones for one that stays on the stack */
-    Array<uint64_t> slot_places;
+    common::Owned<common::vector<uint64_t>> slot_places;
     /* the largest alignment of a slot, when over the frame's */
     uint64_t slot_alignment = FRAME_ALIGNMENT;
     /* by value: the block that makes it, plus 1; its number among the kept,
        plus 1 (0: not kept) */
-    Array<uint32_t> made_in, kept;
+    common::Owned<common::vector<uint32_t>> made_in, kept;
     /* by kept value: its place, the address made in the entry block, and the
        load in the block rebuilt last that needed one */
-    Array<uint64_t> places;
-    Array<uint32_t> addresses, loads, loaded_in;
+    common::Owned<common::vector<uint64_t>> places;
+    common::Owned<common::vector<uint32_t>> addresses, loads, loaded_in;
     vir::Editor *editor = nullptr;
     /* the values made at the end of the last rebuilt block's instruction run
        that are not stored yet */
-    Array<uint32_t> pending;
+    common::Owned<common::vector<uint32_t>> pending;
     /* each kept result of an invoke, and the block it goes on to normally */
-    Array<uint32_t> invokes, invoked_in;
+    common::Owned<common::vector<uint32_t>> invokes, invoked_in;
     uint32_t frame = 0;
 };
 
 void FrameConversion::find_values()
 {
     for (uint32_t v = 0; v < f->insn_count; v++) {
-        made_in.push(0);
-        kept.push(0);
+        made_in.push_back(0);
+        kept.push_back(0);
     }
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block &block = f->blocks[b];
@@ -141,17 +137,17 @@ void FrameConversion::find_values()
                 if (t == vir::Type::Multi || t == vir::Type::Void)
                     VBUG("a value of no type kept across a suspension");
                 uint64_t bytes = value_bytes(t);
-                places.push(
+                places.push_back(
                     place(bytes, std::min<uint64_t>(bytes, FRAME_ALIGNMENT)));
-                addresses.push(0);
-                loads.push(0);
-                loaded_in.push(0);
+                addresses.push_back(0);
+                loads.push_back(0);
+                loaded_in.push_back(0);
                 kept[v] = places.size();
                 const vir::Insn &made = f->insns[v];
                 if (made.op == vir::Op::Invoke) {
                     const uint32_t *list = &f->extra[made.c];
-                    invokes.push(v);
-                    invoked_in.push(list[1 + list[0]]);
+                    invokes.push_back(v);
+                    invoked_in.push_back(list[1 + list[0]]);
                 }
             }
         }
@@ -161,18 +157,18 @@ void FrameConversion::find_values()
 void FrameConversion::place_slots()
 {
     for (uint32_t s = 0; s < f->slot_count; s++)
-        slot_places.push(0);
-    for (uint32_t i = 0; i < on_stack.size(); i++)
-        slot_places[on_stack[i]] = UINT64_MAX;
+        slot_places.push_back(0);
+    for (uint32_t s : on_stack)
+        slot_places[s] = UINT64_MAX;
     for (uint32_t s = 0; s < f->slot_count; s++)
         if (!slot_places[s])
             slot_alignment =
                 std::max<uint64_t>(slot_alignment, f->slot[s].align);
     /* (the first of them at a multiple of the largest alignment past the
        base made in the entry block) */
-    size = rounded(size, FRAME_ALIGNMENT);
+    size = valign_up(size, FRAME_ALIGNMENT);
     /* (those with a hint may share bytes as in any frame, SPEC-vir.md 6.8) */
-    uint64_t shared = rounded(size, slot_alignment);
+    uint64_t shared = valign_up(size, slot_alignment);
     for (uint32_t s = 0; s < f->slot_count; s++) {
         const vir::Slot &slot = f->slot[s];
         if (slot_places[s] || slot.hint < 0)
@@ -309,14 +305,14 @@ void FrameConversion::rebuild()
             }
             /* (a multi's parts are taken before anything else) */
             if (!leads && op != vir::Op::Proj) {
-                for (uint32_t i = 0; i < pending.size(); i++)
-                    keep(pending[i], q);
+                for (uint32_t multi : pending)
+                    keep(multi, q);
                 pending.clear();
             }
             restore_operands(b, q);
             editor->copy(q);
             if (kept[q] && op != vir::Op::Invoke)
-                pending.push(q);
+                pending.push_back(q);
         }
     }
 }
@@ -335,14 +331,15 @@ bool FrameConversion::run(uint64_t *frame_size)
     vir::Editor edit(f);
     editor = &edit;
     rebuild();
-    *frame_size = rounded(size, FRAME_ALIGNMENT);
+    *frame_size = valign_up(size, FRAME_ALIGNMENT);
     return edit.finish();
 }
 
 } // namespace
 
 bool frame_conversion(vir::Function *f, uint64_t header,
-                      const Array<uint32_t> &on_stack, uint64_t *frame_size)
+                      const common::vector<uint32_t> &on_stack,
+                      uint64_t *frame_size)
 {
     return FrameConversion(f, header, on_stack).run(frame_size);
 }

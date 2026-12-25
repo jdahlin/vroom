@@ -619,7 +619,7 @@ void DebugInformation::place(Location where, FunctionBuilder &b)
 void DebugInformation::finish(codegen::gen::NamedBlocks &named)
 {
     for (uint32_t each : events)
-        named.debug_events.push(each);
+        named.debug_events.push_back(each);
 }
 
 } // namespace cplusplus::sema2

@@ -1,6 +1,8 @@
 /* vcc preprocessor: header cache: option signatures, the key table and the #pragma once set */
+#include "common/hash.h"
 #include "port/sync.h"
 #include <array>
+#include "common/hash-table.h"
 #include "pp-internal.h"
 
 constexpr auto PP_HEADER_CACHE_KEY_TABLE_BITS = 16;
@@ -121,57 +123,44 @@ VPRIV pp::HeaderCacheKey *header_cache_key_get(uint32_t sig, const lex::File *f,
                                                bool make)
 {
     size_t sl = strlen(spath);
-    uint64_t h = (static_cast<uint64_t>(reinterpret_cast<uintptr_t>(f)) *
-                  0x9E3779B97F4A7C15ull) ^
-                 (static_cast<uint64_t>(sig) << 40 |
-                  static_cast<uint64_t>(static_cast<uint32_t>(sdir)) << 16 |
-                  static_cast<uint64_t>(sys) << 15 | nfile);
-    pp::HeaderCacheKey *mine = nullptr;
+    uint64_t h = common::hash_combine(
+        common::hash_combine(0, reinterpret_cast<uintptr_t>(f)),
+        static_cast<uint64_t>(sig) << 40 |
+            static_cast<uint64_t>(static_cast<uint32_t>(sdir)) << 16 |
+            static_cast<uint64_t>(sys) << 15 | nfile);
 
-    h = (h ^ common::intern_hash(spath, sl)) * 0xff51afd7ed558ccdull;
-    h ^= h >> 29;
-    for (uint32_t i = static_cast<uint32_t>(
-                      h >> (64 - PP_HEADER_CACHE_KEY_TABLE_BITS)),
-                  k = 0;
-         k < (1u << PP_HEADER_CACHE_KEY_TABLE_BITS);
-         i = (i + 1) & ((1u << PP_HEADER_CACHE_KEY_TABLE_BITS) - 1), k++) {
-        pp::HeaderCacheKey *e = std::atomic_load_explicit(
-            &pp::header_cache_key_table[i], std::memory_order_acquire);
-
-        if (!e) {
+    h = common::hash_combine(h, common::intern_hash(spath, sl));
+    return common::atomic_table_get(
+        pp::header_cache_key_table, PP_HEADER_CACHE_KEY_TABLE_BITS, h,
+        1u << PP_HEADER_CACHE_KEY_TABLE_BITS,
+        [&](const pp::HeaderCacheKey *e) {
+            return e->hash == h && e->f == f && e->signature == sig &&
+                   e->search_directory == sdir && e->file_depth == nfile &&
+                   e->is_system == sys && !strcmp(e->spath, spath);
+        },
+        [&]() -> pp::HeaderCacheKey * {
             if (!make)
                 return nullptr;
-            if (!mine) {
-                char *sp = static_cast<char *>(pp::shared_allocate(sl + 1));
+            char *sp = static_cast<char *>(pp::shared_allocate(sl + 1));
 
-                memcpy(sp, spath, sl + 1);
-                mine = static_cast<pp::HeaderCacheKey *>(
-                    pp::shared_allocate(sizeof(*mine)));
-                mine->hash = h;
-                mine->f = f;
-                mine->spath = sp;
-                mine->signature = sig;
-                mine->file_depth = nfile;
-                mine->search_directory = sdir;
-                mine->is_system = sys;
-            }
-            if (std::atomic_compare_exchange_strong_explicit(
-                    &pp::header_cache_key_table[i], &e, mine,
-                    std::memory_order_acq_rel, std::memory_order_acquire))
-                return mine;
-        }
-        if (e->hash == h && e->f == f && e->signature == sig &&
-            e->search_directory == sdir && e->file_depth == nfile &&
-            e->is_system == sys && !strcmp(e->spath, spath))
-            return e;
-    }
-    return nullptr;
+            memcpy(sp, spath, sl + 1);
+            auto *mine = static_cast<pp::HeaderCacheKey *>(
+                pp::shared_allocate(sizeof(pp::HeaderCacheKey)));
+            mine->hash = h;
+            mine->f = f;
+            mine->spath = sp;
+            mine->signature = sig;
+            mine->file_depth = nfile;
+            mine->search_directory = sdir;
+            mine->is_system = sys;
+            return mine;
+        });
 }
 
 VPRIV int once_file_find(const pp::Context *p, const lex::File *f)
 {
     /* the same file by any path (symlink, hard link, a/../a): clang's FileEntry */
-    for (uint32_t i = 0; i < p->once_file_count; i++)
+    for (uint32_t i = 0; i < p->once_files.size(); i++)
         if (p->once_files[i] == f ||
             (f->ino && p->once_files[i]->ino == f->ino &&
              p->once_files[i]->dev == f->dev))
@@ -181,16 +170,7 @@ VPRIV int once_file_find(const pp::Context *p, const lex::File *f)
 
 VPRIV void once_file_add(pp::Context *p, const lex::File *f)
 {
-    if (p->once_file_count == p->once_file_capacity) {
-        const auto **n = static_cast<const lex::File **>(common::arena_alloc(
-            &p->permanent_region,
-            2 * p->once_file_capacity * sizeof(const lex::File *)));
-
-        memcpy(n, p->once_files, p->once_file_count * sizeof(*n));
-        p->once_files = n;
-        p->once_file_capacity *= 2;
-    }
-    p->once_files[p->once_file_count++] = f;
+    p->once_files.push_back(f);
 }
 
 } // namespace pp

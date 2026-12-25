@@ -199,8 +199,8 @@ List<Match> Transcriber::no_values()
 {
     List<Match> made;
     made.count = rule.variables;
-    made.items =
-        static_cast<Match *>(unit.pool.take(sizeof(Match) * (made.count + 1)));
+    made.items = static_cast<Match *>(
+        unit.pool.allocate(sizeof(Match) * (made.count + 1)));
     for (Match &m : made)
         m = {};
     return made;

@@ -28,7 +28,7 @@ namespace
 const char *absent_reason =
     "needs work/testsuites/gcc (src/scripts/fetch-testsuites.sh gcc)";
 
-void level_extras(const Options &o, bool torture, Array<char *> *flags)
+void level_extras(const Options &o, bool torture, common::vector<char *> *flags)
 {
     if (!torture || strcmp(o.level, "-O3"))
         return;
@@ -36,7 +36,7 @@ void level_extras(const Options &o, bool torture, Array<char *> *flags)
         "-fomit-frame-pointer", "-funroll-loops", "-fpeel-loops", "-ftracer",
         "-finline-functions"};
     for (const char *f : loop)
-        flags->add() = text_dup(f);
+        flags->push_back(text_dup(f));
 }
 
 bool has_loop(const char *source)
@@ -61,8 +61,8 @@ bool has_loop(const char *source)
 }
 
 void one_test(const Host &h, const Options &o, Collector &collector,
-              Array<SkipEntry> &table, const char *suite, const char *root,
-              const char *relative, bool torture)
+              common::vector<SkipEntry> &table, const char *suite,
+              const char *root, const char *relative, bool torture)
 {
     char *name = text_dup(relative);
     name[strlen(name) - 2] = 0;
@@ -86,23 +86,23 @@ void one_test(const Host &h, const Options &o, Collector &collector,
         collector.drop(text_format("%s: %s", name, skip->why));
         return;
     }
-    Array<char *> companions;
+    common::vector<char *> companions;
     char *dir = text_dup(path);
     *strrchr(dir, '/') = 0;
-    for (int i = 0; i < conf.companions.n; i++) {
+    for (int i = 0; i < std::ssize(conf.companions); i++) {
         const char *c = conf.companions[i];
         size_t n = strlen(c);
         if (n < 2 || strcmp(c + n - 2, ".c")) {
             collector.drop(text_format("%s: non-C companion source", name));
             return;
         }
-        companions.add() = text_dup(c);
+        companions.push_back(text_dup(c));
     }
-    Array<char *> flags;
-    flags.add() = text_dup("-std=gnu23");
+    common::vector<char *> flags;
+    flags.push_back(text_dup("-std=gnu23"));
     level_extras(o, torture, &flags);
-    for (int i = 0; i < conf.flags.n; i++)
-        flags.add() = conf.flags[i];
+    for (int i = 0; i < std::ssize(conf.flags); i++)
+        flags.push_back(conf.flags[i]);
     Test &test = collector.test(name)
                      .source(path)
                      .native({})
@@ -129,7 +129,7 @@ void collect_dg(const Host &h, const Options &o, Collected *out)
         case_drop(out, "gcc-dg", absent_reason);
         return;
     }
-    Array<SkipEntry> table;
+    common::vector<SkipEntry> table;
     char *skip = text_format("%s/src/test/gcc-dg/skip.tsv", h.source_root);
     skip_table_read(skip, &table);
     Collector collector;

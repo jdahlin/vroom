@@ -41,11 +41,12 @@ const char *workspace_up(FixtureFrame &, ObjectsContext &c)
     return nullptr;
 }
 
-void flags_of(const ObjectsContext &c, const char *source, Array<char *> *flags)
+void flags_of(const ObjectsContext &c, const char *source,
+              common::vector<char *> *flags)
 {
     c_native_flags(c.host, c.options, flags, false, true, false);
-    flags->add() = text_dup(
-        "--target=x86_64-linux-gnu"); /* (the target, whatever the host is) */
+    flags->push_back(text_dup(
+        "--target=x86_64-linux-gnu")); /* (the target, whatever the host is) */
     for (const char *at = source; (at = strstr(at, "vcc-flags:"));) {
         at += strlen("vcc-flags:");
         const char *end = strstr(at, "*/");
@@ -55,7 +56,7 @@ void flags_of(const ObjectsContext &c, const char *source, Array<char *> *flags)
         char *rest = text;
         for (char *w = nullptr; (w = strsep(&rest, " \t\n"));)
             if (*w)
-                flags->add() = text_dup(w);
+                flags->push_back(text_dup(w));
         free(text);
     }
 }
@@ -72,7 +73,7 @@ char *judge_objects(void *, const Instance &instance)
         if (strstr(needs, "cpu=") && !strstr(needs, "cpu=x86_64"))
             return nullptr; /* another CPU's test */
     }
-    Array<char *> flags;
+    common::vector<char *> flags;
     flags_of(*c, source, &flags);
     char *file = text_format("%s.c", name);
     char *scratch = text_format("%s/%s", c->directory, name);
@@ -82,28 +83,30 @@ char *judge_objects(void *, const Instance &instance)
     char *direct = text_format("%s/direct.o", scratch);
 
     /* the assembly text */
-    Array<char *> args;
-    for (int i = 0; i < flags.n; i++)
-        args.add() = flags[i];
-    args.add() = text_dup("-S");
-    args.add() = file;
-    args.add() = text_dup("-o");
-    args.add() = asm_file;
+    common::vector<char *> args;
+    for (int i = 0; i < std::ssize(flags); i++)
+        args.push_back(flags[i]);
+    args.push_back(text_dup("-S"));
+    args.push_back(file);
+    args.push_back(text_dup("-o"));
+    args.push_back(asm_file);
     char *diagnostics = nullptr;
-    if (compile_capture(dir, args.v, args.n, &diagnostics)) {
+    if (compile_capture(dir, args.data(), static_cast<int>(args.size()),
+                        &diagnostics)) {
         free(diagnostics);
         free(source);
         return nullptr; /* not compiled on this host: not counted */
     }
     free(diagnostics);
     diagnostics = nullptr;
-    Array<char *> assemble;
-    assemble.add() = text_dup("--target=x86_64-linux-gnu");
-    assemble.add() = text_dup("-c");
-    assemble.add() = asm_file;
-    assemble.add() = text_dup("-o");
-    assemble.add() = via_text;
-    if (compile_capture(scratch, assemble.v, assemble.n, &diagnostics)) {
+    common::vector<char *> assemble;
+    assemble.push_back(text_dup("--target=x86_64-linux-gnu"));
+    assemble.push_back(text_dup("-c"));
+    assemble.push_back(asm_file);
+    assemble.push_back(text_dup("-o"));
+    assemble.push_back(via_text);
+    if (compile_capture(scratch, assemble.data(),
+                        static_cast<int>(assemble.size()), &diagnostics)) {
         char *p = text_format("%s: the assembler refuses vcc's own text: %s",
                               name, diagnostics);
         free(diagnostics);
@@ -112,14 +115,15 @@ char *judge_objects(void *, const Instance &instance)
     }
     free(diagnostics);
     diagnostics = nullptr;
-    Array<char *> direct_args;
-    for (int i = 0; i < flags.n; i++)
-        direct_args.add() = flags[i];
-    direct_args.add() = text_dup("-c");
-    direct_args.add() = file;
-    direct_args.add() = text_dup("-o");
-    direct_args.add() = direct;
-    if (compile_capture(dir, direct_args.v, direct_args.n, &diagnostics)) {
+    common::vector<char *> direct_args;
+    for (int i = 0; i < std::ssize(flags); i++)
+        direct_args.push_back(flags[i]);
+    direct_args.push_back(text_dup("-c"));
+    direct_args.push_back(file);
+    direct_args.push_back(text_dup("-o"));
+    direct_args.push_back(direct);
+    if (compile_capture(dir, direct_args.data(),
+                        static_cast<int>(direct_args.size()), &diagnostics)) {
         char *p = text_format("%s: -c fails where -S succeeds: %s", name,
                               diagnostics);
         free(diagnostics);
@@ -157,7 +161,7 @@ int run_objects(const Host &h, const Options &o)
         stem[strlen(stem) - 2] = 0;
         /* x86_pcmpstr (256 repetitive switch cases, 60% of CPU) and init_large
            (350 MB initializer) are covered by suite vcc; --full includes them here too */
-        if (!o.full && !o.filters.n && !o.nodes.n && !o.replay &&
+        if (!o.full && o.filters.empty() && o.nodes.empty() && !o.replay &&
             (!strcmp(stem, "x86_pcmpstr") || !strcmp(stem, "init_large"))) {
             free(stem);
             continue;

@@ -2,6 +2,7 @@
 #include <array>
 #include <bit>
 #include <string_view>
+#include "common/hash.h"
 #include "common/literal.h"
 #include "cc-internal.h"
 
@@ -87,11 +88,7 @@ static void pragma_pack_parse(cc::Context *c, const char *s, const char *e)
                 return;
             return;
         } else if ((push || pop) && !id && v < 0) {
-            id = 1469598103934665603ull;
-            for (int k = 0; k < len[i]; k++)
-                id = (id ^ static_cast<unsigned char>(it[i][k])) *
-                     1099511628211ull;
-            id |= 1;
+            id = common::hash_fnv1a(it[i], static_cast<size_t>(len[i])) | 1;
         } else
             return;
     }

@@ -12,6 +12,8 @@
  * the same memory.  The log is text: one line per call, volatile access and return, then the
  * bytes changed outside the frame.
  */
+#include "common/hash.h"
+#include "common/bytes.h"
 #include "common/int128.h"
 #include <algorithm>
 #include "common/keep-extremum.h"
@@ -26,7 +28,7 @@
 
 #include "common/attributes.h"
 #include "common/fail.h"
-#include "common/hash.h"
+#include "common/hash-table.h"
 #include "common/vector.h"
 
 namespace
@@ -59,10 +61,7 @@ constexpr uint64_t PAGE = 4096;
 
 uint64_t mix(uint64_t x)
 {
-    x += 0x9e3779b97f4a7c15ull;
-    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ull;
-    x = (x ^ (x >> 27)) * 0x94d049bb133111ebull;
-    return x ^ (x >> 31);
+    return common::splitmix64(&x);
 }
 
 uint64_t name_hash(const char *s)
@@ -245,8 +244,7 @@ class Machine
   private:
     /* ---- a program's run ---- */
     const RunHost *host_ = nullptr;
-    Object *objects_ = nullptr;
-    uint32_t object_count_ = 0, object_capacity_ = 0;
+    common::vector<Object> objects_;
     uint8_t *result_ = nullptr;
     uint64_t result_size_ = 0;
     uint64_t stack_ = SLOT_BASE; /* the end of the frames' slots */
@@ -277,15 +275,13 @@ class Machine
     vir::RunReport report_ = {};
     bool stopped_ = false;
     Value *values_ = nullptr;
-    Value *pool_ = nullptr; /* the pieces of multi results */
-    uint32_t pool_count_ = 0, pool_capacity_ = 0;
+    common::vector<Value> pool_; /* the pieces of multi results */
     /* the slot of each number (slot_number's inverse); slot_count: none */
     uint32_t *slot_of_number_ = nullptr;
     uint32_t slot_number_count_ = 0;
     /* the most activations of f_ at one time: each has slot_number_count_ numbers for its slots */
     uint32_t activations_ = 1;
-    Page **pages_ = nullptr; /* open addressing on the page number */
-    uint32_t page_capacity_ = 0, page_count_ = 0;
+    common::unordered_map<uint64_t, Page *> pages_; /* by their first address */
     uint32_t block_ = 0, at_ = 0; /* the instruction being run, for reports */
     uint64_t calls_ = 0;
     /* where pointers were stored: a load of those bytes as anything else reads an address as
@@ -362,13 +358,13 @@ class Machine
 
 Machine::~Machine()
 {
-    for (uint32_t i = 0; i < page_capacity_; i++)
-        free(pages_[i]);
-    free(pages_);
+    for (const auto &page : pages_)
+        free(page.second);
+    pages_.release();
     free(values_);
-    free(pool_);
+    pool_.release();
     free(slot_of_number_);
-    free(objects_);
+    objects_.release();
 }
 
 void Machine::fail(vir::RunStatus s, const char *fmt, ...)
@@ -391,41 +387,11 @@ void Machine::fail(vir::RunStatus s, const char *fmt, ...)
 
 Page *Machine::page(uint64_t base, bool create)
 {
-    if (!page_capacity_) {
-        if (!create)
-            return nullptr;
-        page_capacity_ = 64;
-        pages_ =
-            interpret_checked<Page *>(calloc(page_capacity_, sizeof *pages_));
-    }
-    uint32_t mask = page_capacity_ - 1;
-    for (uint32_t i = static_cast<uint32_t>(mix(base)) & mask;;
-         i = (i + 1) & mask) {
-        if (!pages_[i])
-            break;
-        if (pages_[i]->base == base)
-            return pages_[i];
-    }
+    auto known = pages_.find(base);
+    if (known != pages_.end())
+        return known->second;
     if (!create)
         return nullptr;
-    if (2 * (page_count_ + 1) > page_capacity_) {
-        Page **old = pages_;
-        uint32_t old_capacity = page_capacity_;
-
-        page_capacity_ *= 2;
-        pages_ =
-            interpret_checked<Page *>(calloc(page_capacity_, sizeof *pages_));
-        mask = page_capacity_ - 1;
-        for (uint32_t k = 0; k < old_capacity; k++) {
-            if (!old[k])
-                continue;
-            uint32_t i = static_cast<uint32_t>(mix(old[k]->base)) & mask;
-            while (pages_[i])
-                i = (i + 1) & mask;
-            pages_[i] = old[k];
-        }
-        free(old);
-    }
     Page *p = interpret_checked<Page>(malloc(sizeof(Page)));
     p->base = base;
     p->written = {};
@@ -434,11 +400,7 @@ Page *Machine::page(uint64_t base, bool create)
         uint64_t h = unwritten_word(options_.seed, base + k);
         memcpy(p->bytes.data() + k, &h, 8);
     }
-    uint32_t i = static_cast<uint32_t>(mix(base)) & mask;
-    while (pages_[i])
-        i = (i + 1) & mask;
-    pages_[i] = p;
-    page_count_++;
+    pages_.try_emplace(base, p);
     return p;
 }
 
@@ -608,7 +570,7 @@ bool Machine::in_literal(uint64_t addr) const
     if (!u_ || addr < SYMBOL_BASE)
         return false;
     uint64_t number = (addr - SYMBOL_BASE) >> 28;
-    for (uint32_t s = 0; s < u_->symbol_count; s++) {
+    for (uint32_t s = 0; s < u_->symbols.size(); s++) {
         uint32_t k = s;
         if (options_.symbol_numbers)
             k = options_.symbol_numbers[s];
@@ -640,16 +602,14 @@ bool Machine::write(uint64_t addr, uint64_t n, const uint8_t *in)
 
 uint64_t Machine::pool_add(uint32_t n)
 {
-    pool_ = static_cast<Value *>(common::vector_reserve(
-        pool_, &pool_capacity_, pool_count_ + n, sizeof *pool_));
-    uint64_t at = pool_count_;
-    pool_count_ += n;
+    uint64_t at = pool_.size();
+    pool_.extend(n);
     return at;
 }
 
 const char *Machine::symbol_name(uint32_t s)
 {
-    if (u_ && s < u_->symbol_count)
+    if (u_ && s < u_->symbols.size())
         return u_->symbols[s].name;
     return "?";
 }
@@ -1456,7 +1416,7 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
         for (uint32_t k = 0; k < n; k++)
             if (in_literal(values_[args[k]].lo))
                 report_.literal = true;
-    for (uint32_t s = 0; !direct && u_ && s < u_->symbol_count; s++)
+    for (uint32_t s = 0; !direct && u_ && s < u_->symbols.size(); s++)
         if (symbol_address(s, 0) == values_[in->a].lo) {
             named = s;
             direct = true;
@@ -1568,7 +1528,7 @@ bool Machine::jump(uint32_t to, const uint32_t *args)
         pool_[at + k] = values_[args[k]];
     for (uint32_t k = 0; k < n; k++)
         values_[b->first + k] = pool_[at + k];
-    pool_count_ = static_cast<uint32_t>(at);
+    pool_.resize(at);
     return true;
 }
 
@@ -2126,14 +2086,12 @@ bool Machine::byte_changed(const Page &p, uint64_t o) const
 void Machine::memory_log()
 {
     Page **outside =
-        interpret_checked<Page *>(malloc((page_count_ + 1) * sizeof(Page *)));
+        interpret_checked<Page *>(malloc((pages_.size() + 1) * sizeof(Page *)));
     uint32_t n = 0;
 
-    for (uint32_t i = 0; i < page_capacity_; i++) {
-        Page *p = pages_[i];
-        if (p && !in_frame(p->base))
-            outside[n++] = p;
-    }
+    for (const auto &page : pages_)
+        if (!in_frame(page.first))
+            outside[n++] = page.second;
     std::sort(outside, outside + n,
               [](const Page *x, const Page *y) { return x->base < y->base; });
     for (uint32_t i = 0; i < n; i++) {
@@ -2227,7 +2185,7 @@ bool Machine::call_itself(const vir::Insn *in, uint32_t id)
     }
     Value *values = values_;
     const Value *outer_arguments = arguments_;
-    const uint32_t block = block_, at = at_, pool_count = pool_count_,
+    const uint32_t block = block_, at = at_, pool_count = pool_.size(),
                    allocas = allocas_;
     auto *arguments =
         interpret_checked<Value>(calloc(size_t{n} + 1, sizeof(Value)));
@@ -2263,7 +2221,7 @@ bool Machine::call_itself(const vir::Insn *in, uint32_t id)
     depth_--;
     block_ = block;
     at_ = at;
-    pool_count_ = pool_count;
+    pool_.resize(pool_count);
     allocas_ = allocas;
     if (in->type != vir::Type::Void)
         values_[id] = returned;
@@ -2306,13 +2264,11 @@ void Machine::run_blocks()
 /* the number of symbol's object, which is made if it has none */
 uint32_t Machine::object_of(uint32_t symbol)
 {
-    for (uint32_t k = 0; k < object_count_; k++)
+    for (uint32_t k = 0; k < objects_.size(); k++)
         if (objects_[k].symbol == symbol)
             return k;
-    objects_ = static_cast<Object *>(common::vector_reserve(
-        objects_, &object_capacity_, object_count_ + 1, sizeof *objects_));
-    objects_[object_count_] = {.symbol = symbol, .is_loaded = false, .size = 0};
-    return object_count_++;
+    objects_.push_back({.symbol = symbol, .is_loaded = false, .size = 0});
+    return objects_.size() - 1;
 }
 
 void Machine::load_object(uint32_t k)
@@ -2341,7 +2297,7 @@ bool Machine::check_program(uint64_t addr, uint64_t n)
     if (addr >= RESULT_BASE && addr - RESULT_BASE < result_size_ &&
         n <= result_size_ - (addr - RESULT_BASE))
         return true;
-    if (addr >= SYMBOL_BASE && (addr - SYMBOL_BASE) >> 28 < object_count_) {
+    if (addr >= SYMBOL_BASE && (addr - SYMBOL_BASE) >> 28 < objects_.size()) {
         const auto k = static_cast<uint32_t>((addr - SYMBOL_BASE) >> 28);
         const uint64_t offset = addr & 0xfffffff;
         if (!objects_[k].is_loaded)
@@ -2362,7 +2318,7 @@ void Machine::enter_frame()
         malloc((static_cast<size_t>(f_->slot_count) + 1) * sizeof(uint64_t)));
     for (uint32_t s = 0; s < f_->slot_count; s++) {
         const uint64_t align = std::max<uint64_t>(f_->slot[s].align, 16);
-        stack_ = (stack_ + align - 1) & ~(align - 1);
+        stack_ = common::align_up_power(stack_, align);
         slot_addresses_[s] = stack_;
         stack_ += f_->slot[s].size;
     }
@@ -2406,7 +2362,7 @@ bool Machine::call_function(const vir::Function *called, const vir::Insn *in,
     Value *values = values_;
     uint64_t *slot_addresses = slot_addresses_;
     const uint64_t stack = stack_;
-    const uint32_t block = block_, at = at_, pool_count = pool_count_;
+    const uint32_t block = block_, at = at_, pool_count = pool_.size();
     const Value *outer_arguments = arguments_;
 
     depth_++;
@@ -2435,7 +2391,7 @@ bool Machine::call_function(const vir::Function *called, const vir::Insn *in,
     if (stopped_)
         return false;
     if (!in || in->type == vir::Type::Void || !piece_count) {
-        pool_count_ = pool_count;
+        pool_.resize(pool_count);
         return true;
     }
     if (in->type == vir::Type::Multi) {
@@ -2446,7 +2402,7 @@ bool Machine::call_function(const vir::Function *called, const vir::Insn *in,
     values_[id] = pool_[returned];
     if (!vir::type_is_vector(in->type))
         values_[id].lo = truncate(values_[id].lo, in->type);
-    pool_count_ = pool_count;
+    pool_.resize(pool_count);
     return true;
 }
 
@@ -2527,7 +2483,7 @@ bool Machine::call_program(const vir::Insn *in, uint32_t id)
     const uint64_t address = values_[in->a].lo;
     const uint32_t n = f_->extra[in->c];
     const uint64_t number = (address - SYMBOL_BASE) >> 28;
-    if (address < SYMBOL_BASE || number >= object_count_ ||
+    if (address < SYMBOL_BASE || number >= objects_.size() ||
         (address & 0xfffffff)) {
         fail(vir::RunStatus::Ub, "call of no function");
         return false;
@@ -2550,7 +2506,7 @@ bool Machine::call_program(const vir::Insn *in, uint32_t id)
 vir::RunPlace Machine::place(uint64_t address)
 {
     if (address >= SYMBOL_BASE &&
-        (address - SYMBOL_BASE) >> symbol_bits < object_count_)
+        (address - SYMBOL_BASE) >> symbol_bits < objects_.size())
         return {.kind = vir::RunPlace::Kind::Symbol,
                 .symbol =
                     objects_[(address - SYMBOL_BASE) >> symbol_bits].symbol,
@@ -2586,9 +2542,9 @@ bool Machine::copy_out(uint64_t address, uint64_t size, uint8_t *bytes)
 bool Machine::has_large_object()
 {
     bool found = false;
-    for (uint32_t k = 0; k < object_count_; k++)
-        found = found || host_->size(host_->context, objects_[k].symbol) >=
-                             most_symbol_bytes;
+    for (auto &object : objects_)
+        found = found ||
+                host_->size(host_->context, object.symbol) >= most_symbol_bytes;
     return found;
 }
 

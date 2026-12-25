@@ -13,8 +13,7 @@
 #include "../model/namespace.h"
 #include "../model/template.h"
 #include "../model/variable.h"
-#include "../model/index-map.h"
-#include "name-index.h"
+#include "frontend/cplusplus/hash-table.h"
 #include "type-interner.h"
 #include "table.h"
 #include "wide-constants.h"
@@ -787,7 +786,7 @@ struct Storage {
         /* the scope it is a member of, and the next member there */
         ScopeIndex scope;
         Optional<DeclarationIndex> next;
-        /* the next member there of the same name (name-index.h) */
+        /* the next member there of the same name (Storage::names) */
         Optional<DeclarationIndex> same_name;
     };
     struct ScopeRecord {
@@ -1144,8 +1143,6 @@ struct Storage {
         DeclarationIndex of;
         Run<TemplateArgument> arguments;
         DeclarationIndex made;
-        /* (the next record of its bucket in specialization_keys) */
-        Optional<SpecializationIndex> next;
         /* [temp.dep.type]/9.6: a template-id written with a dependent
            argument, not a specialization made: `made` is the template
            (the same arguments may name one of each: f<int>(x), x
@@ -1157,7 +1154,6 @@ struct Storage {
         /* [temp.constr.constr]: whether the constraints of its template
            are satisfied by its arguments, once asked */
         Optional<Satisfaction> satisfied;
-        uint32_t hash = 0;
     };
     struct FunctionRecord {
         StoredType return_type;
@@ -1340,6 +1336,14 @@ struct Storage {
     List<DeclarationIndex> variable_lists;
     List<ExpressionIndex> expression_lists;
     Table<DeclarationIndex, DeclarationRecord> declarations;
+    /* the declarations of a scope by name (doc/PLAN-sema2.md, "Lookup"):
+       one table for the translation unit, whose value is the first
+       declaration of the name in the scope; the rest follow it through
+       DeclarationRecord::same_name, in declaration order.  A lookup in one
+       scope costs a hash and a probe, not a walk of its members, and a
+       small block scope costs no table of its own */
+    using NameIndex =
+        unordered_map<IndexPair<ScopeIndex, Name>, DeclarationIndex>;
     NameIndex names;
     /* ... the newest hidden declaration of a scope by its name, and a
        function's by its parameters' types too: a namespace has one
@@ -1347,15 +1351,29 @@ struct Storage {
        ones of the key follow through DeclarationRecord::next */
     struct HiddenKey {
         uint32_t number;
+        friend constexpr bool operator==(HiddenKey, HiddenKey) = default;
+        constexpr uint32_t hashed() const
+        {
+            return number;
+        }
     };
     HiddenKey hidden_key(Name name) const;
     HiddenKey hidden_key(Name name, ParameterList types) const;
     HiddenKey hidden_key(Declaration hidden) const;
-    IndexMap<DeclarationIndex> hidden_names;
+    unordered_map<IndexPair<ScopeIndex, HiddenKey>, DeclarationIndex>
+        hidden_names;
+    Optional<DeclarationIndex> newest_hidden(ScopeIndex in, HiddenKey key) const
+    {
+        auto known = hidden_names.find({in, key});
+        if (known == hidden_names.end())
+            return none_value;
+        return known->second;
+    }
     Table<LabelIndex, LabelRecord> labels;
     Table<AssemblyIndex, AssemblyRecord> assemblies;
     Table<AssemblyPartIndex, AssemblyPartRecord> assembly_parts;
-    LabelNames label_names;
+    /* [stmt.label]/1: "Labels have their own name space" */
+    unordered_map<IndexPair<ScopeIndex, Name>, LabelIndex> label_names;
     Table<FunctionRecordIndex, FunctionRecord> functions;
     Table<ParameterIndex, ParameterRecord> parameters;
     Table<VariableRecordIndex, VariableRecord> variables;
@@ -1370,15 +1388,15 @@ struct Storage {
     /* the first declaration of `name` in the scope, if any */
     Optional<DeclarationIndex> names_first(ScopeIndex in, Name name) const
     {
-        if (!(scopes[in].names_present & NameIndex::bit(name)))
+        if (!(scopes[in].names_present & name.bit()))
             return none_value;
-        return names.first(in, name);
+        return kept_in(names, {in, name});
     }
     /* ... which names_first then finds */
     void add_first_name(ScopeIndex in, Name name, DeclarationIndex made)
     {
-        names.add(in, name, made);
-        scopes[in].names_present |= NameIndex::bit(name);
+        names.try_emplace({in, name}, made);
+        scopes[in].names_present |= name.bit();
     }
     Table<NamespaceRecordIndex, NamespaceRecord> namespaces;
     Table<TemplateRecordIndex, TemplateRecord> templates;
@@ -1420,37 +1438,50 @@ struct Storage {
     Table<ObligationIndex, Obligation> obligations;
     Table<SpecializationIndex, SpecializationRecord> specializations;
     /* [temp.spec]/4: the specializations by template and arguments
-       (storage/specialization-keys.h), open hashing: the first record of
-       each bucket, chained through SpecializationRecord::next */
-    OwnedArray<Optional<SpecializationIndex>> specialization_keys;
+       (storage/specialization-keys.h) */
+    HashIndex specialization_keys;
     /* [class.base.init]/9: a default member initializer that names its
        constructor's place, as the constructor uses it, by the member and
-       the constructor (the member alone: the implicit default one) */
-    IndexMap<ExpressionIndex> bound_initializers;
+       the constructor (DeclarationIndex(): the implicit default one) */
+    unordered_map<IndexPair<DeclarationIndex, DeclarationIndex>,
+                  ExpressionIndex>
+        bound_initializers;
     /* [temp.names]/7: what an initializer, default argument or
        noexcept-specifier's constrained aliases require, to be true where
        it is instantiated */
-    IndexMap<ExpressionIndex> initializer_checks;
+    unordered_map<ExpressionIndex, ExpressionIndex> initializer_checks;
     /* [temp.inst], [expr.prim.lambda.capture]/7: the variable a function's
        body has for a pattern's, by the pattern's and the function's
        declarations */
-    IndexMap<DeclarationIndex> local_instances;
+    unordered_map<IndexPair<DeclarationIndex, DeclarationIndex>,
+                  DeclarationIndex>
+        local_instances;
     /* Class::selected_default_constructor */
-    IndexMap<DeclarationIndex> selected_default_constructors;
+    unordered_map<DeclarationIndex, DeclarationIndex>
+        selected_default_constructors;
     /* a default argument with lambda-expressions (the pattern's), of a
        function it was instantiated for: [temp.inst] once, so that each call
        has the same closure types */
-    IndexMap<ExpressionIndex> closure_arguments;
+    unordered_map<IndexPair<ExpressionIndex, DeclarationIndex>, ExpressionIndex>
+        closure_arguments;
     /* [impl.clang]: the expression a concept-id's argument for a non-type
        parameter was written as, by the concept-id and the parameter: its
        symbol says Li1E of 1, whatever the parameter's type */
     struct ArgumentPosition {
         uint32_t number;
+        friend bool operator==(ArgumentPosition, ArgumentPosition) = default;
+        uint32_t hashed() const
+        {
+            return number;
+        }
     };
-    IndexMap<ExpressionIndex> written_values;
+    unordered_map<IndexPair<ExpressionIndex, ArgumentPosition>, ExpressionIndex>
+        written_values;
     /* ... by the template-id's arguments, as first written: a constrained
        placeholder type keeps those alone */
-    IndexMap<ExpressionIndex> first_written_values;
+    unordered_map<IndexPair<SpecializationIndex, ArgumentPosition>,
+                  ExpressionIndex>
+        first_written_values;
     /* [ext:clang_vla] the bounds a variable's declarator wrote, and those
        of a definition's parameters (by their scope), evaluated where the
        declaration or the function is */

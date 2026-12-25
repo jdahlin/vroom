@@ -1,5 +1,6 @@
 /* vcc front end: _Static_assert and the notes of a failed one */
 #include <algorithm>
+#include "common/bytes.h"
 #include "common/keep-extremum.h"
 #include <array>
 #include <ctype.h>
@@ -81,8 +82,8 @@ static VCOLD void static_assert_layout_note(cc::Context *c,
             for (uint32_t i = 0; i < n; i++)
                 if (al[i] == a)
                     sorted =
-                        (sorted + a - 1) / a * a + cc::type_size(c, g->f[i].ty);
-        sorted = (sorted + g->align - 1) / g->align * g->align;
+                        valign_up(sorted, a) + cc::type_size(c, g->f[i].ty);
+        sorted = valign_up(sorted, g->align);
         if (n && sorted < g->size)
             pp::diag_record_help_set(
                 c->p, d,

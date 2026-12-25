@@ -35,7 +35,7 @@ VPRIV void codegen_chunk_add(CodegenContext *e, uint64_t key, size_t start)
  * .tls$ ("dw"); a named section "xr", "dr" or "dw"; -ffunction-sections / -fdata-sections put each
  * in .text$NAME (.data$, .rdata$, .bss$) as a one_only COMDAT keyed by it; no .type or .size.
  */
-static void sym_header_coff(CodegenContext *e, common::Tbuf *b, uint32_t s,
+static void sym_header_coff(CodegenContext *e, common::Buffer *b, uint32_t s,
                             bool fn, const char *defsec)
 {
     cc::Context *c = e->compile_context;
@@ -97,8 +97,8 @@ static void sym_header_coff(CodegenContext *e, common::Tbuf *b, uint32_t s,
             const char *selection = "one_only";
             if (linkonce)
                 selection = "discard";
-            common::vtext_format_append(b, ",\"%s\",%s,", m[k].flags,
-                                        selection);
+            common::buffer_format_append(b, ",\"%s\",%s,", m[k].flags,
+                                         selection);
             codegen_symbol_name_append(c, b, s);
             common::vtext_char_append(b, '\n');
         } else {
@@ -111,7 +111,8 @@ static void sym_header_coff(CodegenContext *e, common::Tbuf *b, uint32_t s,
 
 /* the end of a .section directive: s's COMDAT group, its own or the one it
    is given (ast_builder_symbol_comdat) */
-static void comdat_signature_append(cc::Context *c, common::Tbuf *b, uint32_t s)
+static void comdat_signature_append(cc::Context *c, common::Buffer *b,
+                                    uint32_t s)
 {
     const Attrs *a = codegen_symbol_attributes(c, s);
     if (a->comdat)
@@ -126,7 +127,7 @@ static void comdat_signature_append(cc::Context *c, common::Tbuf *b, uint32_t s)
  * signature is the symbol (the linker keeps one TU's copy).  defsec is the directive the object
  * would have otherwise: "\t.text\n", "\t.data\n", "\t.bss\n" or "\t.section\tNAME,\"FLAGS\",TYPE\n".
  */
-static void sym_section_comdat(cc::Context *c, common::Tbuf *b, uint32_t s,
+static void sym_section_comdat(cc::Context *c, common::Buffer *b, uint32_t s,
                                const char *defsec)
 {
     const char *base = defsec + 1, *flags = "aw", *type = "@progbits";
@@ -154,9 +155,9 @@ static void sym_section_comdat(cc::Context *c, common::Tbuf *b, uint32_t s,
     prefix[base_length] = '.';
     common::vtext_string_append(b, "\t.section\t");
     codegen_symbol_name_append(c, b, s, prefix.data());
-    common::vtext_format_append(b, ",\"%.*sG\",%.*s,",
-                                static_cast<int>(flags_length), flags,
-                                static_cast<int>(type_length), type);
+    common::buffer_format_append(b, ",\"%.*sG\",%.*s,",
+                                 static_cast<int>(flags_length), flags,
+                                 static_cast<int>(type_length), type);
     comdat_signature_append(c, b, s);
 }
 
@@ -169,7 +170,7 @@ static bool section_name_is_of(const char *name, const char *base)
 
 /* the flag R put first in the flags of the .section directive written from
    `directive` on, which end the first `,"` after the name */
-static void section_retain(common::Tbuf *b, size_t directive)
+static void section_retain(common::Buffer *b, size_t directive)
 {
     size_t at = directive;
     while (at + 1 < b->n && !(b->p[at] == ',' && b->p[at + 1] == '"'))
@@ -181,7 +182,7 @@ static void section_retain(common::Tbuf *b, size_t directive)
     b->p[at + 2] = 'R';
 }
 
-VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
+VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
                                         uint32_t s, bool fn, const char *defsec,
                                         uint32_t align)
 {
@@ -230,7 +231,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
         const char *group = "";
         if (grouped)
             group = "G";
-        common::vtext_format_append(b, R"(","%s%s",%s)", flags, group, type);
+        common::buffer_format_append(b, R"(","%s%s",%s)", flags, group, type);
         if (grouped) {
             common::vtext_char_append(b, ',');
             comdat_signature_append(c, b, s);
@@ -383,7 +384,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
 }
 
 /* a constructor's or destructor's pointer: .init_array[.prio] / .fini_array[.prio], as clang */
-VPRIV void codegen_constructor_entry_append(cc::Context *c, common::Tbuf *b,
+VPRIV void codegen_constructor_entry_append(cc::Context *c, common::Buffer *b,
                                             uint32_t s, bool fini)
 {
     const Attrs *a = codegen_symbol_attributes(c, s);
@@ -398,13 +399,13 @@ VPRIV void codegen_constructor_entry_append(cc::Context *c, common::Tbuf *b,
         if (a)
             prio = a->prio;
         if (fini && prio)
-            common::vtext_format_append(b, "\t.section\t.CRT$XTV%05d,\"dr\"",
-                                        65535 - prio);
+            common::buffer_format_append(b, "\t.section\t.CRT$XTV%05d,\"dr\"",
+                                         65535 - prio);
         else if (fini)
             common::vtext_string_append(b, "\t.section\t.CRT$XTU,\"dr\"");
         else if (prio)
-            common::vtext_format_append(b, "\t.section\t.CRT$XCT%05d,\"dr\"",
-                                        prio);
+            common::buffer_format_append(b, "\t.section\t.CRT$XCT%05d,\"dr\"",
+                                         prio);
         else
             common::vtext_string_append(b, "\t.section\t.CRT$XCU,\"dr\"");
         common::vtext_string_append(b, "\n\t.p2align\t3\n\t.quad\t");
@@ -429,7 +430,7 @@ VPRIV void codegen_constructor_entry_append(cc::Context *c, common::Tbuf *b,
         }
         common::vtext_string_append(b, selected);
         if (a && a->prio)
-            common::vtext_format_append(b, ".%05d", 65535 - a->prio);
+            common::buffer_format_append(b, ".%05d", 65535 - a->prio);
         common::vtext_string_append(b, ",\"dw\"\n\t.p2align\t3\n\t.quad\t");
         codegen_symbol_name_append(c, b, s);
         common::vtext_char_append(b, '\n');
@@ -452,10 +453,10 @@ VPRIV void codegen_constructor_entry_append(cc::Context *c, common::Tbuf *b,
         type = "@fini_array";
     if (a && a->comdat) {
         /* (kept or dropped with the function) */
-        common::vtext_format_append(b, ",\"awG\",%s,", type);
+        common::buffer_format_append(b, ",\"awG\",%s,", type);
         comdat_signature_append(c, b, s);
     } else {
-        common::vtext_format_append(b, ",\"aw\",%s\n", type);
+        common::buffer_format_append(b, ",\"aw\",%s\n", type);
     }
     common::vtext_string_append(b, "\t.p2align\t3\n");
     common::vtext_string_append(b,

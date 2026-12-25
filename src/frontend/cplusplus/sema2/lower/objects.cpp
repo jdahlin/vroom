@@ -6,6 +6,7 @@
  * vir-build's fields_of and argument passing (layout.cpp, calls.cpp,
  * function-body.cpp).
  */
+#include "common/bytes.h"
 #include "lowering.h"
 #include "vectors.h"
 #include "../model/class.h"
@@ -345,7 +346,7 @@ bool Lowering::ignores_parameters(const CallShape &shape) const
 Value Lowering::block_slot(uint64_t size, uint32_t alignment,
                            FunctionBuilder &b)
 {
-    uint64_t at = (block_bytes + alignment - 1) / alignment * alignment;
+    uint64_t at = valign_up(block_bytes, alignment);
     block_bytes = at + size;
     stack_object = true;
     return b.slot(size, alignment, static_cast<int64_t>(at));

@@ -37,8 +37,8 @@ VPRIV void a64_ld_relocation_target_classify(ld::Context *ctx,
     uint32_t sec = o->first_input_section + y->st_shndx;
     uint32_t os = ld::input_section_output_section(ctx, sec);
     t->is_absolute = false;
-    t->discarded = !ctx->inputs.sections.v[sec].eh_frame_start &&
-                   (ctx->inputs.sections.v[sec].kind == ld::LdSectionKindNone ||
+    t->discarded = !ctx->inputs.sections[sec].eh_frame_start &&
+                   (ctx->inputs.sections[sec].kind == ld::LdSectionKindNone ||
                     os == LD_OUTPUT_SECTION_DISCARD || os == LD_NONE);
 }
 
@@ -55,7 +55,7 @@ static bool a64_ld_symbol_is_weak(ld::Context *ctx, const ld::Object *o,
 VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
-    ld::InputSection *is = &ctx->inputs.sections.v[i];
+    ld::InputSection *is = &ctx->inputs.sections[i];
     if (!is->rela_count || is->kind == ld::LdSectionKindNone ||
         is->object == LD_NONE)
         return;
@@ -63,7 +63,7 @@ VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
         ld::input_section_output_section(ctx, static_cast<uint32_t>(i));
     if (os == LD_OUTPUT_SECTION_DISCARD || os == LD_NONE)
         return;
-    ld::Object *o = ctx->inputs.objects.v[is->object];
+    ld::Object *o = ctx->inputs.objects[is->object];
     uint32_t n = 0;
     ld::RelocationTarget t;
     for (const auto &rela : is->rela_range()) {
@@ -86,11 +86,11 @@ VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
                 "defined in %s\n>>> referenced by %s",
                 ld::global_name(ctx,
                                 o->global_slots[symi - o->first_global_index]),
-                ctx->inputs.objects
-                    .v[ctx->symbols
-                           .globals[o->global_slots[symi -
-                                                    o->first_global_index]]
-                           .object]
+                ctx->inputs
+                    .objects[ctx->symbols
+                                 .globals[o->global_slots
+                                              [symi - o->first_global_index]]
+                                 .object]
                     ->path,
                 o->path);
         else if (t.discarded && (is->flags & ld::ShfAlloc))

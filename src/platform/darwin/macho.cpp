@@ -25,6 +25,7 @@
  * is written.  vcc -S's Darwin output reaches here through the assembler after
  * apple-dialect-translate.c has turned it into the GNU dialect.
  */
+#include "common/bytes.h"
 #include "common/indexed-table.h"
 #include <algorithm>
 #include "common/keep-extremum.h"
@@ -392,12 +393,6 @@ static void symrel(obj::ElfObj *o, Mo *m, int ms, uint32_t addr, uint32_t sid,
            type); /* symnum: the id, mapped when written */
 }
 
-static void put(uint8_t *p, uint64_t v, int n)
-{
-    for (int i = 0; i < n; i++)
-        p[i] = static_cast<uint8_t>(v >> 8 * i);
-}
-
 static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
 {
     obj::ElfFrag *f = obj::elf_frag(o, x->frag);
@@ -456,7 +451,7 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
         } else {
             selected = 4;
         }
-        obj::put(x->p, static_cast<uint64_t>(c), selected);
+        common::bytes_store(x->p, static_cast<uint64_t>(c), selected);
         return;
     }
     if (!a) {
@@ -555,15 +550,10 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
         } else {
             selected_3 = 4;
         }
-        obj::put(x->p, static_cast<uint64_t>(c), selected_3);
+        common::bytes_store(x->p, static_cast<uint64_t>(c), selected_3);
         return;
     }
     obj::elf_error(o, "Mach-O: unsupported relocation type %u", t);
-}
-
-static uint64_t al(uint64_t v, uint64_t a)
-{
-    return (v + a - 1) & ~(a - 1);
 }
 
 size_t macho_finish(obj::ElfObj *o)
@@ -629,7 +619,8 @@ size_t macho_finish(obj::ElfObj *o)
             if (m->map[s] != k)
                 continue;
             obj::ElfSec *se = obj::elf_sec(o, s);
-            off = al(off, static_cast<uint64_t>(1) << se->align);
+            off = common::align_up_power(off, static_cast<uint64_t>(1)
+                                                  << se->align);
             m->vaddr[s] = off; /* relative for now */
             off += se->size;
             common::keep_max(a, se->align);
@@ -647,7 +638,8 @@ size_t macho_finish(obj::ElfObj *o)
             int k = m->ord[static_cast<size_t>(i)];
             if (!moffs[static_cast<size_t>(k)])
                 continue;
-            addr = al(addr, static_cast<uint64_t>(1) << m->malign[k]);
+            addr = common::align_up_power(addr, static_cast<uint64_t>(1)
+                                                    << m->malign[k]);
             m->maddr[static_cast<size_t>(k)] = addr;
             m->midx[k] = ++idx;
             addr += m->msize[static_cast<size_t>(k)];
@@ -795,14 +787,14 @@ size_t macho_finish(obj::ElfObj *o)
         m->moff[static_cast<size_t>(k)] = off;
         off += m->msize[static_cast<size_t>(k)];
     }
-    off = al(off, 8);
+    off = common::align_up_power(off, 8);
     for (int k = 0; k < obj::MnCount; k++) {
         if (!m->nrel[static_cast<size_t>(k)])
             continue;
         m->reloff[static_cast<size_t>(k)] = static_cast<uint32_t>(off);
         off += 8 * static_cast<uint64_t>(m->nrel[static_cast<size_t>(k)]);
     }
-    off = al(off, 8);
+    off = common::align_up_power(off, 8);
     m->symoff = off;
     off += 16 * static_cast<uint64_t>(n);
     m->stroff = off;
@@ -813,11 +805,11 @@ size_t macho_finish(obj::ElfObj *o)
 
 static void p32(uint8_t *p, uint64_t v)
 {
-    obj::put(p, v, 4);
+    common::bytes_store(p, v, 4);
 }
 static void p64(uint8_t *p, uint64_t v)
 {
-    obj::put(p, v, 8);
+    common::bytes_store(p, v, 8);
 }
 static void pname(uint8_t *p, const char *s)
 {

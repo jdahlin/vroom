@@ -33,6 +33,7 @@
 #define VCC_CODEGEN_VIR_BUILDER_H
 #include <algorithm>
 #include "common/attributes.h"
+#include "common/hash-table.h"
 #include "common/scratch.h"
 #include "common/vector.h"
 #include "vir/vir.h"
@@ -41,11 +42,6 @@
 #include "common/span.h"
 namespace codegen
 {
-
-struct VirbuildVariableEntry {
-    uint64_t key;
-    uint32_t value, generation;
-}; /* (block, variable) -> current definition */
 
 struct VirbuildSlot {
     int64_t off; /* the walker's frame offset */
@@ -80,41 +76,30 @@ struct VirbuildStore {
 
 struct X64ArgumentPosition; /* arch/x64/vir */
 struct VirbuildContext {
-    VirbuildStore *stores;
-    uint32_t store_count, store_capacity;
+    common::vector<VirbuildStore> stores;
     vir::Editor *editor; /* while the joins' stores are inserted, else null */
     uint32_t edit_at;    /* ... the instruction they go before */
-    uint32_t *slot_of, slot_of_capacity; /* VIR slot -> walker slot */
-    VirbuildJoin *joins;
-    uint32_t join_count, join_capacity;
+    common::vector<uint32_t> slot_of; /* VIR slot -> walker slot */
+    common::vector<VirbuildJoin> joins;
     /* the records of locals in slots, made before the slots are final: (record, local) pairs
        debug_locals_in_memory completes */
-    uint32_t *debug_memory_records;
-    uint32_t debug_memory_record_count, debug_memory_record_capacity;
-    VirbuildVariableEntry *variable_entries;
-    uint32_t variable_entry_count, variable_entry_capacity, variable_generation,
-        variable_entry_allocated; /* an entry of another gen is empty (no clearing per function);
-						 * hcap: the part in use, small again at each function */
-    uint32_t *local_hash, local_hash_capacity,
-        local_hash_allocated; /* (symbol, inlining instance) -> local + 1 */
-    uint32_t *labels;
-    uint32_t label_capacity, label_high; /* walker label -> block */
-    VirbuildSlot *slots;
-    uint32_t slot_count, slot_capacity;
-    uint32_t *active_slots;
-    uint32_t active_slot_count,
-        active_slot_capacity; /* slots that own their range now, disjoint, by falling offset */
+    common::vector<uint32_t> debug_memory_records;
+    /* (virbuild_variable_key) -> current definition */
+    common::unordered_map<uint64_t, uint32_t> variable_definitions;
+    common::ClearableHashIndex
+        location_index; /* of locations, by (symbol, inlining instance) */
+    common::vector<uint32_t> labels; /* walker label -> block */
+    uint32_t label_high;
+    common::vector<VirbuildSlot> slots;
+    /* slots that own their range now, disjoint, by falling offset */
+    common::vector<uint32_t> active_slots;
     uint32_t
         pad_slot; /* + 1: owns its range before all of them, in an exception's pad */
-    VirbuildLocation *locations;
-    uint32_t location_count, location_capacity;
-    vir::Type *variable_types;
-    uint32_t variable_type_capacity; /* per local: its VIR type */
-    uint8_t *variable_is_signed;
-    uint32_t
-        variable_is_signed_capacity; /* ... and whether it is a signed integer */
-    uint32_t *block_map;
-    uint32_t block_map_capacity; /* scratch */
+    /* the locals that are variables: where each is, its VIR type and whether it is
+       a signed integer */
+    common::vector<VirbuildLocation> locations;
+    common::vector<vir::Type> variable_types;
+    common::vector<uint8_t> variable_is_signed;
     common::Vscratch
         pass_scratch; /* reused by sequential passes on this worker */
     uint64_t live_names[3], live_float_names; /* names in use */
@@ -124,10 +109,10 @@ struct VirbuildContext {
         [256]; /* per name: the type of its last write (Type::Void none), for a read in a block it was not written in */
     uint32_t
         indirect_dispatch; /* common predecessor for address-taken entries */
-    struct {
+    struct IndirectTarget {
         uint32_t reference, block;
-    } *indirect_targets;
-    uint32_t indirect_count, indirect_capacity;
+    };
+    common::vector<IndirectTarget> indirect_targets;
     uint32_t current_block; /* the block being built */
     vir::Type result_type;  /* the result's type, Type::Void none */
     uint32_t parameter_count,
@@ -137,15 +122,13 @@ struct VirbuildContext {
         [96]; /* what a failure reason leaves out (an opcode, the allocator's message): -fvir-stats */
     vir::Function
         f; /* the function built (valid until the thread's next vir_function_begin) */
-    int64_t *lowering_slots, *lowering_spills;
-    uint8_t *lowering_uses;
-    uint32_t lowering_uses_capacity;
-    uint32_t *lowering_edge_labels, lowering_edge_label_capacity;
-    uint32_t *lowering_layout, lowering_layout_capacity;
-    X64ArgumentPosition *lowering_parameters; /* x64_vir_parameters_place's */
-    uint32_t lowering_parameters_capacity;
-    uint32_t *lowering_labels, lowering_slot_capacity, lowering_spill_capacity,
-        lowering_label_capacity; /* x86 lowering buffers, reused per codegen_context */
+    /* x86 lowering buffers, reused per codegen_context */
+    common::vector<int64_t> lowering_slots, lowering_spills;
+    common::vector<uint8_t> lowering_uses;
+    common::vector<uint32_t> lowering_edge_labels, lowering_layout,
+        lowering_labels;
+    common::vector<X64ArgumentPosition>
+        lowering_parameters; /* x64_vir_parameters_place's */
     vir::Loops loops;
     vir::AllocOut allocation;
     /* -g (PLAN-debuginfo D5c): each variable's locations after the allocation, for the
@@ -153,17 +136,15 @@ struct VirbuildContext {
     vir::DebugLocations debug_locations;
     /* D5d: the points the runs start or end at (sorted, their index the mark's id), and which
        of them the lowering marked */
-    uint32_t *debug_points;
-    uint32_t debug_point_count;
-    uint8_t *debug_point_done;
-    uint8_t *debug_folded; /* per VIR instruction, of the lowering */
+    common::vector<uint32_t> debug_points;
+    common::vector<uint8_t> debug_point_done;
+    common::vector<uint8_t>
+        debug_folded; /* per VIR instruction, of the lowering */
     /* exceptions (exceptions.cpp): per walker cleanup node its landing pad, the slot of its
        variable (+1; 0 none yet) and its cleanup block in the pads, grown with the nodes and zero
-       up to eh_node_count (virbuild_eh_nodes_reserve); the terminate pad; eh_used: entries to
+       (virbuild_eh_nodes_reserve); the terminate pad; eh_used: entries to
        clear for the next function */
-    uint32_t *eh_pad_blocks, *eh_node_slots, *eh_run_blocks;
-    uint32_t eh_pad_block_capacity, eh_node_slot_capacity,
-        eh_run_block_capacity, eh_node_count;
+    common::vector<uint32_t> eh_pad_blocks, eh_node_slots, eh_run_blocks;
     uint32_t eh_terminate_block;
     bool eh_used;
     bool is_walked; /* f is what the walker just left, for the `canon` row */
@@ -193,22 +174,6 @@ inline constexpr auto VIRBUILD_BLOCK_NONE = 0xffffffffu;
 /* vir::Block::pad while the walker builds; 0 again in the finished function */
 inline constexpr uint16_t VIRBUILD_BLOCK_WRITES = 1,
                           VIRBUILD_BLOCK_UNFILLED = 2;
-
-#define VIRBUILD_ARRAY_GROW(p, n, cap, k)                                      \
-    do {                                                                       \
-        if ((uint64_t)(n) + (k) > (cap)) {                                     \
-            size_t nc_ = (cap) ? (size_t)(cap) * 2 : 256;                      \
-            while (nc_ < (uint64_t)(n) + (k))                                  \
-                nc_ *= 2;                                                      \
-            void *q_ = realloc((p), nc_ * sizeof *(p));                        \
-            if (!q_)                                                           \
-                virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));             \
-            (p) = (decltype(p))q_;                                             \
-            (cap) = (uint32_t)nc_;                                             \
-        }                                                                      \
-    } while (0)
-
-inline constexpr auto VIRBUILD_VARIABLE_TABLE_INITIAL = 1024;
 
 /*
  * An asm statement's operands in VIR (SPEC-vir.md 8.6; arm64): each output's
@@ -344,9 +309,9 @@ VPRIV void virbuild_branch_if(
     bool nz); /* to the walker's label lbl if c (an i32 or i64) is nonzero */
 
 /* variables.cpp */
-VPRIV void virbuild_variable_table_clear(VirbuildContext *context);
-VPRIV uint32_t *virbuild_variable_slot(CodegenContext *e, uint32_t b,
-                                       uint32_t var, bool add);
+/* the current definition of var in block b, null: none (until the next is written) */
+VPRIV uint32_t *virbuild_variable_find(CodegenContext *e, uint32_t b,
+                                       uint32_t var);
 struct VirbuildLowering;
 VPRIV void debug_locals_in_memory(CodegenContext *e);
 /* the builder's slots by the walker's offset, for the named locals (noted at an offset): sorted

@@ -24,7 +24,7 @@ VPRIV uint64_t *header_cache_stamp_slot(pp::Context *p, uint32_t id)
     uint64_t **pg = &p->recording_stamps[id >> PP_MACRO_PAGE_BITS];
 
     if (!*pg) [[unlikely]] {
-        *pg = static_cast<uint64_t *>(common::arena_alloc(
+        *pg = static_cast<uint64_t *>(common::region_alloc(
             &p->permanent_region, PP_MACRO_PAGE_SIZE * sizeof(uint64_t)));
         memset(*pg, 0, PP_MACRO_PAGE_SIZE * sizeof(uint64_t));
     }
@@ -105,7 +105,7 @@ VPRIV VNOINLINE void header_cache_counter_read_record(pp::Context *p,
         return;
     }
     d = static_cast<char *>(
-        common::arena_alloc(&p->permanent_region, t->len + 1));
+        common::region_alloc(&p->permanent_region, t->len + 1));
     memcpy(d, t->s, t->len); /* pasted: the spelling is clean */
     p->recording.counter_reads[p->recording.counter_read_count++] = VCC_LITERAL(
         pp::HeaderCacheCounterRead, d, t->len, c->offset, c->length, c->value);
@@ -374,7 +374,7 @@ VPRIV void header_cache_region_begin(pp::Context *p, pp::HeaderCacheKey *k)
     level->files_at_start = p->contexts[p->context_depth - 1].file_index;
     level->location_base_at_start =
         p->files[level->files_at_start].location_base;
-    level->once_files_at_start = p->once_file_count;
+    level->once_files_at_start = p->once_files.size();
     level->line_marks_at_start = p->line_mark_count;
     level->pushed_macros_at_start = p->pushed_macro_count;
     level->errors_at_start = p->error_count;

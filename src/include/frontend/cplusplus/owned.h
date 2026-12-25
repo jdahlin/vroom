@@ -20,6 +20,7 @@
 #define VCC_FRONTEND_CPLUSPLUS_OWNED_H
 
 #include <atomic>
+#include "common/bytes.h"
 #include "port/page-snapshot.h"
 #include <stddef.h>
 #include <stdlib.h>
@@ -616,7 +617,7 @@ template <typename T> class ScratchFrame
     explicit ScratchFrame(Scratch &scratch)
         : scratch(scratch), base(scratch.bytes.size())
     {
-        size_t aligned = (base + alignof(T) - 1) & ~(alignof(T) - 1);
+        size_t aligned = common::align_up_power(base, alignof(T));
         scratch.push(aligned - base);
         first = static_cast<uint32_t>(aligned);
     }
@@ -755,8 +756,7 @@ class OwnedBuffer
     }
     ~OwnedBuffer()
     {
-        if (!(buffer.flags & common::VbufferInline))
-            heap_free(buffer.p);
+        common::buffer_release(&buffer);
     }
     OwnedBuffer(const OwnedBuffer &) = delete;
     OwnedBuffer &operator=(const OwnedBuffer &) = delete;

@@ -1,6 +1,7 @@
 /*
  * source.cpp: the translation unit as written: the lexer's answers.
  */
+#include "common/format.h"
 #include "source.h"
 #include "../storage/storage.h"
 #include "../syntax/syntax.h"
@@ -768,12 +769,8 @@ Optional<uint64_t> SourceReader::nan_payload(Expression argument) const
         }
     }
     for (; i < units.count; i++, digits++) {
-        uint32_t unit = code_unit(units, i);
-        uint64_t digit = base;
-        if (unit >= '0' && unit <= '9')
-            digit = unit - '0';
-        else if ((unit | 0x20) >= 'a' && (unit | 0x20) <= 'f')
-            digit = (unit | 0x20) - 'a' + 10;
+        const auto digit = static_cast<uint32_t>(
+            common::hex_digit_value(static_cast<int>(code_unit(units, i))));
         if (digit >= base)
             return none_value;
         value = value * base + digit;

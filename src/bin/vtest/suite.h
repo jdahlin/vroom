@@ -16,7 +16,10 @@
 #include <array>
 #include <stddef.h>
 #include "common/attributes.h"
+#include "common/buffer.h"
+#include "common/vector.h"
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -67,51 +70,6 @@ enum class Opt {
 };
 const common::CmdlibOption *option_table();
 
-/* an array that grows by doubling */
-template <class T> struct Array {
-    T *v = nullptr;
-    int n = 0, cap = 0;
-    T &add()
-    {
-        if (n == cap) {
-            cap *= 2;
-            if (cap == 0)
-                cap = 16;
-            v = static_cast<T *>(realloc(static_cast<void *>(v),
-                                         static_cast<size_t>(cap) * sizeof(T)));
-            if (!v)
-                abort();
-        }
-        T *item = &v[n++];
-        *item = T{};
-        return *item;
-    }
-    T *begin()
-    {
-        return v;
-    }
-    T *end()
-    {
-        return v + n;
-    }
-    const T *begin() const
-    {
-        return v;
-    }
-    const T *end() const
-    {
-        return v + n;
-    }
-    T &operator[](int i)
-    {
-        return v[i];
-    }
-    const T &operator[](int i) const
-    {
-        return v[i];
-    }
-};
-
 /* what the host can run: answered once, at collection */
 struct Host {
     const char *cpu;     /* "x86_64", "aarch64" */
@@ -148,6 +106,8 @@ char *tool_path(
         name); /* LLVM's tool NAME (newest /usr/lib/llvm-N/bin, else PATH) or null */
 char *
 command_output(const char *command); /* standard output of a shell command */
+/* what is left of a stream, a NUL after it, its size in *length (may be null) */
+char *stream_text(FILE *f, size_t *length = nullptr);
 void host_probe(Host *h, const char *argv0, const char *msvc_root);
 extern const char *
     expect_arch; /* "aarch64" on an arm64 target (NAME.aarch64.expect), else null */
@@ -211,8 +171,9 @@ constexpr unsigned check_silent = 16; /* succeeds and writes nothing at all */
 /* one compile of a snapshot suite, run in this process (driver::job_run), its text compared with a file */
 struct Probe {
     Compile compile;
-    Compile alternative;       /* check_same_as_alternative */
-    Array<char *> environment; /* NAME=VALUE: the job's, not this process's */
+    Compile alternative; /* check_same_as_alternative */
+    common::vector<char *>
+        environment; /* NAME=VALUE: the job's, not this process's */
     char *expect_path = nullptr;
     bool skip_if_fails =
         false; /* the case is dropped (not a failure) when this compile fails: the file does not build with this suite's flags */
@@ -243,13 +204,14 @@ struct Probe {
 };
 
 struct Case {
-    Array<Probe> probes;  /* snapshot suites: these instead of sources */
+    common::vector<Probe>
+        probes;           /* snapshot suites: these instead of sources */
     char *id = nullptr;   /* names the files in the output directory: no '/' */
     char *name = nullptr; /* what a person calls it: suite/NAME */
     char *cwd = nullptr;
     char *path = nullptr;        /* the main source */
     char *expect_path = nullptr; /* where its expectation is (or would be) */
-    Array<Compile> sources;
+    common::vector<Compile> sources;
     char *symbols_path =
         nullptr; /* NAME.symbols: what the main object must define (symbols.cpp); null: not checked */
     char *xfail = nullptr; /* a known failure: the TODO.md item */
@@ -260,8 +222,8 @@ struct Case {
     bool output_free = false; /* only the exit status is checked */
     bool needs_process =
         false; /* `vcc-require: program=process`: linked for the system's loader, run in a process of its own */
-    char *stdin_text = nullptr; /* what the program reads on standard input */
-    Array<char *> args;         /* its arguments after argv[0] */
+    char *stdin_text = nullptr;  /* what the program reads on standard input */
+    common::vector<char *> args; /* its arguments after argv[0] */
     Expectation expect;
 };
 
@@ -294,11 +256,11 @@ struct Options {
     const char *pic =
         "-fno-PIE";            /* --pie, --pic: the code model of vcc's side */
     const char *level = "-O2"; /* vcc's level; a test's own -O flag wins */
-    Array<char *> vflags;      /* more flags for vcc alone */
-    Array<char *>
+    common::vector<char *> vflags; /* more flags for vcc alone */
+    common::vector<char *>
         nodes; /* --node ID: exact ids (pytest's path::id); none: all */
-    char *markers = nullptr; /* the one -m expression; null: all */
-    Array<char *> filters;   /* the one -k expression; none: all */
+    char *markers = nullptr;        /* the one -m expression; null: all */
+    common::vector<char *> filters; /* the one -k expression; none: all */
     int jobs = 0;
     int timeout_milliseconds = 20000;
     int case_deadline_milliseconds =
@@ -320,7 +282,8 @@ struct Options {
         false; /* -x: report the first failure only (and stop judging after it where cases are judged one by one) */
     bool failed_only =
         false; /* --failed: only the cases that failed in the last run of this suite and level */
-    Array<char *> failed_names;        /* those cases, read from failed_file */
+    common::vector<char *>
+        failed_names;                  /* those cases, read from failed_file */
     const char *failed_file = nullptr; /* build/vtest-failed/SUITE-LEVEL.txt */
     const char *build_directory =
         nullptr; /* where vtest and vxx are (the directory of argv[0]) */
@@ -348,8 +311,8 @@ struct Options {
 
 class Collector;
 struct Collected {
-    Array<Case> cases;
-    Array<Dropped> dropped;
+    common::vector<Case> cases;
+    common::vector<Dropped> dropped;
     /* the same declarations as tests of a Collector (collector.h): case_add and case_drop make them, so that a duplicate
        name is a collection error where it is declared and `--collect-only` lists what the run would */
     Collector *tests = nullptr;
@@ -421,16 +384,16 @@ const char *outcome_kind(bool passed, bool xfail, bool infrastructure);
    is covered only by a marker that names that stage. */
 bool xfail_covers(const char *declared, const char *stage);
 
-void failures_record(const Options &o, const Array<char *> &selected,
-                     const Array<char *> &failed);
+void failures_record(const Options &o, const common::vector<char *> &selected,
+                     const common::vector<char *> &failed);
 Case &case_add(Collected *c, const char *suite, const char *name,
                const char *path, const Options &o, bool plain_ok = false,
                bool read_expect = true);
 void compile_add(Case *c, const char *const *argv, int argc);
 
 /* run a snapshot suite's probes in this process on the pool and judge them */
-int snapshot_run(const Suite &suite, const Options &o, Array<Case> &cases,
-                 int dropped, double started);
+int snapshot_run(const Suite &suite, const Options &o,
+                 common::vector<Case> &cases, int dropped, double started);
 Probe &probe_add(Case *c, const char *const *argv, int argc,
                  const char *expect_path);
 

@@ -13,7 +13,7 @@ namespace
 
 void collect_fault(const Host &h, const Options &o, Collected *out)
 {
-    static Array<SkipEntry> no_skips;
+    static common::vector<SkipEntry> no_skips;
     Collector collector;
     collector.skip_table(&no_skips);
     collector.test("segv")

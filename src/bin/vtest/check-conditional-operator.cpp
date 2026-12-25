@@ -33,7 +33,7 @@ bool in_front_end(const char *path)
 int run_conditional_operator(Context &c)
 {
     int bad = 0;
-    for (int i = 0; i < c.tree.n; i++) {
+    for (int i = 0; i < std::ssize(c.tree); i++) {
         const SourceFile &f = c.tree[i];
         if (!in_front_end(f.path))
             continue;

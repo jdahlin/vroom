@@ -1,15 +1,15 @@
 /*
- * tbuf: the code generator's text buffer.  Its bytes are a fixed reservation
- * (an mmap, or a reused vjob_region region from port/job-regions.h), so a put only checks the
- * bound; running past it aborts.  The fast paths are inline: the printer
- * calls them for every operand.
+ * text-buffer.h: the appends of the code generator's hot path to a buffer
+ * (common/buffer.h): the printer calls them for every operand.  They check the
+ * bound and nothing else, and leave no NUL after the bytes.
+ *
+ * The generator's buffers are fixed, over a reservation of gigabytes (an mmap,
+ * or a reused region of port/job-regions.h): one that is full fails the job.
  */
 #ifndef VCC_COMMON_TEXT_BUFFER_H
 #define VCC_COMMON_TEXT_BUFFER_H
 #include <bit>
 
-#include <limits.h>
-#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,39 +17,36 @@
 
 #include "port/memory.h"
 #include "common/attributes.h"
+#include "common/buffer.h"
 #include "port/job-regions.h"
 
 namespace common
 {
 
-struct Tbuf {
-    char *p;
-    size_t n, cap;
-};
-
-static inline void vtext_init(common::Tbuf *b, size_t cap)
+static inline void vtext_init(common::Buffer *b, size_t cap)
 {
-    b->p = static_cast<char *>(port::vreserve(cap, "vcc: mmap"));
-    b->n = 0;
-    b->cap = cap;
+    *b = {.p = static_cast<char *>(port::vreserve(cap, "vcc: mmap")),
+          .cap = cap,
+          .flags = common::VbufferFixed};
 }
 
 /* a buffer in a reused region (port/job-regions.h) */
-static inline void vtext_region_init(common::Tbuf *b, port::JobRegion *r,
+static inline void vtext_region_init(common::Buffer *b, port::JobRegion *r,
                                      size_t cap, const char *name)
 {
-    b->p = static_cast<char *>(port::job_region_acquire(r, cap, name));
-    b->n = 0;
-    b->cap = cap;
+    *b = {.p = static_cast<char *>(port::job_region_acquire(r, cap, name)),
+          .cap = cap,
+          .flags = common::VbufferFixed};
 }
 
-static inline VNONNULL(1) void vtext_need(common::Tbuf *b, size_t n)
+static inline VNONNULL(1) void vtext_need(common::Buffer *b, size_t n)
 {
     if (b->n + n > b->cap) [[unlikely]]
-        common::job_fail("emitter text buffer full");
+        if (!common::buffer_make_room(b, n))
+            VBUG("vtext_* append to a sticky buffer");
 }
 
-static inline VNONNULL(1) void vtext_append(common::Tbuf *b, const char *s,
+static inline VNONNULL(1) void vtext_append(common::Buffer *b, const char *s,
                                             size_t n)
 {
     common::vtext_need(b, n);
@@ -57,18 +54,18 @@ static inline VNONNULL(1) void vtext_append(common::Tbuf *b, const char *s,
     b->n += n;
 }
 
-static inline VNONNULL(1) void vtext_char_append(common::Tbuf *b, char ch)
+static inline VNONNULL(1) void vtext_char_append(common::Buffer *b, char ch)
 {
     common::vtext_need(b, 1);
     b->p[b->n++] = ch;
 }
 
-static inline void vtext_string_append(common::Tbuf *b, const char *s)
+static inline void vtext_string_append(common::Buffer *b, const char *s)
 {
     common::vtext_append(b, s, strlen(s));
 }
 
-static inline void vtext_unsigned_append_slow(common::Tbuf *b, uint64_t v)
+static inline void vtext_unsigned_append_slow(common::Buffer *b, uint64_t v)
 {
     char t[24];
     int i = 24;
@@ -79,7 +76,7 @@ static inline void vtext_unsigned_append_slow(common::Tbuf *b, uint64_t v)
     common::vtext_append(b, t + i, static_cast<size_t>(24 - i));
 }
 
-static inline void vtext_unsigned_append(common::Tbuf *b, uint64_t v)
+static inline void vtext_unsigned_append(common::Buffer *b, uint64_t v)
 {
     if (v < 10) [[likely]] {
         common::vtext_char_append(b, static_cast<char>('0' + v));
@@ -93,7 +90,7 @@ static inline void vtext_unsigned_append(common::Tbuf *b, uint64_t v)
     }
 }
 
-static inline void vtext_signed_append(common::Tbuf *b, int64_t v)
+static inline void vtext_signed_append(common::Buffer *b, int64_t v)
 {
     if (v < 0) {
         common::vtext_char_append(b, '-');
@@ -105,7 +102,7 @@ static inline void vtext_signed_append(common::Tbuf *b, int64_t v)
 }
 
 /* lower-case hex digits, no prefix: label numbers */
-static inline void vtext_hex_digits_append(common::Tbuf *b, uint32_t v)
+static inline void vtext_hex_digits_append(common::Buffer *b, uint32_t v)
 {
     int n = 0;
     if (v) {
@@ -123,7 +120,7 @@ static inline void vtext_hex_digits_append(common::Tbuf *b, uint32_t v)
 }
 
 /* 0x and lower-case hex digits */
-static inline void vtext_hex_prefixed_append(common::Tbuf *b, uint64_t v)
+static inline void vtext_hex_prefixed_append(common::Buffer *b, uint64_t v)
 {
     char t[20];
     int i = 20;
@@ -137,7 +134,7 @@ static inline void vtext_hex_prefixed_append(common::Tbuf *b, uint64_t v)
 }
 
 /* a name from a char[8] table: one 8-byte copy, the length from the first zero byte */
-static inline void vtext_name_append(common::Tbuf *b, const char s[8])
+static inline void vtext_name_append(common::Buffer *b, const char s[8])
 {
     uint64_t w = 0, z = 0;
 
@@ -150,29 +147,6 @@ static inline void vtext_name_append(common::Tbuf *b, const char s[8])
     } else {
         b->n += 8;
     }
-}
-
-VFORMAT(2, 3)
-static inline void vtext_format_append(common::Tbuf *b, const char *fmt, ...)
-{
-    va_list ap;
-    int n = 0;
-    /* the buffer is a reservation of gigabytes, and POSIX lets vsnprintf
-       fail (EOVERFLOW) for a size above INT_MAX: Fil-C's libc does, glibc's
-       and Alpine's musl do not */
-    common::vtext_need(b, 512);
-    size_t room = b->cap - b->n;
-    if (room > INT_MAX)
-        room = INT_MAX;
-    va_start(ap, fmt);
-    n = vsnprintf(b->p + b->n, room, fmt, ap);
-    va_end(ap);
-    if (n < 0) /* (never dropped: the line may be an instruction) */
-        common::job_fail("emitter text: vsnprintf failed");
-    if (static_cast<size_t>(n) >=
-        room) /* vsnprintf returns the untruncated length */
-        common::job_fail("emitter text buffer full");
-    b->n += static_cast<size_t>(n);
 }
 
 } // namespace common

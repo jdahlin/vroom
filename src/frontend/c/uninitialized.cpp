@@ -1,6 +1,7 @@
 /* vcc front end: -Wuninitialized and -Wsometimes-uninitialized, a dataflow over the statement tree */
 #include <array>
 #include <bit>
+#include "common/hash-table.h"
 #include "common/literal.h"
 #include "cc-internal.h"
 #include "common/span.h"
@@ -27,8 +28,7 @@ struct UninitializedWalk {
         fl; /* for cc_reach_condition_constant / cc_reach_case_matches */
     std::array<uint32_t, 64> var;
     uint32_t nv;
-    std::array<uint32_t, 128> hs; /* sym + 1 -> index + 1 */
-    std::array<uint8_t, 128> hi;
+    common::FixedHashIndex<128, uint8_t> by_symbol; /* of var */
     cc::UninitializedState *lab;
     uint8_t *seen; /* label reached in this pass: a goto to it is backward */
     uint32_t first, nlab;
@@ -267,26 +267,21 @@ static inline void uninitialized_join(cc::UninitializedState *a,
 
 static int uninitialized_variable_index(cc::UninitializedWalk *w, uint32_t s)
 {
-    uint32_t h = (s * 2654435761u) >> 25;
+    uint32_t at = w->by_symbol.find(common::hash_u64(s),
+                                    [&](uint32_t i) { return w->var[i] == s; });
 
-    for (;; h = (h + 1) & 127) {
-        if (!w->hs[h])
-            return -1;
-        if (w->hs[h] == s + 1)
-            return w->hi[h] - 1;
-    }
+    if (at == common::no_index)
+        return -1;
+    return static_cast<int>(at);
 }
 
 static int uninitialized_variable_add(cc::UninitializedWalk *w, uint32_t s)
 {
-    uint32_t h = (s * 2654435761u) >> 25;
     int k = cc::uninitialized_variable_index(w, s);
 
     if (k >= 0 || w->nv >= 64)
         return k;
-    while (w->hs[h])
-        h = (h + 1) & 127;
-    w->hs[h] = s + 1, w->hi[h] = static_cast<uint8_t>(w->nv + 1);
+    w->by_symbol.insert(common::hash_u64(s), w->nv);
     w->var[w->nv] = s;
     return static_cast<int>(w->nv++);
 }
@@ -1296,7 +1291,7 @@ CC_PRIVATE void uninitialized_check(cc::Context *c, uint32_t body,
             c->p)) /* (a pragma may turn them on here: each warning asks at its location) */
         return; /* (-Wsometimes-uninitialized alone runs it too) */
     /* (only the head is cleared: the report arrays are written before they are read) */
-    memset(w, 0, offsetof(cc::UninitializedWalk, uloc));
+    memset(static_cast<void *>(w), 0, offsetof(cc::UninitializedWalk, uloc));
     w->c = c, w->fl.c = c;
     w->lab = static_cast<cc::UninitializedState *>(
         nl <= 16 ? small : calloc(nl, sizeof(cc::UninitializedState) + 1)),

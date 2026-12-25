@@ -21,15 +21,7 @@ VPRIV void codegen_debug_local_add(CodegenContext *e, uint32_t s,
         (!e->compile_context->syms[s].name &&
          !codegen_symbol_attributes(e->compile_context, s)->debug_name))
         return;
-    if (e->debug_local_count == e->debug_local_capacity) {
-        e->debug_local_capacity = 2 * e->debug_local_capacity + 32;
-        e->debug_locals = static_cast<CodegenDebugLocal *>(
-            realloc(e->debug_locals,
-                    e->debug_local_capacity * sizeof *e->debug_locals));
-        if (!e->debug_locals)
-            common::out_of_memory();
-    }
-    CodegenDebugLocal *l = &e->debug_locals[e->debug_local_count++];
+    CodegenDebugLocal *l = &e->debug_locals.emplace_back();
 
     l->symbol = s;
     l->offset = offset;
@@ -41,13 +33,13 @@ VPRIV void codegen_debug_local_add(CodegenContext *e, uint32_t s,
     l->variable = 0;
     l->next_in_scope = 0;
     if (l->scope) {
-        l->next_in_scope = e->debug_scopes[l->scope].locals;
-        e->debug_scopes[l->scope].locals = e->debug_local_count;
+        l->next_in_scope = e->debug_scopes[l->scope - 1].locals;
+        e->debug_scopes[l->scope - 1].locals = e->debug_locals.size();
     }
-    for (uint32_t k = l->scope; k; k = e->debug_scopes[k].parent)
-        e->debug_scopes[k].has_objects = true;
+    for (uint32_t k = l->scope; k; k = e->debug_scopes[k - 1].parent)
+        e->debug_scopes[k - 1].has_objects = true;
     if (e->unit->options->opt)
-        codegen::debug_local_declared(e, e->debug_local_count - 1);
+        codegen::debug_local_declared(e, e->debug_locals.size() - 1);
 }
 
 /* the frame's ranges by symbol and place, those that meet at one record joined: a run that
@@ -56,13 +48,13 @@ static void debug_ranges_join(const CodegenContext *e, CodegenDebugFrame *f)
 {
     uint32_t marks = 0, n = 0;
 
-    for (const auto &r : common::vspan(e->debug_rows, e->debug_row_count))
+    for (const auto &r : e->debug_rows)
         marks = std::max(marks, r.mark);
     auto *record = static_cast<uint32_t *>(malloc((marks + 1) * 4ull));
 
     if (!record)
         common::out_of_memory();
-    for (const auto &r : common::vspan(e->debug_rows, e->debug_row_count))
+    for (const auto &r : e->debug_rows)
         if (r.mark)
             record[r.mark - 1] = r.record_index;
     std::sort(
@@ -114,7 +106,7 @@ VPRIV void codegen_debug_frame_store(CodegenContext *e, uint32_t function,
         free((*slot)->scopes);
     free(*slot);
     f = static_cast<CodegenDebugFrame *>(
-        malloc(sizeof *f + e->debug_local_count * sizeof *f->locals));
+        malloc(sizeof *f + e->debug_locals.size() * sizeof *f->locals));
     if (!f)
         common::out_of_memory();
     f->frame_register = static_cast<uint8_t>(frame_register);
@@ -123,8 +115,7 @@ VPRIV void codegen_debug_frame_store(CodegenContext *e, uint32_t function,
     f->count = 0;
     f->scope_count = 0;
     f->scopes = nullptr; /* (codegen_debug_scopes_store, after the printing) */
-    for (const auto &debug_local :
-         common::vspan(e->debug_locals, e->debug_local_count)) {
+    for (const auto &debug_local : e->debug_locals) {
         CodegenDebugLocal l = debug_local;
 
         /* (where its ranges say, or in no place a debugger is told of, as a
@@ -142,13 +133,12 @@ VPRIV void codegen_debug_frame_store(CodegenContext *e, uint32_t function,
             l.offset += delta;
         f->locals[f->count++] = l;
     }
-    if (e->debug_range_count) {
+    if (!e->debug_ranges.empty()) {
         f->ranges = static_cast<codegen::DebugRange *>(
-            malloc(e->debug_range_count * sizeof *f->ranges));
+            malloc(e->debug_ranges.size() * sizeof *f->ranges));
         if (!f->ranges)
             common::out_of_memory();
-        for (const auto &r :
-             common::vspan(e->debug_ranges, e->debug_range_count)) {
+        for (const auto &r : e->debug_ranges) {
             codegen::DebugRange q = r;
 
             if (q.kind == codegen::DebugRangeKind::Frame) {
@@ -163,33 +153,24 @@ VPRIV void codegen_debug_frame_store(CodegenContext *e, uint32_t function,
         }
         codegen::debug_ranges_join(e, f);
     }
-    e->debug_range_count =
-        0; /* (this function's: the next one makes its own) */
+    e->debug_ranges.clear(); /* (this function's: the next one makes its own) */
     *slot = f;
 }
 
 VPRIV void debug_range_add(CodegenContext *e, const codegen::DebugRange &r)
 {
-    if (e->debug_range_count == e->debug_range_capacity) {
-        e->debug_range_capacity = 2 * e->debug_range_capacity + 64;
-        e->debug_ranges = static_cast<codegen::DebugRange *>(
-            realloc(e->debug_ranges,
-                    e->debug_range_capacity * sizeof *e->debug_ranges));
-        if (!e->debug_ranges)
-            common::out_of_memory();
-    }
-    e->debug_ranges[e->debug_range_count++] = r;
+    e->debug_ranges.push_back(r);
 }
 
 VPRIV void codegen_debug_context_free(CodegenContext *e)
 {
-    free(e->debug_rows);
-    free(e->debug_locals);
-    free(e->debug_ranges);
-    free(e->debug_scopes);
-    free(e->debug_positions);
-    free(e->debug_inlines);
-    free(e->debug_inline_locations);
+    e->debug_rows.release();
+    e->debug_locals.release();
+    e->debug_ranges.release();
+    e->debug_scopes.release();
+    e->debug_positions.release();
+    e->debug_inlines.release();
+    e->debug_inline_locations.release();
 }
 
 /* a function the front end built to VIR: its parameters, blocks and locals
@@ -333,7 +314,7 @@ static void debug_prebuilt_replay(CodegenContext *e, const uint32_t *events,
             break;
         case gen::DebugEvent::Leave:
             e->debug_scope_current =
-                e->debug_scopes[e->debug_scope_current].parent;
+                e->debug_scopes[e->debug_scope_current - 1].parent;
             break;
         case gen::DebugEvent::Local:
             codegen_debug_local_add(e, payload, 0, false, false);
@@ -375,11 +356,13 @@ VPRIV void debug_prebuilt_locals(CodegenContext *e, uint32_t function)
 
 VPRIV void codegen_debug_function_begin(CodegenContext *e)
 {
-    e->debug_local_count = 0;
-    e->debug_scope_count = e->debug_scope_current = 0;
-    e->debug_position_count = 0;
-    e->debug_inline_count = e->debug_inline_current = 0;
-    e->debug_inline_location_count = 0;
+    e->debug_locals.clear();
+    e->debug_scopes.clear();
+    e->debug_scope_current = 0;
+    e->debug_positions.clear();
+    e->debug_inlines.clear();
+    e->debug_inline_current = 0;
+    e->debug_inline_locations.clear();
 }
 
 VPRIV uint32_t debug_inline_enter(CodegenContext *e, uint32_t function,
@@ -389,17 +372,10 @@ VPRIV uint32_t debug_inline_enter(CodegenContext *e, uint32_t function,
 
     if (!e->unit->debug_inline_trees)
         return outer;
-    if (e->debug_inline_count + 2 > e->debug_inline_capacity) {
-        e->debug_inline_capacity = 2 * e->debug_inline_capacity + 16;
-        e->debug_inlines = static_cast<codegen::DebugInline *>(
-            realloc(e->debug_inlines,
-                    e->debug_inline_capacity * sizeof *e->debug_inlines));
-        if (!e->debug_inlines)
-            common::out_of_memory();
-    }
-    e->debug_inlines[++e->debug_inline_count] = {
-        .parent = outer, .function = function, .call_location = call_location};
-    e->debug_inline_current = e->debug_inline_count;
+    e->debug_inlines.push_back({.parent = outer,
+                                .function = function,
+                                .call_location = call_location});
+    e->debug_inline_current = e->debug_inlines.size();
     return outer;
 }
 
@@ -410,7 +386,7 @@ VPRIV void debug_inline_leave(CodegenContext *e, uint32_t outer)
 
 VPRIV uint32_t debug_location_encode(CodegenContext *e, uint32_t location)
 {
-    uint32_t n = e->debug_inline_location_count;
+    uint32_t n = e->debug_inline_locations.size();
 
     /* (a location id that would read as an encoded one keeps no call) */
     if (!e->debug_inline_current || location >= CODEGEN_DEBUG_INLINE_LOCATION)
@@ -420,19 +396,8 @@ VPRIV uint32_t debug_location_encode(CodegenContext *e, uint32_t location)
         return CODEGEN_DEBUG_INLINE_LOCATION | (n - 1);
     if (n >= ~CODEGEN_DEBUG_INLINE_LOCATION)
         return location;
-    if (n == e->debug_inline_location_capacity) {
-        e->debug_inline_location_capacity =
-            2 * e->debug_inline_location_capacity + 64;
-        e->debug_inline_locations = static_cast<codegen::DebugInlineLocation *>(
-            realloc(e->debug_inline_locations,
-                    e->debug_inline_location_capacity *
-                        sizeof *e->debug_inline_locations));
-        if (!e->debug_inline_locations)
-            common::out_of_memory();
-    }
-    e->debug_inline_locations[n] = {.location = location,
-                                    .inline_call = e->debug_inline_current};
-    e->debug_inline_location_count = n + 1;
+    e->debug_inline_locations.push_back(
+        {.location = location, .inline_call = e->debug_inline_current});
     return CODEGEN_DEBUG_INLINE_LOCATION | n;
 }
 
@@ -443,7 +408,7 @@ VPRIV uint32_t debug_location_decode(const CodegenContext *e,
 
     if ((*location & CODEGEN_DEBUG_INLINE_LOCATION) !=
             CODEGEN_DEBUG_INLINE_LOCATION ||
-        k >= e->debug_inline_location_count)
+        k >= e->debug_inline_locations.size())
         return 0;
     *location = e->debug_inline_locations[k].location;
     return e->debug_inline_locations[k].inline_call;
@@ -454,18 +419,9 @@ VPRIV void codegen_debug_scope_open(CodegenContext *e)
 {
     uint32_t outer = e->debug_scope_current;
 
-    if (e->debug_scope_count + 2 > e->debug_scope_capacity) {
-        e->debug_scope_capacity = 2 * e->debug_scope_capacity + 32;
-        e->debug_scopes = static_cast<CodegenDebugScope *>(
-            realloc(e->debug_scopes,
-                    e->debug_scope_capacity * sizeof *e->debug_scopes));
-        if (!e->debug_scopes)
-            common::out_of_memory();
-    }
-    CodegenDebugScope *s = &e->debug_scopes[++e->debug_scope_count];
-
-    *s = VCC_LITERAL(CodegenDebugScope, outer, 0, 0, false, false, 0);
-    e->debug_scope_current = e->debug_scope_count;
+    e->debug_scopes.push_back(
+        VCC_LITERAL(CodegenDebugScope, outer, 0, 0, false, false, 0));
+    e->debug_scope_current = e->debug_scopes.size();
 }
 
 /* a statement's location, noted in the current block */
@@ -473,16 +429,8 @@ VPRIV void codegen_debug_position_add(CodegenContext *e, uint32_t location)
 {
     if (!e->debug_scope_current)
         return;
-    if (e->debug_position_count == e->debug_position_capacity) {
-        e->debug_position_capacity = 2 * e->debug_position_capacity + 64;
-        e->debug_positions = static_cast<CodegenDebugPosition *>(
-            realloc(e->debug_positions,
-                    e->debug_position_capacity * sizeof *e->debug_positions));
-        if (!e->debug_positions)
-            common::out_of_memory();
-    }
-    e->debug_positions[e->debug_position_count++] =
-        VCC_LITERAL(CodegenDebugPosition, e->debug_scope_current, location);
+    e->debug_positions.push_back(
+        VCC_LITERAL(CodegenDebugPosition, e->debug_scope_current, location));
 }
 
 VPRIV uint32_t codegen_debug_statement_enter(CodegenContext *e, uint32_t n,
@@ -510,12 +458,12 @@ VPRIV void codegen_debug_statement_leave(CodegenContext *e, uint32_t scope)
     /* (-O1 and up: the blocks left end their variables' values, PLAN-debuginfo D5d) */
     if (e->unit->options->opt)
         for (uint32_t k = e->debug_scope_current; k && k != scope;
-             k = e->debug_scopes[k].parent)
+             k = e->debug_scopes[k - 1].parent)
             codegen::debug_scope_values_end(e, k);
     e->debug_scope_current = scope;
 }
 
-VPRIV void codegen_debug_row_append(CodegenContext *e, common::Tbuf *b,
+VPRIV void codegen_debug_row_append(CodegenContext *e, common::Buffer *b,
                                     uint32_t function, uint32_t row)
 {
     const struct CodegenDebugRow *r = &e->debug_rows[row];
@@ -528,11 +476,11 @@ VPRIV void codegen_debug_row_append(CodegenContext *e, common::Tbuf *b,
         first++;
     if (first == row)
         end = " prologue_end";
-    common::vtext_format_append(b, "\t.loc\t%u %u %u%s\n", r->file, r->line,
-                                r->column, end);
-    if ((e->unit->debug_frames && e->debug_scope_count) ||
-        (e->unit->debug_inline_trees && e->debug_inline_count))
-        common::vtext_format_append(b, ".Ldbg_r%u_%u:\n", function, row);
+    common::buffer_format_append(b, "\t.loc\t%u %u %u%s\n", r->file, r->line,
+                                 r->column, end);
+    if ((e->unit->debug_frames && !e->debug_scopes.empty()) ||
+        (e->unit->debug_inline_trees && !e->debug_inlines.empty()))
+        common::buffer_format_append(b, ".Ldbg_r%u_%u:\n", function, row);
 }
 
 /* a noted position as the line rows have it */
@@ -620,7 +568,7 @@ static void debug_scopes_separate(CodegenDebugScope *scopes, uint32_t n)
 static void debug_inlines_store(CodegenContext *e, uint32_t function)
 {
     codegen::DebugInlineTree **slot = &e->unit->debug_inline_trees[function];
-    uint32_t n = e->debug_inline_count, total = 0;
+    uint32_t n = e->debug_inlines.size(), total = 0;
 
     if (*slot) {
         free((*slot)->nodes);
@@ -636,13 +584,13 @@ static void debug_inlines_store(CodegenContext *e, uint32_t function)
     if (!t || !nodes)
         common::out_of_memory();
     /* (each printed row once per call around it: an upper bound) */
-    for (uint32_t r = 0; r < e->debug_row_count; r++)
+    for (uint32_t r = 0; r < e->debug_rows.size(); r++)
         if (codegen::debug_row_is_printed(e, r))
             for (uint32_t k = e->debug_rows[r].inline_call; k;
-                 k = e->debug_inlines[k].parent)
+                 k = e->debug_inlines[k - 1].parent)
                 nodes[k].range_count++;
     for (uint32_t k = 1; k <= n; k++) {
-        const codegen::DebugInline *call = &e->debug_inlines[k];
+        const codegen::DebugInline *call = &e->debug_inlines[k - 1];
         codegen::DebugInlineNode *node = &nodes[k];
 
         node->first_range = total;
@@ -659,18 +607,18 @@ static void debug_inlines_store(CodegenContext *e, uint32_t function)
         malloc((2 * static_cast<size_t>(total) + 1) * sizeof(uint32_t)));
     if (!ranges)
         common::out_of_memory();
-    for (uint32_t r = 0; r < e->debug_row_count; r++) {
+    for (uint32_t r = 0; r < e->debug_rows.size(); r++) {
         uint32_t next = r + 1;
 
         if (!codegen::debug_row_is_printed(e, r))
             continue;
-        while (next < e->debug_row_count &&
+        while (next < e->debug_rows.size() &&
                !codegen::debug_row_is_printed(e, next))
             next++;
-        if (next == e->debug_row_count)
+        if (next == e->debug_rows.size())
             next = UINT32_MAX;
         for (uint32_t k = e->debug_rows[r].inline_call; k;
-             k = e->debug_inlines[k].parent) {
+             k = e->debug_inlines[k - 1].parent) {
             codegen::DebugInlineNode *node = &nodes[k];
             uint32_t *at = &ranges[2 * node->first_range];
 
@@ -695,7 +643,7 @@ VPRIV void codegen_debug_scopes_store(CodegenContext *e, uint32_t function)
     CodegenDebugFrame *f = nullptr;
     CodegenDebugScope *scopes = nullptr;
     DebugPlace *places = nullptr;
-    uint32_t count = 0, n = e->debug_scope_count;
+    uint32_t count = 0, n = e->debug_scopes.size();
 
     if (!e->unit->debug_frames || !n)
         return;
@@ -703,15 +651,15 @@ VPRIV void codegen_debug_scopes_store(CodegenContext *e, uint32_t function)
     if (!f)
         return;
     places = static_cast<DebugPlace *>(malloc(
-        (static_cast<size_t>(e->debug_position_count) + 1) * sizeof *places));
+        (static_cast<size_t>(e->debug_positions.size()) + 1) * sizeof *places));
     scopes = static_cast<CodegenDebugScope *>(
         malloc((static_cast<size_t>(n) + 1) * sizeof *scopes));
     if (!places || !scopes)
         common::out_of_memory();
-    memcpy(scopes + 1, e->debug_scopes + 1,
+    memcpy(scopes + 1, e->debug_scopes.data(),
            static_cast<size_t>(n) * sizeof *scopes);
     scopes[0] = VCC_LITERAL(CodegenDebugScope, 0, 0, 0, false, false, 0);
-    for (uint32_t i = 0; i < e->debug_position_count; i++) {
+    for (uint32_t i = 0; i < e->debug_positions.size(); i++) {
         DebugPlace *p = &places[count];
 
         if (codegen_debug_location_get(e, e->debug_positions[i].location,
@@ -721,7 +669,7 @@ VPRIV void codegen_debug_scopes_store(CodegenContext *e, uint32_t function)
         }
     }
     std::sort(places, places + count, debug_place_before);
-    for (uint32_t r = 0; r < e->debug_row_count; r++) {
+    for (uint32_t r = 0; r < e->debug_rows.size(); r++) {
         DebugPlace key = {.file = e->debug_rows[r].file,
                           .line = e->debug_rows[r].line,
                           .column = e->debug_rows[r].column,
@@ -730,10 +678,10 @@ VPRIV void codegen_debug_scopes_store(CodegenContext *e, uint32_t function)
 
         if (!codegen::debug_row_is_printed(e, r))
             continue;
-        while (next < e->debug_row_count &&
+        while (next < e->debug_rows.size() &&
                !codegen::debug_row_is_printed(e, next))
             next++;
-        if (next == e->debug_row_count)
+        if (next == e->debug_rows.size())
             next = UINT32_MAX;
         auto [first, last] =
             std::equal_range(places, places + count, key, debug_place_before);

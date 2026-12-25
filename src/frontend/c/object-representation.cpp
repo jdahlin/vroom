@@ -3,6 +3,7 @@
  * than becoming a fabricated zero; no buffer proportional to an object size. */
 #include <array>
 #include "cc-internal.h"
+#include "common/hash-table.h"
 #include "common/span.h"
 
 namespace cc
@@ -340,60 +341,8 @@ static bool bit_cast_source_is_ok(cc::Context *c, uint32_t n, unsigned depth)
 /* Per-read validation memo: nested casts reuse the proof for each intermediate
  * representation. It is local to this invocation, never shared by emitters. */
 struct BitCastState {
-    uint32_t *valid;
-    size_t capacity, used;
+    common::Owned<common::unordered_set<uint32_t>> valid;
 };
-
-static bool bit_cast_memo_has(const cc::BitCastState *state, uint32_t n)
-{
-    if (!state->capacity)
-        return false;
-    size_t slot =
-        (static_cast<uint64_t>(n) * 2654435761u) & (state->capacity - 1);
-    while (state->valid[slot] && state->valid[slot] != n)
-        slot = (slot + 1) & (state->capacity - 1);
-    return state->valid[slot] == n;
-}
-
-static bool bit_cast_memo_add(cc::BitCastState *state, uint32_t n)
-{
-    /* Keep a free slot even after recursive validation inserts many children.
-	 * A fixed cache that silently saturates restores exponential traversal. */
-    if (!state->capacity || state->used >= state->capacity / 2) {
-        if (state->capacity > SIZE_MAX / (2 * sizeof(*state->valid)))
-            return false;
-        size_t capacity = 0;
-        if (state->capacity) {
-            capacity = state->capacity * 2;
-        } else {
-            capacity = 32;
-        }
-        auto *valid =
-            static_cast<uint32_t *>(calloc(capacity, sizeof(uint32_t)));
-        if (!valid)
-            return false;
-        for (auto entry : common::vspan(state->valid, state->capacity)) {
-            uint32_t key = entry;
-            if (!key)
-                continue;
-            size_t slot =
-                (static_cast<uint64_t>(key) * 2654435761u) & (capacity - 1);
-            while (valid[slot])
-                slot = (slot + 1) & (capacity - 1);
-            valid[slot] = key;
-        }
-        free(state->valid);
-        state->valid = valid;
-        state->capacity = capacity;
-    }
-    size_t slot =
-        (static_cast<uint64_t>(n) * 2654435761u) & (state->capacity - 1);
-    while (state->valid[slot] && state->valid[slot] != n)
-        slot = (slot + 1) & (state->capacity - 1);
-    if (!state->valid[slot])
-        state->valid[slot] = n, state->used++;
-    return true;
-}
 
 static bool bit_cast_read(cc::BitCastState *, cc::Context *, uint32_t,
                           cc::AstQualifiedType, uint64_t, unsigned, U128 *,
@@ -523,11 +472,10 @@ static bool bit_cast_read(cc::BitCastState *state, cc::Context *c, uint32_t n,
             return false;
         /* A byte may carry indeterminate padding, but an invalid bool or an
 		 * indeterminate non-byte scalar cannot be hidden by another cast. */
-        if (!cc::bit_cast_memo_has(state, n)) {
-            if (!cc::bit_cast_check(state, c, x->a, x->ty, 0, depth + 1,
-                                    true) ||
-                !cc::bit_cast_memo_add(state, n))
+        if (!state->valid.contains(n)) {
+            if (!cc::bit_cast_check(state, c, x->a, x->ty, 0, depth + 1, true))
                 return false;
+            state->valid.insert(n);
         }
         if (!cc::bit_cast_read(state, c, x->a, AST_NODE(x->a)->ty, off, count,
                                v, known, depth + 1))
@@ -1330,32 +1278,28 @@ static bool bit_cast_vector_constant_read(cc::BitCastState *state,
 
 CC_PRIVATE bool bit_cast_value(cc::Context *c, uint32_t n, cc::Value *v)
 {
-    cc::BitCastState state = {.valid = nullptr};
+    cc::BitCastState state;
     bool ok = cc::bit_cast_value_read(&state, c, n, v);
-    free(state.valid);
     return ok;
 }
 CC_PRIVATE bool bit_cast_is_constant(cc::Context *c, uint32_t n)
 {
-    cc::BitCastState state = {.valid = nullptr};
+    cc::BitCastState state;
     bool ok = cc::bit_cast_constant_read(&state, c, n);
-    free(state.valid);
     return ok;
 }
 CC_PRIVATE bool bit_cast_vector_is_constant(cc::Context *c, uint32_t n)
 {
-    cc::BitCastState state = {.valid = nullptr};
+    cc::BitCastState state;
     bool ok = cc::bit_cast_vector_constant_read(&state, c, n);
-    free(state.valid);
     return ok;
 }
 bool bit_cast_object_read(cc::Context *c, uint32_t n, uint64_t off,
                           unsigned len, unsigned char *data,
                           unsigned char *known)
 {
-    cc::BitCastState state = {.valid = nullptr};
+    cc::BitCastState state;
     bool ok = cc::bit_cast_bytes_read(&state, c, n, off, len, data, known);
-    free(state.valid);
     return ok;
 }
 

@@ -221,7 +221,7 @@ SymbolInfo SymbolInfo::of(const cc::Context *c, uint32_t s, bool canonical)
     return info;
 }
 
-VPRIV void codegen_symbol_name_append(cc::Context *c, common::Tbuf *b,
+VPRIV void codegen_symbol_name_append(cc::Context *c, common::Buffer *b,
                                       uint32_t s, const char *prefix)
 {
     SymbolInfo y = SymbolInfo::of(c, s);
@@ -285,7 +285,7 @@ VPRIV bool codegen_symbol_name_is_quoted(cc::Context *c, uint32_t s)
     return false;
 }
 
-VPRIV void codegen_reference_name_append(cc::Context *c, common::Tbuf *b,
+VPRIV void codegen_reference_name_append(cc::Context *c, common::Buffer *b,
                                          uint32_t r)
 {
     uint32_t i = CODEGEN_REFERENCE_INDEX(r);
@@ -323,7 +323,7 @@ VPRIV void codegen_reference_name_append(cc::Context *c, common::Tbuf *b,
     }
 }
 
-VPRIV void codegen_reference_offset_append(cc::Context *c, common::Tbuf *b,
+VPRIV void codegen_reference_offset_append(cc::Context *c, common::Buffer *b,
                                            uint32_t r, int64_t off)
 {
     codegen_reference_name_append(c, b, r);

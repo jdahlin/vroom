@@ -57,9 +57,9 @@ void collect_rust_run(const Host &h, const Options &o, Collected *out)
         const bool needs_std = needs && strstr(needs, "std");
         free(source);
         const char *sysroot = nullptr;
-        for (int k = 0; k < o.vflags.n; k++)
-            if (!strncmp(o.vflags.v[k], "--sysroot=", strlen("--sysroot=")))
-                sysroot = o.vflags.v[k] + strlen("--sysroot=");
+        for (int k = 0; k < std::ssize(o.vflags); k++)
+            if (!strncmp(o.vflags[k], "--sysroot=", strlen("--sysroot=")))
+                sysroot = o.vflags[k] + strlen("--sysroot=");
         if (needs && !sysroot) {
             collector.drop(text_format("%s: needs core's sources", stem));
             continue;
@@ -80,29 +80,29 @@ void collect_rust_run(const Host &h, const Options &o, Collected *out)
             collector.drop(text_format("%s: another level's", stem));
             continue;
         }
-        Array<char *> argv;
-        argv.add() = text_dup("v++");
-        argv.add() = text_dup(o.level);
-        for (int k = 0; k < o.vflags.n; k++)
-            argv.add() = text_dup(o.vflags.v[k]);
+        common::vector<char *> argv;
+        argv.push_back(text_dup("v++"));
+        argv.push_back(text_dup(o.level));
+        for (int k = 0; k < std::ssize(o.vflags); k++)
+            argv.push_back(text_dup(o.vflags[k]));
         if (edition)
-            argv.add() = text_format("--edition=%s", edition);
+            argv.push_back(text_format("--edition=%s", edition));
         char *rest = flags;
         for (char *word = nullptr; (word = strsep(&rest, " \t"));)
             if (*word)
-                argv.add() = text_dup(word);
+                argv.push_back(text_dup(word));
         free(flags);
-        argv.add() = path;
+        argv.push_back(path);
         Test &test = collector.test(stem)
                          .source(path)
                          .needs_process()
                          .compile(argv)
                          .expectation(text_format("%s/%s.expect", dir, stem));
         if (with) {
-            Array<char *> second;
-            second.add() = text_dup("v++");
-            second.add() = text_dup(o.level);
-            second.add() = text_format("%s/%s", dir, with);
+            common::vector<char *> second;
+            second.push_back(text_dup("v++"));
+            second.push_back(text_dup(o.level));
+            second.push_back(text_format("%s/%s", dir, with));
             test.compile(second);
         }
     }

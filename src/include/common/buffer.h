@@ -4,7 +4,7 @@
  * Append with vbuffer_append and its string and format forms; the bytes are
  * buffer.p[0 .. buffer.n), followed by a NUL that is not counted.  A zero
  * buffer (`vbuffer b = { 0 }`) is empty and ready: it grows by doubling from
- * 4096 bytes on the first append.  free(b.p) gives the storage back.
+ * 4096 bytes on the first append.  vbuffer_release gives the storage back.
  *
  * What happens when an append cannot be made (out of memory, a fixed buffer
  * full, a write error) is the buffer's flags:
@@ -29,22 +29,26 @@
  *
  * Fields keep short names (p, n, cap): they are read at about 500 sites.
  *
- * The emitter's text buffer, a fixed mmap reservation that is appended to
- * without a bounds check per byte, is text-buffer.h: its appends are the hot
- * path of the code generator and take no flag.
+ * The appends of the code generator's hot path are in text-buffer.h: numbers and
+ * names, and no NUL after the bytes.  vtest --check buffers: there is no other
+ * growable buffer.
  */
 #ifndef VCC_COMMON_BUFFER_H
 #define VCC_COMMON_BUFFER_H
 
 #include <stddef.h>
 #include <errno.h>
+#include <limits.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include <type_traits>
+
 #include "port/fd.h"
+#include "port/file.h"
 #include "common/attributes.h"
 #include "common/fail.h"
 
@@ -117,20 +121,11 @@ buffer_fail(common::Buffer *b, const char *what, bool with_errno)
 /* write the bytes out (VBUFFER_FD); a write error fails the buffer */
 static inline void buffer_flush(common::Buffer *b)
 {
-    size_t off = 0;
-
     if (b->failed || !(b->flags & common::VbufferFd))
         return;
-    while (off < b->n) {
-        ptrdiff_t w = port::file_write_bytes(b->fd, b->p + off, b->n - off);
-
-        if (w < 0 && errno == EINTR)
-            continue;
-        if (w <= 0) {
-            common::buffer_fail(b, "write error", true);
-            return;
-        }
-        off += static_cast<size_t>(w);
+    if (!port::file_write_all(b->fd, b->p, b->n)) {
+        common::buffer_fail(b, "write error", true);
+        return;
     }
     b->n = 0;
     b->p[0] = 0;
@@ -202,6 +197,37 @@ static inline VNONNULL(1) bool buffer_append(common::Buffer *b, const void *s,
     return true;
 }
 
+/* the bytes of a value, in the host's order */
+template <typename T>
+static inline bool buffer_value_append(common::Buffer *b, const T &value)
+{
+    static_assert(std::is_trivially_copyable_v<T> && !std::is_pointer_v<T>);
+    return common::buffer_append(b, &value, sizeof(T));
+}
+
+/* zeros until the length is a multiple of `alignment` */
+static inline bool buffer_align(common::Buffer *b, size_t alignment)
+{
+    size_t zeros = (alignment - b->n % alignment) % alignment;
+
+    if (!common::buffer_reserve(b, zeros))
+        return false;
+    memset(b->p + b->n, 0, zeros + 1);
+    b->n += zeros;
+    return true;
+}
+
+/* the heap's storage given back, the buffer empty and as sticky as it was; the
+   caller's stays its own */
+static inline void buffer_release(common::Buffer *b)
+{
+    if (!(b->flags &
+          (common::VbufferInline | common::VbufferFixed | common::VbufferFd)))
+        free(b->p);
+    *b = {.flags =
+              static_cast<unsigned char>(b->flags & common::VbufferSticky)};
+}
+
 static inline bool buffer_string_append(common::Buffer *b, const char *s)
 {
     return common::buffer_append(b, s, strlen(s));
@@ -219,6 +245,9 @@ static inline bool buffer_format_append(common::Buffer *b, const char *fmt, ...)
     }
     int len = 0;
 
+    /* (POSIX lets vsnprintf fail for a size above INT_MAX: Fil-C's libc does) */
+    if (room > INT_MAX)
+        room = INT_MAX;
     va_start(ap, fmt);
     va_copy(again, ap);
     char *selected = nullptr;
@@ -232,6 +261,8 @@ static inline bool buffer_format_append(common::Buffer *b, const char *fmt, ...)
     va_end(ap);
     if (len < 0 || b->failed) {
         va_end(again);
+        if (!b->failed) /* (never dropped: it may be an instruction) */
+            common::buffer_fail(b, "vsnprintf failed", false);
         return false;
     }
     if (static_cast<size_t>(len) < room) {

@@ -26,7 +26,7 @@ namespace
 /* the fixture: the checkout and the shared work directory */
 struct Context {
     const Host *host = nullptr;
-    Array<OutcomeProbe> probes;
+    common::vector<OutcomeProbe> probes;
     const char *hang_detail = nullptr;
 };
 
@@ -95,7 +95,7 @@ char *judge_in_process(Context *c)
          {.id = "queued", .outcome = "NOT-RUN"}}};
     for (const Want &w : want) {
         int found = 0;
-        for (int k = 0; k < s.results_list.n; k++) {
+        for (int k = 0; k < std::ssize(s.results_list); k++) {
             if (strcmp(s.results_list[k].id, w.id))
                 continue;
             found++;
@@ -109,7 +109,7 @@ char *judge_in_process(Context *c)
     if (s.incidents != 1)
         return text_format("%d incidents, expected 1", s.incidents);
     int linked = 0;
-    for (int k = 0; k < s.results_list.n; k++)
+    for (int k = 0; k < std::ssize(s.results_list); k++)
         linked += s.results_list[k].incident == 1;
     if (linked != 2)
         return text_format("%d results link to the incident, expected 2 (the "
@@ -139,15 +139,15 @@ char *judge_matrix_suite(Context *c, const char *suite)
         if (!run_record_read(dir, &s) || !s.complete)
             return text_format("run %d: the archive: %s", run,
                                text_or_empty(s.problem));
-        Array<char *> lines;
-        for (int k = 0; k < s.results_list.n; k++)
-            lines.add() = text_format("%s|%s|%s", s.results_list[k].id,
-                                      s.results_list[k].outcome,
-                                      text_or_empty(s.results_list[k].stage));
-        std::sort(lines.v, lines.v + lines.n,
+        common::vector<char *> lines;
+        for (int k = 0; k < std::ssize(s.results_list); k++)
+            lines.push_back(text_format(
+                "%s|%s|%s", s.results_list[k].id, s.results_list[k].outcome,
+                text_or_empty(s.results_list[k].stage)));
+        std::sort(lines.begin(), lines.end(),
                   [](char *a, char *b) { return strcmp(a, b) < 0; });
         char *all = text_dup("");
-        for (int k = 0; k < lines.n; k++)
+        for (int k = 0; k < std::ssize(lines); k++)
             all = text_format("%s%s\n", all, lines[k]);
         if (!first)
             first = all;
@@ -534,7 +534,7 @@ char *judge_failed_and_order(Context *c)
         if (!run_record_read(dir, &s))
             return text_format("order run %zu has no archive", k);
         orders[k] = text_dup("");
-        for (int r = 0; r < s.results_list.n; r++)
+        for (int r = 0; r < std::ssize(s.results_list); r++)
             orders[k] = text_format("%s%s ", orders[k], s.results_list[r].id);
     }
     if (strcmp(orders[0], orders[1]))
@@ -829,7 +829,7 @@ char *judge_build_crash(Context *c)
         return text_format(
             "the archive: complete=%d incidents=%d cases=%d problem=%s",
             s.complete, s.incidents, s.cases, text_or_empty(s.problem));
-    for (int k = 0; k < s.results_list.n; k++)
+    for (int k = 0; k < std::ssize(s.results_list); k++)
         if (strcmp(s.results_list[k].outcome, "ERROR") ||
             s.results_list[k].incident != 1)
             return text_format("%s: %s, expected ERROR against incident 1",
@@ -866,7 +866,7 @@ char *judge_leak(Context *c)
         if (status != want_status)
             return text_format("isolated=%d: exit %d, expected %d", isolated,
                                status, want_status);
-        for (int k = 0; k < s.results_list.n; k++)
+        for (int k = 0; k < std::ssize(s.results_list); k++)
             if (!strcmp(s.results_list[k].id, "leak-read") &&
                 strcmp(s.results_list[k].outcome, want))
                 return text_format("isolated=%d: leak-read is %s, expected %s",
@@ -902,7 +902,7 @@ char *judge_barrier(Context *c)
          {.id = "queued-pass", .outcome = "PASS"}}};
     for (const Want &w : want) {
         int found = 0;
-        for (int k = 0; k < s.results_list.n; k++) {
+        for (int k = 0; k < std::ssize(s.results_list); k++) {
             if (strcmp(s.results_list[k].id, w.id))
                 continue;
             found++;
@@ -936,17 +936,18 @@ char *judge_fail_fast(Context *c)
     RunSummary s;
     if (!run_record_read(dir, &s) || !s.complete)
         return text_format("the archive: %s", text_or_empty(s.problem));
-    if (s.results_list.n != c->probes.n)
-        return text_format("%d outcomes for %d cases", s.results_list.n,
-                           c->probes.n);
+    if (std::ssize(s.results_list) != std::ssize(c->probes))
+        return text_format("%d outcomes for %d cases",
+                           static_cast<int>(s.results_list.size()),
+                           static_cast<int>(c->probes.size()));
     /* pass-1..3 PASS, fail-1 FAIL, then NOT-RUN: the table's first failure is the fourth row */
-    for (int i = 0; i < c->probes.n; i++) {
+    for (int i = 0; i < std::ssize(c->probes); i++) {
         const char *want = "NOT-RUN";
         if (i < 3)
             want = "PASS";
         else if (i == 3)
             want = "FAIL";
-        for (int k = 0; k < s.results_list.n; k++)
+        for (int k = 0; k < std::ssize(s.results_list); k++)
             if (!strcmp(s.results_list[k].id, c->probes[i].id) &&
                 strcmp(s.results_list[k].outcome, want))
                 return text_format("%s: %s, expected %s", c->probes[i].id,
@@ -1019,12 +1020,13 @@ char *judge(void *, const Instance &instance)
     if (!s.complete)
         return text_format("the archive is incomplete: %s",
                            text_or_empty(s.problem));
-    if (s.results_list.n != c->probes.n)
-        return text_format("%d outcomes for %d cases", s.results_list.n,
-                           c->probes.n);
+    if (std::ssize(s.results_list) != std::ssize(c->probes))
+        return text_format("%d outcomes for %d cases",
+                           static_cast<int>(s.results_list.size()),
+                           static_cast<int>(c->probes.size()));
     for (const OutcomeProbe &probe : c->probes) {
         int found = 0;
-        for (int k = 0; k < s.results_list.n; k++) {
+        for (int k = 0; k < std::ssize(s.results_list); k++) {
             if (strcmp(s.results_list[k].id, probe.id))
                 continue;
             found++;
@@ -1036,12 +1038,12 @@ char *judge(void *, const Instance &instance)
             return text_format("%s has %d outcomes", probe.id, found);
     }
     /* every case that ran has a start record (the -x run's NOT-RUN cases have none) */
-    if (s.starts != c->probes.n)
+    if (s.starts != std::ssize(c->probes))
         return text_format("%d start records for %d cases", s.starts,
-                           c->probes.n);
+                           static_cast<int>(c->probes.size()));
     /* each crash or error is explained by an incident record */
     int linked = 0;
-    for (int k = 0; k < s.results_list.n; k++)
+    for (int k = 0; k < std::ssize(s.results_list); k++)
         if (s.results_list[k].incident)
             linked++;
     if (linked != 4 || s.incidents != 4)

@@ -1,4 +1,5 @@
 /* vcc preprocessor: header cache: may an #include be a region, and does an entry's recorded input match this TU */
+#include "common/hash.h"
 #include "common/literal.h"
 #include "pp-internal.h"
 
@@ -9,7 +10,7 @@ namespace pp
 VPRIV bool header_cache_region_is_allowed(const pp::Context *p)
 {
     /* (a header replayed from the cache would not say which macros it used) */
-    return p->header_cache_on && !p->unused_macro_count &&
+    return p->header_cache_on && p->unused_macros.empty() &&
            p->options_signature != PP_HEADER_CACHE_NONE &&
            p->recording.level_count < PP_HEADER_CACHE_LEVEL_MAX &&
            p->context_depth == p->file_context_count &&
@@ -103,10 +104,8 @@ static bool header_cache_children_valid(pp::Context *p,
         bool ok;
 
         if (!lex_character_next && !k->exclusion_count) {
-            auto h = static_cast<uint32_t>(
-                ((reinterpret_cast<uintptr_t>(k->e) >> 4) *
-                 0x9E3779B97F4A7C15ull) >>
-                52);
+            uint32_t h =
+                common::hash_u64(reinterpret_cast<uintptr_t>(k->e) >> 4) >> 20;
 
             if (p->child_verdicts[h].e == k->e &&
                 p->child_verdicts[h].gen == p->child_verdict_generation) {

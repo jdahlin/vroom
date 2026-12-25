@@ -21,7 +21,6 @@
 #define VCC_FRONTEND_CPLUSPLUS_H
 
 #include "common/int128.h"
-#include "common/string-index.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <array>

@@ -26,7 +26,7 @@ namespace
 struct TargetContext {
     char *root = nullptr;
     char *scratch = nullptr;
-    Array<char *> layouts; /* the fixtures, from src/test/cxx */
+    common::vector<char *> layouts; /* the fixtures, from src/test/cxx */
 };
 
 TargetContext target;
@@ -40,16 +40,17 @@ struct Run {
 Run vxx_run(std::initializer_list<const char *> flags, const char *source,
             const char *extra = nullptr, const char *extra2 = nullptr)
 {
-    Array<char *> args;
+    common::vector<char *> args;
     for (const char *f : flags)
-        args.add() = text_dup(f);
+        args.push_back(text_dup(f));
     if (extra)
-        args.add() = text_dup(extra);
+        args.push_back(text_dup(extra));
     if (extra2)
-        args.add() = text_dup(extra2);
-    args.add() = text_format("%s/%s", target.root, source);
+        args.push_back(text_dup(extra2));
+    args.push_back(text_format("%s/%s", target.root, source));
     Run r;
-    r.status = compile_capture(target.root, args.v, args.n, &r.err, &r.out);
+    r.status = compile_capture(target.root, args.data(),
+                               static_cast<int>(args.size()), &r.err, &r.out);
     return r;
 }
 
@@ -112,19 +113,20 @@ char *c_model_judge(int index)
         if (r.status || *r.err)
             return text_format("MSVC C model rejected: %s", r.err);
         char *obj = object_path(index);
-        Array<char *> args;
+        common::vector<char *> args;
         for (const char *f : std::array<const char *, 6>{"-x", "c", "-std=c17",
                                                          "-c", a, nullptr})
             if (f)
-                args.add() = text_dup(f);
+                args.push_back(text_dup(f));
         if (b)
-            args.add() = text_dup(b);
-        args.add() = text_format("%s/%s", target.root, source);
-        args.add() = text_dup("-o");
-        args.add() = obj;
+            args.push_back(text_dup(b));
+        args.push_back(text_format("%s/%s", target.root, source));
+        args.push_back(text_dup("-o"));
+        args.push_back(obj);
         char *err = nullptr;
         int status =
-            compile_capture(target.root, args.v, args.n, &err, nullptr);
+            compile_capture(target.root, args.data(),
+                            static_cast<int>(args.size()), &err, nullptr);
         bool made = access(obj, F_OK) == 0;
         unlink(obj);
         if (status || !made)
@@ -160,13 +162,14 @@ char *win64_macros_judge()
     char *empty = text_format("%s/empty.cpp", target.scratch);
     if (FILE *f = fopen(empty, "wb"))
         fclose(f);
-    Array<char *> args;
+    common::vector<char *> args;
     for (const char *a :
          {"--target=x86_64-w64-mingw32", "-x", "c++", "-dM", "-E"})
-        args.add() = text_dup(a);
-    args.add() = empty;
+        args.push_back(text_dup(a));
+    args.push_back(empty);
     char *err = nullptr, *defs = nullptr;
-    compile_capture(target.root, args.v, args.n, &err, &defs);
+    compile_capture(target.root, args.data(), static_cast<int>(args.size()),
+                    &err, &defs);
     for (const char *wanted :
          {"#define __SIZE_TYPE__ long long unsigned int\n",
           "#define __PTRDIFF_TYPE__ long long int\n",
@@ -274,10 +277,9 @@ char *judge_target(void *, const Instance &instance)
     case 6:
         return macho_sections_judge(index);
     default:
-        return asserted_judge(
-            "--target=x86_64-pc-windows-msvc",
-            text_format("src/test/cxx/%s",
-                        target.layouts.v[index - fixed_cases]));
+        return asserted_judge("--target=x86_64-pc-windows-msvc",
+                              text_format("src/test/cxx/%s",
+                                          target.layouts[index - fixed_cases]));
     }
 }
 
@@ -297,12 +299,12 @@ int run_target(const Host &h, const Options &o)
         collector.test(name);
     const std::array<const char *, 1> suffixes = {".cpp"};
     for (const char *directory : {"layout-ms", "layout-ms-random"}) {
-        Array<char *> files;
+        common::vector<char *> files;
         files_below(text_format("%s/src/test/cxx/%s", h.source_root, directory),
                     suffixes.data(), 1, &files);
         for (char *file : files) {
             char *name = text_format("%s/%s", directory, file);
-            target.layouts.add() = name;
+            target.layouts.push_back(name);
             collector.test(name);
         }
     }

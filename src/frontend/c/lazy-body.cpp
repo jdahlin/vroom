@@ -63,7 +63,8 @@ CC_PRIVATE bool lazy_body_eligible(cc::Context *c, uint32_t s,
         std::atomic_ref(cc::lazy_body_disabled)
             .store(off = getenv("VCC_EAGER") != nullptr,
                    std::memory_order_relaxed);
-    if (c->nptag) /* (its parameter list declared tags the body sees: cc_function_definition_parse binds them) */
+    if (!c->prototype_tags
+             .empty()) /* (its parameter list declared tags the body sees: cc_function_definition_parse binds them) */
         return false;
     if (off || y->kind != cc::AstSymbolFunction ||
         y->sc != cc::AstStorageStatic ||
