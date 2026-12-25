@@ -173,6 +173,14 @@ class ConstantMemory
     {
         places[(*this)[at].serial] = 0;
     }
+    /* whether the object with this serial was allocated and is deleted */
+    bool deleted(uint32_t serial) const
+    {
+        bool found = false;
+        for (const Allocation &allocation : allocations)
+            found = found || allocation.object.serial == serial;
+        return found && !places[serial];
+    }
     /* the type of the object on the stack with this serial, when its
        lifetime ended */
     Optional<StoredType> type_ended(uint32_t serial) const

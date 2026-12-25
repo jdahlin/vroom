@@ -42,17 +42,17 @@ sema2-lifetime-ended-twice.cpp:17:67: note: destroying object 'k' whose lifetime
 sema2-lifetime-ended-twice.cpp:18:15: note: in call to 'f6()'
 sema2-lifetime-ended-twice.cpp:20:15: error: static assertion expression is not an integral constant expression [dcl.pre]
    19 | constexpr int f7() { int n = 1; n.~I(); n = 2; return n; }
-      |                                           - read of object outside its lifetime is not allowed in a constant expression
+      |                                           - assignment to object outside its lifetime is not allowed in a constant expression
    20 | static_assert(f7() == 2);
       |               ^ in call to 'f7()'
-sema2-lifetime-ended-twice.cpp:19:43: note: read of object outside its lifetime is not allowed in a constant expression
+sema2-lifetime-ended-twice.cpp:19:43: note: assignment to object outside its lifetime is not allowed in a constant expression
 sema2-lifetime-ended-twice.cpp:20:15: note: in call to 'f7()'
 sema2-lifetime-ended-twice.cpp:24:15: error: static assertion expression is not an integral constant expression [dcl.pre]
    23 | constexpr int f9() { int n = 1; int &r = n; r.~I(); n = 1; return 0; }
-      |                                                       - read of object outside its lifetime is not allowed in a constant expression
+      |                                                       - assignment to object outside its lifetime is not allowed in a constant expression
    24 | static_assert(f9() == 0);
       |               ^ in call to 'f9()'
-sema2-lifetime-ended-twice.cpp:23:55: note: read of object outside its lifetime is not allowed in a constant expression
+sema2-lifetime-ended-twice.cpp:23:55: note: assignment to object outside its lifetime is not allowed in a constant expression
 sema2-lifetime-ended-twice.cpp:24:15: note: in call to 'f9()'
 sema2-lifetime-ended-twice.cpp:26:15: error: static assertion expression is not an integral constant expression [dcl.pre]
    25 | constexpr int f10() { struct { A x; } s; s.x.~A(); return 0; }

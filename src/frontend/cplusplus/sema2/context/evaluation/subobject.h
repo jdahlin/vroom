@@ -220,6 +220,9 @@ bool each_value(const Context &context, Type type, uint32_t offset,
 /* [class.bit]: the bytes a bit-field's bits are in, from its offset
    (object.cpp) */
 uint32_t bit_field_bytes(DataMember member);
+/* the bytes of `type` that are its own (a base class subobject's tail padding
+   may be another's) */
+uint32_t own_size(const Context &context, Type type);
 /* ... and those bytes given `bits`, the other bits kept */
 void set_bit_field_bits(uint8_t *bytes, DataMember member,
                         common::UInt128 bits);

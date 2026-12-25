@@ -41,9 +41,9 @@ Evaluated Evaluator::stated(Expression at, const char *note)
     return {};
 }
 
-Evaluated Evaluator::misallocated(Expression at, const char *note)
+Evaluated Evaluator::stated_in_call(Expression at, const char *note)
 {
-    (void)violated(Violation::Allocation, at);
+    (void)violated(Violation::StatedInCall, at);
     failure.what = note;
     return {};
 }
@@ -135,7 +135,7 @@ static bool is_unconditional(const EvaluationResult &result)
     case Violation::UndefinedFunction:
     case Violation::DepthExceeded:
     case Violation::PointerToVariable:
-    case Violation::Allocation:
+    case Violation::StatedInCall:
         return false;
     /* ([impl.clang]: a bit_cast of an uninitialized object counts, another
        read of one does not) */
@@ -152,6 +152,7 @@ static bool is_unconditional(const EvaluationResult &result)
     case Violation::StatedOfType:
     case Violation::MutableMember:
     case Violation::InactiveMember:
+    case Violation::DeletedObject:
     case Violation::DestroyedBefore:
     case Violation::Modification:
     case Violation::NonConstexprCall:

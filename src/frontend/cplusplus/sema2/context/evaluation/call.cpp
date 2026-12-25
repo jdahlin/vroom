@@ -184,15 +184,8 @@ Evaluated Evaluator::call(Expression e, ConstantAddress into)
         if (!pointer)
             return pointer;
         object = pointer.address();
-        if (object.is_null())
-            return stated(e, "member call on dereferenced null pointer is not "
-                             "allowed in a constant expression");
-        if (object.is_past_end())
-            return stated(e, "member call on dereferenced one-past-the-end "
-                             "pointer is not allowed in a constant "
-                             "expression");
-        if (object.base() == Base::Object && !memory.find(object.number()))
-            return violated(Violation::OutsideLifetime, e);
+        if (!callable(e, object))
+            return {};
         if (f->is_virtual()) {
             named = f;
             f = dynamic_overrider(e, *f, object);
@@ -205,13 +198,35 @@ Evaluated Evaluator::call(Expression e, ConstantAddress into)
         return result;
     /* [class.virtual]/10: "the value returned ... is converted to the type
        returned by the overridden function" */
-    ReturnAdjustment adjusted = return_adjustment(*f, *named);
-    if (adjusted.repeated)
+    auto offset = constant_return_offset(*f, *named);
+    if (!offset)
         return unsupported(e, "a covariant return of a repeated base class");
-    if (!adjusted.needed)
+    if (!*offset)
         return result;
-    return value(result.address().moved(
-        static_cast<uint32_t>(adjusted.found.first_offset)));
+    return value(result.address().moved(static_cast<uint32_t>(*offset)));
+}
+
+/* [class.mfct.non.static]/2, [basic.life]/6: a non-static member function is
+   called for an object that is there */
+bool Evaluator::callable(Expression call, ConstantAddress object)
+{
+    if (object.is_null())
+        return static_cast<bool>(
+            stated(call, "member call on dereferenced null pointer is not "
+                         "allowed in a constant expression"));
+    if (object.is_past_end())
+        return static_cast<bool>(
+            stated(call, "member call on dereferenced one-past-the-end "
+                         "pointer is not allowed in a constant expression"));
+    if (object.base() != Base::Object)
+        return true;
+    auto place = memory.find(object.number());
+    if (!place)
+        return static_cast<bool>(
+            outside_lifetime(object, call, ObjectAccess::MemberCall));
+    Expression named = call.object_pointer();
+    return named.kind() != ExpressionKind::AddressOf ||
+           in_active_member(named.operand(), object, ObjectAccess::MemberCall);
 }
 
 /* [expr.call]/7: each parameter initialized with its argument, then each

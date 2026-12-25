@@ -38,7 +38,9 @@ namespace cplusplus
 void Parser::defaultable_declarator(const DeclaratorFacts &declarator,
                                     bool member)
 {
-    if (!declarator.has_id || declarator.qualified_id)
+    /* (sema2 says it of the function, which is declared all the same) */
+    if (!declarator.has_id || declarator.qualified_id ||
+        tokens.files.behavior.sema2)
         return;
     TokenIndex at_id = declarator.id_first;
     if (declarator.name) {

@@ -1239,6 +1239,10 @@ class Context : public Diagnostics
         storage.expressions[call.index()].operator_syntax = true;
         storage.expressions[call.index()].rewritten_operator = rewritten;
     }
+    void mark_assigning_call(Expression assignment)
+    {
+        storage.expressions[assignment.index()].operator_syntax = true;
+    }
     void mark_subscript(Expression subscript)
     {
         storage.expressions[subscript.index()].operator_syntax = true;

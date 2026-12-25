@@ -274,7 +274,7 @@ SemaCXX/concept-fatal-error.cpp	agree
 SemaCXX/concepts-subsumption.cpp	agree
 SemaCXX/constant-expression-cxx11.cpp	not-yet	expr.const
 SemaCXX/constant-expression-cxx14.cpp	agree
-SemaCXX/constant-expression-cxx2a.cpp	not-yet	expr.const
+SemaCXX/constant-expression-cxx2a.cpp	agree
 SemaCXX/constant-expression-cxx2b.cpp	agree
 SemaCXX/consteval-builtin.cpp	agree
 SemaCXX/consteval-cleanup.cpp	agree

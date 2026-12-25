@@ -122,6 +122,11 @@ Evaluated Evaluator::allocate(Expression e)
                          "constant expressions before C++2c");
     if (!form.replaceable && !constructs)
         return stated(e, "call to a class-specific 'operator new'");
+    /* ([impl.clang]: an alignment is no argument of a replaceable one) */
+    if (form.replaceable && form.placement &&
+        e.operand(e.placement_start()).type().as_enumeration())
+        return stated(e, "this placement new expression is not supported in "
+                         "constant expressions");
     uint32_t mark = memory.top();
     ConstantAddress storage;
     if (constructs) {
@@ -251,12 +256,12 @@ Evaluated Evaluator::allocation_call(Expression e, Function f)
     bool deleting = f.name().is_deallocation();
     if (!allocating) {
         if (deleting)
-            return misallocated(e, "subexpression not valid in a constant "
-                                   "expression");
-        return misallocated(e,
-                            "cannot allocate untyped memory in a constant "
-                            "expression; use 'std::allocator<T>::allocate' to "
-                            "allocate memory of type 'T'");
+            return stated_in_call(e, "subexpression not valid in a constant "
+                                     "expression");
+        return stated_in_call(
+            e, "cannot allocate untyped memory in a constant "
+               "expression; use 'std::allocator<T>::allocate' to "
+               "allocate memory of type 'T'");
     }
     Evaluated given = prvalue(e.argument(0));
     if (!given)
@@ -272,16 +277,17 @@ Evaluated Evaluator::allocation_call(Expression e, Function f)
     Type element = *allocating;
     auto layout = context.layout(element);
     if (element.as_function_type())
-        return misallocated(e, "cannot allocate memory of a function type");
+        return stated_in_call(e, "cannot allocate memory of a function type");
     if (!layout)
-        return misallocated(e, "cannot allocate memory of an incomplete type");
+        return stated_in_call(e,
+                              "cannot allocate memory of an incomplete type");
     if (!layout->size)
         return unsupported(e, "an allocation of this type");
     if (given.value % layout->size)
-        return misallocated(e, "the allocated size is not a multiple of the "
-                               "size of the element type");
+        return stated_in_call(e, "the allocated size is not a multiple of the "
+                                 "size of the element type");
     if (given.value > object_size_limit)
-        return misallocated(
+        return stated_in_call(
             e, "cannot allocate array; evaluated array bound is too "
                "large");
     auto count = static_cast<uint32_t>(given.value / layout->size);
@@ -303,25 +309,25 @@ Evaluated Evaluator::allocation_call(Expression e, Function f)
 Evaluated Evaluator::allocator_deallocate(Expression e, ConstantAddress at)
 {
     if (at.is_null())
-        return misallocated(
+        return stated_in_call(
             e, "'std::allocator<...>::deallocate' used to delete a "
                "null pointer");
     Optional<uint32_t> place;
     if (at.base() == Base::Object) {
         place = memory.find(at.number());
         if (!place)
-            return misallocated(e, "delete of pointer that has already been "
-                                   "deleted");
+            return stated_in_call(e, "delete of pointer that has already been "
+                                     "deleted");
     }
     if (!place || !ConstantMemory::allocated(*place))
-        return misallocated(e, "delete of pointer that does not point to a "
-                               "heap-allocated object");
+        return stated_in_call(e, "delete of pointer that does not point to a "
+                                 "heap-allocated object");
     if (!memory.allocation(*place).storage)
-        return misallocated(e,
-                            "'std::allocator<...>::deallocate' used to delete "
-                            "pointer to object allocated with 'new'");
+        return stated_in_call(
+            e, "'std::allocator<...>::deallocate' used to delete "
+               "pointer to object allocated with 'new'");
     if (at.offset())
-        return misallocated(e, "delete of pointer to subobject");
+        return stated_in_call(e, "delete of pointer to subobject");
     memory.end(*place);
     return value(0);
 }
@@ -347,6 +353,19 @@ Evaluated Evaluator::cast_storage(Expression e)
     return violated(Violation::CastFromVoid, e);
 }
 
+/* [class.free]: whether `c` or a base class of it declares a deallocation
+   function */
+static bool has_deallocation(Class c)
+{
+    bool found = false;
+    for (Declaration d : c.members())
+        if (auto f = d.as_function())
+            found = found || f->name().is_deallocation();
+    for (BaseClass base : c.bases())
+        found = found || has_deallocation(base.base);
+    return found;
+}
+
 /* [expr.delete] */
 Evaluated Evaluator::deallocate(Expression e)
 {
@@ -370,7 +389,7 @@ Evaluated Evaluator::deallocate(Expression e)
                          "heap-allocated object");
     ConstantMemory::Allocation allocation = memory.allocation(*place);
     if (allocation.storage)
-        return misallocated(
+        return stated_in_call(
             e, "'delete' used to delete pointer to object allocated "
                "with 'std::allocator<...>::allocate'");
     if (allocation.destroyed)
@@ -397,7 +416,12 @@ Evaluated Evaluator::deallocate(Expression e)
     } else if (at.offset() != 0) {
         return stated(e, "delete of pointer to subobject");
     }
-    if (!form.virtual_ && !form.replaceable)
+    bool replaceable = form.replaceable;
+    /* /3: the deallocation function is the dynamic type's */
+    if (form.virtual_ && !form.global)
+        if (auto c = object.as_class())
+            replaceable = !has_deallocation(*c);
+    if (!replaceable)
         return stated(e, "call to a class-specific 'operator delete'");
     memory.allocation(*place).deleting = true;
     if (!destroy(ConstantAddress::of_object(allocation.object.serial), whole,
@@ -415,7 +439,9 @@ Evaluated Evaluator::end_lifetime(Expression e)
     if (!located)
         return located;
     ConstantAddress at = located.address();
-    if (!ready(at, e) || !modifiable(e, at))
+    if (!ready(at, e, ObjectAccess::Destruction) ||
+        !in_active_member(e.operand(), at, ObjectAccess::Destruction) ||
+        !modifiable(e, at))
         return {};
     Type type = e.destroyed_type();
     if (e.destroys_virtually()) {
@@ -429,19 +455,23 @@ Evaluated Evaluator::end_lifetime(Expression e)
     Optional<ConstantView> in = view(at);
     if (!layout || !in || at.offset() + layout->size > in->size)
         return unsupported(e, "the destruction of this object");
-    if (!active(*in, at, type))
-        return inactive(e, *in, at);
+    if (!active(*in, at, type)) {
+        (void)inactive(e.operand(), *in, at);
+        failure.access = ObjectAccess::Destruction;
+        return {};
+    }
     if (!destroy(at, type, e))
         return {};
     /* (a destructor's calls may have moved the objects) */
     uint32_t place = *memory.find(at.number());
-    memset(memory.view(place).mask + at.offset(), 0, layout->size);
+    /* (a base class's tail padding may hold a member of the class) */
+    uint32_t own = own_size(context, type);
+    memset(memory.view(place).mask + at.offset(), 0, own);
     Optional<uint32_t> element = memory.element_of(place, at.offset());
     if (element && layout->size == memory.allocation(place).stride)
         memory.lifetime(place, *element) = 0;
     else
-        memory.end_part(at.number(), at.offset(),
-                        static_cast<uint32_t>(layout->size), class_index(type));
+        memory.end_part(at.number(), at.offset(), own, class_index(type));
     /* (a whole object's, not a member's at its start) */
     Type held = context.bound_type(memory[place].block.type);
     if (!at.offset() && !held.as_array() &&

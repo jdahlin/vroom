@@ -1822,9 +1822,13 @@ Analysed<Expression> ExpressionRules::member_function_call(
         return checked.failure();
     /* [class.copy.assign]/9: a trivial one named copies the bytes */
     if (best->is_defaulted() && best->is_trivial() && !best->is_virtual() &&
-        SpecialMemberRules::is_copy_member(*best))
-        return trivial_assignment(place, object, arguments[0],
-                                  (*best->parameters().begin()).type);
+        SpecialMemberRules::is_copy_member(*best)) {
+        auto made = trivial_assignment(place, object, arguments[0],
+                                       (*best->parameters().begin()).type);
+        if (made && made->kind() == ExpressionKind::Assignment)
+            context.mark_assigning_call(*made);
+        return made;
+    }
     Expression pointer = new (context) AddressOf(object.where(), object);
     Expression call =
         call_made(context, new (context) MemberCall(place, *best, pointer,

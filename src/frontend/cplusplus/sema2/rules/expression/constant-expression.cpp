@@ -115,6 +115,21 @@ void ConstantExpressionRules::note_at(const EvaluationResult &result,
     note_calls();
 }
 
+static const char *access_words(ObjectAccess access)
+{
+    switch (access) {
+    case ObjectAccess::Read:
+        return "read of";
+    case ObjectAccess::Assignment:
+        return "assignment to";
+    case ObjectAccess::MemberCall:
+        return "member call on";
+    case ObjectAccess::Destruction:
+        return "destruction of";
+    }
+    return "";
+}
+
 /* clang's backtrace: ten calls, the innermost and the outermost five */
 void ConstantExpressionRules::note_calls()
 {
@@ -171,11 +186,15 @@ void ConstantExpressionRules::note(const EvaluationResult &result,
         return;
     case Violation::OutsideLifetime:
         note_at(result,
-                "read of object outside its lifetime is not "
-                "allowed in a {}",
-                "constant expression");
+                "{} object outside its lifetime is not allowed in a constant "
+                "expression",
+                access_words(result.access));
         if (result.variable)
             context.note(result.variable->where(), "declared here");
+        return;
+    case Violation::DeletedObject:
+        note_at(result, "{} heap allocated object that has been deleted",
+                access_words(result.access));
         return;
     case Violation::InitializerNotConstant:
         note_read(result, "initializer of '{}' is not a constant expression");
@@ -240,7 +259,7 @@ void ConstantExpressionRules::note(const EvaluationResult &result,
         context.note(result.function->where(), "declared here");
         return;
     case Violation::Stated:
-    case Violation::Allocation:
+    case Violation::StatedInCall:
         note_at(result, "{}", result.what);
         return;
     case Violation::StatedOfType:
@@ -262,14 +281,15 @@ void ConstantExpressionRules::note(const EvaluationResult &result,
     case Violation::InactiveMember:
         if (result.active)
             note_at(result,
-                    "read of member '{}' of union with active member '{}' is "
-                    "not allowed in a constant expression",
-                    result.member->name(), result.active->name());
+                    "{} member '{}' of union with active member '{}' is not "
+                    "allowed in a constant expression",
+                    access_words(result.access), result.member->name(),
+                    result.active->name());
         else
             note_at(result,
-                    "read of member '{}' of union with no active member is "
-                    "not allowed in a constant expression",
-                    result.member->name());
+                    "{} member '{}' of union with no active member is not "
+                    "allowed in a constant expression",
+                    access_words(result.access), result.member->name());
         return;
     case Violation::ElementRange: {
         const char *plural = "s";

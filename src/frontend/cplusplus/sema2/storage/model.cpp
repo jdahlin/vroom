@@ -805,6 +805,11 @@ bool Expression::lists_two_pointers() const
     return pointers == 2 && argument(1).type().is_integral();
 }
 
+bool Expression::is_assigning_call() const
+{
+    return home->expressions[slot].operator_syntax;
+}
+
 bool Expression::is_subscript() const
 {
     return home->expressions[slot].operator_syntax;

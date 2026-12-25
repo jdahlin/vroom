@@ -20,7 +20,7 @@ static bool may_need_destruction(Type type)
 /* the bytes of `type` that are its own: a base class subobject's tail
    padding may be another's ([abi:class-types]), and an empty object's
    byte */
-static uint32_t own_size(const Context &context, Type type)
+uint32_t own_size(const Context &context, Type type)
 {
     if (auto c = type.as_class(); c && c->is_empty())
         return 0;
@@ -160,7 +160,8 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
         if (array && from.kind() == ExpressionKind::StringLiteral)
             return string_elements(place, *array, from);
         Evaluated source = locate(from);
-        return source && copy(place, source.address(), type, init);
+        return source && copy(place, source.address(), type, init) &&
+               (!c || fully_initialized(place, *c, init));
     }
     case ExpressionKind::Constant:
         return copy(place,
@@ -273,7 +274,13 @@ bool Evaluator::initialize_member(ConstantAddress object, DataMember member,
     Optional<DataMember> bit_field;
     if (member.bit_width())
         bit_field = member;
-    return initialize(place, member.type(), init, extend, bit_field);
+    bool variant = member.scope().owner()->as_class()->key() == ClassKey::Union;
+    if (variant)
+        filling.append(object);
+    bool made = initialize(place, member.type(), init, extend, bit_field);
+    if (variant)
+        filling.resize(filling.size() - 1);
+    return made;
 }
 
 /* [dcl.init.aggr]/5: an array's elements in order, the last initializer
@@ -416,6 +423,9 @@ bool Evaluator::default_initialize(ConstantAddress place, Type type,
     auto c = type.as_class();
     if (!c)
         return true;
+    /* ([impl.clang]: a definition's evaluation makes no call) */
+    if (defining && depth == 1 && !c->has_trivial_default_constructor())
+        return static_cast<bool>(violated(Violation::None, at));
     if (!c->default_constructor_is_implicit()) {
         auto construction = c->default_construction();
         if (!construction) {
@@ -511,8 +521,14 @@ bool Evaluator::initialize_members(ConstantAddress place, Class c,
         else if (found->anonymous)
             made =
                 initialize_members(there, *found->anonymous, constructor, at);
-        else
+        else {
+            /* (its lifetime begins here: what an earlier initializer stored
+               is gone) */
+            if (constructor && !constructor->initializers().empty())
+                memset(view(there)->mask + there.offset(), 0,
+                       own_size(context, member.type()));
             made = default_initialize(there, member.type(), at);
+        }
         if (!made && !overlooked())
             return false;
         whole = whole && made;
@@ -596,20 +612,29 @@ uint16_t Evaluator::union_position(Class c, Declaration member)
     return position;
 }
 
-/* [class.union]/2: `member` becomes the active one, and another's
-   lifetime ends */
-void Evaluator::activate(ConstantAddress union_, Class c, Declaration member)
+/* the position of the member of the union at `union_` that is active (none: a
+   place no object is at) */
+Optional<uint16_t *> Evaluator::active_member(ConstantAddress union_, Class c)
 {
-    uint16_t position = union_position(c, member);
     auto in = view(union_);
     FoundSubobject found;
     if (!in ||
         !find_subobject(context, context.bound_type(in->type), union_.offset(),
                         Type::of_class(c), none_value, found))
+        return none_value;
+    return in->active + found.union_;
+}
+
+/* [class.union]/2: `member` becomes the active one, and another's
+   lifetime ends */
+void Evaluator::activate(ConstantAddress union_, Class c, Declaration member)
+{
+    uint16_t position = union_position(c, member);
+    auto now = active_member(union_, c);
+    if (!now || **now == position)
         return;
-    uint16_t *member_of = in->active + found.union_;
-    if (*member_of == position)
-        return;
+    uint16_t *member_of = *now;
+    auto in = view(union_);
     /* (zeros, as padding is: static data has the bytes as they are) */
     uint32_t size = own_size(context, Type::of_class(c));
     memset(in->bytes + union_.offset(), 0, size);
@@ -740,9 +765,9 @@ bool Evaluator::part_destroyed(uint32_t object, Type type,
     }
     auto c = type.as_class();
     auto layout = context.layout(type);
-    if (layout && memory.subobject_ended(object, offset,
-                                         static_cast<uint32_t>(layout->size),
-                                         class_index(type)))
+    if (layout &&
+        memory.subobject_ended(object, offset, own_size(context, type),
+                               class_index(type)))
         return true;
     if (!c || !may_need_destruction(type) || c->key() == ClassKey::Union)
         return false;
@@ -775,7 +800,7 @@ bool Evaluator::still_there(uint32_t place)
     /* ([impl.clang]: a definition's evaluation knows no destructor's object,
        and ends with the first statement that has no value) */
     if (defining && depth == 1 &&
-        (overlooked_count || innermost_element(type).as_class()))
+        (overlooked_count || may_need_destruction(type)))
         return true;
     if (memory.find(object.serial) &&
         (!memory.any_part_ended() || !part_destroyed(object.serial, type, 0)))

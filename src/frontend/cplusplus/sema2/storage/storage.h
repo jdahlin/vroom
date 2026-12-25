@@ -344,7 +344,8 @@ struct Storage {
         bool right_first : 1 = false;
         /* Call, MemberCall: an operator function's call written with the
            operator, which its mangled name writes ([abi:expressions]);
-           Indirection: [expr.sub]/1, written as a subscript */
+           Indirection: [expr.sub]/1, written as a subscript;
+           Assignment: E1.operator=(E2), written as a call */
         bool operator_syntax : 1 = false;
         /* ... of a rewritten or reversed candidate ([over.match.oper]/8),
            another operation than was written */

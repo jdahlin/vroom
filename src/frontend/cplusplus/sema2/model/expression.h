@@ -712,6 +712,8 @@ class Expression : public Handle<ExpressionIndex>
     /* [over.match.oper]/2, [expr.ass]/1: a call written as an assignment
        operator: its right operand is evaluated first */
     bool right_first() const;
+    /* an Assignment written as a call of the assignment operator */
+    bool is_assigning_call() const;
     /* where it was written */
     inline Location where() const;
     /* [expr.prim.literal]: an integer literal's value */

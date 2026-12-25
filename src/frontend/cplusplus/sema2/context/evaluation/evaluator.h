@@ -59,11 +59,12 @@ enum class Violation : uint8_t {
     None,
     /* `what` is the whole note */
     Stated,
-    /* `what`, of an allocation, which no definition is checked for */
-    Allocation,
+    /* `what`, which no definition is checked for */
+    StatedInCall,
     NonConstantVariable,    /* [expr.const]/5.8 */
     UnknownInitializer,     /* [expr.const]/4 */
-    OutsideLifetime,        /* [basic.life]/1 */
+    OutsideLifetime,        /* [basic.life]/1, by `access` */
+    DeletedObject,          /* ... of storage deleted since */
     InitializerNotConstant, /* [expr.const]/4 */
     Modification,           /* [expr.const]/5.16 */
     ReinterpretCast,        /* [expr.const]/5.15 */
@@ -85,6 +86,9 @@ enum class Violation : uint8_t {
     DestroyedBefore,
     InactiveMember, /* [expr.const]/5.10: `member`; `active` is, or none */
 };
+
+/* what is done with an object that does not allow it */
+enum class ObjectAccess : uint8_t { Read, Assignment, MemberCall, Destruction };
 
 /* what an evaluation came to */
 struct EvaluationResult {
@@ -115,6 +119,7 @@ struct EvaluationResult {
     /* [expr.const]/11: the initialization is constant, and this is why the
        object's destruction is not */
     bool in_destruction = false;
+    ObjectAccess access = ObjectAccess::Read;
 };
 
 /* [impl.clang]: an object larger than this is not evaluated */
@@ -303,7 +308,7 @@ class Evaluator
     [[gnu::cold]] Evaluated mutable_read(Expression at);
     /* a violation whose note is `note` */
     [[gnu::cold]] Evaluated stated(Expression at, const char *note);
-    [[gnu::cold]] Evaluated misallocated(Expression at, const char *note);
+    [[gnu::cold]] Evaluated stated_in_call(Expression at, const char *note);
     [[gnu::cold]] Evaluated unsupported(Location at, const char *subclause,
                                         const char *what);
     [[gnu::cold]] Evaluated unsupported(Expression at, const char *what)
@@ -412,7 +417,17 @@ class Evaluator
     /* the bytes of an object that has them here */
     Optional<ConstantView> view(ConstantAddress at);
     bool is_unknown(ConstantAddress object) const;
-    bool ready(ConstantAddress at, Expression why);
+    bool ready(ConstantAddress at, Expression why,
+               ObjectAccess access = ObjectAccess::Read);
+    [[gnu::cold]] Evaluated outside_lifetime(ConstantAddress at, Expression why,
+                                             ObjectAccess access);
+    bool fully_initialized(ConstantAddress place, Class c, Expression at);
+    bool makes_active(ConstantAddress union_, Class c, DataMember member,
+                      Expression at);
+    Optional<uint16_t *> active_member(ConstantAddress union_, Class c);
+    bool callable(Expression call, ConstantAddress object);
+    bool in_active_member(Expression glvalue, ConstantAddress at,
+                          ObjectAccess access);
     Evaluated load(Expression glvalue, ConstantAddress from);
     /* the member subobject of the object at `object` */
     ConstantAddress member_place(ConstantAddress object,
@@ -436,7 +451,7 @@ class Evaluator
     bool under_construction(ConstantAddress at, Class c) const;
     bool in_const_part(ConstantAddress at, Type root) const;
     /* `to` may be modified (/5.16), by `at` */
-    bool modifiable(Expression at, ConstantAddress to);
+    bool modifiable(Expression at, ConstantAddress to, uint32_t size = 1);
     /* [bit.cast]: the object at `place` given __builtin_bit_cast's value */
     bool bit_cast(ConstantAddress place, Expression e);
     bool no_source(Expression e);
@@ -752,6 +767,8 @@ class Evaluator
         Class of;
     };
     OwnedArray<UnderConstruction> constructing;
+    /* the unions a member of which is being initialized */
+    OwnedArray<ConstantAddress> filling;
     /* [impl.clang]: what __builtin_constant_p speculates on is evaluated */
     bool probing = false;
     /* ... and the addresses folding has converted to integers: a number that

@@ -78,7 +78,21 @@ bool Evaluator::is_unknown(ConstantAddress object) const
 
 /* [basic.life], [expr.add]: an object is there: no null pointer, no object that
    has ended, none past the end of an array */
-bool Evaluator::ready(ConstantAddress at, Expression why)
+Evaluated Evaluator::outside_lifetime(ConstantAddress at, Expression why,
+                                      ObjectAccess access)
+{
+    (void)violated(Violation::OutsideLifetime, why);
+    if (memory.deleted(at.number())) {
+        failure.violation = Violation::DeletedObject;
+        /* ([impl.clang]: an assignment to one is said to read it) */
+        if (access == ObjectAccess::Assignment)
+            access = ObjectAccess::Read;
+    }
+    failure.access = access;
+    return {};
+}
+
+bool Evaluator::ready(ConstantAddress at, Expression why, ObjectAccess access)
 {
     if (at.is_null()) {
         (void)stated(why, "read of dereferenced null pointer is not allowed "
@@ -96,11 +110,8 @@ bool Evaluator::ready(ConstantAddress at, Expression why)
                           "not allowed in a constant expression");
         return false;
     }
-    if (at.base() == Base::Object &&
-        (!memory.find(at.number()) || !alive(at))) {
-        (void)violated(Violation::OutsideLifetime, why);
-        return false;
-    }
+    if (at.base() == Base::Object && (!memory.find(at.number()) || !alive(at)))
+        return static_cast<bool>(outside_lifetime(at, why, access));
     return true;
 }
 
@@ -852,7 +863,9 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
                               memory.kept(static_cast<uint32_t>(known.value)),
                               at, held, none_value);
         }
-        if (!ready(at, glvalue))
+        if (!ready(at, glvalue) ||
+            !in_active_member(glvalue.object(), object.address(),
+                              ObjectAccess::Read))
             return {};
         auto in = view(at);
         if (!in)
@@ -984,6 +997,16 @@ Evaluated Evaluator::locate_type_info(Expression e)
         if (object.address().is_null())
             return stated(e, "dereferenced null pointer is not allowed in a "
                              "constant expression");
+        /* (a variable itself, whatever is known of its value) */
+        if (ConstantAddress at = object.address();
+            at.base() == Base::Variable && !at.offset()) {
+            Type of =
+                context.declaration(at.declaration()).as_variable()->type();
+            auto c = of.as_class();
+            if (c && *c == *e.identified_object()->type().as_class())
+                return value(ConstantAddress::of_type_info(
+                    memory.type_info_number(Type::of_class(*c).stored())));
+        }
         Optional<DynamicType> dynamic = dynamic_type(e, object.address());
         if (!dynamic)
             return {};
@@ -1089,6 +1112,34 @@ ConstantAddress Evaluator::member_place(ConstantAddress object,
     return place;
 }
 
+/* [class.union]/6: `member` of the union assigned through `at`, of which an
+   object is made when it is not active */
+bool Evaluator::makes_active(ConstantAddress union_, Class c, DataMember member,
+                             Expression at)
+{
+    auto now = active_member(union_, c);
+    if (!now || **now == union_position(c, member))
+        return true;
+    if (defining && is_unknown(union_))
+        return static_cast<bool>(violated(Violation::None, at));
+    /* "... has class type and a non-trivial or deleted default constructor":
+       none is made */
+    auto of = innermost_element(member.type()).as_class();
+    if (of && !of->has_trivial_default_constructor()) {
+        (void)inactive(at, *view(union_), member_place(union_, member));
+        failure.access = ObjectAccess::Assignment;
+        return false;
+    }
+    for (ConstantAddress filled : filling)
+        if (filled.same_place(union_))
+            return static_cast<bool>(stated_in_call(
+                at, "assignment would change active union member "
+                    "during the initialization of a different "
+                    "member"));
+    activate(union_, c, member);
+    return true;
+}
+
 /* [class.union]/6: "In an assignment expression of the form E1 = E2 that
    uses either the built-in assignment operator or a trivial assignment
    operator, for each element X of S(E1), if modification of X would have
@@ -1107,15 +1158,16 @@ Evaluated Evaluator::locate_assigned(Expression glvalue)
         if (c && c->key() == ClassKey::Union) {
             ConstantAddress there =
                 member_place(object.address(), glvalue.accessed_member());
-            Type type = glvalue.accessed_member().type();
-            if (auto layout = context.layout(type);
-                layout && there.base() == ConstantAddress::Base::Object)
+            DataMember member = glvalue.accessed_member();
+            Type type = member.type();
+            if (context.layout(type) &&
+                there.base() == ConstantAddress::Base::Object)
                 memory.restart_part(there.number(), there.offset(),
-                                    static_cast<uint32_t>(layout->size),
-                                    class_index(type));
-            if (!modifiable(glvalue, object.address()))
+                                    own_size(context, type), class_index(type));
+            if (!modifiable(glvalue, object.address(),
+                            own_size(context, Type::of_class(*c))) ||
+                !makes_active(object.address(), *c, member, glvalue))
                 return {};
-            activate(object.address(), *c, glvalue.accessed_member());
         }
         return value(member_place(object.address(), glvalue.accessed_member()));
     }
@@ -1206,7 +1258,7 @@ bool Evaluator::in_const_part(ConstantAddress at, Type root) const
     }
 }
 
-bool Evaluator::modifiable(Expression at, ConstantAddress to)
+bool Evaluator::modifiable(Expression at, ConstantAddress to, uint32_t size)
 {
     if (to.is_null()) {
         (void)stated(at, "assignment to dereferenced null pointer is not "
@@ -1223,10 +1275,9 @@ bool Evaluator::modifiable(Expression at, ConstantAddress to)
         return false;
     }
     auto place = memory.find(to.number());
-    if (!place) {
-        (void)violated(Violation::OutsideLifetime, at);
-        return false;
-    }
+    if (!place)
+        return static_cast<bool>(
+            outside_lifetime(to, at, ObjectAccess::Assignment));
     if (*place < probe_floor) {
         (void)violated(Violation::Modification, at);
         return false;
@@ -1242,11 +1293,9 @@ bool Evaluator::modifiable(Expression at, ConstantAddress to)
             stated(at, "assignment to temporary is not allowed in a constant "
                        "expression outside the expression that created the "
                        "temporary"));
-    if (!alive(to) || memory.part_ended(to.number(), to.offset(), 1)) {
-        (void)misallocated(at, "assignment to object outside its lifetime is "
-                               "not allowed in a constant expression");
-        return false;
-    }
+    if (!alive(to) || memory.part_ended(to.number(), to.offset(), size))
+        return static_cast<bool>(
+            outside_lifetime(to, at, ObjectAccess::Assignment));
     if (memory[*place].read_only) {
         /* (a mutable member of a const object may be modified,
            [dcl.type.cv]/4) */
@@ -1372,6 +1421,21 @@ Evaluated Evaluator::assign(Expression e, ConstantValue &before)
     return place;
 }
 
+/* whether the object of class type `glvalue` designates, at `at`, is in no
+   variant member that is not active */
+bool Evaluator::in_active_member(Expression glvalue, ConstantAddress at,
+                                 ObjectAccess access)
+{
+    auto in = view(at);
+    if (!in || !in->unions || !glvalue.type().as_class() ||
+        (defining && at.base() == Base::Object && is_unknown(at)) ||
+        active(*in, at, glvalue.type()))
+        return true;
+    (void)inactive(glvalue, *in, at);
+    failure.access = access;
+    return false;
+}
+
 /* [class.copy.assign]/12: a trivial copy assignment */
 Evaluated Evaluator::assign_class(Expression e, Class)
 {
@@ -1387,9 +1451,18 @@ Evaluated Evaluator::assign_class(Expression e, Class)
         source = locate(operand);
     if (!source)
         return source;
-    Evaluated object = locate_assigned(assigned);
+    /* [class.union]/6: an assignment expression alone creates a variant
+       member */
+    Evaluated object;
+    if (e.is_assigning_call())
+        object = locate(assigned);
+    else
+        object = locate_assigned(assigned);
     if (!object)
         return object;
+    if (e.is_assigning_call() &&
+        !in_active_member(assigned, object.address(), ObjectAccess::MemberCall))
+        return {};
     if (!modifiable(assigned, object.address()))
         return noted_at(e.where());
     if (!object.address().same_place(source.address()) &&
@@ -1484,6 +1557,49 @@ Evaluated Evaluator::constant_member(uint64_t bits, Expression at)
     return value(bits);
 }
 
+/* whether the value there is whole */
+static bool holds_value(const Context &context, const ConstantView &from,
+                        const ValuePlace &found)
+{
+    auto size = static_cast<uint32_t>(context.pointer_layout().size);
+    if (found.kind != ValuePlace::Kind::Reference &&
+        found.kind != ValuePlace::Kind::VirtualTablePointer)
+        size = static_cast<uint32_t>(context.layout(found.type)->size) *
+               found.count;
+    const uint8_t *mask = from.mask + found.offset;
+    if (found.member)
+        return bit_field_bits(mask, *found.member) ==
+               low_wide_bits(found.member->bit_width());
+    bool whole = true;
+    for (uint32_t i = 0; i < size; i++)
+        whole = whole && mask[i] == 0xff;
+    return whole;
+}
+
+/* [class.copy.ctor]/14: a class's trivial copy reads each of its members'
+   values (a union's, its object representation) */
+bool Evaluator::fully_initialized(ConstantAddress place, Class c, Expression at)
+{
+    auto from = view(place);
+    if (!from || c.key() == ClassKey::Union)
+        return true;
+    bool whole = true;
+    auto visit = [&](const ValuePlace &found) {
+        whole = holds_value(context, *from, found);
+        return whole;
+    };
+    FoundSubobject found;
+    if (from->unions &&
+        !find_subobject(context, context.bound_type(from->type), place.offset(),
+                        Type::of_class(c), none_value, found))
+        return true;
+    uint32_t unions = found.union_;
+    (void)each_value(context, Type::of_class(c), place.offset(), *from, unions,
+                     false, visit);
+    return whole || static_cast<bool>(
+                        stated_in_call(at, "subobject is not initialized"));
+}
+
 /* the object at `place` kept, once each of its values is a constant
    ([expr.const]/11); its kept block's number */
 Evaluated Evaluator::kept_value(ConstantAddress place, Type type, Expression at,
@@ -1504,16 +1620,7 @@ Evaluated Evaluator::kept_value(ConstantAddress place, Type type, Expression at,
             found.kind != ValuePlace::Kind::VirtualTablePointer)
             size = static_cast<uint32_t>(context.layout(found.type)->size) *
                    found.count;
-        const uint8_t *mask = from.mask + found.offset;
-        bool whole = true;
-        if (found.member) {
-            whole = bit_field_bits(mask, *found.member) ==
-                    low_wide_bits(found.member->bit_width());
-        } else {
-            for (uint32_t i = 0; i < size; i++)
-                whole = whole && mask[i] == 0xff;
-        }
-        if (!whole) {
+        if (!holds_value(context, from, found)) {
             (void)stated(at, "subobject is not initialized");
             return false;
         }
