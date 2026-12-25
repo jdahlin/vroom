@@ -8,7 +8,7 @@
  * programs that use such extensions that are ill-formed according to this
  * document."
  *
- * The messages are clang's, word for word (intro/diagnostic-messages.inc,
+ * The messages are clang's, word for word (diagnostic-messages.inc,
  * generated from its Diagnostic*.td), so that clang's tests and our harnesses
  * can compare them; how severe each one is follows clang's command line
  * (-W<group>, -Wno-<group>, -pedantic, -pedantic-errors, -Werror, -w).
@@ -35,9 +35,9 @@ struct DiagnosticDescription : DiagnosticNature {
 constexpr EnumArray<DiagnosticId, DiagnosticDescription> descriptions = {{
 #define DIAGNOSTIC(name, text, class, mapping, group, format)                  \
     {{DiagnosticClass::class, DefaultMapping::mapping, group}, text, format},
-#include "diagnostic-messages.inc"
-#include "../parser/diagnostic-messages.inc"
-#include "analysis-messages.inc"
+#include "frontend/cplusplus/diagnostic-messages.inc"
+#include "frontend/cplusplus/parser-messages.inc"
+#include "frontend/cplusplus/analysis-messages.inc"
 #undef DIAGNOSTIC
 }};
 

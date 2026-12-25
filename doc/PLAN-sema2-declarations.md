@@ -146,7 +146,7 @@ declarations):
 Region bytes are not reported for sema2 (`-fcxx-dump=stats` prints
 nothing); the resident set stands in for them.
 
-Suites: `cxx-layering`, `std-headers` and `sema2-model` pass; `sema2` 978
+Suites: `layering`, `std-headers` and `sema2-model` pass; `sema2` 978
 passed; `sema2-programs` 3,376 passed (2,910 compile, 465 not yet, 1
 rejected); `sema2-run -O2` 2,910 passed.  Already failing before any
 change, so compare by name: `sema2-run -O0` 33 failures (symbol
@@ -333,7 +333,7 @@ decisions revealed by D0.
 `DeclarationRules` should now hold only `Context &`. If the remaining
 functions need no class, remove it.
 
-Extend `vtest --check cxx-layering` to catch methods defined outside
+Extend `vtest --check cxx-record-writers` to catch methods defined outside
 their owning clause and the return of per-operation state to
 `DeclarationRules`. Record the exceptions and why they exist.
 
@@ -343,7 +343,7 @@ One mechanical move at a time. Review changes of lifetime separately.
 Fix semantic defects in their own changes. No manifest updates to
 accommodate a refactoring.
 
-At each step build unity and file by file. Run `cxx-layering`,
+At each step build unity and file by file. Run `layering`, `cxx-record-writers`,
 `std-headers`, `sema2-model`, `sema2`, `sema2-programs`, `sema2-claims`
 and `sema2-run` at `-O0` and `-O2`. Compare individual outcomes with
 the parent revision, including refusals and diagnostic locations.

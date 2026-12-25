@@ -24,12 +24,12 @@ set(common_SRC common/archive-reader.cpp common/constant-arithmetic.cpp
   common/fail.cpp common/response-files.cpp
   common/intern.cpp common/digest-xxh3.cpp common/digest-blake3.cpp common/digest-sha256.cpp
   common/itanium-demangle.cpp)
-set(port_SRC port/reserve.cpp port/page-snapshot.cpp port/crc32c.cpp port/stack-guard.cpp port/fault.cpp port/job-regions.cpp port/task.cpp port/pure-virtual.cpp port/msvc-toolchain.cpp)
+set(port_SRC port/reserve.cpp port/page-snapshot.cpp port/crc32c.cpp port/stack-guard.cpp port/fault.cpp port/job-regions.cpp port/task.cpp port/phase-times.cpp port/pure-virtual.cpp port/msvc-toolchain.cpp)
 if(CMAKE_HOST_WIN32)
   list(APPEND port_SRC port/windows/directory.cpp)
 endif()
 set(LIB_SRC ${common_SRC} ${port_SRC})
-set(LEX_SRC frontend/lex/lex.cpp frontend/c/keywords.cpp)
+set(LEX_SRC frontend/lex/lex.cpp frontend/lex/keywords.cpp)
 set(PP_SRC frontend/pp/dircache.cpp driver/declaration-cache.cpp)
 vcc_glob(vir_pass vir/pass/*.cpp)
 set(vir_SRC vir/opcode-table.cpp vir/vir.cpp vir/print.cpp vir/parse.cpp vir/verify.cpp
@@ -39,7 +39,7 @@ set(VIRA_SRC vir/dying-reloads.cpp vir/register-allocation.cpp vir/register-allo
 set(obj_SRC obj/obj.cpp arch/a64/obj/fixup.cpp arch/x64/obj/fixup.cpp platform/linux/elf.cpp
   platform/win/coff.cpp platform/win/unwind.cpp)
 vcc_glob(cc_SRC frontend/c/*.cpp)
-list(REMOVE_ITEM cc_SRC frontend/c/keywords.cpp frontend/c/replay.cpp)
+list(REMOVE_ITEM cc_SRC frontend/c/replay.cpp)
 list(APPEND cc_SRC frontend/c/replay.cpp)
 vcc_glob(driver_SRC driver/*.cpp)
 list(REMOVE_ITEM driver_SRC driver/declaration-cache.cpp)

@@ -1,0 +1,6 @@
+exit 1
+src/frontend/cplusplus/sema2/context/context.cpp:2: writes `.flexible_array = ` outside context/class.cpp: a class's records change through Class's mutations (doc/STYLE-sema.md)
+src/frontend/cplusplus/sema2/lower/l.cpp:1: writes `cc::RawRelocation` outside lower/back-end.: lowering stores addresses in ObjectData; the C unit's record is the back end's (doc/STYLE-sema.md)
+src/frontend/cplusplus/sema2/rules/basic/g.cpp:2: writes `get_record(` outside context/: the context's record accessors are its own and its entities' (doc/STYLE-sema.md)
+src/frontend/cplusplus/sema2/rules/basic/w.cpp:2: writes `.vtable_slot = ` outside context/function.cpp: a function's records change through Function's mutations (doc/STYLE-sema.md)
+cxx-record-writers: 7 files of sema2, 4 record(s) written past their owner

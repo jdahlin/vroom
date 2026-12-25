@@ -15,6 +15,7 @@
 
 #include <stdbool.h>
 #include <array>
+#include <atomic>
 namespace driver
 {
 struct Environment {
@@ -53,34 +54,10 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
 /* token-by-token comparison of ours[0..on) with the file refpath (0: same) */
 int tokens_compare(const char *ours, size_t on, const char *refpath,
                    bool use_cache = true);
-/* -c phase totals (ns): cc_run (pp + parse + codegen; driver_emit_nanoseconds: codegen
- * + assembler alone), finishing and writing objects; object bytes */
-extern std::atomic<unsigned long long> compile_nanoseconds, emit_nanoseconds,
-    object_nanoseconds, object_bytes;
-/* -c totals: tokens the parser took from pp_token_next, tokens skipped (decl cache) */
-extern std::atomic<unsigned long long> tokens_taken, tokens_skipped;
-
-/* per-thread instruction/cycle totals by phase (vperf.h), summed over the
- * jobs this thread ran: cc_run (pp + parse + sema + codegen), codegen_unit_emit alone
- * (codegen + assembler, calling thread only), object layout + write */
-} // namespace driver
-#include "port/performance-counters.h"
-namespace driver
-{
-enum {
-    DriverPhaseCompile,
-    DriverPhaseEmit,
-    DriverPhaseObject,
-    DriverPhaseCount
-};
-extern thread_local port::Perf phase_counters[driver::DriverPhaseCount];
-static inline void phase_add(int ph, port::Perf t0)
-{
-    port::Perf d = port::performance_subtract(port::performance_now(), t0);
-
-    driver::phase_counters[ph].ins += d.ins;
-    driver::phase_counters[ph].cyc += d.cyc;
-}
+/* -c totals: bytes of objects; tokens the parser took from pp_token_next, tokens
+ * skipped (decl cache).  The phases' times are in port/phase-times.h */
+extern std::atomic<unsigned long long> object_bytes, tokens_taken,
+    tokens_skipped;
 
 } // namespace driver
 #endif

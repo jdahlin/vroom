@@ -248,7 +248,7 @@ class TokenStream
 
 enum class SyntaxKind : uint16_t {
 #define SYNTAX_NODE(name, nonterminal, subclause) name,
-#include "../../../frontend/cplusplus/parser/syntax-kinds.inc"
+#include "frontend/cplusplus/syntax-kinds.inc"
 #undef SYNTAX_NODE
     Count
 };
@@ -1004,11 +1004,11 @@ struct ParserStatistics {
     uint64_t beyond_step = 0;
 };
 
-/* [lex.key] Table 5, as parse/keywords.inc names them */
+/* [lex.key] Table 5, as keywords.inc names them */
 enum class StandardKeyword : uint8_t {
     None,
 #define STANDARD_KEYWORD(name, spelling) name,
-#include "../../../frontend/cplusplus/parser/keywords.inc"
+#include "frontend/cplusplus/keywords.inc"
 #undef STANDARD_KEYWORD
     /* a keyword of the lexer's table that the standard does not reserve:
        an extension's (__attribute__, _Atomic, __int128, ...) */
