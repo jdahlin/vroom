@@ -219,9 +219,9 @@ VPRIV void dso_add(ld::Context *ctx, const char *path, const uint8_t *buf,
             d->soname = path;
         }
     }
-    uint32_t di = ctx->dso.dsos.n;
+    uint32_t di = ctx->dso.dsos.size();
 
-    VVEC_PUSH(ctx->dso.dsos, d, ld::region_alloc);
+    ctx->dso.dsos.push_back(d);
     for (uint32_t k = 1; k < d->ndsym; k++)
         if (ld::dso_sym_def(d, k))
             ld::dso_tab_put(ctx, d->dstr + d->dsym[k].st_name, di, k);
@@ -344,13 +344,12 @@ static void expand_script(ld::Context *ctx, ld::InputVector *outv,
             for (uint32_t k = 0;
                  port::path_access_at(ctx->options.directory_fd, file,
                                       port::ACCESS_READ) &&
-                 k < ctx->options.library_directories.n;
+                 k < ctx->options.library_directories.size();
                  k++) {
                 c = static_cast<char *>(ld::region_alloc(
-                    strlen(ctx->options.library_directories.v[k]) +
-                    strlen(word) + 2));
-                sprintf(c, "%s/%s", ctx->options.library_directories.v[k],
-                        word);
+                    strlen(ctx->options.library_directories[k]) + strlen(word) +
+                    2));
+                sprintf(c, "%s/%s", ctx->options.library_directories[k], word);
                 file = c;
             }
         }
@@ -392,7 +391,7 @@ VPRIV void input_expand(ld::Context *ctx, ld::InputVector *outv,
     }
     in.buf = b;
     in.size = n;
-    VVEC_PUSH(*outv, in, ld::region_alloc);
+    outv->push_back(in);
 }
 
 } // namespace ld

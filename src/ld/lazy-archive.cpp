@@ -68,9 +68,9 @@ VPRIV void lazy_object_add(ld::Context *ctx, ld::PendingMember p)
 {
     uint32_t n = 0;
     const char *str = nullptr;
-    VVEC_PUSH(ctx->inputs.lazy_order, p, ld::region_alloc);
+    ctx->inputs.lazy_order.push_back(p);
     ld::PendingMember *q =
-        &ctx->inputs.lazy_order.v[ctx->inputs.lazy_order.n - 1];
+        &ctx->inputs.lazy_order[ctx->inputs.lazy_order.size() - 1];
     const ld::ElfSymbol *y = ld::lazy_object_globals(ctx, q, &n, &str);
 
     for (uint32_t k = 0; y && k < n; k++) {
@@ -98,10 +98,10 @@ VPRIV void lazy_object_add(ld::Context *ctx, ld::PendingMember p)
 
 static void lazy_member_extract(ld::Context *ctx, uint32_t c)
 {
-    if (ctx->inputs.lazy_taken.v[c])
+    if (ctx->inputs.lazy_taken[c])
         return;
-    ctx->inputs.lazy_taken.v[c] = 1;
-    ld::lazy_object_add(ctx, ctx->inputs.lazy_candidates.v[c]);
+    ctx->inputs.lazy_taken[c] = 1;
+    ld::lazy_object_add(ctx, ctx->inputs.lazy_candidates[c]);
 }
 
 VPRIV void lazy_archive_process(ld::Context *ctx, uint32_t c0, uint32_t c1)
@@ -110,9 +110,9 @@ VPRIV void lazy_archive_process(ld::Context *ctx, uint32_t c0, uint32_t c1)
         uint32_t n = 0;
         const char *str = nullptr;
         const ld::ElfSymbol *y = ld::lazy_object_globals(
-            ctx, &ctx->inputs.lazy_candidates.v[c], &n, &str);
+            ctx, &ctx->inputs.lazy_candidates[c], &n, &str);
 
-        for (uint32_t k = 0; y && k < n && !ctx->inputs.lazy_taken.v[c]; k++) {
+        for (uint32_t k = 0; y && k < n && !ctx->inputs.lazy_taken[c]; k++) {
             if (y[k].st_shndx == ld::ShnUndef)
                 continue;
             ld::LazySymbol *l =
@@ -131,7 +131,7 @@ VPRIV void lazy_archive_process(ld::Context *ctx, uint32_t c0, uint32_t c1)
 
 VPRIV void lazy_dso_add(ld::Context *ctx, uint32_t d)
 {
-    const ld::Dso *so = ctx->dso.dsos.v[d];
+    const ld::Dso *so = ctx->dso.dsos[d];
     for (uint32_t k = 1; k < so->ndsym; k++)
         if (ld::dso_sym_def(so, k)) {
             ld::LazySymbol *l = &ctx->inputs.lazy_symbols[ld::name_key(

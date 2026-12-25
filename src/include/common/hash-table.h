@@ -22,7 +22,8 @@
  *                     and one can be made at compile time
  *   atomic_table_get  a table of pointers many threads read and add to
  *                     without a lock
- *   OwnedTable<T>     a T that gives its memory back at the end of its scope
+ *   Owned<T>          a T that gives its memory back at the end of its scope
+ *                     (allocator.h)
  *
  * A string is a key as a StringKey, which keeps its hash; the bytes stay where
  * they are.
@@ -40,10 +41,7 @@
  * back.  clear() keeps the memory; for all but HashIndex it takes constant
  * time, whatever the table has grown to.
  *
- * Allocator: where the slots come from, HeapAllocator (malloc) or a module's
- * own, over its region:
- *   void *allocate_zeroed(size_t bytes);   never null
- *   void release(void *p);
+ * Allocator: where the slots come from (allocator.h).
  */
 #ifndef VCC_COMMON_HASH_TABLE_H
 #define VCC_COMMON_HASH_TABLE_H
@@ -60,25 +58,12 @@
 #include <type_traits>
 #include <utility>
 
+#include "common/allocator.h"
 #include "common/fail.h"
 #include "common/hash.h"
 
 namespace common
 {
-
-struct HeapAllocator {
-    static void *allocate_zeroed(size_t bytes)
-    {
-        void *p = calloc(1, bytes);
-        if (!p)
-            common::out_of_memory();
-        return p;
-    }
-    static void release(void *p)
-    {
-        free(p);
-    }
-};
 
 /* an integer's, an enumerator's or a pointer's hash, or that of a class that
    says what to hash (`hashed()`, equal for equal keys) */
@@ -793,32 +778,6 @@ T *atomic_table_get(std::atomic<T *> *slots, uint32_t bits, uint64_t hash,
     }
     return nullptr;
 }
-
-/* ---- owners ---- */
-
-template <typename Table> struct OwnedTable : public Table {
-    using Table::Table;
-    OwnedTable() = default;
-    ~OwnedTable()
-    {
-        this->release();
-    }
-    OwnedTable(const OwnedTable &) = delete;
-    OwnedTable &operator=(const OwnedTable &) = delete;
-    OwnedTable(OwnedTable &&other) noexcept : Table(other)
-    {
-        static_cast<Table &>(other) = Table();
-    }
-    OwnedTable &operator=(OwnedTable &&other) noexcept
-    {
-        if (this != &other) {
-            this->release();
-            static_cast<Table &>(*this) = other;
-            static_cast<Table &>(other) = Table();
-        }
-        return *this;
-    }
-};
 
 } // namespace common
 #endif

@@ -78,14 +78,14 @@ static bool x64_ld_relocation_needs_got(ld::Context *ctx, const ld::Object *o,
 VPRIV void x64_ld_got_find(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
-    const ld::InputSection *is = &ctx->inputs.sections.v[i];
+    const ld::InputSection *is = &ctx->inputs.sections[i];
 
     if (is->kind == ld::LdSectionKindNone || is->object == LD_NONE ||
         std::atomic_load_explicit(&ctx->relocations.got_seen,
                                   std::memory_order_relaxed))
         return;
     for (const auto &rela : is->rela_range())
-        if (x64_ld_relocation_needs_got(ctx, ctx->inputs.objects.v[is->object],
+        if (x64_ld_relocation_needs_got(ctx, ctx->inputs.objects[is->object],
                                         is, &rela)) {
             std::atomic_store(&ctx->relocations.got_seen, true);
             return;
@@ -95,7 +95,7 @@ VPRIV void x64_ld_got_find(void *arg, size_t i)
 VPRIV void x64_ld_relocation_scan(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
-    ld::InputSection *is = &ctx->inputs.sections.v[i];
+    ld::InputSection *is = &ctx->inputs.sections[i];
     if (!is->rela_count || is->kind == ld::LdSectionKindNone ||
         is->object == LD_NONE)
         return;
@@ -103,7 +103,7 @@ VPRIV void x64_ld_relocation_scan(void *arg, size_t i)
         ld::input_section_output_section(ctx, static_cast<uint32_t>(i));
     if (os == LD_OUTPUT_SECTION_DISCARD || os == LD_NONE)
         return;
-    ld::Object *o = ctx->inputs.objects.v[is->object];
+    ld::Object *o = ctx->inputs.objects[is->object];
     ld::RelocationTarget t;
     uint32_t nd = 0;
 
@@ -212,8 +212,8 @@ VPRIV void x64_ld_relocation_scan(void *arg, size_t i)
 VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                                          uint8_t *buf)
 {
-    ld::InputSection *is = &ctx->inputs.sections.v[si];
-    ld::Object *o = ctx->inputs.objects.v[is->object];
+    ld::InputSection *is = &ctx->inputs.sections[si];
+    ld::Object *o = ctx->inputs.objects[is->object];
     uint64_t secva = ld::input_section_address(ctx, si, 0);
     ld::RelocationTarget t;
     ld::ElfRela *dyn = nullptr;

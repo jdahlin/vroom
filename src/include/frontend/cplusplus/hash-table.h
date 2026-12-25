@@ -28,14 +28,14 @@ struct TableAllocator {
 
 template <typename Key, typename Value, typename Hasher = common::hash<Key>,
           typename KeyEqual = common::equal_to<Key>>
-using unordered_map = common::OwnedTable<
+using unordered_map = common::Owned<
     common::unordered_map<Key, Value, Hasher, KeyEqual, TableAllocator>>;
 template <typename Key, typename Hasher = common::hash<Key>,
           typename KeyEqual = common::equal_to<Key>>
-using unordered_set = common::OwnedTable<
-    common::unordered_set<Key, Hasher, KeyEqual, TableAllocator>>;
-using HashIndex = common::OwnedTable<
-    common::BasicHashIndex<common::IndexSlot, TableAllocator>>;
+using unordered_set =
+    common::Owned<common::unordered_set<Key, Hasher, KeyEqual, TableAllocator>>;
+using HashIndex =
+    common::Owned<common::BasicHashIndex<common::IndexSlot, TableAllocator>>;
 
 /* the value a unordered_map has of the key, if any */
 template <typename Key, typename Value, typename Hasher>

@@ -13,14 +13,14 @@ VPRIV uint64_t output_section_address(ld::Context *ctx, uint32_t o)
     if (o == LD_OUTPUT_SECTION_AETHER) {
         return 0;
     }
-    return ctx->script.sections.v[o].address;
+    return ctx->script.sections[o].address;
 }
 VPRIV uint32_t output_section_header_index(ld::Context *ctx, uint32_t o)
 {
     if (o == LD_OUTPUT_SECTION_AETHER) {
         return 1;
     }
-    return ctx->script.sections.v[o].section_header_index;
+    return ctx->script.sections[o].section_header_index;
 }
 
 /* ---------------- merge pieces ---------------- */
@@ -42,24 +42,24 @@ static uint32_t merge_piece_find(const ld::MergeInput *m, uint64_t off)
 static uint64_t input_section_output_offset(ld::Context *ctx, uint32_t s,
                                             uint64_t off)
 {
-    ld::InputSection *is = &ctx->inputs.sections.v[s];
+    ld::InputSection *is = &ctx->inputs.sections[s];
     if (is->kind == ld::LdSectionKindMergeInput) {
-        ld::MergeInput *m = &ctx->inputs.merge_inputs.v[is->auxiliary_index];
+        ld::MergeInput *m = &ctx->inputs.merge_inputs[is->auxiliary_index];
         uint32_t p = ld::merge_piece_find(m, off);
-        return ctx->inputs.sections.v[m->synthetic_section].offset +
+        return ctx->inputs.sections[m->synthetic_section].offset +
                m->output_offsets[p] + (off - m->input_offsets[p]);
     }
     return is->offset + off;
 }
 VPRIV uint32_t input_section_output_section(ld::Context *ctx, uint32_t s)
 {
-    ld::InputSection *is = &ctx->inputs.sections.v[s];
+    ld::InputSection *is = &ctx->inputs.sections[s];
     if (is->kind == ld::LdSectionKindMergeInput &&
         is->output_section !=
             LD_OUTPUT_SECTION_DISCARD) /* a discarded one has no MergeIn */
-        return ctx->inputs.sections
-            .v[ctx->inputs.merge_inputs.v[is->auxiliary_index]
-                   .synthetic_section]
+        return ctx->inputs
+            .sections[ctx->inputs.merge_inputs[is->auxiliary_index]
+                          .synthetic_section]
             .output_section;
     return is->output_section;
 }
@@ -68,7 +68,7 @@ VPRIV uint64_t input_section_address(ld::Context *ctx, uint32_t s, uint64_t off)
     uint32_t o = ld::input_section_output_section(ctx, s);
     if (o == LD_NONE || o == LD_OUTPUT_SECTION_DISCARD)
         return 0;
-    return ctx->script.sections.v[o].address +
+    return ctx->script.sections[o].address +
            ld::input_section_output_offset(ctx, s, off);
 }
 

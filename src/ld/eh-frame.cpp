@@ -21,8 +21,8 @@ VPRIV bool eh_frame_is_input(ld::Context *ctx, const ld::InputSection *is)
 VPRIV ld::EhFrameRecord *eh_frame_records_split(ld::Context *ctx, uint32_t si,
                                                 uint32_t *nrec)
 {
-    const ld::InputSection *is = &ctx->inputs.sections.v[si];
-    const char *path = ctx->inputs.objects.v[is->object]->path;
+    const ld::InputSection *is = &ctx->inputs.sections[si];
+    const char *path = ctx->inputs.objects[is->object]->path;
     ld::EhFrameRecord *v = nullptr;
     uint32_t n = 0, cap = 0, r = 0;
 
@@ -110,10 +110,9 @@ VPRIV uint32_t relocation_symbol_input_section(ld::Context *ctx,
 static bool eh_frame_piece_is_live(ld::Context *ctx, uint32_t s)
 {
     return s != LD_NONE &&
-           ctx->inputs.sections.v[s].kind != ld::LdSectionKindNone &&
-           !ctx->inputs.sections.v[s].dropped &&
-           ctx->inputs.sections.v[s].output_section !=
-               LD_OUTPUT_SECTION_DISCARD;
+           ctx->inputs.sections[s].kind != ld::LdSectionKindNone &&
+           !ctx->inputs.sections[s].dropped &&
+           ctx->inputs.sections[s].output_section != LD_OUTPUT_SECTION_DISCARD;
 }
 
 /* a CIE's identity: its bytes and its relocations (type, place, addend, target) */
@@ -121,10 +120,10 @@ static bool eh_frame_cie_is_same(ld::Context *ctx, uint32_t sa,
                                  const ld::EhFrameRecord *a, uint32_t sb,
                                  const ld::EhFrameRecord *b)
 {
-    const ld::InputSection *x = &ctx->inputs.sections.v[sa],
-                           *y = &ctx->inputs.sections.v[sb];
-    const ld::Object *ox = ctx->inputs.objects.v[x->object],
-                     *oy = ctx->inputs.objects.v[y->object];
+    const ld::InputSection *x = &ctx->inputs.sections[sa],
+                           *y = &ctx->inputs.sections[sb];
+    const ld::Object *ox = ctx->inputs.objects[x->object],
+                     *oy = ctx->inputs.objects[y->object];
 
     if (a->size != b->size ||
         a->end_relocation - a->first_relocation !=
@@ -158,10 +157,10 @@ static bool eh_frame_cie_is_same(ld::Context *ctx, uint32_t sa,
 static uint32_t eh_frame_record_section_make(ld::Context *ctx, uint32_t si,
                                              const ld::EhFrameRecord *e)
 {
-    ld::InputSection src = ctx->inputs.sections.v[si];
+    ld::InputSection src = ctx->inputs.sections[si];
     uint32_t p = ld::input_section_create(
         ctx, src.name, ld::LdSectionKindNormal, src.type, src.flags, 1);
-    ld::InputSection *is = &ctx->inputs.sections.v[p];
+    ld::InputSection *is = &ctx->inputs.sections[p];
     auto *rl = static_cast<ld::ElfRela *>(
         e->end_relocation > e->first_relocation
             ? ld::region_alloc((e->end_relocation - e->first_relocation) *
@@ -191,13 +190,13 @@ static uint32_t eh_frame_record_section_make(ld::Context *ctx, uint32_t si,
  */
 VPRIV void eh_frame_merge(ld::Context *ctx)
 {
-    for (uint32_t d = 0; d < ctx->script.input_descriptions.n; d++) {
-        ld::InputSectionDescription *id = &ctx->script.input_descriptions.v[d];
+    for (uint32_t d = 0; d < ctx->script.input_descriptions.size(); d++) {
+        ld::InputSectionDescription *id = &ctx->script.input_descriptions[d];
         uint32_t first = LD_NONE;
 
-        for (uint32_t k = 0; k < id->sections.n && first == LD_NONE; k++)
-            if (ld::eh_frame_is_input(
-                    ctx, &ctx->inputs.sections.v[id->sections.v[k]]))
+        for (uint32_t k = 0; k < id->sections.size() && first == LD_NONE; k++)
+            if (ld::eh_frame_is_input(ctx,
+                                      &ctx->inputs.sections[id->sections[k]]))
                 first = k;
         if (first == LD_NONE)
             continue;
@@ -205,16 +204,16 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
         struct Cie {
             uint32_t sec;
             ld::EhFrameRecord rec;
-            VVEC(uint32_t) fdes;
+            ld::Vector<uint32_t> fdes;
         } *cies = nullptr;
         uint32_t ncie = 0, capc = 0;
-        VVEC(uint32_t) rest = {.v = nullptr};
+        ld::Vector<uint32_t> rest;
 
         for (auto section : id->sections) {
             uint32_t si = section;
 
-            if (!ld::eh_frame_is_input(ctx, &ctx->inputs.sections.v[si])) {
-                VVEC_PUSH(rest, si, ld::region_alloc);
+            if (!ld::eh_frame_is_input(ctx, &ctx->inputs.sections[si])) {
+                rest.push_back(si);
                 continue;
             }
             uint32_t nrec = 0;
@@ -222,13 +221,13 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
 
             /* replaced by its records: the start is set below (crtbeginT.o's
                is empty, and __EH_FRAME_BEGIN__ of it still is the start) */
-            ctx->inputs.sections.v[si].eh_frame_start = UINT32_MAX;
+            ctx->inputs.sections[si].eh_frame_start = UINT32_MAX;
             if (!rec) {
-                ctx->inputs.sections.v[si].kind = ld::LdSectionKindNone;
+                ctx->inputs.sections[si].kind = ld::LdSectionKindNone;
                 continue;
             }
             const ld::Object *o =
-                ctx->inputs.objects.v[ctx->inputs.sections.v[si].object];
+                ctx->inputs.objects[ctx->inputs.sections[si].object];
             /* the CIE the last FDE named and its merged entry: an object's FDEs mostly
                share one, and a scan of the records per FDE was quadratic in the FDEs of
                an object (most of section assignment when linking V8) */
@@ -238,7 +237,7 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
             for (const auto &record : common::vspan(rec, nrec)) {
                 if (record.is_cie)
                     continue;
-                const ld::InputSection *is = &ctx->inputs.sections.v[si];
+                const ld::InputSection *is = &ctx->inputs.sections[si];
 
                 if (record.first_relocation == record.end_relocation ||
                     !ld::eh_frame_piece_is_live(
@@ -283,55 +282,51 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
                 }
                 uint32_t p = ld::eh_frame_record_section_make(ctx, si, &record);
 
-                VVEC_PUSH(cies[last_c].fdes, p, ld::region_alloc);
+                cies[last_c].fdes.push_back(p);
             }
             free(rec);
-            ctx->inputs.sections.v[si].kind =
+            ctx->inputs.sections[si].kind =
                 ld::LdSectionKindNone; /* replaced by its records */
         }
         /* the records in place of the first .eh_frame input */
-        VVEC(uint32_t) out = {.v = nullptr};
+        ld::Vector<uint32_t> out;
 
         for (uint32_t k = 0; k < first; k++)
-            VVEC_PUSH(out, rest.v[k], ld::region_alloc);
-        uint32_t out0 = out.n;
+            out.push_back(rest[k]);
+        uint32_t out0 = out.size();
 
         for (uint32_t c = 0; c < ncie; c++) {
             uint32_t cp = ld::eh_frame_record_section_make(ctx, cies[c].sec,
                                                            &cies[c].rec);
 
-            VVEC_PUSH(out, cp, ld::region_alloc);
-            for (uint32_t f = 0; f < cies[c].fdes.n; f++) {
-                ctx->inputs.sections.v[cies[c].fdes.v[f]].eh_frame_cie_piece =
+            out.push_back(cp);
+            for (uint32_t f = 0; f < cies[c].fdes.size(); f++) {
+                ctx->inputs.sections[cies[c].fdes[f]].eh_frame_cie_piece =
                     cp + 1;
-                VVEC_PUSH(out, cies[c].fdes.v[f], ld::region_alloc);
-                VVEC_PUSH(ctx->layout.eh_frame_fdes, cies[c].fdes.v[f],
-                          ld::region_alloc);
+                out.push_back(cies[c].fdes[f]);
+                ctx->layout.eh_frame_fdes.push_back(cies[c].fdes[f]);
             }
         }
         {
             /* lld: a zero-length CIE as the terminator glibc expects; the section word aligned */
             static std::array<const uint8_t, 4> zero4 = {0};
             ld::EhFrameRecord t = {.size = 4};
-            uint32_t tp = ld::eh_frame_record_section_make(
-                ctx, id->sections.v[first], &t);
+            uint32_t tp =
+                ld::eh_frame_record_section_make(ctx, id->sections[first], &t);
 
-            ctx->inputs.sections.v[tp].data = zero4.data();
-            ctx->inputs.sections.v[tp].rela_count = 0;
-            VVEC_PUSH(out, tp, ld::region_alloc);
-            ctx->inputs.sections.v[out.v[out0]].alignment = 8;
+            ctx->inputs.sections[tp].data = zero4.data();
+            ctx->inputs.sections[tp].rela_count = 0;
+            out.push_back(tp);
+            ctx->inputs.sections[out[out0]].alignment = 8;
         }
-        for (uint32_t k = first; k < rest.n; k++)
-            VVEC_PUSH(out, rest.v[k], ld::region_alloc);
+        for (uint32_t k = first; k < rest.size(); k++)
+            out.push_back(rest[k]);
         /* a reference to the input section itself (crtbeginT.o's __EH_FRAME_BEGIN__) is to the start of its records */
         for (auto section : id->sections)
-            if (ctx->inputs.sections.v[section].eh_frame_start == UINT32_MAX)
-                ctx->inputs.sections.v[section].eh_frame_start =
-                    out.v[out0] + 1;
-        id = &ctx->script.input_descriptions.v[d];
-        id->sections.v = out.v;
-        id->sections.n = out.n;
-        id->sections.cap = out.cap;
+            if (ctx->inputs.sections[section].eh_frame_start == UINT32_MAX)
+                ctx->inputs.sections[section].eh_frame_start = out[out0] + 1;
+        id = &ctx->script.input_descriptions[d];
+        id->sections = out;
         free(cies);
     }
 }

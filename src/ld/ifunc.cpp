@@ -56,14 +56,12 @@ VPRIV void ifunc_assign(ld::Context *ctx)
         for (uint32_t k = 0; o->local_ifunc && k < o->first_global_index; k++)
             if (o->local_ifunc[k])
                 count++;
-    ctx->dyn.ifuncs.n = 0;
+    ctx->dyn.ifuncs.clear();
     if (!count)
         return;
-    ctx->dyn.ifuncs.v = static_cast<ld::DynIfunc *>(
-        ld::region_alloc(static_cast<size_t>(count) * sizeof(ld::DynIfunc)));
-    ctx->dyn.ifuncs.cap = count;
+    ctx->dyn.ifuncs.reserve(count);
 
-    uint32_t next = ctx->dyn.plts.n;
+    uint32_t next = ctx->dyn.plts.size();
 
     for (auto entry : ctx->symbols.order) {
         uint32_t g = entry;
@@ -72,11 +70,11 @@ VPRIV void ifunc_assign(ld::Context *ctx)
         if (!ifunc_has_entry(ctx, s))
             continue;
         s->pltidx = next++;
-        ctx->dyn.ifuncs.v[ctx->dyn.ifuncs.n++] =
-            VCC_LITERAL(ld::DynIfunc, .object = LD_NONE, .symbol = g);
+        ctx->dyn.ifuncs.push_back(
+            VCC_LITERAL(ld::DynIfunc, .object = LD_NONE, .symbol = g));
     }
-    for (uint32_t i = 0; i < ctx->inputs.objects.n; i++) {
-        ld::Object *o = ctx->inputs.objects.v[i];
+    for (uint32_t i = 0; i < ctx->inputs.objects.size(); i++) {
+        ld::Object *o = ctx->inputs.objects[i];
 
         if (!o->local_ifunc)
             continue;
@@ -87,8 +85,8 @@ VPRIV void ifunc_assign(ld::Context *ctx)
                         static_cast<uint32_t *>(ld::region_alloc(
                             o->first_global_index * sizeof(uint32_t)));
                 o->local_ifunc_index[k] = next++;
-                ctx->dyn.ifuncs.v[ctx->dyn.ifuncs.n++] =
-                    VCC_LITERAL(ld::DynIfunc, .object = i, .symbol = k);
+                ctx->dyn.ifuncs.push_back(
+                    VCC_LITERAL(ld::DynIfunc, .object = i, .symbol = k));
             }
     }
 }
@@ -96,7 +94,7 @@ VPRIV void ifunc_assign(ld::Context *ctx)
 /* a static executable: sized by the ifuncs alone, or gone */
 VPRIV void ifunc_static_finish(ld::Context *ctx)
 {
-    uint32_t n = ctx->dyn.ifuncs.n;
+    uint32_t n = ctx->dyn.ifuncs.size();
 
     if (!n) {
         ld::drop_isec(ctx, ctx->dyn.plt_isec);
@@ -108,11 +106,11 @@ VPRIV void ifunc_static_finish(ld::Context *ctx)
         ld::output_sections_adjust(ctx);
         return;
     }
-    ctx->inputs.sections.v[ctx->dyn.plt_isec].size =
+    ctx->inputs.sections[ctx->dyn.plt_isec].size =
         16 * static_cast<uint64_t>(n);
-    ctx->inputs.sections.v[ctx->dyn.gotplt_isec].size =
+    ctx->inputs.sections[ctx->dyn.gotplt_isec].size =
         8 * static_cast<uint64_t>(n);
-    ctx->inputs.sections.v[ctx->dyn.relaplt_isec].size =
+    ctx->inputs.sections[ctx->dyn.relaplt_isec].size =
         static_cast<uint64_t>(n) * sizeof(ld::ElfRela);
 }
 
@@ -127,7 +125,7 @@ VPRIV void ifunc_refuse(ld::Context *ctx)
         if (f.object == LD_NONE) {
             name = ld::global_name(ctx, f.symbol);
         } else {
-            const ld::Object *o = ctx->inputs.objects.v[f.object];
+            const ld::Object *o = ctx->inputs.objects[f.object];
 
             name = o->string_table + o->symbols[f.symbol].st_name;
         }
@@ -136,7 +134,7 @@ VPRIV void ifunc_refuse(ld::Context *ctx)
                          "script",
                          name);
     }
-    ctx->dyn.ifuncs.n = 0;
+    ctx->dyn.ifuncs.clear();
 }
 
 static uint64_t ifunc_plt_address(ld::Context *ctx, uint32_t index)
@@ -150,7 +148,7 @@ VPRIV uint64_t ifunc_plt_global(ld::Context *ctx, uint32_t g)
 {
     const ld::GlobalSymbol *s = &ctx->symbols.globals[g];
 
-    if (ctx->dyn.ifuncs.n && ifunc_has_entry(ctx, s))
+    if (ctx->dyn.ifuncs.size() && ifunc_has_entry(ctx, s))
         return ifunc_plt_address(ctx, s->pltidx);
     return 0;
 }
@@ -158,7 +156,7 @@ VPRIV uint64_t ifunc_plt_global(ld::Context *ctx, uint32_t g)
 VPRIV uint64_t ifunc_plt_local(ld::Context *ctx, const ld::Object *o,
                                uint32_t symi)
 {
-    if (ctx->dyn.ifuncs.n && o->local_ifunc_index && o->local_ifunc[symi])
+    if (ctx->dyn.ifuncs.size() && o->local_ifunc_index && o->local_ifunc[symi])
         return ifunc_plt_address(ctx, o->local_ifunc_index[symi]);
     return 0;
 }
@@ -170,7 +168,7 @@ VPRIV void ifunc_target_set(ld::Context *ctx, const ld::Object *o,
 {
     uint64_t plt = 0;
 
-    if (!alloc || !ctx->dyn.ifuncs.n)
+    if (!alloc || !ctx->dyn.ifuncs.size())
         return;
     if (symi < o->first_global_index) {
         plt = ld::ifunc_plt_local(ctx, o, symi);
@@ -194,7 +192,7 @@ VPRIV void ifunc_slot_write(ld::Context *ctx, const ld::DynIfunc &f,
     if (f.object == LD_NONE) {
         resolver = ld::global_symbol_address(ctx, f.symbol);
     } else {
-        const ld::Object *o = ctx->inputs.objects.v[f.object];
+        const ld::Object *o = ctx->inputs.objects[f.object];
 
         resolver = ld::input_section_address(
             ctx, o->first_input_section + o->symbols[f.symbol].st_shndx,

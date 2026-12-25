@@ -134,7 +134,7 @@ VPRIV void a64_dyn_plt_write(ld::Context *ctx)
         ld::u32_store(p + 24, a64_nop);
         ld::u32_store(p + 28, a64_nop);
     }
-    for (uint32_t i = 0; i < ctx->dyn.plts.n; i++) {
+    for (uint32_t i = 0; i < ctx->dyn.plts.size(); i++) {
         uint64_t off = ld::dyn_plt_offset(ctx, i), eva = pva + off,
                  slot = gva + 8 * (reserved + static_cast<uint64_t>(i));
         uint8_t *e = p + off;
@@ -145,16 +145,15 @@ VPRIV void a64_dyn_plt_write(ld::Context *ctx)
         ld::u32_store(e + 12, a64_br_x17);
         ld::u64_store(gp + 8 * (reserved + static_cast<uint64_t>(i)), pva);
         jr[i].r_offset = slot;
-        jr[i].r_info =
-            static_cast<uint64_t>(
-                ctx->symbols.globals[ctx->dyn.plts.v[i]].dynamic_index)
-                << 32 |
-            ld::dyn_reloc_type(ctx, ld::DynRelocKind::JumpSlot);
+        jr[i].r_info = static_cast<uint64_t>(
+                           ctx->symbols.globals[ctx->dyn.plts[i]].dynamic_index)
+                           << 32 |
+                       ld::dyn_reloc_type(ctx, ld::DynRelocKind::JumpSlot);
         jr[i].r_addend = 0;
     }
     /* the ifuncs: the same entry, its slot filled by an IRELATIVE relocation (addend: the resolver) */
-    for (uint32_t k = 0; k < ctx->dyn.ifuncs.n; k++) {
-        uint32_t i = ctx->dyn.plts.n + k;
+    for (uint32_t k = 0; k < ctx->dyn.ifuncs.size(); k++) {
+        uint32_t i = ctx->dyn.plts.size() + k;
         uint64_t off = ld::dyn_plt_offset(ctx, i), eva = pva + off,
                  slot = gva + 8 * (reserved + static_cast<uint64_t>(i));
         uint8_t *e = p + off;
@@ -163,7 +162,7 @@ VPRIV void a64_dyn_plt_write(ld::Context *ctx)
         ld::u32_store(e + 4, a64_ldr_x17(slot));
         ld::u32_store(e + 8, a64_add_x16(slot));
         ld::u32_store(e + 12, a64_br_x17);
-        ld::ifunc_slot_write(ctx, ctx->dyn.ifuncs.v[k],
+        ld::ifunc_slot_write(ctx, ctx->dyn.ifuncs[k],
                              gp + 8 * (reserved + static_cast<uint64_t>(i)),
                              slot, &jr[i]);
     }

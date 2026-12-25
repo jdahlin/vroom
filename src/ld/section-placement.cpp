@@ -17,11 +17,11 @@ VPRIV uint64_t headers_size(ld::Context *ctx)
 {
     uint64_t selected = 0;
     if (ctx->script.has_phdrs) {
-        selected = ctx->script.segments.n;
+        selected = ctx->script.segments.size();
     } else if (ctx->dyn.deflayout) {
         selected = ctx->dyn.def_nph;
     } else {
-        selected = ctx->layout.program_headers.n;
+        selected = ctx->layout.program_headers.size();
     }
     return sizeof(ld::ElfFileHeader) + selected * sizeof(ld::ElfProgramHeader);
 }
@@ -37,17 +37,18 @@ VPRIV uint32_t input_section_description_match(ld::Context *ctx,
     if (!added)
         return cached->second;
     uint32_t res = LD_NONE;
-    for (uint32_t i = 0; i < ctx->script.commands.n && res == LD_NONE; i++) {
-        ld::Command *c = &ctx->script.commands.v[i];
+    for (uint32_t i = 0; i < ctx->script.commands.size() && res == LD_NONE;
+         i++) {
+        ld::Command *c = &ctx->script.commands[i];
         if (c->kind != ld::LdCommandOutputSection)
             continue;
-        ld::OutputSection *os = &ctx->script.sections.v[c->index];
-        for (uint32_t k = 0; k < os->commands.n && res == LD_NONE; k++) {
-            ld::Command *cc = &os->commands.v[k];
+        ld::OutputSection *os = &ctx->script.sections[c->index];
+        for (uint32_t k = 0; k < os->commands.size() && res == LD_NONE; k++) {
+            ld::Command *cc = &os->commands[k];
             if (cc->kind != ld::LdCommandInputSectionDescription)
                 continue;
             ld::InputSectionDescription *d =
-                &ctx->script.input_descriptions.v[cc->index];
+                &ctx->script.input_descriptions[cc->index];
             for (const auto &pattern :
                  common::vspan(d->patterns, d->pattern_count))
                 if (ld::pattern_match(&pattern, name)) {
@@ -91,7 +92,7 @@ VPRIV void section_ids_sort(ld::Context *ctx, uint32_t *ids, uint32_t n,
     auto *t = static_cast<ld::SectionSortEntry *>(ld::region_alloc(
         static_cast<uint64_t>(n) * sizeof(ld::SectionSortEntry)));
     for (uint32_t i = 0; i < n; i++) {
-        const ld::InputSection *is = &ctx->inputs.sections.v[ids[i]];
+        const ld::InputSection *is = &ctx->inputs.sections[ids[i]];
         t[i] = VCC_LITERAL(ld::SectionSortEntry, .section = ids[i]);
         if (order == ld::LdSectionOrderName)
             t[i].name = is->name;
@@ -209,14 +210,14 @@ VPRIV int rank_proximity(int a, int b)
 /* the rank of a script output section, from its first input section */
 VPRIV int output_section_rank(ld::Context *ctx, uint32_t oi)
 {
-    ld::OutputSection *os = &ctx->script.sections.v[oi];
+    ld::OutputSection *os = &ctx->script.sections[oi];
     for (const auto &command : os->commands)
         if (command.kind == ld::LdCommandInputSectionDescription &&
-            ctx->script.input_descriptions.v[command.index].sections.n) {
+            ctx->script.input_descriptions[command.index].sections.size()) {
             ld::InputSection *is =
-                &ctx->inputs.sections
-                     .v[ctx->script.input_descriptions.v[command.index]
-                            .sections.v[0]];
+                &ctx->inputs
+                     .sections[ctx->script.input_descriptions[command.index]
+                                   .sections[0]];
             return ld::orphan_section_rank(
                 ctx, is->flags, is->type,
                 ctx->dyn.deflayout ? ld::default_output_section_name(is->name)

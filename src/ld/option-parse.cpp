@@ -19,9 +19,9 @@ static void usage_error_report(ld::Context *ctx, const char *a)
 /* -lNAME: libNAME.a in the -L directories in order (only static archives: no
  * dynamic linking yet, so as lld under -Bstatic); -l:FILE takes FILE as is */
 /* -L's and --version-script's arguments, in order */
-static void path_append(VVEC(const char *) & paths, const char *path)
+static void path_append(ld::Vector<const char *> &paths, const char *path)
 {
-    VVEC_PUSH(paths, path, ld::region_alloc);
+    paths.push_back(path);
 }
 
 VPRIV const char *library_find(ld::Context *ctx, const char *name)
@@ -61,12 +61,10 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
 #define LD_ARGUMENT_VALUE(name) common::cmdlib_value(name, argc, argv, &i)
         const char *v = nullptr;
         if (a[0] != '-' || !a[1]) {
-            VVEC_PUSH(ctx->options.inputs,
-                      (VCC_LITERAL(ld::InputArgument, .path = a, .whole = whole,
-                                   .as_needed = ctx->options.as_needed,
-                                   .static_only =
-                                       ctx->options.static_libraries_only)),
-                      ld::region_alloc);
+            ctx->options.inputs.push_back(
+                VCC_LITERAL(ld::InputArgument, .path = a, .whole = whole,
+                            .as_needed = ctx->options.as_needed,
+                            .static_only = ctx->options.static_libraries_only));
             continue;
         }
         if (LD_ARGUMENT_IS("-o") && i + 1 < argc) {
@@ -292,13 +290,10 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
             const char *f = ld::library_find(ctx, v);
 
             if (f)
-                VVEC_PUSH(
-                    ctx->options.inputs,
-                    (VCC_LITERAL(ld::InputArgument, .path = f, .whole = whole,
-                                 .as_needed = ctx->options.as_needed,
-                                 .static_only =
-                                     ctx->options.static_libraries_only)),
-                    ld::region_alloc);
+                ctx->options.inputs.push_back(VCC_LITERAL(
+                    ld::InputArgument, .path = f, .whole = whole,
+                    .as_needed = ctx->options.as_needed,
+                    .static_only = ctx->options.static_libraries_only));
             else
                 ld::error_report(ctx, "unable to find library -l%s", v);
             continue;

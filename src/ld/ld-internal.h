@@ -56,6 +56,10 @@ namespace ld
 
 /* the tables whose memory is the link's (region.cpp), never given back alone */
 struct RegionAllocator {
+    static void *allocate(size_t bytes)
+    {
+        return allocate_zeroed(bytes);
+    }
     static void *allocate_zeroed(size_t bytes);
     static void release(void *)
     {
@@ -65,6 +69,7 @@ template <typename Key, typename Value>
 using RegionMap =
     common::unordered_map<Key, Value, common::hash<Key>, common::equal_to<Key>,
                           ld::RegionAllocator>;
+template <typename T> using Vector = common::vector<T, ld::RegionAllocator>;
 using RegionIndex =
     common::BasicHashIndex<common::IndexSlot, ld::RegionAllocator>;
 
@@ -81,8 +86,8 @@ struct InputArgument {
 struct Options {
     const char *output_path;
     const char *script;
-    VVEC(const char *) version_scripts; /* --version-script, in order */
-    VVEC(const char *) dynamic_lists;   /* --dynamic-list, in order */
+    ld::Vector<const char *> version_scripts; /* --version-script, in order */
+    ld::Vector<const char *> dynamic_lists;   /* --dynamic-list, in order */
     const char *soname;
     const char *rpath; /* -rpath, ':'-separated: DT_RUNPATH */
     bool old_dtags;    /* --disable-new-dtags: DT_RPATH instead */
@@ -99,8 +104,8 @@ struct Options {
     bool stubs; /* define unresolved symbols as -O0 stubs */
     bool relax;
     uint64_t max_page_size;
-    VVEC(ld::InputArgument) inputs;
-    VVEC(const char *) library_directories;
+    ld::Vector<ld::InputArgument> inputs;
+    ld::Vector<const char *> library_directories;
     bool static_libraries_only;
     bool garbage_collect_sections,
         print_garbage_collected_sections; /* --gc-sections, --print-gc-sections */
@@ -234,10 +239,10 @@ struct MergeSection {
     uint32_t output_section;
     uint64_t flags;
     uint32_t entry_size, alignment;
-    VVEC(uint32_t) members; /* MergeIn ids in order */
+    ld::Vector<uint32_t> members; /* MergeIn ids in order */
     uint64_t shard_offsets[32], shard_sizes[32];
     /* piece lists per shard for writing: (mergein, piece) of unique pieces */
-    VVEC(uint64_t) unique_pieces[32];
+    ld::Vector<uint64_t> unique_pieces[32];
 };
 
 /* an archive member or object waiting to be loaded (input-mapping.c) */
@@ -246,7 +251,7 @@ struct PendingMember {
     const uint8_t *file_bytes;
     size_t size;
 };
-using PendingMemberVector = VVEC(ld::PendingMember);
+using PendingMemberVector = ld::Vector<ld::PendingMember>;
 
 /* the lazy-archive pass (lazy-archive.c) */
 enum {
@@ -355,7 +360,7 @@ struct InputSectionDescription {
     ld::Pattern *patterns;
     uint32_t pattern_count;
     bool keep;
-    VVEC(uint32_t) sections; /* ISec ids, in final order */
+    ld::Vector<uint32_t> sections; /* ISec ids, in final order */
     uint32_t
         thunk_section; /* ISec of this ld_input_section_description's thunk section, or LD_NONE */
     uint64_t thunk_offset; /* pass-0 isecLimit */
@@ -388,7 +393,7 @@ struct OutputSection {
     const char *name;
     ld::Expression *address_expression, *align_expression,
         *load_address_expression, *subalign_expression;
-    VVEC(ld::Command) commands;
+    ld::Vector<ld::Command> commands;
     bool not_allocated, noload, discard, used_in_expression, has_input, live,
         type_set;
     bool uses_symbols; /* expressionsUseSymbols */
@@ -414,13 +419,13 @@ struct ScriptSegment {
 /* VERSION: named nodes get version indices 2.. in order (1 is the file) */
 struct VersionNode {
     const char *name; /* "" for an anonymous node */
-    VVEC(const char *) globs;
+    ld::Vector<const char *> globs;
 };
 
 /* names referenced by expressions, in parse order (lld referencedSymbols) */
 struct Provide {
     uint32_t symbol;
-    VVEC(uint32_t) references;
+    ld::Vector<uint32_t> references;
 };
 
 inline constexpr auto LD_OUTPUT_SECTION_AETHER = 0xfffffffdu;
@@ -453,15 +458,16 @@ struct Layout {
     /* matching input section names to the script */
     /* name -> its input section description or LD_NONE */
     ld::RegionMap<common::StringKey, uint32_t> name_cache;
-    VVEC(uint32_t) orphans; /* input sections no script rule placed */
+    ld::Vector<uint32_t> orphans; /* input sections no script rule placed */
 
     /* program headers and file offsets */
-    VVEC(ld::ElfProgramHeader) program_headers;
-    VVEC(ld::SegmentSections)
-    program_header_sections;        /* parallel to program_headers */
-    VVEC(uint32_t) output_sections; /* live output sections in header order */
-    VVEC(uint32_t)
-    eh_frame_fdes; /* the FDE pieces in the output, for .eh_frame_hdr */
+    ld::Vector<ld::ElfProgramHeader> program_headers;
+    ld::Vector<ld::SegmentSections>
+        program_header_sections; /* parallel to program_headers */
+    ld::Vector<uint32_t>
+        output_sections; /* live output sections in header order */
+    ld::Vector<uint32_t>
+        eh_frame_fdes; /* the FDE pieces in the output, for .eh_frame_hdr */
     uint64_t file_header_address; /* PHDRS FILEHDR: address of the ELF header */
     bool headers_loaded; /* the ELF headers would be in the first PT_LOAD */
     uint64_t section_header_offset;
@@ -487,7 +493,7 @@ struct A64LdThunk {
     const char *name;
 };
 struct A64LdThunkSection {
-    VVEC(uint32_t) list;
+    ld::Vector<uint32_t> list;
 };
 
 /* a .got slot of a local symbol: object and symbol index */
@@ -516,7 +522,7 @@ struct RelocatableSection {
     uint32_t hash;
     uint32_t type, alignment, entry_size;
     uint64_t flags, size, offset;
-    VVEC(uint32_t) sections;
+    ld::Vector<uint32_t> sections;
     uint64_t rela_count, rela_offset;
     uint32_t section_header_index, rela_section_header_index, name_offset,
         rela_name_offset;
@@ -536,15 +542,15 @@ struct Relocations {
     ld::ElfRela *rela_dyn_buffer; /* .rela.dyn in the output image */
 
     /* arm64 range-extension thunks */
-    VVEC(ld::A64LdThunk) thunks;
-    VVEC(ld::A64LdThunkSection) thunk_sections;
+    ld::Vector<ld::A64LdThunk> thunks;
+    ld::Vector<ld::A64LdThunkSection> thunk_sections;
     /* thunk redirection: (input section, relocation index) -> thunk */
     ld::RegionMap<uint64_t, uint32_t> thunk_redirects;
 };
 
 /* ld -r: the relocatable output (relocatable-link.c) */
 struct Relocatable {
-    VVEC(ld::RelocatableSection) sections;
+    ld::Vector<ld::RelocatableSection> sections;
     ld::RegionIndex section_map; /* name -> sections */
     uint32_t **local_symbol_map; /* per object: local symbol -> output index */
     uint8_t *image;              /* the output file */
@@ -566,9 +572,9 @@ struct Output {
     int image_fd;
     uint64_t image_size;
     char *image_temporary;
-    uint8_t *shstrtab;         /* .shstrtab's contents */
-    uint64_t relative_count;   /* RELATIVE relocations */
-    VVEC(uint32_t) write_jobs; /* input sections to write */
+    uint8_t *shstrtab;               /* .shstrtab's contents */
+    uint64_t relative_count;         /* RELATIVE relocations */
+    ld::Vector<uint32_t> write_jobs; /* input sections to write */
 
     /* synthetic input sections: LD_NONE until created (ld_context_init) */
     uint32_t rela_dyn_section, build_id_section, comment_section, got_section;
@@ -579,12 +585,12 @@ struct Output {
     uint32_t versym_section, verdef_section, dynamic_section;
     bool dynamic_live; /* .dynamic survived the script */
 
-    VVEC(uint32_t)
-    got_symbols; /* .got slot -> ld_global_symbol id (the globals, first) */
-    VVEC(ld::GotLocation)
-    got_locals; /* then the locals: slot got_symbols.n + i */
-    VVEC(ld::TlsGotEntry)
-    got_tls; /* then the TLS pairs: slot got_symbols.n + got_locals.n + 2 i */
+    ld::Vector<uint32_t>
+        got_symbols; /* .got slot -> ld_global_symbol id (the globals, first) */
+    ld::Vector<ld::GotLocation>
+        got_locals; /* then the locals: slot got_symbols.size() + i */
+    ld::Vector<ld::TlsGotEntry>
+        got_tls; /* then the TLS pairs: slot got_symbols.size() + got_locals.size() + 2 i */
     std::atomic<uint8_t>
         tls_ld_needed;     /* a local-dynamic access exists (shared objects) */
     uint32_t tls_ld_index; /* the module's pair */
@@ -602,14 +608,15 @@ struct SymbolTable {
 
 /* -shared: .dynsym, .dynstr, the hash tables and .dynamic (dynamic-sections.c) */
 struct Dynamic {
-    VVEC(uint32_t)
-    symbols; /* exported globals in .dynsym order (index i + 1) */
+    ld::Vector<uint32_t>
+        symbols; /* exported globals in .dynsym order (index i + 1) */
     uint32_t first_hashed_symbol; /* first symbol in .gnu.hash */
     uint32_t gnu_hash_buckets, gnu_hash_mask_words;
-    uint32_t *symbol_hashes;       /* GNU hash per symbols entry */
-    VVEC(char) strings;            /* .dynstr */
-    VVEC(uint32_t) string_offsets; /* offsets of added strings (lld dedups) */
-    uint32_t *symbol_names;        /* .dynstr offset per symbols entry */
+    uint32_t *symbol_hashes;  /* GNU hash per symbols entry */
+    ld::Vector<char> strings; /* .dynstr */
+    ld::Vector<uint32_t>
+        string_offsets;     /* offsets of added strings (lld dedups) */
+    uint32_t *symbol_names; /* .dynstr offset per symbols entry */
     uint32_t soname_offset, *version_name_offsets;
     uint32_t rpath_offset;
     uint32_t entry_count;
@@ -622,17 +629,17 @@ struct Inputs {
     std::atomic<bool> x86;
     std::atomic<uint16_t>
         machine; /* e_machine of the first object loaded (ld_object_parse) */
-    VVEC(ld::Object *) objects;
-    VVEC(ld::InputSection) sections;
-    VVEC(ld::MergeInput) merge_inputs;
-    VVEC(ld::MergeSection) merge_sections;
+    ld::Vector<ld::Object *> objects;
+    ld::Vector<ld::InputSection> sections;
+    ld::Vector<ld::MergeInput> merge_inputs;
+    ld::Vector<ld::MergeSection> merge_sections;
     uint32_t real_object_count;      /* objects excluding synthetic */
     ld::PendingMemberVector pending; /* archive members and objects to load */
     bool quiet; /* the sequential lazy-archive pass: no messages */
     /* the lazy-archive pass (its vectors are in the arena; the table is malloc'ed) */
     common::unordered_map<common::StringKey, ld::LazySymbol> lazy_symbols;
     ld::PendingMemberVector lazy_candidates, lazy_order;
-    VVEC(uint8_t) lazy_taken;
+    ld::Vector<uint8_t> lazy_taken;
 };
 
 /* the global symbol table and the symbols the script and the stub pass make */
@@ -644,35 +651,37 @@ struct Symbols {
     const char **names;        /* per id */
     ld::GlobalSymbol *globals; /* per id */
     std::atomic<uint32_t> count;
-    VVEC(uint32_t) order; /* ids in symbol table order */
+    ld::Vector<uint32_t> order; /* ids in symbol table order */
     uint64_t script_order;
-    VVEC(uint32_t)
-    script_inserted; /* slots first inserted by the script, in order */
+    ld::Vector<uint32_t>
+        script_inserted; /* slots first inserted by the script, in order */
     const char **stub_names;
     uint32_t stub_count;
-    VVEC(uint32_t) stop_symbols; /* __stop_X: the section size, after layout */
+    ld::Vector<uint32_t>
+        stop_symbols; /* __stop_X: the section size, after layout */
 };
 
 /* the parsed linker script and the parser's cursor */
 struct Script {
-    VVEC(ld::InputSectionDescription) input_descriptions;
-    VVEC(ld::OutputSection) sections;
-    VVEC(ld::Command) commands;       /* the top-level commands */
-    const char *entry;                /* ENTRY() */
-    VVEC(ld::ScriptSegment) segments; /* PHDRS */
+    ld::Vector<ld::InputSectionDescription> input_descriptions;
+    ld::Vector<ld::OutputSection> sections;
+    ld::Vector<ld::Command> commands;       /* the top-level commands */
+    const char *entry;                      /* ENTRY() */
+    ld::Vector<ld::ScriptSegment> segments; /* PHDRS */
     bool has_phdrs;
-    VVEC(ld::VersionNode) version_nodes;
-    VVEC(const char *) version_locals;
+    ld::Vector<ld::VersionNode> version_nodes;
+    ld::Vector<const char *> version_locals;
     uint32_t dynamic_list_first; /* version nodes from here: --dynamic-list's */
     uint32_t version_definition_count; /* named nodes */
-    VVEC(uint32_t)
-    referenced_symbols; /* names referenced by expressions, in parse order (lld referencedSymbols) */
-    VVEC(ld::Provide) provides;
+    ld::Vector<uint32_t>
+        referenced_symbols; /* names referenced by expressions, in parse order (lld referencedSymbols) */
+    ld::Vector<ld::Provide> provides;
     ld::Provide *current_provide;
-    VVEC(const char *)
-    assert_failures; /* recorded failures of the current pass */
-    VVEC(const char *) address_errors; /* errors of the current address pass */
-    const char *cursor, *end, *file;   /* the lexer */
+    ld::Vector<const char *>
+        assert_failures; /* recorded failures of the current pass */
+    ld::Vector<const char *>
+        address_errors;              /* errors of the current address pass */
+    const char *cursor, *end, *file; /* the lexer */
 };
 
 } // namespace ld
@@ -1174,7 +1183,7 @@ static inline uint64_t merge_piece_length(ld::Context *ctx,
     if (p + 1 < m->piece_count) {
         end = m->input_offsets[p + 1];
     } else {
-        end = ctx->inputs.sections.v[m->input_section].size;
+        end = ctx->inputs.sections[m->input_section].size;
     }
     return end - m->input_offsets[p];
 }

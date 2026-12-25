@@ -19,7 +19,7 @@ template <typename Map> static void map_test(uint32_t keys, int rounds)
 {
 	static uint32_t value[KEYS];
 	static bool there[KEYS];
-	common::OwnedTable<Map> map;
+	common::Owned<Map> map;
 	const Map &constant = map;
 
 	CHECK(map.empty() && !map.contains(0) && map.find(1) == map.end() && !(constant.begin() != constant.end()));
@@ -70,7 +70,7 @@ template <typename Map> static void map_test(uint32_t keys, int rounds)
 			met++;
 		}
 		CHECK(met == n);
-		common::OwnedTable<Map> copy;
+		common::Owned<Map> copy;
 		copy[KEYS] = 1;
 		copy.clone_from(map);
 		CHECK(copy.size() == n);
@@ -95,7 +95,7 @@ struct Late : common::unordered_map<uint32_t, uint32_t> {
 
 static void generations_test(void)
 {
-	common::OwnedTable<Late> map;
+	common::Owned<Late> map;
 
 	for (uint32_t i = 0; i < 5000; i++) map[i] = i;
 	map.clear();
@@ -115,7 +115,7 @@ static void generations_test(void)
 template <typename Index> static void index_test(void)
 {
 	static uint32_t record[KEYS];
-	common::OwnedTable<Index> index;
+	common::Owned<Index> index;
 
 	for (int round = 0; round < 4; round++) {
 		uint32_t n = 0;
@@ -142,7 +142,7 @@ template <typename Index> static void index_test(void)
 template <typename Index> static void scopes_test(void)
 {
 	static uint32_t record[KEYS], hidden[KEYS];
-	common::OwnedTable<Index> index;
+	common::Owned<Index> index;
 
 	for (int round = 0; round < 200; round++) {
 		uint32_t n = 0, expected[64];
@@ -246,9 +246,9 @@ int main(void)
 	relocate_test();
 	atomic_test();
 
-	common::OwnedTable<common::unordered_set<const char *>> set;
+	common::Owned<common::unordered_set<const char *>> set;
 	CHECK(set.insert(words[0]).second && !set.insert(words[0]).second && set.contains(words[0]) && !set.contains(words[1]));
-	common::OwnedTable<common::unordered_set<const char *>> moved = std::move(set);
+	common::Owned<common::unordered_set<const char *>> moved = std::move(set);
 	CHECK(moved.contains(words[0]) && set.empty() && !set.contains(words[0]));
 	set = std::move(moved);
 	CHECK(set.contains(words[0]) && moved.empty());

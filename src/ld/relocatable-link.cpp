@@ -27,13 +27,13 @@ static uint32_t relocatable_section_find(ld::Context *ctx, const char *name)
 {
     uint32_t h = ld::name_hash(name, strlen(name));
     auto [at, added] = ctx->relocatable.section_map.try_emplace(
-        h, ctx->relocatable.sections.n, [&](uint32_t i) {
-            return !strcmp(ctx->relocatable.sections.v[i].name, name);
+        h, ctx->relocatable.sections.size(), [&](uint32_t i) {
+            return !strcmp(ctx->relocatable.sections[i].name, name);
         });
     if (!added)
         return at;
     ld::RelocatableSection r = {.name = name, .hash = h, .alignment = 1};
-    VVEC_PUSH(ctx->relocatable.sections, r, ld::region_alloc);
+    ctx->relocatable.sections.push_back(r);
     return at;
 }
 
@@ -43,14 +43,14 @@ static uint32_t relocatable_section_create(ld::Context *ctx, const char *name)
     ld::RelocatableSection r = {.name = name,
                                 .hash = ld::name_hash(name, strlen(name)),
                                 .alignment = 1};
-    VVEC_PUSH(ctx->relocatable.sections, r, ld::region_alloc);
-    return ctx->relocatable.sections.n - 1;
+    ctx->relocatable.sections.push_back(r);
+    return ctx->relocatable.sections.size() - 1;
 }
 
 static void relocatable_locals_count(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
-    ld::Object *o = ctx->inputs.objects.v[i];
+    ld::Object *o = ctx->inputs.objects[i];
     uint32_t n = 0;
     uint64_t str = 0;
     if (o->file_bytes)
@@ -73,7 +73,7 @@ static void relocatable_locals_count(void *arg, size_t i)
 static void relocatable_locals_write(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
-    ld::Object *o = ctx->inputs.objects.v[i];
+    ld::Object *o = ctx->inputs.objects[i];
     if (!o->file_bytes)
         return;
     ld::ElfSymbol *d =
@@ -89,10 +89,10 @@ static void relocatable_locals_write(void *arg, size_t i)
         if ((y->st_info & 15) == ld::SttSection) {
             uint32_t sec = o->first_input_section + y->st_shndx;
             if (y->st_shndx < o->section_header_count &&
-                ctx->inputs.sections.v[sec].kind != ld::LdSectionKindNone) {
+                ctx->inputs.sections[sec].kind != ld::LdSectionKindNone) {
                 ctx->relocatable.local_symbol_map[i][s] =
-                    ctx->relocatable.sections
-                        .v[ctx->inputs.sections.v[sec].output_section]
+                    ctx->relocatable
+                        .sections[ctx->inputs.sections[sec].output_section]
                         .section_symbol;
             } else {
                 ctx->relocatable.local_symbol_map[i][s] = 0;
@@ -103,13 +103,13 @@ static void relocatable_locals_write(void *arg, size_t i)
         uint64_t val = y->st_value;
         if (shndx != ld::ShnUndef && shndx < 0xff00) {
             ld::InputSection *is =
-                &ctx->inputs.sections.v[o->first_input_section + shndx];
+                &ctx->inputs.sections[o->first_input_section + shndx];
             if (is->kind == ld::LdSectionKindNone) {
                 shndx = ld::ShnUndef;
                 val = 0;
             } else {
                 shndx = static_cast<uint16_t>(
-                    ctx->relocatable.sections.v[is->output_section]
+                    ctx->relocatable.sections[is->output_section]
                         .section_header_index);
                 val += is->offset;
             }
@@ -125,11 +125,12 @@ static void relocatable_globals_write(void *arg, size_t c)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
     uint32_t b = static_cast<uint32_t>(c * 4096),
-             e = b + 4096 < ctx->symbols.order.n ? b + 4096
-                                                 : ctx->symbols.order.n;
+             e = b + 4096 < ctx->symbols.order.size()
+                     ? b + 4096
+                     : ctx->symbols.order.size();
     uint8_t *strbuf = ctx->relocatable.image + ctx->relocatable.strtab_offset;
     for (uint32_t i = b; i < e; i++) {
-        uint32_t g = ctx->symbols.order.v[i];
+        uint32_t g = ctx->symbols.order[i];
         ld::GlobalSymbol *s = &ctx->symbols.globals[g];
         ld::ElfSymbol *d =
             reinterpret_cast<ld::ElfSymbol *>(ctx->relocatable.image +
@@ -142,19 +143,18 @@ static void relocatable_globals_write(void *arg, size_t c)
             size = s->size;
             if (s->input_section == LD_NONE) {
                 shndx = ld::ShnAbs;
-                val = ctx->inputs.objects.v[s->object]
+                val = ctx->inputs.objects[s->object]
                           ->symbols[s->symbol_index]
                           .st_value;
-            } else if (ctx->inputs.sections.v[s->input_section].kind ==
+            } else if (ctx->inputs.sections[s->input_section].kind ==
                        ld::LdSectionKindNone) {
                 size = 0; /* in a dropped group member: undefined (lld) */
             } else {
-                ld::InputSection *is =
-                    &ctx->inputs.sections.v[s->input_section];
+                ld::InputSection *is = &ctx->inputs.sections[s->input_section];
                 shndx = static_cast<uint16_t>(
-                    ctx->relocatable.sections.v[is->output_section]
+                    ctx->relocatable.sections[is->output_section]
                         .section_header_index);
-                val = is->offset + ctx->inputs.objects.v[s->object]
+                val = is->offset + ctx->inputs.objects[s->object]
                                        ->symbols[s->symbol_index]
                                        .st_value;
             }
@@ -168,16 +168,15 @@ static void relocatable_globals_write(void *arg, size_t c)
 static void relocatable_input_section_write(void *arg, size_t j)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
-    uint32_t si = ctx->output.write_jobs.v[j];
-    ld::InputSection *is = &ctx->inputs.sections.v[si];
-    ld::RelocatableSection *r =
-        &ctx->relocatable.sections.v[is->output_section];
+    uint32_t si = ctx->output.write_jobs[j];
+    ld::InputSection *is = &ctx->inputs.sections[si];
+    ld::RelocatableSection *r = &ctx->relocatable.sections[is->output_section];
     if (is->type != ld::ShtNobits && r->type != ld::ShtNobits && is->size)
         memcpy(ctx->relocatable.image + r->offset + is->offset, is->data,
                is->size);
     if (!is->rela_count)
         return;
-    ld::Object *o = ctx->inputs.objects.v[is->object];
+    ld::Object *o = ctx->inputs.objects[is->object];
     ld::ElfRela *d = reinterpret_cast<ld::ElfRela *>(ctx->relocatable.image +
                                                      r->rela_offset) +
                      is->first_dynamic_relocation;
@@ -199,8 +198,7 @@ static void relocatable_input_section_write(void *arg, size_t j)
             if ((y->st_info & 15) == ld::SttSection &&
                 y->st_shndx < o->section_header_count) {
                 ld::InputSection *t =
-                    &ctx->inputs.sections
-                         .v[o->first_input_section + y->st_shndx];
+                    &ctx->inputs.sections[o->first_input_section + y->st_shndx];
                 if (t->kind == ld::LdSectionKindNone)
                     ld::error_report(
                         ctx, "%s:(%s): relocation against discarded section %s",
@@ -219,14 +217,15 @@ VPRIV int relocatable_link(ld::Context *ctx)
 {
     /* global order and final binding */
     ld::global_order_build(ctx);
-    ld::parallel_for(ctx->symbols.order.n, ld::global_symbol_finish_task, ctx);
+    ld::parallel_for(ctx->symbols.order.size(), ld::global_symbol_finish_task,
+                     ctx);
 
     /* output sections by name, first appearance */
-    for (uint32_t i = 0; i < ctx->inputs.sections.n; i++) {
-        ld::InputSection *is = &ctx->inputs.sections.v[i];
+    for (uint32_t i = 0; i < ctx->inputs.sections.size(); i++) {
+        ld::InputSection *is = &ctx->inputs.sections[i];
         const ld::Object *io = nullptr;
         if (is->object != LD_NONE) {
-            io = ctx->inputs.objects.v[is->object];
+            io = ctx->inputs.objects[is->object];
         } else {
             io = nullptr;
         }
@@ -244,10 +243,10 @@ VPRIV int relocatable_link(ld::Context *ctx)
             auto nw = static_cast<uint32_t>(ih->sh_size / 4);
 
             if (nw < 2 ||
-                ctx->inputs.sections.v[io->first_input_section + w[1]].dropped)
+                ctx->inputs.sections[io->first_input_section + w[1]].dropped)
                 continue;
             uint32_t gi = ld::relocatable_section_create(ctx, ".group");
-            ld::RelocatableSection *g = &ctx->relocatable.sections.v[gi];
+            ld::RelocatableSection *g = &ctx->relocatable.sections[gi];
 
             g->type = ld::ShtGroup;
             g->alignment = 4;
@@ -266,13 +265,13 @@ VPRIV int relocatable_link(ld::Context *ctx)
         } else {
             ri = ld::relocatable_section_find(ctx, is->name);
         }
-        ld::RelocatableSection *r = &ctx->relocatable.sections.v[ri];
+        ld::RelocatableSection *r = &ctx->relocatable.sections[ri];
 
         if (member) {
             r->is_group_member = true;
             is->flags |= ld::ShfGroup;
         }
-        if (!r->sections.n) {
+        if (!r->sections.size()) {
             r->type = is->type;
             r->flags = is->flags;
             r->entry_size = is->entry_size;
@@ -291,7 +290,7 @@ VPRIV int relocatable_link(ld::Context *ctx)
         r->size += is->size;
         is->first_dynamic_relocation = static_cast<uint32_t>(r->rela_count);
         r->rela_count += is->rela_count;
-        VVEC_PUSH(r->sections, i, ld::region_alloc);
+        r->sections.push_back(i);
     }
     ld::phase_time_report(ctx, "-r: output sections");
 
@@ -327,28 +326,29 @@ VPRIV int relocatable_link(ld::Context *ctx)
 
     /* symbols: null, section symbols, locals per file, globals */
     ctx->relocatable.local_symbol_map = static_cast<uint32_t **>(
-        ld::region_alloc(ctx->inputs.objects.n * sizeof(uint32_t *)));
-    ld::parallel_for(ctx->inputs.objects.n, ld::relocatable_locals_count, ctx);
+        ld::region_alloc(ctx->inputs.objects.size() * sizeof(uint32_t *)));
+    ld::parallel_for(ctx->inputs.objects.size(), ld::relocatable_locals_count,
+                     ctx);
     ctx->relocatable.local_first_index = static_cast<uint64_t *>(
-        ld::region_alloc(ctx->inputs.objects.n * sizeof(uint64_t)));
+        ld::region_alloc(ctx->inputs.objects.size() * sizeof(uint64_t)));
     ctx->relocatable.local_string_offsets = static_cast<uint64_t *>(
-        ld::region_alloc(ctx->inputs.objects.n * sizeof(uint64_t)));
-    uint64_t idx = 1 + ctx->relocatable.sections.n, str = 1;
-    for (uint32_t i = 0; i < ctx->relocatable.sections.n; i++)
-        ctx->relocatable.sections.v[i].section_symbol = 1 + i;
-    for (uint32_t i = 0; i < ctx->inputs.objects.n; i++) {
+        ld::region_alloc(ctx->inputs.objects.size() * sizeof(uint64_t)));
+    uint64_t idx = 1 + ctx->relocatable.sections.size(), str = 1;
+    for (uint32_t i = 0; i < ctx->relocatable.sections.size(); i++)
+        ctx->relocatable.sections[i].section_symbol = 1 + i;
+    for (uint32_t i = 0; i < ctx->inputs.objects.size(); i++) {
         ctx->relocatable.local_first_index[i] = idx;
         ctx->relocatable.local_string_offsets[i] = str;
-        idx += ctx->inputs.objects.v[i]->kept_local_count;
-        str += ctx->inputs.objects.v[i]->local_string_bytes;
+        idx += ctx->inputs.objects[i]->kept_local_count;
+        str += ctx->inputs.objects[i]->local_string_bytes;
     }
     ctx->relocatable.local_count = idx;
-    for (uint32_t i = 0; i < ctx->symbols.order.n; i++) {
-        ld::GlobalSymbol *s = &ctx->symbols.globals[ctx->symbols.order.v[i]];
+    for (uint32_t i = 0; i < ctx->symbols.order.size(); i++) {
+        ld::GlobalSymbol *s = &ctx->symbols.globals[ctx->symbols.order[i]];
         s->output_index = static_cast<uint32_t>(idx++);
         /* s->value is unused for -r output: park the string offset there */
         s->value = str;
-        str += strlen(ld::global_name(ctx, ctx->symbols.order.v[i])) + 1;
+        str += strlen(ld::global_name(ctx, ctx->symbols.order[i])) + 1;
     }
     ctx->relocatable.symbol_count = idx;
     uint64_t strsz = str;
@@ -385,17 +385,18 @@ VPRIV int relocatable_link(ld::Context *ctx)
     ld::phase_time_report(ctx, "-r: layout");
 
     /* contents and relocations */
-    ctx->output.write_jobs.n = 0;
-    for (uint32_t i = 0; i < ctx->relocatable.sections.n; i++)
-        for (uint32_t k = 0; k < ctx->relocatable.sections.v[i].sections.n; k++)
-            VVEC_PUSH(ctx->output.write_jobs,
-                      ctx->relocatable.sections.v[i].sections.v[k],
-                      ld::region_alloc);
+    ctx->output.write_jobs.clear();
+    for (uint32_t i = 0; i < ctx->relocatable.sections.size(); i++)
+        for (uint32_t k = 0; k < ctx->relocatable.sections[i].sections.size();
+             k++)
+            ctx->output.write_jobs.push_back(
+                ctx->relocatable.sections[i].sections[k]);
     /* local maps must exist before relocations are rewritten */
-    ld::parallel_for(ctx->inputs.objects.n, ld::relocatable_locals_write, ctx);
-    ld::parallel_for(ctx->output.write_jobs.n,
+    ld::parallel_for(ctx->inputs.objects.size(), ld::relocatable_locals_write,
+                     ctx);
+    ld::parallel_for(ctx->output.write_jobs.size(),
                      ld::relocatable_input_section_write, ctx);
-    ld::parallel_for((ctx->symbols.order.n + 4095) / 4096,
+    ld::parallel_for((ctx->symbols.order.size() + 4095) / 4096,
                      ld::relocatable_globals_write, ctx);
     /* groups: the flag word, then the members' output indices (a .rela member: its section's) */
     for (auto &section : ctx->relocatable.sections) {
@@ -403,8 +404,8 @@ VPRIV int relocatable_link(ld::Context *ctx)
 
         if (!g->group)
             continue;
-        const ld::InputSection *gs = &ctx->inputs.sections.v[g->group - 1];
-        const ld::Object *o = ctx->inputs.objects.v[gs->object];
+        const ld::InputSection *gs = &ctx->inputs.sections[g->group - 1];
+        const ld::Object *o = ctx->inputs.objects[gs->object];
         const ld::ElfSectionHeader *h =
             &o->section_headers[gs->section_header_index];
         const auto *w =
@@ -417,19 +418,19 @@ VPRIV int relocatable_link(ld::Context *ctx)
         for (uint64_t k = 1; k < h->sh_size / 4; k++) {
             const ld::ElfSectionHeader *m = &o->section_headers[w[k]];
             const ld::InputSection *mi =
-                &ctx->inputs.sections
-                     .v[o->first_input_section +
-                        (m->sh_type == ld::ShtRela ? m->sh_info : w[k])];
+                &ctx->inputs
+                     .sections[o->first_input_section +
+                               (m->sh_type == ld::ShtRela ? m->sh_info : w[k])];
 
             if (mi->kind == ld::LdSectionKindNone ||
                 mi->output_section == LD_NONE)
                 continue;
             uint32_t x = 0;
             if (m->sh_type == ld::ShtRela) {
-                x = ctx->relocatable.sections.v[mi->output_section]
+                x = ctx->relocatable.sections[mi->output_section]
                         .rela_section_header_index;
             } else {
-                x = ctx->relocatable.sections.v[mi->output_section]
+                x = ctx->relocatable.sections[mi->output_section]
                         .section_header_index;
             }
 
@@ -441,10 +442,10 @@ VPRIV int relocatable_link(ld::Context *ctx)
     {
         auto *sy = reinterpret_cast<ld::ElfSymbol *>(
             ctx->relocatable.image + ctx->relocatable.symtab_offset);
-        for (uint32_t i = 0; i < ctx->relocatable.sections.n; i++)
+        for (uint32_t i = 0; i < ctx->relocatable.sections.size(); i++)
             sy[1 + i] = VCC_LITERAL(
                 ld::ElfSymbol, .st_info = ld::StbLocal << 4 | ld::SttSection,
-                .st_shndx = (uint16_t)(ctx->relocatable.sections.v[i]
+                .st_shndx = (uint16_t)(ctx->relocatable.sections[i]
                                            .section_header_index));
     }
     ld::phase_time_report(ctx, "-r: copy, relocations, symbols");
@@ -462,8 +463,8 @@ VPRIV int relocatable_link(ld::Context *ctx)
             .sh_flags = r->flags, .sh_offset = r->offset, .sh_size = r->size,
             .sh_addralign = r->alignment, .sh_entsize = r->entry_size);
         if (r->group) { /* sh_link the symbol table, sh_info the signature */
-            const ld::InputSection *gs = &ctx->inputs.sections.v[r->group - 1];
-            const ld::Object *o = ctx->inputs.objects.v[gs->object];
+            const ld::InputSection *gs = &ctx->inputs.sections[r->group - 1];
+            const ld::Object *o = ctx->inputs.objects[gs->object];
             uint32_t y = o->section_headers[gs->section_header_index].sh_info;
 
             shd[r->section_header_index].sh_size = r->size;

@@ -47,8 +47,8 @@ static int64_t a64_ld_tls_offset(const ld::Context *ctx,
 VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                                          uint8_t *buf)
 {
-    ld::InputSection *is = &ctx->inputs.sections.v[si];
-    ld::Object *o = ctx->inputs.objects.v[is->object];
+    ld::InputSection *is = &ctx->inputs.sections[si];
+    ld::Object *o = ctx->inputs.objects[is->object];
     uint64_t secva = ld::input_section_address(ctx, si, 0);
     ld::ElfRela *dyn = nullptr;
     if (ctx->relocations.rela_dyn_buffer) {

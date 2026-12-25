@@ -15,16 +15,16 @@ static void group_members_link(ld::Context *ctx, const ld::Object *o,
 
     for (uint64_t k = 1; k < nword; k++) {
         uint32_t m = o->first_input_section + w[k];
-        if (ctx->inputs.sections.v[m].kind == ld::LdSectionKindNone)
+        if (ctx->inputs.sections[m].kind == ld::LdSectionKindNone)
             continue;
         if (first == LD_NONE)
             first = m;
         else
-            ctx->inputs.sections.v[last].next_group_member = m + 1;
+            ctx->inputs.sections[last].next_group_member = m + 1;
         last = m;
     }
     if (last != LD_NONE)
-        ctx->inputs.sections.v[last].next_group_member = first + 1;
+        ctx->inputs.sections[last].next_group_member = first + 1;
 }
 
 /* ---------------- symbol resolution ---------------- */
@@ -35,10 +35,10 @@ static void group_members_link(ld::Context *ctx, const ld::Object *o,
  * against it fail as lld's "refers to a symbol in a discarded section" */
 VPRIV void comdat_groups_deduplicate(ld::Context *ctx)
 {
-    common::OwnedTable<common::unordered_set<common::StringKey>> signatures;
+    common::Owned<common::unordered_set<common::StringKey>> signatures;
 
-    for (uint32_t i = 0; i < ctx->inputs.objects.n; i++) {
-        ld::Object *o = ctx->inputs.objects.v[i];
+    for (uint32_t i = 0; i < ctx->inputs.objects.size(); i++) {
+        ld::Object *o = ctx->inputs.objects[i];
 
         for (uint32_t s = 0; o->file_bytes && s < o->section_header_count;
              s++) {
@@ -56,7 +56,7 @@ VPRIV void comdat_groups_deduplicate(ld::Context *ctx)
                 continue;
             for (uint64_t k = 1; k < h->sh_size / 4; k++) {
                 ld::InputSection *is =
-                    &ctx->inputs.sections.v[o->first_input_section + w[k]];
+                    &ctx->inputs.sections[o->first_input_section + w[k]];
 
                 is->kind = ld::LdSectionKindNone;
                 is->dropped = true;
@@ -68,7 +68,7 @@ VPRIV void comdat_groups_deduplicate(ld::Context *ctx)
 VPRIV void object_symbols_resolve(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
-    ld::Object *o = ctx->inputs.objects.v[i];
+    ld::Object *o = ctx->inputs.objects[i];
     if (!o->file_bytes)
         return;
     for (uint32_t s = o->first_global_index; s < o->symbol_count; s++) {
@@ -109,7 +109,7 @@ VPRIV void object_symbols_resolve(void *arg, size_t i)
 VPRIV void duplicate_symbols_check(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
-    ld::Object *o = ctx->inputs.objects.v[i];
+    ld::Object *o = ctx->inputs.objects[i];
     if (!o->file_bytes)
         return;
     for (uint32_t s = o->first_global_index; s < o->symbol_count; s++) {
@@ -121,7 +121,7 @@ VPRIV void duplicate_symbols_check(void *arg, size_t i)
             &ctx->symbols.globals[o->global_slots[s - o->first_global_index]];
         uint64_t d = ld::key_load(&g->definition);
         if ((d >> 62) == 0 && d != ld::symbol_key(o->index, s)) {
-            ld::Object *first = ctx->inputs.objects.v[(d >> 32) & 0x3fffffff];
+            ld::Object *first = ctx->inputs.objects[(d >> 32) & 0x3fffffff];
             ld::error_report(
                 ctx,
                 "duplicate symbol: %s\n>>> defined in %s\n>>> defined in %s",
@@ -134,7 +134,7 @@ VPRIV void duplicate_symbols_check(void *arg, size_t i)
 VPRIV void global_symbol_finish(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
-    uint32_t g = ctx->symbols.order.v[i];
+    uint32_t g = ctx->symbols.order[i];
     ld::GlobalSymbol *s = &ctx->symbols.globals[g];
     s->visibility =
         ld::visibility_from_rank(ld::visibility_load(&s->visibility_rank));
@@ -152,32 +152,32 @@ VPRIV void global_symbol_finish(void *arg, size_t i)
             s->binding = ld::StbWeak;
         }
         uint64_t f = ld::key_load(&s->first_occurrence);
-        if ((f >> 32) < ctx->inputs.objects.n) {
-            ld::Object *o = ctx->inputs.objects.v[f >> 32];
+        if ((f >> 32) < ctx->inputs.objects.size()) {
+            ld::Object *o = ctx->inputs.objects[f >> 32];
             const ld::ElfSymbol *y = &o->symbols[static_cast<uint32_t>(f)];
             s->type = y->st_info & 15;
         } else {
             s->binding = ld::StbGlobal;
         }
         const ld::DsoSym *ds = nullptr;
-        if (ctx->dso.dsos.n && !ctx->options.relocatable) {
+        if (ctx->dso.dsos.size() && !ctx->options.relocatable) {
             ds = ld::dso_lookup(ctx, ld::global_name(ctx, g));
         } else {
             ds = nullptr;
         }
         if (ds) {
-            const ld::ElfSymbol *y = &ctx->dso.dsos.v[ds->dso]->dsym[ds->idx];
+            const ld::ElfSymbol *y = &ctx->dso.dsos[ds->dso]->dsym[ds->idx];
             s->dso1 = ds->dso + 1;
             s->dsym = ds->idx;
             s->type = y->st_info & 15;
             s->size = y->st_size;
-            std::atomic_store_explicit(&ctx->dso.dsos.v[ds->dso]->used, true,
+            std::atomic_store_explicit(&ctx->dso.dsos[ds->dso]->used, true,
                                        std::memory_order_relaxed);
         }
         return;
     }
     uint32_t oi = (d >> 32) & 0x3fffffff, si = static_cast<uint32_t>(d);
-    ld::Object *o = ctx->inputs.objects.v[oi];
+    ld::Object *o = ctx->inputs.objects[oi];
     const ld::ElfSymbol *y = &o->symbols[si];
     s->state = ld::LdSymbolStateObject;
     s->object = oi;

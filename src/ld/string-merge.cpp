@@ -11,8 +11,8 @@ namespace ld
 static void merge_pieces_split(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
-    ld::MergeInput *m = &ctx->inputs.merge_inputs.v[i];
-    ld::InputSection *is = &ctx->inputs.sections.v[m->input_section];
+    ld::MergeInput *m = &ctx->inputs.merge_inputs[i];
+    ld::InputSection *is = &ctx->inputs.sections[m->input_section];
     const uint8_t *d = is->data;
     uint64_t n = is->size, es = is->entry_size;
     uint32_t cnt = 0;
@@ -90,10 +90,10 @@ static void merge_shard_deduplicate(void *arg, size_t job_i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
     uint32_t mi = static_cast<uint32_t>(job_i / 32), shard = job_i % 32;
-    ld::MergeSection *mg = &ctx->inputs.merge_sections.v[mi];
+    ld::MergeSection *mg = &ctx->inputs.merge_sections[mi];
     uint32_t total = 0;
     for (auto member : mg->members)
-        total += ctx->inputs.merge_inputs.v[member].piece_count;
+        total += ctx->inputs.merge_inputs[member].piece_count;
     /* the distinct pieces, by content: indexes of mg->unique_pieces[shard],
        each (merge input, piece) packed in 64 bits */
     auto &unique = mg->unique_pieces[shard];
@@ -102,33 +102,35 @@ static void merge_shard_deduplicate(void *arg, size_t job_i)
     uint64_t size = 0;
     for (auto member : mg->members) {
         uint32_t mid = member;
-        ld::MergeInput *m = &ctx->inputs.merge_inputs.v[mid];
-        const uint8_t *d = ctx->inputs.sections.v[m->input_section].data;
+        ld::MergeInput *m = &ctx->inputs.merge_inputs[mid];
+        const uint8_t *d = ctx->inputs.sections[m->input_section].data;
         for (uint32_t p = 0; p < m->piece_count; p++) {
             uint32_t h = m->hash[p];
             if ((h >> 26) != shard)
                 continue;
             uint64_t len = ld::merge_piece_length(ctx, m, p);
-            auto [at, added] = pieces.try_emplace(h, unique.n, [&](uint32_t i) {
-                const ld::MergeInput *m2 =
-                    &ctx->inputs.merge_inputs.v[unique.v[i] >> 32];
-                auto p2 = static_cast<uint32_t>(unique.v[i]);
-                return ld::merge_piece_length(ctx, m2, p2) == len &&
-                       !memcmp(ctx->inputs.sections.v[m2->input_section].data +
+            auto [at, added] =
+                pieces.try_emplace(h, unique.size(), [&](uint32_t i) {
+                    const ld::MergeInput *m2 =
+                        &ctx->inputs.merge_inputs[unique[i] >> 32];
+                    auto p2 = static_cast<uint32_t>(unique[i]);
+                    return ld::merge_piece_length(ctx, m2, p2) == len &&
+                           !memcmp(
+                               ctx->inputs.sections[m2->input_section].data +
                                    m2->input_offsets[p2],
                                d + m->input_offsets[p], len);
-            });
+                });
             if (added) {
                 size = ld::value_align_up(size, mg->alignment);
                 m->output_offsets[p] = static_cast<uint32_t>(size);
                 size += len;
                 uint64_t piece = common::pair_key(mid, p);
-                VVEC_PUSH(unique, piece, ld::region_alloc);
+                unique.push_back(piece);
                 continue;
             }
-            uint64_t first = unique.v[at];
+            uint64_t first = unique[at];
             m->output_offsets[p] =
-                ctx->inputs.merge_inputs.v[first >> 32]
+                ctx->inputs.merge_inputs[first >> 32]
                     .output_offsets[static_cast<uint32_t>(first)];
         }
     }
@@ -138,10 +140,10 @@ static void merge_shard_deduplicate(void *arg, size_t job_i)
 static void merge_input_fix(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
-    ld::MergeInput *m = &ctx->inputs.merge_inputs.v[i];
+    ld::MergeInput *m = &ctx->inputs.merge_inputs[i];
     ld::MergeSection *mg =
-        &ctx->inputs.merge_sections
-             .v[ctx->inputs.sections.v[m->synthetic_section].auxiliary_index];
+        &ctx->inputs.merge_sections[ctx->inputs.sections[m->synthetic_section]
+                                        .auxiliary_index];
     for (uint32_t p = 0; p < m->piece_count; p++)
         m->output_offsets[p] +=
             static_cast<uint32_t>(mg->shard_offsets[m->hash[p] >> 26]);
@@ -149,8 +151,10 @@ static void merge_input_fix(void *arg, size_t i)
 
 VPRIV void merges_finalize(ld::Context *ctx)
 {
-    ld::parallel_for(ctx->inputs.merge_inputs.n, ld::merge_pieces_split, ctx);
-    ld::parallel_for(static_cast<size_t>(ctx->inputs.merge_sections.n) * 32,
+    ld::parallel_for(ctx->inputs.merge_inputs.size(), ld::merge_pieces_split,
+                     ctx);
+    ld::parallel_for(static_cast<size_t>(ctx->inputs.merge_sections.size()) *
+                         32,
                      ld::merge_shard_deduplicate, ctx);
     for (auto &merge_section : ctx->inputs.merge_sections) {
         ld::MergeSection *mg = &merge_section;
@@ -161,9 +165,9 @@ VPRIV void merges_finalize(ld::Context *ctx)
             mg->shard_offsets[s] = off;
             off += mg->shard_sizes[s];
         }
-        ctx->inputs.sections.v[mg->synthetic_section].size = off;
+        ctx->inputs.sections[mg->synthetic_section].size = off;
     }
-    ld::parallel_for(ctx->inputs.merge_inputs.n, ld::merge_input_fix, ctx);
+    ld::parallel_for(ctx->inputs.merge_inputs.size(), ld::merge_input_fix, ctx);
 }
 
 } // namespace ld

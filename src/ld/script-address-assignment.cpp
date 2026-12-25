@@ -69,14 +69,14 @@ static bool script_symbol_assign(ld::Context *ctx, ld::Assignment *a,
         uint64_t val = ld::expression_value_resolve(ctx, v);
         if (insec && val < ctx->layout.dot) {
             char *m = static_cast<char *>(ld::region_alloc(160));
-            snprintf(m, 160,
-                     "unable to move location counter (0x%llx) backward to "
-                     "0x%llx for section '%s'",
-                     static_cast<unsigned long long>(ctx->layout.dot),
-                     static_cast<unsigned long long>(val),
-                     ctx->script.sections.v[ctx->layout.current_output_section]
-                         .name);
-            VVEC_PUSH(ctx->script.address_errors, m, ld::region_alloc);
+            snprintf(
+                m, 160,
+                "unable to move location counter (0x%llx) backward to "
+                "0x%llx for section '%s'",
+                static_cast<unsigned long long>(ctx->layout.dot),
+                static_cast<unsigned long long>(val),
+                ctx->script.sections[ctx->layout.current_output_section].name);
+            ctx->script.address_errors.push_back(m);
         }
         ctx->layout.dot = val;
         return false;
@@ -108,7 +108,7 @@ static bool script_symbol_assign(ld::Context *ctx, ld::Assignment *a,
 VPRIV bool output_section_offsets_assign(ld::Context *ctx, uint32_t oi,
                                          bool *symchg)
 {
-    ld::OutputSection *os = &ctx->script.sections.v[oi];
+    ld::OutputSection *os = &ctx->script.sections[oi];
     uint64_t saved = ctx->layout.dot;
     bool tbss = (os->flags & (ld::ShfAlloc | ld::ShfTls)) ==
                     (ld::ShfAlloc | ld::ShfTls) &&
@@ -136,9 +136,9 @@ VPRIV bool output_section_offsets_assign(ld::Context *ctx, uint32_t oi,
             continue;
         }
         ld::InputSectionDescription *d =
-            &ctx->script.input_descriptions.v[cm->index];
+            &ctx->script.input_descriptions[cm->index];
         for (auto section : d->sections) {
-            ld::InputSection *is = &ctx->inputs.sections.v[section];
+            ld::InputSection *is = &ctx->inputs.sections[section];
             ctx->layout.dot =
                 ld::value_align_up(ctx->layout.dot, is->alignment);
             is->offset = ctx->layout.dot - os->address;
@@ -166,15 +166,15 @@ VPRIV bool addresses_assign(ld::Context *ctx)
     ctx->dyn.dl_prev = LD_NONE;
     ctx->layout.tbss_offset = 0;
     ctx->layout.current_output_section = LD_OUTPUT_SECTION_AETHER;
-    ctx->script.address_errors.n = 0;
-    ctx->script.assert_failures.n = 0;
-    for (uint32_t i = 0; i < ctx->script.commands.n; i++) {
-        ld::Command *c = &ctx->script.commands.v[i];
+    ctx->script.address_errors.clear();
+    ctx->script.assert_failures.clear();
+    for (uint32_t i = 0; i < ctx->script.commands.size(); i++) {
+        ld::Command *c = &ctx->script.commands[i];
         if (c->kind == ld::LdCommandAssignment) {
             symchg |= ld::script_symbol_assign(ctx, c->assignment, false);
             continue;
         }
-        if (!ctx->script.sections.v[c->index].live)
+        if (!ctx->script.sections[c->index].live)
             continue;
         changed |= ld::output_section_offsets_assign(ctx, c->index, &symchg);
     }
@@ -217,13 +217,13 @@ VPRIV void symbol_assignments_process(ld::Context *ctx)
 {
     ctx->layout.dot = 0;
     ctx->layout.current_output_section = LD_OUTPUT_SECTION_AETHER;
-    for (uint32_t i = 0; i < ctx->script.commands.n; i++) {
-        ld::Command *c = &ctx->script.commands.v[i];
+    for (uint32_t i = 0; i < ctx->script.commands.size(); i++) {
+        ld::Command *c = &ctx->script.commands[i];
         if (c->kind == ld::LdCommandAssignment) {
             ld::script_symbol_add(ctx, c->assignment);
             continue;
         }
-        ld::OutputSection *os = &ctx->script.sections.v[c->index];
+        ld::OutputSection *os = &ctx->script.sections[c->index];
         for (const auto &command : os->commands)
             if (command.kind == ld::LdCommandAssignment)
                 ld::script_symbol_add(ctx, command.assignment);

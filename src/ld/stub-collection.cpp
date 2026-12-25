@@ -19,9 +19,9 @@ static void stub_target_mark(ld::Context *ctx, ld::Assignment *a)
 VPRIV void stubs_collect(ld::Context *ctx)
 {
     ld::script_assignments_for_each(ctx, ld::stub_target_mark);
-    VVEC(const char *) names = {.v = nullptr};
-    for (uint32_t i = 0; i < ctx->inputs.objects.n; i++) {
-        ld::Object *o = ctx->inputs.objects.v[i];
+    ld::Vector<const char *> names;
+    for (uint32_t i = 0; i < ctx->inputs.objects.size(); i++) {
+        ld::Object *o = ctx->inputs.objects[i];
         if (!o->file_bytes)
             continue;
         for (uint32_t s = o->first_global_index; s < o->symbol_count; s++) {
@@ -34,14 +34,14 @@ VPRIV void stubs_collect(ld::Context *ctx)
             if ((o->symbols[s].st_info >> 4) == ld::StbWeak)
                 continue;
             gs->duplicate = 1;
-            VVEC_PUSH(names, ld::global_name(ctx, g), ld::region_alloc);
+            names.push_back(ld::global_name(ctx, g));
         }
     }
     ld::script_assignments_for_each(ctx, ld::stub_target_mark); /* idempotent */
-    if (names.n) /* (no stubs: names.v is NULL) */
-        std::sort(names.v, names.v + names.n, ld::string_before);
-    ctx->symbols.stub_names = names.v;
-    ctx->symbols.stub_count = names.n;
+    if (names.size()) /* (no stubs: names.data() is NULL) */
+        std::sort(names.data(), names.data() + names.size(), ld::string_before);
+    ctx->symbols.stub_names = names.data();
+    ctx->symbols.stub_count = names.size();
     for (uint32_t i = 0; i < ctx->symbols.stub_count; i++)
         ctx->symbols
             .globals[ld::global_name_find(ctx, ctx->symbols.stub_names[i])]

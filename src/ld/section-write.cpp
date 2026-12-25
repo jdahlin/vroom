@@ -9,10 +9,10 @@ namespace ld
 VPRIV void input_section_write(void *arg, size_t j)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
-    uint32_t si = ctx->output.write_jobs.v[j];
-    ld::InputSection *is = &ctx->inputs.sections.v[si];
+    uint32_t si = ctx->output.write_jobs[j];
+    ld::InputSection *is = &ctx->inputs.sections[si];
     uint32_t oi = ld::input_section_output_section(ctx, si);
-    ld::OutputSection *os = &ctx->script.sections.v[oi];
+    ld::OutputSection *os = &ctx->script.sections[oi];
     if (os->type == ld::ShtNobits || is->type == ld::ShtNobits)
         return;
     uint8_t *dst = ctx->output.image + os->offset + is->offset;
@@ -34,15 +34,14 @@ VPRIV void input_section_write(void *arg, size_t j)
         }
         break;
     case ld::LdSectionKindMerge: {
-        ld::MergeSection *mg =
-            &ctx->inputs.merge_sections.v[is->auxiliary_index];
+        ld::MergeSection *mg = &ctx->inputs.merge_sections[is->auxiliary_index];
         for (auto &unique_piece : mg->unique_pieces)
             for (auto entry : unique_piece) {
                 uint64_t u = entry;
-                ld::MergeInput *m = &ctx->inputs.merge_inputs.v[u >> 32];
+                ld::MergeInput *m = &ctx->inputs.merge_inputs[u >> 32];
                 auto p = static_cast<uint32_t>(u);
                 memcpy(dst + m->output_offsets[p],
-                       ctx->inputs.sections.v[m->input_section].data +
+                       ctx->inputs.sections[m->input_section].data +
                            m->input_offsets[p],
                        ld::merge_piece_length(ctx, m, p));
             }
@@ -50,13 +49,13 @@ VPRIV void input_section_write(void *arg, size_t j)
     }
     case ld::LdSectionKindThunk: {
         ld::A64LdThunkSection *ts =
-            &ctx->relocations.thunk_sections.v[is->auxiliary_index];
+            &ctx->relocations.thunk_sections[is->auxiliary_index];
         for (auto entry : ts->list) {
             uint32_t t = entry;
-            uint8_t *b = dst + ctx->relocations.thunks.v[t].offset;
+            uint8_t *b = dst + ctx->relocations.thunks[t].offset;
             uint64_t s = ld::a64_ld_thunk_destination(ctx, t),
                      p = ld::a64_ld_thunk_address(ctx, t);
-            if (!ctx->relocations.thunks.v[t].is_long) {
+            if (!ctx->relocations.thunks[t].is_long) {
                 ld::u32_store(b, 0x14000000 | static_cast<uint32_t>(
                                                   ((s - p) & 0x0ffffffc) >> 2));
                 continue;
@@ -82,8 +81,8 @@ VPRIV void input_section_write(void *arg, size_t j)
             dyn = nullptr;
         }
         uint32_t nd = 0;
-        for (uint32_t k = 0; k < ctx->output.got_symbols.n; k++) {
-            uint32_t g = ctx->output.got_symbols.v[k];
+        for (uint32_t k = 0; k < ctx->output.got_symbols.size(); k++) {
+            uint32_t g = ctx->output.got_symbols[k];
             bool undef =
                 ctx->symbols.globals[g].state == ld::LdSymbolStateUndefined ||
                 ctx->symbols.globals[g].demoted;
@@ -116,11 +115,11 @@ VPRIV void input_section_write(void *arg, size_t j)
                 nd++;
             }
         }
-        for (uint32_t k = 0; k < ctx->output.got_locals.n; k++) {
+        for (uint32_t k = 0; k < ctx->output.got_locals.size(); k++) {
             const ld::Object *o =
-                ctx->inputs.objects.v[ctx->output.got_locals.v[k].object_index];
+                ctx->inputs.objects[ctx->output.got_locals[k].object_index];
             const ld::ElfSymbol *y =
-                &o->symbols[ctx->output.got_locals.v[k].symbol_index];
+                &o->symbols[ctx->output.got_locals[k].symbol_index];
             bool abs = y->st_shndx == ld::ShnAbs;
             uint64_t v = 0;
             if (abs) {
@@ -129,11 +128,11 @@ VPRIV void input_section_write(void *arg, size_t j)
                 v = ld::input_section_address(
                     ctx, o->first_input_section + y->st_shndx, y->st_value);
                 if (uint64_t plt = ld::ifunc_plt_local(
-                        ctx, o, ctx->output.got_locals.v[k].symbol_index))
+                        ctx, o, ctx->output.got_locals[k].symbol_index))
                     v = plt;
             }
             uint64_t at =
-                8 * (static_cast<uint64_t>(ctx->output.got_symbols.n) + k);
+                8 * (static_cast<uint64_t>(ctx->output.got_symbols.size()) + k);
 
             ld::u64_store(dst + at, v);
             if (ctx->relocations.pic && !abs) {
@@ -144,11 +143,11 @@ VPRIV void input_section_write(void *arg, size_t j)
                 nd++;
             }
         }
-        for (uint32_t k = 0; k < ctx->output.got_tls.n; k++) {
-            const ld::TlsGotEntry e = ctx->output.got_tls.v[k];
+        for (uint32_t k = 0; k < ctx->output.got_tls.size(); k++) {
+            const ld::TlsGotEntry e = ctx->output.got_tls[k];
             uint64_t at =
-                8 * (static_cast<uint64_t>(ctx->output.got_symbols.n) +
-                     ctx->output.got_locals.n + 2 * k);
+                8 * (static_cast<uint64_t>(ctx->output.got_symbols.size()) +
+                     ctx->output.got_locals.size() + 2 * k);
             uint64_t offset = 0;
             uint32_t dynsym = 0;
             bool symbolic = false;
@@ -161,7 +160,7 @@ VPRIV void input_section_write(void *arg, size_t j)
                     offset = ld::global_symbol_address(ctx, e.global) -
                              ctx->layout.tls_start;
             } else if (!e.module) {
-                const ld::Object *o = ctx->inputs.objects.v[e.object_index];
+                const ld::Object *o = ctx->inputs.objects[e.object_index];
                 const ld::ElfSymbol *y = &o->symbols[e.symbol_index];
 
                 offset = ld::input_section_address(

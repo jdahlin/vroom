@@ -410,7 +410,7 @@ void fatal_jump_set(pp::Context *p, jmp_buf *jb)
 size_t file_names(const pp::Context *p, const char **lex_token_kind_names,
                   size_t max, int nosys)
 {
-    common::OwnedTable<common::unordered_set<common::StringKey>> met;
+    common::Owned<common::unordered_set<common::StringKey>> met;
     size_t n = 0;
 
     for (uint32_t i = 0; i < p->file_count; i++) {

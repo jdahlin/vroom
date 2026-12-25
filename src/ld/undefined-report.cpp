@@ -17,7 +17,7 @@ static const char *spelling_suggestion_try(ld::Context *ctx, const char *cand,
     if (g != LD_NONE &&
         ctx->symbols.globals[g].state == ld::LdSymbolStateObject &&
         ctx->symbols.globals[g].object != LD_NONE) {
-        *where = ctx->inputs.objects.v[ctx->symbols.globals[g].object]->path;
+        *where = ctx->inputs.objects[ctx->symbols.globals[g].object]->path;
         return ld::global_name(ctx, g);
     }
     (void)
@@ -176,24 +176,24 @@ static void undefined_references_report(ld::Context *ctx, uint32_t gid,
 VPRIV void undefined_symbols_report(ld::Context *ctx)
 {
     uint32_t n = 0;
-    for (uint32_t i = 0; i < ctx->symbols.order.n; i++) {
-        ld::GlobalSymbol *s = &ctx->symbols.globals[ctx->symbols.order.v[i]];
+    for (uint32_t i = 0; i < ctx->symbols.order.size(); i++) {
+        ld::GlobalSymbol *s = &ctx->symbols.globals[ctx->symbols.order[i]];
         if (s->state != ld::LdSymbolStateUndefined ||
             s->binding == ld::StbWeak || s->dso1)
             continue;
         if ((ld::key_load(&s->first_occurrence) >> 32) >=
-            ctx->inputs.objects.n) /* referenced only by the script */
+            ctx->inputs.objects.size()) /* referenced only by the script */
             continue;
         /* x86-64 executables relax every GD/LD sequence to LE, and its call
 		   to __tls_get_addr goes with it (lld scans no relocation there) */
         if (ctx->inputs.x86 && !ctx->options.shared &&
-            !strcmp(ld::global_name(ctx, ctx->symbols.order.v[i]),
+            !strcmp(ld::global_name(ctx, ctx->symbols.order[i]),
                     "__tls_get_addr"))
             continue;
         if (ctx->options.no_undefined || !ctx->options.shared) {
             ld::undefined_references_report(
-                ctx, ctx->symbols.order.v[i],
-                ctx->inputs.objects.v[ld::key_load(&s->first_occurrence) >> 32],
+                ctx, ctx->symbols.order[i],
+                ctx->inputs.objects[ld::key_load(&s->first_occurrence) >> 32],
                 n < 2); /* (lld: spelling for the first two) */
             n++;
         }

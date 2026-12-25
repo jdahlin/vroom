@@ -28,11 +28,11 @@ struct DsoSym {
     uint32_t dso, idx;
 };
 struct DsoState {
-    VVEC(ld::Dso *) dsos;
+    ld::Vector<ld::Dso *> dsos;
     ld::RegionMap<common::StringKey, ld::DsoSym> symbols;
 };
 
-using InputVector = VVEC(ld::InputArgument);
+using InputVector = ld::Vector<ld::InputArgument>;
 struct Context;
 VPRIV void dso_add(ld::Context *, const char *, const uint8_t *, size_t, bool);
 VPRIV const ld::DsoSym *dso_lookup(ld::Context *, const char *);

@@ -20,7 +20,7 @@ static bool local_symbol_is_kept(ld::Context *ctx, const ld::Object *o,
         return false; /* not a Defined */
     if (y->st_shndx != ld::ShnAbs && y->st_shndx < 0xff00) {
         uint32_t s = o->first_input_section + y->st_shndx;
-        ld::InputSection *is = &ctx->inputs.sections.v[s];
+        ld::InputSection *is = &ctx->inputs.sections[s];
         uint32_t os = ld::input_section_output_section(ctx, s);
         if (is->kind == ld::LdSectionKindNone || os == LD_NONE ||
             os == LD_OUTPUT_SECTION_DISCARD)
@@ -40,7 +40,7 @@ VPRIV void local_symbols_count(void *arg, size_t i)
     auto *ctx = static_cast<ld::Context *>(arg);
     static thread_local uint32_t (*ld_local_symbols_scratch)[2];
     static thread_local uint32_t ld_local_symbols_scratch_capacity;
-    ld::Object *o = ctx->inputs.objects.v[i];
+    ld::Object *o = ctx->inputs.objects[i];
     uint32_t n = 0, end = o->first_global_index < o->symbol_count
                               ? o->first_global_index
                               : o->symbol_count;
@@ -81,8 +81,7 @@ VPRIV uint16_t symbol_section_index_of_input_section(ld::Context *ctx,
     uint32_t os = ld::input_section_output_section(ctx, sec);
     if (os == LD_NONE || os == LD_OUTPUT_SECTION_DISCARD)
         return 0;
-    return static_cast<uint16_t>(
-        ctx->script.sections.v[os].section_header_index);
+    return static_cast<uint16_t>(ctx->script.sections[os].section_header_index);
 }
 
 VPRIV uint64_t symbol_table_value(ld::Context *ctx, uint32_t type,

@@ -10,16 +10,16 @@ namespace ld
 VPRIV uint32_t output_section_find(ld::Context *ctx, const char *name)
 {
     if (strcmp(name, "/DISCARD/"))
-        for (uint32_t i = 0; i < ctx->script.sections.n; i++)
-            if (!strcmp(ctx->script.sections.v[i].name, name))
+        for (uint32_t i = 0; i < ctx->script.sections.size(); i++)
+            if (!strcmp(ctx->script.sections[i].name, name))
                 return i;
     ld::OutputSection o = {.name = name,
                            .type = ld::ShtProgbits,
                            .address_alignment = 1,
                            .load_segment = -1};
     o.discard = !strcmp(name, "/DISCARD/");
-    VVEC_PUSH(ctx->script.sections, o, ld::region_alloc);
-    return ctx->script.sections.n - 1;
+    ctx->script.sections.push_back(o);
+    return ctx->script.sections.size() - 1;
 }
 
 /* After `name` was read: op= expr.  Returns NULL if not an assignment. */
@@ -54,12 +54,10 @@ static ld::Assignment *script_provide_parse(ld::Context *ctx, bool hidden)
     ld::script_character_expect(ctx, '(');
     char *name = ld::script_name_parse(ctx);
     ld::Assignment *a = nullptr;
-    VVEC_PUSH(
-        ctx->script.provides,
-        (VCC_LITERAL(ld::Provide, .symbol = ld::global_name_intern(ctx, name))),
-        ld::region_alloc);
+    ctx->script.provides.push_back(
+        VCC_LITERAL(ld::Provide, .symbol = ld::global_name_intern(ctx, name)));
     ctx->script.current_provide =
-        &ctx->script.provides.v[ctx->script.provides.n - 1];
+        &ctx->script.provides[ctx->script.provides.size() - 1];
     a = ld::script_assignment_rest_parse(ctx, name);
     ctx->script.current_provide = nullptr;
     if (!a) {
@@ -97,11 +95,11 @@ static void script_input_parse(ld::Context *ctx, ld::OutputSection *os,
                          filepat);
     ld::InputSectionDescription d = {
         .output_section = osi, .keep = keep, .thunk_section = LD_NONE};
-    VVEC(ld::Pattern) pats = {.v = nullptr};
+    ld::Vector<ld::Pattern> pats;
     ld::script_character_expect(ctx, '(');
     while (!ld::script_is_at_end(ctx) && !ld::script_character_peek(ctx, ')')) {
         ld::Pattern p = {.globs = nullptr};
-        VVEC(const char *) g = {.v = nullptr};
+        ld::Vector<const char *> g;
         const char *save = ctx->script.cursor;
         char *w = ld::script_pattern_name_parse(ctx);
         if ((!strcmp(w, "SORT") || !strcmp(w, "SORT_BY_NAME") ||
@@ -115,15 +113,14 @@ static void script_input_parse(ld::Context *ctx, ld::OutputSection *os,
             ld::script_character_expect(ctx, '(');
             while (!ld::script_is_at_end(ctx) &&
                    !ld::script_character_peek(ctx, ')'))
-                VVEC_PUSH(g, ld::script_pattern_name_parse(ctx),
-                          ld::region_alloc);
+                g.push_back(ld::script_pattern_name_parse(ctx));
             ld::script_character_expect(ctx, ')');
         } else if (!strcmp(w, "EXCLUDE_FILE")) {
             ld::error_report(ctx, "linker script: EXCLUDE_FILE not supported");
             ctx->script.cursor = save;
             return;
         } else {
-            VVEC_PUSH(g, w, ld::region_alloc);
+            g.push_back(w);
             /* consecutive plain globs belong to the same pattern */
             for (;;) {
                 const char *s2 = ctx->script.cursor;
@@ -135,26 +132,26 @@ static void script_input_parse(ld::Context *ctx, ld::OutputSection *os,
                     ctx->script.cursor = s2;
                     break;
                 }
-                VVEC_PUSH(g, w2, ld::region_alloc);
+                g.push_back(w2);
             }
         }
-        p.globs = g.v;
-        p.glob_count = g.n;
-        VVEC_PUSH(pats, p, ld::region_alloc);
+        p.globs = g.data();
+        p.glob_count = g.size();
+        pats.push_back(p);
     }
     ld::script_character_expect(ctx, ')');
-    d.patterns = pats.v;
-    d.pattern_count = pats.n;
-    VVEC_PUSH(ctx->script.input_descriptions, d, ld::region_alloc);
+    d.patterns = pats.data();
+    d.pattern_count = pats.size();
+    ctx->script.input_descriptions.push_back(d);
     ld::Command c = {.kind = ld::LdCommandInputSectionDescription,
-                     .index = ctx->script.input_descriptions.n - 1};
-    VVEC_PUSH(os->commands, c, ld::region_alloc);
+                     .index = ctx->script.input_descriptions.size() - 1};
+    os->commands.push_back(c);
 }
 
 static void script_output_section_parse(ld::Context *ctx, const char *name)
 {
     uint32_t osi = ld::output_section_find(ctx, name);
-    uint32_t nref0 = ctx->script.referenced_symbols.n;
+    uint32_t nref0 = ctx->script.referenced_symbols.size();
     ld::OutputSection *os = nullptr;
     ld::Expression *addr = nullptr;
     bool info = false, noload = false;
@@ -185,24 +182,24 @@ static void script_output_section_parse(ld::Context *ctx, const char *name)
         }
     }
     ld::script_character_expect(ctx, ':');
-    os = &ctx->script.sections.v[osi];
+    os = &ctx->script.sections[osi];
     os->address_expression = addr;
     os->not_allocated |= info;
     os->noload |= noload;
     for (;;) {
         if (ld::script_word_consume(ctx, "AT")) {
             ld::Expression *e = ld::script_parenthesized_expression_parse(ctx);
-            ctx->script.sections.v[osi].load_address_expression = e;
+            ctx->script.sections[osi].load_address_expression = e;
             continue;
         }
         if (ld::script_word_consume(ctx, "ALIGN")) {
             ld::Expression *e = ld::script_parenthesized_expression_parse(ctx);
-            ctx->script.sections.v[osi].align_expression = e;
+            ctx->script.sections[osi].align_expression = e;
             continue;
         }
         if (ld::script_word_consume(ctx, "SUBALIGN")) {
             ld::Expression *e = ld::script_parenthesized_expression_parse(ctx);
-            ctx->script.sections.v[osi].subalign_expression = e;
+            ctx->script.sections[osi].subalign_expression = e;
             continue;
         }
         break;
@@ -214,7 +211,7 @@ static void script_output_section_parse(ld::Context *ctx, const char *name)
         if (ld::script_word_consume(ctx, "KEEP")) {
             ld::script_character_expect(ctx, '(');
             char *fp = ld::script_pattern_name_parse(ctx);
-            ld::script_input_parse(ctx, &ctx->script.sections.v[osi], osi, fp,
+            ld::script_input_parse(ctx, &ctx->script.sections[osi], osi, fp,
                                    true);
             ld::script_character_expect(ctx, ')');
             continue;
@@ -224,8 +221,7 @@ static void script_output_section_parse(ld::Context *ctx, const char *name)
         if (ld::script_word_consume(ctx, "ASSERT")) {
             ld::Assignment *a = ld::script_assert_parse(ctx);
             ld::Command c = {.kind = ld::LdCommandAssignment, .assignment = a};
-            VVEC_PUSH(ctx->script.sections.v[osi].commands, c,
-                      ld::region_alloc);
+            ctx->script.sections[osi].commands.push_back(c);
             ld::script_character_consume(ctx, ';');
             continue;
         }
@@ -246,8 +242,7 @@ static void script_output_section_parse(ld::Context *ctx, const char *name)
                 a->provide = prov;
                 ld::Command c = {.kind = ld::LdCommandAssignment,
                                  .assignment = a};
-                VVEC_PUSH(ctx->script.sections.v[osi].commands, c,
-                          ld::region_alloc);
+                ctx->script.sections[osi].commands.push_back(c);
             }
             ld::script_character_expect(ctx, ';');
             continue;
@@ -257,8 +252,7 @@ static void script_output_section_parse(ld::Context *ctx, const char *name)
         ld::Assignment *a = ld::script_assignment_rest_parse(ctx, w);
         if (a) {
             ld::Command c = {.kind = ld::LdCommandAssignment, .assignment = a};
-            VVEC_PUSH(ctx->script.sections.v[osi].commands, c,
-                      ld::region_alloc);
+            ctx->script.sections[osi].commands.push_back(c);
             ld::script_character_expect(ctx, ';');
             continue;
         }
@@ -269,8 +263,7 @@ static void script_output_section_parse(ld::Context *ctx, const char *name)
             ctx->script.cursor = ctx->script.end;
             break;
         }
-        ld::script_input_parse(ctx, &ctx->script.sections.v[osi], osi, w,
-                               false);
+        ld::script_input_parse(ctx, &ctx->script.sections[osi], osi, w, false);
     }
     ld::script_character_expect(ctx, '}');
     /* trailers: >region, AT>region, :phdr, =fill */
@@ -286,7 +279,7 @@ static void script_output_section_parse(ld::Context *ctx, const char *name)
         if (ctx->script.cursor < ctx->script.end &&
             *ctx->script.cursor == '=') {
             ctx->script.cursor++;
-            ctx->script.sections.v[osi].fill =
+            ctx->script.sections[osi].fill =
                 ld::script_primary_expression_parse(
                     ctx); /* lld readFill: a primary */
             continue;
@@ -295,7 +288,7 @@ static void script_output_section_parse(ld::Context *ctx, const char *name)
             ctx->script.cursor + 1 < ctx->script.end &&
             ctx->script.cursor[1] != ':') {
             ctx->script.cursor++;
-            ld::OutputSection *o = &ctx->script.sections.v[osi];
+            ld::OutputSection *o = &ctx->script.sections[osi];
             if (o->program_header_name_count == 4)
                 ld::script_error_report(ctx, "too many :phdr names");
             else
@@ -306,10 +299,10 @@ static void script_output_section_parse(ld::Context *ctx, const char *name)
         break;
     }
     ld::script_character_consume(ctx, ',');
-    if (ctx->script.referenced_symbols.n > nref0)
-        ctx->script.sections.v[osi].uses_symbols = true;
+    if (ctx->script.referenced_symbols.size() > nref0)
+        ctx->script.sections[osi].uses_symbols = true;
     ld::Command c = {.kind = ld::LdCommandOutputSection, .index = osi};
-    VVEC_PUSH(ctx->script.commands, c, ld::region_alloc);
+    ctx->script.commands.push_back(c);
 }
 
 /* a command that is an assignment, at the top level or in SECTIONS: ASSERT,
@@ -324,10 +317,8 @@ static bool script_assignment_statement_parse(ld::Context *ctx, char **name,
     *start = ctx->script.cursor;
     if (ld::script_word_consume(ctx, "ASSERT")) {
         a = ld::script_assert_parse(ctx);
-        VVEC_PUSH(ctx->script.commands,
-                  (VCC_LITERAL(ld::Command, .kind = ld::LdCommandAssignment,
-                               .assignment = a)),
-                  ld::region_alloc);
+        ctx->script.commands.push_back(VCC_LITERAL(
+            ld::Command, .kind = ld::LdCommandAssignment, .assignment = a));
         ld::script_character_consume(ctx, ';');
         return true;
     }
@@ -344,10 +335,8 @@ static bool script_assignment_statement_parse(ld::Context *ctx, char **name,
             return false;
     }
     if (a)
-        VVEC_PUSH(ctx->script.commands,
-                  (VCC_LITERAL(ld::Command, .kind = ld::LdCommandAssignment,
-                               .assignment = a)),
-                  ld::region_alloc);
+        ctx->script.commands.push_back(VCC_LITERAL(
+            ld::Command, .kind = ld::LdCommandAssignment, .assignment = a));
     ld::script_character_expect(ctx, ';');
     return true;
 }
@@ -430,7 +419,7 @@ static void script_program_headers_parse(ld::Context *ctx)
             }
             break;
         }
-        VVEC_PUSH(ctx->script.segments, h, ld::region_alloc);
+        ctx->script.segments.push_back(h);
         ld::script_character_expect(ctx, ';');
     }
     ld::script_character_expect(ctx, '}');
@@ -469,9 +458,9 @@ static bool script_version_node_parse(ld::Context *ctx)
             return false;
         }
         if (local)
-            VVEC_PUSH(ctx->script.version_locals, n, ld::region_alloc);
+            ctx->script.version_locals.push_back(n);
         else
-            VVEC_PUSH(v.globs, n, ld::region_alloc);
+            v.globs.push_back(n);
         ld::script_character_expect(ctx, ';');
     }
     ld::script_character_expect(ctx, '}');
@@ -485,7 +474,7 @@ static bool script_version_node_parse(ld::Context *ctx)
     ld::script_character_expect(ctx, ';');
     if (*v.name)
         ctx->script.version_definition_count++;
-    VVEC_PUSH(ctx->script.version_nodes, v, ld::region_alloc);
+    ctx->script.version_nodes.push_back(v);
     return true;
 }
 

@@ -201,8 +201,7 @@ char *base_of(const char *symbol)
 
 /* ---- a string-keyed index ---- */
 
-using StrMap =
-    common::OwnedTable<common::unordered_map<common::StringKey, int>>;
+using StrMap = common::Owned<common::unordered_map<common::StringKey, int>>;
 
 common::StringKey text_key(const char *text)
 {

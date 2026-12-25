@@ -57,7 +57,7 @@ static void global_symbol_record_store(ld::Context *ctx, ld::ElfSymbol *d,
 static void local_symbols_write(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
-    ld::Object *o = ctx->inputs.objects.v[i];
+    ld::Object *o = ctx->inputs.objects[i];
     if (!o->file_bytes || !o->kept_local_count)
         return;
     ld::ElfSymbol *d =
@@ -136,13 +136,13 @@ VPRIV bool global_symbol_is_local(ld::Context *ctx, uint32_t g)
  */
 VPRIV void symbol_table_build(ld::Context *ctx)
 {
-    ld::parallel_for(ctx->inputs.objects.n, ld::local_symbols_count, ctx);
+    ld::parallel_for(ctx->inputs.objects.size(), ld::local_symbols_count, ctx);
     /* per-file hidden counts */
     auto *hcount = static_cast<uint32_t *>(
-        ld::region_alloc((ctx->inputs.objects.n + 1) * sizeof(uint32_t)));
+        ld::region_alloc((ctx->inputs.objects.size() + 1) * sizeof(uint32_t)));
     uint32_t nglob = 0, nhid = 0;
-    for (uint32_t i = 0; i < ctx->symbols.order.n; i++) {
-        uint32_t g = ctx->symbols.order.v[i];
+    for (uint32_t i = 0; i < ctx->symbols.order.size(); i++) {
+        uint32_t g = ctx->symbols.order[i];
         if (!ld::global_symbol_is_in_symbol_table(ctx, g))
             continue;
         nglob++;
@@ -156,9 +156,9 @@ VPRIV void symbol_table_build(ld::Context *ctx)
     /* local indices */
     uint64_t idx = 1, str = 1;
     auto *hnext = static_cast<uint32_t *>(
-        ld::region_alloc((ctx->inputs.objects.n + 1) * sizeof(uint32_t)));
-    for (uint32_t i = 0; i < ctx->inputs.objects.n; i++) {
-        ld::Object *o = ctx->inputs.objects.v[i];
+        ld::region_alloc((ctx->inputs.objects.size() + 1) * sizeof(uint32_t)));
+    for (uint32_t i = 0; i < ctx->inputs.objects.size(); i++) {
+        ld::Object *o = ctx->inputs.objects[i];
         o->first_local_output_index = static_cast<uint32_t>(idx);
         o->string_offset = str;
         str += o->local_string_bytes;
@@ -169,8 +169,8 @@ VPRIV void symbol_table_build(ld::Context *ctx)
     }
     /* hidden-only groups after all file groups */
     auto *grp_next = static_cast<uint32_t *>(
-        ld::region_alloc((ctx->inputs.objects.n + 1) * sizeof(uint32_t)));
-    for (uint32_t i = 0; i < ctx->inputs.objects.n; i++)
+        ld::region_alloc((ctx->inputs.objects.size() + 1) * sizeof(uint32_t)));
+    for (uint32_t i = 0; i < ctx->inputs.objects.size(); i++)
         grp_next[i] = LD_NONE;
     ctx->symbol_table.globals =
         static_cast<ld::GlobalSymbolOutput *>(ld::region_alloc(
@@ -178,15 +178,15 @@ VPRIV void symbol_table_build(ld::Context *ctx)
     ctx->symbol_table.global_count = 0;
     uint64_t gstr = str;
     /* first pass: place hidden symbols */
-    for (uint32_t i = 0; i < ctx->symbols.order.n; i++) {
-        uint32_t g = ctx->symbols.order.v[i];
+    for (uint32_t i = 0; i < ctx->symbols.order.size(); i++) {
+        uint32_t g = ctx->symbols.order[i];
         if (!ld::global_symbol_is_in_symbol_table(ctx, g) ||
             !ld::global_symbol_is_local(ctx, g))
             continue;
         ld::GlobalSymbol *s = &ctx->symbols.globals[g];
         uint32_t at = 0;
         if (s->state == ld::LdSymbolStateObject &&
-            ctx->inputs.objects.v[s->object]->kept_local_count) {
+            ctx->inputs.objects[s->object]->kept_local_count) {
             at = hnext[s->object]++;
         } else if (s->state == ld::LdSymbolStateObject) {
             if (grp_next[s->object] == LD_NONE) {
@@ -203,12 +203,12 @@ VPRIV void symbol_table_build(ld::Context *ctx)
     }
     /* thunk symbols */
     uint64_t thunk0 = idx;
-    idx += 2 * static_cast<uint64_t>(ctx->relocations.thunks.n);
+    idx += 2 * static_cast<uint64_t>(ctx->relocations.thunks.size());
     ctx->symbol_table.local_count = static_cast<uint32_t>(idx);
     /* globals, and string offsets in insertion order */
     uint32_t h = 0;
-    for (uint32_t i = 0; i < ctx->symbols.order.n; i++) {
-        uint32_t g = ctx->symbols.order.v[i];
+    for (uint32_t i = 0; i < ctx->symbols.order.size(); i++) {
+        uint32_t g = ctx->symbols.order[i];
         if (!ld::global_symbol_is_in_symbol_table(ctx, g))
             continue;
         uint64_t so = gstr;
@@ -227,8 +227,8 @@ VPRIV void symbol_table_build(ld::Context *ctx)
     for (const auto &thunk : ctx->relocations.thunks)
         tstr += strlen(thunk.name) + 1 + 3;
     ctx->symbol_table.string_size = tstr;
-    ld::InputSection *st = &ctx->inputs.sections.v[ctx->output.symtab_section],
-                     *ss = &ctx->inputs.sections.v[ctx->output.strtab_section];
+    ld::InputSection *st = &ctx->inputs.sections[ctx->output.symtab_section],
+                     *ss = &ctx->inputs.sections[ctx->output.strtab_section];
     st->size = ctx->symbol_table.symbol_count * sizeof(ld::ElfSymbol);
     ss->size = ctx->symbol_table.string_size;
     ctx->symbol_table.first_thunk_symbol = thunk0;
@@ -241,21 +241,21 @@ VPRIV void symbol_table_fill(ld::Context *ctx)
 {
     ctx->symbol_table.symtab =
         ctx->output.image +
-        ctx->script.sections
-            .v[ld::input_section_output_section(ctx,
-                                                ctx->output.symtab_section)]
+        ctx->script
+            .sections[ld::input_section_output_section(
+                ctx, ctx->output.symtab_section)]
             .offset +
-        ctx->inputs.sections.v[ctx->output.symtab_section].offset;
+        ctx->inputs.sections[ctx->output.symtab_section].offset;
     ctx->symbol_table.strtab =
         ctx->output.image +
-        ctx->script.sections
-            .v[ld::input_section_output_section(ctx,
-                                                ctx->output.strtab_section)]
+        ctx->script
+            .sections[ld::input_section_output_section(
+                ctx, ctx->output.strtab_section)]
             .offset +
-        ctx->inputs.sections.v[ctx->output.strtab_section].offset;
+        ctx->inputs.sections[ctx->output.strtab_section].offset;
     uint64_t so = ctx->symbol_table.first_thunk_string;
-    for (uint32_t t = 0; t < ctx->relocations.thunks.n; t++) {
-        ld::A64LdThunk *th = &ctx->relocations.thunks.v[t];
+    for (uint32_t t = 0; t < ctx->relocations.thunks.size(); t++) {
+        ld::A64LdThunk *th = &ctx->relocations.thunks[t];
         ld::ElfSymbol *d = static_cast<ld::ElfSymbol *>(
                                static_cast<void *>(ctx->symbol_table.symtab)) +
                            ctx->symbol_table.first_thunk_symbol + 2 * t;
@@ -268,7 +268,7 @@ VPRIV void symbol_table_fill(ld::Context *ctx)
                                 ld::StbLocal << 4 | ld::SttNotype, 0, shndx,
                                 ld::a64_ld_thunk_address(ctx, t), 0);
     }
-    ld::parallel_for(ctx->inputs.objects.n, ld::local_symbols_write, ctx);
+    ld::parallel_for(ctx->inputs.objects.size(), ld::local_symbols_write, ctx);
     ld::parallel_for((ctx->symbol_table.global_count + 4095) / 4096,
                      ld::global_symbols_write, ctx);
 }
