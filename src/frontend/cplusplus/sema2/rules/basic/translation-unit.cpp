@@ -41,6 +41,10 @@ void analyse_translation_unit(Context &context, syntax::TranslationUnit written)
         for (syntax::Declaration d : fragment.declaration_seq().declarations())
             declarations.declaration(d);
     }
+}
+
+void end_of_translation_unit(Context &context)
+{
     SymbolPragmaRules(context).finish();
     TemplateRules(context).define_used();
     ConstantExpressionRules(context).check_addressed(none_value);

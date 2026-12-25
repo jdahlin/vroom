@@ -182,7 +182,7 @@ static const char *keyword_name(FundamentalType type)
     static constexpr std::array names = {
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the X-macro of the table
 #define FUNDAMENTAL_TYPE(name, spelling) spelling,
-#include "../../parser/basic/fundamental-types.inc"
+#include "frontend/cplusplus/fundamental-types.inc"
 #undef FUNDAMENTAL_TYPE
     };
     return names[static_cast<size_t>(type)];

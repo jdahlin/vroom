@@ -64,7 +64,7 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
     };
     static constexpr auto standard = std::to_array<Named>({
 #define STANDARD_KEYWORD(name, spelling) {spelling, StandardKeyword::name},
-#include "keywords.inc"
+#include "frontend/cplusplus/keywords.inc"
 #undef STANDARD_KEYWORD
     });
     /* ... and an extension's keywords, when the extension is on */

@@ -259,6 +259,14 @@ void Class::record_layout(Context &context, const LaidOutClass &laid_out)
     record.leads_with_empty = laid_out.leads_with_empty;
 }
 
+void Class::keep_tail_padding(Context &context)
+{
+    auto &record = mutable_record(context);
+    record.pod_for_layout = true;
+    record.data_size = record.size;
+    record.nonvirtual_size = record.size;
+}
+
 void Class::place_unnamed_bit_field(Context &context, UnnamedBitFieldIndex at,
                                     uint64_t bit) const
 {

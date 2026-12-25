@@ -407,7 +407,7 @@ class DeclarationRules
     Analysed<Expression> default_argument(SyntaxElement written, Type type,
                                           bool immediate);
 
-    /* (its only state: vtest --check cxx-layering) */
+    /* (its only state: vtest --check cxx-record-writers) */
     Context &context;
 
   private:

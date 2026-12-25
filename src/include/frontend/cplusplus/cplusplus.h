@@ -86,21 +86,21 @@ enum class StandardEdition : uint16_t {
 };
 
 /* [diff]: the changes between editions the front end asks about, named
-   (frontend/cplusplus/diff/language-features.inc has each one's edition and
+   (include/frontend/cplusplus/language-features.inc has each one's edition and
    where the standard records it) */
 enum class LanguageFeature : uint8_t {
 #define LANGUAGE_FEATURE(name, text, since, until, reference) name,
-#include "../../../frontend/cplusplus/diff/language-features.inc"
+#include "frontend/cplusplus/language-features.inc"
 #undef LANGUAGE_FEATURE
     Count
 };
 
 /* [intro.compliance]/8: the extensions, by the implementation they come
-   from (frontend/cplusplus/parser/ext/extensions.inc) */
+   from (include/frontend/cplusplus/extensions.inc) */
 enum class ExtensionVendor : uint8_t { Gnu, Clang, Microsoft, Vcc };
 enum class Extension : uint8_t {
 #define EXTENSION(name, text, vendor, reference) name,
-#include "../../../frontend/cplusplus/parser/ext/extensions.inc"
+#include "frontend/cplusplus/extensions.inc"
 #undef EXTENSION
     Count
 };
@@ -207,12 +207,10 @@ struct ImplementationDefinedBehavior {
        exported it (LLVM's Bye.so and SmallVectorBase<unsigned>::size()) */
     bool inline_under_explicit_declaration = false;
 
-    /* [abi:array-cookies] [impl.clang] Apple's arm64 cookie is the
-       element's size and the count, at least 16 bytes */
-    bool array_cookie_has_element_size = false;
-    /* [impl.clang] Darwin keeps packing a field whose class is no POD for
-       layout */
-    bool packs_non_pod_fields = false;
+    /* [impl.clang] Apple's arm64 lays classes out as the Itanium ABI says,
+       but the "POD for the purpose of layout" is C++11's, and a packed
+       class packs a field of every class */
+    bool apple_layout = false;
 
     /* the choices of clang -cc1 -triple aarch64-unknown-linux-gnu -std=... */
     static ImplementationDefinedBehavior for_edition(StandardEdition edition,
@@ -322,9 +320,9 @@ class SourceFile
 
 enum class DiagnosticId : uint16_t {
 #define DIAGNOSTIC(name, text, class, mapping, group, format) name,
-#include "../../../frontend/cplusplus/intro/diagnostic-messages.inc"
-#include "../../../frontend/cplusplus/parser/diagnostic-messages.inc"
-#include "../../../frontend/cplusplus/intro/analysis-messages.inc"
+#include "frontend/cplusplus/diagnostic-messages.inc"
+#include "frontend/cplusplus/parser-messages.inc"
+#include "frontend/cplusplus/analysis-messages.inc"
 #undef DIAGNOSTIC
     Count
 };
@@ -557,7 +555,7 @@ inline constexpr size_t enum_count<EncodingPrefix> =
    the table records */
 enum class PreprocessingOpOrPunc : uint8_t {
 #define PREPROCESSING_OP_OR_PUNC(name, spelling, primary, clang_name) name,
-#include "../../../frontend/cplusplus/lexer/operator-or-punctuator.inc"
+#include "frontend/cplusplus/operator-or-punctuator.inc"
 #undef PREPROCESSING_OP_OR_PUNC
     Count
 };
@@ -611,7 +609,7 @@ struct LexerOptions {
    first */
 enum class FundamentalType : uint16_t {
 #define FUNDAMENTAL_TYPE(name, spelling) name,
-#include "../../../frontend/cplusplus/parser/basic/fundamental-types.inc"
+#include "frontend/cplusplus/fundamental-types.inc"
 #undef FUNDAMENTAL_TYPE
     Count
 };

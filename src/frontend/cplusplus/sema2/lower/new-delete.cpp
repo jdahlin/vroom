@@ -57,7 +57,8 @@ static Elements elements_of(Type type)
 }
 
 /* [abi:array-cookies]: the bytes before the elements: the count, and room
-   to align them; Apple's arm64: the element's size, then the count */
+   to align them; Apple's arm64: the element's size, then the count, then
+   the room */
 uint64_t Lowering::cookie_bytes(Type element) const
 {
     uint64_t least = 8;
@@ -66,8 +67,11 @@ uint64_t Lowering::cookie_bytes(Type element) const
     return std::max<uint64_t>(least, context.layout(element)->alignment);
 }
 
-Value Lowering::cookie_count(Value elements, FunctionBuilder &b)
+Value Lowering::cookie_count(Value elements, uint64_t cookie,
+                             FunctionBuilder &b)
 {
+    if (back_end.target() == vir::Target::A64Darwin)
+        return b.offset(elements, 8 - static_cast<int64_t>(cookie));
     return b.offset(elements, int64_t{-8});
 }
 
@@ -386,9 +390,9 @@ Value Lowering::new_expression(Expression e, FunctionBuilder &b)
     if (cookie) {
         first = b.offset(storage, static_cast<int64_t>(cookie));
         if (back_end.target() == vir::Target::A64Darwin)
-            b.store(word_at(b.offset(first, int64_t{-16})),
+            b.store(word_at(b.offset(first, -static_cast<int64_t>(cookie))),
                     word(layout.size, b));
-        b.store(word_at(cookie_count(first, b)), *count);
+        b.store(word_at(cookie_count(first, cookie, b)), *count);
         b.store(result, first);
     }
     auto initializer = e.object_initializer();
@@ -425,17 +429,19 @@ void Lowering::destroy_virtually(Class c, bool deleting, Value at,
     uint32_t place =
         *c.virtual_destructor_slot() + static_cast<uint32_t>(deleting);
     Value entry = b.offset(b.load(pointer_at(at)), int64_t{8} * place);
-    call_destructor(b.load(pointer_at(entry)), at, destruction_throws(c), b);
+    call_destructor(b.load(pointer_at(entry)), deleting, at,
+                    destruction_throws(c), b);
 }
 
-void Lowering::call_destructor(Value callee, Value at, bool may_throw,
-                               FunctionBuilder &b)
+void Lowering::call_destructor(Value callee, bool deleting, Value at,
+                               bool may_throw, FunctionBuilder &b)
 {
     AbiSignature abi;
-    abi_signature({.member = true}, abi);
+    abi_signature({.member = true, .structor = !deleting}, abi);
     Value object = b.to_piece(at, Scalar::Ptr);
     before_call(may_throw, b);
-    (void)b.call(callee, abi.signature, &object, 1, Scalar::I32, false);
+    (void)b.call(callee, abi.signature, &object, 1, abi.result.scalar,
+                 abi.has_result);
     b.unwind_to({});
 }
 
@@ -512,7 +518,7 @@ void Lowering::delete_expression(Expression e, FunctionBuilder &b)
         if (form.cookie) {
             uint64_t cookie = cookie_bytes(elements.of);
             freed.storage = b.offset(object, -static_cast<int64_t>(cookie));
-            Value count = b.load(word_at(cookie_count(object, b)));
+            Value count = b.load(word_at(cookie_count(object, cookie, b)));
             Value bytes = b.binary(Binary::Mul, count, word(layout.size, b),
                                    false, false);
             freed.size =
@@ -560,10 +566,12 @@ void Lowering::destructor_body(const DestructorBody &body)
     Class c = body.of;
     begin_function(body.symbol, !destruction_throws(c));
     AbiSignature abi;
-    abi_signature({.member = true}, abi);
+    abi_signature({.member = true, .structor = !body.deleting}, abi);
     vir::Function built{};
     FunctionBuilder b = body_builder(built, abi.signature);
     Value object = b.parameter(object_group, Scalar::Ptr);
+    if (!body.deleting && structors_return_object())
+        returned_object = object;
     if (auto declared = c.destructor())
         lowered = *declared;
     instrument(body.symbol, b);
