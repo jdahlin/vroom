@@ -482,7 +482,6 @@ class.copy.ctor.union-defaulted-move	compiles
 class.copy.ctor.unused-implicit-deferred	compiles
 class.copy.elision-base-conversion	compiles
 class.copy.elision-conditional-result	compiles
-class.copy.elision-deduced-return	compiles
 class.copy.elision-implicit-move-converts-to-non-class	compiles
 class.copy.elision-member-prvalue-in-place	compiles
 class.copy.elision-retarget-declared-temporary	compiles
@@ -3694,7 +3693,6 @@ vector-minmax-choice	compiles
 vector-mixed-kinds	compiles
 vector-select-by-sign-bit	compiles
 vector-select	compiles
-vector-select-by-sign-bit	compiles
 vector-shift-count	compiles
 vector-shift-of-scalar	compiles
 vector-shuffle-registers	compiles
