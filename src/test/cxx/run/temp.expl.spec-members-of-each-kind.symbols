@@ -13,7 +13,7 @@ _ZN1AIiED1Ev global
 _ZN1AIiED2Ev global
 _ZN1AIiEcviEv global
 _ZN1B1gIcEEiv weak comdat
-_ZN1B1gIiEEiv global
+_ZN1B1gIiEEiv weak comdat
 _ZN1CIcEcvcEv weak comdat
 destroyed global
 main global
