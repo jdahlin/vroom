@@ -1,9 +1,9 @@
 # PLAN-sema2-declarations: split DeclarationRules by ownership
 
-Status (2026-12-25): D0, D1, D3 and D4 done.  D2 and D6: the methods have
-moved, their state has not.  D5 done but for one field that is a variable's
-("D5 results").  D7 is not started; "What is left" below lists the fields.  `declarations.h`: 1,435 lines before D1, 1,187 after it,
-1,793 on 2026-12-25 before D3, 700 now.
+Status (2026-12-25): D0-D7 done.  `DeclarationRules` holds `Context &` alone
+and has no friends; `vtest --check cxx-layering` keeps it so.
+`declarations.h`: 1,435 lines before D1, 1,187 after it, 1,793 on 2026-12-25
+before D3, 570 now.
 
 ## Problem
 
@@ -194,8 +194,8 @@ A rule that needs only the context has an owner holding `Context &`:
 (`rules/declaration/`), `AnonymousUnionRules`, `BaseClassRules`,
 `BitFieldRules` (`rules/class/`).
 
-An owner that still shares a declaration's state holds `DeclarationRules &`
-and is its friend:
+An owner that calls the declaration rules holds `DeclarationRules &` (their
+friend until D7):
 
 | directory | owners |
 |---|---|
@@ -241,19 +241,65 @@ and is its friend:
   instructions before, 1,449.2 M after (+0.02 %).  Allocations, stack and the
   rebuild were not measured.
 
-## What is left
+## D6 results
 
-The 15 owners in the table, `LambdaRules` and `DeferredMembers` are friends
-of `DeclarationRules` because they read or set these fields.  Each is a change of lifetime, to be reviewed alone.
+- `SpecifiersPlace` (`decl-specifiers.h`) is what a declaration knows of its
+  specifiers before they are read; `deduces` is an argument of the functions
+  that name a type.  `DeclaratorPlace` has the specifiers a function declarator
+  is checked against.  Six fields are gone.
+- Two messages changed: a placeholder in a template argument of a parameter or
+  an alias is refused as in any type, and one in a template parameter's nested
+  function type is refused, as clang does.
 
-| step | fields |
-|---|---|
-| D2 | `heads`, `abbreviated_head`, `invented`, `instantiating`, `specialization_heads`, `specialization_head`, `specializing_member_template`, `first_member_head`, `member_head` |
-| D6 | `deduces_class`, `needs_typename`, `placeholder_place`, `trailing_placeholder`, `specifiers_written`, `specifiers_type` |
-| D7 | `static_member_declaration` (an argument of `variable_definition`), `deferred_members` (the reference to the outermost class's work), `module_missing`, and the layering check |
+## D2 results
 
-D3's "no references to deferred work" is not met to the letter: one reference
-stays, since a nested class defers to the outermost one.
+- `DeclarationPlace` (`declaration-place.h`) has the template-heads around a
+  declaration, its `template <>`s and whether it specializes a member template.
+  The owners in `template/`, `ClassRules`, `EnumerationRules`, `FriendRules` and
+  `FunctionDefinitionRules` are given one and never change it: what is inside
+  another head is an operation of its own.  Nine fields are gone, and the guards
+  that set them; a class's members start from the defaults.
+- `instantiating` was two questions: `DeclaratorPlace::template_id`, that the
+  declarator-id may be a template-id, and
+  `DeclarationPlace::explicit_instantiation`.
+- The template parameter that the next `auto` invents is a local of its
+  parameter-declaration-clause.
+- A static data member's circumstances are `VariableRules::MemberPlace`.
+- Found by its test (`sema2-members-of-several-heads`) and fixed apart: an
+  enumeration of a member template class could not be defined outside it.
+
+## D7 results
+
+- What waits for the outermost class is an argument, `deferred` in the three
+  places.  While it moved, the field stayed and each reader compared the two:
+  no test met a difference but the one below.
+- A module that is not found is a fact of the `Context`.
+- What other clauses had defined of `DeclarationRules` is theirs:
+  `ModuleRules` (`module/modules.h`), `analyse_translation_unit`
+  (`basic/translation-unit.h`), and file-local functions of the
+  new-expression, the lambda-expression and the handler.
+- The 17 friends are gone.  What others call is public; the steps are private.
+- `cxx-layering` reports a field beside the context, and a method defined
+  outside `rules/declaration/`.  There is no exception to record.  Nine other
+  pairs of a class and a directory have such methods (`CoroutineRules`,
+  `UsingRules`, `Substitution`, `FriendRules`, `StatementRules`, ...); the check
+  is for `DeclarationRules` alone.
+- One behaviour changed: a default argument in a type inside a class
+  (`using F = void(int = f());`, ill-formed) is analysed where it is written, as
+  clang does.  It had waited for the class and was then dropped.
+
+D2, D6 and D7 together, against D4:
+
+- Objects and diagnostics of 5,994 C++ tests are byte for byte as before, at
+  `-O0` and `-O2`.  4,680 of the tests, those of the lifetimes among them, are
+  clean under ASan and UBSan.
+- Front end, the 20 largest programs of `test/cxx/run` that compile: 4,871.9 M
+  instructions before D5, 4,877.7 M after D7 (+0.12 %).  Page faults are the
+  same.  Allocations and region bytes were not measured.
+- Stack: 298 classes nested in each other fit in 1 MiB before D5, 275 after D7:
+  the places are arguments of recursive functions.
+- After touching `declarations.h`, 94 build steps: 19 s without ccache, `-j 6`
+  (not measured before).
 
 ## D1 — Narrow the interface
 

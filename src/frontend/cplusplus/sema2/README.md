@@ -1,7 +1,8 @@
 # sema2: the C++ semantic rules, rewritten
 
 Chosen by `-fsema2`; the plan is `doc/PLAN-sema2.md`.  Nothing here uses the
-old analysis (`../sema/`, `sema.h`): `vtest --check cxx-layering` enforces it.
+old analysis (`../sema/`, `sema.h`): `vtest --check cxx-layering` enforces it,
+and that `DeclarationRules` holds the context alone.
 
 See the [sema style guide](../../../../doc/STYLE-sema.md) for writing and
 reviewing rules, model changes and measurements.
