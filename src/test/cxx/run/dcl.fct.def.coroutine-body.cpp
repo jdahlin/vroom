@@ -154,6 +154,22 @@ Generator count(int n, Trace t, const Trace &r, double d, Trace)
 /* tasks that resume each other by jumps */
 int frames;
 bool fail;
+/* (a promise's base class allocates its coroutine) */
+struct Counted {
+    void *operator new(unsigned long n) noexcept
+    {
+        if (fail)
+            return nullptr;
+        frames++;
+        return malloc(n);
+    }
+    void operator delete(void *p, unsigned long n)
+    {
+        frames -= n > 0;
+        free(p);
+    }
+};
+
 template <class T> struct Task {
     struct promise_type;
     using Handle = std::coroutine_handle<promise_type>;
@@ -165,21 +181,9 @@ template <class T> struct Task {
             return h.promise().next;
         }
     };
-    struct promise_type {
+    struct promise_type : Counted {
         T value;
         std::coroutine_handle<> next;
-        void *operator new(unsigned long n) noexcept
-        {
-            if (fail)
-                return nullptr;
-            frames++;
-            return malloc(n);
-        }
-        void operator delete(void *p, unsigned long n)
-        {
-            frames -= n > 0;
-            free(p);
-        }
         static Task get_return_object_on_allocation_failure()
         {
             return {};

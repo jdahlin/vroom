@@ -423,10 +423,13 @@ Checked CoroutineRules::allocation(Class promise, Allocation *out)
             if (allocated->parameters().size() == 1 &&
                 !allocated->parameters().variadic())
                 given = &alone;
-            auto called = expressions.named_call(
-                SyntaxElement(), at, new_,
-                context.lookup_in(promise.members(), new_), false, *given,
-                no_syntax);
+            /* (a base class's too) */
+            auto members = MemberLookupRules(context).lookup(promise, new_, at);
+            if (!members)
+                return members.failure();
+            auto called = expressions.named_call(SyntaxElement(), at, new_,
+                                                 members->found, false, *given,
+                                                 no_syntax);
             if (!called)
                 return called.failure();
             out->allocated = *called;
