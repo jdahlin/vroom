@@ -145,13 +145,6 @@ by its effect, whoever found it and however sure it is.
   static inline int unused = f(); static int g(); };`, using `Q<int>::g` calls `f`; clang and `-fsema2` do not ([temp.inst]/3).
   The emitter defines each inline member of an instantiated class, and learns of some uses only after the unit's
   initialization is built.  *Validate:* a `cxx/run` program with `-fno-sema2` that prints from the initializers.
-- [ ] **R24-137 [P, reviewer] sema2: `extern template struct W<int>;` and then `template struct W<int>;` in one unit** (the first
-  in the header, the second in its source file) leaves out the const and constexpr static data members: `&W<int>::ci` is
-  undefined.  The first analysis has them in C++17.  *Validate:* `cxx/abi/extern_template`.
-- [ ] **R24-138 [P, reviewer] sema2: virtual tables that are not emitted.**  Of an explicitly specialized member class,
-  `template <> struct W<long>::S { virtual int vg() { return 8; } };`, after `extern template struct W<long>;`.  And
-  `template struct W<char>::N;` emits `N`'s functions but no virtual table or type information when its first virtual function
-  is defined outside the class.  *Validate:* `cxx/abi/extern_template`.
 - [ ] **R24-139 [P, reviewer] C++, first analysis: the virtual table of `W<int>::N::D<char>`**, of a member template of a member
   class, is left undefined after `extern template struct W<int>;`.  *Validate:* `cxx/abi/extern_template_first`.
 - [ ] **R24-140 [P, read only] C++, first analysis: `unit_local` answers "no" for an entity while it is asking about it**, to end a

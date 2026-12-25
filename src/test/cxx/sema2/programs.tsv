@@ -3393,6 +3393,7 @@ temp.expl.spec-virtual-member-ill-formed-primary	compiles
 temp.expl.spec.const-member	compiles
 temp.expl.spec.deleted-member	compiles
 temp.explicit-after-specialization	compiles
+temp.explicit-after-use	compiles
 temp.explicit-class-static-members	compiles
 temp.explicit-conversion-template	compiles
 temp.explicit-extern-class-members-wait-for-complete-type	compiles
