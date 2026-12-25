@@ -80,15 +80,7 @@ char *command_output(const char *command)
     FILE *f = popen(command, "r");
     if (!f)
         return nullptr;
-    char *text = text_dup("");
-    std::array<char, 4096> buffer = {};
-    size_t used = 0;
-    for (size_t n = 0; (n = fread(buffer.data(), 1, buffer.size(), f)) > 0;) {
-        text = static_cast<char *>(realloc(text, used + n + 1));
-        memcpy(text + used, buffer.data(), n);
-        used += n;
-        text[used] = 0;
-    }
+    char *text = stream_text(f);
     pclose(f);
     return text;
 }

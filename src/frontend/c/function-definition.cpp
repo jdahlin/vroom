@@ -59,8 +59,8 @@ CC_PRIVATE void function_definition_parse(cc::Context *c, uint32_t s,
         cc::symbol_bind(c, p);
     }
     if (!d->kr) /* tags from the parameter list (clang: visible in the body; not K&R's) */
-        for (uint32_t i = 0; i < c->nptag; i++)
-            cc::symbol_bind(c, c->ptag[i]);
+        for (uint32_t tag : c->prototype_tags)
+            cc::symbol_bind(c, tag);
     c->in_loop = c->in_switch = 0;
     c->in_proto = 0, c->uv_any = 0, c->nuv = 0, c->cnd = 0, c->uv_asg = 0;
     {
@@ -109,21 +109,22 @@ CC_PRIVATE void function_definition_parse(cc::Context *c, uint32_t s,
         /* side effects of decayed VLA parameter sizes run first, in order */
         cc::IdList items;
 
-        cc::id_list_init(&items);
+        cc::id_list_init(c, &items);
         for (uint32_t i = 0; i < d->npsyms; i++) {
             uint32_t p = c->lists[d->psyms + i];
 
             if (c->syms[p].body)
-                cc::id_list_append(c, &items,
+                cc::id_list_append(&items,
                                    cc::statement_new(c, cc::AstNodeExpression,
                                                      c->syms[p].loc,
                                                      c->syms[p].body, 0, 0));
         }
-        if (items.n) {
+        if (!items.empty()) {
             for (uint32_t i = 0; i < AST_NODE(body)->c; i++)
-                cc::id_list_append(c, &items, c->lists[AST_NODE(body)->b + i]);
-            body = cc::statement_new(c, cc::AstNodeBlock, AST_NODE(body)->loc,
-                                     0, cc::id_list_freeze(c, &items), items.n);
+                cc::id_list_append(&items, c->lists[AST_NODE(body)->b + i]);
+            body =
+                cc::statement_new(c, cc::AstNodeBlock, AST_NODE(body)->loc, 0,
+                                  cc::id_list_freeze(c, &items), items.size());
         }
     }
     for (uint32_t l = first_label; l < c->nlabel; l++) {

@@ -83,7 +83,7 @@ const char *x64_vir_asm_register_name(uint32_t r)
 
 /* a 16-byte "A" operand: rdx:rax loaded from (load) or stored to the
    address in descriptor d's register */
-void x64_vir_pair_access(common::Tbuf *rb, bool load, uint32_t d)
+void x64_vir_pair_access(common::Buffer *rb, bool load, uint32_t d)
 {
     const char *base = x64_vir_asm_register_name(
         VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d)));
@@ -104,7 +104,7 @@ void x64_vir_pair_access(common::Tbuf *rb, bool load, uint32_t d)
 }
 
 /* an x87 load (fld) or store and pop (fstp) of descriptor d's operand */
-void x64_vir_x87_access(common::Tbuf *rb, bool load, uint32_t d)
+void x64_vir_x87_access(common::Buffer *rb, bool load, uint32_t d)
 {
     uint32_t size = vir_asm_x87_size(d);
 
@@ -127,7 +127,7 @@ void x64_vir_x87_access(common::Tbuf *rb, bool load, uint32_t d)
 }
 
 /* between descriptor d's stand-in and the register the template names */
-void x64_vir_stand_in_move(common::Tbuf *rb, bool load, uint32_t d)
+void x64_vir_stand_in_move(common::Buffer *rb, bool load, uint32_t d)
 {
     uint32_t from = vir_asm_template_register(d),
              to = VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d));
@@ -154,7 +154,7 @@ VPRIV void x64_vir_asm_lower(X64VirContext *context, uint32_t b,
     cc::Context *c = e->compile_context;
     if (in->a & VIR_ASM_STENCIL) {
         /* (a builtin's code, its block's address in rdi) */
-        common::Tbuf *rb = &e->raw;
+        common::Buffer *rb = &e->raw;
         size_t start = rb->n;
         if (n < 1 || p[0] != Rdi)
             x64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
@@ -243,7 +243,7 @@ VPRIV void x64_vir_asm_lower(X64VirContext *context, uint32_t b,
     }
     if (base_taken && e->walk_state->frame_alignment > 16)
         x64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
-    common::Tbuf *rb = &e->raw;
+    common::Buffer *rb = &e->raw;
     size_t start = rb->n;
     uint32_t serial = e->asm_statement_count++;
     /* the x87 stack: what is read, st(1) first (x64_asm's rules) */

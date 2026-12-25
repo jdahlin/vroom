@@ -84,21 +84,9 @@ enum { CcSymbolNamespaceTag = 16 };
      cc::AstNodeFlagError) /* an error node: say nothing more about it */
 
 /* lists: append to a temporary vector, then freeze into c->lists */
-struct IdList {
-    uint32_t *v;
-    uint32_t n, cap;
-    uint32_t inl[16];
-
-    auto begin() const
-    {
-        return v;
-    }
-
-    auto end() const
-    {
-        return v + n;
-    }
-};
+using IdList =
+    common::vector<uint32_t,
+                   common::InlineAllocator<64, cc::HeapTableAllocator>>;
 
 /* ---------------- builtins ---------------- */
 
@@ -273,10 +261,10 @@ inline constexpr auto CC_DECLARATOR_OPERATIONS_MAX = 1u << 20;
 /* member scratch for cc_record_body_parse, per thread and kept across TUs: a stack
  * (a nested body pushes its members above the enclosing one's) */
 struct RecordScratch {
-    cc::Field *fs;
-    uint32_t *fa; /* aligned() per member */
-    uint8_t *fp;  /* packed per member */
-    uint32_t n, cap;
+    common::vector<cc::Field> fs;
+    common::vector<uint32_t> fa; /* aligned() per member */
+    common::vector<uint8_t> fp;  /* packed per member */
+    uint32_t n{};                /* the members on the stack */
 };
 
 /* ---------------- across files ---------------- */
@@ -436,6 +424,12 @@ CC_PRIVATE bool type_is_initializer_aggregate(cc::Context *c,
 CC_PRIVATE cc::AstQualifiedType canon(cc::Context *c, cc::AstQualifiedType t);
 CC_PRIVATE bool type_is_signed(cc::Context *c, cc::AstQualifiedType t);
 CC_PRIVATE uint32_t type_hash(const cc::Ctype *t);
+CC_PRIVATE bool type_equal(const cc::Ctype *a, const cc::Ctype *b);
+/* whether the function type x is this one */
+CC_PRIVATE bool type_is_function(const cc::Context *c, uint32_t x,
+                                 cc::AstQualifiedType ret,
+                                 const cc::AstQualifiedType *par, uint32_t n,
+                                 int flags);
 CC_PRIVATE uint32_t type_function_hash(cc::AstQualifiedType ret,
                                        const cc::AstQualifiedType *par,
                                        uint32_t n, int flags);
@@ -597,8 +591,8 @@ CC_PRIVATE void report_forward_note(cc::Context *c, cc::AstQualifiedType t);
 CC_PRIVATE uint32_t node_new_operands(cc::Context *c, int op,
                                       cc::AstQualifiedType ty, uint32_t loc,
                                       uint32_t a, uint32_t b);
-CC_PRIVATE void id_list_init(cc::IdList *v);
-CC_PRIVATE void id_list_append(cc::Context *c, cc::IdList *v, uint32_t x);
+CC_PRIVATE void id_list_init(cc::Context *c, cc::IdList *v);
+CC_PRIVATE void id_list_append(cc::IdList *v, uint32_t x);
 CC_PRIVATE uint32_t id_list_freeze(cc::Context *c, const cc::IdList *v);
 CC_PRIVATE uint32_t node_integer_new(cc::Context *c, I128 v,
                                      cc::AstQualifiedType ty, uint32_t loc);

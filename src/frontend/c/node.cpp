@@ -64,33 +64,26 @@ CC_PRIVATE uint32_t node_new_operands(cc::Context *c, int op,
     return i;
 }
 
-CC_PRIVATE void id_list_init(cc::IdList *v)
+CC_PRIVATE void id_list_init(cc::Context *c, cc::IdList *v)
 {
-    v->v = v->inl, v->n = 0, v->cap = 16;
+    *v = cc::IdList(common::InlineAllocator<64, cc::HeapTableAllocator>(
+        cc::HeapTableAllocator{c}));
 }
 
-CC_PRIVATE void id_list_append(cc::Context *c, cc::IdList *v, uint32_t x)
+CC_PRIVATE void id_list_append(cc::IdList *v, uint32_t x)
 {
-    if (v->n == v->cap) [[unlikely]] {
-        auto *nv = static_cast<uint32_t *>(
-            cc::heap_allocate(c, v->cap * 2 * sizeof(uint32_t)));
-
-        memcpy(nv, v->v, v->n * sizeof(uint32_t));
-        v->v = nv;
-        v->cap *= 2;
-    }
-    v->v[v->n++] = x;
+    v->push_back(x);
 }
 
 CC_PRIVATE uint32_t id_list_freeze(cc::Context *c, const cc::IdList *v)
 {
     uint32_t at = c->nlist, *d = &c->lists[at];
 
-    /* 16-byte blocks, inline: v->v has room for n rounded up to 16 (inl[16], doubling),
+    /* 16-byte blocks, inline: a list has room for n rounded up to 8 (vector_capacity),
 	   and c->lists past nlist is free (reserved) */
-    for (uint32_t i = 0; i < v->n; i += 4)
-        memcpy(d + i, v->v + i, 16);
-    c->nlist += v->n;
+    for (uint32_t i = 0; i < v->size(); i += 4)
+        memcpy(d + i, v->data() + i, 16);
+    c->nlist += v->size();
     return at;
 }
 

@@ -162,7 +162,7 @@ static void vl_target_after_blocks(void *ctx)
        so each name is a brk behind the blocks, apart from the others (as distinct addresses) */
     const VirbuildContext *context = l->context->vir_builder;
     if (context->indirect_dispatch == VIRBUILD_BLOCK_NONE)
-        for (uint32_t k = 0; k < context->indirect_count; k++) {
+        for (auto indirect_target : context->indirect_targets) {
             CodegenContext *e = l->context;
             uint32_t entry = a64_label_new(e);
 
@@ -170,9 +170,8 @@ static void vl_target_after_blocks(void *ctx)
             a64_label_define_forced(e, entry);
             A64Record *r = a64_record_emit(e, A64OpRaw);
             r->offset = static_cast<int32_t>(e->raw.n);
-            codegen_reference_name_append(
-                e->compile_context, &e->raw,
-                context->indirect_targets[k].reference);
+            codegen_reference_name_append(e->compile_context, &e->raw,
+                                          indirect_target.reference);
             common::vtext_char_append(&e->raw, ':');
             r->reference = static_cast<uint32_t>(e->raw.n) -
                            static_cast<uint32_t>(r->offset);
@@ -383,16 +382,10 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
         ao.private_spills = returns_twice;
 
         a64_vir_context.context = e, a64_vir_context.function = f;
-        a64_vir_thread_state_instance.low32 =
-            static_cast<uint8_t *>(common::vector_reserve(
-                a64_vir_thread_state_instance.low32,
-                &a64_vir_thread_state_instance.low32_capacity,
-                f->insn_count + 1, 1));
-        a64_vir_thread_state_instance.needs_fallthrough =
-            static_cast<uint8_t *>(common::vector_reserve(
-                a64_vir_thread_state_instance.needs_fallthrough,
-                &a64_vir_thread_state_instance.fallthrough_capacity,
-                f->insn_count + 1, 1));
+        a64_vir_thread_state_instance.low32.resize_for_overwrite(f->insn_count +
+                                                                 1);
+        a64_vir_thread_state_instance.needs_fallthrough.resize_for_overwrite(
+            f->insn_count + 1);
         a64_vir_context.ret32 = KIND(c, ft->base) != cc::AstTypeVoid &&
                                 codegen_type_is_integer(c, ft->base) &&
                                 codegen_type_size(c, ft->base) <= 4;
@@ -401,15 +394,16 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
             em_tail_caller_ok(e, s) &&
             !virbuild_tail_call_reason(
                 e, f,
-                static_cast<uint8_t *>(memset(
-                    a64_vir_thread_state_instance.low32, 0, f->insn_count)));
+                static_cast<uint8_t *>(
+                    memset(a64_vir_thread_state_instance.low32.data(), 0,
+                           f->insn_count)));
         /* (a variadic function's save areas are stored at the entry, in the frame) */
         bool variadic_saves =
             (f->flags & vir::VirFunctionFlagVariadic) && !CODEGEN_IS_DARWIN(c);
         if (e->unit->options->optimize.shrink_wrap &&
             !e->unit->cleanups_disabled && !variadic_saves &&
             !(e->unit->options->cfi && !CODEGEN_IS_DARWIN(c))) {
-            memset(a64_vir_thread_state_instance.needs_fallthrough, 0,
+            memset(a64_vir_thread_state_instance.needs_fallthrough.data(), 0,
                    f->insn_count);
             for (uint32_t b = 0; b < f->block_count; b++)
                 for (uint32_t i = f->blocks[b].first;
@@ -423,7 +417,8 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
                                                                b, i));
                     }
             ao.shrink = true;
-            ao.no_frame = a64_vir_thread_state_instance.needs_fallthrough;
+            ao.no_frame =
+                a64_vir_thread_state_instance.needs_fallthrough.data();
         }
         if (!vir::alloc(f, &context->loops, &regs, &ao, &context->allocation)) {
             *why = VIRBUILD_FAILURE(allocation_failed);
@@ -441,75 +436,45 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     codegen::debug_locations_build(e, f, &regs);
     a64_vir_context.context = e, a64_vir_context.function = f,
     a64_vir_context.allocation = &context->allocation;
-    a64_vir_thread_state_instance.slot_offsets =
-        static_cast<int64_t *>(common::vector_reserve(
-            a64_vir_thread_state_instance.slot_offsets,
-            &a64_vir_thread_state_instance.slot_offset_capacity,
-            f->slot_count + 1, sizeof(int64_t)));
-    a64_vir_thread_state_instance.spill_offsets =
-        static_cast<int64_t *>(common::vector_reserve(
-            a64_vir_thread_state_instance.spill_offsets,
-            &a64_vir_thread_state_instance.spill_offset_capacity,
-            context->allocation.spill_count + 1, sizeof(int64_t)));
-    a64_vir_thread_state_instance.labels = static_cast<uint32_t *>(
-        common::vector_reserve(a64_vir_thread_state_instance.labels,
-                               &a64_vir_thread_state_instance.label_capacity,
-                               f->block_count + 1, sizeof(uint32_t)));
-    a64_vir_thread_state_instance.uses = static_cast<uint8_t *>(
-        common::vector_reserve(a64_vir_thread_state_instance.uses,
-                               &a64_vir_thread_state_instance.uses_capacity,
-                               f->insn_count + 1, 1));
-    a64_vir_thread_state_instance.low32 = static_cast<uint8_t *>(
-        common::vector_reserve(a64_vir_thread_state_instance.low32,
-                               &a64_vir_thread_state_instance.low32_capacity,
-                               f->insn_count + 1, 1));
-    a64_vir_thread_state_instance.chases = static_cast<uint32_t *>(
-        common::vector_reserve(a64_vir_thread_state_instance.chases,
-                               &a64_vir_thread_state_instance.chase_capacity,
-                               f->block_count + 1, sizeof(uint32_t)));
-    a64_vir_thread_state_instance.path = static_cast<uint32_t *>(
-        common::vector_reserve(a64_vir_thread_state_instance.path,
-                               &a64_vir_thread_state_instance.path_capacity,
-                               f->block_count + 1, sizeof(uint32_t)));
-    a64_vir_context.slot_offsets = a64_vir_thread_state_instance.slot_offsets,
-    a64_vir_context.spill_offsets = a64_vir_thread_state_instance.spill_offsets,
-    a64_vir_context.labels = a64_vir_thread_state_instance.labels,
-    a64_vir_context.uses = a64_vir_thread_state_instance.uses,
-    a64_vir_context.low32 = a64_vir_thread_state_instance.low32;
-    a64_vir_context.chases = a64_vir_thread_state_instance.chases;
-    a64_vir_thread_state_instance.order = static_cast<uint32_t *>(
-        common::vector_reserve(a64_vir_thread_state_instance.order,
-                               &a64_vir_thread_state_instance.order_capacity,
-                               f->block_count + 1, sizeof(uint32_t)));
-    a64_vir_thread_state_instance.order_positions =
-        static_cast<uint32_t *>(common::vector_reserve(
-            a64_vir_thread_state_instance.order_positions,
-            &a64_vir_thread_state_instance.order_position_capacity,
-            f->block_count + 1, sizeof(uint32_t)));
-    a64_vir_thread_state_instance.head_labels =
-        static_cast<uint32_t *>(common::vector_reserve(
-            a64_vir_thread_state_instance.head_labels,
-            &a64_vir_thread_state_instance.head_label_capacity,
-            f->block_count + 1, sizeof(uint32_t)));
-    a64_vir_thread_state_instance.epilogue_labels =
-        static_cast<uint32_t *>(common::vector_reserve(
-            a64_vir_thread_state_instance.epilogue_labels,
-            &a64_vir_thread_state_instance.epilogue_label_capacity,
-            f->block_count + 1, sizeof(uint32_t)));
-    memset(a64_vir_thread_state_instance.epilogue_labels, 0,
-           static_cast<size_t>(f->block_count + 1) * sizeof(uint32_t));
-    a64_vir_context.order = a64_vir_thread_state_instance.order,
+    a64_vir_thread_state_instance.slot_offsets.resize_for_overwrite(
+        f->slot_count + 1);
+    a64_vir_thread_state_instance.spill_offsets.resize_for_overwrite(
+        context->allocation.spill_count + 1);
+    a64_vir_thread_state_instance.labels.resize_for_overwrite(f->block_count +
+                                                              1);
+    a64_vir_thread_state_instance.uses.resize_for_overwrite(f->insn_count + 1);
+    a64_vir_thread_state_instance.low32.resize_for_overwrite(f->insn_count + 1);
+    a64_vir_thread_state_instance.chases.resize_for_overwrite(f->block_count +
+                                                              1);
+    a64_vir_thread_state_instance.path.resize_for_overwrite(f->block_count + 1);
+    a64_vir_context.slot_offsets =
+        a64_vir_thread_state_instance.slot_offsets.data(),
+    a64_vir_context.spill_offsets =
+        a64_vir_thread_state_instance.spill_offsets.data(),
+    a64_vir_context.labels = a64_vir_thread_state_instance.labels.data(),
+    a64_vir_context.uses = a64_vir_thread_state_instance.uses.data(),
+    a64_vir_context.low32 = a64_vir_thread_state_instance.low32.data();
+    a64_vir_context.chases = a64_vir_thread_state_instance.chases.data();
+    a64_vir_thread_state_instance.order.resize_for_overwrite(f->block_count +
+                                                             1);
+    a64_vir_thread_state_instance.order_positions.resize_for_overwrite(
+        f->block_count + 1);
+    a64_vir_thread_state_instance.head_labels.resize_for_overwrite(
+        f->block_count + 1);
+    a64_vir_thread_state_instance.epilogue_labels.assign(
+        size_t{f->block_count} + 1, 0);
+    a64_vir_context.order = a64_vir_thread_state_instance.order.data(),
     a64_vir_context.order_positions =
-        a64_vir_thread_state_instance.order_positions,
+        a64_vir_thread_state_instance.order_positions.data(),
     a64_vir_context.loops = &context->loops;
     a64_vir_context.drv = VCC_LITERAL(
         VirbuildLowering, .target = &vl_lowering_target,
         .ctx = &a64_vir_context, .f = f, .o = a64_vir_context.allocation,
         .lp = a64_vir_context.loops, .order = a64_vir_context.order,
         .position = a64_vir_context.order_positions,
-        .rotation = a64_vir_thread_state_instance.head_labels,
+        .rotation = a64_vir_thread_state_instance.head_labels.data(),
         .chase = a64_vir_context.chases,
-        .path = a64_vir_thread_state_instance.path,
+        .path = a64_vir_thread_state_instance.path.data(),
         .block_label = a64_vir_context.labels,
         .optimize = !e->unit->cleanups_disabled,
         .rotate = e->unit->options->optimize.rotate_loops,
@@ -529,7 +494,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
         !virbuild_tail_call_reason(
             e, f,
             static_cast<uint8_t *>(
-                memset(a64_vir_thread_state_instance.low32, 0,
+                memset(a64_vir_thread_state_instance.low32.data(), 0,
                        f->insn_count))); /* (scratch until filled) */
     vir::uses_count(f, a64_vir_context.uses);
     vir::demand_low32_compute(f, a64_vir_context.ret32, a64_vir_context.low32);
@@ -537,7 +502,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     /* Keep result tables queued by the VIR walker: end_function emits them. */
     /* the emitter's per-function state, as emit_function1 sets it */
     e->record_count = 0;
-    e->debug_row_count = 0;
+    e->debug_rows.clear();
     e->raw.n = 0;
     e->label_count = 0;
     e->frame_offset = e->frame_maximum = e->outgoing_argument_bytes_max = 0;
@@ -558,7 +523,8 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
         (!e->eh_function || getenv("VCC_TEST_EXCEPTIONS_LOWERING") != nullptr))
         a64_vir_fail(&a64_vir_context, VIRBUILD_FAILURE(exceptions_lowering));
     e->case_count = 0;
-    e->jump_table_count = e->jump_table_label_count = 0;
+    e->jump_tables.clear();
+    e->jump_table_labels.clear();
     e->is_reachable = true;
     e->top_symbol = s;
     e->asm_statement_count = 0;

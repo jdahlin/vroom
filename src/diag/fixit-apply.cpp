@@ -7,6 +7,7 @@
 #include "common/literal.h"
 #include "../frontend/pp/pp-internal.h"
 #include "common/buffer.h"
+#include "common/vector.h"
 #include <ctype.h>
 #include <errno.h>
 
@@ -21,10 +22,7 @@ struct DiagFixitEdit {
     const char *s;
 };
 
-struct DiagFixitEditList {
-    DiagFixitEdit *v;
-    uint32_t n, cap;
-};
+using DiagFixitEditList = common::vector<DiagFixitEdit>;
 
 static void diag_fixit_edit_add(const pp::Context *p, DiagFixitEditList *x,
                                 const pp::DiagRecord *d, bool machine)
@@ -38,13 +36,11 @@ static void diag_fixit_edit_add(const pp::Context *p, DiagFixitEditList *x,
             k->e < k->b || k->e - f->location_base > f->lex_file->size ||
             !f->lex_file->path)
             continue;
-        if (x->n == x->cap)
-            x->v = static_cast<DiagFixitEdit *>(realloc(
-                x->v, (x->cap = x->cap ? x->cap * 2 : 64) * sizeof(*x->v)));
-        x->v[x->n] =
-            VCC_LITERAL(DiagFixitEdit, f->lex_file, k->b - f->location_base,
-                        k->e - f->location_base, x->n, k->s);
-        x->n++;
+        x->push_back({.f = f->lex_file,
+                      .b = k->b - f->location_base,
+                      .e = k->e - f->location_base,
+                      .seq = x->size(),
+                      .s = k->s});
     }
 }
 
@@ -79,18 +75,17 @@ static void diag_fixit_edits_collect(const pp::Context *p, DiagFixitEditList *x,
                 break;
             }
     }
-    if (x->n)
-        std::sort(x->v, x->v + x->n, diag_fixit_edit_before);
-    for (uint32_t i = 0; i < x->n; i++) {
-        const DiagFixitEdit *a = &x->v[i], *l = k ? &x->v[k - 1] : nullptr;
+    std::sort(x->begin(), x->end(), diag_fixit_edit_before);
+    for (uint32_t i = 0; i < x->size(); i++) {
+        const DiagFixitEdit *a = &(*x)[i], *l = k ? &(*x)[k - 1] : nullptr;
 
         if (l && l->f == a->f &&
             (a->b < l->e || (a->b == l->b && a->e == l->e &&
                              (a->b != a->e || !strcmp(a->s, l->s)))))
             continue;
-        x->v[k++] = *a;
+        (*x)[k++] = *a;
     }
-    x->n = k;
+    x->resize(k);
 }
 
 /* src[lo, hi) with the edits v[0, n) (inside it) applied */
@@ -243,11 +238,11 @@ static void diag_fixit_patch_format(common::Buffer *b, const lex::File *f,
 static void diag_fixit_file_write(pp::Context *p, int fd, const lex::File *f,
                                   const DiagFixitEdit *v, uint32_t n)
 {
-    std::array<char, 4096> path;
-    std::array<char, 4200> tmp;
+    std::array<char, 4096> path{};
+    std::array<char, 4200> tmp{};
     const char *fp = f->path;
     common::Buffer o = {.p = nullptr};
-    port::FileStat st;
+    port::FileStat st{};
     int out;
 
     if (!port::path_is_absolute(fp) && p->options->cwd)
@@ -263,8 +258,7 @@ static void diag_fixit_file_write(pp::Context *p, int fd, const lex::File *f,
     }
     if (!port::path_stat(fp, &st))
         (void)port::file_set_mode(out, st.st_mode & 07777);
-    if (port::file_write_bytes(out, o.p ? o.p : "", o.n) !=
-            static_cast<ptrdiff_t>(o.n) ||
+    if (!port::file_write_all(out, o.p ? o.p : "", o.n) ||
         port::file_close(out) || port::path_rename(tmp.data(), fp)) {
         dprintf(fd, "vcc: error: cannot write '%s': %s\n", fp, strerror(errno));
         port::path_remove(tmp.data());
@@ -290,26 +284,26 @@ VPRIV void diag_fixit_output(pp::Context *p)
     }
 
     for (int machine = 0; machine < 2; machine++) {
-        DiagFixitEditList x = {.v = nullptr};
+        DiagFixitEditList x;
         common::Buffer b = {.p = nullptr};
 
         if (!(machine ? p->options->fix_apply : p->options->diag_patch))
             continue;
         diag_fixit_edits_collect(p, &x, machine);
-        for (uint32_t i = 0; i < x.n;) {
+        for (uint32_t i = 0; i < x.size();) {
             uint32_t j = i;
 
-            while (j < x.n && x.v[j].f == x.v[i].f)
+            while (j < x.size() && x[j].f == x[i].f)
                 j++;
             if (machine)
-                diag_fixit_file_write(p, fd, x.v[i].f, x.v + i, j - i);
+                diag_fixit_file_write(p, fd, x[i].f, x.data() + i, j - i);
             else
-                diag_fixit_patch_format(&b, x.v[i].f, x.v + i, j - i);
+                diag_fixit_patch_format(&b, x[i].f, x.data() + i, j - i);
             i = j;
         }
         if (b.n)
-            (void)!port::file_write_bytes(fd, b.p, b.n);
-        free(b.p), free(x.v);
+            (void)port::file_write_all(fd, b.p, b.n);
+        free(b.p), x.release();
     }
 }
 

@@ -97,7 +97,7 @@ void viralloc_debug_locations_print(common::Buffer *out, vir::Function *f,
     vir::DebugLocations d;
 
     vir::debug_locations_build(f, regs, o, &d);
-    for (const auto &r : common::vspan(d.runs, d.run_count)) {
+    for (const auto &r : d.runs) {
         std::array<char, 16> where;
 
         switch (r.kind) {
@@ -684,7 +684,7 @@ int main(int argc, char **argv)
                                      perr.col, perr.message);
         goto done;
     }
-    for (uint32_t fi = 0; fi < u.function_count; fi++) {
+    for (uint32_t fi = 0; fi < u.functions.size(); fi++) {
         vir::Function f;
         vir::Loops lp;
         common::Buffer ver = {.p = nullptr};

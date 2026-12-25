@@ -28,8 +28,8 @@ static uint32_t builtin_bit_count_fixed(cc::Context *c, int id, uint32_t x,
     } else {
         fid = cc::CcBuiltinPopcount;
     }
-    cc::id_list_init(&args);
-    cc::id_list_append(c, &args, x);
+    cc::id_list_init(c, &args);
+    cc::id_list_append(&args, x);
     return cc::builtin_node_new(c, fid, cc::type_basic(cc::AstTypeInt), loc,
                                 &args);
 }
@@ -45,7 +45,7 @@ CC_PRIVATE uint32_t lowering_local_new(cc::Context *c, cc::IdList *body,
     uint32_t var = cc::node_new(c, cc::AstNodeVariable, t, loc);
     AST_NODE(var)->a = sym;
     AST_NODE(var)->flags = cc::AstNodeFlagLvalue;
-    cc::id_list_append(c, body,
+    cc::id_list_append(body,
                        cc::node_new_operands(c, cc::AstNodeDeclaration,
                                              cc::type_basic(cc::AstTypeVoid),
                                              loc, sym, init));
@@ -56,7 +56,7 @@ CC_PRIVATE void lowering_statement_append(cc::Context *c, cc::IdList *body,
                                           uint32_t n, uint32_t loc)
 {
     cc::id_list_append(
-        c, body, cc::statement_new(c, cc::AstNodeExpression, loc, n, 0, 0));
+        body, cc::statement_new(c, cc::AstNodeExpression, loc, n, 0, 0));
 }
 
 CC_PRIVATE uint32_t builtin_bit_count_bitint(cc::Context *c, int id, uint32_t x,
@@ -103,9 +103,9 @@ CC_PRIVATE uint32_t builtin_bit_count_bitint(cc::Context *c, int id, uint32_t x,
                                  loc));
     }
     cc::IdList body, loop, found;
-    cc::id_list_init(&body);
-    cc::id_list_init(&loop);
-    cc::id_list_init(&found);
+    cc::id_list_init(c, &body);
+    cc::id_list_init(c, &loop);
+    cc::id_list_init(c, &found);
     uint32_t value = cc::lowering_local_new(
         c, &body, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(x)->ty), x, loc);
     uint32_t fb = 0;
@@ -165,14 +165,13 @@ CC_PRIVATE uint32_t builtin_bit_count_bitint(cc::Context *c, int id, uint32_t x,
             cc::assignment_build(c, lex::LexTokenPlus, result, count, loc),
             loc);
         cc::id_list_append(
-            c, &found, cc::statement_new(c, cc::AstNodeBreak, loc, 0, 0, 0));
+            &found, cc::statement_new(c, cc::AstNodeBreak, loc, 0, 0, 0));
         uint32_t block =
             cc::statement_new(c, cc::AstNodeBlock, loc, 0,
-                              cc::id_list_freeze(c, &found), found.n);
-        cc::id_list_append(c, &loop,
-                           cc::statement_new(c, cc::AstNodeIf, loc,
-                                             cc::node_rvalue(c, word), block,
-                                             0));
+                              cc::id_list_freeze(c, &found), found.size());
+        cc::id_list_append(&loop, cc::statement_new(c, cc::AstNodeIf, loc,
+                                                    cc::node_rvalue(c, word),
+                                                    block, 0));
         cc::lowering_statement_append(
             c, &loop,
             cc::assignment_build(
@@ -197,10 +196,10 @@ CC_PRIVATE uint32_t builtin_bit_count_bitint(cc::Context *c, int id, uint32_t x,
         cc::node_integer_new(c, id == cc::CcBuiltinClzg ? 0 : limbs,
                              cc::type_basic(cc::AstTypeInt), loc),
         loc);
-    uint32_t block = cc::statement_new(c, cc::AstNodeBlock, loc, 0,
-                                       cc::id_list_freeze(c, &loop), loop.n);
+    uint32_t block = cc::statement_new(
+        c, cc::AstNodeBlock, loc, 0, cc::id_list_freeze(c, &loop), loop.size());
     cc::id_list_append(
-        c, &body, cc::statement_new(c, cc::AstNodeWhile, loc, cond, block, 0));
+        &body, cc::statement_new(c, cc::AstNodeWhile, loc, cond, block, 0));
     uint32_t out = cc::node_rvalue(c, result);
     if (id == cc::CcBuiltinClzg && (bits & 63))
         out = cc::binary_build(
@@ -218,7 +217,7 @@ CC_PRIVATE uint32_t builtin_bit_count_bitint(cc::Context *c, int id, uint32_t x,
     }
     cc::lowering_statement_append(c, &body, out, loc);
     block = cc::statement_new(c, cc::AstNodeBlock, loc, 0,
-                              cc::id_list_freeze(c, &body), body.n);
+                              cc::id_list_freeze(c, &body), body.size());
     out = cc::node_new(c, cc::AstNodeStatementExpression,
                        cc::type_basic(cc::AstTypeInt), loc);
     AST_NODE(out)->a = block;
@@ -239,9 +238,9 @@ CC_PRIVATE uint32_t builtin_bit_count_generic(cc::Context *c, int id,
     if (id == cc::CcBuiltinPopcountg)
         maxargs = 1;
     cc::builtin_arguments_parse(c, &args);
-    if (!args.n || args.n > maxargs) {
+    if (args.empty() || args.size() > maxargs) {
         unsigned int want = 0;
-        if (args.n) {
+        if (!args.empty()) {
             want = maxargs;
         } else {
             want = 1;
@@ -249,15 +248,15 @@ CC_PRIVATE uint32_t builtin_bit_count_generic(cc::Context *c, int id,
         cc::builtin_arity_check(c, loc, want, &args);
         return cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt), loc);
     }
-    x = cc::conversion_decay(c, args.v[0]);
+    x = cc::conversion_decay(c, args[0]);
     xt = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(x)->ty);
     if (!cc::type_is_integer(c, xt) || cc::type_is_signed(c, xt)) {
         cc::report_error(c, AST_NODE(x)->loc,
                          "1st argument must be a scalar unsigned integer type");
         return cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt), loc);
     }
-    if (args.n == 2) {
-        uint32_t y = cc::conversion_decay(c, args.v[1]);
+    if (args.size() == 2) {
+        uint32_t y = cc::conversion_decay(c, args[1]);
         cc::AstQualifiedType ft = cc::node_promoted_type(c, y);
         if (AST_TYPE_KIND(c, ft) != cc::AstTypeInt || AST_TYPE(c, ft)->n) {
             cc::report_error(
@@ -375,22 +374,22 @@ CC_PRIVATE uint32_t builtin_rotate_build(cc::Context *c, const cc::Builtin *b,
     uint32_t prex = 0, precount = 0, pren = 0;
 
     cc::builtin_arguments_parse(c, &args);
-    if (args.n != 2) {
+    if (args.size() != 2) {
         cc::builtin_arity_check(c, loc, 2, &args);
         return cc::node_error_new(c, loc);
     }
-    args.v[0] = cc::conversion_decay(c, args.v[0]);
-    args.v[1] = cc::conversion_decay(c, args.v[1]);
+    args[0] = cc::conversion_decay(c, args[0]);
+    args[1] = cc::conversion_decay(c, args[1]);
     cc::AstQualifiedType t = AST_QUALIFIED_TYPE_UNQUALIFIED(
-                             AST_NODE(args.v[0])->ty),
-                         ct = AST_NODE(args.v[1])->ty;
+                             AST_NODE(args[0])->ty),
+                         ct = AST_NODE(args[1])->ty;
     if (!cc::type_is_integer(c, t) || cc::type_is_signed(c, t)) {
-        cc::report_error(c, AST_NODE(args.v[0])->loc,
+        cc::report_error(c, AST_NODE(args[0])->loc,
                          "rotation operand must have unsigned integer type");
         return cc::node_error_new(c, loc);
     }
     if (!cc::type_is_integer(c, ct)) {
-        cc::report_error(c, AST_NODE(args.v[1])->loc,
+        cc::report_error(c, AST_NODE(args[1])->loc,
                          "rotation count must have integer type");
         return cc::node_error_new(c, loc);
     }
@@ -414,10 +413,9 @@ CC_PRIVATE uint32_t builtin_rotate_build(cc::Context *c, const cc::Builtin *b,
                                               : cc::AstTypeUint128);
     }
     uint32_t x = cc::lowering_once(
-        c, cc::conversion_apply(c, cc::node_rvalue(c, args.v[0]), work), &prex);
+        c, cc::conversion_apply(c, cc::node_rvalue(c, args[0]), work), &prex);
     uint32_t count = cc::lowering_once(
-        c, cc::conversion_apply(c, cc::node_rvalue(c, args.v[1]), ct),
-        &precount);
+        c, cc::conversion_apply(c, cc::node_rvalue(c, args[1]), ct), &precount);
     uint32_t n =
         cc::binary_build(c, lex::LexTokenPercent, cc::node_rvalue(c, count),
                          cc::node_integer_new(c, bits, ct, loc), loc);

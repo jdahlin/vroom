@@ -1,4 +1,5 @@
-/* vtest's small text helpers (suite.h): text_dup, text_format, file_text.  A file of their own: the runner-only
+/* vtest's small text helpers (suite.h): text_dup, text_format, file_text,
+   stream_text.  A file of their own: the runner-only
    vtest (test-list-main.cpp) links them without the suites. */
 #include "suite.h"
 #include "port/fd.h"
@@ -41,24 +42,36 @@ char *file_text(const char *path, size_t *length)
     size_t capacity = 4096;
     if (!port::file_stat(fd, &st) && st.st_size > 0)
         capacity = static_cast<size_t>(st.st_size) + 1;
-    char *r = static_cast<char *>(malloc(capacity + 1));
-    size_t got = 0;
-    for (;;) {
-        if (got ==
-            capacity) { /* (a file that grew, or a size that was not known) */
-            capacity *= 2;
-            r = static_cast<char *>(realloc(r, capacity + 1));
-        }
-        intptr_t n = port::file_read_bytes(fd, r + got, capacity - got);
+    common::Buffer text = {};
+    for (;; capacity = 4096) { /* (again for a file that grew) */
+        common::buffer_reserve(&text, capacity);
+        intptr_t n =
+            port::file_read_bytes(fd, text.p + text.n, text.cap - text.n - 1);
         if (n <= 0)
             break;
-        got += static_cast<size_t>(n);
+        text.n += static_cast<size_t>(n);
     }
     port::file_close(fd);
-    r[got] = 0;
+    text.p[text.n] = 0;
     if (length)
-        *length = got;
-    return r;
+        *length = text.n;
+    return text.p;
+}
+
+char *stream_text(FILE *f, size_t *length)
+{
+    common::Buffer text = {};
+    for (;;) {
+        common::buffer_reserve(&text, 4096);
+        size_t n = fread(text.p + text.n, 1, text.cap - text.n - 1, f);
+        if (!n)
+            break;
+        text.n += n;
+    }
+    text.p[text.n] = 0;
+    if (length)
+        *length = text.n;
+    return text.p;
 }
 
 } // namespace vtest_suite

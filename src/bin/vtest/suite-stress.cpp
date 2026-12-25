@@ -492,44 +492,11 @@ constexpr std::array<StressCase, 54> table = {{
      .main_file = "a.c"},
 }};
 
-struct Text {
-    char *v = nullptr;
-    size_t n = 0, cap = 0;
-    void reserve(size_t more)
-    {
-        if (n + more + 1 > cap) {
-            cap = (n + more + 1) * 2;
-            v = static_cast<char *>(realloc(v, cap));
-        }
-    }
-    void add(const char *s)
-    {
-        size_t k = strlen(s);
-        reserve(k);
-        memcpy(v + n, s, k);
-        n += k;
-        v[n] = 0;
-    }
-    void repeat(const char *s, long count)
-    {
-        size_t k = strlen(s);
-        reserve(k * static_cast<size_t>(count));
-        for (long i = 0; i < count; i++) {
-            memcpy(v + n, s, k);
-            n += k;
-        }
-        v[n] = 0;
-    }
-    VFORMAT(2, 3) void addf(const char *format, ...)
-    {
-        std::array<char, 512> line = {};
-        va_list ap;
-        va_start(ap, format);
-        vsnprintf(line.data(), line.size(), format, ap);
-        va_end(ap);
-        add(line.data());
-    }
-};
+void repeat(common::Buffer *t, const char *s, long count)
+{
+    for (long i = 0; i < count; i++)
+        common::buffer_string_append(t, s);
+}
 
 void file_write(const char *dir, const char *name, const char *text,
                 size_t length)
@@ -543,161 +510,167 @@ void file_write(const char *dir, const char *name, const char *text,
     free(path);
 }
 
-void file_text_write(const char *dir, const char *name, Text &t)
+void file_text_write(const char *dir, const char *name, common::Buffer *t)
 {
-    file_write(dir, name, t.v, t.n);
+    file_write(dir, name, t->p, t->n);
 }
 
-void nest(Text &t, const char *open, const char *close, long n,
+void nest(common::Buffer *t, const char *open, const char *close, long n,
           const char *inner)
 {
-    t.repeat(open, n);
-    t.add(inner);
-    t.repeat(close, n);
+    repeat(t, open, n);
+    common::buffer_string_append(t, inner);
+    repeat(t, close, n);
 }
 
 /* the source of a right-nested expression of N levels over a volatile array */
-void right_nest(Text &t, int n)
+void right_nest(common::Buffer *t, int n)
 {
-    t.add("volatile long a[64];\nlong f(long x) { return ");
+    common::buffer_string_append(
+        t, "volatile long a[64];\nlong f(long x) { return ");
     char *e = text_dup("a[0]");
     for (int i = 0; i < n; i++) {
         char *next = text_format("a[%d] + x * (%s)", i % 64, e);
         free(e);
         e = next;
     }
-    t.add(e);
-    t.add("; }\n");
+    common::buffer_string_append(t, e);
+    common::buffer_string_append(t, "; }\n");
 }
 
 /* write the case's files into dir; false for a case that needs none apart from what is named */
 void generate(const StressCase &c, const char *dir, const char *root)
 {
     const char *name = c.name;
-    Text t;
+    common::Buffer t = {};
     if (!strcmp(name, "paren-200k")) {
-        t.add("int x = ");
-        nest(t, "(", ")", 200000, "1");
-        t.add(";\n");
+        common::buffer_string_append(&t, "int x = ");
+        nest(&t, "(", ")", 200000, "1");
+        common::buffer_string_append(&t, ";\n");
     } else if (!strcmp(name, "unary-minus-300k")) {
-        t.add("int x = ");
-        t.repeat("- ", 300000);
-        t.add("1;\n");
+        common::buffer_string_append(&t, "int x = ");
+        repeat(&t, "- ", 300000);
+        common::buffer_string_append(&t, "1;\n");
     } else if (!strcmp(name, "ternary-100k")) {
-        t.add("int x = ");
-        t.repeat("1 ? ", 100000);
-        t.add("1");
-        t.repeat(" : 0", 100000);
-        t.add(";\n");
+        common::buffer_string_append(&t, "int x = ");
+        repeat(&t, "1 ? ", 100000);
+        common::buffer_string_append(&t, "1");
+        repeat(&t, " : 0", 100000);
+        common::buffer_string_append(&t, ";\n");
     } else if (!strcmp(name, "cast-chain-100k")) {
-        t.add("long x = ");
-        t.repeat("(long)", 100000);
-        t.add("1;\n");
+        common::buffer_string_append(&t, "long x = ");
+        repeat(&t, "(long)", 100000);
+        common::buffer_string_append(&t, "1;\n");
     } else if (!strcmp(name, "block-nest-5000")) {
-        t.add("void f(void) ");
-        nest(t, "{", "}", 5000, "");
-        t.add("\n");
+        common::buffer_string_append(&t, "void f(void) ");
+        nest(&t, "{", "}", 5000, "");
+        common::buffer_string_append(&t, "\n");
     } else if (!strcmp(name, "pointer-10k")) {
-        t.add("int ");
-        t.repeat("* ", 10000);
-        t.add("p;\n");
+        common::buffer_string_append(&t, "int ");
+        repeat(&t, "* ", 10000);
+        common::buffer_string_append(&t, "p;\n");
     } else if (!strcmp(name, "implicit-int-stars")) {
-        t.add("static ");
-        t.repeat("*", 50);
-        t.add("x;\n");
+        common::buffer_string_append(&t, "static ");
+        repeat(&t, "*", 50);
+        common::buffer_string_append(&t, "x;\n");
     } else if (!strcmp(name, "pointer-200k-diagnosed")) {
-        t.add("int ");
-        t.repeat("*", 200000);
-        t.add("p = 1.5;\n");
+        common::buffer_string_append(&t, "int ");
+        repeat(&t, "*", 200000);
+        common::buffer_string_append(&t, "p = 1.5;\n");
     } else if (!strncmp(name, "case-labels-100k-", 17)) {
-        t.add("int f(int n) { switch(n) {");
+        common::buffer_string_append(&t, "int f(int n) { switch(n) {");
         bool forward = !strcmp(name + 17, "forward");
         for (int i = 0; i < 100000; i++) {
             int value = i;
             if (!forward)
                 value = 99999 - i;
-            t.addf("case %d:", value);
+            common::buffer_format_append(&t, "case %d:", value);
         }
-        t.add("return 1; default:return 2;} }\n");
+        common::buffer_string_append(&t, "return 1; default:return 2;} }\n");
     } else if (!strcmp(name, "case-labels-late-duplicate")) {
-        t.add("int f(int n) { switch(n) {");
+        common::buffer_string_append(&t, "int f(int n) { switch(n) {");
         for (int i = 0; i < 1000; i++)
-            t.addf("case %d:", i);
-        t.add("case 10:return 1;}return 0;}\n");
+            common::buffer_format_append(&t, "case %d:", i);
+        common::buffer_string_append(&t, "case 10:return 1;}return 0;}\n");
     } else if (!strncmp(name, "record-nest-100k-", 17)) {
         for (int i = 0; i < 100000; i++)
-            t.addf("struct s%d {", i);
-        t.add("int x;");
-        t.repeat("} x;", 100000);
-        t.add("\n");
+            common::buffer_format_append(&t, "struct s%d {", i);
+        common::buffer_string_append(&t, "int x;");
+        repeat(&t, "} x;", 100000);
+        common::buffer_string_append(&t, "\n");
     } else if (!strcmp(name, "pp-embed-limit-parens-200k")) {
-        t.add("int x[] = {\n#embed __FILE__ limit(");
-        nest(t, "(", ")", 200000, "1");
-        t.add(")\n};\n");
+        common::buffer_string_append(&t, "int x[] = {\n#embed __FILE__ limit(");
+        nest(&t, "(", ")", 200000, "1");
+        common::buffer_string_append(&t, ")\n};\n");
     } else if (!strcmp(name, "pp-if-parens-200k") ||
                !strcmp(name, "pp-if-parens-200k-preprocess")) {
-        t.add("#if ");
-        nest(t, "(", ")", 200000, "1");
-        t.add("\nint x;\n#endif\n");
+        common::buffer_string_append(&t, "#if ");
+        nest(&t, "(", ")", 200000, "1");
+        common::buffer_string_append(&t, "\nint x;\n#endif\n");
     } else if (!strcmp(name, "pp-macro-nest-100k")) {
-        t.add("#define F(x) x\nint y = ");
-        nest(t, "F(", ")", 100000, "1");
-        t.add(";\n");
+        common::buffer_string_append(&t, "#define F(x) x\nint y = ");
+        nest(&t, "F(", ")", 100000, "1");
+        common::buffer_string_append(&t, ";\n");
     } else if (!strcmp(name, "pp-expansion-33M")) {
-        t.add("#define D(x) x+x\nlong big = ");
-        nest(t, "D(", ")", 25, "1");
-        t.add(";\n");
+        common::buffer_string_append(&t, "#define D(x) x+x\nlong big = ");
+        nest(&t, "D(", ")", 25, "1");
+        common::buffer_string_append(&t, ";\n");
     } else if (!strcmp(name, "fatal-missing-include")) {
-        t.add("int x;\n#include \"missing.h\"\n");
+        common::buffer_string_append(&t, "int x;\n#include \"missing.h\"\n");
     } else if (!strcmp(name, "pp-include-self")) {
-        t.add("#include \"a.c\"\n");
+        common::buffer_string_append(&t, "#include \"a.c\"\n");
     } else if (!strcmp(name, "idents-7M")) {
         for (int i = 0; i < 7000000; i += 10) {
-            t.add("int ");
+            common::buffer_string_append(&t, "int ");
             for (int j = i; j < i + 10; j++) {
                 if (j > i)
-                    t.add(",");
-                t.addf("v%d", j);
+                    common::buffer_string_append(&t, ",");
+                common::buffer_format_append(&t, "v%d", j);
             }
-            t.add(";\n");
+            common::buffer_string_append(&t, ";\n");
         }
     } else if (!strcmp(name, "expr-right-nest-250")) {
-        right_nest(t, 250);
+        right_nest(&t, 250);
     } else if (!strcmp(name, "expr-right-nest-10k")) {
-        right_nest(t, 10000);
+        right_nest(&t, 10000);
     } else if (!strncmp(name, "bit-cast-memo-growth-", 21)) {
-        t.add("struct S { unsigned a[601]; };\nconstexpr struct S s = "
-              "__builtin_bit_cast(struct S,(struct S){{");
+        common::buffer_string_append(
+            &t, "struct S { unsigned a[601]; };\nconstexpr struct S s = "
+                "__builtin_bit_cast(struct S,(struct S){{");
         for (int i = 0; i < 600; i++)
-            t.add("__builtin_bit_cast(unsigned,__builtin_bit_cast(float,1u)),");
-        nest(t, "__builtin_bit_cast(unsigned,", ")", 40, "1u");
-        t.add("}});\nstatic_assert(s.a[0] == 1 && s.a[600] == 1);\n");
+            common::buffer_string_append(
+                &t,
+                "__builtin_bit_cast(unsigned,__builtin_bit_cast(float,1u)),");
+        nest(&t, "__builtin_bit_cast(unsigned,", ")", 40, "1u");
+        common::buffer_string_append(
+            &t, "}});\nstatic_assert(s.a[0] == 1 && s.a[600] == 1);\n");
     } else if (!strcmp(name, "struct-10k-members")) {
-        t.add("struct s {");
+        common::buffer_string_append(&t, "struct s {");
         for (int i = 0; i < 10000; i++)
-            t.addf(" int m%d;", i);
-        t.add(" } v;\n");
+            common::buffer_format_append(&t, " int m%d;", i);
+        common::buffer_string_append(&t, " } v;\n");
     } else if (!strcmp(name, "declarator-100-ptrs")) {
-        t.add("int ");
-        t.repeat("*", 100);
-        t.add("p;\n");
+        common::buffer_string_append(&t, "int ");
+        repeat(&t, "*", 100);
+        common::buffer_string_append(&t, "p;\n");
     } else if (!strcmp(name, "anon-nest-20")) {
-        t.add("struct s { ");
-        t.repeat("struct { ", 20);
-        t.add("int x; ");
-        t.repeat("}; ", 20);
-        t.add("} v;\nint f(void) { return v.x; }\n");
+        common::buffer_string_append(&t, "struct s { ");
+        repeat(&t, "struct { ", 20);
+        common::buffer_string_append(&t, "int x; ");
+        repeat(&t, "}; ", 20);
+        common::buffer_string_append(&t, "} v;\nint f(void) { return v.x; }\n");
     } else if (!strcmp(name, "call-300-args")) {
-        t.add("void g(int");
-        t.repeat(", int", 299);
-        t.add(");\nvoid f(void) { g(1");
-        t.repeat(", 1", 299);
-        t.add("); }\n");
+        common::buffer_string_append(&t, "void g(int");
+        repeat(&t, ", int", 299);
+        common::buffer_string_append(&t, ");\nvoid f(void) { g(1");
+        repeat(&t, ", 1", 299);
+        common::buffer_string_append(&t, "); }\n");
     } else if (!strcmp(name, "include-dirs-5000") ||
                !strcmp(name, "normal-c++")) {
-        t.add("int x;\n");
+        common::buffer_string_append(&t, "int x;\n");
     } else if (!strcmp(name, "write-error-closed-stdout")) {
-        t.add("struct s { int a; long b; };\nstruct s v;\n");
+        common::buffer_string_append(
+            &t, "struct s { int a; long b; };\nstruct s v;\n");
     } else if (!strcmp(name, "file-3g")) {
         char *path = text_format("%s/a.c", dir);
         FILE *f = fopen(path, "wb");
@@ -709,71 +682,76 @@ void generate(const StressCase &c, const char *dir, const char *root)
         free(path);
         return;
     } else if (!strcmp(name, "asm-rept-200M")) {
-        t.add(".rept 200000000\nnop\n.endr\n");
+        common::buffer_string_append(&t, ".rept 200000000\nnop\n.endr\n");
     } else if (!strcmp(name, "asm-space-512G")) {
-        t.add(".space 0x7fffffffff\n");
+        common::buffer_string_append(&t, ".space 0x7fffffffff\n");
     } else if (!strcmp(name, "asm-x86-branches-1500k")) {
         /* each branch closes a fragment: more than the object's old 1M */
-        t.add(".rept 1500000\njmp 1f\n1:\n.endr\n");
+        common::buffer_string_append(&t, ".rept 1500000\njmp 1f\n1:\n.endr\n");
     } else if (!strcmp(name, "asm-macro-recursion")) {
-        t.add(".macro m\nm\n.endm\nm\n");
+        common::buffer_string_append(&t, ".macro m\nm\n.endm\nm\n");
     } else if (!strcmp(name, "asm-x86-high-byte-rex-reg")) {
-        t.add("movb %r10b,%ah\n");
+        common::buffer_string_append(&t, "movb %r10b,%ah\n");
     } else if (!strcmp(name, "asm-x86-high-byte-rex-wide")) {
-        t.add("movzbq %ah,%rax\n");
+        common::buffer_string_append(&t, "movzbq %ah,%rax\n");
     } else if (!strcmp(name, "asm-x86-high-byte-rex-base")) {
-        t.add("addb %ch,(%r9)\n");
+        common::buffer_string_append(&t, "addb %ch,(%r9)\n");
     } else if (!strcmp(name, "parameters-30k")) {
         /* (each one's place once found by going over those before it) */
-        t.add("int f(int a");
+        common::buffer_string_append(&t, "int f(int a");
         for (int i = 0; i < 30000; i++)
-            t.addf(", int a%d", i);
-        t.add(") { return a29999; }\n");
+            common::buffer_format_append(&t, ", int a%d", i);
+        common::buffer_string_append(&t, ") { return a29999; }\n");
     } else if (!strcmp(name, "spill-slots-16k")) {
         /* (parameters all live at once, each in a spill slot of its own) */
-        t.add("int f(int a");
+        common::buffer_string_append(&t, "int f(int a");
         for (int i = 0; i < 16383; i++)
-            t.addf(", int a%d", i);
-        t.add(") { return a16382; }\n");
+            common::buffer_format_append(&t, ", int a%d", i);
+        common::buffer_string_append(&t, ") { return a16382; }\n");
     } else if (!strcmp(name, "locals-120k")) {
         /* (each one's place in the frame once compared with all before it: 11 s, now 0.2 s) */
-        t.add("int f(int n) {\n");
+        common::buffer_string_append(&t, "int f(int n) {\n");
         for (int i = 0; i < 120000; i++)
-            t.addf("int a%d = n;\n", i);
-        t.add("return a119999; }\n");
+            common::buffer_format_append(&t, "int a%d = n;\n", i);
+        common::buffer_string_append(&t, "return a119999; }\n");
     } else if (!strcmp(name, "errors-40k")) {
-        t.add("int counter;\n");
+        common::buffer_string_append(&t, "int counter;\n");
         for (int i = 0; i < 40000; i++)
-            t.addf("int v%d = countr + undeclared%d;\n", i, i);
+            common::buffer_format_append(
+                &t, "int v%d = countr + undeclared%d;\n", i, i);
     } else if (!strcmp(name, "vir-read-60k-blocks-down")) {
-        t.add("int g(int); int f(int a){ int x = g(a); int s = 0;\n");
+        common::buffer_string_append(
+            &t, "int g(int); int f(int a){ int x = g(a); int s = 0;\n");
         for (int i = 0; i < 60000; i++)
-            t.addf(" if (a & %d) s += %d;\n", i + 1, i);
-        t.add(" return s + x;}\n");
+            common::buffer_format_append(&t, " if (a & %d) s += %d;\n", i + 1,
+                                         i);
+        common::buffer_string_append(&t, " return s + x;}\n");
     } else if (!strcmp(name, "vir-66k-loop-variables")) {
-        t.add("int g(int);\nlong f(int a){\n");
+        common::buffer_string_append(&t, "int g(int);\nlong f(int a){\n");
         for (int i = 0; i < 66000; i++)
-            t.addf(" int v%d=a+%d;\n", i, i);
-        t.add(" while(g(a)){\n");
+            common::buffer_format_append(&t, " int v%d=a+%d;\n", i, i);
+        common::buffer_string_append(&t, " while(g(a)){\n");
         for (int i = 0; i < 66000; i++)
-            t.addf(" v%d+=a;\n", i);
-        t.add(" }\n long r=0;\n");
+            common::buffer_format_append(&t, " v%d+=a;\n", i);
+        common::buffer_string_append(&t, " }\n long r=0;\n");
         for (int i = 0; i < 66000; i++)
-            t.addf(" r+=v%d;\n", i);
-        t.add(" return r; }\n");
+            common::buffer_format_append(&t, " r+=v%d;\n", i);
+        common::buffer_string_append(&t, " return r; }\n");
     } else if (!strcmp(name, "decl-cache-error-after-restore")) {
-        Text header;
+        common::Buffer header = {};
         for (int i = 0; i < 400; i++)
-            header.addf(
+            common::buffer_format_append(
+                &header,
                 "struct s%d { int a; long b; };\nint f%d(struct s%d *p);\n", i,
                 i, i);
-        file_text_write(dir, "h.h", header);
+        file_text_write(dir, "h.h", &header);
         for (int i = 0; i < 12; i++) {
-            Text g;
-            g.addf("#include \"h.h\"\nint g%d(void) { return f%d(0); }\n", i,
-                   i);
+            common::Buffer g = {};
+            common::buffer_format_append(
+                &g, "#include \"h.h\"\nint g%d(void) { return f%d(0); }\n", i,
+                i);
             char *file = text_format("g%d.c", i);
-            file_text_write(dir, file, g);
+            file_text_write(dir, file, &g);
         }
         for (int i = 0; i < 6; i++) {
             char *file = text_format("b%d.c", i);
@@ -781,10 +759,10 @@ void generate(const StressCase &c, const char *dir, const char *root)
         }
         return;
     } else if (!strcmp(name, "batch-stack")) {
-        t.add("int x = ");
-        nest(t, "(", ")", 5000, "1");
-        t.add(";\n");
-        file_text_write(dir, "p.c", t);
+        common::buffer_string_append(&t, "int x = ");
+        nest(&t, "(", ")", 5000, "1");
+        common::buffer_string_append(&t, ";\n");
+        file_text_write(dir, "p.c", &t);
         char *flat_path =
             text_format("%s/src/test/vcc/flat_declarators_labels.c", root);
         size_t length = 0;
@@ -793,22 +771,28 @@ void generate(const StressCase &c, const char *dir, const char *root)
             file_write(dir, "f.c", flat, length);
         return;
     } else if (!strcmp(name, "cxx-constexpr-member-function-name")) {
-        t.add("struct X { void f(); };\nconstexpr int g(X &x) { x.f; return 0; "
-              "}\n");
+        common::buffer_string_append(
+            &t,
+            "struct X { void f(); };\nconstexpr int g(X &x) { x.f; return 0; "
+            "}\n");
     } else if (!strncmp(name, "cxx-address-space-", 18)) {
-        t.add("struct A { int x; };\ntemplate <class T> T f(T t) { return t; "
-              "}\nint g() { return f(A{0}).x; }\n");
+        common::buffer_string_append(
+            &t, "struct A { int x; };\ntemplate <class T> T f(T t) { return t; "
+                "}\nint g() { return f(A{0}).x; }\n");
     } else if (!strcmp(name, "c-address-space-64M")) {
-        t.add("struct A { int x; };\nint g(struct A a) { return a.x * 2; }\n");
+        common::buffer_string_append(
+            &t,
+            "struct A { int x; };\nint g(struct A a) { return a.x * 2; }\n");
     } else if (!strncmp(name, "cxx-asm-clobber-", 16)) {
-        t.addf("void f() { asm(\"\" ::: \"%.3s\"); }\n", name + 16);
+        common::buffer_format_append(
+            &t, "void f() { asm(\"\" ::: \"%.3s\"); }\n", name + 16);
     } else if (!strcmp(name, "normal")) {
-        t.add("int f(int a) { return a * 2 + 1; }\n");
+        common::buffer_string_append(&t,
+                                     "int f(int a) { return a * 2 + 1; }\n");
     }
-    if (!t.v)
-        t.add("");
-    file_text_write(dir, c.main_file, t);
-    free(t.v);
+    common::buffer_reserve(&t, 0);
+    file_text_write(dir, c.main_file, &t);
+    free(t.p);
 }
 
 bool is_batch(const StressCase &c)
@@ -865,8 +849,7 @@ RunResult process_run(char **argv, const char *cwd,
         _exit(127);
     }
     close(pipe_fds[1]);
-    size_t capacity = 65536, length = 0;
-    char *text = static_cast<char *>(malloc(capacity));
+    common::Buffer text = {};
     bool timed_out = false;
     for (;;) {
         pollfd p = {.fd = pipe_fds[0], .events = POLLIN, .revents = 0};
@@ -879,21 +862,18 @@ RunResult process_run(char **argv, const char *cwd,
         int ready = poll(&p, 1, static_cast<int>(left * 1000));
         if (ready <= 0)
             continue;
-        if (capacity - length < 4096) {
-            capacity *= 2;
-            text = static_cast<char *>(realloc(text, capacity));
-        }
-        ssize_t got = read(pipe_fds[0], text + length, capacity - length - 1);
+        common::buffer_reserve(&text, 4096);
+        ssize_t got = read(pipe_fds[0], text.p + text.n, text.cap - text.n - 1);
         if (got <= 0)
             break;
-        length += static_cast<size_t>(got);
+        text.n += static_cast<size_t>(got);
     }
     close(pipe_fds[0]);
     int status = 0;
     rusage used = {};
     wait4(pid, &status, 0, &used);
-    text[length] = 0;
-    result.output = text;
+    common::buffer_append(&text, "", 0);
+    result.output = text.p;
     /* (the system's part too: page faults are the program's) */
     result.cpu_seconds =
         static_cast<double>(used.ru_utime.tv_sec + used.ru_stime.tv_sec) +
@@ -974,33 +954,33 @@ const char *workspace_up(FixtureFrame &, StressContext &c)
 
 /* the argv of one compile */
 void arguments_build(const StressCase &c, const char *program, const char *dir,
-                     Array<char *> *argv)
+                     common::vector<char *> *argv)
 {
-    argv->add() = text_dup(program);
-    argv->add() = text_dup("--target=aarch64-linux-gnu");
-    argv->add() = text_dup("-nostdinc");
-    argv->add() = text_dup("-ffreestanding");
+    argv->push_back(text_dup(program));
+    argv->push_back(text_dup("--target=aarch64-linux-gnu"));
+    argv->push_back(text_dup("-nostdinc"));
+    argv->push_back(text_dup("-ffreestanding"));
     if (!strcmp(c.args, "@INCLUDE_DIRS")) {
         for (int i = 0; i < 5000; i++)
-            argv->add() = text_format("-I%s/nodir%d", dir, i);
+            argv->push_back(text_format("-I%s/nodir%d", dir, i));
     } else {
         char *copy = text_dup(c.args);
         char *rest = copy;
         for (char *w = nullptr; (w = strsep(&rest, " "));)
             if (*w)
-                argv->add() = text_dup(w);
+                argv->push_back(text_dup(w));
     }
     bool syntax_only = strstr(c.args, "-fsyntax-only") != nullptr;
     if (syntax_only)
-        argv->add() = text_dup("-S");
+        argv->push_back(text_dup("-S"));
     else
-        argv->add() = text_dup("-c");
-    argv->add() = text_dup("-o");
+        argv->push_back(text_dup("-c"));
+    argv->push_back(text_dup("-o"));
     if (c.closed_stdout)
-        argv->add() = text_dup("-");
+        argv->push_back(text_dup("-"));
     else
-        argv->add() = text_format("%s/out.o", dir);
-    argv->add() = text_dup(c.main_file);
+        argv->push_back(text_format("%s/out.o", dir));
+    argv->push_back(text_dup(c.main_file));
 }
 
 /* what is wrong with how a run of the case ended; none: nullptr */
@@ -1132,7 +1112,7 @@ char *judge_stress(void *, const Instance &instance)
         err = r.output;
         seconds = r.cpu_seconds;
     } else {
-        Array<char *> argv;
+        common::vector<char *> argv;
         arguments_build(c, program, dir, &argv);
         if (c.closed_stdout || c.address_space || c.budget_seconds ||
             isolate_all || !strcmp(c.name, "idents-7M") ||
@@ -1140,11 +1120,11 @@ char *judge_stress(void *, const Instance &instance)
             /* (a closed descriptor or an address-space limit belongs to a process of its own, as do
                idents-7M, which fills the identifier table every job shares, and 5000 arguments; VTEST_ISOLATE=1: every case does,
                so a crash is one failed case, not the run; a budget is of the case's own CPU time) */
-            argv.add() = nullptr;
+            argv.push_back(nullptr);
             if (c.address_space == every_address_space) {
-                problem = every_limit_problem(c, vxx, argv.v, dir);
+                problem = every_limit_problem(c, vxx, argv.data(), dir);
             } else {
-                RunResult r = process_run(argv.v, dir, nullptr, nullptr,
+                RunResult r = process_run(argv.data(), dir, nullptr, nullptr,
                                           c.closed_stdout, c.address_space);
                 status = r.status;
                 err = r.output;
@@ -1152,7 +1132,8 @@ char *judge_stress(void *, const Instance &instance)
             }
         } else {
             /* in this process, on the pool: a crash is a failure of the whole run */
-            status = compile_capture(dir, argv.v + 1, argv.n - 1, &err);
+            status = compile_capture(dir, argv.data() + 1,
+                                     static_cast<int>(argv.size()) - 1, &err);
         }
     }
     if (c.address_space != every_address_space)

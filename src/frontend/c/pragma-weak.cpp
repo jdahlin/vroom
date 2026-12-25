@@ -18,16 +18,7 @@ namespace cc
 static void pragma_weak_push(cc::Context *c, uint32_t key, uint32_t alias,
                              uint32_t loc, uint32_t s)
 {
-    if (c->npweak == c->cpweak) {
-        if (c->cpweak) {
-            c->cpweak = 2 * c->cpweak;
-        } else {
-            c->cpweak = 8;
-        }
-        c->pweak = static_cast<cc::Pweak *>(
-            realloc(c->pweak, c->cpweak * sizeof(*c->pweak)));
-    }
-    c->pweak[c->npweak++] = VCC_LITERAL(struct cc::Pweak, key, alias, loc, s);
+    c->pweak.push_back({.key = key, .alias = alias, .loc = loc, .sym = s});
 }
 
 static uint32_t pragma_weak_identifier_string(cc::Context *c, uint32_t id)
@@ -179,16 +170,14 @@ CC_PRIVATE void pragma_weak_declared(cc::Context *c, uint32_t s)
     if (!cc::pragma_weak_is_function_or_variable(y) ||
         !(y->flags & cc::AstSymbolFlagGlobal) || y->sc == cc::AstStorageStatic)
         return;
-    for (uint32_t i = 0; i < c->npweak;) {
+    for (uint32_t i = 0; i < c->pweak.size();) {
         cc::Pweak w = c->pweak[i];
 
         if (w.sym || w.key != y->name) {
             i++;
             continue;
         }
-        memmove(&c->pweak[i], &c->pweak[i + 1],
-                (c->npweak - i - 1) * sizeof(*c->pweak));
-        c->npweak--;
+        c->pweak.erase(c->pweak.begin() + i);
         if (w.alias)
             cc::pragma_weak_alias(c, s, w.alias, w.loc);
         else
@@ -201,7 +190,7 @@ CC_PRIVATE void pragma_weak_finish(cc::Context *c)
 {
     int st = pp::diag_warning_state(c->p, "", true, nullptr);
 
-    for (uint32_t i = 0; i < c->npweak; i++) {
+    for (uint32_t i = 0; i < c->pweak.size(); i++) {
         const struct cc::Pweak *w = &c->pweak[i];
 
         if (!w->sym && st && !pp::location_is_in_system_header(c->p, w->loc))
@@ -209,7 +198,7 @@ CC_PRIVATE void pragma_weak_finish(cc::Context *c)
                        nullptr, 0, "weak identifier '%.*s' never declared%s",
                        CC_IDENTIFIER(w->key), st == 2 ? " [-Werror]" : "");
     }
-    for (uint32_t i = 0; c->o->emit && i < c->npweak;
+    for (uint32_t i = 0; c->o->emit && i < c->pweak.size();
          i++) { /* (clang: its code generator) */
         const struct cc::Pweak *w = &c->pweak[i];
         const cc::Sym *t = &c->syms[w->key];

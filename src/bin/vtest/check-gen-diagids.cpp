@@ -19,6 +19,7 @@
 #include <array>
 #include <ctype.h>
 #include <stdio.h>
+#include "common/format.h"
 #include "source-check.h"
 
 namespace vtest_check
@@ -133,7 +134,7 @@ Span trimmed(const char *b, const char *e)
 }
 
 /* the arguments of the call whose '(' is s[i]: trimmed, nested brackets and literals kept whole */
-void split_args(const char *n, const char *i, Array<Span> *args)
+void split_args(const char *n, const char *i, common::vector<Span> *args)
 {
     int depth = 0;
     const char *cur = i;
@@ -161,11 +162,11 @@ void split_args(const char *n, const char *i, Array<Span> *args)
         } else if (ch == ')' || ch == ']' || ch == '}') {
             depth--;
             if (depth == 0) {
-                args->add() = trimmed(cur, j);
+                args->push_back(trimmed(cur, j));
                 return;
             }
         } else if (ch == ',' && depth == 1) {
-            args->add() = trimmed(cur, j);
+            args->push_back(trimmed(cur, j));
             j++;
             cur = j;
             continue;
@@ -175,11 +176,11 @@ void split_args(const char *n, const char *i, Array<Span> *args)
 }
 
 /* Python's unicode_escape, for what format strings use */
-void decode_into(const char *b, const char *e, Array<char> *out)
+void decode_into(const char *b, const char *e, common::vector<char> *out)
 {
     for (const char *p = b; p < e; p++) {
         if (*p != '\\' || p + 1 >= e) {
-            out->add() = *p;
+            out->push_back(*p);
             continue;
         }
         p++;
@@ -213,14 +214,7 @@ void decode_into(const char *b, const char *e, Array<char> *out)
             int val = 0, k = 0;
             while (k < 2 && p + 1 < e &&
                    isxdigit(static_cast<unsigned char>(p[1]))) {
-                char d = *++p;
-                if (d >= 'a')
-                    d = static_cast<char>(d - 'a' + 10);
-                else if (d >= 'A')
-                    d = static_cast<char>(d - 'A' + 10);
-                else
-                    d = static_cast<char>(d - '0');
-                val = val * 16 + d;
+                val = val * 16 + common::hex_digit_value(*++p);
                 k++;
             }
             v = static_cast<char>(val);
@@ -239,16 +233,17 @@ void decode_into(const char *b, const char *e, Array<char> *out)
                 }
                 v = static_cast<char>(val);
             } else {
-                out->add() = '\\';
+                out->push_back('\\');
             }
             break;
         }
-        out->add() = v;
+        out->push_back(v);
     }
 }
 
 /* ("..."\s*)+ at p: decoded into OUT, the end of the sequence, or null when there is no literal */
-const char *literals_parse(const char *p, const char *end, Array<char> *out)
+const char *literals_parse(const char *p, const char *end,
+                           common::vector<char> *out)
 {
     const char *q = p;
     bool any = false;
@@ -302,25 +297,25 @@ char *comment_free(Span a, size_t *length)
     return r;
 }
 
-char *array_text(Array<char> *a)
+char *array_text(common::vector<char> *a)
 {
-    char *r = static_cast<char *>(malloc(static_cast<size_t>(a->n) + 1));
-    if (a->n)
-        memcpy(r, a->v, static_cast<size_t>(a->n));
-    r[a->n] = 0;
+    char *r = static_cast<char *>(malloc(a->size() + 1));
+    if (!a->empty())
+        memcpy(r, a->data(), a->size());
+    r[a->size()] = 0;
     return r;
 }
 
 /* the formats an argument is made of: one literal, or both arms of `c ? "a" : "b"` */
-void formats_of(Span a, Array<char *> *out)
+void formats_of(Span a, common::vector<char *> *out)
 {
     size_t n = 0;
     char *s = comment_free(a, &n);
     const char *end = s + n;
-    Array<char> one;
+    common::vector<char> one;
     const char *q = literals_parse(s, end, &one);
     if (q == end && n) {
-        out->add() = array_text(&one);
+        out->push_back(array_text(&one));
         return;
     }
     const char *m = s;
@@ -329,7 +324,7 @@ void formats_of(Span a, Array<char *> *out)
     if (m >= end || *m != '?')
         return;
     m = skip_space(m + 1, end);
-    Array<char> first, second;
+    common::vector<char> first, second;
     q = literals_parse(m, end, &first);
     if (!q || q >= end || *q != ':')
         return;
@@ -337,8 +332,8 @@ void formats_of(Span a, Array<char *> *out)
     const char *r = literals_parse(q, end, &second);
     if (r != end)
         return;
-    out->add() = array_text(&first);
-    out->add() = array_text(&second);
+    out->push_back(array_text(&first));
+    out->push_back(array_text(&second));
 }
 
 bool format_call_found(const char *p, size_t length, const Call **found)
@@ -391,9 +386,9 @@ bool directory_of(const char *path, const char **dir)
     return true;
 }
 
-void sites_collect(Context &c, Array<Site> *sites)
+void sites_collect(Context &c, common::vector<Site> *sites)
 {
-    for (int i = 0; i < c.tree.n; i++) {
+    for (int i = 0; i < std::ssize(c.tree); i++) {
         const SourceFile &f = c.tree[i];
         bool wanted = ends_with(f.path, ".cpp");
         bool in_pp = false;
@@ -419,24 +414,24 @@ void sites_collect(Context &c, Array<Site> *sites)
                 if (p - f.text > 40)
                     from = p - 40;
                 if (!is_definition(from, pre) && (!call->pp_only || in_pp)) {
-                    Array<Span> args;
+                    common::vector<Span> args;
                     split_args(end, after, &args);
-                    if (args.n > call->format) {
+                    if (std::ssize(args) > call->format) {
                         const Span a = args[call->format];
                         auto len = static_cast<size_t>(a.end - a.begin);
                         bool wrapper =
                             (len == 3 && !memcmp(a.begin, "fmt", 3)) ||
                             (len == 3 && !memcmp(a.begin, "msg", 3));
                         if (!wrapper) {
-                            Array<char *> fmts;
+                            common::vector<char *> fmts;
                             formats_of(a, &fmts);
                             int line = 1;
                             for (const char *q = f.text; q < p; q++) {
                                 if (*q == '\n')
                                     line++;
                             }
-                            for (int k = 0; k < fmts.n; k++) {
-                                Site &s = sites->add();
+                            for (int k = 0; k < std::ssize(fmts); k++) {
+                                Site &s = sites->emplace_back();
                                 s.format = fmts[k];
                                 s.kind = call->kind;
                                 s.path = f.path;
@@ -444,7 +439,7 @@ void sites_collect(Context &c, Array<Site> *sites)
                             }
                         }
                     }
-                    free(args.v);
+                    free(args.data());
                 }
             }
             p = w;
@@ -485,16 +480,16 @@ bool format_has_no_row(const char *format)
 constexpr char conversion_mark = '\x01';
 
 /* a vcc format as text: printf conversions become the mark, clang's " [-Wflag]" suffix goes */
-void format_normalize(const char *s, Array<char> *out)
+void format_normalize(const char *s, common::vector<char> *out)
 {
     size_t n = strlen(s);
     for (size_t i = 0; i < n; i++) {
         if (s[i] != '%') {
-            out->add() = s[i];
+            out->push_back(s[i]);
             continue;
         }
         if (i + 1 < n && s[i + 1] == '%') {
-            out->add() = '%';
+            out->push_back('%');
             i++;
             continue;
         }
@@ -517,41 +512,41 @@ void format_normalize(const char *s, Array<char> *out)
         while (j < n && strchr("hlzjtL", s[j]))
             j++;
         if (j < n && s[j] && strchr("diouxXeEfgGcsp", s[j])) {
-            out->add() = conversion_mark;
+            out->push_back(conversion_mark);
             i = j;
         } else {
-            out->add() = '%';
+            out->push_back('%');
         }
     }
-    if (out->n && out->v[out->n - 1] == ']') {
-        int open = out->n - 1;
-        while (open >= 0 && out->v[open] != '[')
+    if (!out->empty() && out->back() == ']') {
+        int open = static_cast<int>(out->size()) - 1;
+        while (open >= 0 && (*out)[open] != '[')
             open--;
         if (open >= 0) {
-            int len = out->n - 2 - open;
+            int len = static_cast<int>(out->size()) - 2 - open;
             bool flag =
-                len >= 2 && out->v[open + 1] == '-' && out->v[open + 2] == 'W';
-            bool mark = len == 1 && out->v[open + 1] == conversion_mark;
+                len >= 2 && (*out)[open + 1] == '-' && (*out)[open + 2] == 'W';
+            bool mark = len == 1 && (*out)[open + 1] == conversion_mark;
             if (flag || mark) {
-                out->n = open;
-                while (out->n && is_space(out->v[out->n - 1]))
-                    out->n--;
+                out->resize(static_cast<size_t>(open));
+                while (!out->empty() && is_space(out->back()))
+                    out->pop_back();
             }
         }
     }
 }
 
 /* a clang template as text, conversions (%0, %q1) the mark; false for a template with %select and friends */
-bool template_normalize(const char *s, Array<char> *out)
+bool template_normalize(const char *s, common::vector<char> *out)
 {
     for (const char *p = s; *p; p++) {
         if (*p != '%') {
-            out->add() = *p;
+            out->push_back(*p);
             continue;
         }
         p++;
         if (*p == '%') {
-            out->add() = '%';
+            out->push_back('%');
             continue;
         }
         const char *q = p;
@@ -559,7 +554,7 @@ bool template_normalize(const char *s, Array<char> *out)
             q++;
         if (!isdigit(static_cast<unsigned char>(*q)))
             return false;
-        out->add() = conversion_mark;
+        out->push_back(conversion_mark);
         p = q;
     }
     return true;
@@ -607,7 +602,7 @@ void template_unescape(char *s)
 }
 
 /* clang-diagnostic-names.tsv: the version (first line), then name, class, group, template */
-bool names_load(Context &c, Array<ClangName> *names, char **version)
+bool names_load(Context &c, common::vector<ClangName> *names, char **version)
 {
     size_t length = 0;
     char *text = vtest_suite::file_text(
@@ -631,7 +626,7 @@ bool names_load(Context &c, Array<ClangName> *names, char **version)
                 *version = copy_n(v + 6, static_cast<size_t>(colon - v - 6));
         } else if (*p) {
             char *q = p;
-            ClangName &n = names->add();
+            ClangName &n = names->emplace_back();
             n.name = field_next(&q);
             n.kind = field_next(&q);
             n.group = field_next(&q);
@@ -656,53 +651,53 @@ bool kind_fits(const char *clang, const char *kind)
 }
 
 /* the id of the clang diagnostic whose template reads as the format (the first by name), or null */
-const char *clang_match(const Array<ClangName> &names, const char *format,
-                        const char *kind)
+const char *clang_match(const common::vector<ClangName> &names,
+                        const char *format, const char *kind)
 {
-    Array<char> want;
+    common::vector<char> want;
     format_normalize(format, &want);
-    want.add() = 0;
-    for (int i = 0; i < names.n; i++) {
-        Array<char> have;
+    want.push_back(0);
+    for (int i = 0; i < std::ssize(names); i++) {
+        common::vector<char> have;
         if (!template_normalize(names[i].text, &have))
             continue;
-        have.add() = 0;
-        if (!strcmp(want.v, have.v) && kind_fits(names[i].kind, kind))
+        have.push_back(0);
+        if (!strcmp(want.data(), have.data()) && kind_fits(names[i].kind, kind))
             return names[i].name;
     }
     return nullptr;
 }
 
 /* "vcc_" and the first seven words of the format, made unique among USED */
-char *slug_make(const char *format, const Array<char *> &used)
+char *slug_make(const char *format, const common::vector<char *> &used)
 {
-    Array<char> text;
+    common::vector<char> text;
     format_normalize(format, &text);
-    text.add() = 0;
-    Array<char> out;
+    text.push_back(0);
+    common::vector<char> out;
     for (const char *b = "vcc"; *b; b++)
-        out.add() = *b;
+        out.push_back(*b);
     int words = 0;
-    for (const char *p = text.v; *p && words < 7;) {
+    for (const char *p = text.data(); *p && words < 7;) {
         if (!isalnum(static_cast<unsigned char>(*p))) {
             p++;
             continue;
         }
-        out.add() = '_';
+        out.push_back('_');
         while (isalnum(static_cast<unsigned char>(*p)))
-            out.add() = static_cast<char>(tolower(*p++));
+            out.push_back(static_cast<char>(tolower(*p++)));
         words++;
     }
     if (!words) {
         for (const char *b = "_diag"; *b; b++)
-            out.add() = *b;
+            out.push_back(*b);
     }
-    out.add() = 0;
-    char *base = out.v;
+    out.push_back(0);
+    char *base = out.data();
     char *name = base;
     for (int i = 2;; i++) {
         bool taken = false;
-        for (int k = 0; k < used.n && !taken; k++)
+        for (int k = 0; k < std::ssize(used) && !taken; k++)
             taken = !strcmp(used[k], name);
         if (!taken)
             return name;
@@ -711,9 +706,9 @@ char *slug_make(const char *format, const Array<char *> &used)
 }
 
 /* the ids the sources set themselves: `->id = "name"` */
-void explicit_ids(Context &c, Array<char *> *ids)
+void explicit_ids(Context &c, common::vector<char *> *ids)
 {
-    for (int i = 0; i < c.tree.n; i++) {
+    for (int i = 0; i < std::ssize(c.tree); i++) {
         const SourceFile &f = c.tree[i];
         const char *dir = nullptr;
         if (!ends_with(f.path, ".cpp") || !directory_of(f.path, &dir))
@@ -725,35 +720,35 @@ void explicit_ids(Context &c, Array<char *> *ids)
             const char *w = p + 8;
             const char *e = word_end(w, end);
             if (e < end && *e == '"' && e > w)
-                ids->add() = copy_n(w, static_cast<size_t>(e - w));
+                ids->push_back(copy_n(w, static_cast<size_t>(e - w)));
         }
     }
 }
 
-void quoted_append(Array<char> *out, const char *s)
+void quoted_append(common::vector<char> *out, const char *s)
 {
-    out->add() = '"';
+    out->push_back('"');
     for (const char *p = s; *p; p++) {
         auto ch = static_cast<unsigned char>(*p);
         if (ch == '"' || ch == '\\') {
-            out->add() = '\\';
-            out->add() = static_cast<char>(ch);
+            out->push_back('\\');
+            out->push_back(static_cast<char>(ch));
         } else if (ch >= 32 && ch < 127) {
-            out->add() = static_cast<char>(ch);
+            out->push_back(static_cast<char>(ch));
         } else {
-            out->add() = '\\';
-            out->add() = static_cast<char>('0' + (ch >> 6));
-            out->add() = static_cast<char>('0' + ((ch >> 3) & 7));
-            out->add() = static_cast<char>('0' + (ch & 7));
+            out->push_back('\\');
+            out->push_back(static_cast<char>('0' + (ch >> 6)));
+            out->push_back(static_cast<char>('0' + ((ch >> 3) & 7)));
+            out->push_back(static_cast<char>('0' + (ch & 7)));
         }
     }
-    out->add() = '"';
+    out->push_back('"');
 }
 
-void text_append(Array<char> *out, const char *s)
+void text_append(common::vector<char> *out, const char *s)
 {
     for (const char *p = s; *p; p++)
-        out->add() = *p;
+        out->push_back(*p);
 }
 
 bool text_less(const char *a, const char *b)
@@ -761,9 +756,9 @@ bool text_less(const char *a, const char *b)
     return strcmp(a, b) < 0;
 }
 
-bool index_has(const Array<char *> &a, const char *s)
+bool index_has(const common::vector<char *> &a, const char *s)
 {
-    for (int i = 0; i < a.n; i++) {
+    for (int i = 0; i < std::ssize(a); i++) {
         if (!strcmp(a[i], s))
             return true;
     }
@@ -771,48 +766,49 @@ bool index_has(const Array<char *> &a, const char *s)
 }
 
 /* the table's text from the sources, the names and the table as it stands */
-bool table_generate(Context &c, const Array<char *> &old_ids,
-                    const Array<FormatRow> &old_formats,
-                    const Array<Site> &sites, Array<char> *out)
+bool table_generate(Context &c, const common::vector<char *> &old_ids,
+                    const common::vector<FormatRow> &old_formats,
+                    const common::vector<Site> &sites,
+                    common::vector<char> *out)
 {
-    Array<ClangName> names;
+    common::vector<ClangName> names;
     char *version = nullptr;
     if (!names_load(c, &names, &version))
         return false;
-    Array<char *> formats;
-    Array<const char *> kinds;
-    for (int i = 0; i < sites.n; i++) {
+    common::vector<char *> formats;
+    common::vector<const char *> kinds;
+    for (int i = 0; i < std::ssize(sites); i++) {
         if (!format_has_no_row(sites[i].format) &&
             !index_has(formats, sites[i].format))
-            formats.add() = sites[i].format;
+            formats.push_back(sites[i].format);
     }
-    std::sort(formats.v, formats.v + formats.n, text_less);
-    for (int i = 0; i < formats.n;
+    std::sort(formats.begin(), formats.end(), text_less);
+    for (int i = 0; i < std::ssize(formats);
          i++) { /* the class of its first call that says one */
         const char *kind = "?";
-        for (int k = 0; k < sites.n; k++) {
+        for (int k = 0; k < std::ssize(sites); k++) {
             if (!strcmp(sites[k].format, formats[i]) && !strcmp(kind, "?"))
                 kind = sites[k].kind;
         }
-        kinds.add() = kind;
+        kinds.push_back(kind);
     }
-    Array<char *> ids; /* the id of formats[i] */
-    Array<char *> used;
-    for (int i = 0; i < formats.n; i++) {
+    common::vector<char *> ids; /* the id of formats[i] */
+    common::vector<char *> used;
+    for (int i = 0; i < std::ssize(formats); i++) {
         char *id = nullptr;
-        for (int k = 0; k < old_formats.n && !id; k++) {
-            if (!strcmp(old_formats.v[k].text, formats[i]))
-                id = old_formats.v[k].id;
+        for (int k = 0; k < std::ssize(old_formats) && !id; k++) {
+            if (!strcmp(old_formats[k].text, formats[i]))
+                id = old_formats[k].id;
         }
-        ids.add() = id;
+        ids.push_back(id);
         if (id)
-            used.add() = id;
+            used.push_back(id);
     }
-    for (int i = 0; i < old_ids.n; i++) {
+    for (int i = 0; i < std::ssize(old_ids); i++) {
         if (!index_has(used, old_ids[i]))
-            used.add() = old_ids[i];
+            used.push_back(old_ids[i]);
     }
-    for (int i = 0; i < formats.n; i++) {
+    for (int i = 0; i < std::ssize(formats); i++) {
         if (ids[i])
             continue;
         const char *clang = clang_match(names, formats[i], kinds[i]);
@@ -820,32 +816,32 @@ bool table_generate(Context &c, const Array<char *> &old_ids,
             ids[i] = copy_n(clang, strlen(clang));
         } else {
             ids[i] = slug_make(formats[i], used);
-            used.add() = ids[i];
+            used.push_back(ids[i]);
         }
         if (c.verbose)
             c.print("new: %s -> %s", formats[i], ids[i]);
     }
-    Array<char *> did;
-    for (int i = 0; i < ids.n; i++) {
+    common::vector<char *> did;
+    for (int i = 0; i < std::ssize(ids); i++) {
         if (!index_has(did, ids[i]))
-            did.add() = ids[i];
+            did.push_back(ids[i]);
     }
-    Array<char *> own;
+    common::vector<char *> own;
     explicit_ids(c, &own);
-    for (int i = 0; i < own.n; i++) {
+    for (int i = 0; i < std::ssize(own); i++) {
         if (!index_has(did, own[i]))
-            did.add() = own[i];
+            did.push_back(own[i]);
     }
-    std::sort(did.v, did.v + did.n, text_less);
+    std::sort(did.begin(), did.end(), text_less);
     text_append(out, "/* generated by vtest --gen diagids from clang ");
     text_append(out, version);
     text_append(out, "'s Diagnostic*.td (src/diag/clang-diagnostic-names.tsv) "
                      "and vcc's sources: do not edit */\n\n");
     text_append(out, "/* the ids: name, clang's class (\"vcc\": vcc's own), -W "
                      "group (\"\": none) */\n");
-    for (int i = 0; i < did.n; i++) {
+    for (int i = 0; i < std::ssize(did); i++) {
         const ClangName *clang = nullptr;
-        for (int k = 0; k < names.n && !clang; k++) {
+        for (int k = 0; k < std::ssize(names) && !clang; k++) {
             if (!strcmp(names[k].name, did[i]))
                 clang = &names[k];
         }
@@ -863,7 +859,7 @@ bool table_generate(Context &c, const Array<char *> &old_ids,
     }
     text_append(out,
                 "\n/* every format vcc reports, sorted by strcmp: its id */\n");
-    for (int i = 0; i < formats.n; i++) {
+    for (int i = 0; i < std::ssize(formats); i++) {
         text_append(out, "DFMT(");
         quoted_append(out, formats[i]);
         text_append(out, ", ");
@@ -882,9 +878,9 @@ int run_diagids(Context &c)
         c.print("gen-diagids: cannot read src/diag/diagnostic-ids.inc");
         return 1;
     }
-    Array<char *> ids;
-    Array<int> id_lines;
-    Array<FormatRow> formats;
+    common::vector<char *> ids;
+    common::vector<int> id_lines;
+    common::vector<FormatRow> formats;
     int line = 0;
     for (const char *p = text; *p;) {
         line++;
@@ -896,8 +892,8 @@ int run_diagids(Context &c)
             const char *end = p + 4;
             while (end < p + n && *end != ',')
                 end++;
-            ids.add() = copy_n(p + 4, static_cast<size_t>(end - p - 4));
-            id_lines.add() = line;
+            ids.push_back(copy_n(p + 4, static_cast<size_t>(end - p - 4)));
+            id_lines.push_back(line);
         } else if (!strncmp(p, "DFMT(\"", 6)) {
             const char *s = p + 6;
             const char *q = s;
@@ -912,7 +908,7 @@ int run_diagids(Context &c)
             const char *close = p + n;
             while (close > after && *(close - 1) != ')')
                 close--;
-            FormatRow &r = formats.add();
+            FormatRow &r = formats.emplace_back();
             r.text = copy_n(s, static_cast<size_t>(q - s));
             size_t k = 0;
             for (size_t m = 0; r.text[m]; m++) {
@@ -929,7 +925,7 @@ int run_diagids(Context &c)
         p = e + 1;
     }
     int bad = 0;
-    for (int i = 1; i < ids.n; i++) {
+    for (int i = 1; i < std::ssize(ids); i++) {
         int cmp = strcmp(ids[i - 1], ids[i]);
         if (cmp == 0) {
             c.print("src/diag/diagnostic-ids.inc:%d: DID(%s) is a duplicate",
@@ -941,7 +937,7 @@ int run_diagids(Context &c)
             bad++;
         }
     }
-    for (int i = 0; i < formats.n; i++) {
+    for (int i = 0; i < std::ssize(formats); i++) {
         FormatRow r = formats[i];
         if (i) {
             int cmp = strcmp(formats[i - 1].text, r.text);
@@ -956,9 +952,9 @@ int run_diagids(Context &c)
             }
         }
     }
-    for (int i = 0; i < formats.n; i++) {
+    for (int i = 0; i < std::ssize(formats); i++) {
         bool found = false;
-        for (int k = 0; k < ids.n && !found; k++)
+        for (int k = 0; k < std::ssize(ids) && !found; k++)
             found = !strcmp(ids[k], formats[i].id);
         if (!found) {
             c.print("src/diag/diagnostic-ids.inc:%d: DFMT names %s, which is "
@@ -967,15 +963,15 @@ int run_diagids(Context &c)
             bad++;
         }
     }
-    Array<Site> sites;
+    common::vector<Site> sites;
     sites_collect(c, &sites);
     if (c.verbose) {
-        for (int i = 0; i < sites.n; i++)
+        for (int i = 0; i < std::ssize(sites); i++)
             c.print("FMT %s", sites[i].format);
     }
-    for (int i = 0; i < sites.n; i++) {
+    for (int i = 0; i < std::ssize(sites); i++) {
         bool found = format_has_no_row(sites[i].format);
-        for (int k = 0; k < formats.n && !found; k++)
+        for (int k = 0; k < std::ssize(formats) && !found; k++)
             found = !strcmp(formats[k].text, sites[i].format);
         if (!found) {
             c.print("%s:%d: the format \"%s\" has no DFMT row (run "
@@ -984,20 +980,21 @@ int run_diagids(Context &c)
             bad++;
         }
     }
-    Array<char> regenerated;
+    common::vector<char> regenerated;
     if (!table_generate(c, ids, formats, sites, &regenerated))
         return 1;
     if (!c.check) {
         FILE *f = fopen(c.path("src/diag/diagnostic-ids.inc"), "w");
         if (!f)
             return 2;
-        fwrite(regenerated.v, 1, static_cast<size_t>(regenerated.n), f);
+        fwrite(regenerated.data(), 1, regenerated.size(), f);
         fclose(f);
-        c.print("src/diag/diagnostic-ids.inc: %d sites", sites.n);
+        c.print("src/diag/diagnostic-ids.inc: %d sites",
+                static_cast<int>(sites.size()));
         return 0;
     }
-    if (static_cast<size_t>(regenerated.n) != length ||
-        memcmp(regenerated.v, text, length)) {
+    if (regenerated.size() != length ||
+        memcmp(regenerated.data(), text, length)) {
         c.print("src/diag/diagnostic-ids.inc is out of date: run vtest --gen "
                 "diagids");
         bad++;

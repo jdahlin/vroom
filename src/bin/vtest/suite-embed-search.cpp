@@ -40,22 +40,22 @@ void collect_embed_search(const Host &h, const Options &o, Collected *out)
             for (int mode = 0; mode < 2; mode++) {
                 if (reject && mode)
                     continue;
-                Array<char *> argv;
-                argv.add() = text_dup("v++");
-                argv.add() = text_format("--target=%s", target);
+                common::vector<char *> argv;
+                argv.push_back(text_dup("v++"));
+                argv.push_back(text_format("--target=%s", target));
                 for (const char *f : {"-std=c23", "--embed-dir=first",
                                       "--embed-dir=second", "-Iinclude-only"})
-                    argv.add() = text_dup(f);
+                    argv.push_back(text_dup(f));
                 const char *label = "-E -P";
                 if (mode) {
                     label = "-M -MT probe.o";
                     for (const char *f : {"-M", "-MT", "probe.o"})
-                        argv.add() = text_dup(f);
+                        argv.push_back(text_dup(f));
                 } else {
-                    argv.add() = text_dup("-E");
-                    argv.add() = text_dup("-P");
+                    argv.push_back(text_dup("-E"));
+                    argv.push_back(text_dup("-P"));
                 }
-                argv.add() = text_dup(source);
+                argv.push_back(text_dup(source));
                 if (reject)
                     test.probe({.argv = {},
                                 .expectation = "",

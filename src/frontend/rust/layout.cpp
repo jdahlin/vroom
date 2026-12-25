@@ -12,17 +12,13 @@
 #include <algorithm>
 #include <array>
 
+#include "common/bytes.h"
 #include "program.h"
 
 namespace rust
 {
 
 using codegen::gen::Scalar;
-
-static uint64_t rounded_up(uint64_t size, uint64_t align)
-{
-    return (size + align - 1) / align * align;
-}
 
 /* the largest object: past it a size computed from it might wrap */
 constexpr uint64_t largest_size = uint64_t{1} << 40;
@@ -39,7 +35,7 @@ void Program::place_fields(OwnedArray<FieldLayout> &fields, uint64_t from,
         uint32_t align = of.align;
         if (packed)
             align = std::min(align, packed);
-        field.offset = rounded_up(at, align);
+        field.offset = valign_up(at, align);
         at = field.offset + of.size;
         in.align = std::max(in.align, align);
     }
@@ -277,7 +273,7 @@ Layout *Program::laid_out(Type *t)
                         made->align =
                             std::max(made->align, layout_of(field).align);
                 }
-            tag_size = rounded_up(tag_size, made->align);
+            tag_size = valign_up(tag_size, made->align);
         }
         for (const Variant &v : t->adt->variants) {
             fields.resize(0);
@@ -317,7 +313,7 @@ Layout *Program::laid_out(Type *t)
     }
     if (variants.empty())
         made->align = static_cast<uint32_t>(std::max<uint64_t>(made->size, 1));
-    made->size = rounded_up(made->size, made->align);
+    made->size = valign_up(made->size, made->align);
     made->variants = unit.pool.list(variants);
     return made;
 }
