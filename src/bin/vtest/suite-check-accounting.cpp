@@ -40,7 +40,7 @@ char *run_inner(bool forked, bool first, const char *want_summary,
     CheckCases inner;
     inner.suite = "accounting-inner";
     for (int i = 0; i < 6; i++)
-        inner.names.add() = text_format("case-%d", i);
+        inner.names.push_back(text_format("case-%d", i));
     inner.judge = inner_judge;
     inner.forked = forked;
     Options o;
@@ -110,7 +110,7 @@ char *record_inner(const char *name)
     CheckCases inner;
     inner.suite = "accounting-inner";
     for (int i = 0; i < 6; i++)
-        inner.names.add() = text_format("case-%d", i);
+        inner.names.push_back(text_format("case-%d", i));
     inner.judge = inner_judge;
     Options o;
     o.jobs = 1;
@@ -211,7 +211,7 @@ char *judge_crash()
     CheckCases inner;
     inner.suite = "accounting-inner";
     for (int i = 0; i < 6; i++)
-        inner.names.add() = text_format("case-%d", i);
+        inner.names.push_back(text_format("case-%d", i));
     inner.judge = inner_judge;
     inner.forked = true;
     Options o;
@@ -231,7 +231,7 @@ char *judge_crash()
         return text_format("the archive after a crash: %s",
                            text_or_empty(s.problem));
     bool crashed = false;
-    for (int i = 0; i < s.results_list.n; i++)
+    for (int i = 0; i < std::ssize(s.results_list); i++)
         if (!strcmp(s.results_list[i].id, "case-1"))
             crashed = !strcmp(s.results_list[i].outcome, "CRASH");
     if (!crashed || status == 0)
@@ -525,23 +525,23 @@ int run_suite(const Host &h, const Options &o)
 {
     record_root = text_format("%s/build/vtest-accounting", h.source_root);
     outer.suite = "check-accounting";
-    outer.names.add() = text_dup("first-plain");
-    outer.names.add() = text_dup("first-forked");
-    outer.names.add() = text_dup("all-plain");
-    outer.names.add() = text_dup("all-forked");
-    outer.names.add() = text_dup("xfail-lost-run");
-    outer.names.add() = text_dup("record-complete");
-    outer.names.add() = text_dup("record-end-missing");
-    outer.names.add() = text_dup("record-interior-missing");
-    outer.names.add() = text_dup("record-truncated-line");
-    outer.names.add() = text_dup("junit-complete");
-    outer.names.add() = text_dup("junit-incomplete");
-    outer.names.add() = text_dup("worker-crash");
-    outer.names.add() = text_dup("rerun");
-    outer.names.add() = text_dup("attachments");
-    outer.names.add() = text_dup("restricted-input");
-    outer.names.add() = text_dup("prune");
-    outer.names.add() = text_dup("summary");
+    outer.names.push_back(text_dup("first-plain"));
+    outer.names.push_back(text_dup("first-forked"));
+    outer.names.push_back(text_dup("all-plain"));
+    outer.names.push_back(text_dup("all-forked"));
+    outer.names.push_back(text_dup("xfail-lost-run"));
+    outer.names.push_back(text_dup("record-complete"));
+    outer.names.push_back(text_dup("record-end-missing"));
+    outer.names.push_back(text_dup("record-interior-missing"));
+    outer.names.push_back(text_dup("record-truncated-line"));
+    outer.names.push_back(text_dup("junit-complete"));
+    outer.names.push_back(text_dup("junit-incomplete"));
+    outer.names.push_back(text_dup("worker-crash"));
+    outer.names.push_back(text_dup("rerun"));
+    outer.names.push_back(text_dup("attachments"));
+    outer.names.push_back(text_dup("restricted-input"));
+    outer.names.push_back(text_dup("prune"));
+    outer.names.push_back(text_dup("summary"));
     outer.judge = judge;
     outer.forked = true;
     return collector_run_cases(&outer, o);

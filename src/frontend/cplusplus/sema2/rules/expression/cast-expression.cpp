@@ -19,6 +19,7 @@
 #include "../conversion/standard-conversions.h"
 #include "../declaration/declarations.h"
 #include "../initialization/initialization.h"
+#include "../declaration/placeholder-deduction.h"
 
 namespace cplusplus::sema2
 {
@@ -281,6 +282,9 @@ Analysed<Expression> ExpressionRules::null_pointer_cast(Location at, Type to,
     Expression address = new (context) ConversionExpression(
         value, pointer_type(Type::fundamental(FundamentalType::Void)),
         ConversionKind::NullPointer);
+    /* ([impl.clang]: too small a type is an error with -fms-extensions too) */
+    if (context.layout(result)->size < context.pointer_layout().size)
+        return loses_information(at, to);
     return pointer_integer_cast(at, to, address, kinds);
 }
 
@@ -719,7 +723,7 @@ Analysed<Expression> ExpressionRules::decay_copy(Location at, Expression value,
                               static_cast<uint8_t>(form), values.span(),
                               context.dependent_type());
     }
-    auto deduced = DeclarationRules(context).deduced_type(
+    auto deduced = PlaceholderRules(context).deduced_type(
         at, none_value, Type::placeholder(), value);
     if (!deduced)
         return deduced.failure();

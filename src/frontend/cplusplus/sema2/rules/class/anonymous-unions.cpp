@@ -5,6 +5,8 @@
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "anonymous-unions.h"
+#include "../declaration/variables.h"
 
 namespace cplusplus::sema2
 {
@@ -20,8 +22,8 @@ static Checked anonymous_member(Context &context, Declaration member,
  * "is called an anonymous union; it defines an unnamed type and an unnamed
  * object of that type called an anonymous union object."
  */
-Checked DeclarationRules::anonymous_object(Type type,
-                                           const DeclSpecifiers &specifiers)
+Checked AnonymousUnionRules::anonymous_object(Type type,
+                                              const DeclSpecifiers &specifiers)
 {
     SyntaxElement at = specifiers.anonymous;
     Type plain = type;
@@ -114,8 +116,8 @@ Checked DeclarationRules::anonymous_object(Type type,
 
 /* [class.union]/1: "If a union contains a non-static data member of
    reference type the program is ill-formed." */
-Checked DeclarationRules::no_reference_in_union(Class of, Location at,
-                                                Name name, Type type)
+Checked AnonymousUnionRules::no_reference_in_union(Class of, Location at,
+                                                   Name name, Type type)
 {
     if (of.key() != ClassKey::Union || !type.as_reference())
         return done;
@@ -193,7 +195,7 @@ static Checked anonymous_member(Context &context, Declaration member,
    declared.  For the purpose of name lookup, after the anonymous union
    definition, the members of the anonymous union are considered to have been
    defined in the scope in which the anonymous union is declared." */
-Checked DeclarationRules::bind_anonymous(Class c, const char *what)
+Checked AnonymousUnionRules::bind_anonymous(Class c, const char *what)
 {
     Failures failed;
     for (Declaration member : c.members()) {
@@ -225,8 +227,8 @@ Checked DeclarationRules::bind_anonymous(Class c, const char *what)
 }
 
 /* (a name declared by bind_anonymous is none of the class's member list) */
-void DeclarationRules::names_accessed(Class c, MemberAccess access,
-                                      bool written)
+void AnonymousUnionRules::names_accessed(Class c, MemberAccess access,
+                                         bool written)
 {
     for (Declaration member : c.members()) {
         auto data = member.as_data_member();
@@ -246,8 +248,9 @@ void DeclarationRules::names_accessed(Class c, MemberAccess access,
    namespace shall be declared static.  Anonymous unions declared at block
    scope shall be declared with any storage class allowed for a block-scope
    variable, or with no storage class." */
-Checked DeclarationRules::anonymous_variable(Class c, Type type,
-                                             const DeclSpecifiers &specifiers)
+Checked
+AnonymousUnionRules::anonymous_variable(Class c, Type type,
+                                        const DeclSpecifiers &specifiers)
 {
     SyntaxElement at = specifiers.anonymous;
     bool block = context.scope().is_block();
@@ -287,37 +290,10 @@ Checked DeclarationRules::anonymous_variable(Class c, Type type,
         return made.failure();
     if (*made)
         context.initialize_variable(object, **made);
-    auto known = destroyed(at, object);
+    DeclarationRules declarations(context);
+    auto known = VariableRules(declarations).destroyed(at, object);
     if (!known)
         return known.failure();
-    return done;
-}
-
-/* [class.union.anon]/4: "At most one variant member of a union may have a default
-   member initializer." (clang's words) */
-Checked DeclarationRules::one_variant_initializer(
-    Class defined, const OwnedArray<DeferredInitializer> &initializers)
-{
-    if (defined.key() != ClassKey::Union)
-        return done;
-    Optional<Declaration> first;
-    for (const DeferredInitializer &deferred : initializers) {
-        if (deferred.locks)
-            continue;
-        /* (a member of an anonymous union or struct is a part of a variant
-           member; one of a nested class is none of the union's) */
-        Optional<Declaration> variant = deferred.member;
-        while (variant &&
-               !(variant->scope().owner() == Optional<Declaration>(defined)))
-            variant = variant->scope().owner()->as_class()->anonymous_object();
-        if (!variant)
-            continue;
-        if (first && !(*first == *variant))
-            return context.ill_formed(deferred.member.where(), "class.union",
-                                      "initializing multiple members of "
-                                      "union");
-        first = variant;
-    }
     return done;
 }
 

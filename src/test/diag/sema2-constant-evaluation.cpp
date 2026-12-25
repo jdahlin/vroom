@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 [expr.const]: why each of these is no constant expression, with
    the notes clang gives */
 int f();

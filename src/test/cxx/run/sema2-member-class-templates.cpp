@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [temp.mem]/1 member class templates: of a class (named by a
    qualified template-id, [dcl.type.simple]/1), and of a class template,
    whose specializations take the enclosing specialization's arguments

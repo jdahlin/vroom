@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.dep.expr]/3: a static member function called through a dependent
    qualifier, a template parameter or an alias of a dependent type */
 template<class T> struct A { static int f(int x) { return x + 1; } };

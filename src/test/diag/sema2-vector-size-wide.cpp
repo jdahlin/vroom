@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [ext:gnu_vector_size]: a size is judged as the number it is, not by its low
    word, written or substituted, and one too large is no substitution */
 constexpr __int128 wide = ((__int128)1 << 64) + 4;

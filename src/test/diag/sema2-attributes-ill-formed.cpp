@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [dcl.attr.grammar]/5 standard attributes where they may not
    appertain, and their attribute-argument-clauses, on clang's lines:
    errors, or (nodiscard, maybe_unused elsewhere) ignored with a warning */

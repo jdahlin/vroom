@@ -61,24 +61,12 @@ int command_run(const char *command, bool with_error, char **output)
     free(quiet);
     FILE *p = popen(full, "r");
     free(full);
-    size_t capacity = 4096, length = 0;
-    char *text = static_cast<char *>(malloc(capacity));
     if (!p) {
-        text[0] = 0;
-        *output = text;
+        *output = text_dup("");
         return -1;
     }
-    for (size_t got = 0;
-         (got = fread(text + length, 1, capacity - length - 1, p)) > 0;) {
-        length += got;
-        if (capacity - length < 2) {
-            capacity *= 2;
-            text = static_cast<char *>(realloc(text, capacity));
-        }
-    }
-    text[length] = 0;
+    *output = stream_text(p);
     int status = pclose(p);
-    *output = text;
     if (WIFEXITED(status))
         return WEXITSTATUS(status);
     return 128 + WTERMSIG(status);

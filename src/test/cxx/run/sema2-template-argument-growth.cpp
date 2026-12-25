@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: a substitution reads its specialization's arguments by position:
    the 24 specializations of h made while g<1>'s body is instantiated
    grow the argument table under it (review on #1514).  Exit 45, as clang */

@@ -1,4 +1,9 @@
-cxx-variable-template-without-arguments.cpp:5:11: error: a variable template is named with its template arguments ([temp.names])
+cxx-variable-template-without-arguments.cpp:5:11: error: use of variable template 'pi' requires template arguments [expr.prim.id.unqual]
+    3 | template<typename T> T pi = T(3.14);
+      |                        - template is declared here
+    4 | int ok = pi<int>;
     5 | int bad = pi;
       |           ^
+cxx-variable-template-without-arguments.cpp:3:24: note: template is declared here
 1 error generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

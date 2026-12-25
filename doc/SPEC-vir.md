@@ -506,8 +506,8 @@ field is the lane's, and its alignment is at least the lane's, never 16 by
 default.
 7.5.1a `i16x8` (eight 16-bit lanes) is a vector type of `load`, `store`,
 `vsplat` (of an `i32`, its low half), `add`, `sub`, `and`, `or`, `xor`,
-`vicmp`, `udiv`, `umulhi` (the high 16 bits of each product) and `lshr` (every
-lane by one constant `i32` below 16) only, and the result of an `asm` or of a `proj` of one (an
+`vicmp`, `udiv`, `umulhi` (the high 16 bits of each product), `lshr` (every
+lane by one constant `i32` below 16), `select` (the whole vector) and block parameters only, and the result of an `asm` or of a `proj` of one (an
 `int16x8_t` output of `<arm_neon.h>`'s asm); its `load` and `store` have
 width 2.  There is no 16-bit scalar.  `udiv` of a lane that is zero is
 undefined; no lowering has it: the required x86-64 row `lane-division` makes
@@ -1081,6 +1081,11 @@ change is inconclusive).
   from the seed, the callee's name, the arguments and, unless the call is
   `pure` or `const`, how many calls came before.  A call that is not `pure`
   or `const` is logged with its arguments; a `noreturn` one ends the run.
+  With `--own-calls` (`RunOptions::runs_itself`) a call of the function to itself runs
+  it instead, at most 200 deep, each activation with slots of its own, where its
+  arguments and its result are in registers.
+- `virtest --equiv` takes every NaN that arithmetic makes for the same one
+  (`RunOptions::one_nan`), since 7.4.2 leaves its sign and payload open.
 - Memory is one 64-bit space of 4 KiB pages.  Each slot is an object of its
   own (an access outside `[0, size)` is UB; bytes nobody wrote are drawn from
   the seed), each `alloca` too (at most 1 MiB).  Everything else, symbols
@@ -1543,11 +1548,14 @@ units and requires that `virtest` never crashes.
 
 | Quantity | Limit |
 |---|---|
-| Instructions per function | 2^28; beyond: reason `too_large` |
-| Blocks | 2^24 |
+| Instructions per function | 2^24; beyond one of these limits the function is an error, but for debug values |
+| Blocks | 2^21 |
 | Block parameters | 65,535 per block |
-| Slots | 2^24; size below 2^40 |
-| Debug values | 2^24 per function |
+| Slots | 2^22; size below 2^40 |
+| Constants | 2^23 |
+| Extra words | 2^25 |
+| Source locations | 2^24 |
+| Debug values | 2^22 per function; beyond: it compiles, and its variables have no values |
 | Signature groups | 65,535; pieces per group 8; memory group size below 2^28 |
 | `switch` cases | 2^20 (the walker's `WK_MAXCASE`) |
 | Loop depth | Saturates at 65,535 |

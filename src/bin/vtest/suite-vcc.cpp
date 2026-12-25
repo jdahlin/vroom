@@ -95,8 +95,8 @@ static void collect_vcc(const Host &h, const Options &o, Collected *out)
         }
         if (keep) {
             if (char *skip = directive_text(source, "vcc-skip-vflags")) {
-                for (int k = 0; k < o.vflags.n; k++)
-                    if (!strcmp(o.vflags.v[k], skip)) {
+                for (int k = 0; k < std::ssize(o.vflags); k++)
+                    if (!strcmp(o.vflags[k], skip)) {
                         keep = false;
                         why = "the vflags exclude it";
                     }
@@ -111,11 +111,11 @@ static void collect_vcc(const Host &h, const Options &o, Collected *out)
             collector.drop(text_format("%s: %s", stem, why));
             continue;
         }
-        Array<char *> flags;
+        common::vector<char *> flags;
         c_native_flags(h, o, &flags, hosted);
         if (needs_system_intrinsics) {
-            flags.add() = text_dup("-isystem");
-            flags.add() = text_dup(h.intrinsics_include);
+            flags.push_back(text_dup("-isystem"));
+            flags.push_back(text_dup(h.intrinsics_include));
         }
         /* the test's own flags last: its -O wins */
         for (const char *at = source; (at = strstr(at, "vcc-flags:"));) {
@@ -127,7 +127,7 @@ static void collect_vcc(const Host &h, const Options &o, Collected *out)
             char *rest = text;
             for (char *w = nullptr; (w = strsep(&rest, " \t\n"));)
                 if (*w)
-                    flags.add() = text_dup(w);
+                    flags.push_back(text_dup(w));
             free(text);
         }
         /* the `//%` directives (directive.h): requires, flags and xfail of the file, a case per parametrize row */
@@ -143,13 +143,13 @@ static void collect_vcc(const Host &h, const Options &o, Collected *out)
         }
         const int rows = std::max(spec.rows(), 1);
         for (int row = 0; row < rows; row++) {
-            Array<char *> row_flags;
+            common::vector<char *> row_flags;
             for (char *f : flags)
-                row_flags.add() = f;
+                row_flags.push_back(f);
             directive_row_flags(spec, row, &row_flags);
-            for (int k = 0; k < o.vflags.n; k++)
-                row_flags.add() = text_dup(o.vflags.v[k]);
-            row_flags.add() = text_dup(path);
+            for (int k = 0; k < std::ssize(o.vflags); k++)
+                row_flags.push_back(text_dup(o.vflags[k]));
+            row_flags.push_back(text_dup(path));
             Test &test = collector
                              .test(text_format("%s%s", stem,
                                                directive_row_suffix(spec, row)))

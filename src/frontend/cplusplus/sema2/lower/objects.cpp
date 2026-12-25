@@ -6,6 +6,7 @@
  * vir-build's fields_of and argument passing (layout.cpp, calls.cpp,
  * function-body.cpp).
  */
+#include "common/bytes.h"
 #include "lowering.h"
 #include "vectors.h"
 #include "../model/class.h"
@@ -266,12 +267,21 @@ void Lowering::AbiSignature::add(const Passed &passed, bool unnamed)
         signature.parameter(passed.scalar, unnamed);
 }
 
+bool Lowering::structors_return_object() const
+{
+    return back_end.target() == vir::Target::A64Darwin;
+}
+
 void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
 {
     out.has_result = !shape.returns.is_void();
     if (out.has_result && !passed_as(shape.returns, true, out.result)) {
         out.described = Described::Nothing;
         return;
+    }
+    if (shape.structor && structors_return_object()) {
+        out.has_result = true;
+        out.result = {.scalar = Scalar::Ptr};
     }
     if (out.has_result && out.result.aggregate)
         out.signature.result(out.result.passing);
@@ -336,7 +346,7 @@ bool Lowering::ignores_parameters(const CallShape &shape) const
 Value Lowering::block_slot(uint64_t size, uint32_t alignment,
                            FunctionBuilder &b)
 {
-    uint64_t at = (block_bytes + alignment - 1) / alignment * alignment;
+    uint64_t at = valign_up(block_bytes, alignment);
     block_bytes = at + size;
     stack_object = true;
     return b.slot(size, alignment, static_cast<int64_t>(at));

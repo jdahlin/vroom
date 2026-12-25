@@ -1,4 +1,4 @@
-# RUN	outcome [subclause]: the C++20 runs of clang/test/CXX under -fsema2; vtest sema2 --bless
+# RUN	outcome [subclause]: the C++20 runs of clang/test/CXX; vtest sema2 --bless
 CXX/basic/basic.def.odr/p2-typeid.cpp	agree
 CXX/basic/basic.def.odr/p2.cpp	agree
 CXX/basic/basic.link/p8.cpp	agree

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-units: sema2-pointers-other.cpp */
 /* sema2 T15: pointers and references lowered.  42, defined in the other
    unit, passes through a returned pointer, locals, & and **, references

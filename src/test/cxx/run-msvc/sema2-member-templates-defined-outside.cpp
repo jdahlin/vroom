@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.mem], [temp.mem.func], [temp.mem.class], [temp.static], [temp.class.spec.mfunc]:
 // members of class templates and member templates of every kind defined outside their
 // classes, the template-heads with names of their own; clang prints the same

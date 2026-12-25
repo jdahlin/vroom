@@ -11,8 +11,8 @@
  *                   text-buffer.h   the emitter's fixed reservation (separate: its appends have no bounds
  *                                   check per byte and take no flag)
  *   arrays          vector.h        growable arrays over three lvalues, on the heap or in a region
- *   tables          string-index.h  string to index over the caller's entries
- *                   hash.h          the string hash of those tables (no output byte depends on it)
+ *   tables          hash-table.h    unordered_map, unordered_set, HashIndex and what threads share: the only hash tables
+ *                   hash.h          the hashes of those tables (no output byte depends on them)
  *                   intern.h        the identifier table, shared by all threads (intern.c)
  *   bytes and text  bytes.h         unaligned, byte-order and alignment helpers
  *                   leb128.h        LEB128 (DWARF)
@@ -43,7 +43,7 @@
  * - A string given to vintern* must be readable 16 (or 8) bytes past its
  *   length and, except through vintern_copy, must live for ever.  Ids are
  *   below 1 << VINTERN_ID_BITS; ids 1..n are the names the language registered
- *   with vintern_preset (for C, frontend/c/keywords.h).
+ *   with vintern_preset (for C, frontend/lex/keywords.h).
  * - Every tool links all of `common_SRC` and `port_SRC` (src/CMakeLists.txt).
  * - A header-only facility is `static inline`; a name is `v` + facility
  *   (doc/STYLE.md), macros are `V*`.

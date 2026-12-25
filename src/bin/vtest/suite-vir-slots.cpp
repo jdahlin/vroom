@@ -5,10 +5,10 @@
  * A case is a pass list and a unit's number, so a failure names a case that reruns; --full runs more units.
  * A case whose last pass changes none of the unit's functions fails too: it would test nothing.
  */
-#include "../virtest/virtest.h"
 #include "check.h"
 #include "collector.h"
 #include "random.h"
+#include "virtest-text.h"
 #include <algorithm>
 #include <array>
 #include <stdio.h>
@@ -355,37 +355,6 @@ struct Writer {
     }
 };
 
-/* virtest on the text with these arguments: its status, and what it printed (malloc'ed) */
-int virtest_text(std::initializer_list<const char *> options, const char *text,
-                 size_t size, char **printed)
-{
-    std::array<char *, 8> arguments = {const_cast<char *>("virtest")};
-    int count = 1;
-    for (const char *option : options)
-        arguments[static_cast<size_t>(count++)] = const_cast<char *>(option);
-    size_t printed_size = 0;
-    FILE *out = open_memstream(printed, &printed_size);
-    const int status =
-        virtest::run_text(count, arguments.data(), text, size, out, out);
-    fclose(out);
-    return status;
-}
-
-/* the text of the function that the report names first (malloc'ed) */
-char *function_text(const char *unit, const char *report)
-{
-    const char *name = strstr(report, ": @f");
-    if (!name)
-        return text_dup("");
-    char *head = text_format("func @f%d %%", atoi(name + 4));
-    const char *from = strstr(unit, head);
-    free(head);
-    if (!from)
-        return text_dup("");
-    const char *end = strstr(from, "\n}\n");
-    return text_format("%.*s", static_cast<int>(end + 3 - from), from);
-}
-
 char *judge_slots(void *, const Instance &instance)
 {
     const int unit = atoi(instance.value("unit"));
@@ -441,12 +410,12 @@ int run_slots(const Host &, const Options &o)
     if (o.full)
         units = 100;
     Collector collector;
-    Array<const char *> numbers;
+    common::vector<const char *> numbers;
     for (int i = 0; i < units; i++)
-        numbers.add() = text_format("%d", i);
+        numbers.push_back(text_format("%d", i));
     collector.test("slots")
         .parametrize("passes", passes.data(), static_cast<int>(passes.size()))
-        .parametrize("unit", numbers.v, numbers.n);
+        .parametrize("unit", numbers.data(), static_cast<int>(numbers.size()));
     return collector_run("vir-slots", collector, judge_slots, nullptr, o, true);
 }
 

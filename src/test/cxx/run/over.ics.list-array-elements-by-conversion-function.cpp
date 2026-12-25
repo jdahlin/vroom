@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [over.ics.list]/6: the elements are converted, by a function that returns an lvalue too, not the array
 typedef decltype(sizeof 0) sz;
 struct Q { int v; Q(int i) : v(i) {} Q(const Q&) = default; };

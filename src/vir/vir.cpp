@@ -17,6 +17,7 @@
  * checks vir_is_failed() before using the function.
  */
 #include <algorithm>
+#include "common/hash.h"
 #include "common/keep-extremum.h"
 #include <array>
 #include "common/startup.h"
@@ -71,13 +72,6 @@ vir::Context *context_get()
     /* a word per value, after a word per block (join-blocks' block and value maps) */
     c->auxiliary = static_cast<uint32_t *>(port::vreserve(
         (static_cast<size_t>(VIR_MAX_INS) + VIR_MAX_BLK) * 4, "vir: aux"));
-    c->ctab = static_cast<vir::Cent *>(port::vreserve(
-        (static_cast<size_t>(1) << VIR_CONSTANT_TABLE_BITS) * sizeof(*c->ctab),
-        "vir: constants"));
-    c->ctab_spare = static_cast<vir::Cent *>(
-        port::vreserve((static_cast<size_t>(1) << VIR_CONSTANT_TABLE_BITS) *
-                           sizeof(*c->ctab_spare),
-                       "vir: constants"));
     for (auto &b : c->bs)
         b = static_cast<uint32_t *>(port::vreserve(
             static_cast<size_t>(VIR_MAX_BLK) * 4, "vir: block scratch"));
@@ -103,37 +97,14 @@ bool is_failed()
     return vir::context_thread && vir::context_thread->fail;
 }
 
-/* a new generation: every table entry written before is empty (22.3) */
-/* both tables, when the generations wrap */
-static void constant_table_clear(vir::Context *c)
-{
-    size_t bytes =
-        (static_cast<size_t>(1) << VIR_CONSTANT_TABLE_BITS) * sizeof(*c->ctab);
-    memset(c->ctab, 0, bytes);
-    memset(c->ctab_spare, 0, bytes);
-    c->gen = 1;
-}
-
-VPRIV void constant_table_reset(vir::Context *c)
-{
-    /* a table takes a generation each time it grows, at most the bits */
-    if (++c->gen >= UINT32_MAX - VIR_CONSTANT_TABLE_BITS) {
-        vir::constant_table_clear(c);
-    }
-    c->cmask = VIR_CONSTANT_TABLE_FIRST - 1;
-    c->ncon = 0;
-}
-
 static inline uint32_t constant_hash(vir::Op op, vir::Type ty, uint32_t a,
                                      uint32_t b, uint32_t c)
 {
-    uint64_t h = (static_cast<uint64_t>(op) << 8 | std::to_underlying(ty)) *
-                 0x9e3779b97f4a7c15ull;
-
-    h = (h ^ a) * 0xff51afd7ed558ccdull;
-    h = (h ^ b) * 0xc4ceb9fe1a85ec53ull;
-    h = (h ^ c) * 0x9e3779b97f4a7c15ull;
-    return static_cast<uint32_t>(h >> 40); /* the caller masks it */
+    uint64_t h = common::hash_combine(0, common::pair_key(a, b));
+    h = common::hash_combine(
+        h, common::pair_key(
+               static_cast<uint32_t>(op) << 8 | std::to_underlying(ty), c));
+    return static_cast<uint32_t>(h);
 }
 
 static inline bool constant_matches(const vir::Insn *x, vir::Op op,
@@ -143,46 +114,24 @@ static inline bool constant_matches(const vir::Insn *x, vir::Op op,
     return x->op == op && x->type == ty && x->a == a && x->b == b && x->c == c;
 }
 
-/* twice the entries, in the spare table: what the current generation holds
-   there is rehashed, the rest is older and so empty */
-static void constant_table_grow(vir::Context *x, const vir::Function *f)
+/* the constant's value, or 0 when f has none */
+VPRIV uint32_t constant_find(const vir::Context *x, const vir::Function *f,
+                             vir::Op op, vir::Type ty, uint32_t a, uint32_t b,
+                             uint32_t c)
 {
-    uint32_t old_mask = x->cmask, old = x->gen;
-    if (++x->gen == 0)
-        common::job_fail("too many constant tables in one thread");
-    x->cmask = old_mask * 2 + 1;
-    for (uint32_t i = 0; i <= old_mask; i++) {
-        if (x->ctab[i].gen != old)
-            continue;
-        const vir::Insn &in = f->insns[x->ctab[i].val];
-        uint32_t h =
-            vir::constant_hash(in.op, in.type, in.a, in.b, in.c) & x->cmask;
-        while (x->ctab_spare[h].gen == x->gen)
-            h = (h + 1) & x->cmask;
-        x->ctab_spare[h] = {.gen = x->gen, .val = x->ctab[i].val};
-    }
-    std::swap(x->ctab, x->ctab_spare);
+    uint32_t v =
+        x->constants.find(vir::constant_hash(op, ty, a, b, c), [&](uint32_t i) {
+            return vir::constant_matches(&f->insns[i], op, ty, a, b, c);
+        });
+    if (v == common::no_index)
+        return 0;
+    return v;
 }
 
-/* the entry for a key: its value, or 0 and *slot at the empty entry where it goes */
-VPRIV uint32_t constant_find(vir::Context *x, const vir::Function *f,
-                             vir::Op op, vir::Type ty, uint32_t a, uint32_t b,
-                             uint32_t c, uint32_t *slot)
+/* the value `v` from now on that of the constant k (constant_find found none) */
+VPRIV void constant_enter(vir::Context *x, const vir::Insn &k, uint32_t v)
 {
-    if (x->ncon * 2 > x->cmask &&
-        x->cmask < (static_cast<uint32_t>(1) << VIR_CONSTANT_TABLE_BITS) - 1)
-        vir::constant_table_grow(x, f);
-    uint32_t m = x->cmask, h = vir::constant_hash(op, ty, a, b, c) & m;
-
-    while (x->ctab[h].gen == x->gen) {
-        uint32_t v = x->ctab[h].val;
-
-        if (vir::constant_matches(&f->insns[v], op, ty, a, b, c))
-            return v;
-        h = (h + 1) & m;
-    }
-    *slot = h;
-    return 0;
+    x->constants.insert(vir::constant_hash(k.op, k.type, k.a, k.b, k.c), v);
 }
 
 /* the table of the constants [1, nconst) of f (after canon, a load, or the verifier) */
@@ -190,19 +139,14 @@ VPRIV void constant_table_rebuild(vir::Function *f)
 {
     vir::Context *x = vir::context_get();
 
-    vir::constant_table_reset(x);
+    x->constants.clear();
     for (uint32_t j = 1; j < f->constant_count && j < f->insn_count; j++) {
         const vir::Insn *c = &f->insns[j];
-        uint32_t slot = 0;
 
         if (vir::opcode_is_constant(c->op) &&
-            !vir::constant_find(x, f, c->op, c->type, c->a, c->b, c->c,
-                                &slot) &&
-            x->ncon < VIR_MAX_CONST) {
-            x->ctab[slot].gen = x->gen;
-            x->ctab[slot].val = j;
-            x->ncon++;
-        }
+            !vir::constant_find(x, f, c->op, c->type, c->a, c->b, c->c) &&
+            x->constants.size() < VIR_MAX_CONST)
+            vir::constant_enter(x, *c, j);
     }
 }
 
@@ -223,7 +167,7 @@ void function_begin(vir::Function *f, vir::Target target, uint32_t sym,
     c->current = 0;
     c->block_current = c->location_current = c->debug_value_current = 0;
     c->cfg_mark = c->cfg_end = 0;
-    vir::constant_table_reset(c);
+    c->constants.clear();
     f->version = 1;
     f->target = target;
     f->symbol = sym;
@@ -279,20 +223,18 @@ uint32_t constant_add(vir::Function *f, vir::Op op, vir::Type ty, uint32_t a,
                       uint32_t b, uint32_t c)
 {
     vir::Context *x = vir::context_get();
-    uint32_t slot = 0, v = vir::constant_find(x, f, op, ty, a, b, c, &slot);
+    uint32_t v = vir::constant_find(x, f, op, ty, a, b, c);
 
     if (v)
         return v;
-    if (x->ncon >= VIR_MAX_CONST) {
+    if (x->constants.size() >= VIR_MAX_CONST) {
         x->fail = true;
         return 0;
     }
     v = vir::insn_push(f, op, ty, 0, a, b, c);
     if (!v)
         return 0;
-    x->ctab[slot].gen = x->gen;
-    x->ctab[slot].val = v;
-    x->ncon++;
+    vir::constant_enter(x, f->insns[v], v);
     return v;
 }
 
@@ -423,23 +365,40 @@ void location_add(vir::Function *f, uint32_t loc)
     f->location_count++;
 }
 
-void debug_value_add(vir::Function *f, uint32_t variable, uint32_t v)
+vir::DebugValue *debug_value_push(vir::Function *f,
+                                  const vir::DebugValue &value)
 {
+    if (f->debug_values_dropped)
+        return nullptr;
     if (f->debug_value_count >= VIR_MAX_DEBUG_VALUE) {
-        vir::context_get()->fail = true;
-        return;
+        /* (the records stay, without values: an edit counts on their places) */
+        for (auto &d : common::vspan(f->debug_values, f->debug_value_count)) {
+            d.value = 0;
+            d.constant = vir::Insn{};
+        }
+        f->debug_values_dropped = true;
+        return nullptr;
     }
-    vir::DebugValue &d = f->debug_values[f->debug_value_count++];
+    vir::DebugValue *d = &f->debug_values[f->debug_value_count++];
 
-    d = vir::DebugValue{.before = f->insn_count,
-                        .variable = variable,
-                        .value = v,
-                        .sequence = 0,
-                        .constant = {}};
+    *d = value;
+    return d;
+}
+
+vir::DebugValue *debug_value_add(vir::Function *f, uint32_t variable,
+                                 uint32_t v)
+{
+    vir::DebugValue d = {.before = f->insn_count,
+                         .variable = variable,
+                         .value = v,
+                         .sequence = 0,
+                         .constant = {}};
+
     if (v && v < f->insn_count && vir::opcode_is_constant(f->insns[v].op)) {
         d.constant = f->insns[v];
         d.value = 0;
     }
+    return vir::debug_value_push(f, d);
 }
 
 void debug_values_forget(vir::Function *f, uint32_t v)
@@ -959,7 +918,7 @@ static bool canon_sweep(vir::Function *f, const uint32_t *replaced,
     memset(&dst[0], 0, sizeof(vir::Insn));
     memset(tmp, 0xff, static_cast<size_t>(f->insn_count) * 4);
     tmp[0] = 0;
-    vir::constant_table_reset(x);
+    x->constants.clear();
     {
         vir::Function g = *f; /* the table is searched in dst's numbering */
 
@@ -988,7 +947,7 @@ static bool canon_sweep(vir::Function *f, const uint32_t *replaced,
                         continue;
                     {
                         vir::Insn cc = f->insns[v];
-                        uint32_t slot = 0, h = 0;
+                        uint32_t h = 0;
 
                         if (cc.op == vir::Op::Labeladdr) {
                             if (cc.a >= n || nb[cc.a] == VIR_BLOCK_NONE)
@@ -996,16 +955,14 @@ static bool canon_sweep(vir::Function *f, const uint32_t *replaced,
                             cc.a = nb[cc.a];
                         }
                         h = vir::constant_find(x, &g, cc.op, cc.type, cc.a,
-                                               cc.b, cc.c, &slot);
+                                               cc.b, cc.c);
                         if (!h) {
                             if (nc >= VIR_MAX_CONST)
                                 return false;
                             h = nc++;
                             dst[h] = cc;
                             dst[h].flags = 0;
-                            x->ctab[slot].gen = x->gen;
-                            x->ctab[slot].val = h;
-                            x->ncon++;
+                            vir::constant_enter(x, cc, h);
                         }
                         tmp[v] = h;
                     }
@@ -1158,65 +1115,21 @@ bool canon_dominated(vir::Function *f, const uint32_t *replaced,
 
 void unit_init(vir::Unit *u)
 {
-    memset(u, 0, sizeof(*u));
-}
-
-VPRIV void *unit_alloc(vir::Unit *u, size_t n)
-{
-    size_t __size = 0;
-    if (n) {
-        __size = n;
-    } else {
-        __size = 1;
-    }
-    void *p = malloc(__size);
-
-    if (!p)
-        common::out_of_memory();
-    if (u->heap_size == u->heap_capacity) {
-        if (u->heap_capacity) {
-            u->heap_capacity = u->heap_capacity * 2;
-        } else {
-            u->heap_capacity = 64;
-        }
-        u->heap = static_cast<void **>(
-            realloc(u->heap, u->heap_capacity * sizeof(void *)));
-        if (!u->heap)
-            common::out_of_memory();
-    }
-    u->heap[u->heap_size++] = p;
-    return p;
+    memset(static_cast<void *>(u), 0, sizeof(*u));
 }
 
 VPRIV const char *unit_string_copy(vir::Unit *u, const char *s, size_t n)
 {
-    char *p = static_cast<char *>(vir::unit_alloc(u, n + 1));
+    char *p = static_cast<char *>(u->memory.allocate(n + 1));
 
     memcpy(p, s, n);
     p[n] = 0;
     return p;
 }
 
-#define VIR_UNIT_GROW(arr, n, cap)                                             \
-    do {                                                                       \
-        if ((n) == (cap)) {                                                    \
-            (cap) = (cap) ? (cap) * 2 : 16;                                    \
-            (arr) =                                                            \
-                (decltype(arr))realloc((arr), (size_t)(cap) * sizeof(*(arr))); \
-            if (!(arr))                                                        \
-                common::out_of_memory();                                       \
-        }                                                                      \
-    } while (0)
-
-void *unit_allocate(vir::Unit *u, size_t n)
-{
-    return vir::unit_alloc(u, n);
-}
-
 void unit_free(vir::Unit *u)
 {
-    for (const auto &function :
-         common::vspan(u->functions, u->function_count)) {
+    for (const auto &function : u->functions) {
         free(function.insns);
         free(function.blocks);
         free(function.slot);
@@ -1224,59 +1137,41 @@ void unit_free(vir::Unit *u)
         free(function.locations);
         free(function.debug_values);
     }
-    for (auto *entry : common::vspan(u->heap, u->heap_size))
-        free(entry);
-    free(u->heap);
-    free(u->symbols);
-    free(u->signatures);
-    free(u->signature_words);
-    free(u->asms);
-    free(u->item);
-    free(u->functions);
-    free(u->function_symbols);
-    memset(u, 0, sizeof(*u));
+    u->memory.release();
+    u->symbols.release();
+    u->signatures.release();
+    u->signature_words.release();
+    u->asms.release();
+    u->item.release();
+    u->functions.release();
+    u->function_symbols.release();
+    *u = {};
 }
 
 uint32_t unit_symbol_intern(vir::Unit *u, const char *name, size_t n)
 {
-    for (uint32_t i = 0; i < u->symbol_count; i++)
+    for (uint32_t i = 0; i < u->symbols.size(); i++)
         if (strlen(u->symbols[i].name) == n &&
             !memcmp(u->symbols[i].name, name, n))
             return i;
-    VIR_UNIT_GROW(u->symbols, u->symbol_count, u->symbol_capacity);
-    memset(&u->symbols[u->symbol_count], 0, sizeof(vir::UnitSymbol));
-    u->symbols[u->symbol_count].name = vir::unit_string_copy(u, name, n);
-    u->symbols[u->symbol_count].kind = vir::SymbolKind::Undeclared;
-    return u->symbol_count++;
+    vir::UnitSymbol &symbol = u->symbols.emplace_back();
+    symbol.name = vir::unit_string_copy(u, name, n);
+    symbol.kind = vir::SymbolKind::Undeclared;
+    return u->symbols.size() - 1;
 }
 
 uint32_t unit_signature_words_intern(vir::Unit *u, const uint32_t *w,
                                      uint32_t n)
 {
-    for (uint32_t i = 0; i < u->signature_count; i++)
+    for (uint32_t i = 0; i < u->signatures.size(); i++)
         if (u->signatures[i].count == n &&
             !memcmp(&u->signature_words[u->signatures[i].offset], w,
                     static_cast<size_t>(n) * 4))
             return i;
-    while (u->signature_word_count + n > u->signature_word_capacity) {
-        if (u->signature_word_capacity) {
-            u->signature_word_capacity = u->signature_word_capacity * 2;
-        } else {
-            u->signature_word_capacity = 64;
-        }
-        u->signature_words = static_cast<uint32_t *>(
-            realloc(u->signature_words,
-                    static_cast<size_t>(u->signature_word_capacity) * 4));
-        if (!u->signature_words)
-            common::out_of_memory();
-    }
-    VIR_UNIT_GROW(u->signatures, u->signature_count, u->signature_capacity);
-    memcpy(&u->signature_words[u->signature_word_count], w,
-           static_cast<size_t>(n) * 4);
-    u->signatures[u->signature_count].offset = u->signature_word_count;
-    u->signatures[u->signature_count].count = n;
-    u->signature_word_count += n;
-    return u->signature_count++;
+    u->signatures.push_back({.offset = u->signature_words.size(), .count = n});
+    if (n)
+        memcpy(u->signature_words.extend(n), w, size_t{n} * 4);
+    return u->signatures.size() - 1;
 }
 
 static void *array_duplicate(const void *p, size_t n)
@@ -1318,15 +1213,8 @@ static void function_copy(vir::Function *d, const vir::Function *f)
 
 void function_save(vir::Unit *u, const vir::Function *f, uint32_t sym)
 {
-    VIR_UNIT_GROW(u->functions, u->function_count, u->function_capacity);
-    u->function_symbols = static_cast<uint32_t *>(
-        realloc(u->function_symbols,
-                static_cast<size_t>(u->function_capacity) * sizeof(uint32_t)));
-    if (!u->function_symbols)
-        common::out_of_memory();
-    vir::function_copy(&u->functions[u->function_count], f);
-    u->function_symbols[u->function_count] = sym;
-    u->function_count++;
+    vir::function_copy(&u->functions.emplace_back(), f);
+    u->function_symbols.push_back(sym);
 }
 
 void function_store(vir::Unit *u, uint32_t i, const vir::Function *f)
@@ -1362,6 +1250,7 @@ void function_load(vir::Function *f, const vir::Unit *u, uint32_t i)
     memcpy(f->debug_values, s->debug_values,
            static_cast<size_t>(s->debug_value_count) * sizeof(vir::DebugValue));
     f->debug_value_count = s->debug_value_count;
+    f->debug_values_dropped = s->debug_values_dropped;
     f->insn_count = s->insn_count;
     f->constant_count = s->constant_count;
     f->block_count = s->block_count;

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [class.dtor]/16, [expr.delete]/10: the destroying operator delete a virtual
 // destructor finds in a base takes a pointer to that base, wherever it is in
 // the object, a virtual base too

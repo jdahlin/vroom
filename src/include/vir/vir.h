@@ -37,6 +37,8 @@
 #include "port/fd.h"
 #include "common/buffer.h"
 #include "common/span.h"
+#include "common/block-arena.h"
+#include "common/vector.h"
 
 namespace vir
 {
@@ -58,7 +60,7 @@ enum class Type : uint8_t {
     F64x2,
     I64x2, /* 128-bit vectors (SPEC-vir.md 7.5; i8x16 is not in yet) */
     I16x8, /* only the operations SPEC-vir.md 7.5.1a lists (load, store, vsplat, vicmp, add, sub,
-              and, or, xor, asm and proj results) */
+              and, or, xor, select, block parameters, asm and proj results) */
     I64x4, /* 256 bits, x86-64 with AVX2: load, store, block parameters and the x86 operation */
     I64x8, /* 512 bits, x86-64 with AVX-512BW: as I64X4 */
 };
@@ -575,6 +577,8 @@ struct Function {
     uint32_t location_count;
     vir::DebugValue *debug_values;
     uint32_t debug_value_count;
+    /* the table was full: no variable has a value (debug_value_push) */
+    bool debug_values_dropped;
     uint32_t *
         scratch; /* per value: scratch for the running pass, undefined between passes */
     uint32_t
@@ -766,12 +770,14 @@ inline constexpr bool signature_is_ms(uint32_t w)
     ((uint32_t)(size) | ((uint32_t)(lalign) << 28))
 
 /* ---- 18: limits ---- */
-#define VIR_MAX_INS ((uint32_t)1 << 28)
-#define VIR_MAX_BLK ((uint32_t)1 << 24)
-#define VIR_MAX_SLOT ((uint32_t)1 << 24)
-#define VIR_MAX_EXTRA ((uint32_t)1 << 28)
-#define VIR_MAX_LOC ((uint32_t)1 << 26)
-#define VIR_MAX_DEBUG_VALUE ((uint32_t)1 << 24)
+/* (each thread reserves tables for the largest function: the code generators take
+   2^22 records and labels on x86-64, 2^24 records on arm64) */
+#define VIR_MAX_INS ((uint32_t)1 << 24)
+#define VIR_MAX_BLK ((uint32_t)1 << 21)
+#define VIR_MAX_SLOT ((uint32_t)1 << 22)
+#define VIR_MAX_EXTRA ((uint32_t)1 << 25)
+#define VIR_MAX_LOC ((uint32_t)1 << 24)
+#define VIR_MAX_DEBUG_VALUE ((uint32_t)1 << 22)
 #define VIR_MAX_CONST                                                          \
     ((uint32_t)1 << 23) /* the constant table has 2^24 entries */
 #define VIR_MAX_SWITCH ((uint32_t)1 << 20)
@@ -986,7 +992,13 @@ uint32_t extra_add(vir::Function *f, const uint32_t *w,
 void location_add(vir::Function *f,
                   uint32_t loc); /* a run starting at the next instruction */
 /* D5a: variable takes value v (0: none) from the next instruction on; a constant v is copied */
-void debug_value_add(vir::Function *f, uint32_t variable, uint32_t v);
+vir::DebugValue *debug_value_add(vir::Function *f, uint32_t variable,
+                                 uint32_t v);
+/* `value` as the last record: where it is, or null when the table is full.  Then the function
+   compiles without the values of its variables: with later records missing, the ones there are
+   would say values the variables no longer have. */
+vir::DebugValue *debug_value_push(vir::Function *f,
+                                  const vir::DebugValue &value);
 /* instruction v is about to compute something else in place: a source variable that had its value
    has none any more (optimized out), not the new one */
 void debug_values_forget(vir::Function *f, uint32_t v);
@@ -1181,31 +1193,18 @@ struct UnitAsm {
     const char **outputs, **inputs, **clobbers;
 };
 struct Unit {
-    uint32_t version;
-    vir::Target target;
-    vir::UnitSymbol *symbols;
-    uint32_t symbol_count, symbol_capacity;
-    vir::UnitSignature *signatures;
-    uint32_t signature_count, signature_capacity;
-    uint32_t *signature_words;
-    uint32_t signature_word_count, signature_word_capacity;
-    vir::UnitAsm *asms;
-    uint32_t asm_count, asm_capacity;
-    vir::Item *item;
-    uint32_t item_count, item_capacity;
-    vir::Function *functions;
-    uint32_t function_count,
-        function_capacity; /* saved copies; vir_function_load puts one into the thread's context */
-    uint32_t *function_symbols; /* per function: its unit symbol */
-    void **heap;
-    uint32_t heap_size,
-        heap_capacity; /* what the unit owns, freed by vir_unit_free */
-
-    /* the symbol_count elements at symbols */
-    auto symbols_range() const
-    {
-        return common::vspan(symbols, symbol_count);
-    }
+    uint32_t version{};
+    vir::Target target{};
+    common::vector<vir::UnitSymbol> symbols;
+    common::vector<vir::UnitSignature> signatures;
+    common::vector<uint32_t> signature_words;
+    common::vector<vir::UnitAsm> asms;
+    common::vector<vir::Item> item;
+    common::vector<vir::Function>
+        functions; /* saved copies; vir_function_load puts one into the thread's context */
+    common::vector<uint32_t>
+        function_symbols;            /* per function: its unit symbol */
+    common::BlockArena<4096> memory; /* names and arrays of the unit */
 };
 void unit_init(vir::Unit *u);
 void unit_free(vir::Unit *u);
@@ -1235,13 +1234,12 @@ bool parse(vir::Unit *u, const char *src, size_t n,
 struct UnitNamer {
     void *context;
     void (*symbol)(void *context, uint32_t reference, char *buffer, size_t n);
-    /* the asm template of id (strings that live while printing; arrays from unit_allocate) */
+    /* the asm template of id (strings that live while printing; arrays from Unit::memory) */
     void (*asm_template)(void *context, uint32_t id, vir::Unit *u,
                          vir::UnitAsm *out);
 };
 void print_function_unit(common::Buffer *b, vir::Target target,
                          const vir::Function *f, const vir::UnitNamer *name);
-void *unit_allocate(vir::Unit *u, size_t n); /* freed by unit_free */
 void print_function(common::Buffer *b, const vir::Unit *u,
                     const vir::Function *f);
 void print_unit(

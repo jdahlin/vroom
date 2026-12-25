@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [class.dtor] destructors declared in and out of their class,
    called as blocks end and functions return, in reverse order; members'
    and bases' destructors after the body ([class.dtor]/13), implicit ones

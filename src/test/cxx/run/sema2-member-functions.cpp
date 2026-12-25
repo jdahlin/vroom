@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.mfct.non-static], [class.this], [over.match.funcs]/4: member
    functions defined in their class (inline, emitted where used), called
    through . and ->, implicitly through this, overloaded by cv-qualifier */

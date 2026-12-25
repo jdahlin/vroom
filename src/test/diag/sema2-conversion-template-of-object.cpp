@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [temp.deduct.conv]: which conversion template a named conversion function is,
    by the object expression first */
 struct X1 { template<typename T> operator T*() { return 0; }  template<typename T> operator T*() const;  template<typename T> operator const T*() const { return T::c; } };

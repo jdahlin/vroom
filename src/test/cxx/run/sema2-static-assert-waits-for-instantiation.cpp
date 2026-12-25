@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.res]/8, CWG2518: a static_assert that fails in a template's
    definition waits for an instantiation; one never instantiated is no
    error */

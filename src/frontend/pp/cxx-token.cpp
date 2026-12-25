@@ -7,6 +7,7 @@
 #include <array>
 #include <string.h>
 #include <bit>
+#include "common/format.h"
 #include "frontend/pp/cxx.h"
 #include "pp-internal.h"
 
@@ -183,7 +184,7 @@ static void cxx_join(pp::Context *p, pp::Ptok *t)
         /* replayed: each spelling apart, so the joined one is made */
         uint32_t len = t->len + p->cxx_ahead.len;
         char *s = static_cast<char *>(
-            common::arena_alloc(&p->permanent_region, len + 17));
+            common::region_alloc(&p->permanent_region, len + 17));
 
         memcpy(s, t->s, t->len);
         memcpy(s + t->len, p->cxx_ahead.s, p->cxx_ahead.len);
@@ -214,13 +215,8 @@ static VNOINLINE VCOLD void cxx_ucn_report(pp::Context *p, const pp::Ptok *k)
         if (braced)
             j++, digits = k->len;
         for (uint32_t n = 0; n < digits && j < k->len; n++, j++) {
-            int c = static_cast<unsigned char>(s[j]), d = 0;
-
-            if (c >= '0' && c <= '9')
-                d = c - '0';
-            else if ((c | 0x20) >= 'a' && (c | 0x20) <= 'f')
-                d = (c | 0x20) - 'a' + 10;
-            else
+            const int d = common::hex_digit_value(s[j]);
+            if (d < 0)
                 break;
             if (value < 0x1000000)
                 value = value * 16 + static_cast<uint32_t>(d);

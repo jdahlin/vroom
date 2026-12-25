@@ -60,9 +60,12 @@ uint32_t optimize(Record *records, uint32_t count, uint32_t budget, bool debug, 
 {
     WalkState w={.frame_alignment=16};
     X64LoweringContext x={.records=records,.record_count=count,.interrupt=interrupt};
-    CodegenContext e={.walk_state=&w,.x64_context=&x,.debug_row_count=debug};
+    CodegenContext e={.walk_state=&w,.x64_context=&x};
+    if (debug)
+        e.debug_rows.push_back({});
     nremaps=0;
     x64_dead_budget(&e,budget);
+    e.debug_rows.release();
     return x.record_count;
 }
 void unchanged(Record *a, uint32_t n, uint32_t budget)
@@ -138,13 +141,13 @@ int test_main()
     WalkState w={.frame_alignment=16}; X64LoweringContext x={.records=gated.data(),.record_count=2};
     CodegenContext e={.walk_state=&w,.x64_context=&x};
     x64_dead(&e);
-    assert(x.record_count==2 && !x64_dead_work.graph.storage && !x64_dead_work.live.in);
+    assert(x.record_count==2 && x64_dead_work.graph.storage.empty() && x64_dead_work.live.in.empty());
     e.discarded_scalar=true;
     x64_dead(&e);
     assert(x.record_count==1 && gated[0].registers[0]==Rax);
     /* An explicit noreturn convention cannot use the ordinary exit seed. */
     std::array<Record, 2> nonreturn = {imm(R10),imm(Rax)};
-    std::array<Sym, 2> syms={{{.name=0},{.flags=AstSymbolFlagNoreturn}}}; Context c={.syms=syms.data()};
+    std::array<Sym, 2> syms={{{.name=0},{.flags=AstSymbolFlagNoreturn}}}; Context c={}; c.syms=syms.data();
     w.function_symbol=1; e.compile_context=&c; x.records=nonreturn.data(); x.record_count=2;
     x64_dead(&e);
     assert(x.record_count==2 && nonreturn[0].registers[0]==R10);

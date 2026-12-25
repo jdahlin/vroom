@@ -7,7 +7,7 @@
  *
  * TARGET: aarch64-linux-gnu
  * LEVEL: -O2
- * FLAGS: -std=c++20 -fsema2
+ * FLAGS: -std=c++20
  * TEXT: _Z3sumiz: \tstr\tx7, \[
  */
 int sum(int count, ...)

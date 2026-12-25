@@ -9,6 +9,7 @@
 #ifndef VCC_PORT_TREE_H
 #define VCC_PORT_TREE_H
 #include "port/fd.h"
+#include "port/file.h"
 #include <array>
 #include <stdio.h>
 #include <string.h>
@@ -88,7 +89,7 @@ inline bool file_copy(const char *from, const char *to)
     bool ok = in >= 0 && out >= 0;
 
     while (ok && (n = file_read_bytes(in, buffer.data(), buffer.size())) > 0)
-        ok = file_write_bytes(out, buffer.data(), static_cast<size_t>(n)) == n;
+        ok = file_write_all(out, buffer.data(), static_cast<size_t>(n));
     if (in >= 0)
         file_close(in);
     if (out >= 0)

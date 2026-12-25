@@ -1,13 +1,14 @@
 # sema2: the C++ semantic rules, rewritten
 
-Chosen by `-fsema2`; the plan is `doc/PLAN-sema2.md`.  Nothing here uses the
-old analysis (`../sema/`, `sema.h`): `vtest --check cxx-layering` enforces it.
+The C++ semantic analysis and its lowering to VIR; the design is
+`doc/PLAN-sema2.md`.  `vtest --check layering` keeps the layers apart.
 
 See the [sema style guide](../../../../doc/STYLE-sema.md) for writing and
 reviewing rules, model changes and measurements.
 
-- `sema2.h`: the entry the driver calls after the parse: `Analysis`, whose
-  `finish` analyses the translation unit and lowers it.
+- `sema2.h`: the hand-off from the parser, the only header the driver
+  includes: `Analysis` of a `Parser`, whose `translation_unit` runs the
+  rules and whose `lower` makes the code.
 - `syntax/`: the parse as the rules read it (`syntax::` names the grammar views).
 - `rules/CLAUSE/`: the rules, a class per clause, a file per subclause; each
   follows the standard's words and cites `[label]/paragraph` (n4861).
@@ -19,7 +20,7 @@ reviewing rules, model changes and measurements.
   `evaluation/`: the execution of constant evaluation (`Evaluator`),
   asked by the rules (`rules/expression/constant-expression.h`, which owns
   the diagnostics) and by lowering's fold.
-  `statistics.cpp`: `-fcxx-sema2-statistics` (sizes, records, growths,
+  `statistics.cpp`: `-fcxx-analysis-statistics` (sizes, records, growths,
   the scratch and the heap calls), which `vtest sema2-model` reads.
   `expression-printer.cpp`: expressions and values as clang prints them,
   for a rule's failure (formatting only; the rule keeps the decision).

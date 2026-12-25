@@ -44,11 +44,12 @@ The layout follows PostgreSQL's: generic code in the component directories, code
 - `common/`: the shared library, portable C (headers in `include/common/`;
   `include/common/common.h` is its overview and invariants; unit tests in
   `test/common/`, `vtest --tests -R unit-common`).  One failure path (`fail.h`:
-  `vjob_fail`, `vout_of_memory`, `VBUG`); regions (`region.h`), the byte
-  buffer `vbuffer` (`buffer.h`) and the emitter's text buffer
+  `vjob_fail`, `vout_of_memory`, `VBUG`); regions over reserved
+  address space (`region.h`), arenas (`block-arena.h`), the byte buffer
+  `vbuffer` (`buffer.h`) and the emitter's text buffer
   (`text-buffer.h`), growable arrays (`vector.h`), tail-merged string tables
-  (`string-table.h`: ELF, COFF and PE), `string-index.h` and the
-  string hash (`hash.h`), the identifier table (`intern.cpp`), `bytes.h`,
+  (`string-table.h`: ELF, COFF and PE), the hash tables
+  (`hash-table.h`, the only ones) and the hashes (`hash.h`), the identifier table (`intern.cpp`), `bytes.h`,
   `leb128.h`, `format.h`, the operations of constant folding
   (`constant-arithmetic.h`, over `softfloat.h`), the ar archive reader (`archive-reader.cpp`), digests (`digest-xxh3.cpp`, `digest-blake3.cpp`,
   `digest-sha256.cpp`), C++ names from their mangling (`itanium-demangle.cpp`), binary128 and x87 soft float (`softfloat.h`),
@@ -65,7 +66,8 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   noprint pass`), job regions kept from one job
   to the next (`job-regions.h`), file mapping, reading and writing (`file.h`), clocks
   (`clock.h`), `std::thread`'s interface without a C++ library (`thread.h`;
-  test `src/test/port/thread-test.cpp`), thread counters (`performance-counters.h`), the stack guard
+  test `src/test/port/thread-test.cpp`), thread counters (`performance-counters.h`) and a job's by phase
+  (`phase-times.h`), the stack guard
   (`stack-guard.h`), CRC32C (`crc32c.h`), `-march=native` on x86
   (`x86native.h`), the shared thread pool and CPU budget (`task.h`,
   `vtask_*`: parallel-for, jobs, blocking regions;

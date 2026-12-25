@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fexceptions -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fexceptions -fsyntax-only */
 /* [class.copy.elision]/3: a returned variable is moved: a deleted or private
    function chosen for that is an error, no reason to copy;
    [dcl.fct.def.general]/2, [basic.def]/5: incomplete types */

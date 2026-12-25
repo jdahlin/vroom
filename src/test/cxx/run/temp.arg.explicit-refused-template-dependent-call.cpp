@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.arg.explicit]/8, [temp.dep.candidate]: a template found where the call is written does not take the arguments;
 // which others there are is known when the call's own are
 namespace M {

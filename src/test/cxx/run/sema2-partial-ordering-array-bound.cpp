@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.deduct.partial]: an array bound that is another template's parameter
    deduces a non-type parameter of another integral type than size_t, so
    char[N] is more specialized than T[N] with int N */

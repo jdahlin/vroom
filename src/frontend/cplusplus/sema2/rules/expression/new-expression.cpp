@@ -20,6 +20,8 @@
 #include "../../context/exception-specification.h"
 #include "expressions.h"
 #include "lambda-escape.h"
+#include "../declaration/placeholder-deduction.h"
+#include "../declaration/variables.h"
 
 namespace cplusplus::sema2
 {
@@ -155,7 +157,8 @@ Analysed<Type> DeclarationRules::new_deduced_type(SyntaxElement at,
                                                   Type declared,
                                                   Expression initial)
 {
-    auto deduced = deduced_type(at, declared, initial);
+    auto deduced =
+        PlaceholderRules(context).deduced_type(at, declared, initial);
     if (!deduced)
         return deduced.failure();
     return deduced->completed;
@@ -736,7 +739,7 @@ ExpressionRules::new_initializer(const NewParts &parts,
                 return bound.failure();
             whole = context.array_of(whole, *bound);
         }
-        if (Checked checked = DeclarationRules::const_initialized(
+        if (Checked checked = VariableRules::const_initialized(
                 context, place, whole, ConstexprKind::None);
             !checked)
             return checked.failure();
@@ -753,7 +756,16 @@ ExpressionRules::new_initializer(const NewParts &parts,
                                                    &items) &&
                     items.empty();
         }
-        if (empty) {
+        Optional<uint32_t> bound;
+        const bool braced = parts.form == NewInitializerForm::Braced;
+        if (parts.count && (!empty || (c && braced))) {
+            auto constant = constant_count(*parts.count);
+            if (!constant)
+                return constant.failure();
+            bound = *constant;
+        }
+        /* (an array of no elements constructs none) */
+        if (empty && bound.value_or(1) != 0) {
             if (c) {
                 ScratchFrame<Expression> none(context.scratch);
                 Restore<Optional<Location>> constructed(
@@ -763,16 +775,8 @@ ExpressionRules::new_initializer(const NewParts &parts,
                 made = initialization.value_initialize(object, at);
             }
         } else {
-            Optional<uint32_t> bound;
-            if (parts.count) {
-                auto constant = constant_count(*parts.count);
-                if (!constant)
-                    return constant.failure();
-                bound = *constant;
-            }
-            made = initialization.new_array_list(
-                parts.allocated, bound, clauses,
-                parts.form == NewInitializerForm::Braced, at);
+            made = initialization.new_array_list(parts.allocated, bound,
+                                                 clauses, braced, at);
         }
     } else if (parts.form == NewInitializerForm::Braced) {
         /* (an instantiation's, whose braces are its clauses) */

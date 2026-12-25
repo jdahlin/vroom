@@ -13,7 +13,8 @@ class PrebuiltFunctions;
 #include "frontend/ast.h"
 #include "common/asan.h"
 #include "common/intern.h"
-#include "frontend/c/keywords.h"
+#include "common/vector.h"
+#include "frontend/lex/keywords.h"
 
 /* ---------------- per-TU state ---------------- */
 
@@ -84,6 +85,15 @@ struct PsabiSite {
     uint32_t callee, type, result;
     cc::PsabiSite *next;
 };
+/* what tells one direct call site from another */
+struct PsabiCall {
+    uint32_t caller, location, type, result;
+    friend bool operator==(const PsabiCall &, const PsabiCall &) = default;
+    uint64_t hashed() const
+    {
+        return common::pair_key(caller, location);
+    }
+};
 
 } // namespace cc
 namespace driver
@@ -95,16 +105,9 @@ namespace cc
 struct DeclaratorOperation;
 struct RecoveryPoint;
 struct TypeName;
-struct Context {
-    /* the AST code generation reads (frontend/ast.h), first: its per-node tables stay in reach of
-	   a scaled load and of ldp; c->syms and c->ast.syms are
-	   the same field */
-    union {
-        struct Ast ast;
-        struct {
-            AST_FIELDS
-        };
-    };
+/* the AST code generation reads (frontend/ast.h) is its base, so first: the
+   per-node tables stay in reach of a scaled load and of ldp */
+struct Context : Ast {
     struct TypeName *
         tyb; /* tyname/tyname_sugar: 8 buffers in rotation (allocated at the first) */
     unsigned tyk;
@@ -177,12 +180,13 @@ struct Context {
         sie; /* cc_initializer_static_is_ok looks through AST_NODE_FLAG_ERROR (after such an error) */
     uint32_t tn_tdef; /* the last cc_type_name_parse's typedef (sym), 0: none */
     cc::PsabiSite *psabi_sites;
-    /* the direct-call sites of psabi_sites by (caller, location): open
-       addressing, power-of-two size, 0 slots empty; the list's first site
-       the table has seen (a restore of the list resets the table) */
-    cc::PsabiSite **psabi_table;
-    uint32_t psabi_table_size, psabi_table_count;
-    const cc::PsabiSite *psabi_table_seen;
+    /* the direct calls among psabi_sites, and the list's first site they
+       include (a restore of the list empties them) */
+    common::unordered_set<cc::PsabiCall, common::hash<cc::PsabiCall>,
+                          common::equal_to<cc::PsabiCall>,
+                          cc::HeapTableAllocator>
+        psabi_calls;
+    const cc::PsabiSite *psabi_calls_seen;
     bool built; /* made by ast_builder_open (C++'s lowering): no source
 				   locations, no typedef names */
     /* C++'s diagnostics, for -Wpsabi (ast_builder_psabi_reporter) */
@@ -194,7 +198,7 @@ struct Context {
                               const char **name, uint32_t *line,
                               uint32_t *column);
     void *describe_location_context;
-    uint32_t *ptag, nptag, cptag;
+    common::vector<uint32_t, cc::HeapTableAllocator> prototype_tags;
     /* tags declared in the outermost parameter list: a definition's body sees them */ /* parameter declarations being parsed: a new tag there is -Wvisibility */
     uint32_t uv_asg;
     /* the variable an '=' being parsed assigns */ /* if/loop/switch bodies being parsed */
@@ -207,9 +211,9 @@ struct Context {
     uint32_t cv_loc, cv_fn, cv_arg, cv_callee;
     /* cv_callee: CC_CONVERSION_CONTEXT_ARGUMENT: the callee expression's first location */ /* CC_CONVERSION_CONTEXT_ARGUMENT: the callee's sym (0: unknown) and the argument */
 
-    uint32_t *tyhash; /* interning, open addressing */
-    uint32_t tyhcap;
-    uint32_t *fnhash, fnhcap, nfn;
+    /* the types by content; a function type, whose key has its parameters, is
+       in its own */
+    cc::HeapIndex type_index, function_type_index;
     uint32_t *
         ptrc; /* qty -> type index of a pointer to it (a cache, checked on use) */
     uint32_t
@@ -244,10 +248,10 @@ struct Context {
     uint32_t *
         switch_cases; /* AST_NODE_CASE/AST_NODE_DEFAULT nodes of the innermost switch */
     int in_loop, in_switch, in_stmtexpr;
-    int in_body;           /* parsing a builtin's C body (builtin-body.cpp) */
-    bool sw_default;       /* the innermost switch has a default label */
-    cc::SwitchCase *cases; /* the open switches' case labels */
-    uint32_t ncase, capcase, case_base;
+    int in_body;     /* parsing a builtin's C body (builtin-body.cpp) */
+    bool sw_default; /* the innermost switch has a default label */
+    common::vector<cc::SwitchCase> cases; /* the open switches' case labels */
+    uint32_t case_base;
     cc::AstQualifiedType switch_ty;
     int unevaluated; /* sizeof / typeof / alignof operand */
     int cexpr;
@@ -257,9 +261,8 @@ struct Context {
         args_rp; /* cc_builtin_arguments_parse's ')' (where it was expected, if missing) */
     uint32_t fnconv; /* nconv when the function's body began */
     int fnerr; /* errors when the function's body began: none since, its unused-variable warnings */
-    pp::DiagRecord **
+    common::vector<pp::DiagRecord *>
         rtq; /* clang's DiagRuntimeBehavior in a function: emitted at the body's end */
-    uint32_t nrtq, rtqcap;
     bool has_depr_tag;
     uint32_t nnparam; /* parameters declared nonnull so far */
     const char *next_k
@@ -298,9 +301,8 @@ struct Context {
     uint8_t fp_state, fp_state_seen, fp_state_throughout, fp_state_block;
     struct cc::OpenTag *open_tags; /* the tags whose bodies are being parsed */
     /* #pragma weak (decl.c): waiting for key's declaration (alias: 0, or the weak alias of key) */
-    struct cc::Pweak *pweak;
-    uint32_t npweak,
-        cpweak; /* (the done aliases, sym set, stay for the end-of-TU check) */
+    common::vector<cc::Pweak>
+        pweak; /* (the done aliases, sym set, stay for the end-of-TU check) */
     /* may_alias attributes parsed so far: the type does not keep the attribute, so a
        TU with one has no type-based aliasing (codegen/walk, walk_alias_class_t) */
     uint32_t may_alias_count;
@@ -334,17 +336,14 @@ struct Context {
         lz_wm; /* parsing a lazy body: file-scope syms from here on are hidden (0: none) */
 
     /* VCC_DRCOV: delivered positions of file-scope declaration starts (UINT64_MAX: lookahead) */
-    uint64_t *drb;
-    uint32_t ndrb, cdrb;
+    common::vector<uint64_t> drb;
     /* VCC_DR / VCC_DRREC: per-region declaration replay (frontend/c/replay.cpp) */
     struct Drrec *dr;
     uint8_t dr_on; /* a region is being recorded: the hooks log */
     /* ast-builder.cpp: the location its nodes get (0: none) */
     uint32_t builder_location;
 };
-static_assert(offsetof(struct cc::Context, ast) == 0,
-              "struct ast is struct cc's first member");
-static_assert(sizeof(Ast) < 504, "struct ast stays within ldp's reach");
+static_assert(sizeof(Ast) < 504, "Ast stays within ldp's reach");
 
 enum {
     CcBuiltinNone,

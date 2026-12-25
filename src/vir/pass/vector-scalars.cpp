@@ -68,8 +68,9 @@ uint32_t reader_of(const vir::Function *f, const vir::Insn &in, uint32_t v)
 
     switch (in.op) {
     case vir::Op::Vsplat:
+        /* (lanes of 16 bits take the low half of an i32: the integer) */
         if (vir::type_size(in.type) == 16 &&
-            vir::type_size(vir::type_element(in.type)) == size)
+            vir::type_lane_size(in.type) == size)
             return READER_VECTOR;
         return READER_OTHER;
     case vir::Op::Vinsert:

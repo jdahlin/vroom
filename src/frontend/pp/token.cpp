@@ -54,6 +54,12 @@ const char *token_spell(const pp::Ptok *t, char *buf, size_t *len)
             i += l;
             continue;
         }
+        if ((t->flags & lex::LexTokenFlagRawString) && t->s[i] == '"') {
+            /* [lex.phases]/1.2: a raw string's splices are part of it */
+            memcpy(buf + n, t->s + i, t->len - i);
+            n += t->len - i;
+            break;
+        }
         buf[n++] = t->s[i++];
     }
     *len = n;
@@ -75,7 +81,7 @@ VPRIV char *token_spell_to(char *dst, const pp::Ptok *t)
 VPRIV pp::Ptok *scratch_tokens_take(pp::Context *p, size_t base, uint32_t *n)
 {
     size_t k = p->scratch_token_count - base;
-    auto *r = static_cast<pp::Ptok *>(common::arena_alloc(
+    auto *r = static_cast<pp::Ptok *>(common::region_alloc(
         &p->temporary_region, (k ? k : 1) * sizeof(pp::Ptok)));
 
     memcpy(r, p->scratch_tokens + base, k * sizeof(pp::Ptok));
@@ -139,7 +145,7 @@ VPRIV void top_event_record(pp::Context *p, const void *e, uint32_t base,
     if (p->top_events_full)
         return;
     if (!p->top_events)
-        p->top_events = static_cast<pp::Topev *>(common::arena_alloc(
+        p->top_events = static_cast<pp::Topev *>(common::region_alloc(
             &p->permanent_region, 1024 * sizeof(pp::Topev)));
     if (p->top_event_count == 1024) {
         p->top_events_full = 1;
@@ -217,7 +223,7 @@ VPRIV VNOINLINE void token_raw_next(pp::Context *p, pp::Ptok *t)
             if (p->output_text_mode > 1) [[unlikely]]
                 pp::comments_flush(p, c, c->source + c->lex_file->size);
             if (p->file_context_count == 1) {
-                if (p->unused_macro_count) [[unlikely]]
+                if (!p->unused_macros.empty()) [[unlikely]]
                     pp::unused_macros_report(p);
                 pp::token_eof_make(t);
                 return;

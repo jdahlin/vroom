@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [namespace.std]/6: the address of std::move and its siblings, which clang
    refuses from C++20; not of the algorithm of that name, and not a call */
 namespace std { inline namespace v1 {

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.inst]/4: functions named by constants, default arguments, member
    initializers and template arguments of a template's definition are used by
    its instantiation */

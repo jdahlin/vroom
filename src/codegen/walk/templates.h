@@ -97,7 +97,8 @@ template <class Target>
 static CodegenValue walk_cast_emit_t(CodegenContext *e, uint32_t n);
 template <class Target>
 static void walk_cleanup_call_t(CodegenContext *e, uint32_t s);
-template <class Target> void walk_cleanups_run_t(CodegenContext *e, int to);
+template <class Target>
+void walk_cleanups_run_t(CodegenContext *e, uint32_t to);
 template <class Target>
 static bool walk_comparison_fold_t(int op, bool sg, I128 a, I128 b);
 template <class Target>

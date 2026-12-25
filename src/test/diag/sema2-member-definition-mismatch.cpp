@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [temp.mem]/1, [temp.mem.func]/1, [dcl.meaning]/1: definitions outside a
    class template that declare no member of it */
 template <class T> struct A {

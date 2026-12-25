@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* a namespace's enumeration defined outside it, an init-capture named in the
    lambda-declarator, an atomic placeholder, the address of a conversion
    function beside a conversion template, a member of a class made in its own

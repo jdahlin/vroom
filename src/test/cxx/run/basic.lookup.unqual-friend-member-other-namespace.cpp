@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [basic.lookup.unqual]/10: a name in a friend declaration naming a member
 // function that is not found in the member's class is looked up as in the class
 // granting friendship: its members, its bases', its namespace's

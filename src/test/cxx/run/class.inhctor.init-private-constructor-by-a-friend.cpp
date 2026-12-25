@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [namespace.udecl]/19: an inherited constructor's access is that of the base's where it is called, a friend here,
 // and is not checked again for the constructor it makes (WebKit's PrimitiveNumeric)
 extern "C" int printf(const char *, ...);

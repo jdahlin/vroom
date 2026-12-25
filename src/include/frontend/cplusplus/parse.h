@@ -16,6 +16,7 @@
 #ifndef VCC_CPLUSPLUS_PARSE_H
 #define VCC_CPLUSPLUS_PARSE_H
 
+#include "frontend/cplusplus/hash-table.h"
 #include "frontend/cplusplus/stable-array.h"
 #include "frontend/cplusplus/optional.h"
 #include "frontend/cplusplus/table-index.h"
@@ -247,7 +248,7 @@ class TokenStream
 
 enum class SyntaxKind : uint16_t {
 #define SYNTAX_NODE(name, nonterminal, subclause) name,
-#include "../../../frontend/cplusplus/parser/syntax-kinds.inc"
+#include "frontend/cplusplus/syntax-kinds.inc"
 #undef SYNTAX_NODE
     Count
 };
@@ -877,15 +878,10 @@ class DeclaredNames
         bool dependent = false;
     };
     /* a large region's declarations by name: the latest of each (index plus
-       one) in open-addressed slots, and the one before each */
+       one), and the one before each */
     struct ByName {
-        struct Slot {
-            uint32_t name, latest;
-        };
-        OwnedArray<Slot> slots;
+        unordered_map<uint32_t, uint32_t> latest;
         OwnedArray<uint32_t> previous;
-        size_t used = 0;
-        Slot &of(uint32_t name);
         /* the entries of the declarations added since the last call */
         void index(const OwnedArray<Declaration> &declarations);
     };
@@ -1008,23 +1004,16 @@ struct ParserStatistics {
     uint64_t beyond_step = 0;
 };
 
-/* [lex.key] Table 5, as parse/keywords.inc names them */
+/* [lex.key] Table 5, as keywords.inc names them */
 enum class StandardKeyword : uint8_t {
     None,
 #define STANDARD_KEYWORD(name, spelling) name,
-#include "../../../frontend/cplusplus/parser/keywords.inc"
+#include "frontend/cplusplus/keywords.inc"
 #undef STANDARD_KEYWORD
     /* a keyword of the lexer's table that the standard does not reserve:
        an extension's (__attribute__, _Atomic, __int128, ...) */
     Extension,
 };
-
-/* [class.pre]/1: class-key: class, struct or union */
-inline bool is_class_key(StandardKeyword k)
-{
-    return k == StandardKeyword::Class || k == StandardKeyword::Struct ||
-           k == StandardKeyword::Union;
-}
 
 /* the keywords of an extension's own grammar (ext/extension-keywords.inc),
    when the extension is on */
@@ -1183,34 +1172,6 @@ struct DeclSpecifierFacts {
 
 /* what an attribute-specifier-seq holds that the rules on its context
    check */
-/* [dcl.attr.grammar]/5: "Each attribute-specifier-seq is said to
-   appertain to some entity or statement": what each attribute may appertain
-   to, one bit each */
-enum class AttributeSubject : uint16_t {
-    Variable = 1,
-    Function = 2,
-    Class = 4,
-    Enumeration = 8,
-    DataMember = 16,
-    Statement = 32,
-    Other = 64,
-};
-template <> inline constexpr bool is_flag_enum<AttributeSubject> = true;
-/* a set of them */
-using AttributeSubjects = Flags<AttributeSubject>;
-
-/* the GNU attributes analysis has rules for (its flags are in sema.h) */
-enum class GnuFlag : uint64_t;
-
-/* what analysis knows of an attribute by its name: whether it has a rule,
-   what it may appertain to, the subclause saying so, and the GNU flag that
-   records it (none: changes nothing vcc generates) */
-struct AttributeRule {
-    bool known = false;
-    AttributeSubjects subjects;
-    const char *subclause = "ext.gnu";
-    Flags<GnuFlag> flag;
-};
 struct AttributeFacts {
     /* [dcl.attr.likelihood]: the attribute-tokens likely and unlikely */
     bool likely = false, unlikely = false;
@@ -1292,7 +1253,6 @@ class Parser
         enclosing_braces = base.enclosing_braces;
         debug_fallbacks = base.debug_fallbacks;
         unparsed_reasons.clone_from(base.unparsed_reasons);
-        unknown_name = base.unknown_name;
         unknown_names_are_types = base.unknown_names_are_types;
         extension_diagnosed_at = base.extension_diagnosed_at;
         nesting = base.nesting;
@@ -1462,11 +1422,6 @@ class Parser
         bool later_step = false;
     };
     OwnedArray<UnparsedReason> unparsed_reasons;
-    /* an expression of the current declaration named something
-       declared_names does not know (a template, a class's member, a name
-       declared in a part kept as tokens): if the declaration then does not
-       parse, that may be for what the name is, so it is kept as tokens */
-    bool unknown_name = false;
     /* [dcl.ambig.res]/2's second reading (ambiguity-resolution.cpp): a name the
        parser cannot classify is taken for a type-name, to see whether the
        tokens could be a type-id at all */

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [ext:gnu_conditional_omitted] a ?: b: a is evaluated once, whatever it
 // is, and is the result when it is true.
 extern "C" int printf(const char *, ...);

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [expr.const]/11: a constexpr object has constant destruction, for which its
    mutable members and the temporaries bound to it have no value */
 struct M { mutable int n = 0; constexpr ~M() {} };

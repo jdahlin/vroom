@@ -93,7 +93,7 @@ The targets are arm64 and x86-64 Linux (ELF), macOS arm64 (Mach-O) and Windows x
 
 What is implemented, module by module, with test numbers and known gaps: **[doc/STATUS.md](doc/STATUS.md)**.
 
-- **C++.** The main focus. The semantic analysis is being rewritten (`-fsema2`, C++20 and later); the older one is the default until the new one can replace it. What the front end does not handle yet is a compile error that says why.
+- **C++.** The main focus. C++20 is the default edition and the one the analysis is written for; C++11 to C++17 work less well. What the front end does not handle yet is a compile error that says why.
 - **C.** Maintained. The preprocessor is compared with clang token for token on the kernel's translation units.
 - **Code generation.** Every optimization level goes through VIR, vcc's SSA intermediate representation, with its own register allocator and loop vectorizer ([specification](doc/SPEC-vir.md), [levels and passes](doc/OPTIMIZATION.md)).
 - **Programs that build.** Real projects are vcpkg ports in [packages/](packages/), built by `v++` and running their own tests: SQLite, FFmpeg, Stockfish, OpenTTD, V8, PostgreSQL, Skia, WebKit and libraries they need.

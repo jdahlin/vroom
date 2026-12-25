@@ -8,7 +8,7 @@
 
 #include "frontend/c/ast-builder.h"
 #include "frontend/c/cc.h"
-#include "frontend/cplusplus/basic-type.h"
+#include "basic-type.h"
 #include "lowering.h"
 #include "mangling.h"
 
@@ -619,7 +619,7 @@ void DebugInformation::place(Location where, FunctionBuilder &b)
 void DebugInformation::finish(codegen::gen::NamedBlocks &named)
 {
     for (uint32_t each : events)
-        named.debug_events.push(each);
+        named.debug_events.push_back(each);
 }
 
 } // namespace cplusplus::sema2

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [class.static.data]/2, [expr.prim.lambda.closure]/2: a lambda-expression in
 // the initializer of a static data member defined outside its class: the
 // class's scope, its private members too; one closure type for each

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2 [expr.const]/13, [meta.const.eval]: consteval members and
    operators, immediate invocations in default member initializers, and
    __builtin_is_constant_evaluated.  The exit status is the number of wrong

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [basic.scope.pdecl]/12: a template parameter named as the concept that constrains it (WebCore's
 // convertOptionalWithDefault)
 extern "C" int printf(const char *, ...);

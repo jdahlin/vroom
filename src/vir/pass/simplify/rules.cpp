@@ -1,5 +1,6 @@
 /* The simplifier's rewrite rules: what one instruction becomes, given its operands (ported from
  * the pre-IR's, removed with its simplifier). */
+#include "common/hash.h"
 #include "common/int128.h"
 #include <algorithm>
 #include <bit>
@@ -39,54 +40,43 @@ bool value_integer_constant(const State *state, uint32_t v, int64_t *k)
     return true;
 }
 
-/* the constant table's slot for (op, ty, a, b, c): the one that holds it, or the empty one it
-   would go in */
-static uint32_t constant_slot(const State *state, vir::Op op, vir::Type ty,
-                              uint32_t a, uint32_t b, uint32_t c)
+/* the value of the constant (op, ty, a, b, c), or v, which is it from now on */
+static common::IndexResult constant_enter(const State *state, vir::Op op,
+                                          vir::Type ty, uint32_t a, uint32_t b,
+                                          uint32_t c, uint32_t v)
 {
     const vir::Function *f = state->f;
-    uint64_t h = (static_cast<uint64_t>(op) << 8 | std::to_underlying(ty)) *
-                 0x9e3779b97f4a7c15ull;
-
-    h = (h ^ a ^ static_cast<uint64_t>(b) << 32) * 0xff51afd7ed558ccdull;
-    h = (h ^ c) * 0xc4ceb9fe1a85ec53ull;
-    for (uint32_t i =
-             static_cast<uint32_t>(h >> 40) & state->constant_table_mask;
-         ; i = (i + 1) & state->constant_table_mask) {
-        uint32_t k = state->constant_table[i];
-
-        if (!k)
-            return i;
-        const vir::Insn *x = &f->insns[k - 1];
-        if (x->op == op && x->type == ty && x->a == a && x->b == b && x->c == c)
-            return i;
-    }
+    uint64_t h = common::hash_combine(0, common::pair_key(a, b));
+    h = common::hash_combine(
+        h, common::pair_key(
+               static_cast<uint32_t>(op) << 8 | std::to_underlying(ty), c));
+    return state->constant_table->try_emplace(
+        static_cast<uint32_t>(h), v, [&](uint32_t i) {
+            const vir::Insn *x = &f->insns[i];
+            return x->op == op && x->type == ty && x->a == a && x->b == b &&
+                   x->c == c;
+        });
 }
 
 /* the function's constant v, in the table */
 void constant_seed(State *state, uint32_t v)
 {
     const vir::Insn *in = &state->f->insns[v];
-    uint32_t i = constant_slot(state, in->op, in->type, in->a, in->b, in->c);
-
-    if (!state->constant_table[i]) {
-        state->constant_table[i] = v + 1;
-        state->constant_entry_count++;
-    }
+    constant_enter(state, in->op, in->type, in->a, in->b, in->c, v);
 }
 
 /* the constant (op, ty, a, b, c): the function's own, or one the pass makes (one value per
-   constant, as the pre-IR numbered them); 0 when the array or the table is full */
+   constant, as the pre-IR numbered them); 0 when the array is full */
 uint32_t constant_make(State *state, vir::Op op, vir::Type ty, uint32_t a,
                        uint32_t b, uint32_t c)
 {
     vir::Function *f = state->f;
-    uint32_t i = constant_slot(state, op, ty, a, b, c), v = f->insn_count;
+    uint32_t v = f->insn_count;
+    auto [known, added] = constant_enter(state, op, ty, a, b, c, v);
 
-    if (state->constant_table[i])
-        return state->constant_table[i] - 1;
-    if (v >= VIR_MAX_INS ||
-        2 * (state->constant_entry_count + 1) > state->constant_table_mask) {
+    if (!added)
+        return known;
+    if (v >= VIR_MAX_INS) {
         state->full = true;
         return 0;
     }
@@ -97,8 +87,6 @@ uint32_t constant_make(State *state, vir::Op op, vir::Type ty, uint32_t a,
     state->use_counts[v] = 0, state->positions[v] = 0;
     state->inserted_before[v] = 0;
     state->new_constants[state->new_constant_count++] = v;
-    state->constant_table[i] = v + 1;
-    state->constant_entry_count++;
     return v;
 }
 
@@ -1921,7 +1909,7 @@ void constant_second(State *state, uint32_t q)
 }
 
 /* vector lanes and lanes of zeros, added, subtracted, or'ed or xor'ed: the lanes (a vector filled
-   with a scalar is written `V{} + s`) */
+   with a scalar is written `V{} + s`).  Lanes of zeros shifted right: zeros */
 static void zero_lanes_simplify(State *state, const vir::Insn &in, uint32_t *r)
 {
     const vir::Function *f = state->f;
@@ -1940,6 +1928,8 @@ static void zero_lanes_simplify(State *state, const vir::Insn &in, uint32_t *r)
             !value_integer_constant(state, zeros.a, &k) || k)
             continue;
         *r = sides[1 - side];
+        if (in.op == vir::Op::Ashr) /* (zeros moved by any count) */
+            *r = in.a;
         return;
     }
 }

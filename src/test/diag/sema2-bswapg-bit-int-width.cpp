@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [ext:clang_bit_int]: __builtin_bswapg of a _BitInt whose bytes do not
    pair, however its type is named */
 using Odd = unsigned _BitInt(72);

@@ -14,6 +14,7 @@
 #include "../model/type-trait.h"
 
 #include "common/fail.h"
+#include "common/keep-extremum.h"
 #include "frontend/cplusplus/print.h"
 
 #include <array>
@@ -1784,7 +1785,7 @@ void Mangler::find_derived_tags(Declaration entity, Optional<Function> local_to)
         return;
     Restore<bool> finding(finding_tags, true);
     Restore<bool> unit(names_unit_local);
-    size_t bytes = out->n;
+    size_t bytes = writer.written();
     uint32_t seen = candidates.size();
     size_t used = written_tags.used.size();
     size_t spelled = written_tags.spelled.size();
@@ -1792,7 +1793,7 @@ void Mangler::find_derived_tags(Declaration entity, Optional<Function> local_to)
     OwnedArray<Name> of_type;
     for (size_t i = used; i < written_tags.used.size(); i++)
         of_type.append_unique(written_tags.used[i]);
-    out->n = bytes;
+    writer.rewind(bytes);
     candidates.truncate(seen);
     written_tags.truncate(used, spelled);
     if (of_type.empty())
@@ -1803,7 +1804,7 @@ void Mangler::find_derived_tags(Declaration entity, Optional<Function> local_to)
     } else {
         encoding_with_tags(entity);
     }
-    out->n = bytes;
+    writer.rewind(bytes);
     candidates.truncate(seen);
     type_tagged = true;
     derived_tags.clear();

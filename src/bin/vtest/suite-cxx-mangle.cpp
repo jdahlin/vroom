@@ -53,7 +53,7 @@ char *mangled_names(const char *object)
     char *all = object_all_names(object);
     if (!all)
         return nullptr;
-    Array<char *> names;
+    common::vector<char *> names;
     for (char *line = all; line && *line;) {
         char *eol = strchr(line, '\n');
         char *next = nullptr;
@@ -62,19 +62,19 @@ char *mangled_names(const char *object)
             next = eol + 1;
         }
         if (line[0] == '_' && line[1] == 'Z')
-            names.add() = line;
+            names.push_back(line);
         line = next;
     }
-    for (int a = 1; a < names.n; a++)
-        for (int b = a; b > 0 && strcmp(names.v[b - 1], names.v[b]) > 0; b--) {
-            char *t = names.v[b];
-            names.v[b] = names.v[b - 1];
-            names.v[b - 1] = t;
+    for (int a = 1; a < std::ssize(names); a++)
+        for (int b = a; b > 0 && strcmp(names[b - 1], names[b]) > 0; b--) {
+            char *t = names[b];
+            names[b] = names[b - 1];
+            names[b - 1] = t;
         }
     char *text = text_dup("");
-    for (int i = 0; i < names.n; i++)
-        if (!i || strcmp(names.v[i], names.v[i - 1]))
-            text = text_format("%s%s\n", text, names.v[i]);
+    for (int i = 0; i < std::ssize(names); i++)
+        if (!i || strcmp(names[i], names[i - 1]))
+            text = text_format("%s%s\n", text, names[i]);
     return text;
 }
 
@@ -94,34 +94,34 @@ char *judge_clang_mangle(void *, const Instance &instance)
         return text_dup("no flags line");
     *eol = 0;
     const char *wanted = eol + 1;
-    Array<char *> args;
-    args.add() = text_dup("-x");
-    args.add() = text_dup("c++");
+    common::vector<char *> args;
+    args.push_back(text_dup("-x"));
+    args.push_back(text_dup("c++"));
     char *rest = expect;
     int word = 0;
     for (char *w = nullptr; (w = strsep(&rest, " "));) {
         if (!*w)
             continue;
         if (!word++)
-            args.add() = text_format("--target=%s", w);
+            args.push_back(text_format("--target=%s", w));
         else {
             char *at = strstr(w, "@SUITE@");
             if (at)
                 w = text_format("%.*s%s%s", static_cast<int>(at - w), w,
                                 clang_mangle.sources, at + 7);
-            args.add() = w;
+            args.push_back(w);
         }
     }
     for (const char *f : std::array<const char *, 3>{"-O0", "-w", "-c"})
-        args.add() = text_dup(f);
-    args.add() = text_format("%s/%s", clang_mangle.sources, name);
+        args.push_back(text_dup(f));
+    args.push_back(text_format("%s/%s", clang_mangle.sources, name));
     char *object =
         text_format("%s/mangle-clang-%d.o", clang_mangle.scratch, index);
-    args.add() = text_dup("-o");
-    args.add() = object;
+    args.push_back(text_dup("-o"));
+    args.push_back(object);
     char *err = nullptr;
-    int status =
-        compile_capture(clang_mangle.sources, args.v, args.n, &err, nullptr);
+    int status = compile_capture(clang_mangle.sources, args.data(),
+                                 static_cast<int>(args.size()), &err, nullptr);
     if (status) {
         char *nl = strchr(err, '\n');
         if (nl)
@@ -156,7 +156,7 @@ int run_clang_mangle(const Host &h, const Options &o)
         "workspace", FixtureSuite);
     char *expectations =
         text_format("%s/src/test/cxx/mangle-clang", h.source_root);
-    Array<char *> files;
+    common::vector<char *> files;
     const std::array<const char *, 1> suffixes = {".expect"};
     files_below(expectations, suffixes.data(), 1, &files);
     for (char *file : files) {
@@ -167,13 +167,12 @@ int run_clang_mangle(const Host &h, const Options &o)
                          o, true);
 }
 
-Suite clang_mangle_suite = {
-    .name = "cxx-mangle",
-    .covers = "src/frontend/cplusplus src/frontend/cplusplus/abi/itanium "
-              "src/test/cxx/mangle-clang",
-    .about = "vcc's _Z symbols = clang's on clang's "
-             "CodeGenCXX mangling tests",
-    .run = run_clang_mangle};
+Suite clang_mangle_suite = {.name = "cxx-mangle",
+                            .covers = "src/frontend/cplusplus "
+                                      "src/test/cxx/mangle-clang",
+                            .about = "vcc's _Z symbols = clang's on clang's "
+                                     "CodeGenCXX mangling tests",
+                            .run = run_clang_mangle};
 SuiteRegistration clang_mangle_registration(&clang_mangle_suite);
 
 } // namespace

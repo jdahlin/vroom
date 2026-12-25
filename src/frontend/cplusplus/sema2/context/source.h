@@ -103,7 +103,7 @@ class SourceReader
     {
         return tokens.files.behavior.template_depth;
     }
-    /* what the edition of -std= has (diff/language-features.inc) */
+    /* what the edition of -std= has (language-features.inc) */
     bool has(LanguageFeature feature) const
     {
         return tokens.files.behavior.has(feature);
@@ -118,10 +118,11 @@ class SourceReader
     {
         return tokens.files.behavior.enable_matrix;
     }
-    /* [impl.clang]: not with -fno-aligned-new */
+    /* [expr.new]/14, since C++17; [impl.clang]: or as -faligned-new says */
     bool aligned_new() const
     {
-        return tokens.files.behavior.aligned_new;
+        return tokens.files.behavior.aligned_new.value_or(
+            has(LanguageFeature::AlignedAllocation));
     }
     void severities_from(DiagnosticConsumer &consumer)
     {
@@ -204,6 +205,8 @@ class SourceReader
     bool in_system_macro(Location at) const;
     /* [ext:gnu_asm_labels]: whether `name` is a register of the target */
     bool names_register(Name name) const;
+    /* ... its number, if it is a general register */
+    Optional<uint32_t> general_register(Name name) const;
     /* [ext:clang_predefined_names]: the names the preferred_name attributes
        of the translation unit give */
     CheckedSpan<const Name> preferred_names();
@@ -302,14 +305,15 @@ class SourceReader
     FundamentalType uint64_type() const;
     /* [basic.fundamental], [impl.defined]: a fundamental type's size and
        alignment on the target (each the size, as the LP64 and LLP64
-       targets have them); none for void, _BitInt and the va_list types that
-       only the old analysis makes fundamental */
+       targets have them); none for void, _BitInt and the va_list types */
     Optional<ObjectLayout> fundamental_layout(FundamentalType type) const;
     /* [impl.clang]: what the target's __builtin_va_list is */
     VaListForm va_list_form() const;
     /* [abi:class-types]: the classes are laid out as Microsoft's compiler
        does */
     bool microsoft_layout() const;
+    /* ImplementationDefinedBehavior::apple_layout */
+    bool apple_layout() const;
     /* [ext:microsoft_declspec]: -fms-extensions */
     bool microsoft_extensions() const;
     /* [impl.clang]: AAPCS64's unnamed and zero-width bit-fields align the

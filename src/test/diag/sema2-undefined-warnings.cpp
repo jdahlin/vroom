@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [basic.def.odr]/10: a used function or variable this translation unit
    alone can define, and does not */
 static int internal();

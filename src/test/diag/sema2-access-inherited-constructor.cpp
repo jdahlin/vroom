@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [namespace.udecl]/19: a constructor inherited through several classes is
    accessible where the first class's own would be; [class.protected]/1: a
    protected one through an object of the class that inherits it; clang's

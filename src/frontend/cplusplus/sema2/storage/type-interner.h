@@ -4,16 +4,15 @@
  * (doc/PLAN-sema2.md, "Types").  Making a type asks the index for a
  * record of the same kind and parts first, so two types are the same
  * exactly when their records' indexes are, and comparing them costs one
- * compare whatever their depth.  Open addressing, linear probing, the
- * room doubled at 3/4 full, as NameIndex.
+ * compare whatever their depth.
  */
 #pragma once
 
 #include <stdint.h>
-#include <utility>
 
+#include "common/hash.h"
 #include "../model/type.h"
-#include "frontend/cplusplus/owned.h"
+#include "frontend/cplusplus/hash-table.h"
 #include "table.h"
 
 namespace cplusplus::sema2
@@ -43,34 +42,27 @@ class TypeInterner
     CompoundTypeIndex intern(CompoundTypeRecord record)
     {
         record.dependent = depends(record);
-        if ((records.size() + 1) * 4 > slots.size() * 3)
-            grow();
-        uint32_t mask = slots.size() - 1;
-        uint32_t at = hash(record) & mask;
-        for (;; at = (at + 1) & mask) {
-            Optional<CompoundTypeIndex> slot = slots[at];
-            if (!slot)
-                break;
-            if (records[*slot] == record)
-                return *slot;
-        }
-        CompoundTypeIndex made = records.append(record);
-        slots[at] = made;
-        return made;
+        auto [at, added] =
+            slots.try_emplace(hash(record), records.size(), [&](uint32_t i) {
+                return records[CompoundTypeIndex::at(i)] == record;
+            });
+        if (added)
+            records.append(record);
+        return CompoundTypeIndex::at(at);
     }
     const CompoundTypeRecord &operator[](CompoundTypeIndex type) const
     {
         return records[type];
     }
-    /* the records made (-fcxx-sema2-statistics) */
+    /* the records made (-fcxx-analysis-statistics) */
     uint32_t size() const
     {
         return records.size();
     }
-    /* the slots there is room for (-fcxx-sema2-statistics) */
+    /* the slots there is room for (-fcxx-analysis-statistics) */
     uint32_t room() const
     {
-        return slots.size();
+        return slots.bucket_count();
     }
     const Table<CompoundTypeIndex, CompoundTypeRecord> &table() const
     {
@@ -181,31 +173,11 @@ class TypeInterner
                uint64_t{f.variadic} << 60 | uint64_t{f.non_throwing} << 61 |
                uint64_t{f.dependent_noexcept} << 62;
         key ^= uint64_t{static_cast<uint8_t>(f.convention)} << 49;
-        key ^= uint64_t{record.bound} * 0xff51afd7ed558ccdULL;
-        key *= 0x9e3779b97f4a7c15ULL;
-        return static_cast<uint32_t>(key >> 32);
-    }
-    void place(CompoundTypeIndex type)
-    {
-        uint32_t mask = slots.size() - 1;
-        uint32_t at = hash(records[type]) & mask;
-        while (slots[at])
-            at = (at + 1) & mask;
-        slots[at] = type;
-    }
-    void grow()
-    {
-        uint32_t room = 64;
-        if (!slots.empty())
-            room = slots.size() * 2;
-        slots = OwnedArray<Optional<CompoundTypeIndex>>();
-        slots.resize_zeroed(room);
-        for (uint32_t i = 0; i < records.size(); i++)
-            place(CompoundTypeIndex::at(i));
+        return static_cast<uint32_t>(
+            common::hash_combine(common::hash_combine(0, record.bound), key));
     }
     Table<CompoundTypeIndex, CompoundTypeRecord> records;
-    /* none: an empty slot */
-    OwnedArray<Optional<CompoundTypeIndex>> slots;
+    HashIndex slots;
 };
 
 } // namespace cplusplus::sema2

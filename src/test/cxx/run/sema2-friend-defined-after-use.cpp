@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.inst]/4: a function declared and used first, then defined by a friend
    declaration of a class template: the definition is instantiated whether the
    use comes before the class's instantiation or after it */

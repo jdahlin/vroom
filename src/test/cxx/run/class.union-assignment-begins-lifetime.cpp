@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [class.union]/6: an assignment begins the lifetime of a member that is no class, of one with a trivial default constructor and
 // of an array of such; one with another constructor is assigned where it is alive
 struct X {

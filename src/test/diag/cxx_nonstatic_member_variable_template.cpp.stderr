@@ -1,7 +1,8 @@
-cxx_nonstatic_member_variable_template.cpp:6:3: error: a variable template at class scope is a static data member template ([temp.pre])
+cxx_nonstatic_member_variable_template.cpp:6:32: error: non-static data member 'wrong' cannot be declared as a template [temp.pre]
     6 |   template<typename T> const T wrong;
-      |   ^
-cxx_nonstatic_member_variable_template.cpp:7:3: error: a variable template at class scope is a static data member template ([temp.pre])
+      |                                ^
+cxx_nonstatic_member_variable_template.cpp:7:32: error: non-static data member 'wrong_init' cannot be declared as a template [temp.pre]
     7 |   template<typename T> const T wrong_init = 5;
-      |   ^
+      |                                ^
 2 errors generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++17 -fsema2 */
+/* cxx-run-flags: -std=c++17 */
 // [temp.param]/15, [class.access]/8: a constructor template's default argument
 // names a private member of its class; a trait that asks whether the class is
 // constructible ([meta.unary.prop]/9, "in a context unrelated to T") finds it

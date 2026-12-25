@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [expr.mptr.oper]/6: pointers to virtual member functions call the final overrider, with class arguments and results */
 extern "C" int printf(const char *, ...);
 struct Big { long long a, b, c; }; struct N { int i; N(int i) : i(i) {} N(const N &n) : i(n.i) {} ~N() { printf("~N%d\n", i); } };

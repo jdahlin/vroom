@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: concepts: a concept-id not satisfied in a static_assert, a call
    no constrained candidate accepts ([temp.deduct]/5), a class template's
    constraints not satisfied ([temp.names]/7) and an atomic constraint

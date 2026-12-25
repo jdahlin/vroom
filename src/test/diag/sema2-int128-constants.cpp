@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.enum]/5, [stmt.switch]/2 and [dcl.array]/1 of [ext:gnu_int128]
    values no 64-bit word holds */
 using u128 = unsigned __int128;

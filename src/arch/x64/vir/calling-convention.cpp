@@ -3,6 +3,8 @@
  * xmm0-xmm3), else at 16 + 8g above the frame base (the caller's 32 bytes of shadow space below it). */
 
 #include <algorithm>
+#include "common/bytes.h"
+#include "common/literal.h"
 #include "common/keep-extremum.h"
 
 #include "lowering-internal.h"
@@ -38,7 +40,7 @@ bool X64Arguments::group_is_stacked()
     int align = 1 << VIR_GROUP_ALIGN_LOG2(w1);
     common::keep_max(stack_alignment, static_cast<uint32_t>(align));
     /* (from the area's start) */
-    at.stack = ((at.stack - 16 + align - 1) & -align) + 16;
+    at.stack = common::align_up_power(at.stack - 16, align) + 16;
     return true;
 }
 
@@ -104,13 +106,9 @@ VPRIV void x64_vir_parameters_place(VirbuildContext *builder,
                                     X64VirContext *context)
 {
     const vir::Function *f = context->function;
-    builder->lowering_parameters =
-        static_cast<X64ArgumentPosition *>(common::vector_reserve(
-            builder->lowering_parameters,
-            &builder->lowering_parameters_capacity,
-            VIR_SIGNATURE_GROUP_COUNT(f->extra[f->signature]) + 1,
-            sizeof(X64ArgumentPosition)));
-    context->parameters = builder->lowering_parameters;
+    builder->lowering_parameters.resize_for_overwrite(
+        VIR_SIGNATURE_GROUP_COUNT(f->extra[f->signature]) + 1);
+    context->parameters = builder->lowering_parameters.data();
     X64Arguments arguments(f, f->signature, context->ms);
     while (arguments.more()) {
         if (arguments.begins_group())

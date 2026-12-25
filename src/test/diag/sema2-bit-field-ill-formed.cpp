@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.bit]: ill-formed unnamed bit-fields, and those of templates once
    their widths and types are known */
 struct A { float : 3; };

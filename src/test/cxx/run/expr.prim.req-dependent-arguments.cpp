@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // std: c++20
 // [expr.prim.req]: a requires-expression in an alias template or a default
 // template-argument, named with arguments that are still dependent, is decided

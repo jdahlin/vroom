@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.class.spec.match]/1: a member of a specialization that is not the base is not found through it
 extern "C" int printf(const char*,...);
 namespace a { using c = char; template<class> struct V; int value = 3; template<> struct V<int> { using value = int; }; template<> struct V<char> { int a; }; struct D : V<c> { int f() { int p = 5; return (value)*p; } }; }

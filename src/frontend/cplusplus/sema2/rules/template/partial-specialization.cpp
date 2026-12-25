@@ -12,12 +12,15 @@
 #include "unexpanded-packs.h"
 #include "../basic/name-lookup.h"
 #include "../declaration/declarations.h"
+#include "specializations.h"
+#include "template-arguments.h"
 #include "templates.h"
 #include "../../context/equivalence.h"
 #include "constraint-order.h"
 #include "../overload/best-choice.h"
 #include "../overload/implicit-conversion-sequence.h"
 #include "../../context/specializations.h"
+#include "../class/classes.h"
 
 namespace cplusplus::sema2
 {
@@ -279,10 +282,10 @@ distinct_parameters(Context &context, Template of,
  * the class template named in the simple-template-id"; its definition is
  * the class its instantiations are made from.
  */
-Checked DeclarationRules::partial_class_specialization(
+Checked SpecializationRules::partial_class_specialization(
     syntax::ClassSpecifier written, SimpleTemplateId id,
     const ScratchFrame<TemplateParameter> &parameters,
-    const TemplateConstraints &constraints)
+    const TemplateConstraints &constraints, SyntaxElement among)
 {
     auto of = specialized_template(id, DeclarationKind::Class);
     if (!of)
@@ -301,19 +304,21 @@ Checked DeclarationRules::partial_class_specialization(
         context.scope(), context.location(id), of->name(), *key);
     declared->set_pattern(context, pattern);
     AttributeEffects effects;
-    if (Checked checked = class_attributes(written, effects, *declared);
+    if (Checked checked = ClassRules(rules).class_attributes(written, effects,
+                                                             *declared, among);
         !checked)
         return checked;
     pattern.add_symbol_attributes(context, effects.symbol);
-    auto defined = class_body(written, pattern);
+    auto defined = ClassRules(rules).class_body(written, pattern);
     if (!defined)
         return defined.failure();
     return done;
 }
 
 /* the template `id` names, whose specializations are of `kind` */
-Analysed<Template> DeclarationRules::specialized_template(SimpleTemplateId id,
-                                                          DeclarationKind kind)
+Analysed<Template>
+SpecializationRules::specialized_template(SimpleTemplateId id,
+                                          DeclarationKind kind)
 {
     SyntaxElement name_written = id.template_id().name();
     Name name = context.name(name_written);
@@ -523,7 +528,7 @@ earlier_partial(Context &context, SimpleTemplateId id, Template of,
 /* the partial specialization `id` of `of`, declared; the first
    declaration of one declared again with the same meaning (a class
    template's is defined with each: [basic.def.odr]/1) */
-Analysed<Template> DeclarationRules::partial_specialization(
+Analysed<Template> SpecializationRules::partial_specialization(
     Template of, SimpleTemplateId id,
     const ScratchFrame<TemplateParameter> &parameters,
     const TemplateConstraints &constraints)
@@ -546,7 +551,8 @@ Analysed<Template> DeclarationRules::partial_specialization(
     {
         Restore<bool> collecting(context.collecting_obligations, true);
         context.obligations.clear();
-        if (Checked checked = template_arguments(of, items, id, &arguments);
+        if (Checked checked = TemplateArgumentRules(rules).template_arguments(
+                of, items, id, &arguments);
             !checked)
             return checked.failure();
     }
@@ -961,6 +967,10 @@ void TemplateRules::partial_specializations(Template of,
     uint32_t own = found.size();
     for (Optional<Template> partial = from.first_partial(); partial;
          partial = partial->next_partial()) {
+        /* (/2: "as part of creating the members of the class template
+           specialization": not one declared after that) */
+        if (!(from == of) && !partial->index().precedes(of.index()))
+            continue;
         bool replaced = false;
         for (uint32_t i = 0; i < own; i++)
             replaced = replaced || same_arguments(context, found[i], *partial);

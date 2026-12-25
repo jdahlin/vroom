@@ -5,6 +5,7 @@
 #include "common/attributes.h"
 #include "cc-internal.h"
 #include "common/span.h"
+#include "common/buffer.h"
 
 namespace cc
 {
@@ -17,25 +18,10 @@ namespace cc
      +-----+-----+-----+-----+     +-----+
      '- 'a': 4 x 'int', 16 bytes -'
                                      ^ index 6: bytes 24..27, 8 bytes past the end   */
-struct ArrayBoundsArt {
-    char *s;
-    size_t n, cap;
-};
-
-static void array_bounds_art_append(cc::ArrayBoundsArt *a, const char *s)
-{
-    size_t n = strlen(s);
-
-    if (a->n + n + 1 > a->cap)
-        return; /* (the buffer is sized for the picture) */
-    memcpy(a->s + a->n, s, n);
-    a->n += n, a->s[a->n] = 0;
-}
-
-static void array_bounds_art_repeat(cc::ArrayBoundsArt *a, const char *s, int k)
+static void array_bounds_art_repeat(common::Buffer *a, const char *s, int k)
 {
     for (int i = 0; i < k; i++)
-        cc::array_bounds_art_append(a, s);
+        common::buffer_string_append(a, s);
 }
 
 static VCOLD VNOINLINE void
@@ -55,7 +41,8 @@ array_bounds_art_draw(cc::Context *c, pp::DiagRecord *d, const char *nm,
         ll = 0;
     std::array<char, 2048> buf;
     std::array<char, 160> t;
-    cc::ArrayBoundsArt a = {.s = buf.data(), .n = 0, .cap = sizeof buf};
+    common::Buffer a = {};
+    common::buffer_inline(&a, buf.data(), buf.size());
 
     if (i < 0)
         gap = i < -1, oob = nc, cell[static_cast<size_t>(nc++)] = i;
@@ -91,7 +78,7 @@ array_bounds_art_draw(cc::Context *c, pp::DiagRecord *d, const char *nm,
                 } else {
                     selected = "     ";
                 }
-                cc::array_bounds_art_append(&a, selected);
+                common::buffer_string_append(&a, selected);
                 if (gap) {
                     col += 5;
                 } else {
@@ -112,14 +99,14 @@ array_bounds_art_draw(cc::Context *c, pp::DiagRecord *d, const char *nm,
                 }
 
                 if (first)
-                    cc::array_bounds_art_append(&a, v);
+                    common::buffer_string_append(&a, v);
                 cc::array_bounds_art_repeat(&a, " ", (w - l) / 2);
-                cc::array_bounds_art_append(&a, t.data());
+                common::buffer_string_append(&a, t.data());
                 cc::array_bounds_art_repeat(&a, " ", w - l - (w - l) / 2);
-                cc::array_bounds_art_append(&a, v);
+                common::buffer_string_append(&a, v);
             } else {
                 if (first)
-                    cc::array_bounds_art_append(&a, cn[row / 2][0]);
+                    common::buffer_string_append(&a, cn[row / 2][0]);
                 cc::array_bounds_art_repeat(&a, h, w);
                 int selected_2 = 0;
                 if (last) {
@@ -127,13 +114,13 @@ array_bounds_art_draw(cc::Context *c, pp::DiagRecord *d, const char *nm,
                 } else {
                     selected_2 = 1;
                 }
-                cc::array_bounds_art_append(&a, cn[row / 2][selected_2]);
+                common::buffer_string_append(&a, cn[row / 2][selected_2]);
             }
             col += w + 1 + first;
             if (k != oob)
                 ae = col;
         }
-        cc::array_bounds_art_append(&a, "\n");
+        common::buffer_string_append(&a, "\n");
     }
     /* the array's extent under its cells, then the index under its cell */
     ll = snprintf(t.data(), sizeof t, " '%.*s': %lld x '%s', %lld bytes ", nml,
@@ -151,9 +138,9 @@ array_bounds_art_draw(cc::Context *c, pp::DiagRecord *d, const char *nm,
         } else {
             selected_3 = "'";
         }
-        cc::array_bounds_art_append(&a, selected_3);
+        common::buffer_string_append(&a, selected_3);
         cc::array_bounds_art_repeat(&a, h, l);
-        cc::array_bounds_art_append(&a, t.data());
+        common::buffer_string_append(&a, t.data());
         cc::array_bounds_art_repeat(&a, h, ae - ab - ll - 2 - l);
         const char *selected_4 = nullptr;
         if (u) {
@@ -161,12 +148,12 @@ array_bounds_art_draw(cc::Context *c, pp::DiagRecord *d, const char *nm,
         } else {
             selected_4 = "'";
         }
-        cc::array_bounds_art_append(&a, selected_4);
+        common::buffer_string_append(&a, selected_4);
     } else {
         t[static_cast<size_t>(ll - 1)] = 0;
-        cc::array_bounds_art_append(&a, t.data() + 1);
+        common::buffer_string_append(&a, t.data() + 1);
     }
-    cc::array_bounds_art_append(&a, "\n");
+    common::buffer_string_append(&a, "\n");
     cc::array_bounds_art_repeat(&a, " ", ob);
     if (i == n)
         snprintf(t.data(), sizeof t,
@@ -182,8 +169,9 @@ array_bounds_art_draw(cc::Context *c, pp::DiagRecord *d, const char *nm,
                  "^ index %lld: bytes %lld..%lld, %lld byte%s before the start",
                  i, i * esz, i * esz + esz - 1, -i * esz,
                  -i * esz == 1 ? "" : "s");
-    cc::array_bounds_art_append(&a, t.data());
-    pp::diag_record_art_set(c->p, d, a.s, a.n);
+    common::buffer_string_append(&a, t.data());
+    pp::diag_record_art_set(c->p, d, a.p, a.n);
+    common::buffer_release(&a);
 }
 
 /* -Warray-bounds: a[CONST] outside a's array type (addr: &a[n] may point one past the end) */

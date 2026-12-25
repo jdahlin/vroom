@@ -12,7 +12,10 @@
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 #include "../declaration/declarations.h"
+#include "constraint-expressions.h"
 #include "constraint-order.h"
+#include "template-arguments.h"
+#include "template-parameters.h"
 #include "templates.h"
 
 namespace cplusplus::sema2
@@ -30,7 +33,7 @@ static Failed no_class_template(Context &context, SyntaxElement written)
    template-parameter shall be the name of a class template or an alias
    template, expressed as id-expression." */
 Analysed<TemplateArgument>
-DeclarationRules::template_template_argument(SyntaxElement written)
+TemplateArgumentRules::template_template_argument(SyntaxElement written)
 {
     SyntaxElement name = syntax::id_expression_in(written);
     Optional<Declaration> found;
@@ -71,7 +74,7 @@ DeclarationRules::template_template_argument(SyntaxElement written)
             return not_found_in(context, identifier, *region->region, "member");
         found = looked_up->first();
         bool template_ = syntax::template_keyword_before(name, identifier);
-        if (Checked checked = no_constructor_name(
+        if (Checked checked = rules.no_constructor_name(
                 identifier, *region->region, *looked_up,
                 {.template_name = template_, .template_ = template_});
             !checked)
@@ -170,7 +173,7 @@ Analysed<bool> TemplateRules::template_matches(Template p, Template a,
  *         template-head type-parameter-key '...'_opt identifier_opt
  *         template-head type-parameter-key identifier_opt '=' id-expression
  */
-Checked DeclarationRules::template_template_parameter(
+Checked TemplateParameterRules::template_template_parameter(
     syntax::TypeParameter written, TemplateParameter parameter,
     ScratchFrame<TemplateParameter> *parameters)
 {
@@ -191,8 +194,8 @@ Checked DeclarationRules::template_template_parameter(
             !defaults)
             return defaults;
         TemplateConstraints constraints;
-        if (Checked constrained =
-                head_constraints(written.template_head(), own, constraints);
+        if (Checked constrained = ConstraintRules(rules).head_constraints(
+                written.template_head(), own, constraints);
             !constrained)
             return constrained;
         EnteredScope outside(context, around);

@@ -35,7 +35,7 @@ class RangeForRules
     /* [dcl.struct.bind]: ... that of an identifier-list, `declared` the type
        it is declared with */
     Checked bindings(Location at, Type declared,
-                     const ScratchFrame<DeclarationRules::BoundName> &names);
+                     const ScratchFrame<BoundName> &names);
     /* the whole, of `init` (the init-statement) and `body`; the variables
        are those of the scope entered before element() */
     Statement statement(Location at, Optional<Statement> init, Statement body);

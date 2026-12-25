@@ -19,12 +19,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include "common/attributes.h"
+#include "common/span.h"
 #include "suite.h"
 
 namespace vtest_check
 {
-
-using vtest_suite::Array;
 
 struct SourceFile {
     char *path = nullptr; /* relative to the root: src/frontend/x.cpp */
@@ -36,13 +35,14 @@ struct Context {
     const char *root = ".";
     bool check = false, bless = false, list = false, verbose = false;
     bool report = false;
+    bool partial = false; /* a selftest's tree: most files are not there */
     int jobs = 0;
     const char *checks = nullptr; /* --checks A,B: only these (lint) */
     int lines = 0; /* --lines N: a check's own threshold; 0: its default */
-    Array<char *> files; /* the FILE arguments, relative to the root */
-    Array<SourceFile> tree;
-    char *out = nullptr; /* what the check printed: print() ends each line */
-    size_t out_size = 0, out_capacity = 0;
+    common::vector<char *> files; /* the FILE arguments, relative to the root */
+    common::vector<SourceFile> tree;
+    common::Buffer out =
+        {}; /* what the check printed: print() ends each line */
     VFORMAT(2, 3) void print(const char *format, ...);
     char *path(const char *relative) const; /* malloc'ed root/relative */
 };
@@ -73,7 +73,8 @@ bool selected(const Selection &s, const char *path);
 bool starts_with(const char *text, const char *prefix);
 bool ends_with(const char *text, const char *suffix);
 /* the baseline: lines (without '\n'), '#' lines and empty ones left out; null when absent */
-bool baseline_read(const Context &c, const char *name, Array<char *> *lines);
+bool baseline_read(const Context &c, const char *name,
+                   common::vector<char *> *lines);
 
 /* the exit status of a check that failed or not */
 inline int verdict(bool failed)
@@ -124,6 +125,30 @@ struct LineCounter {
     int line = 1;
     int at(size_t p);
 };
+
+/*
+ * What the tree has one of, in common/: the places where src/'s code (tests,
+ * headers for users, the runtime and third-party code left out) writes it by
+ * hand.  A file that has to is an Exception: with more places than its row says
+ * they are refused, with fewer the row is.
+ */
+struct Exception {
+    const char *path;
+    int places;
+    const char *why;
+};
+struct ForbiddenCode {
+    const char *name = nullptr;   /* the check's */
+    const char *source = nullptr; /* the file of its rows */
+    const char *header = nullptr; /* the one place that may */
+    const char *what = nullptr;   /* "3 WHAT: INSTEAD" ends the report */
+    const char *instead = nullptr;
+    common::VspanRange<const Exception> exceptions;
+    /* the places in the code [text, end), comments and literals blank */
+    void (*find)(const char *text, const char *end,
+                 common::vector<size_t> *places) = nullptr;
+};
+int refuse_code(Context &c, const ForbiddenCode &rule);
 
 int check_main(int argc, char **argv);
 

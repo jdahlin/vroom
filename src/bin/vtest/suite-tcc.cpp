@@ -26,7 +26,7 @@ bool tcc_test_name(const char *file)
 
 void collect_tcc(const Host &h, const Options &o, Collected *out)
 {
-    Array<SkipEntry> table;
+    common::vector<SkipEntry> table;
     char *dir = text_format("%s/src/test/tcc-tests2", h.source_root);
     char *skip = text_format("%s/skip.tsv", dir);
     skip_table_read(skip, &table);

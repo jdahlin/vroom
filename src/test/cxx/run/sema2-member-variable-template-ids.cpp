@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.dep.type]/1: a member variable template named in its class template,
 // substituted, is the specialization's: in a requires-clause, an
 // initializer and a function's body

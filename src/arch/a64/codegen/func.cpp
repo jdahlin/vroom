@@ -1,5 +1,6 @@
 /* vcc code generator: functions: prologue, epilogue, finishing */
 #include <algorithm>
+#include "common/bytes.h"
 #include "common/keep-extremum.h"
 #include <array>
 #include "common/literal.h"
@@ -22,8 +23,10 @@ static thread_local struct {
         is_stack_pointer_leaf; /* the first: sp-relative saves, frame_size bytes below the incoming sp */
     bool no_move; /* the second */
     int64_t frame_size;
-    /* preserve_all: the bytes of q8-q31, below the x registers' saves */
+    /* the bytes of the vector registers saved (preserve_all: q8-q31), from
+       first_saved_vector on, below the x registers' saves */
     int vector_save_bytes;
+    int first_saved_vector;
 } a64_frame_shape;
 
 /* where callee-saved register k of csave bytes is: base register and offset */
@@ -41,9 +44,10 @@ static inline int64_t a64_frame_save_offset(int32_t csave, int k)
            csave + a64_frame_shape.vector_save_bytes + 8 * k;
 }
 
-/* [ext:gnu_attributes] preserve_all saves q8-q31 as twelve pairs: stp or
-   ldp q(8+2p), q(9+2p), [x29, #-csave+32p] */
-enum { A64PreservedVectorPairs = 12 };
+/* [ext:gnu_attributes] preserve_all saves q8-q31 as twelve pairs, a
+   thread_local variable's wrapper q0-q31 as sixteen: stp or ldp q(n+2p),
+   q(n+1+2p), [x29, #-csave+32p] */
+enum { A64PreservedVectorPairs = 16 };
 static inline uint32_t a64_preserved_pair_word(bool load, int p, int32_t csave)
 {
     uint32_t word = 0xad000000u;
@@ -52,8 +56,10 @@ static inline uint32_t a64_preserved_pair_word(bool load, int p, int32_t csave)
         word = 0xad400000u;
     uint32_t scaled = static_cast<uint32_t>((32 * p - csave) / 16) & 0x7f;
 
-    return word | scaled << 15 | static_cast<uint32_t>(9 + 2 * p) << 10 |
-           static_cast<uint32_t>(RFp) << 5 | static_cast<uint32_t>(8 + 2 * p);
+    auto first =
+        static_cast<uint32_t>(a64_frame_shape.first_saved_vector + 2 * p);
+    return word | scaled << 15 | (first + 1) << 10 |
+           static_cast<uint32_t>(RFp) << 5 | first;
 }
 
 /* a64_function_finish for the object backend: the same function as items */
@@ -67,7 +73,7 @@ static void a64_function_items_finish(CodegenContext *e, uint32_t s,
     uint32_t pre = kpro != UINT32_MAX ? kpro : 0,
              rest = kpro != UINT32_MAX ? kpro + 1 : 0;
     cc::Context *c = e->compile_context;
-    common::Tbuf *b = &e->out;
+    common::Buffer *b = &e->out;
     size_t start = 0, h = 0;
     CodegenCodeHeader *ch = nullptr;
     A64Record *in = nullptr;
@@ -207,7 +213,7 @@ static void a64_fallthrough_drop(CodegenContext *e)
     A64FallthroughDebug d = {.context = e, .cursor = 0};
 
     void (*remap)(void *, uint32_t, uint32_t) = nullptr;
-    if (e->debug_row_count) {
+    if (!e->debug_rows.empty()) {
         remap = a64_fallthrough_remap;
     } else {
         remap = nullptr;
@@ -219,8 +225,7 @@ static void a64_fallthrough_drop(CodegenContext *e)
 static const struct CodegenJumpTable *
 a64_jump_table_find(const CodegenContext *e, uint32_t tab)
 {
-    for (const auto &jump_table :
-         common::vspan(e->jump_tables, e->jump_table_count))
+    for (const auto &jump_table : e->jump_tables)
         if (jump_table.table_label == tab)
             return &jump_table;
     VBUG("jump table label not found");
@@ -237,7 +242,7 @@ static void a64_jump_tables_expand(CodegenContext *e, uint32_t fid)
     uint64_t total = e->record_count;
     bool raw = false;
 
-    if (!e->jump_table_count)
+    if (e->jump_tables.empty())
         return;
     for (uint32_t k = 0; k < e->record_count; k++) {
         raw |= e->records[k].opcode == A64OpRaw;
@@ -248,7 +253,7 @@ static void a64_jump_tables_expand(CodegenContext *e, uint32_t fid)
     raw &= codegen_context_is_direct(e);
     if (total > e->record_capacity)
         codegen_fatal_report(e, 0, "function too large");
-    for (uint32_t r = 0, j = 0, extra = 0; r < e->debug_row_count; r++) {
+    for (uint32_t r = 0, j = 0, extra = 0; r < e->debug_rows.size(); r++) {
         for (; j < e->debug_rows[r].record_index && j < e->record_count; j++)
             if (e->records[j].opcode == A64OpJt)
                 extra +=
@@ -353,10 +358,8 @@ static void a64_test_branch_relax(CodegenContext *e)
         }
         uint32_t l = a64_label_new(e);
 
-        for (
-            auto &debug_row : common::vspan(
-                e->debug_rows,
-                e->debug_row_count)) /* (-g rows after it move by the two records) */
+        for (auto &debug_row :
+             e->debug_rows) /* (-g rows after it move by the two records) */
             if (debug_row.record_index > k)
                 debug_row.record_index += 2;
         e->records[--w] =
@@ -413,8 +416,8 @@ static void a64_tail_expand(CodegenContext *e, const int *cs, int ncs,
 
     for (uint32_t k = e->record_count; k-- > 0;) {
         A64Record t = e->records[k];
-        /* (ten x registers and x9-x15, preserve_all's vector pairs, the seven others) */
-        std::array<A64Record, 9 + A64PreservedVectorPairs + 7> seq;
+        /* (ten x registers and at most thirteen kept, the vector pairs, the seven others) */
+        std::array<A64Record, 12 + A64PreservedVectorPairs + 7> seq;
         uint32_t q = 0;
 
         if (t.opcode != A64OpTail || t.condition < 2) {
@@ -508,7 +511,7 @@ static void a64_tail_expand(CodegenContext *e, const int *cs, int ncs,
 VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
 {
     cc::Context *c = e->compile_context;
-    common::Tbuf *b = &e->out;
+    common::Buffer *b = &e->out;
     size_t start = b->n;
     std::array<int, 24> cs;
     int ncs = 0;
@@ -600,15 +603,26 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
     AstPreserve preserve = codegen_symbol_attributes(c, s)->preserve;
 
     a64_frame_shape.vector_save_bytes = 0;
+    a64_frame_shape.first_saved_vector = 8;
     if (preserve != AstPreserveNothing) {
-        for (int r = 9; r <= 15; r++)
-            cs[static_cast<size_t>(ncs++)] = r;
+        int first = 9;
+        int last = 15;
+        if (preserve == AstPreserveThread) {
+            first = 1;
+            last = 14;
+        }
+        for (int r = first; r <= last; r++)
+            if (preserve != AstPreserveThread || r != 9)
+                cs[static_cast<size_t>(ncs++)] = r;
         leaf = false;
         a64_frame_shape.is_stack_pointer_leaf = false;
     }
-    if (preserve == AstPreserveAll)
+    if (preserve == AstPreserveAll) {
+        a64_frame_shape.vector_save_bytes = 32 * 12;
+    } else if (preserve == AstPreserveThread) {
         a64_frame_shape.vector_save_bytes = 32 * A64PreservedVectorPairs;
-    else if (e->saves_d8_d15) { /* an asm clobbers d8-d15: q8-q15 saved */
+        a64_frame_shape.first_saved_vector = 0;
+    } else if (e->saves_d8_d15) { /* an asm clobbers d8-d15: q8-q15 saved */
         a64_frame_shape.vector_save_bytes = 32 * 4;
         leaf = false;
         a64_frame_shape.is_stack_pointer_leaf = false;
@@ -619,9 +633,8 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
         static_cast<uint64_t>(e->outgoing_argument_bytes_max) >
             static_cast<uint64_t>(INT64_MAX) - e->frame_alignment)
         codegen_fatal_report(e, 0, "stack frame too large");
-    locals = static_cast<int64_t>(
-        (static_cast<uint64_t>(e->frame_maximum) + e->frame_alignment - 1) &
-        ~static_cast<uint64_t>(e->frame_alignment - 1));
+    locals = static_cast<int64_t>(common::align_up_power(
+        static_cast<uint64_t>(e->frame_maximum), e->frame_alignment));
     outs = static_cast<int64_t>(
         (static_cast<uint64_t>(e->outgoing_argument_bytes_max) +
          e->frame_alignment - 1) &
@@ -729,7 +742,7 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
         uint32_t selected = 0;
         selected = SymbolInfo::of(c, s, false).body_location(c);
         if (codegen_debug_location_get(e, selected, &f, &l, &cl))
-            common::vtext_format_append(b, "\t.loc\t%u %u 0\n", f, l);
+            common::buffer_format_append(b, "\t.loc\t%u %u 0\n", f, l);
     }
     /* prologue; with unwind tables the CFA is x29 + 16 once the frame is set up (as clang) */
     bool cfi = e->unit->options->cfi && !CODEGEN_IS_DARWIN(c);
@@ -739,7 +752,7 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
     if (cfi)
         common::vtext_string_append(b, "\t.cfi_startproc\n");
     if (eh) /* (its exception table, the personality routine's) */
-        common::vtext_format_append(
+        common::buffer_format_append(
             b,
             "\t.cfi_personality 155, .Lvcc_personality\n"
             "\t.cfi_lsda 27, .Lvcclsda%u\n",
@@ -768,7 +781,7 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
 
                 a64_record_print(c, b, &i, s, e->raw.p);
                 if (cfi)
-                    common::vtext_format_append(
+                    common::buffer_format_append(
                         b, "\t.cfi_def_cfa_offset %d\n",
                         static_cast<int>(a64_frame_shape.frame_size));
             } else if (
@@ -804,30 +817,34 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
                 a64_record_print(c, b, &i, s, e->raw.p);
             }
             for (int j = 0; j + 1 < ncs; j += 2)
-                common::vtext_format_append(
+                common::buffer_format_append(
                     b, "\tstp\tx%d, x%d, [%s, #%d]\n",
                     cs[static_cast<size_t>(j)], cs[static_cast<size_t>(j + 1)],
                     a64_frame_shape.is_stack_pointer_leaf ? "sp" : "x29",
                     static_cast<int>(a64_frame_save_offset(csave, j)));
             if (ncs & 1)
-                common::vtext_format_append(
+                common::buffer_format_append(
                     b, "\tstr\tx%d, [%s, #%d]\n",
                     cs[static_cast<size_t>(ncs - 1)],
                     a64_frame_shape.is_stack_pointer_leaf ? "sp" : "x29",
                     static_cast<int>(a64_frame_save_offset(csave, ncs - 1)));
             for (int p = 0; p < a64_frame_shape.vector_save_bytes / 32; p++) {
-                common::vtext_format_append(b, "\tstp\tq%d, q%d, [x29, #%d]\n",
-                                            8 + 2 * p, 9 + 2 * p,
-                                            32 * p - static_cast<int>(csave));
+                common::buffer_format_append(
+                    b, "\tstp\tq%d, q%d, [x29, #%d]\n",
+                    a64_frame_shape.first_saved_vector + 2 * p,
+                    a64_frame_shape.first_saved_vector + 1 + 2 * p,
+                    32 * p - static_cast<int>(csave));
                 if (cfi)
-                    common::vtext_format_append(
+                    common::buffer_format_append(
                         b, "\t.cfi_offset q%d, %d\n\t.cfi_offset q%d, %d\n",
-                        8 + 2 * p, 32 * p - static_cast<int>(csave) - 16,
-                        9 + 2 * p, 32 * p - static_cast<int>(csave));
+                        a64_frame_shape.first_saved_vector + 2 * p,
+                        32 * p - static_cast<int>(csave) - 16,
+                        a64_frame_shape.first_saved_vector + 1 + 2 * p,
+                        32 * p - static_cast<int>(csave));
             }
             if (cfi)
                 for (int j = 0; j < ncs; j++)
-                    common::vtext_format_append(
+                    common::buffer_format_append(
                         b, "\t.cfi_offset w%d, %d\n",
                         cs[static_cast<size_t>(j)],
                         -csave + a64_frame_shape.vector_save_bytes + 8 * j -
@@ -879,8 +896,8 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
                 common::vtext_string_append(b, "\t.cfi_restore_state\n");
             } else {
                 for (auto entry : common::vspan(cs.data(), ncs))
-                    common::vtext_format_append(b, "\t.cfi_restore w%d\n",
-                                                entry);
+                    common::buffer_format_append(b, "\t.cfi_restore w%d\n",
+                                                 entry);
                 if (!leaf && !a64_frame_shape.is_stack_pointer_leaf)
                     common::vtext_string_append(
                         b, "\t.cfi_restore w29\n\t.cfi_restore w30\n");
@@ -893,17 +910,19 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
     codegen::debug_rows_append(e, b, s, &dj, UINT32_MAX);
     /* epilogue */
     for (int p = 0; p < a64_frame_shape.vector_save_bytes / 32; p++)
-        common::vtext_format_append(b, "\tldp\tq%d, q%d, [x29, #%d]\n",
-                                    8 + 2 * p, 9 + 2 * p,
-                                    32 * p - static_cast<int>(csave));
+        common::buffer_format_append(b, "\tldp\tq%d, q%d, [x29, #%d]\n",
+                                     a64_frame_shape.first_saved_vector + 2 * p,
+                                     a64_frame_shape.first_saved_vector + 1 +
+                                         2 * p,
+                                     32 * p - static_cast<int>(csave));
     for (int k = 0; k + 1 < ncs; k += 2)
-        common::vtext_format_append(
+        common::buffer_format_append(
             b, "\tldp\tx%d, x%d, [%s, #%d]\n", cs[static_cast<size_t>(k)],
             cs[static_cast<size_t>(k + 1)],
             a64_frame_shape.is_stack_pointer_leaf ? "sp" : "x29",
             static_cast<int>(a64_frame_save_offset(csave, k)));
     if (ncs & 1)
-        common::vtext_format_append(
+        common::buffer_format_append(
             b, "\tldr\tx%d, [%s, #%d]\n", cs[static_cast<size_t>(ncs - 1)],
             a64_frame_shape.is_stack_pointer_leaf ? "sp" : "x29",
             static_cast<int>(a64_frame_save_offset(csave, ncs - 1)));
@@ -927,7 +946,7 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
     if (tail) {
         if (cfi) {
             for (auto entry : common::vspan(cs.data(), ncs))
-                common::vtext_format_append(b, "\t.cfi_restore w%d\n", entry);
+                common::buffer_format_append(b, "\t.cfi_restore w%d\n", entry);
             if (!leaf && !a64_frame_shape.is_stack_pointer_leaf)
                 common::vtext_string_append(
                     b, "\t.cfi_restore w29\n\t.cfi_restore w30\n");
@@ -982,19 +1001,19 @@ static void a64_canary_guard_load(CodegenContext *e)
     const cc::Options *o = e->unit->options;
 
     if (o->sp_sysreg) { /* (mrs of a named register: as text, no branch in it) */
-        common::Tbuf *rb = &e->raw;
+        common::Buffer *rb = &e->raw;
         size_t st = rb->n;
         const char *reg = "sp_el0";
 
         if (o->sp_reg)
             reg = o->sp_reg;
-        common::vtext_format_append(rb, "\tmrs\tx16, %s\n", reg);
+        common::buffer_format_append(rb, "\tmrs\tx16, %s\n", reg);
         if (o->sp_off >= 0 && o->sp_off < 32768 && !(o->sp_off & 7))
-            common::vtext_format_append(rb, "\tldr\tx16, [x16, #%d]",
-                                        o->sp_off);
+            common::buffer_format_append(rb, "\tldr\tx16, [x16, #%d]",
+                                         o->sp_off);
         else
-            common::vtext_format_append(rb, "\tldur\tx16, [x16, #%d]",
-                                        o->sp_off);
+            common::buffer_format_append(rb, "\tldur\tx16, [x16, #%d]",
+                                         o->sp_off);
         A64Record *i = a64_record_emit(e, A64OpRaw);
         i->offset = static_cast<int32_t>(st);
         i->reference = static_cast<uint32_t>(rb->n - st);

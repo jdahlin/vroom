@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.dep.type]/1: a member class of a class template allocated in it with arguments: its constructor and allocation function are the specialization's */
 template <class T> struct Atomic {
     T v;

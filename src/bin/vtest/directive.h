@@ -40,20 +40,21 @@ struct DirectiveRequire {
 struct DirectiveSpec {
     bool present = false; /* any directive at all */
     char *kind = nullptr;
-    Array<char *> tags;
-    Array<DirectiveRequire> requires_;
-    Array<DirectiveXfail> xfails;
-    Array<char *> columns;
-    Array<char *> cells; /* rows of columns.n cells, flat */
-    Array<char *> flags; /* unsubstituted tokens */
-    Array<int> flag_lines;
-    Array<char *> units; /* more sources of the program, by name */
+    common::vector<char *> tags;
+    common::vector<DirectiveRequire> requires_;
+    common::vector<DirectiveXfail> xfails;
+    common::vector<char *> columns;
+    common::vector<char *> cells; /* rows of columns.n cells, flat */
+    common::vector<char *> flags; /* unsubstituted tokens */
+    common::vector<int> flag_lines;
+    common::vector<char *> units; /* more sources of the program, by name */
 
     int rows() const
     {
-        if (!columns.n)
+        if (columns.empty())
             return 0;
-        return cells.n / columns.n;
+        return static_cast<int>(cells.size()) /
+               static_cast<int>(columns.size());
     }
 };
 
@@ -64,7 +65,7 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
 char *directive_row_suffix(const DirectiveSpec &spec, int row);
 /* the flags of row R: each token with ${a} replaced */
 void directive_row_flags(const DirectiveSpec &spec, int row,
-                         Array<char *> *out);
+                         common::vector<char *> *out);
 /* null when every `requires` holds on this host and level; else why not */
 char *directive_unmet(const DirectiveSpec &spec, const Host &h,
                       const Options &o);

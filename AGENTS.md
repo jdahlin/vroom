@@ -6,9 +6,8 @@ generator, assembler and linker, behind the programs `v++`, `vasm` and `vlink`.
 compile server may come back on `vbuild`.
 
 **What is implemented, with numbers and gaps: `doc/STATUS.md`.**  In short:
-- The C++ front end is the primary focus.  It has two semantic analyses: `sema/`, the
-  default, and `sema2/` (`-fsema2`, C++20 and later), a rewrite that is to replace it.
-  New rules go into sema2.
+- The C++ front end is the primary focus.  Its semantic analysis and lowering are
+  `frontend/cplusplus/sema2/`, written for C++20 and later; older editions work less well.
 - The C front end is legacy: it is kept working, new work goes into C++.
 - All code generation goes through VIR, at every level; what VIR cannot compile is an
   error, there is no fallback.
@@ -58,9 +57,11 @@ compile server may come back on `vbuild`.
   code is in `port/`; host SIMD `#ifdef`s stay with their code.
 - A header another module includes is in `src/include/` at the module's path; one that
   only its own module uses stays beside its files.
+- A module uses only the modules below it, and all I/O is in `port/`, none in `common/`
+  (`vtest --check layering`; the table is in `doc/PLAN-layering.md`).
 - Every file compiles alone; each module's internal header is precompiled.
-- C++ parsing and analysis are separate: a parser file never includes `sema.h`
-  (`vtest --check cxx-layering`).  sema2's directories include only the layers below
+- C++ parsing and analysis are separate: a parser file never includes `sema2/`
+  (`vtest --check layering`).  sema2's directories include only the layers below
   them (`doc/PLAN-sema2.md`, "Layers").
 - The C++ front end is written against the standard: cite `[label]/paragraph`.  What the
   analysis or code generation does not handle is an error that says why.
@@ -83,8 +84,8 @@ build/linux/src/vtest --check all --check       # every source check
 build/linux/src/vtest --gen NAME --check        # a generated file is current
 cd src && cmake --workflow --preset x86         # what one CI job runs
 ```
-- Run the suites a change touches: C `vcc gcc tcc`, C++ `cxx-run cxx-sema`, sema2
-  `sema2 sema2-programs sema2-run sema2-claims`, VIR `vir vir-shape vir-equiv`,
+- Run the suites a change touches: C `vcc gcc tcc`, C++ `cxx-run sema2
+  cxx-spec cxx-mangle-unit`, VIR `vir vir-shape vir-equiv`,
   diagnostics `diag`, assembler and linker `vas-obj vlink-opts vlink-dyn`.
 - A change to code generation runs at `-O 0`, `1`, `2` and `3`, and gets a test that
   fails without it (`asm-shape`, `vir-shape` or a run test).
@@ -191,6 +192,24 @@ argument in the thread.
   banned; `std::sort` gets a comparator (libc++ keeps the plain one in its
   dylib); `std::atomic` only of lock-free sizes.  Reasons and measurements:
   `doc/RESEARCH-std-freestanding.md`; CI runs the check.
+- **Two bump allocators**: `common/block-arena.h` (`BlockArena`, takes blocks as it fills) and
+  `common/region.h` (`Region`, over reserved address space).  Write no other:
+  `vtest --check arenas` (CI, and the pre-commit hook).
+- **One growable array: `common/vector.h`** (`vector`, with `std::vector`'s names; the C++
+  front end's is `OwnedArray`).  Call no `realloc` and double no capacity of your own.
+  `vtest --check arrays` (CI, and the pre-commit hook) refuses it; an exception is a row
+  there with its reason.
+- **One byte and text buffer: `common/buffer.h`** (`Buffer`; `text-buffer.h` has the code
+  generator's appends to it, `OwnedBuffer` frees one), written by `port::file_write_all`.
+  `vtest --check buffers` (CI, and the pre-commit hook).
+- **One hash table: `common/hash-table.h`** (`unordered_map`, `unordered_set`, `HashIndex`,
+  `FixedHashIndex`, and `atomic_table_get` for what threads share).  Write no probe
+  loop, bucket array or growth of your own, and no class around it that only
+  forwards; what it cannot do is added to it.  `vtest --check hash-tables` (CI, and
+  the pre-commit hook) refuses others; an exception is a row there with its reason.
+- **One set of hash functions, `common/hash.h`, and of byte helpers, `common/bytes.h`**
+  (load, store, `valign_up`) and `common/leb128.h`: `vtest --check hashes` and
+  `vtest --check bytes` (CI, and the pre-commit hook).
 - Modern C++: `.clang-tidy` enables clang-tidy's
   modernize checks by name (`auto`, range-`for`, designated initializers,
   named casts, `= default`, `override`, structured bindings, ...);

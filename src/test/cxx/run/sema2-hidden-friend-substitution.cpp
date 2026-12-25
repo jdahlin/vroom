@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [basic.lookup.argdep]/4, [temp.deduct]/8: a reserved name declared as a
 // hidden friend, no friend for these argument types: an invalid call, not a
 // builtin

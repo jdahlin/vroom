@@ -1,7 +1,7 @@
 /*
  * The sema2-model suite: what sema2's model costs (doc/PLAN-sema2.md, "Measurements").  Generated programs
  * of the subset sema2 analyses, each at a few sizes, compiled in this process with
- * `v++ -std=c++20 -fsyntax-only -fsema2 -fcxx-sema2-statistics`; the report is the representation's sizes
+ * `v++ -std=c++20 -fsyntax-only -fcxx-analysis-statistics`; the report is the representation's sizes
  * once, then per program and size the records made, the bytes the tables hold, their persistent growths
  * (an allocation each, temporaries not counted), and the analysis's seconds and instructions (the
  * declarations analysed; the report and lowering are outside the interval).
@@ -45,17 +45,17 @@ namespace
 {
 
 /* line, a text_format's or text_dup's, appended to text and freed */
-void append(Array<char> &text, char *line)
+void append(common::vector<char> &text, char *line)
 {
     for (const char *p = line; *p; p++)
-        text.add() = *p;
+        text.push_back(*p);
     free(line);
 }
 
 /* the program of `shape` at size n, its text */
 char *workload(const char *shape, int n)
 {
-    Array<char> text;
+    common::vector<char> text;
     if (!strcmp(shape, "declarations")) {
         for (int i = 0; i < n; i++)
             append(text, text_format("int v%d;\n", i));
@@ -131,8 +131,8 @@ char *workload(const char *shape, int n)
         }
         append(text, text_dup("  return 0;\n}\n"));
     }
-    text.add() = 0;
-    return text.v;
+    text.push_back(0);
+    return text.data();
 }
 
 struct Measured {
@@ -143,8 +143,8 @@ struct Measured {
     unsigned long long instructions = 0;
 };
 
-/* the statistics' lines read: "sema2-statistics: table\tNAME\tRECORDS\tROOM\tSIZE\tGROWN" and
-   "sema2-statistics: scratch\tNAME\tROOM\tGROWN" and "sema2-statistics: time\tSECONDS\tINSTRUCTIONS" */
+/* the statistics' lines read: "analysis-statistics: table\tNAME\tRECORDS\tROOM\tSIZE\tGROWN" and
+   "analysis-statistics: scratch\tNAME\tROOM\tGROWN" and "analysis-statistics: time\tSECONDS\tINSTRUCTIONS" */
 Measured read_statistics(const char *diagnostics, bool print_representation)
 {
     Measured m;
@@ -155,20 +155,21 @@ Measured read_statistics(const char *diagnostics, bool print_representation)
             end = line + strlen(line);
         unsigned long records = 0, room = 0, size = 0, grown = 0;
         std::array<char, 64> name{};
-        if (sscanf(line, "sema2-statistics: table\t%63s\t%lu\t%lu\t%lu\t%lu",
+        if (sscanf(line, "analysis-statistics: table\t%63s\t%lu\t%lu\t%lu\t%lu",
                    name.data(), &records, &room, &size, &grown) == 5) {
             m.records += records;
             m.bytes += room * size;
             m.grown += grown;
             tabled = true;
-        } else if (sscanf(line, "sema2-statistics: heap\t%llu", &m.heap) == 1) {
-        } else if (sscanf(line, "sema2-statistics: scratch\t%63s\t%lu\t%lu",
+        } else if (sscanf(line, "analysis-statistics: heap\t%llu", &m.heap) ==
+                   1) {
+        } else if (sscanf(line, "analysis-statistics: scratch\t%63s\t%lu\t%lu",
                           name.data(), &room, &grown) == 3) {
             m.scratch += grown;
-        } else if (sscanf(line, "sema2-statistics: time\t%lf\t%llu", &m.seconds,
-                          &m.instructions) == 2)
+        } else if (sscanf(line, "analysis-statistics: time\t%lf\t%llu",
+                          &m.seconds, &m.instructions) == 2)
             timed = true;
-        else if (!strncmp(line, "sema2-statistics: representation\t", 33)) {
+        else if (!strncmp(line, "analysis-statistics: representation\t", 36)) {
             if (print_representation)
                 printf("  %.*s\n", static_cast<int>(end - line - 33),
                        line + 33);
@@ -208,9 +209,8 @@ bool check_lowering_depth(int depth)
         free(path);
         return false;
     }
-    std::array<char *, 8> args = {text_dup("-std=c++20"),
-                                  text_dup("-fsema2"),
-                                  text_dup("-fcxx-sema2-statistics"),
+    std::array<char *, 7> args = {text_dup("-std=c++20"),
+                                  text_dup("-fcxx-analysis-statistics"),
                                   text_dup("-O0"),
                                   text_dup("-S"),
                                   text_dup("-o"),
@@ -221,12 +221,12 @@ bool check_lowering_depth(int depth)
                                  static_cast<int>(args.size()), &diagnostics);
     for (char *arg : args)
         free(arg);
-    const char *report =
-        strstr(text_or_empty(diagnostics), "sema2-statistics: constant-visits");
+    const char *report = strstr(text_or_empty(diagnostics),
+                                "analysis-statistics: constant-visits");
     unsigned long long visits = 0;
     bool measured =
-        report &&
-        sscanf(report, "sema2-statistics: constant-visits\t%llu", &visits) == 1;
+        report && sscanf(report, "analysis-statistics: constant-visits\t%llu",
+                         &visits) == 1;
     /* Two trees of 2N+1 arithmetic nodes. Allow two visits per node. */
     bool ok = status == 0 && measured && visits > 0 &&
               visits <= 4ULL * (2 * static_cast<unsigned>(depth) + 1);
@@ -259,20 +259,19 @@ bool check_call_chain(int depth)
         free(path);
         return false;
     }
-    std::array<char *, 4> args = {
-        text_dup("-std=c++20"), text_dup("-fsyntax-only"), text_dup("-fsema2"),
-        text_dup("-fcxx-sema2-statistics")};
-    std::array<char *, 5> all = {args[0], args[1], args[2], args[3], path};
+    std::array<char *, 4> all = {text_dup("-std=c++20"),
+                                 text_dup("-fsyntax-only"),
+                                 text_dup("-fcxx-analysis-statistics"), path};
     char *diagnostics = nullptr;
     int status = compile_capture(nullptr, all.data(),
                                  static_cast<int>(all.size()), &diagnostics);
     for (char *arg : all)
         free(arg);
     const char *report = strstr(text_or_empty(diagnostics),
-                                "sema2-statistics: table\texpressions\t");
+                                "analysis-statistics: table\texpressions\t");
     unsigned long records = 0;
     bool measured =
-        report && sscanf(report, "sema2-statistics: table\texpressions\t%lu",
+        report && sscanf(report, "analysis-statistics: table\texpressions\t%lu",
                          &records) == 1;
     /* Each link is two calls, each a few records (the callee's member, its
        pointer's read, the object's address, the call). */
@@ -300,7 +299,7 @@ int run_sema2_model(const Host &, const Options &o)
     bool first = true;
     for (const char *shape : shapes) {
         /* -k WORD: the workloads whose name has it */
-        if (o.filters.n && !strstr(shape, o.filters.v[0]))
+        if (!o.filters.empty() && !strstr(shape, o.filters[0]))
             continue;
         /* the smallest size's temporary allocations, which no larger one
            may exceed */
@@ -319,12 +318,10 @@ int run_sema2_model(const Host &, const Options &o)
             fputs(source, f);
             fclose(f);
             free(source);
-            std::array<char *, 6> args = {text_dup("-std=c++20"),
-                                          text_dup("-fsyntax-only"),
-                                          text_dup("-fsema2"),
-                                          text_dup("-fcxx-sema2-statistics"),
-                                          text_dup("-fno-color-diagnostics"),
-                                          path};
+            std::array<char *, 5> args = {
+                text_dup("-std=c++20"), text_dup("-fsyntax-only"),
+                text_dup("-fcxx-analysis-statistics"),
+                text_dup("-fno-color-diagnostics"), path};
             char *diagnostics = nullptr;
             int status =
                 compile_capture(nullptr, args.data(),
@@ -376,11 +373,11 @@ int run_sema2_model(const Host &, const Options &o)
             free(diagnostics);
         }
     }
-    if (!o.filters.n || strstr("depth", o.filters.v[0]))
+    if (o.filters.empty() || strstr("depth", o.filters[0]))
         for (int depth : {32, 128})
             if (!check_lowering_depth(depth))
                 failures++;
-    if (!o.filters.n || strstr("chain", o.filters.v[0]))
+    if (o.filters.empty() || strstr("chain", o.filters[0]))
         for (int depth : {8, 64})
             if (!check_call_chain(depth))
                 failures++;
@@ -391,10 +388,11 @@ int run_sema2_model(const Host &, const Options &o)
 Suite sema2_model_suite = {
     .name = "sema2-model",
     .covers = "src/frontend/cplusplus/sema2/storage",
-    .about = "-fcxx-sema2-statistics on generated programs: the model's sizes, "
-             "records, "
-             "table bytes and growths, analysis time, temporary allocations "
-             "and lowering visits",
+    .about =
+        "-fcxx-analysis-statistics on generated programs: the model's sizes, "
+        "records, "
+        "table bytes and growths, analysis time, temporary allocations "
+        "and lowering visits",
     .run = run_sema2_model};
 SuiteRegistration sema2_model_registration(&sema2_model_suite);
 

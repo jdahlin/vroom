@@ -195,6 +195,15 @@ class Writer
     {
         common::buffer_append(out, bytes, length);
     }
+    /* what is written after `written()` was read is taken back */
+    size_t written() const
+    {
+        return out->n;
+    }
+    void rewind(size_t to)
+    {
+        out->n = to;
+    }
 
   protected:
     common::Buffer *out;

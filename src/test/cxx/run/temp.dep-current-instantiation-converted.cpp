@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // What only the instantiation can decide about the current instantiation: an
 // object of it made from another type, its copy returned as a reference
 // ([temp.dep.type]), made from a braced list where a base is dependent, and

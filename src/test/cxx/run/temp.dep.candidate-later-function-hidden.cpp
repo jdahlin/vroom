@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [basic.lookup.unqual]/1, [basic.lookup.argdep]: a call in a header's
 // function analysed at its use: a function its namespace declares later is no
 // candidate, beside function templates argument-dependent lookup finds in the

@@ -14,11 +14,11 @@
  * front end reads the file, and its developer outputs (-fcxx-dump=,
  * dump/dump.h), it reads itself from o->arguments.
  */
+#include "common/format.h"
 #include "../cplusplus-internal.h"
 #include "../dump/dump.h"
 #include "frontend/cplusplus/compile.h"
 #include "../sema2/sema2.h"
-#include "frontend/cplusplus/emit-unit.h"
 #include "common/span.h"
 #include "frontend/cplusplus/print.h"
 
@@ -70,8 +70,8 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
     if (co->target == pp::PpDarwin) {
         b.wchar_t_is_signed = true;
         b.long_double_fraction_bits = 52;
-        b.array_cookie_has_element_size = true;
-        b.packs_non_pod_fields = true;
+        b.apple_layout = true;
+        b.va_list_is_pointer = true;
         b.blocks = true;
     } else if (co->target == pp::PpLinuxX8664) {
         b.x86_64 = true;
@@ -152,32 +152,6 @@ static void compile_predefines(const CplusplusCompileOptions *o,
     }
 }
 
-/*
- * What the analysis or the lowering has no rule for, at its token: the
- * subclause, and in a note the check in vcc that refused it (its source
- * file under src/, line and function), so the gap is found at once.
- */
-/* vcc's source file under src/, with '/' (a Windows __FILE__ has '\\') */
-struct SourceName {
-    std::array<char, 256> text{};
-};
-
-static const char *under_src(const char *path, SourceName &name)
-{
-    size_t n = 0;
-
-    for (; path[n] && n + 1 < name.text.size(); n++) {
-        name.text[n] = path[n];
-        if (path[n] == '\\')
-            name.text[n] = '/';
-    }
-    name.text[n] = 0;
-    const char *file = strstr(name.text.data(), "/src/");
-    if (file)
-        return file + 5;
-    return name.text.data();
-}
-
 /* the unit's messages in the toolchain's own diagnostic engine (diag/), which
    quotes the source line under each in the style and colours asked for */
 class Reporter final : public sema2::DiagnosticSink
@@ -196,14 +170,9 @@ class Reporter final : public sema2::DiagnosticSink
                                                            text, length, flag));
     }
 
-    template <class... Parts> void print_note(SourceLocation at, Parts... parts)
-    {
-        OwnedBuffer text;
-        print(text.get(), parts...);
-        report(pp::DiagLevelNote, at, text.data(), text.size());
-    }
-
-    void messages(const DiagnosticConsumer &diagnostics)
+    /* the preprocessor's and the parser's, kept until asked for: each
+       reported once */
+    void messages(DiagnosticConsumer &diagnostics)
     {
         for (const DiagnosticMessage &m : diagnostics.messages) {
             if (m.severity == DiagnosticSeverity::Ignored)
@@ -213,6 +182,7 @@ class Reporter final : public sema2::DiagnosticSink
             report(level_of(m.severity), m.location, text.data(), text.size(),
                    diagnostic_group(m.id));
         }
+        diagnostics.messages.clear();
     }
 
     /* sema2's, as each is made */
@@ -277,72 +247,6 @@ class Reporter final : public sema2::DiagnosticSink
     OwnedArray<Added> added;
 };
 
-/* (`o`: a unit the new analysis would have taken but for -g is told so) */
-static void report_failure(const CplusplusCompileOptions *o, pp::Context *p,
-                           TokenStream &tokens, const LoweringFailure &why)
-{
-    Reporter reporter(p, tokens.files);
-    SourceLocation at = tokens.location(why.at);
-    OwnedBuffer error;
-    if (*why.subclause) {
-        print(error.get(), "the rules of [", why.subclause,
-              "] are not implemented yet");
-        if (*why.detail)
-            print(error.get(), ": ", why.detail);
-    } else if (why.front_end)
-        print(error.get(), "the C++ front end does not handle ", why.what,
-              " yet");
-    else {
-        print(error.get(), "C++ code generation does not handle ", why.what,
-              " yet");
-        /* (which entity, and the first construct its symbol or definition
-           needs that has no rule yet) */
-        if (why.entity_text[0])
-            print(error.get(), ": ", why.entity_text.data());
-    }
-    reporter.report(pp::DiagLevelError, at, error.data(), error.size());
-    if (why.entity_at)
-        reporter.print_note(tokens.location(why.entity_at), "declared here");
-    if (*why.file) {
-        SourceName name;
-        reporter.print_note(at, "refused by vcc's ", under_src(why.file, name),
-                            ":", why.line, " (", why.function, ")");
-    }
-    if (*why.cause_subclause) {
-        SourceName cause_name;
-        reporter.print_note(tokens.location(why.cause_at), "caused by [",
-                            why.cause_subclause, "], refused by vcc's ",
-                            under_src(why.cause_file, cause_name), ":",
-                            why.cause_line, ": ", why.cause_detail);
-    }
-    if (*why.expected) {
-        /* where the parse of a declaration kept as tokens stopped: the
-           grammar a later step parses, or tokens it could not read */
-        OwnedBuffer spelling, note;
-        tokens.spelling(why.parse_at, spelling.get());
-        print(note.get(), "the parser stopped at '");
-        common::buffer_append(note.get(), spelling.data(), spelling.size());
-        if (why.later_step)
-            print(note.get(), "': grammar it does not parse yet");
-        else
-            print(note.get(), "': expected ", why.expected);
-        if (*why.parse_subclause)
-            print(note.get(), " ([", why.parse_subclause, "])");
-        reporter.report(pp::DiagLevelNote, tokens.location(why.parse_at),
-                        note.data(), note.size());
-    }
-}
-
-/* -Wpsabi, found by the code generator: true if it is an error */
-static bool report_psabi(void *context, uint32_t location, const char *text)
-{
-    DiagnosticConsumer &diagnostics =
-        *static_cast<DiagnosticConsumer *>(context);
-    DiagnosticMessage &m = diagnostics.issue(DiagnosticId::SemaPsabi, location);
-    m << text;
-    return m.severity == DiagnosticSeverity::Error;
-}
-
 /* -g: a location of the lowered AST (0: none, a node the lowering made up) */
 static bool describe_location(void *context, uint32_t location,
                               const char **name, uint32_t *line,
@@ -363,179 +267,6 @@ static void compile_dependency(void *context, const char *path, bool system)
     pp::dependency_note(static_cast<pp::Context *>(context), path, system);
 }
 
-/* what the second half of a translation unit reads of the first: the
-   objects of the prefix's analysis */
-struct UnitFrame {
-    const DumpRequest *request;
-    TokenStream *tokens;
-    DiagnosticConsumer *diagnostics;
-    bool prefix;
-    bool prefix_early;
-    PreprocessorOptions *pp_options;
-    DiagnosticOptions *settings;
-    SyntaxTree *tree;
-    Parser *parse;
-    SemanticAnalysis *analysis;
-    OwnedArray<NodeIndex> *prefix_nodes;
-    uint32_t answered;
-};
-
-/* ... and what it reads of the process that runs it, outside the image */
-struct UnitProcess {
-    const CplusplusCompileOptions *o;
-    pp::Context *p;
-    const cc::Options *co;
-    const char *path;
-    common::Buffer *out;
-    /* the lowered C AST, none after an error */
-    Optional<cc::Context &> &lowered;
-};
-
-/* the main file, after the prefix */
-static bool compile_main_enter(const UnitProcess &here, TokenStream &tokens,
-                               const char *path, const CplusplusDelta &d)
-{
-    return pp::main_enter(here.p, {.path = path,
-                                   .text = here.o->text,
-                                   .text_length = here.o->text_length,
-                                   .definitions = d.defines,
-                                   .definitions_length = d.defines_length,
-                                   .search = d.search});
-}
-
-/* Pass: resume preprocessing, parsing, and semantic analysis after a PCH or
-   -fcxx-prefix= boundary.  Returns 0 on success, 1 on error. */
-static int pass_sema_resume_after_prefix(UnitFrame &f, const UnitProcess &here,
-                                         const char *&path)
-{
-    const CplusplusCompileOptions *o = here.o;
-    TokenStream &tokens = *f.tokens;
-    DiagnosticConsumer &diagnostics = *f.diagnostics;
-    PreprocessorOptions &pp_options = *f.pp_options;
-    DiagnosticOptions &settings = *f.settings;
-    SyntaxTree &tree = *f.tree;
-    Parser &parse = *f.parse;
-    SemanticAnalysis &analysis = *f.analysis;
-    OwnedArray<NodeIndex> &prefix_nodes = *f.prefix_nodes;
-
-    if (o->boundary)
-        o->boundary(o->boundary_context, &path);
-    CplusplusDelta d = {};
-    if (o->delta) {
-        if (!o->delta(o->delta_context, &d))
-            return 1;
-        if (d.search) {
-            pp_options.include_directories.clear();
-            compile_search_path(d.search, pp_options);
-            DiagnosticOptions changed;
-            for (const auto *argument :
-                 common::vspan(d.arguments, d.argument_count))
-                changed.parse(argument);
-            if (diagnostics.error_count || diagnostics.fatal_count) {
-                Reporter(here.p, tokens.files).messages(diagnostics);
-                return 1;
-            }
-            settings = std::move(changed);
-            diagnostics.settings_replaced();
-            diagnostics.messages.clear();
-            diagnostics.error_count = diagnostics.warning_count =
-                diagnostics.fatal_count = 0;
-        }
-    }
-    if (!compile_main_enter(here, tokens, path, d)) {
-        dprintf(o->errfd, "vcc: error: cannot read %s\n", path);
-        return 1;
-    }
-    tokens.resume();
-    {
-        SyntaxScope no_views(none_value);
-        parse.translation_unit();
-    }
-    analysis.tree_grew();
-    OwnedArray<NodeIndex> all;
-    tree.declarations(&all);
-    analysis.analyse_declarations(all.data() + prefix_nodes.size(),
-                                  all.size() - prefix_nodes.size());
-    analysis.end_translation_unit();
-    if (f.prefix_early && analysis.early_instantiation_changed()) {
-        dprintf(o->errfd,
-                "vcc: error: -fcxx-prefix-early: %s declares what the "
-                "prefix's instantiations should have seen\n",
-                path);
-        return 1;
-    }
-    if (f.answered != UINT32_MAX &&
-        f.answered != analysis.allocation_names_spelled()) {
-        dprintf(o->errfd,
-                "vcc: error: -fcxx-prefix=: %s declares an "
-                "allocation function the prefix asked about\n",
-                path);
-        return 1;
-    }
-    return 0;
-}
-
-/* Pass: lower semantic entities (including ABI mangling) into the C AST / VIR
-   builder context.  Returns 0 on success, 1 on error. */
-static int pass_lower(const CplusplusCompileOptions *o, pp::Context *p,
-                      const cc::Options *co, SemanticAnalysis &analysis,
-                      TokenStream &tokens, DiagnosticConsumer &diagnostics,
-                      const char *path, Optional<cc::Context &> &lowered)
-{
-    cc::Context *c = cc::ast_builder_open(p, co);
-    if (tokens.files.floating_point_pragma_seen)
-        cc::ast_builder_floating_environment(c);
-    cc::ast_builder_psabi_reporter(c, report_psabi, &diagnostics);
-    if (co->debug)
-        cc::ast_builder_location_describer(c, describe_location, &tokens.files);
-    LoweringFailure why;
-    if (!emit_translation_unit(analysis, tokens, c, co->target, why, path,
-                               co->rtti != 0, co->inlines_hidden != 0,
-                               co->default_visibility)) {
-        report_failure(o, p, tokens, why);
-        cc::ast_builder_close(c);
-        return 1;
-    }
-    lowered = *c;
-    return 0;
-}
-
-/* Pass: finish semantic analysis (resuming after prefix if needed), run
-   analysis dumps/completeness checks, and lower to IR when emitting code. */
-static int finish_unit(UnitFrame &f, const UnitProcess &here)
-{
-    const CplusplusCompileOptions *o = here.o;
-    const cc::Options *co = here.co;
-    const DumpRequest &request = *f.request;
-    TokenStream &tokens = *f.tokens;
-    DiagnosticConsumer &diagnostics = *f.diagnostics;
-    const char *path = here.path;
-    SemanticAnalysis &analysis = *f.analysis;
-
-    if (f.prefix && pass_sema_resume_after_prefix(f, here, path))
-        return 1;
-
-    if (request.phase() == DumpPhase::Analysis) {
-        if (request.has(DumpOutput::TypeClaims))
-            analysis.evaluate_analysed_expressions();
-        dump_analysis(request, analysis, *f.tree, tokens, here.out);
-    }
-
-    int status = 0;
-    if (!diagnostics.error_count && !co->emit &&
-        request.phase() == DumpPhase::None) {
-        LoweringFailure why;
-        if (!analysis_complete(analysis, why)) {
-            report_failure(o, here.p, tokens, why);
-            status = 1;
-        }
-    }
-    if (!diagnostics.error_count && co->emit)
-        status = pass_lower(o, here.p, co, analysis, tokens, diagnostics, path,
-                            here.lowered);
-    return status;
-}
-
 /* Pass: codegen and emit (VIR optimization, target lowering, assembly/object
    emission) for the lowered unit. */
 static bool pass_codegen_and_emit(Optional<cc::Context &> lowered)
@@ -547,163 +278,108 @@ static bool pass_codegen_and_emit(Optional<cc::Context &> lowered)
     return emitted;
 }
 
-/* the unit finished, and refused if it used what only a header of its prefix
-   that it does not include declares (Preprocessor::hide_prefix_files) */
-static int finish_translation_unit(UnitFrame &f, const UnitProcess &here)
-{
-    int status = finish_unit(f, here);
-    const char *used = f.tokens->pp.hidden_use();
-    if (!*used)
-        used = pp::prefix_hidden_macro(here.p);
-    if (!status && used[0]) {
-        dprintf(here.o->errfd,
-                "vcc: '%s' is declared only in headers this file does not "
-                "include (they are in its prefix)\n",
-                used);
-        status = 1;
+/* phase 7's syntax: the translation unit's tree, with what made it (the
+   parser's own lookup, and the parser, whose keyword tables the tree's
+   views read) */
+struct Parse {
+    Parse(TokenStream &tokens, DiagnosticConsumer &diagnostics,
+          const DumpRequest &request)
+        : parser(tokens, *tree, *names, diagnostics)
+    {
+        /* the parser's statistics count them */
+        (*names).record_lookups = request.phase() == DumpPhase::Parsing;
+        (*parser).debug_fallbacks = request.debug_fallbacks;
+        if (request.speculation_limit)
+            (*parser).speculation_limit = request.speculation_limit;
+        (*parser).translation_unit();
     }
-    return status;
+    OwnedObject<SyntaxTree> tree;
+    OwnedObject<DeclaredNames> names;
+    OwnedObject<Parser> parser;
+};
+
+/* the code generator's unit the analysis lowers into */
+static cc::Context &open_unit(pp::Context *p, const cc::Options *co,
+                              SourceFiles &files)
+{
+    cc::Context &unit = *cc::ast_builder_open(p, co);
+    if (files.floating_point_pragma_seen)
+        cc::ast_builder_floating_environment(&unit);
+    if (co->debug)
+        cc::ast_builder_location_describer(&unit, describe_location, &files);
+    return unit;
 }
 
-/* phases 7 to 9 up to the lowered C AST: the parse, the analysis, and
-   unless -fsyntax-only the lowering into *lowered (nothing there after an
-   error); the developer outputs of the parse or of the analysis on out */
-static int analyse_translation_unit(
-    const CplusplusCompileOptions *o, pp::Context *p, const cc::Options *co,
-    const DumpRequest &request, TokenStream &tokens,
-    DiagnosticConsumer &diagnostics, const char *prefix, bool prefix_lazy,
-    bool prefix_early, common::Buffer *out, Optional<cc::Context &> &lowered,
-    PreprocessorOptions &pp_options, DiagnosticOptions &settings)
+/* (98 and 3 are the oldest editions) */
+static bool older_than_cplusplus20(int edition)
 {
-    OwnedObject<SyntaxTree> tree_object;
-    SyntaxTree &tree = *tree_object;
-    OwnedObject<DeclaredNames> names_object;
-    DeclaredNames &names = *names_object;
-    /* the parser's statistics count them */
-    names.record_lookups = request.phase() == DumpPhase::Parsing;
-    OwnedObject<Parser> parse_object(tokens, tree, names, diagnostics);
-    Parser &parse = *parse_object;
-    parse.debug_fallbacks = request.debug_fallbacks;
-    if (request.speculation_limit)
-        parse.speculation_limit = request.speculation_limit;
-    OwnedObject<OwnedArray<NodeIndex>> prefix_nodes_object;
-    OwnedArray<NodeIndex> &prefix_nodes = *prefix_nodes_object;
-    if (*prefix)
-        parse.prefix_declarations(&prefix_nodes);
-    else
-        parse.translation_unit();
+    return edition < 20 || edition >= 98;
+}
+
+/* phases 7 to 9 up to the lowered unit, a step after the other: the parse,
+   the analysis, and unless -fsyntax-only the lowering into *lowered (nothing
+   there after an error); the developer outputs of the parse or of the
+   analysis on out */
+static int
+analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
+                         const cc::Options *co, const DumpRequest &request,
+                         TokenStream &tokens, DiagnosticConsumer &diagnostics,
+                         common::Buffer *out, Optional<cc::Context &> &lowered)
+{
+    /* 1: the parse */
+    Parse parse(tokens, diagnostics, request);
     if (request.phase() == DumpPhase::Parsing) {
-        dump_parsing(request, tree, tokens, parse, out);
+        dump_parsing(request, *parse.tree, tokens, *parse.parser, out);
         return 0;
     }
-    /* -fsema2: the rewritten rules alone, lowered by sema2/lower
-       (doc/PLAN-sema2.md) */
-    if (tokens.files.behavior.sema2) {
-        /* after syntax errors, what parsed is checked all the same; there
-           is nothing to lower or to claim then, nor anything to read after a
-           fatal one */
-        const bool in_error =
-            diagnostics.error_count != 0 || pp::error_count(p) != 0;
-        if (diagnostics.fatal_count ||
-            (in_error &&
-             (co->emit || request.phase() == DumpPhase::Analysis))) {
-            if (tokens.files.behavior.sema2_notes)
-                dprintf(o->errfd, "vcc: note: -fsema2: not analysed after "
-                                  "syntax errors\n");
-            return 1;
-        }
-        if (*prefix) {
-            dprintf(o->errfd, "vcc: error: -fsema2 has no prefix yet\n");
-            return 1;
-        }
-        if (in_error && tokens.files.behavior.sema2_notes)
-            dprintf(o->errfd, "vcc: note: -fsema2: analysed what parsed, "
-                              "after syntax errors\n");
-        Optional<cc::Context &> unit;
-        if (co->emit) {
-            unit = *cc::ast_builder_open(p, co);
-            if (tokens.files.floating_point_pragma_seen)
-                cc::ast_builder_floating_environment(&*unit);
-            if (co->debug)
-                cc::ast_builder_location_describer(&*unit, describe_location,
-                                                   &tokens.files);
-        }
-        /* (the parser's messages before the analysis's) */
-        Reporter reporter(p, tokens.files);
-        reporter.messages(diagnostics);
-        diagnostics.messages.clear();
-        const bool by_default = !tokens.files.behavior.sema2_notes;
-        sema2::Analysis analysis(tree, tokens, parse, diagnostics, reporter,
-                                 o->errfd,
-                                 tokens.files.behavior.sema2_statistics);
-        const uint32_t errors = analysis.finish(unit, o->path);
-        if (by_default && analysis.refusals())
-            pp::diag_closing_note(
-                p, "-fno-sema2 selects vcc's previous C++ analysis, which may "
-                   "or may not take this code");
-        if (!by_default && errors && (o->edition < 20 || o->edition >= 98))
-            pp::diag_closing_note(
-                p, "-fsema2 has the rules of C++20 and later only");
-        if (request.phase() == DumpPhase::Analysis)
-            analysis.write_claims(
-                {.declarations = request.has(DumpOutput::DeclarationClaims),
-                 .lookups = request.has(DumpOutput::LookupClaims),
-                 .layouts = request.has(DumpOutput::LayoutClaims)},
-                out);
-        if (errors || in_error) {
-            if (unit)
-                cc::ast_builder_close(&*unit);
-            return 1;
-        }
-        lowered = unit;
-        return 0;
+    /* after syntax errors, what parsed is checked all the same; there is
+       nothing to lower or to claim then, nor anything to read after a fatal
+       one */
+    const bool syntax_errors =
+        diagnostics.error_count != 0 || pp::error_count(p) != 0;
+    const bool claims = request.phase() == DumpPhase::Analysis;
+    const bool notes = tokens.files.behavior.analysis_notes;
+    if (diagnostics.fatal_count || (syntax_errors && (co->emit || claims))) {
+        if (notes)
+            dprintf(o->errfd, "vcc: note: not analysed after syntax errors\n");
+        return 1;
     }
-    OwnedObject<SemanticAnalysis> analysis_object(tree, tokens, parse,
-                                                  diagnostics);
-    SemanticAnalysis &analysis = *analysis_object;
-    return sema::AnalysisBoundary::with(analysis, [&]() -> int {
-        analysis.record_claims = request.phase() == DumpPhase::Analysis;
-        const char *path = o->path;
-        uint32_t answered = UINT32_MAX;
-        if (!*prefix)
-            analysis.translation_unit();
-        else {
-            analysis.begin_translation_unit();
-            analysis.analyse_declarations(prefix_nodes.data(),
-                                          prefix_nodes.size());
-            /* what the prefix already wants, once rather than in every child of
-               a fork: functions are emitted in another order than with -include */
-            analysis.instantiate_so_far(prefix_early);
-            answered = analysis.allocation_names_answered;
-            analysis.note_prefix_end(tokens.made(), prefix_lazy);
-            tokens.pp.hide_prefix_files();
-            if (tokens.files.behavior.prefix_checked)
-                pp::prefix_hide(p);
-            if (getenv("VCC_FREEZE_TEST")) {
-                tokens.freeze(true);
-                analysis.type_table.freeze(true);
-                analysis.entity_table.freeze_details(true);
-            }
-        }
-        UnitFrame frame = {.request = &request,
-                           .tokens = &tokens,
-                           .diagnostics = &diagnostics,
-                           .prefix = *prefix != 0,
-                           .prefix_early = prefix_early,
-                           .pp_options = &pp_options,
-                           .settings = &settings,
-                           .tree = &tree,
-                           .parse = &parse,
-                           .analysis = &analysis,
-                           .prefix_nodes = &prefix_nodes,
-                           .answered = answered};
-        return finish_translation_unit(frame, {.o = o,
-                                               .p = p,
-                                               .co = co,
-                                               .path = path,
-                                               .out = out,
-                                               .lowered = lowered});
-    });
+    if (syntax_errors && notes)
+        dprintf(o->errfd,
+                "vcc: note: analysed what parsed, after syntax errors\n");
+    /* (the parser's messages before the analysis's) */
+    Reporter reporter(p, tokens.files);
+    reporter.messages(diagnostics);
+
+    /* 2: the analysis */
+    sema2::Analysis analysis(
+        *parse.parser, reporter,
+        {.statistics = tokens.files.behavior.analysis_statistics,
+         .errfd = o->errfd});
+    analysis.translation_unit();
+    if (claims)
+        analysis.write_claims(
+            {.declarations = request.has(DumpOutput::DeclarationClaims),
+             .lookups = request.has(DumpOutput::LookupClaims),
+             .layouts = request.has(DumpOutput::LayoutClaims)},
+            out);
+
+    /* 3: the lowering, of a well-formed translation unit */
+    if (co->emit && !analysis.errors()) {
+        cc::Context &unit = open_unit(p, co, tokens.files);
+        analysis.lower(unit, o->path);
+        if (analysis.errors())
+            cc::ast_builder_close(&unit);
+        else
+            lowered = unit;
+    }
+    if (analysis.errors() && older_than_cplusplus20(o->edition))
+        pp::diag_closing_note(
+            p, "vcc's C++ analysis has the rules of C++20 and later only; an "
+               "older -std= is analysed by C++20's");
+    if (analysis.errors() || syntax_errors)
+        return 1;
+    return 0;
 }
 
 /* the number in decimal at the start of s (an option's value) */
@@ -740,12 +416,7 @@ bool template_depth_value(const char *argument, uint32_t &depth)
         return false;
     uint64_t value = 0;
     for (; *digit; digit++) {
-        uint32_t one = radix;
-        const char letter = static_cast<char>(*digit | 0x20);
-        if (*digit >= '0' && *digit <= '9')
-            one = static_cast<uint32_t>(*digit - '0');
-        else if (letter >= 'a' && letter <= 'f')
-            one = static_cast<uint32_t>(letter - 'a' + 10);
+        const auto one = static_cast<uint32_t>(common::hex_digit_value(*digit));
         if (one >= radix)
             return false;
         value = value * radix + one;
@@ -760,9 +431,7 @@ bool template_depth_value(const char *argument, uint32_t &depth)
    and settings, the outputs they ask for; false after an error on errfd */
 static bool compile_arguments(const CplusplusCompileOptions *o,
                               ImplementationDefinedBehavior &behavior,
-                              DiagnosticOptions &settings, DumpRequest &r,
-                              const char *&prefix, bool &prefix_lazy,
-                              bool &prefix_early)
+                              DiagnosticOptions &settings, DumpRequest &r)
 {
     for (const auto *argument :
          common::vspan(o->arguments, o->argument_count)) {
@@ -783,26 +452,14 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
                         bad, a);
                 return false;
             }
-        } else if (!strncmp(a, "-fcxx-prefix=", 13)) {
-            prefix = a + 13;
-            if (!*prefix) {
-                dprintf(o->errfd, "vcc: error: -fcxx-prefix= names no file\n");
-                return false;
-            }
-        } else if (!strcmp(a, "-fcxx-prefix-checked"))
-            behavior.prefix_checked = true;
-        else if (!strcmp(a, "-fcxx-prefix-early"))
-            prefix_early = true;
-        else if (!strcmp(a, "-fno-cxx-prefix-lazy"))
-            prefix_lazy = false;
-        else if (!strcmp(a, "-fcxx-phase4-diagnostics-only"))
+        } else if (!strcmp(a, "-fcxx-phase4-diagnostics-only"))
             r.phase4_diagnostics_only = true;
-        else if (!strcmp(a, "-fcxx-dump-sections"))
-            r.sections = true;
         else if (!strcmp(a, "-fcxx-debug-fallbacks"))
             r.debug_fallbacks = true;
-        else if (!strcmp(a, "-fcxx-sema2-statistics"))
-            behavior.sema2_statistics = true;
+        else if (!strcmp(a, "-fcxx-analysis-statistics"))
+            behavior.analysis_statistics = true;
+        else if (!strcmp(a, "-fcxx-analysis-notes"))
+            behavior.analysis_notes = true;
         else if (!strncmp(a, "-fcxx-speculation-limit=", 24))
             r.speculation_limit = static_cast<uint32_t>(decimal_at(a + 24));
         else if (!strncmp(a, "-fcxx-", 6)) {
@@ -810,9 +467,6 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
             return false;
         } else if (!strncmp(a, "-fsanitize-address-field-padding=", 33))
             behavior.address_field_padding = decimal_at(a + 33) > 0;
-        else if (!strcmp(a, "-fsema2") || !strcmp(a, "-fno-sema2"))
-            /* (o->sema2 says which) */
-            behavior.sema2_notes = a[2] == 's';
         else if (!strcmp(a, "-faligned-new") || !strcmp(a, "-fno-aligned-new"))
             behavior.aligned_new = a[2] == 'a';
         else if (is_template_depth(a))
@@ -846,7 +500,6 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
         else
             settings.parse(a);
     }
-    behavior.sema2 = o->sema2;
     /* the outputs of one phase: each takes the translation unit as far as
        its phase, and parser-tokens stops before the parse */
     DumpPhase phase = r.phase();
@@ -894,25 +547,15 @@ static void compile_main_text(const CplusplusCompileOptions *o,
     options.main_length = o->text_length;
 }
 
-/* Pass: configure preprocessor options (predefines, search path, prefix). */
+/* Pass: configure preprocessor options (predefines, search path). */
 static void pass_preprocess_configure(const CplusplusCompileOptions *o,
-                                      pp::Context *p, const char *prefix,
+                                      pp::Context *p,
                                       PreprocessorOptions &options)
 {
     options.predefined_macros = false;
     options.dependency = PreprocessorHook<const char *, bool>{
         .call = compile_dependency, .context = p};
     compile_predefines(o, options);
-    if (*prefix) {
-        OwnedBuffer line;
-        print(line.get(), "#include \"", prefix, "\"\n");
-        memcpy(options.command_line.extend(line.size()), line.data(),
-               line.size());
-        options.stop_before_main = true;
-        if (o->probe)
-            options.probe = PreprocessorHook<const char *>{
-                .call = o->probe, .context = o->probe_context};
-    }
     compile_main_text(o, options);
     compile_search_path(o->search, options);
     for (const auto &embed_directory :
@@ -923,12 +566,18 @@ static void pass_preprocess_configure(const CplusplusCompileOptions *o,
 static int compile(const CplusplusCompileOptions *o, pp::Context *p,
                    const cc::Options *co)
 {
-    /* Windows x64 syntax analysis may run before code generation supports
-       its target; never emit objects through an unimplemented ABI. */
     if (co->target != pp::PpLinuxAarch64 && co->target != pp::PpDarwin &&
         co->target != pp::PpLinuxX8664 && co->target != pp::PpWin64) {
         dprintf(o->errfd, "vcc: error: C++ is not compiled for this target "
                           "yet\n");
+        return 1;
+    }
+    /* analysed, not lowered: the lowering has not Microsoft's names, layout
+       and exceptions (doc/PLAN-sema2-migration.md, "Switching"), and
+       an object of another ABI would link and go wrong */
+    if (co->emit && co->target == pp::PpWin64) {
+        dprintf(o->errfd, "vcc: error: C++ code is not generated for this "
+                          "target yet (-fsyntax-only analyses it)\n");
         return 1;
     }
     OwnedObject<DiagnosticOptions> settings_object;
@@ -937,10 +586,7 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
         compile_behavior(o, co));
     ImplementationDefinedBehavior &behavior = *behavior_object;
     DumpRequest request;
-    const char *prefix = "";
-    bool prefix_lazy = true, prefix_early = false;
-    if (!compile_arguments(o, behavior, settings, request, prefix, prefix_lazy,
-                           prefix_early))
+    if (!compile_arguments(o, behavior, settings, request))
         return 1;
     behavior.pedantic_errors = settings.pedantic_errors;
     OwnedBuffer out, messages;
@@ -956,10 +602,6 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
     OwnedObject<DiagnosticConsumer> diagnostics_object(settings);
     DiagnosticConsumer &diagnostics = *diagnostics_object;
     DumpPhase phase = request.phase();
-    if (*prefix && phase != DumpPhase::None) {
-        dprintf(o->errfd, "vcc: error: -fcxx-prefix= takes no -fcxx-dump=\n");
-        return 1;
-    }
 
     OwnedObject<SourceFiles> files_object(behavior, diagnostics);
     SourceFiles &files = *files_object;
@@ -970,7 +612,7 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
 
     OwnedObject<PreprocessorOptions> options_object;
     PreprocessorOptions &options = *options_object;
-    pass_preprocess_configure(o, p, prefix, options);
+    pass_preprocess_configure(o, p, options);
 
     OwnedObject<Preprocessor> pp_object(files, options);
     Preprocessor &pp = *pp_object;
@@ -989,8 +631,7 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
                                    out.get());
             else
                 status = analyse_translation_unit(
-                    o, p, co, request, tokens, diagnostics, prefix, prefix_lazy,
-                    prefix_early, out.get(), lowered, options, settings);
+                    o, p, co, request, tokens, diagnostics, out.get(), lowered);
         }
         if (!pass_codegen_and_emit(lowered))
             status = 1;
@@ -1009,340 +650,8 @@ int compile_pipeline(const CplusplusCompileOptions *o, pp::Context *p,
 
 } // namespace cplusplus
 
-const char *cplusplus_prefix(const char *const *arguments, int count)
-{
-    const char *prefix = "";
-
-    for (int i = 0; i < count; i++)
-        if (!strncmp(arguments[i], "-fcxx-prefix=", 13))
-            prefix = arguments[i] + 13;
-    return prefix;
-}
-
-bool cplusplus_prefix_checked(const char *const *arguments, int count)
-{
-    bool checked = false;
-
-    for (int i = 0; i < count; i++)
-        checked |= !strcmp(arguments[i], "-fcxx-prefix-checked");
-    return checked;
-}
-
 int cplusplus_compile(const CplusplusCompileOptions *o, pp::Context *p,
                       const cc::Options *co)
 {
     return cplusplus::compile_pipeline(o, p, co);
-}
-
-/* HU3: in-process immutable prefix snapshot (zero fork(), cross-platform). */
-// NOLINTNEXTLINE(custom-module-namespace-type): compile.h declares it, global as its API
-struct CplusplusPrefix {
-    cplusplus::OwnedObject<cplusplus::DiagnosticOptions> settings;
-    cplusplus::OwnedObject<cplusplus::ImplementationDefinedBehavior> behavior;
-    /* before the members that read the behavior at construction */
-    cplusplus::DumpRequest request;
-    const char *prefix_header = {};
-    bool prefix_lazy = true;
-    bool prefix_early = false;
-    bool arguments_ok = false;
-    cplusplus::OwnedObject<cplusplus::DiagnosticConsumer> diagnostics;
-    cplusplus::OwnedObject<cplusplus::SourceFiles> files;
-    cplusplus::OwnedObject<cplusplus::PreprocessorOptions> options;
-    cplusplus::OwnedObject<cplusplus::Preprocessor> pp;
-    cplusplus::OwnedObject<cplusplus::TokenStream> tokens;
-    cplusplus::OwnedObject<cplusplus::SyntaxTree> tree;
-    cplusplus::OwnedObject<cplusplus::DeclaredNames> names;
-    cplusplus::OwnedObject<cplusplus::Parser> parse;
-    /* made once the prefix is parsed: it reads the tree as it stands */
-    cplusplus::SemanticAnalysis *analysis = {};
-    cplusplus::OwnedObject<cplusplus::OwnedArray<cplusplus::NodeIndex>>
-        prefix_nodes;
-    uint32_t answered = UINT32_MAX;
-    /* the files the prefix read, for the members' depfiles: each path with
-       its NUL in dependency_paths */
-    struct Dependency {
-        uint64_t device = 0, inode = 0;
-        size_t path = 0;
-        bool system = false;
-    };
-    cplusplus::OwnedArray<Dependency> dependencies;
-    cplusplus::OwnedArray<char> dependency_paths;
-    pp::Context *context = {};
-    /* the builder's job left context open for the members */
-    bool owns_context = false;
-
-    CplusplusPrefix(const CplusplusCompileOptions *o, const cc::Options *co)
-        : behavior(cplusplus::compile_behavior(o, co)),
-          arguments_ok(cplusplus::compile_arguments(o, *behavior, *settings,
-                                                    request, prefix_header,
-                                                    prefix_lazy, prefix_early)),
-          diagnostics(*settings), files(*behavior, *diagnostics),
-          pp(*files, *options), tokens(*pp),
-          parse(*tokens, *tree, *names, *diagnostics)
-    {
-    }
-    ~CplusplusPrefix()
-    {
-        if (analysis) {
-            analysis->~SemanticAnalysis();
-            cplusplus::heap_free(analysis);
-        }
-    }
-    CplusplusPrefix(const CplusplusPrefix &) = delete;
-    CplusplusPrefix &operator=(const CplusplusPrefix &) = delete;
-};
-
-namespace cplusplus
-{
-static void prefix_dependency(void *prefix, const char *path, bool system)
-{
-    auto *built = static_cast<::CplusplusPrefix *>(prefix);
-    port::FileStat st = {};
-    port::path_stat(path, &st);
-    size_t length = strlen(path) + 1;
-    size_t at = built->dependency_paths.size();
-    memcpy(built->dependency_paths.extend(length), path, length);
-    built->dependencies.append({.device = st.st_dev,
-                                .inode = st.st_ino,
-                                .path = at,
-                                .system = system});
-    compile_dependency(built->context, path, system);
-}
-
-} // namespace cplusplus
-
-struct CplusplusPrefix *
-cplusplus_prefix_build(const struct CplusplusCompileOptions *o, pp::Context *p,
-                       const cc::Options *co)
-{
-    auto *mem = static_cast<CplusplusPrefix *>(
-        cplusplus::heap_malloc(sizeof(CplusplusPrefix)));
-    if (!mem)
-        return {};
-    auto *built = new (cplusplus::OwnedPlacement{}, mem) CplusplusPrefix(o, co);
-    auto destroy = [](CplusplusPrefix *x) {
-        x->~CplusplusPrefix();
-        cplusplus::heap_free(x);
-    };
-    const char *prefix = built->prefix_header;
-    if (!built->arguments_ok || !prefix) {
-        destroy(built);
-        return {};
-    }
-    (*built->behavior).pedantic_errors = (*built->settings).pedantic_errors;
-    if (o->directory)
-        (*built->files).directory = o->directory;
-    (*built->diagnostics).files = *built->files;
-    (*built->files).file_options.preprocessed_input =
-        o->preprocessed_input != 0;
-    (*built->options).predefined_macros = false;
-    built->context = p;
-    (*built->options).dependency =
-        cplusplus::PreprocessorHook<const char *, bool>{
-            .call = cplusplus::prefix_dependency, .context = built};
-    cplusplus::compile_predefines(o, *built->options);
-    cplusplus::OwnedBuffer line;
-    cplusplus::print(line.get(), "#include \"", prefix, "\"\n");
-    memcpy((*built->options).command_line.extend(line.size()), line.data(),
-           line.size());
-    (*built->options).stop_before_main = true;
-    cplusplus::compile_search_path(o->search, *built->options);
-    for (const auto &embed_directory :
-         common::vspan(o->embed_directories, o->embed_directory_count))
-        (*built->options).embed_directories.append(embed_directory);
-    /* the C preprocessor has been given P to read (driver/job.cpp) */
-    (*built->tokens).read_c_preprocessor(*p);
-    (*built->parse).prefix_declarations(&*built->prefix_nodes);
-    void *storage = cplusplus::heap_malloc(sizeof(cplusplus::SemanticAnalysis));
-    if (!storage) {
-        destroy(built);
-        return {};
-    }
-    built->analysis = new (cplusplus::OwnedPlacement{}, storage)
-        cplusplus::SemanticAnalysis(*built->tree, *built->tokens, *built->parse,
-                                    *built->diagnostics);
-    cplusplus::sema::AnalysisBoundary::with(*built->analysis, [&]() {
-        (*built->analysis).begin_translation_unit();
-        (*built->analysis)
-            .analyse_declarations((*built->prefix_nodes).data(),
-                                  (*built->prefix_nodes).size());
-        (*built->analysis).instantiate_so_far(built->prefix_early);
-        built->answered = (*built->analysis).allocation_names_answered;
-        (*built->analysis)
-            .note_prefix_end((*built->tokens).made(), built->prefix_lazy);
-        (*built->analysis).note_inert_candidates();
-        (*built->tokens).pp.hide_prefix_files();
-        (*built->tokens).freeze(true);
-        (*built->analysis).type_table.freeze(true);
-        (*built->analysis).entity_table.freeze_details(true);
-    });
-    /* a prefix that advances __COUNTER__ would start each member further on
-       than its own includes do */
-    if ((*built->diagnostics).error_count || pp::counter_value(p)) {
-        destroy(built);
-        return {};
-    }
-    return built;
-}
-
-int cplusplus_compile_with_prefix(const struct CplusplusPrefix *prefix,
-                                  const struct CplusplusCompileOptions *o,
-                                  pp::Context *p, const cc::Options *co)
-{
-    using cplusplus::compile_behavior;
-    using cplusplus::compile_dependency;
-    using cplusplus::DeclaredNames;
-    using cplusplus::DiagnosticConsumer;
-    using cplusplus::DiagnosticMessage;
-    using cplusplus::DiagnosticOptions;
-    using cplusplus::DumpRequest;
-    using cplusplus::ImplementationDefinedBehavior;
-    using cplusplus::NodeIndex;
-    using cplusplus::Optional;
-    using cplusplus::OwnedArray;
-    using cplusplus::OwnedBuffer;
-    using cplusplus::OwnedObject;
-    using cplusplus::Parser;
-    using cplusplus::Preprocessor;
-    using cplusplus::PreprocessorHook;
-    using cplusplus::PreprocessorOptions;
-    using cplusplus::SemanticAnalysis;
-    using cplusplus::SourceFiles;
-    using cplusplus::SyntaxTree;
-    using cplusplus::TokenStream;
-    using cplusplus::UnitFrame;
-    if (!prefix)
-        return cplusplus_compile(o, p, co);
-    OwnedObject<DiagnosticOptions> settings_object;
-    DiagnosticOptions &settings = *settings_object;
-    OwnedObject<ImplementationDefinedBehavior> behavior_object(
-        compile_behavior(o, co));
-    ImplementationDefinedBehavior &behavior = *behavior_object;
-    DumpRequest request;
-    const char *prefix_arg = {};
-    bool prefix_lazy = prefix->prefix_lazy;
-    bool prefix_early = prefix->prefix_early;
-    if (!compile_arguments(o, behavior, settings, request, prefix_arg,
-                           prefix_lazy, prefix_early))
-        return 1;
-    behavior.pedantic_errors = settings.pedantic_errors;
-    OwnedBuffer out, messages;
-    int status = 0;
-    OwnedObject<DiagnosticConsumer> diagnostics_object(settings);
-    DiagnosticConsumer &diagnostics = *diagnostics_object;
-    OwnedObject<SourceFiles> files_object(behavior, diagnostics);
-    SourceFiles &files = *files_object;
-    if (o->directory)
-        files.directory = o->directory;
-    diagnostics.files = files;
-    files.share_from(*prefix->files);
-    OwnedObject<PreprocessorOptions> options_object;
-    PreprocessorOptions &options = *options_object;
-    options.predefined_macros = false;
-    options.dependency = PreprocessorHook<const char *, bool>{
-        .call = compile_dependency, .context = p};
-    compile_search_path(o->search, options);
-    for (const auto &embed_directory :
-         common::vspan(o->embed_directories, o->embed_directory_count))
-        options.embed_directories.append(embed_directory);
-    OwnedObject<Preprocessor> pp_object(files, options);
-    Preprocessor &pp = *pp_object;
-    /* the prefix's #pragma diagnostic state, and what it warned of */
-    diagnostics.share_from(*prefix->diagnostics);
-    Optional<cc::Context &> lowered;
-    {
-        OwnedObject<TokenStream> tokens_object(pp);
-        TokenStream &tokens = *tokens_object;
-        tokens.share_from(*prefix->tokens);
-        if (prefix->context) {
-            pp::prefix_share(p, prefix->context);
-            tokens.share_c_preprocessor(*p);
-            if (files.behavior.prefix_checked)
-                pp::prefix_hide(p);
-        }
-        OwnedObject<SyntaxTree> tree_object;
-        SyntaxTree &tree = *tree_object;
-        tree.share_from(*prefix->tree);
-        OwnedObject<DeclaredNames> names_object;
-        DeclaredNames &names = *names_object;
-        names.share_from(*prefix->names);
-        OwnedObject<Parser> parse_object(tokens, tree, names, diagnostics);
-        Parser &parse = *parse_object;
-        parse.share_from(*prefix->parse);
-        OwnedObject<SemanticAnalysis> analysis_object(tree, tokens, parse,
-                                                      diagnostics);
-        SemanticAnalysis &analysis = *analysis_object;
-        status =
-            cplusplus::sema::AnalysisBoundary::with(analysis, [&]() -> int {
-                analysis.share_from(*prefix->analysis);
-                OwnedArray<NodeIndex> prefix_nodes;
-                prefix_nodes.clone_from(*prefix->prefix_nodes);
-                UnitFrame frame = {.request = &request,
-                                   .tokens = &tokens,
-                                   .diagnostics = &diagnostics,
-                                   .prefix = true,
-                                   .prefix_early = prefix_early,
-                                   .pp_options = &options,
-                                   .settings = &settings,
-                                   .tree = &tree,
-                                   .parse = &parse,
-                                   .analysis = &analysis,
-                                   .prefix_nodes = &prefix_nodes,
-                                   .answered = prefix->answered};
-                return finish_translation_unit(frame, {.o = o,
-                                                       .p = p,
-                                                       .co = co,
-                                                       .path = o->path,
-                                                       .out = out.get(),
-                                                       .lowered = lowered});
-            });
-        /* the depfile: of the prefix's files, those the unit included */
-        for (const auto &d : prefix->dependencies)
-            compile_dependency(p, prefix->dependency_paths.data() + d.path,
-                               d.system);
-    }
-    if (!pass_codegen_and_emit(lowered))
-        status = 1;
-    for (const DiagnosticMessage &m : (*prefix->diagnostics).messages)
-        diagnostics.render(m, messages.get());
-    for (const DiagnosticMessage &m : diagnostics.messages)
-        diagnostics.render(m, messages.get());
-    if (!compile_write(co->outfd, out) || !compile_write(o->errfd, messages) ||
-        diagnostics.error_count)
-        status = 1;
-    return status;
-}
-
-void cplusplus_prefix_keep_context(struct CplusplusPrefix *prefix,
-                                   const pp::Opts *options)
-{
-    /* (the job's options go with it: none of their strings is read again) */
-    static thread_local pp::Opts kept;
-    kept = *options;
-    kept.cxx_feature = {};
-    pp::options_restore(prefix->context, &kept);
-    prefix->owns_context = true;
-}
-
-void cplusplus_prefix_destroy(struct CplusplusPrefix *prefix)
-{
-    if (!prefix)
-        return;
-    pp::Context *context = {};
-    if (prefix->owns_context)
-        context = prefix->context;
-    prefix->~CplusplusPrefix();
-    cplusplus::heap_free(prefix);
-    if (context)
-        pp::pp_close(context);
-}
-
-const void *cplusplus_analysis_binding_save(void)
-{
-    return cplusplus::sema::AnalysisBoundary::save();
-}
-
-void cplusplus_analysis_binding_restore(const void *saved)
-{
-    cplusplus::sema::AnalysisBoundary::restore(saved);
 }

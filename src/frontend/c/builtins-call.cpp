@@ -10,28 +10,28 @@ CC_PRIVATE uint32_t builtin_arguments_parse(cc::Context *c, cc::IdList *args)
 {
     uint32_t open = cc::tok(c)->loc;
 
-    cc::id_list_init(args);
+    cc::id_list_init(c, args);
     cc::token_expect(c, lex::LexTokenLeftParen, "'('");
     if (!cc::token_is(c, lex::LexTokenRightParen)) {
         do
-            cc::id_list_append(c, args, cc::assignment_parse(c));
+            cc::id_list_append(args, cc::assignment_parse(c));
         while (cc::token_accept(c, lex::LexTokenComma));
     }
     c->args_rp = cc::tok(c)->loc;
     if (!cc::token_is(c, lex::LexTokenRightParen)) [[unlikely]] {
         /* clang: a call without its ')' is invalid; the last argument says so */
-        if (args->n && AST_NODE_IS_ERROR(args->v[args->n - 1]))
+        if (!args->empty() && AST_NODE_IS_ERROR((*args)[args->size() - 1]))
             cc::recovery_skip_close(c, lex::LexTokenRightParen);
         else
             cc::recovery_expect_match_fail(c, lex::LexTokenRightParen, open);
-        if (args->n)
-            args->v[args->n - 1] = cc::node_error_new(c, open);
+        if (!args->empty())
+            (*args)[args->size() - 1] = cc::node_error_new(c, open);
         else
-            cc::id_list_append(c, args, cc::node_error_new(c, open));
+            cc::id_list_append(args, cc::node_error_new(c, open));
     } else {
         cc::next(c);
     }
-    return args->n;
+    return args->size();
 }
 
 /* t without qualifiers, down through array element types (clang's unqualified array type) */
@@ -61,22 +61,22 @@ CC_PRIVATE uint32_t builtin_node_new(cc::Context *c, int id,
                                      cc::AstQualifiedType ty, uint32_t loc,
                                      const cc::IdList *args)
 {
-    if (id == cc::CcBuiltinArmRsr && args->n == 1)
-        return cc::arm_rsr_body_build(c, args->v[0], ty, loc);
-    if (id == cc::CcBuiltinThreadPointer && !args->n)
+    if (id == cc::CcBuiltinArmRsr && args->size() == 1)
+        return cc::arm_rsr_body_build(c, (*args)[0], ty, loc);
+    if (id == cc::CcBuiltinThreadPointer && args->empty())
         return cc::thread_pointer_body_build(c, ty, loc);
     /* A counted pointer has a runtime extent even if its allocation is
 	   unknown. Read the sibling count at the query, not at declaration.
 	   Restrict this lowering to a stable base so no operand effects are lost. */
-    if (id == cc::CcBuiltinDynamicObjectSize && args->n == 2) {
-        uint32_t m = args->v[0];
+    if (id == cc::CcBuiltinDynamicObjectSize && args->size() == 2) {
+        uint32_t m = (*args)[0];
         cc::Value mode;
         while (AST_NODE(m)->op == cc::AstNodeCast)
             m = AST_NODE(m)->a;
         if (AST_NODE(m)->op == cc::AstNodeMember &&
             cc::type_is_pointer(c, AST_NODE(m)->ty) &&
-            !cc::builtin_has_effects(c, args->v[0], true) &&
-            cc::constant_eval(c, args->v[1], &mode) &&
+            !cc::builtin_has_effects(c, (*args)[0], true) &&
+            cc::constant_eval(c, (*args)[1], &mode) &&
             mode.kind == cc::CcValueInteger && mode.i >= 0 && mode.i <= 2) {
             uint32_t count = cc::node_member_field(c, AST_NODE(m))->counted_by;
             const cc::Tag *r = &c->types.tags[AST_NODE(m)->b];
@@ -105,7 +105,7 @@ CC_PRIVATE uint32_t builtin_node_new(cc::Context *c, int id,
         (id == cc::CcBuiltinObjectSize || id == cc::CcBuiltinDynamicObjectSize))
         c->syms[c->fn].flags |= cc::AstSymbolFlagObjectSizeQuery;
     AST_NODE(n)->b = cc::id_list_freeze(c, args);
-    AST_NODE(n)->c = args->n;
+    AST_NODE(n)->c = args->size();
     return n;
 }
 
@@ -210,7 +210,7 @@ CC_PRIVATE uint32_t builtin_library_call_build(cc::Context *c,
     n = cc::node_new(c, cc::AstNodeCall, rt, loc);
     AST_NODE(n)->a = cc::conversion_decay(c, fn);
     AST_NODE(n)->b = cc::id_list_freeze(c, args);
-    AST_NODE(n)->c = args->n;
+    AST_NODE(n)->c = args->size();
     return n;
 }
 
@@ -230,12 +230,13 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
 
         if (k) {
             cc::builtin_arguments_parse(c, &args);
-            if (args.n != cc::builtin_body_arity(k)) {
+            if (args.size() != cc::builtin_body_arity(k)) {
                 cc::builtin_arity_check(c, loc, cc::builtin_body_arity(k),
                                         &args);
                 return cc::node_error_new(c, loc);
             }
-            return cc::builtin_body_apply(c, k, b, args.v, args.n, loc);
+            return cc::builtin_body_apply(c, k, b, args.data(), args.size(),
+                                          loc);
         }
     }
     switch (b->id) {
@@ -252,17 +253,18 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
         cc::builtin_arguments_parse(c, &operands);
         for (auto &operand : operands)
             operand = cc::conversion_decay(c, operand);
-        return cc::x86_generic_build(c, b->name, operands.v, operands.n, loc);
+        return cc::x86_generic_build(c, b->name, operands.data(),
+                                     operands.size(), loc);
     }
     case cc::CcBuiltinNondeterministic: {
         /* any value of the operand's type: its own */
         cc::IdList operands;
         cc::builtin_arguments_parse(c, &operands);
-        if (operands.n != 1) {
+        if (operands.size() != 1) {
             cc::builtin_arity_check(c, loc, 1, &operands);
             return cc::node_error_new(c, loc);
         }
-        uint32_t a = cc::conversion_decay(c, operands.v[0]);
+        uint32_t a = cc::conversion_decay(c, operands[0]);
         return cc::conversion_apply(
             c, a, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(a)->ty));
     }
@@ -275,11 +277,11 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
             wanted = 2;
         cc::IdList operands;
         cc::builtin_arguments_parse(c, &operands);
-        if (operands.n != wanted) {
+        if (operands.size() != wanted) {
             cc::builtin_arity_check(c, loc, wanted, &operands);
             return cc::node_error_new(c, loc);
         }
-        uint32_t address = cc::conversion_decay(c, operands.v[wanted - 1]);
+        uint32_t address = cc::conversion_decay(c, operands[wanted - 1]);
         if (!cc::type_is_pointer(c, AST_NODE(address)->ty)) {
             cc::report_error(c, loc, "'%s' needs a pointer", b->name);
             return cc::node_error_new(c, loc);
@@ -291,7 +293,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
         if (!store)
             return cc::node_rvalue(c, object);
         uint32_t value =
-            cc::conversion_apply(c, cc::conversion_decay(c, operands.v[0]),
+            cc::conversion_apply(c, cc::conversion_decay(c, operands[0]),
                                  AST_QUALIFIED_TYPE_UNQUALIFIED(t));
         return cc::conversion_apply(
             c,
@@ -306,13 +308,13 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
     case cc::CcBuiltinReduceXor: {
         cc::IdList operands;
         cc::builtin_arguments_parse(c, &operands);
-        if (operands.n != 1) {
+        if (operands.size() != 1) {
             cc::builtin_arity_check(c, loc, 1, &operands);
             return cc::node_error_new(c, loc);
         }
         return cc::vector_reduce(
             c, static_cast<int>(b->id - cc::CcBuiltinReduceAdd),
-            cc::conversion_decay(c, operands.v[0]), loc);
+            cc::conversion_decay(c, operands[0]), loc);
     }
     case cc::CcBuiltinElementwiseAbs:
         return cc::builtin_elementwise_abs_build(c, b, loc);
@@ -377,7 +379,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
         c->unevaluated++, c->bcp++; /* (clang: what it names is used) */
         cc::builtin_arguments_parse(c, &args);
         c->unevaluated--, c->bcp--;
-        if (args.n != 1)
+        if (args.size() != 1)
             cc::builtin_arity_check(c, loc, 1, &args);
         for (auto &arg : args)
             arg = cc::conversion_decay(c, arg);
@@ -418,33 +420,33 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
         return cc::builtin_atomic_build(c, b, loc);
     case cc::CcBuiltinComplex: {
         cc::builtin_arguments_parse(c, &args);
-        if (args.n != 2) {
+        if (args.size() != 2) {
             cc::builtin_arity_check(c, loc, 2, &args);
             return cc::node_error_new(c, loc);
         }
         for (int i = 0; i < 2; i++) {
-            args.v[i] = cc::node_rvalue(c, args.v[i]);
-            if (!cc::type_is_float(c, AST_NODE(args.v[i])->ty)) {
+            args[i] = cc::node_rvalue(c, args[i]);
+            if (!cc::type_is_float(c, AST_NODE(args[i])->ty)) {
                 cc::report_error(
-                    c, AST_NODE(args.v[i])->loc,
+                    c, AST_NODE(args[i])->loc,
                     "argument type '%s' is not a real floating point type",
-                    cc::tyname(c, AST_NODE(args.v[i])->ty));
+                    cc::tyname(c, AST_NODE(args[i])->ty));
                 return cc::node_error_new(c, loc);
             }
         }
-        cc::AstQualifiedType t = AST_NODE(args.v[0])->ty;
+        cc::AstQualifiedType t = AST_NODE(args[0])->ty;
         if (AST_QUALIFIED_TYPE_INDEX(cc::canon(c, t)) !=
-            AST_QUALIFIED_TYPE_INDEX(cc::canon(c, AST_NODE(args.v[1])->ty))) {
+            AST_QUALIFIED_TYPE_INDEX(cc::canon(c, AST_NODE(args[1])->ty))) {
             cc::report_error(
                 c, loc, "arguments are of different types ('%s' vs '%s')",
-                cc::tyname(c, t), cc::tyname(c, AST_NODE(args.v[1])->ty));
+                cc::tyname(c, t), cc::tyname(c, AST_NODE(args[1])->ty));
             return cc::node_error_new(c, loc);
         }
         /* Both arguments are evaluated even if a surrounding __real__ or
 		   __imag__ expression only extracts one component. */
         uint32_t p0 = 0, p1 = 0;
-        uint32_t re = cc::lowering_once(c, args.v[0], &p0),
-                 im = cc::lowering_once(c, args.v[1], &p1);
+        uint32_t re = cc::lowering_once(c, args[0], &p0),
+                 im = cc::lowering_once(c, args[1], &p1);
         return cc::lowering_sequence(
             c, p0,
             cc::lowering_sequence(
@@ -459,12 +461,12 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
         uint32_t a = 0;
 
         cc::builtin_arguments_parse(c, &args);
-        if (args.n != 1) {
+        if (args.size() != 1) {
             cc::builtin_arity_check(c, loc, 1, &args);
             return cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt),
                                         loc);
         }
-        a = cc::conversion_apply(c, cc::node_rvalue(c, args.v[0]), ct);
+        a = cc::conversion_apply(c, cc::node_rvalue(c, args[0]), ct);
         if (b->id == cc::CcBuiltinConj)
             return cc::complex_unary(c, lex::LexTokenTilde, a, loc);
         return cc::node_rvalue(
@@ -478,8 +480,8 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
         uint32_t m = 0;
 
         cc::builtin_arguments_parse(c, &args);
-        if (args.n) {
-            m = args.v[0];
+        if (!args.empty()) {
+            m = args[0];
         } else {
             m = 0;
         }
@@ -503,11 +505,11 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
     if (b->id == cc::CcBuiltinX86Addcarry)
         return cc::builtin_x86_addcarry_build(c, b, &args, loc);
     /* MSVC's __va_start takes the va_list's address: the operand is the list itself */
-    if (!strcmp(b->name, "__va_start") && args.n &&
-        c->nodes[args.v[0]].op == cc::AstNodeAddress)
-        args.v[0] = c->nodes[args.v[0]].a;
+    if (!strcmp(b->name, "__va_start") && !args.empty() &&
+        c->nodes[args[0]].op == cc::AstNodeAddress)
+        args[0] = c->nodes[args[0]].a;
     if (b->id == cc::CcBuiltinVaStart &&
-        !strcmp(b->name, "__builtin_c23_va_start") && args.n > 2) {
+        !strcmp(b->name, "__builtin_c23_va_start") && args.size() > 2) {
         cc::builtin_arity_check(c, loc, 2, &args);
         return cc::node_error_new(c, loc);
     }
@@ -525,8 +527,8 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
         const cc::Ctype *f = AST_TYPE(c, ft);
         uint32_t np = f->n;
 
-        for (uint32_t i = 0; i < args.n; i++) {
-            uint32_t a = cc::conversion_decay(c, args.v[i]);
+        for (uint32_t i = 0; i < args.size(); i++) {
+            uint32_t a = cc::conversion_decay(c, args[i]);
 
             if (i < np)
                 a = cc::conversion_apply(c, a, c->types.params[f->aux + i]);
@@ -538,10 +540,10 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
                     a = cc::cast_insert(c, a, cc::type_basic(cc::AstTypeDouble),
                                         cc::AstCastFloatToFloat);
             }
-            args.v[i] = a;
+            args[i] = a;
         }
-        if (args.n < np ||
-            (args.n > np && !(f->flags & cc::AstTypeFlagVariadic)))
+        if (args.size() < np ||
+            (args.size() > np && !(f->flags & cc::AstTypeFlagVariadic)))
             cc::builtin_arity_check(c, loc, np, &args);
         if (b->id == cc::CcBuiltinArmFp16Add ||
             b->id == cc::CcBuiltinArmFp16Sub) {
@@ -551,7 +553,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
                                  b->name);
                 return cc::node_error_new(c, loc);
             }
-            if (args.n != 2)
+            if (args.size() != 2)
                 return cc::node_error_new(c, loc);
             int op = 0;
             if (b->id == cc::CcBuiltinArmFp16Add) {
@@ -559,7 +561,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
             } else {
                 op = lex::LexTokenMinus;
             }
-            return cc::node_binary_new(c, op, rt, args.v[0], args.v[1], loc);
+            return cc::node_binary_new(c, op, rt, args[0], args[1], loc);
         }
         if (b->id == cc::CcBuiltinCpuSupports || b->id == cc::CcBuiltinCpuIs ||
             b->id == cc::CcBuiltinCpuInit)
@@ -576,28 +578,28 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
         case cc::CcBuiltinAddOverflow:
         case cc::CcBuiltinSubOverflow:
         case cc::CcBuiltinMulOverflow:
-            if (args.n != 3 || !cc::type_is_pointer(c, AST_NODE(args.v[2])->ty))
+            if (args.size() != 3 ||
+                !cc::type_is_pointer(c, AST_NODE(args[2])->ty))
                 cc::report_error(
-                    c, args.n == 3 ? AST_NODE(args.v[2])->loc : loc,
+                    c, args.size() == 3 ? AST_NODE(args[2])->loc : loc,
                     "result argument to overflow builtin must be a pointer to "
                     "a non-const integer type ('%s' invalid)",
-                    args.n == 3 ? cc::tyname(c, AST_NODE(args.v[2])->ty)
-                                : "void");
+                    args.size() == 3 ? cc::tyname(c, AST_NODE(args[2])->ty)
+                                     : "void");
             break;
         case cc::CcBuiltinLongjmp: {
             I128 value = 0;
-            if (args.n == 2 &&
-                (!cc::constant_integer(c, args.v[1], &value) || value != 1))
-                cc::report_error(c, AST_NODE(args.v[1])->loc,
+            if (args.size() == 2 &&
+                (!cc::constant_integer(c, args[1], &value) || value != 1))
+                cc::report_error(c, AST_NODE(args[1])->loc,
                                  "second argument to '__builtin_longjmp' must "
                                  "be the constant integer 1");
             break;
         }
         case cc::CcBuiltinAddc:
         case cc::CcBuiltinSubc:
-            if (args.n == 4)
-                args.v[3] =
-                    cc::builtin_pointer_argument(c, args.v[3], rt, 3, loc);
+            if (args.size() == 4)
+                args[3] = cc::builtin_pointer_argument(c, args[3], rt, 3, loc);
             break;
         case cc::CcBuiltinIsnan:
         case cc::CcBuiltinIsinf:
@@ -608,16 +610,16 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
         case cc::CcBuiltinFpclassify:
             break;
         case cc::CcBuiltinIssignaling:
-            if (args.n != 1) {
+            if (args.size() != 1) {
                 cc::builtin_arity_check(c, loc, 1, &args);
                 return cc::node_error_new(c, loc);
             }
-            if (!cc::type_is_float(c, AST_NODE(args.v[0])->ty)) {
+            if (!cc::type_is_float(c, AST_NODE(args[0])->ty)) {
                 cc::report_error(
                     c, c->prevloc,
                     "floating point classification requires argument of "
                     "floating point type (passed in '%s')",
-                    cc::tyname(c, AST_NODE(args.v[0])->ty));
+                    cc::tyname(c, AST_NODE(args[0])->ty));
                 return cc::node_error_new(c, loc);
             }
             break;
@@ -625,7 +627,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
         if (b->id == cc::CcBuiltinStrlen || b->id == cc::CcBuiltinNan ||
             b->id == cc::CcBuiltinNanf || b->id == cc::CcBuiltinNans) {
             /* Fold known strings/payloads; otherwise emit the library call. */
-            if (args.n != 1)
+            if (args.size() != 1)
                 return cc::node_error_new(c, loc);
             uint32_t n = cc::builtin_node_new(c, b->id, rt, loc, &args);
             cc::Value cv;
@@ -641,10 +643,10 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
             if (folded)
                 return folded;
         }
-        if (b->id == cc::CcBuiltinLibrary && args.n == 1) {
+        if (b->id == cc::CcBuiltinLibrary && args.size() == 1) {
             /* (__builtin_abs is computed whatever -fno-builtin says) */
             uint32_t absolute = cc::builtin_abs_build(
-                c, b->name + 10, strlen(b->name + 10), args.v[0], loc);
+                c, b->name + 10, strlen(b->name + 10), args[0], loc);
             if (absolute)
                 return absolute;
         }

@@ -66,7 +66,7 @@ A case passes when its result matches what is checked in next to it:
 - `diag`: `NAME.stderr` snapshots (text, JSON, SARIF).
 - shape suites (`asm-shape`, `vir-shape`, `vir-vectorize`): `CHECK`-style lines
   inside the source.
-- clang-derived facts (`cxx-sema`, `x86-intrinsics`, `vas-obj`, ...): TSVs,
+- clang-derived facts (`sema2`, `x86-intrinsics`, `vas-obj`, ...): TSVs,
   hashes or objects recorded by `vtest --snapshot NAME`, a developer-only step
   that is the one place clang runs.
 
@@ -151,9 +151,9 @@ The pre-commit hook and CI's `format-lint` job run them on changed files.
 | Area | Suites |
 | --- | --- |
 | C programs | `vcc` (ours), `gcc`, `gcc-dg`, `gcc-execute`, `tcc`, `inline`, `alias`, `bitint`, `atomic`, `volatile`, `stress` |
-| C++ | `cxx-run`, `cxx-sema`, `sema2`, `sema2-growth`, `cxx-spec`, `cxx-abi`, `cxx-mangle`, `cxx-mangle-unit`, `cxx-depfile`, `cxx-prefix`, `cxx-include-guard`, `cxx-debug-lines`, `cxx-apple` |
+| C++ | `cxx-run`, `sema2`, `sema2-growth`, `cxx-spec`, `cxx-abi`, `cxx-mangle`, `cxx-mangle-unit`, `cxx-depfile`, `cxx-include-guard`, `cxx-debug-lines`, `cxx-target` |
 | ABI and exceptions | `abi`, `cxx-abi`, `eh`, `eh-lsda`, `bflayout`, `ldconst` |
-| VIR and optimization | `vir`, `vir-shape`, `vir-vectorize`, `vir-equiv`, `vir-equiv-a64`, `vir-roundtrip`, `vir-run-check`, `vir-mutate`, `vir-slots`, `asm-shape`, `asm-random`, `opt-debug` |
+| VIR and optimization | `vir`, `vir-shape`, `vir-vectorize`, `vir-equiv`, `vir-equiv-a64`, `vir-roundtrip`, `vir-run-check`, `vir-mutate`, `vir-slots`, `vir-random`, `asm-shape`, `asm-random`, `opt-debug` |
 | x86-64 | `x86-intrinsics`, `x86-intrinsics-cxx`, `x86features`, `x86target`, `x86-leaf-frame`, `vir-x86`, `interrupt`, `host-dispatch` |
 | Assembler and linker | `vas-obj`, `vlink-dyn`, `vlink-opts`, `vlink-bad`, `vlink-pe-bad`, `vlink-msvc-cmdline`, `pic` |
 | Debug info | `dwarf`, `cfi`, `debug-info`, `debug-values`, `debug-coverage` |
@@ -179,6 +179,7 @@ build/linux/src/vtest --tests -L windows   # src/test/cxx/run for x86_64-pc-wind
 build/linux/src/vtest --tests --preset packages   # (the vcc preset leaves them out: they are slow) real projects through vcpkg (packages/: manifest pinned by builtin-baseline, overlay ports and triplets, x64|arm64-linux-vcc = v++, the only triplets: no clang build): sqlite3, stockfish, openttd and v8 installed by v++, then run (stockfish's `bench` node count is checked against clang's, pinned in packages/tests.cmake).  Needs a vcpkg checkout (VCPKG_ROOT or work/vcpkg: `git clone https://github.com/microsoft/vcpkg work/vcpkg && work/vcpkg/bootstrap-vcpkg.sh -disableMetrics`); a new project is a port (ports/NAME) and a line in packages/tests.cmake; doc/HOWTO-project-bringup.md
 cmake --preset release && cmake --build --preset release   # the tools with ThinLTO -> build/release/src: for releases and for benchmarks against other compilers (C++ about a quarter faster than the vcc preset's, same objects; doc/BUILDING.md)
 cmake --preset vcc -DVCC_LTO=-flto=thin   # any cache option of src/CMakeLists.txt (VCC_PGO, VCC_HOST_CPU, VCC_WERROR, VCC_CCACHE=OFF, ...); nothing is read from the environment
+build/linux/src/vtest --check layering   # a module includes only the modules below it, by their headers in src/include/; no I/O in common/ (doc/PLAN-layering.md); today's in src/scripts/layering.baseline, which only shrinks (--bless) (<1 s)
 build/linux/src/vtest --check std-headers   # no C++ library header outside the allowlist (doc/RESEARCH-std-freestanding.md; <0.1 s); `vtest --check all` runs every source check, `vtest --check NAME --selftest` its fixtures (src/test/check/NAME)
 vtest --check host-portability [--check] [-v]   # what keeps the sources buildable by MSVC (doc/PLAN-msvc-host.md): text rules per construct and host name, ENFORCED ones fail --check, the rest are the to-do list; the AST rules are the custom-win-* checks of .clang-tidy (<1 s)
 src/scripts/vcc-diff.py ref -j 6          # clang -E references (once, ~1 min)
@@ -207,7 +208,7 @@ src/scripts/vlink-macho.py --base DIR      # vld's Mach-O linker vs a base build
 build/linux/src/vtest vlink-pe-bad   # corrupt COFF objects/archives/import records (src/test/vlink-pe-bad, 533 inputs written at collection): vlink -m i386pep links or fails with an error, in process; asan CI job (<0.2 s)
 build/linux/src/task-test           # port/task.cpp: the pool and budget (also under TSan, <1 s)
 build/linux/src/vtest pic         # GOT and TLS relocations and symbols per -fno-pic/-fPIE/-fPIC (clang's, checked in: src/test/pic/*.expect, <0.1 s)
-build/linux/src/vtest --tests -R unit-common   # src/common and src/port unit tests (src/test/common, CMake targets unit-common-*, host compiler, ASan+UBSan, <1 s)
+build/linux/src/vtest --tests -R unit-common   # src/common and src/port unit tests (src/test/common, CMake targets unit-common-*, host compiler, ASan+UBSan; the ones with threads under TSan too, unit-common-*-tsan)
 build/linux/src/vtest vir -j 6    # VIR: parser/printer round trip, verifier rules, canon, dominators, generated exposure cases (src/test/vir, in process, 0.5 s)
 build/linux/src/vtest bitint -j 6 [-O L]   # wide _BitInt operations, float conversions, constants, _ExtInt, C90 modes and the calling convention, vcc caller and callee, run natively (src/test/bitint/generated: expected values checked in; 0.2 s)
 build/linux/src/vtest contracts   # wide-integer constraints, declaration-cache replay, _ExtInt warnings, C90 digraph/stdin/batch contracts, both targets (0.1 s)
@@ -228,12 +229,10 @@ build/linux/src/vtest volatile|explain|vtest-self   # volatile loads/stores kept
 vtest eh-lsda [-O L]          # the C++ tests' .gcc_except_table at -O0 as structure (handlers per function) = clang++'s (src/test/eh/NAME.lsda, `vtest --snapshot eh-lsda` retakes them), and the `// eh-prebuilt:` / `// eh-refused:` -fvir-report markers (<1 s)
 build/linux/src/vtest stress -j 6 [-k v++/]   # pathological inputs fail cleanly
 src/scripts/cxx-pp.py -j 6 [-v] [PAT]     # C++ front end phase 4 (v++ -fcxx-dump=tokens) vs clang -cc1 on clang's Preprocessor tests: tokens, diagnostics, -dM (~2 min)
-build/linux/src/vtest cxx-sema [--bless] [--by-std]   # (--by-std: a table of declarations per -std: agree, unsupported, we reject, we accept, not parsed) CI: v++'s verdicts, layouts, symbols, name lookup, declaration/type/value-category/constant claims and -O0 lowering (defined symbols) against clang's recorded facts (src/test/cxx/sema/clang-*.tsv, no clang; claims compared as normalised canonical types), failures and accepts against clang-failures.txt / clang-accepted.txt (needs work/testsuites/llvm; ~8 s)
-vtest --snapshot cxx-sema            # developer-only, run rarely: records those facts again with clang and libclang (LLVM=DIR; src/scripts/cxx-sema-snapshot.py, the only place clang runs for cxx-sema; ~3 min)
-build/linux/src/vtest cxx-run -j 6 [-O 0|1|2|3] [-k PAT] [--bless]   # src/test/cxx/run built by vcc's driver and vlink in one process, run, judged against NAME.expect (exit status, stdout) and, at -O0, NAME.symbols (the object's defined symbols = clang -O0's); no clang at test time; /* cxx-run-flags: F */, cxx-run-units, cxx-run-xfail (+ -levels), cxx-run-requires: cpu=; `vtest --tests -L vtest` runs it at -O0..3 with VCC_VMREG_CHECK=1 (~4 s a level)
-build/linux/src/vtest sema2|sema2-programs|sema2-run|sema2-claims [-O L] [--bless]   # -fsema2: clang's C++20 tests, cxx/run's programs that compile, those run, and declaration types, lookups and layouts against the old analysis's (doc/PLAN-sema2-migration.md; <4 s together)
+vtest --snapshot sema2            # developer-only, run rarely: records clang's error lines again (LLVM=DIR; src/scripts/sema2-oracle.py)
+build/linux/src/vtest cxx-run -j 6 [-O 0|1|2|3] [-k PAT] [--bless]   # src/test/cxx/run built by vcc's driver and vlink in one process, run, judged against NAME.expect (exit status, stdout) and, at -O0, NAME.symbols (the object's defined symbols = clang -O0's); no clang at test time; /* cxx-run-flags: F */, cxx-run-units, cxx-run-requires: cpu=; `vtest --tests -L vtest` runs it at -O0..3 with VCC_VMREG_CHECK=1 (~4 s a level)
+build/linux/src/vtest sema2 [--bless]   # clang's C++20 tests and ours: the error lines against clang's recorded ones (src/test/cxx/sema/clang-oracle.tsv; ratchet src/test/cxx/sema2/clang-cxx20.tsv)
 build/linux/src/vtest cxx-depfile   # C++ -MD/-MMD/-MP depfiles vs clang++'s (checked in: src/test/cxx/depfile), the job run from another directory (<0.1 s)
-build/linux/src/vtest cxx-apple      # src/test/cxx/apple: arm64-apple-macos built straight to VIR (-fvir-cxx=only), compile only, assembly checked per function (<1 s)
 cmake --build --preset vcc --target compile-commands   # build/linux/src/compile_commands.json: every compile of vcc
 build/linux/src/vtest cxx-include-guard   # the C++ preprocessor's multiple-include guard skip: src/test/cxx/include-guard, tokens and diagnostics = clang -E -P's (main.expect, checked in; <0.1 s)
 build/linux/src/vtest debug-info   # -g's function signatures, C types and inlined calls (src/test/debug-info, expectations = clang's, checked in; llvm-dwarfdump; <0.2 s)
@@ -242,12 +241,18 @@ build/linux/src/vtest debug-coverage   # how much of its function -g -O2 locates
 build/linux/src/vtest cxx-debug-lines   # C++ -g line tables: the marked lines of src/test/cxx/debug-lines have rows (also -fvir-cxx=only), functions = subprograms, dwarfdump --verify (llvm-dwarfdump; <0.1 s)
 build/linux/src/vtest cxx-mangle-unit [-k PAT] # the mangler's unit tests (src/test/cxx/mangle, a file per ABI section): every `// MANGLE: SYMBOL` in v++ -c's object (<2 s)
 build/linux/src/vtest cxx-mangle   # clang's Itanium mangling tests, the passing files, against clang's symbols (src/test/cxx/mangle-clang; needs fetch-testsuites.sh llvm)
-vtest --check syntax-audit [--casts]  # each reinterpret_cast/const_cast of the front end has a "name: why" comment (--casts: only that, as in CI); clang-tidy custom checks (src/frontend/cplusplus/syntax-audit.clang-tidy): an element's index() as a condition, a view stored in a field, a child read by position (n[0]) in the mangler, and in sema/ none beyond src/scripts/cxx-syntax-audit.baseline (--bless) (~2 s; the net behind them is -DVCC_CHECK_SYNTAX_VIEWS in cxx-run/cxx-sema)
+vtest --check syntax-audit [--casts]  # each reinterpret_cast/const_cast of the front end has a "name: why" comment (--casts: only that, as in CI); clang-tidy custom checks (src/frontend/cplusplus/syntax-audit.clang-tidy): an element's index() as a condition, a view stored in a field, a child read by position (n[0]) in the mangler (~2 s; the net behind them is -DVCC_CHECK_SYNTAX_VIEWS in cxx-run)
 vtest --check spec-refs [--rules CLAUSE]   # citations, quoted grammar, [abi:...] labels, [ext:NAME] and ext/grammar.inc's productions; rules quoted per clause (<1 s)
 build/linux/src/vtest cxx-spec [--bless] [-k PAT] # vcc against the standard's own verdicts on its examples (work/spec/conformance-examples, expectations in src/test/cxx/spec/n4861, doc/PLAN-spec-examples.md): pass/refused/wrong per verdict line, by clause; --check as in CI (~3 s)
 vtest --gen spec-examples [--draft D]; src/tools/gen-spec-examples.py [--draft D] [--check]   # work/spec/cxx-spec's examples (the first writes the tests, no clang; the second chooses wrappings with clang++-23): manifest.tsv/UNEXTRACTED.md in src/test/cxx/spec/D (clang++-23 picks only the wrapping, ~45 s); --render: the tests into work/spec/conformance-examples (no clang; fetch-testsuites.sh spec does it)
 vtest --check cxx-spec-anchors --check   # no new analysis function of 40+ lines without a [label], no comment on clang's behaviour without [ext:]/[impl.]; today's in src/scripts/cxx-spec-anchors.baseline (--bless) (<1 s)
-build/linux/src/vtest --check cxx-layering   # no C++ parser file (parser/, lexer/, preprocessor/, intro/) includes sema.h or sema/*.h; sema2's directories include only the layers below them (doc/PLAN-sema2.md "Layers") (<1 s)
+build/linux/src/vtest --check cxx-record-writers   # sema2's owned records are written by their owner alone (doc/STYLE-sema.md) (<1 s)
+build/linux/src/vtest --check arenas   # no bump allocator written by hand (the linked header of its blocks): common/region.h (over reserved address space) and common/block-arena.h (takes blocks as it fills); exceptions in src/bin/vtest/check-arenas.cpp (<1 s)
+build/linux/src/vtest --check arrays   # no array grown by hand (realloc, a capacity that doubles): common/vector.h has the only one; the exceptions, each with how many and why, are in src/bin/vtest/check-arrays.cpp (<1 s)
+build/linux/src/vtest --check buffers   # no byte or text buffer written by hand (a structure of a char or uint8_t pointer and a capacity) and no loop over short writes: common/buffer.h and port/file.h's file_write_all; exceptions in src/bin/vtest/check-buffers.cpp (<1 s)
+build/linux/src/vtest --check bytes   # no value stored a byte at a time in a loop, rounded up to a multiple or written as LEB128 by hand: common/bytes.h and common/leb128.h; exceptions in src/bin/vtest/check-bytes.cpp (<1 s)
+build/linux/src/vtest --check hash-tables   # no hash table written by hand (a probe's step, a slot or bucket chosen by a hash): common/hash-table.h has the only ones; the exceptions, each with how many and why, are in src/bin/vtest/check-hash-tables.cpp (<1 s)
+build/linux/src/vtest --check hashes   # no hash function written by hand (the multipliers and seeds of the known ones): common/hash.h; exceptions in src/bin/vtest/check-hashes.cpp (<1 s)
 build/linux/src/vtest --check cxx-nullptr [--check]   # no nullptr in the C++ front end, generated .inc files included (only optional.h, owned.h, stable-array.h and the nullptr type excepted): absence is Optional, an empty run CheckedSpan, an absent string "" (<1 s)
 vtest --check syntax-conformance -j 6 [--suites]   # the C++ syntax tree against the grammar the views are generated from (vtest --gen syntax-views --check: syntax-views.inc current); --suites adds clang's C++ tests (<2 s, ~10 s)
 src/scripts/itanium-abi.py [--check]      # work/spec/itanium-abi-index.tsv from the fetched ABI (fetch-testsuites.sh itanium-abi); section text in work/itanium-abi/
@@ -280,13 +285,13 @@ src/scripts/fetch-testsuites.sh llvm-mingw # the pinned MinGW-w64 sysroot (UCRT)
 v++ --target=x86_64-w64-mingw32 --sysroot=S -v x.c -o x.exe   # compile and link with vlink + libvccrt.a; -v prints the link line (WIN5/WIN8)
 build/linux/src/vtest vir-shape [-k PAT] # src/test/vir-shape: per builder pass, C in, VIR after canon checked (CHECK/CHECK-NEXT/CHECK-NOT/COUNT), verifier after every pass, checks must fail with the row left out (<5 s)
 build/linux/src/vtest vir-roundtrip|vir-roundtrip-x86 [-O L]   # the fewest sources that cover every (op, type, flags) triple (`vir-roundtrip-corpus-*.inc`; `--full`: all of them, `--coverage FILE -j 1` regenerates the list), as -fvir-dump-after units, read back by virtest and run in its interpreter before/after `compact,redundant-extensions` (in process, ~1 s); VTEST_AFTER=PASS, VTEST_SAVE=DIR (the corpus of `virtest --equiv`)
+build/linux/src/vtest vir-random [--full]   # random functions with branches, loops, vectors and memory run in VIR's interpreter before and after every pass: -O2's order, shuffled orders, each pass alone (a pass that changes none of them fails); VTEST_SEED=N: others (nightly); ~20 s of CPU
 build/linux/src/vtest vir-equiv|vir-equiv-a64 [-O L] [-k PAT]   # every row of the pass table: the C and C++ suites' functions run in VIR's interpreter before and after each row that changed them, 0 may differ; a full vir-equiv run fails for a row nothing exercises (add a src/test/vir-shape source); ~10 s a level; CI's `passes` job
 v++ -O2 -fvir-dump-after=all -fvir-dump-only -S -o /dev/null F.c 2> d; virtest --equiv-dump d   # ... of one file: the function, the pass and both logs
 virtest --rules > d; virtest --equiv-dump d   # small functions for each of the simplifier's rules, before and after it; `virprove d` proves them (PLAN-vir-alive2.md)
 virtest --equiv [--passes A,B] [--seeds N] FILE... | --run [--args X,Y] FILE   # VIR's interpreter (vir/interpret.cpp, SPEC-vir.md 13): before/after the passes on N seeds; --run prints a function's log
 vtest vir-run-check -j 6 [-O L]   # the interpreter against compiled code: each suite function it runs without outside memory or calls, called natively (arm64: on an arm64 host or VTEST_QEMU=1) with the same arguments (~1 min)
 build/linux/src/vtest vas-obj   # assembler objects = clang -c's, also with -g (SHA-256 and error lines checked in: NAME.s.object, NAME.s.g.object; src/test/vas-obj, <0.2 s)
-build/linux/src/vtest cxx-prefix   # -fcxx-prefix=P = -include P over src/test/cxx/run (x86-64): status, diagnostics, object (local labels renumbered ignored), src/test/cxx/prefix (~3 s)
 ```
 Fast loop while iterating (cold numbers on a loaded machine, in brackets):
 `vcc-sema.py batch` (3 s [33 s]), `vcc-diff.py batch --cmp --kernel` (3 s
@@ -319,14 +324,15 @@ src/scripts/vcc-diff.py batch -j 6 --cmp --kernel --bin-dir build/linux/src-tsan
 Both variants are `-O1 -g` with their own `obj/`; the normal build is
 unchanged.  `--bin-dir DIR` (or `VCC_BIN=DIR`) picks the tools in every
 harness that imports `vcc-diff.py`.  The big reservations (16 GB shared pp
-region, 4 GB arenas, all MAP_NORESERVE) need no special handling; on Linux
+region, 2 GB arenas, all MAP_NORESERVE) need no special handling; on Linux
 (CI) run ASan with `ASAN_OPTIONS=detect_leaks=0` (LeakSanitizer is on by
 default there; vcc exits with its arenas mapped) and the default 8 MB stack
 (`ulimit -s unlimited` leaves `vstack_guard_low()` without a stack bottom).  A TSan batch takes
 65-100 s (15-20x the normal build), an ASan suite 12-25 s.  The bump arenas are
-poisoned in ASan builds (`include/common/asan.h`): vregion/varena
-(`region.h`: preprocessor, assembler, object writer), the C front end's heap,
-vlink's regions and the C++ front end's type and entity tables
+poisoned in ASan builds (`include/common/asan.h`): `Region`
+(`region.h`: lexer, preprocessor, assembler, object writer), the C front end's
+heap, `BlockArena` (`block-arena.h`: vlink, VIR units, the Rust front end) and the
+C++ front end's type and entity tables
 (`stable-array.h`) keep a 1 MB window past the allocation point poisoned and
 unpoison each allocation as it goes out; a reset or mark goes through
 `vregion_truncate`, and a released job region is unpoisoned.  Not poisoned:

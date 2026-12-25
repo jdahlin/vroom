@@ -65,8 +65,6 @@ NodeIndex Parser::declaration_or_expression(Reading r, Declaration declaration,
         expression_parses = !failed();
         as_expression = failure;
     }
-    if (r == Reading::Unknown)
-        unknown_name = true;
     /* [stmt.ambig]/1: tokens that no expression has (T::U x = v;, two names
        side by side) are a declaration whatever the unknown names are */
     if (declaration_parses && !expression_parses &&

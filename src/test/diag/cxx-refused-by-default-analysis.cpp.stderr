@@ -5,4 +5,3 @@ cxx-refused-by-default-analysis.cpp:4:32: error: vcc does not analyse the attrib
     4 | typedef float b __attribute__((matrix_type(3, 3)));
       |                                ^
 2 errors generated.
-vcc: note: -fno-sema2 selects vcc's previous C++ analysis, which may or may not take this code

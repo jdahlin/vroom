@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fexceptions */
+/* cxx-run-flags: -std=c++20  -fexceptions */
 /* cxx-run-requires: os!=windows */
 /* [abi:rtti-emission]: a _BitInt's type_info object is each unit's own, for
    a thrown one and its handler */

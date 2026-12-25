@@ -159,7 +159,7 @@ class Context : public Diagnostics
     /* the analyses' temporary lists (a call's arguments, its candidates,
        a declaration's declarators, ...), in frames of one stack: none
        allocates once it has grown to the deepest nesting met
-       (-fcxx-sema2-statistics: its growths, apart from the tables') */
+       (-fcxx-analysis-statistics: its growths, apart from the tables') */
     Scratch scratch;
     /* [over.ics.list]: what the ranking under way found of nested lists */
     ListConversions list_conversions;
@@ -169,11 +169,11 @@ class Context : public Diagnostics
 
     Context(TokenStream &tokens, DiagnosticSink &sink);
 
-    /* -fcxx-sema2-statistics: the model's sizes, the records made and
+    /* -fcxx-analysis-statistics: the model's sizes, the records made and
        analysis's interval, to fd (statistics.cpp) */
     void print_statistics(int fd, const Measurement &analysis) const;
     /* -fcxx-dump=declaration-claims, lookup-claims, layout-claims: what
-       was analysed, in the old analysis's rows (claims.cpp) */
+       was analysed, a line each (claims.cpp) */
     void write_declaration_claims(common::Buffer *out);
     void write_lookup_claims(common::Buffer *out);
     void write_layout_claims(common::Buffer *out);
@@ -978,6 +978,7 @@ class Context : public Diagnostics
        returning `returns`" of these parameters: their types with the
        top-level cv deleted */
     Type function_type(Type returns, FunctionParameters list);
+    FunctionQualifiers type_qualifiers(ParameterList parameters) const;
     /* [ext:gnu_attributes]: `type` with the function type in it (through
        pointers, references and pointers to members) of `convention`; none
        when there is no function type */
@@ -2004,7 +2005,8 @@ class Context : public Diagnostics
     };
     OwnedArray<ConstructedClass> argument_objects;
     Table<Index<struct ObjectRunTag>, ObjectRun> argument_object_runs;
-    IndexMap<Index<struct ObjectRunTag>> objects_of_argument;
+    unordered_map<ExpressionIndex, Index<struct ObjectRunTag>>
+        objects_of_argument;
     Scope current;
     /* [basic.scope.namespace]/4: the first region made */
     Scope global;
@@ -2039,10 +2041,10 @@ class Context : public Diagnostics
     Optional<Namespace> implicit_std;
     Class declare_va_list_class(Location at, VaListForm form);
     /* (mutable: a cache of the order the lowering's symbols ask in) */
-    mutable IndexMap<uint32_t> unit_numbers;
+    mutable unordered_map<DeclarationIndex, uint32_t> unit_numbers;
     mutable uint32_t unit_numbered = 0;
     /* ... how many a function has */
-    mutable IndexMap<uint32_t> numbered_in;
+    mutable unordered_map<DeclarationIndex, uint32_t> numbered_in;
     mutable BlockEntities<DeclarationIndex> local_unit_numbers;
     /* [class.local], [dcl.enum]: the classes and enumerations of blocks */
     BlockEntities<BlockType> local_types;

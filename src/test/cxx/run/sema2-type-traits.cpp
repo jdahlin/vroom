@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:clang_type_traits]: a pack expansion as a trait's argument, the
    deprecated __has_trivial_* traits, unique object representations and
    the reference-temporary traits */

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [class.mfct]/1 member functions declared in their class and
    defined out of it, in the namespace that encloses the class: not inline
    (an external definition), their bodies in the class's scope ([basic.scope.class]),

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [except.spec]/13: the exception specification of a class template's
 // assignment operator is instantiated when it is needed, also where the
 // specialization was made with an argument that was incomplete then

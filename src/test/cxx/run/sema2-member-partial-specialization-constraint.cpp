@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.spec.partial.member]: the constraint of a partial specialization of
    a member class template names the enclosing class template's parameters,
    which each specialization of it answers for itself */

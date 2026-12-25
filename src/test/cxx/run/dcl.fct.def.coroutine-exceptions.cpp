@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fexceptions */
+/* cxx-run-flags: -std=c++20 -fexceptions */
 /* cxx-run-requires: os!=windows */
 /* [dcl.fct.def.coroutine]/5, /14, /15: exceptions of the body, of what is
    before it, and of unhandled_exception() */

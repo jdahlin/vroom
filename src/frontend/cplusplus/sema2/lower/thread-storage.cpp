@@ -95,13 +95,20 @@ bool Lowering::declare_thread_variable(Variable v, ObjectLinkage linkage,
                         .object = *symbols[v.index()],
                         .wrapper = {},
                         .initializer = none_value,
+                        .initialized = initialized,
                         .defined = defined};
-    if (initialized) {
+    /* Apple's: the wrapper is the variable's one symbol, and does all */
+    bool own_object = back_end.hides_thread_objects() &&
+                      linkage == ObjectLinkage::ExternalThread;
+    if (initialized && (defined || !own_object)) {
         OwnedBuffer function;
         thread_function_name("_ZTH", name, function);
         if (!defined)
             made.initializer =
                 back_end.weak_function(function.data(), function.size());
+        else if (back_end.hides_thread_objects())
+            made.initializer = back_end.defined_function(function.data(),
+                                                         function.size(), true);
         else if (linkage == ObjectLinkage::InstantiatedThread)
             made.initializer = back_end.explicitly_instantiated_function(
                 function.data(), function.size());
@@ -110,19 +117,23 @@ bool Lowering::declare_thread_variable(Variable v, ObjectLinkage linkage,
                 function.data(), function.size(), internal);
         /* ([impl.clang]: weak, in no COMDAT group: what it calls is the
            unit's own) */
-        if (defined && is_vague(linkage))
+        if (defined && is_vague(linkage) && !back_end.hides_thread_objects())
             back_end.weak(*made.initializer);
     }
     OwnedBuffer function;
     thread_function_name("_ZTW", name, function);
-    if (internal) {
+    if (own_object && !defined) {
         made.wrapper =
-            back_end.defined_function(function.data(), function.size(), true);
+            back_end.declared_function(function.data(), function.size());
+    } else if (internal || own_object) {
+        made.wrapper = back_end.defined_function(function.data(),
+                                                 function.size(), internal);
     } else {
         made.wrapper = back_end.explicitly_instantiated_function(
             function.data(), function.size());
         back_end.visibility(made.wrapper, "hidden");
     }
+    back_end.thread_wrapper(made.wrapper);
     thread_variables.append(made);
     return true;
 }
@@ -134,7 +145,7 @@ Optional<Value> Lowering::thread_object(Variable v, FunctionBuilder &b)
     if (!variable_symbol(v))
         return none_value;
     auto made = thread_variable(v);
-    if (!made || !made->initializer)
+    if (!made || !made->initialized)
         return none_value;
     codegen::gen::Signature signature;
     signature.result(Scalar::Ptr);
@@ -152,6 +163,8 @@ Optional<Value> Lowering::thread_object(Variable v, FunctionBuilder &b)
    what a reference refers to */
 void Lowering::thread_wrapper(ThreadVariable variable)
 {
+    if (!variable.defined && !variable.initializer)
+        return;
     codegen::gen::Signature signature;
     signature.result(Scalar::Ptr);
     vir::Function built{};

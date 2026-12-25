@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [over.match.best]/2.6: a constructor inherited from a constructor template is ambiguous with another, neither more
 // constrained nor more specialized than it
 extern "C" int printf(const char *, ...);

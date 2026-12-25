@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [dcl.fct.def.default] copy and move constructors and a copy
    assignment operator defaulted in their class: not user-provided, so
    trivial as the implicit ones ([class.copy.ctor]/11,

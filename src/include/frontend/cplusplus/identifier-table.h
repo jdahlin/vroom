@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "frontend/cplusplus/hash-table.h"
 #include "frontend/cplusplus/owned.h"
 
 namespace cplusplus
@@ -18,11 +19,11 @@ namespace cplusplus
 class IdentifierTable
 {
     struct Entry {
-        uint32_t spelling_offset, length, hash;
+        uint32_t spelling_offset, length;
     };
     OwnedArray<Entry> entries;
     OwnedArray<char> spellings;
-    OwnedArray<uint32_t> slots; /* number + 1, 0 free */
+    HashIndex index; /* of entries, by spelling */
     /* OPTIMIZATION: the numbers of the names met last, by the preprocessor's
        id of their spelling (common/intern.h; 0: a free entry), so that few
        uses of a name hash it again.  A fixed size: an array by id would grow
@@ -62,7 +63,7 @@ class IdentifierTable
     {
         entries.clone_from(base.entries);
         spellings.clone_from(base.spellings);
-        slots.clone_from(base.slots);
+        index.clone_from(base.index);
     }
 };
 

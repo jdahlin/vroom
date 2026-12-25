@@ -884,13 +884,12 @@ void unroll_debug_values(vir::Editor *ed, const Loop *loop, uint32_t from,
 
         if (d.value)
             ed->debug_value_add(d.variable, unroll_value(loop, d.value));
-        else if (f->debug_value_count < VIR_MAX_DEBUG_VALUE)
-            f->debug_values[f->debug_value_count++] =
-                vir::DebugValue{.before = f->insn_count,
-                                .variable = d.variable,
-                                .value = 0,
-                                .sequence = 0,
-                                .constant = d.constant};
+        else
+            vir::debug_value_push(f, vir::DebugValue{.before = f->insn_count,
+                                                     .variable = d.variable,
+                                                     .value = 0,
+                                                     .sequence = 0,
+                                                     .constant = d.constant});
     }
 }
 

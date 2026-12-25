@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [temp.names]/7: a constrained alias's check, kept for the
    instantiation that visits the member or statement */
 template <class T>

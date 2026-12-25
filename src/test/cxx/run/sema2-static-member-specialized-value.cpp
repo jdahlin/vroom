@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.expl.spec]/15: static data members of class templates specialized for
    one class, with and without an initializer in the class */
 namespace case1

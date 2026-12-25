@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.func.order]/6, [temp.constr.decl]/3: the type-constraint in a generic
 // lambda's template-parameter-list makes its call operator more constrained
 // than another lambda's

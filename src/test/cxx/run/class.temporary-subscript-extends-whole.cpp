@@ -1,6 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
-// (-fsema2, also where the previous analysis is the default: that one refuses a
-// subscript here, or takes the dangling references for constants)
+/* cxx-run-flags: -std=c++20 */
 // [class.temporary]/6.3, /6.5: a reference bound to an element of an array in a
 // temporary, by a subscript, or to a member by .*, extends the whole temporary,
 // also in a constant expression.

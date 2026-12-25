@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -fsema2 -std=c++20 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20 -fsyntax-only */
 /* [class.virtual]/17 */
 struct A { virtual void f(); virtual void g() = delete; virtual ~A(); };
 struct B : A { void f() = delete; };

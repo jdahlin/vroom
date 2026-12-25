@@ -1,5 +1,0 @@
-explicit-instantiation-member-body.cpp:5:32: error: the rules of [ext.gnu] are not implemented yet: a compound literal of a type that is not a vector, scalar or aggregate without a destructor: ( _Complex double ) { }
-    5 |   int bad(T t) { return sizeof((_Complex double){}); }
-      |                                ^ refused by vcc's frontend/cplusplus/sema/ext/gnu/compound-literal.cpp:N (gnu_compound_literal)
-explicit-instantiation-member-body.cpp:5:32: note: refused by vcc's frontend/cplusplus/sema/ext/gnu/compound-literal.cpp:N (gnu_compound_literal)
-1 error generated.

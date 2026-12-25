@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.alias]/2: a value-dependent argument forwarded through an alias
    template */
 template<class T, T v> struct Constant { int of() { return int(v); } };

@@ -9,6 +9,7 @@
 #include "../basic/qualified-lookup.h"
 #include "../declaration/declarations.h"
 #include "../../context/specializations.h"
+#include "template-declaration.h"
 #include "templates.h"
 
 namespace cplusplus::sema2
@@ -65,12 +66,12 @@ Optional<Class> TemplateRules::defined_class(Type named)
    context.nesting.member_defined is that class, for the caller to restore
    (its names' access is checked where the member is declared) */
 Analysed<QualifiedRegion>
-DeclarationRules::member_region(NestedNameSpecifier written)
+TemplateDeclarationRules::member_region(NestedNameSpecifier written)
 {
     uint32_t kept = context.deferred_access.size();
     Restore<bool> deferring(context.defer_access, true);
     Restore<Optional<const TemplateHeads &>> defining(
-        context.nesting.member_heads, heads);
+        context.nesting.member_heads, rules.heads);
     auto named = qualifier(context, written);
     context.deferred_access.resize(kept);
     if (!named)
@@ -105,7 +106,7 @@ DeclarationRules::member_region(NestedNameSpecifier written)
     return *named->region;
 }
 
-Failures DeclarationRules::no_member_defaults(
+Failures TemplateDeclarationRules::no_member_defaults(
     const ScratchFrame<TemplateParameter> &parameters)
 {
     Failures defaulted;
@@ -150,12 +151,12 @@ uint32_t TemplateRules::heads_around(Scope members)
    the class template followed by the template-parameters of the member
    template": whether the innermost template-head is the member's own; the
    others each the class template's ([temp.mem.func]/1) */
-Analysed<bool> DeclarationRules::own_head(QualifiedRegion region,
-                                          SyntaxElement at)
+Analysed<bool> TemplateDeclarationRules::own_head(QualifiedRegion region,
+                                                  SyntaxElement at)
 {
     uint32_t levels = TemplateRules::heads_around(region.members());
     uint32_t written = 0;
-    for (auto head = heads; head; head = head->outer)
+    for (auto head = rules.heads; head; head = head->outer)
         written++;
     if (written > levels + 1)
         return context.ill_formed(at, "temp.mem",
@@ -168,7 +169,7 @@ Analysed<bool> DeclarationRules::own_head(QualifiedRegion region,
                                   "definition of a member of '{}'",
                                   *region.owner());
     bool own = written > levels;
-    auto head = heads;
+    auto head = rules.heads;
     /* [temp.param]/12: "A default template-argument shall not be specified in
        the template-parameter-lists of the definition of a member of a class
        template that appears outside of the member's class." */
@@ -244,15 +245,15 @@ static bool hidden_by_member(Scope target, Name name, uint16_t depth)
    name of a template-parameter of any enclosing class templates (but not a
    template-parameter of the member if the member is a class or function
    template)" */
-Scope DeclarationRules::head_scope(Scope target)
+Scope TemplateDeclarationRules::head_scope(Scope target)
 {
     ScratchFrame<TemplateParameter> visible(context.scratch);
     bool own = false;
     uint16_t levels = 0;
-    for (auto head = heads; head; head = head->outer)
+    for (auto head = rules.heads; head; head = head->outer)
         levels++;
     own = levels > TemplateRules::heads_around(target);
-    for (auto head = heads; head; head = head->outer) {
+    for (auto head = rules.heads; head; head = head->outer) {
         for (TemplateParameter parameter : head->parameters) {
             if (!own && parameter.name &&
                 hidden_by_member(target, *parameter.name,

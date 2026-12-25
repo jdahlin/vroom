@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-requires: os!=windows */
 /* sema2: [abi:vague-vtable]: the key function is the first "not inline at
    the point of class definition": one declared inline after the class still

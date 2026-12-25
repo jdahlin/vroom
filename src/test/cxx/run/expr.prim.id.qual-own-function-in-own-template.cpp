@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.dep.type]/9, [class.qual]: a member class's static functions called by its name in a function of
 // the class template, before anything completes the member class, and offsetof of its members
 extern "C" int printf(const char *, ...);

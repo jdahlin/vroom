@@ -135,8 +135,6 @@ class BackEnd final : public codegen::gen::LaneTables
     {
     }
     vir::Target target() const;
-    /* the operating system is Linux */
-    bool linux_target() const;
     bool has_popcount(Symbol function);
     /* the widest vector register the function uses, and the widest with
        integer instructions, in bytes (x86-64: 0 without SSE2) */
@@ -187,8 +185,15 @@ class BackEnd final : public codegen::gen::LaneTables
                     Symbol function);
     bool windows() const;
     /* [basic.stc.thread]: the run-time support of thread_local variables is
-       the Itanium ABI's, not Windows' or Darwin's */
+       the Itanium ABI's, not Windows' */
     bool thread_runtime() const;
+    /* [impl.clang] ... on Darwin: a thread_local variable of external
+       linkage is known to other units by its wrapper alone, the destructors
+       are registered with dyld, and the wrappers keep the registers of
+       cxx_fast_tlscc */
+    bool hides_thread_objects() const;
+    const char *thread_exit_function() const;
+    void thread_wrapper(Symbol function);
     /* [basic.stc.thread]: the address of this thread's `object`, `defined`
        here or in another translation unit */
     codegen::gen::Value thread_address(Symbol object, bool defined,
@@ -220,6 +225,11 @@ class BackEnd final : public codegen::gen::LaneTables
     /* a function of external linkage defined in another translation unit
        ([basic.link]/2.1) */
     Symbol declared_function(const char *name, size_t length);
+    /* the C library's function `name`, by the name it has on the target */
+    Symbol library_function(std::string_view name);
+    /* [ext:gnu_asm_labels]: `name` is the object file's, as it is: without
+       the underscore Apple's names begin with */
+    void assembler_name(Symbol symbol, std::string_view name);
     /* [dcl.inline]/6: an inline function of external linkage defined in
        this unit, as in every unit that uses it: weak, in a COMDAT group of
        its own ([abi:vague]) */

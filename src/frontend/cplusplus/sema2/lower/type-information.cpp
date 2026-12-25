@@ -213,7 +213,21 @@ void Lowering::begin_type_info(const TypeInfoName &name, Optional<Type> type,
     /* (the virtual table's address point: past the offset to top and the
        typeinfo pointer) */
     data.store_address(0, runtime_table(kind), 16);
-    data.store_address(8, spelled);
+    int64_t marked = 0;
+    if (type && many_type_infos(*type, linkage))
+        marked = INT64_MIN;
+    data.store_address(8, spelled, marked);
+}
+
+/* Apple's arm64: the type_info of one type may be several objects, one in
+   each image, whose names' text is compared: the top bit of the name's
+   address says so ([impl.clang]: of a type visible outside its image) */
+bool Lowering::many_type_infos(Type type, ObjectLinkage linkage) const
+{
+    return back_end.target() == vir::Target::A64Darwin &&
+           linkage != ObjectLinkage::Internal &&
+           linkage != ObjectLinkage::External &&
+           visibilities.of_type(type) == SymbolVisibility::Default;
 }
 
 Symbol Lowering::define_type_info(const TypeInfoName &name, Optional<Type> type,
@@ -231,6 +245,8 @@ void Lowering::type_info_visibility(Symbol made, Optional<Type> type,
 {
     if (!type)
         give_visibility(made, SymbolVisibility::Default);
+    else if (linkage == ObjectLinkage::Vague && many_type_infos(*type, linkage))
+        give_visibility(made, SymbolVisibility::Hidden);
     else if (linkage != ObjectLinkage::Internal)
         type_symbol_visibility(made, *type);
 }

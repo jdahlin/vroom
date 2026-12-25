@@ -1,5 +1,0 @@
-parser-kept-tokens.cpp:6:1: error: the C++ front end does not handle a declaration the parser kept as tokens yet
-    6 | [[deprecated]] using ::x;
-      | ^ the parser stopped at '[': grammar it does not parse yet
-parser-kept-tokens.cpp:6:1: note: the parser stopped at '[': grammar it does not parse yet
-1 error generated.

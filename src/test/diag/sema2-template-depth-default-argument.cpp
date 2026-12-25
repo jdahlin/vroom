@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -ftemplate-depth=4 */
+/* diag-vxx-flags: -std=c++20  -ftemplate-depth=4 */
 /* sema2: [temp.inst]/16: a default argument whose call uses it again nests
    until -ftemplate-depth ends it (clang: "recursive evaluation of default
    argument") */

@@ -1,5 +1,6 @@
 /* vcc preprocessor: header cache: building a region's entry when it ends and publishing it */
 #include <array>
+#include "common/hash.h"
 #include "port/fd.h"
 #include "common/literal.h"
 #include "pp-internal.h"
@@ -62,7 +63,7 @@ static const char *header_cache_spelling_blob(pp::Context *p, const char *s,
     memcpy(&w, s, 8); /* (spellings are readable 16 bytes past their end) */
     if (len < 8)
         w &= ~(~0ull << (8 * len));
-    h = static_cast<uint32_t>(((w ^ len) * 0x9E3779B97F4A7C15ull) >> 52);
+    h = common::hash_u64(w ^ len) >> 20;
     d = static_cast<const char *>(p->blob_cache[h]);
     if (d &&
         (static_cast<const pp::HeaderCacheChunk *>(
@@ -92,13 +93,13 @@ static void header_cache_tokens_collect(pp::Context *p,
             p, (nc ? nc : 1) * sizeof(pp::HeaderCacheCounterRun)));
     uint32_t ci = level->counter_positions_at_start;
     pp::HeaderCacheToken *tk;
-    pp::Ptok *xt = nullptr;
-    uint32_t lex_character_next = 0, xcap = 0;
+    common::vector<pp::Ptok, common::RegionAllocator> escaped(
+        common::RegionAllocator{&p->temporary_region});
     const char *sb = pp::shared_base();
 
     for (uint32_t i = level->segments_at_start; i < r->segment_count; i++)
         own -= r->segments[i].end - r->segments[i].start;
-    tk = static_cast<pp::HeaderCacheToken *>(common::arena_alloc(
+    tk = static_cast<pp::HeaderCacheToken *>(common::region_alloc(
         &p->temporary_region, (own ? own : 1) * sizeof(pp::HeaderCacheToken)));
     for (uint32_t i = level->segments_at_start; i <= r->segment_count; i++) {
         size_t to;
@@ -149,26 +150,11 @@ static void header_cache_tokens_collect(pp::Context *p,
                 continue;
             }
             /* escape: the full token, its spelling stored */
-            if (lex_character_next == xcap) {
-                uint32_t selected;
-                if (xcap) {
-                    selected = 2 * xcap;
-                } else {
-                    selected = 16;
-                }
-                auto *n2 = static_cast<pp::Ptok *>(
-                    common::arena_alloc(&p->temporary_region,
-                                        (xcap = selected) * sizeof(pp::Ptok)));
-
-                if (lex_character_next)
-                    memcpy(n2, xt, lex_character_next * sizeof(pp::Ptok));
-                xt = n2;
-            }
             t.s = static_cast<const char *>(
                 pp::header_cache_blob_get(p, t.s, t.len));
-            xt[lex_character_next] = t;
-            *h = VCC_LITERAL(pp::HeaderCacheToken, lex_character_next++, t.loc,
+            *h = VCC_LITERAL(pp::HeaderCacheToken, escaped.size(), t.loc,
                              t.kind, PP_HEADER_CACHE_TOKEN_ESCAPE, 0);
+            escaped.push_back(t);
         }
         if (i < r->segment_count) {
             sg[i - level->segments_at_start] = VCC_LITERAL(
@@ -210,9 +196,10 @@ static void header_cache_tokens_collect(pp::Context *p,
         static_cast<const pp::HeaderCacheToken *>(pp::header_cache_blob_get(
             p, tk, own * sizeof(pp::HeaderCacheToken))); /* (16-aligned) */
     e->escape_tokens = static_cast<const pp::Ptok *>(
-        lex_character_next ? pp::header_cache_copy(
-                                 p, xt, lex_character_next * sizeof(pp::Ptok))
-                           : nullptr);
+        !escaped.empty()
+            ? pp::header_cache_copy(p, escaped.data(),
+                                    escaped.size() * sizeof(pp::Ptok))
+            : nullptr);
     e->own_length = own;
     e->total_length = end - level->text_at_start;
     e->segments = sg;
@@ -305,13 +292,13 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *level,
         ndl += (t->flags & pp::PpHeaderCacheTouchOwn) != 0;
     }
     /* scratch in tmp: the stored form is the shared chunks */
-    rg = static_cast<pp::HeaderCacheRead *>(common::arena_alloc(
+    rg = static_cast<pp::HeaderCacheRead *>(common::region_alloc(
         &p->temporary_region, (nrg ? nrg : 1) * sizeof(*rg)));
-    ru = static_cast<uint32_t *>(common::arena_alloc(
+    ru = static_cast<uint32_t *>(common::region_alloc(
         &p->temporary_region, (nru ? nru : 1) * sizeof(*ru)));
-    rv = static_cast<pp::HeaderCacheRead *>(common::arena_alloc(
+    rv = static_cast<pp::HeaderCacheRead *>(common::region_alloc(
         &p->temporary_region, (nrv ? nrv : 1) * sizeof(*rv)));
-    dl = static_cast<pp::HeaderCacheRead *>(common::arena_alloc(
+    dl = static_cast<pp::HeaderCacheRead *>(common::region_alloc(
         &p->temporary_region, (ndl ? ndl : 1) * sizeof(*dl)));
     nrg = nru = nrv = ndl = 0;
     for (uint32_t i = level->touches_at_start; i < r->touch_count; i++) {
@@ -403,10 +390,10 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *level,
     e->once_mark_count = r->once_mark_count - level->once_marks_at_start;
     e->once_additions =
         static_cast<const lex::File *const *>(pp::header_cache_copy(
-            p, p->once_files + level->once_files_at_start,
-            (p->once_file_count - level->once_files_at_start) *
-                sizeof(*p->once_files)));
-    e->once_addition_count = p->once_file_count - level->once_files_at_start;
+            p, p->once_files.data() + level->once_files_at_start,
+            (p->once_files.size() - level->once_files_at_start) *
+                sizeof(p->once_files[0])));
+    e->once_addition_count = p->once_files.size() - level->once_files_at_start;
     e->file_count = p->file_count - level->files_at_start;
     fe = static_cast<pp::HeaderCacheFile *>(pp::header_cache_allocate(
         p, (e->file_count ? e->file_count : 1) * sizeof(pp::HeaderCacheFile)));
@@ -475,7 +462,7 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *level,
         for (uint32_t i = level->segments_at_start; i < r->segment_count; i++)
             own -= r->segments[i].end - r->segments[i].start;
         t = static_cast<char *>(
-            common::arena_alloc(&p->temporary_region, own + 1));
+            common::region_alloc(&p->temporary_region, own + 1));
         for (uint32_t i = level->segments_at_start; i <= r->segment_count;
              i++) {
             size_t to;
@@ -541,7 +528,7 @@ VPRIV void header_cache_region_end(pp::Context *p)
         p->warning_count != level->warnings_at_start ||
         p->line_mark_count != level->line_marks_at_start ||
         p->pushed_macro_count != level->pushed_macros_at_start ||
-        p->once_file_count < level->once_files_at_start) {
+        p->once_files.size() < level->once_files_at_start) {
         if (r->level_count - 1 >= r->uncacheable_levels)
             r->uncacheable_levels =
                 r->level_count; /* the enclosing regions saw it too */

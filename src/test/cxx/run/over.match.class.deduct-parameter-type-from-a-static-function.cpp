@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [over.match.class.deduct]/1: a constructor whose parameter's type calls a static member function of the
 // class (WTF's EnumSet)
 extern "C" int printf(const char *, ...);

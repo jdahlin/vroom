@@ -30,7 +30,7 @@ struct Pe {
     uint16_t characteristics = 0, dll_characteristics = 0, subsystem = 0;
     uint64_t stack_reserve = 0;
     uint32_t export_size = 0;
-    Array<char *> sections;
+    common::vector<char *> sections;
     char *bytes = nullptr;
     size_t length = 0;
 };
@@ -61,14 +61,14 @@ void pe_read(const char *path, Pe *pe)
     for (int i = 0;
          i < sections && table + 40 * static_cast<size_t>(i + 1) <= pe->length;
          i++)
-        pe->sections.add() = text_format(
-            "%.8s", pe->bytes + table + 40 * static_cast<size_t>(i));
+        pe->sections.push_back(text_format(
+            "%.8s", pe->bytes + table + 40 * static_cast<size_t>(i)));
     pe->ok = true;
 }
 
 bool pe_has_section(const Pe &pe, const char *name)
 {
-    for (int i = 0; i < pe.sections.n; i++)
+    for (int i = 0; i < std::ssize(pe.sections); i++)
         if (!strcmp(pe.sections[i], name))
             return true;
     return false;

@@ -36,11 +36,11 @@ void DataMember::bind_initializer(Context &context,
                                   Expression value) const
 {
     check_element(home == &context.storage);
+    DeclarationIndex in;
     if (constructor)
-        context.storage.bound_initializers.replace(index(), *constructor,
-                                                   value.index());
-    else
-        context.storage.bound_initializers.replace(index(), value.index());
+        in = *constructor;
+    context.storage.bound_initializers.insert_or_assign({index(), in},
+                                                        value.index());
 }
 
 void DataMember::mark_overlapping(Context &context) const
@@ -131,7 +131,7 @@ void Context::default_argument_objects(Expression argument, uint32_t first)
 {
     uint32_t count = argument_objects.size() - first;
     if (count)
-        objects_of_argument.replace(
+        objects_of_argument.insert_or_assign(
             argument.index(),
             argument_object_runs.append({.first = first, .count = count}));
 }
@@ -139,9 +139,9 @@ void Context::default_argument_objects(Expression argument, uint32_t first)
 void Context::default_argument_used(Expression argument)
 {
     auto known = objects_of_argument.find(argument.index());
-    if (!known)
+    if (known == objects_of_argument.end())
         return;
-    ObjectRun run = argument_object_runs[*known];
+    ObjectRun run = argument_object_runs[known->second];
     for (uint32_t i = run.first; i < run.first + run.count; i++) {
         /* (a copy: another default argument's adds to them) */
         ConstructedClass made = argument_objects[i];
@@ -176,7 +176,8 @@ void Context::set_default_construction(Class c, Expression call)
 
 void Context::set_selected_default_constructor(Class c, Function selected)
 {
-    storage.selected_default_constructors.replace(c.index(), selected.index());
+    storage.selected_default_constructors.insert_or_assign(c.index(),
+                                                           selected.index());
 }
 
 void Context::set_deallocation(Class c, const DestructorDeallocation &chosen)
@@ -215,6 +216,11 @@ auto &DataMember::mutable_record(Context &context)
     return context.get_record(*this);
 }
 
+void Class::mark_aggregate_despite_constructors(Context &context)
+{
+    mutable_record(context).aggregate_despite_constructors = true;
+}
+
 void Class::record_properties(Context &context, const ClassProperties &found)
 {
     auto &record = mutable_record(context);
@@ -251,6 +257,14 @@ void Class::record_layout(Context &context, const LaidOutClass &laid_out)
         static_cast<uint8_t>(std::countr_zero(laid_out.required_alignment));
     record.ends_with_empty = laid_out.ends_with_empty;
     record.leads_with_empty = laid_out.leads_with_empty;
+}
+
+void Class::keep_tail_padding(Context &context)
+{
+    auto &record = mutable_record(context);
+    record.pod_for_layout = true;
+    record.data_size = record.size;
+    record.nonvirtual_size = record.size;
 }
 
 void Class::place_unnamed_bit_field(Context &context, UnnamedBitFieldIndex at,

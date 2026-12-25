@@ -154,7 +154,7 @@ bool count_function(const char *assembly, const char *name, int *loads,
 }
 
 /* every `ld N st M` comment and the name before the first '(' that follows it on its line */
-void expectations(const char *text, Array<Expected> *out)
+void expectations(const char *text, common::vector<Expected> *out)
 {
     for (const char *p = text; (p = strstr(p, "/* ld ")) != nullptr; p += 6) {
         const char *q = p + 6;
@@ -186,7 +186,7 @@ void expectations(const char *text, Array<Expected> *out)
             word--;
         if (word == word_end)
             continue;
-        auto &e = out->add();
+        auto &e = out->emplace_back();
         e.function =
             text_format("%.*s", static_cast<int>(word_end - word), word);
         e.loads = loads;
@@ -239,22 +239,23 @@ char *judge(void *, const Instance &instance)
     char *text = file_text(path, &length);
     if (!text)
         return text_format("cannot read %s", path);
-    Array<Expected> want;
+    common::vector<Expected> want;
     expectations(text, &want);
-    Array<char *> a;
-    a.add() = text_dup("--target=aarch64-linux-gnu");
-    a.add() = text_dup(level);
+    common::vector<char *> a;
+    a.push_back(text_dup("--target=aarch64-linux-gnu"));
+    a.push_back(text_dup(level));
     if (is_cpp(file))
-        a.add() = text_dup("-fvir-cxx=only");
-    a.add() = text_dup("-S");
-    a.add() = path;
-    a.add() = text_dup("-o");
-    a.add() = text_dup("-");
+        a.push_back(text_dup("-fvir-cxx=only"));
+    a.push_back(text_dup("-S"));
+    a.push_back(path);
+    a.push_back(text_dup("-o"));
+    a.push_back(text_dup("-"));
     char *err = nullptr, *assembly = nullptr;
-    if (compile_capture(c->root, a.v, a.n, &err, &assembly))
+    if (compile_capture(c->root, a.data(), static_cast<int>(a.size()), &err,
+                        &assembly))
         return text_format("v++ failed: %.600s", text_or_empty(err));
     char *bad = nullptr;
-    for (int i = 0; i < want.n; i++) {
+    for (int i = 0; i < std::ssize(want); i++) {
         int loads = 0, stores = 0;
         if (!count_function(text_or_empty(assembly), want[i].function, &loads,
                             &stores)) {
@@ -277,7 +278,7 @@ char *judge(void *, const Instance &instance)
                               text_or_empty(bad), want[i].function, loads,
                               stores, want[i].loads, want[i].stores);
     }
-    if (!want.n)
+    if (want.empty())
         return text_dup("no `ld N st M` comment");
     return bad;
 }
@@ -290,9 +291,9 @@ int run_suite(const Host &h, const Options &o)
                                                                 FixtureSuite);
     char *dir = text_format("%s/src/test/volatile", h.source_root);
     static constexpr std::array<const char *, 2> suffixes = {".c", ".cpp"};
-    Array<char *> files;
+    common::vector<char *> files;
     files_below(dir, suffixes.data(), 2, &files);
-    for (int i = 0; i < files.n; i++)
+    for (int i = 0; i < std::ssize(files); i++)
         collector.test(files[i])
             .parametrize("level", {"-O1", "-O2", "-O3"})
             .uses({workspace});

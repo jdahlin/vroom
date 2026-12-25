@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -Werror */
+/* cxx-run-flags: -std=c++20 -Werror */
 // [lex.ext]/4: a raw literal operator or a literal operator template takes the spelling, of no floating-point type
 extern "C" int printf(const char *, ...);
 const char *operator""_raw(const char *text) { return text; }

@@ -7,7 +7,7 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O2
- * FLAGS: -std=c++20 -fsema2
+ * FLAGS: -std=c++20
  * MATCH: _ZN6MiddleC2E5Mixed: movq\t\(%rsi\), %r
  * MATCH: _ZN6MiddleC1E5Mixed: _ZTV6Middle
  */

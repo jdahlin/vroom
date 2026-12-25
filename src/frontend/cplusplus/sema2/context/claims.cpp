@@ -1,8 +1,6 @@
 /*
- * claims.cpp: what analysis decided, a line each, in the rows of the old
- * analysis's -fcxx-dump outputs (dump/analysis.cpp, dump/type-claims.h), so
- * that `vtest sema2-claims` can compare the two (doc/PLAN-sema2-migration.md,
- * "Verification").  Written after a refusal too: the declarations analysed
+ * claims.cpp: what analysis decided, a line each: -fcxx-dump=
+ * declaration-claims, lookup-claims and layout-claims (dump/dump.h).  Written after a refusal too: the declarations analysed
  * have their claims.  What no row can say (a class's type by name, a
  * template's pattern) has none.
  */
@@ -75,6 +73,12 @@ bool write_unqualified(Type type, common::Buffer *out)
     FundamentalType which = type.fundamental_type();
     if (which == FundamentalType::None)
         return false;
+    if (is_bit_int(which)) {
+        if (bit_int_is_unsigned(which))
+            print(out, "unsigned ");
+        print(out, "_BitInt(", bit_int_width(which), ")");
+        return true;
+    }
     print(out, fundamental_type_name(which));
     return true;
 }

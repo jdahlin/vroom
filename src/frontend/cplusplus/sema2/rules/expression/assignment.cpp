@@ -379,7 +379,8 @@ Analysed<Expression> ExpressionRules::class_assignment(Location at,
         if (Checked checked = access.accessible(at, *best); !checked)
             return checked.failure();
     Type parameter = (*best->parameters().begin()).type;
-    if (best->is_defaulted() && best->is_trivial() && !best->is_virtual())
+    if (best->is_defaulted() && best->is_trivial() && !best->is_virtual() &&
+        !InitializationRules(context).call_measured(*best))
         return trivial_assignment(at, left, right, parameter);
     ScratchFrame<Type> parameters(context.scratch);
     parameters.append(parameter);
@@ -498,12 +499,15 @@ Analysed<Expression> ExpressionRules::increment_values(Location at, uint8_t how,
                                   "cannot {} value of type '{}'", what, type);
     }
     if (type.atomic_value() == Type::fundamental(FundamentalType::Bool)) {
-        if (adds)
+        if (!adds)
+            return context.ill_formed(
+                at, "expr.pre.incr",
+                "cannot decrement expression of type bool");
+        /* ([diff.cpp14.expr]/1) */
+        if (!context.has(LanguageFeature::BoolIncrement))
             return context.ill_formed(at, "expr.pre.incr",
                                       "ISO C++17 does not allow incrementing "
                                       "expression of type bool");
-        return context.ill_formed(at, "expr.pre.incr",
-                                  "cannot decrement expression of type bool");
     }
     if (!operand.is_lvalue() || type.is_const() || type.as_array() ||
         type.as_function_type())

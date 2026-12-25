@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: a declaration whose analysis was refused declares nothing, and
    its names' later uses are refused with it, quietly, not reported as
    undeclared; a name that was never declared still is */

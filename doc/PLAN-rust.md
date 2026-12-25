@@ -370,7 +370,6 @@ Found by a review of the first version, not fixed yet:
 - Without `--sysroot`, `Pin`, `Cell` and `Hash` are not there.
 - The fields of a union with generics may be anything.
 - A static's whole image is allocated in the compiler, however large.
-- The syntax tree has its own arena, not `common/region.h`'s.
 - Diagnostics are printed by `Unit::report`, not through `diag/`:
   `-fdiagnostics-format=json` and the like are ignored.
 - `constant.cpp` is a second evaluator beside `common/constant-arithmetic.h`.

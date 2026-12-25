@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only -fms-compatibility */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only -fms-compatibility */
 template <class T> struct Base { T i; };
 template <class T> struct Derived : Base<T> {
     int i;

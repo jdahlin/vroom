@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [class.member.lookup]/3: type declarations are replaced by the
    types they designate (and using-declarations by the members), so a name that declares one type in two unrelated
    base classes is not ambiguous */

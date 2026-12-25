@@ -45,14 +45,14 @@ struct Directives {
     bool a64 = true, x64 = true;
     const char *level = "-O2";
     char *stage = nullptr;
-    Array<char *> passes, flags, without;
-    Array<Check> checks;
+    common::vector<char *> passes, flags, without;
+    common::vector<Check> checks;
     char *error = nullptr;
 };
 
 struct Function {
     char *name = nullptr;
-    Array<char *> lines;
+    common::vector<char *> lines;
 };
 
 struct ShapeSuite {
@@ -75,7 +75,7 @@ char *trimmed(const char *s, size_t length)
     return r;
 }
 
-void words_add(Array<char *> *to, const char *text, char separator)
+void words_add(common::vector<char *> *to, const char *text, char separator)
 {
     char *copy = text_dup(text);
     char *rest = copy;
@@ -86,7 +86,7 @@ void words_add(Array<char *> *to, const char *text, char separator)
         else
             w = strsep(&rest, ",");
         if (w && *w)
-            to->add() = w;
+            to->push_back(w);
     }
 }
 
@@ -134,7 +134,7 @@ void directives_read(const char *text, Directives *d)
                     words_add(&d->passes, v, ',');
                 else if (!strcmp(k, "CHECK") || !strcmp(k, "CHECK-NEXT") ||
                          !strcmp(k, "CHECK-NOT") || !strcmp(k, "COUNT")) {
-                    Check &c = d->checks.add();
+                    Check &c = d->checks.emplace_back();
                     char *colon = strchr(v, ':');
                     if (!colon) {
                         d->error = text_format("no function in `%s: %s`", k, v);
@@ -171,7 +171,7 @@ void directives_read(const char *text, Directives *d)
 }
 
 /* the functions of -fvir-dump-after output: `; function NAME after ROW` up to a line `}` */
-void functions_read(char *err, Array<Function> *out)
+void functions_read(char *err, common::vector<Function> *out)
 {
     Function *current = nullptr;
     for (char *line = err; *line;) {
@@ -182,7 +182,7 @@ void functions_read(char *err, Array<Function> *out)
             char *name = line + 11;
             char *space = strchr(name, ' ');
             if (space && !strncmp(space, " after ", 7)) {
-                Function &f = out->add();
+                Function &f = out->emplace_back();
                 f.name = static_cast<char *>(
                     malloc(static_cast<size_t>(space - name) + 1));
                 memcpy(f.name, name, static_cast<size_t>(space - name));
@@ -193,7 +193,7 @@ void functions_read(char *err, Array<Function> *out)
             if (!strcmp(line, "}"))
                 current = nullptr;
             else
-                current->lines.add() = text_dup(line);
+                current->lines.push_back(text_dup(line));
         }
         if (!end)
             break;
@@ -201,45 +201,46 @@ void functions_read(char *err, Array<Function> *out)
     }
 }
 
-Function *function_find(Array<Function> &fns, const char *name)
+Function *function_find(common::vector<Function> &fns, const char *name)
 {
     Function *found = nullptr;
-    for (int i = 0; i < fns.n; i++)
+    for (int i = 0; i < std::ssize(fns); i++)
         if (!strcmp(fns[i].name, name))
             found = &fns[i]; /* (the last: a dict keeps the later entry) */
     return found;
 }
 
 /* the checks that do not hold */
-void failed_checks(Directives &d, Array<Function> &fns, Array<char *> *bad)
+void failed_checks(Directives &d, common::vector<Function> &fns,
+                   common::vector<char *> *bad)
 {
-    Array<int>
+    common::vector<int>
         last_names; /* parallel to d.checks: the line CHECK matched, per function name */
     struct Last {
         const char *function;
         int line;
     };
-    Array<Last> last;
-    for (int ci = 0; ci < d.checks.n; ci++) {
+    common::vector<Last> last;
+    for (int ci = 0; ci < std::ssize(d.checks); ci++) {
         Check &c = d.checks[ci];
         Function *f = function_find(fns, c.function);
         if (!f) {
-            bad->add() = text_format("%s: no VIR for it", c.function);
+            bad->push_back(text_format("%s: no VIR for it", c.function));
             continue;
         }
         int hits = 0, first = -1;
-        for (int i = 0; i < f->lines.n; i++)
+        for (int i = 0; i < std::ssize(f->lines); i++)
             if (regex_search(c.regex, f->lines[i], strlen(f->lines[i]))) {
                 hits++;
                 if (first < 0)
                     first = i;
             }
         Last *slot = nullptr;
-        for (int i = 0; i < last.n; i++)
+        for (int i = 0; i < std::ssize(last); i++)
             if (!strcmp(last[i].function, c.function))
                 slot = &last[i];
         if (!slot) {
-            slot = &last.add();
+            slot = &last.emplace_back();
             slot->function = c.function;
             slot->line = -1;
         }
@@ -247,59 +248,60 @@ void failed_checks(Directives &d, Array<Function> &fns, Array<char *> *bad)
             slot->line = first;
         if (c.kind == CheckKind::Next) {
             int i = slot->line;
-            if (i < 0 || i + 1 >= f->lines.n ||
+            if (i < 0 || i + 1 >= std::ssize(f->lines) ||
                 !regex_search(c.regex, f->lines[i + 1],
                               strlen(f->lines[i + 1]))) {
-                bad->add() =
-                    text_format("CHECK-NEXT %s: %s", c.function, c.pattern);
+                bad->push_back(
+                    text_format("CHECK-NEXT %s: %s", c.function, c.pattern));
                 slot->line = -1;
             } else
                 slot->line = i + 1;
         } else if (c.kind == CheckKind::Check && !hits)
-            bad->add() = text_format("CHECK %s: %s", c.function, c.pattern);
+            bad->push_back(text_format("CHECK %s: %s", c.function, c.pattern));
         else if (c.kind == CheckKind::Not && hits)
-            bad->add() = text_format("CHECK-NOT %s: %s (%d lines)", c.function,
-                                     c.pattern, hits);
+            bad->push_back(text_format("CHECK-NOT %s: %s (%d lines)",
+                                       c.function, c.pattern, hits));
         else if (c.kind == CheckKind::Count && hits != c.count)
-            bad->add() = text_format("COUNT %s: %s: %d, not %d", c.function,
-                                     c.pattern, hits, c.count);
+            bad->push_back(text_format("COUNT %s: %s: %d, not %d", c.function,
+                                       c.pattern, hits, c.count));
     }
     (void)last_names;
 }
 
 /* compile with the dump after the stage; the status, the stderr text */
 int shape_compile(const ShapeSuite *s, const char *source, const char *triple,
-                  Directives &d, const Array<char *> &items,
-                  Array<char *> &more_flags, char **err)
+                  Directives &d, const common::vector<char *> &items,
+                  common::vector<char *> &more_flags, char **err)
 {
-    Array<char *> args;
-    args.add() = text_format("--target=%s", triple);
-    args.add() = text_dup(d.level);
-    args.add() = text_dup("-w");
-    args.add() = text_format("-I%s/src/test/rt/include", s->root);
-    args.add() = text_format("-fvir-dump-after=%s", d.stage);
-    for (int i = 0; i < d.flags.n; i++)
-        args.add() = d.flags[i];
-    for (int i = 0; i < more_flags.n; i++)
-        args.add() = more_flags[i];
+    common::vector<char *> args;
+    args.push_back(text_format("--target=%s", triple));
+    args.push_back(text_dup(d.level));
+    args.push_back(text_dup("-w"));
+    args.push_back(text_format("-I%s/src/test/rt/include", s->root));
+    args.push_back(text_format("-fvir-dump-after=%s", d.stage));
+    for (int i = 0; i < std::ssize(d.flags); i++)
+        args.push_back(d.flags[i]);
+    for (int i = 0; i < std::ssize(more_flags); i++)
+        args.push_back(more_flags[i]);
     char *list = text_dup("");
-    if (items.n)
-        list = text_dup(items.v[0]);
-    for (int i = 1; i < items.n; i++) {
-        char *joined = text_format("%s,%s", list, items.v[i]);
+    if (!items.empty())
+        list = text_dup(items[0]);
+    for (int i = 1; i < std::ssize(items); i++) {
+        char *joined = text_format("%s,%s", list, items[i]);
         free(list);
         list = joined;
     }
-    args.add() = text_format("-fvir-passes=%s", list);
-    args.add() = text_dup("-S");
-    args.add() = text_dup("-o");
-    args.add() = text_dup(port::NULL_DEVICE);
-    args.add() = text_dup(source);
+    args.push_back(text_format("-fvir-passes=%s", list));
+    args.push_back(text_dup("-S"));
+    args.push_back(text_dup("-o"));
+    args.push_back(text_dup(port::NULL_DEVICE));
+    args.push_back(text_dup(source));
     /* the dump goes to the process's standard error: this runs in a child of its own */
     Capture capture;
     capture_begin(&capture);
     char *diagnostics = nullptr;
-    int status = compile_capture(s->root, args.v, args.n, &diagnostics);
+    int status = compile_capture(s->root, args.data(),
+                                 static_cast<int>(args.size()), &diagnostics);
     char *out = nullptr, *dump = nullptr;
     size_t out_length = 0, dump_length = 0;
     capture_end(&capture, &out, &out_length, &dump, &dump_length);
@@ -315,10 +317,10 @@ bool broken(int status, const char *err)
 char *judge_target(const ShapeSuite *s, const char *source, const char *target,
                    const char *triple, Directives &d)
 {
-    Array<char *> items, none;
-    items.add() = text_dup("verify");
-    for (int i = 0; i < d.passes.n; i++)
-        items.add() = d.passes[i];
+    common::vector<char *> items, none;
+    items.push_back(text_dup("verify"));
+    for (int i = 0; i < std::ssize(d.passes); i++)
+        items.push_back(d.passes[i]);
     char *err = nullptr;
     int status = shape_compile(s, source, triple, d, items, none, &err);
     if (broken(status, err)) {
@@ -327,51 +329,51 @@ char *judge_target(const ShapeSuite *s, const char *source, const char *target,
             first += strlen(first) - 1500;
         return text_format("%s: does not compile cleanly:\n%s", target, first);
     }
-    Array<Function> fns;
+    common::vector<Function> fns;
     functions_read(err, &fns);
-    Array<char *> bad;
+    common::vector<char *> bad;
     failed_checks(d, fns, &bad);
-    if (bad.n) {
+    if (!bad.empty()) {
         char *joined = text_format("%s: %s", target, bad[0]);
-        for (int i = 1; i < bad.n; i++) {
+        for (int i = 1; i < std::ssize(bad); i++) {
             char *more = text_format("%s; %s", joined, bad[i]);
             free(joined);
             joined = more;
         }
         return joined;
     }
-    if (d.without.n) {
+    if (!d.without.empty()) {
         char *err2 = nullptr;
         status = shape_compile(s, source, triple, d, items, d.without, &err2);
         if (broken(status, err2))
             return text_format(
                 "%s: does not compile cleanly with the WITHOUT flags", target);
-        Array<Function> fns2;
+        common::vector<Function> fns2;
         functions_read(err2, &fns2);
-        Array<char *> bad2;
+        common::vector<char *> bad2;
         failed_checks(d, fns2, &bad2);
-        if (!bad2.n)
+        if (bad2.empty())
             return text_format("%s: the checks hold with the WITHOUT flags "
                                "too: they do not show it",
                                target);
     }
     if (strcmp(d.row, "none")) {
-        Array<char *> off;
-        off.add() = text_dup("verify");
-        off.add() = text_format("-%s", d.row);
-        for (int i = 0; i < d.passes.n; i++)
-            off.add() = d.passes[i];
+        common::vector<char *> off;
+        off.push_back(text_dup("verify"));
+        off.push_back(text_format("-%s", d.row));
+        for (int i = 0; i < std::ssize(d.passes); i++)
+            off.push_back(d.passes[i]);
         char *err3 = nullptr;
         status = shape_compile(s, source, triple, d, off, none, &err3);
         if (broken(status, err3))
             return text_format(
                 "%s: does not compile cleanly with -fvir-passes=-%s", target,
                 d.row);
-        Array<Function> fns3;
+        common::vector<Function> fns3;
         functions_read(err3, &fns3);
-        Array<char *> bad3;
+        common::vector<char *> bad3;
         failed_checks(d, fns3, &bad3);
-        if (!bad3.n)
+        if (bad3.empty())
             return text_format("%s: the checks hold with -fvir-passes=-%s too: "
                                "they do not show the row",
                                target, d.row);
@@ -402,7 +404,7 @@ char *judge_shape(void *, const Instance &instance)
     directives_read(text, &d);
     if (d.error)
         return d.error;
-    if (!d.row || !d.checks.n)
+    if (!d.row || d.checks.empty())
         return text_dup("no ROW or no CHECK");
     if (d.a64) {
         char *why = judge_target(s, source, "a64", "aarch64-linux-gnu", d);
@@ -425,7 +427,7 @@ int run_shape(const Host &h, const Options &o)
         "workspace", FixtureSuite);
     char *directory = text_format("%s/src/test/vir-shape", h.source_root);
     const std::array<const char *, 2> suffixes = {".c", ".cpp"};
-    Array<char *> files;
+    common::vector<char *> files;
     files_below(directory, suffixes.data(), 2, &files);
     for (char *file : files) {
         size_t length = 0;

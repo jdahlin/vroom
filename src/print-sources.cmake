@@ -5,7 +5,7 @@ set(CMAKE_HOST_WIN32 TRUE)
 include("${CMAKE_CURRENT_LIST_DIR}/sources.cmake")
 set(vxx_files bin/v++/v++.cpp ${LEX_SRC} ${LIB_SRC} ${AS_FILES} ${as_SRC} ${obj_SRC}
   ${PP_SRC} ${pp_SRC} ${cc_SRC} ${codegen_SRC} ${driver_SRC} ${vir_SRC} ${gen_SRC} ${VIRA_SRC} ${cplusplus_SRC}
-  ${cxxlower_SRC} ${rust_SRC})
+  ${rust_SRC})
 list(REMOVE_DUPLICATES vxx_files)
 list(JOIN vxx_files "\n" text)
 message("${text}")

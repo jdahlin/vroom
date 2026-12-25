@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [ext:gnu_zero_length_array]: no element is made, whose class need not have a default constructor
 struct Q { int* p; Q(const Q&); Q(int); ~Q(); };
 struct At { At(const Q& q) : m(q) {} Q m; };

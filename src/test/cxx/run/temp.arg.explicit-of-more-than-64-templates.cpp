@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.arg.explicit]: explicit arguments of a name with any number of function templates
 extern "C" int printf(const char *, ...);
 template <int I> struct Tag {};
