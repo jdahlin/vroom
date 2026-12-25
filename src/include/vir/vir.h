@@ -577,7 +577,8 @@ struct Function {
     uint32_t location_count;
     vir::DebugValue *debug_values;
     uint32_t debug_value_count;
-    bool debug_values_dropped; /* the table was full: no variable has a value (debug_value_push) */
+    /* the table was full: no variable has a value (debug_value_push) */
+    bool debug_values_dropped;
     uint32_t *
         scratch; /* per value: scratch for the running pass, undefined between passes */
     uint32_t

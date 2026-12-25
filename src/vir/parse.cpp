@@ -2487,8 +2487,7 @@ static void parse_function_finish(vir::ParseState *p,
         uint32_t end = f->insn_count;
 
         f->insn_count = nconst + d.before; /* (debug_value_add's place) */
-        vir::DebugValue *record =
-            vir::debug_value_add(f, d.variable, d.value);
+        vir::DebugValue *record = vir::debug_value_add(f, d.variable, d.value);
         if (record && d.memory)
             record->constant.flags = vir::VIR_DEBUG_VALUE_MEMORY;
         f->insn_count = end;
