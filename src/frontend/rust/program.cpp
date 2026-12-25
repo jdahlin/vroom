@@ -538,7 +538,8 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
             unit.error(last.at, "E0220", "associated type `%.*s` not found",
                        unit.length_of(last.name), unit.text_of(last.name));
         else
-            unit.error(last.at, "E0412", "cannot find type `%.*s`",
+            unit.error(last.at, "E0425",
+                       "cannot find type `%.*s` in this scope",
                        unit.length_of(last.name), unit.text_of(last.name));
         return types.unknown();
     }

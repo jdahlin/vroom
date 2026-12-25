@@ -42,6 +42,8 @@ struct Environment {
 struct SignatureTypes {
     List<Type *> parameters;
     Type *result = nullptr;
+    /* of a bound on a closure: Fn, FnMut or, Move, any */
+    Use called_by = Use::Move;
 };
 
 /* an impl and the arguments of its generics */
@@ -245,6 +247,8 @@ class Program
     Type *projected(const TypeParameter &p);
     /* how a call of f uses it, itself or through a reference */
     /* ... with that many arguments, if it is known */
+    /* t is Fn, FnMut or FnOnce */
+    Use use_of(const Trait &t) const;
     Use use_of_call(Type *f, int arguments = -1);
     /* the bounds in scope say that wanted.self() has the trait; the only one
        that does is `by` */
@@ -435,6 +439,10 @@ class Program
     {
         return constant_of(e, types.usize, in);
     }
+    /* ... in [x; e] */
+    Type *repeat_of(Expression &e, const Environment &asked);
+    /* whether e names a const parameter, or Self with one */
+    bool names_constant(const Expression &e, const Environment &in) const;
     /* e as a const parameter's argument, whose type is `of` */
     Type *constant_of(Expression &e, Type *of, const Environment &asked);
     /* whether what was evaluated names a parameter that is not known */
@@ -449,6 +457,7 @@ class Program
     TraitRef constant_owner(const TraitRef &from, Name name, Constant *&out);
     bool constant_is(const TraitRef &of, const Constant &c,
                      const TypeBinding &binding, const Environment &in);
+    void find_forms(Impl &i, const Environment &in);
     bool match_header(Impl &i, const TraitRef &wanted, Environment &in);
     /* a type's constant was of a parameter that is not known yet */
     bool has_open_constants = false;

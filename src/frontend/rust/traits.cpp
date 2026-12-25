@@ -977,9 +977,67 @@ static bool may_be_for(const TypeSyntax &written, const Type &t)
     }
 }
 
+/* whether all types that t may become are of the form it has now */
+static bool has_form(const Type &t)
+{
+    switch (t.kind) {
+    case Type::Kind::Bool:
+    case Type::Kind::Character:
+    case Type::Kind::Integer:
+    case Type::Kind::Float:
+    case Type::Kind::Str:
+    case Type::Kind::Never:
+    case Type::Kind::Tuple:
+    case Type::Kind::Array:
+    case Type::Kind::Slice:
+    case Type::Kind::Reference:
+    case Type::Kind::Pointer:
+    case Type::Kind::Adt:
+    case Type::Kind::Function:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* false: t is of another form than all types of an impl's header.  (most impls
+   of a trait like From are refused here, before anything is made for them) */
+static bool may_be_of_form(const Type *form, const Type &t)
+{
+    if (!form)
+        return true;
+    if (t.is(Type::Kind::Unknown))
+        return t.unknown == Type::Unknown::Any || form->is_number();
+    if (t.is(Type::Kind::Opaque))
+        return true;
+    if (t.kind != form->kind || t.adt != form->adt)
+        return false;
+    return !t.is_number() || &t == form;
+}
+
+/* in: nothing is known of i's arguments yet, but in.self is what it is for */
+void Program::find_forms(Impl &i, const Environment &in)
+{
+    i.has_forms = true;
+    OwnedArray<Type *> header;
+    header.append(in.self);
+    if (i.trait && i.trait->generics.count > 0) {
+        const TraitRef trait = convert_trait(*i.trait_path, in.self, in, false);
+        if (trait.arguments.count > 1)
+            header.append(trait.arguments[1]);
+    }
+    for (size_t n = 0; n < header.size(); n++) {
+        const Type *t = TypeTable::known(header[n]);
+        if (!names_missing && has_form(*t))
+            i.forms[n] = t;
+    }
+}
+
 bool Program::match_header(Impl &i, const TraitRef &wanted, Environment &in)
 {
     in.self = self_of(i, in);
+    if (!i.has_forms)
+        find_forms(i, in);
     bool matches = types.unify(in.self, wanted.self());
     if (!matches || wanted.arguments.count < 2)
         return matches;
@@ -1004,7 +1062,10 @@ bool Program::match_impl(Impl &i, const TraitRef &wanted,
     if (depth > deepest)
         matches_cut++;
     if (depth > deepest || has_overflowed || i.names_missing ||
-        !may_be_for(*i.self_type, *TypeTable::known(wanted.self())))
+        !may_be_for(*i.self_type, *TypeTable::known(wanted.self())) ||
+        !may_be_of_form(i.forms[0], *TypeTable::known(wanted.self())) ||
+        (wanted.arguments.count > 1 &&
+         !may_be_of_form(i.forms[1], *TypeTable::known(wanted.arguments[1]))))
         return false;
     /* (nor may two bounds each ask for two more, and so on) */
     if (!matching)
@@ -1303,6 +1364,15 @@ TraitRef Program::with_self(const TraitRef &of, Type *self)
         arguments.append(argument);
     arguments[0] = self;
     return {.trait = of.trait, .arguments = unit.pool.list(arguments)};
+}
+
+Use Program::use_of(const Trait &t) const
+{
+    if (&t == call_shared_trait)
+        return Use::Read;
+    if (&t == call_mutable_trait)
+        return Use::Write;
+    return Use::Move;
 }
 
 Use Program::use_of_call(Type *f, int arguments)

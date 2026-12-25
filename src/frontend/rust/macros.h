@@ -122,7 +122,7 @@ bool closes(TokenKind kind);
 Module *crate_of(const Unit &unit, Location at);
 
 /* parse-items.cpp: a source's tokens, by the keywords of the edition */
-List<Token> tokens_of(Unit &unit, uint32_t source, uint32_t edition);
+List<Token> tokens_of(Unit &unit, uint32_t source, const Tokenizing &how);
 /* an identifier's or keyword's name, or none */
 Name word_of(Unit &unit, const Token &token);
 /* whether a matcher's token is the call's */

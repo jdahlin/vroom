@@ -9,7 +9,7 @@
  * needed the types: operators, casts, literals' ranges, bounds, whether a
  * match has an arm for every value.
  *
- * Moves and borrows are not checked (doc/PLAN-rust.md).
+ * Moves are checked after it (flow.h); loans are not (doc/PLAN-rust.md).
  */
 #ifndef VCC_FRONTEND_RUST_CHECKER_H
 #define VCC_FRONTEND_RUST_CHECKER_H
@@ -140,6 +140,7 @@ class Checker
     bool check_body(Type *of);
     /* false: a bound of the function's `impl A` does not hold */
     bool settle_hidden(Unmet &missing, Location &at);
+    bool check_flow();
     void note_hidden();
     void erase_closures();
     Type *revealed(Type *t);
@@ -214,7 +215,7 @@ class Checker
     Type *check_try(Expression *e);
     void convert_error(Expression *e, Type *error, Type *to);
     bool is_place(const Expression *e) const;
-    void require_mutable(Expression *e, Location at);
+    void require_mutable(Expression *e, Location at, bool is_assigned);
     void check_matched(Expression *e, Pattern *p, Type *t);
     Type *dereferenced(Type *t, bool is_mutable, Type *&callee);
     void endless_dereference(Location at);

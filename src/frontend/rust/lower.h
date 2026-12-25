@@ -224,8 +224,9 @@ class CrateLowering
     /* an instance, checked with `with`, and its closures */
     void make(Type *definition, Checker &with);
     void make_later(Function &f);
-    void check_unused();
+    [[nodiscard]] bool check_unused();
     void check_unused(Function &f);
+    Type *next_pending();
     void make_closures(Checker &with);
     void make_closure(Type *closure);
 

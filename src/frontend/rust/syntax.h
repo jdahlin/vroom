@@ -456,6 +456,7 @@ struct Predicate {
     List<Path *> bounds;
     /* trait A: B<Item: C>: whatever has the trait A has it */
     bool is_implied = false;
+    bool has_binder = false; /* for<'a> */
 };
 
 struct Generics : List<Generic> {
@@ -489,6 +490,8 @@ struct Local {
     /* ... and its destructor there (lower-drops.cpp) */
     Owned *owned = nullptr;
     uint32_t owned_of = 0;
+    /* its place in the graph made last that has it (flow.h) */
+    uint32_t place = 0;
 };
 
 struct FieldPattern {
@@ -543,6 +546,8 @@ struct Pattern {
     /* result: the type of what it is matched against, the references read
        through before (default binding modes), and what it stands for */
     Type *type = nullptr;
+    /* the same before what `peeled` says */
+    Type *whole = nullptr;
     uint32_t peeled = 0;
     bool binds_reference = false;
     Local *local = nullptr;
@@ -860,6 +865,8 @@ struct Function {
     List<TypeSyntax *> opaques; /* the result's `impl A` */
     /* the instance that its body was checked for last */
     const Type *checked_for = nullptr;
+    /* what moves in it has been looked at, for all instances */
+    bool is_flow_checked = false;
     Block *body = nullptr;
     bool is_unsafe = false;
     bool is_constant = false;   /* const fn */
@@ -1007,6 +1014,7 @@ struct Constant {
     bool is_written = false;  /* ... it was: symbol, 0 if it has no bytes */
     /* Program::evaluate_constant's answer */
     bool is_evaluated = false, is_evaluating = false;
+    bool is_refused = false; /* its value is wrong */
     Evaluation evaluation{};
     Bits bits = 0;
     Type *type = nullptr;
@@ -1096,6 +1104,11 @@ struct Impl {
        generics (TraitRef) */
     Type *type = nullptr;
     List<Type *> trait_arguments;
+    /* what the type and the trait's first argument are, whatever the generics
+       stand for: a type of the form, without its arguments' types.  Null: not
+       known, or it depends on them */
+    std::array<const Type *, 2> forms{};
+    bool has_forms = false;
 };
 
 } // namespace rust

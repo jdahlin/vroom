@@ -1445,6 +1445,7 @@ void Parser::where_clause(Generics &of)
             continue;
         }
         const bool is_left_out = attributes().is_left_out;
+        const bool has_binder = at(TokenKind::For);
         if (higher_ranked() || is_left_out) {
             OwnedArray<Predicate> unused;
             TypeSyntax *subject = type();
@@ -1474,7 +1475,9 @@ void Parser::where_clause(Generics &of)
                 bool unused = false;
                 bounds(of_result, unused);
             } else {
+                const uint32_t which = predicates.size();
                 predicate_of(subject, predicates);
+                predicates[which].has_binder = has_binder;
             }
         }
         if (!take(TokenKind::Comma))
@@ -3207,10 +3210,11 @@ static bool names(const Token &t)
     }
 }
 
-List<Token> tokens_of(Unit &unit, uint32_t source, uint32_t edition)
+List<Token> tokens_of(Unit &unit, uint32_t source, const Tokenizing &how)
 {
+    const uint32_t edition = how.edition;
     OwnedArray<Token> made;
-    tokenize(unit, unit.sources[source], made);
+    tokenize(unit, unit.sources[source], made, how);
     /* reference.keywords.strict.edition2018 */
     if (edition < 2018)
         for (Token &t : made)
@@ -3228,7 +3232,7 @@ Parser::Parser(Unit &crate_unit, OwnedArray<UnreadBody> &function_bodies,
                uint32_t source_number, Module *into, const Parser *includer)
     : unit(crate_unit), bodies(function_bodies), source(source_number),
       scope(into), outer(includer),
-      tokens(tokens_of(crate_unit, source_number, into->edition))
+      tokens(tokens_of(crate_unit, source_number, {.edition = into->edition}))
 {
     current = tokens[0];
     allows_overflow = into->root()->allows_overflow;

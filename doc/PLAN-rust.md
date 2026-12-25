@@ -256,8 +256,11 @@ What differs from rustc:
 - `stringify!` breaks no long line, and next to a macro's variable may put a
   blank where rustc puts none.
 
-**Not checked: moves and borrows.**  A program rustc rejects for either
-compiles here.  An item of an inner block does not hide a variable of the
+**Moves, not loans.**  A use of what is moved, partly moved or not initialized, an
+assignment to what is not `mut` and a mutable borrow of what may not be changed are
+errors, found by a flow graph of each body (`flow.cpp`, `moves.cpp`).  Loans are not
+checked: a program rustc rejects for one (E0499, E0502, E0505, E0506, E0597, E0716) or
+for a lifetime compiles here.  An item of an inner block does not hide a variable of the
 same name outside it, as it does in Rust.
 
 What only a nightly rustc has, as rustc's own tests use it (a feature gate is

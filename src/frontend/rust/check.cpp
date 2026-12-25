@@ -3,6 +3,7 @@
  * checked once every type in it is known (checker.h).
  */
 #include "checker.h"
+#include "flow.h"
 #include "intrinsics.h"
 
 namespace rust
@@ -205,6 +206,7 @@ bool Checker::check_value(Constant &c, const Environment &in)
             good = false;
         }
     c.state = Constant::State::Checked;
+    c.is_refused = !good;
     /* (what its value is of) */
     if (good && c.type && !in.outer.count && !in.inner.count)
         c.type = types.erase(c.type);
@@ -782,7 +784,7 @@ bool Checker::is_impossible(const Environment &in)
                 Type *t = program.convert(*p.type, in);
                 if (program.bound_holds(*bound, t, in, missing))
                     continue;
-                if (!may_be_said(t, *bound, *in.module))
+                if (!p.has_binder && !may_be_said(t, *bound, *in.module))
                     unsatisfied(p.type->at, missing);
                 return true;
             }
@@ -1688,6 +1690,33 @@ void Checker::note_hidden()
     checked->unerased = unit.pool.list(found);
 }
 
+/* what depends on the order in which it runs.  (the library is taken as it
+   is) */
+bool Checker::check_flow()
+{
+    if (environment.module->in_core || program.is_checking_apart())
+        return true;
+    const uint32_t before = unit.errors;
+    FlowBody body;
+    if (checked) {
+        if (checked->function->is_flow_checked)
+            return true;
+        checked->function->is_flow_checked = true;
+        body.function = checked->function;
+    } else {
+        body.value = checked_constant->value;
+    }
+    Flow whole;
+    build_flow(program, body, whole);
+    check_moves(program, whole, nullptr);
+    for (const Type *t : closures) {
+        Flow one;
+        build_flow(program, {.closure = t->closure}, one);
+        check_moves(program, one, t);
+    }
+    return unit.errors == before;
+}
+
 void Checker::erase_closures()
 {
     for (const Type *t : closures) {
@@ -1723,6 +1752,7 @@ void Checker::erase()
     }
     for (Pattern *p : patterns) {
         p->type = types.erase(p->type);
+        p->whole = types.erase(p->whole);
         if (p->callee)
             p->callee = types.erase(p->callee);
     }
@@ -1831,6 +1861,7 @@ bool Checker::finish(uint32_t errors_before)
     }
     for (Pattern *p : patterns) {
         p->type = revealed(p->type);
+        p->whole = revealed(p->whole);
         if (p->callee)
             p->callee = revealed(p->callee);
     }
@@ -1875,6 +1906,8 @@ bool Checker::finish(uint32_t errors_before)
         if (unit.errors == errors_before)
             mismatch(c.at, c.expected, c.found);
     if (unit.errors != errors_before)
+        return false;
+    if (!check_flow())
         return false;
     note_hidden();
     erase_closures();

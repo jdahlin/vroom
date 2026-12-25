@@ -7,3 +7,9 @@ const-calls.rs:16:26: error: cannot call non-const function `value` in a constan
 const-calls.rs:17:22: error: cannot call non-const function `plain` in a constant [E0015]
    17 | static CALL: usize = plain();
       |                      ^
+const-calls.rs:14:5: error: cannot call non-const function `plain` in a constant [E0015]
+   14 |     plain()
+      |     ^
+const-calls.rs:26:17: error: cannot call non-const function `plain` in a constant [E0015]
+   26 |     let a = [0; plain()];
+      |                 ^

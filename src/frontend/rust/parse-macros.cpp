@@ -228,6 +228,11 @@ void Parser::macro_nodes(MacroNodes &out, uint32_t end)
         MacroNode token;
         token.token = current;
         token.at = current.at;
+        /* (a comment in a matcher matches nothing) */
+        if (out.is_matcher && current.is_comment) {
+            advance();
+            continue;
+        }
         if (!take(TokenKind::Dollar)) {
             advance();
             out.nodes.append(token);
@@ -1010,7 +1015,8 @@ bool Parser::enter_file(const Path &name, Stream &outside)
     if (!included_file(file, false))
         return false;
     outside = here();
-    tokens = tokens_of(unit, file, scope->edition);
+    tokens = tokens_of(
+        unit, file, {.edition = scope->edition, .may_have_frontmatter = false});
     go_to(0);
     expansions++;
     return true;

@@ -179,8 +179,11 @@ struct ClosureType {
     Type *once = nullptr;
     uint32_t once_symbol = 0;
     bool is_once = false; /* it is one's `once` */
-    /* Read: it is Fn; Write: FnMut; Move: FnOnce */
+    /* Read: it is Fn; Write: FnMut; Move: FnOnce.  At most `most`, which is
+       what it is written as the argument for: a body that needs more is wrong
+       itself (check_moves) */
     Use use = Use::Read;
+    Use most = Use::Move;
     Type *next = nullptr; /* Expression::closure_types */
 };
 

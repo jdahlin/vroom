@@ -768,6 +768,24 @@ void CrateLowering::lower_main()
     object.function_body(symbol, built, named);
 }
 
+/* the function to make next; null: there is none.  Once there is an error only
+   what else may be wrong is of interest: the library's stay, for a constant
+   that calls one */
+Type *CrateLowering::next_pending()
+{
+    size_t n = pending.size();
+    if (program.unit.errors)
+        while (n && pending[n - 1]->function->module->in_core)
+            n--;
+    if (!n)
+        return nullptr;
+    Type *next = pending[n - 1];
+    for (; n < pending.size(); n++)
+        pending[n - 1] = pending[n];
+    pending.resize(pending.size() - 1);
+    return next;
+}
+
 /* a function without parameters is made whether it is called or not */
 void CrateLowering::make_later(Function &f)
 {
@@ -815,18 +833,14 @@ bool CrateLowering::run()
                 program.layout_of(program.constant_type(*c));
                 checker.check_constant(*c);
             }
-    if (unit.errors)
-        return false;
     for (Constant *c : unit.constants)
-        if (!c->module->in_core && !c->function)
+        if (!c->module->in_core && !c->function && !c->is_refused)
             evaluate(*c);
     for (const Impl *i : unit.impls)
         for (Constant *c : i->constants)
             if (!i->module->in_core && i->generics.empty() &&
-                c->function->generics.empty())
+                c->function->generics.empty() && !c->is_refused)
                 evaluate(*c);
-    if (unit.errors)
-        return false;
     /* (the last is made first: errors come in the source's order) */
     for (size_t n = unit.impls.size(); n-- > 0;) {
         const Impl &i = *unit.impls[n];
@@ -845,9 +859,7 @@ bool CrateLowering::run()
             static_symbol(*c);
     /* (a function made adds those it calls, the next ones made: a chain of
        instances without an end is found before all its branches are) */
-    while (!(pending.empty() && pending_closures.empty() &&
-             pending_drops.empty()) &&
-           !is_too_deep) {
+    while (!is_too_deep) {
         if (!pending_closures.empty()) {
             Type *c = pending_closures[pending_closures.size() - 1];
             pending_closures.resize(pending_closures.size() - 1);
@@ -860,28 +872,34 @@ bool CrateLowering::run()
             make_drop(of);
             continue;
         }
-        Type *definition = pending[pending.size() - 1];
-        pending.resize(pending.size() - 1);
+        Type *definition = next_pending();
+        if (!definition)
+            break;
         make(definition, checker);
     }
-    if (!unit.errors)
-        check_unused();
-    return !unit.errors;
+    if (is_too_deep)
+        return false;
+    return check_unused();
 }
 
 /* the generic functions nothing has made an instance of, and what a trait
-   gives: they are checked as what they are for any type */
-void CrateLowering::check_unused()
+   gives: they are checked as what they are for any type.  With an error before
+   this, all functions that have not been checked yet.  false: there are
+   errors */
+bool CrateLowering::check_unused()
 {
     const Unit &unit = program.unit;
-    for (Function *f : unit.functions)
-        check_unused(*f);
-    for (const Impl *i : unit.impls)
-        for (Function *f : i->functions)
+    /* (a body's own items are added while it is parsed) */
+    size_t functions = 0, impls = 0, traits = 0;
+    while (functions < unit.functions.size())
+        check_unused(*unit.functions[functions++]);
+    while (impls < unit.impls.size())
+        for (Function *f : unit.impls[impls++]->functions)
             check_unused(*f);
-    for (const Trait *t : unit.traits)
-        for (Function *f : t->functions)
+    while (traits < unit.traits.size())
+        for (Function *f : unit.traits[traits++]->functions)
             check_unused(*f);
+    return !unit.errors;
 }
 
 void CrateLowering::check_unused(Function &f)

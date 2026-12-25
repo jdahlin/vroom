@@ -197,9 +197,10 @@ static uint32_t digit_value(char c)
 class Lexer
 {
   public:
-    Lexer(Unit &in, const SourceText &source, OwnedArray<Token> &tokens)
+    Lexer(Unit &in, const SourceText &source, OwnedArray<Token> &tokens,
+          const Tokenizing &options)
         : unit(in), text(source.text), length(source.length), base(source.base),
-          out(tokens)
+          out(tokens), how(options)
     {
     }
     void run();
@@ -215,6 +216,12 @@ class Lexer
         if (at + ahead >= length)
             return 0;
         return text[at + ahead];
+    }
+    /* reference.tokens.reserved-prefix: a name right before a quote or # is
+       part of one token */
+    bool has_prefixes() const
+    {
+        return how.edition >= 2021;
     }
     void skip_blanks();
     bool at_shebang();
@@ -243,6 +250,7 @@ class Lexer
     uint32_t at = 0;
     uint32_t in_macro = 0; /* the delimiters open since a macro's first */
     OwnedArray<Token> &out;
+    const Tokenizing &how;
     OwnedArray<uint8_t> bytes;
 };
 
@@ -604,7 +612,8 @@ void Lexer::quote(Token &made)
         uint32_t saved = at;
         at++;
         /* 'r#a */
-        if (text[at] == 'r' && next() == '#' && is_name_start(next(2)))
+        if (has_prefixes() && text[at] == 'r' && next() == '#' &&
+            is_name_start(next(2)))
             at += 2;
         uint32_t name = at;
         character();
@@ -743,13 +752,13 @@ void Lexer::token(Token &made)
     } else if (c == 'r' && raw_after) {
         at++;
         raw_string(made, TokenKind::String);
-    } else if ((c == 'b' || c == 'c') && next() == '"') {
+    } else if ((c == 'b' || (c == 'c' && has_prefixes())) && next() == '"') {
         at++;
         TokenKind kind = TokenKind::ByteString;
         if (c == 'c')
             kind = TokenKind::CString;
         string(made, kind);
-    } else if ((c == 'b' || c == 'c') && next() == 'r' &&
+    } else if ((c == 'b' || (c == 'c' && has_prefixes())) && next() == 'r' &&
                (next(2) == '"' || next(2) == '#')) {
         at += 2;
         TokenKind kind = TokenKind::ByteString;
@@ -867,7 +876,8 @@ void Lexer::run()
     if (at_shebang())
         while (at < length && text[at] != '\n')
             at++;
-    skip_frontmatter();
+    if (how.may_have_frontmatter)
+        skip_frontmatter();
     for (;;) {
         skip_blanks();
         Token made;
@@ -898,9 +908,10 @@ void intern_keywords(Unit &unit)
     }
 }
 
-void tokenize(Unit &unit, const SourceText &source, OwnedArray<Token> &out)
+void tokenize(Unit &unit, const SourceText &source, OwnedArray<Token> &out,
+              const Tokenizing &how)
 {
-    Lexer(unit, source, out).run();
+    Lexer(unit, source, out, how).run();
 }
 
 } // namespace rust

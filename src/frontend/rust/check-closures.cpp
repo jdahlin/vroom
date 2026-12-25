@@ -42,6 +42,7 @@ bool Checker::expects_call(const List<Path *> &bounds, Type *of,
         out.parameters = TypeTable::known(wanted.arguments[1])->arguments;
         if (is_async)
             return true;
+        out.called_by = program.use_of(*t);
         for (const TypeBinding &binding : bound->last().bindings)
             out.result = program.convert(*binding.type, in);
         return true;
@@ -72,7 +73,8 @@ bool Checker::expected_call(Type *expected, SignatureTypes &out)
         expected->trait->marker == Marker::Callable) {
         out = {.parameters =
                    TypeTable::known(expected->arguments[0])->arguments,
-               .result = expected->arguments[1]};
+               .result = expected->arguments[1],
+               .called_by = program.use_of(*expected->trait)};
         return true;
     }
     if (expected->is(Type::Kind::Object) && expected->trait) {
@@ -187,6 +189,7 @@ Type *Checker::check_closure(Expression *e, Type *expected)
     if (!expected_call(expected, wanted) ||
         wanted.parameters.count != e->parameters.count)
         wanted = {};
+    c.most = wanted.called_by;
     Type *outer_result = result, *outer_closure = closure;
     OpenLoop *outer_loops = loops;
     const size_t outer_scope = scope.size();
@@ -831,6 +834,9 @@ void CaptureWalk::value(Expression *e)
         return;
     case Expression::Kind::Constant: /* (it has variables of its own) */
         return;
+    case Expression::Kind::Repeat: /* (the count is a constant) */
+        value(e->left);
+        return;
     default:
         break;
     }
@@ -855,6 +861,7 @@ void CaptureWalk::run()
     c.resumed = program.types.resolve(c.resumed, true);
     c.use = Use::Read;
     value(c.expression->left);
+    c.use = std::min(c.use, c.most);
     OwnedArray<Capture> captures;
     for (const Capture &used : found)
         append_capture(used, captures);
@@ -988,7 +995,7 @@ void Checker::finish_closure_use(Expression *e)
     e->copies_callee = !count && !f->is_open() && e->calls_by == Use::Move &&
                        program.is_copy(f);
     if (!count && is_place(e->left) && e->calls_by == Use::Write)
-        require_mutable(e->left, e->left->at);
+        require_mutable(e->left, e->left->at, false);
 }
 
 } // namespace rust

@@ -225,7 +225,7 @@ void Checker::check_matched(Expression *e, Pattern *p, Type *t)
 {
     check_pattern(p, t, Binding::Value);
     if (e->adjustment == Adjustment::None && is_place(e) && borrows_mutable(p))
-        require_mutable(e, p->at);
+        require_mutable(e, p->at, false);
 }
 
 void Checker::check_binding(Pattern *p, Type *type, Binding mode)
@@ -476,6 +476,7 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
     p->known = nullptr;
     p->callee = nullptr;
     Type *written = type;
+    p->whole = type;
     type = settled(type);
     Pattern::Kind kind = p->kind;
     if (kind == Pattern::Kind::Binding && !p->element && !p->by_reference &&

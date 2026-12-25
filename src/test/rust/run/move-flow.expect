@@ -1,0 +1,13 @@
+vtest-expect exit=0
+1 2 3 8
+4
+2
+b b
+bb
+kept
+hello!
+[1, 1, 2, 3]
+8
+Ok(2) Err("no")
+q 2 1
+0

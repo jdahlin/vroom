@@ -341,7 +341,13 @@ std::string_view testing_source(); /* what runs the tests of --test */
 /* the keywords' names, the first interned: by TokenKind */
 void intern_keywords(Unit &unit);
 /* the tokens of one of the unit's texts, ended by TokenKind::End */
-void tokenize(Unit &unit, const SourceText &source, OwnedArray<Token> &out);
+/* how a source's tokens are read */
+struct Tokenizing {
+    uint32_t edition = 2024;
+    bool may_have_frontmatter = true;
+};
+void tokenize(Unit &unit, const SourceText &source, OwnedArray<Token> &out,
+              const Tokenizing &how = {});
 /* c in UTF-8 */
 void append_utf8(OwnedArray<uint8_t> &bytes, uint32_t c);
 /* a crate from its root file's text on, its modules' files too */

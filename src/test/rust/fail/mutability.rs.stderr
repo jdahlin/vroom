@@ -1,0 +1,54 @@
+mutability.rs:37:5: error: cannot assign twice to immutable variable `x` [E0384]
+   37 |     x = 2;
+      |     ^
+mutability.rs:43:9: error: cannot assign twice to immutable variable `x` [E0384]
+   43 |         x = 1;
+      |         ^
+mutability.rs:48:5: error: cannot assign twice to immutable variable `x` [E0384]
+   48 |     x = 2;
+      |     ^
+mutability.rs:52:5: error: cannot borrow `x` as mutable, as it is not declared as mutable [E0596]
+   52 |     x.clear();
+      |     ^
+mutability.rs:55:10: error: cannot borrow `x` as mutable, as it is not declared as mutable [E0596]
+   55 | fn again(x: String) {
+      |          ^
+mutability.rs:61:7: error: cannot borrow `x.a` as mutable, as it is behind a `&` reference [E0596]
+   61 |     x.a.clear();
+      |       ^
+mutability.rs:62:7: error: cannot assign to `x.b`, as it is behind a `&` reference [E0594]
+   62 |     x.b = String::new();
+      |       ^
+mutability.rs:66:7: error: cannot assign to `*x.a`, as it is behind a `&` reference [E0594]
+   66 |     x.a = String::new();
+      |       ^
+mutability.rs:69:14: error: cannot assign to `z.a`, as it is behind a `*const` pointer [E0594]
+   69 |         (*z).a = String::new();
+      |              ^
+mutability.rs:75:5: error: cannot assign to `FIXED`, as it is an immutable static item [E0594]
+   75 |     FIXED = 2;
+      |     ^
+mutability.rs:82:17: error: cannot borrow `x.0` as mutable, as its variable is not declared as mutable [E0596]
+   82 |     if let Some(ref mut y) = x {
+      |                 ^
+mutability.rs:88:5: error: cannot assign to data in an index of `Shared` [E0594]
+   88 |     s[1] = 2;
+      |     ^
+mutability.rs:89:13: error: cannot borrow data in an index of `Shared` as mutable [E0596]
+   89 |     let r = &mut s[2];
+      |             ^
+mutability.rs:96:5: error: cannot borrow `d` as mutable, as it is not declared as mutable [E0596]
+   96 |     d();
+      |     ^
+mutability.rs:93:20: error: cannot assign to `x`, as it is not declared as mutable [E0594]
+   93 |     let mut c = || x = 1;
+      |                    ^
+mutability.rs:108:13: error: cannot assign to `x`, as it is captured by a `Fn` closure [E0594]
+  108 |     call(|| x = 1);
+      |             ^
+mutability.rs:109:18: error: cannot move out of `s`, a captured variable in an `Fn` or `FnMut` closure [E0507]
+  109 |     call(|| drop(s));
+      |                  ^
+mutability.rs:110:24: error: cannot move out of `t`, a captured variable in an `Fn` or `FnMut` closure [E0507]
+  110 |     call_again(|| drop(t));
+      |                        ^

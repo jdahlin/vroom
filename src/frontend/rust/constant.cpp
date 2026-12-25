@@ -671,6 +671,45 @@ bool Program::is_generic(const Expression &e, const Environment &in,
     return is;
 }
 
+bool Program::names_constant(const Expression &e, const Environment &in) const
+{
+    bool names = false;
+    for (const Token &t : e.written)
+        for (const Generics *generics : {&in.outer, &in.inner})
+            for (const Generic &g : *generics)
+                names = names || (g.constant && g.name == t.name &&
+                                  t.kind == TokenKind::Identifier);
+    return names;
+}
+
+/* rustc's const_evaluatable_unchecked: a repeat's count may be of a type
+   parameter.  Its value is known where what the parameter stands for is;
+   for any type it is taken to be 0 */
+Type *Program::repeat_of(Expression &e, const Environment &asked)
+{
+    if (!asked.module || asked.module->root()->has_generic_constants ||
+        !is_generic(e, asked, false) || names_constant(e, asked))
+        return length_of(e, asked);
+    if (is_for_any || (scope && scope->is_for_any))
+        return types.constant(types.usize, 0);
+    Environment in = asked;
+    OwnedArray<Type *> known;
+    for (Type *argument : in.arguments)
+        known.append(types.erase(argument));
+    in.arguments = {.items = known.data(), .count = known.size()};
+    if (in.self)
+        in.self = types.erase(in.self);
+    Bits value = 0;
+    const Evaluation done = evaluate_whole(e, types.usize, in, value);
+    if (done == Evaluation::Done)
+        return types.constant(types.usize, value);
+    if (done == Evaluation::NotConstant)
+        unit.unsupported(e.at, "this expression as an array's length");
+    else
+        unit.error(e.at, "E0080", "evaluation of constant value failed");
+    return types.unknown();
+}
+
 Type *Program::constant_of(Expression &e, Type *of, const Environment &asked)
 {
     Module *where = asked.module;

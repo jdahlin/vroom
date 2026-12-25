@@ -977,20 +977,8 @@ Type *Checker::check_method_call(Expression *e, Type *expected)
                    "cannot move a value of type `%s`, whose size is not known",
                    spelled.c_str());
     }
-    if (e->borrows_mutable) {
-        Type *through = settled(used_type(e->left));
-        bool is_mutable = true;
-        for (uint32_t i = 0; i < e->peeled; i++) {
-            is_mutable = is_mutable && through->is_mutable;
-            through = TypeTable::known(through->element);
-        }
-        if (!e->peeled && is_place(e->left))
-            require_mutable(e->left, e->left->at);
-        else if (!is_mutable)
-            unit.error(e->left->at, "E0596",
-                       "cannot borrow this as mutable, as it is behind a `&` "
-                       "reference");
-    }
+    if (e->borrows_mutable && !e->peeled && is_place(e->left))
+        require_mutable(e->left, e->left->at, false);
     SignatureTypes signature = program.signature_of(found);
     check_arguments(e, signature.parameters, 1, false,
                     expected_parameters(signature, expected));

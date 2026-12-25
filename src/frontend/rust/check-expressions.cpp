@@ -213,8 +213,9 @@ bool Checker::coerce(Expression *e, Type *to)
     if (from->is(Type::Kind::Reference) && to->is(Type::Kind::Reference) &&
         !TypeTable::known(to->element)->is_open())
         settled(from->element);
-    e->is_reborrowed = from->is_mutable && to->is(Type::Kind::Reference) &&
-                       from->is(Type::Kind::Reference);
+    e->is_reborrowed =
+        from->is_mutable && from->is(Type::Kind::Reference) &&
+        (to->is(Type::Kind::Reference) || to->is(Type::Kind::Pointer));
     if (from == to)
         return true;
     if (from->is(Type::Kind::Never)) {
@@ -399,22 +400,18 @@ void Checker::without_implicit(Expression *&e)
         e = e->left;
 }
 
-/* reference.expressions.mut: e may be written to, or borrowed as &mut */
-void Checker::require_mutable(Expression *e, Location at)
+/* reference.expressions.mut: e is written to, or borrowed as &mut.  Here only
+   what a trait has to give for it is asked; the rest is check_moves' */
+void Checker::require_mutable(Expression *e, Location at, bool is_assigned)
 {
-    /* the reference the place is reached through, if any */
-    Type *through = nullptr;
+    const char *code = "E0596", *how = "borrow";
+    const char *as = " as mutable";
+    if (is_assigned) {
+        code = "E0594";
+        how = "assign to";
+        as = "";
+    }
     switch (e->kind) {
-    case Expression::Kind::Path:
-        if (e->local && !e->local->is_mutable)
-            unit.error(at, "E0596",
-                       "cannot change `%.*s`, as it is not declared as mutable",
-                       unit.length_of(e->local->name),
-                       unit.text_of(e->local->name));
-        else if (e->constant && e->constant->is_static &&
-                 !e->constant->is_mutable)
-            unit.error(at, "E0594", "cannot assign to immutable static item");
-        return;
     case Expression::Kind::Dereference:
         if (e->callee) {
             Type *of = settled(used_type(e->left));
@@ -422,47 +419,38 @@ void Checker::require_mutable(Expression *e, Location at)
                 of = settled(of->element);
             if (!dereferenced(of, true, e->callee)) {
                 Spelled spelled(types, of);
-                unit.error(at, "E0596",
-                           "cannot borrow data in a dereference of `%s` as "
-                           "mutable",
-                           spelled.c_str());
+                unit.error(at, code,
+                           "cannot %s data in a dereference of `%s`%s", how,
+                           spelled.c_str(), as);
                 return;
             }
+            is_assigned = false;
         } else {
-            through = TypeTable::known(used_type(e->left));
+            const Type *through = TypeTable::known(used_type(e->left));
             for (uint32_t i = 0; i < e->peeled; i++)
                 through = TypeTable::known(through->element);
             if (!program.is_box(*through))
-                break;
+                return;
         }
         [[fallthrough]];
     case Expression::Kind::Field:
     case Expression::Kind::Index:
-        if (e->kind == Expression::Kind::Index && e->callee &&
-            !index_mutable(e)) {
-            Spelled spelled(types, TypeTable::known(e->callee->arguments[0]));
-            unit.error(at, "E0596",
-                       "cannot borrow data in an index of `%s` as mutable",
-                       spelled.c_str());
-            return;
+        if (e->kind == Expression::Kind::Index && e->callee) {
+            if (!index_mutable(e)) {
+                Spelled spelled(types,
+                                TypeTable::known(e->callee->arguments[0]));
+                unit.error(at, code, "cannot %s data in an index of `%s`%s",
+                           how, spelled.c_str(), as);
+                return;
+            }
+            is_assigned = false;
         }
-        if (!e->peeled) {
-            if (is_place(e->left))
-                require_mutable(e->left, at);
-            return;
-        }
-        through = TypeTable::known(used_type(e->left));
-        /* (one shared reference on the way makes the place shared) */
-        for (uint32_t i = 1; i < e->peeled && through->is_mutable; i++)
-            through = TypeTable::known(through->element);
-        break;
+        if (!e->peeled && is_place(e->left))
+            require_mutable(e->left, at, is_assigned);
+        return;
     default:
         return;
     }
-    if (!through->is_mutable && (through->is(Type::Kind::Reference) ||
-                                 through->is(Type::Kind::Pointer)))
-        unit.error(at, "E0594",
-                   "cannot change this place, which is behind a `&` reference");
 }
 
 Type *Checker::peel(Type *t, uint32_t &peeled)
@@ -633,9 +621,10 @@ Type *Checker::check_compound(Expression *e)
     if (!is_place(e->left) && !is_part_of_value(*e->left))
         unit.error(e->at, "E0067",
                    "invalid left-hand side of a compound assignment");
-    else if (is_place(e->left))
-        require_mutable(e->left, e->left->at);
-    if (!has_operators(*settled(left))) {
+    const bool is_builtin = has_operators(*settled(left));
+    if (is_place(e->left) && !(is_builtin && e->left->local))
+        require_mutable(e->left, e->left->at, is_builtin);
+    if (!is_builtin) {
         operator_result(e, *program.assigning[static_cast<size_t>(e->op)]);
         return types.unit_type;
     }
@@ -972,7 +961,7 @@ Type *Checker::check_array(Expression *e, Type *expected)
             demand(e->left, element);
         else
             element = check(e->left, nullptr);
-        return types.array(element, program.length_of(*e->right, environment));
+        return types.array(element, program.repeat_of(*e->right, environment));
     }
     /* (`[_; 2]` of two functions' names: a pointer is what both are) */
     Type *wanted = element;
@@ -1321,7 +1310,7 @@ Type *Checker::check_kind(Expression *e, Type *expected)
             raw_operand = e->left;
         element = check(e->left, element);
         if (e->is_mutable && is_place(e->left))
-            require_mutable(e->left, e->at);
+            require_mutable(e->left, e->at, false);
         if (e->is_raw && !is_place(e->left))
             unit.error(e->at, "E0745", "cannot take address of a temporary");
         if (e->is_raw)
@@ -1359,15 +1348,9 @@ Type *Checker::check_kind(Expression *e, Type *expected)
         }
         if (!is_place(e->left) && !is_part_of_value(*e->left)) {
             unit.error(e->at, "E0070", "invalid left-hand side of assignment");
-        } else if (e->left->local && e->left->local->is_late) {
-            /* (`let x; x = 1;`: whether it has a value is not looked at) */
-        } else if (e->left->local && !e->left->local->is_mutable) {
-            const Local &local = *e->left->local;
-            unit.error(e->left->at, "E0384",
-                       "cannot assign twice to immutable variable `%.*s`",
-                       unit.length_of(local.name), unit.text_of(local.name));
-        } else if (is_place(e->left)) {
-            require_mutable(e->left, e->left->at);
+        } else if (is_place(e->left) && !e->left->local) {
+            /* (a variable that is not `mut` may be given one value: moves.cpp) */
+            require_mutable(e->left, e->left->at, true);
         }
         demand(e->right, e->left->type);
         return types.unit_type;
