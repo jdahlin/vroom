@@ -181,7 +181,9 @@ vcc_test_properties(equiv-dump-unwritten-unused PROPERTIES LABELS "passes;vir;fa
 # rewritten, and do the same afterwards in the interpreter; virprove-rules below proves them
 if(NOT MSVC) # (the command is sh's)
   vcc_add_test(NAME simplify-rules COMMAND sh -c [=["$1" --rules > /dev/null]=] sh ${OUT}/virtest)
-  vcc_test_properties(simplify-rules PROPERTIES LABELS "passes;vir;fast" TIMEOUT 300)
+  # ... and the loop passes on small loops (bin/virtest/loop-shapes.cpp)
+  vcc_add_test(NAME loop-rules COMMAND sh -c [=["$1" --loops > /dev/null]=] sh ${OUT}/virtest)
+  vcc_test_properties(simplify-rules loop-rules PROPERTIES LABELS "passes;vir;fast" TIMEOUT 300)
 endif()
 # vtest --tests itself on a made-up list (src/test/test-list/selftest.list): a pass, an exit status, an output
 # pattern across lines, a skip code, a failed fixture setup and the test that needs it, a timeout, WILL_FAIL and an
@@ -514,5 +516,9 @@ if(VCC_ALIVE2)
     [=["$1/virtest" --rules > "$2" && "$1/virprove" -j 4 --limit 60 --timeout 50000 --at-most unknown=0 --at-most vacuous=176 --at-most assumed=42 --at-most unsupported=0 "$2"]=]
     sh ${OUT} ${OUT}/virprove-rules.txt)
   vcc_test_properties(virprove-rules PROPERTIES TIMEOUT 1800 PROCESSORS 4)
+  vcc_add_test(NAME virprove-loops COMMAND sh -c
+    [=["$1/virtest" --loops > "$2" && "$1/virprove" -j 4 --limit 60 --timeout 50000 --at-most unknown=0 --at-most vacuous=0 --at-most assumed=34 --at-most unsupported=0 "$2"]=]
+    sh ${OUT} ${OUT}/virprove-loops.txt)
+  vcc_test_properties(virprove-loops PROPERTIES TIMEOUT 1800 PROCESSORS 4)
   vcc_add_test(NAME virprove-right COMMAND ${OUT}/virprove --expect --limit 60 --timeout 60000 ${virprove_right})
 endif()

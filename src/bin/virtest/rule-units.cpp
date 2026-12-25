@@ -11,6 +11,8 @@
 #include <string.h>
 
 #include "common/buffer.h"
+#include "common/span.h"
+#include "rule-shape.h"
 #include "rule-units.h"
 #include "vir/pass.h"
 #include "vir/vir.h"
@@ -20,27 +22,6 @@ namespace virtest
 {
 namespace
 {
-
-/* Lines end with `;`.  A function is made for every choice of $0 to $5 from their pools, `|` between the choices, and
-   for both widths where $T is used.
-     $T $W $U  i32 4 31, i64 8 63: the type, its bytes, its highest shift count
-     $x $y     two arguments of type T; $a $b as i64, $c $d as i32, $e $f as f64
-     $C $E $S  (a pool) constants of type T, few of them, and shift counts
-     $r        returns the T or i32 that follows
-     $o        v5, 128 bits that no rule looks into
-     $s0       the slot's address, in a function that names it
-   Block 0 begins with the arguments. */
-struct Shape {
-    const char *name;
-    const char *body;
-    std::array<const char *, 6> pools = {};
-    /* how many of its functions the pass rewrites, of i64 (or of all) and of i32: another number is a rule that
-       stopped or began to fire, to be looked at and written here */
-    std::array<uint32_t, 2> rewritten = {};
-    /* how many of those no seed compares: flags that promise what none of the seeds' arguments keeps */
-    std::array<uint32_t, 2> uncompared = {};
-    const char *flags = ""; /* the function's */
-};
 
 constexpr uint32_t SEEDS = 64; /* the runs of each before and after */
 
@@ -52,7 +33,6 @@ constexpr const char *CONSTANTS_64 =
     "-9223372036854775808";
 constexpr const char *COUNTS_32 = "0|1|8|15|16|24|30|31|32|33";
 constexpr const char *COUNTS_64 = "0|1|8|31|32|33|56|62|63|64|65";
-constexpr const char *CONDITIONS = "eq|ne|slt|sle|sgt|sge|ult|ule|ugt|uge";
 constexpr const char *EXTENSIONS = "1u|1s|2u|2s|4u|4s";
 constexpr const char *LONG_EXTENSIONS = "1u|1s|2u|2s|4u|4s|8u|8s";
 constexpr const char *NO_WRAP = "| nsw| nuw| nsw nuw";
@@ -876,7 +856,7 @@ void unit_append(common::Buffer *out, const Shape &shape,
     common::buffer_string_append(out, shape.flags);
     common::buffer_string_append(out, " {\n");
     if (uses_slot(shape))
-        common::buffer_string_append(out, "slot $0 size 8 align 8\n");
+        common::buffer_format_append(out, "slot $0 %s\n", shape.slot);
     common::buffer_string_append(
         out, "b0:\nv0:i64 = param 0.0\n"
              "v1:i64 = param 1.0\nv2:i32 = trunc v0\nv3:i32 = trunc v1\n"
@@ -922,26 +902,31 @@ void function_write(FILE *err, const Shape &shape, const Choices &choices,
         vir::print_unit(&before, &unit);
         vir::function_load(&f, &unit, 0); /* (the printer loaded it too) */
         const bool changed =
-            vir::pass_run(&f, vir::pass_find("simplify", 8), &context,
-                          message.data(), message.size());
+            vir::pass_run(&f, vir::pass_find(shape.pass, strlen(shape.pass)),
+                          &context, message.data(), message.size());
         vir::function_store(&unit, 0, &f);
         valid = !message[0] && !vir::verify(&f, &unit, &report, 5);
         if (valid && changed) {
             vir::print_unit(&after, &unit);
             const uint32_t number = counts->changed++;
-            const char *slots = "; slots";
+            common::Buffer slots = {.p = nullptr};
+            common::buffer_string_append(&slots, "; slots");
+            for (uint32_t k = 1; k <= f.slot_count; k++)
+                common::buffer_format_append(&slots, " %u", k);
+            const char *slots_before = "; slots";
             if (uses_slot(shape))
-                slots = "; slots 1";
+                slots_before = "; slots 1";
             common::buffer_format_append(
                 &counts->dump,
                 "; function %s.%s.%u after canon\n%s\n%s"
-                "; function %s.%s.%u after simplify\n%s\n%s",
-                shape.name, width.type, number, slots, before.p, shape.name,
-                width.type, number, slots, after.p);
+                "; function %s.%s.%u after %s\n%s\n%s",
+                shape.name, width.type, number, slots_before, before.p,
+                shape.name, width.type, number, shape.pass, slots.p, after.p);
+            free(slots.p);
         }
     }
     if (!valid && !counts->invalid++) {
-        fprintf(err, "virtest --rules: %s: ", shape.name);
+        fprintf(err, "virtest: %s: ", shape.name);
         if (error.message[0])
             fprintf(err, "%u:%u: %s", error.line, error.col, error.message);
         fprintf(err, "\n%s%.*s", text.p, static_cast<int>(report.n), report.p);
@@ -961,11 +946,12 @@ bool depends_on_width(const Shape &shape)
 
 } // namespace
 
-int rule_units_write(FILE *out, FILE *err)
+static int shapes_write(FILE *out, FILE *err, const Shape *table,
+                        uint32_t count)
 {
     int bad = 0;
 
-    for (const Shape &shape : shapes) {
+    for (const Shape &shape : common::vspan(table, count)) {
         const bool has_type = depends_on_width(shape);
         for (uint32_t i = 0; i < widths.size(); i++) {
             const Width &width = widths[i];
@@ -998,13 +984,13 @@ int rule_units_write(FILE *out, FILE *err)
             const uint32_t expected = shape.rewritten[i];
             if (counts.changed != expected)
                 fprintf(err,
-                        "virtest --rules: %s.%s: %u rewritten, not %u "
-                        "(rule-units.cpp)\n",
+                        "virtest: %s.%s: %u rewritten, not %u "
+                        "(its shape)\n",
                         shape.name, width.type, counts.changed, expected);
             if (uncompared != shape.uncompared[i])
                 fprintf(err,
-                        "virtest --rules: %s.%s: %u not compared, not %u "
-                        "(rule-units.cpp)\n",
+                        "virtest: %s.%s: %u not compared, not %u "
+                        "(its shape)\n",
                         shape.name, width.type, uncompared,
                         shape.uncompared[i]);
             bad += counts.invalid || failed || counts.changed != expected ||
@@ -1018,6 +1004,16 @@ int rule_units_write(FILE *out, FILE *err)
         }
     }
     return bad;
+}
+
+int rule_units_write(FILE *out, FILE *err)
+{
+    return shapes_write(out, err, shapes.data(), shapes.size());
+}
+
+int loop_units_write(FILE *out, FILE *err)
+{
+    return shapes_write(out, err, loop_shapes, loop_shape_count);
 }
 
 } // namespace virtest

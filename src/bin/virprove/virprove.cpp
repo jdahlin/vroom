@@ -141,12 +141,15 @@ bool has_loop(const IR::BasicBlock &block,
 
 /* loops unrolled that many times */
 Outcome check_unrolled(const Pair &pair, const Options &options,
-                       unsigned unroll)
+                       unsigned unroll, Reach reach)
 {
     LoadedUnit before(pair.before), after(pair.after);
     Interface interface;
     interface.add(before.load(), before.unit, before.slot_ids, true);
     interface.add(after.load(), after.unit, after.slot_ids, false);
+    interface.reach = reach;
+    if (reach != Reach::Everything && !interface.is_held())
+        return {.verdict = Verdict::Unknown, .message = ""};
 
     util::config::disable_undef_input = true;
     util::config::disable_poison_input = true;
@@ -228,38 +231,38 @@ Outcome check_unrolled(const Pair &pair, const Options &options,
 }
 
 /* A loop that runs longer than it was unrolled never returns, and nothing was checked: unrolled further then. */
-Outcome check(const Pair &pair, const Options &options)
+Outcome check(const Pair &pair, const Options &options, Reach reach)
 {
     unsigned unroll = options.unroll;
-    while (true) {
-        Outcome outcome = check_unrolled(pair, options, unroll);
-        if (outcome.verdict != Verdict::Unknown || unroll >= 64 ||
-            outcome.message.find("doesn't reach a return") == std::string::npos)
-            return outcome;
-        unroll *= 2;
+    try {
+        while (true) {
+            Outcome outcome = check_unrolled(pair, options, unroll, reach);
+            if (outcome.verdict != Verdict::Unknown || unroll >= 64 ||
+                outcome.message.find("doesn't reach a return") ==
+                    std::string::npos)
+                return outcome;
+            unroll *= 2;
+        }
+    } catch (const Unsupported &why) {
+        return {.verdict = Verdict::Unsupported, .message = why.reason};
+    } catch (const util::AliveException &why) {
+        return {.verdict = Verdict::Unknown, .message = why.msg};
+    } catch (const std::bad_alloc &) {
+        return {.verdict = Verdict::Unknown, .message = "out of memory"};
+    } catch (const std::exception &why) {
+        return {.verdict = Verdict::Broken, .message = why.what()};
     }
 }
 
-/* the child: its verdict's letter and the message to fd */
+/* the child: its verdict's digit and the message to fd */
 [[noreturn]] void check_in_child(const Pair &pair, const Options &options,
-                                 int fd)
+                                 Reach reach, int fd)
 {
     const rlimit memory = {.rlim_cur = uint64_t{4} << 30,
                            .rlim_max = uint64_t{4} << 30};
     setrlimit(RLIMIT_DATA, &memory);
     alarm(options.limit_s);
-    Outcome outcome;
-    try {
-        outcome = check(pair, options);
-    } catch (const Unsupported &why) {
-        outcome = {.verdict = Verdict::Unsupported, .message = why.reason};
-    } catch (const util::AliveException &why) {
-        outcome = {.verdict = Verdict::Unknown, .message = why.msg};
-    } catch (const std::bad_alloc &) {
-        outcome = {.verdict = Verdict::Unknown, .message = "out of memory"};
-    } catch (const std::exception &why) {
-        outcome = {.verdict = Verdict::Broken, .message = why.what()};
-    }
+    const Outcome outcome = check(pair, options, reach);
     std::cout.flush();
     const std::string line =
         static_cast<char>('0' + static_cast<int>(outcome.verdict)) +
@@ -275,6 +278,8 @@ struct Child {
     pid_t process;
     int fd;
     size_t pair;
+    Reach reach;
+    Outcome first; /* with Reach::Everything, where this is the second check */
     std::string output;
     std::chrono::steady_clock::time_point start;
 };
@@ -295,19 +300,35 @@ std::string first_line(const std::string &text)
     return text.substr(start, text.find('\n', start) - start);
 }
 
-void record(const Child &child, int status, const std::vector<Pair> &pairs,
-            const Options &options, Summary *summary)
+/* what the child said, or how it ended */
+Outcome outcome_of(const Child &child, int status)
+{
+    if (WIFSIGNALED(status) && WTERMSIG(status) == SIGALRM)
+        return {.verdict = Verdict::Unknown, .message = "time limit"};
+    if (child.output.empty())
+        return {.verdict = Verdict::Broken,
+                .message = "the checker ended without a verdict"};
+    return {.verdict = static_cast<Verdict>(child.output[0] - '0'),
+            .message = child.output.substr(1)};
+}
+
+/* What to check the pair with again, after this outcome of the whole claim: a time limit may be due to pointers that
+   reach everything, and a counterexample to an access over the end of one object of outside memory into the next.
+   (That a number reaches another object is a true counterexample, 6.7.) */
+Reach second_reach(const Outcome &outcome)
+{
+    if (outcome.verdict == Verdict::Unknown)
+        return Reach::NumbersHeld;
+    if (outcome.verdict == Verdict::Refuted)
+        return Reach::PointersHeld;
+    return Reach::Everything;
+}
+
+void record(const Child &child, const Outcome &outcome,
+            const std::vector<Pair> &pairs, const Options &options,
+            Summary *summary)
 {
     const Pair &pair = pairs[child.pair];
-    Outcome outcome;
-    if (WIFSIGNALED(status) && WTERMSIG(status) == SIGALRM)
-        outcome = {.verdict = Verdict::Unknown, .message = "time limit"};
-    else if (child.output.empty())
-        outcome = {.verdict = Verdict::Broken,
-                   .message = "the checker ended without a verdict"};
-    else
-        outcome = {.verdict = static_cast<Verdict>(child.output[0] - '0'),
-                   .message = child.output.substr(1)};
     const auto kind = static_cast<size_t>(outcome.verdict);
     auto &row = summary->passes[std::string(pair.pass)];
     row[kind]++;
@@ -349,35 +370,43 @@ void record(const Child &child, int status, const std::vector<Pair> &pairs,
     }
 }
 
+Child child_start(const std::vector<Pair> &pairs, size_t pair,
+                  const Options &options, Reach reach, Outcome &&first)
+{
+    std::array<int, 2> ends = {};
+    if (pipe(ends.data())) {
+        perror("virprove: pipe");
+        exit(2);
+    }
+    fflush(stdout);
+    const pid_t process = fork();
+    if (process < 0) {
+        perror("virprove: fork");
+        exit(2);
+    }
+    if (!process) {
+        close(ends[0]);
+        check_in_child(pairs[pair], options, reach, ends[1]);
+    }
+    close(ends[1]);
+    return {.process = process,
+            .fd = ends[0],
+            .pair = pair,
+            .reach = reach,
+            .first = std::move(first),
+            .output = "",
+            .start = std::chrono::steady_clock::now()};
+}
+
 Summary check_all(const std::vector<Pair> &pairs, const Options &options)
 {
     Summary summary;
     std::vector<Child> children;
     size_t next = 0;
     while (next < pairs.size() || !children.empty()) {
-        while (next < pairs.size() && children.size() < options.jobs) {
-            std::array<int, 2> ends = {};
-            if (pipe(ends.data())) {
-                perror("virprove: pipe");
-                exit(2);
-            }
-            fflush(stdout);
-            const pid_t process = fork();
-            if (process < 0) {
-                perror("virprove: fork");
-                exit(2);
-            }
-            if (!process) {
-                close(ends[0]);
-                check_in_child(pairs[next], options, ends[1]);
-            }
-            close(ends[1]);
-            children.push_back({.process = process,
-                                .fd = ends[0],
-                                .pair = next++,
-                                .output = "",
-                                .start = std::chrono::steady_clock::now()});
-        }
+        while (next < pairs.size() && children.size() < options.jobs)
+            children.push_back(
+                child_start(pairs, next++, options, Reach::Everything, {}));
         std::vector<pollfd> waits;
         for (const Child &child : children)
             waits.push_back({.fd = child.fd, .events = POLLIN, .revents = 0});
@@ -396,7 +425,21 @@ Summary check_all(const std::vector<Pair> &pairs, const Options &options)
             int status = 0;
             close(children[k].fd);
             waitpid(children[k].process, &status, 0);
-            record(children[k], status, pairs, options, &summary);
+            Outcome outcome = outcome_of(children[k], status);
+            if (children[k].reach == Reach::Everything) {
+                const Reach reach = second_reach(outcome);
+                if (reach != Reach::Everything) {
+                    const auto start = children[k].start;
+                    children[k] = child_start(pairs, children[k].pair, options,
+                                              reach, std::move(outcome));
+                    children[k].start = start;
+                    continue;
+                }
+            } else if (outcome.verdict != Verdict::Assumed &&
+                       outcome.verdict != Verdict::Refuted) {
+                outcome = children[k].first;
+            }
+            record(children[k], outcome, pairs, options, &summary);
             children.erase(children.begin() + static_cast<ptrdiff_t>(k));
         }
     }
