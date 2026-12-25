@@ -712,11 +712,11 @@ void AssemblyLowering::jump(uint32_t statement)
     for (AssemblyPart part : assembly.parts()) {
         if (!part.label)
             continue;
-        b.place(targets[next++]);
+        b.place_alone(targets[next++]);
         write_slots();
         lowering.goto_label(*part.label, b);
     }
-    b.place(targets[0]);
+    b.place_alone(targets[0]);
     write_slots();
 }
 
