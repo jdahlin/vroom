@@ -461,8 +461,10 @@ Substitution::dependent(Expression pattern,
                 pattern.dependent_operator()) ==
             InitializedEntity::Kind::Return)
             kind = InitializedEntity::Kind::Return;
-        InitializationRules initialization(context,
-                                           {.kind = kind, .place = at});
+        InitializedEntity entity{.kind = kind, .place = at};
+        if (kind == InitializedEntity::Kind::Return)
+            entity.returned = destination->as_class();
+        InitializationRules initialization(context, entity);
         if (kind == InitializedEntity::Kind::Return)
             return initialization.returned_value(*destination, operands[0]);
         return initialization.copy_initialize(*destination, operands[0]);

@@ -551,24 +551,23 @@ bool ExpressionRules::converts_at_instantiation(Type source, Type destination)
         made && !made->is_pattern() && !source.as_class() &&
         associates_current_instantiation(source))
         return true;
-    /* (a pointer to it too, whose dependent bases may hold the other
-       class) */
-    if (auto pointer = source.as_pointer()) {
-        auto from = pointer->pointee().as_class();
-        auto to = destination.without_reference().as_pointer();
-        if (!from || !to || !from->is_pattern() ||
-            !from->dependent_base_count())
-            return false;
-        auto other = to->pointee().as_class();
-        return other && !(*other == *from) && !from->derives_from(*other);
-    }
     /* (and to the current instantiation, whose constructors may take what is
        known only there: `iterator end() const { return 0; }`) */
     auto c = source.as_class();
     auto target = destination.without_reference().as_class();
-    if (!(c && c->is_pattern()) && !(target && target->is_pattern()))
+    if ((target && target->is_pattern()) || (c && c->is_pattern()))
+        return !target || !c || (!(*target == *c) && !c->derives_from(*target));
+    /* (a pointer to it too, whose dependent bases may hold the other
+       class) */
+    auto pointer = source.as_pointer();
+    auto to = destination.without_reference().as_pointer();
+    if (!pointer || !to)
         return false;
-    return !target || !c || (!(*target == *c) && !c->derives_from(*target));
+    auto from = pointer->pointee().as_class();
+    auto other = to->pointee().as_class();
+    return from && other && from->is_pattern() &&
+           from->dependent_base_count() != 0 && !(*other == *from) &&
+           !from->derives_from(*other);
 }
 
 Analysed<Expression> ExpressionRules::implicit_conversion_call(

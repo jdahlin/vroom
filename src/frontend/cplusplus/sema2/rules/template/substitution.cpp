@@ -625,7 +625,14 @@ void Substitution::mark_objects(Expression pattern, Expression made)
     ObjectUse use = ObjectUse::MadeAndDestroyed;
     if (of_new)
         use = ObjectUse::Made;
-    if (made.is_prvalue())
+    /* ([stmt.return]/2: the object a return statement initializes is its
+       caller's, which destroys it) */
+    bool returned =
+        pattern.kind() == ExpressionKind::Dependent &&
+        pattern.dependent_form() == DependentForm::Initialize &&
+        static_cast<InitializedEntity::Kind>(pattern.dependent_operator()) ==
+            InitializedEntity::Kind::Return;
+    if (made.is_prvalue() && !returned)
         if (auto c = made.type().as_class();
             c && !(of_new && c->is_constructed_elsewhere()))
             context.mark_constructed(*c, at, use);

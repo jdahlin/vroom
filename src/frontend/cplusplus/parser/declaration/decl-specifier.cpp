@@ -1114,6 +1114,8 @@ NodeIndex Parser::simple_type_specifier_with_name()
                              SyntaxKind::SimpleTemplateId);
             if (failed())
                 return 0;
+            if (kind == NameKind::TemplateName && region)
+                region = specialization_region(region, name_first);
         }
     } else if (template_keyword) {
         return expected("a simple-template-id after template",

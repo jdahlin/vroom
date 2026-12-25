@@ -2109,6 +2109,7 @@ class Parser
     bool same_template_id_token(const SpecializationRegion &r, TokenIndex a,
                                 TokenIndex b);
     bool same_template_id(const SpecializationRegion &r, TokenIndex b);
+    ScopeIndex specialization_region(ScopeIndex primary, TokenIndex id_first);
     bool same_unqualified_template_id(const SpecializationRegion &r,
                                       TokenIndex b, uint32_t length_b);
     /* a name in a class template, else in one of its explicit or partial
