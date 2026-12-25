@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [basic.def.odr]/11: a variable template's specialization named only by the
 // noexcept-specifier of a function called in a requires-expression has no
 // definition; its argument, the closure type of a lambda there, has no name

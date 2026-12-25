@@ -139,6 +139,11 @@ class SourceReader
        #pragma clang attribute regions `written` begins in, then `own`, the
        function's own attribute's */
     Optional<Name> target_features(SyntaxRef written, Optional<Name> own);
+    /* the token behind the one at `at` */
+    static TokenIndex token_after(Location at)
+    {
+        return at.token + 1;
+    }
     /* (a place already found: an instantiation's, from its pattern) */
     static Location location(Location at)
     {

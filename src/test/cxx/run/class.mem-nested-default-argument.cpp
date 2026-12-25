@@ -1,3 +1,4 @@
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [class.mem]/6: the default argument of a nested class's constructor is
 // analysed with the outermost class complete; the implicit default constructor
 // of a class with such a member uses it all the same

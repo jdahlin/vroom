@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [dcl.type.auto.deduct]/2: the name of a placeholder's parameter (auto R)
 // as the argument of a parameter of class type, in a return type and a
 // body: the parameter itself, one with the redeclaration's; the argument is

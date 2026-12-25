@@ -102,13 +102,16 @@ ClassLayout::ClassLayout(Context &context, Class c)
 void ClassLayout::run()
 {
     place_vptr();
-    if (!place_bases() || !place_members() || too_many)
-        return;
+    bool placed = place_bases() && place_members();
     nonvirtual_size = std::max(size, data_bytes());
     nonvirtual_alignment = alignment;
-    if (!place_virtual_bases() || too_many)
-        return;
-    finalize();
+    if (placed && !too_many)
+        placed = place_virtual_bases();
+    if (too_many)
+        context.not_yet(c.where(), "class.mem",
+                        "the layout of a class of this many empty subobjects");
+    else if (placed)
+        finalize();
 }
 
 /* "If C is a dynamic class type: ... If C has no primary base class,
@@ -431,9 +434,9 @@ bool ClassLayout::place_member(DataMember member)
     /* (a member's empty subobjects matter to the members that may share
        an offset with them alone: each other one begins past its end) */
     if (elements && c.has_overlapping_members())
-        for (uint64_t i = 0; i < elements->count && !too_many; i++)
-            record_empty(elements->type, offset + i * elements->type.size(),
-                         true);
+        record_empty(
+            elements->type, offset, true,
+            {.count = elements->count, .stride = elements->type.size()});
     holds = holds || (elements && elements->type.holds_empty());
     member.place(context, offset);
     data_bits = std::max(data_bits, (offset + layout.size) * 8);
@@ -577,13 +580,23 @@ uint64_t ClassLayout::free_offset(Class type, uint64_t start, uint64_t step,
     uint64_t offset = start;
     for (;;) {
         bool clash = false;
-        for (uint64_t i = 0;
-             i < count && offset + i * stride <= last && !clash; i++)
+        for (uint64_t i = 0; i < count && offset + i * stride <= last && !clash;
+             i++)
             clash = conflicts(type, offset + i * stride, complete);
         if (!clash)
             return offset;
         offset += step;
     }
+}
+
+bool ClassLayout::is_at(const EmptySubobject &placed, uint64_t at)
+{
+    if (at < placed.offset)
+        return false;
+    uint64_t past = at - placed.offset;
+    if (placed.count == 1 || placed.stride == 0)
+        return past == 0;
+    return past % placed.stride == 0 && past / placed.stride < placed.count;
 }
 
 /* a component of class `type` at `at` would put an empty subobject where
@@ -597,8 +610,8 @@ bool ClassLayout::conflicts(Class type, uint64_t at, bool complete) const
     bool clash = false;
     if (type.is_empty())
         for (const EmptySubobject &placed : empty)
-            clash = clash || (placed.offset == at &&
-                              Declaration(placed.type) == Declaration(type));
+            clash = clash || (Declaration(placed.type) == Declaration(type) &&
+                              is_at(placed, at));
     if (clash)
         return true;
     for (BaseClass base : type.bases())
@@ -630,25 +643,31 @@ bool ClassLayout::conflicts(Class type, uint64_t at, bool complete) const
     return false;
 }
 
-void ClassLayout::record_empty(Class type, uint64_t at, bool complete)
+/* the empty subobjects of a component of class `type` at `at`, or of each of
+   those `repeated` from there on */
+void ClassLayout::record_empty(Class type, uint64_t at, bool complete,
+                               Repeated repeated)
 {
-    if (!type.holds_empty())
+    if (!type.holds_empty() || !repeated.count || too_many)
         return;
     if (type.is_empty()) {
         if (empty.size() >= empty_limit) {
             too_many = true;
             return;
         }
-        empty.append({.type = type, .offset = at});
-        last = std::max(last, at);
+        empty.append({.type = type,
+                      .offset = at,
+                      .count = repeated.count,
+                      .stride = repeated.stride});
+        last = std::max(last, at + (repeated.count - 1) * repeated.stride);
     }
     for (BaseClass base : type.bases())
         if (!base.virtual_ && base.base.holds_empty())
-            record_empty(base.base, at + base.offset, false);
+            record_empty(base.base, at + base.offset, false, repeated);
     if (complete)
         for (BaseClass base : type.virtual_bases())
             if (base.base.holds_empty())
-                record_empty(base.base, at + base.offset, false);
+                record_empty(base.base, at + base.offset, false, repeated);
     for (Declaration d : type.members()) {
         auto member = d.as_data_member();
         if (!member)
@@ -656,14 +675,19 @@ void ClassLayout::record_empty(Class type, uint64_t at, bool complete)
         auto elements = class_elements(member->type());
         if (!elements || !elements->type.holds_empty())
             continue;
-        /* (those of the first elements, which a base placed later may meet:
-           the others only a potentially-overlapping member can) */
-        if (elements->count > element_limit && c.has_overlapping_members())
-            too_many = true;
-        for (uint64_t i = 0; i < elements->count && i < element_limit; i++)
-            record_empty(elements->type,
-                         at + member->offset() + i * elements->type.size(),
-                         true);
+        Repeated inner = {.count = elements->count,
+                          .stride = elements->type.size()};
+        uint64_t begin = at + member->offset();
+        if (repeated.count == 1) {
+            record_empty(elements->type, begin, true, inner);
+            continue;
+        }
+        /* (an array in an array's elements: the shorter one written out) */
+        Repeated outer = repeated;
+        if (outer.count < inner.count)
+            std::swap(outer, inner);
+        for (uint64_t i = 0; i < inner.count && !too_many; i++)
+            record_empty(elements->type, begin + i * inner.stride, true, outer);
     }
 }
 

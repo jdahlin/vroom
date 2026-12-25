@@ -1,0 +1,5 @@
+vtest-expect exit=0
+void F<int *, char>::z(F<R *, Q>)
+void F<int *, char>::N::y(const F<R *, Q> &, N *)
+void G<const int, 3>::z(G<const T, 3> &) [T = const int, N = 3]
+void G<F<int *, G<int, 1>>, 3>::z(G<F<T *, G<T, 1>>, 3> &) [T = F<int *, G<int, 1>>, N = 3]

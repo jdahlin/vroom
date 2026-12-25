@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [namespace.udecl]/1, [temp.mem]/2: using-declarations of several bases'
 // call operators, functions and function templates in any order, make one
 // overload set (WTF's Visitor of ordinary and generic lambdas)

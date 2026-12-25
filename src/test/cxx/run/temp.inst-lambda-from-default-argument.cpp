@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [temp.inst]/1, [expr.prim.lambda.closure]/1: a class template's static member
 // initialized by a lambda, instantiated for a member function's default argument,
 // is in the class template, not in the function

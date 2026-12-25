@@ -1,3 +1,4 @@
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [class.base.init]/10, [class.mem]/6: a default member initializer is
 // looked up in the scope of its class, not of the constructor that uses it:
 // a parameter named as a member does not hide the member there

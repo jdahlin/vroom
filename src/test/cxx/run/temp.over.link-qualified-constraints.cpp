@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [temp.over.link]/6, /7, [basic.def.odr]/13: the template-heads of a template's
 // declarations are equivalent where their constraints name the same entities,
 // whatever namespaces qualify them, and parameters of other names

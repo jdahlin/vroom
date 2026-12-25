@@ -242,6 +242,12 @@ by its effect, whoever found it and however sure it is.
   operand is sequenced before the second).  Not extended, so the reference dangles ([class.temporary]/6.6, /6.8):
   `auto &&b = static_cast<D &&>(static_cast<G &&>(D(6)));` and `const G &a = c ? (const G &)G(5) : z;`
   (`extended_address` stops at an lvalue).  *Validate:* a `cxx/run` program that prints the order.
+- [ ] **R24-144 [R] sema2: an ill-formed `==` that a defaulted comparison instantiates (review of #1644)** gives no error when
+  the comparison is virtual or defaulted outside the class ([class.compare.default]).
+- [ ] **R24-145 [R] sema2: templates, from the second review of #1644.**  Matching friend template-ids is cubic in overloads x
+  classes (200: 17 G instructions, clang 0.9).  The symbol of an inherited constructor template with a constrained parameter has
+  S3_ where clang has S2_ (`template <G<T> U> B2(U)`).  `M<int>::c(int (&)[N], Q<N>)` with `template <T N>` and a member
+  template Q is refused.  A member's template constructor with an invalid body that nothing instantiates is an error.
 - [ ] **R24-135 [R] sema2: accepted or worded otherwise than clang (reviews of #1587).**  `[x] noexcept([](int &) {}(x))`
   is accepted; `[*this] noexcept(...decltype((m))...)` and `[t]() noexcept(...decltype((t))...)` in a template are not const.
   `reference-member-default-used` has lost clang's note on the implicit constructor of `Derived`, and

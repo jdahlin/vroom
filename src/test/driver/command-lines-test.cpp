@@ -353,6 +353,22 @@ static void precompiled_header()
     CHECK(run({"-std=c++20", "-Xclang", "-include-pch", "-Xclang", "p.pch", "-c", "p.cpp", "-o", "x.o"}) != 0);
     CHECK(contains("messages", "use of undeclared identifier 'nowhere' [basic.lookup.unqual]"));
     CHECK(!contains("messages", "undeclared identifier 'in_header'"));
+
+    /* the header keeps the macros it was built with; the unit's own hold behind it.  The same for a header
+       built on another one, and for C */
+    write_text("p.h", "#ifdef M\nenum { in_p = M };\n#else\nenum { in_p = 0 };\n#endif\n");
+    write_text("q.h", "enum { in_q = M };\n");
+    write_text("p.cpp", "static_assert(in_p == 0 && M == 7);\n");
+    write_text("q.cpp", "static_assert(in_p == 0 && in_q == 7 && M + N == 8);\n");
+    write_text("m.h", "#define M 7\n");
+    write_text("p.c", "_Static_assert(in_p == 0 && M == 7, \"\");\n");
+    CHECK(run({"-std=c++20", "-x", "c++-header", "p.h", "-o", "p.pch"}) == 0);
+    CHECK(run({"-std=c++20", "-DM=7", "-include-pch", "p.pch", "-c", "p.cpp", "-o", "x.o"}) == 0);
+    CHECK(run({"-std=c++20", "-imacros", "m.h", "-include-pch", "p.pch", "-c", "p.cpp", "-o", "x.o"}) == 0);
+    CHECK(run({"-std=c++20", "-DM=7", "-include-pch", "p.pch", "-x", "c++-header", "q.h", "-o", "q.pch"}) == 0);
+    CHECK(run({"-std=c++20", "-DM=7", "-DN=1", "-include-pch", "q.pch", "-c", "q.cpp", "-o", "x.o"}) == 0);
+    CHECK(run({"-x", "c-header", "p.h", "-o", "p.pch"}) == 0);
+    CHECK(run({"-DM=7", "-include-pch", "p.pch", "-c", "p.c", "-o", "x.o"}) == 0);
 }
 
 int main(int argc, char **argv)

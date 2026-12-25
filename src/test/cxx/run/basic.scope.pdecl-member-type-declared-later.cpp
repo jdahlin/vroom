@@ -1,3 +1,4 @@
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [basic.scope.pdecl]: a class or typedef-name that a class declares after a
 // member function is not what the function's return type and parameters name
 // (a namespace's Style, Unit), but its body names it ([class.mem]/6)

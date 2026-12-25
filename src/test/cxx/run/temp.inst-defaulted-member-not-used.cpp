@@ -1,3 +1,4 @@
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [temp.inst]/4: a special member defaulted outside its class template is
 // defined where it is used: the copy of an array of move-only objects,
 // which would be deleted, is not (ANGLE's FixedVector of unique_ptrs)

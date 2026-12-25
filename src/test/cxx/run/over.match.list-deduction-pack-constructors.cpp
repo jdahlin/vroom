@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [over.match.list]/1, [over.match.class.deduct]/1.3: only guides from
 // initializer-list constructors take the whole list; the copy deduction
 // candidate does not, and Tuple<>, whose two constructors would be the same,

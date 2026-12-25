@@ -94,13 +94,6 @@ NodeIndex Parser::base_specifier(ScopeIndex derived)
                      !tokens.files.behavior.microsoft_compatibility;
     if (base)
         names.add_base(derived, base, concrete, dependent);
-    /* [temp.class.spec.match]/1: the members of a specialization of a
-       template only declared are one of its partial specializations': the
-       parser does not match the arguments, and searches each */
-    if (base && !names.declares_anything(base))
-        for (const SpecializationRegion &r : specialization_regions)
-            if (r.primary == base)
-                names.add_base(derived, r.region, concrete, dependent);
     if (!base && !concrete)
         names.set_dependent_base(derived);
 

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [temp.param]/6 with [temp.deduct.general]/8: a non-type template
 // parameter whose type becomes one that is not structural is a deduction
 // failure (ANGLE's GetHelper of packed enumerations)

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [over.ics.list], [temp.variadic]/5: a braced-init-list argument beside a
 // pack expansion has no type: the parameter it initializes decides, in a
 // call of a member template, a function template, a function and an object

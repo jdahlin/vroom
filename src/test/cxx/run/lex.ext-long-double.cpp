@@ -1,3 +1,4 @@
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [lex.ext]/4: a user-defined-floating-point-literal is its operator's long
 // double argument, also when no double holds the value
 struct Seconds {

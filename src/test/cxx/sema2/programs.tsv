@@ -560,6 +560,7 @@ class.inhctor.init-virtual-base	compiles
 class.local-decltype-member	compiles
 class.local-in-class-functions	compiles
 class.mem-default-initializer-parameter-name	compiles
+class.mem-empty-subobjects-of-long-arrays	compiles
 class.mem-flexible-array-only-size-zero	compiles
 class.mem-friend-default-argument	compiles
 class.mem-layout-compatible-pairs	compiles
@@ -1378,6 +1379,7 @@ ext.clang-internal-linkage	compiles
 ext.clang-pack-dynamic-class	compiles
 ext.clang-pack-indexing	compiles
 ext.clang-pragma-attribute-target	compiles
+ext.clang-pretty-function-partial-specialization	compiles
 ext.clang-pretty-function-unnamed-parameters	compiles
 ext.clang-trivially-equality-comparable-captureless-lambda-member	compiles
 ext.clang-trivially-equality-comparable-class	compiles
@@ -1719,6 +1721,7 @@ lex.ext-floating-literal-long-double	compiles
 lex.ext-literal-operators-of-several-namespaces	compiles
 lex.ext-long-double	compiles
 lex.ext-raw-literal-operator	compiles
+lex.ext-raw-literal-out-of-range	compiles
 lex.name-builtin-in-reopened-namespace	compiles
 libcxx-namespace-attributes	compiles
 libcxx-standard-attributes	compiles
@@ -3405,6 +3408,7 @@ temp.class.spec-member-variable-template	compiles
 temp.class.spec-nested-argument	compiles
 temp.class.spec-nested-template-id-argument	compiles
 temp.class.spec.match-defaulted-enumerator-argument	compiles
+temp.class.spec.match-member-of-another-specialization	compiles
 temp.class.spec.match-partial-declared-after-alias	compiles
 temp.class.spec.mfunc-explicit-member	compiles
 temp.class.spec.qualified-namespace	compiles

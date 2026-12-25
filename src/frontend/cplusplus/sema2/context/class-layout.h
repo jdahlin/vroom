@@ -34,6 +34,12 @@ struct VtableSlots {
    those, or whose result needs an adjustment to be theirs */
 VtableSlots assign_vtable_slots(Context &context, Class defined);
 
+/* subobjects of an array's elements: `count` of them, `stride` apart */
+struct Repeated {
+    uint64_t count = 1;
+    uint64_t stride = 0;
+};
+
 class ClassLayout
 {
   public:
@@ -44,10 +50,13 @@ class ClassLayout
 
   private:
     /* [abi:class-types]: an empty class subobject and its offset in `c`:
-       no two of one type may share an offset */
+       no two of one type may share an offset; `count` of them `stride`
+       apart in an array's elements */
     struct EmptySubobject {
         Class type;
         uint64_t offset = 0;
+        uint64_t count = 1;
+        uint64_t stride = 0;
     };
     /* [abi:class-types] III: a virtual base class that is the primary
        base of a base class subobject (an indirect primary base) lies at
@@ -108,8 +117,11 @@ class ClassLayout
                          uint64_t count, uint64_t stride, bool complete);
     /* (`complete`: a member's object, which has its virtual bases; not a
        base class subobject) */
+    /* `placed`, or one of its repetitions, is at `at` */
+    static bool is_at(const EmptySubobject &placed, uint64_t at);
     bool conflicts(Class type, uint64_t at, bool complete) const;
-    void record_empty(Class type, uint64_t at, bool complete);
+    void record_empty(Class type, uint64_t at, bool complete,
+                      Repeated repeated = {});
     uint64_t data_bytes() const
     {
         return (data_bits + 7) / 8;
@@ -148,10 +160,8 @@ class ClassLayout
     };
     OwnedArray<Shared> shared_primaries;
     bool pod;
-    /* (the elements of an array in a base whose empty subobjects are
-       recorded) */
-    static constexpr uint64_t element_limit = 1024;
-    /* (more empty subobjects of the bases than this: not laid out yet) */
+    /* (more empty subobjects than this, an array's counted as one: not laid
+       out yet) */
     static constexpr uint32_t empty_limit = 4096;
     bool too_many = false;
     /* the largest offset of an empty subobject recorded */

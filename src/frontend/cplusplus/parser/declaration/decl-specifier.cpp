@@ -1305,11 +1305,13 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
         /* [temp.expl.spec]/7, [temp.class.spec.mfunc]/1: an explicit or a
            partial specialization has its own members, which a member
            defined outside it (a mem-initializer's names) finds */
-        if (template_id && primary)
+        if (template_id && primary) {
             specialization_regions.append({.primary = primary,
                                            .region = region,
                                            .first = template_id_first,
                                            .end = template_id_end});
+            names.add_specialization(primary, region);
+        }
         class_body(name, region, template_id);
         if (failed())
             return 0;

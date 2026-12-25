@@ -161,10 +161,6 @@ void Lexer::convert_from_into(Token &out, const PreprocessingToken &pp,
                 spelling_buffer.data(), spelling_buffer.size(), pp.location, a))
             out.kind = TokenKind::Invalid;
         else if (a.ud_suffix && !a.imaginary) {
-            /* [lex.ext]/4: the long double literal fL the literal operator
-               receives */
-            if (a.floating)
-                convert_floating_point_literal(a, out);
             out.literal = LiteralKind::UserDefinedLiteral;
             own_value(out).ud_suffix_offset =
                 static_cast<uint32_t>(a.suffix_begin);

@@ -157,6 +157,37 @@ DeclaredNames::find_uncached(ScopeIndex in, uint32_t name, unsigned depth,
     return none_value;
 }
 
+Optional<const DeclaredNames::Declaration &>
+DeclaredNames::find_in_specializations(ScopeIndex in, uint32_t name,
+                                       unsigned depth) const
+{
+    if (depth > 16)
+        return none_value;
+    for (const Scope::Searched &other : scopes[in].searched_with) {
+        const Scope &base = scopes[other.region];
+        if (base.kind != ScopeKind::Class ||
+            (other.dependent && ignoring_dependent_bases))
+            continue;
+        Optional<const Declaration &> d;
+        if (base.declarations.empty())
+            for (ScopeIndex region : base.specializations) {
+                const Scope &of_it = scopes[region];
+                if (of_it.searched_with.empty() && !latest_named(of_it, name))
+                    continue;
+                Optional<const Declaration &> of = find(region, name);
+                if (of && d && of->kind != d->kind)
+                    return none_value;
+                if (of)
+                    d = of;
+            }
+        if (!d)
+            d = find_in_specializations(other.region, name, depth + 1);
+        if (d)
+            return d;
+    }
+    return none_value;
+}
+
 /* the name's slot, made (latest 0) if there is none; no slot is removed, and
    an empty one has name
    UINT32_MAX */
@@ -644,6 +675,9 @@ NameKind DeclaredNames::lookup_unqualified(uint32_t name,
                     break;
             }
         }
+        for (ScopeIndex s = current_scope; !d && s != global_namespace;
+             s = scopes[s].enclosing)
+            d = find_in_specializations(s, name);
         answer = {.name = name,
                   .from = current_scope.index(),
                   .journal = journal.size(),
@@ -758,6 +792,8 @@ NameKind DeclaredNames::lookup_qualified(ScopeIndex in, uint32_t name,
        snapshot: once its '}' is passed they are the class's members */
     if (!d && scopes[in].complete && !encloses_current(in))
         d = find(scopes[in].complete, name, 0, concrete);
+    if (!d)
+        d = find_in_specializations(in, name);
     if (d) {
         found = d->kind;
         /* [temp.dep]/1: outside a template nothing depends on a template

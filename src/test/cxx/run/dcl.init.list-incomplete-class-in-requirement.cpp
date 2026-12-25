@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [expr.prim.req]/4, [basic.def]/5: f({}) for a parameter of an incomplete
 // class is an invalid expression: the requirement is not satisfied
 // (std::is_implicitly_default_constructible of a map's forward-declared value)

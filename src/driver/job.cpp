@@ -217,16 +217,23 @@ static void job_pp_options_finish(driver::Job *job,
     if (job->target_win64 &&
         job->unicode) /* clang's driver: -municode is -DUNICODE, before the user's -D */
         driver::buffer_append_string(&job->predefines, "#define UNICODE 1\n");
-    if (job->command_line_defines.length)
+    size_t before_header = job->command_line_defines.length;
+    if (job->pch_header[0])
+        before_header = job->pch_defines_length;
+    if (before_header)
         driver::buffer_append(&job->predefines, job->command_line_defines.data,
-                              job->command_line_defines.length);
+                              before_header);
     job->pp_options.predef_incl = static_cast<unsigned>(job->predefines.length);
+    if (job->pch_header[0]) { /* -include-pch: first of all (clang) */
+        driver::buffer_append_string(&job->predefines, job->pch_header.data());
+        size_t length = 0;
+        char *own = driver::pch_own_defines(job, &length);
+        driver::buffer_append(&job->predefines, own, length);
+        free(own);
+    }
     if (job->include_macros_text.length)
         driver::buffer_append(&job->predefines, job->include_macros_text.data,
                               job->include_macros_text.length);
-    if (job->pch_header[0]) { /* -include-pch: first of all (clang) */
-        driver::buffer_append_string(&job->predefines, job->pch_header.data());
-    }
     if (job->include_text.length)
         driver::buffer_append(&job->predefines, job->include_text.data,
                               job->include_text.length);

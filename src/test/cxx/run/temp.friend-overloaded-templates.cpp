@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [temp.friend]/1: a friend template-id with arguments, of a name that several
 // function templates have: the declaration's type chooses one (WebKit's
 // adoptRef, by pointer and by reference).

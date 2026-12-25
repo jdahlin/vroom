@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [temp.constr.decl]/3: a template's associated constraints are its
 // template-head's requires-clause and its trailing one, both
 template <class T> concept Word = sizeof(T) == 4;

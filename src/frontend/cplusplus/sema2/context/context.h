@@ -74,12 +74,12 @@ class EnumerationCompletion
     }
 };
 
-/* a class the program makes objects of, and where first */
 /* what is done here with an object of a class: a new-expression makes one, a
    delete-expression or a destructor destroys one, a variable or a temporary
    is both */
 enum class ObjectUse : uint8_t { Made, Destroyed, MadeAndDestroyed };
 
+/* a class the program makes objects of, and where first */
 struct ConstructedClass {
     Class class_;
     Location at;

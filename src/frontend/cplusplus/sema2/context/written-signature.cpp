@@ -99,11 +99,41 @@ static void append_place(DiagnosticText &out, const TemplateParameter &of)
     out.append_integer(of.position.index, false);
 }
 
+/* the template-argument-list whose < is at `t` */
+static void append_written_arguments(Context &context, TokenIndex t,
+                                     DiagnosticText &out)
+{
+    int angles = 0;
+    int groups = 0;
+    do {
+        if (token_is(context, t, "(") || token_is(context, t, "{"))
+            groups++;
+        else if (token_is(context, t, ")") || token_is(context, t, "}"))
+            groups--;
+        else if (!groups && token_is(context, t, "<"))
+            angles++;
+        else if (!groups && token_is(context, t, ">"))
+            angles--;
+        else if (!groups && token_is(context, t, ">>"))
+            angles -= 2;
+        join_token(context, t, out);
+        t++;
+    } while (angles > 0);
+}
+
 /* "<T, U...>" of the class template whose specialization `injected` is */
 static void append_injected_arguments(Context &context, Class injected,
                                       DiagnosticText &out)
 {
-    Template of = injected.instantiation_arguments().of();
+    Template of = injected.specialization()->of();
+    auto made_from = injected.instantiation_pattern();
+    for (auto p = of.first_partial(); p && made_from; p = p->next_partial()) {
+        if (p->pattern() != Optional<Declaration>(*made_from))
+            continue;
+        append_written_arguments(
+            context, Context::token_after(p->pattern()->where()), out);
+        return;
+    }
     out.append("<");
     for (uint32_t k = 0; k < of.parameter_count(); k++) {
         if (k)

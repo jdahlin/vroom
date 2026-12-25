@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [class.spaceship]/2, /4: the return type deduced for a defaulted <=> is the
 // weakest category of its subobjects' <=>, also of a class (whose <=> is
 // inherited from a class template), a base's and an array's

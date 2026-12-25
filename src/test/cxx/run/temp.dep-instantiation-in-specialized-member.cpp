@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [temp.dep]/3: an instantiation asked for by the explicit specialization of
 // a member of another class template does not look into dependent bases,
 // whose injected-class-names (Head's, of each element) would be ambiguous

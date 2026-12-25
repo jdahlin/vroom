@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [over.call.func]/3: T::info() in a requirement, where info is a non-static
 // member function only, is ill-formed: the requirement is not satisfied
 struct CI {};

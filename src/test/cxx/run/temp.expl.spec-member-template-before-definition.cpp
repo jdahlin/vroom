@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [temp.expl.spec]/16: a member template explicitly specialized for a given
 // implicit instantiation of its class template, before the member template's
 // own definition is seen: the definition is every other specialization's

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [intro.object]/9: two objects of the same type have distinct addresses: an
 // array of more than 4096 elements, each with an empty base, in a class with
 // an empty member or base of the same type (WebKit's

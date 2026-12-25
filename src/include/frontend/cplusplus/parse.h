@@ -741,10 +741,12 @@ class DeclaredNames
     {
         scopes[region].unknown_base = true;
     }
-    /* (a class only declared so far does not) */
-    bool declares_anything(ScopeIndex region) const
+    /* region is that of a specialization of the class template whose region
+       is primary */
+    void add_specialization(ScopeIndex primary, ScopeIndex region)
     {
-        return !scopes[region].declarations.empty();
+        scopes[primary].specializations.append(region);
+        epoch++;
     }
     /* whether region has a base that is, or derives from, a class template's
        dependent base: the specialization's own arguments may name where its
@@ -898,6 +900,8 @@ class DeclaredNames
         /* inline and unnamed namespaces of this one, and the namespaces
            using-directives nominated in it: searched with it */
         OwnedArray<Searched> searched_with;
+        /* a class template's: the regions of its specializations */
+        OwnedArray<ScopeIndex> specializations;
         /* a class's region with all its members ([class.mem]/6), 0 when
            there is none yet */
         ScopeIndex complete = 0;
@@ -957,6 +961,13 @@ class DeclaredNames
     Optional<const Declaration &>
     find_uncached(ScopeIndex in, uint32_t name, unsigned depth,
                   Optional<bool &> concrete) const;
+    /* [temp.class.spec.match]/1: the members of a specialization of a
+       template only declared are one of its specializations'; the parser does
+       not match the arguments.  A name found nowhere else is what those of
+       them that have it agree it is, for a class with such a base. */
+    Optional<const Declaration &>
+    find_in_specializations(ScopeIndex in, uint32_t name,
+                            unsigned depth = 0) const;
     /* find's memo of one lookup: per region, the depth at which a search
        of it found nothing (stamped with missed_lookup).  Using-directives
        can form cycles and diamonds, which the depth bound alone searches

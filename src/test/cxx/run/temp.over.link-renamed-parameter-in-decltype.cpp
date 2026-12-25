@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [temp.over.link]/5, /6: a decltype of a trailing return type that names a
 // parameter is equivalent to another declaration's by the parameter's
 // position, not its name: a definition with other names defines the template

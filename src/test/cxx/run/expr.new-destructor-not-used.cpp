@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [class.dtor]/15, [expr.new]/10: a new-expression of a single object does not
 // invoke its destructor, whose body may be ill-formed there (std::unique_ptr
 // of an incomplete type, moved into a buffer), however it is initialized

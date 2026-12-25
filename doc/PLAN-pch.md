@@ -25,7 +25,11 @@ clang's `.pch` format is neither read nor written.
 - **Use**: `-include-pch F` (last wins) validates after the whole command
   line is parsed, then puts `#include "HEADER"` before every `-include` (the
   textual meaning: a recipe re-run).  A C++ unit that sema2 analyses is
-  always read so; the old analysis has the header as a prefix.  Errors with clang's text: missing
+  always read so; the old analysis has the header as a prefix.  The header
+  means what it did when it was built: the recipe's own `#define`/`#undef`
+  text comes before its `#include`, and what the unit's command line adds (its
+  `-D`, `-U` and `-imacros`) after it.  A chained build records the same: its
+  parent, then its own macros.  Errors with clang's text: missing
   file (2 errors), not a PCH, language differs (`C++20 was disabled in
   precompiled file ... but is currently enabled`), `OptimizationLevel differs`,
   `is pie differs`, fast-math, `definition of macro 'M' differs between the
