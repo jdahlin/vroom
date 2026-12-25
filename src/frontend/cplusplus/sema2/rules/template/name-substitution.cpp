@@ -279,12 +279,16 @@ Substitution::scoped_call(Expression callee, Location at,
     Optional<Function> only;
     if (!parts->arguments)
         only = member->found.only_function();
-    if (waits)
+    if (waits) {
+        auto alias = written_alias(callee.scoped_alias());
+        if (!alias)
+            return alias.failure();
         return expressions.dependent_call(
             at,
             new (context) DependentScopeNameNode(
-                at, member->named, callee.written_qualifier(), only),
+                at, member->named, callee.written_qualifier(), only, *alias),
             call_arguments);
+    }
     Name name = parts->name;
     if (names_non_static_member(member->found) &&
         expressions.implies_object(*member->found.first())) {

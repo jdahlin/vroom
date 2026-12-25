@@ -169,8 +169,10 @@ static_assert(std::ranges::is_sorted(with_effect) &&
 static std::string_view attribute_name(const char *name, size_t length)
 {
     std::string_view s(name, length);
-    if (length > 4 && s.starts_with("__") && s.ends_with("__"))
-        s = s.substr(2, length - 4);
+    if (length > 4 && s.starts_with("__") && s.ends_with("__")) {
+        s.remove_prefix(2);
+        s.remove_suffix(2);
+    }
     return s;
 }
 

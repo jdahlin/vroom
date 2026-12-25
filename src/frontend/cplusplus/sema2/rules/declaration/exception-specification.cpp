@@ -50,19 +50,32 @@ void DeclarationRules::dynamic_exceptions(SyntaxElement written,
                 LogicalExpression(one.type, true, *thrown, potentially);
         thrown = potentially;
     }
+    /* (a potentially throwing function: its definition, which calls
+       std::unexpected, is refused by unexpected_exceptions) */
+    if (context.has(LanguageFeature::DynamicExceptionSpecifications)) {
+        list.noexcept_written = true;
+        list.dynamic_exceptions = true;
+        return;
+    }
     if (thrown)
         list.exception =
             context.exception_specification({.state = ExceptionState::Dependent,
                                              .expression = thrown->index()});
-    /* (one that calls std::unexpected ([diff.cpp14.except]/1) is not made) */
-    if (context.has(LanguageFeature::DynamicExceptionSpecifications)) {
-        context.not_yet(written, "except.spec",
-                        "a dynamic exception specification that names types");
-        return;
-    }
     context.ill_formed(written, "diff.cpp14.except",
                        "ISO C++17 does not allow dynamic exception "
                        "specifications");
+}
+
+/* [diff.cpp14.except]/1: before C++17 a function calls std::unexpected for
+   an exception its dynamic-exception-specification does not allow */
+Checked DeclarationRules::unexpected_exceptions(Location at,
+                                                const FunctionParameters &list)
+{
+    if (!list.dynamic_exceptions)
+        return done;
+    return context.not_yet(at, "except.spec",
+                           "a definition with a dynamic exception "
+                           "specification that names types");
 }
 
 /* [except.spec]/2: "The noexcept-specifier noexcept without a

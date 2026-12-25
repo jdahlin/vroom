@@ -61,6 +61,16 @@ void Context::braced(Expression e, uint32_t clauses)
         r.payload.call.clauses = static_cast<uint8_t>(clauses + 1);
 }
 
+/* [diff.cpp14.dcl.dcl]/3: the exception specification is part of the type
+   since C++17 */
+FunctionQualifiers Context::type_qualifiers(ParameterList parameters) const
+{
+    FunctionQualifiers made = parameters.qualifiers();
+    if (!has(LanguageFeature::ExceptionSpecificationInType))
+        made.non_throwing = false;
+    return made;
+}
+
 Type Context::type_of(Function function)
 {
     ScratchFrame<Type> types(scratch);
@@ -68,7 +78,7 @@ Type Context::type_of(Function function)
     for (Parameter parameter : parameters)
         types.append(parameter.type.unqualified());
     return Type::function_of(storage, function.return_type(), types.span(),
-                             parameters.qualifiers());
+                             type_qualifiers(parameters));
 }
 
 void *Context::node_slot()
@@ -1242,10 +1252,11 @@ Type Context::function_type(Type returns, FunctionParameters list)
     for (Parameter parameter : parameter_list(list))
         types.append(parameter.type.unqualified());
     Optional<ExpressionIndex> condition;
-    if (parameter_list(list).exception_state() == ExceptionState::Dependent)
+    if (has(LanguageFeature::ExceptionSpecificationInType) &&
+        parameter_list(list).exception_state() == ExceptionState::Dependent)
         condition = parameter_list(list).dependent_exception().index();
     return Type::function_of(storage, returns, types.span(),
-                             parameter_list(list).qualifiers(), condition);
+                             type_qualifiers(parameter_list(list)), condition);
 }
 
 Optional<Type> Context::with_convention(Type type, CallingConvention convention)

@@ -1,5 +1,0 @@
-cxx-old-edition-sema2.cpp:3:10: error: vcc does not analyse a dynamic exception specification that names types yet [except.spec]
-    3 | void f() throw(int);
-      |          ^
-1 error generated.
-vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

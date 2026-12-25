@@ -117,8 +117,18 @@ bool SpecialMemberRules::is_plain(Class c)
     for (BaseClass base : c.bases())
         plain = plain && is_plain(base.base);
     for (Declaration d : c.members()) {
+        if (!plain)
+            break;
+        /* (a member defaulted with an exception specification of its own that
+           may throw is asked for it) */
+        if (auto f = d.as_function(); f && f->is_defaulted()) {
+            ParameterList parameters = f->parameters();
+            plain = !parameters.noexcept_written() ||
+                    (parameters.exception_state() == ExceptionState::Known &&
+                     parameters.non_throwing());
+        }
         auto member = d.as_data_member();
-        if (!member || !plain)
+        if (!member)
             continue;
         Type element = member->element_type();
         auto inner = element.as_class();

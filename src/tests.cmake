@@ -101,12 +101,6 @@ vcc_add_test(NAME driver-cxx-fifo COMMAND sh -c
   sh ${OUT}/v++ ${OUT}/cxx-fifo)
 vcc_test_properties(driver-cxx-fifo PROPERTIES LABELS "x86;fast" TIMEOUT 30)
 endif()
-# what a landing pad reads on Windows is in no register the unwinder loses: the allocation checker refuses it else
-foreach(level 0 2)
-  vcc_add_test(NAME windows-unwind-registers-O${level} COMMAND ${OUT}/v++ --target=x86_64-pc-windows-msvc -std=c++14 -fexceptions -O${level}
-           -c ${SRC}/test/cxx/run/unwind-past-microsoft-call.cpp -o ${OUT}/windows-unwind-registers-O${level}.o)
-  vcc_test_properties(windows-unwind-registers-O${level} PROPERTIES LABELS "checks;fast")
-endforeach()
 # an allocation the checker refuses ends the compile with an internal error (status 70, no object), on both targets
 foreach(target x86_64 aarch64)
   if(MSVC) # (the command is sh's)
@@ -259,23 +253,6 @@ function(vtest_suite name labels)
   endif()
 endfunction()
 
-# the Windows target's programs, built on x86-64 Linux and run by Wine, when an msvc-wine install is here
-set(VCC_MSVC_ROOT "" CACHE PATH "msvc-wine install for the Windows target's tests (empty: found by its msvcenv.sh on PATH)")
-set(vcc_msvc_root "")
-if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
-  find_program(vcc_wine_program NAMES wine64 wine)
-  set(vcc_msvc_root "${VCC_MSVC_ROOT}")
-  if(NOT vcc_msvc_root)
-    # ROOT/bin/x64/msvcenv.sh
-    find_file(vcc_msvcenv msvcenv.sh PATHS ENV PATH NO_DEFAULT_PATH)
-    if(vcc_msvcenv)
-      get_filename_component(vcc_msvc_root "${vcc_msvcenv}/../../.." ABSOLUTE)
-    endif()
-  endif()
-  if(NOT vcc_wine_program)
-    set(vcc_msvc_root "")
-  endif()
-endif()
 if(vtest_dep)
   foreach(level 0 1 2 3)
     if(NOT MSVC) # (the C suites are not ported to the Windows target yet: doc/PLAN-msvc.md)
@@ -285,13 +262,8 @@ if(vtest_dep)
     endif()
     # the C++ front end's programs (src/test/cxx/run), expectations next to them; VCC_VMREG_CHECK: regions
     # handed back to the pool are filled with 0xa5 (the compiles share one process)
-    vtest_suite(cxx-run-O${level} "x86;vtest" cxx-run -O ${level} -d ${OUT}/vtest-out/cxx-run-O${level})
-    # the same programs for the Windows target (COFF objects linked by vlink against the MSVC libraries), built
-    # here natively with all the I/O, only the images run by Wine
-    if(vcc_msvc_root)
-      vtest_suite(cxx-run-windows-O${level} "x86;vtest;windows" cxx-run -O ${level} --msvc-root "${vcc_msvc_root}" -d ${OUT}/vtest-out/cxx-run-windows-O${level})
-      # (one at a time: they share one wineserver, which hung under several)
-      vcc_test_properties(cxx-run-windows-O${level} PROPERTIES RESOURCE_LOCK wine)
+    if(NOT MSVC) # (no C++ code is made for Windows: TODO.md R24-160)
+      vtest_suite(cxx-run-O${level} "x86;vtest" cxx-run -O ${level} -d ${OUT}/vtest-out/cxx-run-O${level})
     endif()
     if(NOT MSVC AND level EQUAL 0) # (Windows has no mincore; -O0 alone exercises every job region's release path)
       vcc_test_properties(cxx-run-O${level} PROPERTIES ENVIRONMENT "VCC_VMREG_CHECK=1")

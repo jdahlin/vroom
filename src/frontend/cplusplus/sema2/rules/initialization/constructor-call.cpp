@@ -218,7 +218,8 @@ Analysed<Expression> InitializationRules::construct_implicitly(
         (from_list || (arguments[0].type().as_class() &&
                        derived_to_base(arguments[0].type(), type))))
         return copy_initialize(type, arguments[0]);
-    if (c.is_aggregate())
+    if (c.is_aggregate() &&
+        context.has(LanguageFeature::ParenthesizedAggregateInitialization))
         return parenthesized_aggregate(c, at, arguments);
     return context.ill_formed(at, "over.match.viable",
                               "no matching constructor for initialization "
@@ -315,6 +316,7 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
     /* [dcl.init]/17.6.2.2: where no constructor takes a volatile object, an
        aggregate's first member may be made from it by a conversion function */
     if (direct && arguments.size() == 1 && c.is_aggregate() &&
+        context.has(LanguageFeature::ParenthesizedAggregateInitialization) &&
         arguments[0].type().is_volatile() &&
         (of_class(arguments[0].type(), c) ||
          derived_to_base(arguments[0].type(), type)) &&
@@ -386,7 +388,7 @@ Analysed<Expression> InitializationRules::constructor_call(
     /* [class.copy.ctor]/11, /14: a trivial copy or move constructor (the
        default constructor's is handled above) copies the object's bytes */
     if (constructor.is_defaulted() && constructor.is_trivial() &&
-        !arguments.empty()) {
+        !arguments.empty() && !call_measured(constructor)) {
         Type parameter = (*constructor.parameters().begin()).type;
         InitializationRules binding(context, entity);
         /* ([over.ics.list]: a list makes the temporary bound) */

@@ -148,6 +148,8 @@ struct FunctionParameters {
     /* a noexcept-specifier was written ([except.spec]/8: a destructor
        without one has its subobjects') */
     bool noexcept_written = false;
+    /* a dynamic-exception-specification that names types, before C++17 */
+    bool dynamic_exceptions = false;
     /* [dcl.fct]/2: declared with a trailing-return-type, which follows the
        parameters in lexical order ([temp.deduct]/7) */
     bool trailing_return = false;
@@ -176,6 +178,7 @@ struct FunctionParameters {
         variadic = other.variadic;
         non_throwing = other.non_throwing;
         noexcept_written = other.noexcept_written;
+        dynamic_exceptions = other.dynamic_exceptions;
         trailing_return = other.trailing_return;
         exception = other.exception;
         conditions = other.conditions;

@@ -118,10 +118,11 @@ class SourceReader
     {
         return tokens.files.behavior.enable_matrix;
     }
-    /* [impl.clang]: not with -fno-aligned-new */
+    /* [expr.new]/14, since C++17; [impl.clang]: or as -faligned-new says */
     bool aligned_new() const
     {
-        return tokens.files.behavior.aligned_new;
+        return tokens.files.behavior.aligned_new.value_or(
+            has(LanguageFeature::AlignedAllocation));
     }
     void severities_from(DiagnosticConsumer &consumer)
     {

@@ -942,6 +942,7 @@ class Context : public Diagnostics
        returning `returns`" of these parameters: their types with the
        top-level cv deleted */
     Type function_type(Type returns, FunctionParameters list);
+    FunctionQualifiers type_qualifiers(ParameterList parameters) const;
     /* [ext:gnu_attributes]: `type` with the function type in it (through
        pointers, references and pointers to members) of `convention`; none
        when there is no function type */

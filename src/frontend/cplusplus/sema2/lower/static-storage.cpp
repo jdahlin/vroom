@@ -86,8 +86,10 @@ static ObjectLinkage name_linkage(Variable v)
        template's static data member, in each unit that uses it) */
     /* [dcl.constexpr]/1: "A function or static data member declared with the
        constexpr or consteval specifier is implicitly an inline function or
-       variable" */
-    bool member = v.scope().owner() && v.scope().owner()->as_class();
+       variable" (since C++17; before, one its class alone defines is made
+       where it is used too) */
+    bool member = v.scope().owner() && v.scope().owner()->as_class() &&
+                  !v.is_initialized_outside();
     if (v.is_inline() ||
         (v.explicitly() == Explicitly::No &&
          (v.specialization() || v.instantiated_from())) ||

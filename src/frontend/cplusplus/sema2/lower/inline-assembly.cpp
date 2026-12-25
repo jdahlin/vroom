@@ -293,7 +293,7 @@ bool AssemblyLowering::variable_register(const Operand &made, Classes &classes)
     if (!label)
         return true;
     auto number = lowering.context.general_register(*label);
-    if (!number)
+    if (!number || made.kind == Kind::VectorRegister)
         return refuse("a register variable not in a general register");
     if (classes.fixed && *classes.fixed != *number)
         return refuse("a register variable under a constraint of another "
@@ -344,7 +344,8 @@ bool AssemblyLowering::constrain(const AssemblyPart &part)
     /* (the way out of an asm goto stores general registers on x86-64) */
     if (x64 && label_count && made.output && made.kind == Kind::VectorRegister)
         return refuse("a vector output of asm goto");
-    if (made.kind == Kind::Register && !variable_register(made, classes))
+    if ((made.kind == Kind::Register || made.kind == Kind::VectorRegister) &&
+        !variable_register(made, classes))
         return false;
     if (classes.fixed && made.kind == Kind::Register &&
         !fix_register(*classes.fixed, made))

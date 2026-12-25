@@ -1,0 +1,7 @@
+cxx-noexcept-deduction-conflict.cpp:8:13: error: no matching function for call to 'f' [over.match.viable]
+    8 | int first = f(throwing, nonthrowing);
+      |             ^
+cxx-noexcept-deduction-conflict.cpp:9:14: error: no matching function for call to 'f' [over.match.viable]
+    9 | int second = f(nonthrowing, throwing);
+      |              ^
+2 errors generated.

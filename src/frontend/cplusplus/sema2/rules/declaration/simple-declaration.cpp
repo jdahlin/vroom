@@ -2468,9 +2468,10 @@ DeclarationRules::variable_redeclaration(SyntaxElement id, Variable earlier,
                                   "redefinition of a variable");
     if (defines) {
         /* [dcl.constexpr]/1: a static data member any declaration of which
-           is constexpr is inline */
-        bool member =
-            earlier.scope().owner() && earlier.scope().owner()->as_class();
+           is constexpr is inline, since C++17 */
+        bool member = context.has(LanguageFeature::InlineVariables) &&
+                      earlier.scope().owner() &&
+                      earlier.scope().owner()->as_class();
         context.define_variable(earlier, context.location(id),
                                 member && constexpr_);
     }

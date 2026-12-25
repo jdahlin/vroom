@@ -379,7 +379,8 @@ Analysed<Expression> ExpressionRules::class_assignment(Location at,
         if (Checked checked = access.accessible(at, *best); !checked)
             return checked.failure();
     Type parameter = (*best->parameters().begin()).type;
-    if (best->is_defaulted() && best->is_trivial() && !best->is_virtual())
+    if (best->is_defaulted() && best->is_trivial() && !best->is_virtual() &&
+        !InitializationRules(context).call_measured(*best))
         return trivial_assignment(at, left, right, parameter);
     ScratchFrame<Type> parameters(context.scratch);
     parameters.append(parameter);

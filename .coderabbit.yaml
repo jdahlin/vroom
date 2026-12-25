@@ -43,7 +43,7 @@ reviews:
       instructions: |
         Written against the C++ standard (n4861): analysis cites
         [label]/paragraph; clang-specific behaviour is marked [ext:NAME] or
-        [impl.]. Parser files never include sema.h. Allocation goes through
+        [impl.]. Parser files never include sema2/. Allocation goes through
         owned.h (no malloc/free/strdup). Unsupported constructs are a
         refusal with a reason, not a silent fallback. Check citations match
         the code's behaviour.

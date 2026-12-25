@@ -838,6 +838,8 @@ Analysed<Statement> DeclarationRules::function_body_statement(
                                "a member function's body");
     /* (the body is analysed all the same, for its own errors) */
     if (defined)
+        (void)unexpected_exceptions(context.location(written), parameters);
+    if (defined)
         (void)return_type_complete(context, *defined);
     if (defined)
         if (Checked checked = signature_not_abstract(context, *defined);

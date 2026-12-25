@@ -127,6 +127,25 @@ static bool befriends(const Context &context, Class n, Declaration d)
     return made && n.is_friend(made->of());
 }
 
+bool class_in_member_or_friend(Class from, Class n)
+{
+    for (Optional<Scope> s = from.members(); s; s = s->enclosing()) {
+        if (*s == n.members())
+            return true;
+        auto owner = s->owner();
+        if (!owner)
+            continue;
+        if (n.is_friend(*owner))
+            return true;
+        auto c = owner->as_class();
+        if (!c)
+            continue;
+        if (auto made = c->specialization(); made && n.is_friend(made->of()))
+            return true;
+    }
+    return false;
+}
+
 /* [class.access]/1: "A member of a class can be private; that is, its
    name can be used only by members and friends of the class in which it is
    declared."  Used by a member: from within the class's region (a member
@@ -387,7 +406,9 @@ void AccessRules::declared_here(Declaration member, MemberAccess access)
 
 Checked AccessRules::redeclared(SyntaxElement at, Declaration earlier)
 {
+    /* (a friend declaration's class is the namespace's: it has no access) */
     if (!context.specified_access ||
+        earlier.scope().kind() != ScopeKind::Class ||
         !(earlier.scope() == context.scope().outside_template_parameters()) ||
         earlier.member_access() == *context.specified_access)
         return done;

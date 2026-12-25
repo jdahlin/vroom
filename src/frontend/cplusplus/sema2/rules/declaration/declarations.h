@@ -1179,6 +1179,7 @@ class DeclarationRules
                                             ClassKey key,
                                             const AttributeEffects &effects);
     void dynamic_exceptions(SyntaxElement written, FunctionParameters &list);
+    Checked unexpected_exceptions(Location at, const FunctionParameters &list);
     [[nodiscard]] Checked one_explicit(DeclSpecifiers &specifiers,
                                        SyntaxElement specifier, bool condition);
     [[nodiscard]] Checked explicit_specifier(ExplicitSpecifier written,

@@ -58,7 +58,7 @@ compile server may come back on `vbuild`.
 - A header another module includes is in `src/include/` at the module's path; one that
   only its own module uses stays beside its files.
 - Every file compiles alone; each module's internal header is precompiled.
-- C++ parsing and analysis are separate: a parser file never includes `sema.h`
+- C++ parsing and analysis are separate: a parser file never includes `sema2/`
   (`vtest --check cxx-layering`).  sema2's directories include only the layers below
   them (`doc/PLAN-sema2.md`, "Layers").
 - The C++ front end is written against the standard: cite `[label]/paragraph`.  What the

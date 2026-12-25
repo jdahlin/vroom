@@ -112,6 +112,7 @@ class InitializationRules
     /* [stmt.return]/2: the result of type `returns`, initialized from a
        return statement's operand */
     Analysed<Expression> returned_value(Type returns, Expression operand);
+    bool call_measured(Function trivial) const;
     /* [class.copy.elision]/3: the variable of automatic storage duration
        the operand of a return, co_return or throw names is moved from */
     static bool is_implicitly_movable(Expression operand);

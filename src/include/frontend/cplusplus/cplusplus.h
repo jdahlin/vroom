@@ -155,9 +155,10 @@ struct ImplementationDefinedBehavior {
        poisoned padding between a class's members (clang's
        mayInsertExtraPadding), which analysis does not lay out */
     bool address_field_padding = false;
-    /* -fno-aligned-new: a type's alignment chooses no allocation or
-       deallocation function ([expr.new]/14) */
-    bool aligned_new = true;
+    /* -faligned-new, -fno-aligned-new: whether a type's alignment chooses the
+       allocation and deallocation functions ([expr.new]/14); the edition's
+       rule when neither is given */
+    Optional<bool> aligned_new;
     /* [lex.phases]/1.1: trigraphs are part of the phase 1 mapping before C++17 */
     bool trigraphs = false;
     /* [lex.digraph]/2: and, or, ... are alternative tokens (clang's
