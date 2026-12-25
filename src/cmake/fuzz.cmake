@@ -33,8 +33,8 @@ function(vcc_fuzzer name)
   add_dependencies(${name} builtin-registrations)
 endfunction()
 vcc_fuzzer(fuzz-lex test/fuzz/fuzz-lex.c test/fuzz/lexref.c)
-vcc_fuzzer(fuzz-pp test/fuzz/fuzz-pp.c ${pp_SRC} frontend/pp/dircache.cpp)
-vcc_fuzzer(fuzz-diag test/fuzz/fuzz-diag.c ${pp_SRC} frontend/pp/dircache.cpp)
+vcc_fuzzer(fuzz-pp test/fuzz/fuzz-pp.c ${diag_SRC} ${pp_SRC} frontend/pp/dircache.cpp)
+vcc_fuzzer(fuzz-diag test/fuzz/fuzz-diag.c ${diag_SRC} ${pp_SRC} frontend/pp/dircache.cpp)
 add_custom_target(fuzz DEPENDS fuzz-lex fuzz-pp fuzz-diag)
 # compile_commands.json holds the compiles of vcc (as `make vcc` ran them), not
 # the fuzz targets', vbuild's or the offline reader's own, nor task-test's

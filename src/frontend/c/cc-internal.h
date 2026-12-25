@@ -31,9 +31,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "frontend/c/ccint.h"
-#include "codegen/emit.h"
-#include "driver/declaration-cache.h"
+#include "context.h"
+#include "declaration-cache.h"
 #include "port/job-regions.h"
 #include "common/softfloat.h"
 #include "common/span.h"
@@ -306,8 +305,8 @@ CC_PRIVATE VFORMAT(3, 4) void report_error(cc::Context *c, uint32_t loc,
 CC_PRIVATE VFORMAT(3, 4) VNORETURN
     void report_fatal(cc::Context *c, uint32_t loc, const char *fmt, ...);
 CC_PRIVATE VFORMAT(8, 9) void report(cc::Context *c, const char *what,
-                                     uint32_t loc, const pp::DiagSpan *r,
-                                     int nr, const pp::DiagFixit *fx, int nfx,
+                                     uint32_t loc, const diag::Span *r, int nr,
+                                     const diag::Fixit *fx, int nfx,
                                      const char *fmt, ...);
 CC_PRIVATE VFORMAT(3, 4) void report_note(cc::Context *c, uint32_t loc,
                                           const char *fmt, ...);
@@ -348,36 +347,36 @@ extern const char *const warning_group_pedantic[]; /* { "pedantic" } */
         if (cc::extension_is_enabled(c, flag, groups)) [[unlikely]] {          \
             (c)->dms = (ms);                                                   \
             if (!((tf) & pp::PpTokenFlagFromMacro))                            \
-                (c)->dfx = VCC_LITERAL(pp::DiagFixit, (loc),                   \
+                (c)->dfx = VCC_LITERAL(diag::Fixit, (loc),                     \
                                        (loc) + (uint32_t)strlen(ms), "",       \
-                                       pp::DiagApplicabilityMachine);          \
+                                       diag::ApplicabilityMachine);            \
             cc::report_extension((c), (flag), (groups), (loc), __VA_ARGS__);   \
         }                                                                      \
     } while (0)
 CC_PRIVATE void report_flag_error(cc::Context *c, const char *flag,
                                   const char *const *groups, uint32_t loc,
-                                  const pp::DiagSpan *r, int nr,
-                                  const char *fmt, ...) VFORMAT(7, 8);
-CC_PRIVATE VFORMAT(6, 7) pp::DiagRecord *report_warning_begin(
+                                  const diag::Span *r, int nr, const char *fmt,
+                                  ...) VFORMAT(7, 8);
+CC_PRIVATE VFORMAT(6, 7) diag::Record *report_warning_begin(
     cc::Context *c, const char *flag, bool on, const char *const *groups,
     uint32_t loc, const char *fmt, ...);
 extern const char *const warning_group_conversion[];
 extern const char *const warning_group_self_assign[];
 CC_PRIVATE void report_runtime_defer(cc::Context *c, const char *flag,
                                      const char *const *groups, uint32_t loc,
-                                     const pp::DiagSpan *r, int nr,
+                                     const diag::Span *r, int nr,
                                      const char *ms, uint32_t mlen,
                                      const char *fmt, ...) VFORMAT(9, 10);
 CC_PRIVATE void report_runtime_flush(cc::Context *c);
-CC_PRIVATE void report_runtime(cc::Context *c, pp::DiagRecord *d);
+CC_PRIVATE void report_runtime(cc::Context *c, diag::Record *d);
 CC_PRIVATE void unused_value_check(cc::Context *c, uint32_t e, bool comma);
 CC_PRIVATE bool unused_comparison_check(cc::Context *c, uint32_t e);
 CC_PRIVATE void unused_set_only_check(cc::Context *c, uint32_t e);
 CC_PRIVATE VFORMAT(10,
                    11) bool report_warning(cc::Context *c, const char *flag,
                                            bool on, const char *const *groups,
-                                           uint32_t loc, const pp::DiagSpan *r,
-                                           int nr, const pp::DiagFixit *fx,
+                                           uint32_t loc, const diag::Span *r,
+                                           int nr, const diag::Fixit *fx,
                                            int nfx, const char *fmt, ...);
 CC_PRIVATE const char *identifier_name(uint32_t id, int *len);
 CC_PRIVATE int identifier_length(uint32_t id);
@@ -580,13 +579,13 @@ CC_PRIVATE bool token_is_typedef_name(cc::Context *c, const pp::Ptok *t);
 CC_PRIVATE uint32_t node_new(cc::Context *c, int op, cc::AstQualifiedType ty,
                              uint32_t loc);
 static inline void node_span_set(cc::Context *c, uint32_t n, uint32_t b);
-CC_PRIVATE pp::DiagSpan node_range(cc::Context *c, uint32_t n);
+CC_PRIVATE diag::Span node_range(cc::Context *c, uint32_t n);
 /* musttail.cpp */
 CC_PRIVATE void musttail_attribute_note(cc::Context *c, const Attrs *a);
 CC_PRIVATE void musttail_return_check(cc::Context *c, uint32_t e, uint32_t loc,
                                       uint32_t attribute_loc);
-CC_PRIVATE pp::DiagSpan
-node_range_bare(cc::Context *c, uint32_t n); /* without the parentheses */
+CC_PRIVATE diag::Span node_range_bare(cc::Context *c,
+                                      uint32_t n); /* without the parentheses */
 CC_PRIVATE void report_forward_note(cc::Context *c, cc::AstQualifiedType t);
 CC_PRIVATE uint32_t node_new_operands(cc::Context *c, int op,
                                       cc::AstQualifiedType ty, uint32_t loc,
@@ -745,7 +744,6 @@ CC_PRIVATE uint32_t address_of_build(cc::Context *c, uint32_t n, uint32_t loc);
 CC_PRIVATE void builtin_table_init();
 CC_PRIVATE const cc::Builtin *builtin_lookup(uint32_t id);
 CC_PRIVATE bool builtin_stub_known(cc::Context *c, uint32_t id);
-bool eval(cc::Context *c, uint32_t n, cc::Value *v);
 CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v);
 CC_PRIVATE bool builtin_is_pure(unsigned id);
 CC_PRIVATE uint32_t builtin_arguments_parse(cc::Context *c, cc::IdList *args);
@@ -922,7 +920,7 @@ CC_PRIVATE uint32_t typedef_sugar_expression(cc::Context *c, uint32_t n);
 CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
                              const cc::AstQualifiedType *aty,
                              const uint32_t *atd, uint32_t nargs);
-CC_PRIVATE void typo_c23_word_help(cc::Context *c, pp::DiagRecord *d,
+CC_PRIVATE void typo_c23_word_help(cc::Context *c, diag::Record *d,
                                    uint32_t id);
 CC_PRIVATE uint32_t asm_label_parse(cc::Context *c, Attrs *a);
 CC_PRIVATE bool asm_register_name_is_known(cc::Context *c, const char *s);
@@ -971,7 +969,7 @@ CC_PRIVATE void mangle_overload_name_set(cc::Context *c, uint32_t s);
 /* decl.c */
 CC_PRIVATE uint32_t symbol_file_scope_find(cc::Context *c, uint32_t name);
 CC_PRIVATE void pragma_weak_parse(cc::Context *c, const char *s, const char *e,
-                                  const char *base, uint32_t loc);
+                                  const char *base, uint32_t loc, bool renames);
 CC_PRIVATE void pragma_weak_declared(cc::Context *c, uint32_t s);
 CC_PRIVATE const char *conversion_char_signedness(cc::Context *c,
                                                   cc::AstQualifiedType t);
@@ -982,7 +980,7 @@ CC_PRIVATE uint32_t implicit_function_declare(cc::Context *c, uint32_t id,
 CC_PRIVATE uint32_t library_function_declare(cc::Context *c, uint32_t id,
                                              uint32_t loc);
 CC_PRIVATE const char *library_header(cc::Context *c, uint32_t id);
-CC_PRIVATE void library_include_fixit(cc::Context *c, pp::DiagRecord *d,
+CC_PRIVATE void library_include_fixit(cc::Context *c, diag::Record *d,
                                       uint32_t loc, const char *hdr);
 CC_PRIVATE cc::AstQualifiedType library_implicit_type(cc::Context *c,
                                                       uint32_t id);
@@ -1233,7 +1231,7 @@ static inline void node_span_set(cc::Context *c, uint32_t n, uint32_t b)
 {
     if (!n)
         return;
-    pp::DiagSpan *span = &c->span[n];
+    diag::Span *span = &c->span[n];
     if (!span->e) {
         span->b = b;
         span->e = c->prevloc;

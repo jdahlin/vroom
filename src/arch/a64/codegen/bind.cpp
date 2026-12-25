@@ -5,7 +5,7 @@ namespace codegen
 
 /* ---------------- bindings ---------------- */
 
-VPRIV int regvar_reg(cc::Context *c, uint32_t s)
+VPRIV int regvar_reg(cc::Unit *c, uint32_t s)
 {
     const Attrs *a = codegen_symbol_attributes(c, s);
     const char *n = nullptr;

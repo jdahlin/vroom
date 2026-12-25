@@ -108,19 +108,19 @@ void CrateLowering::scalar_fields(Type *t, uint64_t at, OwnedArray<Field> &out)
     case Form::Nothing:
         return;
     case Form::Scalar:
-        out.append({.offset = at, .scalar = scalar_of(*t)});
+        out.push_back({.offset = at, .scalar = scalar_of(*t)});
         return;
     case Form::Memory:
         break;
     }
     if (t->is_wide()) {
-        out.append({.offset = at, .scalar = Scalar::U64});
-        out.append({.offset = at + 8, .scalar = Scalar::U64});
+        out.push_back({.offset = at, .scalar = Scalar::U64});
+        out.push_back({.offset = at + 8, .scalar = Scalar::U64});
         return;
     }
     if (t->is(Type::Kind::Reference) || t->is(Type::Kind::Pointer)) {
-        out.append({.offset = at, .scalar = Scalar::Ptr});
-        out.append({.offset = at + 8, .scalar = Scalar::U64});
+        out.push_back({.offset = at, .scalar = Scalar::Ptr});
+        out.push_back({.offset = at + 8, .scalar = Scalar::U64});
         return;
     }
     if (t->is(Type::Kind::Array)) {
@@ -130,11 +130,12 @@ void CrateLowering::scalar_fields(Type *t, uint64_t at, OwnedArray<Field> &out)
         return;
     }
     if (is_vector(t)) {
-        out.append({.offset = at, .vector = static_cast<uint8_t>(layout.size)});
+        out.push_back(
+            {.offset = at, .vector = static_cast<uint8_t>(layout.size)});
         return;
     }
     if (t->is(Type::Kind::Adt) && t->adt->is_enum && !layout.is_tagless)
-        out.append({.offset = at, .scalar = t->adt->tag});
+        out.push_back({.offset = at, .scalar = t->adt->tag});
     for (const List<FieldLayout> &variant : layout.variants)
         for (const FieldLayout &field : variant)
             scalar_fields(field.type, at + field.offset, out);
@@ -200,7 +201,7 @@ Symbol CrateLowering::c_function(const char *name)
 {
     OwnedArray<char> text;
     for (const char *c = name; *c; c++)
-        text.append(*c);
+        text.push_back(*c);
     return object.declare_function(text);
 }
 
@@ -262,7 +263,7 @@ Symbol CrateLowering::function_symbol(Type *definition)
         if (t->function == definition->function)
             instances++;
     if (instances <= deepest && definition->parts <= most_parts) {
-        pending.append(definition);
+        pending.push_back(definition);
     } else if (!is_too_deep) {
         is_too_deep = true;
         program.unit.error(
@@ -323,7 +324,7 @@ Symbol CrateLowering::closure_symbol(Type *closure)
         allow_features(closure->symbol,
                        closure->closure->in->function->features);
     if (!closure->closure->in)
-        pending_closures.append(closure);
+        pending_closures.push_back(closure);
     return closure->symbol;
 }
 
@@ -332,12 +333,12 @@ void CrateLowering::find_tests(OwnedArray<Function *> &out)
 {
     for (Function *f : program.unit.functions)
         if (f->test)
-            out.append(f);
+            out.push_back(f);
     OwnedArray<char> x, y;
     std::sort(out.data(), out.data() + out.size(),
               [&](const Function *a, const Function *b) {
-                  x.resize(0);
-                  y.resize(0);
+                  x.clear();
+                  y.clear();
                   name_test(*a, x);
                   name_test(*b, y);
                   return std::string_view(x.data(), x.size()) <
@@ -348,14 +349,14 @@ void CrateLowering::find_tests(OwnedArray<Function *> &out)
 void CrateLowering::name_test(const Function &f, OwnedArray<char> &out) const
 {
     OwnedArray<Name> path;
-    path.append(f.name);
+    path.push_back(f.name);
     for (const Module *m = f.module; m->parent; m = m->parent)
-        path.append(m->name);
+        path.push_back(m->name);
     for (size_t i = path.size(); i-- > 0;) {
         program.types.write(out, path[i]);
         if (i)
             for (const char c : {':', ':'})
-                out.append(c);
+                out.push_back(c);
     }
 }
 
@@ -367,18 +368,19 @@ struct TestCall {
     void address(Symbol symbol)
     {
         signature.parameter(Scalar::Ptr, false);
-        given.append(b.symbol_address(symbol));
+        given.push_back(b.symbol_address(symbol));
     }
     void text(List<uint8_t> t)
     {
         address(object.string(t));
         signature.parameter(Scalar::U64, false);
-        given.append(b.integer(vir::Type::I64, static_cast<int64_t>(t.count)));
+        given.push_back(
+            b.integer(vir::Type::I64, static_cast<int64_t>(t.count)));
     }
     void flag(bool holds)
     {
         signature.parameter(Scalar::Bool, false);
-        given.append(
+        given.push_back(
             b.to_piece(b.integer(vir::Type::I32, holds), Scalar::Bool));
     }
 
@@ -438,16 +440,16 @@ void CrateLowering::list_test(FunctionBuilder &b, Function &f)
     name_test(f, name);
     OwnedArray<uint8_t> bytes;
     for (const char c : name)
-        bytes.append(static_cast<uint8_t>(c));
+        bytes.push_back(static_cast<uint8_t>(c));
     TestCall adds(b, object);
     adds.text(unit.pool.list(bytes));
     const Place at = unit.place_of(f.at);
     std::array<char, 1024> place{};
     snprintf(place.data(), place.size(), "%s:%u:%u", at.source->path, at.line,
              at.column);
-    bytes.resize(0);
+    bytes.clear();
     for (size_t i = 0; place[i]; i++)
-        bytes.append(static_cast<uint8_t>(place[i]));
+        bytes.push_back(static_cast<uint8_t>(place[i]));
     adds.text(unit.pool.list(bytes));
     for (Type *t : {program.types.definition(call, arguments), definition}) {
         adds.address(function_symbol(t));
@@ -551,7 +553,7 @@ void CrateLowering::lower_main()
     Symbol called = function_symbol(definition);
     OwnedArray<char> name;
     for (const char *c = "main"; *c; c++)
-        name.append(*c);
+        name.push_back(*c);
     Symbol symbol = object.define_function(name, true);
     vir::Function built{};
     Signature signature, of_called;
@@ -664,18 +666,18 @@ bool CrateLowering::run()
            !is_too_deep) {
         if (!pending_closures.empty()) {
             Type *c = pending_closures[pending_closures.size() - 1];
-            pending_closures.resize(pending_closures.size() - 1);
+            pending_closures.pop_back();
             make_closure(c);
             continue;
         }
         if (!pending_drops.empty()) {
             Type *of = pending_drops[pending_drops.size() - 1];
-            pending_drops.resize(pending_drops.size() - 1);
+            pending_drops.pop_back();
             make_drop(of);
             continue;
         }
         Type *definition = pending[pending.size() - 1];
-        pending.resize(pending.size() - 1);
+        pending.pop_back();
         make(definition, checker);
     }
     if (!unit.errors)
@@ -704,15 +706,15 @@ void CrateLowering::check_unused(Function &f)
         return;
     OwnedArray<Type *> arguments;
     if (f.trait) {
-        arguments.append(program.types.unit_type);
+        arguments.push_back(program.types.unit_type);
         for (const Generic &g : f.trait->generics)
-            arguments.append(program.some_argument(g));
+            arguments.push_back(program.some_argument(g));
     } else if (f.impl) {
         for (const Generic &g : f.impl->generics)
-            arguments.append(program.some_argument(g));
+            arguments.push_back(program.some_argument(g));
     }
     for (const Generic &g : f.generics)
-        arguments.append(program.some_argument(g));
+        arguments.push_back(program.some_argument(g));
     Type *any = program.types.definition(&f, program.unit.pool.list(arguments));
     if (f.body) {
         program.is_for_any = true;
@@ -769,7 +771,7 @@ Symbol CrateLowering::private_function(const char *format)
     snprintf(text.data(), text.size(), format, private_count++);
     OwnedArray<char> name;
     for (const char *c = text.data(); *c; c++)
-        name.append(*c);
+        name.push_back(*c);
     return object.define_function(name, false);
 }
 
@@ -1019,7 +1021,7 @@ Value FunctionLowering::text(const char *s)
 {
     OwnedArray<uint8_t> bytes;
     for (const char *c = s; *c; c++)
-        bytes.append(static_cast<uint8_t>(*c));
+        bytes.push_back(static_cast<uint8_t>(*c));
     return text({.items = bytes.data(), .count = bytes.size()});
 }
 
@@ -1041,15 +1043,16 @@ void FunctionLowering::receive(const SignatureTypes &signature,
         if (form == Form::Nothing)
             continue;
         if (form == Form::Scalar) {
-            pieces.append(b.parameter(group++, scalar_of(*t)));
+            pieces.push_back(b.parameter(group++, scalar_of(*t)));
             continue;
         }
         Passing passing = crate.passing_of(t, false);
         if (passing.kind != Passing::Kind::Registers)
-            pieces.append(b.parameter(group, Scalar::Ptr));
+            pieces.push_back(b.parameter(group, Scalar::Ptr));
         else
             for (uint32_t i = 0; i < passing.pieces; i++)
-                pieces.append(b.parameter_piece(group, i, passing.classes[i]));
+                pieces.push_back(
+                    b.parameter_piece(group, i, passing.classes[i]));
         group++;
     }
     size_t at = 0;
@@ -1071,7 +1074,7 @@ void FunctionLowering::receive(const SignatureTypes &signature,
                 at += passing.pieces;
             }
         }
-        out.append(address);
+        out.push_back(address);
     }
 }
 

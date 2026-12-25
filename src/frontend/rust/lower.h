@@ -503,7 +503,7 @@ class FunctionLowering
     bool has_scheduled(size_t first) const;
     void schedule(Owned *value)
     {
-        scheduled.append({.value = value, .scope = scope});
+        scheduled.push_back({.value = value, .scope = scope});
     }
     /* where what is scheduled now ends */
     uint32_t scope = 0, scope_count = 0;

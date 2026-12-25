@@ -35,7 +35,7 @@ void walk_label_place_t(CodegenContext *e, uint32_t label)
 
 template <class Target> WalkState *walk_state_get_t(CodegenContext *e)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     WalkState *state = e->walk_state;
 
     if (!state) {
@@ -121,7 +121,7 @@ template <class Target> WalkState *walk_state_get_t(CodegenContext *e)
 /* the walker's and the lowering's state of this ecx, given back (the TU is done) */
 template <class Target> static void walk_context_free_t(CodegenContext *e)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     WalkState *state = e->walk_state;
 
     Target::op_ecx_free(e);
@@ -292,7 +292,7 @@ static uint32_t walk_case_label_get_t(CodegenContext *e, uint32_t n)
 /* ---------------- initializers ---------------- */
 
 template <class Target>
-static bool walk_initializer_is_zero_t(cc::Context *c, uint32_t v)
+static bool walk_initializer_is_zero_t(cc::Unit *c, uint32_t v)
 {
     const cc::Node *x = N(v);
 
@@ -326,7 +326,7 @@ static void
 walk_initializer_elements_store_t(CodegenContext *e, const CodegenLvalue *d,
                                   cc::AstQualifiedType ty, uint32_t init)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(init);
 
     if (!init || x->op == cc::AstNodeZero)
@@ -441,7 +441,7 @@ template <class Target>
 void walk_initializer_emit_t(CodegenContext *e, const CodegenLvalue *d,
                              cc::AstQualifiedType t, uint32_t init)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(init);
     int vol =
         (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) != 0;
@@ -486,7 +486,7 @@ template <class Target>
 static void walk_call_slot_argument_t(CodegenContext *e, uint32_t fn,
                                       int64_t slot)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     WalkArgument a;
     CodegenValue r;
 
@@ -507,7 +507,7 @@ static void walk_call_slot_argument_t(CodegenContext *e, uint32_t fn,
 template <class Target>
 static void walk_cleanup_call_t(CodegenContext *e, uint32_t s)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     uint32_t fn = 0;
 
     if (codegen_symbol_attributes(c, s)->catch_count)
@@ -575,7 +575,7 @@ static void walk_cleanup_node_add_t(CodegenContext *e, uint32_t s,
 template <class Target>
 static void walk_debug_constant_t(CodegenContext *e, uint32_t s, int64_t value)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     if (!e->walk_state->inline_local_depth &&
         codegen_type_size(c, c->syms[s].ty) <= 8)
@@ -586,7 +586,7 @@ static void walk_debug_constant_t(CodegenContext *e, uint32_t s, int64_t value)
 template <class Target>
 static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     uint32_t s = x->a;
     const cc::Sym *y = &c->syms[s];
 
@@ -791,7 +791,7 @@ static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
 template <class Target>
 static void walk_vla_scan_t(CodegenContext *e, uint32_t n, uint32_t *top)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     WalkState *state = e->walk_state;
     const cc::Node *x = nullptr;
 
@@ -880,7 +880,7 @@ static void walk_vla_scan_t(CodegenContext *e, uint32_t n, uint32_t *top)
    or a label inside a GNU statement expression. Unknown forms conservatively
    keep the branch; declarations/VLA bounds need their own scope traversal. */
 template <class Target>
-bool walk_branch_entry_check_t(cc::Context *c, uint32_t n, bool cases_enter)
+bool walk_branch_entry_check_t(cc::Unit *c, uint32_t n, bool cases_enter)
 {
     if (!n)
         return false;
@@ -993,7 +993,7 @@ bool walk_branch_entry_check_t(cc::Context *c, uint32_t n, bool cases_enter)
 template <class Target>
 static void walk_cases_collect_t(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     WalkState *state = e->walk_state;
     const cc::Node *x = nullptr;
 
@@ -1080,7 +1080,7 @@ static void walk_switch_emit_t(CodegenContext *e, uint32_t n)
 {
     if (walker_switch_values<Target>(e, n))
         return;
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     WalkState *state = e->walk_state;
     const cc::Node *x = N(n);
     cc::AstQualifiedType ct = N(x->a)->ty;
@@ -1385,7 +1385,7 @@ static void walk_goto_emit_t(CodegenContext *e, uint32_t label)
 template <class Target>
 static bool walk_statement_entries_emit_t(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     if (!walk_branch_entry_check_t<Target>(c, n))
         return false;
     const cc::Node *x = N(n);
@@ -1425,7 +1425,7 @@ template <class Target>
 static void walk_constant_if_emit_t(CodegenContext *e, const cc::Node *x,
                                     bool truth)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     uint32_t live = truth ? x->b : x->c, dead = truth ? x->c : x->b;
     if (!walk_branch_entry_check_t<Target>(c, dead)) {
         walk_statement_emit_t<Target>(e, live);
@@ -1458,7 +1458,7 @@ static void walk_constant_if_emit_t(CodegenContext *e, const cc::Node *x,
 template <class Target>
 static void walk_block_locals_free_t(CodegenContext *e, const cc::Node *x)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     WalkState *state = e->walk_state;
 
     if (state->inline_local_depth ||
@@ -1525,7 +1525,7 @@ void walk_statement_emit_t(CodegenContext *e, uint32_t n)
 template <class Target>
 static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     WalkState *state = e->walk_state;
     const cc::Node *x = nullptr;
 
@@ -2057,7 +2057,7 @@ bool walk_symbol_constant_get_t(CodegenContext *e, uint32_t s, CodegenValue *v)
  */
 /* whether a function of type t passes or returns a 32-byte vector */
 template <class Target>
-static bool walk_passes_wide_vector_t(cc::Context *c, cc::AstQualifiedType t)
+static bool walk_passes_wide_vector_t(cc::Unit *c, cc::AstQualifiedType t)
 {
     const cc::Ctype *ft = T(c, t);
 
@@ -2073,8 +2073,7 @@ static bool walk_passes_wide_vector_t(cc::Context *c, cc::AstQualifiedType t)
 }
 
 /* a scalar walk_value_convert_t takes from one type to another */
-static bool walk_type_is_convertible_scalar(cc::Context *c,
-                                            cc::AstQualifiedType t)
+static bool walk_type_is_convertible_scalar(cc::Unit *c, cc::AstQualifiedType t)
 {
     return (codegen_type_is_integer(c, t) &&
             !codegen_type_is_bitint_big(c, t)) ||
@@ -2086,7 +2085,7 @@ static bool walk_type_is_convertible_scalar(cc::Context *c,
    parameter's type, so the call must pass one argument per parameter, each
    arithmetic for an arithmetic parameter or a pointer for a pointer, as clang
    inlines them */
-static bool walk_unprototyped_call_fits(cc::Context *c, const cc::Sym *y,
+static bool walk_unprototyped_call_fits(cc::Unit *c, const cc::Sym *y,
                                         uint32_t call)
 {
     if (!call || N(call)->c != N(y->body)->aux)
@@ -2108,7 +2107,7 @@ static bool walk_unprototyped_call_fits(cc::Context *c, const cc::Sym *y,
 template <class Target>
 bool walk_call_can_inline_t(CodegenContext *e, uint32_t s, uint32_t call)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Sym *y = &c->syms[s];
     const cc::Ctype *ft = T(c, y->ty);
 
@@ -2284,7 +2283,7 @@ bool walk_call_can_inline_t(CodegenContext *e, uint32_t s, uint32_t call)
 template <class Target>
 CodegenValue walk_call_inline_t(CodegenContext *e, uint32_t n, uint32_t s)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     WalkState *state = e->walk_state;
     const cc::Node *x = N(n), *body = N(c->syms[s].body);
     /* (this copy's labels are no control flow of the caller's) */
@@ -2547,7 +2546,7 @@ CodegenValue walk_call_inline_t(CodegenContext *e, uint32_t n, uint32_t s)
 /* ---------------- the function ---------------- */
 
 template <class Target>
-static bool walk_function_is_main_t(cc::Context *c, uint32_t s)
+static bool walk_function_is_main_t(cc::Unit *c, uint32_t s)
 {
     const cc::Sym *y = &c->syms[s];
 
@@ -2559,7 +2558,7 @@ template <class Target>
 static void walk_function_emit_t(CodegenContext *e, uint32_t s)
 {
     em_switch_values_reset(e);
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Sym *y = &c->syms[s];
     const cc::Ctype *ft = T(c, y->ty);
     const cc::Node *body = N(y->body);
@@ -2734,7 +2733,7 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
 }
 
 /* for the walker files compiled on their own */
-template bool walk_branch_entry_check_t<VirbuildWalkTarget>(cc::Context *c,
+template bool walk_branch_entry_check_t<VirbuildWalkTarget>(cc::Unit *c,
                                                             uint32_t n,
                                                             bool cases_enter);
 template bool walk_call_can_inline_t<VirbuildWalkTarget>(CodegenContext *e,

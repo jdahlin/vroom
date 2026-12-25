@@ -334,7 +334,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     vir::TargetRegisters regs;
     bool returns_twice = false;
     A64VirContext a64_vir_context = {.context = nullptr};
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Ctype *ft = T(c, c->syms[s].ty);
 
     *why = nullptr;

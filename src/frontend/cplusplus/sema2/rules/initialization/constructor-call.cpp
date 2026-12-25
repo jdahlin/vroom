@@ -1100,7 +1100,8 @@ InitializationRules::class_list_initialize(Class c, Expression list, bool copy)
             return context.ill_formed(at, "over.match.list",
                                       "chosen constructor is explicit in "
                                       "copy-initialization");
-        if (constructor || c.default_constructor_is_implicit())
+        if (constructor || c.default_constructor_is_implicit() ||
+            SpecialMemberRules(context).chooses_deleted_default(c))
             return value_initialize(Type::of_class(c), at);
     }
     /* [over.match.list]/1: "overload resolution selects the constructor in

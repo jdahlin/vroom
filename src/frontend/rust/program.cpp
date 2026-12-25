@@ -211,7 +211,7 @@ List<Type *> Program::arguments_of(const PathSegment &s,
 {
     OwnedArray<Type *> arguments;
     for (uint32_t i = 0; i < s.arguments.count && i < of.count; i++)
-        arguments.append(convert_argument(*s.arguments[i], of[i], in));
+        arguments.push_back(convert_argument(*s.arguments[i], of[i], in));
     bool left_out = !s.has_arguments && in.allows_unknown;
     /* struct S<T = i32> */
     for (uint32_t i = arguments.size(); i < of.count && !left_out; i++) {
@@ -221,7 +221,7 @@ List<Type *> Program::arguments_of(const PathSegment &s,
         static_cast<List<Generic> &>(before.inner) = {.items = of.items,
                                                       .count = i};
         before.arguments = {.items = arguments.data(), .count = i};
-        arguments.append(convert_argument(*of[i].standard, of[i], before));
+        arguments.push_back(convert_argument(*of[i].standard, of[i], before));
     }
     if ((arguments.size() != of.count && !left_out) ||
         s.arguments.count > of.count)
@@ -230,7 +230,7 @@ List<Type *> Program::arguments_of(const PathSegment &s,
                    unit.length_of(s.name), unit.text_of(s.name), of.count,
                    std::max(arguments.size(), s.arguments.count));
     while (arguments.size() < of.count)
-        arguments.append(types.unknown());
+        arguments.push_back(types.unknown());
     return unit.pool.list(arguments);
 }
 
@@ -434,7 +434,7 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
     case TypeSyntax::Kind::Function: {
         OwnedArray<Type *> elements;
         for (const TypeSyntax *element : syntax.elements)
-            elements.append(convert(*element, in));
+            elements.push_back(convert(*element, in));
         if (syntax.kind == TypeSyntax::Kind::Tuple)
             return types.tuple(unit.pool.list(elements));
         Type *result = types.unit_type;
@@ -539,7 +539,7 @@ void Program::open_generics(const Generics &of, Environment &in)
 {
     OwnedArray<Type *> arguments;
     for (const Generic &g : of)
-        arguments.append(parameter_for(g, some_argument(g)));
+        arguments.push_back(parameter_for(g, some_argument(g)));
     in.outer = of;
     in.arguments = unit.pool.list(arguments);
     open_scope(in);
@@ -557,33 +557,33 @@ Type *Program::with_parameters(Type *definition)
     const Function &f = *definition->function;
     OwnedArray<const Generic *> generics;
     if (f.trait) {
-        generics.append(nullptr); /* Self */
+        generics.push_back(nullptr); /* Self */
         for (const Generic &g : f.trait->generics)
-            generics.append(&g);
+            generics.push_back(&g);
     } else if (f.impl) {
         for (const Generic &g : f.impl->generics)
-            generics.append(&g);
+            generics.push_back(&g);
     }
     for (const Generic &g : f.generics)
-        generics.append(&g);
+        generics.push_back(&g);
     OwnedArray<Type *> arguments;
     for (uint32_t i = 0; i < generics.size(); i++) {
         Type *argument = definition->arguments[i];
         const Generic *g = generics[i];
         if (g && is_transparent(g->bounds)) {
-            arguments.append(argument);
+            arguments.push_back(argument);
             continue;
         }
         if (!g) {
-            arguments.append(types.parameter({.name = unit.intern("Self"),
-                                              .stands_for = argument,
-                                              .is_self = true}));
+            arguments.push_back(types.parameter({.name = unit.intern("Self"),
+                                                 .stands_for = argument,
+                                                 .is_self = true}));
             continue;
         }
         argument = parameter_for(*g, argument);
         if (asks_size(f.generics, g->name))
             argument->parameter->may_be_unsized = false;
-        arguments.append(argument);
+        arguments.push_back(argument);
     }
     Type *viewed =
         types.definition(definition->function, unit.pool.list(arguments));
@@ -647,7 +647,7 @@ SignatureTypes Program::signature_of(Type *definition)
     Environment in = environment_of(definition);
     OwnedArray<Type *> parameters;
     for (const Parameter &p : f.parameters)
-        parameters.append(convert(*p.type, in));
+        parameters.push_back(convert(*p.type, in));
     SignatureTypes signature{.parameters = unit.pool.list(parameters),
                              .result = types.unit_type};
     if (f.result)
@@ -662,7 +662,7 @@ Type *Program::opened_result(const Function &f, Environment &in)
         return types.unit_type;
     OwnedArray<Type *> unknown;
     for (uint32_t i = 0; i < f.opaques.count; i++)
-        unknown.append(types.unknown());
+        unknown.push_back(types.unknown());
     in.opened = unit.pool.list(unknown);
     return convert(*f.result, in);
 }
@@ -681,9 +681,9 @@ SignatureTypes Program::closure_signature(Type *closure)
     const ClosureType &c = *closure->closure;
     OwnedArray<Type *> parameters;
     if (!c.captures.empty())
-        parameters.append(types.reference(closure, false));
+        parameters.push_back(types.reference(closure, false));
     for (Type *t : c.parameters)
-        parameters.append(t);
+        parameters.push_back(t);
     return {.parameters = unit.pool.list(parameters), .result = c.result};
 }
 
@@ -719,9 +719,9 @@ Type *Program::implementation_of(Type *definition)
         return definition;
     OwnedArray<Type *> arguments;
     for (Type *argument : found.arguments)
-        arguments.append(argument);
+        arguments.push_back(argument);
     for (uint32_t i = outer; i < definition->arguments.count; i++)
-        arguments.append(definition->arguments[i]);
+        arguments.push_back(definition->arguments[i]);
     /* (E0049, found where the impl is checked) */
     if (arguments.size() != generic_count(*own))
         return nullptr;

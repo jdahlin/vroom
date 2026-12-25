@@ -9,7 +9,7 @@
 
 #include <string_view>
 
-#include "common/owned-array.h"
+#include "common/vector.h"
 
 namespace rust
 {
@@ -21,7 +21,7 @@ Features feature_named(std::string_view name, bool is_arm);
 /* those that every function of the target has */
 Features common_features(bool is_arm);
 /* C's names of them for x86-64, a comma between two */
-void write_features(Features of, common::OwnedArray<char> &out);
+void write_features(Features of, common::Owned<common::vector<char>> &out);
 
 } // namespace rust
 #endif

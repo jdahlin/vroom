@@ -29,7 +29,7 @@ static void collect_traits(Unit &unit, const Trait &of,
     for (const Trait *t : out)
         if (t == &of)
             return;
-    out.append(&of);
+    out.push_back(&of);
     for (const Path *super : of.supertraits)
         if (const Trait *t = unit.trait_of_path(*super))
             collect_traits(unit, *t, out);
@@ -42,7 +42,7 @@ void Program::object_supers(const Trait &of, OwnedArray<const Trait *> &out)
     for (const Trait *t : all)
         if (t != &of && t->marker != Marker::Always &&
             t->marker != Marker::Sized)
-            out.append(t);
+            out.push_back(t);
 }
 
 List<ObjectType> Program::object_types(const Trait &of)
@@ -52,7 +52,7 @@ List<ObjectType> Program::object_types(const Trait &of)
     OwnedArray<ObjectType> found;
     for (const Trait *t : all)
         for (const Alias *a : t->types)
-            found.append({.trait = t, .name = a->name});
+            found.push_back({.trait = t, .name = a->name});
     return unit.pool.list(found);
 }
 
@@ -98,9 +98,9 @@ TraitRef Program::super_named(const TraitRef &from, const Trait &wanted)
 TraitRef Program::principal_of(const Type &object, Type *self)
 {
     OwnedArray<Type *> arguments;
-    arguments.append(self);
+    arguments.push_back(self);
     for (uint32_t i = 0; i < object.trait->generics.count; i++)
-        arguments.append(object.arguments[i]);
+        arguments.push_back(object.arguments[i]);
     return {.trait = object.trait, .arguments = unit.pool.list(arguments)};
 }
 
@@ -120,9 +120,9 @@ Type *Program::object_of_super(Type *object, const Trait *super)
         return nullptr;
     OwnedArray<Type *> arguments;
     for (uint32_t i = 1; i < from.arguments.count; i++)
-        arguments.append(from.arguments[i]);
+        arguments.push_back(from.arguments[i]);
     for (const ObjectType &t : object_types(*super))
-        arguments.append(object_type(*object, *t.trait, t.name));
+        arguments.push_back(object_type(*object, *t.trait, t.name));
     return types.object(super, unit.pool.list(arguments));
 }
 
@@ -233,7 +233,7 @@ void Program::object_functions(const TraitRef &of, OwnedArray<Type *> &out)
             object_functions(super_ref(of, *super), out);
     for (Function *f : of.trait->functions)
         if (is_dispatched(*f))
-            out.append(types.definition(f, of.arguments));
+            out.push_back(types.definition(f, of.arguments));
 }
 
 /* ---- the type ---- */
@@ -265,7 +265,7 @@ Type *Program::converted_object(const TypeSyntax &syntax, const Environment &in)
         return types.unknown();
     OwnedArray<Type *> arguments;
     for (uint32_t i = 1; i < from.arguments.count; i++)
-        arguments.append(from.arguments[i]);
+        arguments.push_back(from.arguments[i]);
     const List<TypeBinding> &bindings = principal->last().bindings;
     for (const ObjectType &t : object_types(*trait)) {
         const Name name = t.name;
@@ -283,7 +283,7 @@ Type *Program::converted_object(const TypeSyntax &syntax, const Environment &in)
                        unit.length_of(trait->name), unit.text_of(trait->name));
             found = types.unknown();
         }
-        arguments.append(found);
+        arguments.push_back(found);
     }
     return types.object(trait, unit.pool.list(arguments));
 }
@@ -327,8 +327,6 @@ Symbol CrateLowering::table_symbol(Type *of, Type *as)
     }
     StaticData data;
     data.bytes.resize((first + functions.size() + supers.size()) * word);
-    for (uint8_t &b : data.bytes)
-        b = 0;
     if (program.needs_drop(of))
         write_address(data, 0, drop_symbol(of));
     write_bytes(data, word, layout.size, word);
@@ -346,7 +344,7 @@ Symbol CrateLowering::table_symbol(Type *of, Type *as)
         write_address(data, (first + functions.size() + i) * word,
                       table_symbol(of, program.object_of_super(as, supers[i])));
     const Symbol made = constant_data(data, static_cast<uint32_t>(word));
-    tables.append({.of = of, .object = as, .symbol = made});
+    tables.push_back({.of = of, .object = as, .symbol = made});
     return made;
 }
 
@@ -359,7 +357,7 @@ SignatureTypes Program::callable_signature(Type *definition)
         return made;
     OwnedArray<Type *> parameters;
     for (Type *t : made.parameters)
-        parameters.append(t);
+        parameters.push_back(t);
     parameters[0] = types.pointer(types.unit_type, true);
     made.parameters = unit.pool.list(parameters);
     return made;
@@ -413,7 +411,7 @@ void FunctionLowering::run_callable(Type *definition,
         const SignatureTypes own = program.closure_signature(of);
         parameters = own.parameters;
         if (!of->closure->captures.empty())
-            arguments.append(at);
+            arguments.push_back(at);
     } else if (of->is(Type::Kind::Definition)) {
         callee = b.symbol_address(crate.function_symbol(of));
     } else {
@@ -421,7 +419,7 @@ void FunctionLowering::run_callable(Type *definition,
         callee = load(of, at);
     }
     for (const FieldLayout &field : layout.variants[0])
-        arguments.append(
+        arguments.push_back(
             load(field.type,
                  b.offset(received[1], static_cast<int64_t>(field.offset))));
     const Value made = call(callee, parameters, signature.result,
@@ -579,8 +577,8 @@ Value FunctionLowering::call_dispatched(Type *definition,
     OwnedArray<Type *> parameters;
     OwnedArray<Value> given;
     for (uint32_t i = 0; i < signature.parameters.count; i++) {
-        parameters.append(signature.parameters[i]);
-        given.append(arguments[i]);
+        parameters.push_back(signature.parameters[i]);
+        given.push_back(arguments[i]);
     }
     /* (a Box<Self> is given as the address in it, as a Box of what has a size
        is) */

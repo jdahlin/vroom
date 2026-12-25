@@ -115,8 +115,8 @@ static VNOINLINE VCOLD const lex::File *stdin_file_lex(pp::Context *p,
 
 /* a buffer of the TU's own, lexed; its bytes immortal (interned identifiers
    point into it) */
-static void text_file_lex(pp::Context *p, lex::File *f, const char *name,
-                          const char *text, size_t n)
+VPRIV void text_file_lex(pp::Context *p, lex::File *f, const char *name,
+                         const char *text, size_t n)
 {
     char *src = static_cast<char *>(pp::shared_allocate(n + 129));
     auto *tok = static_cast<lex::Token *>(common::region_alloc(
@@ -172,14 +172,6 @@ pp::Context *pp_open(const pp::Opts *o)
     p->identifier_hooks = (o->cxx >= 20 && o->cxx < 98);
     p->warning_cache_options =
         nullptr; /* (the region may be a previous TU's) */
-    {
-        const char *t = getenv("VCC_TRACK_DIAG");
-
-        p->diagnostic_track = t && *t && *t != '0';
-    }
-    p->diagnostic_color =
-        o->diag_color > 0 ||
-        (o->diag_color == 0 && port::file_is_terminal(o->errfd ? o->errfd : 2));
     p->contexts = static_cast<pp::PpContext *>(port::job_region_acquire(
         &pp::translation_unit_regions[1],
         PP_CONTEXT_MAX * sizeof(pp::PpContext), "pp.cx"));
@@ -206,6 +198,8 @@ pp::Context *pp_open(const pp::Opts *o)
     p->files = static_cast<pp::FileEntry *>(
         port::job_region_acquire(&pp::translation_unit_regions[5],
                                  (1u << 20) * sizeof(pp::FileEntry), "pp.fe"));
+    diag::engine_open(&p->diagnostics, o, &pp::diagnostic_source_map, p,
+                      &p->permanent_region);
     common::RegionAllocator permanent = {&p->permanent_region};
     p->unused_macros = decltype(p->unused_macros)(permanent);
     p->macro_definition_sites = decltype(p->macro_definition_sites)(permanent);
@@ -296,14 +290,15 @@ pp::Context *pp_open(const pp::Opts *o)
         /* a fatal error here (unbalanced conditionals) ends the TU, not the process */
         jmp_buf jb;
 
-        p->fatal_jump = &jb;
+        p->diagnostics.fatal_jump = &jb;
         if (setjmp(jb)) {
-            pp::diag_summary_print(p); /* ("1 error generated.", as clang) */
+            diag::summary_print(
+                &p->diagnostics); /* ("1 error generated.", as clang) */
             pp::pp_close(p);
             return nullptr;
         }
         pp::file_enter(p, mf, o->main, -1);
-        p->fatal_jump = nullptr;
+        p->diagnostics.fatal_jump = nullptr;
     }
     p->base_file_name = p->files[0].name;
     p->base_file_name_length = p->files[0].name_length;
@@ -328,8 +323,7 @@ static void search_path_set(pp::Context *p, const pp::Opts *from)
     o->fwdirs = from->fwdirs, o->nfwdirs = from->nfwdirs;
     o->wargs = from->wargs, o->nwargs = from->nwargs;
     o->cwd = from->cwd;
-    p->options = o;
-    p->warning_cache_options = nullptr;
+    pp::options_restore(p, o);
     p->search_path_signatures = static_cast<uint32_t *>(common::region_alloc(
         &p->permanent_region,
         (static_cast<size_t>(o->ndirs) + 1) * sizeof(uint32_t)));
@@ -342,7 +336,26 @@ static void search_path_set(pp::Context *p, const pp::Opts *from)
 void options_restore(pp::Context *p, const pp::Opts *o)
 {
     p->options = o;
+    p->diagnostics.options = o;
     p->warning_cache_options = nullptr;
+}
+
+VPRIV void warning_cache_fill(pp::Context *p)
+{
+    static constexpr const char *const g[] = {"pedantic", nullptr};
+    const diag::Engine *d = &p->diagnostics;
+
+    p->warning_cache_options = p->options;
+    p->warning_cache[pp::PpWarningC2y] =
+        diag::warning_state(d, "c2y-extensions", false, g) != 0;
+    p->warning_cache[pp::PpWarningVariadicMacro] =
+        diag::warning_state(d, "variadic-macros", false, g) != 0;
+    p->warning_cache[pp::PpWarningKeywordMacro] =
+        diag::warning_state(d, "keyword-macro", false, g) != 0;
+    p->warning_cache[pp::PpWarningUndef] =
+        diag::warning_state(d, "undef", false, nullptr) != 0;
+    p->warning_cache[pp::PpWarningUnusedMacros] =
+        diag::warning_state(d, "unused-macros", false, nullptr) != 0;
 }
 
 bool main_enter(pp::Context *p, const pp::LaterMain &main)
@@ -376,11 +389,11 @@ bool main_enter(pp::Context *p, const pp::LaterMain &main)
     /* the placeholder goes; the file takes its place, included by nothing */
     p->context_depth = 0;
     p->file_context_count = 0;
-    jmp_buf *outer = p->fatal_jump; /* the driver's */
+    jmp_buf *outer = p->diagnostics.fatal_jump; /* the driver's */
 
-    p->fatal_jump = &jb;
+    p->diagnostics.fatal_jump = &jb;
     if (setjmp(jb)) {
-        p->fatal_jump = outer;
+        p->diagnostics.fatal_jump = outer;
         return false;
     }
     pp::file_enter(p, mf, name, -1);
@@ -396,18 +409,28 @@ bool main_enter(pp::Context *p, const pp::LaterMain &main)
                           main.definitions_length);
         pp::file_enter(p, f, "<command line>", -1);
     }
-    p->fatal_jump = outer;
+    p->diagnostics.fatal_jump = outer;
     return true;
+}
+
+diag::Engine *diagnostics(pp::Context *p)
+{
+    return &p->diagnostics;
+}
+
+const diag::Engine *diagnostics(const pp::Context *p)
+{
+    return &p->diagnostics;
 }
 
 int error_count(const pp::Context *p)
 {
-    return p->error_count;
+    return p->diagnostics.error_count;
 }
 
 void fatal_jump_set(pp::Context *p, jmp_buf *jb)
 {
-    p->fatal_jump = jb;
+    p->diagnostics.fatal_jump = jb;
 }
 
 /* the distinct file names in entry order (a hash set: TUs enter ~1000 files) */
@@ -419,7 +442,7 @@ void file_names(const pp::Context *p, common::vector<const char *> *names,
     for (uint32_t i = 0; i < p->file_count; i++) {
         const char *s = p->files[i].spelled_path;
 
-        /* (no spelled path: diag_source_add's, not a dependency) */
+        /* (no spelled path: source_add's, not a dependency) */
         if (!s || p->files[i].lex_file == &p->builtin_file ||
             (nosys && p->files[i].is_system))
             continue;
@@ -433,8 +456,8 @@ void pp_close(pp::Context *p)
 {
     /* (not the thread's last opened, under a shared prefix) */
     pp::translation_unit_regions = p->regions;
-    pp::diag_vcc_flush(
-        p); /* a record still waiting for its notes (no summary ran) */
+    diag::pending_text_flush(
+        &p->diagnostics); /* a record still waiting for its notes (no summary ran) */
     /* back to the thread: the stacks and tmp (reused all along the TU) as they are */
     port::job_region_release(&pp::translation_unit_regions[1],
                              VJOB_REGION_SCRATCH);
@@ -680,18 +703,7 @@ void prefix_share(pp::Context *p, const pp::Context *from)
     if (from->line_mark_count)
         memcpy(p->line_marks, from->line_marks,
                from->line_mark_count * sizeof(*p->line_marks));
-    p->diagnostic_nodes = pp::prefix_copy(p, from->diagnostic_nodes,
-                                          from->diagnostic_node_count, 4096);
-    p->diagnostic_node_count = from->diagnostic_node_count;
-    p->diagnostic_transitions =
-        pp::prefix_copy(p, from->diagnostic_transitions,
-                        from->diagnostic_transition_count, 4096);
-    p->diagnostic_transition_count = from->diagnostic_transition_count;
-    p->diagnostic_current = from->diagnostic_current;
-    p->diagnostic_enabling_count = from->diagnostic_enabling_count;
-    p->diagnostic_stack_depth = from->diagnostic_stack_depth;
-    memcpy(p->diagnostic_stack, from->diagnostic_stack,
-           sizeof(p->diagnostic_stack));
+    diag::pragma_state_copy(&p->diagnostics, &from->diagnostics);
     p->counter_value = from->counter_value;
     /* as main_enter expects it: the placeholder alone */
     p->context_depth = 1;

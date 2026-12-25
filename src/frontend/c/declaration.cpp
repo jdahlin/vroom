@@ -185,8 +185,9 @@ CC_PRIVATE uint32_t symbol_file_scope_find(cc::Context *c, uint32_t name)
 }
 
 /* the file-scope sym named s (the emitter: alias targets), or 0 */
-uint32_t symbol_global_find(cc::Context *c, const char *s)
+uint32_t symbol_global_find(cc::Unit *unit, const char *s)
 {
+    cc::Context *c = cc::context_of(unit);
     size_t n = strlen(s);
     uint32_t id = common::intern_find(s, n, common::intern_hash(s, n));
 
@@ -959,7 +960,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                     v = 0;
                 } else {
                     /* clang: at the name, the initializer underlined */
-                    pp::DiagSpan r = cc::node_range(c, cc::assignment_parse(c));
+                    diag::Span r = cc::node_range(c, cc::assignment_parse(c));
 
                     cc::report(c, "error", d.loc, &r, 1, nullptr, 0,
                                "variable-sized object may not be initialized");
@@ -1050,7 +1051,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                     c->sie = false;
                 }
                 if (!ok) {
-                    pp::DiagSpan r = cc::node_range(c, bad);
+                    diag::Span r = cc::node_range(c, bad);
 
                     cc::report(
                         c, "error", cc::expression_location(c, bad), &r, 1,

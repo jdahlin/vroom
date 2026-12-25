@@ -29,7 +29,7 @@ class Mangler
     void write(const char *text)
     {
         for (const char *c = text; *c; c++)
-            out.append(*c);
+            out.push_back(*c);
     }
     void base_62(uint32_t number);
     void constant(const Type &t);
@@ -51,15 +51,15 @@ void Mangler::identifier(const char *text, uint32_t length)
     snprintf(number.data(), number.size(), "%u", length);
     write(number.data());
     if (length && ((*text >= '0' && *text <= '9') || *text == '_'))
-        out.append('_');
+        out.push_back('_');
     for (uint32_t i = 0; i < length; i++)
-        out.append(text[i]);
+        out.push_back(text[i]);
 }
 
 /* the crate's name is its file's */
 void Mangler::crate(const Module &root)
 {
-    out.append('C');
+    out.push_back('C');
     if (root.in_core) {
         std::string_view name = "core";
         if (&root == program.unit.alloc)
@@ -85,9 +85,9 @@ void Mangler::crate(const Module &root)
         bool is_word = (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') ||
                        (*c >= '0' && *c <= '9');
         if (is_word)
-            name.append(*c);
+            name.push_back(*c);
         else
-            name.append('_');
+            name.push_back('_');
     }
     identifier(name.data(), name.size());
 }
@@ -108,10 +108,10 @@ void Mangler::module(const Module &m)
         module(*m.parent);
         return;
     }
-    out.append('N');
-    out.append('C');
+    out.push_back('N');
+    out.push_back('C');
     module(*m.parent);
-    out.append('s');
+    out.push_back('s');
     base_62(m.number);
     write("_0");
 }
@@ -126,7 +126,7 @@ void Mangler::base_62(uint32_t number)
         number /= 62;
     } while (number);
     while (n)
-        out.append(digits[--n]);
+        out.push_back(digits[--n]);
 }
 
 /* NC, the function it is in, its number there, no name */
@@ -138,19 +138,19 @@ void Mangler::closure(const ClosureType &c)
     else
         item('v', c.constant->name, *c.constant->module);
     if (c.number) {
-        out.append('s');
+        out.push_back('s');
         if (c.number > 1)
             base_62(c.number - 2);
-        out.append('_');
+        out.push_back('_');
     }
-    out.append('0');
+    out.push_back('0');
 }
 
 /* N, a namespace (v a value, t a type), the module, a name */
 void Mangler::item(char name_space, Name name, const Module &in)
 {
-    out.append('N');
-    out.append(name_space);
+    out.push_back('N');
+    out.push_back(name_space);
     module(in);
     identifier(unit.text_of(name), static_cast<uint32_t>(unit.length_of(name)));
 }
@@ -159,31 +159,31 @@ void Mangler::item(char name_space, Name name, const Module &in)
 void Mangler::path(Name name, const Module &in, List<Type *> arguments)
 {
     if (!arguments.empty())
-        out.append('I');
+        out.push_back('I');
     item('t', name, in);
     for (Type *argument : arguments)
         type(argument);
     if (!arguments.empty())
-        out.append('E');
+        out.push_back('E');
 }
 
 void Mangler::type(Type *t)
 {
     switch (t->kind) {
     case Type::Kind::Bool:
-        out.append('b');
+        out.push_back('b');
         return;
     case Type::Kind::Character:
-        out.append('c');
+        out.push_back('c');
         return;
     case Type::Kind::Str:
-        out.append('e');
+        out.push_back('e');
         return;
     case Type::Kind::Never:
     case Type::Kind::Parameter:
     case Type::Kind::Opaque:
     case Type::Kind::Unknown:
-        out.append('z');
+        out.push_back('z');
         return;
     case Type::Kind::Integer: {
         /* by size: i8, i16, i32, i64, i128, isize */
@@ -196,39 +196,39 @@ void Mangler::type(Type *t)
             if (t->bits == 8 << i)
                 at = i;
         if (t->is_signed)
-            out.append(of_signed[at]);
+            out.push_back(of_signed[at]);
         else
-            out.append(of_unsigned[at]);
+            out.push_back(of_unsigned[at]);
         return;
     }
     case Type::Kind::Float:
         if (t->bits == 32)
-            out.append('f');
+            out.push_back('f');
         else
-            out.append('d');
+            out.push_back('d');
         return;
     case Type::Kind::Tuple:
         if (t->is_unit()) {
-            out.append('u');
+            out.push_back('u');
             return;
         }
-        out.append('T');
+        out.push_back('T');
         for (Type *element : t->arguments)
             type(element);
-        out.append('E');
+        out.push_back('E');
         return;
     case Type::Kind::Array: {
-        out.append('A');
+        out.push_back('A');
         type(t->element);
         constant(*t->arguments[0]);
         return;
     }
     case Type::Kind::Constant:
-        out.append('K');
+        out.push_back('K');
         constant(*t);
         return;
     case Type::Kind::Object: {
-        out.append('D');
+        out.push_back('D');
         if (t->trait) {
             const uint32_t given = t->trait->generics.count;
             const List<ObjectType> names = program.object_types(*t->trait);
@@ -236,7 +236,7 @@ void Mangler::type(Type *t)
                  {.items = t->arguments.items, .count = given});
             for (uint32_t i = given; i < t->arguments.count; i++) {
                 const Name name = names[i - given].name;
-                out.append('p');
+                out.push_back('p');
                 identifier(program.unit.text_of(name),
                            static_cast<uint32_t>(program.unit.length_of(name)));
                 type(t->arguments[i]);
@@ -246,36 +246,36 @@ void Mangler::type(Type *t)
         return;
     }
     case Type::Kind::Slice:
-        out.append('S');
+        out.push_back('S');
         type(t->element);
         return;
     case Type::Kind::Reference:
         if (t->is_mutable)
-            out.append('Q');
+            out.push_back('Q');
         else
-            out.append('R');
+            out.push_back('R');
         type(t->element);
         return;
     case Type::Kind::Pointer:
         if (t->is_mutable)
-            out.append('O');
+            out.push_back('O');
         else
-            out.append('P');
+            out.push_back('P');
         type(t->element);
         return;
     case Type::Kind::Function:
-        out.append('F');
+        out.push_back('F');
         if (t->convention.is_unsafe)
-            out.append('U');
+            out.push_back('U');
         if (t->convention.is_c) {
-            out.append('K');
-            out.append('C');
+            out.push_back('K');
+            out.push_back('C');
         }
         for (Type *parameter : t->arguments)
             type(parameter);
         if (t->convention.is_variadic)
-            out.append('v');
-        out.append('E');
+            out.push_back('v');
+        out.push_back('E');
         type(t->element);
         return;
     case Type::Kind::Adt:
@@ -296,7 +296,7 @@ void Mangler::constant(const Type &t)
     uint64_t value = t.length;
     type(t.element);
     if (t.element->is_signed && static_cast<int64_t>(value) < 0) {
-        out.append('n');
+        out.push_back('n');
         value = uint64_t{0} - value;
     }
     std::array<char, 32> digits{};
@@ -322,19 +322,19 @@ void Mangler::function(Type *definition)
         outer = f.impl->generics.count;
     bool is_generic = definition->arguments.count > outer;
     if (is_generic)
-        out.append('I');
+        out.push_back('I');
     if (!f.trait && !f.impl) {
         item('v', f.name, *f.module);
     } else {
         Environment in = program.environment_of(definition);
         write("Nv");
         if (f.trait) {
-            out.append('Y');
+            out.push_back('Y');
         } else {
             if (in.trait)
-                out.append('X');
+                out.push_back('X');
             else
-                out.append('M');
+                out.push_back('M');
             module(*f.module);
         }
         type(in.self);
@@ -346,21 +346,21 @@ void Mangler::function(Type *definition)
     for (uint32_t i = outer; i < definition->arguments.count; i++)
         type(definition->arguments[i]);
     if (is_generic)
-        out.append('E');
+        out.push_back('E');
 }
 
 void mangle_function(Program &program, Type *definition, OwnedArray<char> &out)
 {
-    out.append('_');
-    out.append('R');
+    out.push_back('_');
+    out.push_back('R');
     Mangler(program, out).function(definition);
 }
 
 void mangle_closure(Program &program, const ClosureType &c,
                     OwnedArray<char> &out)
 {
-    out.append('_');
-    out.append('R');
+    out.push_back('_');
+    out.push_back('R');
     Mangler(program, out).closure(c);
 }
 
@@ -373,8 +373,8 @@ uint64_t type_number(Program &program, Type *t)
 
 void mangle_static(Program &program, const Constant &c, OwnedArray<char> &out)
 {
-    out.append('_');
-    out.append('R');
+    out.push_back('_');
+    out.push_back('R');
     Mangler(program, out).item('v', c.name, *c.module);
 }
 

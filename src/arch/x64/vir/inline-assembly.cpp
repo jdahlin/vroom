@@ -151,7 +151,7 @@ VPRIV void x64_vir_asm_lower(X64VirContext *context, uint32_t b,
 {
     CodegenContext *e = context->context;
     const vir::Function *f = context->function;
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     if (in->a & VIR_ASM_STENCIL) {
         /* (a builtin's code, its block's address in rdi) */
         common::Buffer *rb = &e->raw;

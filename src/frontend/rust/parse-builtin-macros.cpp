@@ -48,7 +48,8 @@ static void append_number(OwnedArray<uint8_t> &out, Bits value)
     constexpr uint32_t base = 10;
     if (value >= base)
         append_number(out, value / base);
-    out.append(static_cast<uint8_t>('0' + static_cast<uint32_t>(value % base)));
+    out.push_back(
+        static_cast<uint8_t>('0' + static_cast<uint32_t>(value % base)));
 }
 
 /* concat!(literals): a string */
@@ -59,14 +60,14 @@ Expression *Parser::concatenated(Expression *call, TokenKind end)
     while (!at(end) && !failed) {
         const Expression *e = expression();
         if (e->kind == Expression::Kind::Negate) {
-            text.append('-');
+            text.push_back('-');
             e = e->left;
         }
         switch (e->kind) {
         case Expression::Kind::String:
         case Expression::Kind::Float:
             for (uint8_t c : e->text)
-                text.append(c);
+                text.push_back(c);
             break;
         case Expression::Kind::Integer:
             append_number(text, e->value);
@@ -76,7 +77,7 @@ Expression *Parser::concatenated(Expression *call, TokenKind end)
             break;
         case Expression::Kind::Bool:
             for (const char *c = spelled(e->value != 0); *c; c++)
-                text.append(static_cast<uint8_t>(*c));
+                text.push_back(static_cast<uint8_t>(*c));
             break;
         default:
             if (!failed)
@@ -126,7 +127,7 @@ Expression *Parser::token_macro(Name macro, TokenKind end, Expression *call)
             for (char c : std::string_view(
                      unit.text_of(current.name),
                      static_cast<size_t>(unit.length_of(current.name))))
-                joined.append(c);
+                joined.push_back(c);
             advance();
             take(TokenKind::Comma);
         }
@@ -161,7 +162,7 @@ Expression *Parser::token_macro(Name macro, TokenKind end, Expression *call)
         call->kind = Expression::Kind::String;
         OwnedArray<uint8_t> text;
         for (const char *c = place.source->path; *c; c++)
-            text.append(static_cast<uint8_t>(*c));
+            text.push_back(static_cast<uint8_t>(*c));
         call->text = unit.pool.list(text);
     } else {
         call->kind = Expression::Kind::Integer;

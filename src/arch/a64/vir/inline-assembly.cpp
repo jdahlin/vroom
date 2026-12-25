@@ -67,7 +67,7 @@ VPRIV void a64_vir_asm_lower(A64VirContext *context, uint32_t b,
 {
     CodegenContext *e = context->context;
     const vir::Function *f = context->function;
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const AstAsmStatement *a = &c->asms[in->a];
     uint32_t nops = a->nout + a->nin;
     uint32_t no = f->extra[in->b], ni = f->extra[in->b + 1];

@@ -57,7 +57,7 @@ static void virbuild_empty_blocks_thread(CodegenContext *e)
 VPRIV bool virbuild_function_finish(CodegenContext *e)
 {
     VirbuildContext *context = e->vir_builder;
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     vir::Function *f = &context->f;
 
     if (context

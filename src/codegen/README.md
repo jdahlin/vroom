@@ -1,6 +1,6 @@
 # codegen: code generation
 
-From a front end to VIR, and from allocated VIR to machine records. C comes as an AST through `walk/`; C++ builds VIR with `gen/`. Shared state is in `codegen-internal.h`; the work queue in `unit-emit.cpp`.
+From a front end to VIR, and from allocated VIR to machine records. C comes as an AST through `walk/`; C++ builds VIR with `gen/`. Shared state is in `codegen-internal.h`; the work queue in `unit-emit.cpp`; the C++ and Rust front ends enter through `built-unit.cpp`.
 
 | Path | What |
 |---|---|

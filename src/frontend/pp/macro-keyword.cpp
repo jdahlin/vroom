@@ -160,16 +160,17 @@ VPRIV VNOINLINE VCOLD void macro_keyword_warn(pp::Context *p,
     if (!is_keyword(name, p->options->cxx) || is_configuration(m, name))
         return;
     static constexpr std::array<const char *, 2> groups = {"pedantic", nullptr};
-    pp::DiagInfo d = {.what = "warning",
-                      .loc = loc,
-                      .r = nullptr,
-                      .nr = 0,
-                      .fx = nullptr,
-                      .nfx = 0,
-                      .ms = nullptr,
-                      .mlen = 0};
-    if (pp::diag_warning_report(p, "keyword-macro", false, groups.data(), &d,
-                                "keyword is hidden by macro definition"))
+    diag::Info d = {.what = "warning",
+                    .loc = loc,
+                    .r = nullptr,
+                    .nr = 0,
+                    .fx = nullptr,
+                    .nfx = 0,
+                    .ms = nullptr,
+                    .mlen = 0};
+    if (diag::warning_report(&p->diagnostics, "keyword-macro", false,
+                             groups.data(), &d,
+                             "keyword is hidden by macro definition"))
         PP_HEADER_CACHE_REGION_REJECT(p); /* (a replay would not say it) */
 }
 

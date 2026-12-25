@@ -242,7 +242,7 @@ struct FileEntry {
     uint32_t
         included_from; /* the #include's location (0: the main file, <built-in>, or a cached replay) */
     uint32_t
-        diagnostic_state; /* the #pragma diagnostic state where it was entered (pdnode index) */
+        diagnostic_state; /* the #pragma diagnostic state where it was entered (diag::Engine::pragma_state) */
     const char *
         comment_position; /* -C: its comments before here are printed or dropped (NULL: none yet) */
     uint8_t hidden; /* a shared prefix's, not yet included by the unit */
@@ -365,12 +365,6 @@ struct LineMark {                 /* #line / GNU line markers */
     pp::LineMarkSystem system;
 };
 
-struct DiagnosticNode {
-    uint32_t prev;
-    uint8_t act;
-    char name[59];
-};
-
 struct MacroDefineRecord;
 /* -Wunused-macros: a macro of the main file that nothing has used yet */
 struct UnusedMacro {
@@ -445,7 +439,7 @@ struct Context {
     uint8_t
         token_unrecorded; /* the token pp_token_raw_next() just gave came from a norec replay */
     int argument_preexpansion; /* in argument pre-expansion */
-    int error_count;
+    diag::Engine diagnostics;
     unsigned counter_value;
     pp::PermanentVector<const lex::File *> once_files;
     struct {
@@ -453,16 +447,6 @@ struct Context {
         const pp::Macro *m;
     } *pushed_macros;
     uint32_t pushed_macro_count;
-    /* #pragma clang/GCC diagnostic: states are a persistent list (node: one flag's mapping and
-	   the state it was set in, 0: the command line's); the transitions are by location */
-    pp::DiagnosticNode *diagnostic_nodes;
-    struct {
-        uint32_t loc, st;
-    } *diagnostic_transitions;
-    uint32_t diagnostic_node_count, diagnostic_transition_count,
-        diagnostic_current, diagnostic_stack_depth, diagnostic_stack[64];
-    uint32_t
-        diagnostic_enabling_count; /* "warning"/"error" nodes: only they turn a warning on */
     pp::PermanentVector<pp::MacroDefineRecord>
         macro_definition_sites; /* every #define's site, by name (built for a macro note) */
     uint32_t macro_definition_site_files;
@@ -472,31 +456,8 @@ struct Context {
     lex::File builtin_file;
     const char *base_file_name;
     uint32_t base_file_name_length;
-    jmp_buf *fatal_jump;  /* fatal errors end the TU here */
-    int diagnostic_color; /* diagnostics in colour */
-    uint32_t
-        diagnostic_last_location; /* the last diagnostic's location + 1, and whether it was a note */
-    bool diagnostic_last_is_note;
-    uint32_t
-        diagnostic_last_file; /* the file of the last diagnostic + 1 (for "In file included from") */
-    pp::DiagRecord *diagnostic_head,
-        *diagnostic_tail; /* the TU's diagnostic records (in perm) */
-    bool
-        diagnostic_track; /* VCC_TRACK_DIAG: vcc's call site after each diagnostic */
-    bool
-        diagnostic_finished; /* diag_finish ran (JSON flushed, SARIF written) */
-    bool diagnostic_fatal_returns;       /* (diag_fatal_returns) */
-    const char *diagnostic_closing_note; /* (diag_closing_note) */
-    pp::DiagRecord *
-        diagnostic_pending_structured; /* -fdiagnostics-format=json: the record not yet written */
-    pp::DiagRecord *
-        diagnostic_pending_text; /* vcc's text style: the record not yet rendered (its notes may follow) */
-    uint32_t
-        diagnostic_previous_location; /* clang's LastLoc + 1 (0: none) and LastLevel: the previous record's */
-    uint8_t diagnostic_previous_level;
     pp::LineMark *line_marks;
     uint32_t line_mark_count;
-    int warning_count;
     int in_directive; /* evaluating a directive's tokens (#if, #include, #line) */
     int collecting_arguments; /* in pp_macro_arguments_collect(): directives are inside macro arguments */
     uint32_t collecting_location,
@@ -556,17 +517,16 @@ struct Context {
     /* recent chunks, by (first id, last id, length) */ /* recent chunks, by hash (most repeats are a child's) */
 };
 
-#define PP_ERROR(p, loc, ...) pp::diag_report(p, loc, "error", __VA_ARGS__)
+#define PP_ERROR(p, loc, ...)                                                  \
+    diag::report_at(&(p)->diagnostics, loc, "error", __VA_ARGS__)
 #define PP_FATAL(p, loc, ...)                                                  \
-    pp::diag_report(p, loc, "fatal error", __VA_ARGS__)
-#define PP_WARN(p, loc, ...) pp::diag_report(p, loc, "warning", __VA_ARGS__)
+    diag::report_at(&(p)->diagnostics, loc, "fatal error", __VA_ARGS__)
+#define PP_WARN(p, loc, ...)                                                   \
+    diag::report_at(&(p)->diagnostics, loc, "warning", __VA_ARGS__)
 
 /* ---------------- header cache: recording reads and writes ---------------- */
 
 /* the open regions are not cacheable (something in them depends on more than we record) */
-VPRIV void diag_pragma_handle(pp::Context *p, const char *q, const char *e,
-                              uint32_t loc);
-VPRIV void diag_pragma_file_end(pp::Context *p, uint32_t fe);
 #define PP_HEADER_CACHE_REGION_REJECT(p)                                       \
     do {                                                                       \
         if ((p)->recording.level_count) {                                      \
@@ -575,7 +535,7 @@ VPRIV void diag_pragma_file_end(pp::Context *p, uint32_t fe);
         }                                                                      \
     } while (0)
 
-VPRIV void diag_warning_cache_fill(pp::Context *p);
+VPRIV void warning_cache_fill(pp::Context *p);
 
 /* macro.cpp: called while there are unused_macros */
 VPRIV void unused_macro_used(pp::Context *p, uint32_t id);
@@ -587,8 +547,8 @@ VPRIV void unused_macros_report(pp::Context *p);
 static inline bool warning_is_possible(pp::Context *p, int k)
 {
     if (p->warning_cache_options != p->options)
-        pp::diag_warning_cache_fill(p);
-    return p->warning_cache[k] || p->diagnostic_enabling_count;
+        pp::warning_cache_fill(p);
+    return p->warning_cache[k] || p->diagnostics.pragma_enabling_count;
 }
 
 /* ---------------- #if expressions ---------------- */
@@ -647,80 +607,23 @@ extern thread_local size_t output_spare_capacity;
 VPRIV void output_reserve(pp::Context *p, size_t n);
 static inline void output_append(pp::Context *p, const char *s, size_t n);
 static inline void output_append_character(pp::Context *p, char ch);
-/* diag/: locations, diagnostics and their rendering; pp_directive_extra_token_warn is directive.c's */
 /* macro-keyword.cpp: -Wkeyword-macro of the C++ macro `m` defined at `loc` */
 VPRIV void macro_keyword_warn(pp::Context *p, const pp::Macro *m, uint32_t loc);
 VPRIV uint32_t location_line(const pp::Context *p, uint32_t loc);
 VPRIV const char *location_presumed_name(const pp::Context *p, uint32_t fe,
                                          uint32_t loc, uint32_t *len);
-VPRIV VFORMAT(4, 5) void diag_report(pp::Context *p, uint32_t loc,
-                                     const char *what, const char *fmt, ...);
-void diag_report_extended(pp::Context *p, const pp::DiagInfo *d,
-                          const char *fmt, ...);
-bool diag_warning_report(pp::Context *p, const char *flag, bool on,
-                         const char *const *groups, pp::DiagInfo *d,
-                         const char *fmt, ...);
 VPRIV bool location_is_object_macro(pp::Context *p, uint32_t loc);
 VPRIV void directive_extra_token_warn(pp::Context *p, const pp::PpContext *c,
                                       uint32_t name, uint32_t i);
-void diag_summary_print(pp::Context *p);
 VPRIV const pp::FileEntry *location_file_entry(const pp::Context *p,
                                                uint32_t loc);
 VPRIV bool location_is_valid(const pp::Context *p, uint32_t loc,
                              const pp::FileEntry **e);
-VPRIV int diag_location_presumed(const pp::Context *p, uint32_t loc,
-                                 const char **name, uint32_t *nl,
-                                 uint32_t *line, uint32_t *col);
-} // namespace pp
-namespace common
-{
-struct Buffer;
-} // namespace common
-namespace pp
-{
-VPRIV void diag_clang_record_render(pp::Context *p, common::Buffer *b,
-                                    const pp::DiagRecord *d);
-VPRIV bool diag_head_render(pp::Context *p, common::Buffer *b,
-                            const pp::DiagRecord *d, const pp::FileEntry **ep);
-VPRIV void diag_fixits_parseable_render(pp::Context *p, common::Buffer *b,
-                                        const pp::DiagRecord *d);
-VPRIV uint32_t diag_columns_width(const char *s, uint32_t b, uint32_t e,
-                                  uint32_t col);
-VPRIV void diag_text_char_repeat(common::Buffer *b, char c, int n);
-VPRIV void diag_include_stack_render(pp::Context *p, common::Buffer *b,
-                                     const pp::FileEntry *e);
-/* diagtext.c: vcc's text style (records rendered when the next one starts, so that
-   their notes can fold into the snippet), the narrated style, the type diff */
-VPRIV void diag_vcc_flush(pp::Context *p);
-VPRIV void diag_narrated_render(pp::Context *p, common::Buffer *b,
-                                pp::DiagRecord *d);
-VPRIV void diag_record_render_plain(pp::Context *p, common::Buffer *b,
-                                    pp::DiagRecord *d);
-VPRIV void diag_record_render_color(pp::Context *p, common::Buffer *b,
-                                    pp::DiagRecord *d);
-VPRIV void diag_type_diff_render(common::Buffer *b, const pp::DiagRecord *d,
-                                 const char *plain);
-VPRIV void diag_json_string_append(common::Buffer *b, const char *s, size_t n);
-VPRIV void diag_json_cstring_append(common::Buffer *b, const char *s);
-VPRIV void diag_html_page_write(pp::Context *p, common::Buffer *b);
-VPRIV void diag_sarif_log_write(pp::Context *p, common::Buffer *b);
-VPRIV int diag_level_from_name(const char *what);
-VPRIV void diag_record_note_append(pp::DiagRecord *d, pp::DiagRecord *k);
-VPRIV void diag_record_note_insert(pp::DiagRecord *top, pp::DiagRecord *after,
-                                   pp::DiagRecord *n);
-VPRIV void diag_clang_render(pp::Context *p, common::Buffer *b,
-                             pp::DiagRecord *d);
-VPRIV void diag_report_site_text(common::Buffer *b, const void *pc);
-VPRIV void diag_narrated_record_render(pp::Context *p, common::Buffer *b,
-                                       const pp::DiagRecord *d);
-VPRIV uint32_t lstart(const char *s, uint32_t off);
-VPRIV uint32_t lend(const char *s, uint32_t size, uint32_t ls);
+/* source-map.cpp: what the diagnostics engine asks; its context is the pp::Context */
+extern const diag::SourceMap diagnostic_source_map;
 VPRIV bool fixit_is_in_macro(const pp::Context *p, uint32_t b, uint32_t e);
-VPRIV void expansion_notes_adjust(pp::Context *p, pp::DiagRecord *top,
-                                  pp::DiagRecord *d);
-/* diagout.c: JSON lines and SARIF */
-VPRIV void diag_json_record_flush(pp::Context *p);
-VPRIV void diag_fixit_output(pp::Context *p);
+VPRIV void expansion_notes_adjust(pp::Context *p, diag::Record *top,
+                                  diag::Record *d);
 /* include.c: dependencies */
 VPRIV uint8_t include_system_kind(pp::Context *p, int32_t sdir);
 VPRIV void dependency_add(pp::Context *p, const char *path, uint8_t sys);
@@ -885,19 +788,12 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
 VPRIV void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
                        int kind, uint32_t loc);
 /* directive.c */
+/* translation-unit.cpp: a text of the TU's own, lexed */
+VPRIV void text_file_lex(pp::Context *p, lex::File *f, const char *name,
+                         const char *text, size_t n);
 VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
                      pp::Ptok *out, uint32_t sloc);
 VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out);
-/* highlight.cpp: a colour per byte of e's source line [ls, le) (free it), null
-   without colour; before byte i (and at i == n, after the last) the switch */
-VPRIV uint8_t *diag_source_line_colors(const pp::Context *p,
-                                       const pp::FileEntry *e, uint32_t ls,
-                                       uint32_t le);
-VPRIV void diag_source_color_switch(common::Buffer *b, const uint8_t *color,
-                                    uint32_t i, uint32_t n);
-VPRIV bool diag_snippet_is_padded_at(const char *s, uint32_t ls, uint32_t le,
-                                     uint32_t x);
-
 /* decimal digits of v at b (no terminator); returns the length */
 static inline int unsigned_format(char *b, unsigned long long v)
 {

@@ -321,7 +321,7 @@ static void x64_compact_remap(void *ctx, uint32_t old, uint32_t next)
 static void x64_preserved_registers_save(CodegenContext *e, uint32_t s,
                                          uint32_t result)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     X64LoweringContext *context = e->x64_context;
     AstPreserve preserve = codegen_symbol_attributes(c, s)->preserve;
 

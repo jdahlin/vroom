@@ -29,7 +29,7 @@ enum SoftKind {
 
 SoftKind soft_kind_of(CodegenContext *e, cc::AstQualifiedType t)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     int k = KIND(c, t);
 
     if (k == cc::AstTypeFloat16)
@@ -489,7 +489,7 @@ CodegenValue x87_from_integer(CodegenContext *e, uint32_t x, bool sgn)
 bool x87_convert(CodegenContext *e, CodegenValue v, cc::AstQualifiedType from,
                  cc::AstQualifiedType to, CodegenValue *out)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     SoftKind fs = soft_kind_of(e, from), ts = soft_kind_of(e, to);
     int fk = KIND(c, from), tk = KIND(c, to);
 
@@ -736,7 +736,7 @@ VPRIV CodegenValue virbuild_quad_wide_convert(CodegenContext *e, CodegenValue v,
                                               cc::AstQualifiedType from,
                                               cc::AstQualifiedType to)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     int fk = KIND(c, from), tk = KIND(c, to);
     bool to_wide = tk == cc::AstTypeInt128 || tk == cc::AstTypeUint128;
     if (!to_wide && fk != cc::AstTypeInt128 && fk != cc::AstTypeUint128)
@@ -868,7 +868,7 @@ VPRIV CodegenValue virbuild_soft_cvt(CodegenContext *e, CodegenValue v,
                                      cc::AstQualifiedType from,
                                      cc::AstQualifiedType to)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     SoftKind fs = soft_kind_of(e, from), ts = soft_kind_of(e, to);
     int fk = KIND(c, from), tk = KIND(c, to);
 

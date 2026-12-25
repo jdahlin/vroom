@@ -72,7 +72,7 @@ static void a64_function_items_finish(CodegenContext *e, uint32_t s,
 {
     uint32_t pre = kpro != UINT32_MAX ? kpro : 0,
              rest = kpro != UINT32_MAX ? kpro + 1 : 0;
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     common::Buffer *b = &e->out;
     size_t start = 0, h = 0;
     CodegenCodeHeader *ch = nullptr;
@@ -510,7 +510,7 @@ static void a64_tail_expand(CodegenContext *e, const int *cs, int ncs,
 
 VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     common::Buffer *b = &e->out;
     size_t start = b->n;
     std::array<int, 24> cs;

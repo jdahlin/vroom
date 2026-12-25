@@ -81,8 +81,9 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   `windows.h` and `malloc.h` reach: `x86intrin.h`, `emmintrin.h`,
   `xmmintrin.h`, `mm_malloc.h`) are Windows x64's compiler headers in place
   of clang's resource directory (`-resource-dir=DIR` selects clang's).
-- `diag/`: the diagnostics engine (records, text styles, JSON, SARIF,
-  HTML; ids in `diagnostic-ids.inc`).
+- `diag/`: the diagnostics engine (`include/diag/diag.h`: records, text styles, JSON,
+  SARIF, HTML; ids in `diagnostic-ids.inc`), below the preprocessor, which tells it
+  what a location is (`diag::SourceMap`).
 - `frontend/`: the language side, from bytes to a typed AST
   (`cplusplus/` is C++, `c/` is C, `rust/` a first subset of Rust: `doc/PLAN-rust.md`).
   - `lex/`: SIMD lexer and token cache (`bin/lextest/` drives it).
@@ -132,7 +133,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   of compiler-rt; v++ spawns the vlink beside it).
   One compile job from a clang command line (`job.cpp` calls the
   pieces: `cmdline.cpp`, `searchpath.cpp`, `predef.cpp`, `depfile.cpp`, `output.cpp`, ...;
-  `driver-internal.h`), the declaration cache (`declaration-cache.cpp`), `--explain` pages (`explain.inc`).
+  `driver-internal.h`), `--explain` pages (`explain.inc`).
 - `bin/<prog>/`: one directory per program's main: `v++/` (the driver for parity
   tests), `vasm/`, `lextest/` (with `lexpmc.sh`), `virtest/`,
   `viralloc/`, `vtest/` (the test runner, doc/TESTING.md).
@@ -200,6 +201,8 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   and prototypes the files share; a shared function is `VPRIV` (extern).  Every file
   compiles alone (no unity build: it made the C++ front end one 35 s TU), and each
   module's internal header is precompiled.
+  What code generation is given of a C unit is `cc::Unit`
+  (`include/frontend/c/unit.h`); the parser's `cc::Context` stays in `frontend/c/`.
 - `test/`: the test inputs (`test/vcc/` our regression tests, `diag/`,
   `vir/`, `abi/`, `vas/`, the vendored `gcc-torture/`, `tcc-tests2/`,
   `c90/`, ...; the runtime in `rt/`) and `test/fuzz/` (doc/TESTING.md, "Fuzzing").

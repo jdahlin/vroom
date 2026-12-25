@@ -37,7 +37,7 @@ bool Checker::is_open(Type *definition)
 Type *Checker::instance(Type *definition)
 {
     if (is_open(definition))
-        open_instances.append(definition);
+        open_instances.push_back(definition);
     return definition;
 }
 
@@ -48,7 +48,7 @@ Type *Checker::instance_of(Function *f, List<Type *> outer,
 {
     OwnedArray<Type *> arguments;
     for (Type *argument : outer)
-        arguments.append(argument);
+        arguments.push_back(argument);
     uint32_t wanted = 0;
     for (const Generic &g : f->generics)
         if (!g.is_implicit)
@@ -60,10 +60,10 @@ Type *Checker::instance_of(Function *f, List<Type *> outer,
                    s.arguments.count);
     for (uint32_t i = 0; i < f->generics.count; i++) {
         if (i < s.arguments.count)
-            arguments.append(program.convert_argument(
+            arguments.push_back(program.convert_argument(
                 *s.arguments[i], f->generics[i], environment));
         else
-            arguments.append(types.unknown());
+            arguments.push_back(types.unknown());
     }
     return instance(types.definition(f, unit.pool.list(arguments)));
 }
@@ -115,7 +115,7 @@ void Checker::make_constructor(Expression *e)
         p->kind = Pattern::Kind::Binding;
         p->at = p->name_at = e->at;
         p->name = of;
-        parameters.append({.pattern = p});
+        parameters.push_back({.pattern = p});
         auto *path = unit.pool.make<Path>();
         path->at = e->at;
         path->scope = e->path->scope;
@@ -125,7 +125,7 @@ void Checker::make_constructor(Expression *e)
         argument->kind = Expression::Kind::Path;
         argument->at = e->at;
         argument->path = path;
-        given.append(argument);
+        given.push_back(argument);
     }
     call->items = unit.pool.list(given);
     e->kind = Expression::Kind::Closure;
@@ -441,7 +441,7 @@ List<Type *> Checker::expected_parameters(const SignatureTypes &signature,
     const size_t mark = types.mark();
     if (types.unify(signature.result, expected))
         for (Type *t : signature.parameters)
-            found.append(types.resolve(t, false));
+            found.push_back(types.resolve(t, false));
     types.undo(mark);
     return unit.pool.list(found);
 }
@@ -478,7 +478,7 @@ void Checker::check_arguments(Expression *e, List<Type *> parameters,
     OwnedArray<uint32_t> later;
     for (uint32_t i = 0; i < e->items.count; i++) {
         if (e->items[i]->kind == Expression::Kind::Closure)
-            later.append(i);
+            later.push_back(i);
         else if (i < wanted && !hints.empty())
             check_argument(e->items[i], parameters[first + i],
                            hints[first + i]);
@@ -519,10 +519,10 @@ Type *Checker::check_variant_call(Expression *e, Type *expected)
     }
     OwnedArray<Type *> fields;
     for (uint32_t i = 0; i < v.fields.count; i++)
-        fields.append(program.field_type(of, v, i));
-    open_values.append(of);
+        fields.push_back(program.field_type(of, v, i));
+    open_values.push_back(of);
     check_arguments(e, unit.pool.list(fields), 0, false);
-    open_values.resize(open_values.size() - 1);
+    open_values.pop_back();
     return of;
 }
 
@@ -590,7 +590,7 @@ void Checker::take_constant(Expression &call)
     OwnedArray<Expression *> rest;
     for (uint32_t i = 0; i < call.items.count; i++)
         if (i != at)
-            rest.append(call.items[i]);
+            rest.push_back(call.items[i]);
     call.items = unit.pool.list(rest);
     path.segments[segments - 1].arguments = unit.pool.list(&constant, 1);
     path.segments[segments - 1].has_arguments = true;
@@ -602,7 +602,7 @@ Type *Checker::check_call(Expression *e, Type *expected)
     Expression *callee = e->left;
     if (callee->kind == Expression::Kind::Path) {
         take_constant(*e);
-        expressions.append(callee);
+        expressions.push_back(callee);
         callee->adjustment = Adjustment::None;
         callee->adjusted = nullptr;
         callee->callee = nullptr;

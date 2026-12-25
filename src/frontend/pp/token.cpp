@@ -233,8 +233,9 @@ VPRIV VNOINLINE void token_raw_next(pp::Context *p, pp::Ptok *t)
                     p->recording.levels[p->recording.level_count - 1].depth)
                 [[unlikely]]
                 pp::header_cache_region_end(p);
-            if (p->diagnostic_transition_count) [[unlikely]]
-                pp::diag_pragma_file_end(p, c->file_index);
+            if (p->diagnostics.pragma_transition_count) [[unlikely]]
+                diag::pragma_file_end(&p->diagnostics,
+                                      p->files[c->file_index].included_from);
             p->file_context_count--;
             p->context_depth--;
             if (p->output_text_mode) [[unlikely]]

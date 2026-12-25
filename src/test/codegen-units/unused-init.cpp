@@ -44,7 +44,7 @@ using cc::AstTypeInt;
 using cc::AstTypeInt128;
 using cc::AstTypeKindCount;
 using cc::AstTypeLongLong;
-using cc::Context;
+using cc::Unit;
 using cc::Ctype;
 using cc::Node;
 using cc::Options;
@@ -57,7 +57,7 @@ std::array<Attrs, 5> attributes;
 std::array<Node, 100> nodes;
 std::array<uint8_t, 5> flags;
 Options options;
-Context context;
+Unit context;
 CodegenUnit emit;
 CodegenContext state;
 unsigned count;
@@ -72,7 +72,7 @@ void reset()
     types[AstTypeKindCount+1]=Ctype{.kind=AstTypeInt,.size=4,.n=24,.canon=AstTypeKindCount+1};
     for(unsigned s=1;s<5;s++) symbols[s]=Sym{.kind=AstSymbolVariable,.sc=AstStorageAuto,.depth=1,.ty=AST_QUALIFIED_TYPE(AstTypeInt,0),.attrs=s};
     options=Options{.opt=1};
-    context=Context{}; context.o=&options; context.types.ty=types.data(); context.syms=symbols.data(); context.nodes=nodes.data(); context.attr=attributes.data();
+    context=Unit{}; context.o=&options; context.types.ty=types.data(); context.syms=symbols.data(); context.nodes=nodes.data(); context.attr=attributes.data();
     /* CodegenUnit holds std::atomic counters: cleared, not assigned */
     memset(static_cast<void *>(&emit),0,sizeof emit); emit.options=&options; emit.symbol_flags=flags.data();
     state=CodegenContext{.compile_context=&context,.unit=&emit};

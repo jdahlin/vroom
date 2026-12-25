@@ -1,6 +1,5 @@
 /* vcc front end: the per-TU tables and the entry points (cc_translation_unit_init, cc_translation_unit_run, cc_translation_unit_free), the translation unit */
 #include "port/sync.h"
-#include "codegen/gen.h"
 #include <array>
 #include <atomic>
 
@@ -51,12 +50,12 @@ CC_PRIVATE void *heap_allocate(cc::Context *c, size_t n)
 
 void *HeapTableAllocator::allocate(size_t bytes) const
 {
-    return cc::heap_allocate(context, bytes);
+    return cc::heap_allocate(cc::context_of(context), bytes);
 }
 
 void *HeapTableAllocator::allocate_zeroed(size_t bytes) const
 {
-    void *p = cc::heap_allocate(context, bytes);
+    void *p = cc::heap_allocate(cc::context_of(context), bytes);
     memset(p, 0, bytes);
     return p;
 }
@@ -112,7 +111,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
         &cc::regions[15], static_cast<size_t>(1) << 31, "cc.heap"));
     c->ptrc = static_cast<uint32_t *>(port::job_region_acquire(
         &cc::regions[16], static_cast<size_t>(1) << 30, "cc.ptrc"));
-    c->span = static_cast<pp::DiagSpan *>(port::job_region_acquire(
+    c->span = static_cast<diag::Span *>(port::job_region_acquire(
         &cc::regions[17], static_cast<size_t>(1) << 31, "cc.span"));
     c->lzt = static_cast<cc::LazyToken *>(port::job_region_acquire(
         &cc::regions[18], static_cast<size_t>(1) << 32, "cc.lzt"));
@@ -429,13 +428,13 @@ CC_PRIVATE cc::Context *translation_unit_open(pp::Context *p,
 
 CC_PRIVATE void translation_unit_close(cc::Context *c)
 {
-    codegen::gen::PrebuiltFunctions::destroy(c->prebuilt_functions);
     cc::translation_unit_free(c);
     free(c->tyb);
     free(c);
 }
 
-int translation_unit_run(pp::Context *p, const cc::Options *o)
+int translation_unit_run(pp::Context *p, const cc::Options *o,
+                         cc::UnitEmit *emit)
 {
     auto *c = static_cast<cc::Context *>(malloc(sizeof(cc::Context)));
     int errors = 0;
@@ -460,7 +459,7 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
         c->drb.reserve(4096); /* (its memory: the coverage is on) */
     cc::replay_region_begin(c);
     if (!setjmp(c->bail)) {
-        driver::declaration_cache_begin(c);
+        cc::declaration_cache_begin(c);
         cc::token_fetch(c, &c->tk[0]);
         c->ntk = 1;
         cc::translation_unit_parse(c);
@@ -497,12 +496,12 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
     if (o->dump_layouts && !c->errors)
         cc::layout_check(c);
     if (o->emit && !c->errors && !pp::error_count(p))
-        c->errors += codegen_unit_emit(c, o);
+        c->errors += emit(c, o);
     errors = c->errors;
     if (c->drb.data())
         cc::replay_coverage_finish(c);
     cc::replay_region_end(c);
-    driver::declaration_cache_end(c);
+    cc::declaration_cache_end(c);
     cc::translation_unit_free(c);
     free(c->tyb);
     free(c);
@@ -523,7 +522,7 @@ CC_PRIVATE void translation_unit_parse(cc::Context *c)
         if (c->dr_on) [[unlikely]]
             cc::replay_region_close(
                 c); /* (a recording open; before a snapshot can be taken) */
-        driver::declaration_cache_boundary(c);
+        cc::declaration_cache_boundary(c);
         if (c->drb.data()) [[unlikely]]
             cc::replay_coverage_boundary(c);
         if (c->dr && cc::replay_boundary(c)) [[unlikely]]

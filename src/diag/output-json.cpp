@@ -2,12 +2,9 @@
 #include <array>
 #include "port/fd.h"
 #include "common/attributes.h"
-#include "../frontend/pp/pp-internal.h"
-#include "common/buffer.h"
-#include <ctype.h>
-#include <errno.h>
+#include "diag-internal.h"
 
-namespace pp
+namespace diag
 {
 
 /*
@@ -32,7 +29,7 @@ namespace pp
  * error path runs any of this.
  */
 
-VPRIV void diag_json_string_append(common::Buffer *b, const char *s, size_t n)
+VPRIV void json_string_append(common::Buffer *b, const char *s, size_t n)
 {
     static constexpr char hex[] = "0123456789abcdef";
 
@@ -58,25 +55,24 @@ VPRIV void diag_json_string_append(common::Buffer *b, const char *s, size_t n)
     common::buffer_string_append(b, "\"");
 }
 
-VPRIV void diag_json_cstring_append(common::Buffer *b, const char *s)
+VPRIV void json_cstring_append(common::Buffer *b, const char *s)
 {
     if (s)
-        pp::diag_json_string_append(b, s, strlen(s));
+        diag::json_string_append(b, s, strlen(s));
     else
         common::buffer_string_append(b, "null");
 }
 
-static const auto diag_json_level_names = std::to_array<const char *const>(
+static const auto json_level_names = std::to_array<const char *const>(
     {"note", "remark", "warning", "error", "fatal error"});
-static const auto diag_json_applicability_names =
-    std::to_array<const char *const>(
-        {"unspecified", "machine", "maybe", "placeholder"});
+static const auto json_applicability_names = std::to_array<const char *const>(
+    {"unspecified", "machine", "maybe", "placeholder"});
 
 /* {"file", "line", "column", "path", "offset"}, {"file": null} outside any file, null for none */
-static void diag_json_location_append(pp::Context *p, common::Buffer *b,
-                                      uint32_t loc)
+static void json_location_append(diag::Engine *engine, common::Buffer *b,
+                                 uint32_t loc)
 {
-    const pp::FileEntry *e;
+    diag::SourceFile e{};
     const char *name;
     uint32_t nl, line, col;
 
@@ -84,37 +80,36 @@ static void diag_json_location_append(pp::Context *p, common::Buffer *b,
         common::buffer_string_append(b, "null");
         return;
     }
-    if (!pp::location_is_valid(p, loc, &e) ||
-        !pp::diag_location_presumed(p, loc, &name, &nl, &line, &col)) {
+    if (!diag::location_is_valid(engine, loc, &e) ||
+        !diag::location_presumed(engine, loc, &name, &nl, &line, &col)) {
         common::buffer_string_append(b, "{\"file\":null}");
         return;
     }
     common::buffer_string_append(b, "{\"file\":");
-    pp::diag_json_string_append(b, name, nl);
+    diag::json_string_append(b, name, nl);
     common::buffer_format_append(b, R"(,"line":%u,"column":%u,"path":)", line,
                                  col);
-    pp::diag_json_cstring_append(b, e->lex_file->path);
-    common::buffer_format_append(b, ",\"offset\":%u}", loc - e->location_base);
+    diag::json_cstring_append(b, e.lex_file->path);
+    common::buffer_format_append(b, ",\"offset\":%u}", loc - e.location_base);
 }
 
 /* the include stack of loc, outermost first: [{"file", "line"}] */
-static void diag_json_include_stack_append(pp::Context *p, common::Buffer *b,
-                                           uint32_t loc)
+static void json_include_stack_append(diag::Engine *engine, common::Buffer *b,
+                                      uint32_t loc)
 {
-    const pp::FileEntry *chain[64], *e;
+    std::array<uint32_t, diag::include_chain_max> chain{};
+    diag::SourceFile e{};
     int n = 0;
 
     common::buffer_string_append(b, "[");
-    if (loc != UINT32_MAX && pp::location_is_valid(p, loc, &e))
-        for (const pp::FileEntry *x = e; x && x->included_from && n < 64;
-             x = pp::location_file_entry(p, x->included_from))
-            chain[n++] = x;
+    if (loc != UINT32_MAX && diag::location_is_valid(engine, loc, &e))
+        n = diag::include_chain(engine, e, chain.data());
     for (int i = n, first = 1; i-- > 0;) {
         const char *name;
         uint32_t nl, line, col;
 
-        if (!pp::diag_location_presumed(p, chain[i]->included_from, &name, &nl,
-                                        &line, &col))
+        if (!diag::location_presumed(engine, chain[static_cast<size_t>(i)],
+                                     &name, &nl, &line, &col))
             continue;
         const char *selected;
         if (first) {
@@ -123,7 +118,7 @@ static void diag_json_include_stack_append(pp::Context *p, common::Buffer *b,
             selected = ",{\"file\":";
         }
         common::buffer_string_append(b, selected);
-        pp::diag_json_string_append(b, name, nl);
+        diag::json_string_append(b, name, nl);
         common::buffer_format_append(b, ",\"line\":%u}", line);
         first = 0;
     }
@@ -131,14 +126,14 @@ static void diag_json_include_stack_append(pp::Context *p, common::Buffer *b,
 }
 
 /* top: 0 a child, 1 a record, 2 a record without "rendered" */
-static void diag_json_record_append(pp::Context *p, common::Buffer *b,
-                                    const pp::DiagRecord *d, int top)
+static void json_record_append(diag::Engine *engine, common::Buffer *b,
+                               const diag::Record *d, int top)
 {
     common::buffer_string_append(b, "{\"id\":");
-    pp::diag_json_cstring_append(b, d->id);
+    diag::json_cstring_append(b, d->id);
     common::buffer_format_append(b, R"(,"level":"%s","flag":)",
-                                 diag_json_level_names[d->level]);
-    pp::diag_json_cstring_append(b, d->flag);
+                                 json_level_names[d->level]);
+    diag::json_cstring_append(b, d->flag);
     const char *selected;
     if (d->werror) {
         selected = "true";
@@ -146,16 +141,16 @@ static void diag_json_record_append(pp::Context *p, common::Buffer *b,
         selected = "false";
     }
     common::buffer_format_append(b, R"(,"werror":%s,"message":)", selected);
-    pp::diag_json_cstring_append(b, d->msg);
+    diag::json_cstring_append(b, d->msg);
     common::buffer_string_append(b, ",\"location\":");
-    diag_json_location_append(p, b, d->loc);
+    json_location_append(engine, b, d->loc);
     common::buffer_string_append(b, ",\"label\":");
-    pp::diag_json_cstring_append(b, d->label);
+    diag::json_cstring_append(b, d->label);
     common::buffer_string_append(b, ",\"help\":");
-    pp::diag_json_cstring_append(b, d->help);
+    diag::json_cstring_append(b, d->help);
     if (d->art) {
         common::buffer_string_append(b, ",\"art\":");
-        pp::diag_json_cstring_append(b, d->art);
+        diag::json_cstring_append(b, d->art);
     }
     common::buffer_string_append(b, ",\"spans\":[");
     for (uint32_t i = 0; i < d->nspan; i++) {
@@ -166,11 +161,11 @@ static void diag_json_record_append(pp::Context *p, common::Buffer *b,
             selected_2 = "{\"start\":";
         }
         common::buffer_string_append(b, selected_2);
-        diag_json_location_append(p, b, d->span[i].b);
+        json_location_append(engine, b, d->span[i].b);
         common::buffer_string_append(b, ",\"end\":");
-        diag_json_location_append(p, b, d->span[i].e);
+        json_location_append(engine, b, d->span[i].e);
         common::buffer_string_append(b, ",\"label\":");
-        pp::diag_json_cstring_append(b, d->span[i].label);
+        diag::json_cstring_append(b, d->span[i].label);
         common::buffer_string_append(b, "}");
     }
     common::buffer_string_append(b, "],\"fixits\":[");
@@ -182,24 +177,24 @@ static void diag_json_record_append(pp::Context *p, common::Buffer *b,
             selected_3 = "{\"start\":";
         }
         common::buffer_string_append(b, selected_3);
-        diag_json_location_append(p, b, d->fix[i].b);
+        json_location_append(engine, b, d->fix[i].b);
         common::buffer_string_append(b, ",\"end\":");
-        diag_json_location_append(p, b, d->fix[i].e);
+        json_location_append(engine, b, d->fix[i].e);
         common::buffer_string_append(b, ",\"text\":");
-        pp::diag_json_cstring_append(b, d->fix[i].s);
+        diag::json_cstring_append(b, d->fix[i].s);
         common::buffer_format_append(
             b, R"(,"applicability":"%s"})",
-            diag_json_applicability_names[d->fix[i].app & 3]);
+            json_applicability_names[d->fix[i].app & 3]);
     }
     common::buffer_string_append(b, "],\"include_stack\":");
-    diag_json_include_stack_append(p, b, d->loc);
+    json_include_stack_append(engine, b, d->loc);
     if (top) {
         common::Buffer r = {.p = nullptr};
-        uint32_t fe = p->diagnostic_last_file;
+        uint32_t fe = engine->last_file;
 
         common::buffer_string_append(b, ",\"children\":[");
-        for (const pp::DiagRecord *k = d->kids; k; k = k->next) {
-            diag_json_record_append(p, b, k, false);
+        for (const diag::Record *k = d->kids; k; k = k->next) {
+            json_record_append(engine, b, k, false);
             if (k->next)
                 common::buffer_string_append(b, ",");
         }
@@ -209,42 +204,42 @@ static void diag_json_record_append(pp::Context *p, common::Buffer *b,
         }
         common::buffer_string_append(b, "],\"rendered\":");
         /* the text as the text output prints it (in its style), with its include stack */
-        p->diagnostic_last_file = 0;
-        bool color = p->diagnostic_color;
-        p->diagnostic_color = 0;
-        pp::diag_record_render_plain(p, &r, VUNCONST(pp::DiagRecord *, d));
-        p->diagnostic_color = color;
-        p->diagnostic_last_file = fe;
+        engine->last_file = 0;
+        bool color = engine->color;
+        engine->color = 0;
+        diag::record_render_plain(engine, &r, VUNCONST(diag::Record *, d));
+        engine->color = color;
+        engine->last_file = fe;
         const char *selected_4;
         if (r.p) {
             selected_4 = r.p;
         } else {
             selected_4 = "";
         }
-        pp::diag_json_string_append(b, selected_4, r.n);
+        diag::json_string_append(b, selected_4, r.n);
         free(r.p);
     }
     common::buffer_string_append(b, "}");
 }
 
 /* write the pending JSON record */
-VPRIV void diag_json_record_flush(pp::Context *p)
+VPRIV void json_record_flush(diag::Engine *engine)
 {
     int fd;
-    if (p->options->errfd) {
-        fd = p->options->errfd;
+    if (engine->options->errfd) {
+        fd = engine->options->errfd;
     } else {
         fd = 2;
     }
     common::Buffer b = {.p = nullptr};
 
-    if (!p->diagnostic_pending_structured)
+    if (!engine->pending_structured)
         return;
-    diag_json_record_append(p, &b, p->diagnostic_pending_structured, true);
+    json_record_append(engine, &b, engine->pending_structured, true);
     common::buffer_string_append(&b, "\n");
     (void)port::file_write_all(fd, b.p, b.n);
     free(b.p);
-    p->diagnostic_pending_structured = nullptr;
+    engine->pending_structured = nullptr;
 }
 
 /* ---------------- SARIF ---------------- */
@@ -253,4 +248,4 @@ VPRIV void diag_json_record_flush(pp::Context *p)
 
 /* text with the colour codes the vcc style writes, as HTML: escaped, each code a span */
 
-} // namespace pp
+} // namespace diag

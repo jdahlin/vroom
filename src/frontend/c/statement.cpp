@@ -43,47 +43,44 @@ static void statement_assignment_condition_warn(cc::Context *c, uint32_t e)
           (cc::AstNodeFlagParenthesized | cc::AstNodeFlagFromMacro |
            cc::AstNodeFlagError))) {
         uint32_t op = AST_NODE(e)->loc;
-        pp::DiagSpan r[2] = {cc::node_range(c, AST_NODE(e)->a),
-                             cc::node_range(c, AST_NODE(e)->b)};
-        pp::DiagSpan all = {.b = r[0].b, .e = r[1].e};
-        pp::DiagFixit p2[2] = {{.b = all.b,
-                                .e = all.b,
-                                .s = "(",
-                                .app = pp::DiagApplicabilityMaybe},
-                               {.b = all.e,
-                                .e = all.e,
-                                .s = ")",
-                                .app = pp::DiagApplicabilityMaybe}};
-        pp::DiagFixit eq = {
-            .b = op, .e = op + 1, .s = "==", .app = pp::DiagApplicabilityMaybe};
+        diag::Span r[2] = {cc::node_range(c, AST_NODE(e)->a),
+                           cc::node_range(c, AST_NODE(e)->b)};
+        diag::Span all = {.b = r[0].b, .e = r[1].e};
+        diag::Fixit p2[2] = {
+            {.b = all.b, .e = all.b, .s = "(", .app = diag::ApplicabilityMaybe},
+            {.b = all.e,
+             .e = all.e,
+             .s = ")",
+             .app = diag::ApplicabilityMaybe}};
+        diag::Fixit eq = {
+            .b = op, .e = op + 1, .s = "==", .app = diag::ApplicabilityMaybe};
 
         if (cc::report_warning(c, "parentheses", true, cc::warning_group_all,
                                op, &all, 1, nullptr, 0,
                                "using the result of an assignment as a "
                                "condition without parentheses")) {
-            pp::DiagInfo d1 = {.what = "note",
-                               .loc = op,
-                               .r = nullptr,
-                               .nr = 0,
-                               .fx = p2,
-                               .nfx = 2,
-                               .ms = nullptr,
-                               .mlen = 0},
-                         d2 = {.what = "note",
-                               .loc = op,
-                               .r = nullptr,
-                               .nr = 0,
-                               .fx = &eq,
-                               .nfx = 1,
-                               .ms = nullptr,
-                               .mlen = 0};
+            diag::Info d1 = {.what = "note",
+                             .loc = op,
+                             .r = nullptr,
+                             .nr = 0,
+                             .fx = p2,
+                             .nfx = 2,
+                             .ms = nullptr,
+                             .mlen = 0},
+                       d2 = {.what = "note",
+                             .loc = op,
+                             .r = nullptr,
+                             .nr = 0,
+                             .fx = &eq,
+                             .nfx = 1,
+                             .ms = nullptr,
+                             .mlen = 0};
 
-            pp::diag_report_extended(
-                c->p, &d1,
-                "place parentheses around the assignment to "
-                "silence this warning");
-            pp::diag_report_extended(
-                c->p, &d2,
+            diag::report_extended(pp::diagnostics(c->p), &d1,
+                                  "place parentheses around the assignment to "
+                                  "silence this warning");
+            diag::report_extended(
+                pp::diagnostics(c->p), &d2,
                 "use '==' to turn this assignment into an equality comparison");
         }
     }
@@ -208,7 +205,7 @@ static void statement_switch_enum_warn(cc::Context *c, cc::AstQualifiedType et,
     if (nmiss > 3)
         snprintf(b + k, sizeof(b) - k, ", and %u more", nmiss - 3);
     {
-        pp::DiagSpan r = cc::node_range(c, cnd);
+        diag::Span r = cc::node_range(c, cnd);
 
         const char *selected = nullptr;
         if (nmiss > 1) {
@@ -1122,7 +1119,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
             if (c->o->std != 89)
                 cc::scope_close(c);
             n = cc::statement_new(c, cc::AstNodeIf, loc, cnd, th, el);
-            c->span[n] = VCC_LITERAL(pp::DiagSpan, loc, rp);
+            c->span[n] = VCC_LITERAL(diag::Span, loc, rp);
             return n;
         }
     }
@@ -1250,7 +1247,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
         cnd = cc::node_rvalue(c, cnd);
         cc::token_expect_close(c, lex::LexTokenRightParen, open, cnd);
         if (!cc::type_is_integer(c, AST_NODE(cnd)->ty)) {
-            pp::DiagSpan r = cc::node_range(c, cnd);
+            diag::Span r = cc::node_range(c, cnd);
 
             cc::report(
                 c, "error", loc, &r, 1, nullptr, 0,
@@ -1278,7 +1275,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
                          i++)
                         hit = cv.i >= c->cases[i].lo && cv.i <= c->cases[i].hi;
                     if (!hit) {
-                        pp::DiagSpan r = cc::node_range(c, cnd);
+                        diag::Span r = cc::node_range(c, cnd);
 
                         if (cc::type_is_signed(c, AST_NODE(cnd)->ty))
                             cc::report(c, "warning", r.b, nullptr, 0, nullptr,
@@ -1354,7 +1351,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
             } else if (!cc::type_is_void(c, rt) &&
                        cc::type_is_void(c, AST_NODE(e)->ty) &&
                        !(AST_NODE(e)->flags & cc::AstNodeFlagError)) {
-                pp::DiagSpan r = cc::node_range(c, e);
+                diag::Span r = cc::node_range(c, e);
                 std::array<char, 256> f{};
 
                 snprintf(
@@ -1367,7 +1364,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
             } else if (cc::type_is_void(c, rt) &&
                        !cc::type_is_void(c, AST_NODE(e)->ty) && c->fn &&
                        !(AST_NODE(e)->flags & cc::AstNodeFlagError)) {
-                pp::DiagSpan r = cc::node_range(c, e);
+                diag::Span r = cc::node_range(c, e);
 
                 cc::report_flag_error(
                     c, "return-mismatch", return_group, loc, &r, 1,

@@ -23,8 +23,9 @@ By directory there are three include cycles:
 | `common`, `port`, `obj`, `arch` | names, but for `common` and `port`: see "Not cycles" |
 | `ld`, `platform` | names only |
 
-and one that the includes hide: `diag/` includes `pp-internal.h` (14 files), and
-`frontend/pp/` calls 16 functions defined in `diag/` through prototypes in `pp.h`.
+and one that the includes hid: `diag/` included `pp-internal.h` (14 files), and
+`frontend/pp/` called 16 functions defined in `diag/` through prototypes in `pp.h`
+(gone, LY5).
 
 ### Not cycles
 
@@ -49,11 +50,11 @@ directory.  No code changes.
 |---|---|---|
 | `pp` -> `frontend/c` (gone, LY1) | `pp-internal.h` | `keywords.h`: identifier ids, directive names included |
 | `codegen` -> `driver` (gone, LY2) | `codegen-internal.h` | the phase timers, two lines at the end of `unit-emit.cpp` |
-| `frontend/c` -> `driver` | `cc-internal.h:36` | the declaration cache, which works on the C parser's state and nothing of the driver's |
-| `frontend/c` -> `codegen` | `cc-internal.h:35`, `ast-builder.cpp:7`, `translation-unit.cpp:3`, `ast-builder.h:32` | `codegen_unit_emit`, `PrebuiltFunctions`, `codegen_label_reference` |
+| `frontend/c` -> `driver` (gone, LY3) | `cc-internal.h:36` | the declaration cache, which works on the C parser's state and nothing of the driver's |
+| `frontend/c` -> `codegen` (gone, LY4) | `cc-internal.h:35`, `ast-builder.cpp:7`, `translation-unit.cpp:3`, `ast-builder.h:32` | `codegen_unit_emit`, `PrebuiltFunctions`, `codegen_label_reference` |
 
-Checked on the include graph: with the first three gone and the last inverted,
-no include cycle is left.  `diag` and `pp` remain (LY5).
+With the first three gone and the last inverted, no include cycle is left
+(`vtest --check layering`).
 
 ## The layers
 
@@ -72,10 +73,11 @@ two differ.
 | `frontend-tables` | `include/frontend/*` but `ast.h`; `include/frontend/itanium/` | |
 | `ld` | `ld/`, `arch/*/ld/`, `macho-linker.cpp`, `pe-*` | |
 | `a64-encoder` | `include/arch/a64/` but `reloc.h` | obj |
-| `pp` | `frontend/pp/`, `diag/` | lex, frontend-tables |
+| `diag` | `diag/` | lex |
+| `pp` | `frontend/pp/` | lex, frontend-tables, diag |
 | `as` | `as/`, `arch/*/as/`, `apple-dialect-translate.cpp` | obj, a64-encoder |
-| `c` | `frontend/c/`, `include/frontend/ast.h` | lex, frontend-tables, pp |
-| `codegen` | `codegen/`, `arch/*/codegen/`, `arch/*/vir/` | vir, obj, frontend-tables, a64-encoder, pp, as, c |
+| `c` | `frontend/c/`, `include/frontend/ast.h` | lex, frontend-tables, diag, pp |
+| `codegen` | `codegen/`, `arch/*/codegen/`, `arch/*/vir/` | vir, obj, frontend-tables, a64-encoder, diag, pp, as, c |
 | `cplusplus-headers` | `include/frontend/cplusplus/`, `cplusplus-internal.h` | lex, frontend-tables, pp, c |
 | `cplusplus-lexer` | `lexer/` | those of `cplusplus-headers`, and it: so every row below |
 | `cplusplus-parser` | `parser/`, `intro/`, `ext/`, `pragmas/`, `diff/` | the lexer |
@@ -103,15 +105,14 @@ identical objects except for names; LY4 is the one that changes structure.
 **LY0. The check.**  `vtest --check layering` (`src/bin/vtest/check-modules.cpp`), in
 CI, with three rules:
 - `above`: an include goes only where the table allows;
-- `internal`: a header outside `include/` belongs to its module, and so does
-  `ccint.h`;
+- `internal`: a header outside `include/` belongs to its module;
 - `io`: `common` uses no stdio stream and no header of the system's I/O.
   `<stdio.h>` itself is allowed, for `snprintf`.
 
 A file no row of the table matches is an error.  Known violations are in
 `src/scripts/layering.baseline`, which only shrinks: `--bless` takes out the lines
 that are fixed and adds none.  It sees includes, not calls: a prototype
-written where it does not belong hides an edge, as `pp.h` does for `diag/`.
+written where it does not belong hides an edge, as `pp.h` did for `diag/`.
 
 **LY1. The keywords** to `frontend/lex/` (`include/frontend/lex/keywords.h`), not to
 `pp/` as first planned: they are linked with the lexer, which `pp` and `c` both use.
@@ -122,39 +123,47 @@ Done.
 phase and the three times.  The totals of bytes and tokens stay the driver's.
 Done.
 
-**LY3. The declaration cache** to `frontend/c/`.  `sources.cmake` already takes it
-out of the driver's sources by hand, and that exception goes.  Outside C only
-`v++` uses it, for `declaration_cache_statistics_format`.  (Rust's arrays are done:
-`OwnedArray` and `StableArray` are in `common/`, and take what they need of `port/`
-as a parameter, their memory.)
+**LY3. The declaration cache** to `frontend/c/`, with a header of C's own; `v++`
+has the one function it uses, `declaration_cache_statistics_format`, from `cc.h`.
+With it, Rust's arrays: `common/vector.h`, not the C++ front end's `OwnedArray`.
+That one and `StableArray` are in `common/` since: what they need of `port/` is a
+parameter, their memory.
+Done.
 
 **LY4. C no longer calls code generation.**
-- `translation_unit_run` takes the generator as a function argument, passed by
-  `driver/job.cpp`.  The call stays at the same point, between the last check
-  and the end of the replay region, so no state changes lifetime.  Splitting the
-  function into open, parse and close is cleaner but moves the `setjmp` and the
-  replay regions; not here.
-- `ast_builder_emit` goes: its caller, the C++ front end, is above `codegen` and
-  calls it directly.
-- `PrebuiltFunctions`: `ast-builder.h` forward declares it; the C++ side makes
-  and destroys it.
-- `codegen_label_reference`: `ast_builder_label_*` only mark the label, and their
-  C++ callers ask `codegen` for the reference.
+- `translation_unit_run` takes the generator as a function argument, which
+  `driver/job.cpp` passes.  The call stays at the same point, between the last
+  check and the end of the replay region, so no state changes lifetime.
+- What the C++ and the Rust front end asked of code generation through the AST
+  builder (emit, the prebuilt functions, close) is `codegen/built-unit.cpp`, once
+  for both.
+- `ast_builder_label_address_taken` only marks the label; its caller asks `codegen`
+  for the reference.
 
-*Done when* no `above` line but `common`'s is left, objects over the C and C++ suites
-are byte-identical to before, and compile time is unchanged.
+Done.
 
-**LY5. `diag` below `pp`**, as decided (`DECISIONS.md`, "Diagnostics"; TODO.md,
-R24-64).  Until then they count as one module.  `diag/` needs a small source-map
-interface (file, line, macro backtrace: the 8 `pp` functions it calls) in place of
-`pp-internal.h`, and its functions their own header and namespace: they are in
-`pp` today, declared in `pp.h`.
+**LY5. `diag` below `pp`** (`DECISIONS.md`, "Diagnostics"): `include/diag/diag.h`,
+namespace `diag`.
+- `diag::Engine` is a unit's diagnostics: the records, the counts, the `#pragma
+  diagnostic` state.  `pp::Context` has one; the other modules get it from
+  `pp::diagnostics(p)`.
+- `diag::SourceMap` is what it asks of the locations' owner: seven functions (file,
+  line, presumed place, system header, end of a token, and the two on macros).
+  `frontend/pp/source-map.cpp` has the preprocessor's.
+- `pp::Opts` begins with `diag::Options`, so no option is stored twice.
 
-**LY6. `codegen` off `ccint.h`**, the C parser's own state.  It reads 52 distinct
-`c->` names, some of them the AST's.  The AST part is already apart
-(`struct Ast`, the first member); the rest is either moved there or passed in.
-The rewrite of C's walker (above) deletes most of these readers: do this only if
-that is far off.
+The assembler, the linker and the driver do not report through it yet: TODO.md,
+R24-64.  Done.
+
+**LY6. `codegen` off the C parser's state.**  Done.  `cc::Unit`
+(`include/frontend/c/unit.h`) is what code generation is given: the AST, 17 fields
+beside it, and the functions of the C front end it calls.  `cc::Context`, which
+derives from it, is in `frontend/c/context.h`, and only the C front end includes it;
+C++ and Rust, which build the AST through `ast-builder.h`, have a `cc::Unit` too.
+The rewrite of C's walker (above) deletes most of the readers.
+Left: `cc::Unit` owns the functions that C++ and Rust built
+(`codegen::gen::PrebuiltFunctions *`), so `unit.h` declares a type of the layer above
+it, which the check does not see.  Code generation should hold them.
 
 **LY7. The modules inside `cplusplus`.**  The table lists them (above); they share
 their headers, so only the direction is checked between them.  This took over the
@@ -201,10 +210,11 @@ apart already.
 
 Made (2026-12-25): `common` and `port` are separate modules, `port` may use `common`,
 and all I/O is in `port`.
+LY4's generator is a function argument, not a split of `translation_unit_run` into open,
+parse and close, which would move the `setjmp` and the replay regions.
 
 Needed:
-1. LY4's function argument (proposed), or the split of `translation_unit_run`.
-2. LY8: where locks, memory reservation and CRC go.
+1. LY8: where locks, memory reservation and CRC go.
 
 ## Status
 
@@ -221,3 +231,12 @@ LY2 done 2026-12-25: `codegen` includes nothing of the driver's.  Five files too
 
 LY7's table done 2026-12-25, on top of pull request 1654, with no new line in the
 baseline: 34, of which `buffer.h`'s use of `port/` is `file.h` where it was `fd.h`.
+
+LY3 done 2026-12-25.  29 lines left.  Rust's `resize` now fills new elements, where
+`OwnedArray`'s left them unset.
+
+LY4 done 2026-12-25.  25 lines left; no front end is on a line of `above`.
+
+LY5 done 2026-12-25: 25 lines left, as before; the hidden edge had none.
+
+LY6 done 2026-12-25: 24 lines left.

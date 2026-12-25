@@ -143,7 +143,7 @@ A target's code in a shared module carries both: `a64_as_`, `x64_ld_`.
 - A growable array is `common/vector.h`'s `vector`, with an allocator where its
   memory is a region's, and `Owned<vector<T>>` where the scope's end frees it.
   One whose subscript is checked in every build, by an index type of its table, is
-  `common/owned-array.h`'s `OwnedArray` (the C++ and Rust front ends'); one whose elements
+  `common/owned-array.h`'s `OwnedArray` (the C++ front end's); one whose elements
   never move is `common/stable-array.h`'s `StableArray`, on `port/stable-memory.h`.
   `vtest --check arrays` refuses one grown by hand, as below.
 - Bytes or text that grow are a `common::Buffer` (`common/buffer.h`; the C++

@@ -662,11 +662,11 @@ bool handle_math_errno(Job *job, const char *, const char *)
 bool handle_diag_format(Job *job, const char *, const char *f)
 {
     if (!strcmp(f, "json"))
-        job->diagnostic_format = pp::DiagFormatJson;
+        job->diagnostic_format = diag::FormatJson;
     else if (!strcmp(f, "sarif"))
-        job->diagnostic_format = pp::DiagFormatSarif;
+        job->diagnostic_format = diag::FormatSarif;
     else
-        job->diagnostic_format = pp::DiagFormatText;
+        job->diagnostic_format = diag::FormatText;
     return true;
 }
 
@@ -685,12 +685,12 @@ bool handle_diag_html(Job *job, const char *, const char *f)
 bool handle_diag_style(Job *job, const char *a, const char *f)
 {
     if (!strcmp(f, "clang"))
-        job->diagnostic_style = pp::DiagStyleClang;
+        job->diagnostic_style = diag::StyleClang;
     else if (!strcmp(f, "narrated"))
-        job->diagnostic_style = pp::DiagStyleNarrated;
+        job->diagnostic_style = diag::StyleNarrated;
     else
-        job->diagnostic_style = pp::DiagStyleVcc;
-    if (job->diagnostic_style == pp::DiagStyleVcc && strcmp(f, "vcc"))
+        job->diagnostic_style = diag::StyleVcc;
+    if (job->diagnostic_style == diag::StyleVcc && strcmp(f, "vcc"))
         job->bad_value_option = a;
     return true;
 }

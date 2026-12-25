@@ -1012,7 +1012,7 @@ static void vir_count_changes(CodegenUnit *unit, uint32_t row,
  * not an alias, so no other symbol names its bytes */
 static bool virbuild_symbol_owns_storage(const void *data, uint32_t ref)
 {
-    const auto *c = static_cast<const cc::Context *>(data);
+    const auto *c = static_cast<const cc::Unit *>(data);
 
     if (CODEGEN_REFERENCE_KIND(ref) != CodegenReferenceSymbol)
         return false;
@@ -1228,7 +1228,7 @@ static void virbuild_asm_template(void *context, uint32_t id, vir::Unit *u,
                                   vir::UnitAsm *out)
 {
     auto *e = static_cast<CodegenContext *>(context);
-    const cc::Context *c = e->compile_context;
+    const cc::Unit *c = e->compile_context;
     if (id &
         VIR_ASM_STENCIL) { /* an x86 builtin's stencil, not an asm statement */
         static constexpr std::array<const char *, 1> none = {nullptr};
