@@ -90,7 +90,10 @@ static uint64_t hash_of(const Type &t)
     uint64_t hash =
         mixed(static_cast<uint64_t>(t.kind),
               t.bits + (uint64_t{t.is_signed} << 8) +
-                  (uint64_t{t.is_size} << 9) + (uint64_t{t.is_mutable} << 10));
+                  (uint64_t{t.is_size} << 9) + (uint64_t{t.is_mutable} << 10) +
+                  (uint64_t{t.convention.is_unsafe} << 11) +
+                  (uint64_t{t.convention.is_c} << 12) +
+                  (uint64_t{t.convention.is_variadic} << 13));
     hash = mixed(hash, t.length);
     hash = mixed(hash, address_of(t.element));
     hash = mixed(hash, address_of(t.adt));
@@ -106,9 +109,10 @@ static bool is_same(const Type &a, const Type &b)
 {
     if (a.kind != b.kind || a.bits != b.bits || a.is_signed != b.is_signed ||
         a.is_size != b.is_size || a.is_mutable != b.is_mutable ||
-        a.length != b.length || a.element != b.element || a.adt != b.adt ||
-        a.function != b.function || a.closure != b.closure ||
-        a.trait != b.trait || a.arguments.count != b.arguments.count)
+        a.convention != b.convention || a.length != b.length ||
+        a.element != b.element || a.adt != b.adt || a.function != b.function ||
+        a.closure != b.closure || a.trait != b.trait ||
+        a.arguments.count != b.arguments.count)
         return false;
     for (uint32_t i = 0; i < a.arguments.count; i++)
         if (a.arguments[i] != b.arguments[i])
@@ -233,9 +237,11 @@ Type *TypeTable::adt(Adt *of, List<Type *> arguments)
     return make({.kind = Type::Kind::Adt, .arguments = arguments, .adt = of});
 }
 
-Type *TypeTable::function(List<Type *> parameters, Type *result)
+Type *TypeTable::function(List<Type *> parameters, Type *result,
+                          Convention convention)
 {
     return make({.kind = Type::Kind::Function,
+                 .convention = convention,
                  .element = result,
                  .arguments = parameters});
 }
@@ -446,6 +452,7 @@ bool TypeTable::unify(Type *a, Type *b)
         return false;
     if (a->kind != b->kind || a->adt != b->adt || a->function != b->function ||
         a->trait != b->trait || a->is_mutable != b->is_mutable ||
+        a->convention != b->convention ||
         a->arguments.count != b->arguments.count)
         return false;
     if (a->element && !unify(a->element, b->element))
@@ -599,8 +606,14 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
         return;
     }
     case Type::Kind::Function:
+        if (t->convention.is_unsafe)
+            write(out, "unsafe ");
+        if (t->convention.is_c)
+            write(out, "extern \"C\" ");
         write(out, "fn(");
         write_list(t->arguments, out);
+        if (t->convention.is_variadic)
+            write(out, ", ...");
         out.append(')');
         if (!t->element->is_unit()) {
             write(out, " -> ");

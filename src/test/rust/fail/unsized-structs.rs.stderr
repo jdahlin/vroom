@@ -1,0 +1,9 @@
+unsized-structs.rs:4:8: error: the size for values of type `[u8]` cannot be known at compilation time [E0277]
+    4 |     a: [u8],
+      |        ^
+unsized-structs.rs:8:9: error: the size for values of type `T` cannot be known at compilation time [E0277]
+    8 |     One(T),
+      |         ^
+unsized-structs.rs:11:13: error: the size for values of type `[u8]` cannot be known at compilation time [E0277]
+   11 | struct Pair(Option<[u8]>);
+      |             ^

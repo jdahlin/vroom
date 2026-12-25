@@ -1,0 +1,6 @@
+glob-private.rs:16:5: error: cannot find value `p` in this scope [E0425]
+   16 |     p();
+      |     ^
+glob-private.rs:17:5: error: failed to resolve: use of undeclared type or module `inner` [E0433]
+   17 |     inner::f();
+      |     ^

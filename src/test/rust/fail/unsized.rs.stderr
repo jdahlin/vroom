@@ -1,3 +1,0 @@
-unsized.rs:5:5: error: a field of a type without a size is not supported yet
-    5 |     t: T,
-      |     ^

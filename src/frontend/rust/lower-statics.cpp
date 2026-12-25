@@ -536,12 +536,10 @@ Symbol CrateLowering::static_symbol(Constant &c)
 {
     if (c.symbol)
         return c.symbol;
-    const Unit &unit = program.unit;
     const Layout &layout = program.layout_of(program.constant_type(c));
     OwnedArray<char> name;
-    if (c.keeps_name)
-        for (int i = 0; i < unit.length_of(c.name); i++)
-            name.append(unit.text_of(c.name)[i]);
+    if (c.link_name)
+        program.types.write(name, c.link_name);
     else
         mangle_static(program, c, name);
     if (c.is_external) {
@@ -553,9 +551,9 @@ Symbol CrateLowering::static_symbol(Constant &c)
     data.is_run = true;
     resize_to_zeros(data, std::max<uint64_t>(layout.size, 1));
     /* (its value may have its own address, but not read it) */
-    c.symbol = object.begin_data(name, data.bytes.size(), layout.align,
-                                 c.visibility.is_public() || c.keeps_name,
-                                 is_constant);
+    c.symbol =
+        object.begin_data(name, data.bytes.size(), layout.align,
+                          c.visibility.is_public() || c.link_name, is_constant);
     open_statics.append(&c);
     if (!ready(c) || !write_static(*c.value, c.type, 0, data))
         program.unit.unsupported(c.value->at,

@@ -26,6 +26,7 @@ Every fix of a miscompile adds an entry here, in the pull request that has the f
 Template:
 
 ```
+
 ### YYYY-MM-DD Title: the wrong behaviour in a few words
 - **Symptom**: what was seen, where, at which levels and targets.
 - **Reduced**: the smallest source.
@@ -57,6 +58,45 @@ Template:
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
 
 ## Entries
+
+### 2026-12-24 Rust: a closure has more of a variable than it uses
+- **Symptom**: a string printed as nothing, read after it was freed, at every level; found
+  by writing a program for each known gap of the front end.
+- **Reduced**:
+  ```
+  let s = (String::from("a"), String::from("b"));
+  let f = || { let _x = s.0; };
+  f();
+  println!("{}", s.1);                       // empty
+  fn reader(&self) -> impl Fn() -> u32 + '_ { || self.count }   // refers to the variable self
+  ```
+- **Root cause**: a closure captured whole variables, as before the 2021 edition, on the
+  assumption that only its size could tell.  That was true while no value had a destructor
+  that moved, and never of a closure that is returned: it refers to a variable of the
+  function that has ended.
+- **Why nothing caught it**: the plan listed it as a difference in size.  There is no borrow
+  checker, which in the 2018 edition refuses both programs.  Valgrind sees the first; it was
+  not run on such a program.
+- **Fix and test**: the pull request that adds this entry; captures are places (`Capture::steps`); `rust/run/core-captures.rs`.
+  Without the fix the first program above prints an empty line, and the second, called after
+  its function has returned, crashes at `-O0`.
+- **Class**: a new one: a rule of the language left out with an argument that a later step made
+  false.
+- **Structure**: what a front end leaves out is refused, not approximated, where the program
+  would be valid.
+
+### 2026-12-24 Rust: `self: &&Self` is given the wrong pointer
+- **Symptom**: a method whose receiver is a reference to a reference, or to an `Rc`, read its
+  fields from the pointer's own memory.
+- **Reduced**: `impl S { fn f(self: &&Self) -> u32 { self.n } }`, called as `(&&s).f()`: a crash
+  at `-O0` and `-O2`.
+- **Root cause**: only `Box<Self>`, `Rc<Self>` and the like were known as receivers that are not
+  `Self` or one reference to it; any other was taken for `&self`.
+- **Why nothing caught it**: no test had such a receiver, and nothing refused one that was not
+  understood.
+- **Fix and test**: the pull request that adds this entry; `rust/run/core-receivers.rs`.
+- **Class**: A (what the front end does not know of a receiver is recorded nowhere).
+- **Structure**: a receiver's type is compared with what the call passes, as every argument is.
 
 ### 2026-12-24 A switch on a spilled value goes to the wrong case
 - **Symptom**: x86-64, `-O1` to `-O3`: with the selector in a spill slot the first compare reads the

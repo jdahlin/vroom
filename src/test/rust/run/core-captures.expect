@@ -1,0 +1,38 @@
+vtest-expect exit=0
+in 2
+drop a1
+called
+left b1
+b2
+called
+left a2
+b3 a3
+called
+(21, 2, "xy")
+9
+11 4
+8
+drop c1
+called
+4
+inner n2 5
+after inner
+n1
+10
+2
+5
+drop w2
+called
+w1
+1 16 16 8
+end
+drop w1
+drop v
+drop r
+drop n1
+drop n2
+drop a3
+drop b3
+drop a2
+drop b2
+drop b1
