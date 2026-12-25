@@ -2439,6 +2439,11 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
     if (Checked members = instantiate_members(substitution, pattern, made);
         !members)
         return members;
+    /* (what is used is, all the same) */
+    errors = context.errors();
+    (void)AccessRules(context).check_specialization(made, pattern);
+    if (context.errors() != errors && needed_at)
+        note_class_requested(made);
     /* (their types may name the class's members) */
     if (Checked befriended = instantiate_friends(substitution, pattern, made,
                                                  Friends::DeclaredHere);

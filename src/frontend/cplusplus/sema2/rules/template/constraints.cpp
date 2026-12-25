@@ -22,6 +22,7 @@
 #include "port/stack-guard.h"
 #include "templates.h"
 #include "constraint-order.h"
+#include "../class/access.h"
 #include "../overload/overloaded-address.h"
 #include "../expression/decltype-operand.h"
 #include "../expression/decltype-type.h"
@@ -855,6 +856,8 @@ Analysed<Satisfaction>
 Substitution::requirement(Expression pattern,
                           Optional<RebuiltRequires &> rebuilt)
 {
+    if (!AccessRules(context).requirement_allowed(pattern))
+        return Satisfaction::Unsatisfied;
     switch (pattern.requirement_kind()) {
     /* [expr.prim.req.type]/1: "The enclosing requires-expression will
        evaluate to false if substitution of template arguments fails." */

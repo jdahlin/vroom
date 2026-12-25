@@ -1395,12 +1395,12 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
     bool alone = !facts.type_specifier_seq && facts.count == 0 &&
                  at(PreprocessingOpOrPunc::Semicolon);
     /* (a template-declaration's in a scope with a using-directive too:
-       harfbuzz's AAT::Lookup beside OT::Lookup.  Elsewhere it keeps the
-       outer one: refused where used, until templates are checked well
-       enough to take it) */
+       harfbuzz's AAT::Lookup beside OT::Lookup.  Elsewhere the old analysis
+       keeps the outer one: refused where used) */
     bool hides = alone && !names.declares_itself(name) &&
                  (names.declaring_scope() == names.current() ||
-                  names.searches_other_scopes());
+                  names.searches_other_scopes() ||
+                  (tokens.files.behavior.sema2 && !facts.friend_));
     /* [ext.microsoft] friend class X; of no declared X declares it, visible,
        in the innermost enclosing namespace (not a friend class template's:
        its own template-head makes it no class) */

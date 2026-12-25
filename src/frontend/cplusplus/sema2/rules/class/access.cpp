@@ -547,19 +547,23 @@ static bool specialization_befriended(const Context &context, Class n,
 
 Checked AccessRules::check_specialization(Function made, Function pattern)
 {
+    return check_kept({.scope = made.scope(), .function = made}, pattern);
+}
+
+Checked AccessRules::check_specialization(Class made, Class pattern)
+{
+    return check_kept({.scope = made.members()}, pattern);
+}
+
+Checked AccessRules::check_kept(const Site &site, Declaration pattern)
+{
     Checked checked = done;
-    Site site{.scope = made.scope(), .function = made};
     for (const Context::SpecializationAccess &kept :
          context.specialization_access) {
         const Context::DeferredAccess &use = kept.use;
         if (kept.pattern != pattern.index())
             continue;
-        /* [class.protected]/1: of a non-static member through its object */
-        Optional<Class> object;
-        auto called = use.member.as_function();
-        if (use.member.as_data_member() || (called && called->object_class()))
-            object = use.naming;
-        if (named_accessible(site, use.member, use.naming, object))
+        if (use_allowed(site, use))
             continue;
         MemberAccess access = use.member.member_access();
         checked = context.ill_formed(
@@ -568,6 +572,52 @@ Checked AccessRules::check_specialization(Function made, Function pattern)
         declared_here(use.member, access);
     }
     return checked;
+}
+
+/* a use kept, from `site` */
+bool AccessRules::use_allowed(const Site &site,
+                              const Context::DeferredAccess &use) const
+{
+    /* [class.protected]/1: of a non-static member through its object */
+    Optional<Class> object;
+    auto called = use.member.as_function();
+    if (use.member.as_data_member() || (called && called->object_class()))
+        object = use.naming;
+    return named_accessible(site, use.member, use.naming, object);
+}
+
+bool AccessRules::requirement_allowed(Expression pattern) const
+{
+    bool allowed = true;
+    for (const Context::RequirementAccess &kept : context.requirement_access)
+        if (kept.requirement == pattern.index())
+            allowed = allowed && use_allowed(here(), kept.use);
+    return allowed;
+}
+
+static Optional<Declaration> innermost_class(Scope from)
+{
+    for (Optional<Scope> s = from; s; s = s->enclosing())
+        if (auto c = scope_class(*s))
+            return *c;
+    return none_value;
+}
+
+/* the use at `at` is each specialization's to check, not the template's: a
+   requirement's, or those of `pattern` (none: it cannot be left) */
+bool AccessRules::left_to_instance(Location at, Declaration member,
+                                   Class naming, Optional<Declaration> pattern)
+{
+    Context::DeferredAccess use{.at = at, .member = member, .naming = naming};
+    if (context.requirement_uses) {
+        context.requirement_uses->append(use);
+        return true;
+    }
+    if (!pattern)
+        return false;
+    context.specialization_access.append(
+        {.pattern = pattern->index(), .use = use});
+    return true;
 }
 
 Checked AccessRules::accessible(Location at, Declaration member, Class naming,
@@ -613,38 +663,41 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming,
     /* [class.friend]: a specialization of the template whose pattern this is
        may be a friend: a member function's names are checked for each
        specialization's definition, the pattern's others are not */
-    for (Optional<Scope> s = context.scope(); s; s = s->enclosing())
+    auto f = context.enclosing_function();
+    /* (an instance is one of them, or is not) */
+    bool instance = !context.in_template();
+    for (Optional<Scope> s = context.scope(); s && !instance;
+         s = s->enclosing())
         if (auto c = scope_class(*s);
             c && owner.befriends_specialization_of(*c)) {
-            auto f = context.enclosing_function();
-            if (!f || f->member_of() != *c || Declaration(naming).is_pattern())
+            /* (one in no function is the innermost class's, [temp.inst]/3; one
+               before the declarator-id of a member function defined there is
+               that function's) */
+            Optional<Declaration> pattern;
+            if (f && f->member_of() == *c)
+                pattern = *f;
+            else if (!f && of_declared && here().function)
+                pattern = *here().function;
+            else if (!f)
+                pattern = innermost_class(context.scope());
+            if (Declaration(naming).is_pattern() ||
+                !left_to_instance(at, member, naming, pattern))
                 return context.not_yet(at, "temp.friend",
                                        "an access in a class template one of "
                                        "whose specializations is a friend");
-            context.specialization_access.append(
-                {.pattern = f->index(),
-                 .use = {.at = at, .member = member, .naming = naming}});
             return done;
         }
-    if (auto f = context.enclosing_function();
-        f && specialization_befriended(context, naming, *f)) {
-        context.specialization_access.append(
-            {.pattern = f->index(),
-             .use = {.at = at, .member = member, .naming = naming}});
+    if (f && specialization_befriended(context, naming, *f) &&
+        left_to_instance(at, member, naming, Declaration(*f)))
         return done;
-    }
     /* [temp.dep.type]: a dependent base of a class template may derive
        from the member's class: a protected name is asked again of each
        specialization */
-    if (auto f = context.enclosing_function();
-        f && declared == MemberAccess::Protected) {
+    if (f && declared == MemberAccess::Protected) {
         auto p = f->member_of();
-        if (p && p->dependent_base_count() != 0) {
-            context.specialization_access.append(
-                {.pattern = f->index(),
-                 .use = {.at = at, .member = member, .naming = naming}});
+        if (p && p->dependent_base_count() != 0 &&
+            left_to_instance(at, member, naming, Declaration(*f)))
             return done;
-        }
     }
     auto access = as_member_of(naming, owner, declared);
     if (access && declared == MemberAccess::Protected &&

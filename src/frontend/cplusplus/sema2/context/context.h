@@ -510,6 +510,15 @@ class Context : public Diagnostics
         DeferredAccess use;
     };
     OwnedArray<SpecializationAccess> specialization_access;
+    /* ... those in the requirement being analysed, which decide whether it is
+       satisfied ([class.access]/6, [expr.prim.req]/5); and those of the
+       requirements analysed (`pattern`: the RequirementNode) */
+    Optional<OwnedArray<DeferredAccess> &> requirement_uses;
+    struct RequirementAccess {
+        ExpressionIndex requirement;
+        DeferredAccess use;
+    };
+    OwnedArray<RequirementAccess> requirement_access;
     bool defer_access = false;
     /* ... the first of them a template-head named, checked with those of
        the declaration after it */

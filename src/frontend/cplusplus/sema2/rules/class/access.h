@@ -68,6 +68,10 @@ class AccessRules
     /* `made`, being instantiated from `pattern`: the uses only some of the
        template's specializations are allowed */
     Checked check_specialization(Function made, Function pattern);
+    Checked check_specialization(Class made, Class pattern);
+    /* ... that the requirement `pattern`, analysed in a template, uses,
+       where it is substituted */
+    bool requirement_allowed(Expression pattern) const;
     /* [class.access]/4: "the access to a name is checked": the entry's
        introduction (a using-declaration has its own access,
        [namespace.udecl]/19) named at `at` from the scope of the use, in
@@ -161,6 +165,11 @@ class AccessRules
         Optional<Function> function;
         Optional<Declaration> template_ = none_value;
     };
+    bool use_allowed(const Site &site,
+                     const Context::DeferredAccess &use) const;
+    bool left_to_instance(Location at, Declaration member, Class naming,
+                          Optional<Declaration> pattern);
+    Checked check_kept(const Site &site, Declaration pattern);
     Site here() const;
     /* [class.access.base]/1: the access of `declared`, a member of
        `owner`, as a member of `n` (the most permissive path; none when

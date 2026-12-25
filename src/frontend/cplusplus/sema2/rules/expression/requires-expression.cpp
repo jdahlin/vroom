@@ -121,7 +121,12 @@ ExpressionRules::requires_expression(RequiresExpression written)
         /* (checked before the requirement that names them) */
         ImpliedChecks checks(context, context.obligations);
         uint32_t reported = context.errors() + context.refusals();
-        auto made = requirement(r);
+        OwnedArray<Context::DeferredAccess> uses;
+        auto made = [&] {
+            Restore<Optional<OwnedArray<Context::DeferredAccess> &>> kept(
+                context.requirement_uses, uses);
+            return requirement(r);
+        }();
         /* (one of what did not parse is not satisfied, once the template it
            is in is instantiated) */
         if (!made && context.after_syntax_errors && !context.is_trapping() &&
@@ -145,8 +150,12 @@ ExpressionRules::requires_expression(RequiresExpression written)
         if (Checked checked = own_packs_expanded(context, written, *made);
             !checked)
             return checked.failure();
+        for (const Context::DeferredAccess &use : uses)
+            context.requirement_access.append(
+                {.requirement = made->index(), .use = use});
         requirements.append(*made);
-        dependent = dependent || dependent_requirement(context, *made);
+        dependent =
+            dependent || !uses.empty() || dependent_requirement(context, *made);
     }
     if (failures)
         return failures.failed();

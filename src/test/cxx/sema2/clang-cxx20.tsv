@@ -146,7 +146,7 @@ CXX/expr/expr.prim/expr.prim.req/equivalence.cpp	agree
 CXX/expr/expr.prim/expr.prim.req/nested-requirement.cpp	not-parsed
 CXX/expr/expr.prim/expr.prim.req/p3.cpp	agree
 CXX/expr/expr.prim/expr.prim.req/requires-expr.cpp	agree
-CXX/expr/expr.prim/expr.prim.req/simple-requirement.cpp	not-yet	dcl.pre
+CXX/expr/expr.prim/expr.prim.req/simple-requirement.cpp	agree
 CXX/expr/expr.prim/expr.prim.req/type-requirement.cpp	agree
 CXX/expr/expr.unary/expr.delete/p10.cpp	agree
 CXX/module/dcl.dcl/dcl.module/p2.cpp	agree
