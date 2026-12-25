@@ -624,6 +624,9 @@ static int analyse_translation_unit(
             unit = *cc::ast_builder_open(p, co);
             if (tokens.files.floating_point_pragma_seen)
                 cc::ast_builder_floating_environment(&*unit);
+            if (co->debug)
+                cc::ast_builder_location_describer(&*unit, describe_location,
+                                                   &tokens.files);
         }
         /* (the parser's messages before the analysis's) */
         Reporter reporter(p, tokens.files);
@@ -694,19 +697,12 @@ static int analyse_translation_unit(
                            .analysis = &analysis,
                            .prefix_nodes = &prefix_nodes,
                            .answered = answered};
-        const int status = finish_translation_unit(frame, {.o = o,
-                                                           .p = p,
-                                                           .co = co,
-                                                           .path = path,
-                                                           .out = out,
-                                                           .lowered = lowered});
-        /* (any error may be one of valid code) */
-        if ((status || diagnostics.error_count) && o->old_for_debug_info)
-            pp::diag_closing_note(
-                p, "-g selects vcc's previous C++ analysis; -fsema2 selects "
-                   "the one used without -g, whose debug information has "
-                   "functions and lines but no variables or types yet");
-        return status;
+        return finish_translation_unit(frame, {.o = o,
+                                               .p = p,
+                                               .co = co,
+                                               .path = path,
+                                               .out = out,
+                                               .lowered = lowered});
     });
 }
 

@@ -703,7 +703,7 @@ sema2 becomes the default when all of this holds; then sema1 (`sema/`, `emit/`,
 
 | Criterion | Today (2026-12-24) |
 |---|---|
-| **Debug information**: `-g` gives what the old path gives (PLAN-debuginfo.md) | a function and one line row; no locals, no types.  Not started |
+| **Debug information**: `-g` gives what the old path gives (PLAN-debuginfo.md) | Done (2026-12-25): `-g` selects sema2 as everything else does.  Lines, scopes, types, variables, `this`, captures (`lower/debug-information.cpp`); every debug suite passes, Stockfish's `-g` objects verify |
 | **Editions**: C++11 to C++26 in sema2 | C++20 and later.  Decided 2026-12-24: the older ones may be worse in sema2 at first and follow later |
 | `vtest cxx-run` and `cxx-sema` give at least sema1's results with `-fsema2` | `cxx-run` at every level: all.  `cxx-sema`: all but GH176155.cpp (Wrong symbols) |
 | `sema2-run` at `-O0` and `-O2` and `sema2-claims` pass in CI | `cxx-run` runs sema2 now that it is the default, no symbol differs; `sema2-claims` is not in CI |

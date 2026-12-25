@@ -151,6 +151,18 @@ by its effect, whoever found it and however sure it is.
   `cxx/run/temp.inst-unneeded-static-members.cpp` without its `-fno-sema2`.
 - [ ] **R24-139 [P, reviewer] C++, first analysis: the virtual table of `W<int>::N::D<char>`**, of a member template of a member
   class, is left undefined after `extern template struct W<int>;`.  *Validate:* `cxx/abi/extern_template_first`.
+- [ ] **R24-151 [R] vlink: version scripts, from the review of #1650.**  A name in a version script that no symbol has is
+  silent (lld: "symbol not defined"), with `--no-undefined-version` too, which hides a misspelled quoted C++ name.
+  `.symver f@V1` and `f@@V2` with `local: *` give an empty `.dynsym` and status 0.  An `extern "C++"` pattern does not
+  match a symbol the demangler gives up on: expressions, `decltype`, `requires`, floating literals, `Tt`, templates of
+  conversion functions.  Plain names are compared one by one (20,000 names on 50,000 symbols: 3 s; lld's whole link
+  0.03 s): a table.  With `--gc-sections` an `--as-needed` library that only dropped code uses stays in `DT_NEEDED`, and
+  a dropped definition stays in `.symtab`; a dropped function's LSDA in a `SHF_LINK_ORDER` section is kept (lld's FDE rule
+  asks for that flag); an undefined symbol that only `.eh_frame` refers to is reported without its place; a static
+  executable with `-E` keeps every definition (lld does not).  Each with a `vlink-names` test.
+- [ ] **R24-152 [R] An allocation that fails is used unchecked** in about fifty places left: `malloc`, `calloc` or
+  `realloc` without `common::allocated` (`frontend/c/replay.cpp`, `frontend/pp/macro-dump.cpp`, `driver/`, `diag/`,
+  `arch/*/codegen`).  The stress case `cxx-address-space-every` meets those of an ordinary compile only.
 - [ ] **R24-140 [P, read only] C++, first analysis: `unit_local` answers "no" for an entity while it is asking about it**, to end a
   cycle; another entity of the cycle may keep an answer that rests on that.  *Validate:* a program whose symbols show it.
 - [ ] **R24-141 [R] C++, first analysis: which static members a program needs is not always found.**  `-fsema2` has all three right.
@@ -262,7 +274,10 @@ by its effect, whoever found it and however sure it is.
   Each with a run test.
 - [ ] **R24-149 [R] sema2: from the review of #1648.**  `__builtin_clear_padding` leaves the padding of `_BitInt(9)`, `_BitInt(65)`,
   `_Complex long double` and a three-lane vector's fourth lane.  In a generic lambda, `decltype` of a structured binding of the
-  template around it is refused.  Each with a run test.
+  template around it is refused.  An assignment through a base of a union's inactive member is no constant expression
+  (`struct D { int q; }; struct Y : D { int v; }; union U { int a; Y b; }; constexpr int f() { U u{1}; u.b.q = 6;
+  return u.b.q; }`: `locate_assigned` does not go through the derived-to-base conversion).  An array or pointer is taken for a `bool` template argument,
+  `noexcept` or `explicit`, which clang refuses.  Each with a run test.
 - [ ] **R24-84 [P, reviewer] `struct C::m y;` is not checked for access**, in either analysis.
 - [ ] **R24-85 [P] C: a wrong `-Wreturn-type`** where a call that does not return is inside an expression:
   `int z = ({ die(); 1; });`.
@@ -1197,6 +1212,13 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
 
 ## Tier 4: quality
 
+- [ ] **T-integer-address-modes An address computed as an integer uses fewer addressing modes.**
+  `*(int *)((unsigned long)g + d * 4)` takes a `shl` that `g[d]` folds into the scale (x86-64), and two
+  accesses at `x + 12` and `x + 16` a `lea` each.  arm64 folds the constant (`asm-shape/a64-integer-address-offset.c`)
+  but not an index.  The other folds match `ptradd` only; they may look through `i2p(add)`, since nothing reads
+  provenance behind them.
+  *Validate:* `asm-shape` cases for both.
+
 - [ ] **arm64 computes `fmin` and `fmax` with two compares and two selects** (`vir/pass/math-calls.cpp`):
   clang has one `fminnm`.  `fmin(+0.0, -0.0)` is +0 here and -0 with clang; C11 F.10.9.2 allows
   both.  Validated by an `asm-shape` test with `fminnm` and `fmaxnm`.
@@ -1393,6 +1415,17 @@ x86_64-pc-windows-msvc) is linked at the default section alignment of 4096
 without a word: `&x % 8192` is 4096 at run time.  link.exe is documented to
 refuse it (LNK1164) unless /ALIGN is as large; vlink is to refuse it too.
 Validate: `vtest vlink-msvc-cmdline`, a case with such an object.
+
+## Found writing sema2's debug information (2026-12-25)
+
+- [ ] **A slot nothing uses keeps its place in the frame.**  `struct D { int f(); }; inline int D::f() { return 3; }
+  int main() { return D{}.f(); }` at `-O2` has `subq $24, %rsp`: `virbuild_pass_slots_drop_unused` runs only when
+  promotion changed the function.  *Validate:* `asm-shape`, no frame in `main`.
+- [ ] **What `-g` still says wrongly or not at all** (review of PR 1645; most of it before sema2 too).  Structured
+  bindings are not described (`auto [x, y] = p;`: clang gives `x` and `y`).  A member function's reference parameter is
+  shown as a pointer, so gdb cannot call it.  An unsigned enumerator above `INT64_MAX` is negative.  A static inline
+  member nothing uses, `this` in an implicit constructor and the size of a variable-length array are missing.
+  `_BitInt(100)` has no type.  *Validate:* `debug-values/classes.cpp`, each printed as from clang's program.
 
 ## C++ layout: Microsoft's vbptr/vtordisp layout for classes with virtual bases (2026-12-13, CodeRabbit on #1315)
 A class with virtual bases keeps the Itanium layout on x86_64-pc-windows-msvc

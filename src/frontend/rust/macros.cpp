@@ -365,11 +365,15 @@ class MacroSearch
     {
     }
     const MacroRules *in_module(const Module *m, Name name);
+    /* ... of those that other crates see */
+    const MacroRules *exported(const Module *crate, Name name);
     /* the module a path's first `segments` segments name, or null */
     const Module *module(const Path &path, uint32_t segments);
 
   private:
+    const MacroRules *imported(const Module *m, Name name, bool only_public);
     const Module *submodule(const Module *m, Name name);
+    const Module *crate_named(const Module *scope, Name name) const;
     /* (modules that `use` each other) */
     bool gives_up()
     {
@@ -386,6 +390,29 @@ const MacroRules *MacroSearch::in_module(const Module *m, Name name)
     if (const Definitions *d = unit.definitions(m, name))
         if (d->macro)
             return d->macro;
+    return imported(m, name, false);
+}
+
+const MacroRules *MacroSearch::exported(const Module *crate, Name name)
+{
+    const Definitions *d = unit.definitions(crate, name);
+    if (d && d->macro && d->macro->is_exported) {
+        /* (its own, or `pub use m as name;`) */
+        bool is_public =
+            d->macro->name == name && d->macro->scope->root() == crate;
+        for (const Import *i : unit.imports)
+            is_public = is_public || (i->in == crate && i->name == name &&
+                                      i->visibility.is_public());
+        if (is_public)
+            return d->macro;
+    }
+    return imported(crate, name, true);
+}
+
+/* what the `use`s of m give the name */
+const MacroRules *MacroSearch::imported(const Module *m, Name name,
+                                        bool only_public)
+{
     constexpr uint32_t deepest = 50;
     if (depth >= deepest)
         return nullptr;
@@ -393,6 +420,8 @@ const MacroRules *MacroSearch::in_module(const Module *m, Name name)
     const MacroRules *found = nullptr;
     for (const Import *i : unit.imports) {
         if (found || i->in != m || (!i->all && i->name != name) || gives_up())
+            continue;
+        if (only_public && !i->visibility.is_public())
             continue;
         uint32_t segments = i->path->segments.count;
         const Module *of = nullptr;
@@ -429,6 +458,13 @@ const Module *MacroSearch::submodule(const Module *m, Name name)
     return found;
 }
 
+const Module *MacroSearch::crate_named(const Module *scope, Name name) const
+{
+    if (const Definitions *d = unit.crate_named(scope, name))
+        return d->submodule;
+    return nullptr;
+}
+
 const Module *MacroSearch::module(const Path &path, uint32_t segments)
 {
     if (path.of || !segments)
@@ -436,8 +472,14 @@ const Module *MacroSearch::module(const Path &path, uint32_t segments)
     const Name first = path.segments[0].name;
     const Module *m = nullptr;
     uint32_t next = 1;
-    if (path.is_global) {
-        m = submodule(unit.externs, first);
+    if (path.is_crate) {
+        m = submodule(unit.externs_of(path.scope), first);
+    } else if (path.is_global) {
+        /* (as Unit::resolve) */
+        if (path.scope->edition == 2015)
+            m = submodule(path.scope->root(), first);
+        if (!m)
+            m = crate_named(path.scope, first);
     } else if (unit.is_named(first, "crate")) {
         m = path.crate();
     } else if (unit.is_named(first, "self")) {
@@ -452,7 +494,7 @@ const Module *MacroSearch::module(const Path &path, uint32_t segments)
                 break;
         }
         if (!m)
-            m = submodule(unit.externs, first);
+            m = crate_named(path.scope, first);
     }
     for (; m && next < segments; next++) {
         const Name name = path.segments[next].name;
@@ -496,6 +538,15 @@ const MacroRules *find_macro(const Unit &unit, const Path &path,
         if (!m->is_block)
             break;
     }
+    for (const MacroCrate *c = path.scope->root()->macro_crates; c;
+         c = c->before) {
+        bool is_named = !c->has_names;
+        for (const Name wanted : c->names)
+            is_named = is_named || wanted == name;
+        if (is_named)
+            if (const MacroRules *found = search.exported(c->crate, name))
+                return found;
+    }
     /* (std has a println! of its own, once its files are read) */
     std::array<const Module *, 3> libraries = {unit.standard, unit.alloc,
                                                unit.core};
@@ -506,6 +557,12 @@ const MacroRules *find_macro(const Unit &unit, const Path &path,
             if (const MacroRules *found = search.in_module(m, name))
                 return found;
     return nullptr;
+}
+
+const MacroRules *exported_macro(const Unit &unit, const Module *crate,
+                                 Name name)
+{
+    return MacroSearch(unit).exported(crate, name);
 }
 
 bool may_be_built_in(const Unit &unit, const Path &path)

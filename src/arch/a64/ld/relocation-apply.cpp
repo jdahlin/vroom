@@ -94,6 +94,16 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             continue;
         }
         ld::relocation_target_final_find(ctx, o, symi, rl->r_addend, &t);
+        if (auto dropped = ld::dropped_target_value(is, t)) {
+            if (type == ld::RAarch64Abs64 || type == ld::RAarch64TlsDtprel64) {
+                ld::u64_store(loc, *dropped);
+                continue;
+            }
+            if (type == ld::RAarch64Abs32) {
+                ld::u32_store(loc, static_cast<uint32_t>(*dropped));
+                continue;
+            }
+        }
         ld::ifunc_target_set(ctx, o, symi, alloc_, rl->r_addend, &t);
         ld::GlobalSymbol *imported = ld::dyn_imported(ctx, o, symi);
         if (imported && imported->state == ld::LdSymbolStateUndefined &&

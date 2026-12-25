@@ -5,7 +5,8 @@
 namespace ld
 {
 
-/* A group's members in a ring, for --gc-sections (lld nextInSectionGroup).
+/* A group's members in a ring, for --gc-sections (lld nextInSectionGroup); a
+ * group of one has none.
  * Relocation sections and others that are no input section stay out of it: the
  * marking stops at one and would not reach the members behind it. */
 static void group_members_link(ld::Context *ctx, const ld::Object *o,
@@ -23,7 +24,7 @@ static void group_members_link(ld::Context *ctx, const ld::Object *o,
             ctx->inputs.sections.v[last].next_group_member = m + 1;
         last = m;
     }
-    if (last != LD_NONE)
+    if (last != first)
         ctx->inputs.sections.v[last].next_group_member = first + 1;
 }
 

@@ -78,6 +78,19 @@ Template:
 - **Class**: a new one: a way out of a region that the list of live objects does not know.
 - **Structure**: one list of what is alive, recorded whatever the ways out are; each way out names what it skips.
 
+### 2026-12-25 A virtual base on top of a member's empty base of the same type (sema2)
+- **Symptom**: found in review: two subobjects of one type at one address, and `sizeof(X)` 32 where clang and GCC have 64:
+  another layout than an object file of theirs has.
+- **Reduced**: `struct alignas(16) E {}; struct F : E {}; struct G : E, F {}; struct H : virtual G {}; struct X : H {
+  F m; };`
+- **Root cause**: a member's empty subobjects were recorded only when the class has overlapping members, on the
+  assumption that nothing else can be placed at a member's offset; a virtual base, placed after the members, can.
+- **Why nothing caught it**: no layout test had an empty virtual base and a member with the same empty class in it.
+- **Fix and test**: `ClassLayout` records them when the class has virtual bases too;
+  `cxx/run/empty-member-beside-virtual-base.cpp` fails without it.  81 random hierarchies have clang's layout.
+- **Class**: as the entry below, an empty subobject not recorded where it matters.
+- **Structure**: record every empty subobject always, and leave out by the ABI's rule in one place, not by who may ask.
+
 ### 2026-12-25 An empty member one byte too far behind a base's virtual empty base (sema2)
 - **Symptom**: found in review: `offsetof(D, e)` was 9, clang's 8: another layout than an object file of clang's has.
 - **Reduced**: `struct E1 {}; struct A : virtual E1 { [[no_unique_address]] E1 m; }; struct B : virtual A {}; struct C {
@@ -89,6 +102,23 @@ Template:
   `cxx/run/class.mem-empty-subobject-past-the-largest.cpp` fails without it.
 - **Class**: a layout rule of clang's that the ABI's text does not have.
 - **Structure**: none known; random class layouts compared with clang's by hand would have found it.
+
+### 2026-12-25 Rust: in the 2015 edition a name is looked up in the wrong order
+- **Symptom**: none in a project; Rust only, found by a review and by the test made for it.  Every
+  level and target.
+- **Reduced**: with `--edition=2015`, `use late::g;` in a module that has a `late` of its own took that
+  one, not the crate's root's; `drop(x)` in a module called the root's `fn drop`, not the prelude's; and
+  with `--extern a=a.rs`, `use a::f;` and `::a::f()` called the crate's `f` though the root has a `mod a`.
+- **Root cause**: until 2018 a `use` path begins at the crate's root, and other paths where they are
+  written.  Both went through one function, `Unit::look_up`, which tried the module, the crates, the
+  root and the prelude in turn, so each kind saw names that only the other has.
+- **Why nothing caught it**: the test of 2015 paths (`rust/run/crates/text.rs`) has each name in one place
+  only, where the order does not matter.
+- **Fix and test**: the parser marks a 2015 `use` as a path from the root (`Path::is_global`), and
+  `look_up` no longer asks the root.  `rust/run/names-of-2015.rs`, which fails without the fix.
+- **Class**: a new one: a name bound to the wrong item, before there is a type.
+- **Structure**: one entry for each rule of the reference's names chapter, with a test that has the name
+  in every place that the rule orders.
 
 ### 2026-12-25 Too few rounds of a loop that steps its counter as a byte on one way and an int on another
 - **Symptom**: a loop ends too early, `-O1` and up, x86-64 and arm64.  Found by review.
@@ -987,6 +1017,7 @@ Template:
 - **Fix and test**: `rust/run/semantics.rs`, `panic-format.rs` and `panic-inclusive.rs` fail without the fixes.
 - **Class**: new: three rules of the language that were not known.
 - **Structure**: none known.
+
 ### 2026-12-24 A class with a `<1 x double>` is passed in registers (sema2)
 - **Symptom**: none in a project; found while moving a test of what sema2 refuses.  x86-64
   Linux, `-fsema2`, every level: the callee read the arguments after the class from the wrong
@@ -1423,3 +1454,33 @@ Template:
   offsets.
 - **Class**: ABI layout.
 - **Structure**: none known; random class layouts compared with clang's by hand found the second one.
+
+### 2026-12-25 A store through an address computed as an integer is not seen (vectorizer)
+- **Symptom**: found by reading SPEC-vir 6.7 against the passes: at `-O2` and `-O3` a load behind a vectorized loop's stores
+  gave what was there before them.
+- **Reduced**: `loop` of `vcc/integer_address_sums.c`: `*(int *)(A + 4 * i)` with `A` the address of `a` as an integer, running
+  on into `b`, and a load of `b[3]` around it.
+- **Root cause**: the vectorizer advanced every address with `ptradd`, also `i2p(p2i $a + 4i)`.  A `ptradd` stays in the
+  object of its base, a sum of integers does not.  When `i2p(p2i $a)` was folded to `$a`, the stores were `$a`'s alone, and the load of
+  `b` left the loop.
+- **Why nothing caught it**: the fold runs behind the vectorizer only when factoring changed something; virprove's rules had no loops
+  (doc/PLAN-vir-alive2.md, step A2); no run test reached one object from another's address.
+- **Fix and test**: `address_advance` adds to the number and makes a pointer of the sum.  `vcc/integer_address_sums.c` fails without the
+  fix at `-O2` and `-O3`.
+- **Class**: new: provenance made narrower than the source's.
+- **Structure**: a proof of each loop pass (A2).
+
+### 2026-12-25 `(long)a + d` is `a`'s address plus d (C)
+- **Symptom**: as above, at `-O1`: a store through `(int *)((long)a + d)` that reaches `b` was not seen by the load of `b`.
+- **Reduced**: `local` and `global` of `vcc/integer_address_sums.c`.
+- **Root cause**: the walker's cast of a pointer to an integer emitted nothing, so the value kept the type `ptr`, and
+  `virbuild_bin` takes an addition with a `ptr` for pointer arithmetic.  The C++ builder makes a `p2i`.
+- **Why nothing caught it**: at `-O2` other passes happened to run in an order that hid it; the C++ tests take the other builder.
+- **Fix and test**: the cast makes the number (`virbuild_number`), and so does arithmetic on a symbol's address.  The same test fails
+  without the fix at `-O1`.
+- **Class**: new: provenance made narrower than the source's.
+- **Structure**: the value's type comes from the source's type, not from how the value was made (PLAN-cxx-vir.md: the walker goes).
+- **The review of the fix** found two ways past it: a symbol's address as the *index* of a pointer's sum
+  (`(char *)d + (unsigned long)a`), which the builder swapped into `ptradd @a, d`, and one that was in a register already
+  (`(u = (unsigned long)a) + d`).  Sums of integers now make both operands numbers, whatever they are, and a pointer's own sums
+  have a function of their own (`walk_pointer_offset_t`), where only the index is made one.

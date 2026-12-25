@@ -11,6 +11,7 @@
 #include "../context/evaluation/evaluator.h"
 #include "../model/index-set.h"
 #include "back-end.h"
+#include "debug-information.h"
 #include "visibility.h"
 
 namespace cplusplus::sema2
@@ -107,7 +108,8 @@ class Lowering
           initialization(context, EvaluationPurpose::StaticObject),
           conditions(context, EvaluationPurpose::Language),
           visibilities(context, back_end.default_visibility(),
-                       back_end.hides_inlines())
+                       back_end.hides_inlines()),
+          debug(context, back_end)
     {
     }
     uint64_t constant_visits() const
@@ -980,6 +982,7 @@ class Lowering
     Evaluator initialization;
     Evaluator conditions;
     SymbolVisibilities visibilities;
+    DebugInformation debug;
     void give_visibility(Symbol made, SymbolVisibility v);
     void type_symbol_visibility(Symbol made, Type type);
     void declared_type_visibility(Symbol declared, Type type);
@@ -1034,6 +1037,8 @@ class Lowering
     /* the function being lowered, and the names of its static locals so
        far ([abi:mangling-scope]'s discriminators) */
     Optional<Function> lowered;
+    /* ... and its body */
+    Optional<Statement> body_block;
     uint32_t next_early = 0;
     void number_closures(Function f);
     /* set: only the objects defined after it are named */

@@ -267,6 +267,25 @@ VPRIV int virbuild_toreg(CodegenContext *e, CodegenValue *v)
     return r;
 }
 
+/* a pointer in *v as the number that is its address: what is added to it then is a sum of integers, which may reach
+   another object, where ptradd's may not (SPEC-vir 6.7) */
+VPRIV void virbuild_number(CodegenContext *e, CodegenValue *v)
+{
+    if (virbuild_walker_value_type(e, v) != vir::Type::Ptr)
+        return;
+    uint32_t number = virbuild_walker_value_get(e, v, vir::Type::I64);
+    int r = virbuild_result_register_pick(e, v, nullptr);
+    virbuild_register_write(e, r, number);
+    *v = CodegenValue{.kind = CodegenValueRegister,
+                      .register_number = static_cast<uint8_t>(r)};
+}
+
+/* whether v is a pointer in VIR, and no number that is an address */
+VPRIV bool virbuild_is_pointer(CodegenContext *e, CodegenValue v)
+{
+    return virbuild_walker_value_type(e, &v) == vir::Type::Ptr;
+}
+
 /* a result's name: a's if a is in an integer name, else a new one; b's freed */
 VPRIV int virbuild_result_register_pick(CodegenContext *e,
                                         const CodegenValue *a,

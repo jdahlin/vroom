@@ -450,7 +450,6 @@ Evaluated Evaluator::mutable_read(Expression at)
     return {};
 }
 
-/* [expr.ass]: the object at `place` may be assigned to, by `e` */
 bool Evaluator::in_active_member(Expression object, ConstantAddress place)
 {
     auto in = view(place);
@@ -465,6 +464,7 @@ bool Evaluator::in_active_member(Expression object, ConstantAddress place)
     return false;
 }
 
+/* [expr.ass]: the object at `place` may be assigned to, by `e` */
 bool Evaluator::assignable(Expression e, ConstantAddress place)
 {
     Expression object = e.assigned_object();
