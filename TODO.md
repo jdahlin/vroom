@@ -649,6 +649,16 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   `pp_close`, so the set never returns to its pool (and the signature buffer
   leaks).  Needs cleanup of a partly opened preprocessor, not `pp_close`.
   *Validate:* failing allocations: the pool's size stays flat.
+- [ ] **T-darwin-cxx-eh C++ `catch` is left out for arm64-apple-macos.**  A handler compiles without an error and
+  is not in the output: no landing pad, no personality, no `__cxa_*` call, so an exception passes `caught` by:
+  ```
+  void may_throw();
+  int caught(int a) { try { may_throw(); } catch (int e) { return e; } return a; }
+  ```
+  `v++ --target=arm64-apple-macos -std=c++20 -O0 -S`; aarch64-linux-gnu has them.  A destructor's cleanup on the
+  exceptional path is missing too.  Until Darwin has exception tables, such a function has to be refused.
+  Validate: that refusal, or the program run on macOS.
+
 ## Tier 3: features general C needs
 
 ### Codegen (`src/codegen/`)
