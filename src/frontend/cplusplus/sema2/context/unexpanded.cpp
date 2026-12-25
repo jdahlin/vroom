@@ -95,9 +95,8 @@ void unexpanded_packs(const Context &context, Statement pattern,
     visit(pattern);
 }
 
-/* those a generic lambda's template-head and requires-clauses name, but for
-   the head's own */
-static void in_head(const Context &context, Template of, UnexpandedPacks &packs)
+void unexpanded_in_head(const Context &context, Template of,
+                        UnexpandedPacks &packs)
 {
     UnexpandedPacks named;
     named.every = packs.every;
@@ -105,6 +104,11 @@ static void in_head(const Context &context, Template of, UnexpandedPacks &packs)
         if (parameter.kind == TemplateParameterKind::NonType)
             unexpanded_packs(context, context.bound_type(parameter.type),
                              named);
+        /* (a pack's: an expansion) */
+        if (parameter.kind == TemplateParameterKind::Template &&
+            !parameter.pack)
+            unexpanded_in_head(context, context.parameter_template(parameter),
+                               named);
         if (parameter.type_constraint)
             unexpanded_packs(
                 context, context.expression(*parameter.type_constraint), named);
@@ -146,7 +150,7 @@ static void in_lambda(const Context &context, Class type,
     }
     if (auto call = closure.call_operator())
         if (auto of = call->as_template())
-            in_head(context, *of, inside);
+            unexpanded_in_head(context, *of, inside);
     if (auto call = closure.call_function()) {
         for (Parameter parameter : call->parameters())
             unexpanded_packs(context, parameter.type, inside);

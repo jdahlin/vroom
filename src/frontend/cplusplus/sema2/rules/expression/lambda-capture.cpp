@@ -627,6 +627,11 @@ Checked LambdaRules::init_capture(const syntax::CaptureParts &parts,
                                   "'{}' can appear only once in a capture "
                                   "list",
                                   name);
+    /* (clang's words, and what it takes it for) */
+    if (parts.misplaced)
+        (void)context.ill_formed(parts.ellipsis, "expr.prim.lambda.capture",
+                                 "ellipsis in pack init-capture must appear "
+                                 "before the name of the capture");
     DeclarationRules declarations(context);
     auto initial = declarations.placeholder_initializer(
         parts.identifier, parts.identifier, parts.initializer);

@@ -265,6 +265,7 @@ class TemplateRules
        keeps that `made`, of one of its specializations' member template,
        is defined by */
     Optional<Function> class_scope_specialization(Specialization made);
+    Checked defaulted_validly(Function used);
     bool kept_arguments(Template sibling, Function kept,
                         ScratchFrame<TemplateArgument> &given);
     bool kept_constraints_hold(Template sibling, Function kept);
@@ -612,6 +613,7 @@ class TemplateRules
     /* non-type-arguments.cpp */
     Analysed<TemplateArgument> non_type_argument(Type type, Expression value,
                                                  Location at);
+    Checked dependent_value_converts(Type type, Expression value, Location at);
     Expression argument_expression(const TemplateArgument &argument,
                                    Location at);
     Checked structural(Type type, Location at);
@@ -633,7 +635,38 @@ class TemplateRules
     Analysed<bool> arranged(Template of, ScratchFrame<TemplateArgument> &made,
                             Location at);
     Analysed<bool> defaulted(Template of, ScratchFrame<TemplateArgument> &made);
-    Analysed<bool> template_matches(Template p, Template a, Location at);
+    /* template-template.cpp */
+    /* what the parameters of a template template-parameter are written
+       with: the template it is a parameter of, the arguments before it, and
+       which element of its pack's expansion ([temp.param]/17) */
+    struct ParameterOuter {
+        Optional<Template> of;
+        CheckedSpan<const TemplateArgument> earlier;
+        Optional<uint32_t> element;
+    };
+    /* the arguments a template template-argument is given */
+    struct MatchedArguments {
+        MatchedArguments(Scratch &scratch, ParameterOuter p, ParameterOuter a)
+            : given(scratch), of_parameter(p), of_argument(a)
+        {
+        }
+        ScratchFrame<TemplateArgument> given;
+        ParameterOuter of_parameter, of_argument;
+        /* of the pack that takes the rest */
+        Optional<uint32_t> element;
+    };
+    /* [temp.arg.template]/3: `a` matches `p` (an error of the first
+       parameter that does not) */
+    Checked template_matches(Template p, Template a, Location at,
+                             ParameterOuter of_parameter,
+                             ParameterOuter of_argument);
+    Substituted<Type> matched_type(const TemplateParameter &parameter,
+                                   const ParameterOuter &outer, Location at);
+    TemplateArgument named_parameter(const TemplateParameter &mine, Type type);
+    Analysed<TemplateArgument> matched_non_type(const TemplateParameter &mine,
+                                                Template a, uint32_t i,
+                                                const MatchedArguments &matched,
+                                                Location at);
     Analysed<InstantiatedExplicit> explicit_of(Substitution &substitution,
                                                Function pattern);
     void make_explicit(Function made, InstantiatedExplicit as);
@@ -1196,6 +1229,9 @@ class Substitution
         Expression from, to;
     };
     Optional<SharedOperand> shared;
+    /* [expr.ref]: the object of the member access being made again, one
+       expression as well: a lambda-expression in it has one closure type */
+    Optional<SharedOperand> member_object;
     /* [expr.new]: the initializer of the object a new-expression around it
        allocates, which destroys none */
     Optional<Expression> new_initializer;
@@ -1277,6 +1313,11 @@ class Substitution
        these arguments give them */
     Checked bind_declared_parameters(Declaration named);
     Checked expand(Expression written, ScratchFrame<Expression> &made);
+    /* [temp.param]/17: `parameter`, of a template instantiated as a member
+       (or a lambda's), with the arguments around it: a template
+       template-parameter's own parameters, and those an expansion makes */
+    Checked instantiate_head(TemplateParameter &parameter);
+    Analysed<Template> parameter_template(Template written);
 
   public:
     /* the one initializer a placeholder is deduced from, of the variable or
@@ -1327,6 +1368,8 @@ class Substitution
        constraint may (else one that does cannot be decided) */
     bool requirement_waits = false;
     bool may_wait = false;
+    /* a nested-requirement's constraint is being checked */
+    bool in_nested_requirement = false;
     /* a requires-expression around this one is being rebuilt */
     bool rebuilds_requires = false;
     [[gnu::noinline]] Analysed<Expression> type_trait(Expression pattern);

@@ -544,24 +544,12 @@ Checked InitializationRules::check_narrowing(Type destination,
         may_narrow = true;
     } else {
         unsigned wf = context.width(f);
-        unsigned wt = context.width(t);
         /* (CWG2627: a bit-field's values are those of its width) */
         if (source.kind() == ExpressionKind::LvalueToRvalue)
             if (auto field = designated_bit_field(source.operand());
                 field && field->bit_width() < wf)
                 wf = field->bit_width();
-        bool sf = context.is_signed(f);
-        bool st = context.is_signed(t);
-        bool all = false;
-        if (f == FundamentalType::Bool)
-            all = true;
-        else if (t == FundamentalType::Bool)
-            all = !sf && wf == 1;
-        else if (sf == st)
-            all = wt >= wf;
-        else if (!sf && st)
-            all = wt > wf;
-        may_narrow = !all;
+        may_narrow = !context.represents_all(t, f, wf);
     }
     /* [temp.dep.constexpr]: a value-dependent one's value is each
        specialization's to check */

@@ -185,7 +185,7 @@ CXX/temp/temp.constr/temp.constr.constr/partial-specializations.cpp	agree
 CXX/temp/temp.constr/temp.constr.decl/class-template-decl.cpp	agree
 CXX/temp/temp.constr/temp.constr.decl/func-template-decl.cpp	agree
 CXX/temp/temp.constr/temp.constr.decl/p3.cpp	agree
-CXX/temp/temp.constr/temp.constr.decl/p4.cpp	not-parsed
+CXX/temp/temp.constr/temp.constr.decl/p4.cpp	agree
 CXX/temp/temp.constr/temp.constr.decl/var-template-decl.cpp	agree
 CXX/temp/temp.constr/temp.constr.normal/p1.cpp	agree
 CXX/temp/temp.constr/temp.constr.order/class-template-partial-specializations.cpp	agree
@@ -198,8 +198,8 @@ CXX/temp/temp.decls/temp.friend/p5.cpp	agree
 CXX/temp/temp.decls/temp.mem/p1.cpp	agree
 CXX/temp/temp.decls/temp.mem/p5.cpp	agree
 CXX/temp/temp.decls/temp.spec.partial/temp.spec.partial.member/p2.cpp	agree
-CXX/temp/temp.decls/temp.variadic/init-capture.cpp	not-parsed
-CXX/temp/temp.decls/temp.variadic/p4.cpp	not-parsed
+CXX/temp/temp.decls/temp.variadic/init-capture.cpp	agree
+CXX/temp/temp.decls/temp.variadic/p4.cpp	agree
 CXX/temp/temp.decls/temp.variadic/sizeofpack.cpp	agree
 CXX/temp/temp.deduct/p5.cpp	agree
 CXX/temp/temp.deduct/p9.cpp	agree
@@ -398,7 +398,7 @@ SemaCXX/cxx2a-virtual-base-used.cpp	agree
 SemaCXX/cxx2b-consteval-propagate.cpp	agree
 SemaCXX/cxx2b-deducing-this-compat.cpp	agree
 SemaCXX/cxx2b-p2266-disable-with-msvc-compat.cpp	agree
-SemaCXX/cxx2d-defaulted-postfix-operators.cpp	not-parsed
+SemaCXX/cxx2d-defaulted-postfix-operators.cpp	agree
 SemaCXX/cxx98-compat.cpp	agree
 SemaCXX/deduced-return-type-cxx14.cpp	agree
 SemaCXX/deduced-return-type-cxx14.cpp#2	agree
@@ -664,7 +664,7 @@ SemaTemplate/temp_arg_nontype_arg_type.cpp	agree
 SemaTemplate/temp_arg_nontype_cxx20.cpp	agree
 SemaTemplate/temp_arg_nontype_ref.cpp	agree
 SemaTemplate/temp_arg_string_printing.cpp	agree
-SemaTemplate/temp_arg_template_p0522.cpp	not-yet	temp.arg.template
+SemaTemplate/temp_arg_template_p0522.cpp	agree
 SemaTemplate/temp_explicit.cpp	agree
 SemaTemplate/template-args-deduction-aggregates.cpp	agree
 SemaTemplate/trailing-return-short-circuit.cpp	agree

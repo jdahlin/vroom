@@ -118,7 +118,10 @@ NodeIndex Parser::template_declaration(NodeIndex (Parser::*declaration)())
                                             names.declaring_scope());
     ScopedValue<Optional<ScopeIndex>> single(single_declarator_scope,
                                              names.declaring_scope());
-    FlagSet not_explicit(explicit_declaration, false);
+    /* (after template <>, the explicit specialization of a class template's
+       member template, [temp.expl.spec]/15) */
+    FlagSet not_explicit(explicit_declaration,
+                         tokens.files.behavior.sema2 && explicit_declaration);
     FlagSet not_instantiation(explicit_instantiation_, false);
     if (at(StandardKeyword::Concept))
         concept_definition();

@@ -598,8 +598,10 @@ Checked DeclarationRules::special_member(syntax::FunctionBody written,
     bool assignment =
         function.name() == Name::operator_of(PreprocessingOpOrPunc::Equal);
     bool constructor = function.is_constructor();
-    if (!constructor && !assignment)
+    if (!constructor && !assignment) {
+        context.defaulted_in_error.append(function.index());
         return not_defaulted(written);
+    }
     uint32_t count = parameters.size();
     Optional<ReferenceType> reference;
     bool by_value = false;
@@ -828,8 +830,11 @@ Analysed<Statement> DeclarationRules::function_body_statement(
     syntax::FunctionBody written, Type return_type,
     FunctionParameters parameters, Optional<Function> defined)
 {
-    if (written.defaulted())
+    if (written.defaulted()) {
+        if (defined)
+            context.defaulted_in_error.append(defined->index());
         return not_defaulted(written, false);
+    }
     if (written.deleted())
         return context.not_yet(written, "dcl.fct.def.delete",
                                "a deleted definition");

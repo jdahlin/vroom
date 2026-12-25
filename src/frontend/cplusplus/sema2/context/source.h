@@ -290,6 +290,10 @@ class SourceReader
        wchar_t's and long's widths) */
     unsigned width(FundamentalType type) const;
     bool is_signed(FundamentalType type) const;
+    /* [dcl.init.list]/7: `to`, an integer type, "can represent all the
+       values" of `from`, one of `from_width` bits (a bit-field's) */
+    bool represents_all(FundamentalType to, FundamentalType from,
+                        unsigned from_width) const;
     /* [support.types.layout]/3: "The type size_t is an
        implementation-defined unsigned integer type": unsigned long, or
        unsigned long long where long is narrower than 64 bits (Windows) */

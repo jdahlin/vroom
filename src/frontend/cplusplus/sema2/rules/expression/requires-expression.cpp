@@ -99,7 +99,20 @@ ExpressionRules::requires_expression(RequiresExpression written)
          written.requirement_body().requirement_seq().requirements()) {
         /* (checked before the requirement that names them) */
         ImpliedChecks checks(context, context.obligations);
+        uint32_t reported = context.errors() + context.refusals();
         auto made = requirement(r);
+        /* (one of what did not parse is not satisfied, once the template it
+           is in is instantiated) */
+        if (!made && context.after_syntax_errors && !context.is_trapping() &&
+            context.scope().is_templated() &&
+            context.errors() + context.refusals() == reported) {
+            Expression unknown = new (context) LiteralExpression(
+                context.location(r), Type::fundamental(FundamentalType::Bool),
+                0, LiteralCategory::Boolean);
+            made = new (context)
+                RequirementNode(r, RequirementKind::Nested, unknown);
+            dependent = true;
+        }
         dependent = !checks.empty() || dependent;
         checks.require(r, requirements);
         if (!made) {

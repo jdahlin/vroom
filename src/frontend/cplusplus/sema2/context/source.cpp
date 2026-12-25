@@ -810,6 +810,18 @@ bool SourceReader::is_signed(FundamentalType type) const
     }
 }
 
+bool SourceReader::represents_all(FundamentalType to, FundamentalType from,
+                                  unsigned from_width) const
+{
+    if (from == FundamentalType::Bool)
+        return true;
+    if (to == FundamentalType::Bool)
+        return !is_signed(from) && from_width == 1;
+    if (is_signed(from) == is_signed(to))
+        return width(to) >= from_width;
+    return !is_signed(from) && width(to) > from_width;
+}
+
 CheckedSpan<const Name> SourceReader::preferred_names()
 {
     if (!preferred_found) {

@@ -61,6 +61,23 @@ Checked TemplateRules::instantiate_conditions(Function used)
     return instantiate_definition(used, Needed::Conditions);
 }
 
+/* [impl.clang]: the instance of a function of the template that is defaulted
+   and cannot be, needed */
+Checked TemplateRules::defaulted_validly(Function used)
+{
+    if (context.defaulted_in_error.empty())
+        return done;
+    Optional<Declaration> pattern = used.instantiated_from();
+    if (auto made = used.specialization())
+        pattern = made->of().pattern();
+    for (DeclarationIndex i : context.defaulted_in_error)
+        if (pattern && pattern->index() == i)
+            return context.ill_formed(pattern->where(), "dcl.fct.def.default",
+                                      "only special member functions and "
+                                      "comparison operators may be defaulted");
+    return done;
+}
+
 Checked TemplateRules::define(Function used)
 {
     if (Checked known = exception_needed(used); !known)
@@ -107,7 +124,9 @@ Checked TemplateRules::define(Function used)
     LinkageSpecified linkage(context, false, false);
     /* (whatever the use that needs it is part of) */
     DefinitionApart apart(context);
-    Checked made = instantiate_definition(used, Needed::Definition);
+    Checked made = defaulted_validly(used);
+    if (made)
+        made = instantiate_definition(used, Needed::Definition);
     Instantiation state = Instantiation::Defined;
     if (!made && made.failure().why == Failure::Diagnosed)
         state = Instantiation::Diagnosed;
@@ -2698,7 +2717,7 @@ Checked TemplateRules::member_parameters(Substitution &substitution,
         /* (a member class or enumeration of the pattern is no dependent
            type) */
         dependent =
-            dependent ||
+            dependent || parameter.kind == TemplateParameterKind::Template ||
             (parameter.kind == TemplateParameterKind::NonType &&
              !context.bound_type(parameter.type).is_arithmetic()) ||
             (parameter.kind == TemplateParameterKind::Type &&
@@ -2728,6 +2747,9 @@ Checked TemplateRules::member_parameters(Substitution &substitution,
                 return type.failure();
             if (*type)
                 parameter.default_type = (*type)->stored();
+        } else if (Checked made = substitution.instantiate_head(parameter);
+                   !made) {
+            return made;
         }
         parameters.append(parameter);
     }

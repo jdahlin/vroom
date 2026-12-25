@@ -10,6 +10,10 @@
 namespace cplusplus::sema2
 {
 
+/* whether a lambda-expression analysed since there were `since` packs named
+   in closures, that of `closure` or in it, names one declared around it */
+bool names_packs_around(const Context &context, Class closure, uint32_t since);
+
 /* what is reported of a construct at `at`, `what` in clang's words, that
    names `packs` (none: a pack without a name).  In a lambda-expression the
    packs declared outside it are left to the construct it is part of, which

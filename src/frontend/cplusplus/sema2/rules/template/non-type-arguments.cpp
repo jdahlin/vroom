@@ -311,6 +311,38 @@ Analysed<Type> TemplateRules::placeholder_argument_type(Type type,
     return *completed;
 }
 
+/* [temp.arg.nontype]/2: a value-dependent argument's type is one a converted
+   constant expression of type `type` may have; whether its value is one, and
+   narrowed, is known at instantiation */
+Checked TemplateRules::dependent_value_converts(Type type, Expression value,
+                                                Location at)
+{
+    Type to = context.unqualified(type);
+    /* (an integer's narrowing depends on its value) */
+    if (context.unqualified(value.type()) == to ||
+        (value.type().is_integral() && to.is_integral()) ||
+        OverloadedAddress::to_resolve(value, type))
+        return done;
+    if (auto c = to.as_class())
+        if (Checked checked = complete(*c); !checked)
+            return checked;
+    auto converted = InitializationRules(context).copy_initialize(to, value);
+    if (!converted)
+        return converted.failure();
+    if (to.as_reference() && converted->kind() == ExpressionKind::Materialize)
+        return context.ill_formed(
+            at, "temp.arg.nontype",
+            "conversion from '{}' to '{}' in converted constant expression "
+            "would bind reference to a temporary",
+            value.type(), type);
+    if (!allowed_conversions(*converted, value))
+        return context.ill_formed(at, "temp.arg.nontype",
+                                  "conversion from '{}' to '{}' is not "
+                                  "allowed in a converted constant expression",
+                                  value.type(), type);
+    return done;
+}
+
 /* [temp.arg.nontype]/2: "A template-argument for a non-type
    template-parameter shall be a converted constant expression
    ([expr.const]) of the type of the template-parameter"; a dependent one
@@ -325,9 +357,14 @@ TemplateRules::non_type_argument(Type type, Expression value, Location at)
             return deduced.failure();
         type = *deduced;
     }
-    if (value.is_type_dependent() || value.is_value_dependent() ||
-        type.is_dependent())
+    if (value.is_type_dependent() || type.is_dependent())
         return TemplateArgument::of_expression(type, value.index());
+    if (value.is_value_dependent()) {
+        if (Checked checked = dependent_value_converts(type, value, at);
+            !checked)
+            return checked.failure();
+        return TemplateArgument::of_expression(type, value.index());
+    }
     if (OverloadedAddress::to_resolve(value, type)) {
         auto chosen = OverloadedAddress(context).resolved(value, type);
         if (!chosen)

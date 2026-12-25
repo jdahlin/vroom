@@ -1346,17 +1346,12 @@ DeclarationRules::default_arguments(TemplateParameterList written,
                         return done;
                     }
                     Template own = context.parameter_template(parameter);
-                    auto matches = TemplateRules(context).template_matches(
-                        own, context.named_template(*named),
-                        context.location(given));
-                    if (!matches)
-                        return matches.failure();
-                    if (!*matches)
-                        return context.ill_formed(
-                            given, "temp.arg.template",
-                            "template template argument has different "
-                            "template parameters than its corresponding "
-                            "template template parameter");
+                    if (Checked matches =
+                            TemplateRules(context).template_matches(
+                                own, context.named_template(*named),
+                                context.location(given), {}, {});
+                        !matches)
+                        return matches;
                     parameter.default_template = named->template_index();
                     return done;
                 }
@@ -1586,10 +1581,11 @@ Checked DeclarationRules::non_type_parameter(
         type = context.pack_expansion(*type);
     /* (a lambda-expression's may be in the pattern of an expansion) */
     Location named_at = parameter_at(context, written, id);
-    if (Checked checked = expanded(context, *type, named_at,
-                                   "non-type template parameter type");
-        !checked)
-        return checked.failure();
+    if (!context.within.in_expanded_head)
+        if (Checked checked = expanded(context, *type, named_at,
+                                       "non-type template parameter type");
+            !checked)
+            return checked.failure();
     parameter.pack = pack;
     parameter.position.pack = pack;
     if (id) {
@@ -2614,17 +2610,16 @@ Analysed<Template> DeclarationRules::template_named(
                                   "redefinition as a different kind of "
                                   "entity");
     /* (a friend declaration in a class template declared it, its parameters
-       below that template's) */
-    uint16_t written = earlier->depth();
-    if (was_hidden && !parameters.empty())
-        written = parameters[0].position.depth;
-    ComparedDepths compared(context, earlier->depth(), written);
+       below that template's; a class template specialization's member
+       template, those of its pattern) */
+    ComparedDepths compared(context, *earlier, parameters);
     if (same_template_head(*earlier, parameters) != Equivalence::Same)
         return other_template_head(id, *earlier, parameters);
     /* [temp.over.link]/6: its constraints too (the first declaration's
-       having none is part of it) */
-    Equivalence same =
-        TemplateRules(context).equivalent(earlier->constraints(), constraints);
+       having none is part of it; a class template specialization's member
+       template has its pattern's) */
+    Equivalence same = TemplateRules(context).equivalent(
+        earlier->constraints_written().constraints(), constraints);
     if (same == Equivalence::Unknown)
         return context.not_yet(id, "temp.over.link",
                                "a redeclaration whose requires-clause has "

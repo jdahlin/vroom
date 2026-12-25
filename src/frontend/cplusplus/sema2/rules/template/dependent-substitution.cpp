@@ -31,6 +31,8 @@ Analysed<Expression> Substitution::callee(Expression pattern)
         auto object = expression(pattern.dependent_object());
         if (!object)
             return object.failure();
+        member_object =
+            SharedOperand{.from = pattern.dependent_object(), .to = *object};
         auto named = written_name(pattern.dependent_named());
         if (!named)
             return named.failure();
@@ -267,6 +269,8 @@ Substitution::dependent(Expression pattern,
     Location at = pattern.where();
     ExpressionRules expressions(context);
     if (pattern.kind() == ExpressionKind::DependentMember) {
+        member_object = SharedOperand{.from = pattern.dependent_object(),
+                                      .to = operands[0]};
         auto member = dependent_member(pattern);
         if (!member)
             return member.failure();
@@ -653,9 +657,17 @@ Substitution::dependent(Expression pattern,
 Analysed<MemberLookup> Substitution::dependent_member(Expression pattern)
 {
     Location at = pattern.where();
-    auto object = expression(pattern.dependent_object());
-    if (!object)
-        return object.failure();
+    Optional<Expression> made;
+    if (member_object && member_object->from == pattern.dependent_object())
+        made = member_object->to;
+    member_object = none_value;
+    if (!made) {
+        auto object = expression(pattern.dependent_object());
+        if (!object)
+            return object.failure();
+        made = *object;
+    }
+    Expression object = *made;
     auto named = written_name(pattern.dependent_named());
     if (!named)
         return named.failure();
@@ -663,7 +675,7 @@ Analysed<MemberLookup> Substitution::dependent_member(Expression pattern)
         return invalid_arguments(at);
     auto parts = (*named)->as_dependent_name();
     bool arrow = pattern.is_dependent_arrow();
-    MemberLookup still{.object = *object,
+    MemberLookup still{.object = object,
                        .place = at,
                        .name = parts->name,
                        .found = {},
@@ -672,14 +684,14 @@ Analysed<MemberLookup> Substitution::dependent_member(Expression pattern)
                        .written = **named,
                        .written_qualifier = pattern.written_qualifier()};
     bool of_object = in_object_class(parts->qualifier);
-    if (object->is_type_dependent() ||
+    if (object.is_type_dependent() ||
         (!parts->qualifier.is_placeholder() && !of_object &&
          parts->qualifier.is_dependent()))
         return still;
     Optional<Class> naming;
     if (of_object) {
         auto qualified = object_class_member(
-            at, *object, parts->qualifier.as_dependent_name()->name, arrow);
+            at, object, parts->qualifier.as_dependent_name()->name, arrow);
         if (!qualified)
             return qualified.failure();
         naming = *qualified;
@@ -699,7 +711,7 @@ Analysed<MemberLookup> Substitution::dependent_member(Expression pattern)
             return still;
     }
     auto found = ExpressionRules(context).member_lookup(
-        at, SyntaxElement(), at, *object, parts->name, arrow, naming,
+        at, SyntaxElement(), at, object, parts->name, arrow, naming,
         converts_to);
     if (!found)
         return found.failure();

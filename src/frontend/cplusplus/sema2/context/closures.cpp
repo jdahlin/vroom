@@ -146,6 +146,15 @@ void Context::closure_names_pack(Closure closure, const ClosurePack &pack)
         storage.closure_packs.append(record);
 }
 
+ClosurePack Context::named_pack(uint32_t i) const
+{
+    const ClosurePackRecord &record = storage.closure_packs.begin()[i];
+    ClosurePack pack{.parameter = record.parameter, .variable = none_value};
+    if (record.variable)
+        pack.variable = declaration(*record.variable);
+    return pack;
+}
+
 void Context::capture_expands(CaptureIndex at)
 {
     storage.captures[at].expansion = true;

@@ -276,6 +276,8 @@ Checked Substitution::move_parameters(Template generic,
             if (*type_)
                 parameter.type = (*type_)->stored();
         }
+        if (Checked own_head = instantiate_head(parameter); !own_head)
+            return own_head;
         moved.append(parameter);
         names.append(made.naming(parameter));
     }
@@ -293,7 +295,9 @@ Checked Substitution::own_pattern(Template made, Template generic,
     uint32_t i = 0;
     for (TemplateParameter parameter : made.parameters()) {
         parameter.position = moved[i].position;
-        parameter.type = moved[i++].type;
+        parameter.type = moved[i].type;
+        parameter.template_ = moved[i].template_;
+        parameter.expanded = moved[i++].expanded;
         for (Optional<ExpressionIndex> *written :
              {&parameter.type_constraint, &parameter.default_value})
             if (*written) {

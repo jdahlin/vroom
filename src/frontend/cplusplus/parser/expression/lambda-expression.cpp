@@ -303,6 +303,9 @@ NodeIndex Parser::capture()
         initializer();
         if (failed())
             return 0;
+        /* (an ellipsis after the initializer: sema2 says where it goes) */
+        if (b.sema2 && at(PreprocessingOpOrPunc::Ellipsis))
+            add_token();
         names.declare(name, NameKind::Other);
         return finish_node(SyntaxKind::InitCapture, mark, first);
     }

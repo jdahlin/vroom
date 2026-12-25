@@ -206,15 +206,19 @@ TemplateRules::expanded_length(Template of, uint32_t i, Location at,
                                CheckedSpan<const TemplateArgument> earlier)
 {
     TemplateParameter parameter = of.parameter(i);
-    if (!parameter.pack || parameter.kind != TemplateParameterKind::NonType)
+    if (!parameter.pack || parameter.kind == TemplateParameterKind::Type)
         return Optional<uint32_t>();
-    auto pattern = context.bound_type(parameter.type).as_pack_expansion();
-    if (!pattern)
+    UnexpandedPacks named;
+    if (parameter.kind == TemplateParameterKind::Template)
+        unexpanded_in_head(context, context.parameter_template(parameter),
+                           named);
+    else if (auto pattern =
+                 context.bound_type(parameter.type).as_pack_expansion())
+        unexpanded_packs(context, *pattern, named);
+    if (named.empty())
         return Optional<uint32_t>();
     Substitution substitution(context, at, of.depth(), earlier);
     (void)enclose(of, substitution);
-    UnexpandedPacks named;
-    unexpanded_packs(context, *pattern, named);
     auto expanding = substitution.expansion(named);
     if (!expanding)
         return expanding.failure();
@@ -258,12 +262,15 @@ TemplateRules::matched_argument(Template of, uint32_t i,
         if (argument.kind != TemplateArgumentKind::Template)
             return Result();
         Template parameter = context.parameter_template(of.parameter(i));
-        auto matches =
-            template_matches(parameter, context.named_template(argument), at);
+        Diagnostics::Trap trap(context);
+        Checked matches = template_matches(
+            parameter, context.named_template(argument), at,
+            {.of = of, .earlier = earlier, .element = element}, {});
+        if (!matches && matches.failure().why == Failure::Diagnosed &&
+            trap.sprung())
+            return Result();
         if (!matches)
             return matches.failure();
-        if (!*matches)
-            return Result();
         return Result(argument);
     }
     case TemplateParameterKind::NonType:
@@ -882,17 +889,27 @@ Checked DeclarationRules::template_argument(Optional<Template> of, uint32_t i,
         return named.failure();
     if (!unknown && named->kind == TemplateArgumentKind::Template) {
         Template parameter = context.parameter_template(of->parameter(i));
-        auto matches = templates.template_matches(
-            parameter, context.named_template(*named),
-            context.location(argument));
-        if (!matches)
-            return matches.failure();
-        if (!*matches)
-            return context.ill_formed(argument, "temp.arg.template",
-                                      "template template argument has "
-                                      "different template parameters than "
-                                      "its corresponding template template "
-                                      "parameter");
+        TemplateRules::ParameterOuter outer{.of = *of, .earlier = out.span()};
+        if (of->parameter(i).pack)
+            outer.element = out.size() - i;
+        Location where = context.location(argument);
+        /* [temp.deduct]/8: a function template's is no candidate */
+        if (of->templated() == DeclarationKind::Function) {
+            auto matched = templates.matched_argument(
+                *of, i, *named, outer.earlier, where, outer.element);
+            if (!matched)
+                return matched.failure();
+            if (!*matched)
+                return context.ill_formed(argument, "over.match",
+                                          "no matching function for call to "
+                                          "'{}'",
+                                          of->name());
+        } else if (Checked matches = templates.template_matches(
+                       parameter, context.named_template(*named), where, outer,
+                       {});
+                   !matches) {
+            return matches;
+        }
     }
     out.append(*named);
     return done;

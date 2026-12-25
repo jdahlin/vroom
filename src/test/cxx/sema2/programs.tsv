@@ -3231,6 +3231,7 @@ temp.arg.nontype-user-defined-conversion	compiles
 temp.arg.template-defaulted-extra-parameters	compiles
 temp.arg.template-member-alias-template-of-specialization	compiles
 temp.arg.template-member-class-template	compiles
+temp.arg.template-parameters-of-the-class	compiles
 temp.arg.template-type-id-function-template	compiles
 temp.class-declaration-message-attribute	compiles
 temp.class.order-non-type-pack-elements	compiles
@@ -3304,6 +3305,7 @@ temp.dep.type.current-instantiation-argument	compiles
 temp.expl.spec-after-default-argument-naming	compiles
 temp.expl.spec-before-partial-match	compiles
 temp.expl.spec-constexpr-member-inline	compiles
+temp.expl.spec-constrained-member-templates	compiles
 temp.expl.spec-constructor	compiles
 temp.expl.spec-deleted-function-template	compiles
 temp.expl.spec-member-by-alias	compiles

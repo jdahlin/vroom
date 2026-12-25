@@ -9,9 +9,12 @@
  * packs, [temp.arg.template]/3).
  */
 #include "../../syntax/packs.h"
+#include "../../context/expression-nodes.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 #include "../declaration/declarations.h"
+#include "../../context/specializations.h"
+#include "../../context/unexpanded.h"
 #include "constraint-order.h"
 #include "templates.h"
 
@@ -88,15 +91,233 @@ DeclarationRules::template_template_argument(SyntaxElement written)
     return TemplateArgument::of_template(of->index());
 }
 
+Analysed<Template> Substitution::parameter_template(Template written)
+{
+    ScratchFrame<TemplateParameter> own(context.scratch);
+    bool changed = false;
+    for (TemplateParameter parameter : written.parameters()) {
+        TemplateParameter before = parameter;
+        if (parameter.kind == TemplateParameterKind::NonType) {
+            auto made = type(context.bound_type(parameter.type));
+            if (!made)
+                return made.failure();
+            if (*made)
+                parameter.type = (*made)->stored();
+        }
+        if (parameter.kind == TemplateParameterKind::Template &&
+            !parameter.pack) {
+            auto made =
+                parameter_template(context.parameter_template(parameter));
+            if (!made)
+                return made.failure();
+            parameter.template_ = made->index();
+        }
+        changed = changed || parameter.type != before.type ||
+                  parameter.template_ != before.template_;
+        own.append(parameter);
+    }
+    if (!changed)
+        return written;
+    Declaration as(written);
+    Template made = context.declare_template_parameter(
+        as.where(), as.name(), own, *written.parameter_position());
+    made.constrain(context, written.constraints());
+    return made;
+}
+
+Checked Substitution::instantiate_head(TemplateParameter &parameter)
+{
+    if (parameter.kind == TemplateParameterKind::Type)
+        return done;
+    bool of_type = parameter.kind == TemplateParameterKind::NonType;
+    UnexpandedPacks named;
+    Type pattern = Type::fundamental(FundamentalType::Void);
+    if (of_type) {
+        auto expansion = context.bound_type(parameter.type).as_pack_expansion();
+        if (!expansion)
+            return done;
+        pattern = *expansion;
+        unexpanded_packs(context, pattern, named);
+    } else {
+        if (parameter.pack)
+            unexpanded_in_head(context, context.parameter_template(parameter),
+                               named);
+        if (named.empty()) {
+            auto made =
+                parameter_template(context.parameter_template(parameter));
+            if (!made)
+                return made.failure();
+            parameter.template_ = made->index();
+            return done;
+        }
+    }
+    auto expanding = expansion(named);
+    if (!expanding)
+        return expanding.failure();
+    if (expanding->state != Expansion::State::Made)
+        return done;
+    OwnedArray<TemplateArgument> elements;
+    for (uint32_t i = 0; i < expanding->count; i++) {
+        Restore<Optional<uint32_t>> at(element, i);
+        if (of_type) {
+            auto made = type(pattern);
+            if (!made)
+                return made.failure();
+            if (!*made)
+                return done;
+            elements.append(TemplateArgument::of_type(**made));
+            continue;
+        }
+        auto made = parameter_template(context.parameter_template(parameter));
+        if (!made)
+            return made.failure();
+        elements.append(TemplateArgument::of_template(made->index()));
+    }
+    parameter.expanded = Specializations(context)
+                             .pack({elements.data(), elements.size()})
+                             .pack();
+    return done;
+}
+
+/* the type of `outer`'s template template-parameter's own parameter
+   `parameter` with the arguments given before it (none: invalid with them) */
+Substituted<Type>
+TemplateRules::matched_type(const TemplateParameter &parameter,
+                            const ParameterOuter &outer, Location at)
+{
+    Type type = context.bound_type(parameter.type);
+    if (!outer.of || !type.is_dependent())
+        return Optional<Type>(type);
+    Substitution substitution(context, at, outer.of->depth(), outer.earlier);
+    (void)enclose(*outer.of, substitution);
+    Restore<Optional<uint32_t>> element(substitution.element, outer.element);
+    return substitution.type(type);
+}
+
+/* [temp.arg.template]/4: the template-argument that names `mine`, a
+   parameter of a template template-parameter, of type `type` */
+TemplateArgument TemplateRules::named_parameter(const TemplateParameter &mine,
+                                                Type type)
+{
+    if (mine.kind == TemplateParameterKind::Template)
+        return TemplateArgument::of_template(
+            context.parameter_template(mine).index());
+    if (mine.kind == TemplateParameterKind::Type)
+        return TemplateArgument::of_type(
+            context.template_parameter_type(mine.position));
+    if (type.has_placeholder())
+        type = context.dependent_type();
+    Expression named =
+        new (context) TemplateParameterValueNode(mine.where, mine, type);
+    return TemplateArgument::of_expression(named.type(), named.index());
+}
+
+/* [impl.clang]: whether `type` is a pointer to a placeholder (auto *) */
+static bool points_to_placeholder(Type type)
+{
+    return type.as_pointer() && type.has_placeholder();
+}
+
+/* [temp.arg.template]/4: `mine`, of a template template-parameter, is an
+   argument for `theirs`, the non-type parameter `i` of `a`; the argument */
+Analysed<TemplateArgument>
+TemplateRules::matched_non_type(const TemplateParameter &mine, Template a,
+                                uint32_t i, const MatchedArguments &matched,
+                                Location at)
+{
+    Location where = mine.where;
+    auto from = matched_type(mine, matched.of_parameter, at);
+    if (!from)
+        return from.failure();
+    auto to = parameter_type(a, i, matched.given.span(), at, matched.element);
+    if (!to)
+        return to.failure();
+    if (*to && (*to)->is_dependent()) {
+        TemplateParameter theirs = a.parameter(i);
+        theirs.type = (*to)->stored();
+        to = matched_type(theirs, matched.of_argument, at);
+        if (!to)
+            return to.failure();
+    }
+    if (!*from || !*to)
+        return context.ill_formed(where, "temp.arg.template",
+                                  "a template parameter's type invalid with "
+                                  "the arguments before it");
+    TemplateArgument argument = named_parameter(mine, **from);
+    Type stripped = context.unqualified(**from);
+    if (auto reference = stripped.as_reference())
+        stripped = reference->referred();
+    if (stripped.has_placeholder()) {
+        if (points_to_placeholder(**to) && !stripped.as_pointer())
+            return context.ill_formed(
+                where, "temp.arg.template",
+                "non-type template parameter with type '{}' has incompatible "
+                "initializer of type '{}'",
+                **to, stripped);
+        return argument;
+    }
+    if (stripped.is_dependent())
+        return argument;
+    /* [dcl.init.list]/7: "from an integer type ... to an integer type that
+       cannot represent all the values of the original type" */
+    if (stripped.is_integral() && (*to)->is_integral() &&
+        !context.represents_all((*to)->fundamental_type(),
+                                stripped.fundamental_type(),
+                                context.width(stripped.fundamental_type())))
+        return context.ill_formed(where, "temp.arg.template",
+                                  "non-type parameter of template template "
+                                  "parameter cannot be narrowed from type "
+                                  "'{}' to '{}'",
+                                  stripped, **to);
+    return non_type_argument(**to, argument_expression(argument, where), where);
+}
+
+/* (clang's words) */
+static Failed other_kind(Context &context, Location at,
+                         const TemplateParameter &mine,
+                         TemplateParameterKind theirs)
+{
+    switch (theirs) {
+    case TemplateParameterKind::Type:
+        if (mine.kind == TemplateParameterKind::Template)
+            return context.ill_formed(at, "temp.arg.template",
+                                      "use of a template template parameter "
+                                      "requires template arguments");
+        return context.ill_formed(at, "temp.arg.template",
+                                  "template argument for template type "
+                                  "parameter must be a type");
+    case TemplateParameterKind::NonType:
+        return context.ill_formed(at, "temp.arg.template",
+                                  "template argument for non-type template "
+                                  "parameter must be an expression");
+    case TemplateParameterKind::Template:
+        break;
+    }
+    return context.ill_formed(at, "temp.arg.template",
+                              "template argument for template template "
+                              "parameter must be a class template or type "
+                              "alias template");
+}
+
+static Failed argument_count(Context &context, Location at, Template a,
+                             const char *how)
+{
+    return context.ill_formed(at, "temp.arg.template",
+                              "too {} template arguments for class template "
+                              "'{}'",
+                              how, Declaration(a).name());
+}
+
 /* [temp.arg.template]/3: "A template-argument matches a template
    template-parameter P when P is at least as specialized as the
-   template-argument A": whether the arguments P's parameters are can be
-   A's (/4), position by position */
-Analysed<bool> TemplateRules::template_matches(Template p, Template a,
-                                               Location at)
+   template-argument A": the parameters of P are arguments A can be given
+   (/4), position by position */
+Checked TemplateRules::template_matches(Template p, Template a, Location at,
+                                        ParameterOuter of_parameter,
+                                        ParameterOuter of_argument)
 {
     if (Declaration(p) == Declaration(a))
-        return true;
+        return done;
     /* /3: "In this comparison, if P is unconstrained, the constraints on A
        are not considered" */
     if (p.constraint() &&
@@ -107,8 +328,13 @@ Analysed<bool> TemplateRules::template_matches(Template p, Template a,
                                        "a constrained template "
                                        "template-argument for a parameter "
                                        "with a pack");
-        return false;
+        return context.ill_formed(at, "temp.arg.template",
+                                  "template template argument '{}' is more "
+                                  "constrained than template template "
+                                  "parameter '{}'",
+                                  Declaration(a).name(), Declaration(p).name());
     }
+    MatchedArguments matched(context.scratch, of_parameter, of_argument);
     uint32_t i = 0;
     for (TemplateParameter parameter : p.parameters()) {
         bool more = true;
@@ -120,40 +346,35 @@ Analysed<bool> TemplateRules::template_matches(Template p, Template a,
                form" */
             if (i >= a.parameter_count()) {
                 if (!parameter.pack)
-                    return false;
+                    return argument_count(context, at, a, "many");
                 break;
             }
             TemplateParameter theirs = a.parameter(i);
             if (theirs.kind != parameter.kind)
-                return parameter.pack && theirs.default_argument.has_value();
+                return other_kind(context, parameter.where, parameter,
+                                  theirs.kind);
+            TemplateArgument argument = named_parameter(
+                parameter, Type::fundamental(FundamentalType::Void));
             if (theirs.kind == TemplateParameterKind::NonType) {
-                Type mine = context.bound_type(parameter.type);
-                Type other = context.bound_type(theirs.type);
-                /* (a placeholder is any type's, matched when the template
-                   is given its arguments, [temp.arg.template]/4) */
-                bool placeholder =
-                    mine.has_placeholder() || other.has_placeholder();
-                if (!placeholder && !mine.is_dependent() &&
-                    !other.is_dependent() &&
-                    !(mine.unqualified() == other.unqualified()))
-                    return false;
-                if (!placeholder &&
-                    mine.is_dependent() != other.is_dependent() &&
-                    !other.unqualified().as_template_parameter())
-                    return context.not_yet(at, "temp.arg.template",
-                                           "a non-type parameter of this "
-                                           "dependent type compared");
+                auto made = matched_non_type(parameter, a, i, matched, at);
+                if (!made)
+                    return made.failure();
+                argument = *made;
             }
-            if (theirs.kind == TemplateParameterKind::Template) {
-                auto inner =
-                    template_matches(context.parameter_template(theirs),
-                                     context.parameter_template(parameter), at);
-                if (!inner || !*inner)
+            if (theirs.kind == TemplateParameterKind::Template)
+                if (Checked inner = template_matches(
+                        context.parameter_template(theirs),
+                        context.parameter_template(parameter), parameter.where,
+                        {.of = a, .earlier = matched.given.span()},
+                        of_parameter);
+                    !inner)
                     return inner;
-            }
             /* (a pack of A's takes every argument from here on) */
-            if (theirs.pack)
+            if (theirs.pack) {
+                matched.element = matched.element.value_or(0) + 1;
                 break;
+            }
+            matched.given.append(argument);
             i++;
             more = parameter.pack;
         }
@@ -161,8 +382,8 @@ Analysed<bool> TemplateRules::template_matches(Template p, Template a,
     /* /3's example: the rest of A's parameters have default arguments */
     for (; i < a.parameter_count(); i++)
         if (!a.parameter(i).pack && !a.parameter(i).default_argument)
-            return false;
-    return true;
+            return argument_count(context, at, a, "few");
+    return done;
 }
 
 /* [temp.param]/1:
@@ -184,8 +405,18 @@ Checked DeclarationRules::template_template_parameter(
                          context.template_parameter_scope(*parameters));
     {
         ScratchFrame<TemplateParameter> own(context.scratch);
+        Restore<bool> expanded(context.within.in_expanded_head,
+                               context.within.in_expanded_head ||
+                                   parameter.pack);
         if (Checked head = template_head(written.template_head(), &own); !head)
             return head;
+        /* [temp.param]/14 (of "a primary class template") */
+        uint32_t last = own.size();
+        for (uint32_t i = 0; i + 1 < last; i++)
+            if (own[i].pack)
+                return context.ill_formed(own[i].where, "temp.param",
+                                          "a template parameter pack that is "
+                                          "not the last template parameter");
         EnteredScope inner(context, context.template_parameter_scope(own));
         if (Checked defaults = default_arguments(
                 written.template_head().template_parameter_list(), &own);

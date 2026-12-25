@@ -18,6 +18,7 @@
  * ([temp.res]/8), and instantiated by each call.  In a template the
  * closure type is the pattern of each instantiation's own.
  */
+#include "../template/unexpanded-packs.h"
 #include "../class/class-completion.h"
 #include "../declaration/coroutine-definition.h"
 #include "lambda.h"
@@ -484,8 +485,14 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     call.add_symbol_attributes(context, by_pragma);
     if (specifiers.static_)
         call.mark_static_member(context);
-    if (Checked analysed = body(written, lambda, returns, list); !analysed)
+    uint32_t packs = context.closure_pack_count();
+    context.unexpanded_in_lambda = false;
+    if (Checked analysed = body(written, lambda, returns, list); !analysed) {
+        context.lambda_without_packs =
+            context.unexpanded_in_lambda &&
+            !names_packs_around(context, closure_class, packs);
         return analysed.failure();
+    }
     if (!trailing)
         return trailing.failure();
     if (lambda.in_template) {

@@ -1272,6 +1272,8 @@ Checked ExpressionRules::call_arguments(
     for (SyntaxElement argument : written_arguments) {
         /* [temp.variadic]/5: of the argument before it */
         if (argument.is(PreprocessingOpOrPunc::Ellipsis)) {
+            if (context.lambda_without_packs)
+                (void)no_unexpanded_pack(argument);
             if (failures)
                 continue;
             auto expansion = pack_expansion(argument, out->back());
@@ -1280,6 +1282,7 @@ Checked ExpressionRules::call_arguments(
             failures.add(expansion);
             continue;
         }
+        context.lambda_without_packs = false;
         auto analysed = InitializationRules(context).clause(argument);
         if (analysed)
             out->append(*analysed);

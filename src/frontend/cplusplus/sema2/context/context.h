@@ -123,6 +123,9 @@ struct OperandState {
        being instantiated, used in `argument_used_in` */
     bool instantiates_argument = false;
     Optional<DeclarationIndex> argument_used_in;
+    /* [temp.param]/17: the template-head of a template template-parameter
+       pack is being analysed, an expansion of the packs it names */
+    bool in_expanded_head = false;
     /* [class.base.init]: a mem-initializer is being analysed */
     bool in_mem_initializer = false;
     /* [dcl.fct.default]/9: the function parameter scope whose default
@@ -626,6 +629,10 @@ class Context : public Diagnostics
         bool declared_before = false;
     };
     OwnedArray<FriendDefaults> friend_defaults;
+    /* [dcl.fct.def.default]/1: functions defaulted that cannot be, a
+       template's instances diagnosed again when they are instantiated
+       ([impl.clang]) */
+    OwnedArray<DeclarationIndex> defaulted_in_error;
     /* [temp.expl.spec]/3: the explicit specializations class templates keep
        of their member function templates, of arguments that depend on the
        class template's parameters; ([temp.deduct.decl]/2) and of the
@@ -1704,6 +1711,11 @@ class Context : public Diagnostics
     /* [temp.variadic]/7: whether a pack was named in the declaration or
        statement analysed now (what asks for the walk; PackNames) */
     bool pack_named = false;
+    /* [temp.variadic]/7: a pack named in a lambda-expression and not expanded
+       was an error; ... and that expression, ill-formed, names no other: it
+       is no pattern of an expansion either */
+    bool unexpanded_in_lambda = false;
+    bool lambda_without_packs = false;
     /* [basic.def.odr]/4: the names in lambda bodies of enclosing variables
        usable in constant expressions: whether each is an odr-use, which
        captures the variable, is known at the end of its body */
@@ -1740,6 +1752,12 @@ class Context : public Diagnostics
     /* [temp.variadic]/5: a construct in the lambda-expression names `pack`,
        declared outside it, unexpanded */
     void closure_names_pack(Closure closure, const ClosurePack &pack);
+    /* the `i`th pack a closure type names, of all */
+    ClosurePack named_pack(uint32_t i) const;
+    uint32_t closure_pack_count() const
+    {
+        return storage.closure_packs.size();
+    }
     /* ... of the pattern's lambda-expression `pattern`, instantiated */
     void closure_pattern(Closure closure, Closure pattern,
                          Optional<uint32_t> element);

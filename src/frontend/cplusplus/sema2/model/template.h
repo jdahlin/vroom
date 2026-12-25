@@ -58,6 +58,9 @@ struct TemplateParameter {
        own parameters (Template::parameter_position), and its default */
     Optional<DeclarationIndex> template_;
     Optional<DeclarationIndex> default_template;
+    /* [temp.param]/17: of a pack that is an expansion, with the arguments
+       around it: a Pack of each parameter's type, or template */
+    Optional<SpecializationIndex> expanded;
 };
 
 /* [temp.arg]/1: "There are three forms of template-argument,

@@ -761,10 +761,13 @@ Checked DeclarationRules::return_deduced(Location at, Function f)
                                "a templated function of deduced return type "
                                "used in its template");
     /* (or its template's: the error is in the body) */
-    bool refused = f.is_refused();
+    bool refused =
+        f.is_refused() || (context.after_syntax_errors && f.has_failed_body());
     if (auto made_from = f.specialization())
         if (auto pattern = made_from->of().pattern())
-            refused = refused || pattern->as_function()->is_refused();
+            refused = refused || pattern->as_function()->is_refused() ||
+                      (context.after_syntax_errors &&
+                       pattern->as_function()->has_failed_body());
     if (refused)
         return context.refused_quietly();
     Failed failed = context.ill_formed(

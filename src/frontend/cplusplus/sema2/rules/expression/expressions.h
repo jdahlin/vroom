@@ -523,6 +523,8 @@ class ExpressionRules
                                         Expression right);
     /* (pack-expressions.cpp) */
   public:
+    [[gnu::cold, gnu::noinline]] Failed
+    no_unexpanded_pack(SyntaxElement ellipsis);
     Analysed<Expression> pack_expansion(SyntaxElement ellipsis,
                                         Expression pattern);
 

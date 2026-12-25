@@ -985,6 +985,21 @@ bool Mangler::takes_parameters_of(Template parameter,
    one, each Tp before it of a pack */
 void Mangler::template_param_decl(const TemplateParameter &parameter)
 {
+    /* (each parameter that the expansion of a pack made) */
+    if (parameter.expanded) {
+        for (TemplateArgument element :
+             context.specialization(*parameter.expanded).arguments()) {
+            TemplateParameter one = parameter;
+            one.expanded = none_value;
+            one.pack = false;
+            if (parameter.kind == TemplateParameterKind::NonType)
+                one.type = element.type;
+            else
+                one.template_ = element.template_index();
+            template_param_decl(one);
+        }
+        return;
+    }
     if (parameter.pack)
         writer.write(itanium::Terminal::TpPackParameterDecl);
     switch (parameter.kind) {
@@ -1155,8 +1170,9 @@ void Mangler::template_args(Specialization specialization,
                   !context.elements(argument).argument_count())))
                 template_param_decl(parameter);
             if (parameter.kind == TemplateParameterKind::Template &&
-                !takes_parameters_of(context.parameter_template(parameter),
-                                     argument))
+                (parameter.expanded ||
+                 !takes_parameters_of(context.parameter_template(parameter),
+                                      argument)))
                 template_param_decl(parameter);
         }
         template_arg(specialization.argument(i),

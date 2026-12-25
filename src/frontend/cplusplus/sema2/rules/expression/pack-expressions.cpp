@@ -16,6 +16,13 @@
 namespace cplusplus::sema2
 {
 
+Failed ExpressionRules::no_unexpanded_pack(SyntaxElement ellipsis)
+{
+    return context.ill_formed(ellipsis, "temp.variadic",
+                              "pack expansion does not contain any unexpanded "
+                              "parameter packs");
+}
+
 /* [temp.variadic]/5: `pattern` ..., an element of an expression-list; /8:
    "The pattern of a pack expansion shall name one or more packs that are
    not expanded by a nested pack expansion" */
@@ -23,9 +30,7 @@ Analysed<Expression> ExpressionRules::pack_expansion(SyntaxElement ellipsis,
                                                      Expression pattern)
 {
     if (!has_unexpanded_pack(context, pattern))
-        return context.ill_formed(ellipsis, "temp.variadic",
-                                  "pack expansion does not contain any "
-                                  "unexpanded parameter packs");
+        return no_unexpanded_pack(ellipsis);
     const std::array operand = {pattern};
     return made_dependent(pattern.where(), DependentForm::Expansion, 0,
                           {operand.data(), operand.size()}, none_value);

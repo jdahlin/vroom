@@ -38,6 +38,11 @@ void unexpanded_packs(const Context &context, const TemplateArgument &pattern,
 void unexpanded_packs(const Context &context, Statement pattern,
                       UnexpandedPacks &packs);
 
+/* those a generic lambda's or a template template-parameter's template-head
+   and requires-clauses name, but for the head's own */
+void unexpanded_in_head(const Context &context, Template of,
+                        UnexpandedPacks &packs);
+
 /* whether `named` is a function parameter pack, or a closure type's member
    that captures one */
 bool names_pack(Declaration named);
