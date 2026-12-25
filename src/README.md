@@ -131,7 +131,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   of compiler-rt; v++ spawns the vlink beside it).
   One compile job from a clang command line (`job.cpp` calls the
   pieces: `cmdline.cpp`, `searchpath.cpp`, `predef.cpp`, `depfile.cpp`, `output.cpp`, ...;
-  `driver-internal.h`), the declaration cache (`declaration-cache.cpp`), `--explain` pages (`explain.inc`).
+  `driver-internal.h`), `--explain` pages (`explain.inc`).
 - `bin/<prog>/`: one directory per program's main: `v++/` (the driver for parity
   tests), `vasm/`, `lextest/` (with `lexpmc.sh`), `virtest/`,
   `viralloc/`, `vtest/` (the test runner, doc/TESTING.md).

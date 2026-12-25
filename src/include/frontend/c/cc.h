@@ -730,6 +730,8 @@ struct Context;
 
 /* parse and analyse the whole TU; returns the number of errors */
 int translation_unit_run(pp::Context *p, const cc::Options *o);
+/* the declaration cache's counters (all TUs of the process) */
+void declaration_cache_statistics_format(char *buf, size_t n);
 /* lazy bodies kept and parsed so far (all TUs of the process) */
 void lazy_body_statistics(char *buf, size_t n);
 /* VCC_DRCOV: header-cache hits that start and end at file-scope declaration boundaries */

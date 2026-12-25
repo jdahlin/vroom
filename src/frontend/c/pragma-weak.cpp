@@ -127,7 +127,7 @@ CC_PRIVATE void pragma_weak_parse(cc::Context *c, const char *s, const char *e,
         return;
     }
 #undef CC_PRAGMA_WEAK_LOCATION
-    driver::declaration_cache_kill(
+    cc::declaration_cache_kill(
         c); /* (the pending list is not in the declaration cache's snapshots) */
     uint32_t name_2 = 0;
     if (target) {

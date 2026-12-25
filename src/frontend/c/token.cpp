@@ -96,8 +96,8 @@ CC_PRIVATE void keyword_table_init()
 CC_PRIVATE VNOINLINE void token_fetch_directive(cc::Context *c, pp::Ptok *t)
 {
     do {
-        if (driver::declaration_cache_is_stale(c)) [[unlikely]]
-            driver::declaration_cache_materialize(
+        if (cc::declaration_cache_is_stale(c)) [[unlikely]]
+            cc::declaration_cache_materialize(
                 c); /* (the pragma acts on the real state) */
         cc::pragma_parse(c, t);
         if (c->lz_on) [[unlikely]]

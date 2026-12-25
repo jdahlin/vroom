@@ -460,7 +460,7 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
         c->drb.reserve(4096); /* (its memory: the coverage is on) */
     cc::replay_region_begin(c);
     if (!setjmp(c->bail)) {
-        driver::declaration_cache_begin(c);
+        cc::declaration_cache_begin(c);
         cc::token_fetch(c, &c->tk[0]);
         c->ntk = 1;
         cc::translation_unit_parse(c);
@@ -502,7 +502,7 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
     if (c->drb.data())
         cc::replay_coverage_finish(c);
     cc::replay_region_end(c);
-    driver::declaration_cache_end(c);
+    cc::declaration_cache_end(c);
     cc::translation_unit_free(c);
     free(c->tyb);
     free(c);
@@ -523,7 +523,7 @@ CC_PRIVATE void translation_unit_parse(cc::Context *c)
         if (c->dr_on) [[unlikely]]
             cc::replay_region_close(
                 c); /* (a recording open; before a snapshot can be taken) */
-        driver::declaration_cache_boundary(c);
+        cc::declaration_cache_boundary(c);
         if (c->drb.data()) [[unlikely]]
             cc::replay_coverage_boundary(c);
         if (c->dr && cc::replay_boundary(c)) [[unlikely]]

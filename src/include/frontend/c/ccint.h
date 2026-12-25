@@ -95,13 +95,7 @@ struct PsabiCall {
     }
 };
 
-} // namespace cc
-namespace driver
-{
 struct DeclarationCacheState;
-} // namespace driver
-namespace cc
-{
 struct DeclaratorOperation;
 struct RecoveryPoint;
 struct TypeName;
@@ -317,8 +311,8 @@ struct Context : Ast {
         id_null[4]; /* _Nonnull _Nullable _Null_unspecified _Nullable_result */
     uint32_t func_name_sym;
     uint32_t ndiag; /* diagnostics reported */
-    struct driver::DeclarationCacheState
-        *dc; /* declaration cache (declaration-cache.c), NULL: off */
+    struct cc::DeclarationCacheState
+        *dc; /* declaration cache (declaration-cache.h), NULL: off */
 
     /* lazy bodies */
     cc::LazyToken *lzt;

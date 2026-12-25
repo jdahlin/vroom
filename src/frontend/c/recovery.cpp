@@ -254,8 +254,7 @@ CC_PRIVATE void recovery_restore(cc::Context *c, cc::RecoveryPoint *r, int mode)
         }
     }
     c->decl_name = 0;
-    driver::declaration_cache_kill(
-        c); /* no declaration snapshots after an error */
+    cc::declaration_cache_kill(c); /* no declaration snapshots after an error */
     if (cc::tok(c)->loc ==
         r->again) { /* no progress since the last one: past this token */
         if (cc::token_is(c, lex::LexTokenEof))
