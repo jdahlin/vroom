@@ -140,7 +140,7 @@ by its effect, whoever found it and however sure it is.
   `cxx/run/static-local-of-uncalled-function-template.cpp` with `-fsema2`, `vtest --msvc-root`.
 - [ ] **R24-129 [R] sema2: `<chrono>` costs 3.71 G instructions against the first analysis's 2.03** (`vpp -fsyntax-only`,
   libstdc++; peak memory is 14-35 % lower on every header).  *Validate:* `perf stat -e instructions:u`.
-- [ ] **R24-133 [R] C++, first analysis: a static data member nothing uses is initialized.**  With `template <class T> struct Q {
+- [ ] **R24-134 [R] C++, first analysis: a static data member nothing uses is initialized.**  With `template <class T> struct Q {
   static inline int unused = f(); static int g(); };`, using `Q<int>::g` calls `f`; clang and `-fsema2` do not ([temp.inst]/3).
   The emitter defines each inline member of an instantiated class, and learns of some uses only after the unit's
   initialization is built.  *Validate:* a `cxx/run` program with `-fno-sema2` that prints from the initializers.
