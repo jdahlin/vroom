@@ -181,6 +181,11 @@ LayoutPragmas SourceReader::layout_pragmas(SyntaxElement written) const
     return tokens.layout_pragma_at(written.first_token());
 }
 
+LayoutPragmas SourceReader::layout_pragmas(Location at) const
+{
+    return tokens.layout_pragma_at(at.token);
+}
+
 bool SourceReader::writes_bits(Location at) const
 {
     OwnedBuffer text;

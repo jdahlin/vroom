@@ -420,7 +420,7 @@ static void pack_pragma(SourceFiles &files, DiagnosticConsumer &diagnostics,
 /*
  * The state of the pragmas that change the layout of classes: pack,
  * "ms_struct on|off|reset", "options align=NAME" and "align", for which
- * analysis has no rules, and vtordisp.
+ * analysis has no rules, vtordisp and init_seg.
  */
 void Preprocessor::layout_pragma_directive(const PreprocessingToken *t,
                                            size_t count)
@@ -439,6 +439,9 @@ void Preprocessor::layout_pragma_directive(const PreprocessingToken *t,
                files.behavior.microsoft_abi) {
         displacement_pragma(files, diagnostics, {files, diagnostics, t, count},
                             t[0]);
+    } else if (spelled_as(files, t[0], "init_seg") &&
+               files.behavior.microsoft_abi) {
+        files.layout_pragma.initializer_segment = true;
     }
     files.layout_pragma.unknown =
         files.ms_struct_pragma || files.other_layout_pragma;

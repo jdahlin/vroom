@@ -48,11 +48,39 @@ The guard of a static local variable is `?$TSS`, its number among the
 function's static variables from 0, `@`, the variable's scopes and `@4HA`.
 clang, and v++ with it, counts every static variable; cl counts those that have
 a guard, so that a constant-initialized one before a guarded one gives them
-different names (doc/UPSTREAM-BUGS.md). A `thread_local` one in a function of
-internal linkage has `?$S`, its number from 1, and `@4IA`; one that other units
-share is refused, as is the dynamic initialization of an inline variable or a
-static data member of a template. The names of the other dynamic initializers
-(`??__E`, internal) are our own.
+different names (doc/UPSTREAM-BUGS.md).
+
+The `thread_local` variables of a function that code initializes or destroys
+have a bit each of one guard, from bit 0 in the order of their declarations; a
+constant-initialized one has none. The guard has the scopes of the first of
+them. Where other units share it, it is `??__J`, the scopes, `@5` and the number
+of the block, as in `?`number`?`; else it is internal, `?$S`, its number from 1,
+the scopes and `@4IA`, with another for each 32. More than 32 in a shared
+function are refused, as by clang (cl takes 31).
+
+## [msvc.initializer] Initialization and destruction of variables
+
+The function that initializes a variable is `??__E`, the one that runs its
+destructor at exit `??__F`, then the variable's name with its scopes, or, of a
+static data member, its whole symbol and `@@`, then `YAXXZ`. The first is
+external when the variable is inline or a template's, the second always
+internal. A temporary that a reference extends is `?$RT`, its number from 1,
+`@` and the variable's symbol (cl: `$S` and a number of the unit, internal), and
+its `??__F` has that symbol whole.
+
+The addresses of the initializers are in `.CRT$XCU`, a thread's in
+`.CRT$XDU`, in the order of the definitions. Those with an `init_priority` are
+where clang puts them: below 200 in `.CRT$XCA`, 200 to 399 in `.CRT$XCC`, 400 in
+`.CRT$XCL`, else `.CRT$XCT`, with the priority as five digits but for 200 and
+400. That of an inline variable or a
+template's has a section of its own, associative with the variable, and no
+guard: the linker drops it with the variable where another object's is kept.
+`/include:` in `.drectve` keeps the variable though nothing refers to it, and
+`/include:__dyn_tls_init` the function that walks `.CRT$XDU`. `??__F` is given
+to `atexit`, a thread's to `__tlregdtor`. A use of a `thread_local` variable
+that code may initialize, or another unit's, first calls
+`__dyn_tls_on_demand_init` if the thread's `__tls_guard` is 0.
+`initializers.cpp` and `target/msvc-initializers.cpp` check this.
 
 ## [msvc.fundamental] Fundamental types
 

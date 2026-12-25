@@ -278,12 +278,19 @@ by its effect, whoever found it and however sure it is.
   (`struct D { int q; }; struct Y : D { int v; }; union U { int a; Y b; }; constexpr int f() { U u{1}; u.b.q = 6;
   return u.b.q; }`: `locate_assigned` does not go through the derived-to-base conversion).  An array or pointer is taken for a `bool` template argument,
   `noexcept` or `explicit`, which clang refuses.  Each with a run test.
-- [ ] **R24-167 The rest of C++ for Windows.**  Names, calls, array cookies of `x86_64-pc-windows-msvc` , class layout, virtual tables and RTTI are made; refused are
-  landing pads (so most code needs `-fno-exceptions`), dynamic `thread_local`, pointers to members of classes with virtual bases,
+- [ ] **R24-167 The rest of C++ for Windows.**  Names, calls, array cookies of `x86_64-pc-windows-msvc` , class layout, virtual tables, RTTI and the initialization of variables are made; refused are
+  landing pads (so most code needs `-fno-exceptions`), pointers to members of classes with virtual bases,
   some places of `[[msvc::no_unique_address]]` members, and names that hold the address of a subobject or a pointer to a virtual member; all C++ for MinGW is.  SPEC-msvc-mangling.md has the
   names that are refused.  Of Microsoft's library `<cstdio>` and `<cstring>` compile; `<type_traits>` does not (a partial
   specialization per calling convention, `__vectorcall`, is one of the same type here) and `<vector>`, `<string>`,
-  `<memory>` need `[[msvc::constexpr]]`.  *Validate:* the tests of `289b103f21`: `src/test/cxx/target`,
+  `<memory>` need `[[msvc::constexpr]]`.  The static variables of some blocks have clang's
+  names, not cl's, so objects of the two compilers have one each: in a function template cl counts neither an `if constexpr`
+  nor its discarded branch (`t<char>`'s in `if constexpr (sizeof(T) == 1) { static int a = f(); }` is in block `?2`, here
+  `?4`), and it numbers those of and after `while`, `do` and range-based `for` otherwise (`block-scope.cpp`);
+  the static variables of a lambda in an inline member function have two names too (clang's as well), and the bits of a
+  function's `thread_local` guard differ where cl takes an initializer for dynamic that is not, as `(int)sizeof(T3)+(true?1:mk(1))`
+  and `1/ *"\1"`.  `#pragma init_seg` before a variable that code initializes is refused.
+  *Validate:* the tests of `289b103f21`: `src/test/cxx/target`,
   `asm-shape/x64-windows-long-double-libcalls.cpp`; the cross jobs of `msvc.yml`; in `src/tests.cmake` the
   `cxx-run-O*` rows on Windows, `cxx-run-windows-O*` (under Wine) and `windows-unwind-registers-O*` (a value a landing
   pad reads is in no register the unwinder loses: C makes no landing pad there, so nothing checks it now).
@@ -295,6 +302,9 @@ by its effect, whoever found it and however sure it is.
   `makeIJciEE`), an inherited constructor template with constraints (`S1_`, clang `S0_`), a constrained placeholder's return
   type (`Dk3Any...`).  *Validate:* `cxx-mangle-unit` cases of `mangle-unresolved-specialization-call`,
   `over.match.best-inherited-constructor-templates`, `sema2-ordering-and-friends`, `sema2-pack-through-alias`.
+- [ ] **R24-178 sema2: a block's extern variable of a dependent type** (`template<class T> T d() { extern T made; return ++made; }
+  int made;`) is refused, "a variable redeclared with another type": the pattern's declaration is taken for the namespace's
+  variable, where a function's is declared again by each instantiation.  *Validate:* `cxx/run/block-extern-thread-local.cpp` with `T made`.
 - [ ] **R24-175 arm64: a vector under 8 bytes as a parameter or result** (`typedef short v __attribute__((vector_size(4)))`) is
   refused, on Linux and macOS: clang passes it in a general register (1 to 4 bytes, on Apple's stack 4) and returns
   2 lanes of `char` in v0 widened.  *Validate:* `cxx/run/{sema2-vector-operators,vector-lane-operations*}` for arm64.
