@@ -421,7 +421,7 @@ void Mangler::closure_type_name(Closure closure)
         OwnedBuffer written;
         print(written.get(), "$_",
               static_cast<unsigned long long>(
-                  unit_local_number(context, closure.type())));
+                  context.unit_number(closure.type())));
         writer.source_name(written.data(), written.size());
         return;
     }
@@ -2029,7 +2029,7 @@ void Mangler::unnamed_type_name(Declaration entity)
         /* (`$_` and at most ten digits) */
         std::array<char, 16> spelled{'$', '_'};
         size_t length = 2;
-        uint32_t number = unit_local_number(context, entity);
+        uint32_t number = context.unit_number(entity);
         uint32_t scale = 1;
         while (number / scale >= 10)
             scale *= 10;

@@ -38,6 +38,18 @@ template <typename Value> class IndexMap
     {
         place(key_of(a, b), value, true);
     }
+    /* nothing kept of the pair */
+    template <typename A, typename B> void forget(A a, B b)
+    {
+        if (!slots.empty())
+            slots[slot_of(key_of(a, b))].value = none_value;
+    }
+    /* nothing kept */
+    void clear()
+    {
+        slots.clear();
+        used = 0;
+    }
     /* `value` kept of the pair, unless one is already */
     template <typename A, typename B> void add(A a, B b, Value value)
     {
