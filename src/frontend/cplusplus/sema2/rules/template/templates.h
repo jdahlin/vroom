@@ -205,6 +205,7 @@ class TemplateRules
     }
     /* whether an instantiated class's friend declaration defines `function` */
     static bool defined_by_friend(Function function);
+    static uint32_t heads_around(Scope members);
     /* where the call is, for a note */
     Optional<Location> called_at;
     /* [temp.deduct.call]: the specialization of the function template

@@ -2865,6 +2865,7 @@ sema2-member-template-defaults-pack	compiles
 sema2-member-template-head-names-class	compiles
 sema2-member-template-overload	compiles
 sema2-member-template-requires	compiles
+sema2-member-template-specialization-members	compiles
 sema2-member-templates-by-head	compiles
 sema2-member-templates-defined-outside	compiles
 sema2-member-templates	compiles
