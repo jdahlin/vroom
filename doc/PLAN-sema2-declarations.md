@@ -287,6 +287,11 @@ friend until D7):
 - One behaviour changed: a default argument in a type inside a class
   (`using F = void(int = f());`, ill-formed) is analysed where it is written, as
   clang does.  It had waited for the class and was then dropped.
+- The review of its pull request found two uses of a removed field that the
+  5,994 tests do not have: the invented parameters of an abbreviated function
+  template are of its own parameter clause (`AbbreviatedHead::clause`), not of a
+  function type it returns; and a deduction guide's default argument waits for
+  the class as a member function's does.
 
 D2, D6 and D7 together, against D4:
 

@@ -172,7 +172,8 @@ void TemplateDeclarationRules::template_declaration(
         return;
     context.nesting.member_heads = none_value;
     context.nesting.member_defined = around_defined;
-    AbbreviatedHead invents{.placeholders = placeholders,
+    AbbreviatedHead invents{.clause = *clause,
+                            .placeholders = placeholders,
                             .parameters = parameters};
     DeclarationPlace inside = place;
     inside.abbreviated = none_value;
@@ -189,7 +190,7 @@ void TemplateDeclarationRules::template_declaration(
     inside.heads = own;
     TemplateDeclarationRules templated(rules, inside);
     if (!abbreviated && !placeholders.empty()) {
-        (void)templated.abbreviated_template(declared, placeholders);
+        (void)templated.abbreviated_template(declared, *clause, placeholders);
         return;
     }
     templated.templated_declaration(declared, parameters, constraints);
@@ -349,7 +350,8 @@ TemplateDeclarationRules::member_template(syntax::TemplateDeclaration written)
     if (!ConstraintRules(rules).head_constraints(written.template_head(),
                                                  parameters, constraints))
         return none_value;
-    AbbreviatedHead invents{.placeholders = placeholders,
+    AbbreviatedHead invents{.clause = *clause,
+                            .placeholders = placeholders,
                             .parameters = parameters};
     DeclarationPlace inside = place;
     inside.abbreviated = none_value;

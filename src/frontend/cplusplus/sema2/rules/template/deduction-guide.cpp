@@ -8,6 +8,7 @@
  *         explicit-specifier_opt template-name '(' parameter-declaration-clause ')' '->' simple-template-id ';'
  */
 #include "../basic/name-lookup.h"
+#include "../class/deferred-members.h"
 #include "../declaration/declarations.h"
 #include "constraint-expressions.h"
 #include "template-arguments.h"
@@ -114,7 +115,8 @@ void TemplateDeclarationRules::deduction_guide(
     } else {
         specifiers.explicit_ = parts.explicit_;
     }
-    auto list = rules.parameters_and_qualifiers(parts.parameters, false);
+    auto list = rules.parameters_and_qualifiers(parts.parameters, false,
+                                                {.deferred = place.deferred});
     if (!list)
         return;
     /* [ext:clang_later_edition_features] CWG2707 */
@@ -150,6 +152,9 @@ void TemplateDeclarationRules::deduction_guide(
         region, context.location(parts.name), name, *returns, *list,
         ConstexprKind::None);
     rules.declared_explicit(guide, specifiers);
+    /* [class.mem]/6 */
+    if (place.deferred)
+        place.deferred->declared(guide, *list, context.scope());
     if (!templated) {
         for (uint32_t i = context.last_guide(*of); i;) {
             Context::Guide earlier = context.guides[i - 1];

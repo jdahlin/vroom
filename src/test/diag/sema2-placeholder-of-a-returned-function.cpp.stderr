@@ -1,0 +1,16 @@
+sema2-placeholder-of-a-returned-function.cpp:4:19: error: 'auto' not allowed in function prototype [dcl.spec.auto]
+    4 | void (*f(auto x))(auto y) { return nullptr; }
+      |                   ^
+sema2-placeholder-of-a-returned-function.cpp:5:27: error: 'auto' not allowed in function prototype [dcl.spec.auto]
+    5 | void (*g(auto x, auto y))(auto z) { return nullptr; }
+      |                           ^
+sema2-placeholder-of-a-returned-function.cpp:6:41: error: 'auto' not allowed in function prototype [dcl.spec.auto]
+    6 | template <class T> void (*h(T, auto x))(auto y) { return nullptr; }
+      |                                         ^
+sema2-placeholder-of-a-returned-function.cpp:8:23: error: 'auto' not allowed in function prototype [dcl.spec.auto]
+    8 |     void (*m(auto x))(auto y);
+      |                       ^
+sema2-placeholder-of-a-returned-function.cpp:10:31: error: 'auto' not allowed in function prototype [dcl.spec.auto]
+   10 | auto l = [](auto x, void (*p)(auto)) {};
+      |                               ^
+5 errors generated.

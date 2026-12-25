@@ -7,6 +7,17 @@ src/frontend/cplusplus/sema2/rules/declaration/declarations.h:25: `bool module_m
 src/frontend/cplusplus/sema2/rules/declaration/declarations.h:28: `Optional<DeferredMembers &> deferred;`: DeclarationRules holds the context alone: an operation's state is its own or an argument (doc/PLAN-sema2-declarations.md)
 src/frontend/cplusplus/sema2/rules/declaration/declarations.h:29: `const Scope around = context.scope();`: DeclarationRules holds the context alone: an operation's state is its own or an argument (doc/PLAN-sema2-declarations.md)
 src/frontend/cplusplus/sema2/rules/declaration/declarations.h:30: `ScratchFrame<Type> types{context.scratch};`: DeclarationRules holds the context alone: an operation's state is its own or an argument (doc/PLAN-sema2-declarations.md)
+src/frontend/cplusplus/sema2/rules/declaration/declarations.h:31: `void (*after)();`: DeclarationRules holds the context alone: an operation's state is its own or an argument (doc/PLAN-sema2-declarations.md)
+src/frontend/cplusplus/sema2/rules/declaration/declarations.h:32: `alignas(8) int depth;`: DeclarationRules holds the context alone: an operation's state is its own or an argument (doc/PLAN-sema2-declarations.md)
+src/frontend/cplusplus/sema2/rules/declaration/declarations.h:33: `struct {
+        bool in;
+    } state;`: DeclarationRules holds the context alone: an operation's state is its own or an argument (doc/PLAN-sema2-declarations.md)
+src/frontend/cplusplus/sema2/rules/declaration/declarations.h:36: `struct Kept {
+        bool in;
+    } kept;`: DeclarationRules holds the context alone: an operation's state is its own or an argument (doc/PLAN-sema2-declarations.md)
+src/frontend/cplusplus/sema2/rules/declaration/declarations.h:39: `struct NamedType latest;`: DeclarationRules holds the context alone: an operation's state is its own or an argument (doc/PLAN-sema2-declarations.md)
+src/frontend/cplusplus/sema2/rules/declaration/declarations.h:40: `[[maybe_unused]] bool (DeclarationRules::*step)(int);`: DeclarationRules holds the context alone: an operation's state is its own or an argument (doc/PLAN-sema2-declarations.md)
+src/frontend/cplusplus/sema2/rules/declaration/declarations.h:41: `decltype(sizeof(int)) size;`: DeclarationRules holds the context alone: an operation's state is its own or an argument (doc/PLAN-sema2-declarations.md)
 src/frontend/cplusplus/sema2/rules/module/m.cpp:1: defines a method of DeclarationRules, whose are in rules/declaration/ (doc/PLAN-sema2-declarations.md)
 src/frontend/cplusplus/sema2/rules/module/m.cpp:6: defines a method of DeclarationRules, whose are in rules/declaration/ (doc/PLAN-sema2-declarations.md)
-cxx-record-writers: 10 files of sema2, 4 record(s) written past their owner, 4 field(s) and 2 method(s) of DeclarationRules out of place
+cxx-record-writers: 10 files of sema2, 4 record(s) written past their owner, 11 field(s) and 2 method(s) of DeclarationRules out of place

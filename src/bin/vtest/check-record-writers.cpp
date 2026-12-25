@@ -128,6 +128,62 @@ struct Member {
     bool type = false;
 };
 
+/* `p` starts with `word` */
+bool starts(const char *p, const char *word)
+{
+    return !strncmp(p, word, strlen(word));
+}
+
+/* `m` declares a named class or enumeration, and no member of that type */
+bool declares_type(const Member &m)
+{
+    const char *p = m.begin;
+    static constexpr std::array<const char *, 5> keys = {
+        "enum class ", "enum ", "struct ", "class ", "union "};
+    bool key = false;
+    for (const char *word : keys)
+        if (!key && starts(p, word)) {
+            key = true;
+            p += strlen(word);
+        }
+    if (!key)
+        return false;
+    const char *name = p;
+    p = word_end(p, m.end);
+    if (p == name)
+        return false;
+    while (is_space(*p))
+        p++;
+    const char *body = p;
+    while (body < m.end && *body != '{')
+        body++;
+    if (body < m.end)
+        for (p = m.end - 1; p > body && *p != '}';)
+            p--;
+    else if (*p == ':')
+        return true;
+    if (*p == '}')
+        p++;
+    while (is_space(*p))
+        p++;
+    return *p == ';';
+}
+
+/* the parenthesis at `p` of a member-declaration follows the name of a function: clang-format
+   leaves no space there, and one before that of `void (*after)()` */
+bool after_function_name(const char *begin, const char *p)
+{
+    const char *word = p;
+    while (word > begin && is_word(word[-1]))
+        word--;
+    if (word == p)
+        /* (an operator's symbol) */
+        return p > begin && !is_space(p[-1]) && p[-1] != ')' && p[-1] != ']' &&
+               p[-1] != '>';
+    return !starts(word, "alignas(") && !starts(word, "decltype(") &&
+           !starts(word, "noexcept(");
+}
+
 /* the member-declaration at `p`, before the class's closing brace */
 bool next_member(const char *p, Member *m)
 {
@@ -140,12 +196,8 @@ bool next_member(const char *p, Member *m)
     if (!*p || *p == '}')
         return false;
     *m = {.begin = p};
-    static constexpr std::array<const char *, 6> types = {
-        "struct ", "class ", "enum ", "using ", "friend ", "static constexpr "};
-    for (const char *word : types)
-        m->type = m->type || !strncmp(p, word, strlen(word));
-    /* (of the parentheses and braces it is in; an initializer's declare no
-       function) */
+    /* (of the parentheses, brackets and braces it is in; an initializer's
+       parentheses declare no function) */
     int depth = 0, angles = 0;
     bool initializer = false;
     while (*p) {
@@ -154,13 +206,15 @@ bool next_member(const char *p, Member *m)
             continue;
         }
         char ch = *p++;
-        if (depth == 0 && angles == 0 && ch == '(' && !initializer)
+        if (depth == 0 && angles == 0 && ch == '(' && !initializer &&
+            after_function_name(m->begin, p - 1))
             m->function = true;
-        if (depth == 0 && (ch == '=' || ch == '{'))
+        /* (not the = of an operator's name) */
+        if (depth == 0 && ((ch == '=' && is_space(p[-2])) || ch == '{'))
             initializer = true;
-        if (ch == '(' || ch == '{')
+        if (ch == '(' || ch == '{' || ch == '[')
             depth++;
-        else if (ch == ')' || ch == '}')
+        else if (ch == ')' || ch == '}' || ch == ']')
             depth--;
         else if (ch == '<')
             angles++;
@@ -170,6 +224,8 @@ bool next_member(const char *p, Member *m)
             break;
     }
     m->end = p;
+    m->type = starts(m->begin, "using ") || starts(m->begin, "friend ") ||
+              starts(m->begin, "static constexpr ") || declares_type(*m);
     return true;
 }
 

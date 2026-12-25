@@ -258,11 +258,11 @@ TemplateDeclarationRules::abbreviated_template(SyntaxElement declaration)
     TemplateParameterRules(rules).placeholder_parameters(SyntaxRef(*clause),
                                                          &placeholders);
     return {.declared = true,
-            .body = abbreviated_template(declaration, placeholders)};
+            .body = abbreviated_template(declaration, *clause, placeholders)};
 }
 
 Optional<MemberFunctionBody> TemplateDeclarationRules::abbreviated_template(
-    SyntaxElement declaration,
+    SyntaxElement declaration, SyntaxElement clause,
     const ScratchFrame<PlaceholderParameter> &placeholders)
 {
     Restore<bool> collecting(context.collecting_obligations, true);
@@ -274,7 +274,8 @@ Optional<MemberFunctionBody> TemplateDeclarationRules::abbreviated_template(
     EnteredScope in_parameters(context,
                                context.template_parameter_scope(parameters));
     TemplateConstraints constraints;
-    AbbreviatedHead invents{.placeholders = placeholders,
+    AbbreviatedHead invents{.clause = clause,
+                            .placeholders = placeholders,
                             .parameters = parameters};
     DeclarationPlace inside = place;
     inside.abbreviated = invents;

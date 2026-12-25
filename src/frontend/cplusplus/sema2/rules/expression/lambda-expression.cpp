@@ -499,9 +499,10 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
         lambda.in_specifiers = !specifiers.parameters;
         if (lambda.in_specifiers)
             context.lambda_declarator = lambda;
-        auto clause = lambda_parameters(
-            declarations, declared, list,
-            {.placeholders = auto_, .parameters = parameters});
+        auto clause = lambda_parameters(declarations, declared, list,
+                                        {.clause = declared,
+                                         .placeholders = auto_,
+                                         .parameters = parameters});
         lambda.in_specifiers = false;
         if (!clause)
             return clause.failure();

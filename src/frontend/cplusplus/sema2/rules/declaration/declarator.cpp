@@ -1719,9 +1719,10 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list,
                                    DeclaratorPlace place)
 {
     /* [dcl.spec.auto]/2: the invented template parameter the next parameter
-       with auto declares (none: auto is refused) */
+       with auto declares (none: auto is refused, as in the parameters of a
+       function type that the function returns) */
     Optional<TemplateParameterPosition> invented;
-    if (place.abbreviated) {
+    if (place.abbreviated && SyntaxRef(place.abbreviated->clause) == written) {
         const AbbreviatedHead &head = *place.abbreviated;
         invented =
             head.parameters[head.parameters.size() - head.placeholders.size()]

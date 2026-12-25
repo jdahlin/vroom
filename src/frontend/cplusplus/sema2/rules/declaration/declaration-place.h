@@ -19,8 +19,9 @@ struct PlaceholderParameter {
 
 /* [dcl.fct]/18: the placeholders of the function template whose declarator is
    analysed, and its template parameters, the last of them those invented for
-   the placeholders */
+   the placeholders of its parameters, `clause` */
 struct AbbreviatedHead {
+    SyntaxElement clause;
     const ScratchFrame<PlaceholderParameter> &placeholders;
     ScratchFrame<TemplateParameter> &parameters;
 };

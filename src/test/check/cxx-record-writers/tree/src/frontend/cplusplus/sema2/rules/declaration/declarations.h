@@ -28,6 +28,23 @@ class DeclarationRules
     Optional<DeferredMembers &> deferred;
     const Scope around = context.scope();
     ScratchFrame<Type> types{context.scratch};
+    void (*after)();
+    alignas(8) int depth;
+    struct {
+        bool in;
+    } state;
+    struct Kept {
+        bool in;
+    } kept;
+    struct NamedType latest;
+    [[maybe_unused]] bool (DeclarationRules::*step)(int);
+    decltype(sizeof(int)) size;
+    struct Later;
+    enum class Mode : uint8_t;
+    [[gnu::cold]] Failed refuse(SyntaxElement at);
+    bool operator()(int at) const;
+    bool operator==(const DeclarationRules &other) const = default;
+    template <typename T> void each(T &&visit);
 };
 
 struct AfterIt {

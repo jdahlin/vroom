@@ -30,7 +30,7 @@ class TemplateDeclarationRules
     Analysed<SyntaxElement> abbreviated_clause(SyntaxElement declaration);
     AbbreviatedTemplate abbreviated_template(SyntaxElement declaration);
     Optional<MemberFunctionBody> abbreviated_template(
-        SyntaxElement declaration,
+        SyntaxElement declaration, SyntaxElement clause,
         const ScratchFrame<PlaceholderParameter> &placeholders);
     void deduction_guide(DeductionGuide written,
                          const ScratchFrame<TemplateParameter> &parameters,

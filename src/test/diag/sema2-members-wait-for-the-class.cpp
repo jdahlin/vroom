@@ -47,3 +47,11 @@ struct AfterBad {
     };
     static int later();
 };
+struct Guided {
+    template <class T> struct B {
+        B(T, int);
+    };
+    B(int, int = later) -> B<int>;
+    B(char, int = nowhere) -> B<char>;
+    static constexpr int later = 3;
+};
