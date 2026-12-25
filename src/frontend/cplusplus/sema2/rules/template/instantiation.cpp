@@ -1794,6 +1794,16 @@ TemplateRules::constrained_friend(Class made, Function function,
     return found;
 }
 
+/* [temp.inst]/3: "for the purpose of determining whether an instantiated
+   redeclaration is valid according to [basic.def.odr] and [class.mem], a
+   declaration that corresponds to a definition in the template is considered to
+   be a definition." */
+bool TemplateRules::defined_by_friend(Function function)
+{
+    auto from = function.instantiated_from();
+    return from && function.friend_of_instance() && from->is_defined();
+}
+
 /* [temp.inst]/3: the friends' declarations are instantiated with the
    class: one declared elsewhere is befriended as it is; one a definition
    here first declared (hidden) is made with the class's arguments, its
@@ -1855,10 +1865,9 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
             earlier =
                 context.hidden_friend(function->scope(), function->name(),
                                       context.parameter_list(*parameters));
-        /* [namespace.memdef]/3: a declaration alone declares one the
-           namespace has declared before again */
-        if (!earlier && !function->is_defined() &&
-            !function->trailing_requires_clause()) {
+        /* [namespace.memdef]/3: one the namespace has declared before is
+           declared again */
+        if (!earlier && !function->trailing_requires_clause()) {
             ParameterList list = context.parameter_list(*parameters);
             for (Declaration d :
                  context.lookup_in(function->scope(), function->name()))
@@ -1876,12 +1885,8 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
             earlier = constrained_friend(made, *function, *parameters);
         /* [basic.def.odr]/1 */
         bool defined = false;
-        if (earlier) {
-            defined = earlier->is_defined();
-            if (auto from = earlier->instantiated_from();
-                from && earlier->friend_of_instance())
-                defined = defined || from->is_defined();
-        }
+        if (earlier)
+            defined = earlier->is_defined() || defined_by_friend(*earlier);
         if (defined && function->is_defined()) {
             failed.add(context.ill_formed(function->where(), "basic.def.odr",
                                           "redefinition of '{}'",
@@ -1890,10 +1895,19 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
                          "previous definition is here");
             continue;
         }
-        if (earlier) {
+        if (earlier && !(earlier->declared_return_type() == *returns)) {
             failed.add(context.not_yet(pattern.where(), "temp.friend",
                                        "a friend function two specializations "
                                        "define or declare differently"));
+            continue;
+        }
+        /* (its definition is this friend's from here on) */
+        if (earlier) {
+            Function defined_here = *earlier;
+            defined_here.mark_inline(context);
+            defined_here.mark_friend_of_instance(context, made);
+            context.instantiated_from(defined_here, *function);
+            context.befriend(made, defined_here);
             continue;
         }
         Function declared = context.declare_hidden_function(

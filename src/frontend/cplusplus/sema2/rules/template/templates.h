@@ -203,6 +203,8 @@ class TemplateRules
     explicit TemplateRules(Context &context) : context(context)
     {
     }
+    /* whether an instantiated class's friend declaration defines `function` */
+    static bool defined_by_friend(Function function);
     /* where the call is, for a note */
     Optional<Location> called_at;
     /* [temp.deduct.call]: the specialization of the function template

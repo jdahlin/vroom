@@ -2493,7 +2493,9 @@ sema2-array-alignment	compiles
 sema2-array-bound-deduction	compiles
 sema2-array-bound-ordering	compiles
 sema2-array-captures	compiles
+sema2-array-filler	compiles
 sema2-array-new-bounds	compiles
+sema2-array-of-const-handler	compiles
 sema2-arrow-to-dependent-class	compiles
 sema2-assignment	compiles
 sema2-atomic-class-list	compiles
@@ -2742,6 +2744,7 @@ sema2-friend-constrained-declaration	compiles
 sema2-friend-declared-template	compiles
 sema2-friend-deduced-return	compiles
 sema2-friend-default-arguments	compiles
+sema2-friend-defines-declared-function	compiles
 sema2-friend-dependent	compiles
 sema2-friend-instance	compiles
 sema2-friend-lookup	compiles

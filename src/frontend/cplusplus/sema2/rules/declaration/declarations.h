@@ -1415,7 +1415,8 @@ class DeclarationRules
                                     ParameterList parameters);
     Analysed<Function> friend_function(const DeclaratorMeaning &meaning,
                                        Class befriending,
-                                       const DeclSpecifiers &flags);
+                                       const DeclSpecifiers &flags,
+                                       bool defines = false);
     Analysed<Type> friend_class(syntax::ElaboratedClassSpecifier written);
     /* [temp.mem]/1: `inner`, a member template below another head `outer` */
     Optional<MemberFunctionBody>
