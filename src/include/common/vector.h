@@ -29,6 +29,7 @@
 
 #include "common/allocator.h"
 #include "common/asan.h"
+#include "common/attributes.h"
 #include "common/fail.h"
 #include "common/checked-arithmetic.h"
 
@@ -250,7 +251,7 @@ template <typename T, typename Allocator = HeapAllocator> class vector
         room = static_cast<uint32_t>(wanted);
     }
 
-    [[no_unique_address]] Allocator memory{};
+    VNO_UNIQUE_ADDRESS Allocator memory{};
     T *elements = nullptr;
     uint32_t count = 0;
     uint32_t room = 0;

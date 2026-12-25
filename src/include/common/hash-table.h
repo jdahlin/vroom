@@ -59,6 +59,7 @@
 #include <utility>
 
 #include "common/allocator.h"
+#include "common/attributes.h"
 #include "common/fail.h"
 #include "common/hash.h"
 
@@ -241,7 +242,7 @@ template <typename Slot, typename Allocator> class ProbeTable
         used--;
     }
 
-    [[no_unique_address]] Allocator memory{};
+    VNO_UNIQUE_ADDRESS Allocator memory{};
     Slot *slots = nullptr;
     uint32_t slot_count = 0; /* a power of two, or 0 */
     uint32_t allocated = 0;  /* at least slot_count */
