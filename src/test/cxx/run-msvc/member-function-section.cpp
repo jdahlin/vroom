@@ -1,5 +1,3 @@
-/* cxx-run-xfail: x86-64 -O0 symbols differ from clang's (TODO.md: C++ x86-64 -O0 symbol attributes) */
-/* cxx-run-xfail-levels: 0 */
 // [ext:gnu_attributes] section on a member function declared in its class
 // (abseil's LowLevelAlloc::Alloc): the definition, in the class or out of
 // it, goes into that section.

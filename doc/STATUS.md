@@ -77,9 +77,9 @@ judges them, by `-std=`:
 
 "We accept" is the column to read: programs clang rejects and vcc does not.
 
-**C++, `sema2`.**  Of clang's 1,017 C++20 runs 950 agree, 43 meet something not
-written yet and 24 are not parsed; none is wrong.  Of our 3,760 C++20 programs 3,759
-compile and run (`static-local-of-uncalled-function` is refused).  It does not stand alone yet: no debug information, no edition below
+**C++, `sema2`.**  Of clang's 1,017 C++20 runs 952 agree, 41 meet something not
+written yet and 24 are not parsed; none is wrong.  Our 3,873 C++20 programs all
+compile and run.  It does not stand alone yet: no debug information, no edition below
 C++20.  The list is in
 [PLAN-sema2-migration.md](PLAN-sema2-migration.md), "Switching".
 
@@ -99,11 +99,11 @@ x86-64 Linux, `94116f7718`:
 | Suites | Result |
 |---|---|
 | C: `vcc` -O0, `gcc` -O2, `tcc` -O2, `gcc-dg` -O0, `gcc-execute` | 570, 1,615, 105 pass; the last two at `20d057578a`: 1,850 and 120 pass, 36 expected failures in `gcc-dg` |
-| C++: `cxx-run` -O0 and -O2 | 3,873 and 3,883 pass; 10 expected failures at -O0 |
+| C++: `cxx-run` -O0 and -O2 | 3,998 pass at each (2026-12-25) |
 | C++: `cxx-spec`, `cxx-mangle`, `cxx-mangle-unit`, `cxx-abi` | 590, 15, 45, 23 pass |
 | C++: `cxx-sema` | 4,955 as recorded (the record includes disagreements with clang, above) |
-| `sema2-programs`, `sema2-run` -O2, `sema2-claims` | 3,759, 3,759, 4,802 pass; 1 program refused, as recorded |
-| `sema2-run` -O0 | **25 of 3,759 fail**: symbols differ from clang's.  Not in CI |
+| `sema2-programs`, `sema2-run` -O2, `sema2-claims` | 3,873 and 3,873 programs pass, `sema2-claims` differs nowhere (2026-12-25) |
+| `sema2-run` -O0 | 3,873 pass, symbols included.  Not in CI by that name: `cxx-run` is the same on Linux |
 | VIR: `vir`, `vir-shape`, `vir-vectorize`, `vir-slots` | 1,523, 84, 4, 44 pass |
 | `abi`, `eh`, `bitint`, `x86-intrinsics`, `builtin-consistency` | 44, 43, 76, 2,101, 2 pass; 2 expected failures in `bitint` |
 | `vas-obj`, `vlink-opts`, `vlink-dyn` | 226, 79, 48 pass; 1 expected failure in `vas-obj` |

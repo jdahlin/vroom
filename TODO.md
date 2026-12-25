@@ -29,8 +29,7 @@ by its effect, whoever found it and however sure it is.
   compile function"** from `-O1`: `vir/pass/narrow-parameters.cpp`.
 - [ ] **R24-8 [R] Returns-twice functions are listed in four places** (`prepass.cpp` twice,
   `lowering-driver.cpp`, `opt/tail.cpp`); none has `vfork` or `getcontext`.
-- [ ] **R24-17 [P] `vtest sema2-run -O 0` fails 25 of 3,759** (symbols differ from clang's), and neither
-  `sema2-run` nor `sema2-claims` is in CI.
+- [ ] **R24-17 [P] `sema2-claims` is not in CI.**  (`cxx-run` is, and is `sema2-run` for C++20 and later on Linux.)
 - [ ] **R24-18 [P] `v++ x.cpp -o /dev/null` fails** ("cannot create a temporary object next to /dev/null").
 - [ ] **R24-26 [P, reviewer] `--fix` writes the lexer's copy of a file**: a byte order mark becomes spaces and, with
   `-std=c11`, every trigraph is rewritten.  By reading, it overwrites a file changed since it was read.
@@ -1290,14 +1289,6 @@ Refused with an error, not miscompiled; clang and gcc compile them.  The generat
   (`vir/pass/induction-offsets.cpp`) replaces `i` by the byte offset `i * 4`; debug info has no expression
   that says `offset / 4`, so gdb prints `<optimized out>` for `i` at -O1 (and -O2 when the pass fires).
   `src/test/debug-info/optimized-counter.c` runs at -O2 only for this.  Validated by: it at -O1 too.
-
-- [ ] **C++ x86-64 -O0 symbol attributes.**  Programs of `src/test/cxx/run` marked `cxx-run-xfail` with
-  `cxx-run-xfail-levels: 0` have a `NAME.symbols` that is clang's -O0 list on x86-64 and vcc's object differs:
-  `__cxx_global_var_init*` of an inline or template static variable is not in the variable's COMDAT group,
-  `_ZTH` (thread-local wrapper), inline variables and member functions of templates with
-  `-ffunction-sections` lack their group, a constant `static` that clang emits (`_ZL1c`) is not emitted, and
-  `__clang_call_terminate` is not defined where clang's would be (the tests that flag `cxx-run-symbols-differ` or
-  `cxx-run-local-names-differ` have no `.symbols`).  Validated by: `vtest cxx-run -O 0` XPASS on each.
 
 ## vlink, PE: a section aligned past the image's section alignment (2026-12-24)
 An object whose section asks for 8192 bytes (`alignas(1 << 13) int x = 7;`,

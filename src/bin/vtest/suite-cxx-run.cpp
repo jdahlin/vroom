@@ -11,7 +11,6 @@
  *                     comma-separated: all must hold;
  *                     feature=NAME: the host CPU has it (host-cpu.h)
  *   cxx-run-xfail: ITEM    a known bug (TODO.md): a failure counts as xfail, a pass is an error
- *   cxx-run-xfail-levels: L  ... at those -O levels only (digits)
  * NAME.symbols (-O0 only, made by --bless, absent when vcc's names are not clang's: the program runs
  * code where clang has constant data): the symbols the main object defines.
  */
@@ -209,7 +208,6 @@ void run_declare(Test &test, const RunContext *ctx)
         test.tag(tag);
     const Host &h = *ctx->h;
     const Options &o = *ctx->o;
-    const char *name = ctx->name;
     const char *path = ctx->path;
     char *source = ctx->source;
     const bool hosted = ctx->hosted;
@@ -255,34 +253,9 @@ void run_declare(Test &test, const RunContext *ctx)
     if (!xfail)
         if (const char *bug = directive_xfail(*ctx->spec, h, o))
             xfail = text_dup(bug);
-    if (xfail &&
-        expect_arch) { /* an x86-64 gap that arm64 does not have: xfail-aarch64.tsv, NAME TAB pass TAB why */
-        static Array<SkipEntry> passes;
-        static bool read = false;
-        if (!read) {
-            read = true;
-            char *file = text_format("%s/src/test/cxx/run/xfail-aarch64.tsv",
-                                     h.source_root);
-            skip_table_read(file, &passes);
-        }
-        if (skip_find(passes, name))
-            xfail = nullptr;
-    }
     /* (each marks a bug of the old analysis) */
-    const bool sema2 = flags_use_sema2(h, flags);
-    if (sema2)
+    if (flags_use_sema2(h, flags))
         xfail = nullptr;
-    if (xfail) {
-        /* cxx-run-xfail-levels: 23: the known failure is at -O2 and -O3 only */
-        if (char *levels = directive_text(source, "cxx-run-xfail-levels")) {
-            if (!strchr(levels, o.level[strlen(o.level) - 1]))
-                xfail = nullptr;
-            /* (-O0 alone: x86-64's symbols differ from clang's, which a Windows run does not judge) */
-            if (!strcmp(levels, "0") && strstr(h.native_triple, "windows-msvc"))
-                xfail = nullptr;
-            free(levels);
-        }
-    }
     /* at -O0 the object defines the symbols NAME.symbols lists (above -O0 an inlined function may be gone) */
     /* (clang's symbols are ELF's: a Windows object is COFF, and its names are not those of the Itanium-named symbol files) */
     if (!strcmp(o.level, "-O0") && !strstr(h.native_triple, "windows-msvc")) {
