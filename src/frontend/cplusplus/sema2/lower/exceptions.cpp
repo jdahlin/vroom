@@ -105,6 +105,15 @@ Value Lowering::runtime_call(const char *name, CheckedSpan<const Value> given,
     return made;
 }
 
+/* whether a try block's handlers are in or around the unwind node `node` */
+bool Lowering::handler_around(uint32_t node) const
+{
+    for (uint32_t n = node; n; n = unwind_nodes[n - 1].outer)
+        if (unwind_nodes[n - 1].entry.kind == LiveObject::Kind::Try)
+            return true;
+    return false;
+}
+
 /* a node for each of the first `depth` entries, made around it; the
    innermost's number (0: nothing to undo) */
 uint32_t Lowering::unwind_node(uint32_t depth, FunctionBuilder &b)
@@ -118,9 +127,16 @@ uint32_t Lowering::unwind_node(uint32_t depth, FunctionBuilder &b)
     for (; i < depth; i++) {
         LiveObject &entry = live[i];
         if ((function_terminates && i < parameters_live) ||
-            entry.kind == LiveObject::Kind::Done ||
-            (entry.kind == LiveObject::Kind::Object &&
-             (!entry.of || trivially_destructible(*entry.of))))
+            entry.kind == LiveObject::Kind::Done)
+            continue;
+        /* (the stack a variable length array took: this function runs on
+           after it in a handler alone) */
+        bool needless = entry.kind == LiveObject::Kind::Object;
+        if (needless && entry.of)
+            needless = trivially_destructible(*entry.of);
+        else if (needless)
+            needless = !handler_around(outer);
+        if (needless)
             continue;
         unwind_nodes.append({.entry = entry,
                              .outer = outer,

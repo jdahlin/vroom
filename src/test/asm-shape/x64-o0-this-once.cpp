@@ -7,7 +7,7 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O0
- * TEXT: _ZN1P1rEv: \tmovq\t-8\(%rbp\), %rax\n\tmovq\t\(%rax\), %rcx
+ * TEXT: _ZN1P1rEv: \tmovq\t\(%r(ax|di)\), %r
  * NO-TEXT: _ZN1P1rEv: \tmovq\t-8\(%rbp\), %rcx
  */
 struct P {

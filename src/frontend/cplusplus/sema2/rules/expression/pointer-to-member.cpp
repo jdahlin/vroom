@@ -90,7 +90,8 @@ ExpressionRules::address_of_member(UnaryOperation written)
                 of_object = of_object || f->object_class();
     if (!of_object)
         return Optional<Expression>();
-    auto set = overload_set(*template_id, *found, template_id, at);
+    auto set =
+        overload_set(*template_id, *found, template_id, at, named->written);
     if (!set)
         return set.failure();
     return Optional<Expression>(*set);

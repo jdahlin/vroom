@@ -220,7 +220,8 @@ void run_one(Run &r)
 {
     Array<char *> args = run_options(r);
     for (const char *option :
-         {"-fsyntax-only", "-fsema2", "-fno-color-diagnostics"})
+         {"-fsyntax-only", "-fsema2", "-fno-color-diagnostics",
+          "-fno-caret-diagnostics"})
         args.add() = text_dup(option);
     if (r.arm64) {
         args.add() = text_dup("--target=aarch64-linux-gnu");
@@ -270,8 +271,9 @@ void run_one(Run &r)
     bool in_error = strstr(diagnostics, "-fsema2: analysed what parsed");
     /* (the record has the errors of the main file alone: one in a copy the
        file includes of itself, which has its name, is left out by the
-       include stack printed before it) */
+       include stack printed before the first of them) */
     bool included = false;
+    bool in_copy = false;
     /* the last warning's PATH:LINE:COL; the last error is at the same */
     const char *warned = nullptr;
     size_t warned_length = 0;
@@ -321,7 +323,6 @@ void run_one(Run &r)
                     !after_warning)
                     error = note;
         if (error) {
-            bool in_copy = false;
             *error = 0;
             /* PATH:LINE:COL */
             char *column = strrchr(line, ':');
@@ -338,7 +339,7 @@ void run_one(Run &r)
                         (n == name_length || line[n - name_length - 1] == '/');
                     if (ours)
                         number = atoi(row + 1);
-                    in_copy = ours && included;
+                    in_copy = ours && (included || in_copy);
                 }
             }
             bool judged = !r.crash || number < r.crash;

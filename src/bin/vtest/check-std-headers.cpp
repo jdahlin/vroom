@@ -23,10 +23,11 @@ constexpr std::array<const char *, 15> allowed_headers = {
     "source_location", "ranges",  "string_view"};
 
 /* directories whose files are not part of vcc: test inputs, the compiled program's headers and
-   run-time library, the host-only tools that link clang, and vbuild */
-constexpr std::array<const char *, 5> exempt = {
-    "src/test/", "src/headers/", "src/runtime/", "src/tools/clang-builtins/",
-    "src/bin/vbuild/"};
+   run-time library, the host-only tools that link clang or Alive2, and vbuild */
+constexpr std::array<const char *, 6> exempt = {
+    "src/test/",       "src/headers/",
+    "src/runtime/",    "src/tools/clang-builtins/",
+    "src/bin/vbuild/", "src/bin/virprove/"};
 
 constexpr std::array<const char *, 5> suffixes = {".c", ".cpp", ".h", ".hpp",
                                                   ".inc"};

@@ -1,18 +1,53 @@
 sema2-immediate-function-named.cpp:15:17: error: constexpr variable 'cp' must be initialized by a constant expression [dcl.constexpr]
+   15 | constexpr int (*cp)() = c;
+      |                 ^       - pointer to a consteval declaration is not a constant expression
 sema2-immediate-function-named.cpp:15:25: note: pointer to a consteval declaration is not a constant expression
 sema2-immediate-function-named.cpp:20:16: error: cannot take address of consteval function 'c' outside of an immediate invocation [expr.prim.id]
+   20 | void i() { fwd(c); val(c); val(t<int>); }
+      |                ^
 sema2-immediate-function-named.cpp:20:24: error: cannot take address of consteval function 'c' outside of an immediate invocation [expr.prim.id]
+   20 | void i() { fwd(c); val(c); val(t<int>); }
+      |                        ^
 sema2-immediate-function-named.cpp:20:32: error: cannot take address of consteval function 't' outside of an immediate invocation [expr.prim.id]
+   20 | void i() { fwd(c); val(c); val(t<int>); }
+      |                                ^
 sema2-immediate-function-named.cpp:28:17: error: cannot take address of consteval function 'c' outside of an immediate invocation [expr.prim.id]
+   28 | void g() { take(c); taker(c); }
+      |                 ^
 sema2-immediate-function-named.cpp:28:27: error: cannot take address of consteval function 'c' outside of an immediate invocation [expr.prim.id]
+   28 | void g() { take(c); taker(c); }
+      |                           ^
 sema2-immediate-function-named.cpp:5:14: error: cannot take address of consteval function 'c' outside of an immediate invocation [expr.prim.id]
+    5 | int (*p)() = c;
+      |              ^
 sema2-immediate-function-named.cpp:6:14: error: cannot take address of consteval function 'c' outside of an immediate invocation [expr.prim.id]
+    6 | int (&r)() = c;
+      |              ^
 sema2-immediate-function-named.cpp:7:10: error: cannot take address of consteval function 'c' outside of an immediate invocation [expr.prim.id]
+    7 | auto a = c;
+      |          ^
 sema2-immediate-function-named.cpp:8:11: error: cannot take address of consteval function 'c' outside of an immediate invocation [expr.prim.id]
+    8 | auto &b = c;
+      |           ^
 sema2-immediate-function-named.cpp:11:15: error: cannot take address of consteval function 't' outside of an immediate invocation [expr.prim.id]
+   11 | int (*tp)() = t<int>;
+      |               ^
 sema2-immediate-function-named.cpp:12:15: error: cannot take address of consteval function 't' outside of an immediate invocation [expr.prim.id]
+   12 | int (&tr)() = t<int>;
+      |               ^
 sema2-immediate-function-named.cpp:15:25: error: cannot take address of consteval function 'c' outside of an immediate invocation [expr.prim.id]
+   15 | constexpr int (*cp)() = c;
+      |                         ^
 sema2-immediate-function-named.cpp:17:18: error: cannot take address of consteval function 's' outside of an immediate invocation [expr.prim.id]
+   17 | int (&sr)() = S::s;
+      |                  ^
 sema2-immediate-function-named.cpp:18:18: error: cannot take address of consteval function 's' outside of an immediate invocation [expr.prim.id]
+   18 | int (*sp)() = S::s;
+      |                  ^
 sema2-immediate-function-named.cpp:22:19: error: cannot take address of consteval function 'within' outside of an immediate invocation [expr.prim.id]
+   22 | bool (&wr)(int) = within<int>;
+      |                   ^
 sema2-immediate-function-named.cpp:23:19: error: cannot take address of consteval function 'within' outside of an immediate invocation [expr.prim.id]
+   23 | bool (*wp)(int) = within<int>;
+      |                   ^
+17 errors generated.

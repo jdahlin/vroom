@@ -1,39 +1,120 @@
 sema2-declaration-mismatches.cpp:6:24: error: non-constexpr declaration of 'f5' follows constexpr declaration [dcl.constexpr]
+    5 | template<typename T> constexpr T f5(T);
+      |                                  - previous declaration is here
+    6 | template<typename T> T f5(T);
+      |                        ^
 sema2-declaration-mismatches.cpp:5:34: note: previous declaration is here
 sema2-declaration-mismatches.cpp:8:5: error: non-constexpr declaration of 'n1::f7' follows constexpr declaration [dcl.constexpr]
+    7 | constexpr int f7();
+      |               - previous declaration is here
+    8 | int f7();
+      |     ^
 sema2-declaration-mismatches.cpp:7:15: note: previous declaration is here
 sema2-declaration-mismatches.cpp:10:15: error: consteval declaration of 'n1::g7' follows non-constexpr declaration [dcl.constexpr]
+    9 | int g7();
+      |     - previous declaration is here
+   10 | consteval int g7();
+      |               ^
 sema2-declaration-mismatches.cpp:9:5: note: previous declaration is here
 sema2-declaration-mismatches.cpp:14:16: error: cannot form pointer to 'decltype(auto)' [dcl.type.auto.deduct]
+   14 | decltype(auto) *f3();
+      |                ^
 sema2-declaration-mismatches.cpp:15:7: error: 'decltype(auto)' cannot be combined with other type specifiers [dcl.type.auto.deduct]
+   15 | const decltype(auto) f4();
+      |       ^
 sema2-declaration-mismatches.cpp:16:16: error: cannot form reference to 'decltype(auto)' [dcl.type.auto.deduct]
+   16 | decltype(auto) &f9();
+      |                ^
 sema2-declaration-mismatches.cpp:17:24: error: cannot form array of 'decltype(auto)' [dcl.spec.auto]
+   17 | decltype(auto) (&f10())[10];
+      |                        ^
 sema2-declaration-mismatches.cpp:23:9: error: 'v' is unavailable [ext:gnu_attributes]
+   21 | int v __attribute__((unavailable));
+      |     - 'v' has been explicitly marked unavailable here
+   22 | struct S { int m __attribute__((unavailable("no"))); static int s __attribute__((unavailable)); int ok; };
+   23 | int a = v; int b(S s) { return s.m + s.ok; } int c = S::s;
+      |         ^
 sema2-declaration-mismatches.cpp:21:5: note: 'v' has been explicitly marked unavailable here
 sema2-declaration-mismatches.cpp:23:34: error: 'm' is unavailable: no [ext:gnu_attributes]
+   22 | struct S { int m __attribute__((unavailable("no"))); static int s __attribute__((unavailable)); int ok; };
+      |                - 'm' has been explicitly marked unavailable here
+   23 | int a = v; int b(S s) { return s.m + s.ok; } int c = S::s;
+      |                                  ^
 sema2-declaration-mismatches.cpp:22:16: note: 'm' has been explicitly marked unavailable here
 sema2-declaration-mismatches.cpp:23:57: error: 's' is unavailable [ext:gnu_attributes]
+   22 | struct S { int m __attribute__((unavailable("no"))); static int s __attribute__((unavailable)); int ok; };
+      |                                                                 - 's' has been explicitly marked unavailable here
+   23 | int a = v; int b(S s) { return s.m + s.ok; } int c = S::s;
+      |                                                         ^
 sema2-declaration-mismatches.cpp:22:65: note: 's' has been explicitly marked unavailable here
 sema2-declaration-mismatches.cpp:29:28: error: template parameter has a different kind in template redeclaration [temp.over.link]
+   28 | template <int N> struct F {};
+      |               - previous template declaration is here
+   29 | struct A { template <class T> friend struct F; };
+      |                            ^
 sema2-declaration-mismatches.cpp:28:15: note: previous template declaration is here
 sema2-declaration-mismatches.cpp:34:26: error: too many template parameters in template redeclaration [temp.over.link]
+   33 | template <int N> struct F {};
+      |                         - previous template declaration is here
+   34 | struct A { template <int N, int M> friend struct F; };
+      |                          ^
 sema2-declaration-mismatches.cpp:33:25: note: previous template declaration is here
 sema2-declaration-mismatches.cpp:39:45: error: requires clause differs in template redeclaration [temp.over.link]
+   39 | struct A { template <class T> friend struct F; };
+      |                                             ^
 sema2-declaration-mismatches.cpp:44:51: error: requires clause differs in template redeclaration [temp.over.link]
+   44 | struct A { template <class T> requires (sizeof(T) == 1) friend struct N::F; };
+      |                                                   ^
 sema2-declaration-mismatches.cpp:56:37: error: too many template arguments for template 'foo' [temp.arg]
+   56 | void func() { bar f; f.foo<10>(); f.foo<10, 10>(); }
+      |                                     ^
 sema2-declaration-mismatches.cpp:61:45: warning: nested designators are a C99 extension [-Wc99-designator]
+   61 | S f(); T t1 = {.s = f()}; T t2 = {.s = f(), .s.a = 0};
+      |                                             ^
 sema2-declaration-mismatches.cpp:61:45: error: initializer would partially override prior initialization of object of type 'n10::S' with non-trivial destruction [dcl.init.aggr]
+   61 | S f(); T t1 = {.s = f()}; T t2 = {.s = f(), .s.a = 0};
+      |                                        -    ^
+      |                                        |
+      |                                        previous initialization is here
 sema2-declaration-mismatches.cpp:61:40: note: previous initialization is here
 sema2-declaration-mismatches.cpp:66:25: error: explicit template instantiation cannot have a definition; if this definition is meant to be an explicit specialization, add '<>' after the 'template' keyword [temp.expl.spec]
+   66 | template class X0<double> { };
+      |                         ^
 sema2-declaration-mismatches.cpp:67:23: error: explicit template instantiation cannot have a definition; if this definition is meant to be an explicit specialization, add '<>' after the 'template' keyword [temp.expl.spec]
+   67 | template struct X0<int> {};
+      |                       ^
 sema2-declaration-mismatches.cpp:73:1: error: extraneous template parameter list in template specialization [temp.expl.spec]
+   73 | template <> template <> struct Foo<int>::Bar<void> {};
+      | ^
 sema2-declaration-mismatches.cpp:74:27: error: no function template matches function template specialization 'f' [temp.expl.spec]
+   74 | template <> int Foo<int>::f() { return 1; }
+      |                           ^
 sema2-declaration-mismatches.cpp:78:60: warning: implicit conversion from 'int' to 'char' changes value from 300 to 44 [-Wconstant-conversion]
+   78 | template <class T> struct S { enum E : T; enum E : T { X = 300 }; enum class G : T; enum class G : T { Y }; };
+      |                                                            ^
 sema2-declaration-mismatches.cpp:78:60: error: enumerator value evaluates to 300, which cannot be narrowed to type 'char' [dcl.init.list]
+   78 | template <class T> struct S { enum E : T; enum E : T { X = 300 }; enum class G : T; enum class G : T { Y }; };
+      |                                                            ^
+   79 | S<int> ok; static_assert(S<int>::X == 300 && int(S<int>::G::Y) == 0);
+   80 | S<char> bad;
+      |         - in instantiation of template class 'n13::S<char>' requested here
 sema2-declaration-mismatches.cpp:80:9: note: in instantiation of template class 'n13::S<char>' requested here
 sema2-declaration-mismatches.cpp:86:35: warning: ISO C++ does not allow an attribute list to appear here [-Wcxx-attribute-extension]
+   86 | template <class T> struct S : T { [[deprecated]] using typename T::x; using T::y [[deprecated]]; };
+      |                                   ^
 sema2-declaration-mismatches.cpp:86:82: warning: ISO C++ does not allow an attribute list to appear here [-Wcxx-attribute-extension]
+   86 | template <class T> struct S : T { [[deprecated]] using typename T::x; using T::y [[deprecated]]; };
+      |                                                                                  ^
 sema2-declaration-mismatches.cpp:91:56: error: 'Gone' is unavailable [ext:gnu_attributes]
+   91 | struct __attribute__((unavailable)) Gone { int m(); }; Gone g; __attribute__((unavailable)) Gone h;
+      |                                     -                  ^
+      |                                     |
+      |                                     'Gone' has been explicitly marked unavailable here
 sema2-declaration-mismatches.cpp:91:37: note: 'Gone' has been explicitly marked unavailable here
 sema2-declaration-mismatches.cpp:91:93: error: 'Gone' is unavailable [ext:gnu_attributes]
+   91 | struct __attribute__((unavailable)) Gone { int m(); }; Gone g; __attribute__((unavailable)) Gone h;
+      |                                     -                                                       ^
+      |                                     |
+      |                                     'Gone' has been explicitly marked unavailable here
 sema2-declaration-mismatches.cpp:91:37: note: 'Gone' has been explicitly marked unavailable here
+4 warnings and 23 errors generated.

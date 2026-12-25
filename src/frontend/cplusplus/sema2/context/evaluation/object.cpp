@@ -646,8 +646,22 @@ Evaluated Evaluator::locate_name(Expression name)
         return value(initializing->object);
     if (defining && variable->scope().kind() == ScopeKind::FunctionParameters)
         return violated(Violation::None, name);
-    if (reference)
-        return variable_value(name, *variable);
+    if (reference) {
+        Evaluated known = variable_value(name, *variable);
+        /* [expr.const]/8 (P2280R4): a reference of unknown binding refers to
+           an object "whose lifetime ... includes the entire constant
+           evaluation": the address of the variable stands for its, equal
+           to itself alone, and nothing is read through it */
+        if (!known && failure.status == EvaluationStatus::NotConstant &&
+            !folding() &&
+            context.has(
+                LanguageFeature::UnknownReferencesInConstantExpressions) &&
+            variable->constant_state() != ConstantState::Evaluating) {
+            failure = {};
+            return value(ConstantAddress::of_variable(variable->index()));
+        }
+        return known;
+    }
     if (auto layout = context.layout(variable->type());
         layout && layout->size > ConstantAddress::size_limit)
         return unsupported(name, "an object of this size");
@@ -695,6 +709,9 @@ Evaluated Evaluator::base_to_derived(Expression at, ConstantAddress object,
     if (!from || !to)
         return unsupported(at, "this conversion to a derived class");
     uint64_t offset = to->find_base(*from).first_offset;
+    if (unknown_reference(object))
+        return stated(at, "cannot cast an object of unknown dynamic type to a "
+                          "derived class");
     Optional<Type> whole;
     if (auto in = view(object))
         whole = context.bound_type(in->type);
@@ -1210,6 +1227,13 @@ bool Evaluator::modifiable(Expression at, ConstantAddress to)
         if (at.kind() == ExpressionKind::Member &&
             at.accessed_member().is_mutable())
             return true;
+        Type target = at.type();
+        if (at.kind() == ExpressionKind::New)
+            target = target.as_pointer()->pointee();
+        if (reads_mutable(context,
+                          context.bound_type(memory[*place].block.type),
+                          to.offset(), target))
+            return true;
         (void)violated(Violation::StatedOfType, at);
         failure.what = "modification of object of const-qualified type '{}' "
                        "is not allowed in a constant expression";
@@ -1404,7 +1428,8 @@ Evaluated Evaluator::constant_address(uint64_t bits, Expression at,
         Variable variable = *context.declaration(a.declaration()).as_variable();
         /* [expr.const]/11: "the address of an object with static storage
            duration" */
-        if (variable.storage_duration() != StorageDuration::Static ||
+        if (variable.type().as_reference() ||
+            variable.storage_duration() != StorageDuration::Static ||
             variable.is_thread_local() ||
             variable.scope().kind() == ScopeKind::FunctionParameters)
             return violated(Violation::PointerToVariable, at, variable);

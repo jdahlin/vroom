@@ -1,7 +1,22 @@
 sema2-alias-ill-formed.cpp:4:14: error: a typedef-name redeclared as another type [dcl.typedef]
+    4 | typedef long F(int);           /* [dcl.typedef]/6 */
+      |              ^
 sema2-alias-ill-formed.cpp:6:7: error: a typedef-name redeclared as another type [dcl.typedef]
+    6 | using V = long;
+      |       ^
 sema2-alias-ill-formed.cpp:7:12: error: an array of functions [dcl.array]
+    7 | typedef F H[2];                /* [dcl.array]/1 */
+      |            ^
 sema2-alias-ill-formed.cpp:8:3: error: a function returning a function [dcl.fct]
+    8 | F nf();                        /* [dcl.fct]/11 */
+      |   ^
 sema2-alias-ill-formed.cpp:10:6: error: functions that differ only in their return type cannot be overloaded [over.load]
+   10 | long g(int);                   /* [over.load] */
+      |      ^
 sema2-alias-ill-formed.cpp:12:14: error: a pointer to a reference [dcl.ref]
+   12 | using W2 = W *;                /* [dcl.ptr]/4 */
+      |              ^
 sema2-alias-ill-formed.cpp:13:5: error: redefinition as a different kind of entity [basic.scope.declarative]
+   13 | int V;                         /* [basic.scope.declarative]/4 */
+      |     ^
+7 errors generated.

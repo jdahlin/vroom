@@ -283,6 +283,12 @@ VPRIV void a64_vir_asm_lower(A64VirContext *context, uint32_t b,
             a64_label_edge_add(e, labels[k]);
             e->label_reference_counts[labels[k]]++;
         }
+        /* What follows is a block of its own to the record passes (codegen/opt.cpp), as behind an
+           invoke: a store there does not make one in front of the asm dead, which its labels may
+           read. */
+        const uint32_t behind = a64_label_new(e);
+        e->label_reference_counts[behind] |= CODEGEN_LABEL_EXTERNAL;
+        a64_record_emit(e, A64OpLabel)->label = behind;
         if (a64_vir_edge_is_plain(context, b, 0))
             a64_vir_goto_emit(context, b, a64_vir_block_chase(context, fall));
         else

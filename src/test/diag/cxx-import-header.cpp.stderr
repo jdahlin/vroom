@@ -1,8 +1,7 @@
 cxx-import-header.cpp:3:8: error: header file "cxx-import-header.h" (aka './cxx-import-header.h') cannot be imported because it is not known to be a header unit
     3 | import "cxx-import-header.h";
       |        ^
-cxx-import-header.cpp:3:1: error: the C++ front end does not handle a declaration the parser kept as tokens yet
+cxx-import-header.cpp:3:8: error: expected an identifier in the module-name ([module.unit])
     3 | import "cxx-import-header.h";
-      | ^      - the parser stopped at '"cxx-import-header.h"': expected an identifier in the module-name ([module.unit])
-cxx-import-header.cpp:3:8: note: the parser stopped at '"cxx-import-header.h"': expected an identifier in the module-name ([module.unit])
+      |        ^
 2 errors generated.

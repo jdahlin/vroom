@@ -4,9 +4,6 @@
    result, which a pad cannot take (SPEC-vir.md 8.8); trivial or dead, it
    goes, at -O1 too (libc++'s function::operator=(function&&), Stockfish) */
 //% flags -fexceptions
-/* cxx-run-symbols-differ: vcc names its LSDA and personality reference with
-   local labels (.Lvcclsda, .Lvcc_personality), clang -O0 with symbols
-   (GCC_except_table, DW.ref.__gxx_personality_v0, __clang_call_terminate) */
 struct Base {
     virtual void destroy() = 0;
     virtual void destroy_deallocate() = 0;

@@ -1,53 +1,164 @@
 sema2-argument-spelling.cpp:7:11: error: 'Show<A<'a'>>' is an incomplete type [expr.type.conv]
+    5 | template <class T> struct Show; template <char C> struct A {}; template <short S> struct B {}; template <auto V> struct D {}; template <E> struct H {}; template <F> struct I {}; template <N::G> struct J {}; template <auto... V> struct K {}; template <int *> struct L {}; template <int &> struct M {}; template <bool, wchar_t, char16_t> struct O {}; template <class T, T V> struct Q {}; template <int N::S::*> struct R {}; template <N::S> struct U {};
+      |                           - forward declaration of 'Show'
+    6 | template <template <class> class> struct W {}; template <double> struct X {}; template <unsigned long, unsigned char> struct Y {};
+    7 | int x01 = Show<A<'a'>>();
+      |           ^
 sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
 sema2-argument-spelling.cpp:8:11: error: 'Show<A<'\x01'>>' is an incomplete type [expr.type.conv]
+    5 | template <class T> struct Show; template <char C> struct A {}; template <short S> struct B {}; template <auto V> struct D {}; template <E> struct H {}; template <F> struct I {}; template <N::G> struct J {}; template <auto... V> struct K {}; template <int *> struct L {}; template <int &> struct M {}; template <bool, wchar_t, char16_t> struct O {}; template <class T, T V> struct Q {}; template <int N::S::*> struct R {}; template <N::S> struct U {};
+      |                           - forward declaration of 'Show'
+  ...
+    8 | int x02 = Show<A<1>>();
+      |           ^
 sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
 sema2-argument-spelling.cpp:9:11: error: 'Show<B<1>>' is an incomplete type [expr.type.conv]
+    5 | template <class T> struct Show; template <char C> struct A {}; template <short S> struct B {}; template <auto V> struct D {}; template <E> struct H {}; template <F> struct I {}; template <N::G> struct J {}; template <auto... V> struct K {}; template <int *> struct L {}; template <int &> struct M {}; template <bool, wchar_t, char16_t> struct O {}; template <class T, T V> struct Q {}; template <int N::S::*> struct R {}; template <N::S> struct U {};
+      |                           - forward declaration of 'Show'
+  ...
+    9 | int x03 = Show<B<1>>();
+      |           ^
 sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
 sema2-argument-spelling.cpp:10:11: error: 'Show<D<(short)1>>' is an incomplete type [expr.type.conv]
+    5 | template <class T> struct Show; template <char C> struct A {}; template <short S> struct B {}; template <auto V> struct D {}; template <E> struct H {}; template <F> struct I {}; template <N::G> struct J {}; template <auto... V> struct K {}; template <int *> struct L {}; template <int &> struct M {}; template <bool, wchar_t, char16_t> struct O {}; template <class T, T V> struct Q {}; template <int N::S::*> struct R {}; template <N::S> struct U {};
+      |                           - forward declaration of 'Show'
+  ...
+   10 | int x04 = Show<D<(short)1>>();
+      |           ^
 sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
 sema2-argument-spelling.cpp:11:11: error: 'Show<D<'c'>>' is an incomplete type [expr.type.conv]
+   11 | int x05 = Show<D<'c'>>();
+      |           ^
 sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+    5 | template <class T> struct Show; template <char C> struct A {}; template <short S> struct B {}; template <auto V> struct D {}; template <E> struct H {}; template <F> struct I {}; template <N::G> struct J {}; template <auto... V> struct K {}; template <int *> struct L {}; template <int &> struct M {}; template <bool, wchar_t, char16_t> struct O {}; template <class T, T V> struct Q {}; template <int N::S::*> struct R {}; template <N::S> struct U {};
+      |                           ^
 sema2-argument-spelling.cpp:12:11: error: 'Show<D<1U>>' is an incomplete type [expr.type.conv]
+   12 | int x06 = Show<D<1u>>();
+      |           ^
 sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+    5 | template <class T> struct Show; template <char C> struct A {}; template <short S> struct B {}; template <auto V> struct D {}; template <E> struct H {}; template <F> struct I {}; template <N::G> struct J {}; template <auto... V> struct K {}; template <int *> struct L {}; template <int &> struct M {}; template <bool, wchar_t, char16_t> struct O {}; template <class T, T V> struct Q {}; template <int N::S::*> struct R {}; template <N::S> struct U {};
+      |                           ^
 sema2-argument-spelling.cpp:13:11: error: 'Show<H<e2>>' is an incomplete type [expr.type.conv]
+   13 | int x07 = Show<H<e2>>();
+      |           ^
 sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+    5 | template <class T> struct Show; template <char C> struct A {}; template <short S> struct B {}; template <auto V> struct D {}; template <E> struct H {}; template <F> struct I {}; template <N::G> struct J {}; template <auto... V> struct K {}; template <int *> struct L {}; template <int &> struct M {}; template <bool, wchar_t, char16_t> struct O {}; template <class T, T V> struct Q {}; template <int N::S::*> struct R {}; template <N::S> struct U {};
+      |                           ^
 sema2-argument-spelling.cpp:14:18: error: non-type template argument is not a constant expression [temp.arg.nontype]
+   14 | int x08 = Show<H<(E)5>>();
+      |                  ^
 sema2-argument-spelling.cpp:15:11: error: 'Show<I<F::f>>' is an incomplete type [expr.type.conv]
+   15 | int x09 = Show<I<F::f>>();
+      |           ^
 sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+    5 | template <class T> struct Show; template <char C> struct A {}; template <short S> struct B {}; template <auto V> struct D {}; template <E> struct H {}; template <F> struct I {}; template <N::G> struct J {}; template <auto... V> struct K {}; template <int *> struct L {}; template <int &> struct M {}; template <bool, wchar_t, char16_t> struct O {}; template <class T, T V> struct Q {}; template <int N::S::*> struct R {}; template <N::S> struct U {};
+      |                           ^
 sema2-argument-spelling.cpp:16:11: error: 'Show<I<9>>' is an incomplete type [expr.type.conv]
+   16 | int x10 = Show<I<(F)9>>();
+      |           ^
 sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+    5 | template <class T> struct Show; template <char C> struct A {}; template <short S> struct B {}; template <auto V> struct D {}; template <E> struct H {}; template <F> struct I {}; template <N::G> struct J {}; template <auto... V> struct K {}; template <int *> struct L {}; template <int &> struct M {}; template <bool, wchar_t, char16_t> struct O {}; template <class T, T V> struct Q {}; template <int N::S::*> struct R {}; template <N::S> struct U {};
+      |                           ^
 sema2-argument-spelling.cpp:17:11: error: 'Show<J<N::g>>' is an incomplete type [expr.type.conv]
+   17 | int x11 = Show<J<N::g>>();
+      |           ^
 sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+    5 | template <class T> struct Show; template <char C> struct A {}; template <short S> struct B {}; template <auto V> struct D {}; template <E> struct H {}; template <F> struct I {}; template <N::G> struct J {}; template <auto... V> struct K {}; template <int *> struct L {}; template <int &> struct M {}; template <bool, wchar_t, char16_t> struct O {}; template <class T, T V> struct Q {}; template <int N::S::*> struct R {}; template <N::S> struct U {};
+      |                           ^
 sema2-argument-spelling.cpp:18:11: error: 'Show<K<1, 2L, 'x', true>>' is an incomplete type [expr.type.conv]
+   18 | int x12 = Show<K<1, 2l, 'x', true>>();
+      |           ^
 sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+    5 | template <class T> struct Show; template <char C> struct A {}; template <short S> struct B {}; template <auto V> struct D {}; template <E> struct H {}; template <F> struct I {}; template <N::G> struct J {}; template <auto... V> struct K {}; template <int *> struct L {}; template <int &> struct M {}; template <bool, wchar_t, char16_t> struct O {}; template <class T, T V> struct Q {}; template <int N::S::*> struct R {}; template <N::S> struct U {};
+      |                           ^
 sema2-argument-spelling.cpp:19:11: error: 'Show<L<&N::v>>' is an incomplete type [expr.type.conv]
+   19 | int x13 = Show<L<&N::v>>();
+      |           ^
 sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+    5 | template <class T> struct Show; template <char C> struct A {}; template <short S> struct B {}; template <auto V> struct D {}; template <E> struct H {}; template <F> struct I {}; template <N::G> struct J {}; template <auto... V> struct K {}; template <int *> struct L {}; template <int &> struct M {}; template <bool, wchar_t, char16_t> struct O {}; template <class T, T V> struct Q {}; template <int N::S::*> struct R {}; template <N::S> struct U {};
+      |                           ^
 sema2-argument-spelling.cpp:20:11: error: 'Show<L<nullptr>>' is an incomplete type [expr.type.conv]
+   20 | int x14 = Show<L<nullptr>>();
+      |           ^
 sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+    5 | template <class T> struct Show; template <char C> struct A {}; template <short S> struct B {}; template <auto V> struct D {}; template <E> struct H {}; template <F> struct I {}; template <N::G> struct J {}; template <auto... V> struct K {}; template <int *> struct L {}; template <int &> struct M {}; template <bool, wchar_t, char16_t> struct O {}; template <class T, T V> struct Q {}; template <int N::S::*> struct R {}; template <N::S> struct U {};
+      |                           ^
 sema2-argument-spelling.cpp:21:11: error: 'Show<M<N::v>>' is an incomplete type [expr.type.conv]
+   21 | int x15 = Show<M<N::v>>();
+      |           ^
 sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+    5 | template <class T> struct Show; template <char C> struct A {}; template <short S> struct B {}; template <auto V> struct D {}; template <E> struct H {}; template <F> struct I {}; template <N::G> struct J {}; template <auto... V> struct K {}; template <int *> struct L {}; template <int &> struct M {}; template <bool, wchar_t, char16_t> struct O {}; template <class T, T V> struct Q {}; template <int N::S::*> struct R {}; template <N::S> struct U {};
+      |                           ^
 sema2-argument-spelling.cpp:22:11: error: 'Show<O<true, L'a', u'\n'>>' is an incomplete type [expr.type.conv]
+   22 | int x16 = Show<O<true, L'a', u'\n'>>();
+      |           ^
 sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+    5 | template <class T> struct Show; template <char C> struct A {}; template <short S> struct B {}; template <auto V> struct D {}; template <E> struct H {}; template <F> struct I {}; template <N::G> struct J {}; template <auto... V> struct K {}; template <int *> struct L {}; template <int &> struct M {}; template <bool, wchar_t, char16_t> struct O {}; template <class T, T V> struct Q {}; template <int N::S::*> struct R {}; template <N::S> struct U {};
+      |                           ^
 sema2-argument-spelling.cpp:23:11: error: 'Show<Q<long, 3>>' is an incomplete type [expr.type.conv]
+   23 | int x17 = Show<Q<long, 3>>();
+      |           ^
 sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+    5 | template <class T> struct Show; template <char C> struct A {}; template <short S> struct B {}; template <auto V> struct D {}; template <E> struct H {}; template <F> struct I {}; template <N::G> struct J {}; template <auto... V> struct K {}; template <int *> struct L {}; template <int &> struct M {}; template <bool, wchar_t, char16_t> struct O {}; template <class T, T V> struct Q {}; template <int N::S::*> struct R {}; template <N::S> struct U {};
+      |                           ^
 sema2-argument-spelling.cpp:24:11: error: 'Show<R<&N::S::m>>' is an incomplete type [expr.type.conv]
+   24 | int x18 = Show<R<&N::S::m>>();
+      |           ^
 sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+    5 | template <class T> struct Show; template <char C> struct A {}; template <short S> struct B {}; template <auto V> struct D {}; template <E> struct H {}; template <F> struct I {}; template <N::G> struct J {}; template <auto... V> struct K {}; template <int *> struct L {}; template <int &> struct M {}; template <bool, wchar_t, char16_t> struct O {}; template <class T, T V> struct Q {}; template <int N::S::*> struct R {}; template <N::S> struct U {};
+      |                           ^
 sema2-argument-spelling.cpp:25:11: error: 'Show<U<N::S{...}>>' is an incomplete type [expr.type.conv]
+   25 | int x19 = Show<U<N::S{3}>>();
+      |           ^
 sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+    5 | template <class T> struct Show; template <char C> struct A {}; template <short S> struct B {}; template <auto V> struct D {}; template <E> struct H {}; template <F> struct I {}; template <N::G> struct J {}; template <auto... V> struct K {}; template <int *> struct L {}; template <int &> struct M {}; template <bool, wchar_t, char16_t> struct O {}; template <class T, T V> struct Q {}; template <int N::S::*> struct R {}; template <N::S> struct U {};
+      |                           ^
 sema2-argument-spelling.cpp:26:11: error: 'Show<X<1.5>>' is an incomplete type [expr.type.conv]
+   26 | int x20 = Show<X<1.5>>();
+      |           ^
 sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+    5 | template <class T> struct Show; template <char C> struct A {}; template <short S> struct B {}; template <auto V> struct D {}; template <E> struct H {}; template <F> struct I {}; template <N::G> struct J {}; template <auto... V> struct K {}; template <int *> struct L {}; template <int &> struct M {}; template <bool, wchar_t, char16_t> struct O {}; template <class T, T V> struct Q {}; template <int N::S::*> struct R {}; template <N::S> struct U {};
+      |                           ^
 sema2-argument-spelling.cpp:27:11: error: 'Show<Y<3, '\xc8'>>' is an incomplete type [expr.type.conv]
+   27 | int x21 = Show<Y<3, 200>>();
+      |           ^
 sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+    5 | template <class T> struct Show; template <char C> struct A {}; template <short S> struct B {}; template <auto V> struct D {}; template <E> struct H {}; template <F> struct I {}; template <N::G> struct J {}; template <auto... V> struct K {}; template <int *> struct L {}; template <int &> struct M {}; template <bool, wchar_t, char16_t> struct O {}; template <class T, T V> struct Q {}; template <int N::S::*> struct R {}; template <N::S> struct U {};
+      |                           ^
 sema2-argument-spelling.cpp:28:11: error: 'Show<D<e>>' is an incomplete type [expr.type.conv]
+   28 | int x22 = Show<D<e>>();
+      |           ^
 sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+    5 | template <class T> struct Show; template <char C> struct A {}; template <short S> struct B {}; template <auto V> struct D {}; template <E> struct H {}; template <F> struct I {}; template <N::G> struct J {}; template <auto... V> struct K {}; template <int *> struct L {}; template <int &> struct M {}; template <bool, wchar_t, char16_t> struct O {}; template <class T, T V> struct Q {}; template <int N::S::*> struct R {}; template <N::S> struct U {};
+      |                           ^
 sema2-argument-spelling.cpp:29:11: error: 'Show<D<&N::v>>' is an incomplete type [expr.type.conv]
+   29 | int x23 = Show<D<&N::v>>();
+      |           ^
 sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+    5 | template <class T> struct Show; template <char C> struct A {}; template <short S> struct B {}; template <auto V> struct D {}; template <E> struct H {}; template <F> struct I {}; template <N::G> struct J {}; template <auto... V> struct K {}; template <int *> struct L {}; template <int &> struct M {}; template <bool, wchar_t, char16_t> struct O {}; template <class T, T V> struct Q {}; template <int N::S::*> struct R {}; template <N::S> struct U {};
+      |                           ^
 sema2-argument-spelling.cpp:30:11: error: 'Show<D<F::f>>' is an incomplete type [expr.type.conv]
+   30 | int x24 = Show<D<F::f>>();
+      |           ^
 sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+    5 | template <class T> struct Show; template <char C> struct A {}; template <short S> struct B {}; template <auto V> struct D {}; template <E> struct H {}; template <F> struct I {}; template <N::G> struct J {}; template <auto... V> struct K {}; template <int *> struct L {}; template <int &> struct M {}; template <bool, wchar_t, char16_t> struct O {}; template <class T, T V> struct Q {}; template <int N::S::*> struct R {}; template <N::S> struct U {};
+      |                           ^
 sema2-argument-spelling.cpp:31:11: error: 'Show<D<nullptr>>' is an incomplete type [expr.type.conv]
+   31 | int x25 = Show<D<nullptr>>();
+      |           ^
 sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+    5 | template <class T> struct Show; template <char C> struct A {}; template <short S> struct B {}; template <auto V> struct D {}; template <E> struct H {}; template <F> struct I {}; template <N::G> struct J {}; template <auto... V> struct K {}; template <int *> struct L {}; template <int &> struct M {}; template <bool, wchar_t, char16_t> struct O {}; template <class T, T V> struct Q {}; template <int N::S::*> struct R {}; template <N::S> struct U {};
+      |                           ^
 sema2-argument-spelling.cpp:32:11: error: 'Show<D<2>>' is an incomplete type [expr.type.conv]
+   32 | int x26 = Show<D<2.0>>();
+      |           ^
 sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+    5 | template <class T> struct Show; template <char C> struct A {}; template <short S> struct B {}; template <auto V> struct D {}; template <E> struct H {}; template <F> struct I {}; template <N::G> struct J {}; template <auto... V> struct K {}; template <int *> struct L {}; template <int &> struct M {}; template <bool, wchar_t, char16_t> struct O {}; template <class T, T V> struct Q {}; template <int N::S::*> struct R {}; template <N::S> struct U {};
+      |                           ^
 sema2-argument-spelling.cpp:33:11: error: 'Show<Q<char, '\''>>' is an incomplete type [expr.type.conv]
+   33 | int x27 = Show<Q<char, '\''>>();
+      |           ^
 sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+    5 | template <class T> struct Show; template <char C> struct A {}; template <short S> struct B {}; template <auto V> struct D {}; template <E> struct H {}; template <F> struct I {}; template <N::G> struct J {}; template <auto... V> struct K {}; template <int *> struct L {}; template <int &> struct M {}; template <bool, wchar_t, char16_t> struct O {}; template <class T, T V> struct Q {}; template <int N::S::*> struct R {}; template <N::S> struct U {};
+      |                           ^
+27 errors generated.

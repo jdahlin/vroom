@@ -31,9 +31,9 @@ void collect_unsupported(const Host &h, const Options &o, Collected *out)
         char *source = file_text(path, &length);
         Test &test = collector.test(names[i]).source(path).directory(dir);
         Array<char *> flags;
-        for (const char *f : std::array<const char *, 7>{
+        for (const char *f : std::array<const char *, 8>{
                  "v++", "--target=aarch64-linux-gnu", "-nostdinc", "-x", "c++",
-                 "-std=c++20", "-fno-color-diagnostics"})
+                 "-std=c++20", "-fno-sema2", "-fno-color-diagnostics"})
             flags.add() = text_dup(f);
         if (char *extra = directive_text(source, "diag-vxx-flags")) {
             char *rest = extra;

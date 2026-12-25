@@ -1,0 +1,13 @@
+sema2-thread-local-specialization.cpp:4:25: error: non-thread-local declaration of 'm' follows thread-local declaration [dcl.stc]
+    4 | template <> int S<int>::m = 1;
+      |                         ^
+sema2-thread-local-specialization.cpp:5:38: error: thread-local declaration of 'n' follows non-thread-local declaration [dcl.stc]
+    5 | template <> thread_local int S<int>::n = 1;
+      |                                      ^
+sema2-thread-local-specialization.cpp:2:27: error: explicit instantiation of undefined function template 'f' [temp.explicit]
+    1 | template <class T> int f(T);
+      |                        - explicit instantiation refers here
+    2 | template thread_local int f<int>(int);
+      |                           ^
+sema2-thread-local-specialization.cpp:1:24: note: explicit instantiation refers here
+3 errors generated.

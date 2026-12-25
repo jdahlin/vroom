@@ -81,6 +81,11 @@ void Function::mark_inline(Context &context)
     record.inline_ = true;
 }
 
+void Function::mark_declared_outside(Context &context)
+{
+    mutable_record(context).declared_outside = true;
+}
+
 void Function::mark_inline_out_of_class(Context &context)
 {
     auto &record = mutable_record(context);
@@ -434,6 +439,11 @@ void Function::mark_inherited(Context &context, Class of, Function constructor)
         owner.default_constructor = index();
         owner.nontrivial_default_constructor = true;
     }
+}
+
+void Function::refuse_deduction(Context &context)
+{
+    mutable_record(context).refused = true;
 }
 
 void Function::settle_defaulted(Context &context, const Defaulted &found)

@@ -135,8 +135,9 @@ class VectorLowering
     bool packed_binary(Expression e, const Vector &out, const Vector &x,
                        const Vector &y);
     bool operation(Expression e, const Vector &out);
-    bool select_registers(const Vector &out, const Operands &from, Type mask,
-                          Compare chosen, codegen::gen::Scalar lane);
+    bool select_registers(const Vector &out, const Operands &from,
+                          Expression condition, Compare chosen,
+                          codegen::gen::Scalar lane);
     bool shuffle(Expression e, const Vector &out, const Operands &from,
                  const OwnedArray<int64_t> &lanes);
     bool shuffle_instruction(const Vector &out, const Operands &from,

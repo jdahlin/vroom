@@ -1,6 +1,20 @@
 sema2-overload-null-pointer.cpp:7:18: error: call to 'f' is ambiguous [over.match.best]
+    5 | int f(int *);
+      |     - candidate function
+    6 | int f(const int *);
+      |     - candidate function
+    7 | int g() { return f(nullptr); }
+      |                  ^
 sema2-overload-null-pointer.cpp:5:5: note: candidate function
 sema2-overload-null-pointer.cpp:6:5: note: candidate function
 sema2-overload-null-pointer.cpp:8:18: error: call to 'f' is ambiguous [over.match.best]
+    5 | int f(int *);
+      |     - candidate function
+    6 | int f(const int *);
+      |     - candidate function
+    7 | int g() { return f(nullptr); }
+    8 | int h() { return f(0); }
+      |                  ^
 sema2-overload-null-pointer.cpp:5:5: note: candidate function
 sema2-overload-null-pointer.cpp:6:5: note: candidate function
+2 errors generated.

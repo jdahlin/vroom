@@ -58,7 +58,8 @@ Analysed<Expression> Substitution::overload_set(Expression pattern)
     }
     if (!written)
         return new (context) OverloadSetNode(at, candidates.span(), none_value,
-                                             pattern.overload_address(), false);
+                                             pattern.overload_address(), false,
+                                             pattern.written_qualifier());
     ScratchFrame<TemplateArgument> made(context.scratch);
     auto valid = substituted_written_arguments(*written, made);
     if (!valid)
@@ -70,11 +71,11 @@ Analysed<Expression> Substitution::overload_set(Expression pattern)
     bool dependent = false;
     for (TemplateArgument argument : made)
         dependent = dependent || context.awaits_instantiation(argument);
-    Expression set = new (context)
-        OverloadSetNode(at, candidates.span(),
-                        Specializations(context).written(
-                            context.specialization(*written).of(), made.span()),
-                        pattern.overload_address(), dependent);
+    Expression set = new (context) OverloadSetNode(
+        at, candidates.span(),
+        Specializations(context).written(context.specialization(*written).of(),
+                                         made.span()),
+        pattern.overload_address(), dependent, pattern.written_qualifier());
     if (dependent)
         return set;
     return OverloadedAddress(context).alone(set);
@@ -104,14 +105,18 @@ Analysed<Expression> Substitution::variable_template_id(Expression pattern)
     bool dependent = false;
     for (TemplateArgument argument : made)
         dependent = dependent || context.is_dependent(argument);
-    if (dependent)
-        return new (context) VariableTemplateIdNode(
+    if (dependent || (keep_concepts && of.is_concept())) {
+        Expression kept = new (context) VariableTemplateIdNode(
             at, pattern.type(),
             Specializations(context).written(
                 of, made.span(),
                 static_cast<uint16_t>(id.argument_count() -
                                       id.written_argument_count())),
             pattern.category(), pattern.written_qualifier());
+        if (of.is_concept())
+            return context.copy_written_values(kept, pattern);
+        return kept;
+    }
     if (of.is_concept()) {
         auto satisfied =
             TemplateRules(context).concept_satisfied(of, made.span(), at);
@@ -161,8 +166,11 @@ Analysed<Expression> Substitution::size_of(Expression pattern)
     Location at = pattern.where();
     /* [temp.dep.constexpr]/3: measured again, of the substituted type
        or operand */
-    if (pattern.counts_pack())
+    if (pattern.counts_pack()) {
+        if (keeps_pack_counts)
+            return pattern;
         return pack_count(pattern);
+    }
     /* (an operand of a value-dependent part is analysed again too: what it
        needs, each specialization's default member initializers among them,
        is needed then) */
@@ -432,6 +440,20 @@ Analysed<Expression> Substitution::type_identity(Expression pattern)
     return ExpressionRules(context).typeid_value(at, **identified, none_value);
 }
 
+/* the name of `variable` where `pattern` names what it is made from: const
+   where the pattern's is, a copy in a closure object
+   ([expr.prim.id.unqual]/2) */
+static Expression name_like(Context &context, Location at, Expression pattern,
+                            Variable variable)
+{
+    Type type = VariableName::referred(variable.type());
+    Type declared =
+        VariableName::referred(pattern.named().as_variable()->type());
+    if (pattern.type().is_const() && !declared.is_const())
+        type = context.qualified(type, CvQualifiers{.const_ = true});
+    return new (context) VariableName(at, variable, type);
+}
+
 /* the variable `pattern` names in the instantiation (none: its operands, of
    which it has none, say what it is) */
 Analysed<Optional<Expression>> Substitution::named(Expression pattern)
@@ -448,14 +470,14 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
                     TemplateRules(context).variable_named(*variable, at);
                 !defined)
                 return defined.failure();
-            return Optional<Expression>(new (context)
-                                            VariableName(at, *variable));
+            return Optional<Expression>(
+                name_like(context, at, pattern, *variable));
         }
     /* ([temp.inst]: ... of a generic lambda's body, whose call operator is
        instantiated apart from the body around it) */
     if (auto local = from.as_variable())
         if (auto made = enclosing_instance(*local))
-            return Optional<Expression>(new (context) VariableName(at, *made));
+            return Optional<Expression>(name_like(context, at, pattern, *made));
     /* (one the pattern failed to capture, which its instantiations report
        again as clang's do) */
     if (auto local = from.as_variable();
@@ -516,8 +538,8 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
                     TemplateRules(context).variable_named(*variable, at);
                 !defined)
                 return defined.failure();
-            return Optional<Expression>(new (context)
-                                            VariableName(at, *variable));
+            return Optional<Expression>(
+                name_like(context, at, pattern, *variable));
         }
     return Optional<Expression>();
 }
@@ -845,12 +867,8 @@ SubstitutedByKind Substitution::of_kind(Expression pattern)
         }
         break;
     /* [expr.prim.req]/6: its value, the requirements substituted */
-    case ExpressionKind::Requires: {
-        auto held = requirements(pattern);
-        if (!held)
-            return held.failure();
-        return context.satisfaction_value(at, *held);
-    }
+    case ExpressionKind::Requires:
+        return requires_expression(pattern);
     case ExpressionKind::Requirement:
         VBUG("a requirement substituted apart from its requires-expression");
     case ExpressionKind::LabelAddress:

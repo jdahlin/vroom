@@ -167,6 +167,10 @@ Optional<AliasAlignment> expression_alias(const Context &context, Expression e);
    nothing */
 bool own_alignment(const Context &context, Type type, AliasAlignment named);
 
+/* [namespace.udecl]/14: `id` conflicts with what `using_` introduced */
+Failed using_conflict(Context &context, Location id, LookupEntry using_);
+/* ... of a class or enumeration `name` declared in the current scope */
+Checked type_after_using(Context &context, SyntaxElement id, Name name);
 /* [dcl.fct.default]/4: a parameter after one with a default argument has
    one, or is a pack or expanded from one */
 Checked defaults_to_the_end(Context &context, ParameterList parameters);
@@ -513,8 +517,12 @@ class DeclarationRules
     Analysed<Type> template_id_type(SimpleTemplateId written,
                                     Optional<AliasAlignment &> alias = {});
     Analysed<Type> builtin_template_id(SimpleTemplateId written);
-    Analysed<Type> template_id_type(SimpleTemplateId written, Template of,
-                                    Optional<AliasAlignment &> alias = {});
+    /* (`written_as`: of an alias template with dependent arguments, the
+       template-id itself) */
+    Analysed<Type>
+    template_id_type(SimpleTemplateId written, Template of,
+                     Optional<AliasAlignment &> alias = {},
+                     Optional<Optional<SpecializationIndex> &> written_as = {});
     /* [dcl.type.simple]: the type one simple-type-specifier names (of
        [expr.type.conv]) */
     Analysed<Type>
@@ -811,6 +819,8 @@ class DeclarationRules
                                    bool static_, bool virtual_);
     /* (`adjoining`: an ellipsis follows without a comma; whether it
        declares a pack) */
+    [[nodiscard]] bool keep_aliases(syntax::ParameterDeclaration written,
+                                    Location where);
     Analysed<bool> parameter_declaration(syntax::ParameterDeclaration written,
                                          FunctionParameters &list,
                                          ScratchFrame<Name> &names,
@@ -844,8 +854,10 @@ class DeclarationRules
     /* the variable being declared is no_destroy */
     bool destruction_omitted = false;
     /* [dcl.fct]/8, [basic.link]/11: a redeclaration's is the earlier's */
+    /* (`nothrow`: the later declaration has GNU's attribute) */
     Checked same_exception_specification(SyntaxElement id, Function earlier,
-                                         ParameterList later);
+                                         ParameterList later,
+                                         bool nothrow = false);
     /* [dcl.fct.def.general]/2: a definition's parameters are complete */
     Checked parameters_complete(Function function);
     /* [dcl.decl]/3: one init-declarator of a declaration whose
@@ -911,6 +923,8 @@ class DeclarationRules
                              Optional<DeclSpecifiers &> specifiers);
     /* [dcl.stc]/1: nor thread_local, nor a non-static data member */
     Checked not_thread_local(const DeclSpecifiers &specifiers);
+    Checked thread_redeclared(const DeclSpecifiers &specifiers,
+                              SyntaxElement id, Variable earlier);
     Checked function_declarator(const DeclaratorMeaning &meaning,
                                 const syntax::InitDeclaratorParts &parts,
                                 const DeclSpecifiers &specifiers);
@@ -1396,6 +1410,8 @@ class DeclarationRules
     bool befriends_implicit_member(SyntaxElement id,
                                    const DeclaratorMeaning &meaning,
                                    Scope region, ConstexprKind written);
+    Checked only_friend_declaration(SyntaxElement id, Function earlier,
+                                    ParameterList parameters);
     Analysed<Function> friend_function(const DeclaratorMeaning &meaning,
                                        Class befriending,
                                        const DeclSpecifiers &flags);
@@ -1613,8 +1629,12 @@ class DeclarationRules
     {
         return instantiating || context.friend_declarator;
     }
-    Analysed<Scope> declarator_qualifier(QualifiedId written,
-                                         bool befriends = false);
+    void qualified_in_own_namespace(SyntaxElement name, Scope named);
+    /* what the declarator-id is of */
+    enum class QualifiedOf : uint8_t { Declaration, Friend, Instantiation };
+    Analysed<Scope>
+    declarator_qualifier(QualifiedId written,
+                         QualifiedOf declared = QualifiedOf::Declaration);
     Checked template_id_declared(QualifiedId written, SyntaxElement id);
     Checked declarator_region(QualifiedId written, SyntaxElement identifier,
                               const QualifiedRegion &region, bool befriends);

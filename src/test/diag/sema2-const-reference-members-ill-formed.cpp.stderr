@@ -1,11 +1,38 @@
 sema2-const-reference-members-ill-formed.cpp:7:20: error: call to implicitly-deleted default constructor of 'R' [class.default.ctor]
+    4 | struct R { int &r; };
+      |                 - default constructor of 'R' is implicitly deleted because field 'r' of reference type 'int &' would not be initialized
+  ...
+    7 | void f(int &x) { R a; }
+      |                    ^
 sema2-const-reference-members-ill-formed.cpp:4:17: note: default constructor of 'R' is implicitly deleted because field 'r' of reference type 'int &' would not be initialized
 sema2-const-reference-members-ill-formed.cpp:8:14: error: call to implicitly-deleted default constructor of 'C' [class.default.ctor]
+    5 | struct C { const int c; };
+      |                      - default constructor of 'C' is implicitly deleted because field 'c' of const-qualified type 'const int' would not be initialized
+  ...
+    8 | void g() { C b; }
+      |              ^
 sema2-const-reference-members-ill-formed.cpp:5:22: note: default constructor of 'C' is implicitly deleted because field 'c' of const-qualified type 'const int' would not be initialized
 sema2-const-reference-members-ill-formed.cpp:9:37: error: object of type 'R' cannot be assigned because its copy assignment operator is implicitly deleted [class.copy.assign]
+    4 | struct R { int &r; };
+      |                 - copy assignment operator of 'R' is implicitly deleted because field 'r' is of reference type 'int &'
+  ...
+    9 | void h(int &x) { R ra{x}, rb{x}; ra = rb; }
+      |                                     ^
 sema2-const-reference-members-ill-formed.cpp:4:17: note: copy assignment operator of 'R' is implicitly deleted because field 'r' is of reference type 'int &'
 sema2-const-reference-members-ill-formed.cpp:10:31: error: object of type 'C' cannot be assigned because its copy assignment operator is implicitly deleted [class.copy.assign]
+    5 | struct C { const int c; };
+      |                      - copy assignment operator of 'C' is implicitly deleted because field 'c' is of const-qualified type 'const int'
+  ...
+   10 | void i() { C ca{1}, cb{2}; ca = cb; }
+      |                               ^
 sema2-const-reference-members-ill-formed.cpp:5:22: note: copy assignment operator of 'C' is implicitly deleted because field 'c' is of const-qualified type 'const int'
 sema2-const-reference-members-ill-formed.cpp:12:20: error: default initialization of an object of const type 'const S' without a user-provided default constructor [dcl.init]
+   12 | void j() { const S s; }
+      |                    ^
 sema2-const-reference-members-ill-formed.cpp:15:41: error: default initialization of an object of const type 'const V[2]' [dcl.init]
+   15 | struct V { int y; }; void k() { const V v[2]; }
+      |                                         ^
 sema2-const-reference-members-ill-formed.cpp:16:22: error: default initialization of an object of const type 'const int' [dcl.init]
+   16 | void l() { const int n; }
+      |                      ^
+7 errors generated.

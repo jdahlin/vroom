@@ -1,6 +1,20 @@
 sema2-inherited-deleted.cpp:5:3: error: constructor inherited by 'H' from base class 'G' is implicitly deleted [class.inhctor.init]
+    4 | struct H : G { using G::G; G g; };
+      |                              - constructor inherited by 'H' is implicitly deleted because field 'g' has no default constructor
+    5 | H h(0);
+      |   ^
 sema2-inherited-deleted.cpp:4:30: note: constructor inherited by 'H' is implicitly deleted because field 'g' has no default constructor
 sema2-inherited-deleted.cpp:7:3: error: constructor inherited by 'R' from base class 'G' is implicitly deleted [class.inhctor.init]
+    6 | struct R : G { using G::G; int &r; };
+      |                                 - constructor inherited by 'R' is implicitly deleted because field 'r' of reference type 'int &' would not be initialized
+    7 | R r{0};
+      |   ^
 sema2-inherited-deleted.cpp:6:33: note: constructor inherited by 'R' is implicitly deleted because field 'r' of reference type 'int &' would not be initialized
 sema2-inherited-deleted.cpp:10:3: error: constructor inherited by 'K' from base class 'G' is implicitly deleted [class.inhctor.init]
+    8 | struct K : G { using G::G; const int k; };
+      |                                      - constructor inherited by 'K' is implicitly deleted because field 'k' of const-qualified type 'const int' would not be initialized
+    9 | bool made = __is_constructible(K, int);
+   10 | K k(1);
+      |   ^
 sema2-inherited-deleted.cpp:8:38: note: constructor inherited by 'K' is implicitly deleted because field 'k' of const-qualified type 'const int' would not be initialized
+3 errors generated.

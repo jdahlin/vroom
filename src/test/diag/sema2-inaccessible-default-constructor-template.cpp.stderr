@@ -1,18 +1,58 @@
 sema2-inaccessible-default-constructor-template.cpp:5:17: error: field of type 'X' has private default constructor [class.access]
+    4 | class X { template <class U = int> X() {} };
+      |                                    - declared private here
+    5 | struct M { X x; M() {} };
+      |                 ^
 sema2-inaccessible-default-constructor-template.cpp:4:36: note: declared private here
 sema2-inaccessible-default-constructor-template.cpp:6:16: error: base class 'X' has private default constructor [class.access]
+    4 | class X { template <class U = int> X() {} };
+      |                                    - declared private here
+    5 | struct M { X x; M() {} };
+    6 | struct B : X { B() {} };
+      |                ^
 sema2-inaccessible-default-constructor-template.cpp:4:36: note: declared private here
 sema2-inaccessible-default-constructor-template.cpp:8:18: error: field of type 'P' has protected default constructor [class.access]
+    7 | class P { protected: template <class U = int> P() {} };
+      |                                               - declared protected here
+    8 | struct MP { P p; MP() {} };
+      |                  ^
 sema2-inaccessible-default-constructor-template.cpp:7:47: note: declared protected here
 sema2-inaccessible-default-constructor-template.cpp:9:20: error: field of type 'X' has private default constructor [class.access]
+    4 | class X { template <class U = int> X() {} };
+      |                                    - declared private here
+  ...
+    9 | struct A { X x[2]; A() {} };
+      |                    ^
 sema2-inaccessible-default-constructor-template.cpp:4:36: note: declared private here
 sema2-inaccessible-default-constructor-template.cpp:13:20: error: constructor for 'MD' must explicitly initialize the member 'd' which does not have a default constructor [class.base.init]
+   12 | struct Del { template <class U = int> Del() = delete; };
+      |        - 'Del' declared here
+   13 | struct MD { Del d; MD() {} };
+      |                 -  ^
+      |                 |
+      |                 member is declared here
 sema2-inaccessible-default-constructor-template.cpp:13:17: note: member is declared here
 sema2-inaccessible-default-constructor-template.cpp:12:8: note: 'Del' declared here
 sema2-inaccessible-default-constructor-template.cpp:14:19: error: constructor for 'BD' must explicitly initialize the base class 'Del' which does not have a default constructor [class.base.init]
+   12 | struct Del { template <class U = int> Del() = delete; };
+      |        - 'Del' declared here
+   13 | struct MD { Del d; MD() {} };
+   14 | struct BD : Del { BD() {} };
+      |                   ^
 sema2-inaccessible-default-constructor-template.cpp:12:8: note: 'Del' declared here
 sema2-inaccessible-default-constructor-template.cpp:15:28: error: call to implicitly-deleted default constructor of 'Impl' [class.default.ctor]
+   15 | struct Impl { X x; }; Impl impl;
+      |                 -          ^
+      |                 |
+      |                 default constructor of 'Impl' is implicitly deleted because field 'x' has an inaccessible default constructor
 sema2-inaccessible-default-constructor-template.cpp:15:17: note: default constructor of 'Impl' is implicitly deleted because field 'x' has an inaccessible default constructor
 sema2-inaccessible-default-constructor-template.cpp:10:37: error: field of type 'X' has private default constructor [class.access]
+   10 | template <class T> struct TM { T x; TM() {} };
+      |                                     ^
+   11 | TM<X> tm;
+      |       - in instantiation of member function 'TM::TM' requested here
 sema2-inaccessible-default-constructor-template.cpp:4:36: note: declared private here
+    4 | class X { template <class U = int> X() {} };
+      |                                    ^
 sema2-inaccessible-default-constructor-template.cpp:11:7: note: in instantiation of member function 'TM::TM' requested here
+8 errors generated.

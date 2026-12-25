@@ -1,7 +1,15 @@
-cxx_using_enumerator_inaccessible_reexport.cpp:12:12: error: a using-declarator shall name only members that are accessible ([namespace.udecl])
+cxx_using_enumerator_inaccessible_reexport.cpp:12:12: error: 'a' is a private member of 'B' [class.access]
+    9 |   using enum E;
+      |              - implicitly declared private here
+  ...
    12 |   using B::a;
       |            ^
-cxx_using_enumerator_inaccessible_reexport.cpp:18:12: error: a using-declarator shall name only members that are accessible ([namespace.udecl])
+cxx_using_enumerator_inaccessible_reexport.cpp:9:14: note: implicitly declared private here
+cxx_using_enumerator_inaccessible_reexport.cpp:18:12: error: 'b' is a private member of 'C' [class.access]
+   15 |   using E::b;
+      |            - implicitly declared private here
+  ...
    18 |   using C::b;
       |            ^
+cxx_using_enumerator_inaccessible_reexport.cpp:15:12: note: implicitly declared private here
 2 errors generated.

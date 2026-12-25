@@ -1,9 +1,29 @@
 sema2-member-definition-mismatch.cpp:7:31: error: too few template parameter lists in the definition of the member template 'g' [temp.mem]
+    7 | template <class T> void A<T>::g(T) {}
+      |                               ^
 sema2-member-definition-mismatch.cpp:8:50: error: out-of-line definition of 'g' does not match any declaration in 'A' [dcl.meaning]
+    8 | template <class T> template <class U> void A<T>::g(U *) {}
+      |                                                  ^
 sema2-member-definition-mismatch.cpp:9:25: error: nested name specifier 'A<type-parameter-0-0 *>' does not refer into a class template or partial specialization [temp.mem.func]
+    9 | template <class U> void A<U *>::h() {}
+      |                         ^
 sema2-member-definition-mismatch.cpp:13:28: error: out-of-line definition of 'g' does not match any declaration in 'C' [dcl.meaning]
+   13 | template <class U> void C::g(U *) {}
+      |                            ^
 sema2-member-definition-mismatch.cpp:21:26: error: expected the class name after '~' to name a destructor [class.dtor]
+   21 | template <class T> D<T>::~C() {}
+      |                          ^
 sema2-member-definition-mismatch.cpp:22:26: error: a constructor's declarator-id shall not be a template-id [class.ctor]
+   22 | template <class T> D<T>::D<T>() {}
+      |                          ^
 sema2-member-definition-mismatch.cpp:23:36: error: too many template parameters in template redeclaration [temp.over.link]
+   19 |     template <class U> struct B;
+      |                               - previous template declaration is here
+  ...
+   23 | template <class T> template <class U, class V> struct D<T>::B {};
+      |                                    ^
 sema2-member-definition-mismatch.cpp:19:31: note: previous template declaration is here
 sema2-member-definition-mismatch.cpp:25:25: error: a member defined outside a class template that has no definition [temp.mem.func]
+   25 | template <class T> void E<T>::f() {}
+      |                         ^
+8 errors generated.

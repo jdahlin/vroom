@@ -24,6 +24,14 @@ class LinkageRules
     void declared(Function function);
     /* [dcl.link]/5: `id` declares `earlier` again */
     Checked redeclared(SyntaxElement id, Function earlier);
+    /* [dcl.link]/6: `id` first declares `name` in its namespace, a function
+       or a variable: one entity with a C language linkage one of another
+       namespace ... */
+    Checked c_conflict(SyntaxElement id, Name name, bool function);
+    /* ... `made`, which is remembered, ... */
+    void c_declared(Declaration made);
+    /* ... `defined` now, though defined in another namespace */
+    Checked c_redefinition(SyntaxElement id, Function defined);
     /* `used` is odr-used at `at` */
     void use(Declaration used, Location at);
     /* [impl.clang] the linkage of `used`, a specialization, is asked: so is

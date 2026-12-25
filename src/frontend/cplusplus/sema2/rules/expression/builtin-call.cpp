@@ -900,4 +900,19 @@ bool is_builtin_function(const Context &context, Name name)
     return spelled_builtin(context, name).has_value();
 }
 
+bool is_library_function(const Context &context, Name name)
+{
+    static constexpr std::string_view prefix = "__builtin_";
+    std::array<char, 64> with_prefix{};
+    size_t length = 0;
+    const char *spelled = context.spelling(name, &length);
+    if (prefix.size() + length > with_prefix.size())
+        return false;
+    memcpy(with_prefix.data(), prefix.data(), prefix.size());
+    memcpy(with_prefix.data() + prefix.size(), spelled, length);
+    return spelled_builtin({builtin_table.data(), builtin_table.size()},
+                           with_prefix.data(), prefix.size() + length)
+        .has_value();
+}
+
 } // namespace cplusplus::sema2
