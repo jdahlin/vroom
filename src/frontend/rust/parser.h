@@ -29,7 +29,8 @@ struct Attributes {
     }
     uint32_t derives = 0;
     bool keeps_name = false;
-    Name link_name; /* what #[link_name] or #[export_name] says */
+    Name link_name;       /* what #[link_name] or #[export_name] says */
+    bool is_weak = false; /* #[linkage = "extern_weak"] */
     /* #[cfg(...)] that does not hold, #[test]: the item is not there */
     bool is_left_out = false;
     /* #[macro_export], #[macro_use] */
@@ -61,9 +62,15 @@ struct Attributes {
 };
 
 /* a function's body, read once the crate's items are: it may call a macro by
-   a path to one that is defined after it */
+   a path to one that is defined after it.  So may a constant's value, and what
+   is a call among the items themselves */
 struct UnreadBody {
+    enum class Kind : uint8_t { Function, Constant, Items, Read };
+    Kind kind = Kind::Function;
     Block *into = nullptr;
+    Constant *constant = nullptr;
+    /* Items: Parser's */
+    const char *beside = "", *inside = "";
     List<Token> tokens;
     uint32_t position = 0;
     Module *scope = nullptr;
@@ -90,6 +97,9 @@ class Parser
     void file();
     /* a block as `into` */
     void function_body(Block &into);
+    void constant_value(Constant &of);
+    /* a call among items; false: its macro is not there yet, unless is_last */
+    bool late_items(bool is_last);
     /* where the files of its modules are: the directory of the file, ended by
        a slash, and the one for its own modules', which a file m.rs has in m/
        (reference.items.mod.outlined) */
@@ -158,6 +168,10 @@ class Parser
     void written_derives(const Adt &a, uint32_t derived,
                          List<Token> generics_written);
     void attribute(Attributes &given);
+    void skip_library_path();
+    void read_later(UnreadBody made);
+    void value_of(Constant *c);
+    bool is_for_later();
     void derive_list(Attributes &given);
     void inner_attributes(Attributes &given);
     bool configuration();
@@ -375,6 +389,7 @@ class Parser
     OwnedArray<TypeSyntax *> *opaques = nullptr;
     /* only to find where a fragment ends: blocks and calls are passed over,
        and nothing is defined */
+    bool is_last = false; /* no macro is defined any more */
     bool matching = false;
     /* what is read is in an allow(overflowing_literals) */
     bool allows_overflow = false;

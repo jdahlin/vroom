@@ -126,6 +126,23 @@ macro_rules! assert_ne {
     })
 }
 #[macro_export]
+macro_rules! assert_matches {
+    ($e:expr, $(|)? $($p:pat_param)|+ $(if $guard:expr)? $(,)?) => (match $e {
+        $($p)|+ $(if $guard)? => {}
+        ref a => $crate::__library::__assert_failed("matches", &a,
+            &$crate::__library::__Text(stringify!($($p)|+ $(if $guard)?)), $crate::option::Option::None,
+            $crate::__place!())
+    });
+    ($e:expr, $(|)? $($p:pat_param)|+ $(if $guard:expr)?, $($arg:tt)+) => (match $e {
+        $($p)|+ $(if $guard)? => {}
+        ref a => $crate::__library::__assert_failed("matches", &a,
+            &$crate::__library::__Text(stringify!($($p)|+ $(if $guard)?)),
+            $crate::option::Option::Some($crate::format_args!($($arg)+)), $crate::__place!())
+    })
+}
+#[macro_export]
+macro_rules! debug_assert_matches { ($($arg:tt)*) => (if cfg!(debug_assertions) { $crate::assert_matches!($($arg)*) }) }
+#[macro_export]
 macro_rules! debug_assert { ($($arg:tt)*) => (if cfg!(debug_assertions) { $crate::assert!($($arg)*) }) }
 #[macro_export]
 macro_rules! debug_assert_eq { ($($arg:tt)*) => (if cfg!(debug_assertions) { $crate::assert_eq!($($arg)*) }) }
@@ -1361,6 +1378,9 @@ pub fn __assert_failed(operator: &str, a: &dyn Debug, b: &dyn Debug, message: Op
         Some(m) => __panic(format_args!("assertion `left {} right` failed: {}\n  left: {:?}\n right: {:?}", operator, m, a, b), place),
     }
 }
+/* a pattern, as assert_matches! prints it */
+pub struct __Text<'a>(pub &'a str);
+impl Debug for __Text<'_> { fn fmt(&self, f: &mut Formatter) -> crate::fmt::Result { f.write_str(self.0) } }
 pub fn __index_out_of_bounds(index: usize, length: usize, place: &str) -> ! {
     __panic(format_args!("index out of bounds: the len is {} but the index is {}", length, index), place)
 }
@@ -1952,20 +1972,6 @@ pub mod cell;
 pub mod fmt;
 pub mod alloc;
 pub mod any;
-mod __values {
-    use crate::any::Any;
-    use crate::__library::__panic_text;
-    /* std's, which knows String */
-    pub static mut __TEXT_OF: Option<fn(&dyn Any) -> Option<&str>> = None;
-    pub fn __panic_value<M: Any>(message: M, place: &str) -> ! {
-        let value: &dyn Any = &message;
-        if let Some(text) = value.downcast_ref::<&'static str>() { __panic_text(text, place) }
-        if let Some(text_of) = unsafe { __TEXT_OF } {
-            if let Some(text) = text_of(value) { __panic_text(text, place) }
-        }
-        __panic_text("Box<dyn Any>", place)
-    }
-}
 pub mod pin;
 pub mod raw;
 pub mod panic;
@@ -2097,6 +2103,24 @@ mod tuple;
 mod unit;
 )rust";
 
+/* panic!(a) before 2021, with the library's files */
+static constexpr std::string_view any_values = R"rust(
+mod __values {
+    use crate::any::Any;
+    use crate::__library::__panic_text;
+    /* std's, which knows String */
+    pub static mut __TEXT_OF: Option<fn(&dyn Any) -> Option<&str>> = None;
+    pub fn __panic_value<M: Any>(message: M, place: &str) -> ! {
+        let value: &dyn Any = &message;
+        if let Some(text) = value.downcast_ref::<&'static str>() { __panic_text(text, place) }
+        if let Some(text_of) = unsafe { __TEXT_OF } {
+            if let Some(text) = text_of(value) { __panic_text(text, place) }
+        }
+        __panic_text("Box<dyn Any>", place)
+    }
+}
+)rust";
+
 static constexpr std::string_view own_facade = R"rust(
 mod __values { pub fn __panic_value(message: &str, place: &str) -> ! { crate::__library::__panic_text(message, place) } }
 pub mod slice { pub use crate::__library::{Iter, IterMut, Windows, Chunks}; }
@@ -2147,10 +2171,10 @@ static consteval size_t size_of(const Parts &parts)
 static constexpr Parts own_parts = {
     macros,    basis,    numbers,     replaced,   values, traits,
     sequences, printing, own_modules, formatting, facade, own_facade};
-static constexpr Parts core_parts = {macros,   basis,        traits,
-                                     printing, core_modules, facade};
+static constexpr Parts core_parts = {macros,       basis,      traits, printing,
+                                     core_modules, any_values, facade};
 static constexpr Parts newer_core_parts = {
-    macros, basis, traits, printing, newer_core_modules, facade};
+    macros, basis, traits, printing, newer_core_modules, any_values, facade};
 static constexpr auto own_source = joined<size_of(own_parts)>(own_parts);
 static constexpr auto core_source = joined<size_of(core_parts)>(core_parts);
 static constexpr auto newer_core_source =

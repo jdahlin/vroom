@@ -82,6 +82,8 @@ Type *Checker::joined(Join &j)
 /* demanded: the value is coerced to expected, where it is made */
 Type *Checker::check_block(Block *b, Type *expected, bool demanded)
 {
+    if (b->refused)
+        unit.unsupported(b->at, b->refused);
     size_t outer = scope.size();
     Module *around = environment.block;
     environment.block = b->scope;

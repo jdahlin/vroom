@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "common/span.h"
 #include "lower.h"
 
 namespace rust
@@ -36,6 +37,25 @@ static constexpr auto vendored = std::to_array<Vendored>({
     {.name = "hashbrown", .path = "vendor/hashbrown/src/lib.rs"},
 });
 
+static constexpr auto newer_vendored = std::to_array<Vendored>({
+    {.name = "libc",
+     .path = "library/vendor/libc-0.2.185/src/lib.rs",
+     .edition = 2021},
+    {.name = "hashbrown",
+     .path = "library/vendor/hashbrown-0.17.1/src/lib.rs",
+     .edition = 2024},
+    {.name = "std_detect",
+     .path = "library/std_detect/src/lib.rs",
+     .edition = 2024},
+});
+
+static common::VspanRange<const Vendored> crates_of(const Sources &sources)
+{
+    if (sources.is_newer)
+        return {newer_vendored.begin(), newer_vendored.end()};
+    return {vendored.begin(), vendored.end()};
+}
+
 static const char *file_of(Unit &unit, const Sources &sources,
                            std::string_view path)
 {
@@ -56,7 +76,7 @@ static Sources find_library(Unit &unit, const CompileOptions &options)
     found.is_newer =
         unit.is_readable(file_of(unit, found, "library/core/src/range.rs"));
     found.has_standard = found.has_core;
-    for (const Vendored &crate : vendored)
+    for (const Vendored &crate : crates_of(found))
         found.has_standard = found.has_standard &&
                              unit.is_readable(file_of(unit, found, crate.path));
     return found;
@@ -143,7 +163,7 @@ static bool read_library(Unit &unit, const CompileOptions &options,
         return false;
     read_newer(unit, sources, unit.alloc);
     if (sources.has_standard)
-        for (const Vendored &crate : vendored) {
+        for (const Vendored &crate : crates_of(sources)) {
             Module *root = library_crate(unit, crate.edition);
             define_crate(unit, unit.library_externs, crate.name, root);
             if (!parse_file(unit, options, file_of(unit, sources, crate.path),
@@ -152,7 +172,7 @@ static bool read_library(Unit &unit, const CompileOptions &options,
         }
     const StandardSource standard =
         standard_source(sources.has_standard, sources.is_newer);
-    for (const std::string_view text : {standard.text, standard.rest})
+    for (const std::string_view text : standard)
         if (!text.empty())
             parse_crate(
                 unit,

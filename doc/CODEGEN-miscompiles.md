@@ -62,6 +62,21 @@ Template:
 
 ## Entries
 
+### 2026-12-25 Rust: `Deref::deref` of an unsized struct gets no length
+- **Symptom**: a wrong length, then a crash.  Rust only, found by the `Debug` of Rust 1.97's `CStr`; every
+  level and target, in programs without the library's files too.
+- **Reduced**: `struct B([u8]);` with a `Deref` to `[u8]`, and `b.len()` or `(**b).len()` of a `b: &B`.
+- **Root cause**: a place that is dereferenced by a function handed it its own address alone, as if what
+  has a `Deref` of its own had a size.  The function read the two words of a reference to it at the bytes
+  themselves.
+- **Why nothing caught it**: the suite's types with a `Deref` were all sized; where a reference is
+  coerced (`Adjustment::Dereference`), the whole reference was passed.
+- **Fix and test**: `FunctionLowering::reach_place` passes the length or table too.
+  `rust/run/dereferenced-unsized.rs`, which fails without the fix.
+- **Class**: a new one: an address stands for a wide reference.
+- **Structure**: a value that is a pair is a type of its own in the front end's lowering, so that an
+  address cannot be passed where one is wanted.
+
 ### 2026-12-25 Rust: a value in a packed type is dropped where it is not aligned
 - **Symptom**: a destructor runs with a `self` that is not aligned.  Rust only, found by a review; every
   level and target.  With a field of 16 bytes' alignment it can fault.

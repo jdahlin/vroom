@@ -867,6 +867,8 @@ struct Constant {
     Name name;
     Location at;
     bool is_static = false, is_mutable = false, is_external = false;
+    /* an external one whose value is the address of what has its name */
+    bool is_weak = false;
     Name link_name;
     Module *module = nullptr;
     Visibility visibility;

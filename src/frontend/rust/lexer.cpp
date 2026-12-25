@@ -186,6 +186,7 @@ class Lexer
     void number(Token &made);
     void quote(Token &made);
     void string(Token &made, TokenKind kind);
+    void end_c_string(Location start);
     void raw_string(Token &made, TokenKind kind);
     uint32_t escape(bool bytes);
     uint32_t character();
@@ -470,6 +471,18 @@ void Lexer::quote(Token &made)
     at++;
 }
 
+void Lexer::end_c_string(Location start)
+{
+    for (const uint8_t byte : bytes)
+        if (!byte) {
+            unit.error(start, nullptr,
+                       "null characters in C string literals are not "
+                       "supported");
+            break;
+        }
+    bytes.append(0);
+}
+
 void Lexer::string(Token &made, TokenKind kind)
 {
     Location start = here();
@@ -502,7 +515,7 @@ void Lexer::string(Token &made, TokenKind kind)
         unit.error(start, "E0765", "unterminated double quote string");
     at++;
     if (kind == TokenKind::CString)
-        bytes.append(0);
+        end_c_string(start);
     made.text = unit.pool.list(bytes);
 }
 
@@ -528,7 +541,7 @@ void Lexer::raw_string(Token &made, TokenKind kind)
         if (text[at] == '"' && closing == hashes) {
             at += 1 + hashes;
             if (kind == TokenKind::CString)
-                bytes.append(0);
+                end_c_string(start);
             made.text = unit.pool.list(bytes);
             return;
         }

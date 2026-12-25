@@ -163,7 +163,10 @@ Reached FunctionLowering::reach_place(Expression *e)
         Value v;
         if (e->callee) {
             Type *t = nullptr;
-            v = reach_through(e->left, e->peeled, t).address;
+            const Reached at = reach_through(e->left, e->peeled, t);
+            v = at.address;
+            if (program.unsized_tail(t))
+                v = reference_to(at, {});
             v = call_function(e->callee, &v, {});
         } else if (Type *box = box_behind(*e)) {
             v = box_pointer(box,
@@ -791,12 +794,11 @@ Value FunctionLowering::evaluate_kind(Expression *e, Value into)
     case Expression::Kind::Character:
         return evaluate_number(e);
     case Expression::Kind::String:
+    case Expression::Kind::CString:
         return make_fat(b.symbol_address(crate.object.string(e->text)),
                         size_constant(e->text.count), into);
     case Expression::Kind::ByteString:
         return b.symbol_address(crate.object.string(e->text));
-    case Expression::Kind::CString:
-        return {};
     case Expression::Kind::Path:
         return evaluate_path(e, into);
     case Expression::Kind::Dereference:

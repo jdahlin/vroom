@@ -68,12 +68,14 @@ void ObjectUnit::allow(Symbol function, const OwnedArray<char> &features)
                                   features.size());
 }
 
-Symbol ObjectUnit::declare_function(const OwnedArray<char> &name)
+Symbol ObjectUnit::declare_function(const OwnedArray<char> &name, bool is_weak)
 {
-    Symbol s = cc::ast_builder_symbol(
-        &unit, cc::AstSymbolFunction, name.data(), name.size(),
-        function_type(unit), cc::AstStorageExtern,
-        cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed, 0);
+    uint32_t flags = cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed;
+    if (is_weak)
+        flags |= cc::AstSymbolFlagWeak;
+    Symbol s = cc::ast_builder_symbol(&unit, cc::AstSymbolFunction, name.data(),
+                                      name.size(), function_type(unit),
+                                      cc::AstStorageExtern, flags, 0);
     cc::ast_builder_toplevel(&unit, s);
     return s;
 }

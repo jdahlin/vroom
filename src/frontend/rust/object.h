@@ -39,7 +39,8 @@ class ObjectUnit
     Symbol define_function(const OwnedArray<char> &name, bool is_global);
     /* the instructions that the function may have, by C's names (x86-64) */
     void allow(Symbol function, const OwnedArray<char> &features);
-    Symbol declare_function(const OwnedArray<char> &name);
+    /* is_weak: its address is null if nothing defines it */
+    Symbol declare_function(const OwnedArray<char> &name, bool is_weak = false);
     void function_body(Symbol function, const vir::Function &body,
                        const codegen::gen::NamedBlocks &named);
     /* a function's body, or null; until the next is added */

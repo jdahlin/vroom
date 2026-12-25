@@ -49,12 +49,49 @@ class CoverageSearch
                         const Variant *v);
     bool misses_number(const OwnedArray<Row> &rows, List<Type *> columns);
     bool misses_length(const OwnedArray<Row> &rows, List<Type *> columns);
+    /* no value of t can be made: one of its parts is `!` or an enum without
+       variants */
+    bool is_uninhabited(Type *t);
+    bool are_uninhabited(Type *t, const Variant &v);
     bool misses_rest(const OwnedArray<Row> &rows, List<Type *> columns);
 
     Program &program;
     uint32_t steps = 0;
-    uint32_t depth = 0;
+    uint32_t depth = 0, type_depth = 0;
 };
+
+bool CoverageSearch::are_uninhabited(Type *t, const Variant &v)
+{
+    bool found = false;
+    for (uint32_t i = 0; i < v.fields.count && !found; i++)
+        found = is_uninhabited(program.field_type(t, v, i));
+    return found;
+}
+
+bool CoverageSearch::is_uninhabited(Type *t)
+{
+    constexpr uint32_t deepest = 20;
+    t = TypeTable::known(t);
+    if (t->is(Type::Kind::Never))
+        return true;
+    if (type_depth >= deepest || is_too_large())
+        return false;
+    type_depth++;
+    steps++;
+    bool found = false;
+    if (t->is(Type::Kind::Tuple)) {
+        for (Type *element : t->arguments)
+            found = found || is_uninhabited(element);
+    } else if (t->is(Type::Kind::Array)) {
+        found = t->length && is_uninhabited(t->element);
+    } else if (t->is(Type::Kind::Adt) && !t->adt->is_union) {
+        found = true;
+        for (const Variant &v : t->adt->variants)
+            found = found && are_uninhabited(t, v);
+    }
+    type_depth--;
+    return found;
+}
 
 Pattern *CoverageSearch::looked_through(Pattern *p)
 {
@@ -279,9 +316,7 @@ bool CoverageSearch::misses(const OwnedArray<Row> &unexpanded,
         tells_apart = tells_apart || row[0];
     Type *t = looked_through(columns[0]);
     bool is_top = depth == 0;
-    if (t->is(Type::Kind::Never))
-        return false;
-    if (t->is(Type::Kind::Adt) && t->adt->is_enum && t->adt->variants.empty())
+    if (is_uninhabited(t))
         return false;
     /* (no list of b"..." alone has every slice) */
     bool are_bytes = t->is(Type::Kind::Slice);

@@ -479,7 +479,12 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      it, formatting, collections and constants included: every one of the
      suite's, 121 (by hand, at `-O0`).  An enum has no tag where rustc's has none,
      but for a variant that can not be (`Result<u8, !>`), and a struct's fields
-     are not reordered.  Next: `std` with its crates.  1.49's stays until every test and crate here passes
+     are not reordered.  `std` is read too, with its `libc`, `hashbrown`,
+     `std_detect` and `backtrace` (its root is `newer_full_modules` in
+     `standard.cpp`; a panic ends the process there as with 1.49's): the
+     suite's 23 programs that need it run, files, processes and the test harness
+     among them (by hand, at `-O0`).  Next: the levels, and the crates with it.
+     1.49's stays until every test and crate here passes
      with it, and then goes, with `newer_sources`.
      Left out so far: `core::arch` and `core::simd` of the library's own (it is
      read as for Miri, which has no assembler), `f16` and `f128`, an async

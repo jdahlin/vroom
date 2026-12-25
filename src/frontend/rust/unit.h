@@ -301,9 +301,7 @@ struct NewerSource {
     const char *replaced = nullptr;
 };
 List<const NewerSource> newer_sources(bool of_alloc);
-struct StandardSource {
-    std::string_view text, rest;
-};
+using StandardSource = std::array<std::string_view, 3>;
 StandardSource standard_source(bool has_files, bool is_newer);
 std::string_view testing_source(); /* what runs the tests of --test */
 

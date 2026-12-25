@@ -199,6 +199,10 @@ bool Checker::coerce(Expression *e, Type *to)
         if (to->is(Type::Kind::Reference))
             settled(to->element);
     }
+    /* (as what a Vec has, which an impl may say: v.extend(names)) */
+    if (from->is(Type::Kind::Reference) && to->is(Type::Kind::Reference) &&
+        !TypeTable::known(to->element)->is_open())
+        settled(from->element);
     e->is_reborrowed = from->is_mutable && to->is(Type::Kind::Reference) &&
                        from->is(Type::Kind::Reference);
     if (from == to)
@@ -1216,7 +1220,10 @@ Type *Checker::check_kind(Expression *e, Type *expected)
     case Expression::Kind::ByteString:
         return types.reference(types.array(types.u8, e->text.count), false);
     case Expression::Kind::CString:
-        unit.unsupported(e->at, "a C string literal");
+        if (program.c_string)
+            return types.reference(types.adt(program.c_string, {}), false);
+        unit.unsupported(e->at,
+                         "a C string literal without the library's files");
         return types.unknown();
     case Expression::Kind::Path: {
         const size_t mark = types.mark();

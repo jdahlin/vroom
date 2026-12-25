@@ -355,6 +355,8 @@ class Program
     }
     /* core's Box, and what gives its memory back; null: alloc is not there */
     Adt *box = nullptr;
+    /* a C string literal's; null without the library's files */
+    Adt *c_string = nullptr;
     Function *box_free = nullptr, *box_allocate = nullptr;
     /* a pointer to a `from`, in a struct that can be made one to a `to` */
     bool takes_value(const Function &f) const;

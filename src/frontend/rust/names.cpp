@@ -273,7 +273,9 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
             return r;
         }
         const Binding &binding = d->binding(of);
-        if (reports && !path.is_made && !sees(path.scope, binding.visibility))
+        /* (std's root is ours: standard.cpp) */
+        if (reports && !path.is_made && path.scope->nearest() != standard &&
+            !sees(path.scope, binding.visibility))
             error(s.at, "E0603", "`%.*s` is private", length_of(s.name),
                   text_of(s.name));
         if (reports && binding.is_ambiguous)

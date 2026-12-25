@@ -505,6 +505,7 @@ static bool begins_literal(const Token &t)
     case TokenKind::Float:
     case TokenKind::String:
     case TokenKind::ByteString:
+    case TokenKind::CString:
     case TokenKind::Character:
     case TokenKind::Byte:
     case TokenKind::True:

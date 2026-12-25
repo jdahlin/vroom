@@ -272,6 +272,7 @@ bool CrateLowering::write_static_value(Expression &e, Type *t, uint64_t at,
         return true;
     }
     case Expression::Kind::String:
+    case Expression::Kind::CString:
         write_bytes(out, at + 8, e.text.count, 8);
         address = object.string(e.text);
         break;
@@ -550,6 +551,7 @@ bool CrateLowering::is_promotable(Expression &e)
     case Expression::Kind::Character:
     case Expression::Kind::String:
     case Expression::Kind::ByteString:
+    case Expression::Kind::CString:
     case Expression::Kind::Constant:
         return true;
     case Expression::Kind::Path:
@@ -756,6 +758,20 @@ Symbol CrateLowering::static_symbol(Constant &c)
         program.types.write(name, c.link_name);
     else
         mangle_static(program, c, name);
+    if (c.is_weak) {
+        /* (the static is ours: the address of what has its name) */
+        StaticData weak;
+        resize_to_zeros(weak, layout.size);
+        weak.addresses.append({.offset = 0,
+                               .reference = object.declare_function(name, true),
+                               .addend = 0,
+                               .size = 8,
+                               .image_relative = false});
+        name.resize(0);
+        mangle_static(program, c, name);
+        c.symbol = object.define_data(name, weak, layout.align, false, true);
+        return c.symbol;
+    }
     if (c.is_external) {
         c.symbol = object.declare_data(name, layout.size, layout.align);
         return c.symbol;

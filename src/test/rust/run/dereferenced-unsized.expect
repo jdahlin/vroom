@@ -1,0 +1,5 @@
+vtest-expect exit=0
+4 4 4
+121 120
+100 121 120 97 7 text
+8 4

@@ -18,7 +18,7 @@ pub use core::is_aarch64_feature_detected;
 pub use core::{any, arch, array, ascii, cell, char, clone, cmp, convert, default, f32, f64, future, hash,
     hint, i8, i16, i32, i64, i128, intrinsics, isize, iter, marker, mem, num, ops, option, pin, process,
     ptr, result, task, time, u8, u16, u32, u64, u128, usize};
-pub use core::{assert_eq, assert_ne, dbg, debug_assert, debug_assert_eq, debug_assert_ne, eprint, eprintln,
+pub use core::{assert_eq, assert_matches, assert_ne, debug_assert_matches, dbg, debug_assert, debug_assert_eq, debug_assert_ne, eprint, eprintln,
     matches, panic, print, println, todo, unimplemented, unreachable, write, writeln};
 pub use ::alloc::{borrow, boxed, collections, fmt, format, rc, slice, str, string, vec};
 pub mod sync { pub use core::sync::*; pub use ::alloc::sync::*; }
@@ -108,20 +108,8 @@ unsafe fn __rust_alloc_error_handler(size: usize, _align: usize) -> ! {
 }
 )rust";
 
-/* std's own files (find_library), as its lib.rs lists them.  Not from there:
-   what a panic does, which is core's here (it ends the process: nothing is
-   unwound, there is no hook and no backtrace), the macros over it, and
-   detect */
-static constexpr std::string_view full = R"rust(
-pub use ::alloc::{borrow, boxed, fmt, format, rc, slice, str, string, vec};
-#[cfg(target_arch = "x86_64")]
-pub use core::is_x86_feature_detected;
-#[cfg(target_arch = "aarch64")]
-pub use core::is_aarch64_feature_detected;
-pub use core::{any, arch, array, cell, char, clone, cmp, convert, default, hash, hint, i8, i16, i32, i64, i128,
-    intrinsics, isize, iter, marker, mem, ops, option, pin, ptr, raw, result, u8, u16, u32, u64, u128, usize};
-pub use core::{assert_eq, assert_ne, debug_assert, debug_assert_eq, debug_assert_ne, matches, todo,
-    unimplemented, unreachable, write, writeln};
+/* what std prints with, and its panic!, which is core's */
+static constexpr std::string_view macros = R"rust(
 /* (`use core::panic` would take the module too) */
 #[macro_export]
 macro_rules! panic { ($($arg:tt)*) => (::core::panic!($($arg)*)); }
@@ -153,6 +141,25 @@ macro_rules! dbg {
     };
     ($($val:expr),+ $(,)?) => { ($($crate::dbg!($val)),+,) };
 }
+)rust";
+
+/* std's own files (find_library), as its lib.rs lists them.  Not from there:
+   what a panic does, which is core's here (it ends the process: nothing is
+   unwound, there is no hook and no backtrace), the macros over it, and
+   detect */
+static constexpr std::string_view full = R"rust(
+pub use ::alloc::{borrow, boxed, fmt, format, rc, slice, str, string, vec};
+#[cfg(target_arch = "x86_64")]
+pub use core::is_x86_feature_detected;
+#[cfg(target_arch = "aarch64")]
+pub use core::is_aarch64_feature_detected;
+pub use core::{any, arch, array, cell, char, clone, cmp, convert, default, hash, hint, i8, i16, i32, i64, i128,
+    intrinsics, isize, iter, marker, mem, ops, option, pin, ptr, raw, result, u8, u16, u32, u64, u128, usize};
+pub use core::{assert_eq, assert_matches, assert_ne, debug_assert, debug_assert_eq, debug_assert_matches,
+    debug_assert_ne, matches, todo, unimplemented, unreachable, write, writeln};
+)rust";
+
+static constexpr std::string_view full_modules = R"rust(
 pub mod prelude;
 /* (what every module sees: the 2021 edition's) */
 mod __prelude {
@@ -226,13 +233,119 @@ fn __start<T: crate::process::Termination + 'static>(main: fn() -> T, argc: isiz
 fn __call_test<T: crate::process::Termination + 'static>(function: fn() -> T) -> i32 { function().report() }
 )rust";
 
+/* ... those of 1.97 */
+static constexpr std::string_view newer_full = R"rust(
+use ::alloc as alloc_crate;
+pub use alloc_crate::{borrow, boxed, fmt, format, rc, slice, str, string, vec};
+#[cfg(target_arch = "x86_64")]
+pub use std_detect::is_x86_feature_detected;
+pub use core::{any, array, async_iter, cell, char, clone, cmp, convert, default, future, hint, i8, i16, i32,
+    i64, i128, intrinsics, isize, iter, marker, mem, ops, option, pin, ptr, range, result, u8, u16, u32, u64,
+    u128, usize, primitive};
+pub use core::{assert_eq, assert_ne, assert_matches, debug_assert, debug_assert_eq, debug_assert_ne,
+    debug_assert_matches, matches, todo, unimplemented, unreachable, write, writeln};
+)rust";
+static constexpr std::string_view newer_full_modules = R"rust(
+#[macro_use]
+pub mod rt;
+pub mod prelude;
+/* (what every module sees: the 2024 edition's) */
+mod __prelude { pub use crate::prelude::rust_2024::*; }
+#[path = "num/f32.rs"]
+pub mod f32;
+#[path = "num/f64.rs"]
+pub mod f64;
+#[macro_use]
+pub mod thread;
+pub mod ascii;
+pub mod backtrace;
+pub mod bstr;
+pub mod collections;
+pub mod env;
+pub mod error;
+pub mod ffi;
+pub mod fs;
+pub mod hash;
+pub mod io;
+pub mod net;
+pub mod num;
+pub mod os;
+pub mod panic;
+pub mod pat;
+pub mod path;
+pub mod process;
+pub mod random;
+pub mod sync;
+pub mod time;
+pub mod task { pub use core::task::*; pub use ::alloc::task::*; }
+pub mod arch {
+    pub use core::arch::*;
+    #[cfg(target_arch = "aarch64")]
+    pub use std_detect::is_aarch64_feature_detected;
+    #[cfg(target_arch = "x86_64")]
+    pub use std_detect::is_x86_feature_detected;
+}
+mod sys;
+pub mod alloc;
+#[path = "../../backtrace/src/lib.rs"]
+mod backtrace_rs;
+mod sealed { pub trait Sealed {} }
+use crate::alloc::__default_lib_allocator as allocator;
+use core::ptr::{Alignment, NonNull};
+unsafe fn __rust_alloc(size: usize, align: Alignment) -> *mut u8 { allocator::__rdl_alloc(size, align.as_usize()) }
+unsafe fn __rust_alloc_zeroed(size: usize, align: Alignment) -> *mut u8 {
+    allocator::__rdl_alloc_zeroed(size, align.as_usize())
+}
+unsafe fn __rust_dealloc(old: NonNull<u8>, size: usize, align: Alignment) {
+    allocator::__rdl_dealloc(old.as_ptr(), size, align.as_usize())
+}
+unsafe fn __rust_realloc(old: NonNull<u8>, old_size: usize, align: Alignment, size: usize) -> *mut u8 {
+    allocator::__rdl_realloc(old.as_ptr(), old_size, align.as_usize(), size)
+}
+unsafe fn __rust_no_alloc_shim_is_unstable_v2() {}
+unsafe fn __rust_alloc_error_handler(size: usize, align: usize) -> ! {
+    crate::alloc::handle_alloc_error(crate::alloc::Layout::from_size_align_unchecked(size, align))
+}
+mod panicking {
+    use crate::any::Any;
+    use crate::panic::PanicHookInfo;
+    pub fn panicking() -> bool { false }
+    pub unsafe fn catch_unwind<R, F: FnOnce() -> R>(f: F) -> Result<R, Box<dyn Any + Send>> { Ok(f()) }
+    /* (panic!(a), before 2021: core does not know String) */
+    pub fn text_of(value: &dyn Any) -> Option<&str> {
+        match value.downcast_ref::<String>() { Some(text) => Some(text.as_str()), None => None }
+    }
+    pub fn begin_panic<M: Any + Send>(_: M) -> ! { crate::process::exit(101) }
+    pub fn resume_unwind(_: Box<dyn Any + Send>) -> ! { crate::process::exit(101) }
+    pub fn set_hook(_: Box<dyn Fn(&PanicHookInfo<'_>) + 'static + Sync + Send>) {}
+    pub fn take_hook() -> Box<dyn Fn(&PanicHookInfo<'_>) + 'static + Sync + Send> { Box::new(|_| {}) }
+    pub fn update_hook<F>(_: F) {}
+    pub mod panic_count {
+        pub fn set_always_abort() {}
+    }
+}
+extern "C" fn at_end() { crate::rt::cleanup(); }
+fn __start<T: crate::process::Termination + 'static>(main: fn() -> T, argc: isize, argv: *const *const u8) -> isize {
+    unsafe {
+        /* (a panic ends the process, and what is printed is still seen) */
+        libc::atexit(at_end);
+        core::__library::__TEXT_OF = Some(panicking::text_of);
+    }
+    crate::rt::lang_start(main, argc, argv, 0)
+}
+/* (--test) */
+fn __call_test<T: crate::process::Termination + 'static>(function: fn() -> T) -> i32 { function().report().to_i32() }
+)rust";
+
 StandardSource standard_source(bool has_files, bool is_newer)
 {
+    if (has_files && is_newer)
+        return {newer_full, macros, newer_full_modules};
     if (has_files)
-        return {.text = full, .rest = {}};
+        return {full, macros, full_modules};
     if (is_newer)
-        return {.text = names, .rest = newer_allocation};
-    return {.text = names, .rest = allocation};
+        return {names, newer_allocation, {}};
+    return {names, allocation, {}};
 }
 
 } // namespace rust

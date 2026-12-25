@@ -171,6 +171,9 @@ Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit, *this)
         else if (unit.is_named(item.name, "exchange_malloc"))
             box_allocate = item.function;
     }
+    for (Adt *a : unit.adts)
+        if (a->module->in_core && unit.is_named(a->name, "CStr"))
+            c_string = a;
     coerce_trait = lang_trait("coerce_unsized");
     index_trait = lang_trait("index");
     index_mutable_trait = lang_trait("index_mut");

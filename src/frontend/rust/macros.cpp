@@ -608,6 +608,16 @@ const MacroRules *find_macro(const Unit &unit, const Path &path,
         if (!m->is_block)
             break;
     }
+    /* (`macro` items' own names are looked up where they are written) */
+    const uint32_t in = path.segments[0].at.expansion;
+    if (in && unit.expansions[in].macro->is_item)
+        for (const Module *m = unit.expansions[in].macro->scope; m;
+             m = m->parent) {
+            if (const MacroRules *found = search.in_module(m, name))
+                return found;
+            if (!m->is_block)
+                break;
+        }
     for (const MacroCrate *c = path.scope->root()->macro_crates; c;
          c = c->before) {
         bool is_named = !c->has_names;
