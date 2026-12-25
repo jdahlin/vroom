@@ -1,0 +1,11 @@
+sema2-partial-ordering-used-parameter.cpp:10:5: error: call to 'both' is ambiguous [over.match.best]
+    6 | template <class B> void both(B, B);
+      |                         - candidate function [with B = Kind::Enum]
+    7 | template <class T = Kind, class U> void both(typename T::Enum, U);
+      |                                         - candidate function [with T = Kind, U = Kind::Enum]
+  ...
+   10 |     both(Kind::First, Kind::First);
+      |     ^
+sema2-partial-ordering-used-parameter.cpp:6:25: note: candidate function [with B = Kind::Enum]
+sema2-partial-ordering-used-parameter.cpp:7:41: note: candidate function [with T = Kind, U = Kind::Enum]
+1 error generated.

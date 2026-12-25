@@ -40,10 +40,24 @@ by its effect, whoever found it and however sure it is.
   messages of 2,048 bytes.
 - [ ] **R24-33 [P] C++: `#pragma clang attribute push` drops everything but `target`** without a message.  `#pragma weak a = b`
   is refused, as the `alias` attribute is in both analyses.
-- [ ] **R24-106 [P] C++: `#pragma redefine_extname foo bar` is used up by an overload**: with `int foo(double)` declared
-  before `extern "C" int foo(int)`, both analyses warn for the first and leave the second named `foo`; clang names it `bar`.
 - [ ] **R24-107 [R] x86-64: the address spaces 256 to 258 (`__seg_gs`, `__seg_fs`, `%ss`) and 270 to 272 are refused** in C, and
   the attribute in C++.  They were dropped in C, so an access went without its segment.  A Linux x86-64 kernel needs them.
+- [ ] **C: `#pragma pack`'s malformed operands are ignored without clang's warning** (`-Wignored-pragmas`, `-Wpragma-pack`);
+  the layouts are clang's, but for `(push, int, 1)`, `(push, a.b, 1)` and `('1')` in C23, which it ignores, and `(1wb)`,
+  which it applies.
+- [ ] **C: a `#pragma pack` inside a struct's body changes the outer struct**: 18 bytes, clang 32.
+- [ ] **C: `#pragma options align=packed` and `#pragma align` do nothing**, without a message (C++ refuses the class).
+- [ ] **`#pragma redefine_extname`, what is left**: a function of `namespace { extern "C" int foo(void); }`;
+  `int foo(void); int foo(void) __asm__("lab");` after the pragma.
+- [ ] **C++: `#pragma weak` and `#pragma redefine_extname` after a use of the name** change the symbol of the use too; clang's
+  reference keeps the name it was emitted with (`extern "C" int foo(void); int g(){return foo();}`, the pragma, a second
+  use: `U foo`), and what is weak and defined later is weak.  It needs the symbols that are emitted (known in lowering),
+  not the expressions analysed.  *Validate:* a `cxx/run` symbols test: no use are `sizeof`, `decltype`, `noexcept`,
+  `typeof`, an inline member, a local class, a lambda's body, `constexpr auto p = &foo;`, `static void *p = (void *)foo;`,
+  `if constexpr (false)`, `if (0)`, `0 ? foo() : 1`, what follows a return, `g<&foo>()`; uses are `template <> int g(int)`,
+  `int M::z = foo();`, an explicit instantiation, a default argument, a static that is used or has a constructor.
+- [ ] **C: the same pragmas take as a use** one in a static or inline function that nothing has emitted yet, in `sizeof`,
+  `typeof` and `if (0)`; clang does not.
 - [ ] **R24-103 [P] C++: names still exported under `#pragma GCC visibility push(hidden)`** that clang hides:
   a class first named by a friend declaration inside the region (`struct H { friend struct FS; };`, `FS` defined after it);
   a specialization outside it whose argument is hidden, `&hidden_var` or a class template (`tv<&hidden_var>()`,
@@ -382,6 +396,13 @@ by its effect, whoever found it and however sure it is.
   other.
 - [ ] **R24-90 [R] arm64 expands pseudo-instructions twice**, for `-S` (`arch/a64/codegen/print.cpp`) and for `-c` (`obj.cpp`),
   against the decision on target tables (doc/DECISIONS.md).
+- [ ] **Peak memory: the lexer's token arrays are kept after the parse** (branch `parser/token-storage`, `9e2ee4e789`): hand
+  them back after a single unit's parse and lex again only when a diagnostic asks: 126 -> 115 MB on Stockfish's
+  `position.cpp`, measured with the old analysis.  *Validate:* an automated test of a diagnostic after the release, and new
+  numbers with sema2.
+- [ ] **A heap array per token** in `frontend/cplusplus/lexer/c-token.cpp` (`OwnedArray<PreprocessingToken> fields`): a small
+  stack array for the usual one to four pieces (branch `parser/token-storage`, `e925732c94`).  *Validate:* instructions
+  before and after (`perf stat -e instructions:u`).
 - [ ] **R24-91 No recorded speed of the C++ front end**: the script that measured it is gone.
 - [ ] **R24-64 `src/diag/` below the preprocessor**: a source-map interface in place of `frontend/pp/pp-internal.h`, and the
   assembler, linker and driver reporting through it (doc/DECISIONS.md).
@@ -1073,8 +1094,15 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   non-temporal gathers, widening and narrowing, histogram, crypto; SME.
 - [ ] **x86-64 forms that clang takes and `vasm` refuses** (review of PR 1673): `vpmovsxbq` and `vpmovsxwq` in VEX form,
   `vblendmpd`, the AMX instructions, `vcvt*`, `vsqrt*`, `vpabsd` and `vpopcnt*` with a `{1toN}` operand, `vpermq` and
-  `vpermpd` by an immediate with a writemask.
+  `vpermpd` by an immediate with a writemask or into a zmm or ymm16 and up, `vdbpsadbw`, `movd` between `%xmm`
+  registers (AVX10.2).
   *Validate:* `vtest vas-obj`.
+- [ ] **Scalar and one-form VEX instructions with wrong operands**: `vaddss`/`vaddsd`, `vmovhlps` and `vphminposuw` of ymm
+  registers, and `vpermq $1, %xmm1, %xmm3`, are accepted.  *Validate:* `src/test/vas/x86-refused.s`.
+- [ ] **VEX operands that `vasm` takes and llvm-mc refuses**: 814 of 12,160 forms of the 160 names (registers of two
+  widths or a general register with an instruction of two operands: `vmovaps %xmm1, %ymm2`, `vpmovmskb`, `vsqrtps`,
+  `vblendvps`, `vcvtpd2ps (%rax), %ymm2`, which llvm-mc encodes with a zmm source).  Three-operand rows have
+  `x64_vex_widths`.  *Validate:* `src/test/vas/x86-refused.s`.
 - [ ] **Assembler directives**: `.arch` and `.cpu` do not gate instructions.  *Validate:* `vtest vas-obj`.
 - [~] **Mach-O syntax** `@PAGE`/`@PAGEOFF`/`@GOTPAGE…`/`@TLVPPAGE…`: `v++ -c x.s`
   for a Darwin target reads Apple's dialect (`macho_dialect_translate`, the inverse of
@@ -1561,6 +1589,9 @@ in `src/test/cxx/run` (or the suite named) that compiles and passes.
 - `__builtin_LINE()` in a default argument that a nested `{}` uses is the line of what the outer list initializes:
   `new In{` with the `{}` on the next line; clang gives the inner list's line.
 - `[] __attribute__((aligned(64))) {}`: `aligned` on a lambda.
+- `f(TL<T, U>)` against `f(TL<T, typename Id<T>::type>)` is ambiguous; clang takes the second.
+- A private name in a requires-clause hides the same error in the body.
+- `template <class U, A::H *P> friend struct Z;`, with `A::H` private and `A` the class befriending `Z`.
 - A generic lambda captures `this` for a non-dependent call it need not, and
   not for a qualified name `S::s1(v)`.
 - `struct { int x; k{(int)c...} }`: a scalar's braced list with a pack.

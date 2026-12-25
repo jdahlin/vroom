@@ -236,6 +236,25 @@ Optional<Function> SpecialMemberRules::selected_default_constructor(Class c)
     return selected;
 }
 
+bool SpecialMemberRules::chooses_deleted_default(Class c)
+{
+    if (!c.has_several_default_constructors() &&
+        !has_constructor_template(context, c))
+        return false;
+    ScratchFrame<Expression> none(context.scratch);
+    Location at = Declaration(c).where();
+    Deeper unused(context.within.unevaluated);
+    Diagnostics::Trap trap(context);
+    InitializationRules rules(
+        context,
+        {.kind = InitializedEntity::Kind::Base, .written = {}, .place = at});
+    rules.access_checked = true;
+    (void)rules.construct(SyntaxElement(), at, c, none);
+    bool deleted = trap.chose_deleted();
+    trap.answered();
+    return deleted;
+}
+
 /* (a deleted one is not selected, but is the one declared) */
 Function SpecialMemberRules::named_default_constructor(Class c)
 {

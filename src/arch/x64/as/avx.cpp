@@ -15,6 +15,40 @@ namespace as
 
 static int x64_gather(as::Context *a, const char *mn, as::XOp *o, int nops);
 
+/* the registers of a three-operand VEX instruction are of one width, but for
+   shifts by the count in an xmm register, insertions of an xmm register, and
+   permutations across the halves of a ymm register, which have no other form */
+static bool x64_vex_widths(const char *mn, const as::XOp *rm,
+                           const as::XOp *source, const as::XOp *dst)
+{
+    static constexpr auto counted =
+        std::to_array<const char *>({"vpsllw", "vpslld", "vpsllq", "vpsrlw",
+                                     "vpsrld", "vpsrlq", "vpsraw", "vpsrad"});
+    static constexpr auto across = std::to_array<const char *>(
+        {"vpermd", "vpermps", "vperm2i128", "vperm2f128"});
+    static constexpr auto scalar =
+        std::to_array<const char *>({"vcmpss", "vcmpsd"});
+    int width = dst->size, narrow = width;
+
+    if (source->size != width)
+        return false;
+    for (const char *name : counted)
+        if (!strcmp(mn, name))
+            narrow = 16;
+    for (const char *name : across)
+        if (!strcmp(mn, name) && width != 32)
+            return false;
+    for (const char *name : scalar)
+        if (!strcmp(mn, name) && width != 16)
+            return false;
+    if (!strncmp(mn, "vinsert", 7)) {
+        if (width != 32)
+            return false;
+        narrow = 16;
+    }
+    return rm->kind != as::XkReg || rm->size == narrow;
+}
+
 VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     std::array<char, 32> stem;
@@ -1246,6 +1280,9 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                     (src1 &&
                      (src1->kind != as::XkReg || src1->cls != as::XrXmm)))
                     continue;
+                if (src1 && !x64_vex_widths(mn, rm, src1, dst))
+                    return as::error_report(a, "unsupported operands for '%s'",
+                                            mn);
                 /* (vinserti128/vperm2i128/broadcasts: L from the destination) */
                 f.vl = dst->size == 32;
                 if (vx[i].form == 2) { /* imm, src, dst: dst in vvvv, /d */
