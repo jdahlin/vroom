@@ -160,6 +160,9 @@ beside it, and the functions of the C front end it calls.  `cc::Context`, which
 derives from it, is in `frontend/c/context.h`, and only the C front end includes it;
 C++ and Rust, which build the AST through `ast-builder.h`, have a `cc::Unit` too.
 The rewrite of C's walker (above) deletes most of the readers.
+Left: `cc::Unit` owns the functions that C++ and Rust built
+(`codegen::gen::PrebuiltFunctions *`), so `unit.h` declares a type of the layer above
+it, which the check does not see.  Code generation should hold them.
 
 **LY7. The modules inside `cplusplus`.**  The table lists them (above); they share
 their headers, so only the direction is checked between them.  This took over the

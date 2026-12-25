@@ -73,8 +73,7 @@ void pragma_handle(diag::Engine *engine, const char *q, const char *e,
     q += 3;
     for (n = 0; q + n < e && q[n] != '"'; n++)
         ;
-    if (n >= engine->pragma_nodes->name.size() ||
-        (n > 3 && !memcmp(q, "no-", 3)))
+    if (n >= sizeof(diag::PragmaNode::name) || (n > 3 && !memcmp(q, "no-", 3)))
         return;
     if (!engine->pragma_nodes) {
         engine->pragma_nodes =
