@@ -297,7 +297,7 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
             }
             r->flags |= cc::AstRecordFlagFlexible;
         }
-    cc::layout_record(c, r, &x->fa[base], &x->fp[base]);
+    cc::layout_record(c, r, x->fa.data() + base, x->fp.data() + base);
     r->flags = (r->flags | cc::AstRecordFlagComplete) &
                ~static_cast<uint32_t>(cc::AstRecordFlagBeingDefined);
     x->n = base;
