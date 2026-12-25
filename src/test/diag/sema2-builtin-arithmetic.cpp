@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [impl.clang]: the operands popcountg and mul_overflow reject */
 int signed_(int i) { return __builtin_popcountg(i); }
 bool constant(int i, unsigned u, const int *p) { return __builtin_mul_overflow(i, u, p); }

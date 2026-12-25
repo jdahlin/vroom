@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [dcl.decl]/4: a requires-clause where the declarator declares no templated
    function, or inside its parentheses */
 using T = void ();

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [expr.static.cast]/4 with [impl.clang]: a cast to an aggregate whose first
    element the operand does not convert to */
 struct a {}; struct b { int x; }; struct c { c(int); }; void h();

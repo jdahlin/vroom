@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 --target=x86_64-linux-gnu */
+/* diag-vxx-flags: -std=c++20  --target=x86_64-linux-gnu */
 /* sema2: the class a pointer to member names is not instantiated there, but where a conversion asks for its bases; with Microsoft's layout, naming it does instantiate it ([dcl.mptr], [temp.inst]/2) */
 template <class T> struct Bad {
     typename T::none y;

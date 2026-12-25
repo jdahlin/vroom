@@ -2,13 +2,11 @@
  * vtest --check syntax-audit: what the type system does not tell about the C++ front end's syntax
  * views (vtest --check syntax-audit before it).
  *
- *   vtest --check syntax-audit [-j N] [--casts] [--bless] [FILE...]
+ *   vtest --check syntax-audit [-j N] [--casts] [FILE...]
  *
  * clang-tidy's query-based custom checks (src/frontend/cplusplus/syntax-audit.clang-tidy) over
- * every file of the front end: an element's index() as a condition, a child read by its position
- * or a node's raw elements in sema2's rules/ (any), and a child read by its
- * position in the mangler (any) and in sema/ (held per file against
- * src/scripts/cxx-syntax-audit.baseline: a file may read fewer, never more; --bless rewrites it).
+ * every file of the front end: an element's index() as a condition, and a child read by its
+ * position or a node's raw elements in sema2's rules/.
  * And, without clang-tidy too, every reinterpret_cast and const_cast says why it is safe: a
  * comment starting with the cast's name ("reinterpret_cast: ...") on its line or the four above.
  * --casts runs only that.
@@ -29,7 +27,6 @@ namespace
 
 constexpr const char *front = "src/frontend/cplusplus/";
 constexpr int reach = 4;
-constexpr const char *positional = "a child read by its position";
 
 struct Finding {
     char *path = nullptr;
@@ -171,16 +168,6 @@ char *find_tidy()
     return nullptr;
 }
 
-struct Held {
-    char *file = nullptr; /* relative to the front end */
-    int lines = 0;
-};
-
-bool held_less(const Held &a, const Held &b)
-{
-    return strcmp(a.file, b.file) < 0;
-}
-
 bool string_less(char *a, char *b)
 {
     return strcmp(a, b) < 0;
@@ -271,103 +258,15 @@ int run_audit(Context &c)
     port::task_budget_set(width);
     port::task_parallel_for(jobs.size(), width, audit, nullptr, 0);
     int bad = 0;
-    common::vector<Held> held;
-    common::vector<char *> seen_lines; /* "file line": a line counts once */
     size_t root_length = strlen(root);
-    size_t front_length = strlen(front);
-    for (int i = 0; i < std::ssize(jobs); i++) {
-        for (int k = 0; k < std::ssize(jobs[i].found); k++) {
-            Finding &f = jobs[i].found[k];
+    for (const Job &job : jobs) {
+        for (const Finding &f : job.found) {
             const char *shown = f.path;
             if (!strncmp(shown, root, root_length) && shown[root_length] == '/')
                 shown += root_length + 1;
-            const char *rel = nullptr;
-            if (!strncmp(shown, front, front_length))
-                rel = shown + front_length;
-            if (rel && starts_with(rel, "sema/") &&
-                strstr(f.message, positional)) {
-                char *key = vtest_suite::text_format("%s %d", rel, f.line);
-                bool dup = false;
-                for (int m = 0; m < std::ssize(seen_lines) && !dup; m++)
-                    dup = !strcmp(seen_lines[m], key);
-                if (dup)
-                    continue;
-                seen_lines.push_back(key);
-                bool have = false;
-                for (int m = 0; m < std::ssize(held) && !have; m++) {
-                    if (!strcmp(held[m].file, rel)) {
-                        held[m].lines++;
-                        have = true;
-                    }
-                }
-                if (!have) {
-                    Held &h = held.emplace_back();
-                    h.file = vtest_suite::text_dup(rel);
-                    h.lines = 1;
-                }
-            } else {
-                c.print("%s:%d: %s", shown, f.line, f.message);
-                bad++;
-            }
+            c.print("%s:%d: %s", shown, f.line, f.message);
+            bad++;
         }
-    }
-    int total = 0;
-    for (int i = 0; i < std::ssize(held); i++)
-        total += held[i].lines;
-    char *baseline_path = c.path("src/scripts/cxx-syntax-audit.baseline");
-    if (c.bless) {
-        std::sort(held.begin(), held.end(), held_less);
-        FILE *out = fopen(baseline_path, "w");
-        if (!out)
-            return 2;
-        fputs(
-            "# sema/ files and their lines that read a syntax child by "
-            "position\n"
-            "# (vtest --check syntax-audit --bless); a file may go down, never "
-            "up\n",
-            out);
-        for (int i = 0; i < std::ssize(held); i++)
-            fprintf(out, "%d %s\n", held[i].lines, held[i].file);
-        fclose(out);
-        c.print("cxx-syntax-audit: baseline: %d files, %d lines",
-                static_cast<int>(held.size()), total);
-    } else {
-        common::vector<char *> base;
-        baseline_read(c, "cxx-syntax-audit", &base);
-        int base_total = 0;
-        common::vector<char *> checked;
-        for (int i = 0; i < std::ssize(paths); i++)
-            if (starts_with(paths[i], front))
-                checked.push_back(paths[i] + strlen(front));
-        std::sort(checked.begin(), checked.end(), string_less);
-        for (int i = 0; i < std::ssize(checked); i++) {
-            int now = 0, was = 0;
-            for (int m = 0; m < std::ssize(held); m++)
-                if (!strcmp(held[m].file, checked[i]))
-                    now = held[m].lines;
-            for (int m = 0; m < std::ssize(base); m++) {
-                char *space = strchr(base[m], ' ');
-                if (space && !strcmp(space + 1, checked[i]))
-                    was = atoi(base[m]);
-            }
-            base_total += was;
-            if (now > was) {
-                c.print("src/frontend/cplusplus/%s: %d line(s) read a child by "
-                        "position, "
-                        "baseline %d: read it through the node's view "
-                        "(syntax-views.inc)",
-                        checked[i], now, was);
-                bad++;
-            } else if (now < was) {
-                c.print("src/frontend/cplusplus/%s: %d positional line(s), "
-                        "baseline %d: "
-                        "--bless",
-                        checked[i], now, was);
-            }
-        }
-        c.print(
-            "cxx-syntax-audit: sema/ positional reads: %d lines (baseline %d)",
-            total, base_total);
     }
     c.print("cxx-syntax-audit: %d files, %d finding(s)",
             static_cast<int>(paths.size()), bad);

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.fct]/2, [dcl.spec.auto]: trailing-return-types wrong or not yet */
 auto a();
 int b() -> int;

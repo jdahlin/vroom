@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [temp.alias]/2: an alias template's constraint and obligations
    that depend on the enclosing specialization, its own arguments
    concrete, are checked when the specialization is made */

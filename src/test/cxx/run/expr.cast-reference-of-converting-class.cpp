@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-requires: os!=windows */
 /* [expr.cast]/4: (const T &) of an object of a class with conversion functions: what static_cast can do comes first (a
    temporary of the converted value), else it is the object itself as a T (HarfBuzz's UnsizedArrayOf casts) */

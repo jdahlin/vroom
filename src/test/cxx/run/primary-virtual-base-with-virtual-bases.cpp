@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-requires: os!=windows */
 // [abi:class-types] I, III: a nearly empty virtual base whose virtual
 // table has groups of its own virtual bases (X, with Y's) as the primary

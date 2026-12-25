@@ -1071,14 +1071,8 @@ int suite_main(int argc, char **argv)
         case Opt::Inventory:
             o.inventory = value;
             break;
-        case Opt::ByStd:
-            o.by_std = true;
-            break;
         case Opt::Why:
             o.why = true;
-            break;
-        case Opt::Observations:
-            o.observations = true;
             break;
         case Opt::Bless:
             o.bless = true;

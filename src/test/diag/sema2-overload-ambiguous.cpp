@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [over.match.best]/3: two viable functions with the same conversion
    sequences, neither better: the call is ill-formed, in either order of
    declaration; by [over.ics.rank], each better for another argument or

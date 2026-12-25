@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [temp.alias]/2, [temp.deduct]/8: what an alias template written in a
    default template argument requires is asked where the default is used,
    of an alias, class or variable template; an explicit argument never

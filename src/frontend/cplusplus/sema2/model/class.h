@@ -289,6 +289,7 @@ class Class : public Declaration
        constructor, [class.default.ctor]/1) */
     /* (inherited ones too, [class.inhctor.init]) */
     bool has_constructors() const;
+    bool inherits_constructors() const;
     /* [class.default.ctor]/1: its declared default constructor */
     Optional<Function> default_constructor() const;
     /* [over.match]: it declares more than one: which is called, if any, is
@@ -456,6 +457,8 @@ class Class : public Declaration
     void record_layout(Context &context, const LaidOutClass &laid_out);
     /* ... what the language says of it, once it is complete */
     void record_properties(Context &context, const ClassProperties &found);
+    /* is_aggregate before C++20 (rules/class/class-completion.cpp) */
+    void mark_aggregate_despite_constructors(Context &context);
     void instantiate_from(Context &context, Class pattern,
                           Optional<Specialization> arguments);
     /* [temp.expl.spec]/5: the class-key of an explicit specialization's

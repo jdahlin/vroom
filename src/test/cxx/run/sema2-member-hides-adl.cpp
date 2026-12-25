@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [basic.lookup.argdep]/1: no argument-dependent lookup where unqualified
    lookup finds a member of a class */
 struct P {};

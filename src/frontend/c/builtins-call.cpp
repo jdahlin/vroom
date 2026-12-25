@@ -505,7 +505,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
     if (b->id == cc::CcBuiltinX86Addcarry)
         return cc::builtin_x86_addcarry_build(c, b, &args, loc);
     /* MSVC's __va_start takes the va_list's address: the operand is the list itself */
-    if (!strcmp(b->name, "__va_start") && args.size() &&
+    if (!strcmp(b->name, "__va_start") && !args.empty() &&
         c->nodes[args[0]].op == cc::AstNodeAddress)
         args[0] = c->nodes[args[0]].a;
     if (b->id == cc::CcBuiltinVaStart &&

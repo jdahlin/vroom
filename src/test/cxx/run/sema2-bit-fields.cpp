@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-requires: os!=windows */
 /* (not on Windows: the expected layouts are the Itanium ABI's; sema2-bit-field-layouts has both) */
 /* sema2: [class.bit] bit-fields laid out as the Itanium ABI lays them

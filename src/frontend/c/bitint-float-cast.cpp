@@ -7,8 +7,8 @@ namespace cc
 {
 
 struct BitintCastBuilder {
-    cc::Context *c;
-    uint32_t loc;
+    cc::Context *c = nullptr;
+    uint32_t loc = 0;
     cc::IdList body;
 };
 static uint32_t bitint_cast_int_node(cc::BitintCastBuilder *b, I128 v)

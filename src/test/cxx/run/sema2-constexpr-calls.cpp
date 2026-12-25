@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2 [expr.const], [dcl.constexpr]: constexpr functions evaluated in
    constant expressions and called at run time.  The exit status is the
    number of wrong values */

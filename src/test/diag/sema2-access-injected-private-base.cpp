@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.access]/5, [class.access.base]: the injected-class-name of a base
    reached through a private base is a private member where it is named
    first: of a nested-name-specifier, and in a base-clause; clang's

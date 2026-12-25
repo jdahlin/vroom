@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.dep.type]/1: a parameter whose type is the current instantiation, named
 // in the trailing return type of a member template, is of the instantiation's
 extern "C" int printf(const char *, ...);

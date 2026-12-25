@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 
 /* [dcl.spec.auto]/13: a specialization uses the placeholder too */
 template <class T> auto deduced() { return 0; }

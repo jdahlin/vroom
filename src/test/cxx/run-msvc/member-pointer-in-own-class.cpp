@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* Microsoft's pointer to member is as large as its class's inheritance
    model says, which the base-clause settles: a class may have a pointer to
    a member of itself, in its members, its nested classes and its constants.

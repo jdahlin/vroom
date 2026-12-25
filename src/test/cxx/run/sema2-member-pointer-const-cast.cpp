@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [expr.const.cast]/3, [expr.cast]/4: a pointer to data member cast away from const, alone and with a conversion to the class's base or derived class, whose offset it adjusts */
 struct A {
     long first[4];

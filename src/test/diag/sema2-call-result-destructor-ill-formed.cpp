@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [expr.call], [class.temporary], [class.dtor]/15: a call's result is
    destroyed, by a direct or an indirect call alike, in every operand but a
    decltype's own */

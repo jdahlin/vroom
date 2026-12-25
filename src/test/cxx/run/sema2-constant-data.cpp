@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: the static data lowering folds constants to: a conversion outside
    an enumeration's range (no constant expression, but the value the code
    computes), a comma operator, a skipped division by zero, a chain of const

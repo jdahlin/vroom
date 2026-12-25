@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [class.virtual] virtual functions: calls dispatched through the
    virtual table to the final overrider ([class.virtual]/2), override and
    final, a virtual destructor (its deleting destructor in the table), the

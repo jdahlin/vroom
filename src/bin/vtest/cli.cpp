@@ -186,22 +186,10 @@ constexpr std::array<common::CmdlibOption, 44> option_rows = {
       .description =
           "with --collect-only: also the dropped cases and the expansion shape",
       .attached = false},
-     {.id = static_cast<int>(Opt::Observations),
-      .spelling = "--observations",
-      .metavar = nullptr,
-      .description =
-          "sema2-claims: the observations one analysis alone has, by file",
-      .attached = false},
-     {.id = static_cast<int>(Opt::ByStd),
-      .spelling = "--by-std",
-      .metavar = nullptr,
-      .description = "cxx-sema: a table of declarations per -std",
-      .attached = false},
      {.id = static_cast<int>(Opt::Inventory),
       .spelling = "--inventory",
       .metavar = "DIR",
-      .description =
-          "sema2, sema2-programs: every refusal, ranked, written to DIR",
+      .description = "sema2: every refusal, ranked, written to DIR",
       .attached = false},
      {.id = static_cast<int>(Opt::Bless),
       .spelling = "--bless",

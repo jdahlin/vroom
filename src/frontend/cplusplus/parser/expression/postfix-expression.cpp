@@ -25,7 +25,6 @@
  *         typeid ( type-id )
  */
 #include "../../cplusplus-internal.h"
-#include "frontend/cplusplus/builtin-registry.h"
 
 namespace cplusplus
 {

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [class.union]/6: an assignment does not begin the lifetime of a member whose
    class has no trivial default constructor */
 struct X {

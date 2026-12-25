@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fexceptions */
+/* cxx-run-flags: -std=c++20  -fexceptions */
 /* cxx-run-requires: cpu=x86_64, os!=windows */
 /* [ext:gnu_float128] __float128: its rank over long double, operators,
    conversions, the calling convention in vector registers, va_arg,

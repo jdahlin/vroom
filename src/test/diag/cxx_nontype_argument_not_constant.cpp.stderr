@@ -1,7 +1,8 @@
-cxx_nontype_argument_not_constant.cpp:7:1: error: the template argument of a non-type template parameter of integral type shall be a converted constant expression ([temp.arg.nontype])
+cxx_nontype_argument_not_constant.cpp:7:3: error: non-type template argument is not a constant expression [temp.arg.nontype]
     7 | A<f(17)> *a10;
-      | ^
-cxx_nontype_argument_not_constant.cpp:9:1: error: the template argument of a non-type template parameter of integral type shall be a converted constant expression ([temp.arg.nontype])
+      |   ^
+cxx_nontype_argument_not_constant.cpp:9:3: error: non-type template argument is not a constant expression [temp.arg.nontype]
     9 | A<X(17, 42)> *a11;
-      | ^
+      |   ^
 2 errors generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

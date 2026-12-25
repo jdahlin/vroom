@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:clang_bit_int]: the bit builtins of a _BitInt take its own width,
    not its holder's, at run time and in constant evaluation */
 

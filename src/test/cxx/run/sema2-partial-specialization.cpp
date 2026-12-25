@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: <type_traits>'s building blocks: class template partial
    specializations ([temp.class.spec], chosen by [temp.class.spec.match],
    the most specialized by [temp.class.order]), a non-type parameter of

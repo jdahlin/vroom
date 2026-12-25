@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.stc], [basic.link], [basic.start.main]: storage classes that are
    ill-formed */
 static extern int a;

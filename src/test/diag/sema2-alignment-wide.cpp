@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [impl.clang]: an alignment of 128 bits is judged as the number it is, not
    by its low word */
 typedef __int128 I;

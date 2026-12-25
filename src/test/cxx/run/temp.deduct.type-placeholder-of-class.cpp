@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.deduct.type]/8: a parameter declared with auto is deduced from the
 // argument of a parameter of a class or pointer type, in a partial
 // specialization's arguments and in a function parameter's type

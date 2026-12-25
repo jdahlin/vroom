@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [namespace.udecl]/20: the name a using-declaration with typename
 // introduces is a typedef-name, so it may stand before ::
 struct Traits {

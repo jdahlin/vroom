@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [temp.mem]/1 member function templates of a class template:
    declared in each specialization with the class's arguments
    ([temp.inst]/3), called with explicit and deduced arguments, one with a

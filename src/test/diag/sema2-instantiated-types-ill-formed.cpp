@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [basic.types]/8, [temp.spec]/8: no variable or data member is instantiated with type void or a function type; [dcl.enum]/2: nor an enumeration's underlying type with an array's */
 template <class T> extern T v;
 using V = decltype(v<void>);

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fexceptions */
+/* cxx-run-flags: -std=c++20  -fexceptions */
 /* cxx-run-requires: os!=windows */
 /* (not on Windows: sema2 lowers no exceptions for it) */
 // [expr.cond]/2: a throw-expression as the second or third operand: the

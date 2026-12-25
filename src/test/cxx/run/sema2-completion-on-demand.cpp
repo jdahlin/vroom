@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [temp.inst]/2: a class template specialization is instantiated
    only where its completeness matters (review on #1514): an extern
    declaration, a null pointer or an identity conversion to a pointer to

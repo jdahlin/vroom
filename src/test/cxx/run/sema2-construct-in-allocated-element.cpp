@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [expr.const]/5.18, [basic.life]: std::construct_at of a subobject of an
    element of std::allocator's storage, whose lifetime has begun */
 using size_t = decltype(sizeof(0));

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: the operators' errors and clang's warnings and notes: invalid
    operands, constants a constexpr variable cannot have, and the warnings
    of known operands in full-expressions */

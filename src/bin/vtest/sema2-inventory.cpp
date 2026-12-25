@@ -18,8 +18,7 @@ constexpr const char *refusal_text = "vcc does not analyse ";
 constexpr std::array<const char *, 6> status_names = {
     "not-run",  "analysed",   "refused",
     "rejected", "not-parsed", "internal-failure"};
-constexpr std::array<const char *, 2> inventory_suites = {"sema2",
-                                                          "sema2-programs"};
+constexpr std::array<const char *, 1> inventory_suites = {"sema2"};
 
 /* text being built: appending stays linear */
 struct Text {
@@ -287,7 +286,7 @@ UnitStatus unit_status(int status, const char *diagnostics, bool refused)
         return UnitStatus::Internal;
     if (refused)
         return UnitStatus::Refused;
-    if (strstr(diagnostics, "-fsema2: not analysed after syntax errors") ||
+    if (strstr(diagnostics, "note: not analysed after syntax errors") ||
         strstr(diagnostics, ": fatal error: "))
         return UnitStatus::NotParsed;
     if (status)

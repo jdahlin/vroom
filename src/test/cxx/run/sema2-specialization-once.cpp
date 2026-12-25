@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.spec]/4, [temp.type]/1: template-ids with equivalent arguments
    name one specialization, however they are reached: by argument-dependent
    lookup from a template or not, by ordinary or qualified lookup, with the

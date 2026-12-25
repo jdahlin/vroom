@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [over.match.best]/3 of the constructors that convert an argument: Nearer
    is better than Base and neither is better than Other, in whatever order
    the three are declared */

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 template <class T, class> struct S {
     using A = T;
     template <class> struct I { I(typename A::F) {} };

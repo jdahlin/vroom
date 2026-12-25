@@ -1,8 +1,8 @@
 // The cxx-libcxx-apps suite: small programs using libc++ headers never crash v++.  Each program of
 // src/test/libcxx-apps includes one std header and uses it; `v++ -x c++ -std=c++20 -c` compiles it
 // against libc++ (no run) at -O0 for all, and -O1..-O3 for the ones in DEEP.  A refusal (an error with
-// a reason, exit 1) or success passes; a signal, an abort or any other status fails.  With -fsema2 (x86-64, at
-// -O0) each shall compile, in C++20 and C++23: a refusal of what libc++'s headers write fails too.  LIBCXX_INC names
+// a reason, exit 1) or success passes; a signal, an abort or any other status fails.  For x86-64
+// each shall compile, in C++20 and (at -O0) C++23 and the editions before that have its header: a refusal of what libc++'s headers write fails too.  LIBCXX_INC names
 // libc++'s headers (default /usr/lib/llvm-23/include/c++/v1); without them the suite fails.
 #include "check.h"
 #include "collector.h"
@@ -61,20 +61,36 @@ bool deep(const char *name)
     return found;
 }
 
+constexpr std::array<const char *, 3> earlier_editions = {
+    "-std=c++17", "-std=c++14", "-std=c++11"};
+
+/* how many of them, from the first on, have what `name` includes */
+size_t earlier_editions_of(const char *name)
+{
+    for (const char *none :
+         std::array<const char *, 3>{"format.cpp", "ranges.cpp", "span.cpp"})
+        if (!strcmp(name, none))
+            return 0;
+    for (const char *one :
+         std::array<const char *, 2>{"optional.cpp", "variant.cpp"})
+        if (!strcmp(name, one))
+            return 1;
+    if (!strcmp(name, "memory.cpp"))
+        return 2;
+    return earlier_editions.size();
+}
+
 /* the status of `path` compiled at -O`level` in the edition `standard`, its
    messages in `err` */
 int compile_app(const AppsContext &apps, const char *path, int index, int level,
-                bool sema2, const char *standard, char **err)
+                const char *standard, char **err)
 {
-    char *object =
-        text_format("%s/apps-%d-%d-%d.o", apps.scratch, index, level, sema2);
+    char *object = text_format("%s/apps-%d-%d.o", apps.scratch, index, level);
     common::vector<char *> args;
     for (const char *a : std::array<const char *, 5>{"-x", "c++", standard,
                                                      "-nostdinc++", "-isystem"})
         args.push_back(text_dup(a));
     args.push_back(apps.library);
-    if (sema2)
-        args.push_back(text_dup("-fsema2"));
     args.push_back(text_format("-O%d", level));
     args.push_back(text_dup("-c"));
     args.push_back(text_dup(path));
@@ -95,23 +111,25 @@ char *judge_apps(void *, const Instance &instance)
     int levels = 1;
     if (deep(name))
         levels = 4;
-    for (int level = 0; level < levels; level++) {
-        int status = compile_app(apps, path, instance.index, level, false,
-                                 "-std=c++20", &err);
-        if (status != 0 && status != 1)
-            return text_format("-O%d: exit %d", level, status);
-    }
     /* (arm64's glibc has SVE vectors in <math.h>, which the C++ front end
-       does not know: chrono.cpp is refused there, by either analysis) */
-    if (strcmp(suite_host.cpu, "x86_64"))
-        return nullptr;
-    for (const char *standard :
-         std::array<const char *, 2>{"-std=c++20", "-std=c++23"}) {
+       does not know: chrono.cpp is refused there) */
+    const bool refusable = strcmp(suite_host.cpu, "x86_64") != 0;
+    for (int level = 0; level < levels; level++) {
         int status =
-            compile_app(apps, path, instance.index, 0, true, standard, &err);
+            compile_app(apps, path, instance.index, level, "-std=c++20", &err);
+        if (status != 0 && (status != 1 || !refusable))
+            return text_format("-O%d: exit %d: %.300s", level, status, err);
+    }
+    if (refusable)
+        return nullptr;
+    int status = compile_app(apps, path, instance.index, 0, "-std=c++23", &err);
+    if (status != 0)
+        return text_format("-std=c++23: exit %d: %.300s", status, err);
+    for (size_t i = 0; i < earlier_editions_of(name); i++) {
+        const char *edition = earlier_editions[i];
+        status = compile_app(apps, path, instance.index, 0, edition, &err);
         if (status != 0)
-            return text_format("-fsema2 %s: exit %d: %.300s", standard, status,
-                               err);
+            return text_format("%s: exit %d: %.300s", edition, status, err);
     }
     return nullptr;
 }
@@ -149,8 +167,7 @@ int run_apps(const Host &h, const Options &o)
 Suite apps_suite = {.name = "cxx-libcxx-apps",
                     .covers = "src/test/libcxx-apps",
                     .about = "small programs using libc++ headers never crash "
-                             "v++, and compile with -fsema2 "
-                             "(src/test/libcxx-apps)",
+                             "v++, and compile (src/test/libcxx-apps)",
                     .run = run_apps};
 SuiteRegistration apps_registration(&apps_suite);
 

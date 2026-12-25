@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -fsema2 -std=c++20 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20 -fsyntax-only */
 /* [class.dtor]/16, /7: the deallocation function a virtual destructor
    calls is chosen, and checked, where the destructor is defined */
 struct Deleted { virtual ~Deleted(); void operator delete(void *) = delete; };

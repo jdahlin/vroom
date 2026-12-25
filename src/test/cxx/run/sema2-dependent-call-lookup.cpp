@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [temp.dep.candidate]/1: a dependent call's unqualified lookup is
    the template definition context's: an overload declared after the
    template is not a candidate (f(int) after late, before early), while

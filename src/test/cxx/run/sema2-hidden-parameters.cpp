@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [abi:calls]: what a call passes beside its arguments, and where: the
    result's address, the object, the VTT, the sizes of pass_object_size
    parameters, and what goes through the ellipsis.  (Made in two halves by

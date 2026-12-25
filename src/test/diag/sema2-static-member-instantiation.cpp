@@ -1,7 +1,7 @@
 /* [temp.inst]/3, /4: errors of a static data member's initializer and of a
    scoped member enumeration's enumerator-list are where they are first
    needed, none of them with the class */
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 template <class T> struct Read {
     static constexpr int x = T::value;
 };

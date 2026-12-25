@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.enum]/2: a namespace's unscoped enumeration defined outside it */
 namespace N { enum E : int; enum F : int; inline namespace I { enum G : int; } }
 enum N::E : int { e };

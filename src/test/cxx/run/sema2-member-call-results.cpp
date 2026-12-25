@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [dcl.init]/17.6.1: an object initialized by a member call returning its
    class: the result is made in the object */
 struct S {

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [expr.const]: a constant object with a union whose active member is an empty
 // class, or that has none, is read again as a constant (an empty optional)
 struct Empty {

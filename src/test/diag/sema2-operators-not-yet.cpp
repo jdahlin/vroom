@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: the operators' operands the model has not yet:
    comparisons of class operands (their rewritten candidates,
    [over.match.oper]/3.4) */

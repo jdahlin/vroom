@@ -41,7 +41,7 @@ namespace cplusplus
 
 /* The front end's memory is malloc's.  heap_calls: how many allocations
    and reallocations the process has made through these, for measurements
-   (-fcxx-sema2-statistics) */
+   (-fcxx-analysis-statistics) */
 inline std::atomic<uint64_t> heap_calls{0};
 
 inline void *heap_malloc(size_t n)
@@ -202,56 +202,6 @@ template <typename Table, typename T> class TableRun
     size_t first;
     uint32_t n;
 };
-
-/* for (auto [i, x] : enumerate(run)): each element of a run with its
-   position, for a loop that needs both (no subscript) */
-template <typename T> struct Enumerated {
-    uint32_t index;
-    T &element;
-};
-template <typename Range> class Enumerate
-{
-    using Inner = decltype(static_cast<const Range *>(nullptr)->begin());
-
-  public:
-    explicit Enumerate(Range r) : range(r)
-    {
-    }
-    struct Iterator {
-        Inner at;
-        uint32_t index;
-        auto operator*() const
-        {
-            return Enumerated<std::remove_reference_t<decltype(*at)>>{index,
-                                                                      *at};
-        }
-        Iterator &operator++()
-        {
-            ++at;
-            ++index;
-            return *this;
-        }
-        bool operator!=(const Iterator &o) const
-        {
-            return at != o.at;
-        }
-    };
-    Iterator begin() const
-    {
-        return {range.begin(), 0};
-    }
-    Iterator end() const
-    {
-        return {range.end(), range.size()};
-    }
-
-  private:
-    Range range;
-};
-template <typename Range> Enumerate<Range> enumerate(Range range)
-{
-    return Enumerate<Range>(range);
-}
 
 /* Index: the type operator[] takes.  In an ASan build every subscript is
    checked, and the room past the last element is poisoned, so a pointer

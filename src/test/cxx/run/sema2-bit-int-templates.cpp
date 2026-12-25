@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:clang_bit_int] [temp.deduct.type]: the width of a _BitInt deduced, a
    _BitInt as a template-argument, its rank among overloads (no promotion,
    [conv.prom]) and its mangled name (DB, DU) */

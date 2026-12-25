@@ -1,10 +1,5 @@
-cxx_static_member_definition_instantiation.cpp:6:36: error: overload resolution fails when there is no viable function for 'CannotInit', and the invocation is ill-formed ([over.match])
+cxx_static_member_definition_instantiation.cpp:6:38: error: no viable conversion from 'int' to 'CannotInit' [dcl.init]
     6 | template<typename T> T X<T>::value = 17;
-      |                                    ^
-    7 | struct CannotInit {};
-      | - candidate not viable: takes 0 parameters, got 1
-      | |
-      | candidate not viable: no conversion from 'int' to 'const CannotInit &' for argument 1
-cxx_static_member_definition_instantiation.cpp:7:1: note: candidate not viable: takes 0 parameters, got 1
-cxx_static_member_definition_instantiation.cpp:7:1: note: candidate not viable: no conversion from 'int' to 'const CannotInit &' for argument 1
+      |                                      ^
 1 error generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

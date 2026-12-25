@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fexceptions */
+/* diag-vxx-flags: -std=c++20  -fexceptions */
 /* [class.mem]/6: a friend's noexcept-specifier is a complete-class context:
    it names members declared after it, as a member function's does; the last
    assertion fails, as with clang */

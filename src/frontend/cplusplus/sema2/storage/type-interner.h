@@ -54,12 +54,12 @@ class TypeInterner
     {
         return records[type];
     }
-    /* the records made (-fcxx-sema2-statistics) */
+    /* the records made (-fcxx-analysis-statistics) */
     uint32_t size() const
     {
         return records.size();
     }
-    /* the slots there is room for (-fcxx-sema2-statistics) */
+    /* the slots there is room for (-fcxx-analysis-statistics) */
     uint32_t room() const
     {
         return slots.bucket_count();

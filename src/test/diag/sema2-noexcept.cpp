@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [except.spec] and [expr.unary.noexcept] as clang diagnoses them:
    the noexcept-specifier's argument, redeclarations that differ in it, a
    conversion that would drop it the wrong way, an operand with side

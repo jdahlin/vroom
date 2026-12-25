@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:gnu_attributes]: enable_if conditions are compared among functions of
    one name: unrelated ones naming the same template are no concern.  An
    implicit conversion in a condition is no part of the mangled name */

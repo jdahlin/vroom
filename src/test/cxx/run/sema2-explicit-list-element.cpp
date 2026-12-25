@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [stmt.return]: a type-dependent operand in a void function
    template; [dcl.init.list]/3.9: a direct-list-initialized scalar by an
    explicit conversion function */

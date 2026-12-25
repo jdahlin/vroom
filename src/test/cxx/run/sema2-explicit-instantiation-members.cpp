@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.explicit]/4, /11: a member class, a constructor, a destructor and a
    conversion function of a class template's specialization explicitly
    instantiated */

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: f<int>(x) with x dependent is a written template-id, recorded
    apart from the specialization f<int> it names once instantiated; both
    orders (the call in a template before and after f<int> is made) find

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [expr.sizeof]/5: a pack that stands for the expansion of a pattern has as
    many elements as the packs the pattern names */
 template <class... T> struct List {};

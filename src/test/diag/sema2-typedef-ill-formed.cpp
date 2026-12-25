@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.typedef]: what a typedef-name may not do */
 typedef int A;
 typedef long A;             /* /6: another type */

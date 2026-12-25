@@ -1,11 +1,11 @@
 /*
- * The sema2 suite: the rewritten analysis (-fsema2, doc/PLAN-sema2.md) on the C++20 runs of cxx-sema's
- * tests: clang's clang/test/CXX, SemaCXX and SemaTemplate (work/testsuites/llvm,
+ * The sema2 suite: the C++ analysis (doc/PLAN-sema2.md) on the C++20 runs of
+ * clang's tests: clang/test/CXX, SemaCXX and SemaTemplate (work/testsuites/llvm,
  * src/scripts/fetch-testsuites.sh llvm) and src/test/cxx/sema.  Clang's answers are the recorded
  * src/test/cxx/sema/clang-oracle.tsv (the lines where clang reported an error); no clang runs.  A run
- * is an oracle line whose last -std= is C++20 (c++20, gnu++20, c++2a, gnu++2a, as cxx-sema --by-std
- * counts them; and clang's builtin tests without one, recorded at C++20 in
- * src/test/cxx/sema2/clang-builtins.tsv), compiled with `v++ -std=MODE -fsyntax-only -fsema2`, for
+ * is an oracle line whose last -std= is C++20 (c++20, gnu++20, c++2a, gnu++2a;
+ * and clang's builtin tests without one, recorded at C++20 in
+ * src/test/cxx/sema2/clang-builtins.tsv), compiled with `v++ -std=MODE -fsyntax-only`, for
  * arm64 Linux and with clang's resource headers alone where the oracle is (the builtins: for x86-64), and the line's -D and -U options.  Its outcome:
  *
  *   agree      no refusal, and the error lines are clang's
@@ -22,7 +22,7 @@
  */
 #include "check.h"
 #include "collector.h"
-#include "sema2-corpus.h"
+#include "port/tree.h"
 #include "sema2-inventory.h"
 #include <array>
 #include <stdio.h>
@@ -35,6 +35,28 @@ namespace vtest_suite
 
 namespace
 {
+
+/* clang's include directory (LLVM=DIR: DIR/lib/clang/N/include), or null */
+char *clang_resource_find()
+{
+    const char *llvm = getenv("LLVM");
+    if (!llvm || !*llvm)
+        llvm = "/usr/lib/llvm-23";
+    char *base = text_format("%s/lib/clang", llvm);
+    port::DirList entries(base);
+    if (!entries)
+        return nullptr;
+    char *found = nullptr;
+    while (const char *name = entries.next()) {
+        if (name[0] == '.')
+            continue;
+        char *candidate = text_format("%s/%s/include", base, name);
+        struct stat st = {};
+        if (!stat(candidate, &st))
+            found = candidate;
+    }
+    return found;
+}
 
 enum class Outcome : uint8_t { Agree, NotYet, NotParsed, Wrong, Crash };
 
@@ -220,7 +242,7 @@ void run_one(Run &r)
 {
     common::vector<char *> args = run_options(r);
     for (const char *option :
-         {"-fsyntax-only", "-fsema2", "-fno-color-diagnostics",
+         {"-fsyntax-only", "-fcxx-analysis-notes", "-fno-color-diagnostics",
           "-fno-caret-diagnostics"})
         args.push_back(text_dup(option));
     if (r.arm64) {
@@ -246,8 +268,7 @@ void run_one(Run &r)
         return;
     }
     /* a refusal anywhere (a header's too) decides: sema2 has no rule yet;
-       those in the test's file are tallied, as cxx-sema counts the
-       declarations that start in it */
+       those in the test's file are tallied */
     const char *name = strrchr(r.path, '/') + 1;
     size_t name_length = strlen(name);
     if (!r.unit.refusals.empty()) {
@@ -257,7 +278,7 @@ void run_one(Run &r)
     }
     /* sema2 did not run: the parser's or the preprocessor's errors */
     bool stopped = strstr(diagnostics, ": fatal error: ");
-    if (strstr(diagnostics, "-fsema2: not analysed after syntax errors") ||
+    if (strstr(diagnostics, "note: not analysed after syntax errors") ||
         (stopped && !r.fatal)) {
         r.outcome = Outcome::NotParsed;
         return;
@@ -269,7 +290,7 @@ void run_one(Run &r)
        of notes one after another the last one's, the outermost */
     common::vector<int> lines;
     /* (asked before the lines are cut apart below) */
-    bool in_error = strstr(diagnostics, "-fsema2: analysed what parsed");
+    bool in_error = strstr(diagnostics, "note: analysed what parsed");
     /* (the record has the errors of the main file alone: one in a copy the
        file includes of itself, which has its name, is left out by the
        include stack printed before the first of them) */
@@ -609,8 +630,8 @@ int run_sema2(const Host &h, const Options &o)
     FILE *out = fopen(expectation_path, "wb");
     if (!out)
         return 1;
-    fputs("# RUN\toutcome [subclause]: the C++20 runs of clang/test/CXX under "
-          "-fsema2; vtest sema2 --bless\n",
+    fputs("# RUN\toutcome [subclause]: the C++20 runs of clang/test/CXX; "
+          "vtest sema2 --bless\n",
           out);
     for (int i = 0; i < std::ssize(suite.runs); i++) {
         const Run &r = suite.runs[i];
@@ -627,23 +648,11 @@ int run_sema2(const Host &h, const Options &o)
 Suite sema2_suite = {.name = "sema2",
                      .covers = "src/frontend/cplusplus/sema2 "
                                "src/test/cxx/sema2",
-                     .about = "-fsema2 on the C++20 runs of clang's C++ "
+                     .about = "the analysis on the C++20 runs of clang's C++ "
                               "tests, against clang's recorded error lines",
                      .run = run_sema2};
 SuiteRegistration sema2_registration(&sema2_suite);
 
 } // namespace
-
-bool corpus_add_clang_tests(const Host &h, Corpus *corpus)
-{
-    if (!runs_load(h))
-        return false;
-    for (const Run &r : suite.runs)
-        corpus->files.push_back({.name = r.name,
-                                 .directory = run_directory(r),
-                                 .path = r.path,
-                                 .args = run_options(r)});
-    return true;
-}
 
 } // namespace vtest_suite

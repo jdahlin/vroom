@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [dcl.type.cv]/4, [class.ctor]/5: an element of a constant array is const once its constructor is
    done, also while the array's other elements are made; the one under construction is not */
 struct A {

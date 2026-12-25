@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [temp.param]/12 default template-arguments: of a class
    template, one naming an earlier parameter (U = T), a non-type one, and
    all, some or none written ([temp.arg]/4); of a function template, a

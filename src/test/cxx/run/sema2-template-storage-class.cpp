@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [basic.link]/3.1, [dcl.stc]: templates declared static or extern: a specialization of a
 // static one has internal linkage
 template <class T> static int f(T x) { return x+1; }

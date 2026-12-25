@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [class.mem]/6: a nested class's deferred members that are wrong leave the outer class's to be analysed */
 struct Outer {
     struct Inner {

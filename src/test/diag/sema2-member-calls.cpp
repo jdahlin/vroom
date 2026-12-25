@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [over.match.funcs], [over.match.viable], [over.match.best], [class.access]:
    calls of member functions and of overloaded functions that are
    ill-formed, with clang's messages and notes */

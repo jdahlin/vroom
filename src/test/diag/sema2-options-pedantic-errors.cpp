@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -pedantic-errors -Wno-reorder-init-list */
+/* diag-vxx-flags: -std=c++20  -pedantic-errors -Wno-reorder-init-list */
 /* sema2: -pedantic-errors makes errors of the extensions' warnings only */
 struct Pair {
     int a, b;
