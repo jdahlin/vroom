@@ -338,10 +338,51 @@ bool CrateLowering::is_place(const Expression &e)
     }
 }
 
+/* whether e's value has a destructor to run, for all that is known: None of an
+   Option<D> has not */
+bool CrateLowering::value_drops(const Expression &e)
+{
+    Type *t = e.type;
+    if (!program.needs_drop(t) || (t->is(Type::Kind::Array) && !t->length))
+        return false;
+    if (program.has_destructor(t))
+        return true;
+    bool found = false;
+    switch (e.kind) {
+    case Expression::Kind::Path: {
+        Constant *c = e.constant;
+        if (c && !e.callee)
+            return c->is_static || !ready(*c) || value_drops(*c->value);
+        return !e.variant;
+    }
+    case Expression::Kind::Constant:
+    case Expression::Kind::Repeat:
+        return value_drops(*e.left);
+    case Expression::Kind::Struct:
+        for (const FieldValue &f : e.fields)
+            found = found || value_drops(*f.value);
+        return found || e.left;
+    case Expression::Kind::Block:
+        return !e.block->statements.empty() || !e.block->tail ||
+               value_drops(*e.block->tail);
+    case Expression::Kind::Call:
+        found = !e.variant;
+        break;
+    case Expression::Kind::Tuple:
+    case Expression::Kind::Array:
+        break;
+    default:
+        return true;
+    }
+    for (const Expression *item : e.items)
+        found = found || value_drops(*item);
+    return found;
+}
+
 /* whether &e lives as long as the program in any function
    (reference.destructors.scope.const-promotion): nothing in it is called, may
-   panic or is a variable */
-static bool is_promotable(const Expression &e)
+   panic or is a variable, and no destructor runs behind it */
+bool CrateLowering::is_promotable(const Expression &e)
 {
     if (e.adjustment != Adjustment::None &&
         e.adjustment != Adjustment::Unsize &&
@@ -360,16 +401,16 @@ static bool is_promotable(const Expression &e)
     case Expression::Kind::Path:
         return !e.local && !(e.constant && e.constant->is_static);
     case Expression::Kind::Borrow:
-        return !e.is_mutable && is_promotable(*e.left);
+        return !e.is_mutable && is_promotable(*e.left) && !value_drops(*e.left);
     case Expression::Kind::Negate:
     case Expression::Kind::Not:
     case Expression::Kind::Cast:
         return !e.callee && is_promotable(*e.left);
     case Expression::Kind::Field:
-        return !e.peeled && is_promotable(*e.left);
+        return !e.peeled && is_promotable(*e.left) && !value_drops(*e.left);
     case Expression::Kind::Index:
         return !e.peeled && !e.callee && is_promotable(*e.left) &&
-               is_promotable(*e.right);
+               is_promotable(*e.right) && !value_drops(*e.left);
     case Expression::Kind::Closure:
         return e.type->closure->captures.empty();
     case Expression::Kind::Binary:
@@ -409,7 +450,7 @@ Symbol CrateLowering::promoted(Expression &e, Type *t, bool is_run)
     const Layout &layout = program.layout_of(t);
     /* (what has no bytes needs no memory; a value whose destructor runs is
        not a constant, except in one) */
-    if (!layout.size || (!is_run && program.needs_drop(t)))
+    if (!layout.size || (!is_run && value_drops(e)))
         return 0;
     StaticData data;
     data.is_run = is_run || is_promotable(e);

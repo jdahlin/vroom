@@ -264,9 +264,11 @@ Found by a review of the first version, not fixed yet:
   `-O0`.
 - Derives on a struct whose last field has no size, and patterns that take it
   apart, are not supported.
-- A destructor that a constant would run is refused (E0493) only where it is
-  certain to: not in a generic `const fn` that nothing calls, nor of a value
-  that is an enum or that some path moves, all or a part of.
+- A destructor that a constant would run is refused (E0493) where it runs, or
+  where code that is made is certain to run it.  So these are accepted: a
+  generic `const fn`, also one that is called, if its argument has no
+  destructor; a branch that is not taken; and in a `const fn` that no constant
+  uses, a value that is an enum or that some path moves, all or a part of.
 - A pattern of several alternatives that takes a value with a destructor
   cannot have a guard in every form that Rust allows.
 - `[x; 0]` does not evaluate `x` in a static.  `&(1i32 << 40)` is an error under

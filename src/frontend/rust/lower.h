@@ -67,6 +67,8 @@ class CrateLowering
     /* a promoted constant's memory (reference.destructors.scope.const-
        promotion), or 0: e is none.  is_run: any value is, by running it */
     Symbol promoted(Expression &e, Type *t, bool is_run = false);
+    bool value_drops(const Expression &e);
+    bool is_promotable(const Expression &e);
     /* e names memory */
     static bool is_place(const Expression &e);
     /* the functions of `of` that the object's type calls, behind its
@@ -76,8 +78,12 @@ class CrateLowering
     Symbol callable_symbol(Type *definition);
     /* the function that drops a t at its parameter */
     Symbol drop_symbol(Type *of);
+    void refuse_destructor(Type *t, Location at);
+    /* the type that the function of that symbol drops, or null */
+    Type *dropped_by(Symbol symbol) const;
     /* where a constant's value is, a run's result */
     Symbol constant_symbol(Constant &c);
+    OwnedArray<Type *> drops;           /* by their symbols */
     OwnedArray<uint32_t> refused_drops; /* where they are */
     Symbol evaluated(Expression &e, Type *t);
     Symbol associated_symbol(Type *own, Type *t);

@@ -766,6 +766,7 @@ void FunctionLowering::run_constant(Expression *e, Type *called, Type *t,
     if (b.is_terminated())
         return;
     store(t, into, v);
+    end_scope(0);
     b.return_void();
 }
 

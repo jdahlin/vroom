@@ -59,6 +59,30 @@ Template:
 
 ## Entries
 
+### 2026-12-25 Rust: a borrowed value of a constant with a destructor
+- **Symptom**: a destructor does not run, at every level; and a reference that a function
+  returns is to its own frame.  Found by the review of a pull request that had nothing to do
+  with it.
+- **Reduced**: with `struct D(u32)`, which has a destructor,
+  ```
+  const A: W = W { d: D(1), n: 2 };
+  println!("{}", A.n + 1);                       // the copy of A is not dropped
+  fn pair() -> &'static (Option<D>, u32) { &(None, 7) }     // reads 0 for 7
+  ```
+- **Root cause**: whether `&e` is a constant of the program was asked of the type of `e`.
+  In the first program that is `u32`, whatever is dropped behind it; in the second the type
+  could have a destructor and the value has none.
+- **Why nothing caught it**: the tests of promotion had no destructors, being older than
+  those, and the tests of destructors printed variables, not expressions of constants.
+- **Fix and test**: the pull request that adds this entry; `CrateLowering::value_drops` asks
+  the value, and `is_promotable` asks it of every part that is borrowed or taken apart.
+  `rust/run/promotion-destructors.rs`; without the fix twelve lines of it are missing and one
+  is wrong.
+- **Class**: the one of the closures below: a rule that was right until a later step, here
+  destructors, made it false.
+- **Structure**: a value that needs no memory of its own is decided in one place, for its
+  parts too.
+
 ### 2026-12-24 Rust: a closure has more of a variable than it uses
 - **Symptom**: a string printed as nothing, read after it was freed, at every level; found
   by writing a program for each known gap of the front end.

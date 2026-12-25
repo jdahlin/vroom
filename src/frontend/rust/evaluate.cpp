@@ -26,6 +26,7 @@ struct Run {
     /* of the data last asked for */
     OwnedArray<vir::RunAddress> addresses;
     bool has_panicked = false;
+    Type *destroyed = nullptr; /* its destructor would run: it does not */
 };
 
 const vir::Function *run_function(void *context, uint32_t symbol)
@@ -33,6 +34,11 @@ const vir::Function *run_function(void *context, uint32_t symbol)
     Run &run = *static_cast<Run *>(context);
     if (symbol == run.crate.panic_symbol) {
         run.has_panicked = true;
+        return nullptr;
+    }
+    Type *dropped = run.crate.dropped_by(symbol);
+    if (dropped && run.crate.program.has_destructor(dropped)) {
+        run.destroyed = dropped;
         return nullptr;
     }
     run.crate.make_now(symbol);
@@ -348,13 +354,19 @@ Evaluation CrateLowering::run(Expression *e, Type *called, Type *t,
     /* (reported: whatever the value, nothing is written) */
     if (unit.errors != errors)
         return Evaluation::Done;
+    Location where{};
+    if (e)
+        where = e->at;
+    else
+        where = called->function->at;
     if (report.status == vir::RunStatus::Timeout) {
-        Location where{};
-        if (e)
-            where = e->at;
-        else
-            where = called->function->at;
         unit.error(where, nullptr, "constant evaluation is taking a long time");
+        return Evaluation::Done;
+    }
+    if (run.destroyed) {
+        if (out.may_fail)
+            return Evaluation::NotConstant;
+        refuse_destructor(run.destroyed, where);
         return Evaluation::Done;
     }
     if (run.has_panicked || report.status == vir::RunStatus::Ub)
