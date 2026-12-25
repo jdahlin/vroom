@@ -762,9 +762,11 @@ const Fragment *fragment_at(const char *text)
 {
     if (*text != '{')
         return nullptr;
-    for (const Fragment &part : loop_fragments)
-        if (!strncmp(text, part.name, strlen(part.name)))
-            return &part;
+    for (uint32_t i = 0; i < loop_fragment_count; i++) {
+        const Fragment *part = &loop_fragments[i];
+        if (!strncmp(text, part->name, strlen(part->name)))
+            return part;
+    }
     return nullptr;
 }
 

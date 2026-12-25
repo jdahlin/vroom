@@ -235,7 +235,7 @@ nests of loops.
 ## The passes' own tests
 
 `virtest --dump src/test/vir/pass/*/*.vir`, on 2026-12-25, with the passes for Skia that main had by then: 1251
-changes by 62 passes, 20 s each.  525 are proved or bounded, 67 rest on an assumption, 5 are vacuous, 612 ran out of time or
+changes by 65 passes, 20 s each.  525 are proved or bounded, 67 rest on an assumption, 5 are vacuous, 612 ran out of time or
 rounds, 3 are unsupported and 39 are refuted.  None of the 39 shows a wrong pass:
 
 - 26 in `lane-moves`, `merge-stores`, `pair-stores` and `wide-stores`: narrow accesses side by side become one wide

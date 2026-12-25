@@ -3,7 +3,6 @@
 
 /* what virtest --rules and --loops make their functions of */
 #include <array>
-#include <span>
 #include <stdint.h>
 
 namespace virtest
@@ -38,7 +37,8 @@ constexpr const char *CONDITIONS = "eq|ne|slt|sle|sgt|sge|ult|ule|ugt|uge";
 struct Fragment {
     const char *name, *text;
 };
-extern const std::span<const Fragment> loop_fragments;
+extern const Fragment *const loop_fragments;
+extern const uint32_t loop_fragment_count;
 extern const Shape *const loop_shapes;
 extern const uint32_t loop_shape_count;
 } // namespace virtest

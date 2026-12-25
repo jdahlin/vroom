@@ -483,7 +483,8 @@ constexpr auto shapes = std::to_array<Shape>({
 
 } // namespace
 
-const std::span<const Fragment> loop_fragments = fragments;
+const Fragment *const loop_fragments = fragments.data();
+const uint32_t loop_fragment_count = fragments.size();
 const Shape *const loop_shapes = shapes.data();
 const uint32_t loop_shape_count = shapes.size();
 
