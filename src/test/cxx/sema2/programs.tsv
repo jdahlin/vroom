@@ -3396,6 +3396,7 @@ temp.deduct.type-auto-pointer-parameter	compiles
 temp.deduct.type-pack-from-two-parameters	compiles
 temp.dep-member-alias-of-alias-template	compiles
 temp.dep-members-of-known-objects	compiles
+temp.dep-operator-of-this-pointer	compiles
 temp.dep.candidate-adl-only-statement-call	compiles
 temp.dep.candidate-late-associated-body-in-header	compiles
 temp.dep.candidate-late-associated-call	compiles

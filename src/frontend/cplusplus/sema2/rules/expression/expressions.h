@@ -292,13 +292,20 @@ class ExpressionRules
         bool dependent = (operands.is_type_dependent() || ...);
         /* [temp.dep]/2: "the operator name is dependent if any of its
            operands is a type-dependent expression": argument-dependent
-           lookup finds the specialization's friends */
-        if (overloads_by_argument(form, op))
-            dependent =
-                dependent || (of_current_instantiation(operands.type()) || ...);
+           lookup finds the specialization's friends; `this` is one too, an
+           operand where another is of a class ([over.match.oper]/2) */
+        if (!dependent && overloads_by_argument(form, op))
+            dependent = (of_current_instantiation(operands.type()) || ...) ||
+                        ((overloadable(operands) || ...) &&
+                         (operands.type().is_instantiation_dependent() || ...));
         const std::array<Expression, sizeof...(Operands)> all{operands...};
         if (form == DependentForm::Subscript)
             dependent = dependent || has_deduced_subscript(all[0]);
+        /* (a member template of another class may be the assignment) */
+        if (form == DependentForm::Assignment && all[0].type().as_class() &&
+            !of_current_instantiation(all[0].type()))
+            dependent = dependent ||
+                        (operands.type().is_instantiation_dependent() || ...);
         if (!dependent)
             return none_value;
         return made_dependent(
