@@ -592,6 +592,9 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
     case ExpressionKind::StatementExpression:
         out.append("({ ... })");
         return;
+    case ExpressionKind::BlockLiteral:
+        out.append("^{ ... }");
+        return;
     case ExpressionKind::LabelAddress:
         context.format(out, "&&{}", e.label().name());
         return;

@@ -624,6 +624,9 @@ Evaluated Evaluator::node(Expression e)
     case ExpressionKind::MemberCall:
     case ExpressionKind::IndirectCall:
         return call(e);
+    /* [ext:clang_blocks] [impl.clang]: no constant */
+    case ExpressionKind::BlockLiteral:
+        return violated(Violation::None, e);
     /* [temp.dep.constexpr]: its value is the instantiation's */
     case ExpressionKind::TemplateParameterValue:
     case ExpressionKind::Lambda:

@@ -170,6 +170,8 @@ enum class ExpressionKind : uint8_t {
                      (vector_operator(), arguments()), a prvalue */
     LabelAddress,        /* [ext:gnu_labels_as_values]: && of the label(), a
                      prvalue of type void * */
+    BlockLiteral,        /* [ext:clang_blocks]: ^{ ... }, of the closure
+                     object operand(), a prvalue of block pointer type */
     /* [temp.dep.expr], [temp.dep.constexpr]: what a template's definition
        cannot decide, kept for its instantiation to make again
        ([temp.inst]) */

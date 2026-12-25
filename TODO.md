@@ -1032,6 +1032,10 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   C TUs.  Open: on kernel `.S` files clang's `-dM` leaves out macros defined
   after a point in the headers (strchr.S: all of linux/linkage.h onwards)
   although `#ifdef` sees them; not understood, so `dm` skips `.S`.)
+- [ ] **Blocks (`-fblocks`) in code**: sema2 analyses a block literal and a call of a
+  block; lowering refuses both (`ext:clang_blocks`), and `__block` and
+  `^ int (int x) { ... }` are refused before.  Validate: a run test linked with a
+  Blocks runtime.
 - [ ] **Predefines for other flags**: `-m32`, `-fstack-protector*`, `-fsanitize=*`, `-fexceptions`, `-fopenmp`, `-fblocks`,
   `-mbranch-protection` and `+sve` define nothing, on purpose where vcc does not implement them.
   *Validate:* a vtest suite, `v++ -dM -E` against clang's recorded answers for targets and flags.

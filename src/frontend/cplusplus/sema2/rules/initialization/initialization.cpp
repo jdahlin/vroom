@@ -2000,6 +2000,7 @@ Optional<ConstantValue> InitializationRules::warn_operations(Expression e)
     /* (its statements' expressions were each checked) */
     case ExpressionKind::StatementExpression:
     case ExpressionKind::LabelAddress:
+    case ExpressionKind::BlockLiteral:
     case ExpressionKind::VariableBound:
     case ExpressionKind::VariableSize:
         return none_value;

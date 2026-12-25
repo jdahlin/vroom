@@ -892,6 +892,12 @@ SubstitutedByKind Substitution::of_kind(Expression pattern)
         return requires_expression(pattern);
     case ExpressionKind::Requirement:
         VBUG("a requirement substituted apart from its requires-expression");
+    case ExpressionKind::BlockLiteral: {
+        auto closure = expression(pattern.operand());
+        if (!closure)
+            return closure.failure();
+        return LambdaRules(context).block_of(at, *closure);
+    }
     case ExpressionKind::LabelAddress:
         return StatementRules(context).address_of_label(at,
                                                         pattern.label().name());

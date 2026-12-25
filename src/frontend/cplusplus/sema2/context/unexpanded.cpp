@@ -371,6 +371,7 @@ void unexpanded_packs(const Context &context, Expression pattern,
             unexpanded_packs(context, pattern.measured_type(), packs);
         return;
     case ExpressionKind::Noexcept:
+    case ExpressionKind::BlockLiteral:
     case ExpressionKind::ConstantProbe:
         unexpanded_packs(context, pattern.operand(), packs);
         return;

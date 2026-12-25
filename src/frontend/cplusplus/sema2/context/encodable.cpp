@@ -228,6 +228,7 @@ bool encodable(const Context &context, Expression e)
     case ExpressionKind::ValueInitialize:
         return encodable(context, e.type());
     case ExpressionKind::Noexcept:
+    case ExpressionKind::BlockLiteral:
         return encodable(context, e.operand());
     case ExpressionKind::TypeTrait: {
         bool all = !e.trait_operand();

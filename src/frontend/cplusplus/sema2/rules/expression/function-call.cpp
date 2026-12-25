@@ -1929,12 +1929,10 @@ ExpressionRules::called_value(const CallPlace &place, Expression target,
         target = *pointer;
         if (auto to = target.type().as_pointer())
             function = to->pointee().as_function_type();
+        /* [ext:clang_blocks] */
+        else if (auto block = target.type().as_block_pointer())
+            function = block->as_function_type();
     }
-    /* ([ext:clang_blocks] its code takes the block itself first, which
-       is not lowered) */
-    if (!function && target.type().as_block_pointer())
-        return context.not_yet(place.parenthesis, "ext:clang_blocks",
-                               "a call of a block");
     if (!function)
         return not_a_function(place.parenthesis, type);
     ScratchFrame<Type> parameters(context.scratch);

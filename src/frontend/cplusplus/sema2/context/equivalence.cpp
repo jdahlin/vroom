@@ -323,6 +323,7 @@ Equivalence equivalent(const Context &context, Expression a, Expression b)
         return equivalent_requirement(context, a, b);
     /* /5: "Two lambda-expressions are never considered equivalent." */
     case ExpressionKind::Lambda:
+    case ExpressionKind::BlockLiteral:
         return Equivalence::Different;
     case ExpressionKind::Dependent:
         if (a.dependent_form() != b.dependent_form() ||

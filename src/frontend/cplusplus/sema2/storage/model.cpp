@@ -65,7 +65,8 @@ Expression Expression::operand() const
         record.kind == ExpressionKind::PostIncrement ||
         record.kind == ExpressionKind::DynamicCast ||
         record.kind == ExpressionKind::Indirection ||
-        record.kind == ExpressionKind::VariableBound)
+        record.kind == ExpressionKind::VariableBound ||
+        record.kind == ExpressionKind::BlockLiteral)
         return {*home, record.payload.unary.glvalue};
     if (record.kind == ExpressionKind::Unary)
         return {*home, record.payload.unary_operation.operand};
@@ -245,6 +246,8 @@ FunctionType Expression::callee_type() const
     Type type = callee().type();
     if (auto pointer = type.as_pointer())
         type = pointer->pointee();
+    else if (auto block = type.as_block_pointer())
+        type = *block;
     return *type.as_function_type();
 }
 
@@ -713,6 +716,8 @@ bool Expression::is_value_dependent() const
     }
     /* /2: or it calls a function whose exception specification is
        value-dependent */
+    case ExpressionKind::BlockLiteral:
+        return operand().is_value_dependent();
     case ExpressionKind::Noexcept:
         /* ([impl.clang]: typeid of a type never throws) */
         if (operand().kind() == ExpressionKind::TypeId &&

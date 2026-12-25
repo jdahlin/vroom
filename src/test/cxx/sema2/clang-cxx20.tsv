@@ -146,7 +146,7 @@ CXX/expr/expr.prim/expr.prim.req/equivalence.cpp	agree
 CXX/expr/expr.prim/expr.prim.req/nested-requirement.cpp	not-parsed
 CXX/expr/expr.prim/expr.prim.req/p3.cpp	agree
 CXX/expr/expr.prim/expr.prim.req/requires-expr.cpp	agree
-CXX/expr/expr.prim/expr.prim.req/simple-requirement.cpp	not-yet	temp.friend
+CXX/expr/expr.prim/expr.prim.req/simple-requirement.cpp	not-yet	dcl.pre
 CXX/expr/expr.prim/expr.prim.req/type-requirement.cpp	agree
 CXX/expr/expr.unary/expr.delete/p10.cpp	agree
 CXX/module/dcl.dcl/dcl.module/p2.cpp	agree
@@ -277,7 +277,7 @@ SemaCXX/constant-expression-cxx14.cpp	agree
 SemaCXX/constant-expression-cxx2a.cpp	not-yet	expr.const
 SemaCXX/constant-expression-cxx2b.cpp	agree
 SemaCXX/consteval-builtin.cpp	agree
-SemaCXX/consteval-cleanup.cpp	not-yet	ext:clang_blocks
+SemaCXX/consteval-cleanup.cpp	agree
 SemaCXX/consteval-operators.cpp	agree
 SemaCXX/consteval-return-void.cpp	agree
 SemaCXX/constexpr-array-init.cpp	agree
@@ -347,7 +347,7 @@ SemaCXX/cxx0x-noexcept-expression.cpp	agree
 SemaCXX/cxx11-attributes-on-using-declaration.cpp	agree
 SemaCXX/cxx11-default-member-initializers.cpp	agree
 SemaCXX/cxx17-compat.cpp	agree
-SemaCXX/cxx1y-generic-lambdas-capturing.cpp	not-yet	ext:clang_blocks
+SemaCXX/cxx1y-generic-lambdas-capturing.cpp	not-yet	expr.prim.lambda.capture
 SemaCXX/cxx1y-variable-templates_top_level.cpp	agree
 SemaCXX/cxx1z-constexpr-lambdas.cpp	agree
 SemaCXX/cxx1z-decomposition.cpp	agree
@@ -456,7 +456,7 @@ SemaCXX/microsoft-constexpr3.cpp	agree
 SemaCXX/ms-constexpr-invalid.cpp	agree
 SemaCXX/ms-constexpr-new.cpp	agree
 SemaCXX/ms-constexpr.cpp	agree
-SemaCXX/nested-name-spec.cpp	not-yet	ext:clang_blocks
+SemaCXX/nested-name-spec.cpp	agree
 SemaCXX/new-delete.cpp	agree
 SemaCXX/new-delete.cpp#2	agree
 SemaCXX/no-exceptions.cpp	agree
@@ -474,7 +474,7 @@ SemaCXX/paren-list-init-expr.cpp	agree
 SemaCXX/pr62174.cpp	agree
 SemaCXX/pr64462.cpp	agree
 SemaCXX/pr98102.cpp	agree
-SemaCXX/ptrauth-qualifier.cpp	not-parsed
+SemaCXX/ptrauth-qualifier.cpp	not-yet	dcl.pre
 SemaCXX/recovery-expr-type.cpp	agree
 SemaCXX/remove-nested-immediate-invocation-crash.cpp	not-parsed
 SemaCXX/reserved-identifier.cpp	agree
@@ -536,7 +536,7 @@ SemaCXX/warn-unsafe-buffer-usage-fixits-deref-simple-ptr-arith.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-local-var-array.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-local-var-span-cv-qualifiers.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-local-var-span.cpp	agree
-SemaCXX/warn-unsafe-buffer-usage-fixits-multi-parm-span.cpp	not-yet	ext:clang_blocks
+SemaCXX/warn-unsafe-buffer-usage-fixits-multi-parm-span.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-parm-main.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-parm-main.cpp#2	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-parm-span-overload.cpp	agree
@@ -650,7 +650,7 @@ SemaTemplate/instantiate-requires-expr.cpp	agree
 SemaTemplate/instantiate-static-local.cpp	agree
 SemaTemplate/instantiate-template-argument.cpp	agree
 SemaTemplate/lambda-capture-pack.cpp	agree
-SemaTemplate/ms-lookup-template-base-classes.cpp	not-parsed
+SemaTemplate/ms-lookup-template-base-classes.cpp	not-yet	stmt.pre
 SemaTemplate/ms-unqualified-base-class.cpp	agree
 SemaTemplate/nested-implicit-deduction-guides.cpp	agree
 SemaTemplate/operator-template.cpp	agree

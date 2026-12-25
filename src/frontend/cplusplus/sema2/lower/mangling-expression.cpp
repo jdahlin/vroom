@@ -878,6 +878,10 @@ void Mangler::expression(Expression e)
     case ExpressionKind::Enumerator:
         expr_primary(e.type(), e.value());
         return;
+    /* ([ext:clang_blocks]: no ABI encodes one) */
+    case ExpressionKind::BlockLiteral:
+        expression(e.operand());
+        return;
     /* [impl.clang]: an <expr-primary> of its closure type alone */
     case ExpressionKind::Lambda:
         writer.write(itanium::Terminal::LExprPrimary);

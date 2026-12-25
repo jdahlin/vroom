@@ -25,6 +25,10 @@ class LambdaRules
     }
     /* [expr.prim.lambda]/1 */
     Analysed<Expression> expression(LambdaExpression written);
+    /* [ext:clang_blocks] */
+    Analysed<Expression> block(ClangBlockLiteral written);
+    /* ... of the closure object `closure`, or a template's LambdaNode */
+    Expression block_of(Location at, Expression closure);
     /* [expr.prim.lambda.capture]/11: the name of `entity`, a variable or an
        enclosing closure's init-capture, in the body of a lambda-expression:
        the member that captures it, when it is an enclosing scope's */
@@ -133,8 +137,8 @@ class LambdaRules
     Checked static_lambda(const syntax::LambdaSpecifiers &specifiers,
                           bool captures);
     void implicit_packs(Closure closure, Function call, uint32_t written);
-    Checked body(LambdaExpression written, LambdaBody &lambda, Type returns,
-                 FunctionParameters parameters);
+    Checked body(syntax::CompoundStatement written, LambdaBody &lambda,
+                 Type returns, FunctionParameters parameters);
 
     Context &context;
 };
