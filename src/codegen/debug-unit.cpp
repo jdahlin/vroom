@@ -453,6 +453,27 @@ static cc::AstQualifiedType debug_type_of(cc::Context *c, uint32_t s)
     return SymbolInfo::of(c, s, false).type;
 }
 
+/* the function type a debugger is told function s has: its own, or the one an analysis whose symbols
+   have no types gave it */
+static const cc::Ctype *debug_function_type(cc::Context *c, uint32_t s)
+{
+    const Attrs *a = codegen_symbol_attributes(c, s);
+
+    if (a->debug_type && T(c, a->debug_type)->kind == cc::AstTypeFunction)
+        return T(c, a->debug_type);
+    return T(c, SymbolInfo::of(c, s, false).type);
+}
+
+/* the type a debugger is told function s returns */
+static cc::AstQualifiedType debug_result_type(cc::Context *c, uint32_t s)
+{
+    const Attrs *a = codegen_symbol_attributes(c, s);
+
+    if (a->debug_type && T(c, a->debug_type)->kind != cc::AstTypeFunction)
+        return a->debug_type;
+    return debug_function_type(c, s)->base;
+}
+
 static uint32_t debug_type_queue(DebugWriter *w, uint32_t *slot, DebugType t)
 {
     if (*slot)
@@ -624,7 +645,7 @@ static void debug_member_write(DebugWriter *w, uint32_t s)
         tag_of = dwarf::DW_TAG_subprogram;
     else if (w->version < 5)
         tag_of = dwarf::DW_TAG_member;
-    const cc::Ctype *type = T(c, y.type);
+    const cc::Ctype *type = debug_function_type(c, s);
     DebugDie d = debug_die_new(tag_of, function && type->n);
 
     common::vtext_format_append(w->b, ".Ldbg_m%u:\n", s);
@@ -637,11 +658,7 @@ static void debug_member_write(DebugWriter *w, uint32_t s)
                        common::intern_ents[y.name_id].s,
                        common::intern_ents[y.name_id].len);
     if (function) {
-        cc::AstQualifiedType result = type->base;
-
-        if (a->debug_type)
-            result = a->debug_type;
-        debug_die_type(w, &d, result, 0);
+        debug_die_type(w, &d, debug_result_type(c, s), 0);
     } else {
         debug_die_declared(w, &d, debug_type_of(c, s), 0, a->debug_kind);
     }
@@ -1187,8 +1204,9 @@ static void debug_static_write(DebugWriter *w, uint32_t s)
     DebugDie d = debug_die_new(dwarf::DW_TAG_variable, false);
 
     debug_die_source_name(c, &d, s);
-    debug_die_declared(w, &d, y.type,
-                       debug_typedef_of(c, y.typedef_symbol, y.type), 0);
+    cc::AstQualifiedType type = debug_type_of(c, s);
+    debug_die_declared(w, &d, type, debug_typedef_of(c, y.typedef_symbol, type),
+                       codegen_symbol_attributes(c, s)->debug_kind);
     debug_die_storage(w, &d, s);
     debug_die_write(w, &d);
 }
@@ -1598,7 +1616,7 @@ static void debug_subprogram_write(DebugWriter *w, uint32_t function,
     uint32_t parameters = 0;
 
     parameters = y.parameter_count(c);
-    const cc::Ctype *type = T(c, y.type);
+    const cc::Ctype *type = debug_function_type(c, function);
     bool variadic = (type->flags & cc::AstTypeFlagVariadic);
     uint32_t first = debug_statics_first(w, function);
     bool has_statics =
@@ -1648,11 +1666,7 @@ static void debug_subprogram_write(DebugWriter *w, uint32_t function,
                          y.storage != cc::AstStorageStatic);
     /* 3.3.2: DW_AT_type, the return type; 3.3.1: DW_AT_prototyped */
     if (!member) {
-        cc::AstQualifiedType result = type->base;
-
-        if (a->debug_type)
-            result = a->debug_type;
-        debug_die_type(w, &d, result, 0);
+        debug_die_type(w, &d, debug_result_type(c, function), 0);
         if (!(type->flags & cc::AstTypeFlagNoPrototype))
             debug_die_number(&d, dwarf::DW_AT_prototyped, dwarf::DW_FORM_flag,
                              1);
