@@ -193,9 +193,10 @@ void sysv_vector_eightbytes(const Field *fields, uint32_t count, bool result,
 }
 
 /* SysV 3.2.3, over 16 bytes: a class is in one 256- or 512-bit register if a
-   vector as large as it gives SSE and SSEUP and nothing else in it, as a
+   vector at its start gives SSE and SSEUP and nothing else in it, as a
    union's other members, another class: the first eightbyte may be SSE twice
-   and the others are SSEUP alone */
+   and the others are SSEUP alone.  The vector is smaller than the class only
+   in a union aligned past it (Lowering::sysv_in_memory) */
 bool one_wide_vector(const PassingRules &rules, const Field *fields,
                      uint32_t count, const Passing &of)
 {
@@ -207,7 +208,7 @@ bool one_wide_vector(const PassingRules &rules, const Field *fields,
         if (field.vector >= 16) {
             if (field.offset)
                 return false;
-            whole = whole || field.vector == of.size;
+            whole = true;
             continue;
         }
         bool sse = field.vector || field.half || scalar_is_float(field.scalar);

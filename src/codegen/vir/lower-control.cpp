@@ -379,7 +379,7 @@ gen::Passing virbuild_va_passing(CodegenContext *e, cc::AstQualifiedType t)
         for (uint32_t i = 0; i < p.pieces; i++) {
             p.offsets[i] = static_cast<uint8_t>(8 * i);
             p.classes[i] = vir::VirClassInt;
-            if (a.is_vector)
+            if (a.is_vector || a.piece_bytes == 16)
                 p.classes[i] = vir::VirClassV128;
             else if (a.classes[i] == WalkArgumentSse)
                 p.classes[i] = vir::VirClassF64;

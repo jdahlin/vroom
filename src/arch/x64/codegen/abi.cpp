@@ -71,7 +71,8 @@ static bool x64_abi_classes_find(cc::Unit *c, cc::AstQualifiedType t,
             uint64_t fo = off + f->off / 8;
 
             if (f->bitfield) {
-                if (!f->width)
+                /* "Unnamed bit-fields ... are ignored", clang's reading */
+                if (!f->width || !f->name)
                     continue;
                 /* the eightbytes its first and last bytes are in */
                 cls[fo / 8] =
@@ -119,22 +120,19 @@ static bool x64_abi_classes_find(cc::Unit *c, cc::AstQualifiedType t,
             cls[off / 8] = x64_abi_class_merge(cls[off / 8], X64AbiClassSse);
             return true;
         }
-        if (codegen_type_is_bool_vector(c, t) && sz == 16 && off == 0) {
+        if (sz == 16 && off == 0) {
             cls[0] = x64_abi_class_merge(cls[0], X64AbiClassSse);
             cls[1] = x64_abi_class_merge(cls[1], X64AbiClassSseUp);
-            return true;
-        }
-        if (sz == 16 && off == 0 && cls[0] == X64AbiClassNone &&
-            cls[1] == X64AbiClassNone) {
-            cls[0] = X64AbiClassSse, cls[1] = X64AbiClassSseUp;
             return true;
         }
         return false; /* (a 32-byte vector alone: see x64_classify) */
     }
     if (k == cc::AstTypeFloat128) {
-        if (off % 16 || cls[off / 8] != X64AbiClassNone)
+        if (off % 16)
             return false;
-        cls[off / 8] = X64AbiClassSse, cls[off / 8 + 1] = X64AbiClassSseUp;
+        cls[off / 8] = x64_abi_class_merge(cls[off / 8], X64AbiClassSse);
+        cls[off / 8 + 1] =
+            x64_abi_class_merge(cls[off / 8 + 1], X64AbiClassSseUp);
         return true;
     }
     if (k == cc::AstTypeLongDouble && off == 0) {
@@ -168,6 +166,18 @@ static bool x64_abi_vector_of_int128(cc::Unit *c, cc::AstQualifiedType t)
     int element = KIND(c, T(c, t)->base);
 
     return element == cc::AstTypeInt128 || element == cc::AstTypeUint128;
+}
+
+/* SSE followed by SSEUP alone.  Eightbytes of padding at the end have no class:
+   a union aligned past its vector is still in one register, as in clang */
+static bool x64_abi_classes_are_wide(const int *cls, uint64_t size)
+{
+    if (cls[0] != X64AbiClassSse || cls[1] != X64AbiClassSseUp)
+        return false;
+    for (uint64_t i = 2; i < size / 8; i++)
+        if (cls[i] != X64AbiClassSseUp && cls[i] != X64AbiClassNone)
+            return false;
+    return true;
 }
 
 /* Wide records use AVX registers only for SSE followed entirely by SSEUP.
@@ -212,11 +222,8 @@ static bool x64_abi_wide_classes_find(cc::Unit *c, cc::AstQualifiedType t,
                 return false;
         }
         if (size > 16) {
-            if (fields[off / 8] != X64AbiClassSse)
+            if (!x64_abi_classes_are_wide(&fields[off / 8], size))
                 return false;
-            for (uint64_t i = 1; i < size / 8; i++)
-                if (fields[off / 8 + i] != X64AbiClassSseUp)
-                    return false;
         }
         for (unsigned i = 0; i < 8; i++)
             cls[i] = x64_abi_class_merge(cls[i], fields[i]);
@@ -265,13 +272,9 @@ static bool x64_abi_type_is_wide_record(cc::Unit *c, cc::AstQualifiedType t)
     std::array<int, 8> cls = {0};
 
     if (!codegen_type_is_record(c, t) || (size != 32 && size != 64) ||
-        !x64_abi_wide_classes_find(c, t, 0, cls.data()) ||
-        cls[0] != X64AbiClassSse)
+        !x64_abi_wide_classes_find(c, t, 0, cls.data()))
         return false;
-    for (unsigned i = 1; i < size / 8; i++)
-        if (cls[i] != X64AbiClassSseUp)
-            return false;
-    return true;
+    return x64_abi_classes_are_wide(cls.data(), size);
 }
 
 /* Clang retains the i1-vector ABI through singleton aggregate wrappers. */

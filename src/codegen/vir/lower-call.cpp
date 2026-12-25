@@ -217,7 +217,7 @@ VPRIV void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
         /* (SSE+SSEUP: a record of one __float128 or 16-byte vector, its
            16 bytes in one xmm register, as AAPCS64's q pieces) */
         if (a->is_sse_up && !a->is_in_memory && a->eightbyte_count == 1 &&
-            size == 16 && !unnamed) {
+            size == 16) {
             a->is_sse_up = false;
             a->piece_bytes = 16;
         }

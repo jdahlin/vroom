@@ -63,6 +63,28 @@ Template:
 
 ## Entries
 
+### 2026-12-26 C++: a class with an _Atomic member keeps its tail padding
+- **Symptom**: `struct B { double d; _Atomic(char) c; }; struct T : B { char e; };` has `e` at 16 and size 24, clang 9 and 16: memory
+  shared with code of clang's is read at other offsets; every level, x86-64 and arm64.
+- **Reduced**: `cxx/run/atomic-member-tail-padding.cpp`.  Found by the review of #1690.
+- **Root cause**: whether a class is a POD of C++03's, which keeps its tail padding, asked the type inside `_Atomic`; clang counts an
+  `_Atomic` type as none.
+- **Why nothing caught it**: `std::atomic` has constructors, so its class is no POD either way.
+- **Fix and test**: the commit that adds this entry; the test's output differs without it.
+- **Class**: a type asked about where the `_Atomic` type itself was meant.
+- **Structure**: none known.
+
+### 2026-12-26 x86-64: unions with a vector, unnamed bit-fields: classes merged otherwise than clang's
+- **Symptom**: a call between an object of vcc's and one of clang's reads garbage, every level.
+- **Reduced**: C: `union { float a; __m128 b; }` (clang: one xmm register, vcc memory), `struct { float a; int : 5; float b; }` (the
+  bit-field gave INTEGER); C and C++ at x86-64-v4: `union { __m256 a; float b __attribute__((aligned(64))); }` (one zmm register).
+- **Root cause**: C took a 16-byte vector only where no class was yet, instead of merging; an unnamed bit-field was asked for its
+  width, not its name; padding at the end of a wide union ended its register.
+- **Why nothing caught it**: the abi suites build both sides with vcc.
+- **Fix and test**: the commit that adds this entry; `asm-shape/x86-union-classes.{c,cpp}`, `vcc/vector_records_variadic.c`.
+- **Class**: a merge written as a test for its usual case.
+- **Structure**: two classifiers for one ABI, C's and C++'s.
+
 ### 2026-12-26 x86-64: records whose class is clang's choice, in another place than clang's
 - **Symptom**: a call between an object of vcc's and one of clang's reads garbage or crashes, every level.
 - **Reduced**: C: `struct S { int b; int z[]; }; int f(struct S s, int k) { return k; }` (clang: `edi`, vcc read `esi`); an

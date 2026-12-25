@@ -137,11 +137,11 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
     if (!memory && !class_fields_of(*class_, base, out))
         return false;
     /* SysV 3.2.3, "post merger cleanup": over 16 bytes, SSE and SSEUPs (a
-       vector as large as the class), or in memory, a member's class too */
+       vector at its start), or in memory, a member's class too */
     if (!memory && whole->size > 16) {
         memory = true;
         for (uint32_t i = first; i < out.size(); i++)
-            memory = memory && out[i].vector != whole->size;
+            memory = memory && (out[i].vector < 16 || out[i].offset != base);
     }
     if (memory)
         out.append({.offset = base, .memory = true});
