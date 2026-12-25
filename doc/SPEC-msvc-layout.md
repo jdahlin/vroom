@@ -18,6 +18,8 @@ A class is laid out once as if it had no pointer of its own, then what lies behi
   template declared more than once a later declaration's value replaces 0, and 2 replaces none; an explicit specialization has
   its own.
 - `#pragma pack` limits the alignment of members, bases and both pointers, never what `alignas` or `__declspec(align)` requires.
+  A malformed one, `pack(1) junk` too, warns; here it is applied all the same, on other targets ignored, as by clang.  A
+  value that is no power of two up to 16 warns and is ignored; cl.exe also takes `pack(push, 3)` as 8.
 - `__declspec(empty_bases)`: an empty base lies at 0 and takes no room, an own vbptr goes behind the furthest base, and no byte
   is put between such a class and an empty base before it.
 - The standard's `[[no_unique_address]]` does nothing.
