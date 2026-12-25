@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include "lower/back-end.h"
 #include "lower/lowering.h"
+#include "rules/basic/translation-unit.h"
 #include "rules/class/special-members.h"
 #include "rules/declaration/declarations.h"
 #include "rules/expression/lambda-escape.h"
@@ -79,7 +80,7 @@ void Analysis::translation_unit()
     context.translation_unit = SyntaxRef(s.parser.tree.root);
     s.declarations.translation_unit(
         syntax::TranslationUnit(context.translation_unit));
-    s.declarations.end_of_translation_unit();
+    end_of_translation_unit(context);
     for (TokenIndex unread : s.parser.unread_attributes)
         context.ill_formed(SyntaxElement::from_token(unread),
                            "ext:gnu_attributes",

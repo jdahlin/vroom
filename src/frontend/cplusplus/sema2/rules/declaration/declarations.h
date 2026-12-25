@@ -196,12 +196,9 @@ class DeclarationRules
     /* [class.union]/1: the member `name` of `of` is of no reference type when
        that is a union */
     Checked no_reference_in_union(Class of, Location at, Name name, Type type);
+    /* [dcl.pre]/1: a declaration of the translation unit */
     /* [basic.link]/1: the translation unit's declarations, in order */
     void translation_unit(syntax::TranslationUnit written);
-    /* ... and what waits for all of them: [temp.point]/8's definitions at
-       the end of the translation unit, the uses that needed a definition */
-    void end_of_translation_unit();
-    /* [dcl.pre]/1: a declaration of the translation unit */
     void declaration(syntax::Declaration written);
     void analyse_declaration(syntax::Declaration written);
     /* [dcl.pre]: a simple-declaration */

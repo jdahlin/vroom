@@ -505,7 +505,7 @@ The hand-off is kept ready for the other order, where the two talk during
 the parse (2026-12-25): `Analysis` reads nothing of the tree when it is
 made, each step makes its own `SyntaxContext` of the tree as it is then,
 and what waits for the end of the translation unit
-(`DeclarationRules::end_of_translation_unit`) is apart from the walk over
+(`end_of_translation_unit`) is apart from the walk over
 its declarations.  Not there yet: an entry that takes the declarations
 completed so far (the cursor below), and an interface in `parse.h` the
 parser asks through (it may not include `sema2.h`: `cxx-layering`).
