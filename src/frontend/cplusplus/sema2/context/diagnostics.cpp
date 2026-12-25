@@ -490,6 +490,12 @@ static void spell_arguments(const Diagnostics &d, DiagnosticText &out,
     out.append(">");
 }
 
+void Diagnostics::append_template_arguments(DiagnosticText &out,
+                                            Specialization s) const
+{
+    spell_arguments(*this, out, s, none_value);
+}
+
 void Diagnostics::append_argument(DiagnosticText &out,
                                   TemplateBindings bindings) const
 {

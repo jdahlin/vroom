@@ -624,6 +624,9 @@ static int analyse_translation_unit(
             unit = *cc::ast_builder_open(p, co);
             if (tokens.files.floating_point_pragma_seen)
                 cc::ast_builder_floating_environment(&*unit);
+            if (co->debug)
+                cc::ast_builder_location_describer(&*unit, describe_location,
+                                                   &tokens.files);
         }
         /* (the parser's messages before the analysis's) */
         Reporter reporter(p, tokens.files);

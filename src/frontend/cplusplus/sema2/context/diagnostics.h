@@ -210,6 +210,8 @@ class Diagnostics : public SourceReader
     /* [class.conv.fct]/1: a conversion function's conversion-type-id, after
        `operator`; of another declaration nothing */
     void append_conversion_type(DiagnosticText &out, Declaration d) const;
+    /* a specialization's template-argument-list, "<int, 3>" */
+    void append_template_arguments(DiagnosticText &out, Specialization s) const;
     /* ... as the type of what `declarator` declares */
     void append_declaration(DiagnosticText &out, Type type,
                             const DiagnosticText &declarator) const;
