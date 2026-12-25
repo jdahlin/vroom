@@ -66,7 +66,8 @@ Template:
 - **Root cause**: the parser ends the template-argument-list with the first `>` and makes a relational-expression of the second
   ([temp.names]/4), but the tree's child is the whole token `>>`, which the analyses read the operator from.
 - **Why nothing caught it**: the tests of the split ended two lists with it; the tree's dump writes the second half as `>`.
-- **Fix and test**: `syntax_operator` tells the operator from the node's kind.
+- **Fix and test**: `syntax_operator` tells the operator from the node's kind, for the mangler too (`rs` was in the names of
+  functions constrained by such an expression).
   `cxx/run/template-argument-list-closed-by-shift-token.cpp`: a program without the fix returns the wrong value.
 - **Structure**: a tree child that stands for a part of a token and says so.
 
