@@ -27,7 +27,9 @@
  *
  * A separate depth workload lowers two addition chains to assembly and bounds the
  * number of constant probes; a chain workload bounds the expressions of a chain of
- * member calls, p->next()->self()..., to linear in its length. The timing above still covers analysis alone.
+ * member calls, p->next()->self()..., to linear in its length; a conversions workload converts a
+ * class with 4 and with 64 conversion functions, which must make the same expressions (a candidate
+ * keeps no record). The timing above still covers analysis alone.
  *
  * references is the one where a scope's names grow with N; arity and overloads keep the names fixed,
  * so that they measure calls and overload selection, not lookup in a growing scope.
@@ -286,6 +288,70 @@ bool check_call_chain(int depth)
     return ok;
 }
 
+/* One conversion of a class with `functions` conversion functions: each
+   is a candidate ([over.match.conv]) whose call is made to read its type
+   and given back, so the expressions do not grow with the candidates
+   (kept, each candidate left a record nothing read again).  The
+   expressions made, or -1 when not analysed. */
+long conversion_candidates(int functions)
+{
+    char *path =
+        text_format("build/vtest-sema2-model/conversions-%d.cpp", functions);
+    FILE *f = fopen(path, "wb");
+    if (!f) {
+        fprintf(stderr, "sema2-model: cannot write %s\n", path);
+        free(path);
+        return -1;
+    }
+    for (int i = 0; i < functions; i++)
+        fprintf(f, "struct T%d {};\n", i);
+    fputs("struct S {\n    operator long();\n", f);
+    for (int i = 0; i < functions; i++)
+        fprintf(f, "    operator T%d *();\n", i);
+    fputs("};\nlong f(S s) { long x = s; return x; }\n", f);
+    if (fclose(f)) {
+        free(path);
+        return -1;
+    }
+    std::array<char *, 4> all = {text_dup("-std=c++20"),
+                                 text_dup("-fsyntax-only"),
+                                 text_dup("-fcxx-analysis-statistics"), path};
+    char *diagnostics = nullptr;
+    int status = compile_capture(nullptr, all.data(),
+                                 static_cast<int>(all.size()), &diagnostics);
+    for (char *arg : all)
+        free(arg);
+    const char *report = strstr(text_or_empty(diagnostics),
+                                "analysis-statistics: table\texpressions\t");
+    long records = -1;
+    if (status != 0 || !report ||
+        sscanf(report, "analysis-statistics: table\texpressions\t%ld",
+               &records) != 1) {
+        printf("FAIL conversions-%d: not analysed\n%s", functions,
+               text_or_empty(diagnostics));
+        records = -1;
+    }
+    free(diagnostics);
+    return records;
+}
+
+bool check_conversion_candidates()
+{
+    long few = conversion_candidates(4);
+    long many = conversion_candidates(64);
+    if (few < 0 || many < 0)
+        return false;
+    if (many > few) {
+        printf("FAIL conversions: %ld expressions of 64 candidates, %ld of "
+               "4: a candidate keeps a record\n",
+               many, few);
+        return false;
+    }
+    printf("sema2-model: conversion candidates 4 and 64, %ld expressions\n",
+           many);
+    return true;
+}
+
 int run_sema2_model(const Host &, const Options &o)
 {
     static constexpr std::array<const char *, 7> shapes = {
@@ -381,6 +447,9 @@ int run_sema2_model(const Host &, const Options &o)
         for (int depth : {8, 64})
             if (!check_call_chain(depth))
                 failures++;
+    if (o.filters.empty() || strstr("conversions", o.filters[0]))
+        if (!check_conversion_candidates())
+            failures++;
     printf("sema2-model: %d workloads failed\n", failures);
     return failures != 0;
 }

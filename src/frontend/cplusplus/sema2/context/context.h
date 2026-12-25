@@ -211,6 +211,10 @@ class Context : public Diagnostics
        trait's question kept */
     void *node_slot();
     Expression append(const Storage::ExpressionRecord &record);
+    /* an expression made to be read and kept by nothing (a candidate's
+       call, for its type and value category): its record given back,
+       when it is still the last one made */
+    void give_back(Expression read);
     Run<ExpressionIndex> listed(CheckedSpan<const Expression> expressions);
     /* for statement nodes (statement-nodes.h): the same */
     Statement append(const Storage::StatementRecord &record);

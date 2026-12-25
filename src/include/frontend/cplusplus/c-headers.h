@@ -15,14 +15,8 @@
 #include "common/region.h"
 #include "common/softfloat.h"
 #include "port/job-regions.h"
+#include "port/stable-memory.h"
 #include "port/stack-guard.h"
-
-namespace cplusplus
-{
-/* job-regions.h's macros, which are C-style casts */
-inline constexpr size_t job_region_keep = VJOB_REGION_KEEP;
-inline constexpr size_t job_region_scratch = VJOB_REGION_SCRATCH;
-} // namespace cplusplus
 #pragma GCC diagnostic pop
 
 #endif
