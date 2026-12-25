@@ -674,6 +674,9 @@ class Expression : public Handle<ExpressionIndex>
     Function allocation_function() const;
     Function deallocation_function() const;
     DeleteForm delete_form() const;
+    /* Delete: the type of the object, which the operand of a destroying
+       operator delete is converted from */
+    Type deleted_type() const;
     /* Destroy: the type its name names, and whether it is dependent */
     Type destroyed_type() const;
     bool destroys_dependent() const;
@@ -925,6 +928,8 @@ class Expression : public Handle<ExpressionIndex>
     bool is_array_element() const;
     /* ... of an array or a pointer */
     bool is_subscript() const;
+    /* [expr.sub]/1: ... the array one of its operands is, a glvalue */
+    Optional<Expression> subscripted_array() const;
     /* Call, MemberCall: an operator function's, written with the operator;
        of a rewritten or reversed candidate */
     bool written_as_operator() const;

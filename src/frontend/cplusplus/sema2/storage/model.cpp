@@ -571,6 +571,13 @@ DeleteForm Expression::delete_form() const
     return home->expressions[slot].of(ExpressionKind::Delete).deallocating.form;
 }
 
+Type Expression::deleted_type() const
+{
+    return Type::bound(
+        *home,
+        home->expressions[slot].of(ExpressionKind::Delete).deallocating.object);
+}
+
 Type Expression::destroyed_type() const
 {
     return Type::bound(
@@ -793,6 +800,17 @@ bool Expression::lists_two_pointers() const
 bool Expression::is_subscript() const
 {
     return home->expressions[slot].operator_syntax;
+}
+
+Optional<Expression> Expression::subscripted_array() const
+{
+    if (!is_subscript() || operand().kind() != ExpressionKind::Binary)
+        return none_value;
+    for (Expression side : {operand().left(), operand().right()})
+        if (side.kind() == ExpressionKind::Conversion &&
+            side.conversion() == ConversionKind::ArrayToPointer)
+            return side.operand();
+    return none_value;
 }
 
 bool Expression::is_array_element() const

@@ -1016,6 +1016,8 @@ class Lowering
     void share_common(Expression conditional, codegen::gen::FunctionBuilder &b);
     Optional<codegen::gen::Value>
     library_copy(Expression e, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value extended_part(Expression e, Expression whole,
+                                      codegen::gen::FunctionBuilder &b);
     codegen::gen::Value extended_conditional(Expression e,
                                              codegen::gen::FunctionBuilder &b);
     /* the value the last compound assignment lowered read (E++'s) */

@@ -875,8 +875,17 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
             part_at(whole.address(), complex->part().unqualified(), i));
     }
     case ExpressionKind::MemberPointerAccess:
-        return locate_through_pointer(glvalue);
+        return locate_through_pointer(glvalue, extend);
     case ExpressionKind::Indirection: {
+        /* ([class.temporary]/6.3: the element of an array a reference
+           extends) */
+        Restore<Optional<Common>> restore(common, common);
+        if (auto array = glvalue.subscripted_array(); array && extend) {
+            Evaluated whole = locate(*array, true);
+            if (!whole)
+                return whole;
+            common = Common{.operand = *array, .made = whole};
+        }
         Evaluated pointer = prvalue(glvalue.operand());
         /* ([impl.clang]: p[0] is not said to be one) */
         if (pointer && !pointer.value && !numbers() && !glvalue.is_subscript())
@@ -983,9 +992,9 @@ Evaluated Evaluator::locate_type_info(Expression e)
 }
 
 /* [expr.mptr.oper]/2: the member the pointer designates, of the object */
-Evaluated Evaluator::locate_through_pointer(Expression access)
+Evaluated Evaluator::locate_through_pointer(Expression access, bool extend)
 {
-    Evaluated object = locate(access.left());
+    Evaluated object = locate(access.left(), extend);
     if (!object)
         return object;
     Evaluated pointer = prvalue(access.right());

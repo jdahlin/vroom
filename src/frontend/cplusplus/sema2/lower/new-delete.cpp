@@ -457,7 +457,7 @@ void Lowering::delete_expression(Expression e, FunctionBuilder &b)
 {
     DeleteForm form = e.delete_form();
     Value object = expression(e.operand(), b);
-    Elements elements = elements_of(e.operand().type().as_pointer()->pointee());
+    Elements elements = elements_of(e.deleted_type());
     auto c = elements.of.as_class();
     auto complete = context.layout(elements.of);
     BlockLabel work = b.label();

@@ -384,7 +384,7 @@ class Evaluator
        reference whose lifetime a temporary gets ([class.temporary]/6) */
     Evaluated locate(Expression glvalue, bool extend = false);
     Evaluated locate_name(Expression name);
-    Evaluated locate_through_pointer(Expression access);
+    Evaluated locate_through_pointer(Expression access, bool extend);
     Evaluated locate_type_info(Expression e);
     Evaluated related_object(Expression access, ConstantAddress object,
                              Class owner);

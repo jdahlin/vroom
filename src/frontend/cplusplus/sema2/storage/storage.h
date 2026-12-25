@@ -576,6 +576,7 @@ struct Storage {
         struct Deallocating {
             ExpressionIndex operand;
             DeclarationIndex deallocation;
+            StoredType object;
             DeleteForm form;
         };
         /* Destroy: the object, and the type named */
