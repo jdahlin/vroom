@@ -47,13 +47,13 @@ b1(v4:i64, v5:i64) loop:                ; loop to b2 depth 1; v4 r0, v5 r1
 b2:
   br b1(v8, v9)                         ; r0, r1
 b3:
-  ; reload r2 <- v0 (ss3)
+  ; reload r2 <- v0 (ss3), dies
   v11:i64 = add v9, v0                  ; r1, r2 -> r0
-  ; reload r1 <- v1 (ss2)
+  ; reload r1 <- v1 (ss2), dies
   v12:i64 = add v11, v1                 ; r0, r1 -> r0
-  ; reload r2 <- v2 (ss1)
+  ; reload r2 <- v2 (ss1), dies
   v13:i64 = add v12, v2                 ; r0, r2 -> r0
-  ; reload r1 <- v3 (ss0)
+  ; reload r1 <- v3 (ss0), dies
   v14:i64 = add v13, v3                 ; r0, r1 -> r0
   ret v14                               ; r0
 }

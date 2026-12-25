@@ -137,7 +137,8 @@ enum {
 struct Edit {     /* 12 bytes */
     uint32_t pos; /* before instruction pos (VIR_EDIT_SWAP: of it) */
     uint8_t kind, dst, src,
-        pad; /* VIR_EDIT_RELOAD dst <- spill slot of v; VIR_EDIT_REMATERIALIZE dst <- constant v; VIR_EDIT_MOVE dst <- src;
+        dies; /* a reload that only instruction pos reads (dying_reloads_mark) */
+    /* VIR_EDIT_RELOAD dst <- spill slot of v; VIR_EDIT_REMATERIALIZE dst <- constant v; VIR_EDIT_MOVE dst <- src;
 					 * VIR_EDIT_STORE spill slot of v <- src (dst VIR_REGISTER_NONE) */
     uint32_t value; /* the value moved */
 };
@@ -208,6 +209,8 @@ struct AllocOptions {
     bool
         private_spills; /* a resumed call can observe a spill after its ordinary live range */
     bool shrink; /* look for a save point (15.12) */
+    bool
+        shrink_spills; /* with shrink: again when the values are placed, for what only spills and saved registers need */
     const uint8_t *
         no_frame; /* with shrink, per instruction: a call that needs no frame (a sibling call); or NULL */
     /* Optional diagnostic observer, never consulted by allocation policy. v=0 is
@@ -221,6 +224,8 @@ struct AllocOptions {
 bool alloc(vir::Function *f, const vir::Loops *lp,
            const vir::TargetRegisters *rg, const vir::AllocOptions *opt,
            vir::AllocOut *out);
+/* 15.14: `dies` of f's reloads, for a target whose instructions read memory */
+void dying_reloads_mark(vir::Function *f, vir::AllocOut *out);
 /* 15.11: 0 when every operand reads its own value on every path; else the number of
  * failures, the first few described in msg */
 /* returns_twice: the function calls a returns-twice function (or has a setjmp

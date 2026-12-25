@@ -107,6 +107,7 @@ enum {
     X64OpJcc,   /* cond, label */
     X64OpCall,  /* ref; cond 1: variadic (al already set) */
     X64OpCallr, /* r1 */
+    X64OpCallm, /* call the function whose address is at [r1 + (r3 << sh) + off (+ ref)]; r3 optional */
     X64OpTail, /* ref: terminal sibling-call marker, emitted after the epilogue */
     X64OpPush,
     X64OpPop,   /* r1 / r0 */
@@ -163,7 +164,8 @@ enum {
     X64OpCmpm, /* compare memory r1+(r3<<sh)+off with r2 (X64_REGISTER_NONE: immediate ref); cond reverses operands */
     X64OpProbe, /* Windows: the stack pages rax bytes below rsp touched (callq ___chkstk_ms; it keeps every register) */
     X64OpFrameaddr, /* the Windows frame: r0 = rbp less its save area (print.c), the unwinder's establisher frame */
-    X64OpTailcall, /* musttail: the epilogue, then jmp ref (cond 1: jmp *%rax) */
+    X64OpTailcall, /* musttail: the epilogue, then jmp ref (cond 1: jmp *r1; cond 2: through memory, as
+                     X64OpCallm); a register that the epilogue leaves alone */
     X64OpReturn, /* the epilogue and the return, in front of the cold blocks (else they are the end);
                    condition 1: the return alone, in front of the prologue */
     X64OpPrologue, /* the frame is made here, not at the entry (shrink-wrapping) */
@@ -322,6 +324,9 @@ VPRIV VUNUSED RecordEffects x64_record_effects(const CodegenContext *e,
 VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s);
 /* a raw record's shift field: its text is the user's inline asm */
 enum { X64RawUser = 1 };
+/* a loop's head at 16 bytes, as clang: where a short loop falls across fetch lines decides its speed */
+inline constexpr char x64_loop_alignment[] =
+    "\t.p2align\t4\n"; // NOLINT(modernize-avoid-c-arrays): text
 VPRIV void x64_vex_rewrite(common::Tbuf *b, size_t from);
 VPRIV bool x64_vex_three_operands(const char *text);
 /* fp.c: long double loaded to st(0), st(0) stored and popped */
@@ -381,6 +386,8 @@ inline constexpr uint8_t X64LoadDiesAtReader = 1;
 /* ... and that of a spilled value's reload: its register may be read again, so that it is folded
    only where the records show it written first */
 inline constexpr uint8_t X64LoadReloads = 2;
+/* X64_OP_LD.sh: such a reload that dies at its one reader */
+inline constexpr uint8_t X64LoadReloadDies = 3;
 /* the same mark on an indexed load (X64OpLdx), in its unused second register field */
 inline constexpr uint8_t X64IndexedLoadDiesAtReader = 0xfe;
 /* ... and once its reader reads the memory itself: the record stays, printed as nothing */
@@ -394,6 +401,8 @@ inline bool x64_indexed_load_is_folded(const Record *r)
 
 /* load k folded into its only reader, as X64OpAlum or X64OpCmpm (copies.cpp) */
 VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k);
+/* load k folded into the call or the tail call through what it loads */
+VPRIV bool x64_load_call_fold_at(CodegenContext *e, uint32_t k);
 /* bits' index in the function's constant pool, added if new; the pool's size when full */
 inline uint32_t x64_float_pool_index(X64LoweringContext *x, int64_t bits)
 {

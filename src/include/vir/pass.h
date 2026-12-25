@@ -205,6 +205,7 @@ bool dead_params_run(vir::Function *f, vir::PassContext *ctx);
 bool factor_sums_run(vir::Function *f, vir::PassContext *ctx);
 bool vector_scalars_run(vir::Function *f, vir::PassContext *ctx);
 bool loop_bases_run(vir::Function *f, vir::PassContext *ctx);
+bool thread_branches_run(vir::Function *f, vir::PassContext *ctx);
 bool switch_values_run(vir::Function *f, vir::PassContext *ctx);
 bool wide_products_run(vir::Function *f, vir::PassContext *ctx);
 bool narrow_parameters_run(vir::Function *f, vir::PassContext *ctx);

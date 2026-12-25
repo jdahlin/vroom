@@ -145,6 +145,8 @@ bool bytes_are_unwritten(const State *state, uint32_t lo, uint32_t hi,
         if (on_paths && state->path_marks[state->block_of[state->writers[i]]] !=
                             state->path_stamp)
             continue; /* (a block no path between the two passes through) */
+        if (in->op == vir::Op::Nop)
+            continue; /* (a store that was dropped) */
         if (n == FAR_LOAD_WRITERS_MAX)
             return false;
         if (in->op ==
@@ -253,6 +255,29 @@ bool path_blocks_mark(State *state, uint32_t from, uint32_t to)
     return true;
 }
 
+/* nothing writes the `bytes` bytes at `address` on the way from the access l1 to q, which it
+   dominates */
+bool bytes_hold_since(State *state, uint32_t l1, uint32_t q,
+                      const Address *address, int64_t bytes, uint32_t tag)
+{
+    const uint32_t ia = state->block_of[l1];
+    uint32_t hi = state->positions[q] - 1; /* (q may be a store itself) */
+
+    for (uint32_t l = state->loop_innermost[state->block_of[q]]; l != NONE;
+         l = state->loop_parent[l]) {
+        if (state->loop_start[l] <= ia && !state->loop_is_merged[l])
+            break; /* it holds l1 too: round it is through l1 again */
+        common::keep_max(hi, state->block_end_positions[state->loop_end[l]]);
+    }
+    /* (a writer between the two in block order that no path from l1 to q passes, a sibling
+       branch's, does not count: zlib's send_bits) */
+    const bool on_paths =
+        path_blocks_mark(state, state->block_of[l1], state->block_of[q]);
+
+    return bytes_are_unwritten(state, state->positions[l1], hi, address, bytes,
+                               on_paths, tag);
+}
+
 } // namespace
 
 /* positions, writers and loops for far_load_find (the blocks in their order) */
@@ -341,7 +366,7 @@ ValueEntry *far_load_find(State *state, uint32_t q, const Address *address,
         .far_load = true,
         .source = q};
     ValueEntry *t = value_table_lookup(state, &key);
-    uint32_t l1 = t->source, hi = state->positions[q];
+    const uint32_t l1 = t->source;
 
     *ok = false;
     if (!t->value) {
@@ -352,27 +377,41 @@ ValueEntry *far_load_find(State *state, uint32_t q, const Address *address,
         state->resolve(l1) != l1 ||
         (f->insns[l1].op != vir::Op::Load && f->insns[l1].op != vir::Op::Store))
         return t;
-    uint32_t ia = state->block_of[l1];
-    for (uint32_t l = state->loop_innermost[state->block_of[q]]; l != NONE;
-         l = state->loop_parent[l]) {
-        if (state->loop_start[l] <= ia && !state->loop_is_merged[l])
-            break; /* it holds l1 too: round it is through l1 again */
-        common::keep_max(hi, state->block_end_positions[state->loop_end[l]]);
-    }
-    /* (a writer between the two in block order that no path from l1 to q passes, a sibling
-       branch's, does not count: zlib's send_bits) */
-    bool on_paths =
-        path_blocks_mark(state, state->block_of[l1], state->block_of[q]);
-
     /* (both accesses of one tag: the bytes are an object of that type) */
     uint32_t tag = vir::access_tag(in);
 
     if (vir::access_tag(&f->insns[l1]) != tag)
         tag = 0;
-    *ok = bytes_are_unwritten(state, state->positions[l1], hi, address,
-                              static_cast<int64_t>(access_bytes(f, in)),
-                              on_paths, tag);
+    *ok = bytes_hold_since(state, l1, q, address,
+                           static_cast<int64_t>(access_bytes(f, in)), tag);
     return t;
+}
+
+/* store q writes back what a load read from the same bytes, and nothing wrote them since
+   (c -= c >> 8 of a byte c).  Without an alias tag: a store between of another type makes the
+   bytes an object of that type, and q makes them one of its own again. */
+bool store_is_of_loaded(State *state, uint32_t q)
+{
+    const vir::Function *f = state->f;
+    const vir::Insn &store = f->insns[q];
+    const uint32_t v = state->resolve(store.b);
+    const vir::Insn &load = f->insns[v];
+    Address to = {}, from = {};
+
+    if (load.op != vir::Op::Load ||
+        ((load.flags | store.flags) & vir::VirInsnFlagVol) ||
+        VIR_INSN_FLAG_WIDTH_LOG2(load.flags) !=
+            VIR_INSN_FLAG_WIDTH_LOG2(store.flags) ||
+        !state->positions[v] || !state->positions[q] ||
+        state->positions[v] >= state->positions[q])
+        return false;
+    address_decompose(state, store.a, &to);
+    address_decompose(state, load.a, &from);
+    if (to.base != from.base || to.slot != from.slot || to.off != from.off ||
+        to.off <= -FAR_LOAD_OFFSET_MAX || to.off >= FAR_LOAD_OFFSET_MAX)
+        return false;
+    return bytes_hold_since(state, v, q, &to,
+                            static_cast<int64_t>(access_bytes(f, &store)), 0);
 }
 
 /* the far table's entry for `flags`' bytes at A: value, written by store q in block b.  An

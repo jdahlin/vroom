@@ -89,10 +89,10 @@ static void vx_target_label(void *ctx, uint32_t label)
     x64_label((static_cast<X64VirContext *>(ctx))->context, label);
 }
 
-/* 16 bytes, as clang: where a short loop falls across fetch lines decides its speed */
 static void vx_target_loop_align(void *ctx)
 {
-    x64_vir_text_append(static_cast<X64VirContext *>(ctx), "\t.p2align\t4\n");
+    x64_vir_text_append(static_cast<X64VirContext *>(ctx),
+                        codegen::x64_loop_alignment);
 }
 
 /* The epilogue in front of the cold blocks, so that the last block that returns falls into it: only
@@ -112,6 +112,11 @@ static bool vx_target_before_cold(void *ctx, uint32_t b)
                               x->records[k].label == l->ret);
     if (!returns)
         return true;
+    /* (the last block may end in a branch whose other way is b, the next one in the order) */
+    if (x->record_count &&
+        x64_flow_table()[x->records[x->record_count - 1].opcode] !=
+            RecordFlowStop)
+        x64_jump(l->context, x64_vir_block_label(l, b));
     x64_label(l->context, l->ret);
     l->return_record = x->record_count;
     /* (where the hidden result pointer goes to rax: known when all is lowered) */
@@ -394,6 +399,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
 {
     VirbuildContext *context = e->vir_builder;
     vir::Function *f = &context->f;
+    if (e->unit->options->opt)
+        x64::x64_vir_copies_bypass(f);
     /* Windows (PLAN-win64.md): the Microsoft convention, rsi, rdi and xmm6-xmm15 callee-saved
 	   too, and always a frame pointer (print.c's Windows frame; the unwinder reads rbp) */
     /* (the function's own convention: ms_abi on x86_64-linux-gnu too, as clang) */
@@ -617,6 +624,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
         spframe && e->unit->options->optimize.shrink_wrap &&
         !x64_vir_context.has_returns_twice &&
         VIR_GROUP_KIND(f->extra[f->signature + 1]) != vir::VirGroupSret;
+    options.shrink_spills = options.shrink;
     const vir::AllocOptions *dopt = nullptr;
     if (options.shrink || x64_vir_context.map ||
         x64_vir_context.has_returns_twice) {
@@ -646,6 +654,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
         allocated =
             vir::alloc(f, &context->loops, &regs, dopt, &context->allocation);
     }
+    if (allocated && e->unit->options->opt)
+        vir::dying_reloads_mark(f, &context->allocation);
     if (x64_vir_context.map && allocated) {
         const vir::AllocStatistics *s = &context->allocation.statistics;
         fprintf(stderr,

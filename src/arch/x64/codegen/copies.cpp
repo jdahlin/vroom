@@ -224,8 +224,70 @@ bool load_operand_dead_after(CodegenContext *e, uint32_t j, uint64_t dead,
 }
 } // namespace
 
+/* A function's address loaded for one call: the call reads it itself (callq *16(%rax), every
+ * virtual call), a tail call too where the epilogue leaves the address registers alone.  Only a
+ * load the VIR lowering marked, as below.  The arguments' moves stand between: none may write
+ * memory or an address register.  A mark of the exception table is no instruction.  Not where the
+ * calls go through a thunk (-mretpoline-external-thunk). */
+VPRIV bool x64_load_call_fold_at(CodegenContext *e, uint32_t k)
+{
+    X64LoweringContext *x = e->x64_context;
+    const Record load = x->records[k];
+    const bool indexed = load.opcode == X64OpLdx;
+    const uint8_t r = load.registers[0];
+
+    if (load.size != 8 || load.condition || r >= Xmm0 ||
+        (e->unit->options->xcf & 4))
+        return false;
+    if (indexed && load.registers[2] != X64IndexedLoadDiesAtReader)
+        return false;
+    if (!indexed && load.shift != X64LoadDiesAtReader)
+        return false;
+    uint64_t address = 0;
+    if (load.registers[1] < Xmm0)
+        address |= X_COPY_BIT(load.registers[1]);
+    if (load.registers[1] == X64RegisterFrame)
+        address |= X_COPY_BIT(Rsp);
+    if (indexed)
+        address |= X_COPY_BIT(load.registers[3]);
+
+    for (uint32_t j = k + 1;
+         j < x->record_count && j <= k + load_operand_window; j++) {
+        Record *reader = &x->records[j];
+
+        if (reader->opcode == X64OpEhmark || x64_indexed_load_is_folded(reader))
+            continue;
+        const bool call = reader->opcode == X64OpCallr && !reader->shift;
+        const bool jump =
+            reader->opcode == X64OpTailcall && reader->condition == 1;
+        if ((call || jump) && reader->registers[1] == r) {
+            if (jump && (address & ~uint64_t{X64_TEMPORARIES}))
+                return false;
+            *reader = load;
+            reader->opcode = X64OpCallm;
+            reader->registers[0] = reader->registers[2] = X64RegisterNone;
+            if (jump) {
+                reader->opcode = X64OpTailcall;
+                reader->condition = 2;
+            }
+            if (!indexed) {
+                reader->registers[3] = X64RegisterNone;
+                reader->shift = 0;
+            }
+            return true;
+        }
+        const RecordEffects f = x64_record_effects(e, reader);
+        if (f.branch != RecordBranchNone ||
+            (f.flags & (RecordEffectLabel | RecordEffectBarrier |
+                        RecordEffectCall | RecordEffectStore)) ||
+            ((f.used | f.defines) & X_COPY_BIT(r)) || (f.defines & address))
+            return false;
+    }
+    return false;
+}
+
 /* A load into a general register whose only reader, later in the block, is an add, sub, and,
- * or, xor, imul or compare of its width, or its move to an xmm register: that reader reads the
+ * or, xor, imul or compare of its width (with a constant too), or its move to an xmm register: that reader reads the
  * memory itself
  * (addl -8(%rbp), %eax; subl (%rsi), %edi), as clang does.  Only a load the VIR lowering marked
  * (X64LoadDiesAtReader, X64IndexedLoadDiesAtReader: not volatile, not atomic, its value read
@@ -254,7 +316,8 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
             (load->size != 4 && load->size != 8))
             return false;
     } else if ((load->shift != X64LoadDiesAtReader &&
-                load->shift != X64LoadReloads) ||
+                load->shift != X64LoadReloads &&
+                load->shift != X64LoadReloadDies) ||
                (r >= Xmm0 && !xmm) || r == R11 || load->reference ||
                load->condition ||
                (load->registers[1] != X64RegisterFrame &&
@@ -262,7 +325,8 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
                (load->size != 4 && load->size != 8)) {
         return false;
     }
-    const bool reload = !indexed && load->shift == X64LoadReloads;
+    const bool reload = !indexed && load->shift != X64LoadDiesAtReader;
+    const bool dies = indexed || load->shift != X64LoadReloads;
     uint64_t bit = X_COPY_BIT(r);
     uint64_t frame = X_COPY_BIT(Rbp) | X_COPY_BIT(Rsp);
     uint64_t address = 0;
@@ -315,7 +379,7 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
                 return false;
             }
             if (reader->registers[0] != r &&
-                !load_operand_dead_after(e, j, bit, false, !reload))
+                !load_operand_dead_after(e, j, bit, false, dies))
                 return false;
             uint8_t op = reader->opcode, result = reader->registers[0];
             *reader = *load;
@@ -332,7 +396,7 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
             reader->registers[0] >= Xmm0 && reader->registers[0] <= Xmm15 &&
             (reader->size == load->size || load->size == 4)) {
             const uint8_t result = reader->registers[0];
-            if (!load_operand_dead_after(e, j, bit, false, !reload))
+            if (!load_operand_dead_after(e, j, bit, false, dies))
                 return false;
             *reader = *load;
             reader->registers[0] = result;
@@ -354,7 +418,7 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
             } else {
                 other = reader->registers[2];
             }
-            if (!load_operand_dead_after(e, j, bit, false, !reload))
+            if (!load_operand_dead_after(e, j, bit, false, dies))
                 return false;
             uint8_t size = reader->size;
             *reader = *load;
@@ -369,6 +433,27 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
             }
             return true;
         }
+        /* a compare with a constant, or with zero by test: cmpl $0, 8(%rsp) */
+        if (!indexed && reader->size == load->size &&
+            (reader->opcode == X64OpTest || reader->opcode == X64OpCmpi)) {
+            uint32_t constant = 0;
+            if (reader->opcode == X64OpCmpi) {
+                if (reader->immediate !=
+                    static_cast<int32_t>(reader->immediate))
+                    return false;
+                constant = static_cast<uint32_t>(reader->immediate);
+            }
+            if (!load_operand_dead_after(e, j, bit, false, dies))
+                return false;
+            *reader = *load;
+            reader->opcode = X64OpCmpm;
+            reader->registers[0] = reader->registers[2] = reader->registers[3] =
+                X64RegisterNone;
+            reader->reference = constant;
+            reader->condition = 0;
+            reader->shift = 0;
+            return true;
+        }
         if (!load_operand_reader(reader, r, load->size, &other))
             return false;
         bool lea = reader->opcode == X64OpLeascale;
@@ -376,7 +461,7 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
         if (lea && reader->registers[0] != other)
             return false;
         if (reader->registers[0] != r &&
-            !load_operand_dead_after(e, j, bit, lea, !reload))
+            !load_operand_dead_after(e, j, bit, lea, dies))
             return false;
         if (reader->registers[0] == r && lea &&
             !load_operand_dead_after(e, j, 0, true, false))

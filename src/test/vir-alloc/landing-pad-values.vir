@@ -105,7 +105,7 @@ b1:
   ; move r1 <- r5 (v2)
   v6:i64 = invoke @f %s0 (v4, v2) -> b2 unwind b3 ; -, r0, r1 -> r0
 b2:
-  ; reload r4 <- v5 (ss0)
+  ; reload r4 <- v5 (ss0), dies
   v7:i64 = add v6, v5                   ; r0, r4 -> r0
   v8:i64 = add v7, v0                   ; r0, r3 -> r0
   ret v8                                ; r0
@@ -140,10 +140,10 @@ b1(v3:i64):                             ; loop to b5 depth 1; v3 r2
   v4:i64 = invoke @f %s0 (v3, v1) -> b2 unwind b4 ; -, r0, r1 -> r0
 b2:
   v5:i64 = add v4, v2                   ; r0, r5 -> r0
-  ; reload r1 <- v3 (ss0)
+  ; reload r1 <- v3 (ss0), dies
   v6:i64 = invoke @f %s0 (v5, v3) -> b3 unwind b4 ; -, r0, r1 -> r0
 b3:
-  ; reload r2 <- v3 (ss0)
+  ; reload r2 <- v3 (ss0), dies
   v7:i64 = add v6, v3                   ; r0, r2 -> r2
   v8:i32 = icmp.slt v7, v1              ; r2, r4 -> r0
   brif v8, b5, b6                       ; r0
@@ -152,13 +152,13 @@ b4 lpad:
   v10:ptr = proj v9, 0                  ; -> r0 [ss1 later]
   v11:i64 = add v0, v1                  ; r3, r4 -> r1
   v12:i64 = add v11, v2                 ; r1, r5 -> r1
-  ; reload r2 <- v3 (ss0)
+  ; reload r2 <- v3 (ss0), dies
   v13:i64 = add v12, v3                 ; r1, r2 -> r1
   ; store ss1 <- r0 (v10)
   ; move r0 <- r1 (v13)
   ; move r1 <- r3 (v0)
   v14:i64 = call @f %s0 (v13, v0)       ; -, r0, r1 -> r0
-  ; reload r0 <- v10 (ss1)
+  ; reload r0 <- v10 (ss1), dies
   resume v10                            ; r0
 b5:
   br b1(v7)                             ; r2
@@ -189,9 +189,9 @@ b2 lpad:                                ; loop to b3 depth 1
   v5:ptr = proj v4, 0                   ; -> r0
   ; move r3 <- r0 (v5)
   ; reload r4 <- v0 (ss0)
-  ; reload r5 <- v1 (ss1)
+  ; reload r5 <- v1 (ss1), dies
   v6:i64 = add v0, v1                   ; r4, r5 -> r0
-  ; reload r1 <- v2 (ss2)
+  ; reload r1 <- v2 (ss2), dies
   v7:i64 = add v6, v2                   ; r0, r1 -> r0
   ; move r1 <- r4 (v0)
   v8:i64 = call @f %s0 (v7, v0)         ; -, r0, r1 -> r0
@@ -203,7 +203,7 @@ b3:
   ; store ss3 <- r2 (v9)
   v10:i64 = invoke @f %s0 (v9, v0) -> b4 unwind b2 ; -, r0, r1 -> r0
 b4:
-  ; reload r3 <- v9 (ss3)
+  ; reload r3 <- v9 (ss3), dies
   v11:i64 = add v10, v9                 ; r0, r3 -> r0
   v12:i64 = add v11, v1                 ; r0, r4 -> r0
   ret v12                               ; r0

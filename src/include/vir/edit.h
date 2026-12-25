@@ -59,6 +59,9 @@ class Editor
     void replace(uint32_t old, uint32_t v);
     /* D5b: variable takes value v (0: none) from the next instruction of the open block on */
     void debug_value_add(uint32_t variable, uint32_t v);
+    /* the first of the old debug values that is before v or an instruction behind it (they are
+       sorted): old_debug_value_count when there is none */
+    uint32_t debug_value_from(uint32_t v) const;
     /* D5b: each variable that block b (as it was) gives a value has none from the next
        instruction of the open block on: b's code was speculated or bypassed there.  speculated:
        b's own records become none too (copies of its instructions then carry none, not a value

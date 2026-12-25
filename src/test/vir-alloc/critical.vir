@@ -37,14 +37,14 @@ b0:
   brif v3, b2, b1                       ; r0
 b1:                                     ; loop to b1 depth 1
   v4:i64 = add v2, v1                   ; r2, r1 -> r0
-  ; reload r2 <- v0 (ss0)
+  ; reload r2 <- v0 (ss0), dies
   v5:i64 = mul v4, v0                   ; r0, r2 -> r2
   v6:i64 = sub v5, v1                   ; r2, r1 -> r2
   v7:i64 = add v6, v4                   ; r2, r0 -> r0
   v8:i32 = icmp.ne v7, 0                ; r0, - -> r0
   brif v8, b1, b2                       ; r0
 b2:
-  ; reload r0 <- v0 (ss0)
+  ; reload r0 <- v0 (ss0), dies
   v9:i64 = add v2, v0                   ; r2, r0 -> r0
   v10:i64 = add v9, v1                  ; r0, r1 -> r0
   ret v10                               ; r0
