@@ -383,6 +383,7 @@ static void cxx_delta_release(driver::CxxBoundary *b)
         driver::buffer_free(&j->command_line_defines);
         driver::buffer_free(&j->include_text);
         driver::buffer_free(&j->include_macros_text);
+        driver::buffer_free(&j->rust_configuration);
         free(j);
     }
     free(b->defines);
@@ -548,6 +549,10 @@ static int job_compile_rust(const driver::Job *job, pp::Context *p,
     o.sysroot = job->sysroot;
     o.is_msvc = job->target_msvc;
     o.errfd = job->errfd;
+    o.is_library = job->rust_library;
+    if (job->rust_configuration.length)
+        o.configuration = {job->rust_configuration.data,
+                           job->rust_configuration.length};
     if (job->rust_edition)
         o.edition = static_cast<uint32_t>(job->rust_edition);
     int failed = rust::compile(o, p, &co);
@@ -1185,6 +1190,7 @@ static void job_cleanup(driver::Job *job, port::JobRegion *br)
     driver::buffer_free(&job->command_line_defines);
     driver::buffer_free(&job->include_text);
     driver::buffer_free(&job->include_macros_text);
+    driver::buffer_free(&job->rust_configuration);
     port::job_region_pool_give(&driver::buffer_pool, br);
     driver::buffer_region = nullptr;
     driver::object_state_release();

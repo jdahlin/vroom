@@ -135,6 +135,8 @@ TypeSyntax *Parser::type()
         return t;
     }
     inner_depth++;
+    /* for<'a> fn(&'a T) */
+    higher_ranked();
     if (at(TokenKind::OpenGroup) && current.fragment == Fragment::Type) {
         advance();
         t = type();

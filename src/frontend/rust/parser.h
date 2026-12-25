@@ -189,6 +189,7 @@ class Parser
     void bounds(List<Path *> &out, bool &may_be_unsized);
     void where_clause(Generics &of);
     void higher_ranked();
+    void element(OwnedArray<Expression *> &items);
     void captured_generics();
 
     /* ---- types and patterns ---- */

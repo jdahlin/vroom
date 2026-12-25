@@ -367,7 +367,7 @@ Expression *Parser::postfix(Expression *e)
             Expression *made = make(Expression::Kind::Call, e->at);
             OwnedArray<Expression *> items;
             while (!at(TokenKind::RightParenthesis)) {
-                items.append(expression());
+                element(items);
                 if (!take(TokenKind::Comma))
                     break;
             }
@@ -422,7 +422,7 @@ Expression *Parser::postfix(Expression *e)
                     *made->method = s;
                     OwnedArray<Expression *> items;
                     while (!at(TokenKind::RightParenthesis)) {
-                        items.append(expression());
+                        element(items);
                         if (!take(TokenKind::Comma))
                             break;
                     }
@@ -450,6 +450,8 @@ Expression *Parser::struct_literal(Path *of)
             break;
         }
         const bool is_left_out = attributes().is_left_out;
+        const bool was_matching = matching;
+        matching = matching || is_left_out;
         FieldValue f;
         f.at = current.at;
         f.name = field_name();
@@ -463,6 +465,7 @@ Expression *Parser::struct_literal(Path *of)
             PathSegment s{.name = f.name, .at = f.at};
             f.value->path->segments = unit.pool.list(&s, 1);
         }
+        matching = was_matching;
         if (!is_left_out)
             fields.append(f);
         if (!take(TokenKind::Comma))
@@ -521,7 +524,7 @@ Expression *Parser::parenthesized()
     OwnedArray<Expression *> items;
     bool comma = true;
     while (comma && !at(TokenKind::RightParenthesis)) {
-        items.append(expression());
+        element(items);
         comma = take(TokenKind::Comma);
     }
     expect(TokenKind::RightParenthesis);
@@ -534,13 +537,26 @@ Expression *Parser::parenthesized()
     return e;
 }
 
+/* one of a call's, a tuple's or an array's; #[cfg] may leave it out */
+void Parser::element(OwnedArray<Expression *> &items)
+{
+    const bool is_left_out = attributes().is_left_out;
+    /* (what it declares is left out too) */
+    const bool was_matching = matching;
+    matching = matching || is_left_out;
+    Expression *e = expression();
+    matching = was_matching;
+    if (!is_left_out)
+        items.append(e);
+}
+
 Expression *Parser::array()
 {
     Expression *e = make(Expression::Kind::Array, current.at);
     advance();
     OwnedArray<Expression *> items;
     while (!at(TokenKind::RightBracket)) {
-        items.append(expression());
+        element(items);
         if (items.size() == 1 && take(TokenKind::Semicolon)) {
             e->kind = Expression::Kind::Repeat;
             e->left = items[0];
@@ -657,6 +673,8 @@ Expression *Parser::match_expression()
     OwnedArray<Arm> arms;
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
         Attributes given = attributes();
+        const bool was_matching = matching;
+        matching = matching || given.is_left_out;
         Arm arm;
         arm.pattern = pattern();
         if (take(TokenKind::If))
@@ -672,6 +690,7 @@ Expression *Parser::match_expression()
         } else {
             arm.body = expression();
         }
+        matching = was_matching;
         if (!given.is_left_out)
             arms.append(arm);
         if (!take(TokenKind::Comma) && !braced && !at(TokenKind::RightBrace))

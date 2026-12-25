@@ -602,11 +602,18 @@ Type *Program::with_parameters(Type *definition)
     for (Type *argument : viewed->arguments)
         if (argument->is(Type::Kind::Parameter))
             argument->parameter->bounds_in = &made->in;
-    made->in = environment_of(viewed);
     OwnedArray<Type *> subjects;
     subjects.resize(made->in.outer.predicates.count +
                     made->in.inner.predicates.count);
     made->subjects = unit.pool.list(subjects);
+    if (f.impl) {
+        /* (a predicate's type may be Self, which is not known yet) */
+        made->is_converting = true;
+        made->in.self = self_of(*f.impl, made->in);
+        made->is_converting = false;
+    }
+    made->in = environment_of(viewed);
+    made->known_subjects = 0;
     return viewed;
 }
 

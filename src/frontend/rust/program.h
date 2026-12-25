@@ -192,6 +192,9 @@ class Program
     void open_scope(const Environment &in);
     /* of the function being checked; null: nothing generic is */
     GenericScope *scope = nullptr;
+    /* a function is checked that is not made: `()` stands for each T, though it
+       has not T's bounds, so no type of it has a layout */
+    bool is_for_any = false;
     Environment environment_of(Type *definition);
     SignatureTypes signature_of(Type *definition);
     /* a trait's function as the impl for its Self has it, or itself (its
@@ -202,6 +205,7 @@ class Program
     static uint32_t generic_count(const Function &f);
 
     /* ---- structs and enums ---- */
+    static Environment environment_of_adt(Type *adt);
     Type *field_type(Type *adt, const Variant &v, uint32_t i);
     const Layout &layout_of(Type *t);
     /* a type without a finite size was reported: layouts are not to be used */

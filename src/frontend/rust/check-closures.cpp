@@ -69,27 +69,39 @@ bool Checker::expected_call(Type *expected, SignatureTypes &out)
         if (TypeTable::known(h.type) == expected &&
             expects_call(h.syntax->bounds, expected, environment, out))
             return true;
+    for (size_t n = open_values.size(); n-- > 0;) {
+        Type *of = types.resolve(open_values[n], false);
+        if (expects_argument(Program::environment_of_adt(of), expected, out))
+            return true;
+    }
     for (size_t n = open_instances.size(); n-- > 0;) {
         Type *of = types.resolve(open_instances[n], false);
-        const Environment in = program.environment_of(of);
-        const uint32_t outer = in.outer.count;
-        for (uint32_t i = 0; i < outer + in.inner.count; i++) {
-            const Generic *g = nullptr;
-            if (i < outer)
-                g = &in.outer[i];
-            else
-                g = &in.inner[i - outer];
-            if (TypeTable::known(in.arguments[i]) == expected &&
-                expects_call(g->bounds, expected, in, out))
-                return true;
-        }
-        for (const Generics *generics : {&in.outer, &in.inner})
-            for (const Predicate &p : generics->predicates)
-                if (TypeTable::known(program.convert(*p.type, in)) ==
-                        expected &&
-                    expects_call(p.bounds, expected, in, out))
-                    return true;
+        if (expects_argument(program.environment_of(of), expected, out))
+            return true;
     }
+    return false;
+}
+
+/* the same of the bounds of in's generics, one of whose arguments the type is */
+bool Checker::expects_argument(const Environment &in, Type *expected,
+                               SignatureTypes &out)
+{
+    const uint32_t outer = in.outer.count;
+    for (uint32_t i = 0; i < outer + in.inner.count; i++) {
+        const Generic *g = nullptr;
+        if (i < outer)
+            g = &in.outer[i];
+        else
+            g = &in.inner[i - outer];
+        if (TypeTable::known(in.arguments[i]) == expected &&
+            expects_call(g->bounds, expected, in, out))
+            return true;
+    }
+    for (const Generics *generics : {&in.outer, &in.inner})
+        for (const Predicate &p : generics->predicates)
+            if (TypeTable::known(program.convert(*p.type, in)) == expected &&
+                expects_call(p.bounds, expected, in, out))
+                return true;
     return false;
 }
 

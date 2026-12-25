@@ -170,6 +170,8 @@ int compile(const CompileOptions &options, pp::Context *p,
     unit.directory = options.directory;
     unit.target = code->target;
     unit.is_msvc = options.is_msvc;
+    unit.configuration = options.configuration;
+    unit.is_library = options.is_library;
     unit.has_debug_assertions = !code->opt;
     unit.errfd = options.errfd;
     bool is_read = read_crates(unit, options);

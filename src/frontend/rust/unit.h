@@ -185,6 +185,9 @@ class Unit
     uint32_t recursion_limit = 128; /* #![recursion_limit = "128"] */
     /* #![no_main] */
     bool no_main = false;
+    /* CompileOptions::configuration, of the crate and not of the library */
+    std::string_view configuration;
+    bool is_library = false;
 
     Name intern(const char *text, uint32_t length);
     Name intern(const char *text);

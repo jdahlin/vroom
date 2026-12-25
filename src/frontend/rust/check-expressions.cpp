@@ -192,6 +192,9 @@ bool Checker::coerce(Expression *e, Type *to)
     /* (what an associated type is, or refers to, says whether e is
        dereferenced first) */
     if (!program.projections.empty()) {
+        from = settled(from);
+        if (from->is(Type::Kind::Reference))
+            settled(from->element);
         to = settled(to);
         if (to->is(Type::Kind::Reference))
             settled(to->element);
@@ -628,6 +631,10 @@ Type *Checker::check_cast(Expression *e, Type *wanted)
        not p) */
     if (wanted)
         wanted = TypeTable::known(wanted);
+    /* p as _: what is wanted says it all */
+    if (wanted && to->is_open() && !wanted->is(Type::Kind::Never) &&
+        types.unify(to, wanted))
+        to = wanted;
     if (wanted && to->is(Type::Kind::Pointer) &&
         (wanted->is(Type::Kind::Pointer) ||
          wanted->is(Type::Kind::Reference))) {
@@ -956,6 +963,7 @@ Type *Checker::check_struct(Expression *e, Type *expected)
     for (bool &g : given)
         g = false;
     bool has_unknown = false;
+    open_values.append(t);
     for (const FieldValue &f : e->fields) {
         uint32_t at = 0;
         while (at < v.fields.count && v.fields[at].name != f.name)
@@ -976,6 +984,7 @@ Type *Checker::check_struct(Expression *e, Type *expected)
                         v.fields[at].visibility);
         demand(f.value, program.field_type(t, v, at));
     }
+    open_values.resize(open_values.size() - 1);
     if (e->left) {
         demand(e->left, t);
         return t;

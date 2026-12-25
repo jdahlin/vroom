@@ -210,6 +210,11 @@ and re-exports; items and `use` in blocks; visibility of items, fields and
 methods; trait methods only where the trait is in scope; `cfg`, `cfg_attr`
 and `cfg!`.  `-MD` lists the modules' files.
 
+A library crate: `--crate-type=lib` asks for no `main`.  What is not generic is
+compiled, the rest is checked for any type.  `--cfg NAME` and
+`--cfg 'NAME="VALUE"'` are the conditions, as rustc has them; Cargo's feature
+`std` is `--cfg 'feature="std"'`.
+
 `macro_rules!`: all fragments, nested repetitions, macros that define macros,
 hygiene, `$crate`; calls as expressions, statements, items, members of traits
 and impls, types and patterns; textual scope, `#[macro_use]`,
@@ -314,7 +319,6 @@ Found by a review of the first version, not fixed yet:
   nested in ways core does not use, have few tests with destructors.
 - `pub use t::T as _` is lost through a glob import; next to `use x::*`, a
   `pub use x::*` leaves the names private.
-- `cfg` on a parameter or an array's element is refused.
 - Valid code that returns a reference to its dead frame, silently: where a type
   may have a destructor and the value has none, a part of a value that is
   written out, `&((None::<D>, 4).0, 7)`, and a block, `&{ K }`.  They are not
@@ -416,6 +420,26 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
   files, with the crates they need; atomics, threads and thread-locals;
   closures that capture places.  Move and borrow checking is a project of its
   own, and so is unwinding (VIR has what C++ needs for it, PLAN-vir-eh.md).
+
+- **R8** (next): crates from crates.io, each passing its own tests.  The first
+  goal is `regex` with the crates it needs (`memchr`, `aho-corasick`,
+  `regex-syntax`, `regex-automata`), the second `ripgrep`.  rustc is the far
+  end of the same road: it needs its own library, procedural macros and a
+  backend of its own on top of what these do.  30 crates were compiled alone,
+  without their tests, as libraries of the edition they name, with
+  `--cfg 'feature="std"'` and `"alloc"`: 18 have no error (adler2, arrayvec,
+  base64, bitflags, byteorder, either, equivalent, fastrand, fnv, heck, hex,
+  itoa, lexopt, percent-encoding, ryu, smallvec, strsim, textwrap).  The steps:
+  1. `--extern NAME=lib.rs`: several crates from source in one compile, each
+     with its edition and its conditions (bstr, crc32fast, indexmap,
+     miniz_oxide and regex wait for this).
+  2. The library of a newer Rust than 1.49 (regex-syntax, semver and
+     unicode-width wait for this alone: `u8::try_from(char)`, `retain_mut`,
+     `NonZeroU64::leading_zeros`, `wrapping_add_signed`).
+  3. `#[test]` and its harness.
+  4. `#[target_feature]` and `core::arch` (hashbrown, memchr),
+     `repr(packed)` (aho-corasick).
+  5. `async`: VIR has nothing for coroutines yet.
 
 ## Tests
 

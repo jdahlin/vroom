@@ -36,6 +36,7 @@ void Checker::enter(const Environment &in)
     irrefutable.resize(0);
     closures.resize(0);
     hidden.resize(0);
+    open_values.resize(0);
     closure = nullptr;
     loops = nullptr;
     in_alternative = false;
@@ -806,11 +807,16 @@ void Checker::finish_expression(Expression *e)
                        spelled.c_str());
         }
         return;
-    case Expression::Kind::For:
-        if (e->source == LoopSource::Range &&
-            !used_type(e->left->left)->is(Type::Kind::Integer))
+    case Expression::Kind::For: {
+        if (e->source != LoopSource::Range)
+            return;
+        const Type *t = used_type(e->left->left);
+        /* (char's last value has none after it) */
+        if (!t->is(Type::Kind::Integer) &&
+            (!t->is(Type::Kind::Character) || !e->left->right))
             unit.unsupported(e->left->at, "a range of this type");
         return;
+    }
     case Expression::Kind::Match: {
         OwnedArray<Pattern *> arms;
         for (const Arm &arm : e->arms)
@@ -1157,6 +1163,8 @@ bool Checker::finish(uint32_t errors_before)
     erase_closures();
     reveal();
     erase();
+    if (program.is_for_any)
+        return unit.errors == errors_before;
     for (const Expression *e : expressions) {
         Type *t = e->type;
         while (t->is(Type::Kind::Reference) || t->is(Type::Kind::Pointer))

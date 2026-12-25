@@ -468,7 +468,32 @@ static bool target_has(const Unit &unit, Name name, std::string_view value)
         return value == vendor;
     if (unit.is_named(name, "target_env"))
         return value == env;
-    /* (a crate's feature: none is chosen) */
+    return false;
+}
+
+/* --cfg: the line `name="value"` or `name` */
+static bool is_given(const Unit &unit, Name name, std::string_view value,
+                     bool has_value)
+{
+    const std::string_view wanted(unit.text_of(name),
+                                  static_cast<size_t>(unit.length_of(name)));
+    std::string_view rest = unit.configuration;
+    while (!rest.empty()) {
+        const size_t end = rest.find('\n');
+        std::string_view line = rest.substr(0, end);
+        rest.remove_prefix(line.size());
+        if (!rest.empty())
+            rest.remove_prefix(1);
+        if (!line.starts_with(wanted))
+            continue;
+        line.remove_prefix(wanted.size());
+        if (!has_value && line.empty())
+            return true;
+        if (has_value && line.size() == value.size() + 3 &&
+            line.starts_with("=\"") && line.ends_with('"') &&
+            line.substr(2, value.size()) == value)
+            return true;
+    }
     return false;
 }
 
@@ -503,7 +528,9 @@ bool Parser::configuration()
         bool holds = at(TokenKind::String) &&
                      (target_has(unit, name, {text, current.text.count}) ||
                       (scope->in_core &&
-                       library_has(unit, name, {text, current.text.count})));
+                       library_has(unit, name, {text, current.text.count})) ||
+                      (!scope->in_core &&
+                       is_given(unit, name, {text, current.text.count}, true)));
         expect(TokenKind::String);
         if (is_group)
             expect(TokenKind::CloseGroup);
@@ -516,7 +543,9 @@ bool Parser::configuration()
             return target_has(unit, unit.intern("target_family"), "unix");
         if (unit.is_named(name, "windows"))
             return target_has(unit, unit.intern("target_family"), "windows");
-        return scope->in_core && library_has(unit, name, {});
+        if (scope->in_core)
+            return library_has(unit, name, {});
+        return is_given(unit, name, {}, false);
     }
     depth++;
     if (is_too_deep()) {
