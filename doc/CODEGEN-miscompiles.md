@@ -63,7 +63,7 @@ Template:
 
 ## Entries
 
-### 2026-12-26 x86-64: a record with an _Atomic member passed in registers
+### 2026-12-25 x86-64: a record with an _Atomic member passed in registers
 - **Symptom**: a call between an object of vcc's and one of clang's reads garbage or crashes, C and C++, every level.
 - **Reduced**: `struct S { _Atomic(int) a; long t; }; long f(struct S s) { return s.t; }`: clang reads `16(%rsp)`.
 - **Root cause**: both classifiers looked through `_Atomic` at a member's value; the psABI has no class for it and clang
