@@ -627,7 +627,7 @@ Checked object_size_parameter(Context &context,
 
 /* [ext:gnu_attributes]: the priority of an init_priority, a constructor or
    a destructor attribute (`named`), any integral constant expression */
-Analysed<uint16_t> written_priority(Context &context, SyntaxElement written,
+Analysed<uint32_t> written_priority(Context &context, SyntaxElement written,
                                     const char *named)
 {
     auto value = ExpressionRules(context).expression(written);
@@ -646,18 +646,22 @@ Analysed<uint16_t> written_priority(Context &context, SyntaxElement written,
                                     .written = {},
                                     .place = context.location(written)});
     auto converted = conversion.converted_constant(
-        Type::fundamental(context.size_type()), *value, "priority");
+        Type::fundamental(FundamentalType::LongLongInt), *value, "priority");
     if (!converted)
         return converted.failure();
-    uint64_t priority = UINT64_MAX;
-    if (*converted)
-        priority = (**converted).low;
-    if (priority > 65535)
+    if (!*converted)
         return context.ill_formed(written, "ext:gnu_attributes",
-                                  "'{}' attribute requires integer constant "
-                                  "between 0 and 65535 inclusive",
+                                  "'{}' attribute requires an integer constant",
                                   named);
-    return static_cast<uint16_t>(priority);
+    auto priority = static_cast<int64_t>((**converted).low);
+    if (priority < INT32_MIN || priority > UINT32_MAX)
+        return context.ill_formed(
+            written, "ext:gnu_attributes",
+            "integer constant expression evaluates to value {} that cannot be "
+            "represented in a 32-bit unsigned integer type",
+            ModelInteger{.value = static_cast<uint64_t>(priority),
+                         .is_signed = true});
+    return static_cast<uint32_t>(priority);
 }
 
 /* [ext:gnu_attributes]: init_priority(N), 101 to 65535 (libc++'s own, in
@@ -673,7 +677,11 @@ Checked initialization_priority(Context &context,
     auto written = written_priority(context, only, "init_priority");
     if (!written)
         return written.failure();
-    uint64_t priority = *written;
+    uint32_t priority = *written;
+    if (priority > UINT16_MAX)
+        return context.ill_formed(only, "ext:gnu_attributes",
+                                  "'init_priority' attribute requires integer "
+                                  "constant between 0 and 65535 inclusive");
     if (priority < 101 && !context.in_system_header(context.location(only))) {
         ModelInteger asked{.value = priority, .is_signed = false};
         return context.ill_formed(only, "ext:gnu_attributes",
@@ -686,7 +694,8 @@ Checked initialization_priority(Context &context,
 }
 
 /* [ext:gnu_attributes] constructor or destructor, alone or with a
-   priority: "integer constant between 0 and 65535 inclusive" */
+   priority ([impl.clang]: any from 65535 on, a negative one too, is as
+   without one) */
 Checked at_start_or_exit(Context &context, const syntax::SyntaxAttribute &a,
                          AttributeMeaning meaning, AttributeEffects &effects)
 {
@@ -698,7 +707,8 @@ Checked at_start_or_exit(Context &context, const syntax::SyntaxAttribute &a,
         auto priority = written_priority(context, only, named);
         if (!priority)
             return priority.failure();
-        effects.symbol.priority = *priority;
+        if (*priority < UINT16_MAX)
+            effects.symbol.priority = static_cast<uint16_t>(*priority);
     }
     if (meaning == AttributeMeaning::Constructor)
         effects.symbol.before_main = true;
