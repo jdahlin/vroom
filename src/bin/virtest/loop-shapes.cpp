@@ -1,6 +1,7 @@
 /*
  * virtest --loops: small loops the loop passes rewrite, as --rules' functions of the simplifier (rule-shape.h).  Each runs
- * a number of rounds that is a constant, or a few bits of an argument, so that virprove's unrolling covers them all; the
+ * a number of rounds that is a constant, or a few bits of an argument, no more than virprove unrolls: --loops runs each and
+ * fails otherwise (rule-units.cpp, rounds_run), so a loop whose count wraps for some argument has no place here.  The
  * pools hold the counts on both sides of a pass's own limits, and the distances on both sides of two accesses that meet.
  */
 #include "rule-shape.h"
@@ -46,6 +47,31 @@ constexpr auto fragments = std::to_array<Fragment>({
     {.name = "{WALK_BYTES}", .text = "{WALK}v15:ptr = ptradd $s0, v10;"},
     {.name = "{WALK_END}",
      .text = "v13:i64 = add v10, 1 nsw;br b1(v13);b3:;{READ}"},
+    /* loops that several shapes share: the conditions that would make a count wrap have a shape of their own */
+    {.name = "{COUNTED}",
+     .text = "v8:i64 = and $a, 7;v9:i64 = add v8, $0;br b1($0, $b);"
+             "b1(v10:i64, v11:i64):;v12:i32 = icmp.$1 v10, v9;brif v12, b2, b3;"
+             "b2:;v19:i64 = xor v11, v10;v13:i64 = add v10, 1;br b1(v13, v19);"
+             "b3:;ret v11"},
+    {.name = "{COUNTED_DOWN}",
+     .text = "v8:i64 = and $a, 7;v9:i64 = and $b, 7;br b1(v8, $b);"
+             "b1(v10:i64, v11:i64):;v12:i32 = icmp.$0 v10, $1;brif v12, b2, b3;"
+             "b2:;v19:i64 = xor v11, v10;v13:i64 = add v10, $2;br b1(v13, v19);"
+             "b3:;ret v11"},
+    {.name = "{FINAL}",
+     .text = "v8:i64 = and $a, 3;br b1($3, $b);b1(v10:i64, v11:i64):;"
+             "v12:i32 = icmp.$0 v10, v8;brif v12, b2, b3;b2:;v19:i64 = $1;"
+             "v13:i64 = add v10, 1 nsw;br b1(v13, v19);b3:;ret $2"},
+    {.name = "{DOWN}",
+     .text = "v8:$T = and $x, 7;v9:$T = add v8, $0;v6:i32 = icmp.$1;"
+             "brif v6, b5, b3;b5:;br b1($2, $b);b1(v10:$T, v11:i64):;"
+             "v19:i64 = mul v11, 3;v13:$T = add v10, $3;"
+             "v12:i32 = icmp.$4 v13, v9;brif v12, b2, b4;b2:;br b1(v13, v19);"
+             "b4:;ret v19;b3:;ret $a"},
+    {.name = "{DOWN_CONSTANTS}",
+     .text = "br b1($0, $b);b1(v10:$T, v11:i64):;v19:i64 = mul v11, 3;"
+             "v13:$T = add v10, $1;v12:i32 = icmp.ne v13, $2;brif v12, b2, b3;"
+             "b2:;br b1(v13, v19);b3:;ret v19"},
 });
 
 constexpr auto shapes = std::to_array<Shape>({
@@ -114,21 +140,30 @@ constexpr auto shapes = std::to_array<Shape>({
      .pass = "loop-entry-fold"},
     /* unroll-counted: rounds in a row while that many are left */
     {.name = "unroll-counted",
-     .body = "v8:i64 = and $a, 7;v9:i64 = add v8, $0;br b1($0, $b);"
-             "b1(v10:i64, v11:i64):;v12:i32 = icmp.$1 v10, v9;"
-             "brif v12, b2, b3;b2:;v19:i64 = xor v11, v10;"
-             "v13:i64 = add v10, 1;br b1(v13, v19);b3:;ret v11",
+     .body = "{COUNTED}",
      .pools = {"0|-3|-4|9223372036854775803|-9223372036854775808",
-               "slt|sle|ult|ule|ne"},
-     .rewritten = {25},
+               "slt|ult|ne"},
+     .rewritten = {15},
+     .pass = "unroll-counted"},
+    {.name = "unroll-counted-through",
+     .body = "{COUNTED}",
+     .pools = {"0|-9|9223372036854775799|-9223372036854775808", "sle|ule"},
+     .rewritten = {8},
      .pass = "unroll-counted"},
     {.name = "unroll-counted-down",
-     .body = "v8:i64 = and $a, 7;br b1(v8, $b);b1(v10:i64, v11:i64):;"
-             "v12:i32 = icmp.$0 v10, $1;brif v12, b2, b3;b2:;"
-             "v19:i64 = xor v11, v10;v13:i64 = add v10, $2;"
-             "br b1(v13, v19);b3:;ret v11",
-     .pools = {"sgt|sge|ugt|ne", "$b|0", "-1|-2"},
-     .rewritten = {16},
+     .body = "{COUNTED_DOWN}",
+     .pools = {"sgt|sge", "v9|0", "-1|-2"},
+     .rewritten = {8},
+     .pass = "unroll-counted"},
+    {.name = "unroll-counted-down-unsigned",
+     .body = "{COUNTED_DOWN}",
+     .pools = {"ugt", "v9|0", "-1"},
+     .rewritten = {2},
+     .pass = "unroll-counted"},
+    {.name = "unroll-counted-down-equal",
+     .body = "{COUNTED_DOWN}",
+     .pools = {"ne", "0|-2", "-1"},
+     .rewritten = {2},
      .pass = "unroll-counted"},
     /* unroll-two: vector rounds */
     {.name = "unroll-two",
@@ -158,13 +193,15 @@ constexpr auto shapes = std::to_array<Shape>({
      .rewritten = {3},
      .pass = "delete-loops"},
     {.name = "delete-final",
-     .body = "v8:i64 = and $a, 3;br b1($3, $b);b1(v10:i64, v11:i64):;"
-             "v12:i32 = icmp.$0 v10, v8;brif v12, b2, b3;b2:;"
-             "v19:i64 = $1;v13:i64 = add v10, 1 nsw;br b1(v13, v19);"
-             "b3:;ret $2",
-     .pools = {"slt|sle|ult|ne", "add v11, 3|sub v11, 3|add v11, $b", "v11|v10",
+     .body = "{FINAL}",
+     .pools = {"slt|sle|ult", "add v11, 3|sub v11, 3|add v11, $b", "v11|v10",
                "0|1|2"},
-     .rewritten = {54},
+     .rewritten = {36},
+     .pass = "delete-loops"},
+    {.name = "delete-final-equal",
+     .body = "{FINAL}",
+     .pools = {"ne", "add v11, 3|sub v11, 3|add v11, $b", "v11|v10", "0"},
+     .rewritten = {6},
      .pass = "delete-loops"},
     /* what a loop does not change goes in front */
     {.name = "hoist-value",
@@ -298,16 +335,30 @@ constexpr auto shapes = std::to_array<Shape>({
      .pass = "step-compare"},
     /* the counter is read by the test alone; behind a first test, or without one */
     {.name = "count-down",
-     .body = "v8:$T = and $x, 7;v9:$T = add v8, $0;v6:i32 = icmp.$1;"
-             "brif v6, b5, b3;b5:;br b1($2, $b);b1(v10:$T, v11:i64):;"
-             "v19:i64 = mul v11, 3;v13:$T = add v10, $3;"
-             "v12:i32 = icmp.$4 v13, v9;brif v12, b2, b4;b2:;"
-             "br b1(v13, v19);b4:;ret v19;b3:;ret $a",
+     .body = "{DOWN}",
      .pools = {"0|-3",
                "slt $2, v9|ult $2, v9|sle $2, v9|"
                "ne $2, v9|eq $a, $a|slt 0, v9|sle 1, v9|slt -1, v9",
-               "0|1|-3", "1|2", "slt|ult|ne|sle"},
-     .rewritten = {72, 72},
+               "0|1|-3", "1|2", "slt|sle"},
+     .rewritten = {16, 16},
+     .pass = "count-down"},
+    {.name = "count-down-unsigned",
+     .body = "{DOWN}",
+     .pools = {"0",
+               "slt $2, v9|ult $2, v9|sle $2, v9|"
+               "ne $2, v9|eq $a, $a|slt 0, v9|sle 1, v9|slt -1, v9",
+               "0|1|-3", "1|2", "ult"},
+     .rewritten = {4, 4},
+     .pass = "count-down"},
+    {.name = "count-down-not-equal",
+     .body = "{DOWN}",
+     .pools = {"0|-3", "slt $2, v9", "0|1|-3", "1", "ne"},
+     .rewritten = {6, 6},
+     .pass = "count-down"},
+    {.name = "count-down-not-equal-unsigned",
+     .body = "{DOWN}",
+     .pools = {"0", "ult $2, v9", "0|1|-3", "1", "ne"},
+     .rewritten = {3, 3},
      .pass = "count-down"},
     {.name = "count-down-constants",
      .body = "br b1($0, $b);b1(v10:$T, v11:i64):;v19:i64 = mul v11, 3;"
@@ -317,16 +368,12 @@ constexpr auto shapes = std::to_array<Shape>({
      .rewritten = {24, 24},
      .pass = "count-down"},
     {.name = "count-down-equal",
-     .body = "br b1($0, $b);b1(v10:$T, v11:i64):;v19:i64 = mul v11, 3;"
-             "v13:$T = add v10, $1;v12:i32 = icmp.ne v13, $2;"
-             "brif v12, b2, b3;b2:;br b1(v13, v19);b3:;ret v19",
+     .body = "{DOWN_CONSTANTS}",
      .pools = {"0|1|-3", "1|3", "6"},
      .rewritten = {5, 5},
      .pass = "count-down"},
     {.name = "count-down-equal-below",
-     .body = "br b1($0, $b);b1(v10:$T, v11:i64):;v19:i64 = mul v11, 3;"
-             "v13:$T = add v10, $1;v12:i32 = icmp.ne v13, $2;"
-             "brif v12, b2, b3;b2:;br b1(v13, v19);b3:;ret v19",
+     .body = "{DOWN_CONSTANTS}",
      .pools = {"6|7", "-1|-2|-3", "0|-2"},
      .rewritten = {4, 4},
      .pass = "count-down"},

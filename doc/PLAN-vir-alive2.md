@@ -191,41 +191,47 @@ gets a shape.
 ## The loop passes
 
 `virtest --loops` (`src/bin/virtest/loop-shapes.cpp`) does the same for the
-passes that work on loops: 43 shapes, 4078 functions, of which 1866 are
+passes that work on loops: 50 shapes, 3790 functions, of which 1762 are
 rewritten, for the 22 passes in the table.  What made real loops run out of time
 is the memory behind a pointer: two rounds that copy from one to the other are
 not decided in a minute.  So these loops walk a local array of 48 bytes, filled
 from the arguments, and return an element of it, which takes a tenth of a second
-to a few seconds.  Each runs a constant number of rounds, or a few bits of an
-argument, on both sides of the pass's own limits, and `virprove-loops` unrolls
-more rounds than any of them has (`--unroll 10`): "bounded" leaves no execution
-of the function *before* the pass out.  It can leave out one of the function
-after it, if that runs longer (below).
+to a few seconds.
+
+Each runs a constant number of rounds, or a few bits of an argument, on both
+sides of the pass's own limits, and no more than `virprove-loops` unrolls
+(`--unroll 10`, further where no run returns so soon).  `virtest --loops` checks
+that: it counts the rounds of 88 runs of each function before and after the pass,
+and fails when one has more.  So "bounded" leaves no execution of these functions
+out, as far as those runs show.
 
 | Pass | Pairs | Pass | Pairs | Pass | Pairs |
 |---|---|---|---|---|---|
 | `dead-params` | 6 | `induction-offsets` | 187 | `step-compare` | 140 |
-| `delete-loops` | 57 | `loop-bases` | 12 | `unroll` | 680 |
+| `delete-loops` | 45 | `loop-bases` | 12 | `unroll` | 680 |
 | `hoist-loop-addresses` | 9 | `loop-carried-loads` | 27 | `unroll-branches` | 29 |
-| `hoist-loop-constants` | 18 | `loop-entry-fold` | 39 | `unroll-counted` | 41 |
+| `hoist-loop-constants` | 18 | `loop-entry-fold` | 39 | `unroll-counted` | 35 |
 | `hoist-loop-loads` | 42 | `narrow-parameters` | 6 | `unroll-two` | 24 |
 | `hoist-loop-values` | 21 | `pointer-inductions` | 24 | `vectorize` | 234 |
 | `increment-sink` | 12 | `rotate-loops` | 36 | `vectorize-rest` | 12 |
-| `count-down` | 210 | | | | |
+| `count-down` | 124 | | | | |
 
 None is refuted or unknown.  42 of `vectorize` rest on an assumption: 24 on
 outside memory below 2^63 (accesses compared at run time), 18 on a number
-staying in its object (addresses computed as integers).
+staying in its object (`vector-integer-address`).  Those 18 cannot catch an
+address that leaves its object by a number, the mistake of finding 2: what they
+assume is that it does not.  Only `src/test/virprove/wrong/vectorize-adjacent.txt` does.
 
 Whether a wrong pass would be seen: 20 mistakes made in ten of the passes one at
-a time (a bound off by one, a guard left out, signed for unsigned).  17 were
-refuted, and two left pairs unknown, which fails the test as well.  The last,
-`count-down` believing a branch that says too little, only the interpreter saw:
-its loop counts down from zero, past any unrolling.  Six were not seen at first,
-because no shape had the case; the shapes have them now.  Three of the 20 no
-seed of the interpreter showed.
+a time (a bound off by one, a guard left out, signed for unsigned).  virprove
+refuted 16 and left pairs unknown for two, which fails the test as well.  The
+last two only `virtest --loops` saw (a wrong compare in `unroll-counted`,
+`count-down` believing a branch that says too little): the loop does not end any
+more, or not within any unrolling.  Six were not seen at first, because no shape had
+the case; the shapes have them now.  Three of the 20 no seed of the interpreter
+showed.
 
-Tests: `loop-rules`, in CI, runs them in the interpreter and checks the counts;
+Tests: `loop-rules`, in CI, runs them in the interpreter and checks the counts and the rounds;
 `virprove-loops` proves them where `VCC_ALIVE2` is set (about 5 minutes).
 
 Not covered: `tail-recursion` (a call to itself is an unknown function to
@@ -236,11 +242,12 @@ nests of loops.
 
 `virtest --dump src/test/vir/pass/*/*.vir`, on 2026-12-25, with the passes for Skia that main had by then: 1251
 changes by 65 passes, 20 s each.  525 are proved or bounded, 67 rest on an assumption, 5 are vacuous, 612 ran out of time or
-rounds, 3 are unsupported and 39 are refuted.  None of the 39 shows a wrong pass:
+rounds, 3 are unsupported and 39 are refuted.  A cause was found for each kind, and it is no wrong pass; it is not proved for every one:
 
 - 26 in `lane-moves`, `merge-stores`, `pair-stores` and `wide-stores`: narrow accesses side by side become one wide
   one, which is over the end of an object to Alive2 where two objects meet.  Outside memory is one piece in VIR.  The check
-  that holds the pointer to its object ran out of time; with 150 s it proves two more of them.
+  that holds the pointer to its object ran out of time; with 150 s it proves two of them.  The other 24 are explained by
+  this, not proved.
 - 9 in `math-calls`: `fabs`, `fmin`, `sqrt` are functions like any other here, which may not return.
 - 2 (`hoist-loop-loads`, `simplify`) rest on alias tags, which are not translated.
 - 1 in `null-checks`: that an access near address 0 traps (SPEC-vir 6.6) is not translated.
