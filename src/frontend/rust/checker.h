@@ -166,6 +166,8 @@ class Checker
     bool check_comparison(Expression *e);
     bool check_right_operand(Expression *e, const Trait &t, Type *left);
     void check_coherence(Impl &i);
+    bool check_implementer(const Impl &i, Type *self);
+    bool may_be_copy(Location at, Type *t);
     Type *inside_fundamental(Type *t) const;
     /* t is known at last: a place or a result of it has a size */
     bool require_size(Location at, Type *t);

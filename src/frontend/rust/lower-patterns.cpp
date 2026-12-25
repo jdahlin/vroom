@@ -135,6 +135,15 @@ void FunctionLowering::match_slice(Pattern *p, Type *t, Value address, Label no)
     }
 }
 
+/* ... and what it is matched against is e */
+void FunctionLowering::require_aligned(const Expression &e, const Pattern &p)
+{
+    if (!CrateLowering::is_place(e))
+        return;
+    if (const uint32_t packed = packed_around(e))
+        require_aligned(p, used_type(&e), packed);
+}
+
 /* the references that p, of a packed type's field, binds */
 void FunctionLowering::require_aligned(const Pattern &p, Type *t,
                                        uint32_t packed)

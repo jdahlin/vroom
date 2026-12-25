@@ -81,6 +81,24 @@ Form CrateLowering::form_of(Type *t)
 /* ---- signatures ---- */
 
 /* the scalars in t, for the target's passing rules */
+/* core::arch's __m128i and __m256i */
+bool CrateLowering::is_vector(const Type *t)
+{
+    return t->is(Type::Kind::Adt) && t->adt->representation.is_vector;
+}
+
+/* whether extern "C" has the t in a register of 32 bytes (SysV 3.2.3: one such
+   vector and nothing else) */
+bool CrateLowering::is_wide_vector(Type *t)
+{
+    constexpr uint64_t wide = 32;
+    if (object.is_windows() || program.layout_of(t).size != wide)
+        return false;
+    OwnedArray<Field> fields;
+    scalar_fields(t, 0, fields);
+    return fields.size() == 1 && fields[0].vector == wide;
+}
+
 void CrateLowering::scalar_fields(Type *t, uint64_t at, OwnedArray<Field> &out)
 {
     const Layout &layout = program.layout_of(t);
@@ -109,6 +127,10 @@ void CrateLowering::scalar_fields(Type *t, uint64_t at, OwnedArray<Field> &out)
             scalar_fields(t->element, at + i * stride, out);
         return;
     }
+    if (is_vector(t)) {
+        out.append({.offset = at, .vector = static_cast<uint8_t>(layout.size)});
+        return;
+    }
     if (t->is(Type::Kind::Adt) && t->adt->is_enum && !layout.is_tagless)
         out.append({.offset = at, .scalar = t->adt->tag});
     for (const List<FieldLayout> &variant : layout.variants)
@@ -127,6 +149,10 @@ Passing CrateLowering::passing_of(Type *t, bool is_result)
                                 .align = layout.align,
                                 .natural_align = layout.align};
     Passing passing;
+    if (is_vector(t) &&
+        rules.vector({.size = layout.size, .align = layout.align}, is_result,
+                     passing))
+        return passing;
     if (rules.aggregate_by_size(extent, is_result, passing))
         return passing;
     OwnedArray<Field> fields;
@@ -195,6 +221,15 @@ Symbol CrateLowering::function_symbol(Type *definition)
     if (f.trait && !f.body)
         program.unit.unsupported(
             f.at, "the address of this function of a trait object");
+    /* (one that is not called by its name: evaluate_call has seen the others) */
+    if (!has_good_immediate(*definition)) {
+        Location at = f.at;
+        if (instance)
+            at = instance->function->at;
+        refuse_immediate(at);
+    }
+    if (f.is_c && program.unit.architecture() == "x86_64")
+        require_narrow(f.at, program.lowered_signature(definition));
     OwnedArray<char> name;
     if (is_too_deep) {
         /* (nothing is written; a name may be long) */
@@ -234,6 +269,33 @@ Symbol CrateLowering::function_symbol(Type *definition)
             program.unit.length_of(f.name), program.unit.text_of(f.name));
     }
     return definition->symbol;
+}
+
+/* whether an instruction has the constant it is given */
+bool CrateLowering::has_good_immediate(const Type &definition) const
+{
+    const Function &f = *definition.function;
+    if (f.constant_argument < 0 || definition.arguments.empty())
+        return true;
+    return !(definition.arguments[0]->length >> f.immediate_bits);
+}
+
+void CrateLowering::refuse_immediate(Location at)
+{
+    program.unit.error(at, "E0080",
+                       "the constant is not one that the instruction has");
+}
+
+/* no parameter or result of an extern "C" function is in a register of 32
+   bytes */
+void CrateLowering::require_narrow(Location at, const SignatureTypes &types)
+{
+    bool is_wide = is_wide_vector(types.result);
+    for (Type *t : types.parameters)
+        is_wide = is_wide || is_wide_vector(t);
+    if (is_wide)
+        program.unit.unsupported(
+            at, "a `__m256i` by value in an `extern \"C\"` function");
 }
 
 void CrateLowering::allow_features(Symbol function, Features features)
@@ -282,6 +344,10 @@ void CrateLowering::lower_main()
     }
     if (unit.no_main || main->link_name)
         return;
+    if (main->features)
+        unit.error(main->at, nullptr,
+                   "the `main` function is not allowed to have "
+                   "`#[target_feature]`");
     if (!main->generics.empty() || !main->parameters.empty()) {
         unit.error(main->at, "E0131",
                    "`main` function has generics or parameters");
@@ -655,16 +721,22 @@ Value FunctionLowering::aligned_field(Type *whole, const FieldLayout &field,
                                       Value address)
 {
     address = b.offset(address, static_cast<int64_t>(field.offset));
-    const uint32_t packed = program.layout_of(whole).packed;
-    if (!packed || program.layout_of(field.type).align <= packed)
+    return aligned(field.type, address, program.layout_of(whole).packed);
+}
+
+/* the t at address, or a copy of it if it is in a packed type that has it where
+   it may not be */
+Value FunctionLowering::aligned(Type *t, Value address, uint32_t packed)
+{
+    if (!packed || program.layout_of(t).align <= packed || b.is_terminated())
         return address;
-    const Value copy = slot_of(field.type);
-    store(field.type, copy, load(field.type, address));
+    const Value copy = slot_of(t);
+    store(t, copy, load(t, address));
     return copy;
 }
 
-/* e, a place, is borrowed (type-layout.repr.alignment.packed) */
-void FunctionLowering::require_aligned(const Expression &e)
+/* how the strictest packed type that e, a place, is in packs it; 0: none */
+uint32_t FunctionLowering::packed_around(const Expression &e)
 {
     uint32_t packed = 0;
     for (const Expression *at = &e;
@@ -683,6 +755,25 @@ void FunctionLowering::require_aligned(const Expression &e)
         if (at->peeled)
             break;
     }
+    return packed;
+}
+
+uint32_t FunctionLowering::packed_around(const Owned &place)
+{
+    uint32_t packed = 0;
+    for (const Owned *at = &place; at->parent && at->kind == Owned::Kind::Field;
+         at = at->parent) {
+        const uint32_t most = program.layout_of(at->parent->type).packed;
+        if (most && (!packed || most < packed))
+            packed = most;
+    }
+    return packed;
+}
+
+/* e, a place, is borrowed (type-layout.repr.alignment.packed) */
+void FunctionLowering::require_aligned(const Expression &e)
+{
+    const uint32_t packed = packed_around(e);
     if (!packed)
         return;
     Type *t = e.type;

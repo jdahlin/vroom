@@ -87,6 +87,20 @@ static bool parse_file(Unit &unit, const CompileOptions &options,
 }
 
 /* what the modules of core or alloc that are there have in later versions */
+/* the methods called name of the types' own that the module has */
+static void leave_out(Unit &unit, const Module *of, const char *name)
+{
+    for (Impl *i : unit.impls) {
+        if (i->module != of || i->trait_path)
+            continue;
+        OwnedArray<Function *> kept;
+        for (Function *f : i->functions)
+            if (!unit.is_named(f->name, name))
+                kept.append(f);
+        i->functions = unit.pool.list(kept);
+    }
+}
+
 static void read_newer(Unit &unit, const Sources &sources, Module *crate)
 {
     for (const NewerSource &newer : newer_sources(crate == unit.alloc)) {
@@ -94,6 +108,8 @@ static void read_newer(Unit &unit, const Sources &sources, Module *crate)
         for (Module *m : unit.modules)
             if (m->parent == crate && unit.is_named(m->name, newer.module))
                 into = m;
+        if (into && newer.replaced)
+            leave_out(unit, into, newer.replaced);
         if (into)
             parse_crate(unit,
                         unit.add_source(

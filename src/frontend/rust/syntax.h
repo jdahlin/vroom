@@ -760,6 +760,8 @@ struct Function {
     /* #[rustc_legacy_const_generics(1)] of this library's: its last generic is
        also given as argument 1 of a call.  -1: it is not */
     int constant_argument = -1;
+    /* ... and how many bits its value has */
+    uint32_t immediate_bits = 8;
     bool has_self = false;
     Module *module = nullptr;
     Visibility visibility; /* a trait's or its impl's: public */
@@ -807,6 +809,8 @@ struct Representation {
     Name number;         /* of an enum's discriminant */
     uint32_t align = 1;  /* at least */
     uint32_t packed = 0; /* a field's alignment at most; 0: its own */
+    /* one of core::arch's, which is in a vector register */
+    bool is_vector = false;
 };
 
 struct Adt {

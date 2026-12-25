@@ -12,8 +12,8 @@ struct FeatureRow {
     std::string_view name;
     /* C's name of it, where that is another */
     std::string_view in_c;
-    /* a row above, which this one is on top of */
-    std::string_view on;
+    /* the rows above that this one is on top of */
+    std::string_view on, and_on;
 };
 
 /* reference.attributes.codegen.target_feature.x86 */
@@ -30,7 +30,7 @@ static constexpr auto x86_features = std::to_array<FeatureRow>({
     {.name = "avx2", .on = "avx"},
     {.name = "f16c", .on = "avx"},
     {.name = "fma", .on = "avx"},
-    {.name = "avx512f", .on = "avx2"},
+    {.name = "avx512f", .on = "avx2", .and_on = "fma"},
     {.name = "avx512bw", .on = "avx512f"},
     {.name = "avx512cd", .on = "avx512f"},
     {.name = "avx512dq", .on = "avx512f"},
@@ -45,8 +45,8 @@ static constexpr auto x86_features = std::to_array<FeatureRow>({
     {.name = "pclmulqdq", .in_c = "pclmul", .on = "sse2"},
     {.name = "sha", .on = "sse2"},
     {.name = "gfni", .on = "sse2"},
-    {.name = "vaes", .on = "avx2"},
-    {.name = "vpclmulqdq", .on = "avx"},
+    {.name = "vaes", .on = "avx2", .and_on = "aes"},
+    {.name = "vpclmulqdq", .on = "avx", .and_on = "pclmulqdq"},
     {.name = "adx"},
     {.name = "bmi1", .in_c = "bmi"},
     {.name = "bmi2"},
@@ -82,11 +82,15 @@ static Features found_in(const std::array<FeatureRow, N> &rows,
                          std::string_view name)
 {
     Features found = 0;
-    for (size_t i = N; i-- > 0;)
-        if (rows[i].name == name) {
+    for (size_t i = N; i-- > 0;) {
+        bool is_in = rows[i].name == name;
+        for (size_t k = i + 1; k < N; k++)
+            if ((found >> k & 1) &&
+                (rows[k].on == rows[i].name || rows[k].and_on == rows[i].name))
+                is_in = true;
+        if (is_in)
             found |= Features{1} << i;
-            name = rows[i].on;
-        }
+    }
     return found;
 }
 

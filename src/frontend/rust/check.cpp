@@ -115,6 +115,10 @@ bool Checker::check_body(Type *of)
     checked_constant = f.constant;
     is_constant = f.constant || f.is_constant;
     features = f.features;
+    if (features && !f.is_unsafe && (f.trait || (f.impl && f.impl->trait)))
+        unit.error(f.at, nullptr,
+                   "the `target_feature` attribute cannot be applied to a safe "
+                   "method of a trait");
     SignatureTypes signature = program.signature_of(viewed);
     result = program.opened_result(f, environment);
     for (uint32_t i = 0; i < f.opaques.count; i++)
@@ -265,6 +269,61 @@ Type *Checker::inside_fundamental(Type *t) const
     }
 }
 
+/* whether an impl of one of core's traits that say something about the type
+   itself may be for self: Drop, Copy, Send, Sync and other auto traits
+   (reference.special-types-traits) */
+bool Checker::check_implementer(const Impl &i, Type *self)
+{
+    const bool is_own =
+        self->is(Type::Kind::Adt) && !self->adt->module->in_core;
+    if (i.trait == program.drop_trait && !is_own) {
+        unit.error(i.self_type->at, "E0120",
+                   "the `Drop` trait may only be implemented for local "
+                   "structs, enums, and unions");
+        return false;
+    }
+    if (i.trait->marker == Marker::Always && !is_own) {
+        unit.error(i.at, "E0321",
+                   "`%.*s` can only be implemented for a struct, enum or union "
+                   "of this crate",
+                   unit.length_of(i.trait->name), unit.text_of(i.trait->name));
+        return false;
+    }
+    if (i.trait != program.copy_trait)
+        return true;
+    if (!self->is(Type::Kind::Adt)) {
+        unit.error(i.self_type->at, "E0206",
+                   "the trait `Copy` cannot be implemented for this type");
+        return false;
+    }
+    if (!program.is_box(*self) && !i.generics.empty())
+        return true;
+    return may_be_copy(i.self_type->at, self);
+}
+
+/* whether t, which is to be Copy, has no destructor and only fields that are
+   Copy */
+bool Checker::may_be_copy(Location at, Type *t)
+{
+    if (program.is_box(*t) || program.has_destructor(t)) {
+        unit.error(at, "E0184",
+                   "the trait `Copy` cannot be implemented for a type with a "
+                   "destructor");
+        return false;
+    }
+    bool all = true;
+    for (const Variant &v : t->adt->variants)
+        for (uint32_t i = 0; i < v.fields.count; i++)
+            if (!program.is_copy(program.field_type(t, v, i))) {
+                all = false;
+                unit.error(v.fields[i].at, "E0204",
+                           "`%.*s` cannot be `Copy`: this field is not",
+                           unit.length_of(t->adt->name),
+                           unit.text_of(t->adt->name));
+            }
+    return all;
+}
+
 /* the trait or a type of the impl is the crate's own, before any type that
    may be anything (reference.items.impl.trait.orphan-rule), and no impl
    before it is for the same type */
@@ -301,7 +360,9 @@ void Checker::check_coherence(Impl &i)
                        "implemented for types defined outside of it");
         if (is_open || !is_own)
             return;
-        const Type *self = TypeTable::known(in.self);
+        Type *self = TypeTable::known(in.self);
+        if (!check_implementer(i, self))
+            return;
         if (i.trait == program.copy_trait && self->is(Type::Kind::Adt) &&
             (self->adt->derives & derive::Copy)) {
             unit.error(i.at, "E0119",
@@ -368,15 +429,19 @@ void Checker::check_derives(Adt &a)
                        unit.length_of(a.name), unit.text_of(a.name),
                        need.needed_name, need.name);
     }
-    if (a.derives & derive::Copy) {
+    if (a.derives & derive::Copy)
+        may_be_copy(a.at, t);
+    /* (type-layout.repr.alignment.packed: a derived function copies a field to
+       refer to it) */
+    if (a.representation.packed && (a.derives & ~derive::Default))
         for (const Variant &v : a.variants)
             for (uint32_t i = 0; i < v.fields.count; i++)
-                if (!program.is_copy(program.field_type(t, v, i)))
-                    unit.error(v.fields[i].at, "E0204",
-                               "`Copy` cannot be derived for `%.*s`, whose "
-                               "field is not",
+                if (Type *of = program.field_type(t, v, i);
+                    !program.is_copy(of) && !program.unsized_tail(of))
+                    unit.error(v.fields[i].at, "E0507",
+                               "a trait cannot be derived for the packed "
+                               "`%.*s`, whose field is not `Copy`",
                                unit.length_of(a.name), unit.text_of(a.name));
-    }
     for (size_t n = 0; n < traits.size(); n++)
         if ((a.derives & 1u << n & ~derive::Copy) && !a.is_union)
             check_parts(t, *traits[n]);

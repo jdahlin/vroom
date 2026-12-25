@@ -593,7 +593,7 @@ Value FunctionLowering::evaluate_assign(Expression *e)
         drop_owned(*place);
     } else {
         refuse_drop(t, e->left->at);
-        drop_at(t, address);
+        drop_at(t, aligned(t, address, packed_around(*e->left)));
     }
     store(t, address, v);
     if (place)

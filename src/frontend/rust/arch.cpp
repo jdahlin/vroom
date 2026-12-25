@@ -39,6 +39,10 @@ macro_rules! is_x86_feature_detected {
     ("avx512bw") => { $crate::arch::x86_64::__has(21) };
     ("avx512dq") => { $crate::arch::x86_64::__has(22) };
     ("avx512cd") => { $crate::arch::x86_64::__has(23) };
+    ("f16c") => { $crate::arch::x86_64::__has_more(0, 17) };
+    ("lzcnt") => { $crate::arch::x86_64::__has_more(0, 25) };
+    ("sha") => { $crate::arch::x86_64::__has_more(1, 10) };
+    ($feature:tt,) => { $crate::is_x86_feature_detected!($feature) };
     ($feature:tt) => { $crate::compile_error!("this CPU feature cannot be asked for yet") };
 }
 pub mod arch {
@@ -46,14 +50,18 @@ pub use crate::is_x86_feature_detected;
 pub mod x86_64 {
 use crate::__library::__transmute;
 
-extern "C" { static __cpu_model: [u32; 4]; }
+extern "C" {
+    static __cpu_model: [u32; 4];
+    static __cpu_features2: [u32; 3];
+}
 pub fn __has(feature: u32) -> bool { unsafe { __cpu_model[3] >> feature & 1 != 0 } }
+pub fn __has_more(word: usize, bit: u32) -> bool { unsafe { __cpu_features2[word] >> bit & 1 != 0 } }
 
 #[derive(Clone, Copy, Debug)]
-#[repr(C, align(16))]
+#[repr(C, simd, align(16))]
 pub struct __m128i(i64, i64);
 #[derive(Clone, Copy, Debug)]
-#[repr(C, align(32))]
+#[repr(C, simd, align(32))]
 pub struct __m256i(i64, i64, i64, i64);
 
 mod instruction {
@@ -369,15 +377,17 @@ of_lanes! {
     _mm256_set_epi64x _mm256_setr_epi64x __m256i "avx" i64: a b c d | d c b a;
 }
 macro_rules! lane {
-    ($($get:ident $put:ident $vector:ident $feature:literal $lane:ident $count:literal $unsigned:ident $int:ident;)*) => { $(
-        #[target_feature(enable = $feature)]
+    ($($get:ident $put:ident $vector:ident $of_get:literal $of_put:literal $lane:ident $count:literal $bits:tt $unsigned:ident $int:ident;)*) => { $(
+        #[target_feature(enable = $of_get)]
         #[rustc_legacy_const_generics(1)]
+        #[immediate_bits($bits)]
         pub fn $get<const IMM8: i32>(a: $vector) -> $int {
             let lanes: [$unsigned; $count] = __transmute(a);
             lanes[IMM8 as usize & ($count - 1)] as $int
         }
-        #[target_feature(enable = $feature)]
+        #[target_feature(enable = $of_put)]
         #[rustc_legacy_const_generics(2)]
+        #[immediate_bits($bits)]
         pub fn $put<const IMM8: i32>(a: $vector, value: $lane) -> $vector {
             let mut lanes: [$lane; $count] = __transmute(a);
             lanes[IMM8 as usize & ($count - 1)] = value;
@@ -386,22 +396,24 @@ macro_rules! lane {
     )* }
 }
 lane! {
-    _mm_extract_epi8 __insert8 __m128i "sse4.1" i8 16 u8 i32;
-    _mm_extract_epi16 __insert16 __m128i "sse2" i16 8 u16 i32;
-    _mm_extract_epi32 _mm_insert_epi32 __m128i "sse4.1" i32 4 u32 i32;
-    _mm_extract_epi64 _mm_insert_epi64 __m128i "sse4.1" i64 2 u64 i64;
-    _mm256_extract_epi8 _mm256_insert_epi8 __m256i "avx2" i8 32 u8 i32;
-    _mm256_extract_epi16 _mm256_insert_epi16 __m256i "avx2" i16 16 u16 i32;
-    _mm256_extract_epi32 _mm256_insert_epi32 __m256i "avx" i32 8 u32 i32;
-    _mm256_extract_epi64 _mm256_insert_epi64 __m256i "avx" i64 4 u64 i64;
-    _mm256_extracti128_si256 _mm256_inserti128_si256 __m256i "avx2" __m128i 2 __m128i __m128i;
-    _mm256_extractf128_si256 _mm256_insertf128_si256 __m256i "avx" __m128i 2 __m128i __m128i;
+    _mm_extract_epi8 __insert8 __m128i "sse4.1" "sse4.1" i8 16 4 u8 i32;
+    _mm_extract_epi16 __insert16 __m128i "sse2" "sse2" i16 8 3 u16 i32;
+    _mm_extract_epi32 _mm_insert_epi32 __m128i "sse4.1" "sse4.1" i32 4 2 u32 i32;
+    _mm_extract_epi64 _mm_insert_epi64 __m128i "sse4.1" "sse4.1" i64 2 1 u64 i64;
+    _mm256_extract_epi8 _mm256_insert_epi8 __m256i "avx2" "avx" i8 32 5 u8 i32;
+    _mm256_extract_epi16 _mm256_insert_epi16 __m256i "avx2" "avx" i16 16 4 u16 i32;
+    _mm256_extract_epi32 _mm256_insert_epi32 __m256i "avx" "avx" i32 8 3 u32 i32;
+    _mm256_extract_epi64 _mm256_insert_epi64 __m256i "avx" "avx" i64 4 2 u64 i64;
+    _mm256_extracti128_si256 _mm256_inserti128_si256 __m256i "avx2" "avx2" __m128i 2 1 __m128i __m128i;
+    _mm256_extractf128_si256 _mm256_insertf128_si256 __m256i "avx" "avx" __m128i 2 1 __m128i __m128i;
 }
 #[target_feature(enable = "sse4.1")]
 #[rustc_legacy_const_generics(2)]
+#[immediate_bits(4)]
 pub fn _mm_insert_epi8<const IMM8: i32>(a: __m128i, value: i32) -> __m128i { __insert8::<IMM8>(a, value as i8) }
 #[target_feature(enable = "sse2")]
 #[rustc_legacy_const_generics(2)]
+#[immediate_bits(3)]
 pub fn _mm_insert_epi16<const IMM8: i32>(a: __m128i, value: i32) -> __m128i { __insert16::<IMM8>(a, value as i16) }
 
 #[target_feature(enable = "sse2")]
@@ -445,6 +457,7 @@ pub const _MM_HINT_NTA: i32 = 0;
 /* (a hint, which is not taken) */
 #[target_feature(enable = "sse")]
 #[rustc_legacy_const_generics(1)]
+#[immediate_bits(3)]
 pub unsafe fn _mm_prefetch<const STRATEGY: i32>(p: *const i8) {}
 }
 }
@@ -455,6 +468,7 @@ static constexpr std::string_view arm = R"rust(
 macro_rules! is_aarch64_feature_detected {
     ("neon") => { true };
     ("asimd") => { true };
+    ($feature:tt,) => { $crate::is_aarch64_feature_detected!($feature) };
     ($feature:tt) => { false };
 }
 pub mod arch {

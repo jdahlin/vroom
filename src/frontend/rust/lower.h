@@ -110,6 +110,11 @@ class CrateLowering
 
     /* how t is passed or returned; its form is Memory */
     Passing passing_of(Type *t, bool is_result);
+    static bool is_vector(const Type *t);
+    bool is_wide_vector(Type *t);
+    void require_narrow(Location at, const SignatureTypes &types);
+    bool has_good_immediate(const Type &definition) const;
+    void refuse_immediate(Location at);
     void add_parameter(Signature &signature, Type *t, bool is_unnamed);
     void add_result(Signature &signature, Type *t);
 
@@ -461,7 +466,11 @@ class FunctionLowering
     bool moves(const Pattern *p);
     static bool is_given(const Expression &e, uint32_t field);
     bool can_move(const Expression &e) const;
+    uint32_t packed_around(const Expression &e);
+    uint32_t packed_around(const Owned &place);
+    Value aligned(Type *t, Value address, uint32_t packed);
     void require_aligned(const Expression &e);
+    void require_aligned(const Expression &matched, const Pattern &p);
     void require_aligned(const Pattern &p, Type *t, uint32_t packed);
     Value aligned_field(Type *whole, const FieldLayout &field, Value address);
     uint32_t alignment(uint32_t natural) const;

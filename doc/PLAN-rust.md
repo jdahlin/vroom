@@ -465,7 +465,7 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
   2. The library of a newer Rust than 1.49.  Until then `newer_sources`
      (`prelude.cpp`) adds to its modules what a crate was found to need:
      `ptr::addr_of!`, `core::panic::UnwindSafe`, `u8::try_from(char)`,
-     `Vec::retain_mut`.  With them regex-syntax, regex-automata and regex
+     `Vec::retain_mut`, and `Vec::retain` in the order it drops in since.  With them regex-syntax, regex-automata and regex
      compile: a program with some 20 patterns, five of them over 285 kB of
      text, prints what it does with rustc at every level (by hand; 0.08 s at
      `-O1`, rustc's `-O`
@@ -476,10 +476,21 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
   4. (done, for x86-64's integer vectors) `#[target_feature]`, `core::arch`,
      `repr(packed)`.  `memchr` and `aho-corasick`, each with a program that
      compares its searches with plain loops, print what they do with rustc at
-     every level.  Missing: vectors of floats, `core::arch` of arm64.  Accepted,
-     where rustc refuses it: a packed type that has a `repr(align)` one in it
-     (E0588), and `ref` of a whole matched field of a packed type
-     (`let ref x = p.b`).
+     every level.  `core::arch` has the integer functions that those two use and
+     their like, not all.  Missing: `maskload`, `cvtep*`, shifts by a vector
+     (`sll`, `sllv`), `permutevar8x32`, `blend`, `hadd`, `crc32`, `aesenc` and
+     others; vectors of floats; `core::arch` of arm64; a `__m256i` by value in an
+     `extern "C"` function, which is refused.  Differs from rustc:
+     - A reference to a field of a generic packed type (`&self.t` of a `G<T>`) is
+       E0793 only where a `T` makes it unaligned, not at the definition, and a
+       derive on a generic packed type does not ask for `T: Copy` (E0507).
+     - `impl Copy` for a generic type is not checked for its fields (E0204) or a
+       destructor (E0184).
+     - A packed type that has a `repr(align)` one in it is accepted; rustc 1.97
+       says E0588.
+     - A constant that an instruction does not have (E0080) is an error in a
+       function that is never called too.
+     - `core::panic::UnwindSafe` and `std::panic::UnwindSafe` are two traits.
   5. `async`: VIR has nothing for coroutines yet.
 
 ## Tests

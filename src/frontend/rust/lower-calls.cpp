@@ -140,6 +140,10 @@ Value FunctionLowering::call_closure(Expression *e, Value into)
     const bool is_moved =
         e->calls_by == Use::Move && !e->peeled && program.needs_drop(t);
     if (is_moved)
+        at.address = aligned(t, at.address, packed_around(*e->left));
+    else if (!e->peeled && !e->copies_callee && e->calls_by != Use::Move)
+        require_aligned(*e->left);
+    if (is_moved)
         move_out(e->left);
     const size_t first = scheduled.size();
     if (is_moved)
@@ -362,6 +366,9 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
         const size_t first = scheduled.size();
         Value callee = evaluate(e->left);
         Type *t = used_type(e->left);
+        if (t->convention.is_c && unit.architecture() == "x86_64")
+            crate.require_narrow(
+                e->at, {.parameters = t->arguments, .result = t->element});
         const uint32_t named = std::min(e->items.count, t->arguments.count);
         evaluate_arguments(*e, {.items = e->items.items, .count = named},
                            arguments);
@@ -375,6 +382,10 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
                     rest);
     }
     const Function &f = *e->callee->function;
+    if (!crate.has_good_immediate(*e->callee)) {
+        crate.refuse_immediate(e->at);
+        return anything(e->type, into);
+    }
     const size_t first = scheduled.size();
     const uint32_t named = std::min(e->items.count, f.parameters.count);
     evaluate_arguments(*e, {.items = e->items.items, .count = named},
@@ -523,11 +534,7 @@ Value FunctionLowering::instruction(const Type &definition,
     int immediate = -1;
     if (definition.arguments.count > 1) {
         constexpr uint32_t byte = 0xff;
-        const auto value =
-            static_cast<uint32_t>(definition.arguments[1]->length);
-        if (value > byte)
-            unit.error(f.at, "E0080", "the constant is not a byte");
-        immediate = static_cast<int>(value & byte);
+        immediate = static_cast<int>(definition.arguments[1]->length & byte);
     }
     const bool is_unary = f.parameters.count == 1;
     const bool is_shift =

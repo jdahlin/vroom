@@ -11,7 +11,8 @@
  * `rust-run-needs: std` only if the crates that std uses are there as well.
  * `rust-run-target: x86_64` keeps a program to one target's CPU.
  * `rust-run-edition: 2021` is passed as --edition, and the words of
- * `rust-run-flags: ...` as they are.
+ * `rust-run-flags: ...` as they are, and `rust-run-with: PATH` is a C file of
+ * the program.
  *
  * rust-fail: src/test/rust/fail/NAME.rs is refused by -fsyntax-only with the
  * diagnostics of NAME.rs.stderr, with the words of a comment
@@ -52,6 +53,7 @@ void collect_rust_run(const Host &h, const Options &o, Collected *out)
         const char *edition = directive_text(source, "rust-run-edition");
         const char *target = directive_text(source, "rust-run-target");
         char *flags = directive_text(source, "rust-run-flags");
+        const char *with = directive_text(source, "rust-run-with");
         const bool needs_std = needs && strstr(needs, "std");
         free(source);
         const char *sysroot = nullptr;
@@ -91,11 +93,18 @@ void collect_rust_run(const Host &h, const Options &o, Collected *out)
                 argv.add() = text_dup(word);
         free(flags);
         argv.add() = path;
-        collector.test(stem)
-            .source(path)
-            .needs_process()
-            .compile(argv)
-            .expectation(text_format("%s/%s.expect", dir, stem));
+        Test &test = collector.test(stem)
+                         .source(path)
+                         .needs_process()
+                         .compile(argv)
+                         .expectation(text_format("%s/%s.expect", dir, stem));
+        if (with) {
+            Array<char *> second;
+            second.add() = text_dup("v++");
+            second.add() = text_dup(o.level);
+            second.add() = text_format("%s/%s", dir, with);
+            test.compile(second);
+        }
     }
     collector_cases("rust-run", collector, h, o, out);
 }

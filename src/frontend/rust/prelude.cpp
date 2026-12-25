@@ -2071,23 +2071,38 @@ impl crate::convert::TryFrom<char> for u8 {
 )rust"},
 });
 static constexpr auto alloc_newer = std::to_array<NewerSource>({
-    {.module = "vec", .text = R"rust(
-/* 1.61 */
+    {.module = "vec",
+     .text = R"rust(
+/* 1.61, and retain as it has been since 1.52: each one that goes is dropped
+   before the next is asked for */
 impl<T> Vec<T> {
+    pub fn retain<F: FnMut(&T) -> bool>(&mut self, mut keep: F) {
+        self.retain_mut(|one| keep(one));
+    }
     pub fn retain_mut<F: FnMut(&mut T) -> bool>(&mut self, mut keep: F) {
         let count = self.len();
-        let mut gone = 0;
-        for i in 0..count {
-            if !keep(&mut self[i]) {
-                gone += 1;
-            } else if gone > 0 {
-                self.swap(i - gone, i);
+        let mut kept = 0;
+        unsafe {
+            /* (nothing twice if one of them panics) */
+            self.set_len(0);
+            let all = self.as_mut_ptr();
+            for i in 0..count {
+                let one = all.add(i);
+                if !keep(&mut *one) {
+                    ptr::drop_in_place(one);
+                    continue;
+                }
+                if kept < i {
+                    ptr::copy_nonoverlapping(one, all.add(kept), 1);
+                }
+                kept += 1;
             }
+            self.set_len(kept);
         }
-        self.truncate(count - gone);
     }
 }
-)rust"},
+)rust",
+     .replaced = "retain"},
 });
 
 List<const NewerSource> newer_sources(bool of_alloc)

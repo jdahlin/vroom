@@ -591,20 +591,16 @@ void FunctionLowering::drop_owned(const Owned &place)
     Label gone = b.label();
     if (place.flag.id)
         test(load_scalar(Scalar::Bool, place.flag), gone);
-    const Value address = address_of(place);
+    Value address = address_of(place);
+    /* (what is dropped in parts is looked at where it is) */
+    if (place.gone.id || !place.first)
+        address = aligned(place.type, address, packed_around(place));
     if (place.gone.id)
         drop_elements(place.type->element, address,
                       load_scalar(Scalar::U64, place.gone),
                       size_constant(place.type->length));
     else if (place.first)
         drop_parts(place.type, address, &place);
-    else if (place.parent && place.kind == Owned::Kind::Field &&
-             program.layout_of(place.parent->type).packed)
-        drop_at(place.type,
-                aligned_field(place.parent->type,
-                              program.layout_of(place.parent->type)
-                                  .variants[place.variant][place.index],
-                              address_of(*place.parent)));
     else
         drop_at(place.type, address);
     b.branch(gone);
@@ -722,14 +718,17 @@ void FunctionLowering::drop_part(Type *whole, Type *t, Value address,
         drop_owned(*part);
         return;
     }
-    if (program.unsized_tail(whole))
+    if (program.unsized_tail(whole)) {
         drop_at(t, reference_to(field_of(whole, open_fat(address), index), {}));
-    else if (program.layout_of(whole).packed)
-        drop_at(t, aligned_field(
-                       whole, program.layout_of(whole).variants[variant][index],
-                       address));
-    else
-        drop_at(t, b.offset(address, offset_in(whole, variant, index)));
+        return;
+    }
+    uint32_t packed = program.layout_of(whole).packed;
+    if (place)
+        if (const uint32_t around = packed_around(*place);
+            around && (!packed || around < packed))
+            packed = around;
+    drop_at(t, aligned(t, b.offset(address, offset_in(whole, variant, index)),
+                       packed));
 }
 
 /* a Box, whose destructor is the compiler's: what it has, then its memory */

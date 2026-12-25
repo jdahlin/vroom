@@ -293,6 +293,8 @@ std::string_view arch_source(bool is_arm); /* core::arch */
 struct NewerSource {
     const char *module;
     std::string_view text;
+    /* a method of the module's types that the text has instead */
+    const char *replaced = nullptr;
 };
 List<const NewerSource> newer_sources(bool of_alloc);
 std::string_view standard_source(bool has_files);

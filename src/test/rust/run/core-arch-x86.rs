@@ -1,5 +1,6 @@
 /* rust-run-target: x86_64 */
-// Every integer function of core::arch::x86_64, on 16 and 32 bytes.
+// The integer functions of core::arch::x86_64 that memchr and aho-corasick use,
+// and their like, on 16 and 32 bytes (more: core-arch-lanes.rs).
 use std::arch::x86_64::*;
 use std::mem::transmute;
 

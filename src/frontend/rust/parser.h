@@ -49,6 +49,10 @@ struct Attributes {
     bool is_promotable = false;
     Features features = 0;
     int constant_argument = -1;
+    uint32_t immediate_bits = 8;
+    /* #[target_feature] is there */
+    bool names_features = false;
+    Location features_at;
 };
 
 /* a function's body, read once the crate's items are: it may call a macro by

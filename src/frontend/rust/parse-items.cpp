@@ -291,10 +291,15 @@ void Parser::represent(Representation &r)
                        kind);
         else if (is_align)
             r.align = std::max(r.align, static_cast<uint32_t>(bytes));
+        else if (r.packed && r.packed != bytes)
+            unit.error(where, "E0634",
+                       "type has conflicting packed representation hints");
         else
             r.packed = static_cast<uint32_t>(bytes);
         return;
     }
+    if (scope->in_core && unit.is_named(name, "simd"))
+        r.is_vector = true;
     /* (of the library's: only simd's alignment differs) */
     if (!scope->in_core)
         unsupported("this representation");
@@ -304,6 +309,8 @@ void Parser::represent(Representation &r)
 void Parser::target_features(Attributes &given)
 {
     const bool is_arm = unit.architecture() == "aarch64";
+    given.names_features = true;
+    given.features_at = current.at;
     expect(TokenKind::LeftParenthesis);
     while (at_word("enable")) {
         advance();
@@ -311,7 +318,9 @@ void Parser::target_features(Attributes &given)
         /* (a macro's $feature:literal) */
         const bool is_fragment = take(TokenKind::OpenGroup);
         std::string_view names = Unit::string_of(current);
-        while (at(TokenKind::String) && !names.empty()) {
+        bool is_first = true;
+        while (at(TokenKind::String) && (is_first || !names.empty())) {
+            is_first = false;
             std::string_view name = names;
             if (const size_t end = names.find(',');
                 end != std::string_view::npos)
@@ -422,6 +431,11 @@ void Parser::attribute(Attributes &given)
                unit.is_named(name, "rustc_legacy_const_generics")) {
         expect(TokenKind::LeftParenthesis);
         given.constant_argument = static_cast<int>(current.value);
+        expect(TokenKind::Integer);
+        expect(TokenKind::RightParenthesis);
+    } else if (scope->in_core && unit.is_named(name, "immediate_bits")) {
+        expect(TokenKind::LeftParenthesis);
+        given.immediate_bits = static_cast<uint32_t>(current.value);
         expect(TokenKind::Integer);
         expect(TokenKind::RightParenthesis);
     } else if (unit.is_named(name, "path")) {
@@ -1738,7 +1752,8 @@ void Parser::trait(Visibility visible, const Attributes &given)
 void Parser::trait_members(Trait *t, Members &out)
 {
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
-        if (attributes().is_left_out) {
+        const Attributes given = attributes();
+        if (given.is_left_out) {
             skip_item();
             continue;
         }
@@ -1773,7 +1788,12 @@ void Parser::trait_members(Trait *t, Members &out)
         f->is_unsafe = qualified.is_unsafe;
         f->is_constant = qualified.is_constant;
         f->is_c = qualified.is_c;
+        f->features = given.features;
         f->trait = t;
+        if (given.names_features && !f->body)
+            unit.error(given.features_at, nullptr,
+                       "the `target_feature` attribute cannot be used on a "
+                       "trait's method without a body");
         if (!end_item(start))
             out.functions.append(f);
     }
@@ -2037,6 +2057,7 @@ void Parser::known_item(const Attributes &given)
         f->is_promotable = given.is_promotable;
         f->features = given.features;
         f->constant_argument = given.constant_argument;
+        f->immediate_bits = given.immediate_bits;
         if (f->constant_argument >= 0)
             unit.entry(f->name).may_take_constant = true;
         /* (its own body only calls itself: the compiler makes it) */
@@ -2051,6 +2072,10 @@ void Parser::known_item(const Attributes &given)
         unit.functions.append(f);
         return;
     }
+    if (given.names_features)
+        unit.error(given.features_at, nullptr,
+                   "the `target_feature` attribute can only be used on "
+                   "functions");
     TokenKind kind = current.kind;
     switch (kind) {
     case TokenKind::Struct:
