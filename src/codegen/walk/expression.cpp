@@ -1684,6 +1684,15 @@ static CodegenValue walk_cast_emit_t(CodegenContext *e, uint32_t n)
                 x->a); /* one representation (vectors of one size, records) */
         walk_scalar_check_t<Target>(e, n, x->ty);
         walk_scalar_check_t<Target>(e, x->a, from);
+        if (x->aux == cc::AstCastPointerToInteger) {
+            CodegenValue address = walk_value_emit_t<Target>(e, x->a);
+
+            /* (a symbol's address plus a constant stays a constant) */
+            if (address.kind == CodegenValueRegister)
+                Target::op_number(e, &address);
+            return walk_value_convert_t<Target>(
+                e, address, e->compile_context->t_size, x->ty);
+        }
         return walk_value_convert_t<Target>(
             e, walk_value_emit_t<Target>(e, x->a),
             codegen_type_is_pointer(c, from) ? e->compile_context->t_size
@@ -1800,6 +1809,9 @@ static CodegenValue walk_arithmetic_emit_t(CodegenContext *e, int op,
             CodegenValue, .kind = CodegenValueAddress, .reference = a.reference,
             .integer = op == lex::LexTokenPlus ? a.integer + b.integer
                                                : a.integer - b.integer);
+    /* (a pointer's sums are walk_pointer_offset_t's: here an address is a number, also one in a register) */
+    Target::op_number(e, &a);
+    Target::op_number(e, &b);
     {
         CodegenValue v =
             Target::op_bin(e, op, walk_operation_width_t<Target>(c, t),
@@ -1810,6 +1822,45 @@ static CodegenValue walk_arithmetic_emit_t(CodegenContext *e, int op,
                            walk_type_is_signed_t<Target>(c, t));
         return v;
     }
+}
+
+/* p +- i bytes, i of 8 bytes: what stays in the object p points at (SPEC-vir 6.7).  An address in i is a number: it must
+   not be taken for the pointer of the sum. */
+template <class Target>
+static CodegenValue walk_pointer_offset_t(CodegenContext *e, CodegenValue p,
+                                          CodegenValue i, bool sub)
+{
+    if (i.kind == CodegenValueConstant) {
+        I128 offset = i.integer;
+
+        if (sub)
+            offset = -offset;
+        if (!offset)
+            return p;
+        if (p.kind == CodegenValueConstant)
+            return codegen_value_constant(p.integer + offset);
+        if (p.kind == CodegenValueAddress) {
+            p.integer += offset;
+            return p;
+        }
+    } else {
+        Target::op_number(e, &i);
+    }
+    int op = lex::LexTokenPlus;
+    if (sub)
+        op = lex::LexTokenMinus;
+    return Target::op_bin(e, op, 8, false, p, i);
+}
+
+/* the bytes between two pointers */
+template <class Target>
+static CodegenValue walk_pointer_difference_t(CodegenContext *e, CodegenValue a,
+                                              CodegenValue b)
+{
+    if (a.kind == CodegenValueConstant || b.kind == CodegenValueConstant)
+        return walk_arithmetic_emit_t<Target>(
+            e, lex::LexTokenMinus, e->compile_context->t_ptrdiff, a, b);
+    return Target::op_bin(e, lex::LexTokenMinus, 8, true, a, b);
 }
 
 /* p +- i for p a pointer to elements of es bytes, i of type it */
@@ -1828,10 +1879,8 @@ static CodegenValue walk_pointer_add_t(CodegenContext *e, CodegenValue p,
     }
 
     if (i.kind == CodegenValueConstant)
-        return walk_arithmetic_emit_t<Target>(
-            e, sub ? lex::LexTokenMinus : lex::LexTokenPlus,
-            e->compile_context->t_size, p,
-            codegen_value_constant(i.integer * es));
+        return walk_pointer_offset_t<Target>(
+            e, p, codegen_value_constant(i.integer * es), sub);
     {
         int ri = walk_value_to_register_t<Target>(e, &i);
 
@@ -1842,13 +1891,7 @@ static CodegenValue walk_pointer_add_t(CodegenContext *e, CodegenValue p,
         if (es != 1)
             i = Target::op_bin(e, lex::LexTokenStar, 8, false, i,
                                codegen_value_constant(es));
-        int selected = 0;
-        if (sub) {
-            selected = lex::LexTokenMinus;
-        } else {
-            selected = lex::LexTokenPlus;
-        }
-        return Target::op_bin(e, selected, 8, false, p, i);
+        return walk_pointer_offset_t<Target>(e, p, i, sub);
     }
 }
 
@@ -1960,14 +2003,7 @@ static CodegenValue walk_pointer_add_vla_t(CodegenContext *e, CodegenValue p,
         e, lex::LexTokenStar, e->compile_context->t_size,
         walk_value_from_register_t<Target>(ri),
         walk_vla_bytes_t<Target>(e, T(c, pt)->base));
-    int selected = 0;
-    if (sub) {
-        selected = lex::LexTokenMinus;
-    } else {
-        selected = lex::LexTokenPlus;
-    }
-    return walk_arithmetic_emit_t<Target>(e, selected,
-                                          e->compile_context->t_size, p, i);
+    return walk_pointer_offset_t<Target>(e, p, i, sub);
 }
 
 template <class Target>
@@ -2368,8 +2404,7 @@ static CodegenValue walk_binary_emit_t(CodegenContext *e, uint32_t n)
     b = walk_right_operand_emit_t<Target>(e, &a, x->b, lt);
     if (codegen_type_is_pointer(c, lt) && codegen_type_is_pointer(c, rt) &&
         op == lex::LexTokenMinus && codegen_type_is_pointer_to_vla(c, lt)) {
-        CodegenValue d = walk_arithmetic_emit_t<Target>(
-            e, lex::LexTokenMinus, e->compile_context->t_ptrdiff, a, b);
+        CodegenValue d = walk_pointer_difference_t<Target>(e, a, b);
 
         return walk_arithmetic_emit_t<Target>(
             e, lex::LexTokenSlash, e->compile_context->t_ptrdiff, d,
@@ -2386,8 +2421,7 @@ static CodegenValue walk_binary_emit_t(CodegenContext *e, uint32_t n)
     if (codegen_type_is_pointer(c, lt) && codegen_type_is_pointer(c, rt) &&
         op == lex::LexTokenMinus) {
         auto es = static_cast<int64_t>(codegen_type_size(c, T(c, lt)->base));
-        CodegenValue d = walk_arithmetic_emit_t<Target>(
-            e, lex::LexTokenMinus, e->compile_context->t_ptrdiff, a, b);
+        CodegenValue d = walk_pointer_difference_t<Target>(e, a, b);
 
         if (es <= 1)
             return d;
@@ -2912,12 +2946,6 @@ static CodegenValue walk_increment_value_t(CodegenContext *e,
                                            CodegenValue a)
 {
     cc::Context *c = e->compile_context;
-    int64_t d = 0;
-    if (codegen_type_is_pointer(c, t)) {
-        d = static_cast<int64_t>(codegen_type_size(c, T(c, t)->base));
-    } else {
-        d = 1;
-    }
 
     if (KIND(c, t) == cc::AstTypeBool) {
         /* ++ gives 1; -- gives a - 1 != 0, which is !a */
@@ -2932,14 +2960,19 @@ static CodegenValue walk_increment_value_t(CodegenContext *e,
         return walk_pointer_add_vla_t<Target>(e, a, codegen_value_constant(1),
                                               e->compile_context->t_ptrdiff, t,
                                               dec);
+    if (codegen_type_is_pointer(c, t))
+        return walk_pointer_offset_t<Target>(
+            e, a,
+            codegen_value_constant(common::nonzero_or<int64_t>(
+                static_cast<int64_t>(codegen_type_size(c, T(c, t)->base)), 1)),
+            dec);
     return walk_arithmetic_emit_t<Target>(
-        e, dec ? lex::LexTokenMinus : lex::LexTokenPlus,
-        codegen_type_is_pointer(c, t) ? e->compile_context->t_size : t, a,
+        e, dec ? lex::LexTokenMinus : lex::LexTokenPlus, t, a,
         codegen_type_is_float(c, t)
             ? walk_value_convert_t<Target>(
                   e, codegen_value_constant(1),
                   codegen_type_primitive(cc::AstTypeInt), t)
-            : codegen_value_constant(d ? d : 1));
+            : codegen_value_constant(1));
 }
 
 /*

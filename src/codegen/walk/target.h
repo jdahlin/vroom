@@ -25,6 +25,7 @@ struct VirbuildWalkTarget {
     static constexpr auto op_load = &virbuild_load;
     static constexpr auto op_jump = &virbuild_jump;
     static constexpr auto op_toreg = &virbuild_toreg;
+    static constexpr auto op_number = &virbuild_number;
     static constexpr auto op_tfree = &virbuild_tfree;
     static constexpr auto op_ret = &virbuild_ret;
     static constexpr auto op_alloca = &virbuild_stack_allocate;
