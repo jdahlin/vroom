@@ -6,8 +6,8 @@
  * table cannot hold a cycle.  Findings:
  *
  *   above      an #include of a module that this one may not use
- *   internal   an #include of another module's own header: one outside src/include/, or in
- *              `internal_headers`; the C++ front end's modules share theirs
+ *   internal   an #include of another module's own header, one outside src/include/; the
+ *              C++ front end's modules share theirs
  *   io         I/O in common/: a stdio stream or a header of the system's I/O (port/ does it)
  *
  * What is there today is src/scripts/layering.baseline, one "KIND FILE WHAT" per line, and it
@@ -303,10 +303,6 @@ constexpr auto places = std::to_array<Place>({
     {.start = "src/bin/", .module = Module::Programs},
 });
 
-/* in src/include/ for the C front end's own files, which are in two directories */
-constexpr auto internal_headers =
-    std::to_array<const char *>({"src/include/frontend/c/ccint.h"});
-
 /* not the toolchain's modules: tests, generators, and what the compiled program gets */
 constexpr auto outside = std::to_array<const char *>(
     {"src/cmake/", "src/headers/", "src/runtime/", "src/scripts/", "src/test/",
@@ -473,10 +469,7 @@ struct Scan {
         }
         if (in_cplusplus(from) && in_cplusplus(to))
             return;
-        bool internal = !starts_with(target, "src/include/");
-        for (const char *header : internal_headers)
-            internal = internal || !strcmp(target, header);
-        if (internal)
+        if (!starts_with(target, "src/include/"))
             add("internal", f.path, target,
                 vtest_suite::text_format(
                     "%s:%d: %s is %s's own (a header others use is in "

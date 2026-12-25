@@ -15,7 +15,6 @@ above src/include/common/scoped-cleanup.h src/include/port/sync.h
 above src/include/common/text-buffer.h src/include/port/job-regions.h
 above src/include/common/text-buffer.h src/include/port/memory.h
 internal src/arch/x64/codegen/obj.cpp src/arch/x64/as/operand.h
-internal src/codegen/codegen-internal.h src/include/frontend/c/ccint.h
 internal src/driver/predef.cpp src/frontend/pp/ppdata-cxx.inc
 internal src/driver/predef.cpp src/frontend/pp/ppdata-msvc.inc
 internal src/driver/predef.cpp src/frontend/pp/ppdata-predef.inc

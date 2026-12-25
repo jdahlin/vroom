@@ -1,4 +1,4 @@
-/* vcc front end: the builtin table (name, id, signature), its name directory and the library-signature decoder. A new builtin's other facts: its BI_ id in ccint.h, its row in builtin-table.c, its typing in builtin-call.c, its folding in builtin-fold.c, and its code in the two generator switches (gen_builtin in arch/a64/codegen/builtin.cpp, wk_builtin in codegen/walk/expr.c) */
+/* vcc front end: the builtin table (name, id, signature), its name directory and the library-signature decoder. A new builtin's other facts: its id in frontend/c/builtin-ids.h, its typing in builtins-call.cpp or builtins-atomic.cpp, its folding in builtins-fold.cpp, and its code in codegen/walk/expression.cpp */
 #include <atomic>
 #include <array>
 #include "common/startup.h"
@@ -1883,12 +1883,14 @@ CC_PRIVATE bool builtin_stub_known(cc::Context *c, uint32_t id)
     return false;
 }
 
-bool eval(cc::Context *c, uint32_t n, cc::Value *v)
+bool eval(cc::Unit *unit, uint32_t n, cc::Value *v)
 {
+    cc::Context *c = cc::context_of(unit);
     return cc::constant_eval(c, n, v);
 }
-bool cc_is_signed(cc::Context *c, cc::AstQualifiedType t)
+bool cc_is_signed(cc::Unit *unit, cc::AstQualifiedType t)
 {
+    cc::Context *c = cc::context_of(unit);
     return cc::type_is_signed(c, t);
 }
 

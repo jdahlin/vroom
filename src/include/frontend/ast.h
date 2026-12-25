@@ -8,7 +8,7 @@
  * in frontend/c/cc.h; here are the side tables and struct ast, the tables
  * and the few TU-wide values codegen/ and arch/<cpu>/codegen/ read.  A
  * front end owns a struct ast and fills it; the C front end embeds it as the
- * first member of struct cc (ccint.h), which the layout measurement
+ * base of cc::Unit (frontend/c/unit.h), which the layout measurement
  * of 2026-11 requires: the per-node tables first, o
  * next to ty, under 504 bytes in all.
  */
@@ -41,7 +41,7 @@ namespace cc
 {
 /* a table's memory from the translation unit's heap, never given back */
 struct HeapTableAllocator {
-    cc::Context *context;
+    cc::Unit *context;
     void *allocate(size_t bytes) const;
     void *allocate_zeroed(size_t bytes) const;
     static void release(void *p, size_t bytes)
@@ -195,7 +195,7 @@ struct AstTypeTable {
 
 /*
  * The fields, in this order (the measurement's): the per-node tables first.
- * cc::Context, the C front end's state, derives from it.
+ * cc::Unit (frontend/c/unit.h), what code generation is given, derives from it.
  */
 struct Ast {
     pp::Context *p{}; /* diagnostics */

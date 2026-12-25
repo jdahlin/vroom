@@ -31,7 +31,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "frontend/c/ccint.h"
+#include "context.h"
 #include "declaration-cache.h"
 #include "port/job-regions.h"
 #include "common/softfloat.h"
@@ -744,7 +744,6 @@ CC_PRIVATE uint32_t address_of_build(cc::Context *c, uint32_t n, uint32_t loc);
 CC_PRIVATE void builtin_table_init();
 CC_PRIVATE const cc::Builtin *builtin_lookup(uint32_t id);
 CC_PRIVATE bool builtin_stub_known(cc::Context *c, uint32_t id);
-bool eval(cc::Context *c, uint32_t n, cc::Value *v);
 CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v);
 CC_PRIVATE bool builtin_is_pure(unsigned id);
 CC_PRIVATE uint32_t builtin_arguments_parse(cc::Context *c, cc::IdList *args);

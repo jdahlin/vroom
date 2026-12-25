@@ -103,7 +103,7 @@ VPRIV bool a64_eh_wanted(const CodegenContext *e)
    the layout and names: codegen/eh-table.cpp */
 VPRIV void a64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     uint8_t *seen = a64_eh_labels_present(e);
     bool term = e->eh_terminate_pad && seen[e->eh_terminate_pad];
     auto *cs_action = static_cast<uint32_t *>(

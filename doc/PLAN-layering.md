@@ -105,8 +105,7 @@ identical objects except for names; LY4 is the one that changes structure.
 **LY0. The check.**  `vtest --check layering` (`src/bin/vtest/check-modules.cpp`), in
 CI, with three rules:
 - `above`: an include goes only where the table allows;
-- `internal`: a header outside `include/` belongs to its module, and so does
-  `ccint.h`;
+- `internal`: a header outside `include/` belongs to its module;
 - `io`: `common` uses no stdio stream and no header of the system's I/O.
   `<stdio.h>` itself is allowed, for `snprintf`.
 
@@ -155,11 +154,12 @@ namespace `diag`.
 The assembler, the linker and the driver do not report through it yet: TODO.md,
 R24-64.  Done.
 
-**LY6. `codegen` off `ccint.h`**, the C parser's own state.  It reads 52 distinct
-`c->` names, some of them the AST's.  The AST part is already apart
-(`struct Ast`, the first member); the rest is either moved there or passed in.
-The rewrite of C's walker (above) deletes most of these readers: do this only if
-that is far off.
+**LY6. `codegen` off the C parser's state.**  Done.  `cc::Unit`
+(`include/frontend/c/unit.h`) is what code generation is given: the AST, 17 fields
+beside it, and the functions of the C front end it calls.  `cc::Context`, which
+derives from it, is in `frontend/c/context.h`, and only the C front end includes it;
+C++ and Rust, which build the AST through `ast-builder.h`, have a `cc::Unit` too.
+The rewrite of C's walker (above) deletes most of the readers.
 
 **LY7. The modules inside `cplusplus`.**  The table lists them (above); they share
 their headers, so only the direction is checked between them.  This took over the
@@ -234,3 +234,5 @@ LY3 done 2026-12-25.  29 lines left.  Rust's `resize` now fills new elements, wh
 LY4 done 2026-12-25.  25 lines left; no front end is on a line of `above`.
 
 LY5 done 2026-12-25: 25 lines left, as before; the hidden edge had none.
+
+LY6 done 2026-12-25: 24 lines left.

@@ -200,6 +200,8 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   and prototypes the files share; a shared function is `VPRIV` (extern).  Every file
   compiles alone (no unity build: it made the C++ front end one 35 s TU), and each
   module's internal header is precompiled.
+  What code generation is given of a C unit is `cc::Unit`
+  (`include/frontend/c/unit.h`); the parser's `cc::Context` stays in `frontend/c/`.
 - `test/`: the test inputs (`test/vcc/` our regression tests, `diag/`,
   `vir/`, `abi/`, `vas/`, the vendored `gcc-torture/`, `tcc-tests2/`,
   `c90/`, ...; the runtime in `rt/`) and `test/fuzz/` (doc/TESTING.md, "Fuzzing").

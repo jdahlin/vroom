@@ -1,0 +1,177 @@
+#ifndef VCC_FRONTEND_C_UNIT_H
+#define VCC_FRONTEND_C_UNIT_H
+/*
+ * A translation unit as code generation is given it, by the C front end or by one that
+ * builds its AST through frontend/c/ast-builder.h: the AST, what goes with it, and the
+ * questions the C front end answers about its nodes.  The parser's own state is
+ * frontend/c/context.h, which only the C front end includes.
+ */
+#include <setjmp.h>
+#include "frontend/ast.h"
+#include "frontend/c/builtin-ids.h"
+#include "frontend/c/cc.h"
+namespace codegen::gen
+{
+class PrebuiltFunctions;
+} // namespace codegen::gen
+
+namespace cc
+{
+
+/* -Wpsabi: where a site with a vector over 16 bytes is written.  C notes a
+   definition's result; C++'s lowering, whose AST has no locations, notes
+   every site (frontend/c/ast-builder.h). */
+struct PsabiSite {
+    uint32_t kind, key, loc;
+    /* a direct call site (key: the caller): the callee (0: not a named
+       function), the type that needs the feature and whether it is the
+       result */
+    uint32_t callee, type, result;
+    cc::PsabiSite *next;
+};
+/* the AST is its base, so first: the per-node tables stay in reach of a scaled
+   load and of ldp */
+struct Unit : Ast {
+    uint32_t
+        eh_resume_sym{}; /* C++ with exceptions: _Unwind_Resume, what a landing pad ends with (0: none yet) */
+    uint32_t eh_end_catch_sym{}, eh_begin_catch_sym{},
+        eh_terminate_sym{}; /* ... __cxa_begin_catch (C: 0), std::terminate (C: abort): a cleanup that throws terminates */
+    const char *
+        eh_personality{}; /* __gxx_personality_v0 or C's __gcc_personality_v0 (0: no exceptions in the TU) */
+    uint32_t eh_personality_sym{}; /* ... as a symbol (VIR's personality) */
+    /* functions a front end built as VIR: the code
+       generator compiles them in place of their symbols' bodies */
+    codegen::gen::PrebuiltFunctions *prebuilt_functions{};
+    /* the AST was made by another front end (ast_builder_open): it has no source
+       locations and no typedef names */
+    bool from_ast_builder{};
+    /* C++'s diagnostics, for -Wpsabi (ast_builder_psabi_reporter) */
+    bool (*psabi_report)(void *context, uint32_t location, const char *text){};
+    void *psabi_context{};
+    /* -g with C++: its source locations, which the nodes hold in place of
+       pp's (ast_builder_location_describer) */
+    bool (*describe_location)(void *context, uint32_t location,
+                              const char **name, uint32_t *line,
+                              uint32_t *column){};
+    void *describe_location_context{};
+    cc::PsabiSite *psabi_sites{};
+    /* may_alias attributes parsed so far: the type does not keep the attribute, so a
+       TU with one has no type-based aliasing (codegen/walk, walk_alias_class_t) */
+    uint32_t may_alias_count{};
+    /* a pragma was seen after which code reads the floating-point environment
+       (pragma_reads_environment) */
+    bool floating_environment{};
+    int errors{};
+    jmp_buf bail{}; /* where a fatal error in the unit goes */
+};
+static_assert(sizeof(Ast) < 504, "Ast stays within ldp's reach");
+
+enum {
+    CcValueNone,
+    CcValueInteger,
+    CcValueFloat,
+    CcValueAddress,
+    CcValueBitint
+};
+
+struct Value {
+    int kind;
+    uint32_t big,
+        nbig; /* CC_VALUE_BITINT: immutable LE32 storage words in lists */
+    bool ice; /* integer constant expression (C11 6.6p6, clang's rules) */
+    I128 i;   /* CC_VALUE_INTEGER; CC_VALUE_ADDRESS: byte offset */
+    double f; /* CC_VALUE_FLOAT; with ld, the nearest double of q */
+    U128
+        q; /* CC_VALUE_FLOAT with ld: the binary128 value (16-byte long double) */
+    bool ld;
+    uint32_t sym, str; /* CC_VALUE_ADDRESS base: sym or string literal */
+    uint32_t label;    /* CC_VALUE_ADDRESS base: &&label */
+    uint32_t
+        sublabel; /* CC_VALUE_ADDRESS: minus &&sublabel (GNU label difference: a constant once laid out) */
+};
+
+#define AST_TYPE_OF(c, t) (&(c)->types.ty[AST_QUALIFIED_TYPE_INDEX(t)])
+#define AST_TYPE_KIND_OF(c, t) ((c)->types.ty[AST_QUALIFIED_TYPE_INDEX(t)].kind)
+#define AST_NODE_OF(c, i) (&(c)->nodes[i])
+
+bool eval(cc::Unit *unit, uint32_t n, cc::Value *v);
+bool initializer_subobject_find(cc::Unit *unit, uint32_t n, uint32_t *init);
+/* Constant object representation, little-endian bytes plus a known-bit mask. */
+bool bit_cast_object_read(cc::Unit *unit, uint32_t n, uint64_t off,
+                          unsigned len, unsigned char *data,
+                          unsigned char *known);
+bool builtin_object_size(cc::Unit *unit, uint32_t pointer, unsigned mode,
+                         I128 *size);
+bool cc_is_signed(cc::Unit *unit, cc::AstQualifiedType t);
+/* t as clang spells it in diagnostics (a buffer in rotation) */
+const char *type_diagnostic_name(cc::Unit *unit, cc::AstQualifiedType t);
+/* Kinds for library builtins that the emitter treats specially. Other
+ * builtins retain their normal call path. */
+enum {
+    CcLibraryKindOther,
+    CcLibraryKindMemcpy,
+    CcLibraryKindMemmove,
+    CcLibraryKindMemset,
+    CcLibraryKindStrcmp,
+    CcLibraryKindFabsl,
+    CcLibraryKindChecked
+};
+int builtin_library_kind(int64_t i);
+int64_t builtin_unchecked(int64_t i);
+int64_t builtin_checked_simplify(int64_t bi, int na, bool osz_const,
+                                 uint64_t osz, bool len_const, uint64_t len);
+const char *builtin_name_get(int64_t i);
+const char *builtin_library_signature(const char *name, int *clang_enc);
+uint32_t symbol_global_find(cc::Unit *unit, const char *s);
+
+/* A declaration's target state overrides the translation-unit default. */
+static inline X86Features x86_features_get(const cc::Unit *c, uint32_t fn)
+{
+    if (fn && c->syms[fn].attrs && c->attr[c->syms[fn].attrs].x86_target)
+        return c->attr[c->syms[fn].attrs].x86_features;
+    if (c->o->x86_features_set)
+        return c->o->x86_features;
+    X86Features features = {0};
+    x86_cpu_features("x86-64", &features);
+    return features;
+}
+
+/*
+ * x86-64: the calling convention of function type t (or of the function a pointer type points to),
+ * CC_FNABI_MS (Microsoft x64) or CC_FNABI_SYSV: the target's own unless ms_abi/sysv_abi said
+ * otherwise (PLAN-win64.md WIN2).  Other targets: CC_FNABI_DEFAULT.
+ */
+static inline int func_abi(const cc::Unit *c, cc::AstQualifiedType t)
+{
+    const cc::Ctype *f = &c->types.ty[AST_QUALIFIED_TYPE_INDEX(t)];
+
+    if (f->kind == cc::AstTypePointer)
+        f = &c->types.ty[AST_QUALIFIED_TYPE_INDEX(f->base)];
+    if (!PP_IS_X86_64(c->o->target))
+        return cc::CcFnabiDefault;
+    if (f->kind == cc::AstTypeFunction && f->ext)
+        return f->ext;
+    if (c->o->target == pp::PpWin64) {
+        return cc::CcFnabiMs;
+    }
+    return cc::CcFnabiSysv;
+}
+
+/* x86-64: a va_list operand of type t (the va_start/va_copy/va_end argument, or va_arg's) is the
+   Microsoft one (a char *: Windows' __builtin_va_list, or __builtin_ms_va_list), not System V's */
+static inline bool valist_is_ms(const cc::Unit *c, cc::AstQualifiedType t)
+{
+    const cc::Ctype *p = &c->types.ty[AST_QUALIFIED_TYPE_INDEX(t)];
+
+    if (!PP_IS_X86_64(c->o->target))
+        return false;
+    if (p->kind ==
+        cc::AstTypeArray) /* (System V's struct __va_list_tag[1], not decayed) */
+        return false;
+    return p->kind == cc::AstTypePointer &&
+           c->types.ty[AST_QUALIFIED_TYPE_INDEX(p->base)].kind !=
+               cc::AstTypeStruct;
+}
+
+} // namespace cc
+#endif

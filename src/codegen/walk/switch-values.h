@@ -17,7 +17,7 @@ namespace codegen
 template <class Target>
 static bool walker_switch_values(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     WalkState *state = e->walk_state;
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
         e->dry_run_depth || state->inline_call || !state->cleanups.empty() ||

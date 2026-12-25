@@ -13,7 +13,7 @@
  * pragma), since later snapshots would be wrong.  Per-TU state is struct DeclarationCacheState (cc->dc); the
  * snapshots are shared by the TUs of the process.  declaration_cache_statistics_format (cc.h) prints the counters.
  */
-#include "frontend/c/ccint.h"
+#include "context.h"
 
 namespace cc
 {

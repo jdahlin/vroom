@@ -33,7 +33,7 @@ bool ObjectUnit::is_unoptimized() const
 }
 
 /* the C type of every function: VIR has the signature */
-static cc::AstQualifiedType function_type(cc::Context &unit)
+static cc::AstQualifiedType function_type(cc::Unit &unit)
 {
     return cc::ast_builder_type_function(
         &unit, cc::ast_builder_type_basic(cc::AstTypeVoid));
@@ -114,7 +114,7 @@ Symbol ObjectUnit::string(List<uint8_t> text)
 }
 
 /* an object as the C symbol table holds it: an array of its bytes */
-static cc::AstQualifiedType bytes_type(cc::Context &unit, uint64_t size)
+static cc::AstQualifiedType bytes_type(cc::Unit &unit, uint64_t size)
 {
     return cc::ast_builder_type_array(
         &unit, cc::ast_builder_type_basic(cc::AstTypeUnsignedChar), size, true);

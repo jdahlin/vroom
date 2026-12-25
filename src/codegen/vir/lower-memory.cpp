@@ -32,7 +32,7 @@ VPRIV void virbuild_debug_locals_place(CodegenContext *e,
                     l.offset = offsets[d.constant.a];
                     /* (a class passed by invisible reference is a pointer
                        to the C lowering: the slot itself) */
-                    cc::Context *c = e->compile_context;
+                    cc::Unit *c = e->compile_context;
                     l.is_indirect =
                         d.constant.b != 0 &&
                         KIND(c, SymbolInfo::of(c, l.symbol, false).type) !=
@@ -891,7 +891,7 @@ static uint32_t virbuild_copy_high_word(CodegenContext *e, uint32_t value)
 VPRIV vir::Type virbuild_vector_type(CodegenContext *e, cc::AstQualifiedType vt,
                                      int *lane)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     cc::AstQualifiedType element = T(c, vt)->base;
     int size = static_cast<int>(codegen_type_size(c, element));
 
@@ -911,7 +911,7 @@ VPRIV vir::Type virbuild_vector_type(CodegenContext *e, cc::AstQualifiedType vt,
  * register (AVX2, AVX-512BW), else Type::Void */
 VPRIV vir::Type virbuild_wide_type(CodegenContext *e, uint64_t bytes)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     if (!CODEGEN_IS_X64(c) || (bytes != 32 && bytes != 64))
         return vir::Type::Void;
@@ -1070,7 +1070,7 @@ VPRIV bool virbuild_function_has_builtin_setjmp(CodegenContext *e)
 VPRIV bool virbuild_local(CodegenContext *e, uint32_t s, CodegenLvalue *l)
 {
     VirbuildContext *context = e->vir_builder;
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     cc::AstQualifiedType t = SymbolInfo::of(c, s, false).type;
     vir::Type ty{};
     uint32_t inst = e->walk_state->instance;

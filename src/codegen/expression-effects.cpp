@@ -11,7 +11,7 @@
 namespace codegen
 {
 
-VPRIV uint32_t codegen_expression_casts_strip(cc::Context *c, uint32_t n)
+VPRIV uint32_t codegen_expression_casts_strip(cc::Unit *c, uint32_t n)
 {
     while (N(n)->op == cc::AstNodeCast)
         n = N(n)->a;
@@ -19,7 +19,7 @@ VPRIV uint32_t codegen_expression_casts_strip(cc::Context *c, uint32_t n)
 }
 
 /* clang's Expr::HasSideEffects (with possible effects): calls, writes, volatile reads */
-VPRIV bool codegen_expression_has_side_effects(cc::Context *c, uint32_t n)
+VPRIV bool codegen_expression_has_side_effects(cc::Unit *c, uint32_t n)
 {
     const cc::Node *x = nullptr;
 

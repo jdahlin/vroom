@@ -393,7 +393,7 @@ int compile(const CompileOptions &options, pp::Context *p,
     if (!is_read)
         return 1;
     Program program(unit);
-    cc::Context *c = cc::ast_builder_open(p, code);
+    cc::Unit *c = cc::ast_builder_open(p, code);
     ObjectUnit object(*c);
     bool is_lowered = CrateLowering(program, object).run();
     int failed = 1;

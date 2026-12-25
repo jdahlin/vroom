@@ -142,7 +142,7 @@ static void x64_asm_label_append(CodegenContext *e, common::Buffer *b,
 
 /* a memory operand as AT&T text; mark: a local's displacement is the printer's to place (the
    Windows frame: X_ASMFRAME, then the offset below the save area) */
-static void x64_asm_memory_append(cc::Context *c, common::Buffer *b,
+static void x64_asm_memory_append(cc::Unit *c, common::Buffer *b,
                                   const CodegenLvalue *l, bool mark)
 {
     if (l->kind == CodegenLvalueSymbol) {
@@ -221,7 +221,7 @@ VPRIV void x64_asm_template_append(CodegenContext *e, common::Buffer *rb,
                                    const X64AsmOperand *op, uint32_t nplus,
                                    const uint32_t *labels, uint32_t serial)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const char *tp = c->strs[a->tmpl - 1].s;
     uint32_t nops = a->nout + a->nin;
     bool basic = !a->extended;

@@ -11,7 +11,7 @@ namespace codegen
 
 /* Only representation-preserving string/function decay is stripped. Dropping
  * arbitrary casts could incorrectly fold a truncation or address conversion. */
-static uint32_t em_control_decay(cc::Context *c, uint32_t n)
+static uint32_t em_control_decay(cc::Unit *c, uint32_t n)
 {
     unsigned left = 16;
 
@@ -27,7 +27,7 @@ static uint32_t em_control_decay(cc::Context *c, uint32_t n)
     return n;
 }
 
-VPRIV bool em_const_strcmp(cc::Context *c, uint32_t n, I128 *value)
+VPRIV bool em_const_strcmp(cc::Unit *c, uint32_t n, I128 *value)
 {
     const cc::Node *x = N(n);
     uint32_t fn = 0, a = 0, b = 0;
@@ -58,7 +58,7 @@ static bool em_control_int(CodegenContext *e, uint32_t n,
                            int (*constant_p)(CodegenContext *, uint32_t),
                            unsigned *left, I128 *out)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     I128 a = 0;
 

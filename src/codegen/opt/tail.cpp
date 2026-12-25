@@ -34,7 +34,7 @@ VPRIV bool em_tail_caller_ok(CodegenContext *e, uint32_t fn)
 /* function s may be a sibling call's target (as for its attributes) */
 VPRIV bool em_tail_target_ok(CodegenContext *e, uint32_t s)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Sym *target = &c->syms[s];
 
     if (target->kind != cc::AstSymbolFunction ||
@@ -51,7 +51,7 @@ VPRIV bool em_tail_target_ok(CodegenContext *e, uint32_t s)
 /* s returns twice: such a function keeps the frame it was called from */
 VPRIV bool em_tail_returns_twice(CodegenContext *e, uint32_t s)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Sym *target = &c->syms[s];
 
     if (target->kind != cc::AstSymbolFunction)
@@ -67,7 +67,7 @@ VPRIV bool em_tail_returns_twice(CodegenContext *e, uint32_t s)
 }
 
 /* the call node under casts that keep the register's value, else 0 */
-static uint32_t em_tail_call_under(cc::Context *c, uint32_t n)
+static uint32_t em_tail_call_under(cc::Unit *c, uint32_t n)
 {
     while (n && N(n)->op == cc::AstNodeCast &&
            (N(n)->aux == cc::AstCastNop ||
@@ -82,7 +82,7 @@ static uint32_t em_tail_call_under(cc::Context *c, uint32_t n)
 /* no argument of call is itself the address of something in this frame, which is gone when a
    sibling call's callee runs: tail-borrow.cpp lets such an address through the prepass because
    the callee drops it, which only a call that keeps the frame can rely on */
-static bool em_tail_arguments_outside_frame(cc::Context *c, uint32_t call)
+static bool em_tail_arguments_outside_frame(cc::Unit *c, uint32_t call)
 {
     const cc::Node *x = N(call);
 
@@ -114,7 +114,7 @@ static void em_tail_site_add(CodegenContext *e, uint32_t call)
 static void em_tail_statement(CodegenContext *e, uint32_t n,
                               cc::AstQualifiedType rt, bool last)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = nullptr;
     bool is_void = KIND(c, rt) == cc::AstTypeVoid;
 
@@ -194,7 +194,7 @@ static void em_tail_statement(CodegenContext *e, uint32_t n,
    void function a call after which it returns */
 VPRIV void em_tail_sites_find(CodegenContext *e, uint32_t fn)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     e->tail_site_count = 0;
     e->sibling = false;

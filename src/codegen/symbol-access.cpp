@@ -17,7 +17,7 @@ namespace codegen
  * with a body, a defined or tentative variable), as clang: a declaration keeps STV_DEFAULT.
  * -fvisibility= is ELF's alone here (Darwin's .private_extern and COFF are not done).
  */
-VPRIV int codegen_symbol_visibility(cc::Context *c, uint32_t s)
+VPRIV int codegen_symbol_visibility(cc::Unit *c, uint32_t s)
 {
     SymbolInfo y = SymbolInfo::of(c, s, false);
     const Attrs *a = codegen_symbol_attributes(c, s);
@@ -42,7 +42,7 @@ VPRIV int codegen_symbol_visibility(cc::Context *c, uint32_t s)
     return c->o->default_visibility;
 }
 
-VPRIV bool codegen_symbol_needs_got(cc::Context *c, uint32_t ref)
+VPRIV bool codegen_symbol_needs_got(cc::Unit *c, uint32_t ref)
 {
     if (CODEGEN_REFERENCE_KIND(ref) == CodegenReferenceName)
         return CODEGEN_IS_DARWIN(c);
@@ -93,7 +93,7 @@ VPRIV bool codegen_symbol_needs_got(cc::Context *c, uint32_t ref)
  * turns out to live in a DLL: an extern variable not defined here and not hidden, a weak undefined
  * function or variable; 0: directly, RIP-relative (definitions, functions).
  */
-VPRIV int sym_win64_indirect(cc::Context *c, uint32_t ref)
+VPRIV int sym_win64_indirect(cc::Unit *c, uint32_t ref)
 {
     uint32_t s = 0;
     SymbolInfo y;

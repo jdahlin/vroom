@@ -17,7 +17,7 @@
 namespace codegen
 {
 
-VPRIV common::IntegerType integer_type(cc::Context *c, cc::AstQualifiedType t)
+VPRIV common::IntegerType integer_type(cc::Unit *c, cc::AstQualifiedType t)
 {
     int k = KIND(c, t);
 
@@ -38,8 +38,7 @@ uint32_t codegen_label_reference(uint32_t l)
     return CODEGEN_REFERENCE_MAKE(CodegenReferenceLabel, l);
 }
 
-VPRIV I128 codegen_integer_truncate(cc::Context *c, I128 v,
-                                    cc::AstQualifiedType t)
+VPRIV I128 codegen_integer_truncate(cc::Unit *c, I128 v, cc::AstQualifiedType t)
 {
     if (KIND(c, t) == cc::AstTypeBool)
         return v != 0;
@@ -137,7 +136,7 @@ static const auto codegen_fixed_function_names =
         "__stack_chk_fail",
     });
 
-VPRIV uint32_t codegen_symbol_canonical(const cc::Context *c, uint32_t s)
+VPRIV uint32_t codegen_symbol_canonical(const cc::Unit *c, uint32_t s)
 {
     if (c->usyms)
         return c->usyms[s].canonical;
@@ -146,7 +145,7 @@ VPRIV uint32_t codegen_symbol_canonical(const cc::Context *c, uint32_t s)
     return s;
 }
 
-VPRIV uint8_t codegen_body_flags(const cc::Context *c, uint32_t s)
+VPRIV uint8_t codegen_body_flags(const cc::Unit *c, uint32_t s)
 {
     const cc::Sym *y = &c->syms[codegen_symbol_canonical(c, s)];
 
@@ -155,7 +154,7 @@ VPRIV uint8_t codegen_body_flags(const cc::Context *c, uint32_t s)
     return N(y->body)->flags;
 }
 
-VPRIV const Attrs *codegen_symbol_attributes(const cc::Context *c, uint32_t s)
+VPRIV const Attrs *codegen_symbol_attributes(const cc::Unit *c, uint32_t s)
 {
     static const Attrs none = {};
 
@@ -168,7 +167,7 @@ VPRIV const Attrs *codegen_symbol_attributes(const cc::Context *c, uint32_t s)
     return &none;
 }
 
-SymbolInfo SymbolInfo::of(const cc::Context *c, uint32_t s, bool canonical)
+SymbolInfo SymbolInfo::of(const cc::Unit *c, uint32_t s, bool canonical)
 {
     if (canonical)
         s = codegen_symbol_canonical(c, s);
@@ -221,7 +220,7 @@ SymbolInfo SymbolInfo::of(const cc::Context *c, uint32_t s, bool canonical)
     return info;
 }
 
-VPRIV void codegen_symbol_name_append(cc::Context *c, common::Buffer *b,
+VPRIV void codegen_symbol_name_append(cc::Unit *c, common::Buffer *b,
                                       uint32_t s, const char *prefix)
 {
     SymbolInfo y = SymbolInfo::of(c, s);
@@ -271,7 +270,7 @@ VPRIV void codegen_symbol_name_append(cc::Context *c, common::Buffer *b,
 }
 
 /* x86 assembly: non-ASCII and Microsoft-mangled names need quotes (asm labels are explicit). */
-VPRIV bool codegen_symbol_name_is_quoted(cc::Context *c, uint32_t s)
+VPRIV bool codegen_symbol_name_is_quoted(cc::Unit *c, uint32_t s)
 {
     SymbolInfo y = SymbolInfo::of(c, s);
     if (!y.name || y.attributes->asmname)
@@ -285,7 +284,7 @@ VPRIV bool codegen_symbol_name_is_quoted(cc::Context *c, uint32_t s)
     return false;
 }
 
-VPRIV void codegen_reference_name_append(cc::Context *c, common::Buffer *b,
+VPRIV void codegen_reference_name_append(cc::Unit *c, common::Buffer *b,
                                          uint32_t r)
 {
     uint32_t i = CODEGEN_REFERENCE_INDEX(r);
@@ -323,7 +322,7 @@ VPRIV void codegen_reference_name_append(cc::Context *c, common::Buffer *b,
     }
 }
 
-VPRIV void codegen_reference_offset_append(cc::Context *c, common::Buffer *b,
+VPRIV void codegen_reference_offset_append(cc::Unit *c, common::Buffer *b,
                                            uint32_t r, int64_t off)
 {
     codegen_reference_name_append(c, b, r);

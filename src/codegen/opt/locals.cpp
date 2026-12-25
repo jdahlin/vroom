@@ -17,7 +17,7 @@ namespace codegen
 /* Target-independent reasons a local must retain an addressable memory object. */
 VPRIV bool em_local_eligible(CodegenContext *e, uint32_t s)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Sym *y = &c->syms[s];
     const Attrs *a = codegen_symbol_attributes(c, s);
     cc::AstQualifiedType t = y->ty;

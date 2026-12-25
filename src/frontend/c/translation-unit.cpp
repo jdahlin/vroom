@@ -50,12 +50,12 @@ CC_PRIVATE void *heap_allocate(cc::Context *c, size_t n)
 
 void *HeapTableAllocator::allocate(size_t bytes) const
 {
-    return cc::heap_allocate(context, bytes);
+    return cc::heap_allocate(cc::context_of(context), bytes);
 }
 
 void *HeapTableAllocator::allocate_zeroed(size_t bytes) const
 {
-    void *p = cc::heap_allocate(context, bytes);
+    void *p = cc::heap_allocate(cc::context_of(context), bytes);
     memset(p, 0, bytes);
     return p;
 }

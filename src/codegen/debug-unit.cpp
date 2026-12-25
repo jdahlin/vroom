@@ -80,7 +80,7 @@ struct DebugMember {
 };
 
 struct DebugWriter {
-    cc::Context *c{};
+    cc::Unit *c{};
     common::Buffer *b{};
     const char *word{}, *quad{}, *half{};
     std::array<DebugDie, DebugShapes> shapes{};
@@ -116,7 +116,7 @@ struct DebugWriter {
     common::vector<LocationList> location_lists;
 };
 
-static bool debug_chunk_is_function(const cc::Context *c,
+static bool debug_chunk_is_function(const cc::Unit *c,
                                     const CodegenChunk *chunk)
 {
     uint64_t key = chunk->key;
@@ -128,7 +128,7 @@ static bool debug_chunk_is_function(const cc::Context *c,
 
 /* "NAME, the label after function s's last instruction
    DWARF5 2.17.2: the address a range ends at */
-static void debug_function_end_append(const cc::Context *c, common::Buffer *b,
+static void debug_function_end_append(const cc::Unit *c, common::Buffer *b,
                                       uint32_t s)
 {
     const char *end = ".Lfe";
@@ -139,7 +139,7 @@ static void debug_function_end_append(const cc::Context *c, common::Buffer *b,
 }
 
 /* DWARF5 2.17: the address a DW_AT_low_pc or a range starts at */
-VPRIV void function_begin_append(const cc::Context *c, common::Buffer *b,
+VPRIV void function_begin_append(const cc::Unit *c, common::Buffer *b,
                                  uint32_t s)
 {
     const char *begin = ".Lfb";
@@ -425,7 +425,7 @@ static void debug_namespace_close(DebugWriter *w, uint32_t depth)
 }
 
 /* the source's name of a variable: C++'s identifier where its symbol is mangled */
-static void debug_die_source_name(cc::Context *c, DebugDie *d, uint32_t s)
+static void debug_die_source_name(cc::Unit *c, DebugDie *d, uint32_t s)
 {
     const Attrs *a = codegen_symbol_attributes(c, s);
 
@@ -437,7 +437,7 @@ static void debug_die_source_name(cc::Context *c, DebugDie *d, uint32_t s)
 }
 
 /* the type a debugger is told symbol s has */
-static cc::AstQualifiedType debug_type_of(cc::Context *c, uint32_t s)
+static cc::AstQualifiedType debug_type_of(cc::Unit *c, uint32_t s)
 {
     const Attrs *a = codegen_symbol_attributes(c, s);
 
@@ -448,7 +448,7 @@ static cc::AstQualifiedType debug_type_of(cc::Context *c, uint32_t s)
 
 /* the function type a debugger is told function s has: its own, or the one an analysis whose symbols
    have no types gave it */
-static const cc::Ctype *debug_function_type(cc::Context *c, uint32_t s)
+static const cc::Ctype *debug_function_type(cc::Unit *c, uint32_t s)
 {
     const Attrs *a = codegen_symbol_attributes(c, s);
 
@@ -458,7 +458,7 @@ static const cc::Ctype *debug_function_type(cc::Context *c, uint32_t s)
 }
 
 /* the type a debugger is told function s returns */
-static cc::AstQualifiedType debug_result_type(cc::Context *c, uint32_t s)
+static cc::AstQualifiedType debug_result_type(cc::Unit *c, uint32_t s)
 {
     const Attrs *a = codegen_symbol_attributes(c, s);
 
@@ -480,7 +480,7 @@ static uint32_t debug_type_queue(DebugWriter *w, uint32_t *slot, DebugType t)
 static uint32_t debug_type_label(DebugWriter *w, cc::AstQualifiedType t,
                                  uint32_t tdef)
 {
-    cc::Context *c = w->c;
+    cc::Unit *c = w->c;
     /* the labels by type, and by typedef name */
     uint32_t *slot = &w->type_labels[t];
 
@@ -518,7 +518,7 @@ static void debug_die_declared(DebugWriter *w, DebugDie *d,
 
 /* the typedef to name a declaration's type by: tdef (the typedef name it was written with) when
    it is the type itself (a pointer to it records it too), else none */
-static uint32_t debug_typedef_of(const cc::Context *c, uint32_t tdef,
+static uint32_t debug_typedef_of(const cc::Unit *c, uint32_t tdef,
                                  cc::AstQualifiedType t)
 {
     if (tdef && SymbolInfo::of(c, tdef, false).type == t)
@@ -602,7 +602,7 @@ static void debug_base_type_write(DebugWriter *w, cc::AstQualifiedType t)
    DWARF5 5.1, table 5.1: a complex type as one base type (DW_ATE_complex_float) */
 static void debug_complex_write(DebugWriter *w, cc::AstQualifiedType t)
 {
-    const cc::Context *c = w->c;
+    const cc::Unit *c = w->c;
     const cc::Tag *r = &c->types.tags[T(c, t)->aux];
     DebugDie d = debug_die_new(dwarf::DW_TAG_base_type, false);
     int encoding = dwarf::DW_ATE_complex_float;
@@ -621,7 +621,7 @@ static void debug_complex_write(DebugWriter *w, cc::AstQualifiedType t)
    DWARF5 5.7.7, 5.7.8: a member function's or static data member's declaration in its class */
 static void debug_member_write(DebugWriter *w, uint32_t s)
 {
-    cc::Context *c = w->c;
+    cc::Unit *c = w->c;
     SymbolInfo y = SymbolInfo::of(c, s, false);
     const Attrs *a = codegen_symbol_attributes(c, s);
     bool function = y.kind == cc::AstSymbolFunction;
@@ -687,7 +687,7 @@ static void debug_member_note(DebugWriter *w, uint32_t s,
 static void debug_structure_or_union_type_write(DebugWriter *w,
                                                 cc::AstQualifiedType t)
 {
-    cc::Context *c = w->c;
+    cc::Unit *c = w->c;
     const cc::Tag *r = &c->types.tags[T(c, t)->aux];
     bool complete = r->flags & cc::AstRecordFlagComplete;
     int kind = dwarf::DW_TAG_structure_type;
@@ -775,7 +775,7 @@ static void debug_structure_or_union_type_write(DebugWriter *w,
 /* DWARF5 5.9: DW_TAG_enumeration_type with its DW_TAG_enumerator children */
 static void debug_enumeration_type_write(DebugWriter *w, cc::AstQualifiedType t)
 {
-    cc::Context *c = w->c;
+    cc::Unit *c = w->c;
     const cc::Ctype *y = T(c, t);
     const cc::Tag *r = &c->types.tags[y->aux];
     DebugDie d = debug_die_new(dwarf::DW_TAG_enumeration_type, true);
@@ -812,7 +812,7 @@ static void debug_enumeration_type_write(DebugWriter *w, cc::AstQualifiedType t)
 /* DWARF5 5.5: DW_TAG_array_type, a DW_TAG_subrange_type (5.13) child per dimension */
 static void debug_array_type_write(DebugWriter *w, cc::AstQualifiedType t)
 {
-    cc::Context *c = w->c;
+    cc::Unit *c = w->c;
     cc::AstQualifiedType element = t;
     DebugDie d = debug_die_new(dwarf::DW_TAG_array_type, true);
 
@@ -864,7 +864,7 @@ static void debug_vector_type_write(DebugWriter *w, cc::AstQualifiedType t)
 /* DWARF5 5.10: DW_TAG_subroutine_type, its parameters and DW_TAG_unspecified_parameters */
 static void debug_subroutine_type_write(DebugWriter *w, cc::AstQualifiedType t)
 {
-    cc::Context *c = w->c;
+    cc::Unit *c = w->c;
     const cc::Ctype *y = T(c, t);
     DebugDie d = debug_die_new(dwarf::DW_TAG_subroutine_type, true);
 
@@ -907,7 +907,7 @@ static void debug_type_modifier_write(DebugWriter *w, int kind,
 static void debug_type_write(DebugWriter *w, cc::AstQualifiedType t,
                              uint32_t tdef)
 {
-    cc::Context *c = w->c;
+    cc::Unit *c = w->c;
     const cc::Ctype *y = T(c, t);
     int q = AST_QUALIFIED_TYPE_QUALIFIERS(t);
 
@@ -969,7 +969,7 @@ static void debug_type_write(DebugWriter *w, cc::AstQualifiedType t,
    DWARF5 4.1: DW_AT_location of static storage: DW_OP_addr, or a thread-local address (2.5.1) */
 static void debug_die_storage(DebugWriter *w, DebugDie *d, uint32_t s)
 {
-    cc::Context *c = w->c;
+    cc::Unit *c = w->c;
 
     if (!(SymbolInfo::of(c, s, false).flags & cc::AstSymbolFlagThread))
         debug_die_number(d, dwarf::DW_AT_location, DebugFormSymbol, s);
@@ -981,7 +981,7 @@ static void debug_die_storage(DebugWriter *w, DebugDie *d, uint32_t s)
    DWARF5 4.1: DW_TAG_variable of a file-scope object */
 static void debug_global_write(DebugWriter *w, uint32_t s, bool coff)
 {
-    cc::Context *c = w->c;
+    cc::Unit *c = w->c;
     SymbolInfo y = SymbolInfo::of(c, s, false);
 
     if (y.kind != cc::AstSymbolVariable || y.local || !y.name_id ||
@@ -1146,8 +1146,7 @@ static void debug_object_write(DebugWriter *w, int tag, uint32_t s,
     debug_die_write(w, &d);
 }
 
-static bool debug_is_parameter(const cc::Context *c, uint32_t function,
-                               uint32_t s)
+static bool debug_is_parameter(const cc::Unit *c, uint32_t function, uint32_t s)
 {
     SymbolInfo y = SymbolInfo::of(c, function, false);
 
@@ -1159,7 +1158,7 @@ static bool debug_is_parameter(const cc::Context *c, uint32_t function,
 
 /* a constructor or destructor: its variants are several functions of one declaration, which
    classes do not list yet */
-static bool debug_is_structor(cc::Context *c, uint32_t s)
+static bool debug_is_structor(cc::Unit *c, uint32_t s)
 {
     const Attrs *a = codegen_symbol_attributes(c, s);
     const cc::Tag *r = &c->types.tags[T(c, a->debug_class)->aux];
@@ -1201,7 +1200,7 @@ static uint32_t debug_statics_first(const DebugWriter *w, uint32_t function)
 /* DWARF5 4.1: a function's static local, an entry inside its subprogram */
 static void debug_static_write(DebugWriter *w, uint32_t s)
 {
-    cc::Context *c = w->c;
+    cc::Unit *c = w->c;
     SymbolInfo y = SymbolInfo::of(c, s, false);
     DebugDie d = debug_die_new(dwarf::DW_TAG_variable, false);
 
@@ -1233,7 +1232,7 @@ struct DebugTree {
     uint32_t *first_local, *next_local, *first_block, *next_block;
 };
 
-static DebugTree debug_tree_make(const cc::Context *c, uint32_t function,
+static DebugTree debug_tree_make(const cc::Unit *c, uint32_t function,
                                  const CodegenDebugFrame *frame)
 {
     size_t blocks = static_cast<size_t>(frame->scope_count) + 1;
@@ -1306,7 +1305,7 @@ static void debug_lexical_block_write(DebugWriter *w, uint32_t function,
 }
 
 /* the address of row (UINT32_MAX: the function's end) */
-static void debug_row_address_append(const cc::Context *c, common::Buffer *b,
+static void debug_row_address_append(const cc::Unit *c, common::Buffer *b,
                                      uint32_t function, uint32_t row)
 {
     if (row == UINT32_MAX)
@@ -1423,7 +1422,7 @@ static void debug_inlined_subroutines_write(DebugWriter *w, uint32_t function,
    DW_AT_abstract_origin */
 static void debug_abstract_instance_write(DebugWriter *w, uint32_t function)
 {
-    cc::Context *c = w->c;
+    cc::Unit *c = w->c;
     SymbolInfo y = SymbolInfo::of(c, function, false);
     const Attrs *a = codegen_symbol_attributes(c, function);
     DebugDie d = debug_die_new(dwarf::DW_TAG_subprogram, false);
@@ -1587,7 +1586,7 @@ static void debug_subprogram_write(DebugWriter *w, uint32_t function,
                                    int version, const CodegenDebugFrame *frame,
                                    const codegen::DebugInlineTree *inlines)
 {
-    cc::Context *c = w->c;
+    cc::Unit *c = w->c;
     SymbolInfo y = SymbolInfo::of(c, function, false);
     const Attrs *a = codegen_symbol_attributes(c, function);
     bool other = c->describe_location != nullptr;
@@ -1697,7 +1696,7 @@ static void debug_subprogram_write(DebugWriter *w, uint32_t function,
 /* DWARF5 7.5.1.1: the unit header (unit_length, version, unit_type, address_size,
    debug_abbrev_offset), then the DW_TAG_compile_unit entry (3.1.1) */
 VPRIV void codegen_debug_compile_unit_append(
-    cc::Context *c, common::Buffer *tail, const CodegenChunk *chunks,
+    cc::Unit *c, common::Buffer *tail, const CodegenChunk *chunks,
     uint32_t chunk_count, CodegenDebugFrame *const *frames,
     codegen::DebugInlineTree *const *inlines)
 {

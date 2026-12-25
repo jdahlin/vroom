@@ -271,7 +271,7 @@ static void compile_dependency(void *context, const char *path, bool system)
 
 /* Pass: codegen and emit (VIR optimization, target lowering, assembly/object
    emission) for the lowered unit. */
-static bool pass_codegen_and_emit(Optional<cc::Context &> lowered)
+static bool pass_codegen_and_emit(Optional<cc::Unit &> lowered)
 {
     if (!lowered)
         return true;
@@ -301,10 +301,10 @@ struct Parse {
 };
 
 /* the code generator's unit the analysis lowers into */
-static cc::Context &open_unit(pp::Context *p, const cc::Options *co,
-                              SourceFiles &files)
+static cc::Unit &open_unit(pp::Context *p, const cc::Options *co,
+                           SourceFiles &files)
 {
-    cc::Context &unit = *cc::ast_builder_open(p, co);
+    cc::Unit &unit = *cc::ast_builder_open(p, co);
     if (files.floating_point_pragma_seen)
         cc::ast_builder_floating_environment(&unit);
     if (co->debug)
@@ -326,7 +326,7 @@ static int
 analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
                          const cc::Options *co, const DumpRequest &request,
                          TokenStream &tokens, DiagnosticConsumer &diagnostics,
-                         common::Buffer *out, Optional<cc::Context &> &lowered)
+                         common::Buffer *out, Optional<cc::Unit &> &lowered)
 {
     /* 1: the parse */
     Parse parse(tokens, diagnostics, request);
@@ -368,7 +368,7 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
 
     /* 3: the lowering, of a well-formed translation unit */
     if (co->emit && !analysis.errors()) {
-        cc::Context &unit = open_unit(p, co, tokens.files);
+        cc::Unit &unit = open_unit(p, co, tokens.files);
         analysis.lower(unit, o->path);
         if (analysis.errors())
             codegen::codegen_built_unit_close(&unit);
@@ -623,7 +623,7 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
         (*tokens_object).read_c_preprocessor(*p);
         dump_preprocessed(*tokens_object, out.get());
     } else {
-        Optional<cc::Context &> lowered;
+        Optional<cc::Unit &> lowered;
         {
             OwnedObject<TokenStream> tokens_object(pp);
             TokenStream &tokens = *tokens_object;

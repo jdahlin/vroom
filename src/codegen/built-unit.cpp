@@ -10,7 +10,7 @@
 namespace codegen
 {
 
-int codegen_built_unit_emit(cc::Context *c)
+int codegen_built_unit_emit(cc::Unit *c)
 {
     if (setjmp(c->bail))
         return c->errors + 1;
@@ -21,13 +21,13 @@ int codegen_built_unit_emit(cc::Context *c)
     return c->errors;
 }
 
-void codegen_built_unit_close(cc::Context *c)
+void codegen_built_unit_close(cc::Unit *c)
 {
     gen::PrebuiltFunctions::destroy(c->prebuilt_functions);
     cc::ast_builder_close(c);
 }
 
-gen::PrebuiltFunctions *codegen_prebuilt_functions(cc::Context *c,
+gen::PrebuiltFunctions *codegen_prebuilt_functions(cc::Unit *c,
                                                    vir::Target target)
 {
     if (!c->prebuilt_functions)

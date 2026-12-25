@@ -44,7 +44,7 @@ VPRIV bool x64_eh_wanted(CodegenContext *e)
 static uint32_t x64_eh_call_site_action(CodegenContext *e, uint32_t node)
 {
     WalkState *state = e->walk_state;
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     CodegenEhChain k;
 
     memset(&k, 0, sizeof k);
@@ -65,7 +65,7 @@ static uint32_t x64_eh_call_site_action(CodegenContext *e, uint32_t node)
 VPRIV void x64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s)
 {
     WalkState *state = e->walk_state;
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     uint32_t f = state->function_symbol;
     auto *cs_action = static_cast<uint32_t *>(calloc(
         2 * static_cast<size_t>(state->eh_sites.size()) + 1, sizeof(uint32_t)));

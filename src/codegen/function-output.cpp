@@ -38,7 +38,7 @@ VPRIV void codegen_chunk_add(CodegenContext *e, uint64_t key, size_t start)
 static void sym_header_coff(CodegenContext *e, common::Buffer *b, uint32_t s,
                             bool fn, const char *defsec)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     SymbolInfo y = SymbolInfo::of(c, s, false);
     const Attrs *a = codegen_symbol_attributes(c, s);
     bool global = y.storage != cc::AstStorageStatic && !y.local && y.name_id;
@@ -111,8 +111,7 @@ static void sym_header_coff(CodegenContext *e, common::Buffer *b, uint32_t s,
 
 /* the end of a .section directive: s's COMDAT group, its own or the one it
    is given (ast_builder_symbol_comdat) */
-static void comdat_signature_append(cc::Context *c, common::Buffer *b,
-                                    uint32_t s)
+static void comdat_signature_append(cc::Unit *c, common::Buffer *b, uint32_t s)
 {
     const Attrs *a = codegen_symbol_attributes(c, s);
     if (a->comdat)
@@ -127,7 +126,7 @@ static void comdat_signature_append(cc::Context *c, common::Buffer *b,
  * signature is the symbol (the linker keeps one TU's copy).  defsec is the directive the object
  * would have otherwise: "\t.text\n", "\t.data\n", "\t.bss\n" or "\t.section\tNAME,\"FLAGS\",TYPE\n".
  */
-static void sym_section_comdat(cc::Context *c, common::Buffer *b, uint32_t s,
+static void sym_section_comdat(cc::Unit *c, common::Buffer *b, uint32_t s,
                                const char *defsec)
 {
     const char *base = defsec + 1, *flags = "aw", *type = "@progbits";
@@ -186,7 +185,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
                                         uint32_t s, bool fn, const char *defsec,
                                         uint32_t align)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     SymbolInfo y = SymbolInfo::of(c, s, false);
     const Attrs *a = codegen_symbol_attributes(c, s);
     bool global = y.storage != cc::AstStorageStatic && !y.local && y.name_id;
@@ -384,7 +383,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
 }
 
 /* a constructor's or destructor's pointer: .init_array[.prio] / .fini_array[.prio], as clang */
-VPRIV void codegen_constructor_entry_append(cc::Context *c, common::Buffer *b,
+VPRIV void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
                                             uint32_t s, bool fini)
 {
     const Attrs *a = codegen_symbol_attributes(c, s);

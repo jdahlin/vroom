@@ -10,7 +10,7 @@
 #include "vir/vir.h"
 
 /* generate the TU; returns the number of errors */
-int codegen_unit_emit(cc::Context *c, const cc::Options *o);
+int codegen_unit_emit(cc::Unit *c, const cc::Options *o);
 
 namespace codegen
 {
@@ -21,11 +21,11 @@ class PrebuiltFunctions;
 
 /* generate code for a unit opened with ast_builder_open, whose symbols are all made (as its options' emit
    says); returns the number of errors */
-int codegen_built_unit_emit(cc::Context *c);
+int codegen_built_unit_emit(cc::Unit *c);
 /* the unit and its prebuilt functions freed */
-void codegen_built_unit_close(cc::Context *c);
+void codegen_built_unit_close(cc::Unit *c);
 /* the functions built as VIR in place of their symbols' bodies, made at the first call */
-gen::PrebuiltFunctions *codegen_prebuilt_functions(cc::Context *c,
+gen::PrebuiltFunctions *codegen_prebuilt_functions(cc::Unit *c,
                                                    vir::Target target);
 /* the reference to the address of label l (&&label) */
 uint32_t codegen_label_reference(uint32_t l);

@@ -13,7 +13,7 @@ namespace codegen
 
 VPRIV int em_repeated_integer(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n), *a = nullptr, *b = nullptr;
     const cc::Sym *s = nullptr;
     cc::AstQualifiedType t = 0;
