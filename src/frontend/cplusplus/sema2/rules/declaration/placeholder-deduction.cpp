@@ -148,6 +148,7 @@ static Type without(Context &context, Type a, CvQualifiers of_p)
     CvQualifiers left = a.qualifiers();
     left.const_ = left.const_ && !of_p.const_;
     left.volatile_ = left.volatile_ && !of_p.volatile_;
+    left.space = left.left_space(of_p);
     return context.qualified(context.unqualified(a), left);
 }
 
@@ -681,7 +682,7 @@ Analysed<Type> PlaceholderRules::deduce_return(Function f, Location at,
         if (!deduced)
             return deduced.failure();
         completed = deduced->completed;
-    } else if (declared.is_placeholder()) {
+    } else if (declared.is_placeholder() || declared.is_decltype_auto()) {
         if (!declared.is_dependent())
             if (Checked held = placeholder_constraint_holds(f.where(), declared,
                                                             completed);
@@ -691,7 +692,7 @@ Analysed<Type> PlaceholderRules::deduce_return(Function f, Location at,
     } else if (operand && declared.as_reference() && f.has_undeduced_return()) {
         return context.ill_formed(f.where(), "dcl.ref",
                                   "cannot form a reference to 'void'");
-    } else if (!declared.is_decltype_auto()) {
+    } else {
         /* /2: "If E is ... or an operand of type void, T shall be either
            decltype(auto) or cv auto" */
         return context.ill_formed(at, "dcl.type.auto.deduct",
@@ -769,10 +770,13 @@ Checked PlaceholderRules::return_deduced(Location at, Function f)
                                "a templated function of deduced return type "
                                "used in its template");
     /* (or its template's: the error is in the body) */
-    bool refused = f.is_refused();
+    bool refused =
+        f.is_refused() || (context.after_syntax_errors && f.has_failed_body());
     if (auto made_from = f.specialization())
         if (auto pattern = made_from->of().pattern())
-            refused = refused || pattern->as_function()->is_refused();
+            refused = refused || pattern->as_function()->is_refused() ||
+                      (context.after_syntax_errors &&
+                       pattern->as_function()->has_failed_body());
     if (refused)
         return context.refused_quietly();
     Failed failed = context.ill_formed(

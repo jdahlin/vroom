@@ -1,13 +1,13 @@
 sema2-enumeration-template-heads.cpp:4:1: error: extraneous template parameter list in template specialization or out-of-line template definition [temp.mem]
     4 | template <class T> template <class U> enum N : int { n };
       | ^
-sema2-enumeration-template-heads.cpp:5:75: error: enumeration cannot be a template [temp.pre]
+sema2-enumeration-template-heads.cpp:5:58: error: enumeration cannot be a template [temp.pre]
     5 | template <class T> template <class U> template <class V> enum A<T>::B<U>::E : int { e };
-      |                                                                           ^
-sema2-enumeration-template-heads.cpp:7:50: error: enumeration cannot be a template [temp.pre]
+      |                                                          ^
+sema2-enumeration-template-heads.cpp:7:39: error: enumeration cannot be a template [temp.pre]
     7 | template <class T> template <class U> enum G<T>::F : int { f };
-      |                                                  ^
-sema2-enumeration-template-heads.cpp:9:29: error: enumeration cannot be a template [temp.pre]
+      |                                       ^
+sema2-enumeration-template-heads.cpp:9:20: error: enumeration cannot be a template [temp.pre]
     9 | template <class T> enum N1::K : int { k };
-      |                             ^
+      |                    ^
 4 errors generated.

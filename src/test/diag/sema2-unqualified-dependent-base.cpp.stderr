@@ -1,0 +1,22 @@
+sema2-unqualified-dependent-base.cpp:15:9: error: explicit qualification required to use member 'member' from dependent base class [temp.dep]
+   15 |         member(a);
+      |         ^
+sema2-unqualified-dependent-base.cpp:7:10: note: member is declared here
+    7 |     void member(T);
+      |          ^
+sema2-unqualified-dependent-base.cpp:16:9: error: no matching function for call to 'other' [over.match.viable]
+   16 |         other(a); /* ::other alone is found */
+      |         ^
+sema2-unqualified-dependent-base.cpp:4:6: note: candidate function not viable: requires 2 arguments, but 1 was provided
+    4 | void other(int *, int *);
+      |      ^
+sema2-unqualified-dependent-base.cpp:17:9: error: explicit qualification required to use member 'generic' from dependent base class [temp.dep]
+   17 |         generic<T>(a);
+      |         ^
+sema2-unqualified-dependent-base.cpp:9:39: note: member is declared here
+    9 |     template <typename U> static void generic(U);
+      |                                       ^
+sema2-unqualified-dependent-base.cpp:33:10: note: in instantiation of member function 'Derived::calls' requested here
+   33 | template struct Derived<Argument>;
+      |          ^
+3 errors generated.

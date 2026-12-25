@@ -35,24 +35,54 @@ ArgumentDependentLookup::ArgumentDependentLookup(
        namespaces are the union of those associated with each of the
        members of the set" */
     for (Expression argument : arguments) {
-        if (argument.kind() != ExpressionKind::OverloadSet) {
+        if (argument.kind() == ExpressionKind::OverloadSet) {
+            for (uint32_t i = 0; i < argument.overload_count(); i++)
+                associate_member(argument.overload(i));
+            continue;
+        }
+        auto chosen = specialization_named(argument);
+        if (!chosen) {
             associate(argument.type());
             continue;
         }
-        for (uint32_t i = 0; i < argument.overload_count(); i++) {
-            Declaration member = argument.overload(i);
-            auto function = member.as_function();
-            if (auto t = member.as_template())
-                if (auto pattern = t->pattern())
-                    function = pattern->as_function();
-            if (!function)
-                continue;
-            /* (not its exception specification, which is not needed) */
-            for (Parameter parameter : function->parameters())
-                associate(parameter.type);
-            associate(function->return_type());
-        }
+        Template of = chosen->of();
+        for (Declaration member : context.lookup_in(of.scope(), of.name()))
+            if (member.as_template())
+                associate_member(member);
     }
+}
+
+/* the function template specialization that a template-id names, alone of
+   its set ([temp.arg.explicit]/4): the set is still what the argument names
+   (CWG33), the templates of its name, one that does not take the arguments
+   among them */
+Optional<Specialization>
+ArgumentDependentLookup::specialization_named(Expression argument)
+{
+    if (argument.kind() == ExpressionKind::AddressOf)
+        argument = argument.operand();
+    if (argument.kind() != ExpressionKind::Name)
+        return none_value;
+    auto function = argument.named().as_function();
+    if (!function)
+        return none_value;
+    return function->specialization();
+}
+
+/* a member of a set of functions: "the entities and namespaces associated
+   with its parameter types and return type" */
+void ArgumentDependentLookup::associate_member(Declaration member)
+{
+    auto function = member.as_function();
+    if (auto t = member.as_template())
+        if (auto pattern = t->pattern())
+            function = pattern->as_function();
+    if (!function)
+        return;
+    /* (not its exception specification, which is not needed) */
+    for (Parameter parameter : function->parameters())
+        associate(parameter.type);
+    associate(function->return_type());
 }
 
 /* [basic.lookup.argdep]/2: "If T is a class type (including unions), its

@@ -307,6 +307,7 @@ Checked SpecialMemberRules::define_inherited(Function f)
                             *member, f);
                     !used)
                     return used;
+    (void)ConstantExpressionRules(context).check_invocations(f);
     f.set_member_initializers(context, {initialized.data(), 1},
                               {values.data(), 1});
     if (Checked bound =

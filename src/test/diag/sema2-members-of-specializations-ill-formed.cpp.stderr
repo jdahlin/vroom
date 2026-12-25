@@ -1,0 +1,22 @@
+sema2-members-of-specializations-ill-formed.cpp:17:16: error: template specialization requires 'template<>' [temp.expl.spec]
+   17 | struct A<int>::B {};
+      |                ^
+sema2-members-of-specializations-ill-formed.cpp:18:12: error: template specialization requires 'template<>' [temp.expl.spec]
+   18 | enum class A<int>::E : int {};
+      |            ^
+sema2-members-of-specializations-ill-formed.cpp:19:25: error: template parameter list matching the non-templated nested type 'A<int>' should be empty ('template<>') [temp.expl.spec]
+   19 | template <class U> void A<int>::g(int, U) {}
+      |                         ^
+sema2-members-of-specializations-ill-formed.cpp:20:37: error: out-of-line definition of a member of class 'A::C<type-parameter-1-0>' without definition [temp.expl.spec]
+   20 | template <> template <class U> void A<long>::C<U>::f() {}
+      |                                     ^
+sema2-members-of-specializations-ill-formed.cpp:21:25: error: out-of-line definition of a member of class 'A::C<type-parameter-0-0>' without definition [temp.expl.spec]
+   21 | template <class U> void A<long>::C<U>::f() {}
+      |                         ^
+sema2-members-of-specializations-ill-formed.cpp:22:1: error: extraneous template parameter list in template specialization [temp.expl.spec]
+   22 | template <> template <class U> void A<char>::g(char, U) {}
+      | ^
+sema2-members-of-specializations-ill-formed.cpp:23:1: error: extraneous template parameter list in template specialization [temp.expl.spec]
+   23 | template <> char A<char>::n = 0;
+      | ^
+7 errors generated.

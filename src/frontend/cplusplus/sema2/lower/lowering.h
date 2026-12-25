@@ -146,7 +146,6 @@ class Lowering
     void store_adjustment(Type type, codegen::gen::Value at,
                           codegen::gen::Value adjustment,
                           codegen::gen::FunctionBuilder &b);
-    int64_t member_adjustment(Type pointer, Class owner);
     int64_t data_member_offset(Type pointer, uint64_t value);
     MemberFunctionWords member_function_words(Type pointer, uint64_t value);
     Optional<uint64_t> member_value(Expression e);
@@ -845,6 +844,7 @@ class Lowering
                          codegen::gen::FunctionBuilder &b);
     void discarded(Expression e, codegen::gen::FunctionBuilder &b);
     /* (a result of class type into `into`, or a temporary: its address) */
+    codegen::gen::Value os_log(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value builtin_call(Expression e,
                                      codegen::gen::FunctionBuilder &b,
                                      Optional<codegen::gen::Value> into);

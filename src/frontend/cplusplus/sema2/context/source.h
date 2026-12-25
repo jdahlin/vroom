@@ -14,6 +14,7 @@
 
 #include <array>
 
+#include "frontend/c/os-log.h"
 #include "../model/expression.h"
 #include "common/constant-arithmetic.h"
 #include "../model/constant-value.h"
@@ -90,6 +91,11 @@ class SourceReader
         return severities->severity_at_token(d, 0);
     }
     bool in_system_header(Location at) const;
+    /* in the order of the translation unit's tokens */
+    static bool is_before(Location a, Location b)
+    {
+        return a.token < b.token;
+    }
     /* [cfenv.syn], [impl.clang]: the rounding mode the pragmas leave at
        `at`; none seen: the default */
     SourceFiles::FloatingRoundingMode rounding_at(Location at) const;
@@ -253,6 +259,10 @@ class SourceReader
        integer as strtoull reads it; none: another string, the C library's
        to read, or no string-literal */
     Optional<uint64_t> nan_payload(Expression argument) const;
+    /* the items of an os_log() format, a string literal of char, for so many
+       arguments after it; none: it is not one */
+    Optional<cc::OsLogLayout> os_log_layout(Expression format,
+                                            uint32_t arguments) const;
     /* an ordinary string-literal's characters as a name (an asm label's,
        a section's); none for another literal, or one with a null
        character or longer than a symbol may be here */
@@ -298,6 +308,10 @@ class SourceReader
        wchar_t's and long's widths) */
     unsigned width(FundamentalType type) const;
     bool is_signed(FundamentalType type) const;
+    /* [dcl.init.list]/7: `to`, an integer type, "can represent all the
+       values" of `from`, one of `from_width` bits (a bit-field's) */
+    bool represents_all(FundamentalType to, FundamentalType from,
+                        unsigned from_width) const;
     /* [support.types.layout]/3: "The type size_t is an
        implementation-defined unsigned integer type": unsigned long, or
        unsigned long long where long is narrower than 64 bits (Windows) */

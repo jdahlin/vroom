@@ -41,11 +41,18 @@ class ConstantExpressionRules
     /* [expr.prim.id]: `named`, whose address is taken, may be a consteval
        function outside an immediate function context */
     void addressed(Expression named);
+    /* [expr.const]/13: what is analysed now is in an immediate function
+       context, in a constant expression or not evaluated */
+    bool in_immediate_context() const;
     /* ... not when it is in `e`, an immediate invocation or a constant
        expression */
     void constant_evaluated(Expression e);
-    /* the rest, of the function `in`: ill-formed */
-    void check_addressed(Optional<Function> in);
+    /* the rest, of the function `in`: ill-formed (a failure for an immediate
+       invocation) */
+    Checked check_addressed(Optional<Function> in);
+    /* [expr.const]/13: immediate invocations without a value that none
+       contains, of the statement or declaration just analysed in `in` */
+    Checked check_invocations(Optional<Function> in);
     /* ... those in `init`, the initializer of `variable`, when constant */
     void initializes(Variable variable, Expression init);
     /* ... of a consteval constructor's call, which stays */
@@ -78,6 +85,15 @@ class ConstantExpressionRules
     bool refused_quietly() const
     {
         return refused;
+    }
+    /* [impl.clang]: where the variable last asked about is not constant, when
+       that alone is what clang says: a variably sized type's size */
+    Optional<Location> variable_size() const
+    {
+        if (!failed || failure.violation != Violation::None || !failure.at ||
+            failure.at->kind() != ExpressionKind::VariableSize)
+            return none_value;
+        return failure.at->where();
     }
     /* whether the variable last asked about is not constant for its
        destruction alone ([expr.const]/11) */
@@ -113,6 +129,9 @@ class ConstantExpressionRules
     };
     Optional<ImmediateDefault> immediate_subobject(Location place, Class c);
     void address_not_taken(Expression named);
+    void taken(Expression e, bool object);
+    /* what `in` has of the two, names only when asked for */
+    Checked check_uses(Optional<Function> in, bool names);
     bool invokes_in_initializer(Class c) const;
     Failed default_not_constant(Location place, Class c,
                                 const EvaluationResult &result);
@@ -123,6 +142,8 @@ class ConstantExpressionRules
     void note_at(const EvaluationResult &result, const char *pattern,
                  const Arguments &...arguments);
     void note_calls();
+    [[gnu::cold, gnu::noinline]] void
+    note_memory_function(const EvaluationResult &result);
     [[gnu::cold, gnu::noinline]] void note_fault(const EvaluationResult &result,
                                                  Optional<Type> declared);
     [[gnu::cold, gnu::noinline]] void

@@ -149,6 +149,11 @@ void Function::set_satisfied(Context &context, Satisfaction satisfied)
     mutable_record(context).satisfied = satisfied;
 }
 
+void Function::mark_refused(Context &context)
+{
+    mutable_record(context).refused = true;
+}
+
 void Function::mark_ineligible(Context &context)
 {
     mutable_record(context).ineligible = true;
@@ -305,19 +310,14 @@ void Function::mark_comparison_reported(Context &context)
     mutable_record(context).comparison_reported = true;
 }
 
-void Function::mark_comparison_redeclared(Context &context)
-{
-    mutable_record(context).comparison_redeclared = true;
-}
-
 void Function::mark_ill_formed_comparison(Context &context, bool ill_formed)
 {
     mutable_record(context).ill_formed_comparison = ill_formed;
 }
 
-void Function::mark_non_literal_variable(Context &context)
+void Function::mark_diagnosed_body(Context &context)
 {
-    mutable_record(context).non_literal_variable = true;
+    mutable_record(context).diagnosed_body = true;
 }
 
 void Function::body_failed(Context &context)

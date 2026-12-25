@@ -37,13 +37,30 @@ NodeIndex Parser::concept_definition()
     if (!at_identifier())
         return expected("a concept-name", "temp.concept");
     uint32_t name = tokens.identifier(position);
+    /* ([temp.param]/14: its head is in error, and it declares nothing) */
+    bool declares = !pack_not_last;
     add_token();
     attribute_specifier_seq();
     if (failed())
         return 0;
+    /* ([impl.clang]: a concept without its definition is one in error, that
+       constrains nothing) */
+    if (at(PreprocessingOpOrPunc::Semicolon)) {
+        violation("expected '=' after the concept-name", "temp.concept",
+                  position);
+        if (declares) {
+            names.declare(name, NameKind::ConceptName);
+            defined_concept = name;
+        }
+        add_token();
+        return finish_node(SyntaxKind::ConceptDefinition, mark, first);
+    }
     if (!accept(PreprocessingOpOrPunc::Equal))
         return expected("'=' after the concept-name", "temp.concept");
-    names.declare(name, NameKind::ConceptName);
+    if (declares) {
+        names.declare(name, NameKind::ConceptName);
+        defined_concept = name;
+    }
     binary_expression(0); /* logical-or-expression */
     if (failed())
         return 0;

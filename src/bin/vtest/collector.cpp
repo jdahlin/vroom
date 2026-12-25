@@ -788,8 +788,11 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
         }
         if (r.cwd)
             c.cwd = text_dup(r.cwd);
-        if (r.xfail)
+        if (r.xfail) {
             c.xfail = text_dup(r.xfail);
+            if (const char *stage = xfail_stage_named(r.xfail))
+                c.xfail_stage = text_dup(stage);
+        }
         /* (only what the recipe sets: the source's own settings may have set these already) */
         if (r.timeout_milliseconds)
             c.timeout_milliseconds = r.timeout_milliseconds;

@@ -1766,6 +1766,9 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::DynamicCast:
         (void)dynamic_cast_value(e, b);
         return;
+    case ExpressionKind::BlockLiteral:
+        (void)unextended(e, b);
+        return;
     case ExpressionKind::TemplateParameterValue:
     case ExpressionKind::Lambda:
     case ExpressionKind::Dependent:
@@ -1969,6 +1972,10 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
         shape.vtt = base && base->vtt;
         shape.declare(f.parameters());
     } else {
+        if (e.callee().type().as_block_pointer()) {
+            refuse(e.where(), "ext:clang_blocks", "lowering a call of a block");
+            return b.integer(vir::Type::I32, 0);
+        }
         FunctionType f = e.callee_type();
         shape.returns = f.return_type();
         shape.variadic = f.is_variadic();
@@ -2573,6 +2580,10 @@ Value Lowering::unextended(Expression e, FunctionBuilder &b)
         return address_value(e.constant().low, e.where(), b);
     case ExpressionKind::StatementExpression:
         return statement_expression(e, b);
+    /* [ext:clang_blocks]: its object is the Blocks runtime's */
+    case ExpressionKind::BlockLiteral:
+        refuse(e.where(), "ext:clang_blocks", "lowering a block literal");
+        break;
     case ExpressionKind::LabelAddress:
         return b.symbol_address(label_symbol(e.label(), e.where()).reference());
     /* [expr.ass]/6: E1's value, read once by its assignment */
@@ -3646,6 +3657,7 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::Logical:
     case ExpressionKind::TemplateParameterValue:
     case ExpressionKind::Lambda:
+    case ExpressionKind::BlockLiteral:
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::Property:

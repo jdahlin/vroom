@@ -1,0 +1,27 @@
+sema2-requirement-in-error.cpp:5:23: error: a type-name that names nothing declared [basic.lookup.unqual]
+    5 | template <typename T> unknown variable;
+      |                       ^
+sema2-requirement-in-error.cpp:9:19: error: static assertion failed [dcl.pre]
+    9 |     static_assert(requires { requires variable<T>; });
+      |                   ^
+   10 | }
+   11 | template void nested<int>();
+      |               - in instantiation of function template specialization 'nested' requested here
+sema2-requirement-in-error.cpp:11:15: note: in instantiation of function template specialization 'nested' requested here
+sema2-requirement-in-error.cpp:15:19: error: static assertion failed [dcl.pre]
+   15 |     static_assert(requires { variable<T>; });
+      |                   ^
+   16 | }
+   17 | template void simple<int>();
+      |               - in instantiation of function template specialization 'simple' requested here
+sema2-requirement-in-error.cpp:17:15: note: in instantiation of function template specialization 'simple' requested here
+sema2-requirement-in-error.cpp:24:5: error: no matching function for call to 'constrained' [over.match.viable]
+   24 |     constrained<int>();
+      |     ^
+sema2-requirement-in-error.cpp:29:15: error: static assertion failed [dcl.pre]
+   29 | static_assert(satisfied<int>);
+      |               ^
+sema2-requirement-in-error.cpp:40:33: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]
+   40 | concept ill_formed = requires { undeclared; };
+      |                                 ^
+6 errors generated.

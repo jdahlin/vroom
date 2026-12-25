@@ -45,12 +45,16 @@ void ConstraintRules::concept_definition(
         return;
     }
     /* [temp.concept]/2: "A concept-definition declares a concept." */
-    auto constraint = clause_expression(syntax::concept_constraint(written));
-    if (!constraint)
-        return;
     /* (an invalid one is still a concept, of no pattern: each concept-id
        of it fails without another error) */
-    Checked valid = atomic_constraints_bool(context, *constraint);
+    Analysed<Expression> constraint = Failed{Failure::Diagnosed};
+    if (SyntaxElement expression = syntax::concept_constraint(written))
+        constraint = clause_expression(expression);
+    if (!constraint && constraint.failure().why != Failure::Diagnosed)
+        return;
+    Checked valid = done;
+    if (constraint)
+        valid = atomic_constraints_bool(context, *constraint);
     auto declared = TemplateDeclarationRules(rules).template_named(
         name, DeclarationKind::Variable, parameters, constraints, true);
     if (!declared)
@@ -60,7 +64,7 @@ void ConstraintRules::concept_definition(
         if (AttributeEffects asked;
             attributes(context, list, AttributeSubject::Variable, asked))
             Declaration(*declared).add_symbol_attributes(context, asked.symbol);
-    if (!valid)
+    if (!constraint || !valid)
         return;
     Variable pattern = context.declare_hidden_variable(
         context.scope(), context.location(name), context.name(name),
@@ -264,6 +268,19 @@ Checked ConstraintRules::parameter_constraint(
     auto constraint = type_constraint(written, constrained, parameter.position);
     if (!constraint)
         return constraint.failure();
+    /* (a concept in error constrains nothing) */
+    if (!context.specialization(constraint->written_variable()).of().pattern())
+        return done;
+    /* (and the parameter is declared without it) */
+    if (SyntaxElement list = written.named().arguments();
+        list && !parameter.pack) {
+        ScratchFrame<SyntaxElement> items(context.scratch);
+        template_argument_items(list, &items);
+        if (!items.empty() &&
+            !expanded(context, *constraint, context.location(items[0]),
+                      "type constraint"))
+            return done;
+    }
     /* (the concept-id as written, which symbols name; what it implies is a
        part of the constraint only) */
     parameter.type_constraint = constraint->index();
@@ -378,6 +395,10 @@ Checked ConstraintRules::trailing_constraint(SyntaxElement written,
             rules.declarator_object(meaning.parameters, meaning.place));
         return clause_expression(syntax::requires_clause_expression(clause));
     }();
+    /* ([impl.clang]: the function is declared without one in error) */
+    if (!analysed && analysed.failure().why == Failure::Diagnosed &&
+        !context.is_trapping())
+        return done;
     if (!analysed) {
         context.drop_parameters(meaning.parameters);
         return analysed.failure();

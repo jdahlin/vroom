@@ -879,6 +879,8 @@ class Lexer
     bool accept_extended_identifier_character(uint32_t code_point, bool first,
                                               SourceLocation at,
                                               bool written_in_utf8);
+    void check_extended_characters(const char *spelling, size_t n,
+                                   SourceLocation at);
     struct CChar;
     CChar evaluate_c_char(const char *spelling, size_t n, size_t *i,
                           SourceLocation at, EncodingPrefix prefix);

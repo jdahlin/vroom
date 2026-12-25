@@ -211,18 +211,23 @@ TemplateRules::parameter_type(Template of, uint32_t i,
 }
 
 Analysed<Optional<uint32_t>>
-TemplateRules::expanded_length(Template of, uint32_t i, Location at)
+TemplateRules::expanded_length(Template of, uint32_t i, Location at,
+                               CheckedSpan<const TemplateArgument> earlier)
 {
     TemplateParameter parameter = of.parameter(i);
-    if (!parameter.pack || parameter.kind != TemplateParameterKind::NonType)
+    if (!parameter.pack || parameter.kind == TemplateParameterKind::Type)
         return Optional<uint32_t>();
-    auto pattern = context.bound_type(parameter.type).as_pack_expansion();
-    if (!pattern)
-        return Optional<uint32_t>();
-    Substitution substitution(context, at);
-    (void)enclose(of, substitution);
     UnexpandedPacks named;
-    unexpanded_packs(context, *pattern, named);
+    if (parameter.kind == TemplateParameterKind::Template)
+        unexpanded_in_head(context, context.parameter_template(parameter),
+                           named);
+    else if (auto pattern =
+                 context.bound_type(parameter.type).as_pack_expansion())
+        unexpanded_packs(context, *pattern, named);
+    if (named.empty())
+        return Optional<uint32_t>();
+    Substitution substitution(context, at, of.depth(), earlier);
+    (void)enclose(of, substitution);
     auto expanding = substitution.expansion(named);
     if (!expanding)
         return expanding.failure();
@@ -266,12 +271,15 @@ TemplateRules::matched_argument(Template of, uint32_t i,
         if (argument.kind != TemplateArgumentKind::Template)
             return Result();
         Template parameter = context.parameter_template(of.parameter(i));
-        auto matches =
-            template_matches(parameter, context.named_template(argument), at);
+        Diagnostics::Trap trap(context);
+        Checked matches = template_matches(
+            parameter, context.named_template(argument), at,
+            {.of = of, .earlier = earlier, .element = element}, {});
+        if (!matches && matches.failure().why == Failure::Diagnosed &&
+            trap.sprung())
+            return Result();
         if (!matches)
             return matches.failure();
-        if (!*matches)
-            return Result();
         return Result(argument);
     }
     case TemplateParameterKind::NonType:
@@ -595,7 +603,10 @@ Checked TemplateArgumentRules::template_arguments(
     /* [temp.arg]/4: "When default template-arguments are used, a
        template-argument list can be empty" */
     uint32_t errors = context.errors();
-    auto complete = templates.defaulted(of, *out);
+    auto complete = [&] {
+        ImmediateAccess immediate(context);
+        return templates.defaulted(of, *out);
+    }();
     if (context.errors() != errors)
         context.note(context.location(at),
                      "in instantiation of default argument for '{}' required "
@@ -678,6 +689,15 @@ TemplateArgumentRules::dependent_arguments(SyntaxElement list,
                     return i.failure();
                 if (*i < of->parameter_count())
                     form = of->parameter(*i).kind;
+                /* (a value for a type parameter fails the instantiation's
+                   deduction) */
+                if (form == TemplateParameterKind::Type &&
+                    argument.is_identifier()) {
+                    auto as_written = written_form(context, argument);
+                    if (as_written &&
+                        *as_written == TemplateParameterKind::NonType)
+                        form = as_written.value();
+                }
             }
             if (Checked checked = template_argument(none_value, 0, argument,
                                                     true, analysed, form);
@@ -898,17 +918,27 @@ Checked TemplateArgumentRules::template_argument(
         return named.failure();
     if (!unknown && named->kind == TemplateArgumentKind::Template) {
         Template parameter = context.parameter_template(of->parameter(i));
-        auto matches = templates.template_matches(
-            parameter, context.named_template(*named),
-            context.location(argument));
-        if (!matches)
-            return matches.failure();
-        if (!*matches)
-            return context.ill_formed(argument, "temp.arg.template",
-                                      "template template argument has "
-                                      "different template parameters than "
-                                      "its corresponding template template "
-                                      "parameter");
+        TemplateRules::ParameterOuter outer{.of = *of, .earlier = out.span()};
+        if (of->parameter(i).pack)
+            outer.element = out.size() - i;
+        Location where = context.location(argument);
+        /* [temp.deduct]/8: a function template's is no candidate */
+        if (of->templated() == DeclarationKind::Function) {
+            auto matched = templates.matched_argument(
+                *of, i, *named, outer.earlier, where, outer.element);
+            if (!matched)
+                return matched.failure();
+            if (!*matched)
+                return context.ill_formed(argument, "over.match",
+                                          "no matching function for call to "
+                                          "'{}'",
+                                          of->name());
+        } else if (Checked matches = templates.template_matches(
+                       parameter, context.named_template(*named), where, outer,
+                       {});
+                   !matches) {
+            return matches;
+        }
     }
     out.append(*named);
     return done;
@@ -954,6 +984,9 @@ TemplateArgumentRules::template_id_type(SimpleTemplateId written,
        implementation's (clang's builtin templates, __make_integer_seq) */
     if (!found && context.is_reserved(context.name(name)))
         return builtin_template_id(written);
+    if (!found)
+        return context.ill_formed(name, "temp.names", "no template named '{}'",
+                                  context.name(name));
     if (!of)
         return context.ill_formed(name, "temp.names", "'{}' is not a template",
                                   context.name(name));
@@ -980,10 +1013,9 @@ static void oblige_elements(Context &context, const TemplateArgument &pack)
     }
 }
 
-Substituted<Type>
-TemplateRules::aliased_type(Template of,
-                            CheckedSpan<const TemplateArgument> arguments,
-                            Location at, Optional<AliasAlignment &> alias)
+Substituted<Type> TemplateRules::aliased_type(
+    Template of, CheckedSpan<const TemplateArgument> arguments, Location at,
+    Optional<AliasAlignment &> alias, Optional<Specialization> of_class)
 {
     Optional<Declaration> pattern = of.pattern();
     if (!pattern)
@@ -998,15 +1030,29 @@ TemplateRules::aliased_type(Template of,
     Substitution substitution(context, at, of.depth(), arguments);
     substitution.empty_arrays = !context.is_trapping();
     (void)enclose(of, substitution);
+    if (of_class)
+        substitution.enclosing(static_cast<uint16_t>(of.depth() - 1),
+                               *of_class);
     /* [impl.clang]: a closure type written in a member's is of the class, one
        in a namespace's of the function that names the alias */
     Scope in = context.scope();
     if (of.scope().kind() == ScopeKind::Class)
         in = of.scope();
     EnteredScope around(context, in);
+    /* [temp.alias]/2: "equivalent to the associated type obtained by
+       substitution": of a member alias template whose expansion has a pack
+       of its class too, known with the class's arguments; its template-id
+       stands for it until then */
+    substitution.partial = true;
+    auto kept = [&](Substituted<Type> made) -> Substituted<Type> {
+        if (!substitution.mixed)
+            return made;
+        return Optional<Type>(Specializations(context).written(of, arguments));
+    };
     if (!alias)
-        return substitution.type(*pattern->as_type_alias());
-    auto made = substitution.type_keeping(*pattern->as_type_alias(), *alias);
+        return kept(substitution.type(*pattern->as_type_alias()));
+    auto made =
+        kept(substitution.type_keeping(*pattern->as_type_alias(), *alias));
     if (made && !*alias)
         *alias = pattern->symbol_attributes().alias();
     return made;
@@ -1032,8 +1078,8 @@ TemplateArgumentRules::builtin_template_id(SimpleTemplateId written)
     auto builtin =
         context.builtin_template(context.name(name), context.location(name));
     if (!builtin)
-        return context.not_yet(name, "lex.name",
-                               "a builtin template of the implementation");
+        return context.ill_formed(name, "temp.names", "no template named '{}'",
+                                  context.name(name));
     BuiltinTemplate which = *context.builtin_template_of(*builtin);
     ScratchFrame<SyntaxElement> items(context.scratch);
     template_argument_items(id.arguments(), &items);
@@ -1104,7 +1150,7 @@ Analysed<Type> TemplateArgumentRules::template_id_type(
            template on the enclosing one's) are kept, as the specialization
            written, with the obligations of a declaration that keeps them,
            or for the instantiation of a member or a statement */
-        bool constrained = of.constraint().has_value();
+        bool constrained = TemplateRules::origin(of).constraint().has_value();
         if (constrained || TemplateRules::origin(of).obligation_count() != 0) {
             bool dependent = TemplateRules(context).is_dependent(of, analysed);
             bool saved = context.saves_checks && !context.constraint_observable;

@@ -91,9 +91,9 @@ Evaluated Evaluator::conversion(Expression e)
     if (e.type().as_member_pointer() &&
         e.operand().type().as_member_pointer()) {
         Evaluated operand = prvalue(e.operand());
-        if (!operand || !member_of_type(e, operand.value))
+        if (!operand)
             return {};
-        return operand;
+        return converted_member(e, operand.value);
     }
     if (e.operand().type().as_complex() &&
         (e.conversion() == ConversionKind::ComplexToReal ||
@@ -126,7 +126,19 @@ Evaluated Evaluator::conversion(Expression e)
         return prvalue(e.operand());
     /* [conv.array]/1: "a pointer to the first element of the array";
        [conv.func]/1 */
-    case ConversionKind::ArrayToPointer:
+    case ConversionKind::ArrayToPointer: {
+        Evaluated array = locate(e.operand());
+        /* [impl.clang]: of a flexible array member */
+        if (auto of = e.operand().type().as_array();
+            array && !folding() && of && !of->has_bound() &&
+            e.operand().kind() == ExpressionKind::Member)
+            return stated(e, "array-to-pointer decay of array member without "
+                             "known bound is not supported");
+        if (array && array.address().is_past_end() && !folding())
+            return stated(e, "cannot access array element of pointer past the "
+                             "end of object");
+        return array;
+    }
     case ConversionKind::BackingArray:
     case ConversionKind::FunctionToPointer:
         return locate(e.operand());
@@ -238,6 +250,8 @@ Evaluated Evaluator::conversion(Expression e)
         if (!operand)
             return operand;
         /* [impl.clang]: static data keeps a pointer that is a number */
+        if (folds_addresses)
+            return address_as_number(e, operand);
         if (numbers() && e.conversion() == ConversionKind::IntegralToPointer)
             return value(number_address(operand.value));
         if (numbers()) {
@@ -419,9 +433,7 @@ Evaluated Evaluator::probe(Expression e)
         return unsupported(e.where(), "temp.dep.constexpr",
                            "a value-dependent constant expression");
     Expression operand = e.operand();
-    /* (in an enable_if's or diagnose_if's condition, of the call's
-       arguments) */
-    if (folding() || (!depth && !reads_const) || operand.type().as_class() ||
+    if (folding() || (!depth && !of_call) || operand.type().as_class() ||
         operand.kind() == ExpressionKind::StringLiteral)
         return valued(e.value());
     /* (the objects there are now may not be written: a probe that reaches
@@ -492,8 +504,13 @@ Evaluated Evaluator::discard(Expression e)
        expression) */
     if (e.type().is_volatile())
         return violated(Violation::None, e);
-    if (e.kind() == ExpressionKind::Name)
-        return value(0);
+    if (e.kind() == ExpressionKind::Name) {
+        auto variable = e.named().as_variable();
+        if (!variable || !variable->type().as_reference() ||
+            context.has(
+                LanguageFeature::UnknownReferencesInConstantExpressions))
+            return value(0);
+    }
     return locate(e);
 }
 
@@ -559,8 +576,7 @@ Evaluated Evaluator::node(Expression e)
     case ExpressionKind::VariableBound:
         return discard(e.operand());
     case ExpressionKind::VariableSize:
-        return stated(e, "a variable length array's size is not a "
-                         "constant expression");
+        return violated(Violation::None, e);
     case ExpressionKind::LvalueToRvalue: {
         Type type = e.type();
         if (type.as_class())
@@ -626,6 +642,9 @@ Evaluated Evaluator::node(Expression e)
     case ExpressionKind::MemberCall:
     case ExpressionKind::IndirectCall:
         return call(e);
+    /* [ext:clang_blocks] [impl.clang]: no constant */
+    case ExpressionKind::BlockLiteral:
+        return violated(Violation::None, e);
     /* [temp.dep.constexpr]: its value is the instantiation's */
     case ExpressionKind::TemplateParameterValue:
     case ExpressionKind::Lambda:

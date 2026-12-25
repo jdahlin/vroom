@@ -117,7 +117,6 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
         if (alternate_entries[k] >= 0 && behavior.has(alternates[k].from))
             keyword_kinds[static_cast<size_t>(alternate_entries[k])] =
                 alternates[k].keyword;
-    fp16_keyword = keyword_entry("__fp16");
     for (size_t k = 0; k < owns.size(); k++)
         if (own_entries[k] >= 0 && behavior.has(owns[k].from))
             extension_kinds[static_cast<size_t>(own_entries[k])] =
@@ -148,6 +147,11 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
         names.declare_in(DeclaredNames::global_namespace,
                          tokens.files.identifiers.intern(name, strlen(name)) +
                              1,
+                         NameKind::TypeName);
+    /* ... and of -fms-compatibility, as MSVC's */
+    if (behavior.microsoft_compatibility)
+        names.declare_in(DeclaredNames::global_namespace,
+                         tokens.files.identifiers.intern("size_t", 6) + 1,
                          NameKind::TypeName);
     /* [ext:clang_builtin_templates] clang's predeclared templates
        (libc++'s common_type derives from the first, tuple_element uses the
@@ -328,6 +332,36 @@ bool Parser::undeclared_for_certain(uint32_t name, bool in_template,
     bool dependent = false;
     return names.lookup_unqualified(name, found, dependent) ==
            NameKind::NotDeclared;
+}
+
+/* [temp.names]/2: whether unqualified lookup finds nothing for `name`, before
+   a <.  [temp.dep]/4: "In the definition of a class or class template, the
+   scope of a dependent base class ([temp.dep.type]) is not examined during
+   unqualified name lookup" */
+bool Parser::undeclared_before_less(uint32_t name)
+{
+    return undeclared_for_certain(name, true) ||
+           (names.within_class_template_member() &&
+            (!collecting_members || deferring) &&
+            undeclared_for_certain(name, true, true));
+}
+
+bool Parser::names_dependent_base_member(uint32_t name)
+{
+    return tokens.files.behavior.microsoft_compatibility &&
+           names.within_class_template_member() &&
+           undeclared_for_certain(name, true, true);
+}
+
+/* the reserved identifiers ([lex.name]/3) the implementations use for their
+   extensions: __attribute__, __builtin_va_list */
+bool Parser::is_reserved(TokenIndex identifier) const
+{
+    OwnedBuffer spelling;
+    tokens.spelling(identifier, spelling.get());
+    const char *s = spelling.data();
+    return spelling.size() >= 2 && s[0] == '_' &&
+           (s[1] == '_' || (s[1] >= 'A' && s[1] <= 'Z'));
 }
 
 bool Parser::unparsed_may_declare(uint32_t name) const
@@ -571,7 +605,7 @@ NodeIndex Parser::unparsed_declaration()
                 erroneous = true;
             } else if (position > first) {
                 diagnostics.issue(DiagnosticId::ParseExpectedEndOfDeclaration,
-                                  tokens.location(position));
+                                  tokens.location(position - 1));
                 erroneous = true;
             }
             break;
@@ -627,7 +661,7 @@ NodeIndex Parser::unparsed_declaration()
                 if (position > first && !erroneous) {
                     diagnostics.issue(
                         DiagnosticId::ParseExpectedEndOfDeclaration,
-                        tokens.location(position));
+                        tokens.location(position - 1));
                     erroneous = true;
                 }
                 break;
@@ -647,6 +681,10 @@ NodeIndex Parser::unparsed_declaration()
                    inside a declaration, the declaration still ends at its
                    ';' */
                 if (alone)
+                    break;
+                /* (a '}' that closes nothing is where the next declaration
+                   starts, as in clang) */
+                if (closing == PreprocessingOpOrPunc::RightBrace)
                     break;
                 continue;
             }

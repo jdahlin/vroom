@@ -96,6 +96,7 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
     case ExpressionKind::PostIncrement:
     case ExpressionKind::DynamicCast:
     case ExpressionKind::VariableBound:
+    case ExpressionKind::BlockLiteral:
         shape.field(p.unary.glvalue);
         break;
     case ExpressionKind::Unary:

@@ -197,8 +197,8 @@ void FriendRules::friend_declaration(
         return;
     }
     if (flags.explicit_) {
-        context.not_yet(written, "class.friend",
-                        "a friend declaration without a type-specifier");
+        context.ill_formed(flags.explicit_, "class.friend",
+                           "'explicit' is invalid in friend declarations");
         return;
     }
     if (flags.virtual_) {
@@ -438,8 +438,12 @@ void FriendRules::friend_member(SyntaxElement written, SyntaxElement id,
             return;
         }
     }
-    auto chosen = befriend_named(befriending, *region, of_region, *meaning, id,
-                                 none_value);
+    auto chosen = [&] {
+        DeclaratorMeaning granted = *meaning;
+        granted.place.arguments_in = context.scope();
+        return befriend_named(befriending, *region, of_region, granted, id,
+                              none_value);
+    }();
     context.drop_parameters(meaning->parameters);
     if (!chosen)
         return;
@@ -460,6 +464,10 @@ void FriendRules::friend_member(SyntaxElement written, SyntaxElement id,
         return;
     }
     Function befriended = **chosen;
+    if (Checked same =
+            same_constexpr(context, id, befriended, flags.constexpr_.kind);
+        !same)
+        return;
     if (!AccessRules(context).befriended(context.location(meaning->id),
                                          befriended))
         return;
@@ -501,6 +509,14 @@ bool FriendRules::befriends_implicit_member(SyntaxElement id,
         context.ill_formed(id, "dcl.constexpr",
                            "non-constexpr declaration of '{}' follows "
                            "constexpr declaration",
+                           owner->name());
+        return true;
+    }
+    if (written == ConstexprKind::Constexpr &&
+        !of.has_constexpr_default_constructor()) {
+        context.ill_formed(id, "dcl.constexpr",
+                           "constexpr declaration of '{}' follows "
+                           "non-constexpr declaration",
                            owner->name());
         return true;
     }

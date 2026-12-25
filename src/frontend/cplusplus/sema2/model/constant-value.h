@@ -38,6 +38,13 @@ struct ConstantValue {
     friend constexpr bool operator==(ConstantValue, ConstantValue) = default;
 };
 
+/* [ext:clang_float16] _Float16, __bf16 or __fp16 */
+constexpr bool is_half_format(FundamentalType type)
+{
+    return type == FundamentalType::Float16 ||
+           type == FundamentalType::Bfloat16 || type == FundamentalType::Fp16;
+}
+
 /* a type whose constant needs both words */
 constexpr bool has_two_words(FundamentalType type)
 {

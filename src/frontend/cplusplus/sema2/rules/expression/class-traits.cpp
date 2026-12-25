@@ -216,6 +216,9 @@ ExpressionRules::unique_pieces(Location at, Class c, bool check_copyable,
 {
     if (Checked made = TemplateRules(context).complete(c); !made)
         return made.failure();
+    /* (a member of it was diagnosed) */
+    if (c.has_failed_member() || c.has_lost_members())
+        return UniqueExtent{};
     UniqueExtent none;
     if ((check_copyable &&
          !SpecialMemberRules(context).is_trivially_copyable(c)) ||
@@ -274,7 +277,7 @@ ExpressionRules::unique_pieces(Location at, Class c, bool check_copyable,
                                        "of a member of this type");
             size = 8 * whole->size;
         }
-        if (uint8_t width = member->bit_width()) {
+        if (uint32_t width = member->declared_bit_width()) {
             /* (a bit-field wider than its type has padding bits) */
             if (width > size)
                 return none;
@@ -499,8 +502,11 @@ Analysed<bool> ExpressionRules::class_query(Location at, TypeTraitKind trait,
             return true;
         if (!c)
             return object;
+        /* ([dcl.fct.def.default]/5: one deleted on its first declaration is
+           not user-provided) */
         if (c->is_aggregate())
-            return !c->provided_destructor();
+            return !c->provided_destructor() ||
+                   c->provided_destructor()->is_deleted();
         /* (a trivial destructor, not deleted: whoever may name it) */
         if (c->has_nontrivial_destructor() ||
             (c->destructor() && c->destructor()->is_deleted()) ||

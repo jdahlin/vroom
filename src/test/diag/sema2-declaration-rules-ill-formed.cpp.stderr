@@ -1,6 +1,3 @@
-sema2-declaration-rules-ill-formed.cpp:100:14: error: a type-name that lookup finds declared, not an undeclared name ([basic.lookup.unqual])
-  100 | struct ABC { ABCD ptr; };
-      |              ^
 sema2-declaration-rules-ill-formed.cpp:15:5: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
    15 |     swallow([=] { void h(T); });
       |     ^
@@ -83,6 +80,9 @@ sema2-declaration-rules-ill-formed.cpp:95:7: warning: duplicate 'short' declarat
 sema2-declaration-rules-ill-formed.cpp:96:11: warning: duplicate 'short' declaration specifier [-Wduplicate-decl-specifier]
    96 | short int short s2;
       |           ^
+sema2-declaration-rules-ill-formed.cpp:100:14: error: a type-name that names nothing declared [basic.lookup.unqual]
+  100 | struct ABC { ABCD ptr; };
+      |              ^
 sema2-declaration-rules-ill-formed.cpp:102:15: error: static assertion failed due to requirement '!__is_trivially_copyable(n13::ABC)' [dcl.pre]
   102 | static_assert(!__is_trivially_copyable(ABC));
       |               ^

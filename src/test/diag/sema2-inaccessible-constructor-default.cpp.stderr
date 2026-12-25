@@ -1,0 +1,7 @@
+sema2-inaccessible-constructor-default.cpp:5:38: error: a data member of an incomplete type [class.mem]
+    5 | template <class T> struct Member { T t; };
+      |                                      ^
+sema2-inaccessible-constructor-default.cpp:11:34: note: while substituting explicitly-specified template arguments into function template 'f'
+   11 | static_assert(__is_same(decltype(f<Hidden>(0)), int));
+      |                                  ^
+1 error generated.

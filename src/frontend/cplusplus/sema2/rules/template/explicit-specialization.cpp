@@ -71,6 +71,13 @@ SpecializationRules::specialized_declaration(ExplicitSpecialization written,
 {
     Checked result = done;
     SyntaxElement declared = syntax::specialized_declaration(written);
+    /* [temp.pre]/6 (a head within this one: that one is judged) */
+    Optional<Declaration> owner = context.scope().owner();
+    if (context.c_linkage() && !(owner && owner->as_class()) &&
+        !syntax::TemplateDeclaration::accepts(declared.kind()) &&
+        !ExplicitSpecialization::accepts(declared.kind()))
+        return context.ill_formed(written, "temp.pre",
+                                  "templates must have C++ linkage");
     /* (in a class) */
     if (MemberSimpleDeclaration::accepts(declared.kind())) {
         MemberSimpleDeclaration d(declared);
@@ -153,15 +160,24 @@ Checked SpecializationRules::template_headers(Scope member_of, bool templated,
     uint32_t needed = 0;
     if (templated)
         needed = 1;
+    Optional<Class> implicit;
     for (Optional<Scope> around = member_of;
          around && around->kind() == ScopeKind::Class;) {
         Class c = *around->owner()->as_class();
         if (c.explicitly() == Explicitly::Specialized)
             break;
-        if (c.specialization())
+        if (c.specialization()) {
             needed++;
-        around = c.scope();
+            implicit = c;
+        }
+        around = c.scope().outside_template_parameters();
     }
+    if (place.specialization_heads < needed && place.heads && implicit)
+        return context.ill_formed(at, "temp.expl.spec",
+                                  "template parameter list matching the "
+                                  "non-templated nested type '{}' should be "
+                                  "empty ('template<>')",
+                                  Type::of_class(*implicit));
     if (place.specialization_heads < needed)
         return context.ill_formed(at, "temp.expl.spec",
                                   "template specialization requires "
@@ -586,18 +602,9 @@ Checked SpecializationRules::explicit_function_specialization(
                                                      *meaning);
     if (!meaning)
         return meaning.failure();
-    /* [class.ctor]/1 (CWG1435): "out-of-line constructor ... cannot have
-       template arguments" (clang) */
-    if (specifiers.typeless && syntax::is_template_id(meaning->id) &&
-        target->kind() == ScopeKind::Class &&
-        context.name(syntax::unqualified_name(meaning->id).name) ==
-            target->owner()->name())
-        return context.ill_formed(meaning->id, "class.ctor",
-                                  "a constructor's declarator-id shall not be "
-                                  "a template-id");
-    if (!rules.names_typeless(specifiers.typeless, *meaning))
-        return context.not_yet(written, "temp.expl.spec",
-                               "this explicit specialization");
+    if (Checked named = specialized_typeless(specifiers, *meaning, *target);
+        !named)
+        return named.failure();
     if (Checked checked = rules.return_placeholder(specifiers, *meaning);
         !checked)
         return checked.failure();
@@ -757,7 +764,8 @@ SpecializationRules::specialized_function(const DeclaratorMeaning &meaning,
                                   Declaration(*chosen));
     if (auto made = chosen->specialization();
         made && kept_by_class_template(made->of()) && dependent(*made))
-        context.kept_specializations.append(chosen->index());
+        context.kept_specializations.append(
+            {.function = chosen->index(), .of = chosen->index()});
     if (chosen->explicitly() == Explicitly::Specialized) {
         if (Checked same = same_constexpr(context, id, *chosen,
                                           specifiers.constexpr_.kind);
@@ -838,6 +846,40 @@ Checked SpecializationRules::explicit_member_specialization_declaration(
                                      written);
 }
 
+/* [dcl.type]/3: an explicit specialization in `target` without a
+   type-specifier declares a constructor, a destructor or a conversion
+   function */
+Checked
+SpecializationRules::specialized_typeless(const DeclSpecifiers &specifiers,
+                                          const DeclaratorMeaning &meaning,
+                                          Scope target)
+{
+    bool constructor_name =
+        specifiers.typeless && target.kind() == ScopeKind::Class &&
+        !syntax::destructor_declarator_id(meaning.id) &&
+        context.name(syntax::unqualified_name(meaning.id).name) ==
+            target.owner()->name();
+    /* [class.ctor]/1 (CWG1435): "out-of-line constructor ... cannot have
+       template arguments" (clang) */
+    if (constructor_name && meaning.function &&
+        syntax::is_template_id(meaning.id))
+        return context.ill_formed(meaning.id, "class.ctor",
+                                  "a constructor's declarator-id shall not be "
+                                  "a template-id");
+    if (rules.names_typeless(specifiers.typeless, meaning))
+        return done;
+    /* [class.qual]/2 (CWG147): "the name is instead considered to name the
+       constructor of class C", which A<int>::A<int>(A<int>::a) then takes
+       for the type of a variable */
+    if (constructor_name)
+        return context.ill_formed(
+            syntax::unqualified_name(meaning.id).name, "class.qual",
+            "qualified reference to '{}' is a constructor name rather than a "
+            "type in this context",
+            target.owner()->name());
+    return rules.no_constructor(meaning);
+}
+
 Checked SpecializationRules::specialization_declarator(
     syntax::DeclSpecifierSeq written_specifiers,
     AttributeSpecifierSeq attributes, const SpecializationDeclarator &parts,
@@ -873,9 +915,9 @@ Checked SpecializationRules::specialization_declarator(
     access.waived();
     if (!meaning)
         return meaning.failure();
-    if (!rules.names_typeless(specifiers.typeless, *meaning))
-        return context.not_yet(written, "temp.expl.spec",
-                               "this explicit-specialization");
+    if (Checked named = specialized_typeless(specifiers, *meaning, *target);
+        !named)
+        return named;
     meaning =
         entity_attributes(context, specifiers.attributes, specifiers.effects,
                           parts.gnu, *meaning, meaning->declared(false, false));
@@ -897,6 +939,12 @@ Checked SpecializationRules::specialization_declarator(
     if (!declared)
         return declared.failure();
     context.used_by.entity = *declared;
+    if (!place.specializes_member_template)
+        if (Checked counted = template_headers(
+                declared->scope(), declared->specialization().has_value(),
+                meaning->id);
+            !counted)
+            return counted;
     return FunctionRules(rules).noreturn_declared(
         *meaning, specifiers.attributes, *declared, true);
 }
@@ -922,6 +970,13 @@ SpecializationRules::specialized_static_member(const DeclaratorMeaning &meaning,
     Optional<Variable> member;
     if (auto found = context.scope().find(name))
         member = found->as_variable();
+    if (member && !member->instantiated_from())
+        if (Checked counted =
+                template_headers(context.scope(), false, meaning.id);
+            !counted)
+            return counted;
+    if (meaning.place.qualified && !context.scope().find(name))
+        return rules.no_previous_declaration(meaning, false, true);
     if (!member || !member->instantiated_from())
         return context.not_yet(meaning.id, "temp.expl.spec",
                                "this explicit-specialization");
@@ -1079,6 +1134,9 @@ SpecializationRules::named_specialization(
        `own` of the one chosen alone) */
     constexpr uint32_t whole = TemplateRules::whole_type;
     Optional<Template> best;
+    /* (the class's arguments decide whether the constraints of the ones
+       that matched so far hold) */
+    bool undecided = false;
     while (!left.empty()) {
         uint32_t next = 0;
         for (uint32_t i = 1; i < left.size(); i++)
@@ -1087,7 +1145,7 @@ SpecializationRules::named_specialization(
         Template t = left[next];
         left[next] = left[left.size() - 1];
         left.resize(left.size() - 1);
-        if (best && templates.more_specialized(*best, t, whole))
+        if (best && !undecided && templates.more_specialized(*best, t, whole))
             continue;
         /* [temp.deduct]/2: a template the explicit arguments do not fit is
            not the one */
@@ -1104,7 +1162,8 @@ SpecializationRules::named_specialization(
             Scope around = context.scope();
             if (granting)
                 around = granting->members();
-            EnteredScope in(context, around);
+            EnteredScope in(context,
+                            meaning.place.arguments_in.value_or(around));
             Diagnostics::Trap trap(context);
             Checked checked = done;
             if (meaning.place.template_id)
@@ -1128,12 +1187,26 @@ SpecializationRules::named_specialization(
             !(pattern->as_function()->parameters().object_qualifiers() ==
               declared.object_qualifiers()))
             continue;
+        Restore<bool> later(templates.constraints_later,
+                            kept_by_class_template(t));
+        templates.constraints_undecided = false;
         auto made = templates.declared_specialization(t, meaning.type, declared,
                                                       given.span(), with);
         if (!made)
             return made.failure();
         if (!*made)
             continue;
+        if (undecided && templates.more_specialized(*best, t, whole)) {
+            context.kept_specializations.append(
+                {.function = named.chosen->index(), .of = (*made)->index()});
+            undecided = templates.constraints_undecided;
+            continue;
+        }
+        if (!best && templates.constraints_undecided) {
+            undecided = true;
+            context.kept_specializations.append(
+                {.function = (*made)->index(), .of = (*made)->index()});
+        }
         if (!best) {
             named.chosen = *made;
             best = t;

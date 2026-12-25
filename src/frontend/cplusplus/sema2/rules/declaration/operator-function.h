@@ -19,6 +19,7 @@ class OperatorFunctionRules
                               bool member, bool static_);
     /* ... /7: a parameter of class or enumeration type, or a reference */
     static bool has_class_operand(ParameterList parameters);
+    Checked postfix_parameter(Name name, ParameterList parameters, bool member);
 
   private:
     /* [over.oper]: an operator function's declaration */

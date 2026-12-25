@@ -126,6 +126,38 @@ ExpressionRules::destroyed_by_template(Type destroyed, SyntaxElement name,
     return Optional<Type>();
 }
 
+/* `~name`, or `name<...>::~name<...>` of the one name, that is declared
+   nowhere here (none: another) */
+Analysed<Optional<Type>>
+ExpressionRules::destroyed_later(syntax::DestructorName name)
+{
+    syntax::UnqualifiedName written = syntax::unqualified_name(name.type);
+    if (!written.name.is_identifier() ||
+        (!name.type.is_token() && !written.template_id))
+        return Optional<Type>();
+    if (name.qualifier) {
+        ScratchFrame<SyntaxElement> levels(context.scratch);
+        (void)syntax::nested_name_components(name.qualifier, &levels);
+        SyntaxElement first = syntax::unqualified_name(levels[0]).name;
+        if (levels.size() != 1 || !written.template_id ||
+            !first.is_identifier() ||
+            !(context.name(first) == context.name(written.name)))
+            return Optional<Type>();
+    }
+    auto visible = NameLookup(context).unqualified(context.name(written.name),
+                                                   written.name);
+    if (!visible)
+        return visible.failure();
+    if (!visible->empty())
+        return Optional<Type>();
+    DeclarationRules declarations(context);
+    auto named = TemplateArgumentRules(declarations)
+                     .written_member_name(Type::placeholder(), written);
+    if (!named)
+        return named.failure();
+    return Optional<Type>(*named);
+}
+
 /* the type a qualified destructor's name names (none: `I::~I`, looked up as
    the unqualified name is) */
 Analysed<Optional<Type>> ExpressionRules::destroyed_by_qualified(
@@ -219,24 +251,22 @@ ExpressionRules::destructor_call(PostfixOperationCall written,
             return injected.failure();
         named = *injected;
     }
-    if (name.qualifier) {
+    /* [basic.lookup.classref]/3, /4: a name not found here may be found in the
+       class of a dependent object, at instantiation */
+    bool later = false;
+    if (!named && glvalue.is_type_dependent()) {
+        auto unfound = destroyed_later(name);
+        if (!unfound)
+            return unfound.failure();
+        named = *unfound;
+        later = named.has_value();
+    }
+    if (name.qualifier && !later) {
         auto qualified = destroyed_by_qualified(at, name, glvalue);
         if (!qualified)
             return qualified.failure();
         if (*qualified)
             named = *qualified;
-    }
-    /* [basic.lookup.classref]/3: a name not found here may be found in the
-       class of a dependent object, at instantiation */
-    if (!named && !name.qualifier && glvalue.is_type_dependent() &&
-        name.type.is_identifier()) {
-        auto visible =
-            NameLookup(context).unqualified(context.name(name.type), name.type);
-        if (!visible)
-            return visible.failure();
-        if (visible->empty())
-            named = context.dependent_name_type(Type::placeholder(),
-                                                context.name(name.type));
     }
     if (!named) {
         auto type = DeclarationRules(context).simple_type_specifier(name.type);
@@ -480,7 +510,9 @@ Analysed<Expression> ExpressionRules::destructor_values(Location at,
         object = new (context) Materialize(object);
     auto c = type.as_class();
     if (!c) {
-        if (!type.is_scalar() || !same_unqualified(type, named))
+        /* ([ext:gnu_vector_size]: a vector's is one too) */
+        if ((!type.is_scalar() && !type.as_vector()) ||
+            !same_unqualified(type, named))
             return context.ill_formed(
                 at, "expr.prim.id.dtor",
                 "the type of object expression ('{}') does not match the "

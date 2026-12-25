@@ -159,15 +159,23 @@ def verdicts(job):
         if crash_line is None:
             return 'skip=clang-crashed'
     syntax, err = set(), set()
+    elsewhere = False
+    # (a line marker may name the test's file with a directory; "./NAME" is a
+    # copy the test includes of itself)
+    def is_main(path):
+        return path == name or (path.endswith('/' + name) and path != './' + name)
     for m in CLANG_ERROR.finditer(c[2]):
-        if m.group(1) != name:
+        if not is_main(m.group(1)):
+            # line 0: an error in another file, as the suite counts v++'s
+            if m.group(3) not in SYNTAX_CATEGORIES and m.group(1) != './' + name:
+                elsewhere = True
             continue
         (syntax if m.group(3) in SYNTAX_CATEGORIES else err).add(int(m.group(2)))
     outermost, last_is_error = None, False
     raw = set(err)
     for m in list(CLANG_DIAGNOSTIC.finditer(c[2])) + [None]:
         if m is None or m.group(3) != 'note':
-            if outermost is not None and outermost[0] == name:
+            if outermost is not None and is_main(outermost[0]):
                 err.add(outermost[1])
             outermost = None
             if m is not None:
@@ -176,6 +184,8 @@ def verdicts(job):
             outermost = (m.group(1), int(m.group(2)))
     inst = err - raw
     fatal = re.search(r'^[^:\n]+:(\d+):\d+: fatal error:', c[2], re.M)
+    if elsewhere and not fatal:
+        err.add(0)
 
     def join(x):
         return ','.join(str(n) for n in sorted(x))

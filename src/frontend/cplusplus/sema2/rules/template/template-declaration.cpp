@@ -108,14 +108,6 @@ static Checked template_redeclared(Context &context, SyntaxElement id,
 void TemplateDeclarationRules::template_declaration(
     syntax::TemplateDeclaration written)
 {
-    /* [temp.pre]/6: "A template, a template explicit specialization, or a
-       class template partial specialization shall not have C linkage" (a
-       class's members have C++ linkage, [dcl.link]/5) */
-    if (context.c_linkage() && !context.scope().owner()) {
-        context.ill_formed(written, "temp.pre",
-                           "a template with C language linkage");
-        return;
-    }
     Restore<bool> collecting(context.collecting_obligations, true);
     context.obligations.clear();
     DeferredHeadAccess access(context);
@@ -147,6 +139,8 @@ void TemplateDeclarationRules::template_declaration(
         context.nesting.member_heads = place.heads;
     if (!TemplateParameterRules(rules).template_head(written.template_head(),
                                                      &parameters))
+        return;
+    if (!no_c_linkage(written, declared, parameters))
         return;
     bool abbreviated = !placeholders.empty();
     if (abbreviated) {
@@ -551,7 +545,8 @@ TemplateDeclarationRules::member_function_template_declared(
 {
     /* [dcl.fct.def.general]/1: they appertain to the template's
        specializations, as to a function's */
-    DeclSpecifiers specifiers{.placeholder_allowed = true,
+    DeclSpecifiers specifiers{.attributes = leading,
+                              .placeholder_allowed = true,
                               .class_template_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
     if (written_specifiers)
@@ -813,14 +808,15 @@ TemplateDeclarationRules::explicit_instantiation(ExplicitInstantiation written)
             /* /3: "An explicit instantiation shall not use a
                storage-class-specifier ... An explicit instantiation of a
                function template ... shall not use the inline, constexpr,
-               or consteval specifiers" */
+               or consteval specifiers" (of a variable's, the declarator
+               tells) */
             if (specifiers.inline_ ||
-                specifiers.constexpr_.kind != ConstexprKind::None ||
+                specifiers.constexpr_.kind == ConstexprKind::Consteval ||
                 specifiers.storage.kind != StorageClass::None) {
                 result = context.ill_formed(
                     d.decl_specifier_seq(), "temp.explicit",
-                    "an explicit instantiation with a storage class, inline, "
-                    "constexpr or consteval specifier");
+                    "an explicit instantiation with a storage class, inline "
+                    "or consteval specifier");
                 return;
             }
             if (specifiers.typedef_ || specifiers.friend_ ||
@@ -884,7 +880,8 @@ TemplateDeclarationRules::explicit_instantiation(ExplicitInstantiation written)
 }
 
 /* [temp.explicit]/4: in an enclosing namespace of its template, the
-   template's for an unqualified name; [temp.spec]/5.1, [temp.explicit]/14:
+   template's for an unqualified name ([impl.clang]: not asked of a variable
+   template's, which a using-directive may find); [temp.spec]/5.1, [temp.explicit]/14:
    defined once, and declared before */
 Checked TemplateDeclarationRules::may_instantiate(SyntaxElement at,
                                                   Declaration named,
@@ -893,8 +890,9 @@ Checked TemplateDeclarationRules::may_instantiate(SyntaxElement at,
                                                   bool definition)
 {
     if (!context.scope().encloses(named.scope()) ||
-        (!qualified && !SpecializationRules(rules, place)
-                            .in_namespace_of(context.scope(), named)))
+        (!qualified && !named.as_variable() &&
+         !SpecializationRules(rules, place)
+              .in_namespace_of(context.scope(), named)))
         return context.ill_formed(at, "temp.explicit",
                                   "explicit instantiation of '{}' not in its "
                                   "template's namespace",
@@ -1118,6 +1116,17 @@ Checked TemplateDeclarationRules::explicitly_instantiated_function(
     if (Checked checked = rules.return_placeholder(specifiers, *meaning);
         !checked)
         return checked.failure();
+    /* /3; [dcl.constexpr]/9: "A constexpr specifier used in an object
+       declaration declares the object as const" */
+    if (specifiers.constexpr_.kind == ConstexprKind::Constexpr) {
+        if (meaning->function)
+            return context.ill_formed(specifiers.constexpr_.at, "temp.explicit",
+                                      "explicit instantiation cannot be "
+                                      "'constexpr'");
+        DeclaratorMeaning constant = *meaning;
+        constant.type = context.qualified(constant.type, {.const_ = true});
+        meaning = constant;
+    }
     if (!meaning->function) {
         if (syntax::is_template_id(meaning->id))
             return VariableTemplateRules(rules, place)
@@ -1315,11 +1324,11 @@ static Scope default_argument_scope(Context &context, uint32_t i,
                                     const ScratchFrame<TemplateParameter> &all)
 {
     Scope region = context.scope();
-    bool names_later = false;
-    for (uint32_t k = i; given && k < all.size(); k++)
-        names_later =
-            names_later || (all[k].name && names(context, given, *all[k].name));
-    if (!names_later)
+    bool named = false;
+    for (TemplateParameter later : std::views::drop(all, i))
+        named = named ||
+                (given && later.name && names(context, given, *later.name));
+    if (!named)
         return region;
     ScratchFrame<TemplateParameter> earlier(context.scratch);
     for (uint32_t k = 0; k < i; k++)
@@ -1388,17 +1397,12 @@ Checked TemplateParameterRules::default_arguments(
                         return done;
                     }
                     Template own = context.parameter_template(parameter);
-                    auto matches = TemplateRules(context).template_matches(
-                        own, context.named_template(*named),
-                        context.location(given));
-                    if (!matches)
-                        return matches.failure();
-                    if (!*matches)
-                        return context.ill_formed(
-                            given, "temp.arg.template",
-                            "template template argument has different "
-                            "template parameters than its corresponding "
-                            "template template parameter");
+                    if (Checked matches =
+                            TemplateRules(context).template_matches(
+                                own, context.named_template(*named),
+                                context.location(given), {}, {});
+                        !matches)
+                        return matches;
                     parameter.default_template = named->template_index();
                     return done;
                 }
@@ -1440,7 +1444,13 @@ Checked TemplateParameterRules::default_arguments(
         });
         /* (the other default arguments all the same) */
         if (!analysed) {
-            failed.add(analysed);
+            Failed failure = analysed.failure();
+            if (context.stems_from_error(failure) && !context.is_trapping()) {
+                parameter.default_refused = true;
+                parameters->set(i, parameter);
+            } else {
+                failed.add(analysed);
+            }
             i++;
             continue;
         }
@@ -1572,7 +1582,7 @@ Checked TemplateParameterRules::non_type_parameter(
         DeclSpecifiers specifiers{.placeholder_allowed = true,
                                   .class_template_allowed = true,
                                   .constrains = false};
-        type = rules.decl_specifier_seq(written.decl_specifier_seq(), false,
+        type = rules.decl_specifier_seq(written.decl_specifier_seq(), true,
                                         specifiers);
         /* [temp.param]/8: "A storage class shall not be specified in a
            template-parameter declaration." */
@@ -1591,6 +1601,11 @@ Checked TemplateParameterRules::non_type_parameter(
             if (Checked checked = rules.not_constinit(specifiers); !checked)
                 return checked;
     }
+    /* ([impl.clang]: one whose type is in error is an int, and the template
+       is declared) */
+    if (!type && type.failure().why == Failure::Diagnosed &&
+        !context.is_trapping())
+        type = Type::fundamental(FundamentalType::Int);
     if (!type)
         return type.failure();
     TemplateParameter parameter{.kind = TemplateParameterKind::NonType,
@@ -1630,10 +1645,11 @@ Checked TemplateParameterRules::non_type_parameter(
         type = context.pack_expansion(*type);
     /* (a lambda-expression's may be in the pattern of an expansion) */
     Location named_at = parameter_at(context, written, id);
-    if (Checked checked = expanded(context, *type, named_at,
-                                   "non-type template parameter type");
-        !checked)
-        return checked.failure();
+    if (!context.within.in_expanded_head)
+        if (Checked checked = expanded(context, *type, named_at,
+                                       "non-type template parameter type");
+            !checked)
+            return checked.failure();
     parameter.pack = pack;
     parameter.position.pack = pack;
     if (id) {
@@ -2650,6 +2666,56 @@ Failed TemplateDeclarationRules::other_template_head(
                            "a redeclaration with another template-head");
 }
 
+/* [temp.over.link]/6: "Two template-heads are equivalent if their
+   template-parameter-lists have the same length, corresponding
+   template-parameters are equivalent and are both declared with
+   type-constraints that are equivalent if either template-parameter is
+   declared with a type-constraint, and if either template-head has a
+   requires-clause, they both have requires-clauses and the corresponding
+   constraint-expressions are equivalent." */
+Context::OtherConstraints TemplateDeclarationRules::other_constraints(
+    SyntaxElement id, Template earlier,
+    const ScratchFrame<TemplateParameter> &parameters,
+    const TemplateConstraints &constraints)
+{
+    TemplateRules templates(context);
+    auto written = [&](Optional<ExpressionIndex> constraint) {
+        Optional<Expression> value;
+        if (constraint)
+            value = context.expression(*constraint);
+        return value;
+    };
+    for (uint32_t i = 0; i < parameters.size(); i++) {
+        TemplateParameter mine = parameters[i];
+        TemplateParameter before = earlier.parameter(i);
+        Optional<Expression> constraint = written(mine.type_constraint);
+        if (templates.equivalent(constraint, written(before.type_constraint)) !=
+            Equivalence::Different)
+            continue;
+        if (constraint)
+            return {.where = constraint->where(), .type_constraint = true};
+        return {.where = mine.where, .type_constraint = true};
+    }
+    if (constraints.requires_clause)
+        return {.where = constraints.requires_clause->where()};
+    return {.where = context.location(id)};
+}
+
+Failed
+TemplateDeclarationRules::constraints_differ(Context &context, Template earlier,
+                                             Context::OtherConstraints of)
+{
+    const char *which = "requires clause";
+    if (of.type_constraint)
+        which = "type constraint";
+    Failed failed =
+        context.ill_formed(of.where, "temp.over.link",
+                           "{} differs in template redeclaration", which);
+    context.note(Declaration(earlier).where(),
+                 "previous template declaration is here");
+    return failed;
+}
+
 Analysed<Template> TemplateDeclarationRules::template_named(
     SyntaxElement id, DeclarationKind templated,
     const ScratchFrame<TemplateParameter> &parameters,
@@ -2668,6 +2734,9 @@ Analysed<Template> TemplateDeclarationRules::template_named(
     Scope around = *context.scope().enclosing();
     {
         EnteredScope in(context, around);
+        if (templated == DeclarationKind::Class ||
+            templated == DeclarationKind::TypeAlias)
+            redeclared_parameter(context, context.location(id), name);
         if (Checked own = type_after_using(context, id, name); !own)
             return own.failure();
     }
@@ -2700,29 +2769,24 @@ Analysed<Template> TemplateDeclarationRules::template_named(
                                   "redefinition as a different kind of "
                                   "entity");
     /* (a friend declaration in a class template declared it, its parameters
-       below that template's) */
-    uint16_t written = earlier->depth();
-    if (was_hidden && !parameters.empty())
-        written = parameters[0].position.depth;
-    ComparedDepths compared(context, earlier->depth(), written);
+       below that template's; a class template specialization's member
+       template, those of its pattern) */
+    ComparedDepths compared(context, *earlier, parameters);
     if (same_template_head(*earlier, parameters) != Equivalence::Same)
         return other_template_head(id, *earlier, parameters);
     /* [temp.over.link]/6: its constraints too (the first declaration's
-       having none is part of it) */
-    Equivalence same =
-        TemplateRules(context).equivalent(earlier->constraints(), constraints);
+       having none is part of it; a class template specialization's member
+       template has its pattern's) */
+    Equivalence same = TemplateRules(context).equivalent(
+        earlier->constraints_written().constraints(), constraints);
     if (same == Equivalence::Unknown)
         return context.not_yet(id, "temp.over.link",
                                "a redeclaration whose requires-clause has "
                                "this dependent expression");
-    if (same == Equivalence::Different) {
-        Location clause = context.location(id);
-        if (constraints.requires_clause)
-            clause = constraints.requires_clause->where();
-        return context.ill_formed(clause, "temp.over.link",
-                                  "requires clause differs in template "
-                                  "redeclaration");
-    }
+    if (same == Equivalence::Different)
+        return constraints_differ(
+            context, *earlier,
+            other_constraints(id, *earlier, parameters, constraints));
     /* [basic.def.odr]/1 */
     if (definition && earlier->is_defined() &&
         !SpecializationRules(rules, place).respecializes(*earlier))

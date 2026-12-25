@@ -63,6 +63,12 @@ FunctionRules::function_declarator(const DeclaratorMeaning &meaning,
     if (meaning.place.qualified &&
         declared->where() == context.location(meaning.id))
         return rules.no_previous_declaration(meaning, true, false);
+    /* [class.mfct]/1, but for an explicit specialization's declaration */
+    if (meaning.place.qualified && !meaning.place.template_id &&
+        declared->scope().kind() == ScopeKind::Class)
+        return context.ill_formed(meaning.id, "class.mfct",
+                                  "out-of-line declaration of a member must "
+                                  "be a definition");
     /* (its first declaration: where it was declared) */
     return noreturn_declared(meaning, specifiers.attributes,
                              Function(*declared),
@@ -334,7 +340,7 @@ Checked FunctionRules::redeclared_function(const WrittenFunction &written,
     }
     /* [over.load]/2.1: "Function declarations that differ only in the
        return type ... cannot be overloaded" */
-    if (!same_return)
+    if (!same_return && !written.specifiers.type_unknown)
         return context.ill_formed(id, "over.load",
                                   "functions that differ only in their "
                                   "return type cannot be overloaded");
@@ -404,7 +410,8 @@ Checked FunctionRules::revealed_friend(const WrittenFunction &written,
         context.note(hidden.where(), "previous declaration is here");
         return failed;
     }
-    if (!(hidden.declared_return_type() == written.returns))
+    if (!(hidden.declared_return_type() == written.returns) &&
+        !written.specifiers.type_unknown)
         return context.ill_formed(id, "over.load",
                                   "functions that differ only in their "
                                   "return type cannot be overloaded");
@@ -425,8 +432,6 @@ Checked FunctionRules::revealed_friend(const WrittenFunction &written,
                                                  written.meaning.parameters);
         !merged)
         return merged;
-    if (hidden.is_defaulted())
-        hidden.mark_comparison_redeclared(context);
     context.reveal(hidden);
     return done;
 }
@@ -437,6 +442,14 @@ FunctionRules::first_declared_function(const WrittenFunction &written,
                                        bool is_main)
 {
     SyntaxElement id = written.meaning.id;
+    /* [dcl.meaning]/3: a qualified one that redeclares none is in error (the
+       caller says so): no overload beside those there are */
+    if (written.meaning.place.qualified &&
+        context.declarations_here(written.name).first())
+        return context.declare_hidden_function(
+            context.scope(), context.location(id), written.name,
+            written.returns, written.meaning.parameters,
+            written.specifiers.constexpr_.kind);
     if (!written.static_)
         if (Checked checked =
                 LinkageRules(context).c_conflict(id, written.name, true);
@@ -476,6 +489,9 @@ FunctionRules::function_entity(const DeclaratorMeaning &meaning, Type returns,
                                const DeclSpecifiers &specifiers)
 {
     SyntaxElement id = meaning.id;
+    if (specifiers.auto_storage)
+        return context.ill_formed(specifiers.auto_storage, "dcl.stc",
+                                  "illegal storage class on function");
     bool static_ = specifiers.storage.kind == StorageClass::Static;
     if (Checked checked = rules.not_thread_local(specifiers); !checked)
         return checked.failure();
@@ -518,11 +534,17 @@ FunctionRules::function_entity(const DeclaratorMeaning &meaning, Type returns,
                 id, name, returns, parameters, static_, specifiers.inline_);
             !checked)
             return checked.failure();
+    bool refused = false;
     if (name.is_operator() || name.is_literal_operator())
+        /* (one ill-formed is declared too: [impl.clang], the calls of it are
+           no errors of their own) */
         if (Checked checked = OperatorFunctionRules(context).operator_function(
                 context.location(id), name, parameters, member, false);
-            !checked)
-            return checked.failure();
+            !checked) {
+            if (checked.failure().why != Failure::Diagnosed)
+                return checked.failure();
+            refused = true;
+        }
     LookupResult here = context.declarations_here(name);
     for (auto entry = here.begin(); entry != here.end(); ++entry) {
         auto same = same_function(written, *entry, entry.entry());
@@ -540,7 +562,12 @@ FunctionRules::function_entity(const DeclaratorMeaning &meaning, Type returns,
             return checked.failure();
         return *hidden;
     }
-    return first_declared_function(written, *is_main);
+    auto first = first_declared_function(written, *is_main);
+    if (first && refused) {
+        Function ill_formed = *first;
+        ill_formed.mark_refused(context);
+    }
+    return first;
 }
 
 /* [ext:gnu_library_builtins]: of the C library's signature, void

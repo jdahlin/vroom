@@ -52,6 +52,7 @@ common::FloatFormat SourceReader::float_format(FundamentalType type) const
     case FundamentalType::LongDouble:
         break;
     case FundamentalType::Float16:
+    case FundamentalType::Fp16:
         return common::FloatFormat::Binary16;
     case FundamentalType::Bfloat16:
         return common::FloatFormat::BFloat16;
@@ -122,7 +123,7 @@ uint64_t SourceReader::half_kept(uint16_t bits, FundamentalType type) const
 void SourceReader::write_floating(ConstantValue value, FundamentalType type,
                                   uint8_t *bytes) const
 {
-    if (type == FundamentalType::Float16 || type == FundamentalType::Bfloat16) {
+    if (is_half_format(type)) {
         uint16_t half = half_storage(value.low, type);
         memcpy(bytes, &half, sizeof half);
         return;
@@ -223,9 +224,7 @@ Optional<common::Comparison> comparison(BinaryOperator op)
 static bool is_floating(FundamentalType type)
 {
     return type == FundamentalType::Float || type == FundamentalType::Double ||
-           type == FundamentalType::Float16 ||
-           type == FundamentalType::Bfloat16 ||
-           type == FundamentalType::LongDouble ||
+           is_half_format(type) || type == FundamentalType::LongDouble ||
            type == FundamentalType::Float128;
 }
 

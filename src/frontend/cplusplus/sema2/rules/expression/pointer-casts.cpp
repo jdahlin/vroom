@@ -63,7 +63,8 @@ const char *cast_spelling(WrittenCast kinds)
 /* `to` has every const and volatile of `from` */
 static bool keeps(CvQualifiers from, CvQualifiers to)
 {
-    return (!from.const_ || to.const_) && (!from.volatile_ || to.volatile_);
+    to.space = from.space;
+    return from.within(to);
 }
 
 /* what a type is a pointer, a pointer to member or an array of (none:
@@ -157,9 +158,10 @@ Checked ExpressionRules::downcast(Location at, WrittenCast kinds, Class base,
 Checked ExpressionRules::upcast(Location at, WrittenCast kinds, Class derived,
                                 Class base)
 {
-    if (derived.find_base(base).count > 1)
-        return context.not_yet(at, "conv.ptr",
-                               "a conversion to an ambiguous base class");
+    if (Checked checked = InitializationRules(context).base_conversion(
+            at, derived, base, false);
+        !checked)
+        return checked;
     if (kinds == WrittenCast::Static)
         return AccessRules(context).base_accessible(at, derived, base);
     return done;
@@ -207,6 +209,10 @@ Analysed<Expression> ExpressionRules::pointer_cast(Location at, Type to,
     bool by_const = cast_by_const(kinds);
     bool kept = keeps(pointee.qualifiers(), target.qualifiers());
     bool alike = similar_types(from, result);
+    /* [ext:clang_address_space]: to another one only a C-style cast */
+    if (kinds != WrittenCast::Notation && kinds != WrittenCast::Functional &&
+        pointee.qualifiers().space != target.qualifiers().space)
+        return no_cast(at, kinds, value, to);
     /* [expr.static.cast]/4: the implicit conversions (of similar types
        through an array, by const_cast's rule below) */
     if (by_static && !(pointee.as_array() && target.as_array())) {

@@ -22,27 +22,44 @@ static Type pointed_type(Expression argument)
     return argument.type().as_pointer()->pointee();
 }
 
-/* element `i` of the array of `type` the pointer `from` is into; `bytes`: as
-   memcmp and memchr, which [impl.clang] read the elements of arrays of
-   narrow character types alone in a constant expression */
-Evaluated Evaluator::element_at(Expression at, ConstantAddress from, uint64_t i,
-                                Type type, bool bytes)
+/* the elements of `type` from `first` on, read one by one: `left` of them, to
+   the end of their array ([expr.add]/4) */
+struct Evaluator::ReadArray {
+    ConstantAddress first;
+    Type type;
+    /* as unsigned char */
+    bool bytes = false;
+    uint64_t left = UINT64_MAX;
+};
+
+Evaluator::ReadArray Evaluator::read_array(ConstantAddress from, Type type,
+                                           bool bytes)
 {
-    auto layout = context.layout(type);
-    if (!type.is_integral() || !layout || !layout->size)
+    ReadArray array{.first = from, .type = type, .bytes = bytes};
+    FoundSubobject found;
+    if (array_of(from, type, found) && found.count)
+        array.left = *found.count -
+                     (from.offset() - found.first) / context.layout(type)->size;
+    return array;
+}
+
+Evaluated Evaluator::element_at(Expression at, const ReadArray &array,
+                                uint64_t i)
+{
+    ConstantAddress from = array.first;
+    auto layout = context.layout(array.type);
+    if (!array.type.is_integral() || !layout || !layout->size)
         return unsupported(at, "this builtin on objects of this type");
-    if (bytes && !type.is_byte_character())
-        return stated(at, "only arrays of narrow character types can be read "
-                          "as bytes in a constant expression");
-    uint64_t step = layout->size;
-    if (from.is_past_end())
+    if (from.is_past_end() || i >= array.left)
         return stated(at, "read of dereferenced one-past-the-end pointer is "
                           "not allowed in a constant expression");
+    uint64_t step = layout->size;
     if (i > (UINT32_MAX - from.offset()) / step)
         return unsupported(at, "this builtin on so large an object");
-    Evaluated element = load_scalar(
-        at, from.moved(static_cast<uint32_t>(i * step)), type, none_value);
-    if (!element || !bytes)
+    Evaluated element =
+        load_scalar(at, from.moved(static_cast<uint32_t>(i * step)), array.type,
+                    none_value);
+    if (!element || !array.bytes)
         return element;
     return value(element.value & 0xff);
 }
@@ -69,16 +86,29 @@ Evaluated Evaluator::compared_elements(Expression call, bool strings,
             return given;
         count = given.value;
     }
+    if (!count)
+        return value(0);
+    if (left.address().is_null() || right.address().is_null())
+        return null_read(call);
     Type type = pointed_type(a);
     Type other = pointed_type(b);
+    if (bytes && !type.is_void() && !other.is_void() &&
+        !(type.is_byte_character() && other.is_byte_character())) {
+        (void)violated(Violation::ComparedTypes, call);
+        failure.type = type;
+        failure.other = other;
+        return {};
+    }
+    ReadArray first = read_array(left.address(), type, bytes);
+    ReadArray second = read_array(right.address(), other, bytes);
     bool is_signed = !bytes && context.is_signed(type.representation());
     for (uint64_t i = 0; i < count; i++) {
         if (++steps > step_limit)
             return out_of_steps();
-        Evaluated x = element_at(call, left.address(), i, type, bytes);
+        Evaluated x = element_at(call, first, i);
         if (!x)
             return x;
-        Evaluated y = element_at(call, right.address(), i, other, bytes);
+        Evaluated y = element_at(call, second, i);
         if (!y)
             return y;
         if (x.value != y.value) {
@@ -107,18 +137,25 @@ Evaluated Evaluator::searched(Expression call, Search search)
     if (!from)
         return from;
     Type type = pointed_type(string);
+    /* (strlen's is where its argument is) */
+    Expression at = call;
+    if (search == Search::Length)
+        at = string;
     bool bytes = search == Search::Bytes;
     uint64_t wanted = 0;
+    bool absent = false;
     uint64_t count = UINT64_MAX;
     if (search != Search::Length) {
         Evaluated character = prvalue(*++next);
         if (!character)
             return character;
-        /* (the character is converted to the element's type) */
+        /* (the character is converted to the element's type; strchr finds
+           no number that is not one's value) */
         wanted = character.value & 0xff;
         if (!bytes)
             wanted =
                 context.integral_value(character.value, type.representation());
+        absent = search == Search::String && wanted != character.value;
     }
     if (bytes || search == Search::Elements) {
         Evaluated given = prvalue(*++next);
@@ -126,10 +163,27 @@ Evaluated Evaluator::searched(Expression call, Search search)
             return given;
         count = given.value;
     }
+    if (!count)
+        return value(0);
+    if (from.address().is_null())
+        return null_read(at);
+    if (auto c = type.as_class(); c && !c->is_defined()) {
+        (void)violated(Violation::IncompleteType, at);
+        failure.type = type;
+        return {};
+    }
+    if (bytes && !type.is_void() && !type.is_byte_character()) {
+        (void)violated(Violation::SearchedType, call);
+        failure.type = type;
+        return {};
+    }
+    if (absent)
+        return value(0);
+    ReadArray array = read_array(from.address(), type, bytes);
     for (uint64_t i = 0; i < count; i++) {
         if (++steps > step_limit)
             return out_of_steps();
-        Evaluated found = element_at(call, from.address(), i, type, bytes);
+        Evaluated found = element_at(at, array, i);
         if (!found)
             return found;
         if (found.value == wanted) {
@@ -277,9 +331,16 @@ Optional<Evaluated> Evaluator::library_builtin(Expression call)
     return none_value;
 }
 
-/* memcpy and memmove: "of trivially copyable" objects of one type, a whole
-   number of them ([basic.types]/3); `counted`: wmemcpy's and wmemmove's count
-   is of elements */
+Evaluated Evaluator::not_copied(Violation violation, Expression call, Type type)
+{
+    (void)violated(violation, call);
+    failure.type = type;
+    return {};
+}
+
+/* [impl.clang]: memcpy and memmove: a whole number of "trivially copyable"
+   objects ([basic.types]/3) of one type; `counted`: wmemcpy's and
+   wmemmove's count is of elements */
 Evaluated Evaluator::copied_bytes(Expression call, bool overlapping,
                                   bool counted)
 {
@@ -293,68 +354,91 @@ Evaluated Evaluator::copied_bytes(Expression call, bool overlapping,
     Evaluated from = prvalue(source);
     if (!from)
         return from;
-    Evaluated bytes = prvalue(*++next);
-    if (!bytes)
-        return bytes;
-    if (counted) {
-        auto each = context.layout(pointed_type(destination));
-        if (!each || !each->size || bytes.value > object_size_limit)
-            return unsupported(call, "a copy of these objects");
-        bytes.value *= each->size;
-    }
-    if (!bytes.value)
+    Evaluated given = prvalue(*++next);
+    if (!given)
+        return given;
+    uint64_t count = given.value;
+    if (!count)
         return to;
-    if (to.address().is_null() || from.address().is_null())
-        return stated(call, "a null pointer passed to memcpy is not allowed "
-                            "in a constant expression");
+    for (ConstantAddress side : {from.address(), to.address()})
+        if (side.is_null() || side.base() == Base::Null) {
+            (void)violated(Violation::CopyOfNoObject, call);
+            failure.value = ConstantValue::of(number_of(side).value_or(0));
+            failure.low =
+                static_cast<uint64_t>(from.address().base() != Base::Null);
+            return {};
+        }
     Type type = pointed_type(destination);
-    auto layout = context.layout(type);
-    if (!same_object_type(type, pointed_type(source)) || !layout ||
-        !layout->size || bytes.value % layout->size)
+    Type read = pointed_type(source);
+    if (type.is_void() || read.is_void())
         return unsupported(call, "a copy of these objects");
-    if (auto c = type.as_class();
-        c && (c->is_nontrivially_copied().value_or(true) ||
-              c->has_nontrivial_assignment()))
-        return stated(call, "cannot constant evaluate memcpy between objects "
-                            "of a type that is not trivially copyable");
-    uint64_t count = bytes.value / layout->size;
-    for (ConstantAddress side : {to.address(), from.address()}) {
+    if (!(context.unqualified(type) == context.unqualified(read))) {
+        (void)not_copied(Violation::CopyConversion, call, read);
+        failure.other = type;
+        return {};
+    }
+    auto layout = context.layout(type);
+    if (!layout)
+        return not_copied(Violation::CopyIncomplete, call, type);
+    /* (ExpressionRules::builtin_call asked) */
+    if (auto c = type.element_type().as_class();
+        c && !c->is_trivially_copyable())
+        return not_copied(Violation::CopyNontrivial, call, type);
+    if (!layout->size)
+        return violated(Violation::None, call);
+    if (!counted) {
+        if (count % layout->size) {
+            (void)not_copied(Violation::CopyRemainder, call, type);
+            failure.value = ConstantValue::of(count);
+            failure.high = layout->size;
+            return {};
+        }
+        count /= layout->size;
+    }
+    for (ConstantAddress side : {from.address(), to.address()}) {
         FoundSubobject array;
-        if (!array_of(side, type, array) || !array.count)
+        if (!array_of(side, type, array))
             return unsupported(call, "a copy of these objects");
         uint64_t index = (side.offset() - array.first) / layout->size;
-        if (count > *array.count - index)
-            return stated(call, "memcpy reads or writes past the end of an "
-                                "object in a constant expression");
+        if (!array.count || count > *array.count - index) {
+            (void)not_copied(Violation::CopyRange, call, type);
+            failure.value = ConstantValue::of(count);
+            failure.low = static_cast<uint64_t>(side.value() != from.value);
+            return {};
+        }
     }
+    uint64_t bytes = count * layout->size;
     bool backward = false;
     if (to.address().same_object(from.address())) {
         uint32_t t = to.address().offset();
         uint32_t f = from.address().offset();
         backward = t > f;
         uint32_t apart = std::max(t, f) - std::min(t, f);
-        if (!overlapping && apart < bytes.value)
-            return stated(call, "memcpy between overlapping memory regions "
-                                "is not allowed in a constant expression");
+        if (!overlapping && apart < bytes)
+            return violated(Violation::CopyOverlap, call);
     }
     if (!modifiable(call, to.address()))
         return {};
+    /* (an array's elements one by one) */
+    Type element = type.element_type();
+    uint64_t step = context.layout(element)->size;
+    count = bytes / step;
     for (uint64_t i = 0; i < count; i++) {
         if (++steps > step_limit)
             return out_of_steps();
-        uint64_t element = i;
+        uint64_t moved = i;
         if (backward)
-            element = count - 1 - i;
-        auto by = static_cast<uint32_t>(element * layout->size);
+            moved = count - 1 - i;
+        auto by = static_cast<uint32_t>(moved * step);
         ConstantAddress there = to.address().moved(by);
         ConstantAddress here = from.address().moved(by);
-        if (type.as_class()) {
-            if (!copy(there, here, type, call))
+        if (element.as_class()) {
+            if (!copy(there, here, element, call))
                 return {};
             continue;
         }
-        Evaluated scalar = load_scalar(call, here, type, none_value);
-        if (!scalar || !store(call, there, type, scalar.constant()))
+        Evaluated scalar = load_scalar(call, here, element, none_value);
+        if (!scalar || !store(call, there, element, scalar.constant()))
             return {};
     }
     return to;

@@ -20,6 +20,8 @@ class EnumeratorRules
     /* [temp.inst]/3: a class template's member enumeration, instantiated */
     Checked instantiated_enumeration(Substitution &substitution,
                                      Enumeration pattern);
+    Analysed<Enumeration> instantiated_head(Substitution &substitution,
+                                            Enumeration pattern);
     Checked instantiated_enumerators(Substitution &substitution,
                                      Enumeration made, Enumeration pattern);
     Checked enumerator_list(EnumSpecifier written, Enumeration e);

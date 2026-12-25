@@ -47,7 +47,7 @@ class FunctionDefinitionRules
                                       Optional<Location> at = none_value);
     /* [dcl.constexpr]/6: the function whose body was just analysed
        (`complete`: without an error) returns something */
-    Checked constexpr_result(Function f, bool complete);
+    Checked constexpr_result(Function f, bool complete, bool diagnosed);
 
   private:
     Optional<Failed> misplaced_specifiers(DeclSpecifiers &specifiers,

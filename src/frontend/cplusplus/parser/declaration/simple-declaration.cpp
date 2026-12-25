@@ -116,6 +116,7 @@ NodeIndex Parser::recover_declaration(NodeIndex (Parser::*alternative)())
               limit(p.nesting_limit_exceeded)
         {
             p.block_scope = false;
+            p.defined_concept = 0;
             p.nesting_limit_exceeded = false;
             p.declaration_speculations = 0;
             p.speculation_limit_exceeded = false;
@@ -158,6 +159,25 @@ NodeIndex Parser::recover_declaration(NodeIndex (Parser::*alternative)())
     }
     /* the tokens were not a declaration of the grammar written so far */
     report_fallback(first, failed_with);
+    /* ([impl.clang]: the ';' ends the declaration too, whatever braces its
+       tokens leave open) */
+    if (!limit && failed_with.unclosed_list) {
+        while (position <= failed_with.at)
+            consume();
+        diagnostics.issue(failed_with.id, tokens.location(failed_with.at))
+            << failed_with.expected << failed_with.subclause;
+        NodeIndex n = tree.make(SyntaxKind::Erroneous, {}, first, position);
+        add(n);
+        return n;
+    }
+    /* ([impl.clang]: what no declaration starts with is reported beside a
+       bracket the rest of it leaves open) */
+    bool reported = !limit && !failed_with.beyond_step &&
+                    failed_with.at == first &&
+                    !is_closing_bracket(tokens[first]);
+    if (reported)
+        diagnostics.issue(failed_with.id, tokens.location(first))
+            << failed_with.expected << failed_with.subclause;
     size_t messages = diagnostics.messages.size();
     NodeIndex n = unparsed_declaration();
     if (!limit && !failed_with.whatever_the_names && failed_with.beyond_step) {
@@ -204,8 +224,11 @@ NodeIndex Parser::recover_declaration(NodeIndex (Parser::*alternative)())
         tree.truncate(n.index());
         n = tree.make(SyntaxKind::Erroneous, {}, first, position);
         add(n);
-        diagnostics.issue(failed_with.id, tokens.location(failed_with.at))
-            << failed_with.expected << failed_with.subclause;
+        if (!reported)
+            diagnostics.issue(failed_with.id, tokens.location(failed_with.at))
+                << failed_with.expected << failed_with.subclause;
+        if (defined_concept)
+            names.declare(defined_concept, NameKind::ConceptName);
     }
     return n;
 }

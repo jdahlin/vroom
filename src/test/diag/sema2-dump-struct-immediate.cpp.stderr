@@ -1,0 +1,10 @@
+sema2-dump-struct-immediate.cpp:15:30: error: call to consteval function 'plain' is not a constant expression [expr.const]
+   15 |     __builtin_dump_struct(c, plain);
+      |     -                        ^
+      |     |
+      |     read of non-constexpr variable 'p' is not allowed in a constant expression
+      |     |
+      |     declared here
+sema2-dump-struct-immediate.cpp:15:5: note: read of non-constexpr variable 'p' is not allowed in a constant expression
+sema2-dump-struct-immediate.cpp:15:5: note: declared here
+1 error generated.

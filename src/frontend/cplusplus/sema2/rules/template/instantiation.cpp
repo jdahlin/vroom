@@ -14,6 +14,8 @@
  * instantiation is analysed in the template's own scope, not the
  * user's.
  */
+#include "template-declaration.h"
+#include "../declaration/operator-function.h"
 #include "../class/virtual-functions.h"
 #include "../basic/linkage.h"
 #include "../class/anonymous-unions.h"
@@ -74,6 +76,23 @@ Checked TemplateRules::instantiate_conditions(Function used)
     return instantiate_definition(used, Needed::Conditions);
 }
 
+/* [impl.clang]: the instance of a function of the template that is defaulted
+   and cannot be, needed */
+Checked TemplateRules::defaulted_validly(Function used)
+{
+    if (context.defaulted_in_error.empty())
+        return done;
+    Optional<Declaration> pattern = used.instantiated_from();
+    if (auto made = used.specialization())
+        pattern = made->of().pattern();
+    for (DeclarationIndex i : context.defaulted_in_error)
+        if (pattern && pattern->index() == i)
+            return context.ill_formed(pattern->where(), "dcl.fct.def.default",
+                                      "only special member functions and "
+                                      "comparison operators may be defaulted");
+    return done;
+}
+
 Checked TemplateRules::define(Function used)
 {
     if (Checked known = exception_needed(used); !known)
@@ -120,7 +139,9 @@ Checked TemplateRules::define(Function used)
     LinkageSpecified linkage(context, false, false);
     /* (whatever the use that needs it is part of) */
     DefinitionApart apart(context);
-    Checked made = instantiate_definition(used, Needed::Definition);
+    Checked made = defaulted_validly(used);
+    if (made)
+        made = instantiate_definition(used, Needed::Definition);
     Instantiation state = Instantiation::Defined;
     if (!made && made.failure().why == Failure::Diagnosed)
         state = Instantiation::Diagnosed;
@@ -286,6 +307,10 @@ void TemplateRules::note_requested(Declaration used, Location at)
 {
     auto f = used.as_function();
     if (!f)
+        return;
+    /* (a closure's conversion function is no template's) */
+    if (auto of = f->object_class();
+        of && of->is_closure() && f->name().is_conversion())
         return;
     if (f->specialization())
         context.note(at,
@@ -597,6 +622,40 @@ bool TemplateRules::of_class_pattern(Function used)
            Declaration(*region.owner()->as_class()).is_pattern();
 }
 
+/* the arguments of `kept`, a specialization of a class template's member
+   template, with those of the class `sibling` is a member template of */
+bool TemplateRules::kept_arguments(Template sibling, Function kept,
+                                   ScratchFrame<TemplateArgument> &given)
+{
+    Substitution of_class(context, kept.where());
+    if (!enclose(sibling, of_class))
+        return false;
+    auto valid = of_class.substituted_complete_arguments(
+        kept.specialization()->index(), given);
+    return valid && *valid;
+}
+
+/* ... whether they satisfy the constraints of that class's member template */
+bool TemplateRules::kept_constraints_hold(Template sibling, Function kept)
+{
+    Template pattern = kept.specialization()->of();
+    for (Declaration d : context.lookup_in(sibling.scope(), pattern.name())) {
+        Optional<Declaration> from = d.instantiated_from();
+        if (!d.as_template() || !from || !(*from == Declaration(pattern)))
+            continue;
+        ScratchFrame<TemplateArgument> given(context.scratch);
+        if (!kept_arguments(sibling, kept, given))
+            return false;
+        Diagnostics::Trap trap(context);
+        Checked hold =
+            constraints_hold(*d.as_template(), given.span(), kept.where());
+        if (trap.sprung())
+            trap.answered();
+        return static_cast<bool>(hold);
+    }
+    return false;
+}
+
 Optional<Function>
 TemplateRules::class_scope_specialization(Specialization made)
 {
@@ -613,23 +672,28 @@ TemplateRules::class_scope_specialization(Specialization made)
             f && f->explicitly() == Explicitly::Specialized)
             return *f;
     /* (its arguments the class's are substituted into) */
-    for (DeclarationIndex i : context.kept_specializations) {
-        Function f = *context.declaration(i).as_function();
-        if (!(f.specialization()->of() == *member->as_template()))
+    for (uint32_t i = 0; i < context.kept_specializations.size(); i++) {
+        Context::KeptSpecialization kept_one = context.kept_specializations[i];
+        Function of = *context.declaration(kept_one.of).as_function();
+        if (!(of.specialization()->of() == *member->as_template()))
             continue;
-        Substitution of_class(context, made.declaration().where());
         ScratchFrame<TemplateArgument> given(context.scratch);
-        if (!enclose(made.of(), of_class))
-            continue;
-        auto valid = of_class.substituted_complete_arguments(
-            f.specialization()->index(), given);
-        if (!valid || !*valid || given.size() != arguments.size())
+        if (!kept_arguments(made.of(), of, given) ||
+            given.size() != arguments.size())
             continue;
         bool same = true;
         for (auto [mine, theirs] : std::views::zip(given, arguments))
             same = same && equivalent(mine, theirs) == Equivalence::Same;
+        /* [temp.deduct.decl]/2: ... whose constraints the class's arguments
+           satisfy, the first */
+        for (uint32_t j = 0; same && j < i; j++)
+            if (context.kept_specializations[j].function == kept_one.function)
+                same = !kept_constraints_hold(
+                    made.of(),
+                    *context.declaration(context.kept_specializations[j].of)
+                         .as_function());
         if (same)
-            return f;
+            return *context.declaration(kept_one.function).as_function();
     }
     return none_value;
 }
@@ -766,6 +830,8 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
     }
     ClosureIndex closures = context.next_closure();
     auto value = substitution.expression(*initializer);
+    if (value.diagnosed())
+        initialization.check_omitted_elements(used, at);
     if (!value)
         return value.failure();
     context.closures_written_in(closures, used, 0);
@@ -1113,7 +1179,11 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
         Context::LambdaBody lambda = *within;
         Restore<Optional<Context::LambdaBody &>> body(context.lambda_body,
                                                       lambda);
-        return substituted_body(substitution, used, pattern);
+        lambda.constants = context.constant_names.size();
+        ExpressionIndex start = context.next_expression();
+        if (Checked made = substituted_body(substitution, used, pattern); !made)
+            return made;
+        return LambdaRules(context).constant_names_captured(lambda, start);
     }
     return substituted_body(substitution, used, pattern);
 }
@@ -1184,6 +1254,10 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
                 !done_)
                 failed.add(done_.failure());
         }
+        if (Checked checked =
+                ConstantExpressionRules(context).check_invocations(used);
+            !checked)
+            failed.add(checked.failure());
         ScratchFrame<Expression> values(context.scratch);
         for (Expression value : substituted_values)
             values.append(value);
@@ -1228,6 +1302,10 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
                 return bound;
         }
     }
+    if (Checked checked =
+            ConstantExpressionRules(context).check_invocations(used);
+        !checked)
+        failed.add(checked.failure());
     auto made = substitution.statement(*body);
     failed.add(made);
     if (failed)
@@ -1339,20 +1417,15 @@ Checked TemplateRules::local_enumeration(Substitution &substitution,
             "a local enumeration of a template named outside "
             "its function");
     EnteredScope in(context, block);
-    FundamentalType fixed = FundamentalType::None;
-    FundamentalType promotion = fixed;
-    if (pattern.has_fixed_underlying_type()) {
-        fixed = pattern.underlying_type();
-        promotion = ConversionRules(context).promoted(fixed);
-    }
-    Enumeration made = context.declare_enumeration(
-        pattern.where(), pattern.name(), pattern.is_scoped(), fixed, promotion);
-    context.instantiated_from(made, pattern);
+    EnumeratorRules enumerators(context);
+    auto head = enumerators.instantiated_head(substitution, pattern);
+    if (!head)
+        return head.failure();
+    Enumeration made = *head;
     substitution.rename(pattern, made);
     if (!pattern.is_defined())
         return done;
-    return EnumeratorRules(context).instantiated_enumerators(substitution, made,
-                                                             pattern);
+    return enumerators.instantiated_enumerators(substitution, made, pattern);
 }
 
 Checked TemplateRules::defined_from(Substitution &substitution, Class pattern,
@@ -1502,6 +1575,8 @@ TemplateRules::argument_found(Template of, uint32_t i, const Deduced &deduced,
     /* [temp.arg.explicit]/3 */
     if (of.parameter(i).pack)
         return Optional<TemplateArgument>(Specializations(context).pack({}));
+    if (of.parameter(i).default_refused)
+        return Optional<TemplateArgument>();
     /* [temp.deduct]/8: invalid with the arguments before it, a failure of
        the deduction */
     Diagnostics::Trap trap(context);
@@ -1521,6 +1596,8 @@ TemplateRules::default_argument(Template of, uint32_t i,
     TemplateParameter parameter = of.parameter(i);
     if (!parameter.default_argument)
         return Optional<TemplateArgument>();
+    if (parameter.default_refused)
+        return context.refused_quietly();
     /* [temp.deduct]/8: what the aliases written in it require of their
        arguments comes before what they stand for, which an invalid one of
        may not be formed */
@@ -1826,6 +1903,25 @@ TemplateRules::constrained_friend(Class made, Function function,
     return found;
 }
 
+/* [temp.param]/14, of the friend declarations of `t` in `pattern` */
+static Checked friend_defaults_in_order(Context &context, Class pattern,
+                                        Template t)
+{
+    Checked checked = done;
+    for (Context::FriendDefaults &d : context.friend_defaults) {
+        if (d.befriending.index() != pattern.index() ||
+            d.declared.index() != t.index())
+            continue;
+        if (d.declared_before)
+            checked = context.ill_formed(d.missing, "temp.param",
+                                         "a template parameter missing a "
+                                         "default argument after one that has "
+                                         "one");
+        d.declared_before = true;
+    }
+    return checked;
+}
+
 /* [temp.inst]/3: "for the purpose of determining whether an instantiated
    redeclaration is valid according to [basic.def.odr] and [class.mem], a
    declaration that corresponds to a definition in the template is considered to
@@ -1857,6 +1953,14 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
         bool made_template = t && t->pattern() &&
                              t->templated() == DeclarationKind::Function &&
                              t->depth() != 0;
+        if (t && which == Friends::DeclaredHere)
+            failed.add(friend_defaults_in_order(context, pattern, *t));
+        if (t && which == Friends::DeclaredHere)
+            for (const Context::FriendConstraints &one :
+                 context.friend_constraints)
+                if (one.befriending == pattern && one.declared == *t)
+                    failed.add(TemplateDeclarationRules::constraints_differ(
+                        context, *t, one.differ));
         auto function = friend_.as_function();
         bool declared_here =
             made_template ||
@@ -2090,9 +2194,9 @@ Checked TemplateRules::destructor_selected(Substitution &substitution,
 
 /* [temp.inst]: the width of a specialization's bit-field, of its type:
    the pattern's `width`, or what its dependent expression comes to */
-Analysed<uint8_t>
+Analysed<uint32_t>
 TemplateRules::instantiate_bit_width(Substitution &substitution, Location at,
-                                     Name name, Type type, uint8_t width,
+                                     Name name, Type type, uint32_t width,
                                      Optional<ExpressionIndex> dependent)
 {
     Optional<int64_t> asked = int64_t{width};
@@ -2115,7 +2219,7 @@ TemplateRules::instantiate_bit_width(Substitution &substitution, Location at,
     if (!asked)
         return context.not_yet(at, "class.bit",
                                "a bit-field of a width that stays dependent");
-    return static_cast<uint8_t>(*asked);
+    return static_cast<uint32_t>(*asked);
 }
 
 /* [class.bit]/2: the pattern's unnamed bit-fields written before `member`
@@ -2181,9 +2285,10 @@ Analysed<DataMember> TemplateRules::declare_instantiated_data_member(
     DataMember declared = context.declare_data_member(
         member.where(), member.name(), type, data->is_mutable());
     if (data->bit_width()) {
-        auto width = instantiate_bit_width(
-            substitution, member.where(), member.name(), type,
-            data->bit_width(), member.symbol_attributes().dependent_width);
+        auto width =
+            instantiate_bit_width(substitution, member.where(), member.name(),
+                                  type, data->declared_bit_width(),
+                                  member.symbol_attributes().dependent_width);
         if (!width)
             return width.failure();
         context.make_bit_field(declared, *width);
@@ -2290,6 +2395,13 @@ Checked TemplateRules::instantiate_bases(Substitution &substitution,
     return done;
 }
 
+void TemplateRules::note_class_requested(Class made)
+{
+    context.note(*needed_at,
+                 "in instantiation of template class '{}' requested here",
+                 Type::of_class(made));
+}
+
 /* [temp.inst]/3: "The implicit instantiation of a class template
    specialization causes the implicit instantiation of the declarations, but
    not of the definitions, ... of the class member functions, member classes,
@@ -2318,17 +2430,18 @@ Checked TemplateRules::instantiate_members(Substitution &substitution,
         Restore<Location> of_member(substitution.point, member.where());
         failed.add(instantiate_using_enums(pattern, previous, member.where()));
         previous = member.where();
-        if (Checked checked = instantiate_member(substitution, made, member);
-            !checked) {
+        uint32_t errors = context.errors();
+        Checked checked = instantiate_member(substitution, made, member);
+        /* (a member enumeration's, whose redeclaration differs) */
+        if (checked && context.errors() != errors && needed_at)
+            note_class_requested(made);
+        if (!checked) {
             /* ([impl.clang]: a member function whose type is invalid is
                no member, and its class is complete without it) */
             if (member.as_function() && !context.is_trapping() &&
                 checked.failure().why == Failure::Diagnosed) {
                 if (needed_at)
-                    context.note(*needed_at,
-                                 "in instantiation of template class "
-                                 "'{}' requested here",
-                                 Type::of_class(made));
+                    note_class_requested(made);
                 continue;
             }
             failed.add(checked);
@@ -2388,7 +2501,11 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
     OwnedArray<InstantiatedBase> bases;
     /* (each base-specifier's errors are its own) */
     Failures failed_bases;
+    uint32_t errors = context.errors();
     failed_bases.add(instantiate_bases(substitution, pattern, made, bases));
+    /* (an access that is not allowed, and no failure) */
+    if (!failed_bases && context.errors() != errors && needed_at)
+        note_class_requested(made);
     if (Checked aligned = instantiate_alignment(substitution, pattern, made,
                                                 Type::of_class(made));
         !aligned)
@@ -2411,6 +2528,11 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
     if (Checked members = instantiate_members(substitution, pattern, made);
         !members)
         return members;
+    /* (what is used is, all the same) */
+    errors = context.errors();
+    (void)AccessRules(context).check_specialization(made, pattern);
+    if (context.errors() != errors && needed_at)
+        note_class_requested(made);
     /* (their types may name the class's members) */
     if (Checked befriended = instantiate_friends(substitution, pattern, made,
                                                  Friends::DeclaredHere);
@@ -2434,7 +2556,10 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
     if (Checked laid_out = ClassRules::close_layout(context, made); !laid_out)
         return laid_out.failure();
     keep_default_initializers(made);
+    uint32_t before = context.errors();
     ClassCompletion(context).complete(made);
+    if (context.errors() != before && needed_at)
+        note_class_requested(made);
     AllocationRules(context).completed_class_deallocation(made);
     VirtualFunctionRules(context).completed(made);
     if (Checked aligned =
@@ -2589,9 +2714,11 @@ Checked TemplateRules::instantiate_alignment(Substitution &substitution,
                                              Declaration made, Type type)
 {
     SymbolAttributes of_pattern = pattern.symbol_attributes();
-    if (!of_pattern.asks_alignment() && !of_pattern.trivial_abi)
+    if (!of_pattern.asks_alignment() && !of_pattern.trivial_abi &&
+        !of_pattern.signs_vtable)
         return done;
     SymbolAttributes asked;
+    asked.signs_vtable = of_pattern.signs_vtable;
     asked.trivial_abi = of_pattern.trivial_abi;
     asked.alignas_ = of_pattern.alignas_;
     asked.alignment = of_pattern.alignment;
@@ -2719,7 +2846,7 @@ Checked TemplateRules::member_parameters(Substitution &substitution,
         /* (a member class or enumeration of the pattern is no dependent
            type) */
         dependent =
-            dependent ||
+            dependent || parameter.kind == TemplateParameterKind::Template ||
             (parameter.kind == TemplateParameterKind::NonType &&
              !context.bound_type(parameter.type).is_arithmetic()) ||
             (parameter.kind == TemplateParameterKind::Type &&
@@ -2749,6 +2876,9 @@ Checked TemplateRules::member_parameters(Substitution &substitution,
                 return type.failure();
             if (*type)
                 parameter.default_type = (*type)->stored();
+        } else if (Checked made = substitution.instantiate_head(parameter);
+                   !made) {
+            return made;
         }
         parameters.append(parameter);
     }
@@ -2830,6 +2960,10 @@ TemplateRules::instantiate_member_function(Substitution &substitution,
             return substituted.failure();
         parameters = *substituted;
     }
+    if (!parameters && !returns)
+        for (Context::ConversionOperator op : context.conversion_operators)
+            if (op.function == *function)
+                at = op.where;
     if (!parameters)
         return context.ill_formed(at, "temp.inst",
                                   "a member function's type invalid "
@@ -2841,6 +2975,9 @@ TemplateRules::instantiate_member_function(Substitution &substitution,
                 not_declared_twice(at, member.name(), *returns, *parameters);
             !once)
             return once;
+    if (member.name().is_operator())
+        (void)OperatorFunctionRules(context).postfix_parameter(
+            member.name(), context.parameter_list(*parameters), true);
     /* ([impl.clang]: a constructor whose explicit-specifier is ill-formed
        is not declared) */
     auto explicit_ = explicit_of(substitution, *function);
@@ -2997,6 +3134,7 @@ TemplateRules::instantiate_member_template(Substitution &substitution,
     Optional<Type> returns = *returns_substituted;
     Optional<FunctionParameters> parameters;
     if (returns) {
+        Restore<bool> partial(substitution.partial, true);
         auto substituted = substitution.parameters(pattern);
         if (!substituted)
             return substituted.failure();
@@ -3291,20 +3429,22 @@ Checked TemplateRules::initialize_static_member(
                 VariableRules(declarations).initialized_in_its_class(at, type);
             !allowed)
             return allowed;
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Variable,
+                  .written = SyntaxElement()});
     Analysed<Expression> value(initializer);
     if (converted_initializer)
         value = *converted_initializer;
     else
         value = substitution.expression(initializer);
+    if (value.diagnosed())
+        initialization.check_omitted_elements(declared, at);
     if (!value)
         return value.failure();
     context.closures_written_in(closures, declared, 0);
     Expression initial = *value;
     /* [dcl.init]/17: copy-initialized (the pattern's conversion was to
        a dependent type) */
-    InitializationRules initialization(
-        context, {.kind = InitializedEntity::Kind::Variable,
-                  .written = SyntaxElement()});
     if (!(initial.type() == type)) {
         auto converted = initialization.copy_initialize(type, initial);
         if (!converted)
@@ -3390,7 +3530,8 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
     if (auto enumerator = member.as_enumerator()) {
         Enumeration pattern = enumerator->enumeration();
         auto mapped = substitution.declaration(pattern);
-        if (!mapped || Declaration(*mapped).is_defined())
+        if (!mapped || Declaration(*mapped).is_defined() ||
+            !(*pattern.enumerators().begin() == *enumerator))
             return done;
         return EnumeratorRules(context).instantiated_enumerators(
             substitution, *mapped->as_enumeration(), pattern);

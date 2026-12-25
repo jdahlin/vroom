@@ -186,6 +186,7 @@ struct ParameterRecord {
     Location where;
     Optional<Name> name;
     bool has_default = false;
+    bool default_refused = false;
     Optional<ExpressionIndex> default_argument;
     uint8_t object_size = 0;
     uint32_t alias_alignment = 0;
@@ -219,6 +220,15 @@ struct DependentBaseRecord {
     uint32_t position = 0;
 };
 
+/* [dcl.enum]/3: the underlying type of an enumeration declared again, by its
+   definition or not, and the next such one */
+struct RedeclaredBaseRecord {
+    StoredType type;
+    Location where;
+    bool defines = false;
+    Optional<RedeclaredBaseIndex> next;
+};
+
 /* [class.friend]/1: a friend of a class, a function or a class */
 /* [class.friend]/1: `friend_` is a friend of the class `of`; the next
    friend of the same class (ClassRecord::friends) */
@@ -236,7 +246,7 @@ struct UnnamedBitFieldRecord {
     /* the members declared before it precede this */
     DeclarationIndex before;
     uint32_t alignment = 0;
-    uint8_t width = 0;
+    uint32_t width = 0;
     bool packed = false;
     /* of the last of a class, its first */
     UnnamedBitFieldIndex next;
@@ -268,6 +278,8 @@ struct ClosureRecord {
     bool constexpr_ = false;
     CaptureDefault capture_default = CaptureDefault::None;
     Optional<DeclarationIndex> context;
+    /* the class of the default member initializer it is written in */
+    Optional<DeclarationIndex> initializer_class;
     uint32_t default_argument_of = 0;
     /* (one of a member template's instance that is numbered in this
        translation unit alone) */
@@ -337,7 +349,8 @@ struct Storage {
         bool right_first : 1 = false;
         /* Call, MemberCall: an operator function's call written with the
            operator, which its mangled name writes ([abi:expressions]);
-           Indirection: [expr.sub]/1, written as a subscript */
+           Indirection: [expr.sub]/1, written as a subscript;
+           Assignment: E1.operator=(E2), written as a call */
         bool operator_syntax : 1 = false;
         /* ... of a rewritten or reversed candidate ([over.match.oper]/8),
            another operation than was written */
@@ -949,10 +962,14 @@ struct Storage {
         UsualParameters deallocation_parameters;
         /* [intro.object]/7: a data member of it is potentially-overlapping */
         bool overlapping_members : 1 = false;
+        /* Context::mark_virtual_bases_asked */
+        bool virtual_bases_asked : 1 = false;
         /* Class::is_nontrivially_copied and has_nontrivial_assignment, once
            copies_declared */
         bool nontrivially_copied : 1 = false;
         bool nontrivial_assignment : 1 = false;
+        /* (a default argument of its default constructor is ill-formed) */
+        bool default_construction_refused : 1 = false;
         /* log2 of Class::required_alignment */
         uint8_t required_alignment = 0;
         /* [class.ctor]: how many constructors it declares, and its default
@@ -1008,10 +1025,7 @@ struct Storage {
            settled later (Context::unsettled_passing) */
         bool passing_unsettled : 1 = false;
         ClassCalls calls : 2 = ClassCalls::Unsettled;
-        /* its copies and assignments are its bytes' and call nothing the
-           program declared (known: found once) */
-        bool plain_known : 1 = false;
-        bool plain : 1 = false;
+        ClassCopies copies : 2 = ClassCopies::Unsettled;
         /* Class::is_default_constructible (known: found once) */
         bool default_constructible_known : 1 = false;
         bool default_constructible : 1 = false;
@@ -1080,6 +1094,9 @@ struct Storage {
         /* [temp.dep.type]/9.2: a template's enum-base that depends
            (underlying is a stand-in until an instantiation) */
         Optional<StoredType> dependent_base;
+        Optional<Location> base_where;
+        /* [dcl.enum]/3: its redeclarations' underlying types, in order */
+        Optional<RedeclaredBaseIndex> redeclared_bases;
         /* [temp.dep.type]/9.2: an enumerator's value depends on the
            template's arguments, and so does the underlying type */
         bool dependent = false;
@@ -1231,8 +1248,6 @@ struct Storage {
         bool ill_formed_comparison : 1 = false;
         /* ... whose errors are reported: it stays undefined */
         bool comparison_reported : 1 = false;
-        /* ... one its class defaulted, declared again after it */
-        bool comparison_redeclared : 1 = false;
         /* [class.abstract]/2: declared with a pure-specifier */
         bool pure : 1 = false;
         /* [dcl.fct.def.delete]/1: defined as deleted */
@@ -1256,7 +1271,7 @@ struct Storage {
         /* (its definition was looked at and had errors: it has no body, or
            a specialization's is what was left of it) */
         bool body_failed : 1 = false;
-        bool non_literal_variable : 1 = false;
+        bool diagnosed_body : 1 = false;
         /* [special]/1: implicitly declared (and defaulted); what the
            defaulted copy or move member is, once its class's subobjects
            were looked at ([class.copy.ctor], [class.copy.assign]):
@@ -1316,6 +1331,8 @@ struct Storage {
            initialized there */
         bool defined_outside = false;
         bool initialized_outside = false;
+        /* [temp.dep.expr]/3: declared as an array of unknown bound */
+        bool completed_array = false;
         /* [temp.inst]/3: such a member's definition, instantiated */
         Instantiation instantiation{};
         Explicitly explicitly{};
@@ -1416,6 +1433,7 @@ struct Storage {
     Table<ClassRecordIndex, ClassRecord> classes;
     Table<BaseIndex, BaseRecord> bases;
     Table<DependentBaseIndex, DependentBaseRecord> dependent_bases;
+    Table<RedeclaredBaseIndex, RedeclaredBaseRecord> redeclared_bases;
     Table<FriendIndex, FriendRecord> friends;
     Table<UnnamedBitFieldIndex, UnnamedBitFieldRecord> unnamed_bit_fields;
     Table<DependentFriendIndex, DependentFriendRecord> dependent_friends;

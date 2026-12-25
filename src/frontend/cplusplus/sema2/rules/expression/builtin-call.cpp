@@ -11,6 +11,7 @@
 #include "builtin-signatures.h"
 #include "dump-struct.h"
 #include "constant-expression.h"
+#include "../class/special-members.h"
 #include "../overload/candidate-functions.h"
 #include "../template/templates.h"
 #include "../initialization/initialization.h"
@@ -75,6 +76,34 @@ spelled_builtin(const Context &context, Name name)
                            spelled, length);
 }
 
+/* [ext:clang_matrix_type]: the builtins on matrices, there only with
+   -fenable-matrix */
+static std::string_view matrix_builtin_name(const Context &context, Name name)
+{
+    size_t length = 0;
+    const char *spelled = context.spelling(name, &length);
+    std::string_view whole(spelled, length);
+    if (!whole.starts_with("__builtin_matrix_"))
+        return {};
+    return whole;
+}
+
+/* ([impl.clang]: __builtin_matrix_transpose looks at its argument alone,
+   which no matrix can be) */
+static Failed no_matrix_builtin(Context &context, Location place, Name name,
+                                const ScratchFrame<Expression> &arguments)
+{
+    if (matrix_builtin_name(context, name) == "__builtin_matrix_transpose" &&
+        arguments.size() == 1)
+        return context.ill_formed(arguments[0].where(), "ext:clang_matrix_type",
+                                  "1st argument must be a matrix type (was "
+                                  "'{}')",
+                                  arguments[0].type());
+    return context.ill_formed(place, "ext:clang_matrix_type",
+                              "matrix types extension is disabled. Pass "
+                              "-fenable-matrix to enable it");
+}
+
 bool ExpressionRules::builtin_waits(Name name,
                                     const ScratchFrame<Expression> &arguments)
 {
@@ -84,9 +113,13 @@ bool ExpressionRules::builtin_waits(Name name,
     if (!waits)
         return false;
     auto builtin = spelled_builtin(context, name);
+    if (!builtin)
+        return !matrix_builtin_name(context, name).empty();
     return builtin && (builtin->id == BuiltinId::ShuffleVector ||
                        builtin->id == BuiltinId::Invoke ||
                        builtin->id == BuiltinId::DumpStruct ||
+                       builtin->id == BuiltinId::OsLogFormat ||
+                       builtin->id == BuiltinId::OsLogFormatBufferSize ||
                        builtin->id == BuiltinId::EhReturnDataRegno);
 }
 
@@ -512,6 +545,9 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
 {
     Optional<const BuiltinDescriptor &> builtin =
         spelled_builtin(context, name);
+    if (!builtin && !context.matrix_enabled() &&
+        !matrix_builtin_name(context, name).empty())
+        return no_matrix_builtin(context, place, name, arguments);
     if (!builtin)
         return Optional<Expression>(none_value);
     if (arguments.size() < builtin->least || arguments.size() > builtin->most)
@@ -583,6 +619,13 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
             return made.failure();
         return Optional<Expression>(*made);
     }
+    case BuiltinId::OsLogFormat:
+    case BuiltinId::OsLogFormatBufferSize: {
+        auto made = os_log_builtin(*builtin, place, name, arguments);
+        if (!made)
+            return made.failure();
+        return Optional<Expression>(*made);
+    }
     case BuiltinId::DumpStruct: {
         auto made = StructDump(context, place, arguments).made();
         if (!made)
@@ -596,6 +639,16 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
         if (!made)
             return made.failure();
         return Optional<Expression>(*made);
+    }
+    /* ([impl.clang]: a constant evaluation of it asks) */
+    case BuiltinId::MemCpy:
+    case BuiltinId::MemMove: {
+        Type copied = arguments[0].type().element_type();
+        if (auto pointer = copied.as_pointer())
+            copied = pointer->pointee().element_type();
+        if (auto c = copied.as_class(); c && c->is_defined())
+            (void)SpecialMemberRules(context).is_trivially_copyable(*c);
+        break;
     }
     /* [impl.clang]: a CPU's or a system register's name */
     case BuiltinId::CpuIs:

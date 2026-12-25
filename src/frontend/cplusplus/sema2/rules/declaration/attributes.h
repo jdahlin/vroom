@@ -93,6 +93,8 @@ enum class AttributeMeaning : uint8_t {
     Mode,
     /* GNU's vector_size and clang's ext_vector_type, of a type */
     Vector,
+    Matrix,
+    AddressSpace,
     /* GNU's aligned, of a class, variable or data member */
     Aligned,
     /* clang's internal_linkage */
@@ -126,17 +128,25 @@ struct AttributeEffects {
     SymbolAttributes symbol;
     /* mode(NAME)'s NAME */
     SyntaxElement mode;
-    /* ptrauth_vtable_pointer's name, of a class ({}: not given) */
-    SyntaxElement signs_vtable;
+    /* ptrauth_vtable_pointer more than once, of a class */
+    bool signs_vtable_again = false;
     /* using_if_exists: a using-declarator's (elsewhere it is refused by
        `at`) */
     bool if_exists = false;
+    bool of_using_declarator = false;
     /* vector_size or ext_vector_type: its argument */
     struct VectorSize {
+        /* (of matrix_type(size, columns)) */
+        SyntaxElement columns;
         SyntaxElement at, size;
         bool extended = false;
     };
     VectorSize vector;
+    /* address_space(N): its N */
+    struct AddressSpace {
+        SyntaxElement at, number;
+    };
+    AddressSpace space;
     /* cleanup(f)'s f */
     SyntaxElement cleanup;
     /* a thread-safety attribute's arguments, where it is a variable's */
@@ -208,6 +218,8 @@ struct AttributeEffects {
             mode = other.mode;
         if (other.vector.at)
             vector = other.vector;
+        if (other.space.at)
+            space = other.space;
         if (other.cleanup)
             cleanup = other.cleanup;
         if (other.locks)
@@ -230,6 +242,10 @@ struct AttributeEffects {
     VectorSize take_vector()
     {
         return take(vector, vector.at);
+    }
+    AddressSpace take_space()
+    {
+        return take(space, space.at);
     }
     PropertyAccessors take_property()
     {
@@ -256,7 +272,7 @@ struct AttributeEffects {
     bool asks_nothing_else() const
     {
         return symbol == SymbolAttributes() && !mode && !vector.at &&
-               !cleanup && !property.at && !thread &&
+               !space.at && !cleanup && !property.at && !thread &&
                convention == CallingConvention::Standard;
     }
 
@@ -335,6 +351,8 @@ Analysed<Type> type_of_mode(Context &context, SyntaxElement mode, Type type);
 
 /* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: a vector of `type`
    (vector-type.cpp); `type` itself without such an attribute */
+/* [ext:clang_matrix_type]: matrix_type on a declaration of no typedef */
+Failed matrix_of_no_typedef(Context &context, SyntaxElement attribute);
 Analysed<Type> vector_type(Context &context, AttributeEffects::VectorSize asked,
                            Type type);
 /* [impl.clang]: an integer or floating-point type; of vector_size not
@@ -344,8 +362,20 @@ bool is_lane_type(Type type, bool extended);
    an extended one */
 Analysed<uint32_t> vector_lanes(Context &context, Location at, Type element,
                                 Expression written, bool extended);
-/* `seq` has a vector_size or an ext_vector_type */
-bool has_vector_size(Context &context, SyntaxElement seq);
+/* `seq` has an attribute that makes another type: vector_size,
+   ext_vector_type or address_space */
+bool makes_type(Context &context, SyntaxElement seq);
+/* ... those of `seq`, a declaration's own, to `effects`: they are of the
+   type its specifiers name, as entity_attributes knows */
+[[nodiscard]] Checked type_making_attributes(Context &context,
+                                             SyntaxElement seq,
+                                             AttributeEffects &effects);
+
+/* [ext:clang_address_space]: `type` in the address space `asked` names;
+   `type` itself without such an attribute */
+Analysed<Type> in_address_space(Context &context,
+                                AttributeEffects::AddressSpace asked,
+                                Type type);
 
 /* [abi:mangle.abi-tag], [impl.clang]: a redeclaration of `declared` at
    `at` asking `asked` adds no abi_tag its first declaration lacks */

@@ -216,7 +216,7 @@ struct Case {
         nullptr; /* NAME.symbols: what the main object must define (symbols.cpp); null: not checked */
     char *xfail = nullptr; /* a known failure: the TODO.md item */
     char *xfail_stage =
-        nullptr; /* `xfail@STAGE` in the skip table: only a failure at that stage is expected (null: any) */
+        nullptr; /* `xfail@STAGE` in the skip table: only a failure at that stage is expected (null: any but a signal, a timeout and a lost run) */
     int timeout_milliseconds = 0; /* 0: the run's; also the compile's limit */
     enum class Build { Run, LinkOnly, CompileOnly } build = Build::Run;
     bool output_free = false; /* only the exit status is checked */
@@ -383,6 +383,9 @@ const char *outcome_kind(bool passed, bool xfail, bool infrastructure);
 /* does a marker declared for DECLARED (null: any stage) cover a failure at STAGE?  A crash, a timeout or a lost run
    is covered only by a marker that names that stage. */
 bool xfail_covers(const char *declared, const char *stage);
+/* the stage an xfail directive names after its item, `ITEM, signal: signal 4`,
+   where that is one an xfail without a stage does not cover; else null */
+const char *xfail_stage_named(const char *bug);
 
 void failures_record(const Options &o, const common::vector<char *> &selected,
                      const common::vector<char *> &failed);

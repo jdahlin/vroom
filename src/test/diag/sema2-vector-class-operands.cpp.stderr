@@ -1,0 +1,28 @@
+sema2-vector-class-operands.cpp:12:15: error: static assertion failed due to requirement 'same' [dcl.pre]
+   12 | static_assert(same<decltype(c ? tv : te), v16c>);
+      |               ^
+sema2-vector-class-operands.cpp:14:15: error: static assertion failed due to requirement 'same' [dcl.pre]
+   14 | static_assert(same<decltype(c ? tel : tl), v2l>);
+      |               ^
+sema2-vector-class-operands.cpp:17:15: error: static assertion failed due to requirement 'same' [dcl.pre]
+   17 | static_assert(same<decltype(c ? tv : tl), v2l>);
+      |               ^
+sema2-vector-class-operands.cpp:19:15: error: static assertion failed due to requirement 'same' [dcl.pre]
+   19 | static_assert(same<decltype(c ? te : tel), e2l>);
+      |               ^
+sema2-vector-class-operands.cpp:25:15: error: static assertion failed due to requirement 'same' [dcl.pre]
+   25 | static_assert(same<decltype(c ? tv : tv), to<v16c>>);
+      |               ^
+sema2-vector-class-operands.cpp:32:12: error: invalid argument type 'to<__attribute__((__vector_size__(16 * sizeof(char)))) char>' to unary expression [expr.unary.op]
+   32 |     (void)(!tv);
+      |            ^
+sema2-vector-class-operands.cpp:33:14: error: incompatible operand types ('to<__attribute__((__vector_size__(16 * sizeof(char)))) char>' and 'int') [expr.cond]
+   33 |     (void)(c ? tv : 1);
+      |              ^
+sema2-vector-class-operands.cpp:34:14: error: cannot convert between vector values of different size ('char __attribute__((ext_vector_type(16)))' and 'int __attribute__((ext_vector_type(2)))') [ext:clang_ext_vector_type]
+   34 |     (void)(c ? ee : small);
+      |              ^
+sema2-vector-class-operands.cpp:35:14: error: cannot convert between vector type '__attribute__((__vector_size__(2 * sizeof(int)))) int' and vector type '__attribute__((__vector_size__(16 * sizeof(char)))) char' as implicit conversion would cause truncation [ext:gnu_vector_size]
+   35 |     (void)(c ? vv : half);
+      |              ^
+9 errors generated.

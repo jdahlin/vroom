@@ -41,4 +41,7 @@ sema2-specialization-mismatches.cpp:43:72: error: variable has incomplete type '
 sema2-specialization-mismatches.cpp:47:38: error: field has incomplete type 'n8::incomplete' [class.mem]
    47 | struct foo { int a; class incomplete b; }; foo a1(0); struct qux : foo {}; qux a4(0); struct fred { foo a[3]; }; fred a5(0);
       |                                      ^
-13 errors generated.
+sema2-specialization-mismatches.cpp:52:19: error: expected '>' [temp.names]
+   52 | int main() { A a; f < a; }
+      |                   ^
+14 errors generated.

@@ -95,9 +95,10 @@ struct Opts : diag::Options {
     int has_epoch; /* SOURCE_DATE_EPOCH set: __DATE__/__TIME__/__TIMESTAMP__ from epoch, UTC */
     long long epoch;
     int trigraphs; /* strict -std (not c23) or -trigraphs: ??x replaced before lexing */
-    int c89;          /* -std=c89/-ansi: strict C89 lexing */
-    int no_digraphs;  /* strict C89/C90, excluding amendment1 (C94) */
-    int dump_defines; /* -dD: #define/#undef in the -E text */
+    int c89;                /* -std=c89/-ansi: strict C89 lexing */
+    int no_digraphs;        /* strict C89/C90, excluding amendment1 (C94) */
+    int no_universal_names; /* C89, GNU's too: \u and \U name no character */
+    int dump_defines;       /* -dD: #define/#undef in the -E text */
     const char *const
         *dd_order; /* -dD: clang's order of its predefined macros */
     int ndd_order;
@@ -124,6 +125,13 @@ enum CxxDialect : unsigned {
 static inline bool digit_separators(const pp::Opts *o)
 {
     return o->c23 || (o->cxx >= 14 && o->cxx < 98);
+}
+
+/* what an identifier has in the dialect of `o` */
+static inline lex::IdentifierCharacters identifier_characters(const pp::Opts *o)
+{
+    return {.mathematical = o->c23 || o->cxx != 0,
+            .universal_names = !o->no_universal_names};
 }
 
 enum { PpLinuxAarch64, PpDarwin, PpLinuxX8664, PpWin64 };

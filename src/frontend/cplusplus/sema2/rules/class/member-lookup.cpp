@@ -182,6 +182,18 @@ void MemberLookupRules::lookup_set(Class c, Name name, LookupSet &set,
    by /6 a base hides one of two sets already found ambiguous */
 Analysed<ClassLookup> MemberLookupRules::lookup(Class c, Name name, Location at)
 {
+    auto members = introduced(c, name, at);
+    if (!members)
+        return members;
+    if (auto usable = NameLookup::resolved(context, members->found, name, at);
+        !usable)
+        return usable.failure();
+    return members;
+}
+
+Analysed<ClassLookup> MemberLookupRules::introduced(Class c, Name name,
+                                                    Location at)
+{
     LookupSet set;
     IndexSet<DeclarationIndex> searched;
     lookup_set(c, name, set, searched);

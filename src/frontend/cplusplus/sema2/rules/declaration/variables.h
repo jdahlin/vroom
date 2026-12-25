@@ -153,6 +153,8 @@ class VariableRules
     Checked constant_enough(InitializationRules &initialization,
                             const ObjectDeclaration &object, Variable variable,
                             Expression value);
+    Location constinit_place(const ObjectDeclaration &object,
+                             Variable variable);
     Analysed<Variable> default_initialized(const ObjectDeclaration &object,
                                            Type type, Variable variable);
     bool initialized_in_class(SyntaxElement id);

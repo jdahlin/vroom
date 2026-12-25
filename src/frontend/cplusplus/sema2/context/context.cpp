@@ -801,6 +801,7 @@ void Context::add_parameter(FunctionParameters &list, Parameter parameter)
                            .where = parameter.where,
                            .name = parameter.name,
                            .has_default = parameter.has_default,
+                           .default_refused = parameter.default_refused,
                            .object_size = parameter.object_size,
                            .alias_alignment = parameter.alias_alignment,
                            .written_by_alias = parameter.written_by_alias,
@@ -1463,6 +1464,30 @@ void Context::remember_constant(Variable variable, Optional<uint64_t> value)
     }
 }
 
+/* what a pointer to `member` as a member of its type's class adds to an
+   offset in the class that declares it: [conv.mem]/2 a base's offset in a
+   derived class, [expr.static.cast]/12 the reverse */
+int64_t Context::member_adjustment(Type pointer, uint64_t value,
+                                   Class owner) const
+{
+    if (auto offset = member_offset_of_value(value))
+        return *offset;
+    Class c = *pointer.as_member_pointer()->class_type().as_class();
+    if (Declaration(c) == Declaration(owner))
+        return 0;
+    if (auto up = c.find_base(owner); up.count)
+        return static_cast<int64_t>(up.first_offset);
+    return -static_cast<int64_t>(owner.find_base(c).first_offset);
+}
+
+void Context::refuse_constant(Variable variable)
+{
+    storage
+        .variables[storage.declarations[variable.index()]
+                       .detail.variable_record()]
+        .constant = ConstantState::Refused;
+}
+
 bool Context::begin_constant(Variable variable)
 {
     Storage::VariableRecord &record =
@@ -1569,10 +1594,11 @@ void Context::deduce_return_type(Function function, Type deduced)
 
 void Context::complete_variable_type(Variable variable, Type completed)
 {
-    storage
-        .variables[storage.declarations[variable.index()]
-                       .detail.variable_record()]
-        .type = completed.stored();
+    Storage::VariableRecord &record =
+        storage.variables[storage.declarations[variable.index()]
+                              .detail.variable_record()];
+    record.type = completed.stored();
+    record.completed_array = true;
 }
 
 Template
@@ -1986,12 +2012,34 @@ void Context::pattern_enumerator(Enumerator declared,
     storage.compound_types.depend_on(of.index());
 }
 
-void Context::depend_on_base(Enumeration of, Type base)
+void Context::redeclared_with_base(Enumeration of,
+                                   const Enumeration::RedeclaredBase &base)
+{
+    RedeclaredBaseIndex made = storage.redeclared_bases.next();
+    storage.redeclared_bases.append({.type = base.type.stored(),
+                                     .where = base.where,
+                                     .defines = base.defines,
+                                     .next = none_value});
+    Storage::EnumerationRecord &record =
+        storage.enumerations[storage.declarations[of.index()]
+                                 .detail.enumeration_record()];
+    if (!record.redeclared_bases) {
+        record.redeclared_bases = made;
+        return;
+    }
+    RedeclaredBaseIndex last = *record.redeclared_bases;
+    while (auto next = storage.redeclared_bases[last].next)
+        last = *next;
+    storage.redeclared_bases[last].next = made;
+}
+
+void Context::depend_on_base(Enumeration of, Type base, Location where)
 {
     Storage::EnumerationRecord &record =
         storage.enumerations[storage.declarations[of.index()]
                                  .detail.enumeration_record()];
     record.dependent_base = base.stored();
+    record.base_where = where;
     record.dependent = true;
     storage.compound_types.depend_on(of.index());
 }
@@ -2035,12 +2083,19 @@ DataMember Context::declare_data_member(Location at, Name name, Type type,
                                .internal = false}));
 }
 
-void Context::make_bit_field(DataMember member, uint8_t width)
+/* [class.bit]/1: its value has no more bits than its type */
+void Context::make_bit_field(DataMember member, uint32_t declared)
 {
+    uint64_t width = std::min<uint32_t>(declared, UINT8_MAX);
+    if (!member.type().is_dependent())
+        if (auto natural = layout(member.type()))
+            width = std::min(width, natural->size * 8);
+    if (declared > width)
+        member.add_symbol_attributes(*this, {.declared_width = declared});
     storage
         .variables[storage.declarations[member.index()]
                        .detail.variable_record()]
-        .bit_width = width;
+        .bit_width = static_cast<uint8_t>(width);
 }
 
 bool Context::lays_out_bit_fields() const
@@ -2245,12 +2300,12 @@ Declaration Context::declare_type_alias(Location at, Name name, Type type)
                               .internal = false})};
 }
 
-void Context::declare_unresolved_using(Location at, Name name)
+Declaration Context::declare_unresolved_using(Location at, Name name)
 {
-    declare(name, at,
-            {.detail = DeclarationDetail::unresolved_using(),
-             .defined = true,
-             .internal = false});
+    return {storage, declare(name, at,
+                             {.detail = DeclarationDetail::unresolved_using(),
+                              .defined = true,
+                              .internal = false})};
 }
 
 void Context::keep_static_assert(Location at, MemberAssertion assertion)
@@ -2314,6 +2369,8 @@ Declaration Context::declare_base_using(Location at, Name name,
         flags |= 2;
     if (using_.resolved)
         flags |= 4;
+    if (using_.if_exists)
+        flags |= 8;
     VariableRecordIndex record =
         storage.variables.append({.type = using_.qualifier.stored(),
                                   .initializer = none_value,
@@ -2541,6 +2598,11 @@ EnableIfIndex Context::enable_if(EnableIf made, bool first_of_its_kind)
     return storage.enable_ifs.append(made);
 }
 
+void Context::replace_enable_if(EnableIfIndex at, const EnableIf &made)
+{
+    storage.enable_ifs[at] = made;
+}
+
 void Context::set_conditions(Function function, EnableIfIndex first)
 {
     Storage::FunctionRecord &record = get_record(function);
@@ -2734,6 +2796,15 @@ Optional<ObjectLayout> Context::layout(Type type) const
     }
     if (auto vector = type.as_vector())
         return vector_layout(*vector);
+    /* [ext:clang_matrix_type]: laid out as an array of its elements, column
+       by column */
+    if (auto column = type.matrix_column()) {
+        auto one = layout(*column);
+        if (!one)
+            return none_value;
+        return ObjectLayout{.size = one->size * type.matrix_columns(),
+                            .alignment = one->alignment};
+    }
     /* [ext:clang_atomic] [impl.clang]: T's size rounded up to a power of
        two, at least a byte, and aligned to it, up to the 16 bytes an
        atomic operation may be wide; a larger one is laid out as T is */
@@ -2913,15 +2984,20 @@ namespace cplusplus::sema2
 /* the declarator-id of `d`: its first identifier but an attribute's or a
    nested-name-specifier's, ahead of its parameters, bound and trailing
    return type (false: none, an operator's) */
-bool Context::name_refused(SyntaxElement d, bool ill_formed_template)
+bool Context::name_refused(SyntaxElement d, Lost lost)
 {
     if (!d)
         return false;
     if (d.is_identifier()) {
-        refused_names.append({.scope = current.index(),
-                              .name = name(d),
-                              .origin = last_refusal(),
-                              .ill_formed_template = ill_formed_template});
+        bool ill_formed = lost.why == Failure::Diagnosed;
+        uint32_t origin = last_refusal();
+        if (ill_formed)
+            origin = last_report();
+        refused_names.append(
+            {.scope = current.index(),
+             .name = name(d),
+             .origin = origin,
+             .ill_formed_template = lost.of_template && ill_formed});
         return true;
     }
     if (d.is_token() || AttributeSpecifierSeq::accepts(d.kind()) ||
@@ -2932,7 +3008,7 @@ bool Context::name_refused(SyntaxElement d, bool ill_formed_template)
         /* (an unnamed bit-field's width follows) */
         if (child.is(PreprocessingOpOrPunc::Colon))
             return false;
-        if (name_refused(child, ill_formed_template))
+        if (name_refused(child, lost))
             return true;
     }
     return false;
@@ -2971,7 +3047,6 @@ void Context::names_refused(SyntaxElement e, Lost lost)
         return;
     if (syntax::TemplateDeclaration::accepts(e.kind()))
         lost.of_template = true;
-    bool no_candidate = lost.of_template && lost.why == Failure::Diagnosed;
     if (SimpleDeclaration::accepts(e.kind()) ||
         MemberSimpleDeclaration::accepts(e.kind())) {
         /* (its declarators are its other children, one of any kind or a
@@ -2984,9 +3059,9 @@ void Context::names_refused(SyntaxElement e, Lost lost)
                         MemberDeclarators::accepts(child.kind()) ||
                         IdentifierList::accepts(child.kind()))) {
                 for (SyntaxElement one : child.elements())
-                    name_refused(one, no_candidate);
+                    name_refused(one, lost);
             } else {
-                name_refused(child, no_candidate);
+                name_refused(child, lost);
             }
         }
         return;
@@ -2994,7 +3069,7 @@ void Context::names_refused(SyntaxElement e, Lost lost)
     if (FunctionDefinition::accepts(e.kind())) {
         FunctionDefinition d(e);
         names_refused(d.decl_specifier_seq(), lost);
-        name_refused(syntax::function_declarator(d), no_candidate);
+        name_refused(syntax::function_declarator(d), lost);
         return;
     }
     if (AliasDeclaration::accepts(e.kind())) {
@@ -3091,6 +3166,22 @@ void Context::definition_refused(Class c)
     refused_names.append({.scope = c.scope().index(),
                           .name = c.name(),
                           .origin = last_refusal()});
+}
+
+bool Context::is_refused_parameter(Declaration named) const
+{
+    if (refused_parameters.empty() || !named.as_variable())
+        return false;
+    return std::ranges::find(refused_parameters, named.where()) !=
+           refused_parameters.end();
+}
+
+bool Context::has_refused_default(Variable parameter) const
+{
+    if (refused_defaults.empty())
+        return false;
+    return std::ranges::find(refused_defaults, parameter.where()) !=
+           refused_defaults.end();
 }
 
 Optional<uint32_t> Context::refused(Scope region, Name name) const

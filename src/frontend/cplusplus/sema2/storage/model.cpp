@@ -66,7 +66,8 @@ Expression Expression::operand() const
         record.kind == ExpressionKind::PostIncrement ||
         record.kind == ExpressionKind::DynamicCast ||
         record.kind == ExpressionKind::Indirection ||
-        record.kind == ExpressionKind::VariableBound)
+        record.kind == ExpressionKind::VariableBound ||
+        record.kind == ExpressionKind::BlockLiteral)
         return {*home, record.payload.unary.glvalue};
     if (record.kind == ExpressionKind::Unary)
         return {*home, record.payload.unary_operation.operand};
@@ -257,6 +258,8 @@ FunctionType Expression::callee_type() const
     Type type = callee().type();
     if (auto pointer = type.as_pointer())
         type = pointer->pointee();
+    else if (auto block = type.as_block_pointer())
+        type = *block;
     return *type.as_function_type();
 }
 
@@ -727,8 +730,8 @@ bool Expression::is_value_dependent() const
             return false;
         return counts_pack() || measured_type().is_instantiation_dependent();
     /* [temp.dep.constexpr]/2.2: an enumerator of a template's definition
-       (its enumeration is another in each instantiation; a body's own, whose
-       values depend on no parameter, is one for all) */
+       (its enumeration is another in each instantiation; a body's own by its
+       value, which may depend on no parameter) */
     case ExpressionKind::Enumerator:
         return named().as_enumerator()->is_dependent() ||
                (!named().scope().is_block() && named().is_pattern());
@@ -743,6 +746,8 @@ bool Expression::is_value_dependent() const
     }
     /* /2: or it calls a function whose exception specification is
        value-dependent */
+    case ExpressionKind::BlockLiteral:
+        return operand().is_value_dependent();
     case ExpressionKind::Noexcept:
         /* ([impl.clang]: typeid of a type never throws) */
         if (operand().kind() == ExpressionKind::TypeId &&
@@ -820,6 +825,11 @@ bool Expression::lists_two_pointers() const
             member && member->type().as_pointer())
             pointers++;
     return pointers == 2 && argument(1).type().is_integral();
+}
+
+bool Expression::is_assigning_call() const
+{
+    return home->expressions[slot].operator_syntax;
 }
 
 bool Expression::is_subscript() const
@@ -1334,6 +1344,7 @@ Parameter ParameterList::Iterator::operator*() const
                         .where = stored.where,
                         .name = stored.name,
                         .has_default = stored.has_default,
+                        .default_refused = stored.default_refused,
                         .object_size = stored.object_size,
                         .alias_alignment = stored.alias_alignment,
                         .written_by_alias = stored.written_by_alias,
@@ -1933,19 +1944,14 @@ bool Function::is_comparison_reported() const
     return record().comparison_reported;
 }
 
-bool Function::is_comparison_redeclared() const
-{
-    return record().comparison_redeclared;
-}
-
 bool Function::is_ill_formed_comparison() const
 {
     return record().ill_formed_comparison;
 }
 
-bool Function::has_non_literal_variable() const
+bool Function::has_diagnosed_body() const
 {
-    return record().non_literal_variable;
+    return record().diagnosed_body;
 }
 
 bool Function::has_failed_body() const
@@ -2720,6 +2726,11 @@ Optional<Class> Scope::hidden_class(Name name) const
     return none_value;
 }
 
+bool Variable::is_completed_array() const
+{
+    return record().completed_array;
+}
+
 bool Variable::is_defined_outside() const
 {
     return record().defined_outside;
@@ -3192,6 +3203,11 @@ Optional<Function> Class::selected_default_constructor() const
         *home, kept_in(home->selected_default_constructors, index()));
 }
 
+bool Class::default_construction_refused() const
+{
+    return record().default_construction_refused;
+}
+
 Optional<Expression> Class::default_construction() const
 {
     auto found = record().default_construction;
@@ -3400,9 +3416,15 @@ bool Class::declares_assignment() const
 
 Optional<bool> Class::is_plain() const
 {
-    if (!record().plain_known)
+    if (record().copies == ClassCopies::Unsettled)
         return none_value;
-    return record().plain;
+    return record().copies == ClassCopies::Plain;
+}
+
+bool Class::is_trivially_copyable() const
+{
+    return record().copies == ClassCopies::Plain ||
+           record().copies == ClassCopies::Trivial;
 }
 
 Optional<bool> Class::is_default_constructible() const
@@ -3627,6 +3649,14 @@ bool DataMember::is_mutable() const
 uint8_t DataMember::bit_width() const
 {
     return record().bit_width;
+}
+
+uint32_t DataMember::declared_bit_width() const
+{
+    uint32_t width = bit_width();
+    if (width)
+        width = std::max(width, symbol_attributes().declared_width);
+    return width;
 }
 
 uint8_t DataMember::bit_shift() const
@@ -4279,7 +4309,8 @@ Optional<BaseUsing> Declaration::as_base_using() const
     return BaseUsing{.qualifier = Type::bound(*home, record.type),
                      .typename_ = (record.value & 1) != 0,
                      .constructors = (record.value & 2) != 0,
-                     .resolved = (record.value & 4) != 0};
+                     .resolved = (record.value & 4) != 0,
+                     .if_exists = (record.value & 8) != 0};
 }
 
 Optional<BaseUsing> LookupResult::base_using() const
@@ -4438,6 +4469,29 @@ Type Type::without_reference() const
     if (auto reference = as_reference())
         return reference->referred();
     return *this;
+}
+
+Type Type::matrix_of(Storage &storage, Type column, uint32_t columns)
+{
+    VCHECK(!column.home || column.home == &storage);
+    CompoundTypeIndex made = storage.compound_types.intern(
+        CompoundTypeRecord{.kind = CompoundKind::Matrix,
+                           .element = column.stored_,
+                           .bound = columns});
+    return bound(storage, StoredType::compound(made));
+}
+
+Optional<Type> Type::matrix_column() const
+{
+    auto record = stored_.compound_record();
+    if (!record || home->compound_types[*record].kind != CompoundKind::Matrix)
+        return none_value;
+    return bound(*home, home->compound_types[*record].element);
+}
+
+uint32_t Type::matrix_columns() const
+{
+    return home->compound_types[*stored_.compound_record()].bound;
 }
 
 Type Type::vector_of(Storage &storage, Type element, uint32_t lanes,
@@ -5034,6 +5088,25 @@ Optional<Type> Enumeration::dependent_base() const
     if (!record.dependent_base)
         return none_value;
     return Type::bound(*home, *record.dependent_base);
+}
+
+Location Enumeration::base_where() const
+{
+    return enumeration_record(*home, slot).base_where.value_or(where());
+}
+
+Optional<Enumeration::RedeclaredBase>
+Enumeration::redeclared_base(uint32_t i) const
+{
+    auto at = enumeration_record(*home, slot).redeclared_bases;
+    for (; at && i; i--)
+        at = home->redeclared_bases[*at].next;
+    if (!at)
+        return none_value;
+    const RedeclaredBaseRecord &found = home->redeclared_bases[*at];
+    return RedeclaredBase{.type = Type::bound(*home, found.type),
+                          .where = found.where,
+                          .defines = found.defines};
 }
 
 Type Enumerator::type() const

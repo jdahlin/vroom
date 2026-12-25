@@ -273,6 +273,9 @@ struct SymbolAttributes {
     /* [temp.dep.constexpr]: of a template pattern's bit-field: the width
        it asks, where that depends on a template parameter */
     Optional<ExpressionIndex> dependent_width;
+    /* [class.bit]/1: the width a bit-field asks, where that is more than its
+       type's (0: it is not) */
+    uint32_t declared_width = 0;
     /* packed: a class's or data member's, no padding before the member
        (or members) */
     bool packed = false;
@@ -288,6 +291,9 @@ struct SymbolAttributes {
     /* [ext:gnu_attributes] trivial_abi: a class's, passed by its bytes
        whatever its copies and destructor do */
     bool trivial_abi = false;
+    /* [ext:clang_ptrauth_vtable_pointer]: where a class asks for its virtual
+       table pointers to be signed */
+    Optional<Location> signs_vtable;
     /* [impl.clang] coro_return_type: a class's, that a function returning it
        is a coroutine or has coro_wrapper */
     bool coroutine_return_type = false;
@@ -390,6 +396,8 @@ struct SymbolAttributes {
             dependent_alignment = other.dependent_alignment;
         if (other.dependent_width)
             dependent_width = other.dependent_width;
+        if (other.declared_width)
+            declared_width = other.declared_width;
         packed = packed || other.packed;
         if (other.alignment_limit)
             alignment_limit = other.alignment_limit;
@@ -398,6 +406,8 @@ struct SymbolAttributes {
         empty_bases = empty_bases || other.empty_bases;
         no_unique_address = no_unique_address || other.no_unique_address;
         trivial_abi = trivial_abi || other.trivial_abi;
+        if (other.signs_vtable)
+            signs_vtable = other.signs_vtable;
         coroutine_return_type =
             coroutine_return_type || other.coroutine_return_type;
         coroutine_wrapper = coroutine_wrapper || other.coroutine_wrapper;

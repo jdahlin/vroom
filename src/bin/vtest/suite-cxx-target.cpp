@@ -257,7 +257,7 @@ char *msvc_refused_judge()
         "the dynamic initialization of an inline or templated variable",
         "a guarded static thread_local variable of an inline function",
         "cannot pass object of non-trivial type",
-        "of a type that is not trivially copyable",
+        "of non-trivially-copyable type",
         "the destructor of an object with virtual bases by Microsoft's ABI",
         "parameters are not all scalars",
         "a pointer to member function of a class with virtual bases",

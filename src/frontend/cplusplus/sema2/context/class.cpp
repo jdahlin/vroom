@@ -103,8 +103,15 @@ void Context::set_copied(Class c, bool nontrivially, bool nontrivial_assignment)
 
 void Context::set_plain(Class c, bool plain)
 {
-    get_record(c).plain_known = true;
-    get_record(c).plain = plain;
+    get_record(c).copies = ClassCopies::Other;
+    if (plain)
+        get_record(c).copies = ClassCopies::Plain;
+}
+
+void Context::mark_trivially_copyable(Class c)
+{
+    if (get_record(c).copies == ClassCopies::Other)
+        get_record(c).copies = ClassCopies::Trivial;
 }
 
 void Context::set_default_constructible(Class c, bool constructible)
@@ -191,6 +198,18 @@ bool Context::mark_default_constructed(Class c)
     bool known = get_record(c).default_constructed;
     get_record(c).default_constructed = true;
     return !known;
+}
+
+bool Context::mark_virtual_bases_asked(Class c)
+{
+    bool known = get_record(c).virtual_bases_asked;
+    get_record(c).virtual_bases_asked = true;
+    return !known;
+}
+
+void Context::refuse_default_construction(Class c)
+{
+    get_record(c).default_construction_refused = true;
 }
 
 void Context::set_default_construction(Class c, Expression call)

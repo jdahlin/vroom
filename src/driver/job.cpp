@@ -146,6 +146,7 @@ static void job_pp_options_prepare(driver::Job *job,
 {
     job->pp_options.c23 = job->standard == 23;
     job->pp_options.c89 = job->standard == 89 && job->strict_standard;
+    job->pp_options.no_universal_names = job->standard == 89;
     job->pp_options.no_digraphs = job->pp_options.c89 && !job->standard_version;
     job->pp_options.deps =
         job->dependency_print_mode || job->depfile || job->pch_build;

@@ -1,0 +1,73 @@
+sema2-constraints-in-error.cpp:9:44: error: use of undeclared identifier 'nosuch' [basic.lookup.unqual]
+    9 | template <class T> void dropped() requires nosuch<T>;
+      |                                            ^
+sema2-constraints-in-error.cpp:14:11: error: type constraint differs in template redeclaration [temp.over.link]
+   13 | template <C T> struct A;
+      |                       - previous template declaration is here
+   14 | template <Pointer T> struct A;
+      |           ^
+sema2-constraints-in-error.cpp:13:23: note: previous template declaration is here
+sema2-constraints-in-error.cpp:15:17: error: type constraint differs in template redeclaration [temp.over.link]
+   13 | template <C T> struct A;
+      |                       - previous template declaration is here
+   14 | template <Pointer T> struct A;
+   15 | template <class T> requires C<T> struct A;
+      |                 ^
+sema2-constraints-in-error.cpp:13:23: note: previous template declaration is here
+sema2-constraints-in-error.cpp:17:29: error: requires clause differs in template redeclaration [temp.over.link]
+   16 | template <class T> struct B;
+      |                           - previous template declaration is here
+   17 | template <class T> requires C<T> struct B;
+      |                             ^
+sema2-constraints-in-error.cpp:16:27: note: previous template declaration is here
+sema2-constraints-in-error.cpp:19:15: error: type constraint differs in template redeclaration [temp.over.link]
+   18 | template <Pointer T> struct F {
+      |                             - previous template declaration is here
+   19 |     template <C U> friend struct F;
+      |               ^
+   20 | };
+   21 | F<int *> f;
+      |          - in instantiation of template class 'F<int *>' requested here
+sema2-constraints-in-error.cpp:18:29: note: previous template declaration is here
+sema2-constraints-in-error.cpp:21:10: note: in instantiation of template class 'F<int *>' requested here
+sema2-constraints-in-error.cpp:25:23: error: type constraint contains unexpanded parameter pack 'U' [temp.variadic]
+   25 |     ([]<class... U, D<U> V>(V) {}(0), ...);
+      |                       ^
+sema2-constraints-in-error.cpp:25:39: error: pack expansion does not contain any unexpanded parameter packs [expr.prim.fold]
+   25 |     ([]<class... U, D<U> V>(V) {}(0), ...);
+      |                                       ^
+sema2-constraints-in-error.cpp:26:23: error: declaration type contains unexpanded parameter pack 'U' [temp.variadic]
+   26 |     ([]<class... U>() -> D<U> auto { return 1; }(), ...);
+      |                       ^
+sema2-constraints-in-error.cpp:26:53: error: pack expansion does not contain any unexpanded parameter packs [temp.variadic]
+   26 |     ([]<class... U>() -> D<U> auto { return 1; }(), ...);
+      |                                                     ^
+sema2-constraints-in-error.cpp:27:6: error: requirement contains unexpanded parameter pack 'u' [temp.variadic]
+   27 |     (requires(T... u) { u + 1; } && ...);
+      |      ^
+sema2-constraints-in-error.cpp:29:28: error: declaration type contains unexpanded parameter pack 'T' [temp.variadic]
+   29 | template <class... T> auto trailing() -> D<T> auto { return 1; }
+      |                            ^
+sema2-constraints-in-error.cpp:36:11: error: constraints not satisfied for alias template 'type' [with U = int] [temp.names]
+   36 | Sized<5>::type<int> five;
+      |           ^
+sema2-constraints-in-error.cpp:41:19: error: no viable conversion from '(lambda at sema2-constraints-in-error.cpp:40:14)' to 'void (*)()' [dcl.init]
+   41 |     void (*p)() = l;
+      |                   ^
+  ...
+   44 | template void converts<false>();
+      |               - in instantiation of function template specialization 'converts' requested here
+sema2-constraints-in-error.cpp:44:15: note: in instantiation of function template specialization 'converts' requested here
+sema2-constraints-in-error.cpp:47:24: error: deduced type 'void' does not satisfy 'Pointer' [dcl.type.auto.deduct]
+   47 | Pointer decltype(auto) nothing() { return; }
+      |                        ^
+sema2-constraints-in-error.cpp:50:38: error: use of undeclared identifier 'nosuch' [basic.lookup.unqual]
+   50 | template <class T> concept Invalid = nosuch;
+      |                                      ^
+sema2-constraints-in-error.cpp:52:33: error: no matching function for call to 'unconstrained' [over.match.viable]
+   52 | void uses() { unconstrained(1); unconstrained(); }
+      |                                 ^
+sema2-constraints-in-error.cpp:59:17: error: no member named 'E' in namespace 'M' [basic.lookup.qual]
+   59 |     M::template E<int>;
+      |                 ^
+17 errors generated.

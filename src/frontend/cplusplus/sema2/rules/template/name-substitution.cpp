@@ -87,7 +87,12 @@ Substitution::scoped_member(Expression pattern, Location at, bool address)
                                   "template's arguments");
     auto parts = (*named)->as_dependent_name();
     ScopedMember member{.named = **named, .address = address};
-    if (parts->qualifier.is_dependent()) {
+    /* ([temp.dep.expr]/3: or a conversion-function-id of a dependent type) */
+    if (parts->qualifier.is_dependent() ||
+        (parts->name.is_conversion() &&
+         context.specialization(*parts->arguments)
+             .argument_type(0)
+             .is_dependent())) {
         member.waits = true;
         return member;
     }
@@ -335,11 +340,10 @@ Substitution::scoped_member_address(Location at, Expression named)
     auto parts = member->named.as_dependent_name();
     if (member->waits || !member->of)
         return Optional<Expression>();
-    if (parts->name.is_conversion() &&
-        ExpressionRules(context).has_conversion_template(*member->of))
-        return context.not_yet(at, "over.over",
-                               "the address of a conversion function beside "
-                               "conversion function templates");
+    if (parts->name.is_conversion())
+        return ExpressionRules(context).conversion_address(
+            at, named.where(), *member->of,
+            context.specialization(*parts->arguments).argument_type(0));
     /* &T::template f<args>: the address of the set ([over.over]/1) */
     if (parts->arguments && !parts->name.is_conversion()) {
         /* (beside functions that are no templates) */

@@ -89,6 +89,7 @@ NodeIndex enum_base(Parser &p)
     p.add_token();
     DeclSpecifierFacts base;
     base.type_specifier_seq = true;
+    base.enum_base = true;
     /* (no context of [temp.res]/5's: the analysis asks for typename) */
     base.implicit_typename = true;
     p.decl_specifier_seq(base, true);
@@ -310,6 +311,18 @@ NodeIndex Parser::enum_specifier_or_elaborated(DeclSpecifierFacts &facts)
     return finish_node(SyntaxKind::EnumSpecifier, mark, first);
 }
 
+void Parser::skip_to_enumerator_end()
+{
+    while (!at_end() && !at(PreprocessingOpOrPunc::Comma) &&
+           !at(PreprocessingOpOrPunc::RightBrace)) {
+        unsigned group = group_end(0);
+        if (!group)
+            group = 1;
+        for (; group; group--)
+            consume();
+    }
+}
+
 /*
  *     enumerator-list:
  *         enumerator-definition
@@ -356,6 +369,13 @@ NodeIndex Parser::enumerator_list(bool scoped, ScopeIndex region)
         if (!scoped)
             names.declare(name, NameKind::Other);
         count++;
+        /* (a recovery point: the enumerators after it are read all the same) */
+        if (!at(PreprocessingOpOrPunc::Comma) &&
+            !at(PreprocessingOpOrPunc::RightBrace)) {
+            violation("expected '}' or ',' after an enumerator-definition",
+                      "dcl.enum", position);
+            skip_to_enumerator_end();
+        }
         if (at(PreprocessingOpOrPunc::Comma) &&
             at(PreprocessingOpOrPunc::RightBrace, 1))
             break;

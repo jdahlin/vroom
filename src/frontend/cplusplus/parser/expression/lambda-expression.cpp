@@ -303,6 +303,9 @@ NodeIndex Parser::capture()
         initializer();
         if (failed())
             return 0;
+        /* (an ellipsis after the initializer: analysis says where it goes) */
+        if (at(PreprocessingOpOrPunc::Ellipsis))
+            add_token();
         names.declare(name, NameKind::Other);
         return finish_node(SyntaxKind::InitCapture, mark, first);
     }

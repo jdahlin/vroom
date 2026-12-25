@@ -1,0 +1,69 @@
+sema2-generic-lambda-captures.cpp:20:42: error: variable 'x' cannot be implicitly captured in a lambda with no capture-default specified [expr.prim.lambda.capture]
+   19 |     const int x = 1;
+      |               - 'x' declared here
+   20 |     auto none = [](auto a) { return pick(x, a); };
+      |                 -                        ^
+      |                 |
+      |                 lambda expression begins here
+   21 |     none(1.0);
+   22 |     none(1);
+      |         - in instantiation of function template specialization '(lambda at sema2-generic-lambda-captures.cpp:20:17)::operator()' requested here
+sema2-generic-lambda-captures.cpp:19:15: note: 'x' declared here
+sema2-generic-lambda-captures.cpp:20:17: note: lambda expression begins here
+sema2-generic-lambda-captures.cpp:22:9: note: in instantiation of function template specialization '(lambda at sema2-generic-lambda-captures.cpp:20:17)::operator()' requested here
+sema2-generic-lambda-captures.cpp:34:42: error: 'this' cannot be implicitly captured in this context [expr.prim.lambda.capture]
+   34 |         auto never_called = [](auto a) { g(a); };
+      |                             -            ^
+      |                             |
+      |                             lambda expression begins here
+sema2-generic-lambda-captures.cpp:34:29: note: lambda expression begins here
+sema2-generic-lambda-captures.cpp:46:51: error: 'this' cannot be implicitly captured in this context [expr.prim.lambda.capture]
+   46 |             return [](auto b) { return [=](int) { f(decltype(a){}); }; };
+      |                    -                              ^
+      |                    |
+      |                    lambda expression begins here
+  ...
+   49 |         outer(1);
+      |              - in instantiation of function template specialization '(lambda at sema2-generic-lambda-captures.cpp:45:22)::operator()' requested here
+sema2-generic-lambda-captures.cpp:46:20: note: lambda expression begins here
+sema2-generic-lambda-captures.cpp:49:14: note: in instantiation of function template specialization '(lambda at sema2-generic-lambda-captures.cpp:45:22)::operator()' requested here
+sema2-generic-lambda-captures.cpp:38:35: error: 'this' cannot be implicitly captured in this context [expr.prim.lambda.capture]
+   38 |         auto mixed = [](auto a) { f(a); };
+      |                      -            ^
+      |                      |
+      |                      lambda expression begins here
+   39 |         mixed(1.0);
+   40 |         mixed(t);
+      |         - in instantiation of function template specialization '(lambda at sema2-generic-lambda-captures.cpp:38:22)::operator()' requested here
+sema2-generic-lambda-captures.cpp:38:22: note: lambda expression begins here
+sema2-generic-lambda-captures.cpp:40:9: note: in instantiation of function template specialization '(lambda at sema2-generic-lambda-captures.cpp:38:22)::operator()' requested here
+sema2-generic-lambda-captures.cpp:53:23: note: in instantiation of function template specialization 'Object::members' requested here
+   53 | template void Object::members(int);
+      |                       ^
+sema2-generic-lambda-captures.cpp:75:18: error: call to non-static member function without an object argument [class.mfct.non-static]
+   75 |     [](auto a) { Unrelated::f(a); }(1);
+      |                  ^                 - in instantiation of function template specialization '(lambda at sema2-generic-lambda-captures.cpp:75:5)::operator()' requested here
+sema2-generic-lambda-captures.cpp:75:36: note: in instantiation of function template specialization '(lambda at sema2-generic-lambda-captures.cpp:75:5)::operator()' requested here
+sema2-generic-lambda-captures.cpp:12:42: error: reference to local variable 'x' declared in enclosing function [expr.prim.lambda.capture]
+   12 |         return [=](auto b) { return pick(x, b); };
+      |                                          ^
+  ...
+   15 |     outer(t)(1);
+      |     - in instantiation of function template specialization '(lambda at sema2-generic-lambda-captures.cpp:12:16)::operator()' requested here
+sema2-generic-lambda-captures.cpp:15:5: note: in instantiation of function template specialization '(lambda at sema2-generic-lambda-captures.cpp:12:16)::operator()' requested here
+sema2-generic-lambda-captures.cpp:23:5: note: in instantiation of function template specialization 'in_template' requested here
+   23 |     in_template(1);
+      |     ^
+sema2-generic-lambda-captures.cpp:64:29: error: 'this' cannot be implicitly captured in this context [expr.prim.lambda.capture]
+   64 |     T called = [](auto a) { f(a); };
+      |                -            ^
+      |                |
+      |                lambda expression begins here
+      |                |
+      |                in instantiation of function template specialization 'Called::Called' requested here
+sema2-generic-lambda-captures.cpp:64:16: note: lambda expression begins here
+sema2-generic-lambda-captures.cpp:58:9: note: in instantiation of function template specialization 'Initialized::(lambda at sema2-generic-lambda-captures.cpp:64:16)::operator()' requested here
+   58 |         f(1);
+      |         ^
+sema2-generic-lambda-captures.cpp:64:16: note: in instantiation of function template specialization 'Called::Called' requested here
+7 errors generated.

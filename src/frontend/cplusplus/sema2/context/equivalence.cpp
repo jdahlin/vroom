@@ -227,6 +227,9 @@ Equivalence equivalent(const Context &context, Expression a, Expression b)
     case ExpressionKind::Literal:
         return both(types, same_if(a.value() == b.value()));
     case ExpressionKind::TemplateParameterValue:
+        /* (as deduction tells `i` from `(i)`) */
+        if (a.is_parameter_alone() != b.is_parameter_alone())
+            return Equivalence::Different;
         return both(types, equivalent_positions(context, a.template_parameter(),
                                                 b.template_parameter()));
     case ExpressionKind::Name:
@@ -320,6 +323,7 @@ Equivalence equivalent(const Context &context, Expression a, Expression b)
         return equivalent_requirement(context, a, b);
     /* /5: "Two lambda-expressions are never considered equivalent." */
     case ExpressionKind::Lambda:
+    case ExpressionKind::BlockLiteral:
         return Equivalence::Different;
     case ExpressionKind::Dependent:
         if (a.dependent_form() != b.dependent_form() ||

@@ -389,6 +389,12 @@ int check_run(CheckCases *cases, const Options &o)
            failed, skipped_text.data(), not_run,
            static_cast<int>(cases->skipped.size()), port::clock_seconds() - t0);
     bool archived = run_record_end(&record, true);
+    /* every case skipped itself: nothing was tested, as when none was collected */
+    if (archived && skipped == std::ssize(pool.picked)) {
+        fprintf(stderr, "%s: every selected case is unsupported here\n",
+                cases->suite);
+        return 5;
+    }
     return failed != 0 || not_run != 0 || !archived;
 }
 

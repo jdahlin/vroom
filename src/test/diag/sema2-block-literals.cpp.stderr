@@ -1,0 +1,32 @@
+sema2-block-literals.cpp:13:8: error: too few arguments to function call, expected 2, have 1 [over.match.viable]
+   13 |     c(1);
+      |        ^
+sema2-block-literals.cpp:16:5: error: no matching function for call to 'g' [over.match.viable]
+   16 |     g(^(long q) {});
+      |     ^
+sema2-block-literals.cpp:18:12: error: expression is not assignable [expr.ass]
+   18 |     z(a).v = 2;
+      |            ^
+sema2-block-literals.cpp:19:10: error: read-only variable is not assignable [expr.ass]
+   19 |     ^{ l = 2; }();
+      |          ^
+sema2-block-literals.cpp:20:15: error: use of undeclared identifier 'undef' [basic.lookup.unqual]
+   20 |     ^{ return undef; }();
+      |               ^
+sema2-block-literals.cpp:21:11: error: cannot initialize a variable of type 'int (^)()' with an rvalue of type 'const char *(^)()' [dcl.init]
+   21 |     int (^bad)() = ^{ return "x"; };
+      |           ^
+sema2-block-literals.cpp:22:19: error: constexpr variable 'ce' must be initialized by a constant expression [dcl.constexpr]
+   22 |     constexpr int ce = ^{ return 1; }();
+      |                   ^
+sema2-block-literals.cpp:23:29: error: 'break' statement not in loop or switch statement [stmt.break]
+   23 |     ^{ [=] { return l; }(); break; }();
+      |                             ^
+sema2-block-literals.cpp:35:32: error: invalid operands to binary expression ('A' and 'const A') [expr.compound]
+   35 |     auto b = ^(T q) { return q + l; };
+      |                                ^
+  ...
+   39 | A w = t(A{});
+      |       - in instantiation of function template specialization 't' requested here
+sema2-block-literals.cpp:39:7: note: in instantiation of function template specialization 't' requested here
+9 errors generated.

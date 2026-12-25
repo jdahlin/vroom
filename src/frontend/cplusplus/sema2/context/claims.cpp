@@ -103,8 +103,8 @@ bool write_type(Type type, common::Buffer *out)
         print(out, "::vcc_claim::const_<");
     if (cv.volatile_)
         print(out, "::vcc_claim::volatile_<");
-    /* (the claims have no spelling of __unaligned) */
-    if (cv.unaligned_)
+    /* (the claims have no spelling of __unaligned and address_space) */
+    if (cv.unaligned_ || cv.space)
         return false;
     if (cv.restrict_)
         print(out, "::vcc_claim::restrict_<");
@@ -276,7 +276,7 @@ void Context::write_declaration_claims(common::Buffer *out)
             if (variable->is_defined() && array && !array->has_bound())
                 continue;
         } else if (auto function = d.as_function()) {
-            if (function->is_noreturn() ||
+            if (function->is_noreturn() || function->is_refused() ||
                 function->parameters().exception_state() !=
                     ExceptionState::Known)
                 continue;
@@ -390,7 +390,7 @@ void Context::write_layout_claims(common::Buffer *out)
                 print(out, "bits\t",
                       static_cast<unsigned long long>(field->offset() * 8 +
                                                       field->bit_shift()),
-                      "\t", unsigned{field->bit_width()}, "\t");
+                      "\t", unsigned{field->declared_bit_width()}, "\t");
             else
                 print(out, "field\t",
                       static_cast<unsigned long long>(field->offset()), "\t");

@@ -142,6 +142,12 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
         }
         if (member && !fields_of(member->type(), base + member->offset(), out))
             return false;
+        /* (the padding bits of one wider than its type are of its class) */
+        if (member)
+            for (uint32_t bit = 64; bit < member->declared_bit_width();
+                 bit += 64)
+                out.append({.offset = base + member->offset() + bit / 8,
+                            .scalar = Scalar::U8});
     }
     return true;
 }

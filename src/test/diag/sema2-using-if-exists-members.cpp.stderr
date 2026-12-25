@@ -1,0 +1,59 @@
+sema2-using-if-exists-members.cpp:13:61: error: reference to unresolved using declaration 'm' [namespace.udecl]
+   10 | struct D : E { using E::m UIE; };
+      |                         - using declaration annotated with 'using_if_exists' here
+  ...
+   13 | struct H : D { void f() { m(); this->m(); D::m(); } int k = m; };
+      |                                                             ^
+sema2-using-if-exists-members.cpp:10:25: note: using declaration annotated with 'using_if_exists' here
+sema2-using-if-exists-members.cpp:13:27: error: reference to unresolved using declaration 'm' [namespace.udecl]
+   10 | struct D : E { using E::m UIE; };
+      |                         - using declaration annotated with 'using_if_exists' here
+  ...
+   13 | struct H : D { void f() { m(); this->m(); D::m(); } int k = m; };
+      |                           ^
+sema2-using-if-exists-members.cpp:10:25: note: using declaration annotated with 'using_if_exists' here
+sema2-using-if-exists-members.cpp:13:38: error: reference to unresolved using declaration 'm' [namespace.udecl]
+   10 | struct D : E { using E::m UIE; };
+      |                         - using declaration annotated with 'using_if_exists' here
+  ...
+   13 | struct H : D { void f() { m(); this->m(); D::m(); } int k = m; };
+      |                                      ^
+sema2-using-if-exists-members.cpp:10:25: note: using declaration annotated with 'using_if_exists' here
+sema2-using-if-exists-members.cpp:13:46: error: reference to unresolved using declaration 'm' [namespace.udecl]
+   10 | struct D : E { using E::m UIE; };
+      |                         - using declaration annotated with 'using_if_exists' here
+  ...
+   13 | struct H : D { void f() { m(); this->m(); D::m(); } int k = m; };
+      |                                              ^
+sema2-using-if-exists-members.cpp:10:25: note: using declaration annotated with 'using_if_exists' here
+sema2-using-if-exists-members.cpp:15:36: error: a member declared twice [class.mem]
+   15 | struct J : E { using E::m UIE; int m; };
+      |                                    ^
+sema2-using-if-exists-members.cpp:16:32: error: target of using declaration conflicts with declaration already in scope [namespace.udecl]
+   16 | struct K : E { int m; using E::m UIE; };
+      |                    -           ^
+      |                    |
+      |                    conflicting declaration
+sema2-using-if-exists-members.cpp:16:20: note: conflicting declaration
+sema2-using-if-exists-members.cpp:17:37: error: a member declared twice [class.mem]
+   17 | struct L : E { using E::m UIE; void m(); };
+      |                                     ^
+sema2-using-if-exists-members.cpp:23:45: error: 'using_if_exists' attribute cannot be applied to an inheriting constructor [namespace.udecl]
+   23 | struct S { ~S(); }; struct T : S { using S::S UIE; };
+      |                                             ^
+sema2-using-if-exists-members.cpp:24:28: error: reference to unresolved using declaration 'y' [namespace.udecl]
+   24 | void h() { using N::y UIE; y; { int y; y; } }
+      |                     -      ^
+      |                     |
+      |                     using declaration annotated with 'using_if_exists' here
+sema2-using-if-exists-members.cpp:24:21: note: using declaration annotated with 'using_if_exists' here
+sema2-using-if-exists-members.cpp:20:74: error: reference to unresolved using declaration 'm' [namespace.udecl]
+   20 | template <class T> struct R : T { using T::m UIE; int f() { return this->m; } };
+      |                                            -                             ^
+      |                                            |
+      |                                            using declaration annotated with 'using_if_exists' here
+   21 | R<E> re; int i1 = re.f();
+      |                      - in instantiation of member function 'R::f' requested here
+sema2-using-if-exists-members.cpp:20:44: note: using declaration annotated with 'using_if_exists' here
+sema2-using-if-exists-members.cpp:21:22: note: in instantiation of member function 'R::f' requested here
+10 errors generated.

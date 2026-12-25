@@ -19,6 +19,10 @@ namespace cplusplus::sema2
    returned: by its bytes or through memory; Unsettled: its copy and move
    members were not looked at; Unknown: no rule here says ([impl.clang]) */
 enum class ClassCalls : uint8_t { Unsettled, Trivial, Nontrivial, Unknown };
+/* the copies and assignments of a class: Plain are its bytes' and call nothing
+   the program declared; of the Other ones a class known to be trivially
+   copyable has Trivial ones ([class.prop]/1) */
+enum class ClassCopies : uint8_t { Unsettled, Plain, Other, Trivial };
 
 /* [class.pre]/1: class-key */
 enum class ClassKey : uint8_t {
@@ -87,7 +91,7 @@ struct UnnamedBitField {
     DeclarationIndex before;
     /* [ext:gnu_attributes] aligned(N) and packed on it */
     uint32_t alignment = 0;
-    uint8_t width = 0;
+    uint32_t width = 0;
     bool packed = false;
     /* of a pattern's, a width that depends on a template parameter */
     Optional<ExpressionIndex> dependent_width;
@@ -318,6 +322,8 @@ class Class : public Declaration
        ([dcl.fct.default]); none: no use of it was, or it does what the
        implicit one does */
     Optional<Expression> default_construction() const;
+    /* whether it has none for an ill-formed default argument, reported */
+    bool default_construction_refused() const;
     /* [class.base.init]/9: ... of its base `base` by `constructor` of this
        class (none: the implicit default one), when the call's default
        arguments name the constructor's place */
@@ -341,6 +347,8 @@ class Class : public Declaration
     bool has_undestroyable_subobject() const;
     /* SpecialMemberRules::is_plain's answer, once asked */
     Optional<bool> is_plain() const;
+    /* SpecialMemberRules::is_trivially_copyable was asked, and it is */
+    bool is_trivially_copyable() const;
     /* ... and SpecialMemberRules::default_constructible's, of its implicit
        default constructor */
     Optional<bool> is_default_constructible() const;
@@ -548,6 +556,8 @@ struct BaseUsing {
     bool constructors = false;
     /* the base was known: what it introduces is in the scope already */
     bool resolved = false;
+    /* [ext:clang_using_declarator_attributes] using_if_exists */
+    bool if_exists = false;
 };
 
 /* [temp.friend], [temp.inst]/3: a class template's friend declaration that
@@ -588,6 +598,9 @@ class DataMember : public Declaration
        of its type at offset() (little-endian: from the least significant
        bit) */
     uint8_t bit_width() const;
+    /* ... with "the extra bits" of one wider than its type, which are
+       padding bits ([class.bit]/1) */
+    uint32_t declared_bit_width() const;
     uint8_t bit_shift() const;
     /* [class.union.anon]/1: the anonymous union (or struct) it is the object
        of */

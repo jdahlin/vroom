@@ -1030,6 +1030,69 @@ static bool takes_bit_precise(BuiltinId id)
     }
 }
 
+/* [ext:clang_builtin_functions]: the items of an os_log() format written
+   into the buffer, at any alignment; an argument in none is not evaluated */
+Value Lowering::os_log(Expression e, FunctionBuilder &b)
+{
+    ScratchFrame<Expression> arguments(context.scratch);
+    for (Expression argument : e.arguments())
+        arguments.append(argument);
+    auto read = context.os_log_layout(arguments[1], arguments.size() - 2);
+    VCHECK(read && !read->error);
+    cc::OsLogLayout layout = *read;
+    Value buffer = expression(arguments[0], b);
+    ScratchFrame<Value> values(context.scratch);
+    for (uint32_t i = 0; i < layout.count; i++) {
+        cc::OsLogItem &item = layout.items[i];
+        Value value;
+        if (item.argument < 0) {
+            vir::Type of = vir::Type::I32;
+            if (item.size == 8)
+                of = vir::Type::I64;
+            value = b.integer(of, static_cast<int64_t>(item.value));
+        } else {
+            Expression argument =
+                arguments[2 + static_cast<uint32_t>(item.argument)];
+            auto scalar = scalar_of(argument.type());
+            if (!scalar) {
+                refuse(e.where(), "ext:builtins",
+                       "lowering an os_log() argument of this type");
+                return buffer;
+            }
+            value = expression(argument, b);
+            item.size =
+                static_cast<uint8_t>(codegen::gen::scalar_size(*scalar));
+        }
+        values.append(value);
+    }
+    int64_t at = 0;
+    auto put = [&](Value value, Scalar scalar) {
+        b.store({.address = b.offset(buffer, at), .scalar = scalar, .align = 1},
+                value);
+        at += codegen::gen::scalar_size(scalar);
+    };
+    auto byte = [&](uint32_t value) {
+        put(b.integer(vir::Type::I32, value), Scalar::U8);
+    };
+    byte(layout.summary());
+    byte(layout.count);
+    for (uint32_t i = 0; i < layout.count; i++) {
+        const cc::OsLogItem &item = layout.items[i];
+        byte(item.descriptor);
+        byte(item.size);
+        if (item.argument >= 0) {
+            Expression argument =
+                arguments[2 + static_cast<uint32_t>(item.argument)];
+            put(values[i], *scalar_of(argument.type()));
+        } else if (item.size == 8) {
+            put(values[i], Scalar::U64);
+        } else if (item.size) {
+            put(values[i], Scalar::U32);
+        }
+    }
+    return buffer;
+}
+
 /* [impl.clang]: the operation of a builtin function's call */
 Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
                              Optional<Value> into)
@@ -1061,6 +1124,8 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
     case BuiltinId::ArmTrap:
     case BuiltinId::ArmRsr64:
         return arm_builtin(e, b);
+    case BuiltinId::OsLogFormat:
+        return os_log(e, b);
     case BuiltinId::CpuInit:
     case BuiltinId::CpuIs:
     case BuiltinId::CpuSupports:

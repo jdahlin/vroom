@@ -636,6 +636,7 @@ SourceReader::fundamental_layout(FundamentalType type) const
         break;
     case FundamentalType::Float16:
     case FundamentalType::Bfloat16:
+    case FundamentalType::Fp16:
         bytes = 2;
         break;
     case FundamentalType::Float:
@@ -750,6 +751,29 @@ ObjectLayout SourceReader::pointer_layout() const
     return {.size = bytes, .alignment = bytes};
 }
 
+Optional<cc::OsLogLayout> SourceReader::os_log_layout(Expression format,
+                                                      uint32_t arguments) const
+{
+    Expression literal = format.without_conversions();
+    if (literal.kind() != ExpressionKind::StringLiteral)
+        return none_value;
+    auto characters = literal.type().as_array();
+    if (!characters || characters->element().unqualified() !=
+                           Type::fundamental(FundamentalType::Char))
+        return none_value;
+    StringUnits units = literal.string_units();
+    OwnedArray<char> text;
+    /* (to its first null character, as clang reads a format) */
+    bool ended = false;
+    for (uint32_t i = 0; i < units.count; i++) {
+        auto unit = static_cast<char>(code_unit(units, i));
+        ended = ended || !unit;
+        if (!ended)
+            text.append(unit);
+    }
+    return cc::os_log_layout({text.data(), text.size()}, arguments);
+}
+
 /* [basic.fundamental]/1: the signed integer types; /7: whether char is
    signed is the implementation's; /8: wchar_t's underlying type */
 Optional<uint64_t> SourceReader::nan_payload(Expression argument) const
@@ -826,6 +850,18 @@ bool SourceReader::is_signed(FundamentalType type) const
     default:
         return false;
     }
+}
+
+bool SourceReader::represents_all(FundamentalType to, FundamentalType from,
+                                  unsigned from_width) const
+{
+    if (from == FundamentalType::Bool)
+        return true;
+    if (to == FundamentalType::Bool)
+        return !is_signed(from) && from_width == 1;
+    if (is_signed(from) == is_signed(to))
+        return width(to) >= from_width;
+    return !is_signed(from) && width(to) > from_width;
 }
 
 CheckedSpan<const Name> SourceReader::preferred_names()

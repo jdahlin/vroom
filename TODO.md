@@ -39,9 +39,12 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-31 [R] Limits passed without a message**: 65,536 line markers, 4,096 `push_macro`, `-MT` of 4,096 bytes,
   messages of 2,048 bytes.
 - [ ] **R24-33 [P] C++: `#pragma clang attribute push` drops everything but `target`** without a message.  `#pragma weak a = b`
-  is refused, as the `alias` attribute is in both analyses.
+  is refused, as the `alias` attribute is.
 - [ ] **R24-107 [R] x86-64: the address spaces 256 to 258 (`__seg_gs`, `__seg_fs`, `%ss`) and 270 to 272 are refused** in C, and
   the attribute in C++.  They were dropped in C, so an access went without its segment.  A Linux x86-64 kernel needs them.
+  The spaces 0 to 14 are all plain memory; a higher number is refused, as are a value-dependent one
+  (`template <int N> using in = int __attribute__((address_space(N)))`) and an object of a class with constructors in one.
+  *Validate:* `diag/sema2-address-space-not-yet.cpp`.
 - [ ] **C: `#pragma pack`'s malformed operands are ignored without clang's warning** (`-Wignored-pragmas`, `-Wpragma-pack`);
   the layouts are clang's, but for `(push, int, 1)`, `(push, a.b, 1)` and `('1')` in C23, which it ignores, and `(1wb)`,
   which it applies.
@@ -202,7 +205,8 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-69 [P, reviewer] Warnings of clang's `-Wall -Wextra` that vcc does not have in C**: `-Wstring-compare`,
   `-Wsizeof-array-argument`, `-Wsizeof-pointer-div`, `-Wempty-body`, comparisons that are always true, `1 < i < 3`.  15
   cases of `src/test/onboarding/` carry `known-gap` (the first was reproduced).
-- [ ] **R24-70 [P, reviewer] Matrix types**: refused in C++; in C `a[1][2]` and the
+- [ ] **R24-70 [P, reviewer] Matrix types**: C++ makes the types
+  and refuses their expressions, `= {}` and a dependent size (`rules/declaration/vector-type.cpp`); in C `a[1][2]` and the
   `__builtin_matrix_*` functions are missing.  Also missing in C: `__scoped_atomic_*`, `__builtin_preserve_access_index`.
 - [ ] **R24-83 [P] sema2 accepts an ambiguous conversion that binds a reference**: `S` with `operator T()`, `T` with `T(S)`,
   `const T &r = s;`.  By value it is refused (reviewer).
@@ -439,6 +443,7 @@ by its effect, whoever found it and however sure it is.
 
 - [ ] **T-gcc-optimizer-gaps  gcc-dg / gcc-execute at -O1..3** (`vtest gcc-dg -O 2`, found 2026-12-14; the suites are registered at -O0): (1) constants not folded, so the `link_error`/`link_failure_*` call survives: gcc-dg torture/builtin-cproj-2, builtin-ctype-1, builtin-ctype-2, builtin-wctype-1, gcc-execute ieee/fp-cmp-6 and fp-cmp-9; (2) `__builtin_lceil`/`__builtin_lceill` are not builtins (torture/builtin-convert-1, -2, -3); (3) torture/pr94988 aborts at -O2 and -O3 (a miscompile).  Validated by: those tests passing at -O1..3, then registering the suites at all levels.
 - [ ] **T-gcc-dg-xfail  the 33 gcc-dg xfails** (src/test/gcc-dg/skip.tsv, `xfail` lines): `--param`, `-minline-all-stringops`, C23 features (digit separators, tag compatibility, `__builtin_stdc_*`, `__builtin_clear_padding`), UCNs in identifiers, VIR slot/inline-asm limits.  Validated by: each line removed from the file with its fix.
+- [ ] **T-c-delimited-escapes  `\u{...}`, `\N{...}`, `\x{...}` and `\o{...}` in C's character and string literals** (`src/frontend/c/literal.cpp`; C++ has them): clang's extension, what stands for the escape now is not its character.  Validated by: a run test with each, and `-E` stringizing one.
 - [ ] **T-bisect-followups `-fvir-bisect-*` and the libstdc++ lookup, from PR 1396's review.**  The bisect counter is keyed
   by function name (two functions of one name on a thread share it: reset it per function run); the name is
   truncated to 129 bytes; slot promotion counts a slot before `fields_find` rejects it.  `libstdcxx_for_triple`
@@ -1035,6 +1040,10 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   *Validate:* the file's symbols = clang++'s (a reduced case in `src/test/pic`).
 ### Preprocessor and lexer (`src/frontend/pp/`, `src/frontend/lex/lex.cpp`)
 
+- [ ] **[P] The C front end keeps an identifier as it is written**: `int \u00e9; int f(void) { return é; }` does
+  not find `é`, `\N{NAME}` is part of an identifier whether or not a character has the name, and `-E` prints it as
+  written where clang prints the character.  (C++: `IdentifierTable::intern_written`,
+  `Lexer::check_extended_characters`.)  Validated by a run test in C.
 - C preprocessor, found moving C++ onto it (2026-12-18): `-Wcomment`'s
   "multi-line // comment" (a `//` comment ending in a backslash) is not
   diagnosed, and a use of a name `#pragma GCC poison` named is not an error
@@ -1069,6 +1078,10 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   C TUs.  Open: on kernel `.S` files clang's `-dM` leaves out macros defined
   after a point in the headers (strchr.S: all of linux/linkage.h onwards)
   although `#ifdef` sees them; not understood, so `dm` skips `.S`.)
+- [ ] **Blocks (`-fblocks`) in code**: sema2 analyses a block literal and a call of a
+  block; lowering refuses both (`ext:clang_blocks`), and `__block` and
+  `^ int (int x) { ... }` are refused before.  Validate: a run test linked with a
+  Blocks runtime.
 - [ ] **Predefines for other flags**: `-m32`, `-fstack-protector*`, `-fsanitize=*`, `-fexceptions`, `-fopenmp`, `-fblocks`,
   `-mbranch-protection` and `+sve` define nothing, on purpose where vcc does not implement them.
   *Validate:* a vtest suite, `v++ -dM -E` against clang's recorded answers for targets and flags.
@@ -1357,14 +1370,6 @@ Refused with an error, not miscompiled; clang and gcc compile them.  The generat
   (`vir/pass/induction-offsets.cpp`) replaces `i` by the byte offset `i * 4`; debug info has no expression
   that says `offset / 4`, so gdb prints `<optimized out>` for `i` at -O1 (and -O2 when the pass fires).
   `src/test/debug-info/optimized-counter.c` runs at -O2 only for this.  Validated by: it at -O1 too.
-
-- [ ] **C++ x86-64 -O0 symbol attributes.**  Programs of `src/test/cxx/run` marked `cxx-run-xfail` with
-  `cxx-run-xfail-levels: 0` have a `NAME.symbols` that is clang's -O0 list on x86-64 and vcc's object differs:
-  `__cxx_global_var_init*` of an inline or template static variable is not in the variable's COMDAT group,
-  `_ZTH` (thread-local wrapper), inline variables and member functions of templates with
-  `-ffunction-sections` lack their group, a constant `static` that clang emits (`_ZL1c`) is not emitted, and
-  `__clang_call_terminate` is not defined where clang's would be (the tests that flag `cxx-run-symbols-differ` or
-  `cxx-run-local-names-differ` have no `.symbols`).  Validated by: `vtest cxx-run -O 0` XPASS on each.
 
 ## vlink, PE: a section aligned past the image's section alignment (2026-12-24)
 An object whose section asks for 8192 bytes (`alignas(1 << 13) int x = 7;`,

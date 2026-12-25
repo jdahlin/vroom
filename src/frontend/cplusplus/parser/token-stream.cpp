@@ -437,7 +437,11 @@ SourceLocation TokenStream::location(TokenIndex i)
 {
     if (SourceLocation e = expansion(i))
         return e;
-    return (*this)[i].location;
+    const Token &t = (*this)[i];
+    /* the end has no place of its own: the last token's */
+    if (t.kind == TokenKind::EndOfFile && tokens.size() > 1)
+        return location(TokenIndex{(tokens.size() - 2)});
+    return t.location;
 }
 
 SourcePosition TokenStream::position(TokenIndex i)
@@ -506,6 +510,14 @@ void TokenStream::name_token(TokenIndex i, uint32_t id)
     if (!frozen_tokens || i.index() >= frozen_tokens)
         tokens[i].named = true;
     named.append({.at = i, .name = id});
+}
+
+bool TokenStream::read_as_scope(TokenIndex i)
+{
+    if (i.index() >= tokens.size() || i.index() < frozen_tokens)
+        return false;
+    tokens[i].op_or_punc = PreprocessingOpOrPunc::ColonColon;
+    return true;
 }
 
 void TokenStream::freeze(bool protect)

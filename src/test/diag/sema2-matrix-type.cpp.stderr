@@ -1,0 +1,31 @@
+sema2-matrix-type.cpp:17:11: error: variable has incomplete type 'Show<float __attribute__((matrix_type(2, 3)))>' [basic.def]
+   17 | Show<Six> show;
+      |           ^
+sema2-matrix-type.cpp:19:33: error: zero matrix size [ext:clang_matrix_type]
+   19 | using Zero = int __attribute__((matrix_type(0, 1)));
+      |                                 ^
+sema2-matrix-type.cpp:20:32: error: 'matrix_type' attribute requires exactly 2 arguments [ext:clang_matrix_type]
+   20 | using One = int __attribute__((matrix_type(1)));
+      |                                ^
+sema2-matrix-type.cpp:21:36: error: invalid matrix element type 'bool' [ext:clang_matrix_type]
+   21 | using OfBool = bool __attribute__((matrix_type(1, 1)));
+      |                                    ^
+sema2-matrix-type.cpp:22:37: error: matrix row size too large [ext:clang_matrix_type]
+   22 | using ManyRows = int __attribute__((matrix_type(1048576, 1)));
+      |                                     ^
+sema2-matrix-type.cpp:23:40: error: matrix column size too large [ext:clang_matrix_type]
+   23 | using ManyColumns = int __attribute__((matrix_type(1, -1)));
+      |                                        ^
+sema2-matrix-type.cpp:25:37: error: matrix_type attribute requires an integer constant [ext:clang_matrix_type]
+   25 | using Variable = int __attribute__((matrix_type(1, variable)));
+      |                                     ^
+sema2-matrix-type.cpp:26:37: error: matrix_type attribute requires an integer constant [ext:clang_matrix_type]
+   26 | using Floating = int __attribute__((matrix_type(2, 1.0)));
+      |                                     ^
+sema2-matrix-type.cpp:27:27: error: 'matrix_type' attribute only applies to typedefs [ext:clang_matrix_type]
+   27 | int object __attribute__((matrix_type(1, 1)));
+      |                           ^
+sema2-matrix-type.cpp:28:16: error: 'matrix_type' attribute only applies to typedefs [ext:clang_matrix_type]
+   28 | __attribute__((matrix_type(1, 1))) int leading;
+      |                ^
+10 errors generated.

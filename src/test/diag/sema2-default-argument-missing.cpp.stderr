@@ -1,0 +1,26 @@
+sema2-default-argument-missing.cpp:6:32: error: expected an expression ([expr.prim])
+    6 |     constexpr S(const int &a = ) {}
+      |                                ^
+sema2-default-argument-missing.cpp:10:25: error: expected an expression ([expr.prim])
+   10 |     constexpr T(int a = , int b = 2) : n(b) {}
+      |                         ^
+sema2-default-argument-missing.cpp:11:19: error: expected an expression ([expr.prim])
+   11 |     int m(int a = );
+      |                   ^
+sema2-default-argument-missing.cpp:20:25: error: expected an expression ([expr.prim])
+   20 | constexpr int f(int a = ) { return 1; }
+      |                         ^
+sema2-default-argument-missing.cpp:23:39: error: expected an expression ([expr.prim])
+   23 | template <class U> int g(U u, int a = , int b = 3) { return a; }
+      |                                       ^
+sema2-default-argument-missing.cpp:15:13: error: constexpr variable 'omitted' must be initialized by a constant expression [dcl.constexpr]
+   15 | constexpr S omitted[2] = {};
+      |             ^
+sema2-default-argument-missing.cpp:25:19: error: no matching function for call to 'f' [over.match.viable]
+   20 | constexpr int f(int a = ) { return 1; }
+      |               - candidate function not viable: requires single argument 'a', but 2 arguments were provided
+  ...
+   25 | void too_many() { f(1, 2); }
+      |                   ^
+sema2-default-argument-missing.cpp:20:15: note: candidate function not viable: requires single argument 'a', but 2 arguments were provided
+7 errors generated.

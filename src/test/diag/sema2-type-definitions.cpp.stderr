@@ -1,9 +1,6 @@
 sema2-type-definitions.cpp:16:43: error: expected '<' after template ([temp.pre])
    16 | template <class T> void h(T a) { template k<int>(a); }
       |                                           ^
-sema2-type-definitions.cpp:23:1: error: a type-name that lookup finds declared, not an undeclared name ([basic.lookup.unqual])
-   23 | C *c;
-      | ^
 sema2-type-definitions.cpp:6:16: error: 'J' cannot be defined in a condition [dcl.type]
     6 |     if (struct J {} *p = nullptr) {}
       |                ^
@@ -28,4 +25,7 @@ sema2-type-definitions.cpp:19:27: error: functions that differ only in their ret
 sema2-type-definitions.cpp:4:6: note: previous declaration is here
     4 | void f()
       |      ^
+sema2-type-definitions.cpp:23:1: error: a type-name that names nothing declared [basic.lookup.unqual]
+   23 | C *c;
+      | ^
 9 errors generated.

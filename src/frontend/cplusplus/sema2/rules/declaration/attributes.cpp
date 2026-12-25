@@ -144,7 +144,8 @@ constexpr auto rules = std::to_array<AttributeRule>({
     rule("visibility", AttributeMeaning::Visibility, vendor, anything, "",
          "ext:gnu_attributes"),
     rule("using_if_exists", AttributeMeaning::UsingIfExists, vendor, anything,
-         "", "namespace.udecl"),
+         "named declarations, types, and value declarations",
+         "namespace.udecl"),
     rule("abi_tag", AttributeMeaning::AbiTag, vendor, anything, "",
          "abi:mangle.abi-tag"),
     /*
@@ -177,6 +178,7 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("lifetimebound"),
     hint("unsafe_buffer_usage"),
     hint("require_explicit_initialization"),
+    hint("enforce_read_only_placement"),
     hint("reinitializes"),
     hint("may_alias"),
     hint("noescape"),
@@ -418,6 +420,10 @@ constexpr auto rules = std::to_array<AttributeRule>({
          "ext:gnu_vector_size", true),
     rule("ext_vector_type", AttributeMeaning::Vector, vendor, anything, "",
          "ext:clang_ext_vector_type", true),
+    rule("matrix_type", AttributeMeaning::Matrix, vendor, anything, "",
+         "ext:clang_matrix_type", true),
+    rule("address_space", AttributeMeaning::AddressSpace, vendor, anything, "",
+         "ext:clang_address_space", true),
     rule("type_visibility", AttributeMeaning::Visibility, vendor, anything, "",
          "ext:gnu_attributes", true),
 });
@@ -993,6 +999,42 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
             .extended = context.attribute_token(a).names("ext_vector_type")};
         return done;
     }
+    case AttributeMeaning::Matrix: {
+        if (effects.vector.at)
+            return context.not_yet(a.name, "ext:clang_matrix_type",
+                                   "a second type-making attribute");
+        /* (reported, it makes no type: no size) */
+        effects.vector.at = a.name;
+        if (!context.matrix_enabled()) {
+            Failed failed =
+                context.ill_formed(a.name, "ext:clang_matrix_type",
+                                   "matrix types extension is disabled. "
+                                   "Pass -fenable-matrix to enable it");
+            if (context.is_trapping())
+                return failed;
+            return done;
+        }
+        ScratchFrame<SyntaxElement> items(context.scratch);
+        syntax::attribute_argument_items(a.arguments, &items);
+        if (items.size() != 2)
+            return context.ill_formed(a.name, "ext:clang_matrix_type",
+                                      "'matrix_type' attribute requires "
+                                      "exactly 2 arguments");
+        effects.vector = {.columns = items[1], .at = a.name, .size = items[0]};
+        return done;
+    }
+    case AttributeMeaning::AddressSpace: {
+        SyntaxElement number = syntax::attribute_only_argument(a.arguments);
+        if (!number)
+            return context.ill_formed(a.name, r.subclause,
+                                      "'address_space' attribute takes one "
+                                      "argument");
+        if (effects.space.at)
+            return context.not_yet(a.name, r.subclause,
+                                   "a second address_space attribute");
+        effects.space = {.at = a.name, .number = number};
+        return done;
+    }
     default:
         break;
     }
@@ -1223,12 +1265,15 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         return context.not_yet(a.name, "dcl.attr.grammar", what.text());
     }
     const AttributeRule &r = *found;
-    /* (a ptr-operator's: a parameter's pass_object_size alone) */
+    /* (a ptr-operator's: a parameter's pass_object_size alone; those a
+       lambda-expression's operator() takes) */
     bool taken =
         effects &&
         (!effects->sizes_only ||
          r.meaning == AttributeMeaning::PassObjectSize ||
          r.meaning == AttributeMeaning::Cleanup ||
+         r.meaning == AttributeMeaning::DiagnoseIf ||
+         r.meaning == AttributeMeaning::AddressSpace ||
          (r.meaning == AttributeMeaning::Target && effects->passes_target));
     /* [dcl.attr.grammar]/5: "If an attribute-specifier-seq that
        appertains to some entity or statement contains an attribute ...
@@ -1334,8 +1379,11 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
             return effect(context, a, r, *effects);
         break;
     case AttributeMeaning::VtableSigning:
-        if (effects && subject == AttributeSubject::Class)
-            effects->signs_vtable = a.name;
+        if (effects && subject == AttributeSubject::Class) {
+            effects->signs_vtable_again =
+                static_cast<bool>(effects->symbol.signs_vtable);
+            effects->symbol.signs_vtable = context.location(a.name);
+        }
         return vtable_signing(context, a);
     /* (Microsoft's calls destroy every parameter where they are defined) */
     case AttributeMeaning::TrivialAbi:
@@ -1369,6 +1417,8 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Packed:
     case AttributeMeaning::Mode:
     case AttributeMeaning::Vector:
+    case AttributeMeaning::Matrix:
+    case AttributeMeaning::AddressSpace:
     case AttributeMeaning::InitPriority:
     case AttributeMeaning::PassObjectSize:
     case AttributeMeaning::DiagnoseIf:
@@ -1385,6 +1435,9 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
        members' names (the namespace's name is), but is one of the tags of
        their types */
     case AttributeMeaning::UsingIfExists:
+        if (effects && effects->of_using_declarator)
+            return effect(context, a, r, *effects);
+        return misplaced(context, a, r, named.text(), subject);
     case AttributeMeaning::AbiTag:
         if (taken)
             return effect(context, a, r, *effects);
@@ -1429,14 +1482,34 @@ struct FindNoreturn {
     }
 };
 
-struct FindVectorSize {
+bool makes_type(const AttributeRule &rule)
+{
+    return rule.meaning == AttributeMeaning::Vector ||
+           rule.meaning == AttributeMeaning::Matrix ||
+           rule.meaning == AttributeMeaning::AddressSpace;
+}
+
+struct FindMadeType {
     Context &context;
     bool found = false;
 
     void operator()(const syntax::SyntaxAttribute &a)
     {
         auto rule = attribute_rule(context, a);
-        found = found || (rule && rule->meaning == AttributeMeaning::Vector);
+        found = found || (rule && makes_type(*rule));
+    }
+};
+
+struct TakeMadeType {
+    Context &context;
+    AttributeEffects &effects;
+    Failures failed;
+
+    void operator()(const syntax::SyntaxAttribute &a)
+    {
+        auto rule = attribute_rule(context, a);
+        if (rule && makes_type(*rule))
+            failed.add(effect(context, a, *rule, effects));
     }
 };
 
@@ -1461,11 +1534,21 @@ bool has_nonnull(Context &context, SyntaxElement seq)
     return find.found;
 }
 
-bool has_vector_size(Context &context, SyntaxElement seq)
+bool makes_type(Context &context, SyntaxElement seq)
 {
-    FindVectorSize find{.context = context};
+    FindMadeType find{.context = context};
     syntax::each_attribute(seq, find);
     return find.found;
+}
+
+Checked type_making_attributes(Context &context, SyntaxElement seq,
+                               AttributeEffects &effects)
+{
+    TakeMadeType take{.context = context, .effects = effects, .failed = {}};
+    syntax::each_attribute(seq, take);
+    if (take.failed)
+        return take.failed.failed();
+    return done;
 }
 
 NoreturnAttribute noreturn_attribute(Context &context, SyntaxElement seq)

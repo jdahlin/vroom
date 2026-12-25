@@ -1,0 +1,19 @@
+sema2-matrix-disabled.cpp:4:35: error: matrix types extension is disabled. Pass -fenable-matrix to enable it [ext:clang_matrix_type]
+    4 | using Matrix = int __attribute__((matrix_type(3, 3)));
+      |                                   ^
+sema2-matrix-disabled.cpp:23:5: error: matrix types extension is disabled. Pass -fenable-matrix to enable it [ext:clang_matrix_type]
+   23 |     __builtin_matrix_column_major_store(value, to, 1);
+      |     ^
+sema2-matrix-disabled.cpp:9:39: error: 1st argument must be a matrix type (was 'int') [ext:clang_matrix_type]
+    9 |     return __builtin_matrix_transpose(value);
+      |                                       ^
+sema2-matrix-disabled.cpp:21:5: note: in instantiation of function template specialization 'transposed' requested here
+   21 |     transposed(value);
+      |     ^
+sema2-matrix-disabled.cpp:13:5: error: matrix types extension is disabled. Pass -fenable-matrix to enable it [ext:clang_matrix_type]
+   13 |     __builtin_matrix_column_major_load(from, 9, 4, 10);
+      |     ^
+sema2-matrix-disabled.cpp:22:5: note: in instantiation of function template specialization 'loaded' requested here
+   22 |     loaded(to);
+      |     ^
+4 errors generated.

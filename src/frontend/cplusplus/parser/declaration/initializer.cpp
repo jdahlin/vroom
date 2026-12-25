@@ -135,8 +135,11 @@ NodeIndex Parser::braced_init_list()
             return 0;
         accept(PreprocessingOpOrPunc::Comma);
     }
-    if (!accept(PreprocessingOpOrPunc::RightBrace))
+    if (!accept(PreprocessingOpOrPunc::RightBrace)) {
+        if (!failed())
+            failure.unclosed_list = at(PreprocessingOpOrPunc::Semicolon);
         return expected("'}' to close the braced-init-list", "dcl.init");
+    }
     return finish_node(SyntaxKind::BracedInitList, mark, first);
 }
 

@@ -38,6 +38,7 @@ NodeIndex Parser::clang_atomic_type_specifier()
     add_token(); /* _Atomic */
     add_token(); /* ( */
     FlagSet greater(greater_is_operator, true);
+    FlagSet only(type_id_only, true);
     type_id();
     if (failed())
         return 0;

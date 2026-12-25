@@ -153,6 +153,8 @@ class InitializationRules
        constexpr, with `initializer`, whose value it then has; an error at
        `at` when that is no constant expression.  A dependent one is
        checked in each instantiation ([temp.res]/8) */
+    /* [dcl.constexpr]/10: the type a constexpr variable has, once known */
+    Checked literal_type(Location at, Type type);
     Checked check_constexpr(Location at, Variable variable,
                             Expression initializer);
     /* [dcl.constinit]/2: the same of a constinit one, whose specifier (or
@@ -281,6 +283,17 @@ class InitializationRules
        a variable of type `declared`, found not to be a constant
        expression, is not one */
     void explain_not_constant(Expression prvalue, Type declared);
+    /* whether the initializer `initialize` was given is well-formed, and its
+       conversion is not */
+    bool refused_conversion() const
+    {
+        return conversion_refused;
+    }
+    /* [impl.clang]: `variable` has no constant initializer when that of an
+       array's omitted elements is ill-formed and was reported where it is
+       written (a default argument, a default member initializer); of the
+       clauses there are, their own error is the only one */
+    void check_omitted_elements(Variable variable, Location constinit_at);
     /* [intro.execution]/5: the warnings of clang's on the operations of a
        full-expression whose operands are known: a division by zero, a
        shift count out of range, an overflow ([expr.pre]/4) */
@@ -359,6 +372,8 @@ class InitializationRules
 
     /* [basic.def.odr]/7: `constructor` is called: its definition */
     Checked use_constructor(Function constructor, Location at);
+    void initialize_defaults(Location at, Class c, Function constructor,
+                             uint32_t given);
     /* `constructor` called for `arguments`, converted by `sequences` when
        there are some */
     Analysed<Expression> constructor_call(
@@ -532,6 +547,11 @@ class InitializationRules
     warn_fault(Expression binary, const OperationValue &value, bool known_left);
     Context &context;
     ConstantExpressionRules constants;
+    bool conversion_refused = false;
+    /* check_omitted_elements: those refused before */
+    uint32_t refused_omissions = context.refused_omissions();
+    Failed not_constant(Location at, Variable variable);
+    Failed not_constinit(Location at, Location specifier);
     /* `value` gives the flexible array member of type `member` elements */
     static bool fills_flexible(Type member, Expression value);
     /* a constant's narrowing was diagnosed ([dcl.init.list]/7) */
