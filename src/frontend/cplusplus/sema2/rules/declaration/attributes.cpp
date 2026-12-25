@@ -221,6 +221,8 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("no_speculative_load_hardening"),
     hint("cfi_canonical_jump_table"),
     hint("lto_visibility_public"),
+    rule("nodebug", AttributeMeaning::NoDebug, vendor, anything, "",
+         "ext:gnu_attributes", false),
     /* For a debugger, Swift's or Objective-C's importer and the static
        analyzer */
     hint("artificial"),
@@ -333,7 +335,6 @@ constexpr auto rules = std::to_array<AttributeRule>({
     request("warning", SymbolRequest::CallDiagnosed),
     request("retain", SymbolRequest::Retain),
     request("no_instrument_function", SymbolRequest::NoInstrument),
-    request("nodebug", SymbolRequest::Nodebug),
     request("uninitialized", SymbolRequest::Uninitialized),
     request("exclude_from_explicit_instantiation", SymbolRequest::Excluded),
     request("unavailable", SymbolRequest::Unavailable),
@@ -766,13 +767,10 @@ Checked thread_model(Context &context, const syntax::SyntaxAttribute &a,
 Checked effect(Context &context, const syntax::SyntaxAttribute &a,
                const AttributeRule &r, AttributeEffects &effects)
 {
-    /* (nodebug: what has no debug information of its own takes it too) */
-    if (r.meaning != AttributeMeaning::Request ||
-        r.request != SymbolRequest::Nodebug)
-        effects.at = a.name;
+    effects.at = a.name;
     switch (r.meaning) {
     case AttributeMeaning::Request:
-        effects.symbol.requests |= static_cast<uint32_t>(r.request);
+        effects.symbol.requests |= static_cast<uint16_t>(r.request);
         if (r.request == SymbolRequest::Unavailable && a.arguments) {
             auto message = string_argument(context, a);
             if (!message)
@@ -782,11 +780,11 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
         return done;
     case AttributeMeaning::Imported:
         effects.symbol.requests |=
-            static_cast<uint32_t>(SymbolRequest::Imported);
+            static_cast<uint16_t>(SymbolRequest::Imported);
         return done;
     case AttributeMeaning::InternalLinkage:
         effects.symbol.requests |=
-            static_cast<uint32_t>(SymbolRequest::InternalLinkage);
+            static_cast<uint16_t>(SymbolRequest::InternalLinkage);
         return done;
     case AttributeMeaning::InitPriority:
         return initialization_priority(context, a, effects);
@@ -1225,6 +1223,10 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         break;
     case AttributeMeaning::Visibility:
         return visibility(context, a, subject, effects);
+    case AttributeMeaning::NoDebug:
+        if (taken)
+            effects->symbol.no_debug.asked = true;
+        return done;
     case AttributeMeaning::Annotate:
         return annotation(context, a);
     case AttributeMeaning::InternalLinkage:
@@ -1257,7 +1259,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         if (!context.is_windows()) {
             if (effects)
                 effects->symbol.requests |=
-                    static_cast<uint32_t>(SymbolRequest::Imported);
+                    static_cast<uint16_t>(SymbolRequest::Imported);
             return done;
         }
         if (taken)

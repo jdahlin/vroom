@@ -365,8 +365,7 @@ void Lowering::begin_function(Symbol symbol, bool terminates)
 FunctionBuilder Lowering::body_builder(vir::Function &built,
                                        codegen::gen::Signature &signature)
 {
-    debug.begin(*building,
-                !lowered || !asked_of(*lowered).asks(SymbolRequest::Nodebug));
+    debug.begin(*building, !lowered || !asked_of(*lowered).no_debug.asked);
     return {&built,    back_end.target(),  (*building).reference(),
             signature, back_end.windows(), back_end.signed_wraps()};
 }

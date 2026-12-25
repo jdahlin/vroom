@@ -853,6 +853,24 @@ static void debug_array_type_write(DebugWriter *w, cc::AstQualifiedType t)
     debug_children_end(w);
 }
 
+/* a vector: an array that says it is one (GNU's extension) */
+static void debug_vector_type_write(DebugWriter *w, cc::AstQualifiedType t)
+{
+    const cc::Ctype *y = T(w->c, t);
+    DebugDie d = debug_die_new(dwarf::DW_TAG_array_type, true);
+    DebugDie r = debug_die_new(dwarf::DW_TAG_subrange_type, false);
+    uint64_t lanes = y->n;
+
+    if (y->ext)
+        lanes = y->ext;
+    debug_die_number(&d, dwarf::DW_AT_GNU_vector, dwarf::DW_FORM_flag, 1);
+    debug_die_type(w, &d, y->base, 0);
+    debug_die_write(w, &d);
+    debug_die_number(&r, dwarf::DW_AT_count, dwarf::DW_FORM_udata, lanes);
+    debug_die_write(w, &r);
+    debug_children_end(w);
+}
+
 /* DWARF5 5.10: DW_TAG_subroutine_type, its parameters and DW_TAG_unspecified_parameters */
 static void debug_subroutine_type_write(DebugWriter *w, cc::AstQualifiedType t)
 {
@@ -935,6 +953,8 @@ static void debug_type_write(DebugWriter *w, cc::AstQualifiedType t,
                                   y->size);
     } else if (y->kind == cc::AstTypeArray) {
         debug_array_type_write(w, t);
+    } else if (y->kind == cc::AstTypeVector) {
+        debug_vector_type_write(w, t);
     } else if (y->kind == cc::AstTypeFunction) {
         debug_subroutine_type_write(w, t);
     } else if (y->kind == cc::AstTypeStruct &&
@@ -975,6 +995,7 @@ static void debug_global_write(DebugWriter *w, uint32_t s, bool coff)
     SymbolInfo y = SymbolInfo::of(c, s, false);
 
     if (y.kind != cc::AstSymbolVariable || y.local || !y.name_id ||
+        (y.flags & cc::AstSymbolFlagNodebug) ||
         codegen_symbol_attributes(c, s)->debug_owner ||
         (coff && (y.flags & cc::AstSymbolFlagWeak)))
         return;

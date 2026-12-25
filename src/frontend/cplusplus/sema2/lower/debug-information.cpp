@@ -311,6 +311,34 @@ static int reference_kind(Type type)
     return cc::AstDebugRvalueReference;
 }
 
+DebugInformation::Member DebugInformation::data_member(DataMember member,
+                                                       Name name)
+{
+    Member made{.type = type_of(member.type(), false),
+                .kind = reference_kind(member.type()),
+                .bit_offset = member.offset() * 8 + member.bit_shift()};
+    if (!(name == Name(0)))
+        made.name = context.spelling(name, &made.length);
+    if (member.bit_width())
+        made.bit_width = member.bit_width();
+    return made;
+}
+
+/* [expr.prim.lambda.capture]/10: the closure type's member for a capture is
+   unnamed: it is told of by what it captures */
+DebugInformation::Member DebugInformation::captured(const Capture &capture)
+{
+    Name name = capture.member.name();
+    if (capture.kind.entity)
+        name = capture.kind.entity->name();
+    Member made = data_member(capture.member, name);
+    if (capture.kind.object) {
+        made.name = "this";
+        made.length = 4;
+    }
+    return made;
+}
+
 /* its base classes and non-static data members, each at its place */
 void DebugInformation::complete(Class c)
 {
@@ -325,20 +353,16 @@ void DebugInformation::complete(Class c)
             members.append({.type = class_type(base.base, false),
                             .kind = cc::AstDebugBase,
                             .bit_offset = base.offset * 8});
-    for (Declaration d : c.members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        Member each{.type = type_of(member->type(), false),
-                    .kind = reference_kind(member->type()),
-                    .bit_offset = member->offset() * 8 + member->bit_shift()};
-        if (!(member->name() == Name(0)))
-            each.name = member->name();
-        else if (!member->anonymous_class())
-            continue;
-        if (member->bit_width())
-            each.bit_width = member->bit_width();
-        members.append(each);
+    if (auto closure = c.closure()) {
+        for (auto i = closure->first_capture(); i;
+             i = closure->next_capture(*i))
+            members.append(captured(closure->capture(*i)));
+    } else {
+        for (Declaration d : c.members())
+            if (auto member = d.as_data_member();
+                member &&
+                (!(member->name() == Name(0)) || member->anonymous_class()))
+                members.append(data_member(*member, member->name()));
     }
     lay_out(made, members, *layout);
     virtual_bases(c, made);
@@ -371,13 +395,9 @@ void DebugInformation::lay_out(RecordedType made,
     OwnedArray<uint8_t> packed;
     OwnedArray<int32_t> widths;
     for (const Member &member : members) {
-        size_t length = 0;
-        const char *name = "";
-        if (member.name)
-            name = context.spelling(*member.name, &length);
         types.append(member.type);
-        names.append(name);
-        lengths.append(length);
+        names.append(member.name);
+        lengths.append(member.length);
         alignments.append(0);
         packed.append(0);
         widths.append(member.bit_width);
@@ -424,8 +444,13 @@ void DebugInformation::name_and_scope(Symbol made, Declaration entity)
 
 void DebugInformation::object(Symbol made, Variable v, Optional<Symbol> within)
 {
-    if (!enabled || v.symbol_attributes().asks(SymbolRequest::Nodebug))
+    if (!enabled)
         return;
+    if (v.symbol_attributes().no_debug.asked) {
+        cc::ast_builder_symbol_flags_add(&unit, made.reference(),
+                                         cc::AstSymbolFlagNodebug);
+        return;
+    }
     name_and_scope(made, v);
     debug_type(made.reference(), v.type());
     if (within)
@@ -477,8 +502,7 @@ uint32_t DebugInformation::local(Variable v, bool parameter)
     Name name = v.name();
     if (auto binding = v.held_binding())
         name = binding->name();
-    if (name == Name(0) || !shown ||
-        v.symbol_attributes().asks(SymbolRequest::Nodebug))
+    if (name == Name(0) || !shown || v.symbol_attributes().no_debug.asked)
         return 0;
     size_t length = 0;
     const char *text = context.spelling(name, &length);

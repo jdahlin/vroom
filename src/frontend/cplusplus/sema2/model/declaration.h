@@ -129,7 +129,7 @@ enum class ThreadModel : uint8_t {
 /* [ext:gnu_attributes]: what an attribute without a value asks of the code
    generator, or of the calls of a function: bits of
    SymbolAttributes::requests */
-enum class SymbolRequest : uint32_t {
+enum class SymbolRequest : uint16_t {
     /* no call of it is inlined (noinline, noipa) */
     Noinline = 1,
     /* ... and no call in it is made a jump: what vcc has of "no
@@ -163,19 +163,16 @@ enum class SymbolRequest : uint32_t {
     InternalLinkage = 16384,
     /* require_constant_initialization: a variable's, as constinit */
     ConstantInitialization = 32768,
-    /* nodebug: -g says nothing of it */
-    Nodebug = 65536,
 };
 /* those only a function takes */
-inline constexpr auto function_requests = static_cast<uint32_t>(
+inline constexpr uint16_t function_requests = static_cast<uint16_t>(
     ~(static_cast<unsigned>(SymbolRequest::Retain) |
       static_cast<unsigned>(SymbolRequest::Excluded) |
       static_cast<unsigned>(SymbolRequest::Unavailable) |
       static_cast<unsigned>(SymbolRequest::Uninitialized) |
       static_cast<unsigned>(SymbolRequest::NoDestroy) |
       static_cast<unsigned>(SymbolRequest::InternalLinkage) |
-      static_cast<unsigned>(SymbolRequest::ConstantInitialization) |
-      static_cast<unsigned>(SymbolRequest::Nodebug)));
+      static_cast<unsigned>(SymbolRequest::ConstantInitialization)));
 
 /* [ext:gnu_attributes] aligned of a typedef-name: the alignment of what is
    declared through the name where it is not the type's own (0: it is);
@@ -186,6 +183,17 @@ struct AliasAlignment {
     explicit operator bool() const
     {
         return bytes || dependent;
+    }
+};
+
+/* [ext:gnu_attributes] nodebug: -g says nothing of the entity.  It asks
+   nothing of the symbol, and what has none takes it too: attributes that
+   differ in this alone are the same */
+struct NoDebug {
+    bool asked = false;
+    friend bool operator==(NoDebug, NoDebug)
+    {
+        return true;
     }
 };
 
@@ -222,7 +230,8 @@ struct SymbolAttributes {
     bool overloadable = false;
     /* a call of it throws nothing (its type does not say so) */
     bool nothrow = false;
-    uint32_t requests = 0;
+    uint16_t requests = 0;
+    NoDebug no_debug;
     /* tls_model("NAME"): of a thread_local variable */
     ThreadModel tls_model = ThreadModel::Unsaid;
     /* no_specializations, no_specializations("message"): of a class or
@@ -286,11 +295,11 @@ struct SymbolAttributes {
     }
     bool asks(SymbolRequest request) const
     {
-        return requests & static_cast<uint32_t>(request);
+        return requests & static_cast<uint16_t>(request);
     }
     void take_back(SymbolRequest request)
     {
-        requests &= ~static_cast<uint32_t>(request);
+        requests &= static_cast<uint16_t>(~static_cast<unsigned>(request));
     }
     /* what a declaration asks of the symbols of a class's members:
        visibility, abi_tag, exclude_from_explicit_instantiation */
@@ -309,7 +318,7 @@ struct SymbolAttributes {
         if (other.abi_tag)
             abi_tag = other.abi_tag;
         requests |=
-            other.requests & static_cast<uint32_t>(SymbolRequest::Excluded);
+            other.requests & static_cast<uint16_t>(SymbolRequest::Excluded);
     }
     void drop_symbols()
     {
@@ -341,6 +350,7 @@ struct SymbolAttributes {
         always_inline = always_inline || other.always_inline;
         overloadable = overloadable || other.overloadable;
         nothrow = nothrow || other.nothrow;
+        no_debug.asked = no_debug.asked || other.no_debug.asked;
         requests |= other.requests;
         if (other.tls_model != ThreadModel::Unsaid)
             tls_model = other.tls_model;

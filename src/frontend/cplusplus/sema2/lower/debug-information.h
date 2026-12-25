@@ -72,15 +72,6 @@ class DebugInformation
         RecordedType type = 0;
         bool completed = false;
     };
-    /* a base class subobject or data member; `kind`: cc::AstDebug* */
-    struct Member {
-        RecordedType type = 0;
-        int kind = 0;
-        Optional<Name> name;
-        uint64_t bit_offset = 0;
-        int32_t bit_width = -1;
-    };
-
     void event(uint32_t kind, uint32_t payload);
     /* the variable's symbol: its name, its type and what it refers to */
     uint32_t local(const char *name, size_t length, Type type, bool parameter);
@@ -89,6 +80,16 @@ class DebugInformation
               codegen::gen::FunctionBuilder &b);
     void name_and_scope(Symbol made, Declaration entity);
     void debug_type(uint32_t symbol, Type type);
+    /* a base class subobject or data member; `kind`: cc::AstDebug* */
+    struct Member {
+        RecordedType type = 0;
+        int kind = 0;
+        const char *name = "";
+        size_t length = 0;
+        uint64_t bit_offset = 0;
+        int32_t bit_width = -1;
+    };
+
     /* a class or enumeration, of the name it has in its namespace */
     void append_member_name(DiagnosticText &out, Declaration entity) const;
     void append_name(DiagnosticText &out, Declaration entity) const;
@@ -110,6 +111,8 @@ class DebugInformation
                                Optional<RecordedType> object);
     RecordedType member_function_pointer();
     void complete(Class c);
+    Member data_member(DataMember member, Name name);
+    Member captured(const Capture &capture);
     void virtual_bases(Class c, RecordedType made);
     void lay_out(RecordedType made, const OwnedArray<Member> &members,
                  ObjectLayout layout);
