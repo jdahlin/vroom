@@ -296,7 +296,8 @@ up at every bound tried (1, 2 and 4 rounds, up to 250 s).
 | A0 | The adaptor, `virprove`, the coverage above | done (2026-12-24) |
 | A1 | Decide 6.7 against `i2p(p2i(p))` | done (2026-12-25): the round trip is the pointer it began with, as in LLVM |
 | A2 | The loop passes: most of the time limits.  Smaller functions written for the purpose, one per pass, rather than a longer limit | done (2026-12-25): 22 passes, none refuted; not `tail-recursion`, nests, or two pointers from outside |
-| A3 | String literals and data items from the unit, x86 operations with a simple meaning (`pshufd`, `blend`) as vector operations | open |
+| A3 | String literals and data items from the unit, x86 operations with a simple meaning (`pshufd`, `blend`) as vector operations | set aside (2026-12-25) for A7 |
 | A4 | Generated units for each rule of the simplifier, as Alive2 is used on InstCombine | done (2026-12-25): no rule refuted; for the constants tried, not for all |
 | A5 | A `vtest` suite, run where `virprove` was built: wrong changes never proved, right ones proved | done (2026-12-24) |
 | A6 | Whether a plain load may take an older value across an `aload` | done (2026-12-24): no, as in LLVM; SPEC-vir 10.3 says so, and the passes already asked for it |
+| A7 | Random functions with branches, loops, vectors and memory, run in the interpreter before and after every pass (`vtest vir-random`): what the proofs time out on | done (2026-12-25): found one miscompile (doc/CODEGEN-miscompiles.md, 16-bit elements) and `i16x8` parameters that the verifier refused; calls, exceptions and x86 operations are not generated |

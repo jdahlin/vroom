@@ -43,7 +43,7 @@ Template:
 |---|---|---|
 | Data without an initializer is an explicit state: a referenced static whose definition was never lowered is an internal error, never zeros | 2026-12-24 | open |
 | A function's body and what belongs to it (static locals, guards) are lowered as one unit, whether it is emitted, inlined or both | 2026-12-24 | open |
-| Random programs of the shape a pass edits, run in VIR's interpreter before and after it | 2026-12-24 (lost store, splat's lane, store behind a load) | slots: `vtest vir-slots`, with loops and late writes; other shapes open |
+| Random programs of the shape a pass edits, run in VIR's interpreter before and after it | 2026-12-24 (lost store, splat's lane, store behind a load) | slots: `vtest vir-slots`, with loops and late writes; branches, loops and vectors, every pass alone and in random orders: `vtest vir-random`, new functions every night; calls and x86 operations open |
 | A pass asks what a block holds of a record that editing does not empty | 2026-12-24 (store behind a load) | open |
 | The interpreter runs the target's operations, so that `vir-equiv` covers the target's own rows | 2026-12-24 (masks of a blend) | open |
 | Whether a class's default-initialization calls a constructor is one question with one answer, asked by every form that makes an object | 2026-12-24 (new without an initializer) | sema2 has it (`InitializationRules::default_initialize`); the old analysis not |

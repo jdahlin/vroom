@@ -506,8 +506,8 @@ field is the lane's, and its alignment is at least the lane's, never 16 by
 default.
 7.5.1a `i16x8` (eight 16-bit lanes) is a vector type of `load`, `store`,
 `vsplat` (of an `i32`, its low half), `add`, `sub`, `and`, `or`, `xor`,
-`vicmp`, `udiv`, `umulhi` (the high 16 bits of each product) and `lshr` (every
-lane by one constant `i32` below 16) only, and the result of an `asm` or of a `proj` of one (an
+`vicmp`, `udiv`, `umulhi` (the high 16 bits of each product), `lshr` (every
+lane by one constant `i32` below 16), `select` (the whole vector) and block parameters only, and the result of an `asm` or of a `proj` of one (an
 `int16x8_t` output of `<arm_neon.h>`'s asm); its `load` and `store` have
 width 2.  There is no 16-bit scalar.  `udiv` of a lane that is zero is
 undefined; no lowering has it: the required x86-64 row `lane-division` makes

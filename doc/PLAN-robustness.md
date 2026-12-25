@@ -190,6 +190,10 @@ each is justified in a table, and the AST verifier passes every run test.
 
 - Csmith and YARPGen (C and C++) nightly, each target at `-O0` to `-O3`,
   against clang; a difference is reduced with cvise and becomes a test.
+- VIR by itself: `vtest vir-random` (2026-12-25) runs random functions in the
+  interpreter before and after every pass, no compiler or reference needed.
+  Done for branches, loops, vectors and memory; calls, exceptions and the x86
+  operations are not generated.
 - Equivalence modulo inputs on the existing run tests: delete or change
   code that a run does not execute; the output must not change.  It finds
   optimizer bugs without a second compiler.

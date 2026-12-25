@@ -24,7 +24,7 @@
  * `; VERIFY: no` is --no-verify.  `; DOM:` appends each function's dominator tree (idom, preorder, subtree end) as comments.
  * --bless rewrites the part after `; ---` with what was printed.
  *
- *   virtest --equiv [--passes A,B,...] [--seeds N] FILE...
+ *   virtest --equiv [--passes A,B,...] [--each] [--seeds N] FILE...
  *   virtest --equiv-dump [--seeds N] FILE...
  *   virtest --rules
  *   virtest --loops
@@ -545,7 +545,8 @@ static int virtest_selftest()
 }
 
 /* the passes of a run, in order: canon, or a pass of the registry */
-constexpr auto MAX_STEPS = 32;
+constexpr auto MAX_STEPS =
+    160; /* (the compiler's order has more than a hundred) */
 struct Step {
     const vir::PassInfo *pass; /* NULL: canon */
 };
@@ -1172,9 +1173,30 @@ struct EquivCounts {
         failed;
 };
 
-/* one file of --equiv */
+/* the first difference between f's runs as given and those after some of the passes, printed; whether there is one */
+bool step_differs(const char *path, const vir::Function *f, const vir::Unit *u,
+                  const char *step_name, const Runs &before, uint32_t seeds)
+{
+    Runs after{};
+    uint32_t at = 0;
+    runs_make(&after, f, u, seeds);
+    const bool differs =
+        !strcmp(runs_compare(before, after, seeds, &at), "differ");
+    if (differs) {
+        fprintf(virtest_out, "%s: @%s: after %s: differs (seed %u) %s\n", path,
+                vir::function_name(u, f), step_name, at + 1,
+                after.reports[at].message.data());
+        runs_print(before, after, at);
+    }
+    runs_free(&after);
+    return differs;
+}
+
+/* one file of --equiv; `each`: compared after each pass that changes a function (changes: how many it did, by
+   place in the list), so that a difference names its pass */
 void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
-                        bool verbose, EquivCounts *k)
+                        bool verbose, bool each, uint32_t *changes,
+                        EquivCounts *k)
 {
     size_t n{};
     char *src = virtest_file_read(path, &n);
@@ -1255,7 +1277,8 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
     for (uint32_t i = 0; i < u.function_count; i++) {
         vir::Function f{};
         Runs before{}, after{};
-        bool ok = true;
+        bool ok = true, step_failed = false;
+        uint32_t place = 0;
 
         k->functions++;
         vir::function_load(&f, &u, i);
@@ -1272,6 +1295,7 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
         }
         runs_make(&before, &f, &u, seeds);
         for (const auto &entry : common::vspan(steps.data(), nsteps)) {
+            bool changed = false;
             if (!entry.pass) {
                 ok = vir::canon(&f);
             } else {
@@ -1281,7 +1305,8 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
                                         .vector_bytes = 32,
                                         .simplifies_after = true};
                 std::array<char, 200> why = {};
-                vir::pass_run(&f, entry.pass, &ctx, why.data(), why.size());
+                changed =
+                    vir::pass_run(&f, entry.pass, &ctx, why.data(), why.size());
                 ok = !why[0];
             }
             /* each pass's output as it is, for the verifier: equal runs of invalid VIR prove
@@ -1297,8 +1322,19 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
                         vir::function_name(&u, &f), step_name,
                         static_cast<int>(rep.n), rep.p);
             free(rep.p);
-            if (!ok)
+            if (changed)
+                changes[place]++;
+            place++;
+            if (ok && each && changed)
+                step_failed =
+                    step_differs(path, &f, &u, step_name, before, seeds);
+            if (!ok || step_failed)
                 break;
+        }
+        if (step_failed) {
+            k->differ++;
+            runs_free(&before);
+            continue;
         }
         if (!ok) {
             fprintf(virtest_out, "%s: @%s: a pass failed\n", path,
@@ -1567,10 +1603,14 @@ int virtest_interpret(int argc, char **argv, int i)
     bool have_args = false;
     EquivCounts k = {};
     int files = 0;
+    bool each = false;
+    std::array<uint32_t, MAX_STEPS> changes = {};
 
     for (i++; i < argc; i++) {
         if (!strcmp(argv[i], "--passes") && i + 1 < argc) {
             passes = argv[++i];
+        } else if (!strcmp(argv[i], "--each")) {
+            each = true;
         } else if (!strcmp(argv[i], "--seeds") && i + 1 < argc) {
             seeds = static_cast<uint32_t>(strtoul(argv[++i], nullptr, 0));
             seeds = std::max<uint32_t>(seeds, 1);
@@ -1606,7 +1646,8 @@ int virtest_interpret(int argc, char **argv, int i)
             return 2;
         } else if (equiv) {
             files++;
-            virtest_equiv_file(argv[i], passes, seeds, verbose, &k);
+            virtest_equiv_file(argv[i], passes, seeds, verbose, each,
+                               changes.data(), &k);
         } else if (equiv_dump) {
             size_t n{};
             char *text = virtest_file_read(argv[i], &n);
@@ -1675,7 +1716,7 @@ int virtest_interpret(int argc, char **argv, int i)
     }
     if (!files) {
         fprintf(virtest_err,
-                "usage: virtest --equiv [--passes A,B] [--seeds N] "
+                "usage: virtest --equiv [--passes A,B] [--each] [--seeds N] "
                 "FILE... | --run [--seed N] [--args X,Y] FILE...\n");
         return 2;
     }
@@ -1698,6 +1739,18 @@ int virtest_interpret(int argc, char **argv, int i)
     }
     if (!equiv)
         return 0;
+    if (each) {
+        std::array<Step, MAX_STEPS> steps{};
+        uint32_t count = 0;
+        common::Buffer message = {.p = nullptr};
+        add_steps(steps.data(), &count, passes, strlen(passes), "--passes",
+                  &message);
+        free(message.p);
+        for (uint32_t step = 0; step < count; step++)
+            if (steps[step].pass)
+                fprintf(virtest_out, "equiv: %s: %u changed\n",
+                        steps[step].pass->name, changes[step]);
+    }
     fprintf(virtest_out,
             "equiv: %u functions: %u equal, %u differ, %u unwritten before, "
             "%u ub before, %u unsupported, %u timeout, %u failed\n",
