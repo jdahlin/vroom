@@ -195,7 +195,7 @@ NodeIndex Parser::statement_alternative()
     /* (a name alone that is no known type: sema2 says what it is) */
     Reading reading = reading_at(after);
     if (reading == Reading::Unknown && tokens.files.behavior.sema2 &&
-        at_identifier(after) && at(PreprocessingOpOrPunc::Semicolon, after + 1))
+        name_alone(after))
         reading = Reading::Expression;
     return declaration_or_expression(
         reading, [&] { return block_declaration(); },

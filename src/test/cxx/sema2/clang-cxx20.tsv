@@ -619,7 +619,7 @@ SemaTemplate/concepts-out-of-line-def.cpp	agree
 SemaTemplate/concepts-recovery-expr.cpp	agree
 SemaTemplate/concepts-recursive-inst.cpp	agree
 SemaTemplate/concepts-using-decl.cpp	agree
-SemaTemplate/concepts.cpp	not-yet	temp.dep.constexpr
+SemaTemplate/concepts.cpp	agree
 SemaTemplate/constraints.cpp	agree
 SemaTemplate/constraints.cpp#2	agree
 SemaTemplate/ctad.cpp	agree

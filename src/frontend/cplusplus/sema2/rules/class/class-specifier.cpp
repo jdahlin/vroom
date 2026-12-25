@@ -2769,7 +2769,9 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type,
     if (type.is_array_of_unknown_bound())
         object = type.as_array()->element();
     /* (a dependent type is complete or not in each specialization) */
-    if (Checked made = TemplateRules(context).complete(object); !made)
+    if (Checked made =
+            TemplateRules(context).complete(object, context.location(id));
+        !made)
         return made.failure();
     /* (a member class's member of the class template around it, whose
        specialization is complete where the member class's is) */

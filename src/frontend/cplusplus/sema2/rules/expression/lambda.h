@@ -49,7 +49,7 @@ class LambdaRules
     /* [expr.prim.lambda.closure]/7: the conversion function to pointer to
        function of the closure type `of`, of a non-generic lambda without a
        lambda-capture, declared where conversion functions are looked for */
-    void declare_conversion(Class of);
+    Checked declare_conversion(Class of);
     /* ... of a generic lambda, the specialization that converts to `to` */
     Analysed<Optional<Function>> conversion_candidate(Location at, Class of,
                                                       Type to);

@@ -287,7 +287,8 @@ Checked DeclarationRules::parameters_complete(Function function)
     /* (each part's errors are its own) */
     Failures failed;
     for (Parameter parameter : function.parameters()) {
-        if (Checked made = TemplateRules(context).complete(parameter.type);
+        if (Checked made = TemplateRules(context).complete(parameter.type,
+                                                           parameter.where);
             !made) {
             failed.add(made.failure());
             continue;
@@ -318,7 +319,8 @@ Checked DeclarationRules::return_type_complete(Context &context,
     Type type = function.return_type();
     if (!type.as_class() || type.is_dependent())
         return done;
-    if (Checked made = TemplateRules(context).complete(type); !made)
+    if (Checked made = TemplateRules(context).complete(type, function.where());
+        !made)
         return made;
     /* [temp.res]/8: a member class of the current instantiation defined
        later */

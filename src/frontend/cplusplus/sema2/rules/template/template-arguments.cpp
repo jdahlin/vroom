@@ -1132,7 +1132,7 @@ Analysed<Type> DeclarationRules::template_id_type(
            template on the enclosing one's) are kept, as the specialization
            written, with the obligations of a declaration that keeps them,
            or for the instantiation of a member or a statement */
-        bool constrained = of.constraint().has_value();
+        bool constrained = TemplateRules::origin(of).constraint().has_value();
         if (constrained || TemplateRules::origin(of).obligation_count() != 0) {
             bool dependent = TemplateRules(context).is_dependent(of, analysed);
             bool saved = context.saves_checks && !context.constraint_observable;

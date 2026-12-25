@@ -449,8 +449,16 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
         if (declared.trailing_return_type()) {
             EnteredScope in(context,
                             *context.parameter_list(list).declarator_scope());
+            context.unexpanded_in_lambda = false;
             auto type = declarations.type_id(
                 declared.trailing_return_type().type_id(), true);
+            if (type)
+                if (Checked checked = expanded(
+                        context, *type,
+                        context.location(declared.trailing_return_type()),
+                        "declaration type");
+                    !checked)
+                    type = checked.failure();
             if (type)
                 returns = *type;
             else
@@ -486,6 +494,7 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     if (specifiers.static_)
         call.mark_static_member(context);
     uint32_t packs = context.closure_pack_count();
+    bool unexpanded_return = !trailing && context.unexpanded_in_lambda;
     context.unexpanded_in_lambda = false;
     if (Checked analysed = body(written, lambda, returns, list); !analysed) {
         context.lambda_without_packs =
@@ -493,8 +502,12 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
             !names_packs_around(context, closure_class, packs);
         return analysed.failure();
     }
-    if (!trailing)
+    if (!trailing) {
+        context.lambda_without_packs =
+            unexpanded_return &&
+            !names_packs_around(context, closure_class, packs);
         return trailing.failure();
+    }
     if (lambda.in_template) {
         implicit_packs(closure, call, explicit_captures);
         return new (context) LambdaNode(at, closure_class);

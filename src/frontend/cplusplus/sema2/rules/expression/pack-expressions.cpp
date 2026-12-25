@@ -115,6 +115,7 @@ static Optional<FoldOperator> fold_operator(SyntaxElement op)
 Analysed<Expression> ExpressionRules::fold_expression(FoldExpression written)
 {
     SyntaxElement op;
+    SyntaxElement ellipsis = syntax::fold_ellipsis(written);
     ScratchFrame<SyntaxElement> parts(context.scratch);
     bool ellipsis_first = syntax::fold_parts(written, &parts);
     ScratchFrame<SyntaxElement> operands(context.scratch);
@@ -134,8 +135,11 @@ Analysed<Expression> ExpressionRules::fold_expression(FoldExpression written)
     ScratchFrame<Expression> values(context.scratch);
     Failures failures;
     for (SyntaxElement operand : operands) {
+        context.lambda_without_packs = false;
         auto value = expression(operand);
         failures.add(value);
+        if (!value && context.lambda_without_packs)
+            (void)no_unexpanded_pack(ellipsis);
         if (value)
             values.append(*value);
     }
@@ -161,7 +165,7 @@ Analysed<Expression> ExpressionRules::fold_expression(FoldExpression written)
         }
     }
     if (!has_unexpanded_pack(context, values[0]))
-        return context.ill_formed(written, "expr.prim.fold",
+        return context.ill_formed(ellipsis, "expr.prim.fold",
                                   "pack expansion does not contain any "
                                   "unexpanded parameter packs");
     return made_dependent(context.location(written), DependentForm::Fold,

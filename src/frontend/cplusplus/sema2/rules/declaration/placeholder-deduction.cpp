@@ -673,7 +673,7 @@ Analysed<Type> DeclarationRules::deduce_return(Function f, Location at,
         if (!deduced)
             return deduced.failure();
         completed = deduced->completed;
-    } else if (declared.is_placeholder()) {
+    } else if (declared.is_placeholder() || declared.is_decltype_auto()) {
         if (!declared.is_dependent())
             if (Checked held = placeholder_constraint_holds(f.where(), declared,
                                                             completed);
@@ -683,7 +683,7 @@ Analysed<Type> DeclarationRules::deduce_return(Function f, Location at,
     } else if (operand && declared.as_reference() && f.has_undeduced_return()) {
         return context.ill_formed(f.where(), "dcl.ref",
                                   "cannot form a reference to 'void'");
-    } else if (!declared.is_decltype_auto()) {
+    } else {
         /* /2: "If E is ... or an operand of type void, T shall be either
            decltype(auto) or cv auto" */
         return context.ill_formed(at, "dcl.type.auto.deduct",

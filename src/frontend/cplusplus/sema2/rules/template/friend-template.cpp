@@ -155,18 +155,19 @@ void DeclarationRules::befriend_class_template(
                         "dependent expression");
         return;
     }
-    /* ([impl.clang]: in a class template a member template's is compared for
-       each specialization of the class) */
-    if (same == Equivalence::Different &&
-        !(befriending.is_pattern() &&
-          found.scope().kind() == ScopeKind::Class)) {
-        Location clause = context.location(id);
-        if (constraints.requires_clause)
-            clause = constraints.requires_clause->where();
-        context.ill_formed(clause, "temp.over.link",
-                           "requires clause differs in template "
-                           "redeclaration");
-        return;
+    if (same == Equivalence::Different) {
+        Context::OtherConstraints differ =
+            other_constraints(id, found, parameters, constraints);
+        if (!befriending.is_pattern()) {
+            (void)constraints_differ(context, found, differ);
+            return;
+        }
+        /* ([impl.clang]: compared for each specialization of the class; a
+           member template's with its arguments) */
+        if (found.scope().kind() != ScopeKind::Class)
+            context.friend_constraints.append({.befriending = befriending,
+                                               .declared = found,
+                                               .differ = differ});
     }
     context.befriend(befriending, found);
 }

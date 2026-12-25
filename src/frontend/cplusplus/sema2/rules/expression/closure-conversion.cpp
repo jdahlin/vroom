@@ -141,16 +141,26 @@ Function LambdaRules::conversion(Class of, Function call)
     return made;
 }
 
-void LambdaRules::declare_conversion(Class of)
+Checked LambdaRules::declare_conversion(Class of)
 {
     Closure closure = *of.closure();
     if (closure.has_lambda_capture() || context.in_template() ||
         !closure.call_operator())
-        return;
+        return done;
     /* (P0847R7: none of an explicit object parameter's) */
-    if (auto call = closure.call_operator()->as_function();
-        call && !call->has_explicit_object())
-        (void)conversion(of, *call);
+    auto call = closure.call_operator()->as_function();
+    if (!call || call->has_explicit_object())
+        return done;
+    /* (/7: "whose constraints (if any) are satisfied") */
+    if (call->trailing_requires_clause()) {
+        auto satisfied = TemplateRules(context).satisfies(*call, call->where());
+        if (!satisfied)
+            return satisfied.failure();
+        if (!*satisfied)
+            return done;
+    }
+    (void)conversion(of, *call);
+    return done;
 }
 
 /* /7: "For a generic lambda with no lambda-capture, the closure type has a

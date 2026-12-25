@@ -300,6 +300,9 @@ void unexpanded_packs(const Context &context, Type pattern,
         unexpanded_packs(context, made->operand, packs);
     else if (auto operand = unqualified.as_dependent_decltype())
         unexpanded_packs(context, context.expression(*operand), packs);
+    /* (a constrained placeholder's: its type-constraint's arguments) */
+    else if (auto constraint = unqualified.placeholder_constraint())
+        in_template_id(context, *constraint, packs);
     /* (a template template parameter's placeholder, [dcl.type.class.deduct]) */
     else if (auto of = unqualified.as_deduced_class())
         if (auto parameter = of->parameter_position())

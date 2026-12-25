@@ -78,7 +78,9 @@ Checked UserConversionRules::visible(Class c, OwnedArray<Declaration> &out,
                                      BaseConversions &known)
 {
     if (c.is_closure()) {
-        LambdaRules(context).declare_conversion(c);
+        if (Checked declared = LambdaRules(context).declare_conversion(c);
+            !declared)
+            return declared;
         /* (a generic one's are a template's specializations: functions()) */
         if (auto call = c.closure()->call_operator();
             !call || call->as_template())

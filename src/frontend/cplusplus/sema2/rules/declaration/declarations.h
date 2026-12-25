@@ -1738,6 +1738,15 @@ class DeclarationRules
     [[gnu::cold]] Failed
     other_template_head(SyntaxElement id, Template earlier,
                         const ScratchFrame<TemplateParameter> &parameters);
+    /* ... with the template-parameters of `earlier` and other constraints,
+       in a type-constraint or the requires-clause */
+    [[gnu::cold]] Context::OtherConstraints
+    other_constraints(SyntaxElement id, Template earlier,
+                      const ScratchFrame<TemplateParameter> &parameters,
+                      const TemplateConstraints &constraints);
+    [[gnu::cold]] static Failed
+    constraints_differ(Context &context, Template earlier,
+                       Context::OtherConstraints of);
     /* a declaration of the conversion function to `type`: that type */
     Analysed<Type> conversion_function(ConversionFunctionId written, Type type,
                                        FunctionParameters parameters);

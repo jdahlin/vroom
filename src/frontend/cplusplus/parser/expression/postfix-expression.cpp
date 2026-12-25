@@ -142,6 +142,11 @@ NodeIndex Parser::postfix_expression()
         if (is_simple_type_keyword(k) || extension_type) {
             add_token();
             type = true;
+        } else if (tokens.files.behavior.sema2 && pack_index_follows() &&
+                   initializer_after_pack_index()) {
+            /* [ext:clang_pack_indexing] a simple-type-specifier */
+            clang_pack_index(SyntaxKind::ClangPackIndexSpecifier);
+            type = true;
         } else if (at_identifier() || at(PreprocessingOpOrPunc::ColonColon)) {
             unsigned length = 0;
             const NameClass c = classify_name(0, &length, false);

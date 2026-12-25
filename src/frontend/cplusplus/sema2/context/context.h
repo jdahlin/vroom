@@ -629,6 +629,21 @@ class Context : public Diagnostics
         bool declared_before = false;
     };
     OwnedArray<FriendDefaults> friend_defaults;
+    /* [temp.over.link]/6: where the constraints of a template declared again
+       differ from its first declaration's, a type-constraint or the
+       requires-clause */
+    struct OtherConstraints {
+        Location where;
+        bool type_constraint = false;
+    };
+    /* ... the friend declarations of class templates in class templates, an
+       error in each instantiation ([impl.clang]) */
+    struct FriendConstraints {
+        Class befriending;
+        Template declared;
+        OtherConstraints differ;
+    };
+    OwnedArray<FriendConstraints> friend_constraints;
     /* [dcl.fct.def.default]/1: functions defaulted that cannot be, a
        template's instances diagnosed again when they are instantiated
        ([impl.clang]) */

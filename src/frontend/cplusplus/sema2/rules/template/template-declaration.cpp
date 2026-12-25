@@ -2574,6 +2574,55 @@ Failed DeclarationRules::other_template_head(
                            "a redeclaration with another template-head");
 }
 
+/* [temp.over.link]/6: "Two template-heads are equivalent if their
+   template-parameter-lists have the same length, corresponding
+   template-parameters are equivalent and are both declared with
+   type-constraints that are equivalent if either template-parameter is
+   declared with a type-constraint, and if either template-head has a
+   requires-clause, they both have requires-clauses and the corresponding
+   constraint-expressions are equivalent." */
+Context::OtherConstraints DeclarationRules::other_constraints(
+    SyntaxElement id, Template earlier,
+    const ScratchFrame<TemplateParameter> &parameters,
+    const TemplateConstraints &constraints)
+{
+    TemplateRules templates(context);
+    auto written = [&](Optional<ExpressionIndex> constraint) {
+        Optional<Expression> value;
+        if (constraint)
+            value = context.expression(*constraint);
+        return value;
+    };
+    for (uint32_t i = 0; i < parameters.size(); i++) {
+        TemplateParameter mine = parameters[i];
+        TemplateParameter before = earlier.parameter(i);
+        Optional<Expression> constraint = written(mine.type_constraint);
+        if (templates.equivalent(constraint, written(before.type_constraint)) !=
+            Equivalence::Different)
+            continue;
+        if (constraint)
+            return {.where = constraint->where(), .type_constraint = true};
+        return {.where = mine.where, .type_constraint = true};
+    }
+    if (constraints.requires_clause)
+        return {.where = constraints.requires_clause->where()};
+    return {.where = context.location(id)};
+}
+
+Failed DeclarationRules::constraints_differ(Context &context, Template earlier,
+                                            Context::OtherConstraints of)
+{
+    const char *which = "requires clause";
+    if (of.type_constraint)
+        which = "type constraint";
+    Failed failed =
+        context.ill_formed(of.where, "temp.over.link",
+                           "{} differs in template redeclaration", which);
+    context.note(Declaration(earlier).where(),
+                 "previous template declaration is here");
+    return failed;
+}
+
 Analysed<Template> DeclarationRules::template_named(
     SyntaxElement id, DeclarationKind templated,
     const ScratchFrame<TemplateParameter> &parameters,
@@ -2641,14 +2690,10 @@ Analysed<Template> DeclarationRules::template_named(
         return context.not_yet(id, "temp.over.link",
                                "a redeclaration whose requires-clause has "
                                "this dependent expression");
-    if (same == Equivalence::Different) {
-        Location clause = context.location(id);
-        if (constraints.requires_clause)
-            clause = constraints.requires_clause->where();
-        return context.ill_formed(clause, "temp.over.link",
-                                  "requires clause differs in template "
-                                  "redeclaration");
-    }
+    if (same == Equivalence::Different)
+        return constraints_differ(
+            context, *earlier,
+            other_constraints(id, *earlier, parameters, constraints));
     /* [basic.def.odr]/1 */
     if (definition && earlier->is_defined() && !respecializes(*earlier))
         return context.ill_formed(id, "basic.def.odr",

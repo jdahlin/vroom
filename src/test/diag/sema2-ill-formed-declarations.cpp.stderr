@@ -194,9 +194,12 @@ sema2-ill-formed-declarations.cpp:203:16: error: template parameter has a differ
   203 | template<class T> struct A;
       |                ^
 sema2-ill-formed-declarations.cpp:202:32: note: previous template declaration is here
-sema2-ill-formed-declarations.cpp:209:26: error: requires clause differs in template redeclaration [temp.over.link]
+sema2-ill-formed-declarations.cpp:209:16: error: type constraint differs in template redeclaration [temp.over.link]
+  208 | template<C T> struct A;
+      |                      - previous template declaration is here
   209 | template<class T> struct A;
-      |                          ^
+      |                ^
+sema2-ill-formed-declarations.cpp:208:22: note: previous template declaration is here
 sema2-ill-formed-declarations.cpp:214:6: error: template specialization requires 'template<>' [temp.expl.spec]
   214 | void Q<int>();
       |      ^

@@ -21,6 +21,7 @@
 #include "expressions.h"
 #include "../declaration/declarations.h"
 #include "../template/templates.h"
+#include "../template/unexpanded-packs.h"
 #include "../../context/expression-nodes.h"
 #include "../../syntax/syntax.h"
 
@@ -58,6 +59,26 @@ static bool in_signature(Scope at)
     while (region && region->kind() == ScopeKind::Block)
         region = region->enclosing();
     return region && region->kind() == ScopeKind::FunctionParameters;
+}
+
+/* [temp.variadic]/7: a requirement-parameter pack is expanded in the
+   requirement that names it: what is around the requires-expression, whose
+   scope is the current one, cannot */
+static Checked own_packs_expanded(Context &context, RequiresExpression written,
+                                  Expression requirement)
+{
+    if (!context.pack_named)
+        return done;
+    UnexpandedPacks named;
+    unexpanded_packs(context, requirement, named);
+    UnexpandedPacks own;
+    for (UnexpandedPack pack : named)
+        if (pack.variable && pack.variable->scope() == context.scope())
+            own.append(pack);
+    if (own.empty())
+        return done;
+    return unexpanded_in(context, own, context.location(written),
+                         "requirement");
 }
 
 /* [expr.prim.req]/2: "A requires-expression is a prvalue of type bool
@@ -121,6 +142,9 @@ ExpressionRules::requires_expression(RequiresExpression written)
             failures.add(made);
             continue;
         }
+        if (Checked checked = own_packs_expanded(context, written, *made);
+            !checked)
+            return checked.failure();
         requirements.append(*made);
         dependent = dependent || dependent_requirement(context, *made);
     }

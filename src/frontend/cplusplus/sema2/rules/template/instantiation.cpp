@@ -1880,6 +1880,12 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
                              t->depth() != 0;
         if (t && which == Friends::DeclaredHere)
             failed.add(friend_defaults_in_order(context, pattern, *t));
+        if (t && which == Friends::DeclaredHere)
+            for (const Context::FriendConstraints &one :
+                 context.friend_constraints)
+                if (one.befriending == pattern && one.declared == *t)
+                    failed.add(DeclarationRules::constraints_differ(
+                        context, *t, one.differ));
         auto function = friend_.as_function();
         bool declared_here =
             made_template ||

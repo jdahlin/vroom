@@ -1,0 +1,14 @@
+vcc: note: -fsema2: analysed what parsed, after syntax errors
+sema2-concept-without-definition.cpp:4:33: error: expected '=' after the concept-name ([temp.concept])
+    4 | template <class T> concept Empty;
+      |                                 ^
+sema2-concept-without-definition.cpp:8:29: error: a declared name in a requires-clause, not an undeclared name ([basic.lookup.unqual])
+    8 | template <class T> requires Packs<T>
+      |                             ^
+sema2-concept-without-definition.cpp:6:27: error: class template partial specialization does not specialize any template argument; to define the primary template, remove the template argument list [temp.class.spec]
+    6 | template <Empty T> struct A<T>;
+      |                           ^
+sema2-concept-without-definition.cpp:7:20: error: a template parameter pack that is not the last template parameter [temp.param]
+    7 | template <class... T, class U> concept Packs = true;
+      |                    ^
+4 errors generated.

@@ -1458,6 +1458,10 @@ class Parser
     /* the concept last defined: still a concept-name when its
        constraint-expression did not parse */
     uint32_t defined_concept = 0;
+    /* whether the last template-head read has a pack before its last
+       parameter, and the undeclared name its requires-clause names */
+    bool pack_not_last = false;
+    Optional<TokenIndex> undeclared_constraint;
     /* the current declaration went past the limit, at this token: its
        diagnostic is this one, whatever a tentative parse made of it */
     bool nesting_limit_exceeded = false;
@@ -1694,6 +1698,7 @@ class Parser
     NodeIndex clang_bit_int_type_specifier();
     /* [ext:clang_pack_indexing] identifier ... [ constant-expression ] */
     bool pack_index_follows();
+    bool initializer_after_pack_index();
     NodeIndex clang_pack_index(SyntaxKind kind);
     NodeIndex clang_block_literal();
     /* ---- ext/gnu/asm-label.cpp: declarator asm ( "name" ) attributes */
@@ -1984,6 +1989,7 @@ class Parser
     /* a statement f(x, y); of such a friend f and declared objects */
     bool call_of_undeclared_name(unsigned ahead);
     bool call_of_undeclared_template_id(unsigned ahead);
+    bool name_alone(unsigned ahead);
     /* parse the tokens as declaration() or expression() by [stmt.ambig] */
     template <class Declaration, class Expression>
     NodeIndex declaration_or_expression(Reading r, Declaration declaration,
