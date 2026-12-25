@@ -243,7 +243,7 @@ Checked ConstraintRules::parameter_constraint(
     Type constrained = context.template_parameter_type(parameter.position);
     if (parameter.kind == TemplateParameterKind::NonType) {
         /* [temp.param]/11: "the immediately-declared constraint of the
-           type-constraint for the rules.invented type parameter corresponding to
+           type-constraint for the invented type parameter corresponding to
            the placeholder", the type deduced: decltype(V) where that is
            all of V's type ([impl.clang] too refuses another) */
         if (!context.bound_type(parameter.type)

@@ -120,7 +120,7 @@ void TemplateDeclarationRules::template_declaration(
     context.obligations.clear();
     DeferredHeadAccess access(context);
     /* [dcl.fct]/18: "The template-parameter-list ... consists of" the
-       head's "followed by" the rules.invented ones, unless its rules.heads are the
+       head's "followed by" the invented ones, unless its heads are the
        classes' ([temp.mem]/1) */
     SyntaxElement declared = syntax::templated_declaration(written);
     if (!rules.heads && declared &&
@@ -2773,7 +2773,7 @@ Analysed<Template> TemplateDeclarationRules::function_template_named(
                                    "a function template whose signature has "
                                    "this dependent expression, redeclared or "
                                    "overloaded");
-        /* ([impl.clang]: clang hides it too when the rules.heads differ in
+        /* ([impl.clang]: clang hides it too when the heads differ in
            length alone, against [namespace.udecl]/14: GH58571) */
         bool hides = false;
         if (equivalence == Equivalence::Different && it.entry().is_using() &&

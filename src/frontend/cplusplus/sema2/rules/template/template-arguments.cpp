@@ -737,7 +737,7 @@ Checked TemplateArgumentRules::braced_template_argument(
         context,
         {.kind = InitializedEntity::Kind::Temporary, .written = argument});
     /* [temp.arg.nontype]/1: "the type deduced for the variable x in the
-       rules.invented declaration T x = template-argument;" */
+       invented declaration T x = template-argument;" */
     bool deduced = static_cast<bool>(to.as_deduced_class());
     if (to.has_placeholder() && !deduced) {
         auto list = initialization.braced_list(argument);

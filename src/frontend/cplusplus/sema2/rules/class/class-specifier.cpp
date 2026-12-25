@@ -549,7 +549,7 @@ ClassRules::member_class_definition(syntax::ClassSpecifier written,
     /* [basic.scope.class]/1: its definition is in the region that declares
        it */
     Scope around = declared->scope();
-    /* [temp.mem.class]/1: the names of its template-rules.heads are its class
+    /* [temp.mem.class]/1: the names of its template-heads are its class
        template's parameters' */
     if (rules.heads) {
         around = TemplateDeclarationRules(rules).head_scope(around);

@@ -208,9 +208,12 @@ and is its friend:
   under 600, `class-specifier.cpp` from 2,782 to under 1,400.
 - `DeclarationRules` keeps the sequence of declarations, specifiers,
   declarators, parameters, namespaces and modules.
-- Five fields became arguments: `definition_at`, `class_among`,
-  `imported_declaration` and `destruction_omitted`; `guide_access` was a copy
-  of `Context::specified_access`.
+- Six fields are gone: `definition_at`, `class_among`,
+  `imported_declaration`, `destruction_omitted` and `copies_elements` became
+  arguments; `guide_access` was a copy of `Context::specified_access`.
+- `UsingRules` and `AnonymousUnionRules` make a `DeclarationRules` of their
+  own for a conversion-type-id and for a union's destructor: neither is part
+  of the declaration around it, whose fields it must not inherit.
 - Objects and diagnostics of 5,994 C++ tests are byte for byte as before, at
   `-O0` and `-O2`.
 - The tree grew by 1,100 lines: 25 headers, their includes, and calls
@@ -218,8 +221,8 @@ and is its friend:
 
 ## What is left
 
-The 15 owners in the table are friends of `DeclarationRules` because they
-read or set these fields.  Each is a change of lifetime, to be reviewed alone.
+The 15 owners in the table, `LambdaRules` and `DeferredMembers` are friends
+of `DeclarationRules` because they read or set these fields.  Each is a change of lifetime, to be reviewed alone.
 
 | step | fields |
 |---|---|

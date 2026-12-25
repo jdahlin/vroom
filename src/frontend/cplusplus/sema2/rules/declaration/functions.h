@@ -29,6 +29,9 @@ class FunctionRules
     Analysed<Function>
     instantiated_block_function(Function pattern, Type returns,
                                 const FunctionParameters &made);
+    /* [dcl.attr.noreturn]/1: the noreturn attribute of a declaration of
+       `function`, among `leading` and its declarator's, is its first
+       declaration's too */
     Checked noreturn_declared(const DeclaratorMeaning &meaning,
                               SyntaxElement leading, Function function,
                               bool first);

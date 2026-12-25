@@ -196,7 +196,7 @@ Analysed<bool> TemplateDeclarationRules::own_head(QualifiedRegion region,
                                         of->constraints(), head->constraints));
             if (same == Equivalence::Unknown)
                 return context.not_yet(at, "temp.over.link",
-                                       "comparing these template-rules.heads");
+                                       "comparing these template-heads");
             if (same == Equivalence::Different)
                 return context.ill_formed(at, "temp.mem.func",
                                           "the template parameters of a "
