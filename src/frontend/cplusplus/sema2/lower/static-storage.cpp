@@ -220,7 +220,14 @@ void Lowering::namespace_object(Variable v)
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(v);
     ObjectLinkage linkage = object_linkage(v);
-    StaticInitialization made = static_object(v, name, linkage);
+    /* [impl.clang]: Apple's object is the unit's own: other units reach it
+       by its wrapper only, which has the variable's linkage */
+    ObjectLinkage of_object = linkage;
+    if (back_end.hides_thread_objects() &&
+        linkage == ObjectLinkage::ExternalThread &&
+        v.thread_storage() == ThreadStorage::Dynamic && !v.is_constinit())
+        of_object = ObjectLinkage::InternalThread;
+    StaticInitialization made = static_object(v, name, of_object);
     if (made == StaticInitialization::Refused)
         return;
     symbol_attributes(v, *symbols[v.index()]);
@@ -289,7 +296,7 @@ void Lowering::register_destruction(Type type, Location where, Value at,
         b.symbol_address(dso_handle->reference())};
     const char *function = "__cxa_atexit";
     if (thread)
-        function = "__cxa_thread_atexit";
+        function = back_end.thread_exit_function();
     runtime_call(function, {arguments.data(), 3}, Scalar::I32, false, b);
 }
 

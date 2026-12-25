@@ -724,6 +724,11 @@ bool SourceReader::microsoft_layout() const
     return tokens.files.behavior.microsoft_abi;
 }
 
+bool SourceReader::apple_layout() const
+{
+    return tokens.files.behavior.apple_layout;
+}
+
 bool SourceReader::microsoft_extensions() const
 {
     return tokens.files.behavior.microsoft_extensions;

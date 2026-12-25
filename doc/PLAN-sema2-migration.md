@@ -14,7 +14,7 @@ did.  Each has its item in [TODO.md](../TODO.md).
 
 | Gone | Now | Item |
 |---|---|---|
-| C++ code for macOS and Windows (Microsoft names, vtables, RTTI, exceptions; Apple's array cookies, constructors that return `this`, dynamic `thread_local`) | an error; `-fsyntax-only` works, C is as before | R24-167 |
+| C++ code for Windows (Microsoft names, vtables, RTTI, exceptions) | an error; `-fsyntax-only` works, C is as before.  macOS's is back, without exceptions as before (R24-173) | R24-167 |
 | `-fcxx-prefix=`, `vbuild --shared-prefix` | unknown options; the headers are analysed in each file | R24-168 |
 | Rules of C++98 to C++17 where they differ from C++20's | some are kept, by `diff/language-features.inc`; the rest follow C++20 | R24-162 |
 | `-Wpsabi`, and some warnings of later editions' features | not given | R24-163 |

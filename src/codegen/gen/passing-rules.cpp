@@ -29,12 +29,15 @@ Passing one_register(uint8_t piece, uint64_t size, uint32_t align)
 /* the eightbytes of an object of at most 16 bytes, in general registers */
 Passing general_registers(uint64_t size, uint32_t align)
 {
-    return {.kind = Passing::Kind::Registers,
-            .pieces = static_cast<uint8_t>((size + 7) / 8),
-            .classes = {vir::VirClassInt, vir::VirClassInt},
-            .offsets = {0, 8},
-            .size = size,
-            .align = align};
+    Passing out = {.kind = Passing::Kind::Registers,
+                   .pieces = static_cast<uint8_t>((size + 7) / 8),
+                   .size = size,
+                   .align = align};
+    for (uint32_t i = 0; i < out.pieces; i++) {
+        out.classes[i] = vir::VirClassInt;
+        out.offsets[i] = static_cast<uint8_t>(i * 8);
+    }
+    return out;
 }
 
 uint8_t vector_class(uint64_t bytes)

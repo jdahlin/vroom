@@ -168,7 +168,7 @@ uint32_t ExpressionRules::declared_alignment(Expression e, uint32_t natural)
             return natural;
         auto of = member.scope().owner()->as_class();
         ObjectLayout layout = ClassLayout::member_layout_of(
-            *of, member, {.size = 0, .alignment = natural});
+            context, *of, member, {.size = 0, .alignment = natural});
         return layout.alignment;
     }
     return natural;
