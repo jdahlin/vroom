@@ -5,6 +5,7 @@
  *         { statement-seq_opt }
  */
 #include "../../context/statement-nodes.h"
+#include "../basic/qualified-lookup.h"
 #include "../expression/constant-expression.h"
 #include "../template/implied-checks.h"
 #include "statements.h"
@@ -36,9 +37,13 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
                                    bool value, ScopeEntry entry)
 {
     /* (a template's body the parse did not finish) */
-    if (SyntaxElement kept = syntax::unparsed_statements(written))
+    if (SyntaxElement kept = syntax::unparsed_statements(written)) {
+        if (Checked checked = QualifiedNameRules(context).kept_names(kept);
+            !checked)
+            return checked.failure();
         return context.not_yet(kept, "stmt.block",
                                "statements the parser kept as tokens");
+    }
     BlockScope block(context);
     context.restrict_entry(entry);
     ScratchFrame<sema2::Statement> statements(context.scratch);

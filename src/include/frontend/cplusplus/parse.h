@@ -98,6 +98,9 @@ class TokenStream
     /* the token is the first of a name that is no identifier (operator +,
        [over.oper]/1): identifier() is id for it from now on */
     void name_token(TokenIndex i, uint32_t id);
+    /* the ':' at i is a :: from now on (an error that is reported); false:
+       another thread reads the tokens too */
+    bool read_as_scope(TokenIndex i);
     /* the preprocessing token the token came from (a concatenated string
        literal's first piece, with the concatenation's prefix and kind) */
     PreprocessingToken preprocessing(TokenIndex i);

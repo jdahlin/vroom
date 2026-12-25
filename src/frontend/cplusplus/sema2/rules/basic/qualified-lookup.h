@@ -94,7 +94,14 @@ class QualifiedNameRules
         return lookup(region, name, context.location(at), which);
     }
 
+    /* [impl.clang]: the error in a qualified name of what the parse kept as
+       tokens of `written`, whose names it did not find or could not use;
+       done: the names are not what is wrong */
+    Checked kept_names(SyntaxElement written);
+
   private:
+    Checked kept_name(CheckedSpan<const SyntaxElement> names, bool global,
+                      bool qualifies);
     Context &context;
 };
 

@@ -21,6 +21,7 @@
  */
 #include "declarations.h"
 #include "symbol-pragmas.h"
+#include "../basic/qualified-lookup.h"
 #include "../template/unexpanded-packs.h"
 
 namespace cplusplus::sema2
@@ -81,6 +82,8 @@ void DeclarationRules::analyse_declaration(syntax::Declaration written)
         [&](syntax::Declaration d) {
             /* (the parser reported it) */
             if (d.kind() == SyntaxKind::Erroneous)
+                return;
+            if (!QualifiedNameRules(context).kept_names(d))
                 return;
             context.not_yet(d, "dcl.pre",
                             "a declaration the parser kept as "

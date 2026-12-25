@@ -839,6 +839,12 @@ DeclarationRules::function_declarator(const DeclaratorMeaning &meaning,
     if (qualified_declarator &&
         declared->where() == context.location(meaning.id))
         return no_previous_declaration(meaning, true, false);
+    /* [class.mfct]/1, but for an explicit specialization's declaration */
+    if (qualified_declarator && !specialization_heads &&
+        declared->scope().kind() == ScopeKind::Class)
+        return context.ill_formed(meaning.id, "class.mfct",
+                                  "out-of-line declaration of a member must "
+                                  "be a definition");
     /* (its first declaration: where it was declared) */
     return noreturn_declared(meaning, specifiers.attributes,
                              Function(*declared),

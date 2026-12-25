@@ -2015,7 +2015,7 @@ inline bool recovers_within(SyntaxKind kind)
         return false;
     }
 }
-/* whether nothing under `written` is what the parser gave up on: a
+/* whether nothing under `written` is what the parser reported: a
    member-declaration in error is left out of its class, which is analysed
    without it, and a statement out of its block */
 inline bool parsed_completely(Scratch &scratch, Declaration written)
@@ -2026,7 +2026,7 @@ inline bool parsed_completely(Scratch &scratch, Declaration written)
        nested) */
     for (uint32_t i = 0; i < work.size(); i++) {
         SyntaxElement next = work[i];
-        if (next.is(SyntaxKind::Erroneous) || next.is(SyntaxKind::Unparsed))
+        if (next.is(SyntaxKind::Erroneous))
             return false;
         if (next.is_token())
             continue;
@@ -2103,6 +2103,115 @@ inline UntypedDeclaration untyped_declaration(SyntaxElement written)
         last = e;
     }
     return found;
+}
+/* [expr.prim.id.qual]: the qualified names among the tokens the parse kept
+   of a declaration or statement, before any brace, whose names are
+   identifiers alone */
+class KeptQualifiedNames
+{
+  public:
+    explicit KeptQualifiedNames(SyntaxElement written)
+        : at(SyntaxRef(written).first_token().index()), begin(at),
+          end(SyntaxRef(written).end_token().index())
+    {
+    }
+    /* the next one's names into `names`; false: there is none (`same`:
+       whether two identifiers are one) */
+    template <typename Same>
+    bool next(OwnedArray<SyntaxElement> &names, Same same)
+    {
+        names.resize(0);
+        for (; at < end; at++) {
+            SyntaxElement e = token(at);
+            if (e.is(PreprocessingOpOrPunc::LeftBrace))
+                break;
+            bool rooted = e.is(PreprocessingOpOrPunc::ColonColon);
+            uint32_t from = at + static_cast<uint32_t>(rooted);
+            if (from + 1 >= end || !token(from).is_identifier() ||
+                (!rooted &&
+                 !token(from + 1).is(PreprocessingOpOrPunc::ColonColon)) ||
+                continues(at))
+                continue;
+            global = rooted;
+            uint32_t first = at;
+            read(from, names);
+            /* (a template's parameters are in no scope here) */
+            if (named_before(names[0], first, same))
+                continue;
+            return true;
+        }
+        return false;
+    }
+    /* whether the name begins with ::, and whether its last name is before
+       a :: too */
+    bool global = false;
+    bool qualifies = false;
+
+  private:
+    static SyntaxElement token(uint32_t index)
+    {
+        return SyntaxElement::from_token(TokenIndex(index));
+    }
+    /* whether what is before `index` is part of the name there */
+    bool continues(uint32_t index) const
+    {
+        if (index == begin)
+            return false;
+        SyntaxElement before = token(index - 1);
+        return before.is(PreprocessingOpOrPunc::ColonColon) ||
+               before.is(PreprocessingOpOrPunc::Dot) ||
+               before.is(PreprocessingOpOrPunc::Arrow) ||
+               (token(index).is(PreprocessingOpOrPunc::ColonColon) &&
+                (before.is(PreprocessingOpOrPunc::Greater) ||
+                 before.is(PreprocessingOpOrPunc::RightParenthesis)));
+    }
+    void read(uint32_t from, OwnedArray<SyntaxElement> &names)
+    {
+        at = from;
+        for (qualifies = true; qualifies && at < end; at += 2) {
+            if (!token(at).is_identifier())
+                return;
+            names.append(token(at));
+            qualifies = at + 1 < end &&
+                        token(at + 1).is(PreprocessingOpOrPunc::ColonColon);
+        }
+        at -= 2;
+    }
+    template <typename Same>
+    bool named_before(SyntaxElement name, uint32_t index, Same same) const
+    {
+        for (uint32_t i = begin; i < index; i++)
+            if (token(i).is_identifier() && same(token(i), name))
+                return true;
+        return false;
+    }
+    uint32_t at, begin, end;
+};
+/* [dcl.type.simple]: the unqualified name written as the type of a declaration
+   the parse kept as tokens, before a declarator's name ({}: it begins
+   otherwise) */
+inline SyntaxElement kept_type_name(SyntaxElement written)
+{
+    SyntaxRef kept(written);
+    uint32_t end = kept.end_token().index();
+    for (uint32_t t = kept.first_token().index(); t + 1 < end; t++) {
+        SyntaxElement e = SyntaxElement::from_token(TokenIndex(t));
+        switch (e.keyword()) {
+        case StandardKeyword::Typedef:
+        case StandardKeyword::Extern:
+        case StandardKeyword::Static:
+        case StandardKeyword::Const:
+        case StandardKeyword::Volatile:
+            continue;
+        default:
+            break;
+        }
+        if (e.is_identifier() &&
+            SyntaxElement::from_token(TokenIndex(t + 1)).is_identifier())
+            return e;
+        break;
+    }
+    return {};
 }
 /* [temp.names]/3: the name before a `<` that begins a statement the parse
    kept as tokens ({}: it begins otherwise) */

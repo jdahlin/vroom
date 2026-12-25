@@ -128,6 +128,7 @@ DeclarationRules::exception_declaration(syntax::ExceptionDeclaration written)
             return formed.failure();
         made.type = *formed;
     } else if (SyntaxElement named = written.declarator()) {
+        Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Exception);
         auto meaning = composed_declarator(named, made.type, false);
         if (!meaning)
             return meaning.failure();

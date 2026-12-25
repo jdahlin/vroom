@@ -16,6 +16,7 @@
 #include "statements.h"
 #include "../declaration/declarations.h"
 #include "../basic/name-lookup.h"
+#include "../basic/qualified-lookup.h"
 #include "../template/unexpanded-packs.h"
 
 namespace cplusplus::sema2
@@ -56,6 +57,9 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
             /* (the parser's error) */
             if (context.after_syntax_errors && syntax::in_error(s))
                 return Failed{Failure::Diagnosed};
+            if (Checked checked = QualifiedNameRules(context).kept_names(s);
+                !checked)
+                return checked.failure();
             return context.not_yet(s, "stmt.pre", "this statement");
         },
         [&](CompoundStatement s) -> Result { return compound_statement(s); },

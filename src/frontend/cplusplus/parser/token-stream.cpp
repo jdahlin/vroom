@@ -512,6 +512,14 @@ void TokenStream::name_token(TokenIndex i, uint32_t id)
     named.append({.at = i, .name = id});
 }
 
+bool TokenStream::read_as_scope(TokenIndex i)
+{
+    if (i.index() >= tokens.size() || i.index() < frozen_tokens)
+        return false;
+    tokens[i].op_or_punc = PreprocessingOpOrPunc::ColonColon;
+    return true;
+}
+
 void TokenStream::freeze(bool protect)
 {
     for (uint32_t k = 0; k < tokens.size(); k++) {

@@ -1478,6 +1478,14 @@ void DeclarationRules::member_specification(
         Restore<bool> saves(context.saves_checks,
                             context.scope().is_templated());
         ImpliedChecks checks(context, context.saved_checks);
+        if (e.is(SyntaxKind::Unparsed)) {
+            if (QualifiedNameRules(context).kept_names(e))
+                context.not_yet(e, "class.mem",
+                                "a member-declaration the parser kept as "
+                                "tokens");
+            context.lose_member(defined);
+            continue;
+        }
         MemberDeclaration(e).visit(Overloaded{
             [&](MemberDeclaration d) {
                 /* (the parser's error: the class is analysed without it) */

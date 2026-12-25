@@ -196,6 +196,115 @@ static Checked completed_qualifier(Context &context, Class c, SyntaxElement at)
                                            context.location(at));
 }
 
+/* `found`, before a ::, names no region (clang's words: a typedef-name's type
+   after it, and where a variable or function was declared) */
+static Failed not_a_region(Context &context, SyntaxElement id,
+                           Declaration found)
+{
+    Name name = context.name(id);
+    if (auto aliased = found.as_type_alias())
+        return context.ill_formed(id, "basic.lookup.qual",
+                                  "'{}' (aka '{}') is not a class, "
+                                  "namespace, or enumeration",
+                                  name, *aliased);
+    Failed failed = context.ill_formed(id, "basic.lookup.qual",
+                                       "'{}' is not a class, "
+                                       "namespace, or enumeration",
+                                       name);
+    context.note(found.where(), "'{}' declared here", name);
+    return failed;
+}
+
+/* [basic.lookup.qual]/3: members of a class are looked up once it is complete
+   or being defined */
+static Checked complete_region(Context &context, QualifiedRegion region,
+                               SyntaxElement at)
+{
+    if (region.kind() != QualifiedRegion::Kind::Class)
+        return done;
+    Class of = *region.owner()->as_class();
+    if (Checked made = completed_qualifier(context, of, at); !made)
+        return made;
+    if (of.is_defined() || of.is_pattern() ||
+        of.members().encloses(context.scope()))
+        return done;
+    return context.ill_formed(at, "basic.lookup.qual",
+                              "incomplete type '{}' named in nested name "
+                              "specifier",
+                              Declaration(of));
+}
+
+Checked QualifiedNameRules::kept_names(SyntaxElement written)
+{
+    if (SyntaxElement type = syntax::kept_type_name(written)) {
+        auto found = NameLookup(context).unqualified(context.name(type), type);
+        if (!found)
+            return found.failure();
+        if (found->empty())
+            return context.ill_formed(type, "basic.lookup.unqual",
+                                      "unknown type name '{}'",
+                                      context.name(type));
+    }
+    OwnedArray<SyntaxElement> names;
+    syntax::KeptQualifiedNames kept(written);
+    auto same = [&](SyntaxElement a, SyntaxElement b) {
+        return context.name(a) == context.name(b);
+    };
+    while (kept.next(names, same))
+        if (Checked checked = kept_name({names.data(), names.size()},
+                                        kept.global, kept.qualifies);
+            !checked)
+            return checked;
+    return done;
+}
+
+Checked QualifiedNameRules::kept_name(CheckedSpan<const SyntaxElement> names,
+                                      bool global, bool qualifies)
+{
+    Optional<QualifiedRegion> region;
+    if (global)
+        region = QualifiedRegion::global(context.global_scope());
+    for (uint32_t i = 0; i < names.size(); i++) {
+        SyntaxElement id = names[i];
+        bool last = i + 1 == names.size() && !qualifies;
+        Name name = context.name(id);
+        auto entries = qualifier_lookup(context, region, name, id);
+        if (!entries)
+            return entries.failure();
+        Optional<Declaration> found = entries->first();
+        if (!found && !region)
+            return context.ill_formed(id, "basic.lookup.qual",
+                                      "use of undeclared identifier '{}'",
+                                      name);
+        if (!found) {
+            /* (a dependent base may have it) */
+            if (auto owner = region->owner())
+                if (auto of = owner->as_class();
+                    of &&
+                    (of->dependent_base_count() || of->has_lost_members()))
+                    return done;
+            const char *what = "member";
+            if (last)
+                what = "type";
+            return not_found_in(context, id, *region, what);
+        }
+        if (last)
+            return done;
+        auto next = region_of(*found);
+        auto aliased = found->as_type_alias();
+        if (!next &&
+            (found->as_template() || found->scope().is_template_parameters() ||
+             (aliased && aliased->is_dependent())))
+            return done;
+        if (!next)
+            return not_a_region(context, id, *found);
+        region = *next;
+        if (Checked complete = complete_region(context, *region, id); !complete)
+            return complete;
+    }
+    return done;
+}
+
 /* [basic.lookup.qual]/1: the names of a nested-name-specifier, each looked up
    in what the names before it nominate */
 class QualifierNames
@@ -561,27 +670,13 @@ QualifierNames::region_component(const Component &c, Declaration found,
                                   "enumeration",
                                   found);
     auto next = region_of(found);
-    /* clang: "'x' is not a class, namespace, or enumeration", a
-       typedef-name's type after it, and where a variable or function
-       was declared */
     if (!next && found.as_type_alias() && scalar && !after) {
         *scalar = {.named = *found.as_type_alias(), .searched = searched};
         result = Qualifier{};
         return done;
     }
-    if (!next && found.as_type_alias())
-        return context.ill_formed(c.id, "basic.lookup.qual",
-                                  "'{}' (aka '{}') is not a class, "
-                                  "namespace, or enumeration",
-                                  c.name, *found.as_type_alias());
-    if (!next) {
-        Failed failed = context.ill_formed(c.id, "basic.lookup.qual",
-                                           "'{}' is not a class, "
-                                           "namespace, or enumeration",
-                                           c.name);
-        context.note(found.where(), "'{}' declared here", c.name);
-        return failed;
-    }
+    if (!next)
+        return not_a_region(context, c.id, found);
     /* [temp.inst]/2: a class template's specialization, a member class of
        one, or a typedef-name of either, whose members are looked up */
     if (Optional<Declaration> owner = next->owner();
@@ -589,6 +684,9 @@ QualifierNames::region_component(const Component &c, Declaration found,
         if (auto of = owner->as_class())
             if (Checked made = completed_qualifier(context, *of, c.id); !made)
                 return made;
+    if (!declarator && members_searched && !after)
+        if (Checked complete = complete_region(context, *next, c.id); !complete)
+            return complete;
     result.region = *next;
     result.written.levels++;
     return done;

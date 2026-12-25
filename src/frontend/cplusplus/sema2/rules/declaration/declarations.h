@@ -99,6 +99,7 @@ struct DeferredException {
 enum class DeclaratorOf : uint8_t {
     Other,
     Parameter,
+    Exception,
     Typedef,
     Friend,
     NonStaticMember,

@@ -611,6 +611,17 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
                                               "dcl.typedef",
                                               "typedef declarator cannot be "
                                               "qualified");
+                SyntaxElement id = d.identifier();
+                if (!id)
+                    id = d;
+                if (declarator_of == DeclaratorOf::Exception)
+                    return context.ill_formed(id, "dcl.meaning",
+                                              "exception declarator cannot be "
+                                              "qualified");
+                if (declarator_of == DeclaratorOf::Parameter)
+                    return context.ill_formed(id, "dcl.meaning",
+                                              "parameter declarator cannot be "
+                                              "qualified");
                 return context.not_yet(d, "dcl.meaning", "a qualified name");
             }
             SyntaxElement id = d.identifier();

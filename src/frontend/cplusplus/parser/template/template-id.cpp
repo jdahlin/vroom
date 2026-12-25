@@ -323,7 +323,15 @@ NodeIndex Parser::template_argument()
         bool dependent = false;
         NameKind kind = names.lookup_unqualified(tokens.identifier(position),
                                                  region, dependent);
-        if (kind == NameKind::NamespaceName || kind == NameKind::TypeName)
+        bool region_named =
+            kind == NameKind::NamespaceName || kind == NameKind::TypeName;
+        /* [impl.clang] the argument is read with the :: meant */
+        if (region_named && at_identifier(2) &&
+            tokens.read_as_scope(position + 1)) {
+            violation("'::' after a namespace-name in a nested-name-specifier, "
+                      "not ':'",
+                      "expr.prim.id.qual", position + 1);
+        } else if (region_named)
             return violates_whatever_the_names(
                 "'::' after a namespace-name in a nested-name-specifier, "
                 "not ':'",
