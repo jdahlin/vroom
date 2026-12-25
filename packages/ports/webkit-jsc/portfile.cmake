@@ -5,7 +5,8 @@ vcpkg_download_distfile(ARCHIVE
     URLS "https://wpewebkit.org/releases/wpewebkit-${VERSION}.tar.xz"
     FILENAME "wpewebkit-${VERSION}.tar.xz"
     SHA512 28435f8061c56c9d4e6f55237dfa768c8ed84290c3690d423acf5f6c4d30d472cf8ff7af466f45e824d0f8f6505925d0c459581429cdce08aa621607d571889c)
-vcpkg_extract_source_archive(SOURCE_PATH ARCHIVE "${ARCHIVE}")
+# the patch: a template defined in one source file that another one uses ([temp.pre]/10)
+vcpkg_extract_source_archive(SOURCE_PATH ARCHIVE "${ARCHIVE}" PATCHES instantiate-emit-shuffle.patch)
 # WebKit's FindICU.cmake only calls CMake's (but on Apple); nested, vcpkg's wrapper for ICU loses the library paths
 file(REMOVE "${SOURCE_PATH}/Source/cmake/FindICU.cmake")
 vcpkg_find_acquire_program(PYTHON3)
@@ -19,6 +20,8 @@ vcpkg_cmake_configure(
         -DENABLE_API_TESTS=OFF
         # clang's header maps: the script that writes them is not in the release archive
         -DUSE_HEADER_MAPS=OFF
+        # (WebKit's check for it compiles as C++17, where vcc does not take all of libstdc++'s <atomic> yet)
+        -DATOMICS_REQUIRE_LIBATOMIC=ON
         "-DRuby_EXECUTABLE=${CURRENT_HOST_INSTALLED_DIR}/tools/ruby/bin/ruby"
         "-DPython_EXECUTABLE=${PYTHON3}"
 )
