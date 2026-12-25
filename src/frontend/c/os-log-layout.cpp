@@ -192,8 +192,10 @@ void OsLogFormat::conversion()
     else if (c == 'n')
         layout.error = "os_log() '%n' format specifier is not allowed";
     else if (!std::string_view("diuoxXcCpfFeEgGaADOU").contains(c))
-        return; /* (no conversion: nothing, as clang) */
+        kind = 0xff; /* (no conversion: read, and nothing, as clang) */
     rest.remove_prefix(1);
+    if (kind == 0xff)
+        return;
     if (layout.error)
         return;
 
