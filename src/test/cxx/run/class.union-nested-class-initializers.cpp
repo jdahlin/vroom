@@ -2,6 +2,8 @@
 /* [class.union.anon]/4: "At most one variant member of a union may have a
    default member initializer.": the members of a class nested in it are no
    variants of it, whether or not that class has a name */
+extern "C" int printf(const char *, ...);
+
 union Named {
     struct Nested {
         int z = 1;
@@ -28,6 +30,21 @@ union Inside {
         int first = 5, second = 6;
     };
 };
+/* (a user-provided constructor initializes them) */
+union Constructed {
+    struct Part {
+        int a = 1;
+        int b = 2;
+    } part;
+    struct {
+        int c = 3;
+        int d = 4;
+    };
+    long all;
+    Constructed()
+    {
+    }
+};
 
 int main()
 {
@@ -36,5 +53,10 @@ int main()
     if (Unnamed().a != 4)
         return 2;
     Inside i;
-    return i.first + i.second != 11;
+    if (i.first + i.second != 11)
+        return 3;
+    Constructed::Part p;
+    Constructed c;
+    printf("%d %d %d %d\n", p.a, p.b, c.c, c.d);
+    return 0;
 }

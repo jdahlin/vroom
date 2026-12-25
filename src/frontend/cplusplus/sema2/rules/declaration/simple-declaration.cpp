@@ -250,11 +250,10 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
             !divides)
             return divides;
     } else if (own.bytes && !type.is_dependent()) {
+        /* (nothing asked, of a class that is complete: naming one
+           instantiates none) */
         auto natural = context.layout(type);
-        if (!natural)
-            return no_effects(context, meaning->effects);
-        /* (nothing asked) */
-        if (natural->alignment == own.bytes)
+        if (natural && natural->alignment == own.bytes)
             alias = {};
     }
     carry_alias(type, specifiers.alias);

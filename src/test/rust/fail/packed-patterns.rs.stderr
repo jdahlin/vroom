@@ -1,0 +1,15 @@
+packed-patterns.rs:11:22: error: reference to field of packed struct is unaligned [E0793]
+   11 |     match p.o { Some(ref bad) => {} _ => {} }
+      |                      ^
+packed-patterns.rs:12:17: error: reference to field of packed struct is unaligned [E0793]
+   12 |     if let Some(ref bad) = p.o {}
+      |                 ^
+packed-patterns.rs:13:9: error: reference to field of packed struct is unaligned [E0793]
+   13 |     let ref bad = p.o;
+      |         ^
+packed-patterns.rs:17:8: error: reference to field of packed struct is unaligned [E0793]
+   17 |     (p.f)();
+      |        ^
+packed-patterns.rs:6:33: error: reference to field of packed struct is unaligned [E0793]
+    6 |     fn get(&self) -> &T { &self.t }
+      |                                 ^

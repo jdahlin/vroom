@@ -137,6 +137,25 @@ VPRIV size_t defines_delta(const char *prefix, size_t prefix_length,
     return n;
 }
 
+/* the macro lines the unit adds to those of the precompiled header, in *length
+   bytes that the caller frees: they follow its #include, whose contents they
+   must not change */
+VPRIV char *pch_own_defines(const Job *job, size_t *length)
+{
+    const Buffer &all = job->command_line_defines;
+    size_t own = all.length - job->pch_defines_length;
+    size_t cap = own + 1;
+    char *text = static_cast<char *>(malloc(cap));
+    if (!text)
+        common::out_of_memory();
+    *length = 0;
+    if (own)
+        *length =
+            defines_delta(all.data, job->pch_defines_length,
+                          all.data + job->pch_defines_length, own, text, cap);
+    return text;
+}
+
 /* The file's text up to its end, or nullptr */
 static char *file_read(const char *path, size_t *length)
 {
@@ -247,24 +266,32 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
     driver::buffer_append_string(&b, text.data());
     /* the build's own -include files, after a chained parent's text: the
        header the TU includes may be the main file's alone (CMake) */
-    size_t pre = strlen(job->pch_header.data()) + job->include_text.length +
-                 job->include_macros_text.length;
+    size_t defines_length = job->command_line_defines.length;
+    size_t own_length = 0;
+    char *own = nullptr;
+    if (job->pch_header[0]) {
+        /* (the parent is read again with its macros alone) */
+        defines_length = job->pch_defines_length;
+        own = driver::pch_own_defines(job, &own_length);
+    }
+    size_t pre = strlen(job->pch_header.data()) + own_length +
+                 job->include_text.length + job->include_macros_text.length;
     if (pre) {
         snprintf(text.data(), text.size(), "parent %zu\n", pre);
         driver::buffer_append_string(&b, text.data());
-        driver::buffer_append(&b, macros, macros_length);
         driver::buffer_append_string(&b, job->pch_header.data());
+        driver::buffer_append(&b, own, own_length);
+        driver::buffer_append(&b, macros, macros_length);
         driver::buffer_append(&b, job->include_text.data,
                               job->include_text.length);
     }
+    free(own);
     driver::buffer_append_string(&b, "header ");
     driver::buffer_append_string(&b, real.data());
     driver::buffer_append_string(&b, "\n");
-    snprintf(text.data(), text.size(), "defines %zu\n",
-             job->command_line_defines.length);
+    snprintf(text.data(), text.size(), "defines %zu\n", defines_length);
     driver::buffer_append_string(&b, text.data());
-    driver::buffer_append(&b, job->command_line_defines.data,
-                          job->command_line_defines.length);
+    driver::buffer_append(&b, job->command_line_defines.data, defines_length);
     for (size_t i = 0; i < n; i++) {
         port::FileStat st;
         std::array<char, 4096> path;
@@ -591,8 +618,8 @@ VPRIV int pch_use(Job *job)
                  "%s#include \"%.*s\"\n", parents.data(),
                  static_cast<int>(header_length), header);
     if (!status && recipe_defines_length) {
-        /* the PCH's -D come before the unit's own, as on the command line it
-           was built with (the C replay includes the header in this job) */
+        /* the PCH's -D come before the header, the unit's own after it
+           (pch_own_defines) */
         Buffer &c = job->command_line_defines;
         size_t own = c.length;
         char *saved = nullptr;
@@ -606,6 +633,7 @@ VPRIV int pch_use(Job *job)
         if (saved)
             driver::buffer_append(&c, saved, own);
         free(saved);
+        job->pch_defines_length = recipe_defines_length;
     }
     free(s);
     return status;

@@ -76,6 +76,7 @@ struct Opts {
         *cwd;  /* relative paths are relative to this (NULL: process cwd) */
     int errfd; /* diagnostics (0: stderr) */
     int asm_mode; /* assembler-with-cpp: unknown directives pass, # need not stringify */
+    int split_dollars; /* '$' is no identifier character (an assembler source without -fdollars-in-identifiers) */
     int no_operator_names; /* C++: -fno-operator-names, `and` is an identifier */
     /* a front end reads the tokens: a replayed header's lose which of them
        touch ([lex.pptoken]'s .* and <::) */

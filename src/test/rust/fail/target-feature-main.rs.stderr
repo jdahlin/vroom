@@ -1,0 +1,3 @@
+target-feature-main.rs:3:4: error: the `main` function is not allowed to have `#[target_feature]`
+    3 | fn main() {}
+      |    ^

@@ -57,10 +57,90 @@ Template:
 | Every record that can leave a block ends it, in the record's own description, so that no pass has to know which text jumps | 2026-12-24 (store in front of an asm goto) | open: the arm64 lowering marks the place with a label |
 | Which bytes of a value an instruction reads is one question, answered from the reader's own type, for every rule that leaves bytes unmade | 2026-12-25 (upper half of a splat) | open |
 | Each reason a pass has to refuse has a fixture that was seen to change without it | 2026-12-25 (byte and int latches) | open |
+| What is alive is one list; each way out (return, exception, a suspended coroutine's destruction) says what it skips, and recording an entry never depends on which ways out exist | 2026-12-25 (coroutine destroyed inside) | open |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
 
 ## Entries
+
+### 2026-12-25 A coroutine destroyed inside an object being made leaks its parts
+- **Symptom**: `destroy()` of a coroutine suspended between two elements of an aggregate, an array, a braced list, a
+  lambda's captures or a `new T[2]{...}` did not call the destructors of the elements already made; sema2, at every
+  level and target, with and without exceptions.
+- **Reduced**: `Task f() { T a[2] = {T(1), T(co_await x)}; }`, destroyed at the `co_await`: `~T` never ran.
+- **Root cause**: the parts of an object not whole yet are recorded for unwinding only, and the destroy path skipped
+  such entries; without exceptions they were not recorded at all.  An exception was assumed to be the only way out of
+  the middle of an initialization.
+- **Why nothing caught it**: `cxx-run`'s coroutine tests were destroyed at a statement of their own, never inside an
+  initializer.  Found by the review of #1649.
+- **Fix and test**: `Lowering::guards_parts`, `destroy_live`'s `suspended`;
+  `cxx/run/dcl.fct.def.coroutine-destroyed-inside{,-exceptions}`, which expect clang's output.
+- **Class**: a new one: a way out of a region that the list of live objects does not know.
+- **Structure**: one list of what is alive, recorded whatever the ways out are; each way out names what it skips.
+
+### 2026-12-25 A virtual base on top of a member's empty base of the same type (sema2)
+- **Symptom**: found in review: two subobjects of one type at one address, and `sizeof(X)` 32 where clang and GCC have 64:
+  another layout than an object file of theirs has.
+- **Reduced**: `struct alignas(16) E {}; struct F : E {}; struct G : E, F {}; struct H : virtual G {}; struct X : H {
+  F m; };`
+- **Root cause**: a member's empty subobjects were recorded only when the class has overlapping members, on the
+  assumption that nothing else can be placed at a member's offset; a virtual base, placed after the members, can.
+- **Why nothing caught it**: no layout test had an empty virtual base and a member with the same empty class in it.
+- **Fix and test**: `ClassLayout` records them when the class has virtual bases too;
+  `cxx/run/empty-member-beside-virtual-base.cpp` fails without it.  81 random hierarchies have clang's layout.
+- **Class**: as the entry below, an empty subobject not recorded where it matters.
+- **Structure**: record every empty subobject always, and leave out by the ABI's rule in one place, not by who may ask.
+
+### 2026-12-25 An empty member one byte too far behind a base's virtual empty base (sema2)
+- **Symptom**: found in review: `offsetof(D, e)` was 9, clang's 8: another layout than an object file of clang's has.
+- **Reduced**: `struct E1 {}; struct A : virtual E1 { [[no_unique_address]] E1 m; }; struct B : virtual A {}; struct C {
+  [[no_unique_address]] B b; }; struct D : C { E1 e; };`
+- **Root cause**: every empty subobject of a component was recorded as taken.  clang records those of a component that is not
+  itself empty or potentially overlapping only below the size of the class's largest empty subobject.
+- **Why nothing caught it**: no layout test has an empty subobject past the first byte of a base and a member of its type after it.
+- **Fix and test**: `ClassLayout::record_empty`, `Class::largest_empty`.
+  `cxx/run/class.mem-empty-subobject-past-the-largest.cpp` fails without it.
+- **Class**: a layout rule of clang's that the ABI's text does not have.
+- **Structure**: none known; random class layouts compared with clang's by hand would have found it.
+
+### 2026-12-25 Rust: a value in a packed type is dropped where it is not aligned
+- **Symptom**: a destructor runs with a `self` that is not aligned.  Rust only, found by a review; every
+  level and target.  With a field of 16 bytes' alignment it can fault.
+- **Reduced**: `#[repr(C, packed)] struct P { a: u8, x: L }`, `v[0].x = L(2);`, where `L(u64)` has a
+  destructor that prints its address; also the rest of `p.i` after `p.i.x` is moved out.
+- **Root cause**: the copy to an aligned slot was made for a field directly in a packed type.  An
+  assignment did not ask at all, and a field of a field, or an element, asked only the nearest type.
+- **Why nothing caught it**: the test (`rust/run/packed.rs`) let whole values go out of scope, and x86-64
+  allows the access.
+- **Fix and test**: `FunctionLowering::packed_around` looks at the whole place, and every drop in a
+  packed place goes through `aligned`.  `rust/run/packed-drop.rs`, which fails without the fix.
+- **Class**: a new one: an address that claims more alignment than it has.
+- **Structure**: an address carries the alignment it is known to have, so that passing it on as a
+  reference to a type that needs more is an internal error.
+
+### 2026-12-25 Rust: `extern "C"` has a `__m128i` in integer registers
+- **Symptom**: C and Rust functions that pass each other vectors read the wrong registers.  Rust only,
+  found by a review; x86-64, every level.
+- **Reduced**: `extern "C" { fn c_add(a: __m128i, n: i32, b: __m128i) -> __m128i; }`, defined in C.
+- **Root cause**: the front end's `__m128i` is a struct of two `i64`, and was classified as one.
+- **Why nothing caught it**: Rust called only Rust, where both sides had the same mistake.
+- **Fix and test**: the type is marked as a vector (`Representation::is_vector`) and
+  `PassingRules::vector` says where it goes; a `__m256i` is refused.  `rust/run/core-arch-abi.rs`, linked
+  with a C file, which fails without the fix.
+- **Class**: a new one: two languages disagree about a call.
+- **Structure**: `vtest` for calls between Rust and C over the argument types of `src/test/abi`.
+
+### 2026-12-25 Rust: `Vec::retain` drops after it has asked for every element
+- **Symptom**: destructors run later, and in another order, than with rustc.  Rust only, found by a
+  review; every level and target, with `--sysroot`.
+- **Reduced**: `v.retain(|d| { println!("ask {}", d.0); d.0 % 2 == 0 })`, whose elements print as they drop.
+- **Root cause**: the library read is Rust 1.49's, which swaps what goes to the end and truncates; since
+  1.52 each one is dropped as it is found.
+- **Why nothing caught it**: the test of `retain_mut` had elements without a destructor.
+- **Fix and test**: `prelude.cpp` has both methods, in place of the library's.
+  `rust/run/retain-order.rs`, which fails without the fix.
+- **Class**: none of the code generator's: an old library.
+- **Structure**: the library of a newer Rust (`PLAN-rust.md`, R8 step 2).
 
 ### 2026-12-25 Rust: in the 2015 edition a name is looked up in the wrong order
 - **Symptom**: none in a project; Rust only, found by a review and by the test made for it.  Every
@@ -165,6 +245,18 @@ Template:
 - **Fix and test**: the declared type with every argument in it must be the value's.
   `cxx/run/sema2-partial-specialization-enclosing-type.cpp`: a program without the fix returns 2.
 - **Structure**: none.
+
+### 2026-12-25 One specialization for every `this + x` of a template (sema2)
+- **Symptom**: HarfBuzz does not assemble ("invalid symbol redefinition"): `operator+<gvar_GVAR<T, T0> const *>`, a template's own
+  parameters in the symbol, once per use; internal error where the operator's body uses the type.
+- **Reduced**: `template <int N> struct O { template <class B> friend int operator+(const B &, const O &) { return N; } };` and
+  `this + o` in a member of `template <class A> struct G { O<1> o; ... };`.
+- **Root cause**: an operator waited for the instantiation when an operand is an object of the class being defined, not when it is
+  a pointer to one, as `this` is; the overload was chosen for `G<A> *` itself.
+- **Why nothing caught it**: the tests' operators of the current instantiation take objects.
+- **Fix and test**: `ExpressionRules::dependent_operation` asks for any type naming the current instantiation where an operand's class
+  may overload.  `cxx/run/temp.dep-operator-of-this-pointer.cpp`.
+- **Class**: a pattern's expression used for the instance's own.
 
 ### 2026-12-25 `vm<int>>1` shifted (both C++ analyses)
 - **Symptom**: found in review: `vm<int>>1`, `vm` a variable template, was `vm<int> >> 1`; at every level and target, also in constant
@@ -976,6 +1068,7 @@ Template:
 - **Fix and test**: `rust/run/semantics.rs`, `panic-format.rs` and `panic-inclusive.rs` fail without the fixes.
 - **Class**: new: three rules of the language that were not known.
 - **Structure**: none known.
+
 ### 2026-12-24 A class with a `<1 x double>` is passed in registers (sema2)
 - **Symptom**: none in a project; found while moving a test of what sema2 refuses.  x86-64
   Linux, `-fsema2`, every level: the callee read the arguments after the class from the wrong
@@ -1389,6 +1482,41 @@ Template:
   `Substitution::default_argument` takes the called instance's.  `cxx/run/sema2-lambda-default-in-template.cpp` counts and compares
   the symbols.
 - **Class**: a pattern's expression used for the instance's own.
+
+### 2026-12-25 A late argument's constant built in the register the callee is in (x86-64)
+- **Symptom**: found in review: a call through a pointer with 34 `int`s, `123.456` and `7.5f` jumps to the bits of `123.456`.
+- **Reduced**: `cxx/run/expr.call-late-register-arguments.cpp`, `full`: 69 other floating constants in the function, then the call.
+- **Root cause**: arguments past the allocator's 32 constrained operands are loaded after the callee moved to r11.  A constant the
+  function's pool has no room for is built in the lowering's temporary, which is r11 where the allocator has r10.
+- **Why nothing caught it**: the test of such calls had one constant, which is in the pool; the allocation check knows no register
+  that only the lowering uses.
+- **Fix and test**: rax is the temporary while they are loaded.  The checker now also reports such an operand in a register
+  (`vir-alloc/call-rest-in-memory.vir`).
+- **Class**: a scratch register of the lowering that holds a value.
+
+### 2026-12-25 Empty subobjects of a virtual base that shares its place (sema2)
+- **Symptom**: found in review: `sizeof` 8 where clang and GCC have 16, and two `E`s at one address; another class 32, not 24.
+- **Reduced**: `cxx/run/class.derived-empty-base-of-shared-virtual-base.cpp`.
+- **Root cause**: a virtual base that is the primary base of a non-virtual one comes with it, but its empty subobjects were known
+  only once the members were placed.  Separately, "an indirect primary base" was asked of each base's chain of primary bases, not
+  of every base class subobject.
+- **Why nothing caught it**: the layout suites had no `[[no_unique_address]]` member or empty base beside such a base.
+- **Fix and test**: `ClassLayout::place_sharing`, `holds_primary`.  300 random hierarchies of 60 classes each have clang's sizes and
+  offsets.
+- **Class**: ABI layout.
+- **Structure**: none known; random class layouts compared with clang's by hand found the second one.
+
+### 2026-12-25 A final function called through a destroyed object's table (sema2)
+- **Symptom**: WebKit's UI process jumps to address 0 when its first web process object is deleted.
+- **Reduced**: `cxx/run/class.virtual-known-overrider-called-directly.cpp`: a destroying `operator delete` of a final class runs the
+  destructor, then calls a function of the object, whose table is by then a base class's with a pure function in it.
+- **Root cause**: every unqualified call of a virtual function went through the table.  clang calls the function directly, at -O0 too,
+  where it or the object's class is final, or the object is named as a variable or member or is a prvalue.
+- **Why nothing caught it**: the difference shows only in an object outside its lifetime, which the standard leaves undefined.
+- **Fix and test**: `is_known_overrider` in `lower/lowering.cpp`; the test above.  The review found the destructor of a final class
+  left out, in a destructor call and in `delete`: `dispatches_destructor`, `cxx/run/class.dtor-final-called-directly.cpp`.
+- **Class**: an extension's behaviour programs rely on.
+
 ### 2026-12-25 A store through an address computed as an integer is not seen (vectorizer)
 - **Symptom**: found by reading SPEC-vir 6.7 against the passes: at `-O2` and `-O3` a load behind a vectorized loop's stores
   gave what was there before them.

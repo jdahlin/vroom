@@ -91,6 +91,14 @@ ExpressionRules::chosen_surrogate(Location at, Expression object,
     return Optional<Function>();
 }
 
+/* whether `type` is a class of the current instantiation, some of whose bases
+   are known only there */
+static bool has_dependent_bases(Type type)
+{
+    auto c = type.as_class();
+    return c && c->is_pattern() && c->dependent_base_count() != 0;
+}
+
 /* `call`, written with the operator */
 Analysed<Expression> ExpressionRules::as_operator(Analysed<Expression> call)
 {
@@ -144,14 +152,21 @@ ExpressionRules::object_call(const CallPlace &place, Expression object,
                                   "no matching function for call to object of "
                                   "type '{}'",
                                   object.type());
+    /* [temp.dep.type]/9: a dependent base's perhaps */
+    if (found->empty() && has_dependent_bases(object.type()))
+        return dependent_call(place.at, object, arguments);
     if (found->empty())
         return context.ill_formed(place.at, "over.call.object",
                                   "type '{}' does not provide a call operator",
                                   object.type());
     /* [temp.dep.expr]/3: of the current instantiation, one of a deduced
        return type: the instantiation's call */
-    if (of_current_instantiation(object.type()) &&
-        waits_for_instantiation(*found, arguments))
+    bool waits = of_current_instantiation(object.type()) &&
+                 waits_for_instantiation(*found, arguments);
+    /* (or that takes the current instantiation: std::ranges::reverse(*this)) */
+    for (Expression argument : arguments)
+        waits = waits || associates_current_instantiation(argument.type());
+    if (waits)
         return dependent_call(place.at, object, arguments);
     return as_operator(member_function_call(place.callee, place.at, name,
                                             object, *found, arguments, written,
@@ -179,14 +194,16 @@ ExpressionRules::object_subscript(Location at, Expression object,
     auto found = member_operators(at, name, object);
     if (!found)
         return found.failure();
-    if (found->empty())
+    bool unknown = found->empty() && has_dependent_bases(object.type());
+    if (found->empty() && !unknown)
         return context.ill_formed(
             at, "over.sub", "type '{}' does not provide a subscript operator",
             object.type());
     /* [temp.dep.expr]/3.1: of the current instantiation, several
        operators with a dependent parameter are chosen among by the
-       instantiation, as a call's are */
-    if (waits_for_instantiation(*found, arguments)) {
+       instantiation, as a call's are; a dependent base's too
+       ([temp.dep.type]/9) */
+    if (unknown || waits_for_instantiation(*found, arguments)) {
         ScratchFrame<Expression> operands(context.scratch);
         operands.append(object);
         for (Expression argument : arguments)

@@ -170,8 +170,15 @@ void ImplText::add_hash()
         add("}");
     } else {
         const Variant &v = adt.variants[0];
+        /* (of a packed one, copies) */
+        std::string_view before = "::core::hash::Hash::hash(&self.";
+        std::string_view after = ", __state);";
+        if (adt.representation.packed) {
+            before = "::core::hash::Hash::hash(&{ self.";
+            after = " }, __state);";
+        }
         for (uint32_t i = 0; i < v.fields.count; i++)
-            add_field("::core::hash::Hash::hash(&self.", v, i, ", __state);");
+            add_field(before, v, i, after);
     }
     add("} }");
 }

@@ -1,0 +1,9 @@
+_ZN1HC2Ev weak comdat
+_ZN1XC1Ev weak comdat
+_ZN6HolderC1Ev weak comdat
+_ZTC1X0_1H weak comdat
+_ZTT1X weak comdat
+_ZTT6Holder weak comdat
+_ZTV1X weak comdat
+_ZTV6Holder weak comdat
+main global

@@ -16,6 +16,7 @@
 #define file_digit_separators_join vlex_digitsep_ref
 #define file_c89_convert vlex_c89_ref
 #define file_without_digraphs vlex_nodigraphs_ref
+#define file_dollars_split vlex_dollars_ref
 #define file_load_uncached vlex_load_uncached_ref
 #define identifiers_not_interned vlex_no_intern_ref
 #define file_prefetch vlex_prefetch_ref

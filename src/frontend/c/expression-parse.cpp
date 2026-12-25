@@ -1,5 +1,6 @@
 /* vcc front end: expression parsers: unary, cast, binary, conditional, assignment, comma, sizeof */
 #include <algorithm>
+#include <array>
 #include "common/keep-extremum.h"
 
 #include "common/attributes.h"
@@ -49,6 +50,54 @@ static uint32_t sizeof_type_build(cc::Context *c, cc::AstQualifiedType t,
     }
     return cc::node_integer_new(c, static_cast<I128>(cc::type_size(c, t)),
                                 c->t_size, loc);
+}
+
+/* _Countof's value for the array type t (C2y 6.5.4.5): an integer constant
+   where the outermost bound is one, else a size_t; e: its operand, or 0 */
+static uint32_t countof_build(cc::Context *c, cc::AstQualifiedType t,
+                              uint32_t loc, uint32_t e, pp::DiagSpan r)
+{
+    uint32_t at = loc;
+    if (e) {
+        r = cc::node_range(c, e);
+        at = r.b;
+    }
+    if (AST_TYPE_KIND(c, t) == cc::AstTypeFunction) {
+        cc::report(c, "error", at, &r, 1, nullptr, 0,
+                   "invalid application of '_Countof' to a function type");
+        return cc::node_integer_new(c, 1, c->t_size, loc);
+    }
+    if (!cc::type_is_array(c, t)) {
+        cc::report_error(
+            c, at,
+            "'_Countof' requires an argument of array type; '%s' invalid",
+            cc::tyname(c, t));
+        return cc::node_integer_new(c, 1, c->t_size, loc);
+    }
+    if (!cc::type_complete(c, t)) {
+        if (!e)
+            r.e = pp::token_end_find(c->p, r.e);
+        cc::report(
+            c, "error", at, &r, 1, nullptr, 0,
+            "invalid application of '_Countof' to an incomplete type '%s'",
+            cc::tyname(c, t));
+        return cc::node_integer_new(c, 1, c->t_size, loc);
+    }
+    const cc::Ctype *array = AST_TYPE(c, t);
+    if (!(array->flags & cc::AstTypeFlagVla))
+        return cc::node_integer_new(
+            c, static_cast<I128>(cc::type_array_length(c, t)), c->t_size, loc);
+    uint32_t bound = array->n;
+    if (bound && AST_NODE(bound)->op == cc::AstNodeNumber)
+        return cc::node_integer_new(c, c->ipool[AST_NODE(bound)->a], c->t_size,
+                                    loc);
+    /* the bytes of char[bound]; a variable's bound is the one it was declared
+       with, and has no value to compute */
+    if (e && AST_NODE(e)->op == cc::AstNodeVariable)
+        e = 0;
+    return cc::node_new_operands(
+        c, cc::AstNodeSizeofVla, c->t_size, loc, e,
+        cc::type_vla(c, cc::type_basic(cc::AstTypeChar), bound));
 }
 
 static uint32_t alignof_expression_build(cc::Context *c, uint32_t e)
@@ -102,6 +151,19 @@ static uint32_t sizeof_operand_parse(cc::Context *c, cc::AstQualifiedType *ty,
     n = unary(c);
     c->unevaluated--;
     return n;
+}
+
+/* the rest of sizeof (ty){...}'s operand, at its '{' */
+static uint32_t sizeof_compound_literal_parse(cc::Context *c,
+                                              cc::AstQualifiedType ty,
+                                              uint32_t loc)
+{
+    uint32_t init = cc::initializer_parse(c, &ty, !c->fn);
+    uint32_t s = cc::symbol_new(c, cc::AstSymbolVariable, 0, ty, loc);
+    uint32_t literal =
+        cc::node_new_operands(c, cc::AstNodeCompoundLiteral, ty, loc, init, s);
+    AST_NODE(literal)->flags = cc::AstNodeFlagLvalue;
+    return cc::postfix_parse(c, literal);
 }
 
 static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
@@ -278,16 +340,8 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
         cc::next(c);
         n = cc::sizeof_operand_parse(c, &ty, &r);
         if (n == UINT32_MAX) {
-            if (cc::token_is(
-                    c, lex::LexTokenLeftBrace)) { /* sizeof (AST_TYPE){...} */
-                uint32_t init = 0, s = 0, cl = 0;
-
-                init = cc::initializer_parse(c, &ty, !c->fn);
-                s = cc::symbol_new(c, cc::AstSymbolVariable, 0, ty, loc);
-                cl = cc::node_new_operands(c, cc::AstNodeCompoundLiteral, ty,
-                                           loc, init, s);
-                AST_NODE(cl)->flags = cc::AstNodeFlagLvalue;
-                n = cc::postfix_parse(c, cl);
+            if (cc::token_is(c, lex::LexTokenLeftBrace)) {
+                n = cc::sizeof_compound_literal_parse(c, ty, loc);
                 return cc::sizeof_type_build(c, AST_NODE(n)->ty, loc, n,
                                              VCC_LITERAL(pp::DiagSpan, 0, 0));
             }
@@ -298,6 +352,27 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
                              "invalid application of 'sizeof' to bit-field");
         return cc::sizeof_type_build(c, AST_NODE(n)->ty, loc, n,
                                      VCC_LITERAL(pp::DiagSpan, 0, 0));
+    }
+    case cc::KW__Countof: {
+        static constexpr auto groups =
+            std::to_array<const char *>({"pedantic", nullptr});
+        cc::AstQualifiedType ty = 0;
+        pp::DiagSpan r = {};
+
+        if (!c->o->c2y)
+            CC_REPORT_EXTENSION_MICROSOFT(c, "_Countof", "c2y-extensions",
+                                          groups.data(), loc,
+                                          "'_Countof' is a C2y extension");
+        cc::next(c);
+        n = cc::sizeof_operand_parse(c, &ty, &r);
+        if (n != UINT32_MAX)
+            return cc::countof_build(c, AST_NODE(n)->ty, loc, n,
+                                     VCC_LITERAL(pp::DiagSpan, 0, 0));
+        if (!cc::token_is(c, lex::LexTokenLeftBrace))
+            return cc::countof_build(c, ty, loc, 0, r);
+        n = cc::sizeof_compound_literal_parse(c, ty, loc);
+        return cc::countof_build(c, AST_NODE(n)->ty, loc, n,
+                                 VCC_LITERAL(pp::DiagSpan, 0, 0));
     }
     case cc::KW__Alignof:
     case cc::KW___alignof__:
@@ -383,6 +458,7 @@ static uint32_t unary(cc::Context *c)
     case lex::LexTokenIdentifier:
         switch (cc::token_keyword(t)) {
         case cc::KW_sizeof:
+        case cc::KW__Countof:
         case cc::KW__Alignof:
         case cc::KW___alignof__:
         case cc::KW___alignof:

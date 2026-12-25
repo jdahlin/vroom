@@ -970,7 +970,8 @@ Match Program::is_callable(const TraitRef &wanted, bool commits)
     }
     List<Type *> parameters = f->arguments;
     if (f->is(Type::Kind::Definition)) {
-        if (f->function->is_unsafe || f->function->is_variadic)
+        if (f->function->is_unsafe || f->function->is_variadic ||
+            f->function->features)
             return Match::None;
         parameters = signature_of(f).parameters;
     } else if (f->is(Type::Kind::Closure)) {

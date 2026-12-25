@@ -248,6 +248,8 @@ Value Lowering::extended_address(Expression e, FunctionBuilder &b)
     case ExpressionKind::Comma:
         discarded(e.left(), b);
         return extended_address(e.right(), b);
+    case ExpressionKind::Await:
+        return extended_address(await(e, b), b);
     case ExpressionKind::Conditional:
         if (e.is_lvalue())
             break;
@@ -362,6 +364,10 @@ void Lowering::default_initialize(Type type, Value at, FunctionBuilder &b)
         return;
     }
     ArrayType array = *type.as_array();
+    /* ([ext:gnu_zero_length_array]: no element, whose class need not have a
+       default constructor) */
+    if (array.bound() == 0)
+        return;
     uint64_t size = context.layout(array.element())->size;
     uint32_t mark = live.size();
     Optional<Value> made = guard_elements(array.element(), at, b);
@@ -423,7 +429,7 @@ void Lowering::destroy(Type type, Value at, FunctionBuilder &b)
 Optional<Value> Lowering::guard_elements(Type element, Value at,
                                          FunctionBuilder &b)
 {
-    if (!back_end.exceptions() || trivially_destructible(element))
+    if (!guards_parts() || trivially_destructible(element))
         return none_value;
     element = element.element_type();
     Value extent = b.slot(8, 8);

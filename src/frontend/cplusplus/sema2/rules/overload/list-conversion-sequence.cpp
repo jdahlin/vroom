@@ -112,11 +112,22 @@ Analysed<Sequence> ConversionSequenceRules::list_object(Expression list,
         list.argument_count() == 0 && deleted && deleted->is_deleted() &&
         !deleted->is_explicit() && !to.as_class()->is_aggregate())
         return user_sequence(to, deleted);
+    ListConversions &known = context.list_conversions;
+    ScopeIndex scope = context.scope().index();
+    if (auto found = known.find(list.index(), to.stored(), scope)) {
+        if (!found->converts)
+            return Sequence{};
+        return user_sequence(to, found->by);
+    }
+    ListConversions::Ranking ranking(known);
     Diagnostics::Trap trap(context);
     InitializationRules initialization(
         context,
         {.kind = InitializedEntity::Kind::Parameter, .place = list.where()});
     initialization.tried = true;
+    /* [impl.clang]: an explicit constructor is no candidate here
+       ([over.match.list]/1 has it chosen, then ill-formed) */
+    initialization.converting = true;
     /* (nothing it finds is used: [basic.def.odr]/8 is of the chosen
        function's own conversions) */
     Deeper unused(context.within.unevaluated);
@@ -124,8 +135,10 @@ Analysed<Sequence> ConversionSequenceRules::list_object(Expression list,
     /* (a refusal does not make the list no conversion) */
     if (!made && (made.unsupported() || !trap.sprung()))
         return made.failure();
-    if (!made)
+    if (!made) {
+        known.keep(list.index(), to.stored(), scope, {.converts = false});
         return Sequence{};
+    }
     Optional<Function> by;
     if (made->kind() == ExpressionKind::Construct)
         by = made->called();
@@ -138,6 +151,7 @@ Analysed<Sequence> ConversionSequenceRules::list_object(Expression list,
         if (constructor && constructor->is_explicit())
             return Sequence{};
     }
+    known.keep(list.index(), to.stored(), scope, {.converts = true, .by = by});
     return user_sequence(to, by);
 }
 

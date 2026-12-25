@@ -55,6 +55,7 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
                DiagnosticConsumer &diagnostics)
     : tokens(tokens), tree(tree), names(names), diagnostics(diagnostics)
 {
+    names.dependent_bases_last = tokens.files.behavior.microsoft_compatibility;
     /* each entry of the lexer's keyword table as the standard's keyword it
        is, or an extension's */
     struct Named {

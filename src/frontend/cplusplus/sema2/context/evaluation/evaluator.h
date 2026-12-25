@@ -81,7 +81,8 @@ enum class Violation : uint8_t {
     StatedOfType,
     Uninitialized,  /* [dcl.init]/12, of `variable` when it is one's */
     MutableMember,  /* [expr.const]/5.9: `member` */
-    InactiveMember, /* [expr.const]/5.10: `member`; `active` is, or none */
+    InactiveMember, /* [expr.const]/5.10: `what` is done to `member`; `active`
+                       is, or none */
 };
 
 /* what an evaluation came to */
@@ -202,6 +203,11 @@ class Evaluator
     condition(Expression condition, Optional<Scope> scope,
               ParameterList parameters,
               CheckedSpan<const Optional<Expression>> arguments);
+    /* ... a diagnose_if's, not manifestly constant-evaluated ([impl.clang]) */
+    EvaluationResult
+    diagnosed(Expression condition, Optional<Scope> scope,
+              ParameterList parameters,
+              CheckedSpan<const Optional<Expression>> arguments);
     /* [ext:gnu_attributes]: __builtin_object_size(pointer, kind)
        where the expression tells the object */
     EvaluationResult object_bytes(Expression pointer, uint64_t kind);
@@ -307,7 +313,8 @@ class Evaluator
     /* a read of an object without a value, by `at` */
     [[gnu::cold]] Evaluated uninitialized(Expression at, ConstantAddress from);
     [[gnu::cold]] Evaluated inactive(Expression at, const ConstantView &in,
-                                     ConstantAddress place);
+                                     ConstantAddress place,
+                                     const char *use = "read of");
     /* [impl.clang]: in a definition's evaluation, what comes after a failed
        part is evaluated too, for the violations every invocation has;
        false: the failure ends the evaluation */
@@ -431,6 +438,9 @@ class Evaluator
     bool castable(Expression at, Type type, bool from);
     /* what an assignment, a vector's too, asks of its object, and the value
        it gives it */
+    /* [class.union]: whether `place`, which `object` designates, is in no
+       inactive member; stated where it is */
+    bool in_active_member(Expression object, ConstantAddress place);
     bool assignable(Expression e, ConstantAddress place);
     Evaluated assigned_value(Expression e, ConstantValue right,
                              ConstantAddress place, ConstantValue before);

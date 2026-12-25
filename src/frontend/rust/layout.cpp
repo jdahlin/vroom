@@ -260,6 +260,7 @@ Layout *Program::laid_out(Type *t)
         break;
     case Type::Kind::Adt: {
         uint64_t tag_size = 0;
+        made->packed = t->adt->representation.packed;
         if (t->adt->is_enum && !t->adt->variants.empty()) {
             number_variants(*t->adt);
             if (!is_nullable(t, *made))
@@ -288,11 +289,13 @@ Layout *Program::laid_out(Type *t)
                         return made;
                     const Layout &own = layout_of(field.type);
                     made->size = std::max(made->size, own.size);
-                    made->align = std::max(made->align, own.align);
+                    uint32_t align = own.align;
+                    if (made->packed)
+                        align = std::min(align, made->packed);
+                    made->align = std::max(made->align, align);
                 }
             } else {
-                place_fields(fields, tag_size, *made,
-                             t->adt->representation.packed);
+                place_fields(fields, tag_size, *made, made->packed);
             }
             variants.append(unit.pool.list(fields));
         }
@@ -321,8 +324,10 @@ Layout *Program::laid_out(Type *t)
 
 const Layout &Program::layout_of(Type *t)
 {
-    if (t->layout)
+    if (t->layout) {
+        meets_packed = meets_packed || t->layout->packed != 0;
         return *t->layout;
+    }
     if (t->has_parameter)
         return layout_of(types.erase(t));
     /* (a type is in itself, or in ever larger ones, through a struct or
@@ -343,6 +348,7 @@ const Layout &Program::layout_of(Type *t)
     t->is_laying_out = false;
     if (!t->layout)
         t->layout = made;
+    meets_packed = meets_packed || t->layout->packed != 0;
     return *t->layout;
 }
 

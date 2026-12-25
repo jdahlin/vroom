@@ -1259,14 +1259,18 @@ static bool names(Context &context, SyntaxElement given, Name name)
 
 /* the scope parameter `i`'s default argument is in: [basic.scope.pdecl]/12:
    "The point of declaration for a template parameter is immediately after its
-   complete template-parameter", so a default that names its own parameter
-   names what is outside (template <class A = A<int>>) */
+   complete template-parameter", so a default that names its own parameter or
+   a later one names what is outside (template <class A = A<int>>) */
 static Scope default_argument_scope(Context &context, uint32_t i,
                                     SyntaxElement given,
                                     const ScratchFrame<TemplateParameter> &all)
 {
     Scope region = context.scope();
-    if (!given || !all[i].name || !names(context, given, *all[i].name))
+    bool names_later = false;
+    for (uint32_t k = i; given && k < all.size(); k++)
+        names_later =
+            names_later || (all[k].name && names(context, given, *all[k].name));
+    if (!names_later)
         return region;
     ScratchFrame<TemplateParameter> earlier(context.scratch);
     for (uint32_t k = 0; k < i; k++)

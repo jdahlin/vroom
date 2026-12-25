@@ -413,6 +413,9 @@ Checked ComparisonRules::define_after_declaration(Function function, Class of,
                                   "defaulting this {} would delete it after "
                                   "its first declaration",
                                   kind_of(function.name()));
+    /* [dcl.fct.def.default]/5: "defined at the point where it is explicitly
+       defaulted", used in this unit or not */
+    TemplateRules(context).use_compared(function, at);
     return done;
 }
 

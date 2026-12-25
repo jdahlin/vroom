@@ -193,9 +193,17 @@ Analysed<Sequence> ConversionSequenceRules::implicit(Expression argument,
         referred && referred->is_lvalue() && referred->referred().as_class() &&
         !referred->referred().is_const() && !argument.type().as_class())
         return bad();
-    if (Checked made =
-            complete_inspected(argument.type(), parameter, argument.where());
-        !made)
+    /* [over.best.ics]/4: "user-defined conversion sequences are not
+       considered": what the parameter's class has is not asked, only whether
+       it is the argument's or a base of it */
+    Checked made = done;
+    if (!user_defined && argument.kind() != ExpressionKind::BracedList &&
+        !parameter.as_pointer())
+        made =
+            TemplateRules(context).complete(argument.type(), argument.where());
+    else
+        made = complete_inspected(argument.type(), parameter, argument.where());
+    if (!made)
         return made.failure();
     if (auto referred = parameter.as_reference())
         return reference(argument, *referred);
@@ -337,8 +345,9 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
         if (s.form == Sequence::Form::Bad)
             return s;
         /* /5.4.1: the result of the conversion function initializes the
-           reference: an rvalue reference no lvalue */
-        if (rvalue_reference && s.by && yields_lvalue(*s.by))
+           reference: an rvalue reference no lvalue (a list's elements are
+           converted, not it) */
+        if (rvalue_reference && !from_list && s.by && yields_lvalue(*s.by))
             return bad();
         s.temporary = true;
         lvalue = false;
