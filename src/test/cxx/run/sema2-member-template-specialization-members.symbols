@@ -18,9 +18,9 @@ _ZN5case61WIiE1DIcE1fEv weak comdat
 _ZN5case61hENS_1WIiE1DIcEE weak comdat
 _ZN5case63runEv global
 _ZN5case71WIiE1DIcE1N1fEv weak comdat
-_ZN5case71WIiE1DIiE1MIlE1gEv weak comdat
+_ZN5case71WIiE1DIiE1MIxE1gEv weak comdat
 _ZN5case73runEv global
 _ZN5case81WIiE1DIcE1N1fEv weak comdat
-_ZN5case81WIiE1DIiE1MIlE1gEv weak comdat
+_ZN5case81WIiE1DIiE1MIxE1gEv weak comdat
 _ZN5case83runEv global
 main global
