@@ -1,0 +1,19 @@
+_Z4callPN6TablesIlE11SpecializedE global
+_Z8variableIiE weak comdat
+_ZN6TablesIcE6Inside8functionEv weak comdat
+_ZN6TablesIcE7Outside5otherEv weak comdat
+_ZN6TablesIcE7Outside8functionEv weak comdat
+_ZN6TablesIlE11Specialized8functionEv weak comdat
+_ZN6TablesIlE11SpecializedC2Ev weak comdat
+_ZN9ConstantsIiE10constexpr_E weak comdat
+_ZN9ConstantsIiE6Nested5valueE weak comdat
+_ZN9ConstantsIiE6unusedE weak comdat
+_ZN9ConstantsIiE7inline_E weak comdat
+_ZN9ConstantsIiE7outsideE weak comdat
+_ZTVN10__cxxabiv117__class_type_infoE global
+_ZTVN6TablesIcE6InsideE weak comdat
+_ZTVN6TablesIcE7OutsideE weak comdat
+_ZTVN6TablesIlE11SpecializedE weak comdat
+addresses global
+bounds global
+main global

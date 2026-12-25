@@ -131,11 +131,9 @@ confirmed.  First the ones that give a wrong result without a message:
 1. `vlink` on x86-64: a reference into a discarded COMDAT group becomes address 0, a relocation that overflows is cut,
    and a mergeable section loses its relocations (R24-44).
 2. An object with 65,280 sections or more is wrong (R24-46).
-3. The default C++ analysis, in programs of several files: a closure in a static data member's initializer is another
-   object in each file (R24-111), and members whose type belongs to one file are shared (R24-113).
-4. Both C++ analyses: a template can see private members that only its user may name (R24-108), and
+3. Both C++ analyses: a template can see private members that only its user may name (R24-108), and
    `#pragma STDC FENV_ACCESS ON` is ignored (R24-101).
-5. The MSVC target gives a name its mangler refuses an Itanium name (R24-36).
+4. The MSVC target gives a name its mangler refuses an Itanium name (R24-36).
 
 Then valid programs that are refused, slow paths, and dead code.
 
