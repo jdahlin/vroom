@@ -638,6 +638,7 @@ struct Expression {
     bool is_move = false;          /* a closure's */
     bool is_raw = false;           /* a Borrow that is &raw */
     bool is_labeled_block = false; /* a Loop that is one */
+    bool is_try_block = false;     /* ... that is `try { }`, or its Break */
     bool has_rest = false;         /* a Struct's `..` without a value */
     /* its temporaries end with it, not with a statement around it */
     bool ends_temporaries = false;

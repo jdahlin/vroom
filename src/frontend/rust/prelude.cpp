@@ -2021,6 +2021,7 @@ unsafe fn panic_impl(info: &crate::panic::PanicInfo<'_>) -> ! {
 }
 /* (cfg(miri) is what leaves out the assembler) */
 unsafe fn miri_promise_symbolic_alignment(_: *const (), _: usize) {}
+fn miri_spin_loop() {}
 pub fn __no_location() -> &'static crate::panic::Location<'static> {
     static NONE: (&'static str, u32, u32) = ("the library", 1, 1);
     unsafe { &*(&NONE as *const _ as *const crate::panic::Location) }

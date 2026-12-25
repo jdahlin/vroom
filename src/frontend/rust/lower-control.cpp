@@ -654,6 +654,12 @@ Value FunctionLowering::evaluate_try(Expression *e, Value into)
         good_at = 1;
         bad_at = 0;
     }
+    const LoopTarget *block = loops;
+    while (e->loop && block->loop != e->loop)
+        block = block->outer;
+    Type *leaves_with = result;
+    if (e->loop)
+        leaves_with = block->type;
     Label good = b.label(), bad = b.label();
     Value tag = load_tag(t, from);
     if (is_option)
@@ -669,21 +675,27 @@ Value FunctionLowering::evaluate_try(Expression *e, Value into)
         if (e->helpers[0])
             error = call_function(e->helpers[0], &error, {});
     }
+    Value returned;
     if (e->helpers[1]) {
-        Value returned = call_function(e->helpers[1], &error, {});
-        drop_scheduled(0, scheduled.size());
-        return_value(returned);
+        returned = call_function(e->helpers[1], &error, {});
     } else {
-        Value returned = slot_of(result);
-        set_tag(result, result->adt->variants[bad_at], returned);
+        returned = slot_of(leaves_with);
+        set_tag(leaves_with, leaves_with->adt->variants[bad_at], returned);
         if (!is_option) {
             const FieldLayout &to =
-                program.layout_of(result).variants[bad_at][0];
+                program.layout_of(leaves_with).variants[bad_at][0];
             store(to.type, b.offset(returned, static_cast<int64_t>(to.offset)),
                   error);
         }
+        returned = load(leaves_with, returned);
+    }
+    if (e->loop) {
+        store(leaves_with, block->result, returned);
+        drop_scheduled(block->scheduled, scheduled.size());
+        b.branch(block->end);
+    } else {
         drop_scheduled(0, scheduled.size());
-        return_value(load(result, returned));
+        return_value(returned);
     }
     b.place(good);
     const FieldLayout &field = program.layout_of(t).variants[good_at][0];

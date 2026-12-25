@@ -1,0 +1,4 @@
+vtest-expect exit=0
+Low low ffffffff false
+High high ffffffff00000000 true
+Top top 8000000000000000 false

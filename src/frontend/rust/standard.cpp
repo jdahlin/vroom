@@ -10,7 +10,7 @@ namespace rust
 
 /* std over core's and alloc's files: their modules, and what alloc asks of a
    program */
-static constexpr std::string_view standard = R"rust(
+static constexpr std::string_view names = R"rust(
 #[cfg(target_arch = "x86_64")]
 pub use core::is_x86_feature_detected;
 #[cfg(target_arch = "aarch64")]
@@ -26,10 +26,17 @@ pub mod prelude {
     pub use core::prelude::v1::*;
     pub use core::convert::{TryFrom, TryInto};
     pub use core::iter::FromIterator;
-    pub use ::alloc::prelude::v1::*;
+    pub use ::alloc::borrow::ToOwned;
+    pub use ::alloc::boxed::Box;
+    pub use ::alloc::string::{String, ToString};
+    pub use ::alloc::vec::Vec;
 }
 pub mod alloc { pub use core::alloc::*; pub use ::alloc::alloc::*; }
 
+)rust";
+
+/* what 1.49's alloc asks for */
+static constexpr std::string_view allocation = R"rust(
 extern "C" {
     fn malloc(size: usize) -> *mut u8;
     fn calloc(count: usize, size: usize) -> *mut u8;
@@ -59,6 +66,44 @@ unsafe fn __rust_realloc(old: *mut u8, old_size: usize, align: usize, size: usiz
     made
 }
 unsafe fn __rust_alloc_error_handler(size: usize, align: usize) -> ! {
+    panic!("memory allocation of {} bytes failed", size)
+}
+)rust";
+
+/* what 1.97's asks for */
+static constexpr std::string_view newer_allocation = R"rust(
+use core::ptr::{Alignment, NonNull};
+extern "C" {
+    fn malloc(size: usize) -> *mut u8;
+    fn calloc(count: usize, size: usize) -> *mut u8;
+    fn realloc(old: *mut u8, size: usize) -> *mut u8;
+    fn aligned_alloc(align: usize, size: usize) -> *mut u8;
+    fn free(old: *mut u8);
+}
+const MALLOC_ALIGN: usize = 16;
+unsafe fn __rust_alloc(size: usize, align: Alignment) -> *mut u8 {
+    let align = align.as_usize();
+    if align <= MALLOC_ALIGN { return malloc(size); }
+    aligned_alloc(align, (size + align - 1) / align * align)
+}
+unsafe fn __rust_alloc_zeroed(size: usize, align: Alignment) -> *mut u8 {
+    if align.as_usize() <= MALLOC_ALIGN { return calloc(size, 1); }
+    let made = __rust_alloc(size, align);
+    if !made.is_null() { core::ptr::write_bytes(made, 0, size); }
+    made
+}
+unsafe fn __rust_dealloc(old: NonNull<u8>, _size: usize, _align: Alignment) { free(old.as_ptr()) }
+unsafe fn __rust_realloc(old: NonNull<u8>, old_size: usize, align: Alignment, size: usize) -> *mut u8 {
+    if align.as_usize() <= MALLOC_ALIGN { return realloc(old.as_ptr(), size); }
+    let made = __rust_alloc(size, align);
+    if !made.is_null() {
+        core::ptr::copy_nonoverlapping(old.as_ptr(), made, core::cmp::min(old_size, size));
+        free(old.as_ptr());
+    }
+    made
+}
+unsafe fn __rust_no_alloc_shim_is_unstable_v2() {}
+unsafe fn __rust_alloc_error_handler(size: usize, _align: usize) -> ! {
     panic!("memory allocation of {} bytes failed", size)
 }
 )rust";
@@ -181,11 +226,13 @@ fn __start<T: crate::process::Termination + 'static>(main: fn() -> T, argc: isiz
 fn __call_test<T: crate::process::Termination + 'static>(function: fn() -> T) -> i32 { function().report() }
 )rust";
 
-std::string_view standard_source(bool has_files)
+StandardSource standard_source(bool has_files, bool is_newer)
 {
     if (has_files)
-        return full;
-    return standard;
+        return {.text = full, .rest = {}};
+    if (is_newer)
+        return {.text = names, .rest = newer_allocation};
+    return {.text = names, .rest = allocation};
 }
 
 } // namespace rust

@@ -25,11 +25,12 @@ enum class Intrinsic : uint8_t {
     SquareRoot,
     SizeOf,
     AlignOf,
-    Length,    /* a slice's or str's */
-    Data,      /* ... and its first element's address */
-    MakeSlice, /* one from the two */
-    Transmute, /* a value's bytes as another type of the size */
-    Offset,    /* a pointer some elements on */
+    Length,      /* a slice's or str's */
+    Data,        /* ... and its first element's address */
+    MakeSlice,   /* one from the two */
+    Reinterpret, /* ... of any size, where it is not run if they differ */
+    Transmute,   /* a value's bytes as another type of the size */
+    Offset,      /* a pointer some elements on */
     /* core's */
     SizeOfValue,
     AlignOfValue,
@@ -47,6 +48,8 @@ enum class Intrinsic : uint8_t {
     CallerLocation,
     NeedsDrop,
     TypeNumber,
+    TypeName,
+    StoreInBox, /* the value of a Box<MaybeUninit<T>>, and the box */
     DropInPlace,
     Distance, /* between two pointers, in elements */
     PointersEqual,

@@ -60,35 +60,11 @@ void Mangler::identifier(const char *text, uint32_t length)
 void Mangler::crate(const Module &root)
 {
     out.append('C');
-    if (root.in_core) {
-        std::string_view name = "core";
-        if (&root == program.unit.alloc)
-            name = "alloc";
-        else if (&root == program.unit.standard)
-            name = "std";
-        identifier(name.data(), static_cast<uint32_t>(name.size()));
-        return;
-    }
-    if (root.name) {
-        /* (a disambiguator: the crate itself may have the same name) */
+    /* (a disambiguator: the crate itself may have the same name) */
+    if (!root.in_core && root.name)
         write("s_");
-        identifier(unit.text_of(root.name),
-                   static_cast<uint32_t>(unit.length_of(root.name)));
-        return;
-    }
-    const char *base = unit.sources[unit.main_source].path;
-    for (const char *c = base; *c; c++)
-        if (*c == '/')
-            base = c + 1;
     OwnedArray<char> name;
-    for (const char *c = base; *c && *c != '.'; c++) {
-        bool is_word = (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') ||
-                       (*c >= '0' && *c <= '9');
-        if (is_word)
-            name.append(*c);
-        else
-            name.append('_');
-    }
+    program.unit.write_crate(root, name);
     identifier(name.data(), name.size());
 }
 

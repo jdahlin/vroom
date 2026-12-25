@@ -127,6 +127,39 @@ const Definitions *Unit::look_up(const Module *scope, Name name,
     return nullptr;
 }
 
+/* the name of the crate of the root of */
+void Unit::write_crate(const Module &of, OwnedArray<char> &out) const
+{
+    if (of.in_core) {
+        std::string_view name = "core";
+        if (&of == alloc)
+            name = "alloc";
+        else if (&of == standard)
+            name = "std";
+        for (const char c : name)
+            out.append(c);
+        return;
+    }
+    if (of.name) {
+        for (int i = 0; i < length_of(of.name); i++)
+            out.append(text_of(of.name)[i]);
+        return;
+    }
+    const char *base = sources[main_source].path;
+    for (const char *c = base; *c; c++)
+        if (*c == '/')
+            base = c + 1;
+    for (const char *c = base; *c && *c != '.'; c++) {
+        const bool is_word = (*c >= 'a' && *c <= 'z') ||
+                             (*c >= 'A' && *c <= 'Z') ||
+                             (*c >= '0' && *c <= '9');
+        if (is_word)
+            out.append(*c);
+        else
+            out.append('_');
+    }
+}
+
 const Definitions *Unit::crate_named(const Module *scope, Name name) const
 {
     const Module *top = scope;

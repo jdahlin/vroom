@@ -486,7 +486,8 @@ Expression *Parser::struct_literal(Path *of)
     return e;
 }
 
-/* try { e } of core's files: crate::ops::Try::from_ok({ e }) */
+/* try { e } of core's files, as a labeled block that a `?` in it leaves:
+   crate::ops::Try::from_ok({ e }) */
 Expression *Parser::try_block()
 {
     Expression *e = make(Expression::Kind::Call, current.at);
@@ -509,7 +510,16 @@ Expression *Parser::try_block()
     e->left = f;
     Expression *value = block_expression();
     e->items = unit.pool.list(&value, 1);
-    return e;
+    Expression *leaves = make(Expression::Kind::Break, e->at);
+    leaves->left = e;
+    leaves->is_try_block = true;
+    Expression *made = make(Expression::Kind::Loop, e->at);
+    made->is_labeled_block = made->is_try_block = true;
+    made->block = unit.pool.make<Block>();
+    made->block->at = e->at;
+    made->block->scope = value->block->scope;
+    made->block->tail = leaves;
+    return made;
 }
 
 Expression *Parser::path_expression()

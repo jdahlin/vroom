@@ -748,6 +748,15 @@ void FunctionLowering::free_box(Type *t, Value address)
     if (b.is_terminated())
         return;
     const List<FieldLayout> &fields = program.layout_of(t).variants[0];
+    /* (1.97's has a Drop that only gives the memory back) */
+    if (!program.box_free) {
+        call_function(program.method_named(*program.drop_trait, "drop", t),
+                      &address, {});
+        for (uint32_t i = 1; i < fields.count; i++)
+            drop_at(fields[i].type,
+                    b.offset(address, static_cast<int64_t>(fields[i].offset)));
+        return;
+    }
     OwnedArray<Value> arguments;
     for (const FieldLayout &field : fields)
         arguments.append(load(

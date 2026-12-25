@@ -112,10 +112,10 @@ void Program::number_variants(Adt &a)
     });
     if (a.representation.number) {
         a.tag = scalar_of(*number);
-        /* (an isize holds it) */
+        /* (derives compare two as an isize) */
         if (!number->is_signed && number->bits == Type::wide_bits / 2 &&
-            least < 0)
-            unit.unsupported(a.at, "a discriminant this large");
+            least < 0 && (a.derives & (derive::PartialOrd | derive::Ord)))
+            unit.unsupported(a.at, "comparing a discriminant this large");
         if (number->bits < Type::wide_bits / 2 &&
             greatest >> (number->bits - int{number->is_signed}))
             unit.error(a.at, "E0370", "enum discriminant overflowed");
@@ -143,8 +143,11 @@ bool Program::find_nonzero(Type *t, Layout &in)
     /* (core's NonNull, NonZeroU8 and so on) */
     if (t->is(Type::Kind::Adt) && t->adt->is_never_null) {
         const Type *own = types.known(field_type(t, t->adt->variants[0], 0));
-        const bool is_number = own->is(Type::Kind::Integer) && !own->is_wide();
-        if (is_number)
+        const bool is_number = own->is(Type::Kind::Integer);
+        in.is_niche_wide = is_number && own->is_wide();
+        if (in.is_niche_wide)
+            in.niche = Scalar::U64;
+        else if (is_number)
             in.niche = scalar_of(*own);
         return own->is(Type::Kind::Pointer) || is_number;
     }

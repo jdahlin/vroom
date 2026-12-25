@@ -221,6 +221,14 @@ Value FunctionLowering::call_callable(Expression *e, Value into)
         types.definition(trait->functions[0], unit.pool.list(of.data(), 2));
     if (!t->is(Type::Kind::Object))
         called = program.implementation_of(called);
+    /* (core's `impl FnMut for &mut Drain`: what is called is the reference) */
+    if (!called && e->peeled) {
+        Type *reference = types.reference(t, e->calls_by == Use::Write);
+        arguments[0] = spill(reference, reference_to(at, {}));
+        const std::array<Type *, 2> by = {reference, tuple};
+        called = program.implementation_of(types.definition(
+            trait->functions[0], unit.pool.list(by.data(), 2)));
+    }
     VCHECK(called);
     return call_function(called, arguments.data(), into);
 }
@@ -735,6 +743,12 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         return open_fat(arguments[0]).address;
     case Intrinsic::MakeSlice:
         return make_fat(arguments[0], arguments[1], into);
+    case Intrinsic::Reinterpret: {
+        Type *to = definition->arguments[1];
+        if (program.layout_of(to).size > layout.size)
+            return anything(to, into);
+        return load(to, spill(t, arguments[0]));
+    }
     case Intrinsic::Transmute: {
         Type *to = definition->arguments[1];
         if (program.layout_of(to).size != layout.size) {
@@ -850,6 +864,21 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         store_scalar(Scalar::U64, into, number);
         store_scalar(Scalar::U64, b.offset(into, int64_t{8}), number);
         return load(signature_types.result, into);
+    }
+    case Intrinsic::TypeName: {
+        OwnedArray<char> name;
+        types.spell_paths(t, name);
+        name.append('\0');
+        return text(name.data());
+    }
+    case Intrinsic::StoreInBox: {
+        /* (the pointer is its first field: a Unique) */
+        const FieldLayout &pointer =
+            program.layout_of(signature_types.result).variants[0][0];
+        const Value at =
+            b.offset(arguments[0], static_cast<int64_t>(pointer.offset));
+        store(t, load(types.pointer(t, true), at), arguments[1]);
+        return arguments[0];
     }
     case Intrinsic::Distance:
         return b.binary(Binary::Div, b.difference(arguments[0], arguments[1]),

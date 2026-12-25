@@ -35,6 +35,8 @@ struct Layout {
     bool is_tagless = false;
     uint64_t niche_offset = 0;
     codegen::gen::Scalar niche = codegen::gen::Scalar::Ptr;
+    /* two U64: a NonZeroU128 */
+    bool is_niche_wide = false;
     uint32_t pointer_variant = 0;
 };
 
@@ -326,6 +328,8 @@ class TypeTable
     void find_again(const List<Found> &found);
 
     void spell(Type *t, OwnedArray<char> &out);
+    /* ... as core::any::type_name does, with the paths of its names */
+    void spell_paths(Type *t, OwnedArray<char> &out);
     /* Type: Trait<A> */
     void spell(const TraitRef &t, OwnedArray<char> &out);
 
@@ -335,6 +339,10 @@ class TypeTable
     bool contains(Type *t, const Type *variable);
     void write(OwnedArray<char> &out, const char *text);
     void write_list(List<Type *> list, OwnedArray<char> &out);
+    void write_module(const Module *m, OwnedArray<char> &out);
+    void write_closure(const Type &t, OwnedArray<char> &out);
+
+    bool writes_paths = false;
 
     Unit &unit;
     Program &program;

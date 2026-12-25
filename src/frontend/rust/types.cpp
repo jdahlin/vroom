@@ -509,6 +509,52 @@ void TypeTable::spell(const TraitRef &t, OwnedArray<char> &out)
     out.append('>');
 }
 
+void TypeTable::spell_paths(Type *t, OwnedArray<char> &out)
+{
+    writes_paths = true;
+    spell(t, out);
+    writes_paths = false;
+}
+
+/* a::b:: */
+void TypeTable::write_module(const Module *m, OwnedArray<char> &out)
+{
+    if (!writes_paths)
+        return;
+    while (m->is_block)
+        m = m->parent;
+    if (m->parent) {
+        write_module(m->parent, out);
+        write(out, m->name);
+    } else {
+        unit.write_crate(*m, out);
+    }
+    write(out, "::");
+}
+
+void TypeTable::write_closure(const Type &t, OwnedArray<char> &out)
+{
+    const ClosureType &c = *t.closure;
+    if (writes_paths) {
+        if (c.outer) {
+            spell(c.outer, out);
+        } else if (c.in) {
+            spell(c.in, out);
+        } else {
+            write_module(c.constant->module, out);
+            write(out, c.constant->name);
+        }
+        write(out, "::{{closure}}");
+        return;
+    }
+    const Place place = unit.place_of(c.expression->at);
+    std::array<char, 32> at{};
+    snprintf(at.data(), at.size(), ":%u:%u}", place.line, place.column);
+    write(out, "{closure@");
+    write(out, place.source->path);
+    write(out, at.data());
+}
+
 void TypeTable::spell(Type *t, OwnedArray<char> &out)
 {
     t = known(t);
@@ -596,9 +642,12 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
         Name name;
         if (t->adt) {
             name = t->adt->name;
+            write_module(t->adt->module, out);
         } else {
-            write(out, "fn item ");
             name = t->function->name;
+            if (!writes_paths)
+                write(out, "fn item ");
+            write_module(t->function->module, out);
         }
         for (int i = 0; i < unit.length_of(name); i++)
             out.append(unit.text_of(name)[i]);
@@ -634,19 +683,14 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
         }
         write(out, t->parameter->name);
         return;
-    case Type::Kind::Closure: {
-        const Place place = unit.place_of(t->closure->expression->at);
-        std::array<char, 32> at{};
-        snprintf(at.data(), at.size(), ":%u:%u}", place.line, place.column);
-        write(out, "{closure@");
-        write(out, place.source->path);
-        write(out, at.data());
+    case Type::Kind::Closure:
+        write_closure(*t, out);
         return;
-    }
     case Type::Kind::Object: {
         write(out, "dyn ");
         if (!t->trait)
             return;
+        write_module(t->trait->module, out);
         write(out, t->trait->name);
         const uint32_t given = t->trait->generics.count;
         const List<ObjectType> names = program.object_types(*t->trait);

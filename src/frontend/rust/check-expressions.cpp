@@ -1058,16 +1058,25 @@ Type *Checker::check_try(Expression *e)
                    "`Option` or `Result`");
         return types.unknown();
     }
-    Type *returned = types.unit_type;
-    if (result)
-        returned = settled(result);
+    Type *returned = types.unit_type, *leaves_with = result;
+    const OpenLoop *block = loops;
+    while (block && !block->loop->is_try_block)
+        block = block->outer;
+    e->loop = nullptr;
+    if (block) {
+        e->loop = block->loop;
+        block->loop->broken = true;
+        leaves_with = block->join->type;
+    }
+    if (leaves_with)
+        returned = settled(leaves_with);
     if (is_known && returned->is_open()) {
         /* (a closure's: what `?` returns says it) */
         std::array<Type *, 2> arguments = {types.unknown(), types.unknown()};
         static_cast<void>(types.unify(
             returned, types.adt(t->adt, {.items = arguments.data(),
                                          .count = t->arguments.count})));
-        returned = TypeTable::known(result);
+        returned = TypeTable::known(leaves_with);
     }
     if (is_known && returned->is(Type::Kind::Adt) && returned->adt == t->adt) {
         if (t->adt == of_result)

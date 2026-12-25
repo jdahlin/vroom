@@ -185,6 +185,7 @@ class Unit
            *externs = nullptr, *library_externs = nullptr;
     /* the crate called so where scope is, or null */
     const Definitions *crate_named(const Module *scope, Name name) const;
+    void write_crate(const Module &of, OwnedArray<char> &out) const;
     const Module *externs_of(const Module *scope) const
     {
         if (scope->in_core)
@@ -300,7 +301,10 @@ struct NewerSource {
     const char *replaced = nullptr;
 };
 List<const NewerSource> newer_sources(bool of_alloc);
-std::string_view standard_source(bool has_files);
+struct StandardSource {
+    std::string_view text, rest;
+};
+StandardSource standard_source(bool has_files, bool is_newer);
 std::string_view testing_source(); /* what runs the tests of --test */
 
 /* the keywords' names, the first interned: by TokenKind */

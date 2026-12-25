@@ -150,8 +150,12 @@ static bool read_library(Unit &unit, const CompileOptions &options,
                             root, source))
                 return false;
         }
-    const std::string_view text = standard_source(sources.has_standard);
-    parse_crate(unit,
+    const StandardSource standard =
+        standard_source(sources.has_standard, sources.is_newer);
+    for (const std::string_view text : {standard.text, standard.rest})
+        if (!text.empty())
+            parse_crate(
+                unit,
                 unit.add_source(file_of(unit, sources, "library/std/src/<std>"),
                                 text.data(), text.size()),
                 unit.standard);

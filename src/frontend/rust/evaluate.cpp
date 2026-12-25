@@ -155,8 +155,11 @@ static uint32_t variant_of(const Type &t, const Layout &layout, uint64_t at,
                            const uint8_t *data)
 {
     if (layout.is_tagless) {
-        if (number_at(data, at + layout.niche_offset,
-                      codegen::gen::scalar_size(layout.niche)))
+        const uint64_t size = codegen::gen::scalar_size(layout.niche);
+        uint64_t niche = number_at(data, at + layout.niche_offset, size);
+        if (layout.is_niche_wide)
+            niche |= number_at(data, at + layout.niche_offset + size, size);
+        if (niche)
             return layout.pointer_variant;
         return 1 - layout.pointer_variant;
     }

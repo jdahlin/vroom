@@ -20,9 +20,12 @@ Value FunctionLowering::load_tag(Type *t, Value address)
 {
     const Layout &layout = program.layout_of(t);
     if (layout.is_tagless) {
-        Value pointer = load_scalar(
-            layout.niche,
-            b.offset(address, static_cast<int64_t>(layout.niche_offset)));
+        const auto at = static_cast<int64_t>(layout.niche_offset);
+        Value pointer = load_scalar(layout.niche, b.offset(address, at));
+        if (layout.is_niche_wide)
+            pointer =
+                combine(Binary::Or, pointer,
+                        load_scalar(layout.niche, b.offset(address, at + 8)));
         Compare is_one = Compare::Ne;
         if (!layout.pointer_variant)
             is_one = Compare::Eq;

@@ -471,16 +471,18 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      0.03 s).  Still missing: for indexmap slices indexed by `(Bound, Bound)`.
      Begun with 1.97's (a `--sysroot` of it is told by `library/core/src/range.rs`;
      its root is `newer_core_modules` in `prelude.cpp`, where ours of 1.49 is
-     `core_modules`).  Every file of its `core` and `alloc` that the roots name is parsed, bodies
-     apart, which are read where they are used.  Next, in this order:
-     the names (first `prelude/v1.rs`, which takes the built-in macros from
-     modules); intrinsics by their new names and forms, for one an atomic's
-     order as a constant parameter; `pattern_type!`, which says what a `NonZero`
-     may be; `Formatter` and `fmt::Arguments`, whose layout changed; then
-     `alloc`, and `std` with its crates.  1.49's stays until every test and crate
-     here passes with it, and then goes, with `newer_sources`.
-     Left out so far: `core::arch` and `core::simd` of the library's own,
-     `f16` and `f128`, a macro of `macro name { }`, an async function.
+     `core_modules`).  Every file of its `core` and `alloc` that the roots
+     name is parsed, bodies apart, which are read where they are used, and
+     `core`'s names bind.  Programs that need only `core` and `alloc` run with
+     it, formatting, collections and constants included: 114 of the suite's (by
+     hand, at `-O0`), all but the two that compare slices with `<`, which reads a
+     `ControlFlow<bool>` as the one byte it is in rustc.  Next: that layout; then
+     `std` with its crates.  1.49's stays until every test and crate here passes
+     with it, and then goes, with `newer_sources`.
+     Left out so far: `core::arch` and `core::simd` of the library's own (it is
+     read as for Miri, which has no assembler), `f16` and `f128`, an async
+     function, `#[track_caller]`: a panic in the library does not say where it
+     was called, and `Location::caller` is refused.
   3. `#[test]` and its harness (done: `--test`, `testing.cpp`).  Of rustc's
      options there are `--list`, `--exact`, `--skip`, `--ignored`,
      `--include-ignored`, `--show-output`, `--test-threads` and `-q`.  With them

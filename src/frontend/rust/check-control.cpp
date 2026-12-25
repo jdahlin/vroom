@@ -53,6 +53,11 @@ void Checker::join(Join &j, Expression *e, Type *expected)
         j.type = pointer;
         j.callables.resize(0);
     }
+    /* (a *mut T, then a *const T: both are a *const T) */
+    const Type *later = TypeTable::known(e->type);
+    if (j.type && j.type->is(Type::Kind::Pointer) && j.type->is_mutable &&
+        later->is(Type::Kind::Pointer) && !later->is_mutable)
+        j.type = types.pointer(j.type->element, false);
     if (TypeTable::known(e->type)->is(Type::Kind::Never))
         j.endless.append(e);
     else if (!j.type)
@@ -275,6 +280,8 @@ Type *Checker::check_loop(Expression *e, Type *expected, bool demanded)
         j.is_demanded = demanded;
         if (demanded)
             j.type = expected;
+        else if (e->is_try_block)
+            j.type = types.unknown(); /* (a `?` in it may say it) */
         open.join = &j;
     }
     bool before = ended;
@@ -405,6 +412,8 @@ Type *Checker::check_jump(Expression *e)
     OpenLoop *target = loops;
     while (e->name && target && !is_label(*e, *target->loop))
         target = target->outer;
+    while (!e->name && target && target->loop->is_try_block != e->is_try_block)
+        target = target->outer;
     if (!e->name && target && target->is_in_condition) {
         unit.error(e->at, "E0590",
                    "`break` or `continue` with no label in the condition of a "
@@ -427,7 +436,7 @@ Type *Checker::check_jump(Expression *e)
         return types.never;
     }
     e->loop = target->loop;
-    if (!e->name && e->loop->is_labeled_block)
+    if (!e->name && e->loop->is_labeled_block && !e->is_try_block)
         unit.error(e->at, "E0695",
                    "unlabeled `break` or `continue` inside of a labeled block");
     else if (e->kind == Expression::Kind::Continue && e->loop->is_labeled_block)

@@ -624,7 +624,10 @@ Match Program::project(const TraitRef &from, Name name, Type *&result)
     if (from.trait->marker == Marker::Callable) {
         Type *f = TypeTable::known(from.self());
         if (f->is(Type::Kind::Reference)) {
-            return project(with_self(from, f->element), name, result);
+            const Match by_element =
+                project(with_self(from, f->element), name, result);
+            if (by_element != Match::None)
+                return by_element;
         }
         if (f->is(Type::Kind::Definition))
             result = signature_of(f).result;
@@ -649,6 +652,14 @@ Match Program::project(const TraitRef &from, Name name, Type *&result)
     if (from.trait == pointee_trait) {
         if (TypeTable::known(from.self())->is_open())
             return Match::Several;
+        Type *tail = unsized_tail(from.self());
+        if (tail && tail->is(Type::Kind::Parameter)) {
+            /* (its own type, until what is instantiated with is known) */
+            auto *made = unit.pool.make<Bound>();
+            made->trait = with_self(from, tail);
+            result = bounded_type(*made, name);
+            return Match::One;
+        }
         result = metadata_of(from.self());
         return Match::One;
     }
@@ -1071,7 +1082,12 @@ Match Program::is_callable(const TraitRef &wanted, bool commits)
             return Match::None;
         if (f->is_mutable)
             through.trait = call_mutable_trait;
-        return satisfies(through, commits);
+        const Match by_element = satisfies(through, commits);
+        FoundImpl own;
+        if (by_element != Match::None)
+            return by_element;
+        /* (core's `impl FnMut for &mut Drain`) */
+        return find_impl(wanted, commits, own);
     }
     List<Type *> parameters = f->arguments;
     if (f->is(Type::Kind::Definition)) {

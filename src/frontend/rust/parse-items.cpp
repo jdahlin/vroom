@@ -70,8 +70,10 @@ static constexpr auto intrinsic_names = std::to_array<IntrinsicRow>({
     {.name = "overflow_checks", .is = Intrinsic::ChecksOn},
     {.name = "needs_drop", .is = Intrinsic::NeedsDrop},
     {.name = "type_id", .is = Intrinsic::TypeNumber},
+    {.name = "type_name", .is = Intrinsic::TypeName},
+    {.name = "write_box_via_move", .is = Intrinsic::StoreInBox},
     {.name = "transmute", .is = Intrinsic::Transmute},
-    {.name = "transmute_unchecked", .is = Intrinsic::Transmute},
+    {.name = "transmute_unchecked", .is = Intrinsic::Reinterpret},
     {.name = "offset", .is = Intrinsic::Offset},
     {.name = "arith_offset", .is = Intrinsic::Offset},
     {.name = "ptr_offset_from", .is = Intrinsic::Distance},
@@ -676,7 +678,8 @@ void Parser::inner_attributes(Attributes &given)
 
 /* cfg(name = "value") of the target.  There is no unwinding: a panic ends the
    process */
-static bool target_has(const Unit &unit, Name name, std::string_view value)
+static bool target_has(const Unit &unit, Name name, std::string_view value,
+                       bool in_core)
 {
     if (unit.is_named(name, "panic"))
         return value == "abort";
@@ -693,6 +696,10 @@ static bool target_has(const Unit &unit, Name name, std::string_view value)
     const std::string_view arch = unit.architecture();
     std::string_view os = "linux", family = "unix", vendor = "unknown",
                      env = "gnu";
+    /* (1.97's own would use its core::arch and core::simd) */
+    if (unit.is_named(name, "target_feature") && in_core &&
+        unit.has_newer_library)
+        return false;
     if (unit.is_named(name, "target_feature")) {
         if (arch == "aarch64")
             return value == "neon";
@@ -764,7 +771,8 @@ bool Parser::configuration()
             static_cast<const void *>(current.text.items));
         bool holds =
             at(TokenKind::String) &&
-            (target_has(unit, name, {text, current.text.count}) ||
+            (target_has(unit, name, {text, current.text.count},
+                        scope->in_core) ||
              (scope->in_core &&
               library_has(unit, name, {text, current.text.count})) ||
              (!scope->in_core && is_given(*scope->root(), name,
@@ -778,9 +786,11 @@ bool Parser::configuration()
         if (unit.is_named(name, "debug_assertions"))
             return unit.has_debug_assertions;
         if (unit.is_named(name, "unix"))
-            return target_has(unit, unit.intern("target_family"), "unix");
+            return target_has(unit, unit.intern("target_family"), "unix",
+                              false);
         if (unit.is_named(name, "windows"))
-            return target_has(unit, unit.intern("target_family"), "windows");
+            return target_has(unit, unit.intern("target_family"), "windows",
+                              false);
         /* (whether it has any) */
         if (unit.is_named(name, "target_has_atomic") ||
             unit.is_named(name, "target_has_atomic_load_store"))
@@ -2318,8 +2328,11 @@ void Parser::known_item(const Attributes &given)
         f->visibility = visible;
         f->is_unsafe = is_unsafe;
         f->is_constant = is_constant;
-        f->is_c = is_c;
-        f->link_name = given.symbol_of(f->name);
+        /* (an intrinsic may be C's) */
+        if (!given.is_intrinsic) {
+            f->is_c = is_c;
+            f->link_name = given.symbol_of(f->name);
+        }
         f->is_promotable = given.is_promotable;
         f->features = given.features;
         f->constant_argument = given.constant_argument;
@@ -2327,7 +2340,8 @@ void Parser::known_item(const Attributes &given)
         if (f->constant_argument >= 0)
             unit.entry(f->name).may_take_constant = true;
         /* (its own body only calls itself: the compiler makes it) */
-        if (given.lang && unit.is_named(given.lang, "drop_in_place"))
+        if (given.lang && (unit.is_named(given.lang, "drop_in_place") ||
+                           unit.is_named(given.lang, "drop_glue")))
             f->intrinsic = Intrinsic::DropInPlace;
         if (given.lang)
             unit.lang_items.append({.name = given.lang, .function = f});
