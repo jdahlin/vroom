@@ -573,10 +573,9 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
                           "yet\n");
         return 1;
     }
-    /* analysed, not lowered: the lowering has not Microsoft's names, layout
-       and exceptions (doc/PLAN-sema2-migration.md, "Switching"), and
-       an object of another ABI would link and go wrong */
-    if (co->emit && co->target == pp::PpWin64) {
+    /* analysed, not lowered: MinGW's names are Itanium's on Windows' calling
+       convention, which the lowering does not have together */
+    if (co->emit && co->target == pp::PpWin64 && !co->microsoft_abi) {
         dprintf(o->errfd, "vcc: error: C++ code is not generated for this "
                           "target yet (-fsyntax-only analyses it)\n");
         return 1;

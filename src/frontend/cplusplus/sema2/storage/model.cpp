@@ -219,9 +219,20 @@ Optional<uint32_t> Expression::written_clauses() const
     const Storage::ExpressionRecord &record = home->expressions[slot];
     if ((record.kind != ExpressionKind::Construct &&
          record.kind != ExpressionKind::Aggregate) ||
-        record.payload.call.clauses == 0)
+        record.payload.call.written != WrittenCast::Braced)
         return none_value;
-    return record.payload.call.clauses - 1u;
+    return record.payload.call.clauses;
+}
+
+WrittenCast Expression::written_construction() const
+{
+    return home->expressions[slot].of(ExpressionKind::Construct).call.written;
+}
+
+bool Expression::written_of_one() const
+{
+    return home->expressions[slot].of(ExpressionKind::Construct).call.clauses ==
+           1;
 }
 
 Function Expression::called() const
@@ -1323,6 +1334,7 @@ Parameter ParameterList::Iterator::operator*() const
                         .object_size = stored.object_size,
                         .alias_alignment = stored.alias_alignment,
                         .written_by_alias = stored.written_by_alias,
+                        .adjustment = stored.adjustment,
                         .explicit_object = stored.explicit_object};
     if (stored.default_argument)
         parameter.default_argument =
@@ -3334,10 +3346,16 @@ Optional<bool> Class::is_nontrivial_for_calls() const
     case ClassCalls::Unsettled:
         break;
     }
+    return is_nontrivially_copied();
+}
+
+Optional<bool> Class::is_nontrivially_copied() const
+{
+    const auto &stored = record();
     if (stored.nontrivial_destructor)
         return true;
     if (stored.copies_declared)
-        return false;
+        return stored.nontrivially_copied;
     if (stored.copy_constructor_declared || stored.nontrivial_copy ||
         stored.assignment_declared)
         return none_value;
@@ -3376,6 +3394,11 @@ bool Class::has_undestroyable_subobject() const
 bool Class::copies_declared() const
 {
     return record().copies_declared;
+}
+
+bool Class::has_nontrivial_assignment() const
+{
+    return record().nontrivial_assignment;
 }
 
 bool Class::has_nontrivial_copy() const
@@ -3444,7 +3467,14 @@ bool Class::is_destroyed_elsewhere() const
 
 bool Class::is_constructed_elsewhere() const
 {
-    return has_constructors() && !default_constructor_is_implicit();
+    if (!has_constructors() || !default_constructor_is_implicit())
+        return has_constructors();
+    /* (one written `= default` makes its subobjects where it is used) */
+    bool written = false;
+    for (Declaration d : members())
+        if (auto f = d.as_function(); f && f->is_constructor())
+            written |= !f->is_defaulted() && !f->is_deleted();
+    return written;
 }
 
 bool Class::has_constexpr_destructor() const

@@ -282,14 +282,34 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
     if (region->kind() != QualifiedRegion::Kind::Class) {
         ScratchFrame<Scope> declaring(context.scratch);
         NameLookup(context).declaring(nominated, name, declaring);
-        if (declaring.size() > 1)
+        /* (the namespace itself before its inline ones: a declaration of
+           its own is met first; one of theirs that the declaration matches
+           instead is refused, decided_in_inline_set) */
+        bool own = !declaring.empty() && declaring[0] == nominated;
+        if (declaring.size() > 1 && !own)
             return context.not_yet(identifier, "dcl.meaning",
                                    "a member that several namespaces of an "
                                    "inline namespace set declare");
-        if (declaring.size() == 1)
+        if (declaring.size() == 1 && !own)
             nominated = declaring[0];
     }
     return enclosed_by(here, nominated, identifier, name);
+}
+
+Checked decided_in_inline_set(Context &context, SyntaxElement id, Name name)
+{
+    Scope here = context.scope();
+    if (here.kind() != ScopeKind::Namespace)
+        return done;
+    ScratchFrame<Scope> declaring(context.scratch);
+    NameLookup(context).declaring(here, name, declaring);
+    for (Scope other : declaring)
+        if (other != here)
+            return context.not_yet(id, "dcl.meaning",
+                                   "a function of an inline namespace whose "
+                                   "name the enclosing namespace of the set "
+                                   "declares too");
+    return done;
 }
 
 /* clang: "no member named 'q' in namespace 'N'" for a variable, "out-of-line
@@ -312,6 +332,8 @@ DeclarationRules::no_previous_declaration(const DeclaratorMeaning &meaning,
             region = QualifiedRegion::global(here);
         return not_found_in(context, id, *region, "member");
     }
+    if (Checked decided = decided_in_inline_set(context, id, name); !decided)
+        return decided.failure();
     DiagnosticText written;
     context.format(written, "{}", name);
     if (ConversionFunctionId conversion = syntax::conversion_declarator_id(id))
@@ -2155,6 +2177,7 @@ Checked DeclarationRules::parameter_adjusted(WrittenParameter &p,
         !checked)
         return checked;
     Type before_adjustment = p.made.type;
+    p.made.adjustment = Context::adjustment_of(p.made.type);
     p.made.type = context.adjusted_parameter(p.made.type);
     /* [dcl.fct]/21: "A declarator-id or abstract-declarator containing an
        ellipsis shall only be used in a parameter-declaration.  When it is

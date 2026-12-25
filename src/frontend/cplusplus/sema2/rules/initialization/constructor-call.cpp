@@ -560,6 +560,12 @@ Checked InitializationRules::use_default_constructor(Class c, Location at)
        that does is the first */
     if (context.within.unevaluated != 0)
         return done;
+    /* ([class.base.init]/12: the defaulted one is defined here, though the
+       class's other constructors are not) */
+    if (c.default_constructor_is_implicit() && c.is_constructed_elsewhere()) {
+        context.mark_constructed(c, at, ObjectUse::Made);
+        context.mark_subobjects(c, ObjectUse::MadeAndDestroyed);
+    }
     if (Checked defined = define_default_constructor(c, at); !defined)
         return defined;
     return ConstantExpressionRules(context).immediate_default(at, c);
@@ -933,9 +939,9 @@ Analysed<Expression> InitializationRules::user_converted(Class c,
                                                          Type destination,
                                                          Expression initializer)
 {
+    /* ([class.mem]/7: it has no constructors that could convert) */
     if (!destination.is_complete())
-        return context.not_yet(initializer.where(), "dcl.init",
-                               "a conversion to an incomplete class");
+        return no_conversion(destination, initializer);
     UserConversionRules conversions(context, direct);
     conversions.by_converting_constructor = reference_temporary;
     reference_temporary = false;

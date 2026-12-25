@@ -269,6 +269,13 @@ class ExpressionRules
     Checked qualified_member_access(Location at, const LookupResult &found,
                                     Optional<Class> of);
     static bool related_at_instantiation(Expression operand, Type to);
+    /* the same of the two operands of == or ?:, both pointers */
+    static bool pointers_related_at_instantiation(Expression left,
+                                                  Expression right)
+    {
+        return right.type().as_pointer() &&
+               related_at_instantiation(left, right.type());
+    }
     /* [temp.dep.expr]/3: `object` is of a class of the current instantiation
        with an operator[] "declared with a return type that contains a
        placeholder type" (of the other operators an operand of the current
@@ -300,6 +307,15 @@ class ExpressionRules
                         ((overloadable(operands) || ...) &&
                          (operands.type().is_instantiation_dependent() || ...));
         const std::array<Expression, sizeof...(Operands)> all{operands...};
+        /* [temp.dep.expr]/2: `this` is type-dependent, and a pointer to its
+           class may be one to a base only the specialization knows */
+        if (form == DependentForm::Binary)
+            dependent =
+                dependent || pointers_related_at_instantiation(all[0], all[1]);
+        else if (form == DependentForm::Conditional)
+            dependent = dependent ||
+                        pointers_related_at_instantiation(all[all.size() - 2],
+                                                          all[all.size() - 1]);
         if (form == DependentForm::Subscript)
             dependent = dependent || has_deduced_subscript(all[0]);
         /* (a member template of another class may be the assignment) */
@@ -815,6 +831,9 @@ class ExpressionRules
                                                 SyntaxElement list);
     Analysed<Expression> type_conversion(SyntaxElement at, SyntaxElement type,
                                          SyntaxElement list);
+    /* [expr.type.conv]/2: T{...} of the clauses, `made` its value: around it
+       still where the expression is part of a symbol */
+    Expression braced_as_written(Expression made, Type to, Expression clauses);
     /* P0849R8 (C++23): auto(x), or auto{x}; ... of `value`, analysed */
     Analysed<Expression> decay_copy(SyntaxElement at, SyntaxElement list,
                                     bool braced);

@@ -92,6 +92,8 @@ void ArgumentDependentLookup::associate(Type type)
         return;
     }
     if (auto class_ = type.as_class()) {
+        if (context.is_va_list_tag(*class_))
+            return;
         associate_class(*class_);
         auto specialization = class_->specialization();
         if (!specialization)

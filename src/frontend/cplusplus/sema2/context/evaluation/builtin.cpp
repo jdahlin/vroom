@@ -313,7 +313,8 @@ Evaluated Evaluator::copied_bytes(Expression call, bool overlapping,
         !layout->size || bytes.value % layout->size)
         return unsupported(call, "a copy of these objects");
     if (auto c = type.as_class();
-        c && c->is_nontrivial_for_calls().value_or(true))
+        c && (c->is_nontrivially_copied().value_or(true) ||
+              c->has_nontrivial_assignment()))
         return stated(call, "cannot constant evaluate memcpy between objects "
                             "of a type that is not trivially copyable");
     uint64_t count = bytes.value / layout->size;
@@ -575,6 +576,10 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
     /* __builtin_expect's value is its first argument, both evaluated */
     case BuiltinId::Expect: {
         Expression::Arguments arguments = call.arguments();
+        /* [impl.clang]: __builtin_unpredictable and
+           __builtin_extract_return_addr are none of a constant expression */
+        if (arguments.size() == 1)
+            return violated(Violation::NonConstexprCall, call, call.called());
         auto next = arguments.begin();
         Evaluated first = prvalue(*next);
         if (!first)

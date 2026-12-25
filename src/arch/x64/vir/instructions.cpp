@@ -305,6 +305,30 @@ static void x64_vir_frame_lower(X64VirContext *context, const vir::Insn *i,
     }
 }
 
+/* result = the number of operand's bit that `scan` (bsf, bsr) finds, or
+   `none` for an operand of 0, whose result the scan leaves undefined, with
+   the flag z set */
+static void x64_vir_bit_scan(X64VirContext *context, const vir::Insn &in,
+                             uint8_t scan, int none, int result, int operand)
+{
+    CodegenContext *e = context->context;
+    const int size = x64_vir_type_size(in.type);
+
+    if (in.flags & vir::VirInsnFlagNz) {
+        x64_record_emit_three_registers(e, scan, size, result, operand,
+                                        X64RegisterNone);
+        return;
+    }
+    const int found = context->general_temporary;
+    x64_record_emit_three_registers(e, scan, size, found, operand,
+                                    X64RegisterNone);
+    x64_record_emit_three_registers(e, X64OpMovi, 4, result, X64RegisterNone,
+                                    X64RegisterNone)
+        ->immediate = none;
+    x64_record_emit_three_registers(e, X64OpCmov, size, result, result, found)
+        ->condition = X64ConditionNe;
+}
+
 /* setjmp: rbp, the resume address and rsp to the buffer at a (x64_setjmp's layout); 0 in d,
    1 when longjmp comes back (every register then lost: the allocator saved what lives) */
 static void x64_vir_setjmp_lower(X64VirContext *context, int a, int d)
@@ -3425,20 +3449,13 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                                         X64RegisterNone);
         return;
     case vir::Op::Ctz:
-    case vir::Op::Clz: {
-        int selected_25 = 0;
-        if (i->op == vir::Op::Ctz) {
-            selected_25 = X64OpBsf;
-        } else {
-            selected_25 = X64OpBsr;
-        }
-        x64_record_emit_three_registers(e, selected_25, sz, d, a,
-                                        X64RegisterNone);
-    }
-        if (i->op == vir::Op::Clz)
-            x64_record_emit_three_registers(e, X64OpXori, 4, d, d,
-                                            X64RegisterNone)
-                ->immediate = sz * 8 - 1;
+        x64_vir_bit_scan(context, *i, X64OpBsf, sz * 8, d, a);
+        return;
+    case vir::Op::Clz:
+        /* (the bit's distance from the top: 2n-1 ^ n-1 is n) */
+        x64_vir_bit_scan(context, *i, X64OpBsr, sz * 16 - 1, d, a);
+        x64_record_emit_three_registers(e, X64OpXori, 4, d, d, X64RegisterNone)
+            ->immediate = sz * 8 - 1;
         return;
     case vir::Op::Longjmp: { /* (the buffer as x64_longjmp reads it) */
         CodegenLvalue b0 = {.kind = CodegenLvalueRegister,

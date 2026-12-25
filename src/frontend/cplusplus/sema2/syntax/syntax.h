@@ -1703,10 +1703,21 @@ struct ListClause {
     SyntaxElement item, designation;
     /* the ellipsis after it */
     SyntaxElement expansion = {};
+    /* designated, by a braced-init-list with no = before it */
+    bool direct = false;
 };
+/* [ext:gnu_designated_initializers]: a designation ends in its = or :, or a
+   braced-init-list follows it */
+inline bool precedes_braces(GnuDesignation designation)
+{
+    SyntaxElement last = designation.back();
+    return !last.is(PreprocessingOpOrPunc::Equal) &&
+           !last.is(PreprocessingOpOrPunc::Colon);
+}
 template <typename Out> void list_clauses(SyntaxRef node, Out *out)
 {
     SyntaxElement designation;
+    bool direct = false;
     for (SyntaxElement e : node.elements()) {
         if (e.is(PreprocessingOpOrPunc::LeftBrace) ||
             e.is(PreprocessingOpOrPunc::RightBrace) ||
@@ -1732,18 +1743,23 @@ template <typename Out> void list_clauses(SyntaxRef node, Out *out)
         if (DesignatedInitializerClause::accepts(e.kind())) {
             DesignatedInitializerClause clause(e);
             SyntaxElement item = clause.brace_or_equal_initializer();
-            if (SyntaxElement equal = equal_initializer_clause(item))
+            SyntaxElement equal = equal_initializer_clause(item);
+            if (equal)
                 item = equal;
-            out->append({.item = item, .designation = clause.designator()});
+            out->append({.item = item,
+                         .designation = clause.designator(),
+                         .direct = !equal});
             continue;
         }
         if (GnuDesignation::accepts(e.kind()) &&
             !BracedInitList::accepts(e.kind())) {
             designation = e;
+            direct = precedes_braces(GnuDesignation(e));
             continue;
         }
-        out->append({.item = e, .designation = designation});
+        out->append({.item = e, .designation = designation, .direct = direct});
         designation = {};
+        direct = false;
     }
 }
 
@@ -2875,6 +2891,15 @@ member_declarator_parts(MemberDeclaratorWithParts d)
         first = false;
     }
     return parts;
+}
+/* the identifier a member-declarator declares ({}: an operator's name or a
+   qualified-id, or an unnamed bit-field) */
+inline SyntaxElement member_declarator_id(SyntaxElement member)
+{
+    SyntaxElement d = declarator_of_gnu(member);
+    if (d && !d.is_token() && MemberDeclaratorWithParts::accepts(d.kind()))
+        d = member_declarator_parts(MemberDeclaratorWithParts(d)).declarator;
+    return declarator_id(d);
 }
 
 /*

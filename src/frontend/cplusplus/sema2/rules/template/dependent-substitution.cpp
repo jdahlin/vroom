@@ -430,10 +430,16 @@ Substitution::dependent(Expression pattern,
                                            {.kind = kind, .place = at});
         /* [dcl.init.list]/3: T{args} */
         if (written == DependentConstruct::Braced ||
-            written == DependentConstruct::BracedSubobject)
-            return initialization.of_type(initialization.list_initialize(
-                                              *destination, operands[0], false),
-                                          *destination);
+            written == DependentConstruct::BracedSubobject) {
+            auto made =
+                initialization.of_type(initialization.list_initialize(
+                                           *destination, operands[0], false),
+                                       *destination);
+            if (!made)
+                return made.failure();
+            return ExpressionRules(context).braced_as_written(
+                *made, *destination, operands[0]);
+        }
         ScratchFrame<Expression> given(context.scratch);
         for (Expression operand : operands)
             given.append(operand);

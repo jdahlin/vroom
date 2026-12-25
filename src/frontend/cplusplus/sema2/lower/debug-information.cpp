@@ -10,7 +10,7 @@
 #include "frontend/c/cc.h"
 #include "basic-type.h"
 #include "lowering.h"
-#include "mangling.h"
+#include "symbol-name.h"
 
 #include <array>
 
@@ -58,7 +58,7 @@ void DebugInformation::append_name(DiagnosticText &out,
     }
     /* (its symbol's name instead, which says what is twice there once) */
     OwnedBuffer encoding;
-    Mangler(context, encoding.get()).type_name(*c);
+    SymbolName(context, encoding.get()).type_name(Type::of_class(*c));
     out.append("<");
     out.append(encoding.get()->p, encoding.get()->n);
     out.append(">");

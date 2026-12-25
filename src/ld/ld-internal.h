@@ -93,6 +93,10 @@ struct Options {
     const char *script;
     ld::Vector<const char *> version_scripts; /* --version-script, in order */
     ld::Vector<const char *> dynamic_lists;   /* --dynamic-list, in order */
+    /* --export-dynamic-symbol, in order: a glob each */
+    ld::Vector<const char *> dynamic_symbols;
+    /* --sysroot: where the absolute names of a script below it are */
+    const char *sysroot;
     const char *soname;
     const char *rpath; /* -rpath, ':'-separated: DT_RUNPATH */
     bool old_dtags;    /* --disable-new-dtags: DT_RPATH instead */

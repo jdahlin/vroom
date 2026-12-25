@@ -190,6 +190,7 @@ struct ParameterRecord {
     uint8_t object_size = 0;
     uint32_t alias_alignment = 0;
     bool written_by_alias = false;
+    ParameterAdjustment adjustment = ParameterAdjustment::None;
     bool explicit_object = false;
 };
 
@@ -381,8 +382,10 @@ struct Storage {
         struct Called {
             DeclarationIndex function;
             Run<ExpressionIndex> arguments;
-            /* a Construct's or an Aggregate's written T{...}: one more
-               than its clauses (0: written otherwise) */
+            /* how a Construct or an Aggregate was written: T{...}, T(...),
+               (T)e or static_cast<T>(e) (Implicit: not known), and the
+               clauses or arguments written */
+            WrittenCast written = WrittenCast::Implicit;
             uint8_t clauses = 0;
         };
         /* IndirectCall: the function pointer and the arguments */
@@ -939,6 +942,10 @@ struct Storage {
         UsualParameters deallocation_parameters;
         /* [intro.object]/7: a data member of it is potentially-overlapping */
         bool overlapping_members : 1 = false;
+        /* Class::is_nontrivially_copied and has_nontrivial_assignment, once
+           copies_declared */
+        bool nontrivially_copied : 1 = false;
+        bool nontrivial_assignment : 1 = false;
         /* log2 of Class::required_alignment */
         uint8_t required_alignment = 0;
         /* [class.ctor]: how many constructors it declares, and its default

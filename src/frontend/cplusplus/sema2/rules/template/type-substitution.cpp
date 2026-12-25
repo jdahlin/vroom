@@ -596,7 +596,7 @@ Substituted<Type> Substitution::member_type(Type written)
        substitution process.": a member the substitution's context may not
        name makes the type invalid (reported by none of this; the trap
        keeps the access rule's message out) */
-    if (diagnoses_access && !context.is_trapping()) {
+    if (diagnoses_failures && !context.is_trapping()) {
         if (Checked checked =
                 AccessRules(context).accessible_found(point, *found);
             !checked)
@@ -814,6 +814,16 @@ Substitution::template_type(Template of, ScratchFrame<TemplateArgument> &given)
        dependent, [temp.dep.type]/9.6) */
     if (TemplateRules(context).is_dependent(of, given))
         return made(TemplateRules(context).dependent_class(of, given.span()));
+    /* [temp.names]/7, [temp.deduct]/8: a class template whose constraints
+       the arguments do not satisfy names no type */
+    if (!diagnoses_failures) {
+        auto holds = TemplateRules(context).satisfies_constraints(
+            of, given.span(), point);
+        if (!holds)
+            return holds.failure();
+        if (!*holds)
+            return invalid();
+    }
     auto instance =
         TemplateRules(context).class_specialization(of, given.span(), point);
     if (!instance)
@@ -878,6 +888,7 @@ Substituted<Type> Substitution::function_type(FunctionType pattern)
     if ((*returns)->as_array() || (*returns)->as_function_type())
         return invalid();
     ScratchFrame<Type> parameters(context.scratch);
+    Restore<bool> of_this(array_adjusted, false);
     for (Type parameter : pattern.parameter_types()) {
         auto valid = expand_parameter(parameter, parameters);
         if (!valid)
@@ -912,6 +923,9 @@ Substituted<Type> Substitution::function_type(FunctionType pattern)
             list, {.type = parameter, .where = point, .name = none_value});
     Type built = context.function_type(**returns, list);
     context.drop_parameters(list);
+    context.written_as(pattern, *built.as_function_type());
+    if (array_adjusted)
+        context.parameters_written_apart(*built.as_function_type());
     return made(built);
 }
 
@@ -996,6 +1010,7 @@ Substituted<Type> Substitution::parameter_type(Type pattern)
     if ((*substituted)->is_void())
         return invalid();
     /* [dcl.fct]/5: an argument's array or function type, adjusted */
+    array_adjusted = array_adjusted || (*substituted)->as_array();
     return made(context.adjusted_parameter(**substituted));
 }
 

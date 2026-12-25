@@ -114,6 +114,11 @@ by its effect, whoever found it and however sure it is.
   template-parameter in an alias template that is named in a template; in an alias's requires-expression, a lambda's constraint that
   names the requires-parameter; `constexpr int k = sizeof(U)` of a body as an alias's argument; `[c](this auto self, int n)`.  *Validate:*
   `cxx/run/sema2-requires-with-pack-known-in-part.cpp`.
+- [ ] **R24-176 [R] sema2: a function of an inline namespace defined through the enclosing one is refused where that one declares
+  the name too** ([namespace.def]/7: `S &lib::put(S &, const char *) {...}`, `put` declared by `lib::v1` and, with other parameters, by `lib`);
+  a friend declaration and a function template likewise.  The declaration that matches the type decides, so the choice of the
+  region has to wait for the declarator (`declarator_qualifier`, `decided_in_inline_set`).  *Validate:* `diag/sema2-definition-in-inline-namespace.cpp`
+  compiles and moves to `cxx/run/qualified-definition-in-inline-set.cpp`.
 - [ ] **R24-131 [R] sema2: private access leaks through variable templates and partial specializations**, as it did through
   concepts: `template<class T> constexpr bool v2 = requires(T t) { t.x; };` first asked in a member of R, whose `x` is private, is
   true, and is then so everywhere; the constraint of a partial specialization likewise.  *Validate:*
@@ -251,10 +256,13 @@ by its effect, whoever found it and however sure it is.
   (`struct D { int q; }; struct Y : D { int v; }; union U { int a; Y b; }; constexpr int f() { U u{1}; u.b.q = 6;
   return u.b.q; }`: `locate_assigned` does not go through the derived-to-base conversion).  An array or pointer is taken for a `bool` template argument,
   `noexcept` or `explicit`, which clang refuses.  Each with a run test.
-- [ ] **R24-167 C++ code for Windows.**  `v++` refuses to make any (`driver/compile.cpp`); the first analysis did,
-  and it is deleted.  Missing: Microsoft names, vtables with virtual bases (vbptr, vtordisp), RTTI, exceptions,
-  dynamic `thread_local`, the layout of a polymorphic class under `#pragma pack` and of virtual bases.  *Validate:* the
-  tests of `289b103f21`: `src/test/cxx/{mangle-ms,target}`,
+- [ ] **R24-167 The rest of C++ for Windows.**  Names, calls and array cookies of `x86_64-pc-windows-msvc` are made; refused are
+  vtables and RTTI, virtual bases (vbptr, vtordisp), landing pads (so most code needs `-fno-exceptions`), dynamic
+  `thread_local`, the layout of a polymorphic class under `#pragma pack`, and names that hold the address of a subobject or a
+  pointer to a virtual member; all C++ for MinGW is.  SPEC-msvc-mangling.md has the
+  names that are refused.  Of Microsoft's library `<cstdio>` and `<cstring>` compile; `<type_traits>` does not (a partial
+  specialization per calling convention, `__vectorcall`, is one of the same type here) and `<vector>`, `<string>`,
+  `<memory>` need `[[msvc::constexpr]]`.  *Validate:* the tests of `289b103f21`: `src/test/cxx/target`,
   `asm-shape/x64-windows-long-double-libcalls.cpp`; the cross jobs of `msvc.yml`; in `src/tests.cmake` the
   `cxx-run-O*` rows on Windows, `cxx-run-windows-O*` (under Wine) and `windows-unwind-registers-O*` (a value a landing
   pad reads is in no register the unwinder loses: C makes no landing pad there, so nothing checks it now).

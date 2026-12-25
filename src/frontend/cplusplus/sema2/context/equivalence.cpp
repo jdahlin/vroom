@@ -281,7 +281,7 @@ Equivalence equivalent(const Context &context, Expression a, Expression b)
         DesignatedElement x = a.designator();
         DesignatedElement y = b.designator();
         if (!(x.member == y.member) || x.first != y.first || x.last != y.last ||
-            x.array != y.array)
+            x.array != y.array || x.direct != y.direct)
             return Equivalence::Different;
         return both(types, equivalent_operands(context, a, b));
     }
