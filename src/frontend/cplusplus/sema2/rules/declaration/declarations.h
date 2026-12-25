@@ -350,8 +350,6 @@ class DeclarationRules
     Analysed<Type> new_deduced_type(SyntaxElement at, Type declared,
                                     Expression initial);
 
-    /* the access a member declared here has ([temp.deduct.guide]/3) */
-    Optional<MemberAccess> guide_access;
     Analysed<FunctionParameters> lambda_parameters(LambdaDeclarator written,
                                                    FunctionParameters list);
 
@@ -567,10 +565,6 @@ class DeclarationRules
     Optional<TemplateParameterPosition> invented;
     /* a parameter's: what GNU's attributes among its specifiers ask */
     Optional<AttributeEffects &> parameter_effects;
-    /* the variable being declared is dllimport */
-    bool imported_declaration = false;
-    /* the variable being declared is no_destroy */
-    bool destruction_omitted = false;
     /* [dcl.fct]/8, [basic.link]/11: a redeclaration's is the earlier's */
     /* (`nothrow`: the later declaration has GNU's attribute) */
     Checked same_exception_specification(SyntaxElement id, Function earlier,
@@ -661,7 +655,9 @@ class DeclarationRules
        initialized, never consteval */
     Checked constexpr_variable(SyntaxElement id, Type type,
                                ConstexprSpecifier constexpr_, bool initialized);
-    Analysed<Variable> destroyed(SyntaxElement id, Variable defined);
+    /* (`omitted`: it is declared no_destroy) */
+    Analysed<Variable> destroyed(SyntaxElement id, Variable defined,
+                                 bool omitted = false);
     /* [dcl.type.class.deduct]/1: "deduced from the initializer" */
     struct DeducedClass {
         Type replacement;
@@ -671,13 +667,16 @@ class DeclarationRules
     deduced_class_variable(SyntaxElement id, Type declared,
                            const DeclSpecifiers &specifiers,
                            SyntaxElement initializer);
+    /* (`asked`: by the declaration's attributes) */
     Analysed<Variable> variable_definition(SyntaxElement id, Type type,
                                            const DeclSpecifiers &specifiers,
-                                           SyntaxElement initializer);
+                                           SyntaxElement initializer,
+                                           const SymbolAttributes &asked = {});
     /* ... but for the alignment a deduced type keeps */
     Analysed<Variable> variable_defined(SyntaxElement id, Type type,
                                         const DeclSpecifiers &specifiers,
-                                        SyntaxElement initializer);
+                                        SyntaxElement initializer,
+                                        const SymbolAttributes &asked);
     /* [dcl.type.auto.deduct]/2.1: the type deduced for a variable, the
        initializer it was deduced from, and the type written when each
        instantiation deduces it (`later`) */
@@ -705,6 +704,8 @@ class DeclarationRules
         /* ... whose declaration in the class has the initializer */
         bool in_class = false;
         bool defines = false;
+        /* [ext:gnu_attributes] no_destroy: its destructor is not used */
+        bool destruction_omitted = false;
         bool has_constexpr() const
         {
             return specifiers.constexpr_.kind != ConstexprKind::None;
@@ -716,7 +717,8 @@ class DeclarationRules
     };
     ObjectDeclaration object_declaration(SyntaxElement id,
                                          const DeclSpecifiers &specifiers,
-                                         SyntaxElement initializer);
+                                         SyntaxElement initializer,
+                                         const SymbolAttributes &asked);
     Checked object_specifiers(const ObjectDeclaration &object);
     Analysed<Type> variable_bound(const ObjectDeclaration &object, Type type);
     Checked object_type(const ObjectDeclaration &object, Type type);
@@ -737,6 +739,7 @@ class DeclarationRules
     Checked initialized_variable(const ObjectDeclaration &object, Type type,
                                  Variable variable,
                                  Optional<Expression> deduced);
+    bool initialized_in_class(SyntaxElement id);
     Checked in_class_initializer(SyntaxElement id, Type type,
                                  ConstexprSpecifier constexpr_,
                                  SyntaxElement initializer);
@@ -779,14 +782,17 @@ class DeclarationRules
                                             bool first = true);
     /* [dcl.fct.def.general]/1: function-body */
     /* (defined: the function the body defines; none for a template's) */
+    /* (`at`: where it is defined, when not where it is declared) */
     Analysed<Statement> function_body(syntax::FunctionBody written,
                                       Type return_type,
                                       FunctionParameters parameters,
-                                      Optional<Function> defined);
+                                      Optional<Function> defined,
+                                      Optional<Location> at = none_value);
     Analysed<Statement> function_body_statement(syntax::FunctionBody written,
                                                 Type return_type,
                                                 FunctionParameters parameters,
-                                                Optional<Function> defined);
+                                                Optional<Function> defined,
+                                                Location at);
     /* [dcl.constexpr]/6: the function whose body was just analysed
        (`complete`: without an error) returns something */
     Checked constexpr_result(Function f, bool complete);
@@ -903,9 +909,6 @@ class DeclarationRules
     /* [dcl.fct]/21: a parameter's declarator is read, which may declare a
        pack */
     bool pack_declarator = false;
-    /* where the function being defined outside its class is (none: where it
-       is declared) */
-    Optional<Location> definition_at;
     /* [temp.explicit]/4: an explicit instantiation's declaration, whose
        elaborated-type-specifier or declarator-id may be a
        simple-template-id */
@@ -943,16 +946,13 @@ class DeclarationRules
     Checked names_parameter_type(syntax::ParameterDeclaration written);
     Analysed<Function>
     defaulted_after_declaration(syntax::FunctionBody written, Function function,
-                                FunctionParameters parameters);
+                                FunctionParameters parameters, Location at);
 
   public:
   private:
     /* the variable being analysed is a static data member declared in its
        class ([class.static.data]/3) */
     bool static_member_declaration = false;
-    /* the decl-specifier-seq a class-specifier is among, whose GNU
-       attributes after it are the class's too (class_attributes) */
-    SyntaxElement class_among;
     /* [temp.static]/1: where the names of a static data member's definition
        outside its class template are looked up: the template-head's
        parameters, then the class */

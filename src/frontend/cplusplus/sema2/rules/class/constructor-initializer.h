@@ -16,7 +16,9 @@ class ConstructorInitializerRules
     {
     }
     /* [class.base.init]: a constructor's ctor-initializer, if written */
-    Checked ctor_initializer(Function constructor, CtorInitializer written);
+    /* (`at`: where the constructor is defined) */
+    Checked ctor_initializer(Function constructor, CtorInitializer written,
+                             Location at);
     /* [class.base.init]/2: whether a mem-initializer may designate `named`
        in a constructor of `of`: itself, or a direct or virtual base */
     static bool initializable_class(Class of, Class named);

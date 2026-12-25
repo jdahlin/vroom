@@ -19,7 +19,6 @@ class VariableTemplateRules
     Checked initialized_in_class(Template of,
                                  CheckedSpan<const TemplateArgument> arguments,
                                  SyntaxElement at);
-    bool initialized_in_class(SyntaxElement id);
     /* variable-template.cpp: [temp.pre]/3 a variable template or static
        data member template, a partial specialization of one ([temp.class.
        spec]), an explicit specialization ([temp.expl.spec]) and an

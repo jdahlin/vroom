@@ -19,11 +19,15 @@ class ClassRules
     /* what a class's layout has no rules for refused, before it is laid
        out */
     static Checked close_layout(Context &context, Class defined);
+    /* `among`: the decl-specifier-seq it is written in, whose GNU attributes
+       after it are the class's too */
     Analysed<Class> class_specifier(syntax::ClassSpecifier written,
-                                    Optional<Template> pattern_of = {});
+                                    Optional<Template> pattern_of,
+                                    SyntaxElement among);
     [[nodiscard]] Checked class_attributes(syntax::ClassSpecifier written,
                                            AttributeEffects &effects,
-                                           Optional<Template> pattern_of);
+                                           Optional<Template> pattern_of,
+                                           SyntaxElement among);
     Checked template_attributes(SyntaxElement at, Template of, bool definition,
                                 AttributeEffects &effects);
     Analysed<Type> elaborated_class(syntax::ElaboratedClassSpecifier written,

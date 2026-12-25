@@ -85,7 +85,8 @@ static Checked member_storage(Context &context, StorageClassSpecifier storage,
    ([ext:gnu_attributes]): of what they ask, its alignment */
 Checked ClassRules::class_attributes(syntax::ClassSpecifier written,
                                      AttributeEffects &effects,
-                                     Optional<Template> pattern_of)
+                                     Optional<Template> pattern_of,
+                                     SyntaxElement among)
 {
     uint8_t limit = context.alignment_limit(written);
     if (limit == SourceReader::other_layout_pragma)
@@ -126,8 +127,6 @@ Checked ClassRules::class_attributes(syntax::ClassSpecifier written,
     rest.unavailable_message = none_value;
     if (!(rest == SymbolAttributes()))
         return no_effects(context, effects);
-    SyntaxElement among = rules.class_among;
-    rules.class_among = {};
     if (!among)
         return done;
     AttributeEffects after;
@@ -353,11 +352,12 @@ Checked ClassRules::flexible_array_members(Context &context, Class defined)
 }
 
 Analysed<Class> ClassRules::class_specifier(syntax::ClassSpecifier written,
-                                            Optional<Template> pattern_of)
+                                            Optional<Template> pattern_of,
+                                            SyntaxElement among)
 {
     syntax::ClassHead head = written.class_head();
     AttributeEffects effects;
-    if (Checked checked = class_attributes(written, effects, pattern_of);
+    if (Checked checked = class_attributes(written, effects, pattern_of, among);
         !checked)
         return checked.failure();
     auto key = class_key(syntax::class_key(head));
@@ -1404,7 +1404,6 @@ void MemberRules::member_specification(syntax::MemberSpecification written,
         Optional<Declaration> before = context.scope().last();
         uint32_t refusals = context.refusals();
         uint32_t errors = context.errors();
-        rules.guide_access = access;
         /* [temp.names]/7: a class template's member declaration keeps its
            constrained aliases' checks for each specialization */
         Restore<bool> saves(context.saves_checks,

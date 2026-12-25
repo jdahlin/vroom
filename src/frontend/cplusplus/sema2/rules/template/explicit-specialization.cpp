@@ -187,7 +187,6 @@ Checked SpecializationRules::explicit_type_specialization(
     if (!found)
         return Failed{Failure::Diagnosed};
     SyntaxElement only = *found;
-    Restore<SyntaxElement> among(rules.class_among, specifiers);
     Optional<SimpleTemplateId> id;
     Optional<syntax::ClassSpecifier> specifier;
     Optional<SyntaxElement> class_keyword;
@@ -240,13 +239,13 @@ Checked SpecializationRules::explicit_type_specialization(
         return explicit_enumeration_specialization(
             syntax::enum_head_parts(*enumeration), enumeration);
     if (member && member.is_identifier())
-        return explicit_member_class_specialization(*class_keyword, specifier,
-                                                    qualifier, member);
+        return explicit_member_class_specialization(
+            *class_keyword, specifier, qualifier, member, specifiers);
     if (!id)
         return context.not_yet(at, "temp.expl.spec",
                                "this explicit-specialization");
     return explicit_class_specialization(*class_keyword, specifier, qualifier,
-                                         *id);
+                                         *id, specifiers);
 }
 
 /* [temp.expl.spec]/7: "If a template, a member template or a member of a
@@ -256,7 +255,7 @@ Checked SpecializationRules::explicit_type_specialization(
    specialization is, defined by the class-specifier (none: declared) */
 Checked SpecializationRules::explicit_class_specialization(
     SyntaxElement class_keyword, Optional<syntax::ClassSpecifier> written,
-    NestedNameSpecifier qualifier, SimpleTemplateId id)
+    NestedNameSpecifier qualifier, SimpleTemplateId id, SyntaxElement among)
 {
     SyntaxElement name_written = id.template_id().name();
     Name name = context.name(name_written);
@@ -295,7 +294,7 @@ Checked SpecializationRules::explicit_class_specialization(
         ScratchFrame<TemplateParameter> none(context.scratch);
         EnteredScope head(context, context.template_parameter_scope(none));
         if (written)
-            return partial_class_specialization(*written, id, none, {});
+            return partial_class_specialization(*written, id, none, {}, among);
         auto declared = partial_specialization(*of, id, none, {});
         if (!declared)
             return declared.failure();
@@ -316,7 +315,7 @@ Checked SpecializationRules::explicit_class_specialization(
     AttributeEffects effects;
     if (written)
         if (Checked checked = ClassRules(rules).class_attributes(
-                *written, effects, none_value);
+                *written, effects, none_value, among);
             !checked)
             return checked;
     Specializations published(context);
@@ -393,7 +392,7 @@ static Analysed<LookupResult> class_specialized(Context &context,
    ([temp.expl.spec]/7) */
 Checked SpecializationRules::explicit_member_class_specialization(
     SyntaxElement class_keyword, Optional<syntax::ClassSpecifier> written,
-    NestedNameSpecifier qualifier, SyntaxElement id)
+    NestedNameSpecifier qualifier, SyntaxElement id, SyntaxElement among)
 {
     Name name = context.name(id);
     auto found = class_specialized(context, qualifier, name, id);
@@ -434,8 +433,8 @@ Checked SpecializationRules::explicit_member_class_specialization(
     if (!written)
         return done;
     AttributeEffects effects;
-    if (Checked checked =
-            ClassRules(rules).class_attributes(*written, effects, none_value);
+    if (Checked checked = ClassRules(rules).class_attributes(*written, effects,
+                                                             none_value, among);
         !checked)
         return checked;
     Class made = *declared;

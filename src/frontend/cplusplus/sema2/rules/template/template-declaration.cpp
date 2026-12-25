@@ -2074,11 +2074,9 @@ void TemplateDeclarationRules::class_template(
                                                  parameters, constraints);
                     },
                     [&](SimpleTemplateId id) {
-                        Restore<SyntaxElement> among(rules.class_among,
-                                                     specifiers);
                         (void)SpecializationRules(rules)
-                            .partial_class_specialization(s, id, parameters,
-                                                          constraints);
+                            .partial_class_specialization(
+                                s, id, parameters, constraints, specifiers);
                     },
                 });
                 return;
@@ -2089,8 +2087,7 @@ void TemplateDeclarationRules::class_template(
             if (!declared)
                 return;
             /* [temp.class]: the class specializations are made from */
-            Restore<SyntaxElement> among(rules.class_among, specifiers);
-            (void)ClassRules(rules).class_specifier(s, *declared);
+            (void)ClassRules(rules).class_specifier(s, *declared, specifiers);
         },
         [&](ElaboratedClassSpecifier s) {
             /* [temp.class.spec]/1: a partial specialization declared alone */
@@ -2169,9 +2166,9 @@ void TemplateDeclarationRules::qualified_class_template(
         return;
     context.used_by.region = region->members();
     access.collected();
-    Restore<SyntaxElement> among(rules.class_among, specifiers);
     if (!*own) {
-        (void)ClassRules(rules).class_specifier(written);
+        (void)ClassRules(rules).class_specifier(written, none_value,
+                                                specifiers);
         return;
     }
     if (!id.is_token() && !encloses_primary(SimpleTemplateId(id), *region))
@@ -2179,7 +2176,7 @@ void TemplateDeclarationRules::qualified_class_template(
     EnteredScope in_head(context, head_scope(region->members()));
     if (!id.is_token()) {
         (void)SpecializationRules(rules).partial_class_specialization(
-            written, SimpleTemplateId(id), parameters, constraints);
+            written, SimpleTemplateId(id), parameters, constraints, specifiers);
         return;
     }
     if (!region->members().find(context.name(id))) {
@@ -2189,7 +2186,7 @@ void TemplateDeclarationRules::qualified_class_template(
     auto declared = template_named(id, DeclarationKind::Class, parameters,
                                    constraints, true);
     if (declared)
-        (void)ClassRules(rules).class_specifier(written, *declared);
+        (void)ClassRules(rules).class_specifier(written, *declared, specifiers);
 }
 
 /* [temp.class.spec]/6: "A class template partial specialization may be

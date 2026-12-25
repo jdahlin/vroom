@@ -91,8 +91,9 @@ void TemplateDeclarationRules::deduction_guide(
         return;
     }
     /* /3 (the enclosing class is being defined) */
-    if (region.owner() && region.owner()->as_class() && rules.guide_access &&
-        !(*rules.guide_access == Declaration(*of).member_access())) {
+    if (region.owner() && region.owner()->as_class() &&
+        context.specified_access &&
+        !(*context.specified_access == Declaration(*of).member_access())) {
         context.ill_formed(parts.name, "temp.deduct.guide",
                            "deduction guide has different access from the "
                            "corresponding member template");

@@ -285,7 +285,7 @@ distinct_parameters(Context &context, Template of,
 Checked SpecializationRules::partial_class_specialization(
     syntax::ClassSpecifier written, SimpleTemplateId id,
     const ScratchFrame<TemplateParameter> &parameters,
-    const TemplateConstraints &constraints)
+    const TemplateConstraints &constraints, SyntaxElement among)
 {
     auto of = specialized_template(id, DeclarationKind::Class);
     if (!of)
@@ -304,8 +304,8 @@ Checked SpecializationRules::partial_class_specialization(
         context.scope(), context.location(id), of->name(), *key);
     declared->set_pattern(context, pattern);
     AttributeEffects effects;
-    if (Checked checked =
-            ClassRules(rules).class_attributes(written, effects, *declared);
+    if (Checked checked = ClassRules(rules).class_attributes(written, effects,
+                                                             *declared, among);
         !checked)
         return checked;
     pattern.add_symbol_attributes(context, effects.symbol);

@@ -540,13 +540,9 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
     Restore<bool> unavailable(
         context.within.unavailable,
         meaning->effects.symbol.asks(SymbolRequest::Unavailable));
-    /* [ext:gnu_attributes]: the destructor is not used */
-    Restore<bool> omitted(destruction_omitted, meaning->effects.symbol.asks(
-                                                   SymbolRequest::NoDestroy));
-    Restore<bool> imports(imported_declaration, meaning->effects.symbol.asks(
-                                                    SymbolRequest::Imported));
     Analysed<Variable> defined =
-        variable_definition(meaning->id, type, specifiers, parts.initializer);
+        variable_definition(meaning->id, type, specifiers, parts.initializer,
+                            meaning->effects.symbol);
     if (!defined)
         return defined.failure();
     if (auto written_bounds = bounds.take(context.location(meaning->id)))
@@ -1593,13 +1589,12 @@ Checked DeclarationRules::constexpr_variable(SyntaxElement id, Type type,
     return done;
 }
 
-Analysed<Variable>
-DeclarationRules::variable_definition(SyntaxElement id, Type type,
-                                      const DeclSpecifiers &specifiers,
-                                      SyntaxElement initializer)
+Analysed<Variable> DeclarationRules::variable_definition(
+    SyntaxElement id, Type type, const DeclSpecifiers &specifiers,
+    SyntaxElement initializer, const SymbolAttributes &asked)
 {
     Analysed<Variable> defined =
-        variable_defined(id, type, specifiers, initializer);
+        variable_defined(id, type, specifiers, initializer, asked);
     if (defined && specifiers.placeholder)
         if (Checked kept = deduced_alias(*defined); !kept)
             return kept.failure();
@@ -1646,10 +1641,9 @@ Checked DeclarationRules::thread_redeclared(const DeclSpecifiers &specifiers,
         name, own, before);
 }
 
-Analysed<Variable>
-DeclarationRules::variable_defined(SyntaxElement id, Type type,
-                                   const DeclSpecifiers &specifiers,
-                                   SyntaxElement initializer)
+Analysed<Variable> DeclarationRules::variable_defined(
+    SyntaxElement id, Type type, const DeclSpecifiers &specifiers,
+    SyntaxElement initializer, const SymbolAttributes &asked)
 {
     ClosureIndex closures = context.next_closure();
     DeducedVariable deduced{.type = type};
@@ -1661,7 +1655,7 @@ DeclarationRules::variable_defined(SyntaxElement id, Type type,
         type = deduced.type;
     }
     const ObjectDeclaration object =
-        object_declaration(id, specifiers, initializer);
+        object_declaration(id, specifiers, initializer, asked);
     if (Checked checked = object_specifiers(object); !checked)
         return checked.failure();
     /* [basic.link]/6: a block-scope extern declaration names a member of
@@ -1732,7 +1726,7 @@ DeclarationRules::variable_defined(SyntaxElement id, Type type,
         context.closures_written_in(closures, *declared, 0);
     if (!initialized)
         return initialized.failure();
-    return destroyed(id, *declared);
+    return destroyed(id, *declared, object.destruction_omitted);
 }
 
 /* [dcl.type.auto.deduct]/2.1: a variable's placeholder is replaced by the
@@ -1788,10 +1782,9 @@ DeclarationRules::deduced_variable(SyntaxElement id, Type type,
     return known;
 }
 
-DeclarationRules::ObjectDeclaration
-DeclarationRules::object_declaration(SyntaxElement id,
-                                     const DeclSpecifiers &specifiers,
-                                     SyntaxElement initializer)
+DeclarationRules::ObjectDeclaration DeclarationRules::object_declaration(
+    SyntaxElement id, const DeclSpecifiers &specifiers,
+    SyntaxElement initializer, const SymbolAttributes &asked)
 {
     Optional<Declaration> owner = context.scope().owner();
     ObjectDeclaration object{
@@ -1809,10 +1802,11 @@ DeclarationRules::object_declaration(SyntaxElement id,
                     context.scope().kind() == ScopeKind::Namespace),
         .inline_ = static_cast<bool>(specifiers.inline_),
         .class_member = owner && owner->as_class(),
-        .in_class = VariableTemplateRules(*this).initialized_in_class(id)};
+        .in_class = initialized_in_class(id),
+        .destruction_omitted = asked.asks(SymbolRequest::NoDestroy)};
     /* [ext:microsoft_declspec]: a dllimport variable without an
        initializer is declared, not defined */
-    if (imported_declaration && !initializer && !object.static_)
+    if (asked.asks(SymbolRequest::Imported) && !initializer && !object.static_)
         object.extern_ = true;
     /* [dcl.pre]/11: "An object declaration, however, is also a definition
        unless it contains the extern specifier and has no initializer";
@@ -2205,7 +2199,7 @@ DeclarationRules::default_initialized(const ObjectDeclaration &object,
             return checked.failure();
         context.initialize_variable(variable, *value);
     }
-    return destroyed(id, variable);
+    return destroyed(id, variable, object.destruction_omitted);
 }
 
 /* [dcl.init]: the variable initialized by its initializer, or by `deduced`,
@@ -2261,7 +2255,7 @@ Checked DeclarationRules::initialized_variable(const ObjectDeclaration &object,
 /* [class.dtor]/15: a variable's definition potentially invokes its
    destructor (clang: checked after its initialization) */
 Analysed<Variable> DeclarationRules::destroyed(SyntaxElement id,
-                                               Variable defined)
+                                               Variable defined, bool omitted)
 {
     Type element = defined.type().element_type();
     /* [ext:gnu_thread_local] (clang's words) */
@@ -2271,8 +2265,7 @@ Analysed<Variable> DeclarationRules::destroyed(SyntaxElement id,
         return context.ill_formed(id, "ext:gnu_thread_local",
                                   "type of thread-local variable has "
                                   "non-trivial destruction");
-    bool omitted =
-        destruction_omitted || defined.asks(SymbolRequest::NoDestroy);
+    omitted = omitted || defined.asks(SymbolRequest::NoDestroy);
     if (auto c = element.as_class(); c && !omitted)
         if (Checked checked = AccessRules(context).destructor_accessible(
                 id, *c, AccessRules::Destroyed::Variable);
@@ -2284,10 +2277,10 @@ Analysed<Variable> DeclarationRules::destroyed(SyntaxElement id,
 
 /* [class.static.data]/4: whether `id` is a static data member whose
    declaration in its class has the initializer */
-bool VariableTemplateRules::initialized_in_class(SyntaxElement id)
+bool DeclarationRules::initialized_in_class(SyntaxElement id)
 {
     Optional<Declaration> owner = context.scope().owner();
-    if (!owner || !owner->as_class() || rules.static_member_declaration)
+    if (!owner || !owner->as_class() || static_member_declaration)
         return false;
     auto previous = context.scope().find(context.name(id));
     if (!previous)

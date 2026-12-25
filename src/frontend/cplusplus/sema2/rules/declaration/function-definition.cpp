@@ -252,20 +252,19 @@ Analysed<Function> DeclarationRules::function_defined(
         if (Checked checked = parameters_complete(*function); !checked)
             return checked.failure();
     EnteredScope in_head(context, named);
-    Restore<Optional<Location>> defining(definition_at,
-                                         context.location(meaning->id));
+    Location at = context.location(meaning->id);
     /* [class.compare.default]/1: a comparison operator function of a class
        it is a member or friend of, defaulted after its first declaration */
     if (written.function_body().defaulted() &&
         ComparisonRules::is_comparison(function->name()))
-        return defaulted_comparison(context, *function, *definition_at);
+        return defaulted_comparison(context, *function, at);
     if (written.function_body().defaulted() && redeclared &&
         function->object_class())
         return defaulted_after_declaration(written.function_body(), *function,
-                                           meaning->parameters);
+                                           meaning->parameters, at);
 
     auto body = function_body(written.function_body(), meaning->type,
-                              meaning->parameters, *function);
+                              meaning->parameters, *function, at);
     if (!body)
         return body.failure();
     /* [temp.expl.spec]/7: a member of an explicitly specialized class,
@@ -747,22 +746,19 @@ static Analysed<Function> defaulted_comparison(Context &context,
    (i.e., explicitly defaulted after its first declaration) is defined at
    the point where it is explicitly defaulted; if such a function is
    implicitly defined as deleted, the program is ill-formed." */
-Analysed<Function>
-DeclarationRules::defaulted_after_declaration(syntax::FunctionBody written,
-                                              Function function,
-                                              FunctionParameters parameters)
+Analysed<Function> DeclarationRules::defaulted_after_declaration(
+    syntax::FunctionBody written, Function function,
+    FunctionParameters parameters, Location at)
 {
     Class of = *function.object_class();
-    if (Checked checked =
-            special_member(written, function, of, *definition_at, false);
+    if (Checked checked = special_member(written, function, of, at, false);
         !checked)
         return checked.failure();
     SpecialMemberRules special(context);
     /* (a template's: each instantiation's, where it is defined) */
     bool pattern = of.members().is_templated();
     if (special.is_copy_member(function) && !pattern) {
-        if (Checked defined =
-                special.define_after_declaration(function, *definition_at);
+        if (Checked defined = special.define_after_declaration(function, at);
             !defined)
             return defined.failure();
         return function;
@@ -770,7 +766,7 @@ DeclarationRules::defaulted_after_declaration(syntax::FunctionBody written,
     bool destructor = function.name().is_destructor();
     if (destructor && !pattern && special.deletes_destructor(of)) {
         Failed failed =
-            context.ill_formed(*definition_at, "dcl.fct.def.default",
+            context.ill_formed(at, "dcl.fct.def.default",
                                "defaulting this destructor would delete it "
                                "after its first declaration");
         special.deleted_destructor_because(of);
@@ -784,7 +780,7 @@ DeclarationRules::defaulted_after_declaration(syntax::FunctionBody written,
         AllocationRules(context).defaulted_destructor_deallocation(of);
     if (destructor && !pattern && of.lacks_deallocation()) {
         Failed failed =
-            context.ill_formed(*definition_at, "dcl.fct.def.default",
+            context.ill_formed(at, "dcl.fct.def.default",
                                "defaulting this destructor would delete it "
                                "after its first declaration");
         special.missing_deallocation(of);
@@ -800,7 +796,7 @@ DeclarationRules::defaulted_after_declaration(syntax::FunctionBody written,
     if (!destructor && !pattern &&
         special.uninitialized_subobject(of, {}, true)) {
         Failed failed = context.ill_formed(
-            *definition_at, "dcl.fct.def.default",
+            at, "dcl.fct.def.default",
             "defaulting this default constructor would delete it after its "
             "first declaration");
         special.deleted_default_constructor_because(of);
@@ -812,7 +808,7 @@ DeclarationRules::defaulted_after_declaration(syntax::FunctionBody written,
     if (!destructor && !pattern)
         if (Checked initialized =
                 ConstructorInitializerRules(*this).ctor_initializer(function,
-                                                                    {});
+                                                                    {}, at);
             !initialized)
             return initialized.failure();
     ScratchFrame<Statement> none(context.scratch);
@@ -827,10 +823,16 @@ DeclarationRules::defaulted_after_declaration(syntax::FunctionBody written,
 Analysed<Statement>
 DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
                                 FunctionParameters parameters,
-                                Optional<Function> defined)
+                                Optional<Function> defined,
+                                Optional<Location> at)
 {
-    auto body =
-        function_body_statement(written, return_type, parameters, defined);
+    Location place = context.location(written);
+    if (at)
+        place = *at;
+    else if (defined)
+        place = defined->where();
+    auto body = function_body_statement(written, return_type, parameters,
+                                        defined, place);
     if (!body && defined)
         Function(*defined).body_failed(context);
     return body;
@@ -838,7 +840,7 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
 
 Analysed<Statement> DeclarationRules::function_body_statement(
     syntax::FunctionBody written, Type return_type,
-    FunctionParameters parameters, Optional<Function> defined)
+    FunctionParameters parameters, Optional<Function> defined, Location at)
 {
     if (written.defaulted())
         return not_defaulted(written, false);
@@ -867,8 +869,7 @@ Analysed<Statement> DeclarationRules::function_body_statement(
             return checked.failure();
     if (defined && defined->name().is_destructor())
         if (Checked chosen = AllocationRules(context).destructor_deallocation(
-                *defined->object_class(),
-                definition_at.value_or(defined->where()));
+                *defined->object_class(), at);
             !chosen)
             return chosen.failure();
     if (defined)
@@ -904,7 +905,7 @@ Analysed<Statement> DeclarationRules::function_body_statement(
     if (constructor)
         if (Checked initialized =
                 ConstructorInitializerRules(*this).ctor_initializer(
-                    *defined, initializers);
+                    *defined, initializers, at);
             !initialized)
             uninitialized = initialized.failure();
     StatementRules statements(context);

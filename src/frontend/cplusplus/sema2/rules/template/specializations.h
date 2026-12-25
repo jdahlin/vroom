@@ -51,7 +51,7 @@ class SpecializationRules
     Checked partial_class_specialization(
         syntax::ClassSpecifier written, SimpleTemplateId id,
         const ScratchFrame<TemplateParameter> &parameters,
-        const TemplateConstraints &constraints);
+        const TemplateConstraints &constraints, SyntaxElement among);
     Analysed<Template> specialized_template(SimpleTemplateId id,
                                             DeclarationKind kind);
     Analysed<Template>
@@ -71,12 +71,14 @@ class SpecializationRules
   private:
     bool dependent(Specialization made);
     Checked may_specialize(SyntaxElement at, Template of);
-    Checked explicit_class_specialization(
-        SyntaxElement class_keyword, Optional<syntax::ClassSpecifier> written,
-        NestedNameSpecifier qualifier, SimpleTemplateId id);
+    Checked
+    explicit_class_specialization(SyntaxElement class_keyword,
+                                  Optional<syntax::ClassSpecifier> written,
+                                  NestedNameSpecifier qualifier,
+                                  SimpleTemplateId id, SyntaxElement among);
     Checked explicit_member_class_specialization(
         SyntaxElement class_keyword, Optional<syntax::ClassSpecifier> written,
-        NestedNameSpecifier qualifier, SyntaxElement id);
+        NestedNameSpecifier qualifier, SyntaxElement id, SyntaxElement among);
     Checked
     explicit_function_specialization(FunctionDefinition written,
                                      Optional<MemberFunctionBody> &deferred);

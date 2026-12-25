@@ -34,7 +34,8 @@ static Checked delegation_ends(Context &context, Function constructor,
  * initialized by it), which must be possible
  */
 Checked ConstructorInitializerRules::ctor_initializer(Function constructor,
-                                                      CtorInitializer written)
+                                                      CtorInitializer written,
+                                                      Location at)
 {
     Class of = *constructor.object_class();
     OwnedArray<Declaration> initialized;
@@ -74,8 +75,7 @@ Checked ConstructorInitializerRules::ctor_initializer(Function constructor,
                                            initialized.size()),
             false);
     if (missing)
-        return special.must_initialize(
-            rules.definition_at.value_or(constructor.where()), of, *missing);
+        return special.must_initialize(at, of, *missing);
     if (judged)
         if (Checked used =
                 InitializationRules(context).default_initialize_subobjects(
