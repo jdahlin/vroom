@@ -1,0 +1,9 @@
+const-block-branches.rs:2:43: error: evaluation of constant value failed [E0080]
+    2 | const X: u32 = if true { 1 } else { const { panic!() } };
+      |                                           ^
+const-block-branches.rs:3:31: error: evaluation of constant value failed [E0080]
+    3 | const Y: bool = true || const { panic!() };
+      |                               ^
+const-block-branches.rs:4:33: error: evaluation of constant value failed [E0080]
+    4 | const Z: u32 = if false { const { panic!() } } else { 2 };
+      |                                 ^

@@ -273,6 +273,7 @@ Expression *Parser::binary(uint32_t least)
         made->op = row->op;
         advance();
         made->left = left;
+        const uint32_t before = constant_blocks;
         /* (an assignment is right associative) */
         if (row->precedence == precedence::Assign)
             made->right = binary(precedence::Assign);
@@ -281,6 +282,7 @@ Expression *Parser::binary(uint32_t least)
         if (row->kind == Expression::Kind::LogicalAnd ||
             row->kind == Expression::Kind::LogicalOr)
             made->left->ends_temporaries = made->right->ends_temporaries = true;
+        made->has_constant_block = constant_blocks != before;
         left = made;
         /* reference.expressions.precedence: a < b < c needs parentheses */
         const BinaryRow *next = binary_row(current.kind);
@@ -588,6 +590,7 @@ Expression *Parser::if_expression()
     depth++;
     advance();
     e->left = condition();
+    const uint32_t before = constant_blocks;
     e->third = block_expression();
     if (take(TokenKind::Else)) {
         if (at(TokenKind::If))
@@ -595,6 +598,7 @@ Expression *Parser::if_expression()
         else
             e->right = block_expression();
     }
+    e->has_constant_block = constant_blocks != before;
     depth--;
     if (scope->edition < 2024 && e->left &&
         e->left->kind == Expression::Kind::Let)
@@ -804,6 +808,7 @@ Expression *Parser::primary()
     case TokenKind::Const: {
         Expression *constant = make(Expression::Kind::Constant, current.at);
         advance();
+        constant_blocks++;
         constant->left = block_expression();
         return constant;
     }

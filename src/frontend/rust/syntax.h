@@ -599,6 +599,9 @@ struct Expression {
     bool is_labeled_block = false; /* a Loop that is one */
     /* its temporaries end with it, not with a statement around it */
     bool ends_temporaries = false;
+    /* a const { } in what an `if`, && or || may not come to, whose value is
+       made all the same */
+    bool has_constant_block = false;
     Location at, name_at;
     Expression *left = nullptr, *right = nullptr, *third = nullptr;
     List<Expression *> items;

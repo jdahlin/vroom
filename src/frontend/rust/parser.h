@@ -304,6 +304,7 @@ class Parser
         return depth > deepest_nesting || port::stack_guard_low();
     }
     uint32_t inner_depth = 0; /* of types and patterns in each other */
+    uint32_t constant_blocks = 0;
     /* the last macro defined that is in scope here */
     const MacroRules *textual = nullptr;
     /* the calls this is in what they became of */

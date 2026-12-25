@@ -78,6 +78,7 @@ class CrateLowering
     Symbol drop_symbol(Type *of);
     /* where a constant's value is, a run's result */
     Symbol constant_symbol(Constant &c);
+    OwnedArray<uint32_t> refused_drops; /* where they are */
     Symbol evaluated(Expression &e, Type *t);
     Symbol associated_symbol(Type *own, Type *t);
     Bits number_in(Symbol constant) const;
@@ -185,6 +186,7 @@ struct Owned {
     Local *local = nullptr;
     /* ... or a temporary's: what it is the value of, if it is reached there */
     const Expression *temporary = nullptr;
+    Location at; /* where it is made */
     Value address;
     /* a Field's: an array's have no variant */
     uint32_t variant = 0, index = 0;
@@ -251,7 +253,8 @@ class FunctionLowering
     void run_callable(Type *definition, const SignatureTypes &signature);
     void run_drop(Type *of);
     /* writes e's value, or what `called` returns, to its parameter */
-    void run_constant(Expression *e, Type *called, Type *t);
+    void refuse_drop(Type *t, Location at);
+    void run_constant(Expression *e, Type *called, Type *t, bool may_fail);
 
   private:
     /* (a constant's value overflows at every level) */
@@ -527,6 +530,9 @@ class FunctionLowering
     Symbol self;
     FunctionBuilder &b;
     bool checks_overflow;
+    /* it runs, or may run, as a constant is evaluated: no destructor does
+       then */
+    bool is_in_constant = false;
     /* the constant whose part a reference is made to, and its data */
     const Expression *shared_base = nullptr;
     Symbol shared_data = 0;

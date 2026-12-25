@@ -81,8 +81,10 @@ Value FunctionLowering::evaluate_block(const Block *block, Value into)
         const size_t first = scheduled.size();
         Type *t = used_type(s.value);
         const Value unused = evaluate(s.value);
-        if (program.needs_drop(t) && !b.is_terminated())
+        if (program.needs_drop(t) && !b.is_terminated()) {
+            refuse_drop(t, s.value->at);
             drop_at(t, spill(t, unused));
+        }
         end_scope(first);
     }
     Value made;
@@ -389,7 +391,10 @@ Value FunctionLowering::evaluate_loop(Expression *e, Value into)
     b.place(again);
     if (e->kind == Expression::Kind::While) {
         Label holds = b.label();
+        /* (it may leave the loop) */
+        loops = &target;
         condition(e->left, holds, target.end);
+        loops = target.outer;
         b.place(holds);
     }
     lower_body(target, e);
