@@ -645,10 +645,15 @@ Checked TemplateRules::define(Variable used)
          !used.is_potentially_constant()))
         return done;
     Instantiation before = used.instantiation();
+    Variable pattern = *from->as_variable();
+    /* [temp.explicit]/12: the explicit instantiation definition of one whose
+       value was used after a declaration left its definition to another unit */
+    if (before == Instantiation::Defined && pattern.is_defined() &&
+        used.explicitly() == Explicitly::Instantiated)
+        context.define_variable(used, pattern.definition_where(), false);
     if (before != Instantiation::NotBegun && before != Instantiation::Used)
         return instantiation_state(before);
     Specializations published(context);
-    Variable pattern = *from->as_variable();
     /* [temp.point]/7: it may be defined later */
     if (!pattern.is_defined()) {
         if (before == Instantiation::NotBegun)

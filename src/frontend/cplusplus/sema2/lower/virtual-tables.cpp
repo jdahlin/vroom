@@ -34,15 +34,21 @@ Lowering::ClassSymbols &Lowering::symbols_of(Class c)
 }
 
 /* [temp.inst]: `c` is made from a template: a specialization, or a class
-   within one; what its explicit instantiation says of it */
+   within one; what an explicit instantiation says of it, its own
+   ([temp.explicit]/4 can name a member class) or else that of the class
+   around it */
 static bool instantiated(Class c, Explicitly &how)
 {
+    how = Explicitly::No;
     for (Optional<Declaration> d = c; d;) {
         auto of = d->as_class();
-        if (of && of->specialization()) {
+        /* (a member class may be specialized, of a class that is not) */
+        if (of && of->explicitly() == Explicitly::Specialized)
+            return false;
+        if (of && how == Explicitly::No)
             how = of->explicitly();
-            return how != Explicitly::Specialized;
-        }
+        if (of && of->specialization())
+            return true;
         Optional<Scope> around = d->scope();
         d = around->owner();
     }
