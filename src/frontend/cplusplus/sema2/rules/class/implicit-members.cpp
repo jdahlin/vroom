@@ -16,6 +16,7 @@
 #include "../initialization/initialization.h"
 #include "access.h"
 #include "special-members.h"
+#include "../template/templates.h"
 
 namespace cplusplus::sema2
 {
@@ -958,6 +959,9 @@ Checked SpecialMemberRules::define_addressed(Function f)
 
 Checked SpecialMemberRules::define_memberwise(Function f, CopyMember kind)
 {
+    /* [except.spec]/13.4: needed where the function is defined */
+    if (Checked known = TemplateRules(context).exception_needed(f); !known)
+        return known;
     Class of = *f.object_class();
     Location at = f.where();
     Parameter parameter = *f.parameters().begin();
@@ -965,6 +969,7 @@ Checked SpecialMemberRules::define_memberwise(Function f, CopyMember kind)
     FunctionParameters named = context.parameters_start();
     named.non_throwing = declared.non_throwing;
     named.noexcept_written = declared.noexcept_written;
+    named.exception = declared.exception;
     named.object_cv = declared.object_cv;
     context.add_parameter(
         named,

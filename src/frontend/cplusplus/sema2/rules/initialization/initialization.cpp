@@ -860,7 +860,8 @@ bool InitializationRules::call_measured(Function trivial) const
 {
     ParameterList parameters = trivial.parameters();
     return context.within.unevaluated && parameters.noexcept_written() &&
-           !parameters.non_throwing();
+           (parameters.exception_state() != ExceptionState::Known ||
+            !parameters.non_throwing());
 }
 
 /* [impl.clang]: before C++11 an implicit move is made only by a constructor
