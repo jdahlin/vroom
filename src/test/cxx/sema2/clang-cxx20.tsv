@@ -476,7 +476,7 @@ SemaCXX/pr64462.cpp	agree
 SemaCXX/pr98102.cpp	agree
 SemaCXX/ptrauth-qualifier.cpp	agree
 SemaCXX/recovery-expr-type.cpp	agree
-SemaCXX/remove-nested-immediate-invocation-crash.cpp	not-parsed
+SemaCXX/remove-nested-immediate-invocation-crash.cpp	agree
 SemaCXX/reserved-identifier.cpp	agree
 SemaCXX/return-stack-addr.cpp	agree
 SemaCXX/self-comparison.cpp	agree

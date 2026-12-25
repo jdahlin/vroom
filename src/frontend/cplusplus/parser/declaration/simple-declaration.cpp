@@ -211,6 +211,14 @@ NodeIndex Parser::recover_declaration(NodeIndex (Parser::*alternative)())
         add(n);
         return n;
     }
+    /* ([impl.clang]: what no declaration starts with is reported beside a
+       bracket the rest of it leaves open) */
+    bool reported = tokens.files.behavior.sema2 && !limit &&
+                    !failed_with.beyond_step && failed_with.at == first &&
+                    !is_closing_bracket(tokens[first]);
+    if (reported)
+        diagnostics.issue(failed_with.id, tokens.location(first))
+            << failed_with.expected << failed_with.subclause;
     size_t messages = diagnostics.messages.size();
     NodeIndex n = unparsed_declaration();
     /* a declaration that named something the parser does not know may have
@@ -263,8 +271,9 @@ NodeIndex Parser::recover_declaration(NodeIndex (Parser::*alternative)())
         tree.truncate(n.index());
         n = tree.make(SyntaxKind::Erroneous, {}, first, position);
         add(n);
-        diagnostics.issue(failed_with.id, tokens.location(failed_with.at))
-            << failed_with.expected << failed_with.subclause;
+        if (!reported)
+            diagnostics.issue(failed_with.id, tokens.location(failed_with.at))
+                << failed_with.expected << failed_with.subclause;
         if (defined_concept)
             names.declare(defined_concept, NameKind::ConceptName);
     }

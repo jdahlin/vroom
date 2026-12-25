@@ -670,6 +670,11 @@ NodeIndex Parser::unparsed_declaration()
                    ';' */
                 if (alone)
                     break;
+                /* (a '}' that closes nothing is where the next declaration
+                   starts, as in clang) */
+                if (tokens.files.behavior.sema2 &&
+                    closing == PreprocessingOpOrPunc::RightBrace)
+                    break;
                 continue;
             }
             if (closing_bracket(tokens[open.back()]) != closing) {

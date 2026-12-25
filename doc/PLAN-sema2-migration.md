@@ -157,7 +157,7 @@ type, `clang::musttail`, `clang::code_align`, register variables.
 
 ## Where it stands (2026-12-25)
 
-- **Results**, x86-64 Linux: `vtest sema2` 1014 of 1,017 agree, 2 not yet, 1 not
+- **Results**, x86-64 Linux: `vtest sema2` 1015 of 1,017 agree, 2 not yet, 0 not
   parsed, 0 wrong, 0 crash, 14 refusals; 4,007 of 4,009 programs compile, and
   `sema2-run` fails 9 of them at `-O 0`, which also compares symbols with clang's, and
   `-O 2`, all marked `-fno-sema2` (`pretty-function-*` most); `sema2-claims`: 0 differ.
