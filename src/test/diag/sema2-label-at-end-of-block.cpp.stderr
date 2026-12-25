@@ -1,0 +1,7 @@
+sema2-label-at-end-of-block.cpp:9:5: warning: label at end of compound statement is a C++23 extension [-Wc++23-extensions]
+    9 |     }
+      |     ^
+sema2-label-at-end-of-block.cpp:14:1: warning: label at end of compound statement is a C++23 extension [-Wc++23-extensions]
+   14 | }
+      | ^
+2 warnings generated.

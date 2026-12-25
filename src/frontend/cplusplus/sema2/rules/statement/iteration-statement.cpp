@@ -802,7 +802,7 @@ Analysed<Statement> StatementRules::labeled_statement(LabeledStatement written)
         else
             return constant.failure();
     }
-    auto labeled = statement(written.statement());
+    auto labeled = labeled_by(written);
     if (!labeled)
         return labeled.failure();
     if (!reached)
