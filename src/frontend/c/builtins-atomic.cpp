@@ -103,7 +103,7 @@ CC_PRIVATE uint32_t builtin_atomic_build(cc::Context *c, const cc::Builtin *b,
     cc::builtin_arguments_parse(c, &args);
     if (b->sig[0] == 's' && (b->id == cc::CcBuiltinAtomicFetchNand ||
                              b->id == cc::CcBuiltinAtomicNandFetch)) {
-        pp::DiagSpan r = {
+        diag::Span r = {
             .b = loc,
             .e = pp::token_end_find(c->p, loc)}; /* the builtin's name */
 
@@ -171,7 +171,7 @@ CC_PRIVATE uint32_t builtin_atomic_apply(cc::Context *c, const cc::Builtin *b,
     }
     pt = AST_NODE(args[0])->ty;
     if (!cc::type_is_pointer(c, pt)) {
-        pp::DiagSpan r = cc::node_range(c, args[0]);
+        diag::Span r = cc::node_range(c, args[0]);
 
         cc::report(c, "error", loc, &r, 1, nullptr, 0,
                    "address argument to atomic builtin must be a pointer ('%s' "

@@ -153,7 +153,7 @@ static char *snapshot_array_base(const cc::Context *c, int k, size_t *n)
         *n = c->ntlasm * sizeof(uint32_t);
         return reinterpret_cast<char *>(c->tlasm);
     case cc::SnapshotArraySpans:
-        *n = c->nnode * sizeof(pp::DiagSpan);
+        *n = c->nnode * sizeof(diag::Span);
         return reinterpret_cast<char *>(c->span);
     case cc::SnapshotArrayLazyTypes:
         *n = c->nlzt * sizeof(cc::LazyToken);
@@ -230,7 +230,7 @@ static inline uint32_t snapshot_location_decode(const cc::SnapshotCoder *k,
         cc::Node *nd_ = (cc::Node *)(img)[cc::SnapshotArrayNodes];             \
         cc::Tag *tg_ = (cc::Tag *)(img)[cc::SnapshotArrayTags];                \
         Label *lb_ = (Label *)(img)[cc::SnapshotArrayLabels];                  \
-        pp::DiagSpan *sp_ = (pp::DiagSpan *)(img)[cc::SnapshotArraySpans];     \
+        diag::Span *sp_ = (diag::Span *)(img)[cc::SnapshotArraySpans];         \
         cc::LazyToken *lt_ =                                                   \
             (cc::LazyToken *)(img)[cc::SnapshotArrayLazyTypes];                \
         cc::LazyFunction *lf_ =                                                \

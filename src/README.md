@@ -80,8 +80,9 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   `windows.h` and `malloc.h` reach: `x86intrin.h`, `emmintrin.h`,
   `xmmintrin.h`, `mm_malloc.h`) are Windows x64's compiler headers in place
   of clang's resource directory (`-resource-dir=DIR` selects clang's).
-- `diag/`: the diagnostics engine (records, text styles, JSON, SARIF,
-  HTML; ids in `diagnostic-ids.inc`).
+- `diag/`: the diagnostics engine (`include/diag/diag.h`: records, text styles, JSON,
+  SARIF, HTML; ids in `diagnostic-ids.inc`), below the preprocessor, which tells it
+  what a location is (`diag::SourceMap`).
 - `frontend/`: the language side, from bytes to a typed AST
   (`cplusplus/` is C++, `c/` is C, `rust/` a first subset of Rust: `doc/PLAN-rust.md`).
   - `lex/`: SIMD lexer and token cache (`bin/lextest/` drives it).

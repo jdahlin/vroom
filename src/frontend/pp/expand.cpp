@@ -47,16 +47,17 @@ VPRIV void macro_note_at(pp::Context *p, const pp::Macro *m, uint32_t before,
                 src = f->src + q[k].off;
     }
     if (src) {
-        pp::DiagInfo d = {.what = "note",
-                          .loc = loc,
-                          .r = nullptr,
-                          .nr = 0,
-                          .fx = nullptr,
-                          .nfx = 0,
-                          .ms = nullptr,
-                          .mlen = 0};
+        diag::Info d = {.what = "note",
+                        .loc = loc,
+                        .r = nullptr,
+                        .nr = 0,
+                        .fx = nullptr,
+                        .nfx = 0,
+                        .ms = nullptr,
+                        .mlen = 0};
 
-        pp::diag_report_extended(p, &d, msg, static_cast<int>(len), src);
+        diag::report_extended(&p->diagnostics, &d, msg, static_cast<int>(len),
+                              src);
     }
 }
 

@@ -188,7 +188,7 @@ CC_PRIVATE void pragma_weak_declared(cc::Context *c, uint32_t s)
 /* the end of the TU: never declared, or an alias of nothing */
 CC_PRIVATE void pragma_weak_finish(cc::Context *c)
 {
-    int st = pp::diag_warning_state(c->p, "", true, nullptr);
+    int st = diag::warning_state(pp::diagnostics(c->p), "", true, nullptr);
 
     for (uint32_t i = 0; i < c->pweak.size(); i++) {
         const struct cc::Pweak *w = &c->pweak[i];

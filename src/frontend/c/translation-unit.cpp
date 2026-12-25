@@ -111,7 +111,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
         &cc::regions[15], static_cast<size_t>(1) << 31, "cc.heap"));
     c->ptrc = static_cast<uint32_t *>(port::job_region_acquire(
         &cc::regions[16], static_cast<size_t>(1) << 30, "cc.ptrc"));
-    c->span = static_cast<pp::DiagSpan *>(port::job_region_acquire(
+    c->span = static_cast<diag::Span *>(port::job_region_acquire(
         &cc::regions[17], static_cast<size_t>(1) << 31, "cc.span"));
     c->lzt = static_cast<cc::LazyToken *>(port::job_region_acquire(
         &cc::regions[18], static_cast<size_t>(1) << 32, "cc.lzt"));

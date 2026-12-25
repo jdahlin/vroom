@@ -2,6 +2,8 @@ exit 1
 src/unknown/f.cpp: in no module: give it a row in src/bin/vtest/check-modules.cpp
 src/common/a.cpp:4: common may not use port: it includes src/include/host-posix/host/file.h
 src/common/a.cpp:1: common may not use port: it includes src/include/port/file.h
+src/diag/a.cpp:4: diag may not use pp: it includes src/frontend/pp/pp-internal.h
+src/diag/a.cpp:3: diag may not use pp: it includes src/include/frontend/pp/pp.h
 src/frontend/cplusplus/lexer/a.cpp:2: cplusplus-lexer may not use cplusplus-parser: it includes src/frontend/cplusplus/parser/kinds.inc
 src/frontend/cplusplus/parser/expr/b.cpp:3: cplusplus-parser may not use sema2/model: it includes src/frontend/cplusplus/sema2/model/type.h
 src/frontend/cplusplus/parser/expr/b.cpp:4: cplusplus-parser may not use cplusplus: it includes src/frontend/cplusplus/sema2/sema2.h
@@ -22,4 +24,4 @@ src/common/a.cpp:11: common does no I/O (port does): it uses stderr
 src/common/a.cpp:7: common does no I/O (port does): it includes <sys/stat.h>
 src/common/a.cpp:6: common does no I/O (port does): it includes <unistd.h>
 stale: above src/driver/e.cpp src/vir/gone.h (fixed: remove its line, or --bless)
-layering: 34 files, 32 includes between modules; 1 known, 21 new, 1 stale
+layering: 36 files, 35 includes between modules; 1 known, 23 new, 1 stale

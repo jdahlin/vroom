@@ -23,8 +23,9 @@ By directory there are three include cycles:
 | `common`, `port`, `obj`, `arch` | names, but for `common` and `port`: see "Not cycles" |
 | `ld`, `platform` | names only |
 
-and one that the includes hide: `diag/` includes `pp-internal.h` (14 files), and
-`frontend/pp/` calls 16 functions defined in `diag/` through prototypes in `pp.h`.
+and one that the includes hid: `diag/` included `pp-internal.h` (14 files), and
+`frontend/pp/` called 16 functions defined in `diag/` through prototypes in `pp.h`
+(gone, LY5).
 
 ### Not cycles
 
@@ -53,7 +54,7 @@ directory.  No code changes.
 | `frontend/c` -> `codegen` (gone, LY4) | `cc-internal.h:35`, `ast-builder.cpp:7`, `translation-unit.cpp:3`, `ast-builder.h:32` | `codegen_unit_emit`, `PrebuiltFunctions`, `codegen_label_reference` |
 
 With the first three gone and the last inverted, no include cycle is left
-(`vtest --check layering`).  `diag` and `pp` remain (LY5).
+(`vtest --check layering`).
 
 ## The layers
 
@@ -72,10 +73,11 @@ two differ.
 | `frontend-tables` | `include/frontend/*` but `ast.h`; `include/frontend/itanium/` | |
 | `ld` | `ld/`, `arch/*/ld/`, `macho-linker.cpp`, `pe-*` | |
 | `a64-encoder` | `include/arch/a64/` but `reloc.h` | obj |
-| `pp` | `frontend/pp/`, `diag/` | lex, frontend-tables |
+| `diag` | `diag/` | lex |
+| `pp` | `frontend/pp/` | lex, frontend-tables, diag |
 | `as` | `as/`, `arch/*/as/`, `apple-dialect-translate.cpp` | obj, a64-encoder |
-| `c` | `frontend/c/`, `include/frontend/ast.h` | lex, frontend-tables, pp |
-| `codegen` | `codegen/`, `arch/*/codegen/`, `arch/*/vir/` | vir, obj, frontend-tables, a64-encoder, pp, as, c |
+| `c` | `frontend/c/`, `include/frontend/ast.h` | lex, frontend-tables, diag, pp |
+| `codegen` | `codegen/`, `arch/*/codegen/`, `arch/*/vir/` | vir, obj, frontend-tables, a64-encoder, diag, pp, as, c |
 | `cplusplus-headers` | `include/frontend/cplusplus/`, `cplusplus-internal.h` | lex, frontend-tables, pp, c |
 | `cplusplus-lexer` | `lexer/` | those of `cplusplus-headers`, and it: so every row below |
 | `cplusplus-parser` | `parser/`, `intro/`, `ext/`, `pragmas/`, `diff/` | the lexer |
@@ -111,7 +113,7 @@ CI, with three rules:
 A file no row of the table matches is an error.  Known violations are in
 `src/scripts/layering.baseline`, which only shrinks: `--bless` takes out the lines
 that are fixed and adds none.  It sees includes, not calls: a prototype
-written where it does not belong hides an edge, as `pp.h` does for `diag/`.
+written where it does not belong hides an edge, as `pp.h` did for `diag/`.
 
 **LY1. The keywords** to `frontend/lex/` (`include/frontend/lex/keywords.h`), not to
 `pp/` as first planned: they are linked with the lexer, which `pp` and `c` both use.
@@ -140,11 +142,18 @@ Done.
 
 Done.
 
-**LY5. `diag` below `pp`**, as decided (`DECISIONS.md`, "Diagnostics"; TODO.md,
-R24-64).  Until then they count as one module.  `diag/` needs a small source-map
-interface (file, line, macro backtrace: the 8 `pp` functions it calls) in place of
-`pp-internal.h`, and its functions their own header and namespace: they are in
-`pp` today, declared in `pp.h`.
+**LY5. `diag` below `pp`** (`DECISIONS.md`, "Diagnostics"): `include/diag/diag.h`,
+namespace `diag`.
+- `diag::Engine` is a unit's diagnostics: the records, the counts, the `#pragma
+  diagnostic` state.  `pp::Context` has one; the other modules get it from
+  `pp::diagnostics(p)`.
+- `diag::SourceMap` is what it asks of the locations' owner: seven functions (file,
+  line, presumed place, system header, end of a token, and the two on macros).
+  `frontend/pp/source-map.cpp` has the preprocessor's.
+- `pp::Opts` begins with `diag::Options`, so no option is stored twice.
+
+The assembler, the linker and the driver do not report through it yet: TODO.md,
+R24-64.  Done.
 
 **LY6. `codegen` off `ccint.h`**, the C parser's own state.  It reads 52 distinct
 `c->` names, some of them the AST's.  The AST part is already apart
@@ -223,3 +232,5 @@ LY3 done 2026-12-25.  29 lines left.  Rust's `resize` now fills new elements, wh
 `OwnedArray`'s left them unset.
 
 LY4 done 2026-12-25.  25 lines left; no front end is on a line of `above`.
+
+LY5 done 2026-12-25: 25 lines left, as before; the hidden edge had none.

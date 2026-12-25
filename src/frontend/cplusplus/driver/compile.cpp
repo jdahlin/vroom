@@ -160,15 +160,16 @@ class Reporter final : public sema2::DiagnosticSink
   public:
     Reporter(pp::Context *p, const SourceFiles &files) : p(p), files(files)
     {
-        pp::diag_fatal_returns(p);
+        diag::fatal_returns_set(pp::diagnostics(p));
     }
 
     void report(int level, SourceLocation location, const char *text,
                 size_t length, const char *flag = "")
     {
-        pp::diag_record_emit(p, pp::diag_record_text_begin(p, level,
-                                                           place(location),
-                                                           text, length, flag));
+        diag::record_emit(pp::diagnostics(p),
+                          diag::record_text_begin(pp::diagnostics(p), level,
+                                                  place(location), text, length,
+                                                  flag));
     }
 
     /* the preprocessor's and the parser's, kept until asked for: each
@@ -189,12 +190,12 @@ class Reporter final : public sema2::DiagnosticSink
     /* sema2's, as each is made */
     void report(const Report &made) override
     {
-        pp::DiagRecord *d = pp::diag_record_text_begin(
-            p, level_of(made.severity), place(made.at), made.message,
-            strlen(made.message), made.group);
+        diag::Record *d = diag::record_text_begin(
+            pp::diagnostics(p), level_of(made.severity), place(made.at),
+            made.message, strlen(made.message), made.group);
         if (made.promoted)
-            pp::diag_record_promoted_set(d);
-        pp::diag_record_emit(p, d);
+            diag::record_promoted_set(d);
+        diag::record_emit(pp::diagnostics(p), d);
     }
 
   private:
@@ -203,17 +204,17 @@ class Reporter final : public sema2::DiagnosticSink
         switch (severity) {
         case DiagnosticSeverity::Ignored:
         case DiagnosticSeverity::Note:
-            return pp::DiagLevelNote;
+            return diag::LevelNote;
         case DiagnosticSeverity::Remark:
-            return pp::DiagLevelRemark;
+            return diag::LevelRemark;
         case DiagnosticSeverity::Warning:
-            return pp::DiagLevelWarning;
+            return diag::LevelWarning;
         case DiagnosticSeverity::Error:
             break;
         case DiagnosticSeverity::Fatal:
-            return pp::DiagLevelFatal;
+            return diag::LevelFatal;
         }
-        return pp::DiagLevelError;
+        return diag::LevelError;
     }
 
     /* the location in the engine's source map, the file added when first
@@ -229,12 +230,12 @@ class Reporter final : public sema2::DiagnosticSink
             if (a.index == e->index)
                 return a.base + (location - e->base);
         const SourceFile &file = e->file;
-        uint32_t base = pp::diag_source_add(
+        uint32_t base = pp::source_add(
             p, file.name, chars_of(file.physical_characters), file.size);
         for (size_t i = 0; i < file.line_directive_count(); i++) {
             SourceFile::LineDirective d = file.line_directive(i);
-            pp::diag_source_line_mark(p, base, d.offset, d.physical_line + 1,
-                                      d.line, d.name);
+            pp::source_line_mark(p, base, d.offset, d.physical_line + 1, d.line,
+                                 d.name);
         }
         added.append({.index = e->index, .base = base});
         return base + (location - e->base);
@@ -375,9 +376,10 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
             lowered = unit;
     }
     if (analysis.errors() && older_than_cplusplus20(o->edition))
-        pp::diag_closing_note(
-            p, "vcc's C++ analysis has the rules of C++20 and later only; an "
-               "older -std= is analysed by C++20's");
+        diag::closing_note_set(
+            pp::diagnostics(p),
+            "vcc's C++ analysis has the rules of C++20 and later only; an "
+            "older -std= is analysed by C++20's");
     if (analysis.errors() || syntax_errors)
         return 1;
     return 0;

@@ -1,36 +1,35 @@
 /* The warning state: `#pragma diagnostic`, the -W options and each warning's level. */
 #include <array>
-#include "../frontend/pp/pp-internal.h"
-#include "common/buffer.h"
+#include "diag-internal.h"
 #include "port/cpu.h"
-#include <ctype.h>
-#include <errno.h>
 
-namespace pp
+namespace diag
 {
 
 /* ---------------- #pragma clang/GCC diagnostic ---------------- */
 
-enum { DiagPragmaIgnored = 1, DiagPragmaWarning, DiagPragmaError };
+enum { PragmaIgnored = 1, PragmaWarning, PragmaError };
+/* the nodes, and the transitions, a unit can have */
+constexpr uint32_t pragma_table_max = 4096;
 
 /* a new state at loc (the current one + node n, or a popped one) */
-static void diag_pragma_state_push(pp::Context *p, uint32_t st, uint32_t loc)
+static void pragma_state_push(diag::Engine *engine, uint32_t st, uint32_t loc)
 {
-    if (!p->diagnostic_transitions)
-        p->diagnostic_transitions =
-            static_cast<decltype(p->diagnostic_transitions)>(
-                common::region_alloc(&p->permanent_region,
-                                     4096 *
-                                         sizeof(*p->diagnostic_transitions)));
-    if (p->diagnostic_transition_count < 4096)
-        p->diagnostic_transitions[p->diagnostic_transition_count].loc = loc,
-        p->diagnostic_transitions[p->diagnostic_transition_count++].st = st;
-    p->diagnostic_current = st;
+    if (!engine->pragma_transitions)
+        engine->pragma_transitions =
+            static_cast<decltype(engine->pragma_transitions)>(
+                common::region_alloc(engine->memory,
+                                     pragma_table_max *
+                                         sizeof(*engine->pragma_transitions)));
+    if (engine->pragma_transition_count < pragma_table_max)
+        engine->pragma_transitions[engine->pragma_transition_count].loc = loc,
+        engine->pragma_transitions[engine->pragma_transition_count++].st = st;
+    engine->pragma_state = st;
 }
 
 /* "push", "pop", "ignored|warning|error|fatal \"-Wflag\"" (after "clang diagnostic") */
-VPRIV void diag_pragma_handle(pp::Context *p, const char *q, const char *e,
-                              uint32_t loc)
+void pragma_handle(diag::Engine *engine, const char *q, const char *e,
+                   uint32_t loc)
 {
     static const auto acts = std::to_array<const char *const>(
         {"ignored", "warning", "error", "fatal"});
@@ -42,15 +41,17 @@ VPRIV void diag_pragma_handle(pp::Context *p, const char *q, const char *e,
     for (n = 0; q + n < e && ((q[n] >= 'a' && q[n] <= 'z') || q[n] == '_'); n++)
         ;
     if (n == 4 && !memcmp(q, "push", 4)) {
-        if (p->diagnostic_stack_depth < 64)
-            p->diagnostic_stack[p->diagnostic_stack_depth++] =
-                p->diagnostic_current;
+        if (engine->pragma_stack_depth < 64)
+            engine->pragma_stack[engine->pragma_stack_depth++] =
+                engine->pragma_state;
         return;
     }
     if (n == 3 && !memcmp(q, "pop", 3)) {
-        if (p->diagnostic_stack_depth) /* (clang: "pragma diagnostic pop could not pop, no matching push") */
-            diag_pragma_state_push(
-                p, p->diagnostic_stack[--p->diagnostic_stack_depth], loc);
+        if (engine
+                ->pragma_stack_depth) /* (clang: "pragma diagnostic pop could not pop, no matching push") */
+            pragma_state_push(
+                engine, engine->pragma_stack[--engine->pragma_stack_depth],
+                loc);
         return;
     }
     for (int i = 0; i < 4; i++)
@@ -59,7 +60,7 @@ VPRIV void diag_pragma_handle(pp::Context *p, const char *q, const char *e,
             if (i < 2) {
                 act = i + 1;
             } else {
-                act = pp::DiagPragmaError;
+                act = diag::PragmaError;
             }
         }
     if (!act)
@@ -72,69 +73,97 @@ VPRIV void diag_pragma_handle(pp::Context *p, const char *q, const char *e,
     q += 3;
     for (n = 0; q + n < e && q[n] != '"'; n++)
         ;
-    if (n >= sizeof(p->diagnostic_nodes->name) ||
+    if (n >= sizeof(engine->pragma_nodes->name) ||
         (n > 3 && !memcmp(q, "no-", 3)))
         return;
-    if (!p->diagnostic_nodes) {
-        p->diagnostic_nodes =
-            static_cast<pp::DiagnosticNode *>(common::region_alloc(
-                &p->permanent_region, 4096 * sizeof(*p->diagnostic_nodes)));
-        memset(&p->diagnostic_nodes[0], 0, sizeof(*p->diagnostic_nodes));
-        p->diagnostic_node_count = 1;
+    if (!engine->pragma_nodes) {
+        engine->pragma_nodes =
+            static_cast<diag::PragmaNode *>(common::region_alloc(
+                engine->memory,
+                pragma_table_max * sizeof(*engine->pragma_nodes)));
+        memset(&engine->pragma_nodes[0], 0, sizeof(*engine->pragma_nodes));
+        engine->pragma_node_count = 1;
     }
-    if (p->diagnostic_node_count == 4096)
+    if (engine->pragma_node_count == pragma_table_max)
         return;
-    p->diagnostic_nodes[p->diagnostic_node_count].prev = p->diagnostic_current;
-    p->diagnostic_nodes[p->diagnostic_node_count].act =
+    engine->pragma_nodes[engine->pragma_node_count].prev = engine->pragma_state;
+    engine->pragma_nodes[engine->pragma_node_count].act =
         static_cast<uint8_t>(act);
-    memcpy(p->diagnostic_nodes[p->diagnostic_node_count].name, q, n);
-    p->diagnostic_nodes[p->diagnostic_node_count].name[n] = 0;
-    p->diagnostic_enabling_count += act != pp::DiagPragmaIgnored;
-    diag_pragma_state_push(p, p->diagnostic_node_count++, loc);
+    memcpy(engine->pragma_nodes[engine->pragma_node_count].name, q, n);
+    engine->pragma_nodes[engine->pragma_node_count].name[n] = 0;
+    engine->pragma_enabling_count += act != diag::PragmaIgnored;
+    pragma_state_push(engine, engine->pragma_node_count++, loc);
+}
+
+/* room for pragma_table_max elements in to's memory, the first count of them from's */
+template <typename T>
+static T *pragma_table_copy(const diag::Engine *to, const T *from, size_t count)
+{
+    if (!from)
+        return nullptr;
+    auto *copy = static_cast<T *>(
+        common::region_alloc(to->memory, pragma_table_max * sizeof(T)));
+
+    if (count)
+        memcpy(copy, from, count * sizeof(T));
+    return copy;
+}
+
+void pragma_state_copy(diag::Engine *to, const diag::Engine *from)
+{
+    to->pragma_nodes =
+        pragma_table_copy(to, from->pragma_nodes, from->pragma_node_count);
+    to->pragma_node_count = from->pragma_node_count;
+    to->pragma_transitions = pragma_table_copy(to, from->pragma_transitions,
+                                               from->pragma_transition_count);
+    to->pragma_transition_count = from->pragma_transition_count;
+    to->pragma_state = from->pragma_state;
+    to->pragma_enabling_count = from->pragma_enabling_count;
+    to->pragma_stack_depth = from->pragma_stack_depth;
+    memcpy(to->pragma_stack, from->pragma_stack, sizeof(to->pragma_stack));
 }
 
 /* the state at loc: the last transition before it in its file, else the one its file was
    entered in (clang's DiagStateMap) */
-static uint32_t diag_pragma_state_at(const pp::Context *p, uint32_t loc)
+static uint32_t pragma_state_at(const diag::Engine *engine, uint32_t loc)
 {
-    const pp::FileEntry *e = pp::location_file_entry(p, loc);
+    diag::SourceFile e{};
 
-    if (!e || loc - e->location_base > e->lex_file->size)
-        return p->diagnostic_current;
-    for (uint32_t i = p->diagnostic_transition_count; i-- > 0;)
-        if (p->diagnostic_transitions[i].loc >= e->location_base &&
-            p->diagnostic_transitions[i].loc < loc)
-            return p->diagnostic_transitions[i].st;
-    return e->diagnostic_state;
+    if (!engine->source->file(engine->source_context, loc, &e) ||
+        loc - e.location_base > e.lex_file->size)
+        return engine->pragma_state;
+    for (uint32_t i = engine->pragma_transition_count; i-- > 0;)
+        if (engine->pragma_transitions[i].loc >= e.location_base &&
+            engine->pragma_transitions[i].loc < loc)
+            return engine->pragma_transitions[i].st;
+    return e.pragma_state;
 }
 
-/* leaving file fe: a state it changed holds in the includer from the #include on (clang) */
-VPRIV void diag_pragma_file_end(pp::Context *p, uint32_t fe)
+/* a state the file changed holds in the includer from the #include on (clang) */
+void pragma_file_end(diag::Engine *engine, uint32_t included_from)
 {
-    const pp::FileEntry *e = &p->files[fe];
-
-    if (e->included_from &&
-        p->diagnostic_current != diag_pragma_state_at(p, e->included_from + 1))
-        diag_pragma_state_push(p, p->diagnostic_current, e->included_from + 1);
+    if (included_from &&
+        engine->pragma_state != pragma_state_at(engine, included_from + 1))
+        pragma_state_push(engine, engine->pragma_state, included_from + 1);
 }
 
 /* the command line's st (0 off, 1 warning, 2 error) under the pragmas in force at loc;
    clang: "warning" is a warning, also under -Werror and -Werror=flag */
-static int diag_pragma_level(const pp::Context *p, int st, const char *flag,
-                             const char *const *groups, uint32_t loc)
+static int pragma_level(const diag::Engine *engine, int st, const char *flag,
+                        const char *const *groups, uint32_t loc)
 {
-    for (uint32_t s = diag_pragma_state_at(p, loc); s;
-         s = p->diagnostic_nodes[s].prev) {
-        const char *n = p->diagnostic_nodes[s].name;
+    for (uint32_t s = pragma_state_at(engine, loc); s;
+         s = engine->pragma_nodes[s].prev) {
+        const char *n = engine->pragma_nodes[s].name;
         bool hit = !strcmp(n, flag) || !strcmp(n, "everything");
 
         for (int g = 0; !hit && groups && groups[g]; g++)
             hit = !strcmp(n, groups[g]);
         if (hit) {
-            if (p->diagnostic_nodes[s].act == pp::DiagPragmaIgnored) {
+            if (engine->pragma_nodes[s].act == diag::PragmaIgnored) {
                 return 0;
             }
-            if (p->diagnostic_nodes[s].act == pp::DiagPragmaError) {
+            if (engine->pragma_nodes[s].act == diag::PragmaError) {
                 return 2;
             }
             return 1;
@@ -143,33 +172,33 @@ static int diag_pragma_level(const pp::Context *p, int st, const char *flag,
     return st;
 }
 
-int diag_pragma_count(const pp::Context *p)
+int pragma_count(const diag::Engine *engine)
 {
-    return static_cast<int>(p->diagnostic_transition_count);
+    return static_cast<int>(engine->pragma_transition_count);
 }
 
-const char *const *diag_warning_arguments(const pp::Context *p, int *n)
+const char *const *warning_arguments(const diag::Engine *engine, int *n)
 {
-    *n = p->options->nwargs;
-    return p->options->wargs;
+    *n = engine->options->nwargs;
+    return engine->options->wargs;
 }
 
-const uint32_t *diag_warning_enabled_count_reference(const pp::Context *p)
+const uint32_t *warning_enabled_count_reference(const diag::Engine *engine)
 {
-    return &p->diagnostic_enabling_count;
+    return &engine->pragma_enabling_count;
 }
 
 /* the command line's state of flag; *w: -w (no pragma turns it on) */
-static int diag_warning_state_compute(const pp::Context *p, const char *flag,
-                                      bool on, const char *const *groups,
-                                      bool *w, bool deferr)
+static int warning_state_compute(const diag::Engine *engine, const char *flag,
+                                 bool on, const char *const *groups, bool *w,
+                                 bool deferr)
 {
     bool err = deferr, allerr = false, noerr = false;
 
     *w = false;
 
-    for (int i = 0; i < p->options->nwargs; i++) {
-        const char *a = p->options->wargs[i];
+    for (int i = 0; i < engine->options->nwargs; i++) {
+        const char *a = engine->options->wargs[i];
         bool no = !strncmp(a, "-Wno-", 5);
         const char *n = a + (no ? 5 : 2);
         bool hit;
@@ -210,8 +239,8 @@ static int diag_warning_state_compute(const pp::Context *p, const char *flag,
                 err = false;
         }
     }
-    for (int i = 0; i < p->options->nwargs; i++)
-        if (!strcmp(p->options->wargs[i], "-w")) {
+    for (int i = 0; i < engine->options->nwargs; i++)
+        if (!strcmp(engine->options->wargs[i], "-w")) {
             *w = true;
             if (!deferr || !(err || (allerr && !noerr)))
                 return 0;
@@ -224,80 +253,65 @@ static int diag_warning_state_compute(const pp::Context *p, const char *flag,
     return 1;
 }
 
-int diag_warning_state(const pp::Context *p, const char *flag, bool on,
-                       const char *const *groups)
+int warning_state(const diag::Engine *engine, const char *flag, bool on,
+                  const char *const *groups)
 {
     bool w;
 
-    return diag_warning_state_compute(p, flag, on, groups, &w, false);
+    return warning_state_compute(engine, flag, on, groups, &w, false);
 }
 
-VPRIV void diag_warning_cache_fill(pp::Context *p)
-{
-    static constexpr const char *const g[] = {"pedantic", nullptr};
-
-    p->warning_cache_options = p->options;
-    p->warning_cache[pp::PpWarningC2y] =
-        pp::diag_warning_state(p, "c2y-extensions", false, g) != 0;
-    p->warning_cache[pp::PpWarningVariadicMacro] =
-        pp::diag_warning_state(p, "variadic-macros", false, g) != 0;
-    p->warning_cache[pp::PpWarningKeywordMacro] =
-        pp::diag_warning_state(p, "keyword-macro", false, g) != 0;
-    p->warning_cache[pp::PpWarningUndef] =
-        pp::diag_warning_state(p, "undef", false, nullptr) != 0;
-    p->warning_cache[pp::PpWarningUnusedMacros] =
-        pp::diag_warning_state(p, "unused-macros", false, nullptr) != 0;
-}
-
-/* the level a warning of flag is reported at at loc: DIAG_LEVEL_WARNING, DIAG_LEVEL_ERROR (-Werror), or -1 (off) */
-int diag_warning_level(pp::Context *p, const char *flag, bool on,
-                       const char *const *groups, uint32_t loc)
+/* the level a warning of flag is reported at at loc: LevelWarning, LevelError (-Werror), or -1 (off) */
+int warning_level(diag::Engine *engine, const char *flag, bool on,
+                  const char *const *groups, uint32_t loc)
 {
     bool w;
-    int st = diag_warning_state_compute(p, flag, on, groups, &w, false);
+    int st = warning_state_compute(engine, flag, on, groups, &w, false);
 
-    if (p->diagnostic_transition_count && loc != UINT32_MAX && !w) [[unlikely]]
-        st = diag_pragma_level(p, st, flag, groups, loc);
-    if (!st || (loc != UINT32_MAX && pp::location_is_in_system_header(p, loc)))
+    if (engine->pragma_transition_count && loc != UINT32_MAX && !w) [[unlikely]]
+        st = pragma_level(engine, st, flag, groups, loc);
+    if (!st ||
+        (loc != UINT32_MAX && diag::location_is_in_system_header(engine, loc)))
         return -1;
     if (st == 2) {
-        return pp::DiagLevelError;
+        return diag::LevelError;
     }
-    return pp::DiagLevelWarning;
+    return diag::LevelWarning;
 }
 
 /* A recoverable error: its default severity survives -w/-Wno-error, but
  * named warning controls and diagnostic pragmas may downgrade or suppress it. */
-int diag_error_level(pp::Context *p, const char *flag,
-                     const char *const *groups, uint32_t loc)
+int error_level(diag::Engine *engine, const char *flag,
+                const char *const *groups, uint32_t loc)
 {
     bool w;
-    int st = diag_warning_state_compute(p, flag, true, groups, &w, true);
+    int st = warning_state_compute(engine, flag, true, groups, &w, true);
 
-    if (p->diagnostic_transition_count && loc != UINT32_MAX) [[unlikely]]
-        st = diag_pragma_level(p, st, flag, groups, loc);
-    if (!st || (st != 2 && (w || (loc != UINT32_MAX &&
-                                  pp::location_is_in_system_header(p, loc)))))
+    if (engine->pragma_transition_count && loc != UINT32_MAX) [[unlikely]]
+        st = pragma_level(engine, st, flag, groups, loc);
+    if (!st ||
+        (st != 2 && (w || (loc != UINT32_MAX &&
+                           diag::location_is_in_system_header(engine, loc)))))
         return -1;
     if (st == 2) {
-        return pp::DiagLevelError;
+        return diag::LevelError;
     }
-    return pp::DiagLevelWarning;
+    return diag::LevelWarning;
 }
 
 /* any #pragma clang diagnostic changed a flag's state: per-location answers can differ */
-int diag_pragma_active(const pp::Context *p)
+int pragma_active(const diag::Engine *engine)
 {
-    return p->diagnostic_transition_count != 0;
+    return engine->pragma_transition_count != 0;
 }
 
-int diag_warning_error_named(const pp::Context *p, const char *flag,
-                             const char *const *groups)
+int warning_error_named(const diag::Engine *engine, const char *flag,
+                        const char *const *groups)
 {
     int r = 0;
 
-    for (int i = 0; i < p->options->nwargs; i++) {
-        const char *a = p->options->wargs[i], *n;
+    for (int i = 0; i < engine->options->nwargs; i++) {
+        const char *a = engine->options->wargs[i], *n;
         bool hit;
 
         if (!strncmp(a, "-Werror=", 8))
@@ -320,30 +334,30 @@ int diag_warning_error_named(const pp::Context *p, const char *flag,
     return r;
 }
 
-bool diag_warning_report(pp::Context *p, const char *flag, bool on,
-                         const char *const *groups, pp::DiagInfo *di,
-                         const char *fmt, ...)
+bool warning_report(diag::Engine *engine, const char *flag, bool on,
+                    const char *const *groups, diag::Info *di, const char *fmt,
+                    ...)
 {
-    pp::diag_report_site_pc = port::return_address();
-    int lv = pp::diag_warning_level(p, flag, on, groups, di->loc);
-    pp::DiagRecord *d;
+    diag::report_site_pc = port::return_address();
+    int lv = diag::warning_level(engine, flag, on, groups, di->loc);
+    diag::Record *d;
     va_list ap;
 
     if (lv < 0)
         return false;
     va_start(ap, fmt);
-    d = pp::diag_record_begin_va(p, lv, di->loc, fmt, ap);
+    d = diag::record_begin_va(engine, lv, di->loc, fmt, ap);
     va_end(ap);
-    pp::diag_record_flag_set(d, flag);
-    d->werror = lv == pp::DiagLevelError;
+    diag::record_flag_set(d, flag);
+    d->werror = lv == diag::LevelError;
     for (int i = 0; i < di->nr; i++)
-        pp::diag_record_label_add(p, d, di->r[i].b, di->r[i].e, nullptr);
+        diag::record_label_add(engine, d, di->r[i].b, di->r[i].e, nullptr);
     for (int i = 0; i < di->nfx; i++)
-        pp::diag_record_fixit_add(p, d, di->fx[i].b, di->fx[i].e, di->fx[i].s,
-                                  di->fx[i].app);
-    pp::diag_record_macro_set(d, di->ms, di->mlen);
-    pp::diag_record_emit(p, d);
+        diag::record_fixit_add(engine, d, di->fx[i].b, di->fx[i].e, di->fx[i].s,
+                               di->fx[i].app);
+    diag::record_macro_set(d, di->ms, di->mlen);
+    diag::record_emit(engine, d);
     return true;
 }
 
-} // namespace pp
+} // namespace diag

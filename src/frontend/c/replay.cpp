@@ -542,7 +542,7 @@ struct Drent {
     cc::Sym *syms;
     cc::Tag *tags;
     cc::Node *nodes;
-    pp::DiagSpan *spans;
+    diag::Span *spans;
     cc::NodeParentheses *parens;
     uint32_t *lists;
     uint8_t *lk; /* per list element: K_* */
@@ -1776,7 +1776,7 @@ static bool rel_build(Drent *e)
     const char *h = e->heap;
     Relset rl[cc::RaN];
     Fd f[24],
-        sf[2] = {FD(pp::DiagSpan, b, cc::KLoc), FD(pp::DiagSpan, e, cc::KLoc)};
+        sf[2] = {FD(diag::Span, b, cc::KLoc), FD(diag::Span, e, cc::KLoc)};
     int n = 0;
     bool ok = true;
 
@@ -1814,7 +1814,7 @@ static bool rel_build(Drent *e)
         ok &= rel_one(e, rs, off, FD(cc::Node, b, k[1]), y->b);
         ok &= rel_one(e, rs, off, FD(cc::Node, c, k[2]), y->c);
         ok &= rel_rec(e, &rl[cc::RaSpan],
-                      i * static_cast<uint32_t>(sizeof(pp::DiagSpan)),
+                      i * static_cast<uint32_t>(sizeof(diag::Span)),
                       &e->spans[i], sf);
     }
     for (uint32_t i = 0; i < e->l1 - e->l0; i++)
@@ -2454,8 +2454,8 @@ static void rec_close(cc::Context *c, uint64_t endpos)
     }
     e->nodes = static_cast<cc::Node *>(
         xdup(&c->nodes[e->n0], (e->n1 - e->n0) * sizeof(cc::Node)));
-    e->spans = static_cast<pp::DiagSpan *>(
-        xdup(&c->span[e->n0], (e->n1 - e->n0) * sizeof(pp::DiagSpan)));
+    e->spans = static_cast<diag::Span *>(
+        xdup(&c->span[e->n0], (e->n1 - e->n0) * sizeof(diag::Span)));
     e->parens = static_cast<cc::NodeParentheses *>(
         xdup(&c->paren[e->n0], (e->n1 - e->n0) * sizeof(*c->paren)));
     e->lists = static_cast<uint32_t *>(
@@ -2478,7 +2478,7 @@ static void rec_close(cc::Context *c, uint64_t endpos)
     } while (0)
     for (uint32_t i = 0; i < e->n1 - e->n0; i++) {
         cc::Node *d = &e->nodes[i];
-        pp::DiagSpan *s = &e->spans[i];
+        diag::Span *s = &e->spans[i];
 
         switch (d->op) {
         case cc::AstNodeCall:
@@ -2661,7 +2661,7 @@ static void rec_close(cc::Context *c, uint64_t endpos)
         r->wp.size() * 4 + r->wb.size() + r->wv.size() * 8 +
         e->nops * (sizeof(Drop) + sizeof(cc::Ctype)) + r->opar.size() * 4 +
         (e->s1 - e->s0) * sizeof(cc::Sym) + (e->t1 - e->t0) * sizeof(cc::Tag) +
-        (e->n1 - e->n0) * (sizeof(cc::Node) + sizeof(pp::DiagSpan)) +
+        (e->n1 - e->n0) * (sizeof(cc::Node) + sizeof(diag::Span)) +
         (e->l1 - e->l0) * 5 + (e->i1 - e->i0) * 16 + (e->f1 - e->f0) * 8 +
         (e->r1 - e->r0) * sizeof(Cstr) + (e->a1 - e->a0) * sizeof(Attrs) +
         e->nheap + e->nfpc * 4 + e->nbind * 4 + e->ntl * 4 +
@@ -3345,10 +3345,10 @@ static void apply(cc::Context *c, const Drent *e, uint32_t base_b)
     {
         uint32_t nn = e->n1 - e->n0;
         cc::Node *to = &c->nodes[c->nnode];
-        pp::DiagSpan *sp = &c->span[c->nnode];
+        diag::Span *sp = &c->span[c->nnode];
 
         memcpy(to, e->nodes, nn * sizeof(cc::Node));
-        memcpy(sp, e->spans, nn * sizeof(pp::DiagSpan));
+        memcpy(sp, e->spans, nn * sizeof(diag::Span));
         memcpy(&c->paren[c->nnode], e->parens, nn * sizeof(*c->paren));
         rel_apply(&x, reinterpret_cast<char *>(to), cc::RaNode);
         for (uint32_t i = 0; i < nn; i++) {
@@ -3602,7 +3602,7 @@ static void drcheck(cc::Context *c)
         }
     }
     for (uint32_t i = 0; ok && i < e->n1 - e->n0; i++) {
-        pp::DiagSpan sp = e->spans[i];
+        diag::Span sp = e->spans[i];
 
         n = node_fd(&e->nodes[i], f);
         ok = chk_rec(c, &x, "node", r->n0 + i, &e->nodes[i],

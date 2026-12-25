@@ -153,7 +153,7 @@ struct Context : Ast {
     uint8_t ndefer;
     struct {
         uint32_t loc;
-        pp::DiagSpan r;
+        diag::Span r;
         uint8_t rem;
     } defer[8];
     uint32_t unk_loc; /* the last unknown token given -Winvalid-pp-token */
@@ -215,7 +215,7 @@ struct Context : Ast {
 
     uint32_t cplx
         [cc::AstTypeKindCount]; /* _Complex <kind>: its record type (0: not made yet) */
-    pp::DiagSpan *
+    diag::Span *
         span; /* per node: first and last token (start locations), 0: unknown */
     cc::NodeParentheses *
         paren; /* per node: its outermost parentheses, bytes before span.b / after span.e (0: none) */
@@ -255,7 +255,7 @@ struct Context : Ast {
         args_rp; /* cc_builtin_arguments_parse's ')' (where it was expected, if missing) */
     uint32_t fnconv; /* nconv when the function's body began */
     int fnerr; /* errors when the function's body began: none since, its unused-variable warnings */
-    common::vector<pp::DiagRecord *>
+    common::vector<diag::Record *>
         rtq; /* clang's DiagRuntimeBehavior in a function: emitted at the body's end */
     bool has_depr_tag;
     uint32_t nnparam; /* parameters declared nonnull so far */
@@ -265,7 +265,7 @@ struct Context : Ast {
     uint32_t next_n;
     const char *
         dms; /* the next record's diagnosed token, spelled, if a macro may hold it (set just before) */
-    pp::DiagFixit
+    diag::Fixit
         dfx; /* ... and a fix-it for it (s != NULL; machine-applicable), as dms */
     int8_t
         ext_off; /* 1: no extension warning is on (command line); -1: not known yet */

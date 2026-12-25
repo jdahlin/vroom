@@ -13,19 +13,19 @@ namespace pp
 static void directive_extra_tokens_location(pp::Context *p, uint32_t loc,
                                             const char *name, int nl)
 {
-    pp::DiagSpan r = {.b = loc, .e = loc};
-    pp::DiagFixit fx = {.b = loc, .e = loc, .s = "//", .app = 0};
-    pp::DiagInfo di = {.what = "warning",
-                       .loc = loc,
-                       .r = &r,
-                       .nr = 0,
-                       .fx = &fx,
-                       .nfx = 1,
-                       .ms = nullptr,
-                       .mlen = 0};
+    diag::Span r = {.b = loc, .e = loc};
+    diag::Fixit fx = {.b = loc, .e = loc, .s = "//", .app = 0};
+    diag::Info di = {.what = "warning",
+                     .loc = loc,
+                     .r = &r,
+                     .nr = 0,
+                     .fx = &fx,
+                     .nfx = 1,
+                     .ms = nullptr,
+                     .mlen = 0};
 
-    pp::diag_warning_report(p, "extra-tokens", true, nullptr, &di,
-                            "extra tokens at end of #%.*s directive", nl, name);
+    diag::warning_report(&p->diagnostics, "extra-tokens", true, nullptr, &di,
+                         "extra tokens at end of #%.*s directive", nl, name);
 }
 
 VPRIV VNOINLINE void directive_extra_token_warn(pp::Context *p,
@@ -33,21 +33,21 @@ VPRIV VNOINLINE void directive_extra_token_warn(pp::Context *p,
                                                 uint32_t name, uint32_t i)
 {
     uint32_t loc = c->location + c->lexed_tokens[i].off;
-    pp::DiagSpan r = {.b = loc, .e = loc};
-    pp::DiagFixit fx = {.b = loc, .e = loc, .s = "//", .app = 0};
-    pp::DiagInfo di = {.what = "warning",
-                       .loc = loc,
-                       .r = &r,
-                       .nr = 0,
-                       .fx = &fx,
-                       .nfx = 1,
-                       .ms = nullptr,
-                       .mlen = 0};
+    diag::Span r = {.b = loc, .e = loc};
+    diag::Fixit fx = {.b = loc, .e = loc, .s = "//", .app = 0};
+    diag::Info di = {.what = "warning",
+                     .loc = loc,
+                     .r = &r,
+                     .nr = 0,
+                     .fx = &fx,
+                     .nfx = 1,
+                     .ms = nullptr,
+                     .mlen = 0};
     const lex::Token *n = &c->lexed_tokens[name];
 
-    pp::diag_warning_report(p, "extra-tokens", true, nullptr, &di,
-                            "extra tokens at end of #%.*s directive",
-                            static_cast<int>(n->len), c->source + n->off);
+    diag::warning_report(&p->diagnostics, "extra-tokens", true, nullptr, &di,
+                         "extra tokens at end of #%.*s directive",
+                         static_cast<int>(n->len), c->source + n->off);
 }
 
 static void directive_extra_token_at_warn(pp::Context *p,
@@ -350,14 +350,14 @@ static VCOLD VNOINLINE void pragma_message_run(pp::Context *p, bool err,
 {
     const char *b, *m;
     bool par = false;
-    pp::DiagInfo d = {.what = err ? "error" : "warning",
-                      .loc = loc,
-                      .r = nullptr,
-                      .nr = 0,
-                      .fx = nullptr,
-                      .nfx = 0,
-                      .ms = nullptr,
-                      .mlen = 0};
+    diag::Info d = {.what = err ? "error" : "warning",
+                    .loc = loc,
+                    .r = nullptr,
+                    .nr = 0,
+                    .fx = nullptr,
+                    .nfx = 0,
+                    .ms = nullptr,
+                    .mlen = 0};
 
     while (q < e && (*q == ' ' || *q == '\t'))
         q++;
@@ -385,15 +385,17 @@ static VCOLD VNOINLINE void pragma_message_run(pp::Context *p, bool err,
             goto bad;
     }
     if (err) {
-        pp::diag_next_id = "err_pragma_message";
+        diag::next_id = "err_pragma_message";
     } else {
-        pp::diag_next_id = "warn_pragma_message";
+        diag::next_id = "warn_pragma_message";
     }
     if (err)
-        pp::diag_report_extended(p, &d, "%.*s", static_cast<int>(m - b), b);
-    else if (!pp::diag_warning_report(p, "#pragma-messages", true, nullptr, &d,
-                                      "%.*s", static_cast<int>(m - b), b))
-        pp::diag_next_id = nullptr; /* (off: no record took it) */
+        diag::report_extended(&p->diagnostics, &d, "%.*s",
+                              static_cast<int>(m - b), b);
+    else if (!diag::warning_report(&p->diagnostics, "#pragma-messages", true,
+                                   nullptr, &d, "%.*s", static_cast<int>(m - b),
+                                   b))
+        diag::next_id = nullptr; /* (off: no record took it) */
     return;
 bad:
     d.what = "error";
@@ -403,8 +405,8 @@ bad:
     } else {
         selected = "warning";
     }
-    pp::diag_report_extended(p, &d, "pragma %s requires parenthesized string",
-                             selected);
+    diag::report_extended(&p->diagnostics, &d,
+                          "pragma %s requires parenthesized string", selected);
 }
 
 /*
@@ -500,8 +502,9 @@ VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
              pp::pragma_word_match(&r, e, "GCC")) &&
             pp::pragma_word_match(&r, e, "diagnostic")) {
             PP_HEADER_CACHE_REGION_REJECT(p); /* (a replay would not run it) */
-            pp::diag_pragma_handle(
-                p, r, e, loc); /* (and kept in the output, as clang -E) */
+            diag::pragma_handle(
+                &p->diagnostics, r, e,
+                loc); /* (and kept in the output, as clang -E) */
         }
         r = q;
         if (sloc &&
@@ -735,21 +738,21 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
     case pp::PpDirectiveIncludeNext:
     case pp::PpDirectiveImport:
         if (p->collecting_arguments) [[unlikely]] {
-            pp::DiagInfo n = {.what = "note",
-                              .loc = p->collecting_location,
-                              .r = nullptr,
-                              .nr = 0,
-                              .fx = nullptr,
-                              .nfx = 0,
-                              .ms = nullptr,
-                              .mlen = 0};
+            diag::Info n = {.what = "note",
+                            .loc = p->collecting_location,
+                            .r = nullptr,
+                            .nr = 0,
+                            .fx = nullptr,
+                            .nfx = 0,
+                            .ms = nullptr,
+                            .mlen = 0};
 
             PP_ERROR(
                 p, loc + (c->lexed_tokens[b].off - c->lexed_tokens[b - 1].off),
                 "embedding a #include directive within macro arguments is not "
                 "supported");
-            pp::diag_report_extended(
-                p, &n, "expansion of macro '%.*s' requested here",
+            diag::report_extended(
+                &p->diagnostics, &n, "expansion of macro '%.*s' requested here",
                 static_cast<int>(common::intern_ents[p->collecting_name].len),
                 common::intern_ents[p->collecting_name].s);
             return 0;
@@ -804,12 +807,12 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
         {
             int lv;
             if (d->kind == pp::PpDirectiveError) {
-                lv = pp::DiagLevelError;
+                lv = diag::LevelError;
             } else {
-                lv = pp::diag_warning_level(p, "#warnings", true, nullptr,
-                                            UINT32_MAX);
+                lv = diag::warning_level(&p->diagnostics, "#warnings", true,
+                                         nullptr, UINT32_MAX);
             }
-            pp::DiagRecord *r;
+            diag::Record *r;
 
             if (lv < 0)
                 return 0;
@@ -825,17 +828,17 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
             } else {
                 selected_2 = "";
             }
-            r = pp::diag_record_begin(p, lv, nloc, "%.*s", selected,
-                                      selected_2);
+            r = diag::record_begin(&p->diagnostics, lv, nloc, "%.*s", selected,
+                                   selected_2);
             if (d->kind == pp::PpDirectiveError) {
                 r->id = "err_pp_hash_error";
             } else {
                 r->id = "pp_hash_warning";
             }
             if (d->kind == pp::PpDirectiveWarning)
-                pp::diag_record_flag_set(r, "#warnings"),
-                    r->werror = lv == pp::DiagLevelError;
-            pp::diag_record_emit(p, r);
+                diag::record_flag_set(r, "#warnings"),
+                    r->werror = lv == diag::LevelError;
+            diag::record_emit(&p->diagnostics, r);
         }
         return 0;
     }

@@ -360,17 +360,17 @@ static VNOINLINE VCOLD void counter_extension_warn(pp::Context *p, uint32_t loc)
 {
     static const auto g =
         std::to_array<const char *const>({"pedantic", nullptr});
-    pp::DiagInfo d = {.what = "warning",
-                      .loc = loc,
-                      .r = nullptr,
-                      .nr = 0,
-                      .fx = nullptr,
-                      .nfx = 0,
-                      .ms = "__COUNTER__",
-                      .mlen = 11};
+    diag::Info d = {.what = "warning",
+                    .loc = loc,
+                    .r = nullptr,
+                    .nr = 0,
+                    .fx = nullptr,
+                    .nfx = 0,
+                    .ms = "__COUNTER__",
+                    .mlen = 11};
 
-    if (pp::diag_warning_report(p, "c2y-extensions", false, g.data(), &d,
-                                "'__COUNTER__' is a C2y extension"))
+    if (diag::warning_report(&p->diagnostics, "c2y-extensions", false, g.data(),
+                             &d, "'__COUNTER__' is a C2y extension"))
         PP_HEADER_CACHE_REGION_REJECT(p);
 }
 
@@ -458,7 +458,7 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
         }
 
         PP_HEADER_CACHE_REGION_REJECT(p);
-        struct tm tm;
+        struct tm tm{};
         port::FileStat st;
 
         /* clang: __TIMESTAMP__ is the current file's mtime */

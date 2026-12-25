@@ -1049,7 +1049,7 @@ static VNOINLINE int job_run_one(int argc, char **argv,
     common::job_jb = nullptr;
     if (common::job_internal_error)
         job->status = common::job_failure_status();
-    pp::diag_summary_print(p);
+    diag::summary_print(pp::diagnostics(p));
     pp::pp_close(p);
     job_cleanup(job);
     return job->status;

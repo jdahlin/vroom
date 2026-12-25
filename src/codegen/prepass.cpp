@@ -85,10 +85,10 @@ VPRIV bool codegen_target_supports_sve(cc::Context *c)
     }
     if (!loc)
         return true;
-    pp::diag_record_emit(
-        c->p, pp::diag_record_begin(
-                  c->p, pp::DiagLevelError, loc,
-                  "code generation for %s is not supported yet", what));
+    diag::record_emit(pp::diagnostics(c->p),
+                      diag::record_begin(
+                          pp::diagnostics(c->p), diag::LevelError, loc,
+                          "code generation for %s is not supported yet", what));
     return false;
 }
 
@@ -111,10 +111,10 @@ VPRIV bool codegen_target_supports_bitint(cc::Context *c)
         for (uint32_t j = 0; j < t->n && !bad; j++)
             bad = codegen_type_is_bitint(c, c->types.params[t->aux + j]);
         if (bad) {
-            pp::diag_record_emit(
-                c->p,
-                pp::diag_record_begin(
-                    c->p, pp::DiagLevelError, s->loc,
+            diag::record_emit(
+                pp::diagnostics(c->p),
+                diag::record_begin(
+                    pp::diagnostics(c->p), diag::LevelError, s->loc,
                     "_BitInt runtime ABI is not supported on this target yet"));
             return false;
         }

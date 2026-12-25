@@ -377,8 +377,8 @@ VPRIV void header_cache_region_begin(pp::Context *p, pp::HeaderCacheKey *k)
     level->once_files_at_start = p->once_files.size();
     level->line_marks_at_start = p->line_mark_count;
     level->pushed_macros_at_start = p->pushed_macro_count;
-    level->errors_at_start = p->error_count;
-    level->warnings_at_start = p->warning_count;
+    level->errors_at_start = p->diagnostics.error_count;
+    level->warnings_at_start = p->diagnostics.warning_count;
     level->counter_at_start = p->counter_value;
     level->text_started =
         p->output_mode == 2; /* tokens: positions count from here */

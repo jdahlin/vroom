@@ -120,8 +120,6 @@ int location_describe(const pp::Context *p, uint32_t loc, const char **name,
     return 1;
 }
 
-/* ---------------- diagnostics in clang's text format ---------------- */
-
 VPRIV bool location_is_valid(const pp::Context *p, uint32_t loc,
                              const pp::FileEntry **e)
 {
@@ -129,5 +127,85 @@ VPRIV bool location_is_valid(const pp::Context *p, uint32_t loc,
     return *e && loc >= (*e)->location_base &&
            loc - (*e)->location_base <= (*e)->lex_file->size;
 }
+
+/* ---------------- what the diagnostics engine asks ---------------- */
+
+static const pp::Context *source_context(const void *context)
+{
+    return static_cast<const pp::Context *>(context);
+}
+
+static bool diagnostic_file(const void *context, uint32_t loc,
+                            diag::SourceFile *file)
+{
+    const pp::Context *p = pp::source_context(context);
+    const pp::FileEntry *e = pp::location_file_entry(p, loc);
+
+    if (!e)
+        return false;
+    *file = {.lex_file = e->lex_file,
+             .location_base = e->location_base,
+             .index = static_cast<uint32_t>(e - p->files),
+             .included_from = e->included_from,
+             .pragma_state = e->diagnostic_state,
+             .is_system = e->is_system != 0};
+    return true;
+}
+
+static uint32_t diagnostic_line(const void *context, uint32_t loc)
+{
+    return pp::location_line(pp::source_context(context), loc);
+}
+
+/* location_describe with the file's path as spelled (clang's diagnostics ignore -fmacro-prefix-map) */
+static bool diagnostic_place(const void *context, uint32_t loc,
+                             const char **name, uint32_t *name_length,
+                             uint32_t *line, uint32_t *column)
+{
+    const pp::Context *p = pp::source_context(context);
+
+    if (!pp::location_describe(p, loc, name, name_length, line, column))
+        return false;
+    const pp::FileEntry *e = pp::location_file_entry(p, loc);
+    if (e->spelled_path && *name == e->name) { /* (not a #line name) */
+        *name = e->spelled_path;
+        *name_length = static_cast<uint32_t>(strlen(e->spelled_path));
+    }
+    return true;
+}
+
+static bool diagnostic_in_system_header(const void *context, uint32_t loc)
+{
+    return pp::location_is_in_system_header(pp::source_context(context), loc) !=
+           0;
+}
+
+static uint32_t diagnostic_token_end(const void *context, uint32_t loc)
+{
+    return pp::token_end_find(pp::source_context(context), loc);
+}
+
+static bool diagnostic_in_macro_name(const void *context, uint32_t begin,
+                                     uint32_t end)
+{
+    return pp::fixit_is_in_macro(pp::source_context(context), begin, end);
+}
+
+static void diagnostic_expansion_notes(void *context, diag::Record *top,
+                                       diag::Record *record)
+{
+    pp::expansion_notes_adjust(static_cast<pp::Context *>(context), top,
+                               record);
+}
+
+constexpr diag::SourceMap diagnostic_source_map = {
+    .file = pp::diagnostic_file,
+    .line = pp::diagnostic_line,
+    .place = pp::diagnostic_place,
+    .is_in_system_header = pp::diagnostic_in_system_header,
+    .token_end = pp::diagnostic_token_end,
+    .is_in_macro_name = pp::diagnostic_in_macro_name,
+    .expansion_notes_adjust = pp::diagnostic_expansion_notes,
+};
 
 } // namespace pp

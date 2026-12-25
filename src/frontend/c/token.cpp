@@ -208,8 +208,8 @@ CC_PRIVATE VNOINLINE VCOLD VNORETURN void token_expect_fail(cc::Context *c,
         c->prevloc && !(c->prevflags & pp::PpTokenFlagFromMacro)) {
         uint32_t e = pp::token_end_find(c->p, c->prevloc);
         char *s = static_cast<char *>(cc::heap_allocate(c, n - 1));
-        pp::DiagFixit fx = {
-            .b = e, .e = e, .s = s, .app = pp::DiagApplicabilityMaybe};
+        diag::Fixit fx = {
+            .b = e, .e = e, .s = s, .app = diag::ApplicabilityMaybe};
 
         memcpy(s, what + 1, n - 2), s[n - 2] = 0;
         cc::report(c, "error", e, nullptr, 0, &fx, 1, "expected %s", what);
@@ -245,15 +245,15 @@ CC_PRIVATE int token_semicolon_approximate(cc::Context *c)
 {
     if ((c->tk[0].flags & lex::LexTokenFlagLineStart) &&
         c->tk[0].kind != lex::LexTokenLeftBrace) {
-        return pp::DiagApplicabilityMachine;
+        return diag::ApplicabilityMachine;
     }
-    return pp::DiagApplicabilityMaybe;
+    return diag::ApplicabilityMaybe;
 }
 
 CC_PRIVATE bool token_expect_semicolon(cc::Context *c, const char *after)
 {
     uint32_t e = 0;
-    pp::DiagFixit fx;
+    diag::Fixit fx;
 
     if (c->tk[0].kind == lex::LexTokenSemicolon) [[likely]] {
         cc::next(c);
@@ -263,11 +263,11 @@ CC_PRIVATE bool token_expect_semicolon(cc::Context *c, const char *after)
          c->tk[0].kind == lex::LexTokenRightSquare) &&
         cc::token_peek(c, 1)->kind == lex::LexTokenSemicolon) {
         /* clang: "f);": the stray ')' (or ']') and the ';' are consumed */
-        pp::DiagFixit fx2 = {
+        diag::Fixit fx2 = {
             .b = c->tk[0].loc,
             .e = c->tk[0].loc + 1,
             .s = "",
-            .app = pp::DiagApplicabilityMaybe}; /* (or a '(' was lost) */
+            .app = diag::ApplicabilityMaybe}; /* (or a '(' was lost) */
 
         const char *selected = nullptr;
         if (c->tk[0].kind == lex::LexTokenRightParen) {
@@ -291,14 +291,14 @@ CC_PRIVATE bool token_expect_semicolon(cc::Context *c, const char *after)
         c->tk[0].kind == lex::LexTokenColon) {
         /* clang's common typo: ',' or ':' for ';', replaced; parsing goes on after it */
         e = c->tk[0].loc;
-        fx = VCC_LITERAL(pp::DiagFixit, e, pp::token_end_find(c->p, e), ";",
-                         pp::DiagApplicabilityMachine);
+        fx = VCC_LITERAL(diag::Fixit, e, pp::token_end_find(c->p, e), ";",
+                         diag::ApplicabilityMachine);
         cc::report(c, "error", e, nullptr, 0, &fx, 1, "expected ';' %s", after);
         cc::next(c);
         return false;
     }
     e = pp::token_end_find(c->p, c->prevloc);
-    fx = VCC_LITERAL(pp::DiagFixit, e, e, ";",
+    fx = VCC_LITERAL(diag::Fixit, e, e, ";",
                      (uint8_t)(cc::token_semicolon_approximate(c)));
     cc::report(c, "error", e, nullptr, 0, &fx, 1, "expected ';' %s", after);
     return true;
@@ -346,7 +346,7 @@ CC_PRIVATE bool declaration_comma_typo(cc::Context *c)
 {
     uint32_t l = c->tk[0].loc;
     const pp::Ptok *t = nullptr;
-    pp::DiagFixit fx;
+    diag::Fixit fx;
 
     if (c->tk[0].kind != lex::LexTokenComma)
         return false;
@@ -354,8 +354,8 @@ CC_PRIVATE bool declaration_comma_typo(cc::Context *c)
     if (!(t->flags & lex::LexTokenFlagLineStart) ||
         cc::token_might_be_declarator(c, t))
         return false;
-    fx = VCC_LITERAL(pp::DiagFixit, l, pp::token_end_find(c->p, l), ";",
-                     pp::DiagApplicabilityMachine);
+    fx = VCC_LITERAL(diag::Fixit, l, pp::token_end_find(c->p, l), ";",
+                     diag::ApplicabilityMachine);
     cc::report(c, "error", l, nullptr, 0, &fx, 1,
                "expected ';' at end of declaration");
     cc::next(c);

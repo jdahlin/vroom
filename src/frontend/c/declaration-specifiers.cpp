@@ -537,12 +537,12 @@ declaration_specifiers_tag_semicolon_recover(cc::Context *c, int kind)
     } else {
         e = pp::token_end_find(c->p, c->prevloc);
     }
-    pp::DiagFixit fx = {
+    diag::Fixit fx = {
         .b = e,
         .e = e,
         .s = ";",
-        .app = pp::
-            DiagApplicabilityMaybe}; /* (a guess: often two names in a row) */
+        .app =
+            diag::ApplicabilityMaybe}; /* (a guess: often two names in a row) */
     pp::Ptok *t = c->tk;
 
     const char *selected = nullptr;
@@ -855,7 +855,7 @@ again:
                 cc::constant_expression_parse(c, &v, &vn);
                 if (v < 0 || common::popcount128(static_cast<common::UInt128>(
                                  v)) > 1) { /* 0: no effect (C11) */
-                    pp::DiagSpan r = cc::node_range(c, vn);
+                    diag::Span r = cc::node_range(c, vn);
 
                     int selected = 0;
                     if (vn) {

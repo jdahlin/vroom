@@ -25,7 +25,7 @@ static void record_scratch_grow(cc::RecordScratch *x, uint32_t need)
 static VNOINLINE VCOLD void record_member_semicolon_expect(cc::Context *c)
 {
     uint32_t e = pp::token_end_find(c->p, c->prevloc);
-    pp::DiagFixit fx = {
+    diag::Fixit fx = {
         .b = e,
         .e = e,
         .s = ";",
@@ -159,11 +159,11 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
                 uint64_t bits = AST_TYPE_KIND(c, t) == cc::AstTypeBool
                                     ? 1
                                     : cc::type_integer_bits(c, t);
-                pp::DiagSpan wr{};
+                diag::Span wr{};
 
                 cc::constant_expression_parse(c, &w, &wn);
                 wr = wn ? cc::node_range(c, wn)
-                        : VCC_LITERAL(pp::DiagSpan, d.loc, d.loc);
+                        : VCC_LITERAL(diag::Span, d.loc, d.loc);
                 if (!cc::type_complete(c, t))
                     ; /* clang: only "field has incomplete type", below */
                 else if (!cc::type_is_integer(c, t))

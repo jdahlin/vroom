@@ -1,16 +1,13 @@
 /* The VCC_TRACK_DIAG debug aid: where in vcc each diagnostic was reported. */
 #include "port/path.h"
-#include "../frontend/pp/pp-internal.h"
-#include "common/buffer.h"
-#include <ctype.h>
+#include "diag-internal.h"
 #include "port/module.h"
-#include <errno.h>
 
-namespace pp
+namespace diag
 {
 
 /* " {vcc file.c:123 function}": where vcc reported it (VCC_TRACK_DIAG; symbolized by atos) */
-VPRIV void diag_report_site_text(common::Buffer *b, const void *pc)
+VPRIV void report_site_text(common::Buffer *b, const void *pc)
 {
     port::ModuleOfAddress di{};
     char cmd[1200], out[512];
@@ -53,4 +50,4 @@ VPRIV void diag_report_site_text(common::Buffer *b, const void *pc)
     common::buffer_string_append(b, "}");
 }
 
-} // namespace pp
+} // namespace diag

@@ -11,7 +11,7 @@ namespace cc
 CC_PRIVATE void builtin_arity_check(cc::Context *c, uint32_t loc, unsigned want,
                                     const cc::IdList *args)
 {
-    pp::DiagSpan r = {.b = loc, .e = pp::token_end_find(c->p, loc)};
+    diag::Span r = {.b = loc, .e = pp::token_end_find(c->p, loc)};
     unsigned have = args->size();
 
     if (have &&
