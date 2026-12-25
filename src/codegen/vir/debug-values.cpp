@@ -80,7 +80,6 @@ VPRIV void debug_locals_in_memory(CodegenContext *e)
     vir::Function *f = &context->f;
     uint32_t n = context->debug_memory_records.size(), dropped = 0;
 
-    context->debug_memory_records.clear();
     if (!n)
         return;
     SlotAtOffset *index = slots_by_offset(context);
@@ -117,6 +116,7 @@ VPRIV void debug_locals_in_memory(CodegenContext *e)
                                    .c = 0};
     }
     free(index);
+    context->debug_memory_records.clear();
     if (!dropped)
         return;
     uint32_t kept = 0;

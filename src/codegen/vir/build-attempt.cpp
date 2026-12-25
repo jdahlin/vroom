@@ -366,6 +366,7 @@ static bool virbuild_prebuilt_load(CodegenContext *e, uint32_t s)
     context->failure_reason = nullptr;
     context->failure_detail[0] = 0;
     context->slots.clear();
+    context->active_slots.clear();
     context->is_walked = false;
     context->editor = nullptr;
     /* the labels the function names, which the lowerings define (the block
