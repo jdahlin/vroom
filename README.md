@@ -96,7 +96,7 @@ What is implemented, module by module, with test numbers and known gaps: **[doc/
 - **C++.** The main focus. C++20 is the default edition and the one the analysis is written for; C++11 to C++17 work less well. What the front end does not handle yet is a compile error that says why.
 - **C.** Maintained. The preprocessor is compared with clang token for token on the kernel's translation units.
 - **Code generation.** Every optimization level goes through VIR, vcc's SSA intermediate representation, with its own register allocator and loop vectorizer ([specification](doc/SPEC-vir.md), [levels and passes](doc/OPTIMIZATION.md)).
-- **Programs that build.** Real projects are vcpkg ports in [packages/](packages/), built by `v++` and running their own tests: SQLite, FFmpeg, Stockfish, OpenTTD, V8, PostgreSQL, Skia and libraries they need.
+- **Programs that build.** Real projects are vcpkg ports in [packages/](packages/), built by `v++` and running their own tests: SQLite, FFmpeg, Stockfish, OpenTTD, V8, PostgreSQL, Skia, WebKit and libraries they need.
 - **Diagnostics.** vcc supports clang-compatible locations and flags, JSON, SARIF and HTML output, plus `--fix` and `--explain ID`.
 
 ## Tests
