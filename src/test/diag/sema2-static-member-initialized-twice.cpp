@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.static.data]/4: the definition of a static data member that is
    initialized in its class has no initializer */
 struct S {

@@ -1,10 +1,11 @@
-cxx-ill-formed-specialization-reused.cpp:3:82: error: if the identifier resolves to a typedef-name, the elaborated-type-specifier is ill-formed ([dcl.type.elab])
+cxx-ill-formed-specialization-reused.cpp:3:87: error: typedef 'type' cannot be referenced with the 'struct' specifier [dcl.type.elab]
     3 | template<typename T> struct A { typedef typename T::type type; typedef struct T::type foo; };
-      |                                                                                  ^
-cxx-ill-formed-specialization-reused.cpp:5:1: error: the implicit instantiation of this specialization is ill-formed ([temp.inst])
+      |                                                                                       ^
+    4 | struct C { typedef struct {} type; };
+      |                              - declared here
     5 | A<C>::type m;
-      | ^
-cxx-ill-formed-specialization-reused.cpp:5:1: error: the implicit instantiation of this specialization is ill-formed ([temp.inst])
-    5 | A<C>::type m;
-      | ^
-3 errors generated.
+      | - in instantiation of template class 'A<C>' requested here
+cxx-ill-formed-specialization-reused.cpp:4:30: note: declared here
+cxx-ill-formed-specialization-reused.cpp:5:1: note: in instantiation of template class 'A<C>' requested here
+1 error generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

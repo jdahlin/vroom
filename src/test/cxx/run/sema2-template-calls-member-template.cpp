@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.inst]: a call, in a class template, of a constexpr member template
    of it names one that depends on the class's parameters: its body is not
    instantiated there */

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 T10: typedef-names of compound types and alias-declarations
    ([dcl.typedef]); accepted, as clang does */
 typedef int F(int);                /* [dcl.fct]/12: a function type */

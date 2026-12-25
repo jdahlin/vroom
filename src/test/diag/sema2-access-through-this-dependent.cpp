@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.access.base]/6, [class.mfct.non-static]/3: T::x of a non-static
    member of a base T of this class converts `this` to T at instantiation as
    where it is written; &T::x converts nothing; clang's verdicts */

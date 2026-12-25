@@ -1,5 +1,3 @@
-/* cxx-run-xfail: x86-64 -O0 symbols differ from clang's (TODO.md: C++ x86-64 -O0 symbol attributes) */
-/* cxx-run-xfail-levels: 0 */
 // [class.static.data]: C++17 inline static data members that are neither
 // const nor constexpr (with constant and dynamic initializers).
 

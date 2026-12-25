@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [class.copy.ctor]/10, [impl.clang]: the base's constructor that a defaulted move constructor calls is found without
 // user-defined conversions of the base, here one whose constraint would ask for itself
 template <class T, class... A> constexpr bool constructible = __is_constructible(T, A...);

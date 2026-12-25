@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [impl.clang]: a local class of a template is instantiated with its
    function, its members' default arguments, initializers and exception
    specifications too */

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [dcl.struct.bind]/4: a member get template whose first parameter is a
 // non-type one is the initializer, e.get<i>(), before a namespace's get
 namespace std

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-units: sema2-call-of-instantiated-return-other.cpp */
 /* [abi:calls] a call of a function defined in another unit, whose return
    type the call itself instantiates, a specialization with its own copy

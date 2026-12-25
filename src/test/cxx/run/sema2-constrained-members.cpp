@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* constraints compared across a class template's arguments and depths */
 extern "C" int printf(const char *, ...);
 

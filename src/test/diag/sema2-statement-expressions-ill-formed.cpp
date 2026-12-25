@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: statement expressions, local labels and computed gotos clang
    rejects */
 int g = ({ 1; });

@@ -57,21 +57,13 @@ foreach(g IN LISTS codegen_globs)
   list(APPEND codegen_SRC ${part})
 endforeach()
 vcc_glob(gen_SRC codegen/gen/*.cpp)
-# the C emitter (CEmitter: symbols, definitions, vtables, static storage), built apart
-set(cxxlower_SRC "")
-foreach(f definitions.cpp exceptions.cpp initialization.cpp psabi.cpp statements.cpp static-storage.cpp symbols.cpp typeinfo.cpp values.cpp virtual-bases.cpp vtables.cpp)
-  list(APPEND cxxlower_SRC frontend/cplusplus/emit/${f})
-endforeach()
 set(cplusplus_SRC "")
 foreach(g frontend/cplusplus/*/*.cpp frontend/cplusplus/parser/*/*.cpp
-          frontend/cplusplus/sema/*/*.cpp
           frontend/cplusplus/sema2/*/*.cpp frontend/cplusplus/sema2/*/*/*.cpp
-          frontend/cplusplus/ext/*/*.cpp frontend/cplusplus/sema/ext/*/*.cpp frontend/cplusplus/parser/ext/*/*.cpp
-          frontend/cplusplus/abi/*/*.cpp frontend/cplusplus/abi/*/*/*.cpp)
+          frontend/cplusplus/ext/*/*.cpp frontend/cplusplus/parser/ext/*/*.cpp)
   vcc_glob(part ${g})
   list(APPEND cplusplus_SRC ${part})
 endforeach()
-list(REMOVE_ITEM cplusplus_SRC ${cxxlower_SRC})
 vcc_glob(rust_SRC frontend/rust/*.cpp)
 # the ELF linker's parts, in the order ld/ld.cpp includes them
 file(STRINGS "${SRC}/ld/ld.cpp" ld_includes REGEX "^#include \"[^\"]*\\.cpp\"$")

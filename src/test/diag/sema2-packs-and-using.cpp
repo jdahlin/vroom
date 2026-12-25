@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [namespace.udecl]/14: two bases' functions of one signature are both
    introduced, a call of them ambiguous; [temp.variadic]/7: a pack in a
    non-type template-parameter's type; [expr.static.cast]/4: a cast to an

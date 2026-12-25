@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [expr.log.and], [expr.log.or], [expr.cond], [expr.comma]: the
    right operand of && and || evaluated only when the left does not
    decide, one operand of ?: evaluated, a comma's left operand first */

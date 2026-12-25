@@ -1,4 +1,5 @@
-cxx_deallocation_first_parameter.cpp:6:3: error: the first parameter of a deallocation function shall be of type void* ([basic.stc.dynamic.deallocation])
+cxx_deallocation_first_parameter.cpp:6:8: error: first parameter of 'operator delete' must have type 'void *' [basic.stc.dynamic.deallocation]
     6 |   void operator delete(X *);
-      |   ^
+      |        ^
 1 error generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

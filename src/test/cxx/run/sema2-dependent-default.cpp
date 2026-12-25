@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.param]/12: a default template-argument after a dependent one, of
    a type, of a type naming an earlier one, and of a value */
 template<class T> struct Id { typedef T type; };

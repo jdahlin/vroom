@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [expr.new]/19: no allocation function taking the alignment matches a
 // placement new of an over-aligned type, so the alignment argument is
 // removed, also when one candidate alone takes that many arguments

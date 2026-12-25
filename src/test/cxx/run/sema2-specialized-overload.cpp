@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.expl.spec]/1: an explicit specialization of one overloaded function template leaves the other's specialization with the same arguments implicitly instantiated */
 struct Register {
     int code;

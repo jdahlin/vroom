@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:gnu_attributes]: a typedef-name aligned as its type is already is no
    other alignment for an expression of the type to carry ([impl.clang]: in a
    packed class either) */

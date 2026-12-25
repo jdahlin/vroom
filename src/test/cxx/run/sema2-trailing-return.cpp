@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [dcl.fct]/2: trailing-return-types, of functions, member functions and
 // function templates.
 typedef int Int;

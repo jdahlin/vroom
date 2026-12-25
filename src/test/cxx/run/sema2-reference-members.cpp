@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [class.mem] const and reference data members: a reference member
    holds the address of its object ([dcl.ref]), read and written through;
    const members from braced lists, default member initializers and

@@ -1,4 +1,9 @@
-cxx_cxx98_template_address_argument.cpp:13:3: error: a non-type template argument for a template parameter of pointer type must have its address taken ([temp.arg.nontype])
+cxx_cxx98_template_address_argument.cpp:13:3: error: non-type template argument is not a constant expression [temp.arg.nontype]
+   12 | extern int *const p;
+      |                   - declared here
    13 | A<p> b;
-      |   ^
+      |   ^ initializer of 'p' is unknown
+cxx_cxx98_template_address_argument.cpp:13:3: note: initializer of 'p' is unknown
+cxx_cxx98_template_address_argument.cpp:12:19: note: declared here
 1 error generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

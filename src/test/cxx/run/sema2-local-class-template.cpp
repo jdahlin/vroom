@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fno-rtti */
+/* cxx-run-flags: -std=c++20  -fno-rtti */
 /* [class.local] in templates: each instantiation of the function has a
    class of its own ([temp.inst]) */
 extern "C" int printf(const char *, ...);

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [impl.clang]: a defaulted comparison declared constexpr may convert its operands by a function that is not (v8::base::Flags of a std::atomic); the other instances stay constant expressions */
 struct Atomic {
     int v;

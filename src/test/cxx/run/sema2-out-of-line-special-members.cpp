@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.mem.func], [temp.mem], [temp.spec.partial.member]: constructors,
 // delegating ones and constructor templates, destructors, conversion
 // functions, members of member classes, of member class templates and of

@@ -1,7 +1,8 @@
 # Sharing a header prefix between C++ files
 
-Status (2026-12-24): works for the first analysis; `sema2` refuses it ("-fsema2 has
-no prefix yet").  This replaces `PLAN-cxx-snapshot.md`: of its steps
+Status (2026-12-25): removed.  It was built on the first C++ analysis and went with it; `-fcxx-prefix=` and `vbuild
+--shared-prefix` are errors.  The code is at commit `289b103f21`.  What follows describes it as it was, for whoever builds
+it again on `sema2/`.  This replaces `PLAN-cxx-snapshot.md`: of its steps
 CS1-CS8 the parts below are open, the rest is done or no longer applies (vccd, which ran
 the workers, is gone); git history has its measurements.
 

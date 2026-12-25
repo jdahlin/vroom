@@ -1,7 +1,8 @@
-cxx_cxx03_nontype_address_no_entity.cpp:6:1: error: a string literal object, or a subobject of one, as the argument of a pointer or reference parameter ([temp.arg.nontype])
+cxx_cxx03_nontype_address_no_entity.cpp:6:3: error: pointer to subobject of string literal is not allowed in a template argument [temp.arg.nontype]
     6 | C<"baz"> c;
-      | ^
-cxx_cxx03_nontype_address_no_entity.cpp:9:1: error: the argument of a pointer or reference parameter shall name an object or function ([temp.arg.nontype])
+      |   ^
+cxx_cxx03_nontype_address_no_entity.cpp:9:5: error: non-const reference cannot bind to bit-field 'bitfield' [class.bit]
     9 | Y<x.bitfield> y;
-      | ^
+      |     ^
 2 errors generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

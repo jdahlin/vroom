@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fno-rtti */
+/* cxx-run-flags: -std=c++20  -fno-rtti */
 /* [class.compare.default]/6: the members of an anonymous struct are compared as the class's own.  (clang 23
    accepts this and crashes making the code.) */
 /* ([cmp.categories], the part used here) */

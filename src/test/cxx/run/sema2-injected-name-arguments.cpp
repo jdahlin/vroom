@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.local]/1: in an explicit specialization the injected-class-name with
 // arguments names the template, so `Typ<B>::type` is that specialization's
 // member, a type, as a template argument too

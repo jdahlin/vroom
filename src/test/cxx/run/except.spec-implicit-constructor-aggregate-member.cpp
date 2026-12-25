@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [except.spec]/7, /8: an implicit constructor's exception specification
 // with default member initializers that build an aggregate in place (one with
 // a member that has a destructor) or call a function

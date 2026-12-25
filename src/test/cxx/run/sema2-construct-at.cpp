@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [expr.const]/6: std::construct_at and the placement new in it, in constant
    evaluation and at run time */
 namespace std

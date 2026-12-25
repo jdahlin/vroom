@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [dcl.init]/16 direct-initialization by ( expression ),
    [dcl.init.list]/3.9 list-initialization by { element } and = { element },
    /3.11 value-initialization by {}: zero ([dcl.init]/6); constants that

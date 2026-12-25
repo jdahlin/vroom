@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 T7: abstract declarators the standard forbids, on clang's
    lines */
 void a(int &*);                /* [dcl.ref]/5 */

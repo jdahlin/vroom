@@ -215,6 +215,11 @@ auto &DataMember::mutable_record(Context &context)
     return context.get_record(*this);
 }
 
+void Class::mark_aggregate_despite_constructors(Context &context)
+{
+    mutable_record(context).aggregate_despite_constructors = true;
+}
+
 void Class::record_properties(Context &context, const ClassProperties &found)
 {
     auto &record = mutable_record(context);

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fno-rtti */
+/* cxx-run-flags: -std=c++20  -fno-rtti */
 /* [class.conv.fct]/4, [over.match.conv], [temp.deduct.conv]: which conversion
    function is chosen: by the object's constness, the destination, the
    order of templates; one a using-declaration introduces; the temporaries

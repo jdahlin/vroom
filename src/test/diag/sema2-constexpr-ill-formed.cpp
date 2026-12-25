@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.constexpr], [basic.start.main]: what constexpr and consteval may
    not do */
 constexpr int a;              /* /10: not initialized */

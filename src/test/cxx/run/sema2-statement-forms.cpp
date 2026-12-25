@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: case ranges ([ext:gnu_case_ranges]), condition declarations, labels
    and gotos, executed, evaluated at compile time and instantiated */
 extern "C" int putchar(int);

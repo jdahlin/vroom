@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: assume, fallthrough and likely on statements, as clang takes them */
 int g(); 
 constexpr int f(int b) { [[assume(b > 0)]]; [[clang::assume(b != 3)]]; __attribute__((assume(b != 4))); return b; }

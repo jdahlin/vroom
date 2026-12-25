@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [abi:mangle.function-type] the parameter types of a function's
    symbol: builtin types, the ellipsis, class types and the substitutions
    of their names and prefixes ([abi:mangling-compression]) */

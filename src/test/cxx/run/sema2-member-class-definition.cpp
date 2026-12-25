@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.nest]/3: a member class defined outside its class, used as a
    base, its members naming the enclosing class's */
 namespace n

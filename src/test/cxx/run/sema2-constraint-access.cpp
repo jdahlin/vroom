@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.constr.atomic], [class.access]/1: what a member template's
 // constraints name is checked as its declaration does
 template <class... C> constexpr bool all = (C::value && ...);

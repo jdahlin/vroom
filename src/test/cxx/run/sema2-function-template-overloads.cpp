@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: function templates overloaded ([temp.over.link]/7: another
    function type or template-head is another template), redeclared (a
    declaration, then a definition naming its parameters anew), overloaded

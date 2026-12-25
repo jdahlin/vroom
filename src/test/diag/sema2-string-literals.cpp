@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [lex.string]: a string-literal's type in diagnostics, and what an
    unnamed class's type prints as */
 int *number = "text";

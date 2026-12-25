@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-requires: os!=windows */
 /* [temp.dep]/2: `this` in a template is type-dependent: an operator of it and of another class's object is chosen in
    each specialization (HarfBuzz's this+offset) */

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++23 -fsema2 */
+/* diag-vxx-flags: -std=c++23  */
 /* P0847R7 (C++23 [dcl.fct]/6): where an explicit object parameter may not be */
 struct A {
     static void b(this A);

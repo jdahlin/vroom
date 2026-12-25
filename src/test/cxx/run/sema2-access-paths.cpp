@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [class.access.base]/4, /5: access along the inheritance path, in
    context: a private base's members and the conversion to it inside the
    derived class, through a friend of an intermediate base (the

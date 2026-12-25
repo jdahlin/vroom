@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [namespace.udecl]/20, [expr.type.conv]: Ex(e), of a typedef-name that
    using typename introduces from a dependent base */
 struct Sem { struct Ex { int v; constexpr explicit Ex(int i) : v(i) {} }; int e = 0; constexpr void set(Ex x) { e = x.v; } };

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.deduct]/8, [class.access]/4: what a substituted declaration names is
 // checked as its template's declaration does: a private member of a base of
 // the class, and of the class itself in default template arguments

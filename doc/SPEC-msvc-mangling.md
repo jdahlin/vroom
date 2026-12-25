@@ -1,10 +1,13 @@
 # Microsoft x64 C++ mangling: implemented rules
 
-This is a working specification for the rules implemented in
+Status (2026-12-25): the mangler went with the first C++ analysis (last at commit `289b103f21`, where the paths below are),
+and v++ makes no C++ code for the target until `sema2/` has one.
+
+This is a working specification for the rules that were implemented in
 `src/frontend/cplusplus/abi/microsoft/mangling.cpp`, not a complete Microsoft
 ABI. `--target=x86_64-pc-windows-msvc -c` writes objects with these names; a name
 the mangler refuses gets its Itanium name (`abi/names/names.cpp`), which cannot link
-with cl's objects, and `-fsema2` uses Itanium names throughout. The x64
+with cl's objects. The x64
 reference is MSVC 19.52.37025 (`cl /std:c++20`) in the Windows VM; clang 23's
 `x86_64-pc-windows-msvc` target is a second reference. The fixtures in
 `src/test/cxx/mangle-ms/` record individual expected symbols;

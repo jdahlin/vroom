@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: a constrained alias template with a dependent argument in an alias
    template's definition is checked where that alias is used */
 template<class T> concept Small = sizeof(T) <= 4;

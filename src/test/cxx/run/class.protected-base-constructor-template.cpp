@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [class.protected]/1: a derived class's mem-initializer names the base's
 // protected constructor template, whose instantiation constructs a base of
 // its own (ANGLE's TSymbol, privately derived from NonCopyable)

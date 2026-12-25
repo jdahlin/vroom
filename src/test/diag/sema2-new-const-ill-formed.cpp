@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [dcl.init]/7: "If a program calls for the default-initialization of an
    object of a const-qualified type T, T shall be a const-default-
    constructible class type or array thereof." */

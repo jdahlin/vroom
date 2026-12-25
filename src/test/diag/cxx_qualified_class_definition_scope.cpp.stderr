@@ -1,13 +1,14 @@
-cxx_qualified_class_definition_scope.cpp:9:18: error: the class-head-name of a qualified class definition shall name a class declared in the nominated namespace ([class.pre])
+cxx_qualified_class_definition_scope.cpp:9:18: error: no struct named 'E' in namespace 'cwg417' [basic.lookup.qual]
     9 |   struct cwg417::E {};
       |                  ^
-cxx_qualified_class_definition_scope.cpp:10:32: error: a qualified class definition shall appear in a namespace enclosing its declaration ([class.pre])
+cxx_qualified_class_definition_scope.cpp:10:32: error: cannot define or redeclare 'G' here because namespace 'cwg417::M' does not enclose namespace 'cwg417' [class.nest]
    10 |   namespace M { struct cwg417::G {}; }
       |                                ^
-cxx_qualified_class_definition_scope.cpp:11:13: error: the class-head-name of a qualified class definition shall name a class declared in the nominated namespace ([class.pre])
+cxx_qualified_class_definition_scope.cpp:11:13: error: no class named 'DT' is declared there [class.pre]
    11 |   struct N::DT {};
       |             ^
-cxx_qualified_class_definition_scope.cpp:12:13: error: the class-head-name of a qualified class definition shall name a class declared in the nominated namespace ([class.pre])
+cxx_qualified_class_definition_scope.cpp:12:13: error: no class named 'Q' is declared there [class.pre]
    12 |   struct N::Q {};
       |             ^
 4 errors generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

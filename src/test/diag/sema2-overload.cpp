@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [over.match.best]: calls overload resolution decides; no diagnostic.
    One viable candidate of two (f(int) cannot take two arguments); an
    exact match beats the ellipsis (h); a variadic function with and

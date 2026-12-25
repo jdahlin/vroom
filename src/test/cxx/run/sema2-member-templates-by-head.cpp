@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.dep]/1: in a member of the current instantiation, a call of member
    function templates of one parameter list, told apart by template heads
    that name the class's parameter, is chosen at instantiation */

@@ -1,5 +1,4 @@
 // std: c++20
-/* cxx-run-flags: -fsema2 */
 /* cxx-run-requires: os!=windows */
 /* [ext:gnu_vector_size] vectors of __int128: operators, conversions,
    shuffles, constants and how they are passed */

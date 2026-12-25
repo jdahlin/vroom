@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [class.compare.default]/1, [class.virtual]: a comparison defaulted
    in its class but declared before it, and the operator== a defaulted
    operator<=> declares, on clang's lines */

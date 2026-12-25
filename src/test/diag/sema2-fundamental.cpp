@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [basic.fundamental], [dcl.type.simple]: every row of Table 14, keywords
    in any order */
 bool b;

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* Deleted function templates ([dcl.fct.def.delete]), their explicit
    specializations defined ([temp.expl.spec]/10), braced default arguments
    and constrained template template-arguments ([temp.arg.template]/3). */

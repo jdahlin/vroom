@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [except.spec]/13: the exception specification of a specialization is
    found when the function is named, here as the one a template-id or a
    target type chooses of an overload set ([over.over]) */

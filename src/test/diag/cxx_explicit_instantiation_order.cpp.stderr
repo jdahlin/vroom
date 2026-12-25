@@ -1,7 +1,11 @@
-cxx_explicit_instantiation_order.cpp:21:37: error: an explicit specialization of a variable template shall be declared in a namespace that encloses the template's ([temp.expl.spec])
+cxx_explicit_instantiation_order.cpp:21:56: error: variable template specialization of 'pi' not in a namespace enclosing 'n1' [temp.expl.spec]
    21 | namespace use { using namespace n1; template <> double pi<double> = 5.2; }
-      |                                     ^
-cxx_explicit_instantiation_order.cpp:19:1: error: an explicit instantiation of a function template not defined in the translation unit ([temp.explicit])
+      |                                                        ^
+cxx_explicit_instantiation_order.cpp:19:15: error: explicit instantiation of undefined function template 'f2' [temp.explicit]
+   18 | template <typename T> void f2(T);
+      |                            - explicit instantiation refers here
    19 | template void f2(int);
-      | ^
+      |               ^
+cxx_explicit_instantiation_order.cpp:18:28: note: explicit instantiation refers here
 2 errors generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

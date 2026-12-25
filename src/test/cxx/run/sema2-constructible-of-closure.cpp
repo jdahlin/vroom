@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -w */
+/* cxx-run-flags: -std=c++20  -w */
 /* a closure type, a class without a name, asked whether it is constructible
    from an argument none of its constructors takes */
 struct B {

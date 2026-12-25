@@ -7,7 +7,7 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O1
- * FLAGS: -std=c++20 -fsema2
+ * FLAGS: -std=c++20
  * MATCH: less: cmpps\s
  * NO-MATCH: less: ucomiss|\(%rsp\)
  * MATCH: pick: pand

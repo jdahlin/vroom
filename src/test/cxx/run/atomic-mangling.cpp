@@ -1,5 +1,4 @@
 // std: c++20
-/* cxx-run-flags: -fsema2 */
 /* [abi:mangling-qualified]: _Atomic(T) is the vendor qualified type
    U7_Atomic, clang's, wherever a type is written in a name; the object's
    symbols are compared with clang's (atomic-mangling.symbols) */

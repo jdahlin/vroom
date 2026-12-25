@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fno-rtti */
+/* cxx-run-flags: -std=c++20  -fno-rtti */
 /* [class.union.anon]: the members of anonymous unions and structs by name:
    members, constructors, default member initializers, aggregates, templates,
    constant evaluation, a namespace's and a block's

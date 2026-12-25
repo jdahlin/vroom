@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.deduct.call]/4.3, /5: a base class that gives no deduction with the
 // explicit argument has its own bases tried
 typedef unsigned long size_t;

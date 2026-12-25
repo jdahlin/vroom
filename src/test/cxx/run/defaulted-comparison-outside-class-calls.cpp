@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [dcl.fct.def.default]/5: a comparison defaulted after its class is defined there, whether this unit uses it or
 // not, and so are the specializations it calls (they were undefined symbols).
 template <class T> struct Ref {

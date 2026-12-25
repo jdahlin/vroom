@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.dep.expr], [temp.dep.constexpr], [temp.names]: values named through a
    dependent qualifier */
 struct Op {

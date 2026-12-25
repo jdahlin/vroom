@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 struct X { template <class U> struct C {}; template <class U> void f(U); void g(); };
 struct E1 { template <class U> friend struct X::C<U>; };
 struct E2 { template <class T> template <class U> friend struct X::C; };

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 template <typename T> struct A {
     enum class E;
     template <class U> requires(sizeof(U) > 1) static int f();

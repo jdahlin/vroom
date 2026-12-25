@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [ext:clang_builtin_functions] __builtin_reduce_max and _min of vectors of
 // floating-point lanes: the greatest and least lane that is a number
 typedef float F4 __attribute__((vector_size(16)));

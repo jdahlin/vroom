@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* a member whose declaration was refused is looked up in the pattern the
    class was instantiated from: the primary's or the partial's, not the
    other's */

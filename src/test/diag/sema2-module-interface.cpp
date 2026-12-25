@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: export-declarations that are well-formed: a redeclaration is
    implicitly exported ([module.interface]/6), an exported const has external
    linkage (its example 5), what names nothing may be exported (P2615R1), and

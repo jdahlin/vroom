@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.dep.type]/6: a range-for over an object of the current instantiation
    whose begin() and end() a dependent base has, here in a lambda too */
 struct It {

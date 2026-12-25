@@ -1,4 +1,3 @@
-vcc: note: -fsema2: analysed what parsed, after syntax errors
 sema2-declaration-rules-ill-formed.cpp:100:14: error: a type-name that lookup finds declared, not an undeclared name ([basic.lookup.unqual])
   100 | struct ABC { ABCD ptr; };
       |              ^

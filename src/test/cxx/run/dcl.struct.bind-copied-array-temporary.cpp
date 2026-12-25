@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [dcl.struct.bind]/1: a binding without a ref-qualifier copies the array, so
 // the temporary the array is part of ends with the full-expression
 // ([class.temporary]/4); a reference binding extends it (/6).

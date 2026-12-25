@@ -1,4 +1,4 @@
-/* diag-mode: -c */ /* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-mode: -c */ /* diag-vxx-flags: -std=c++20 */
 // [ext:clang_diagnose_if]: its condition is not manifestly constant-evaluated,
 // an enable_if's is
 constexpr bool ice() { return __builtin_is_constant_evaluated(); }

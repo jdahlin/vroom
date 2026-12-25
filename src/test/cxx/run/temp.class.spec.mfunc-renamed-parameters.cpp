@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++17 -fsema2 */
+/* cxx-run-flags: -std=c++17 */
 // [temp.class.spec.mfunc]/1, [temp.local]: a member of a partial specialization
 // defined outside it with template parameters of other names
 template <class T> struct Result {

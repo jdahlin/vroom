@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* [expr.prim.fold]/1: .* and ->* as fold-operators; [expr.prim.req.compound]:
    a concept whose default argument names the constrained type; [expr.new]/8:
    a bound is not manifestly constant-evaluated */

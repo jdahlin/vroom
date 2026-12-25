@@ -1,4 +1,3 @@
-//% flags -fsema2
 /* [class.compare.default]: a class template's operator first used by a
    defaulted comparison is instantiated and defined there, and so is what its
    body uses (the program did not link) */

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -Wno-everything -Werror=writable-strings */
+/* diag-vxx-flags: -std=c++20  -Wno-everything -Werror=writable-strings */
 /* sema2: -Wno-everything, also of a warning of no group; a later -Werror=GROUP */
 struct Pair {
     int a, b;
