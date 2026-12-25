@@ -1,6 +1,6 @@
 # Modules in layers
 
-Steps LY0-LY8; LY0 and LY1 are done.  Update a step's status in the last section when it
+Steps LY0-LY8; LY0-LY2 are done.  Update a step's status in the last section when it
 changes.
 
 Goal: every module depends only on modules below it, a module's internals are
@@ -47,8 +47,8 @@ directory.  No code changes.
 
 | Edge | Includes | What it needs |
 |---|---|---|
-| `pp` -> `frontend/c` | `pp-internal.h:43` | `keywords.h`: identifier ids, directive names included |
-| `codegen` -> `driver` | `codegen-internal.h:72` | the phase timers, two lines at the end of `unit-emit.cpp` |
+| `pp` -> `frontend/c` (gone, LY1) | `pp-internal.h` | `keywords.h`: identifier ids, directive names included |
+| `codegen` -> `driver` (gone, LY2) | `codegen-internal.h` | the phase timers, two lines at the end of `unit-emit.cpp` |
 | `frontend/c` -> `driver` | `cc-internal.h:36` | the declaration cache, which works on the C parser's state and nothing of the driver's |
 | `frontend/c` -> `codegen` | `cc-internal.h:35`, `ast-builder.cpp:7`, `translation-unit.cpp:3`, `ast-builder.h:32` | `codegen_unit_emit`, `PrebuiltFunctions`, `codegen_label_reference` |
 
@@ -109,9 +109,9 @@ written where it does not belong hides an edge, as `pp.h` does for `diag/`.
 The ids stay in namespace `cc`; renaming them touches 22 files and can follow.
 Done.
 
-**LY2. The phase timers** (`phase_counters`, `phase_add`, `emit_nanoseconds`) from
-`driver.h` to `port/`.  `unit-emit.cpp:1172` also declares a
-`driver_emit_nanoseconds` that looks like a leftover of a rename: delete it.
+**LY2. The phase timers** from `driver.h` to `port/phase-times.h`: the counters by
+phase and the three times.  The totals of bytes and tokens stay the driver's.
+Done.
 
 **LY3. The declaration cache** to `frontend/c/`.  `sources.cmake` already takes it
 out of the driver's sources by hand, and that exception goes.  Outside C only
@@ -219,3 +219,6 @@ LY0 done 2026-12-25.  The baseline starts with 36 lines: 24 `above` (15 of them
 
 LY1 done 2026-12-25: every object identical but `keywords.cpp`'s, which moved.  35
 lines left in the baseline.
+
+LY2 done 2026-12-25: `codegen` includes nothing of the driver's.  Five files took
+`common/literal.h` through `driver.h` and now include it.  34 lines left.

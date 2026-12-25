@@ -3,6 +3,7 @@
  * xmm0-xmm3), else at 16 + 8g above the frame base (the caller's 32 bytes of shadow space below it). */
 
 #include <algorithm>
+#include "common/literal.h"
 #include "common/keep-extremum.h"
 
 #include "lowering-internal.h"

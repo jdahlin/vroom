@@ -17,6 +17,7 @@
 #include "port/jump.h"
 #include "port/path.h"
 #include "port/clock.h"
+#include "port/phase-times.h"
 #include "port/memory.h"
 #include "common/attributes.h"
 #include "port/fd.h"
@@ -1254,8 +1255,6 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
  * VCC_EMIT_REPEAT=N: generate N times over the same AST (profiling), write once.
  * A round that marks functions for inlining (need_fold) is generated again.
  */
-extern std::atomic<unsigned long long> driver_emit_nanoseconds;
-
 int codegen_unit_emit(cc::Context *c, const cc::Options *o);
 int codegen_unit_emit(cc::Context *c, const cc::Options *o)
 {
@@ -1301,9 +1300,9 @@ int codegen_unit_emit(cc::Context *c, const cc::Options *o)
     codegen_keep_free(&keep[1]);
     port::job_region_release(mfr, codegen_symbol_count(c) + 64);
     port::job_region_pool_give(&mfpool, mfr);
-    driver::emit_nanoseconds +=
+    port::emit_nanoseconds +=
         static_cast<unsigned long long>((port::clock_seconds() - t0) * 1e9);
-    driver::phase_add(driver::DriverPhaseEmit, v0);
+    port::phase_add(port::PhaseEmit, v0);
     return err;
 }
 } // namespace codegen

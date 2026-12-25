@@ -19,6 +19,7 @@
 #include "port/file.h"
 #include "port/path.h"
 #include "port/clock.h"
+#include "port/phase-times.h"
 #include <array>
 #include "port/fd.h"
 #include "common/attributes.h"
@@ -756,8 +757,8 @@ static void job_compile(driver::Job *job, pp::Context *p,
                 job->status = 0;
             }
         }
-        driver::compile_nanoseconds += driver::clock_nanoseconds() - t1;
-        driver::phase_add(driver::DriverPhaseCompile, v1);
+        port::compile_nanoseconds += driver::clock_nanoseconds() - t1;
+        port::phase_add(port::PhaseCompile, v1);
         driver::tokens_taken += pp::token_count(p);
         driver::tokens_skipped += pp::skipped_token_count(p);
     }

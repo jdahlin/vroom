@@ -21,6 +21,7 @@
 #ifndef VCC_CODEGEN_WALK_H
 #define VCC_CODEGEN_WALK_H
 #include <algorithm>
+#include "common/literal.h"
 #include "common/keep-extremum.h"
 
 #include "../codegen-internal.h"

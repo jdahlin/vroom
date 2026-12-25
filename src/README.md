@@ -65,7 +65,8 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   noprint pass`), job regions kept from one job
   to the next (`job-regions.h`), file mapping, reading and writing (`file.h`), clocks
   (`clock.h`), `std::thread`'s interface without a C++ library (`thread.h`;
-  test `src/test/port/thread-test.cpp`), thread counters (`performance-counters.h`), the stack guard
+  test `src/test/port/thread-test.cpp`), thread counters (`performance-counters.h`) and a job's by phase
+  (`phase-times.h`), the stack guard
   (`stack-guard.h`), CRC32C (`crc32c.h`), `-march=native` on x86
   (`x86native.h`), the shared thread pool and CPU budget (`task.h`,
   `vtask_*`: parallel-for, jobs, blocking regions;

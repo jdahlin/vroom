@@ -14,6 +14,7 @@
 #include "port/memory.h"
 #include "port/fd.h"
 #include "port/job-regions.h"
+#include "port/phase-times.h"
 #include "port/sync.h"
 #include <array>
 #include "driver-internal.h"
@@ -108,10 +109,7 @@ VPRIV int output_write(const char *cwd, const char *out, int outfd,
     return 0;
 }
 
-/* phase times over all -c jobs (ns): front end + codegen, assembler, finish + write */
-std::atomic<unsigned long long> compile_nanoseconds, emit_nanoseconds,
-    object_nanoseconds, object_bytes, tokens_taken, tokens_skipped;
-thread_local port::Perf phase_counters[driver::DriverPhaseCount];
+std::atomic<unsigned long long> object_bytes, tokens_taken, tokens_skipped;
 
 VPRIV unsigned long long clock_nanoseconds()
 {
@@ -220,8 +218,8 @@ VPRIV int object_write(const char *cwd, const char *out, int outfd, int errfd,
             port::vaddress_drop(driver::object_buffer + keep, drop);
         }
     }
-    driver::object_nanoseconds += driver::clock_nanoseconds() - t0;
-    driver::phase_add(driver::DriverPhaseObject, v0);
+    port::object_nanoseconds += driver::clock_nanoseconds() - t0;
+    port::phase_add(port::PhaseObject, v0);
     driver::object_bytes += n;
     return r;
 }

@@ -1,5 +1,4 @@
 # vtest --check layering: what is there today, to be taken out (doc/PLAN-layering.md); add no line
-above src/codegen/codegen-internal.h src/include/driver/driver.h
 above src/common/fail.cpp src/include/port/fd.h
 above src/common/fail.cpp src/include/port/sync.h
 above src/common/intern.cpp src/include/port/cpu.h
