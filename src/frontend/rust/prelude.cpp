@@ -1941,11 +1941,29 @@ pub mod sync;
 pub mod future;
 pub mod task;
 pub mod ffi;
-mod arch {
-    pub mod x86_64 { pub unsafe fn _mm_pause() {} }
-    pub mod aarch64 { pub unsafe fn __yield() {} }
-}
 mod unit;
+/* (of a later library, and used by crates that the ladder of
+   doc/PLAN-rust.md has: 1.58, 1.53) */
+impl<T> Option<T> {
+    pub unsafe fn unwrap_unchecked(self) -> T {
+        match self { Some(value) => value, None => crate::hint::unreachable_unchecked() }
+    }
+}
+impl<T, E> Result<T, E> {
+    pub unsafe fn unwrap_unchecked(self) -> T {
+        match self { Ok(value) => value, Err(_) => crate::hint::unreachable_unchecked() }
+    }
+}
+macro_rules! nonzero_zeros {
+    ($($name:ident)*) => { $(
+        impl crate::num::$name {
+            pub const fn leading_zeros(self) -> u32 { self.get().leading_zeros() }
+            pub const fn trailing_zeros(self) -> u32 { self.get().trailing_zeros() }
+        }
+    )* }
+}
+nonzero_zeros! { NonZeroU8 NonZeroU16 NonZeroU32 NonZeroU64 NonZeroU128 NonZeroUsize
+    NonZeroI8 NonZeroI16 NonZeroI32 NonZeroI64 NonZeroI128 NonZeroIsize }
 /* (of a later library, which the 2021 edition needs) */
 impl<T, const N: usize> IntoIterator for [T; N] {
     type Item = T;
@@ -2013,6 +2031,87 @@ std::string_view prelude_source(bool has_core)
     if (has_core)
         return {core_source.data(), core_source.size()};
     return {own_source.data(), own_source.size()};
+}
+
+/* what modules of the library have in versions after 1.49, whose files are
+   read: only what a crate was found to need */
+static constexpr auto core_newer = std::to_array<NewerSource>({
+    {.module = "ptr", .text = R"rust(
+/* 1.51 */
+#[macro_export]
+macro_rules! __addr_of { ($place:expr) => { &raw const $place }; }
+#[macro_export]
+macro_rules! __addr_of_mut { ($place:expr) => { &raw mut $place }; }
+pub use crate::{__addr_of as addr_of, __addr_of_mut as addr_of_mut};
+)rust"},
+    /* (every type is both, to this compiler; std has two of its own) */
+    {.module = "panic", .text = R"rust(
+/* 1.56: before it, in std alone */
+pub auto trait UnwindSafe {}
+pub auto trait RefUnwindSafe {}
+)rust"},
+    {.module = "char", .text = R"rust(
+/* 1.59 */
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub struct TryFromCharError(());
+impl crate::fmt::Display for TryFromCharError {
+    fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
+        crate::fmt::Display::fmt("unicode code point out of range", f)
+    }
+}
+impl crate::convert::TryFrom<char> for u8 {
+    type Error = TryFromCharError;
+    fn try_from(c: char) -> Result<u8, TryFromCharError> {
+        if c as u32 > 0xff {
+            return Err(TryFromCharError(()));
+        }
+        Ok(c as u32 as u8)
+    }
+}
+)rust"},
+});
+static constexpr auto alloc_newer = std::to_array<NewerSource>({
+    {.module = "vec",
+     .text = R"rust(
+/* 1.61, and retain as it has been since 1.52: each one that goes is dropped
+   before the next is asked for */
+impl<T> Vec<T> {
+    pub fn retain<F: FnMut(&T) -> bool>(&mut self, mut keep: F) {
+        self.retain_mut(|one| keep(one));
+    }
+    pub fn retain_mut<F: FnMut(&mut T) -> bool>(&mut self, mut keep: F) {
+        let count = self.len();
+        let mut kept = 0;
+        unsafe {
+            /* (nothing twice if one of them panics) */
+            self.set_len(0);
+            let all = self.as_mut_ptr();
+            for i in 0..count {
+                let one = all.add(i);
+                if !keep(&mut *one) {
+                    ptr::drop_in_place(one);
+                    continue;
+                }
+                if kept < i {
+                    ptr::copy_nonoverlapping(one, all.add(kept), 1);
+                }
+                kept += 1;
+            }
+            self.set_len(kept);
+        }
+    }
+}
+)rust",
+     .replaced = "retain"},
+});
+
+List<const NewerSource> newer_sources(bool of_alloc)
+{
+    if (of_alloc)
+        return {.items = alloc_newer.data(),
+                .count = static_cast<uint32_t>(alloc_newer.size())};
+    return {.items = core_newer.data(),
+            .count = static_cast<uint32_t>(core_newer.size())};
 }
 
 } // namespace rust

@@ -86,6 +86,39 @@ static bool parse_file(Unit &unit, const CompileOptions &options,
     return true;
 }
 
+/* the methods called name of the types' own that the module has */
+static void leave_out(Unit &unit, const Module *of, const char *name)
+{
+    for (Impl *i : unit.impls) {
+        if (i->module != of || i->trait_path)
+            continue;
+        OwnedArray<Function *> kept;
+        for (Function *f : i->functions)
+            if (!unit.is_named(f->name, name))
+                kept.append(f);
+        i->functions = unit.pool.list(kept);
+    }
+}
+
+/* what the modules of core or alloc that are there have in later versions */
+static void read_newer(Unit &unit, const Sources &sources, Module *crate)
+{
+    for (const NewerSource &newer : newer_sources(crate == unit.alloc)) {
+        Module *into = nullptr;
+        for (Module *m : unit.modules)
+            if (m->parent == crate && unit.is_named(m->name, newer.module))
+                into = m;
+        if (into && newer.replaced)
+            leave_out(unit, into, newer.replaced);
+        if (into)
+            parse_crate(unit,
+                        unit.add_source(
+                            file_of(unit, sources, "library/core/src/<newer>"),
+                            newer.text.data(), newer.text.size()),
+                        into);
+    }
+}
+
 /* alloc, std and the crates std needs */
 static bool read_library(Unit &unit, const CompileOptions &options,
                          const Sources &sources)
@@ -95,6 +128,7 @@ static bool read_library(Unit &unit, const CompileOptions &options,
                     file_of(unit, sources, "library/alloc/src/lib.rs"),
                     unit.alloc, source))
         return false;
+    read_newer(unit, sources, unit.alloc);
     if (sources.has_standard)
         for (const Vendored &crate : vendored) {
             Module *root = library_crate(unit);
@@ -291,6 +325,13 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     const std::string_view text = prelude_source(sources.has_core);
     parse_crate(unit, unit.add_source(path, text.data(), text.size()),
                 unit.core);
+    const std::string_view arch = arch_source(unit.architecture() == "aarch64");
+    parse_crate(
+        unit,
+        unit.add_source(file_of(unit, sources, "library/core/src/<arch>"),
+                        arch.data(), arch.size()),
+        unit.core);
+    read_newer(unit, sources, unit.core);
     if (sources.has_core && !read_library(unit, options, sources))
         return false;
     if (unit.errors)

@@ -1,0 +1,31 @@
+vtest-expect exit=0
+drop 1 0
+drop 2 0
+drop 10 0
+drop 11 0
+drop 20 0
+drop 23 0
+drop 26 0
+drop 24 0
+drop 25 0
+drop 21 0
+drop 30 0
+partial
+k 28
+z
+drop 40 0
+end
+drop 50 0
+drop 55 0
+drop 51 0
+drop 52 0
+drop 53 0
+drop 54 0
+drop 28 0
+drop 31 0
+drop 29 0
+drop 22 0
+drop 27 0
+drop 12 0
+drop 13 0
+drop 3 0

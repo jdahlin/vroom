@@ -225,6 +225,10 @@ bool Checker::coerce(Expression *e, Type *to)
     if (from->is(Type::Kind::Definition) && to->is(Type::Kind::Function)) {
         SignatureTypes signature = program.signature_of(from);
         Convention convention = from->function->convention();
+        /* (reference.attributes.codegen.target_feature: a safe one is an
+           unsafe fn but where its features are given) */
+        if (!to->convention.is_unsafe && (from->function->features & ~features))
+            return false;
         convention.is_unsafe = convention.is_unsafe || to->convention.is_unsafe;
         if (!types.unify(types.function(signature.parameters, signature.result,
                                         convention),

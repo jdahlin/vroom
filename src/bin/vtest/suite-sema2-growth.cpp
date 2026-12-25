@@ -2,7 +2,7 @@
  * The sema2-growth suite: what the analysis (-fsema2) of a program shape costs at a size and at four
  * times that size.  A walk that asks each path instead of each class, or compares each declaration
  * with all the others, passes every other suite and never ends on a large program.  Each shape is
- * written here, compiled with -fsyntax-only in this thread, and its cost read from the thread's
+ * written here, compiled with -fsyntax-only (or, for what only the symbols ask, to an object) in this thread, and its cost read from the thread's
  * counter: instructions, else cycles, else processor time.  `most` is the largest quotient
  * of the two costs: 8 for a shape that is to be linear (4), 32 for one that is quadratic (16; clang
  * is too), where a cubic one is 64 and one that doubles with each level 2^15 and more.
@@ -25,10 +25,12 @@ namespace
 {
 
 struct Shape {
-    const char *name;
-    int size;
-    int most;
-    void (*write)(FILE *f, int n);
+    const char *name = nullptr;
+    int size = 0;
+    int most = 0;
+    void (*write)(FILE *f, int n) = nullptr;
+    /* compiled to an object: its cost is of the symbols */
+    bool emitted = false;
 };
 
 /* each of the N classes has two members of the one before */
@@ -297,7 +299,67 @@ void layout_pairs(FILE *f, int n)
             n, n, n, n);
 }
 
-constexpr std::array<Shape, 21> shapes = {{
+/* a symbol numbers its closure type among the unit's */
+void closures(FILE *f, int n)
+{
+    fputs("template <class F> int call(F f) { return f(); }\n", f);
+    for (int i = 0; i < n; i++)
+        fprintf(f, "int g%d() { return call([] { return %d; }); }\n", i, i);
+}
+
+/* ... and a local class among its function's */
+void local_classes(FILE *f, int n)
+{
+    fputs("template <class T> int value(T t) { return t.v; }\n", f);
+    for (int i = 0; i < n; i++)
+        fprintf(f,
+                "int g%d() { struct L { int v = 1; }; return value(L{}); }\n",
+                i);
+}
+
+/* each specialization looks for an earlier operator== of its parameters */
+void befriending_specializations(FILE *f, int n)
+{
+    fputs("template <int> struct T { friend bool operator==(const T &, "
+          "const T &) { return true; } };\n",
+          f);
+    for (int i = 0; i < n; i++)
+        fprintf(f, "T<%d> v%d;\n", i, i);
+}
+
+/* a list is ranked and then converted, with the lists in it */
+void nested_initializer_lists(FILE *f, int n)
+{
+    fputs("namespace std { using size_t = decltype(sizeof 0);\n"
+          "template <class E> class initializer_list { const E *first; "
+          "size_t count; }; }\n"
+          "template <class T> struct V { V(); V(const V &); V(V &&); "
+          "V(std::initializer_list<T>); };\n",
+          f);
+    for (int i = 0; i < n; i++)
+        fputs("V<", f);
+    fputs("int", f);
+    for (int i = 0; i < n; i++)
+        fputs(">", f);
+    fputs(" v = ", f);
+    for (int i = 1; i < n; i++)
+        fputs("{{}, ", f);
+    fputs("{1, 2}", f);
+    for (int i = 1; i < n; i++)
+        fputs("}", f);
+    fputs(";\n", f);
+}
+
+/* each parameter's name is unlike those before it */
+void parameters(FILE *f, int n)
+{
+    fputs("int f(int a", f);
+    for (int i = 0; i < n; i++)
+        fprintf(f, ", int a%d", i);
+    fprintf(f, ") { return a%d; }\n", n - 1);
+}
+
+constexpr std::array<Shape, 26> shapes = {{
     {.name = "nested-braces", .size = 5, .most = 8, .write = nested_braces},
     {.name = "throwing-construction",
      .size = 5,
@@ -358,6 +420,25 @@ constexpr std::array<Shape, 21> shapes = {{
      .most = 8,
      .write = subobject_traits},
     {.name = "layout-pairs", .size = 5, .most = 8, .write = layout_pairs},
+    {.name = "closures",
+     .size = 500,
+     .most = 8,
+     .write = closures,
+     .emitted = true},
+    {.name = "local-classes",
+     .size = 4000,
+     .most = 8,
+     .write = local_classes,
+     .emitted = true},
+    {.name = "befriending-specializations",
+     .size = 1000,
+     .most = 8,
+     .write = befriending_specializations},
+    {.name = "nested-initializer-lists",
+     .size = 4,
+     .most = 32,
+     .write = nested_initializer_lists},
+    {.name = "parameters", .size = 8000, .most = 8, .write = parameters},
 }};
 
 /* what this thread has spent, in the counter's own unit */
@@ -393,12 +474,13 @@ Cost cost_of(const Shape &shape, int n, const char *directory)
         return {.why = text_format("cannot write %s", path)};
     shape.write(f, n);
     fclose(f);
-    std::array<char *, 6> argv = {text_dup("-std=c++20"),
-                                  text_dup("-fsema2"),
-                                  text_dup("-fsyntax-only"),
-                                  text_dup("-ftemplate-depth=1000"),
-                                  text_dup("-w"),
-                                  file};
+    const char *output = "-fsyntax-only";
+    if (shape.emitted)
+        output = "-c";
+    std::array<char *, 6> argv = {
+        text_dup("-std=c++20"), text_dup("-fsema2"),
+        text_dup(output),       text_dup("-ftemplate-depth=1000"),
+        text_dup("-w"),         file};
     Cost cost;
     for (int i = 0; i < 3; i++) {
         char *err = nullptr;

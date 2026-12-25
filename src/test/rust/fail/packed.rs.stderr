@@ -1,0 +1,18 @@
+packed.rs:8:18: error: reference to field of packed struct is unaligned [E0793]
+    8 |     let bad = &p.b;
+      |                  ^
+packed.rs:9:19: error: reference to field of packed struct is unaligned [E0793]
+    9 |     let bad2 = &p.d[1];
+      |                   ^
+packed.rs:10:22: error: reference to field of packed struct is unaligned [E0793]
+   10 |     println!("{}", p.b);
+      |                      ^
+packed.rs:11:16: error: reference to field of packed struct is unaligned [E0793]
+   11 |     let P { b: ref bad3, .. } = p;
+      |                ^
+packed.rs:12:15: error: reference to field of packed struct is unaligned [E0793]
+   12 |     let n = p.b.clone();
+      |               ^
+packed.rs:15:19: error: reference to field of packed struct is unaligned [E0793]
+   15 |     let bad4 = &f.c;
+      |                   ^

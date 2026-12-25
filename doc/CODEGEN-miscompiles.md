@@ -103,6 +103,45 @@ Template:
 - **Class**: a layout rule of clang's that the ABI's text does not have.
 - **Structure**: none known; random class layouts compared with clang's by hand would have found it.
 
+### 2026-12-25 Rust: a value in a packed type is dropped where it is not aligned
+- **Symptom**: a destructor runs with a `self` that is not aligned.  Rust only, found by a review; every
+  level and target.  With a field of 16 bytes' alignment it can fault.
+- **Reduced**: `#[repr(C, packed)] struct P { a: u8, x: L }`, `v[0].x = L(2);`, where `L(u64)` has a
+  destructor that prints its address; also the rest of `p.i` after `p.i.x` is moved out.
+- **Root cause**: the copy to an aligned slot was made for a field directly in a packed type.  An
+  assignment did not ask at all, and a field of a field, or an element, asked only the nearest type.
+- **Why nothing caught it**: the test (`rust/run/packed.rs`) let whole values go out of scope, and x86-64
+  allows the access.
+- **Fix and test**: `FunctionLowering::packed_around` looks at the whole place, and every drop in a
+  packed place goes through `aligned`.  `rust/run/packed-drop.rs`, which fails without the fix.
+- **Class**: a new one: an address that claims more alignment than it has.
+- **Structure**: an address carries the alignment it is known to have, so that passing it on as a
+  reference to a type that needs more is an internal error.
+
+### 2026-12-25 Rust: `extern "C"` has a `__m128i` in integer registers
+- **Symptom**: C and Rust functions that pass each other vectors read the wrong registers.  Rust only,
+  found by a review; x86-64, every level.
+- **Reduced**: `extern "C" { fn c_add(a: __m128i, n: i32, b: __m128i) -> __m128i; }`, defined in C.
+- **Root cause**: the front end's `__m128i` is a struct of two `i64`, and was classified as one.
+- **Why nothing caught it**: Rust called only Rust, where both sides had the same mistake.
+- **Fix and test**: the type is marked as a vector (`Representation::is_vector`) and
+  `PassingRules::vector` says where it goes; a `__m256i` is refused.  `rust/run/core-arch-abi.rs`, linked
+  with a C file, which fails without the fix.
+- **Class**: a new one: two languages disagree about a call.
+- **Structure**: `vtest` for calls between Rust and C over the argument types of `src/test/abi`.
+
+### 2026-12-25 Rust: `Vec::retain` drops after it has asked for every element
+- **Symptom**: destructors run later, and in another order, than with rustc.  Rust only, found by a
+  review; every level and target, with `--sysroot`.
+- **Reduced**: `v.retain(|d| { println!("ask {}", d.0); d.0 % 2 == 0 })`, whose elements print as they drop.
+- **Root cause**: the library read is Rust 1.49's, which swaps what goes to the end and truncates; since
+  1.52 each one is dropped as it is found.
+- **Why nothing caught it**: the test of `retain_mut` had elements without a destructor.
+- **Fix and test**: `prelude.cpp` has both methods, in place of the library's.
+  `rust/run/retain-order.rs`, which fails without the fix.
+- **Class**: none of the code generator's: an old library.
+- **Structure**: the library of a newer Rust (`PLAN-rust.md`, R8 step 2).
+
 ### 2026-12-25 Rust: in the 2015 edition a name is looked up in the wrong order
 - **Symptom**: none in a project; Rust only, found by a review and by the test made for it.  Every
   level and target.

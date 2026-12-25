@@ -776,8 +776,8 @@ struct Storage {
         /* [namespace.memdef]/3: a friend declaration first declared it, a
            member of the innermost enclosing namespace that no lookup of
            that namespace finds (argument-dependent lookup does,
-           [basic.lookup.argdep]/4.3) until it is declared there: on its
-           scope's hidden list, not its member list or name index */
+           [basic.lookup.argdep]/4.3) until it is declared there: in
+           hidden_names, not its scope's member list or name index */
         bool hidden = false;
         /* [basic.link]/6: of a Using, the name a block-scope function or
            extern declaration introduces for the entity of the enclosing
@@ -802,9 +802,6 @@ struct Storage {
         uint16_t template_levels = 0;
         /* its members, a list through DeclarationRecord::next */
         Optional<DeclarationIndex> first, last;
-        /* its hidden members ([namespace.memdef]/3), a list through
-           DeclarationRecord::next */
-        Optional<DeclarationIndex> hidden;
         /* [basic.scope.hiding]/2: the classes and enumerations declared
            here whose name a variable, data member, function or enumerator
            of this scope hides: off their name's chain, a list through
@@ -1341,9 +1338,17 @@ struct Storage {
     List<ExpressionIndex> expression_lists;
     Table<DeclarationIndex, DeclarationRecord> declarations;
     NameIndex names;
-    /* ... the newest hidden declaration of a name in a scope, for those
-       that ever had one (ScopeRecord::hidden has them all) */
-    NameIndex hidden_names;
+    /* ... the newest hidden declaration of a scope by its name, and a
+       function's by its parameters' types too: a namespace has one
+       operator== for each specialization that befriends one.  The older
+       ones of the key follow through DeclarationRecord::next */
+    struct HiddenKey {
+        uint32_t number;
+    };
+    HiddenKey hidden_key(Name name) const;
+    HiddenKey hidden_key(Name name, ParameterList types) const;
+    HiddenKey hidden_key(Declaration hidden) const;
+    IndexMap<DeclarationIndex> hidden_names;
     Table<LabelIndex, LabelRecord> labels;
     Table<AssemblyIndex, AssemblyRecord> assemblies;
     Table<AssemblyPartIndex, AssemblyPartRecord> assembly_parts;

@@ -19,8 +19,10 @@ Type *Checker::pointer_to(Type *callable)
     if (!callable->is(Type::Kind::Definition))
         return nullptr;
     SignatureTypes signature = program.signature_of(callable);
-    return types.function(signature.parameters, signature.result,
-                          callable->function->convention());
+    Convention convention = callable->function->convention();
+    if (callable->function->features & ~features)
+        convention.is_unsafe = true;
+    return types.function(signature.parameters, signature.result, convention);
 }
 
 /* e is one of j's: a value of j's type, or it does not end */
@@ -37,8 +39,17 @@ void Checker::join(Join &j, Expression *e, Type *expected)
     Type *pointer = pointer_to(e->type);
     if (pointer && !j.callables.empty() &&
         TypeTable::known(e->type) != j.type) {
+        /* (an unsafe fn, if one of them is) */
+        Convention convention = pointer->convention;
+        for (const Expression *callable : j.callables)
+            if (const Type *of = pointer_to(callable->type))
+                convention.is_unsafe =
+                    convention.is_unsafe || of->convention.is_unsafe;
+        pointer =
+            types.function(pointer->arguments, pointer->element, convention);
         for (Expression *callable : j.callables)
-            coerce(callable, pointer);
+            if (!coerce(callable, pointer))
+                mismatch(callable->at, pointer, callable->type);
         j.type = pointer;
         j.callables.resize(0);
     }
