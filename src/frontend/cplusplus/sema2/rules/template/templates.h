@@ -966,6 +966,8 @@ class Substitution
        ([dcl.fct]/5); invalid when it is void */
     Substituted<Type> parameter_type(Type pattern);
     Substituted<Type> function_type(FunctionType pattern);
+    /* a parameter of the function type being substituted was an array */
+    bool array_adjusted = false;
     /* [ext:gnu_vector_size], [ext:clang_ext_vector_type] */
     Substituted<Type> vector_type(VectorType pattern, CvQualifiers cv);
     Substituted<Type> bit_int_type_of(Type pattern, CvQualifiers cv);

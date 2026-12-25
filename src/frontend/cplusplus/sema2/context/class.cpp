@@ -95,6 +95,12 @@ void Context::set_class_calls(Class c, ClassCalls calls)
     get_record(c).calls = calls;
 }
 
+void Context::set_copied(Class c, bool nontrivially, bool nontrivial_assignment)
+{
+    get_record(c).nontrivially_copied = nontrivially;
+    get_record(c).nontrivial_assignment = nontrivial_assignment;
+}
+
 void Context::set_plain(Class c, bool plain)
 {
     get_record(c).plain_known = true;

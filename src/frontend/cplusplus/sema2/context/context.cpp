@@ -95,8 +95,82 @@ Type Context::type_of(Function function)
     ParameterList parameters = function.parameters();
     for (Parameter parameter : parameters)
         types.append(parameter.type.unqualified());
-    return Type::function_of(storage, function.return_type(), types.span(),
-                             type_qualifiers(parameters));
+    Type made = Type::function_of(storage, function.return_type(), types.span(),
+                                  type_qualifiers(parameters));
+    parameters_written(parameters, made, WrittenApart::Declared);
+    return made;
+}
+
+void Context::parameters_written(ParameterList list, Type function,
+                                 WrittenApart where)
+{
+    if (!microsoft_layout())
+        return;
+    bool found = false;
+    for (Parameter parameter : list) {
+        CvQualifiers cv = parameter.type.qualifiers();
+        bool pointer =
+            parameter.type.as_pointer() || parameter.type.as_member_pointer();
+        found = found || parameter.adjustment == ParameterAdjustment::Array ||
+                (pointer && (cv.const_ || cv.volatile_ || cv.restrict_));
+    }
+    if (!found)
+        return;
+    auto at = apart.try_emplace(*function.stored().compound_record(), where);
+    if (where == WrittenApart::Type)
+        at.first->second = where;
+}
+
+bool Context::written_apart(FunctionType function) const
+{
+    auto found = apart.find(*function.type().stored().compound_record());
+    return found != apart.end() && found->second == WrittenApart::Type;
+}
+
+void Context::parameters_written_apart(FunctionType function)
+{
+    apart.insert_or_assign(*function.type().stored().compound_record(),
+                           WrittenApart::Type);
+}
+
+void Context::written_as(FunctionType pattern, FunctionType built)
+{
+    auto found = apart.find(*pattern.type().stored().compound_record());
+    if (found == apart.end())
+        return;
+    WrittenApart where = found->second;
+    if (where == WrittenApart::Type)
+        parameters_written_apart(built);
+    else
+        (void)apart.try_emplace(*built.type().stored().compound_record(),
+                                where);
+}
+
+void Context::keeps_written_parameters(Type type)
+{
+    if (apart.empty())
+        return;
+    Optional<Type> inner;
+    if (auto pointer = type.as_pointer())
+        inner = pointer->pointee();
+    else if (auto reference = type.as_reference())
+        inner = reference->referred();
+    else if (auto array = type.as_array())
+        inner = array->element();
+    else if (auto member = type.as_member_pointer())
+        inner = member->member_type();
+    if (inner) {
+        keeps_written_parameters(*inner);
+        return;
+    }
+    auto function = type.as_function_type();
+    if (!function)
+        return;
+    if (apart.contains(*type.stored().compound_record()))
+        parameters_written_apart(*function);
+    keeps_written_parameters(function->return_type());
+    for (Type parameter : function->parameter_types())
+        keeps_written_parameters(parameter);
 }
 
 void *Context::node_slot()
@@ -565,6 +639,9 @@ void Context::record_local_instance(Variable pattern, Variable instance)
         storage.local_instances.try_emplace(
             {Declaration(pattern).index(), Declaration(*function).index()},
             Declaration(instance).index());
+    if (instance.storage_duration() != StorageDuration::Automatic)
+        static_patterns.try_emplace(Declaration(instance).index(),
+                                    Declaration(pattern).index());
 }
 
 Optional<Variable> Context::local_instance(Variable pattern,
@@ -727,6 +804,7 @@ void Context::add_parameter(FunctionParameters &list, Parameter parameter)
                            .object_size = parameter.object_size,
                            .alias_alignment = parameter.alias_alignment,
                            .written_by_alias = parameter.written_by_alias,
+                           .adjustment = parameter.adjustment,
                            .explicit_object = parameter.explicit_object};
     if (parameter.default_argument)
         record.default_argument = parameter.default_argument->index();
@@ -1032,7 +1110,8 @@ Class Context::declare_hidden_class(Scope target, Location at, Name name,
         {.detail = DeclarationDetail::class_type(storage.classes.next())},
         target);
     if (target.is_block())
-        local_types.append(target.function(), {.type = declared});
+        local_types.append(target.function(),
+                           {.type = declared, .block = blocks.current});
     /* (its region is enclosed by the namespace's) */
     Scope outer = current;
     current = target;
@@ -1238,20 +1317,59 @@ Variable Context::declare_variable(Location at, Name name, Type type,
                                     .internal = specifics.internal}));
     if (specifics.defined && specifics.duration != StorageDuration::Automatic &&
         made.scope().is_block())
-        local_statics.append(made.scope().function(), made.index());
+        local_statics.append(
+            made.scope().function(),
+            {.variable = made.index(), .block = blocks.current});
     return made;
 }
 
 uint32_t Context::local_static_number(Variable local) const
 {
     uint32_t number = 0;
-    for (DeclarationIndex at : local_statics.of(local.scope().function())) {
-        if (at == local.index())
+    for (LocalStatic at : local_statics.of(local.scope().function())) {
+        if (at.variable == local.index())
             break;
-        if (same_symbol_name(Declaration(storage, at), local))
+        if (same_symbol_name(Declaration(storage, at.variable), local))
             number++;
     }
     return number;
+}
+
+uint32_t Context::static_guard_number(Variable local) const
+{
+    if (auto from = static_patterns.find(Declaration(local).index());
+        from != static_patterns.end())
+        return static_guard_number(
+            *Declaration(storage, from->second).as_variable());
+    uint32_t number = 0;
+    for (LocalStatic at : local_statics.of(local.scope().function())) {
+        if (at.variable == Declaration(local).index())
+            break;
+        Variable other = *Declaration(storage, at.variable).as_variable();
+        if (other.is_thread_local() == local.is_thread_local())
+            number++;
+    }
+    return number;
+}
+
+uint32_t Context::block_number(Declaration local) const
+{
+    if (auto from = local.instantiated_from())
+        return block_number(*from);
+    auto function = local.scope().function();
+    if (local.as_variable()) {
+        if (auto from = static_patterns.find(local.index());
+            from != static_patterns.end())
+            return block_number(Declaration(storage, from->second));
+        for (LocalStatic at : local_statics.of(function))
+            if (at.variable == local.index())
+                return at.block;
+        return 0;
+    }
+    for (BlockType at : local_types.of(function))
+        if (at.type == local.index())
+            return at.block;
+    return 0;
 }
 
 Variable Context::declare_hidden_variable(Scope target, Location at, Name name,
@@ -1277,8 +1395,11 @@ Type Context::function_type(Type returns, FunctionParameters list)
     if (has(LanguageFeature::ExceptionSpecificationInType) &&
         parameter_list(list).exception_state() == ExceptionState::Dependent)
         condition = parameter_list(list).dependent_exception().index();
-    return Type::function_of(storage, returns, types.span(),
-                             type_qualifiers(parameter_list(list)), condition);
+    Type made =
+        Type::function_of(storage, returns, types.span(),
+                          type_qualifiers(parameter_list(list)), condition);
+    parameters_written(parameter_list(list), made, WrittenApart::Type);
+    return made;
 }
 
 Optional<Type> Context::with_convention(Type type, CallingConvention convention)
@@ -1286,7 +1407,9 @@ Optional<Type> Context::with_convention(Type type, CallingConvention convention)
     if (auto function = type.as_function_type()) {
         FunctionQualifiers given = function->qualifiers();
         given.convention = convention;
-        return function->with_qualifiers(storage, given);
+        Type made = function->with_qualifiers(storage, given);
+        written_as(*function, *made.as_function_type());
+        return made;
     }
     CvQualifiers cv = type.qualifiers();
     if (auto pointer = type.as_pointer()) {
@@ -1313,7 +1436,9 @@ Optional<Type> Context::with_convention(Type type, CallingConvention convention)
 
 Type Context::pointer_to_throwing(FunctionType function)
 {
-    return pointer_to(function.without_noexcept(storage));
+    Type made = function.without_noexcept(storage);
+    written_as(function, *made.as_function_type());
+    return pointer_to(made);
 }
 
 FunctionParameters Context::parameters_of(FunctionType type, Location at)
@@ -1781,7 +1906,8 @@ Class Context::declare_class(Location at, Name name, ClassKey key)
          .defined = false,
          .internal = false});
     if (current.is_block())
-        local_types.append(current.function(), {.type = declared});
+        local_types.append(current.function(),
+                           {.type = declared, .block = blocks.current});
     storage.classes.append(
         Storage::ClassRecord{.members = region(declared, ScopeKind::Class),
                              .key = key,
@@ -1800,7 +1926,8 @@ Enumeration Context::declare_enumeration(Location at, Name name, bool scoped,
          .defined = false,
          .internal = false});
     if (current.is_block())
-        local_types.append(current.function(), {.type = declared});
+        local_types.append(current.function(),
+                           {.type = declared, .block = blocks.current});
     storage.enumerations.append(
         {.members = region(declared, ScopeKind::Enumeration),
          .first = none_value,
@@ -1943,6 +2070,27 @@ void Context::declare_unnamed_bit_field(Class of, const UnnamedBitField &field)
 void Context::name_for_linkage(Declaration unnamed, Name name)
 {
     storage.declarations[unnamed.index()].name = name;
+}
+
+void Context::declarator_names(Type declared, Name name)
+{
+    Optional<Declaration> unnamed;
+    if (auto c = declared.as_class())
+        unnamed = *c;
+    if (auto enumeration = declared.as_enumeration())
+        unnamed = *enumeration;
+    if (unnamed && unnamed->name() == Name(0) && !(name == Name(0)))
+        declarator_named.try_emplace(unnamed->index(), name);
+}
+
+Optional<Name> Context::named_after(Declaration unnamed) const
+{
+    if (auto found = declarator_named.find(unnamed.index());
+        found != declarator_named.end())
+        return found->second;
+    if (auto from = unnamed.instantiated_from())
+        return named_after(*from);
+    return none_value;
 }
 
 uint32_t Context::unit_number(Declaration unnamed) const
@@ -2469,7 +2617,7 @@ bool Context::vector_bits_convert(Type from, Type to) const
 
 /* [impl.clang] Microsoft's inheritance model of a class without virtual
    bases: multiple where an adjustment of `this` may be needed */
-static bool multiple_inheritance_model(Class c)
+bool Context::multiple_inheritance_model(Class c)
 {
     Class at = c;
     while (!at.bases().empty()) {

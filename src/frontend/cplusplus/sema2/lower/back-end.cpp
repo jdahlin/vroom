@@ -48,6 +48,11 @@ bool BackEnd::exceptions() const
            !cc::ast_builder_exceptions_ms(&unit);
 }
 
+bool BackEnd::microsoft_exceptions() const
+{
+    return cc::ast_builder_exceptions_ms(&unit);
+}
+
 bool BackEnd::no_exceptions() const
 {
     return cc::ast_builder_options(&unit)->no_exceptions != 0;
