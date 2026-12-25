@@ -237,6 +237,14 @@ EnumerationRules::member_enumeration_definition(EnumSpecifier written)
     if (!region)
         return region.failure();
     Scope members = region->members();
+    /* [temp.pre]/2: an enumeration is no template: each head is that of a
+       class template around it (clang's words) */
+    uint32_t heads = 0;
+    for (auto around = place.heads; around; around = around->outer)
+        heads++;
+    if (heads > TemplateRules::heads_around(members))
+        return context.ill_formed(qualified.identifier(), "temp.pre",
+                                  "enumeration cannot be a template");
     /* [namespace.def]/7: of the one namespace of the inline namespace set
        that declares it */
     if (region->kind() != QualifiedRegion::Kind::Class) {

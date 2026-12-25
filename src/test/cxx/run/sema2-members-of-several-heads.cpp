@@ -5,7 +5,7 @@
 extern "C" int printf(const char *, ...);
 template <class T> concept Small = sizeof(T) <= 4;
 template <class T> struct A {
-    template <class U> struct B { template <class V> static int g(V); int h(auto x, Small auto y); static const int n; };
+    template <class U> struct B { template <class V> static int g(V); int h(auto x, Small auto y); static const int n; enum E : int; enum class F : int; };
     template <class U> static int f(U);
     static int k(auto x);
     template <class U> static int v;
@@ -15,6 +15,8 @@ template <class T> struct A {
 template <class T> template <class U> template <class V> int A<T>::B<U>::g(V) { return sizeof(T) * 100 + sizeof(U) * 10 + sizeof(V); }
 template <class T> template <class U> int A<T>::B<U>::h(auto x, Small auto y) { return sizeof(x) * 10 + sizeof(y) + sizeof(T) + sizeof(U); }
 template <class T> template <class U> const int A<T>::B<U>::n = sizeof(T) + sizeof(U);
+template <class T> template <class U> enum A<T>::B<U>::E : int { e = sizeof(U) };
+template <class T> template <class U> enum class A<T>::B<U>::F : int { f = sizeof(T) };
 template <class T> template <class U> int A<T>::f(U) { return 1; }
 template <class T> int A<T>::k(auto x) { return sizeof(x); }
 template <class T> template <class U> int A<T>::v = sizeof(U) + 1;
@@ -34,6 +36,7 @@ struct S { template <class T> struct M; template <> struct M<int> { int a() { re
 template <class T> int S::t = sizeof(T);
 template struct A<int>; template int A<int>::f(long); template int both(char, int, long);
 int main() {
+    printf("%d %d\n", A<char>::B<short>::e, (int)A<int>::B<short>::F::f);
     printf("%d %d %d\n", A<char>::B<short>::g(1), A<char>::B<short>().h(1L, 'c'), A<char>::B<short>::n);
     printf("%d %d %d %d %d\n", A<int>::f(1), A<char>::f(1), A<char>::f((short)1), A<int>::k(1L), A<short>::k('a'));
     printf("%d %d %d %d\n", A<int>::v<char>, A<char>::v<long>, A<short>::B<int>().own(), A<short>::B<char>().own());

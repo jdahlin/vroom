@@ -231,8 +231,13 @@ bool TemplateDeclarationRules::extraneous_head(
     } else {
         if (!SimpleDeclaration::accepts(declared.kind()))
             return false;
-        auto only = sole_class_specifier(
-            SimpleDeclaration(declared).decl_specifier_seq());
+        syntax::DeclSpecifierSeq specifiers =
+            SimpleDeclaration(declared).decl_specifier_seq();
+        /* [temp.mem.enum]/1: a member template class's enumeration */
+        if (auto e = syntax::enum_specifier_of(specifiers);
+            e && syntax::enum_head_parts(*e).qualified)
+            return false;
+        auto only = sole_class_specifier(specifiers);
         if (!only || !*only || only->is_token() ||
             syntax::names_class_qualified(*only))
             return false;
