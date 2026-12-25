@@ -64,12 +64,10 @@ static const char *pe_prog = "vlink";
 static int pe_error_count, pe_warning_count;
 static port::Dir pe_dirfd = port::CURRENT_DIR;
 
-static ld::PeFile **pe_objects; /* lld's objFileInstances */
-static uint32_t pe_object_count, pe_object_capacity;
-static ld::PeFile **pe_imports; /* lld's importFileInstances */
-static uint32_t pe_import_count, pe_import_capacity;
-static ld::PeSymbol **pe_globals; /* every global, in insertion order */
-static uint32_t pe_global_count, pe_global_capacity;
+static common::vector<ld::PeFile *> pe_objects; /* lld's objFileInstances */
+static common::vector<ld::PeFile *> pe_imports; /* lld's importFileInstances */
+static common::vector<ld::PeSymbol *>
+    pe_globals;                           /* every global, in insertion order */
 static common::HashIndex pe_global_index; /* of pe_globals, by name */
 static uint32_t pe_chunk_order;
 
@@ -147,9 +145,6 @@ static char *pe_format(const char *fmt, ...)
     va_end(aq);
     return p;
 }
-
-/* a growable array of pointers in malloc memory (freed with the link) */
-#define PE_PUSH(v, n, cap, x) VVECTOR_APPEND(v, n, cap, x)
 
 /* ---------------- diagnostics ---------------- */
 
@@ -254,26 +249,20 @@ namespace ld
 
 static void pe_state_reset()
 {
-    for (uint32_t i = 0; i < pe_object_count; i++)
-        free(pe_objects[i]->chunks);
-    free(cfg.exports);
-    free(cfg.align_comm);
-    free(cfg.alternate_names);
-    free(cfg.merges);
-    free(static_cast<void *>(cfg.includes));
-    free(static_cast<void *>(cfg.optional_includes));
-    free(static_cast<void *>(cfg.exclude_libs));
-    free(static_cast<void *>(cfg.exclude_symbols));
-    free(pe_objects);
-    free(pe_imports);
-    free(pe_globals);
+    for (auto &pe_object : pe_objects)
+        pe_object->chunks.release();
+    cfg.exports.release();
+    cfg.align_comm.release();
+    cfg.alternate_names.release();
+    cfg.merges.release();
+    cfg.includes.release();
+    cfg.optional_includes.release();
+    cfg.exclude_libs.release();
+    cfg.exclude_symbols.release();
+    pe_objects.release();
+    pe_imports.release();
+    pe_globals.release();
     pe_global_index.release();
-    pe_objects = nullptr;
-    pe_imports = nullptr;
-    pe_globals = nullptr;
-    pe_object_count = pe_object_capacity = pe_import_count =
-        pe_import_capacity = 0;
-    pe_global_count = pe_global_capacity = 0;
     pe_chunk_order = 0;
     pe_error_count = pe_warning_count = 0;
     pe_input_reset();
@@ -281,7 +270,7 @@ static void pe_state_reset()
     pe_layout_reset();
     pe_write_reset();
     pe_arena_free();
-    memset(&cfg, 0, sizeof cfg);
+    cfg = {};
 }
 
 static int pe_link_locked(int argc, char **argv, port::Dir dirfd, FILE *err)

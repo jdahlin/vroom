@@ -249,6 +249,17 @@ template <typename T, typename Allocator = HeapAllocator> class vector
             memcpy(static_cast<void *>(extend(n)), range.begin(),
                    n * sizeof(T));
     }
+    /* value before the element at `at`; it may not be an element of this vector */
+    iterator insert(const_iterator at, const T &value)
+    {
+        auto index = static_cast<size_t>(at - elements);
+        extend(1);
+        T *place = elements + index;
+        memmove(static_cast<void *>(place + 1), place,
+                (count - 1 - index) * sizeof(T));
+        *place = value;
+        return place;
+    }
     /* n elements more, their bytes not set: the first */
     T *extend(size_t n)
     {

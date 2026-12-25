@@ -16,31 +16,21 @@ struct PeMapping {
     const void *base;
     size_t size;
 };
-static PeMapping *pe_mappings;
-static uint32_t pe_mapping_count, pe_mapping_capacity;
-static ld::PeArchive **pe_archives;
-static uint32_t pe_archive_count, pe_archive_capacity;
+static common::vector<PeMapping> pe_mappings;
+static common::vector<ld::PeArchive *> pe_archives;
 
 static void pe_input_reset()
 {
-    for (uint32_t i = 0; i < pe_mapping_count; i++)
-        port::file_unmap_read(pe_mappings[i].base, pe_mappings[i].size);
-    free(pe_mappings);
-    pe_mappings = nullptr;
-    pe_mapping_count = pe_mapping_capacity = 0;
-    for (uint32_t i = 0; i < pe_archive_count; i++) {
-        pe_archives[i]->seen.release();
-        free(pe_archives[i]->symbols);
+    for (auto &pe_mapping : pe_mappings)
+        port::file_unmap_read(pe_mapping.base, pe_mapping.size);
+    pe_mappings.release();
+    for (auto &pe_archive : pe_archives) {
+        pe_archive->seen.release();
+        free(pe_archive->symbols);
     }
-    free(pe_archives);
-    pe_archives = nullptr;
-    pe_archive_count = pe_archive_capacity = 0;
-    free(pe_inputs);
-    pe_inputs = nullptr;
-    pe_input_count = pe_input_capacity = 0;
-    free(static_cast<void *>(pe_search_dirs));
-    pe_search_dirs = nullptr;
-    pe_search_dir_count = pe_search_dir_capacity = 0;
+    pe_archives.release();
+    pe_inputs.release();
+    pe_search_dirs.release();
     pe_sysroot = nullptr;
 }
 
@@ -52,7 +42,7 @@ static const uint8_t *pe_file_map(const char *path, size_t *size)
         pe_error("could not open '%s': %s", path, strerror(errno));
         return nullptr;
     }
-    port::FileStat st;
+    port::FileStat st{};
     if (port::file_stat(fd, &st) < 0 || !port::mode_is_regular(st.st_mode)) {
         pe_error("cannot open %s: not a regular file", path);
         port::file_close(fd);
@@ -72,7 +62,7 @@ static const uint8_t *pe_file_map(const char *path, size_t *size)
         return nullptr;
     }
     PeMapping m = {.base = p, .size = *size};
-    PE_PUSH(pe_mappings, pe_mapping_count, pe_mapping_capacity, m);
+    pe_mappings.push_back(m);
     return static_cast<const uint8_t *>(p);
 }
 
@@ -109,7 +99,7 @@ static ld::PeSymbol *pe_sym_find(const char *name)
 static ld::PeSymbol *pe_sym_insert(const char *name, size_t n, bool *inserted)
 {
     auto [at, added] = pe_global_index.try_emplace(
-        common::hash_bytes(name, n), pe_global_count,
+        common::hash_bytes(name, n), pe_globals.size(),
         [&](uint32_t i) { return pe_global_is_named(i, name, n); });
     *inserted = added;
     if (!added)
@@ -119,7 +109,7 @@ static ld::PeSymbol *pe_sym_insert(const char *name, size_t n, bool *inserted)
     s->name_len = static_cast<uint32_t>(n);
     s->kind = ld::PeSymUndefined;
     s->external = true;
-    PE_PUSH(pe_globals, pe_global_count, pe_global_capacity, s);
+    pe_globals.push_back(s);
     return s;
 }
 
@@ -324,7 +314,7 @@ static const uint8_t *pe_obj_sym(ld::PeFile *f, uint32_t i)
 
 static void pe_file_chunk_add(ld::PeFile *f, ld::PeChunk *c)
 {
-    PE_PUSH(f->chunks, f->nchunks, f->chunk_capacity, c);
+    f->chunks.push_back(c);
 }
 
 static ld::PeChunk *pe_chunk_new(uint8_t kind)
@@ -1162,7 +1152,7 @@ static ld::PeArchive *pe_archive_open(const char *path, const uint8_t *data,
     a->path = path;
     a->data = data;
     a->size = size;
-    PE_PUSH(pe_archives, pe_archive_count, pe_archive_capacity, a);
+    pe_archives.push_back(a);
     if (!memcmp(data, "!<thin>\n", 8)) {
         pe_error("%s: thin archives are not supported by vlink", path);
         return nullptr;
