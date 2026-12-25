@@ -179,8 +179,14 @@ bool asm_clobber(vir::Target target, const char *name, uint32_t &integer,
 /* the descriptor bits (builder.h's VIR_ASM_STAND_IN) of an operand bound to
    general register reg when the allocator may not hold reg, 0 when it may */
 uint32_t asm_stand_in_bits(vir::Target target, uint32_t reg);
-/* whether value suits the immediate constraint letter of target */
-bool asm_immediate_letter(vir::Target target, char letter, int64_t value);
+/* [impl.clang] whether a letter of constraint takes an inline asm's integer
+   constant value, of a type of bits bits (_Bool: 1), as an immediate; printed:
+   what its text has, the bits sign-extended (an unsigned type's too), or for
+   arm64's I, K, L, M and N zero-extended (a signed type's too) */
+bool asm_immediate(vir::Target target, const char *constraint, int64_t value,
+                   uint64_t bits, int64_t &printed);
+/* the width of a constant of scalar s for asm_immediate */
+uint64_t asm_constant_bits(Scalar s);
 
 /* how large an object passed is.  natural_align: the alignment its members
    ask for, without the one the class's own declaration does, which AAPCS64
@@ -379,6 +385,8 @@ enum class Runtime : uint8_t {
 };
 /* h as the reference of a symaddr, which the back end resolves */
 uint32_t runtime_reference(Runtime h);
+/* the name of the function such a reference is to; null: it is another kind */
+const char *runtime_name(uint32_t reference);
 
 /* an i64 operand and how its bits are read */
 struct Signed {
@@ -390,9 +398,11 @@ class FunctionBuilder
 {
   public:
     /* f is the function VIR's thread context builds into (vir::function_begin);
-       symbol is the reference the back end resolves (CODEGEN_REFERENCE_MAKE) */
+       symbol is the reference the back end resolves (CODEGEN_REFERENCE_MAKE).
+       wraps: signed arithmetic wraps round (-fwrapv), whatever binary() is told */
     FunctionBuilder(vir::Function *f, vir::Target target, uint32_t symbol,
-                    Signature &signature, bool windows = false);
+                    Signature &signature, bool windows = false,
+                    bool wraps = false);
     /* for a fragment of a function another builder is making (the C walker's):
        instructions go on in f's last block; finish_fragment() ends it, with
        the last block open for the caller to go on in */
@@ -450,7 +460,7 @@ class FunctionBuilder
     void stencil(uint32_t record, Value block);
     /* ... of asm goto (8.6), which ends the block: targets[0] the
        fallthrough, then a label per label of the template, each reached from
-       here alone */
+       here alone (place_alone) */
     void inline_assembly_goto(uint32_t statement, const uint32_t *words,
                               uint32_t count, const Label *targets,
                               uint32_t target_count);
@@ -474,8 +484,10 @@ class FunctionBuilder
     Words shift_words(bool left, bool is_signed, Words x, Value count);
     /* ... of three operands (vir::Op::X86Dot), flag naming which */
     Value x86_dot(vir::Type t, uint32_t flag, Value a, Value b, Value c);
-    /* a lane loaded from base plus each lane of indices (vir::Op::X86Gather) */
-    Value x86_gather(vir::Type t, Value indices, Value base, uint32_t code);
+    /* a lane loaded from base plus each lane of indices (vir::Op::X86Gather); with a mask, the
+       lanes it leaves out are source's */
+    Value x86_gather(vir::Type t, uint32_t flags, Value indices, Value base,
+                     Value source = {}, Value mask = {});
     /* v is a constant of the function (an address of a slot or symbol, a
        number): a landing pad may read it where it stands */
     bool is_constant(Value v) const;
@@ -530,6 +542,8 @@ class FunctionBuilder
     /* control: a label placed falls through from the open block */
     Label label();
     void place(Label l);
+    /* ... whose block no label placed next shares: it has one predecessor */
+    void place_alone(Label l);
     void branch(Label to);
     void branch_if(Value condition, Label if_true, Label if_false);
     /* a VIR switch on selector (an i32 or i64) by the arms, which are
@@ -726,6 +740,7 @@ class FunctionBuilder
     bool aapcs_list = false;
     /* Windows x64: every signature, the function's and its calls', is Microsoft's */
     bool microsoft = false;
+    bool signed_wraps = false; /* -fwrapv */
 };
 
 /* the functions a front end built while its analysis was alive, kept until

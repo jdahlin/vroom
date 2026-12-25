@@ -28,14 +28,30 @@ Checked DeclarationRules::template_variable_type(
                 type, context.location(meaning.id));
             !made)
             return made;
-    if (defines && !type.is_complete() && !type.is_dependent() &&
-        !(initialized && type.as_array()))
+    if ((defines || type.is_void()) && !type.is_complete() &&
+        !type.is_dependent() && !(initialized && type.as_array()))
         return incomplete_variable(meaning.id, type);
     if (specifiers.constexpr_.kind == ConstexprKind::Constexpr &&
         !type.as_reference())
         type = context.qualified(type, {.const_ = true});
     return constexpr_variable(meaning.id, type, specifiers.constexpr_,
                               initialized);
+}
+
+/* the static data member template of the name in the class `members`, that is
+   initialized there */
+static Optional<Variable> initialized_member(Scope members, Name name)
+{
+    if (members.kind() != ScopeKind::Class)
+        return none_value;
+    auto earlier = members.find(name);
+    if (!earlier || !earlier->as_template())
+        return none_value;
+    auto pattern = earlier->as_template()->pattern();
+    if (!pattern || !pattern->as_variable() ||
+        !pattern->as_variable()->initializer())
+        return none_value;
+    return pattern->as_variable();
 }
 
 /*
@@ -85,6 +101,19 @@ Checked DeclarationRules::variable_template(
         initializer || specifiers.storage.kind != StorageClass::Extern;
     if (member)
         defines = constexpr_ || inline_;
+    /* [dcl.constexpr]/1: "The constexpr specifier shall be applied only to
+       the definition of a variable or variable template" */
+    if (constexpr_ && !defines)
+        return context.ill_formed(
+            meaning.id, "dcl.constexpr",
+            "constexpr variable declaration must be a definition");
+    /* [depr.static.constexpr]/1: "a constexpr static data member may be
+       redundantly redeclared outside the class with no initializer" */
+    Optional<Variable> in_class;
+    if (!member && !initializer && qualified_declarator)
+        in_class = initialized_member(*context.scope().enclosing(), name);
+    bool redundant = in_class && in_class->is_constexpr();
+    defines = defines && !redundant;
     Type type = meaning.type;
     /* [dcl.type.auto.deduct]/2.2: deduced here, or by each specialization
        when the initializer is type-dependent */
@@ -116,7 +145,7 @@ Checked DeclarationRules::variable_template(
         typed.type = deduced->replacement;
     }
     if (Checked checked = template_variable_type(
-            typed, specifiers, static_cast<bool>(initializer), defines, type);
+            typed, specifiers, initializer || redundant, defines, type);
         !checked)
         return checked;
     if (!inline_)
@@ -124,7 +153,7 @@ Checked DeclarationRules::variable_template(
                 meaning.id, type, specifiers.constexpr_, initializer);
             !checked)
             return checked;
-    if (defines && !initializer && !member) {
+    if (defines && !initializer && !member && !in_class) {
         if (Checked checked = reference_initialized(meaning.id, type, false);
             !checked)
             return checked;
@@ -154,16 +183,26 @@ Checked DeclarationRules::variable_template(
         pattern = earlier->as_variable();
         Equivalence same =
             TemplateRules(context).equivalent(pattern->type(), type);
-        if (same == Equivalence::Different)
+        if (same == Equivalence::Different &&
+            !differ_in_bound(pattern->type(), type))
             return context.ill_formed(meaning.id, "temp.over.link",
                                       "redefinition of '{}' with a different "
                                       "type: '{}' vs '{}'",
                                       name, type, pattern->type());
+        if (auto array = type.as_array(); array && array->states_bound())
+            context.complete_variable_type(*pattern, type);
         if (!defines)
             return done;
         if (pattern->is_defined())
             return context.ill_formed(meaning.id, "basic.def.odr",
                                       "redefinition of '{}'", name);
+        if (initializer && pattern->initializer()) {
+            Failed failed = context.ill_formed(
+                initializer, "class.static.data",
+                "static data member '{}' already has an initializer", name);
+            context.note(pattern->where(), "previous initialization is here");
+            return failed;
+        }
         context.define_variable(*pattern, context.location(meaning.id),
                                 pattern->is_inline());
     } else {
@@ -452,12 +491,12 @@ Checked DeclarationRules::explicitly_instantiated_variable(
     Explicitly wanted = Explicitly::InstantiatedElsewhere;
     if (definition)
         wanted = Explicitly::Instantiated;
-    if (made->explicitly() == Explicitly::Specialized)
-        return done;
     if (Checked may = may_instantiate(id, *made, made->explicitly(),
                                       qualified_declarator, definition);
         !may)
         return may;
+    if (made->explicitly() == Explicitly::Specialized)
+        return done;
     /* /14: "An explicit instantiation declaration shall not name a
        specialization of a template with internal linkage." */
     if (!definition && made->has_internal_linkage())
@@ -492,9 +531,14 @@ Analysed<Variable> TemplateRules::variable_specialization(
     Specializations published(context);
     if (auto found = published.find(of, kept)) {
         Variable variable = *found->declaration().as_variable();
-        if (!context.within.unevaluated)
-            if (Checked defined = initialized_late(variable, at); !defined)
-                return defined.failure();
+        /* (an array's definition may give it its bound) */
+        Checked defined = done;
+        if (variable.type().is_array_of_unknown_bound())
+            defined = define_specialization(variable);
+        else if (!context.within.unevaluated)
+            defined = initialized_late(variable, at);
+        if (!defined)
+            return defined.failure();
         return variable;
     }
     if (Checked checked = constraints_hold(of, kept, at); !checked)
@@ -566,10 +610,12 @@ Analysed<Variable> TemplateRules::instantiate_variable(
     Deeper deeper(context.instantiation_depth);
     Substitution substitution(context, pattern.where(), from.depth(), kept);
     (void)enclose(of, substitution);
+    ClosureIndex closures = context.next_closure();
     Type type = pattern.type();
     Optional<Expression> converted;
     if (pattern.declared_type().has_placeholder() ||
         pattern.declared_type().as_deduced_class()) {
+        EnteredScope around(context, of.scope());
         auto found = substitution.deduced(pattern);
         if (!found)
             return found.failure();
@@ -586,6 +632,17 @@ Analysed<Variable> TemplateRules::instantiate_variable(
                                       "a variable template's type invalid with "
                                       "its arguments");
         type = **type_substituted;
+        /* [basic.types]/8: void is no object type */
+        if (type.is_void())
+            return context.ill_formed(pattern.where(), "basic.def",
+                                      "variable has incomplete type '{}'",
+                                      type);
+        /* [temp.spec]/8 */
+        if (type.as_function_type())
+            return context.ill_formed(pattern.where(), "temp.spec",
+                                      "variable instantiated with function "
+                                      "type '{}'",
+                                      type);
     }
     /* (substituting may have used the same specialization) */
     if (auto made = published.find(of, written))
@@ -601,6 +658,8 @@ Analysed<Variable> TemplateRules::instantiate_variable(
          .thread_ = pattern.thread_storage()});
     published.add(of, written, made);
     context.instantiated_from(made, pattern);
+    /* (a placeholder's type is deduced from the initializer above) */
+    context.closures_written_in(closures, made, 0);
     /* (a template defined after this use: [temp.point]/7) */
     if (!made.is_defined()) {
         context.used_instantiations.append(
@@ -625,6 +684,15 @@ Analysed<Variable> TemplateRules::instantiate_variable(
     if (!defined)
         return defined.failure();
     return made;
+}
+
+/* [dcl.array]/7, [dcl.init.aggr]/9: an array of unknown bound has the bound
+   its initializer gives it */
+void TemplateRules::bound_given(Variable made, Expression initial)
+{
+    if (made.type().is_array_of_unknown_bound() && initial.type().as_array())
+        context.complete_variable_type(
+            made, context.qualified(initial.type(), made.type().qualifiers()));
 }
 
 /* its initializer, from the pattern's */
@@ -652,6 +720,7 @@ Checked TemplateRules::initialize_instance(Variable made, Variable pattern,
        variables" */
     context.closures_written_in(closures, made, 0);
     Expression initial = *value;
+    bound_given(made, initial);
     if (!(initial.type() == made.type())) {
         InitializationRules initialization(
             context, {.kind = InitializedEntity::Kind::Variable, .place = at});
@@ -667,12 +736,12 @@ Checked TemplateRules::initialize_instance(Variable made, Variable pattern,
    is default-initialized." */
 Checked TemplateRules::default_initialized(Variable made, Location at)
 {
-    auto c = made.type().as_class();
-    if (!c)
+    if (!made.type().element_type().as_class())
         return done;
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable, .place = at});
-    auto value = initialization.default_initialize(SyntaxElement(), at, *c);
+    auto value =
+        initialization.default_initialize(SyntaxElement(), at, made.type());
     if (!value)
         return value.failure();
     Optional<Expression> initial = *value;
@@ -687,6 +756,7 @@ Checked TemplateRules::initialized(Variable made, Expression value, Location at)
 {
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable, .place = at});
+    bound_given(made, value);
     if (Checked checked = initialization.check_constexpr(at, made, value);
         !checked)
         return checked;
@@ -730,6 +800,14 @@ Checked TemplateRules::define_specialization(Variable used)
     (void)enclose(of, substitution);
     if (!used.is_defined())
         context.define_variable(used, used.where(), used.is_inline());
+    /* [dcl.array]/3: the bound the definition alone states */
+    if (used.type().is_array_of_unknown_bound()) {
+        auto type = substitution.type(pattern.type());
+        if (!type)
+            return type.failure();
+        if (*type)
+            context.complete_variable_type(used, **type);
+    }
     if (used.initializer())
         return done;
     return initialize_instance(used, pattern, substitution, used.where());

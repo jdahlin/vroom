@@ -39,13 +39,19 @@ bool type_without_linkage(QualifiedType t)
     }
 }
 
+bool defined_elsewhere(sema::Declared e)
+{
+    return !sema::current_analysis().entity_table[e].defined ||
+           sema::current_analysis().explicitly_instantiated(e) ==
+               EntityDetails::InstantiationKind::Declaration;
+}
+
 SymbolLinkage symbol_linkage_of(sema::Declared e)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[e];
     SymbolLinkage out;
-    if (x.linkage_of_name == Entity::Linkage::Internal &&
-        !analysis.specialization_visible(analysis.function_or_variable_of(e)))
+    if (x.linkage_of_name == Entity::Linkage::Internal)
         out.storage = SymbolStorage::Local;
     /* [impl.clang] clang gives an overloadable function a mangled
        name even with C language linkage; its definition here (glibc's
@@ -79,6 +85,9 @@ SymbolLinkage symbol_linkage_of(sema::Declared e)
            whether used or not, weak (clang's weak_odr) */
         out.weak = true;
         out.comdat = true;
+    } else if (explicit_ == EntityDetails::InstantiationKind::Declaration &&
+               x.kind == Entity::Kind::Variable) {
+        out.storage = SymbolStorage::Declared;
     } else if (x.inline_ &&
                explicit_ != EntityDetails::InstantiationKind::Declaration &&
                !x.gnu_flags.has(GnuFlag::InlineDefinition)) {
@@ -106,7 +115,7 @@ SymbolLinkage symbol_linkage_of(sema::Declared e)
        a local symbol (no other translation unit has the type) */
     if (analysis.as_function(e) &&
         analysis.function_of(e).defined_by_friend() &&
-        analysis.type_without_external_linkage(x.type))
+        analysis.type_without_external_linkage(x.type, true, true))
         out = {.storage = SymbolStorage::Local};
     const Entities &table = analysis.entity_table;
     if ((next_enclosing_function(table, e) ||

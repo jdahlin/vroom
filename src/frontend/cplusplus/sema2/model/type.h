@@ -224,6 +224,10 @@ enum class TypeTransformation : uint8_t {
     /* [ext:gnu_typeof]: decltype of a dependent expression, without the
        reference its value category adds */
     Typeof,
+    /* [temp.alias]/2, [impl.clang]: the type the alias template's
+       specialization, the operand, names: of a parameter as its declaration
+       writes it, for the symbol alone (Context::keeps_aliases) */
+    AliasNamed,
 };
 inline constexpr std::array type_transformation_names{"__remove_cv",
                                                       "__remove_const",
@@ -246,9 +250,10 @@ inline constexpr std::array type_transformation_names{"__remove_cv",
                                                       "_Nullable_result",
                                                       "_Null_unspecified",
                                                       "__restrict",
-                                                      "typeof"};
+                                                      "typeof",
+                                                      "alias"};
 static_assert(type_transformation_names.size() ==
-              static_cast<size_t>(TypeTransformation::Typeof) + 1);
+              static_cast<size_t>(TypeTransformation::AliasNamed) + 1);
 constexpr const char *type_transformation_name(TypeTransformation which)
 {
     return type_transformation_names[static_cast<size_t>(which)];
@@ -631,6 +636,15 @@ class Type
             return FundamentalType::None;
         return stored_.which;
     }
+    /* [basic.fundamental]/7, /9: a type whose values are a byte's: a narrow
+       character type */
+    constexpr bool is_byte_character() const
+    {
+        FundamentalType f = fundamental_type();
+        return f == FundamentalType::Char || f == FundamentalType::SignedChar ||
+               f == FundamentalType::UnsignedChar ||
+               f == FundamentalType::Char8T;
+    }
     /* the fundamental type whose values represent this type's: its own,
        or an enumeration's underlying type ([basic.fundamental]/10,
        [dcl.enum]/8: the same representation); None of another form */
@@ -961,6 +975,10 @@ class ArrayType
     /* [temp.dep.type]/7.8: its bound is value-dependent, the expression
        dependent_bound() */
     bool has_dependent_bound() const;
+    bool states_bound() const
+    {
+        return has_bound() || has_dependent_bound();
+    }
     ExpressionIndex dependent_bound() const;
     constexpr Type type() const
     {

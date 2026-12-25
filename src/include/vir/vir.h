@@ -228,7 +228,7 @@ enum class Op : uint8_t {
     Prefetch = 96, /* x86-64: prefetch the line at a; b says which */
     X86Dot = 95,   /* vpdpbusd: a plus the byte products of b and c */
     X86Gather =
-        97, /* x86-64: the lanes at b + a[i] * scale, all lanes; c: as x86's (the scale in its immediate) */
+        97, /* x86-64: the lanes at b + a[i] * scale, the scale in the flags */
     /* IEEE half precision (_Float16) in an i32's low 16 bits (SPEC-vir.md 7.6) */
     Hext = 98,   /* the half in a, exactly as an f32 or f64 */
     Htrunc = 99, /* the f32 or f64 a rounded to a half, in an i32 */
@@ -269,6 +269,8 @@ enum class Op : uint8_t {
     Vwiden = 118, /* the 8 bytes of an f64, each zero-extended to an i16 lane */
     Vnarrow =
         119, /* i16 lanes, signed, clamped to 0..255: the 8 bytes of an f64 */
+    X86GatherMask =
+        120, /* x86-64: x86gather of the lanes whose sign bit in c is set, the others 0 */
     TargetFirst = 128, /* 128-255: target instructions introduced by lowering */
 };
 inline constexpr uint32_t op_count = 256;
@@ -311,11 +313,14 @@ inline constexpr uint32_t x87_condition(uint32_t c)
 /* ---- 7.2: instruction flags ---- */
 enum {
     VirInsnFlagNsw = 1,
-    VirInsnFlagNuw = 2,   /* add sub mul shl neg */
-    VirInsnFlagExact = 4, /* sdiv udiv lshr ashr */
-    VirInsnFlagNz = 8,    /* clz ctz */
-    VirInsnFlagInb = 16,  /* ptradd: reserved, 0 */
-    VirInsnFlagMs = 4,    /* load, ext: sign-extend */
+    VirInsnFlagNuw = 2,      /* add sub mul shl neg */
+    VirInsnFlagExact = 4,    /* sdiv udiv lshr ashr */
+    VirInsnFlagNz = 8,       /* clz ctz */
+    VirInsnFlagInb = 16,     /* ptradd: reserved, 0 */
+    VirInsnFlagLowHalf = 16, /* icmp in x86-64's lowering: of the low 32 bits */
+    VirInsnFlagMs = 4,       /* load, ext: sign-extend */
+    VirInsnFlagLowLane =
+        4, /* store in x86-64's lowering: of a vector's low lane, as wide as the flags say */
     /* x86dot: a plus b times c lane by lane in float, fused (vfmadd231ps),
        not vpdpbusd */
     VirInsnFlagDotFma = 1,
@@ -327,6 +332,12 @@ enum {
     VirInsnFlagDotMaskBlendD = 8,
     VirInsnFlagDotPermi2pd = 16,
     VirInsnFlagDotPermi2d = 32, /* ... of dwords, a the indices */
+    VirInsnFlagDotBlendPd = 64, /* vblendvpd: _BLEND of qwords */
+    /* x86gather, x86gathermask: the scale's log2 in the low two bits; lanes of 8 bytes, not 4; the instruction
+       of floats */
+    VirInsnFlagGatherScale = 3,
+    VirInsnFlagGatherQwords = 4,
+    VirInsnFlagGatherFloats = 8,
     /* param: the caller extended a scalar of 1 or 2 bytes to 32 bits, with its sign under Ms;
        ret: the caller reads no more than the low 1 or 2 bytes of the one value */
     VirInsnFlagNarrowByte = 1,
@@ -422,6 +433,39 @@ enum class IntCondition : uint32_t {
     Ugt = 8,
     Uge = 9
 };
+/* the condition of b ? a that a ? b has */
+constexpr IntCondition int_condition_swapped(IntCondition condition)
+{
+    switch (condition) {
+    case IntCondition::Slt:
+        return IntCondition::Sgt;
+    case IntCondition::Sle:
+        return IntCondition::Sge;
+    case IntCondition::Sgt:
+        return IntCondition::Slt;
+    case IntCondition::Sge:
+        return IntCondition::Sle;
+    case IntCondition::Ult:
+        return IntCondition::Ugt;
+    case IntCondition::Ule:
+        return IntCondition::Uge;
+    case IntCondition::Ugt:
+        return IntCondition::Ult;
+    case IntCondition::Uge:
+        return IntCondition::Ule;
+    default:
+        return condition;
+    }
+}
+/* the condition that holds when this one does not */
+constexpr IntCondition int_condition_inverted(IntCondition condition)
+{
+    using enum IntCondition;
+    constexpr std::array inverted = {Ne,  Eq,  Sge, Sgt, Sle,
+                                     Slt, Uge, Ugt, Ule, Ult};
+
+    return inverted[std::to_underlying(condition)];
+}
 /* icmp in's condition */
 inline IntCondition int_condition(const struct Insn *in);
 
@@ -890,6 +934,13 @@ static inline bool op_is_call(vir::Op op)
 /* the type the operand position fixes, or Type::Void when the text needs a `:type` suffix (11.5) */
 vir::Type operand_type_fixed(vir::Op op, vir::Type ty, uint32_t k);
 uint32_t type_size(vir::Type ty); /* bytes of a scalar type, 0 otherwise */
+/* bytes of a vector's lane; of a scalar */
+inline uint32_t type_lane_size(vir::Type ty)
+{
+    if (ty == vir::Type::I16x8)
+        return 2; /* (its element is an i32) */
+    return vir::type_size(vir::type_element(ty));
+}
 /* whether a value of type ty fits operand kind k of an instruction whose result is rty (T2) */
 /* does an operand of kind k name a value (and not a block, an immediate or a list)? */
 constexpr bool operand_kind_is_value(uint32_t k)
@@ -902,6 +953,19 @@ bool operand_type_fits(uint32_t k, vir::Type ty, vir::Type rty);
 /* ---- the thread's memory (22.2, 22.3) ---- */
 struct Context;
 vir::Context *context_get();
+/* while it lives, the thread builds functions in memory of their own: one may be built while another
+   is not finished */
+class ContextScope
+{
+  public:
+    ContextScope();
+    ~ContextScope();
+    ContextScope(const ContextScope &) = delete;
+    ContextScope &operator=(const ContextScope &) = delete;
+
+  private:
+    vir::Context *outer;
+};
 bool is_failed(); /* a limit (section 18) was exceeded; cleared by vir_function_begin */
 
 /* ---- construction ---- */
@@ -970,6 +1034,8 @@ uint32_t value_possible_bits(
 unsigned value_leading_zero_bits(
     const vir::Function *f, uint32_t v,
     unsigned depth); /* i64 v: high bits known to be zero; 0 when unknown */
+/* icmp's condition cc of two constants of type ty */
+bool compare_constants(uint32_t cc, vir::Type ty, int64_t a, int64_t b);
 /* Read exactly 2/4/8 big-endian bytes; private consecutive expression in [first, limit). */
 unsigned big_endian_read_match(const vir::Function *f, const uint8_t *uses,
                                uint32_t first, uint32_t limit, uint32_t *last);

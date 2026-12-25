@@ -47,6 +47,8 @@ enum class AttributeMeaning : uint8_t {
     NamesLock,
     /* clang's trivial_abi, of a class */
     TrivialAbi,
+    /* clang's ptrauth_vtable_pointer, of a class */
+    VtableSigning,
     /* clang's coro_return_type, of a class, and coro_wrapper, of a function */
     CoroutineReturnType,
     CoroutineWrapper,
@@ -65,6 +67,7 @@ enum class AttributeMeaning : uint8_t {
        and mode, of a type: honoured where the caller takes them
        (AttributeEffects), else refused */
     Weak,
+    WeakImport,
     Used,
     Constructor,
     Destructor,
@@ -122,6 +125,8 @@ struct AttributeEffects {
     SymbolAttributes symbol;
     /* mode(NAME)'s NAME */
     SyntaxElement mode;
+    /* ptrauth_vtable_pointer's name, of a class ({}: not given) */
+    SyntaxElement signs_vtable;
     /* using_if_exists: a using-declarator's (elsewhere it is refused by
        `at`) */
     bool if_exists = false;
@@ -354,6 +359,11 @@ struct NoreturnAttribute {
 NoreturnAttribute noreturn_attribute(Context &context, SyntaxElement seq);
 /* [ext:gnu_attributes]: `seq` has __attribute__((nonnull)) */
 bool has_nonnull(Context &context, SyntaxElement seq);
+
+/* the arguments of a ptrauth_vtable_pointer attribute */
+Checked vtable_signing(Context &context, const syntax::SyntaxAttribute &a);
+/* ... and the class `of`, complete, it is an attribute of */
+Checked vtable_signed(Context &context, Location at, Class of);
 
 } // namespace cplusplus::sema2
 

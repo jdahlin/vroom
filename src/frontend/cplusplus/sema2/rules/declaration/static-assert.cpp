@@ -38,15 +38,11 @@ Expression unconverted(Expression e)
 bool append_piece(Context &context, SyntaxElement piece,
                   common::Buffer *message)
 {
-    std::array<char, 512> piece_text{};
-    common::Buffer spelled{};
-    buffer_fixed(&spelled, piece_text.data(), piece_text.size());
-    size_t n = context.spelling(piece, &spelled);
-    if (spelled.failed)
-        return false;
+    OwnedBuffer spelled;
+    size_t n = context.spelling(piece, spelled.get());
     /* ([lex.string]/9: adjacent string-literals are one token here,
        spelled as written: each "..." in turn, blanks between) */
-    const char *p = spelled.p;
+    const char *p = spelled.data();
     const char *end = p + n;
     while (p < end) {
         if (*p == ' ' || *p == '\t' || *p == '\n') {
@@ -233,6 +229,7 @@ Checked DeclarationRules::static_assert_holds(StaticAssertDeclaration written,
 {
     SyntaxElement condition = syntax::static_assert_condition(written);
     InitializationRules initialization(context);
+    ConstantExpressionRules(context).constant_evaluated(analysed);
     Expression converted = analysed;
     if (!analysed.type().is_arithmetic()) {
         /* a class, an enumeration, a pointer, a pointer to member or
@@ -291,16 +288,13 @@ Failed DeclarationRules::static_assert_failed(StaticAssertDeclaration written,
 {
     /* the string-literal's text: one token or several concatenated
        ([lex.string]/9), without its quotes */
-    std::array<char, 512> storage_text{};
-    common::Buffer message{};
-    buffer_fixed(&message, storage_text.data(), storage_text.size() - 1);
+    OwnedBuffer message;
     if (SyntaxElement literal = syntax::static_assert_message(written)) {
-        if (!message_text(context, literal, &message))
+        if (!message_text(context, literal, message.get()))
             return context.not_yet(literal, "lex.string",
                                    "a static_assert message with a prefix "
                                    "or an escape");
     }
-    storage_text[message.n] = '\0';
     Expression shown = written_expression(condition);
     DiagnosticText requirement;
     if (shown.kind() != ExpressionKind::Literal)
@@ -311,7 +305,7 @@ Failed DeclarationRules::static_assert_failed(StaticAssertDeclaration written,
     if (shown.kind() != ExpressionKind::Literal)
         reported = syntax::without_parentheses(reported);
     Failed failed = assertion_failed(context, context.location(reported),
-                                     requirement.text(), storage_text.data());
+                                     requirement.text(), message.data());
     if (shown.kind() != ExpressionKind::Binary)
         return failed;
     Expression left = unconverted(shown.left());

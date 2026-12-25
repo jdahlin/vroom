@@ -165,9 +165,10 @@ Value Emitter::atomic_library_call(const SemanticNode &n, Runtime helper,
         if (!discard(items[i]))
             return {};
     for (uint32_t i = given - orders; i < given; i++) {
-        passed[count] = atomic_operand(items[i], Scalar::I32);
-        if (!passed[count++])
+        const Value order = atomic_operand(items[i], Scalar::I32);
+        if (!order)
             return {};
+        passed[count++] = b->to_piece(order, Scalar::I32);
     }
     Signature signature;
     if (r.windows)

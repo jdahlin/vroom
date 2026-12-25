@@ -1,2 +1,8 @@
 sema2-explicit-instantiation-undefined-member.cpp:8:22: error: explicit instantiation of undefined static data member 'm' of class template 'A<int>' [temp.explicit]
+    5 |     static int m;
+      |                - explicit instantiation refers here
+  ...
+    8 | template int A<int>::m;
+      |                      ^
 sema2-explicit-instantiation-undefined-member.cpp:5:16: note: explicit instantiation refers here
+1 error generated.

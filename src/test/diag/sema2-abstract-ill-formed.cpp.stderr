@@ -1,6 +1,19 @@
 sema2-abstract-ill-formed.cpp:4:13: error: a pointer to a reference [dcl.ref]
+    4 | void a(int &*);                /* [dcl.ref]/5 */
+      |             ^
 sema2-abstract-ill-formed.cpp:5:13: error: a reference to void [dcl.ref]
+    5 | void b(void &);                /* [dcl.ref]/1 */
+      |             ^
 sema2-abstract-ill-formed.cpp:6:12: error: an array of arrays of unknown bound [dcl.array]
+    6 | void c(int [2][]);             /* [dcl.array]/1 */
+      |            ^
 sema2-abstract-ill-formed.cpp:7:13: error: an array of references [dcl.array]
+    7 | void d(int &[2]);
+      |             ^
 sema2-abstract-ill-formed.cpp:9:6: error: functions that differ only in their return type cannot be overloaded [over.load]
+    9 | void e(int (*));               /* the same parameter types: [over.load] */
+      |      ^
 sema2-abstract-ill-formed.cpp:11:6: error: functions that differ only in their return type cannot be overloaded [over.load]
+   11 | void f(int (*p)[2]);
+      |      ^
+6 errors generated.

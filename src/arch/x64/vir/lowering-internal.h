@@ -3,6 +3,7 @@
 #ifndef VCC_ARCH_X64_VIR_LOWERING_INTERNAL_H
 #define VCC_ARCH_X64_VIR_LOWERING_INTERNAL_H
 
+#include <array>
 #include "port/jump.h"
 #include "common/attributes.h"
 #include "../codegen/x64-internal.h"
@@ -95,6 +96,9 @@ struct X64VirContext {
     vir::Function *function;
     vir::AllocOut *allocation;
     int64_t *slot, *spill;
+    /* the slots last written eight bytes at a time (x64_vir_words_note), by
+       number modulo 128: a wrong answer costs only time */
+    std::array<uint64_t, 2> slots_of_words;
     /* of each group of the function's signature (x64_vir_parameters_place) */
     const X64ArgumentPosition *parameters;
     int general_temporary;
@@ -205,6 +209,8 @@ VPRIV void x64_vir_join_lower(X64VirContext *context, const vir::Insn *i, int d,
                               int low, int high);
 VPRIV void x64_vir_half_lower(X64VirContext *context, const vir::Insn *i, int d,
                               int a);
+VPRIV bool x64_vir_shuffle_in_place(const vir::Function *f,
+                                    const vir::Insn &in);
 VPRIV void x64_vir_shuffle_lower(X64VirContext *context, const vir::Insn *i,
                                  int d, int a, int b);
 /* a vconst: loaded from the function's vector constants */
@@ -313,10 +319,11 @@ VPRIV bool x64_vir_address_memory_fold(X64VirContext *context20, uint32_t b,
 VPRIV bool x64_vir_value_upper_half_is_clear(const vir::Function *f,
                                              uint32_t v);
 VPRIV bool x64_vir_value_is_sign_extended(X64VirContext *context21, uint32_t v);
+VPRIV void x64_vir_words_note(X64VirContext *context, const vir::Insn &in);
 VPRIV void x64_vir_memory_block_lower(X64VirContext *context22,
                                       const vir::Insn *i, int dst, int src);
-VPRIV bool x64_vir_flags_are_of_result(X64VirContext *context23, int reg,
-                                       int size, int64_t constant,
+VPRIV bool x64_vir_flags_are_of_result(X64VirContext *context23, uint32_t value,
+                                       int reg, int size, int64_t constant,
                                        uint8_t *condition);
 VPRIV uint8_t x64_vir_condition_lower(X64VirContext *context24, uint32_t b,
                                       uint32_t v, uint32_t value, int reg);
@@ -346,12 +353,15 @@ VPRIV bool vir_folds_into_next(X64VirContext *context29, uint32_t b,
 VPRIV bool vir_offset_sum_fits(X64VirContext *context30, uint32_t index,
                                int64_t k);
 /* folds.cpp: an i64 lshr whose one use, the next and, keeps no bit past 31: 32-bit */
+VPRIV void x64_vir_copies_bypass(vir::Function *f);
 VPRIV bool vir_shift_is_narrow(X64VirContext *context31, uint32_t b, uint32_t v,
                                int64_t *k);
 /* folds.cpp: the store index when load v, the op after it and a store form a read-modify-write, else 0 */
 VPRIV uint32_t vir_rmw_match(X64VirContext *context32, uint32_t b, uint32_t v);
 /* folds.cpp: value v's register is read by one instruction alone (its one use, or the one use
    of the trunc that is its one use), never from a spill slot */
+/* (vir/folds.cpp) */
+VPRIV bool vir_clears_upper_lane(const vir::Function *f, const vir::Insn &in);
 VPRIV bool vir_value_dies_at_reader(X64VirContext *context33, uint32_t b,
                                     uint32_t v);
 } // namespace x64

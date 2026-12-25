@@ -1,0 +1,6 @@
+destructuring-assignment-places.rs:5:9: error: cannot assign twice to immutable variable `c` [E0384]
+    5 |     (a, c) = (1, 2);
+      |         ^
+destructuring-assignment-places.rs:7:11: error: cannot change this place, which is behind a `&` reference [E0594]
+    7 |     (a, r.0) = (1, 2);
+      |           ^

@@ -1,12 +1,37 @@
 sema2-access-injected-private-base.cpp:27:9: error: 'Base' is a private member of 'Base' [class.access]
+   27 |     int Base::*pointer;
+      |         ^
 sema2-access-injected-private-base.cpp:11:17: note: constrained by private inheritance here
+   11 | struct Middle : private Base {
+      |                 ^
 sema2-access-injected-private-base.cpp:6:8: note: member is declared here
+    6 | struct Base {
+      |        ^
 sema2-access-injected-private-base.cpp:28:5: error: 'Base' is a private member of 'Base' [class.access]
+   28 |     Base::Inner inner;
+      |     ^
 sema2-access-injected-private-base.cpp:11:17: note: constrained by private inheritance here
+   11 | struct Middle : private Base {
+      |                 ^
 sema2-access-injected-private-base.cpp:6:8: note: member is declared here
+    6 | struct Base {
+      |        ^
 sema2-access-injected-private-base.cpp:29:22: error: 'Base' is a private member of 'Base' [class.access]
+   29 |     struct Derived : Base {};
+      |                      ^
 sema2-access-injected-private-base.cpp:11:17: note: constrained by private inheritance here
+   11 | struct Middle : private Base {
+      |                 ^
 sema2-access-injected-private-base.cpp:6:8: note: member is declared here
+    6 | struct Base {
+      |        ^
 sema2-access-injected-private-base.cpp:32:16: error: 'Base' is a private member of 'Base' [class.access]
+   32 |         return Base::shared;
+      |                ^
 sema2-access-injected-private-base.cpp:11:17: note: constrained by private inheritance here
+   11 | struct Middle : private Base {
+      |                 ^
 sema2-access-injected-private-base.cpp:6:8: note: member is declared here
+    6 | struct Base {
+      |        ^
+4 errors generated.

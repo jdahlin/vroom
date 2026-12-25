@@ -1,8 +1,7 @@
 cxx-import-header-missing.cpp:2:7: error: 'int' file not found
     2 | import<int> f();
       |       ^
-cxx-import-header-missing.cpp:2:1: error: the C++ front end does not handle a declaration the parser kept as tokens yet
+cxx-import-header-missing.cpp:2:7: error: expected an identifier in the module-name ([module.unit])
     2 | import<int> f();
-      | ^     - the parser stopped at '<': expected an identifier in the module-name ([module.unit])
-cxx-import-header-missing.cpp:2:7: note: the parser stopped at '<': expected an identifier in the module-name ([module.unit])
+      |       ^
 2 errors generated.

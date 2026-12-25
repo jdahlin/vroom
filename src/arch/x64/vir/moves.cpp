@@ -621,16 +621,45 @@ VPRIV void x64_vir_half_lower(X64VirContext *context, const vir::Insn *i, int d,
     x64_vir_text_append(context, text.data());
 }
 
+static vir::ByteShuffleForm shuffle_form(const vir::Function *f,
+                                         const vir::Insn &in)
+{
+    vir::ByteShuffle from = {};
+    for (uint32_t k = 0; k < 16; k++)
+        from[k] =
+            static_cast<uint8_t>(f->extra[in.c + k / 4] >> (k % 4 * 8) & 0xff);
+    return vir::byte_shuffle_classify(from);
+}
+
+/* v is, through bitcasts, a vector of floats: a unit of its own computes with those */
+static bool is_of_floats(const vir::Function *f, uint32_t v)
+{
+    while (f->insns[v].op == vir::Op::Bitcast)
+        v = f->insns[v].a;
+    return f->insns[v].type == vir::Type::F32x4 ||
+           f->insns[v].type == vir::Type::F64x2 ||
+           (f->insns[v].op == vir::Op::X86 &&
+            x64_x86_operator_of_floats(f->insns[v].c));
+}
+
+/* shuffle `in` is made over its first operand */
+VPRIV bool x64_vir_shuffle_in_place(const vir::Function *f, const vir::Insn &in)
+{
+    const vir::ByteShuffleForm form = shuffle_form(f, in);
+
+    if (form.kind == vir::ByteShuffleKind::UnpackLow ||
+        form.kind == vir::ByteShuffleKind::UnpackHigh)
+        return !form.first && form.second;
+    return form.kind != vir::ByteShuffleKind::Words &&
+           form.kind != vir::ByteShuffleKind::Halves;
+}
+
 VPRIV void x64_vir_shuffle_lower(X64VirContext *context, const vir::Insn *i,
                                  int d, int a, int b)
 {
     /* (xmm14 and xmm15 are the lowering's own: neither holds a value) */
     constexpr int LEFT = 14, RIGHT = 15;
-    vir::ByteShuffle from = {};
-    for (uint32_t k = 0; k < 16; k++)
-        from[k] = static_cast<uint8_t>(
-            context->function->extra[i->c + k / 4] >> (k % 4 * 8) & 0xff);
-    const vir::ByteShuffleForm form = vir::byte_shuffle_classify(from);
+    const vir::ByteShuffleForm form = shuffle_form(context->function, *i);
     std::array<int, 3> places = {x64_vector_index(a), x64_vector_index(b),
                                  RIGHT};
     const int to = x64_vector_index(d);
@@ -678,9 +707,22 @@ VPRIV void x64_vir_shuffle_lower(X64VirContext *context, const vir::Insn *i,
         const char *name = low[form.amount];
         if (form.kind == vir::ByteShuffleKind::UnpackHigh)
             name = high[form.amount];
+        if (form.amount == 8 && is_of_floats(context->function, i->a)) {
+            name = "unpcklpd";
+            if (form.kind == vir::ByteShuffleKind::UnpackHigh)
+                name = "unpckhpd";
+        }
         if (form.first == 2 || form.second == 2)
             vector_text(context, "pxor", RIGHT, RIGHT);
         const int first = places[form.first], second = places[form.second];
+        if (first == second && to != first && form.amount == 8) {
+            /* (a half twice, elsewhere: no copy first) */
+            uint32_t halves = 0x44;
+            if (form.kind == vir::ByteShuffleKind::UnpackHigh)
+                halves = 0xee;
+            shuffle_text(context, "pshufd", halves, first, to);
+            return;
+        }
         if (to == second && to != first)
             work = LEFT;
         vector_move(context, first, work);
@@ -829,6 +871,20 @@ VPRIV void x64_vir_slot_access(X64VirContext *context, bool load, uint8_t reg,
     x64_record_emit_memory(context->context, load ? X64OpLd : X64OpSt,
                            context->allocation->slot_sizes[s],
                            x64_vir_register_number(reg), &a, false);
+    X64LoweringContext *x = context->context->x64_context;
+    Record *r = &x->records[x->record_count - 1];
+    if (load && r->opcode == X64OpLd)
+        r->shift = codegen::X64LoadReloads;
+}
+
+/* the reload that was emitted last dies at its one reader */
+static void reload_dies(X64VirContext *context)
+{
+    X64LoweringContext *x = context->context->x64_context;
+    Record *reload = &x->records[x->record_count - 1];
+
+    if (reload->opcode == X64OpLd)
+        reload->shift = codegen::X64LoadReloadDies;
 }
 
 /* a register copy at the width of value v: x64_mov copies 16 bytes of an xmm
@@ -895,6 +951,8 @@ VPRIV void vx_edit(X64VirContext *context, const vir::Edit *x)
     case vir::VirEditReload:
         x64_vir_slot_access(context, true, x->dst,
                             context->allocation->slot[x->value]);
+        if (x->dies)
+            reload_dies(context);
         break;
     case vir::VirEditStore:
         x64_vir_slot_access(context, false, x->src,

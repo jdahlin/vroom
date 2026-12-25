@@ -25,7 +25,7 @@ cxx-preprocessor-errors.cpp:13:10: error: expected "FILENAME" or <FILENAME>
 cxx-preprocessor-errors.cpp:14:8: error: 'defined' cannot be used as a macro name
    14 | #undef defined
       |        ^
-cxx-preprocessor-errors.cpp:10:9: error: use of an undeclared identifier ([basic.lookup.unqual])
+cxx-preprocessor-errors.cpp:10:9: error: use of undeclared identifier 'F' [basic.lookup.unqual]
    10 | int x = F(1, 2);
       |         ^
 10 errors generated.

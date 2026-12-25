@@ -132,7 +132,8 @@ void compile_one(Program &p, const Compile &c, int at)
 {
     Array<char *> args = driver_arguments(c);
     for (const char *option :
-         {"-fsema2", "-fno-color-diagnostics", "-c", "-o", "/dev/null"})
+         {"-fsema2", "-fno-color-diagnostics", "-fno-caret-diagnostics", "-c",
+          "-o", "/dev/null"})
         args.add() = text_dup(option);
     char *diagnostics = nullptr;
     int status = compile_capture(p.built->cwd, args.v, args.n, &diagnostics);
@@ -247,10 +248,7 @@ int run_sema2_programs(const Host &h, const Options &o)
             collector.drop(text_format("%s: another edition", name));
             continue;
         }
-        if (c.xfail) {
-            collector.drop(text_format("%s: a known failure", name));
-            continue;
-        }
+        /* (cxx-run-xfail marks a bug of the old analysis: judged here as any other) */
         Program &p = programs.list.add();
         p.built = &c;
         p.name = name;

@@ -535,12 +535,19 @@ Analysed<Expression> Substitution::fold(Expression pattern)
         return context.not_yet(at, "temp.variadic",
                                "a fold of a pack partly expanded");
     ScratchFrame<Expression> elements(context.scratch);
+    for (uint32_t i = 0; i < expanding->count; i++)
+        elements.append(repeated);
     for (uint32_t i = 0; i < expanding->count; i++) {
-        Restore<Optional<uint32_t>> at_element(element, i);
+        /* ([impl.clang]: a right fold's are made, and their closure types
+           numbered, from the last) */
+        uint32_t which = i;
+        if (!operation.left)
+            which = expanding->count - 1 - i;
+        Restore<Optional<uint32_t>> at_element(element, which);
         auto one = expression(repeated);
         if (!one)
             return one.failure();
-        elements.append(*one);
+        elements.set(which, *one);
     }
     if (elements.empty() && init)
         return *init;
@@ -615,9 +622,18 @@ Analysed<Expression> Substitution::pack_count(Expression pattern)
     auto expanding = expansion(named);
     if (!expanding)
         return expanding.failure();
-    if (expanding->state != Expansion::State::Made)
-        return pattern;
     Location at = pattern.where();
+    if (expanding->state != Expansion::State::Made) {
+        /* (a function parameter pack that is one still, of this pattern) */
+        auto operand = pattern.measured_operand();
+        if (!operand)
+            return pattern;
+        auto same = expression(*operand);
+        if (!same)
+            return same.failure();
+        return new (context)
+            PackCount(at, pattern.type(), *same, pattern.measured_type());
+    }
     bool expands = false;
     for (uint32_t i = 0; i < expanding->count; i++)
         expands = expands || element_expands(named, i);

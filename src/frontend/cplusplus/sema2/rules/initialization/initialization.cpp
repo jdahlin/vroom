@@ -11,6 +11,7 @@
 #include "../class/access.h"
 #include "../conversion/standard-conversions.h"
 #include "../conversion/composite-types.h"
+#include "../expression/constant-expression.h"
 #include "../expression/expressions.h"
 #include "../../context/restore.h"
 #include "../overload/user-conversion.h"
@@ -833,11 +834,22 @@ bool InitializationRules::is_implicitly_movable(Expression operand)
     auto v = operand.declaration()->as_variable();
     if (!v || v->storage_duration() != StorageDuration::Automatic)
         return false;
+    /* ([dcl.struct.bind]: a structured binding is no variable, but a name of
+       part of one, which may be anyone's) */
+    if (v->binding())
+        return false;
     if (auto reference = v->type().as_reference())
         return !reference->is_lvalue() &&
                !reference->referred().as_function_type() &&
                !reference->referred().is_volatile();
     return !v->type().is_volatile();
+}
+
+Expression InitializationRules::moved(Context &context, Expression operand)
+{
+    return new (context) GlvalueCast(
+        operand.where(), operand, operand.type(), ValueCategory::Xvalue,
+        ConversionKind::Identity, WrittenCast::Implicit);
 }
 
 /* [stmt.return]/2, [class.copy.elision]/3: an implicitly movable entity
@@ -858,26 +870,28 @@ Analysed<Expression> InitializationRules::returned_value(Type returns,
         return made.failure();
     if (!is_implicitly_movable(operand))
         return copy_initialize(returns, operand);
+    /* [class.copy.elision]/3 (C++23, P2266R3): an xvalue, whatever the
+       result's type, and no second resolution */
+    if (context.has(LanguageFeature::SimplerImplicitMove))
+        return copy_initialize(returns, moved(context, operand));
     auto from = operand.type().as_class();
     /* (a plain class's object is its bytes either way) */
     bool same = from && of && *from == *of;
     if (of && !(same && SpecialMemberRules(context).is_plain(*from))) {
-        Expression moved = new (context) GlvalueCast(
-            operand.where(), operand, operand.type(), ValueCategory::Xvalue,
-            ConversionKind::Identity, WrittenCast::Implicit);
+        Expression xvalue = moved(context, operand);
         /* ("If the first overload resolution fails": one that chose a deleted
            or an inaccessible function did not) */
         bool deleted = false;
         auto made = well_formed(context, [&] {
             Diagnostics::Trap trap(context);
-            auto result = copy_initialize(returns, moved);
+            auto result = copy_initialize(returns, xvalue);
             deleted = trap.chose_deleted();
             return result;
         });
         if (!made)
             return made.failure();
         if (*made || deleted)
-            operand = moved;
+            operand = xvalue;
     }
     return copy_initialize(returns, operand);
 }
@@ -1287,9 +1301,11 @@ Analysed<Expression> InitializationRules::pointer_value(Expression e)
                                  ConversionKind::ArrayToPointer);
     if (Checked used = ExpressionRules(context).not_member_function(e); !used)
         return used.failure();
-    if (e.type().as_function_type())
+    if (e.type().as_function_type()) {
+        constants.addressed(e);
         return new (context) ConversionExpression(
             e, context.pointer_to(e.type()), ConversionKind::FunctionToPointer);
+    }
     return prvalue(e);
 }
 
@@ -1541,6 +1557,8 @@ InitializationRules::bind_reference(ReferenceType reference,
             (!cv2.const_ || cv1.const_) && (!cv2.volatile_ || cv1.volatile_);
     else
         compatible = reference_compatible(context, t1, t2);
+    if (compatible && t2.as_function_type())
+        constants.addressed(initializer);
     if (to_base && compatible)
         return bind_to_base(reference, initializer);
     /* [class.bit]/3: "A non-const reference shall not bind to a
@@ -1670,6 +1688,16 @@ InitializationRules::temporary_bound(Type referred, Expression initializer,
                                      yielded.qualifiers().volatile_ &&
                                      !referred.qualifiers().volatile_))
                 return no_conversion(referred, initializer);
+        } else if (chosen->function && value.as_class() &&
+                   Declaration(*chosen->function).name().is_conversion()) {
+            /* (a prvalue `const T4`, /5.4.3: no T &&) */
+            Type yielded = chosen->function->return_type();
+            CvQualifiers to = referred.qualifiers();
+            CvQualifiers from_cv = yielded.qualifiers();
+            if (context.unqualified(yielded) == value &&
+                ((from_cv.const_ && !to.const_) ||
+                 (from_cv.volatile_ && !to.volatile_)))
+                return no_conversion(referred, initializer);
         }
     }
     /* (no explicit constructor makes it, in a direct-initialization of the
@@ -1792,7 +1820,11 @@ InitializationRules::promoted_value(Expression &value)
     if (!value.is_prvalue())
         value = new (context) LvalueToRvalue{value};
     value = ConversionRules(context).promote_enumeration(value);
-    return constant_value(value);
+    auto constant = constant_value(value);
+    /* (a variable length array's bound has none) */
+    if (constant && *constant)
+        constants.constant_evaluated(value);
+    return constant;
 }
 
 /* [expr.const]/10: "A converted constant expression of type T is an
@@ -1813,6 +1845,7 @@ InitializationRules::converted_constant(Type destination, Expression value,
             return called.failure();
         value = *called;
     }
+    constants.constant_evaluated(value);
     Type from = value.type().unqualified();
     Type to = destination.unqualified();
     if (from.is_floating_point() && to.is_integral())
@@ -1852,8 +1885,11 @@ InitializationRules::converted_constant(Type destination, Expression value,
 Checked InitializationRules::check_constexpr(Location at, Variable variable,
                                              Expression initializer)
 {
-    if (!variable.is_constexpr() || variable.type().is_dependent() ||
-        initializer.is_type_dependent() || initializer.is_value_dependent())
+    if (variable.type().is_dependent() || initializer.is_type_dependent() ||
+        initializer.is_value_dependent())
+        return done;
+    constants.initializes(variable, initializer);
+    if (!variable.is_constexpr())
         return done;
     auto constant = constants.variable(variable, initializer);
     if (!constant)
@@ -2176,16 +2212,15 @@ void InitializationRules::warn_fault(Expression binary,
     }
 }
 
-/* [class.mem]/6: whether a default member initializer of `of` is written
-   and not analysed yet, as the outermost class's end is waited for */
+/* [temp.inst]/3: whether an object of the pattern `of` has a default member
+   initializer, which each instantiation has its own of (a lambda-expression
+   of it is one closure type, whoever makes an object) */
 bool InitializationRules::awaits_initializer(Class of)
 {
     bool awaits = false;
     for (Declaration d : of.members())
         if (auto member = d.as_data_member())
-            awaits = awaits || (member->initializer_instantiation() ==
-                                    Instantiation::Used &&
-                                !member->default_initializer());
+            awaits = awaits || member->has_default_initializer();
     return awaits;
 }
 

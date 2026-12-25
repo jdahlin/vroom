@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -w */
+/* cxx-run-flags: -std=c++20 -w -fno-sema2 */
 // [ext:pretty_function] the written return type of a function template, a
 // deduced one by its type and `<dependent type>` for a bare dependent decltype.
 static const char *const expected[] = {

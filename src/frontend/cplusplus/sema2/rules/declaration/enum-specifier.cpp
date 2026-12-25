@@ -260,6 +260,7 @@ DeclarationRules::member_enumeration_definition(EnumSpecifier written)
     if (!found)
         return context.ill_formed(qualified.identifier(), "temp.mem.enum",
                                   "no enum named '{}'", name);
+    qualified_in_own_namespace(qualified.identifier(), region->members());
     Enumeration e = *found;
     if (Declaration(e).is_defined())
         return context.ill_formed(qualified.identifier(), "basic.def.odr",
@@ -328,7 +329,7 @@ Checked DeclarationRules::instantiated_enumeration(Substitution &substitution,
                                       "an enum-base invalid with the "
                                       "template's arguments");
         auto underlying =
-            underlying_of((*substituted)->unqualified(), pattern.where());
+            underlying_of(context.unqualified(**substituted), pattern.where());
         if (!underlying)
             return underlying.failure();
         fixed = *underlying;
@@ -646,6 +647,7 @@ EnumerationDefinition::initialized(Expression analysed,
                                   prvalue.type(), Type::fundamental(*fixed));
     }
     InitializationRules initialization(context);
+    ConstantExpressionRules(context).constant_evaluated(prvalue);
     auto constant = initialization.constant_value(prvalue);
     if (!constant)
         return constant.failure();
@@ -913,6 +915,8 @@ DeclarationRules::enumeration_head(const syntax::EnumHeadParts &head,
         return made;
     }
     Name name = context.name(head.name);
+    if (Checked own = type_after_using(context, head.name, name); !own)
+        return own.failure();
     auto previous = context.scope().find(name);
     /* [basic.scope.hiding]/2: another name of the scope hides the
        enumeration's */
@@ -999,6 +1003,9 @@ DeclarationRules::enumeration_head(const syntax::EnumHeadParts &head,
     if (defining && earlier->is_defined())
         return context.ill_formed(head.name, "basic.def.odr",
                                   "redefinition of '{}'", name);
+    if (Checked same = AccessRules(context).redeclared(head.name, *earlier);
+        !same)
+        return same.failure();
     /* [class.mem]/5: "A member shall not be declared twice in the
        member-specification" (clang: -Wredeclared-class-member, a warning
        of an opaque-enum-declaration) */
@@ -1232,6 +1239,10 @@ DeclarationRules::enumeration_of_template_id(ElaboratedEnumSpecifier written)
                                                             LookupFor::Type);
         if (!looked_up)
             return looked_up.failure();
+        if (Checked checked =
+                AccessRules(context).accessible_found(*id, *looked_up);
+            !checked)
+            return checked.failure();
         found = looked_up->first();
     } else {
         auto looked_up =

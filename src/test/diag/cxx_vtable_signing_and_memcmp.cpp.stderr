@@ -1,0 +1,65 @@
+cxx_vtable_signing_and_memcmp.cpp:7:53: error: 'clang::ptrauth_vtable_pointer' attribute takes at least 3 arguments [ext:clang_ptrauth_vtable_pointer]
+    7 | struct V(process_independent, address_discrimination) A3 { virtual void f(); };
+      |                                                     ^
+cxx_vtable_signing_and_memcmp.cpp:8:60: error: invalid extra discrimination selection 'bogus' [ext:clang_ptrauth_vtable_pointer]
+    8 | struct V(process_independent, address_discrimination, bogus) A4 { virtual void f(); };
+      |                                                            ^
+cxx_vtable_signing_and_memcmp.cpp:9:57: error: invalid address discrimination mode 'bogus' [ext:clang_ptrauth_vtable_pointer]
+    9 | struct V(process_independent, bogus, type_discrimination) A5 { virtual void f(); };
+      |                                                         ^
+cxx_vtable_signing_and_memcmp.cpp:10:66: error: cannot specify a default vtable pointer authentication key with no default set [ext:clang_ptrauth_vtable_pointer]
+   10 | struct V(default_key, address_discrimination, type_discrimination) A6 { virtual void f(); };
+      |                                                                  ^
+cxx_vtable_signing_and_memcmp.cpp:11:77: error: 'clang::ptrauth_vtable_pointer' attribute takes no more than 3 arguments [ext:clang_ptrauth_vtable_pointer]
+   11 | struct V(process_independent, address_discrimination, type_discrimination, 4) A7 { virtual void f(); };
+      |                                                                             ^
+cxx_vtable_signing_and_memcmp.cpp:12:76: error: missing custom discrimination [ext:clang_ptrauth_vtable_pointer]
+   12 | struct V(process_independent, address_discrimination, custom_discrimination) A8 { virtual void f(); };
+      |                                                                            ^
+cxx_vtable_signing_and_memcmp.cpp:13:82: error: 'clang::ptrauth_vtable_pointer' attribute takes no more than 4 arguments [ext:clang_ptrauth_vtable_pointer]
+   13 | struct V(process_independent, address_discrimination, custom_discrimination, 1, 2) A9 { virtual void f(); };
+      |                                                                                  ^
+cxx_vtable_signing_and_memcmp.cpp:14:74: error: cannot set vtable pointer authentication on monomorphic type 'B1' [ext:clang_ptrauth_vtable_pointer]
+   14 | struct V(process_independent, address_discrimination, type_discrimination) B1 { };
+      |                                                                          ^
+cxx_vtable_signing_and_memcmp.cpp:15:74: error: cannot set vtable pointer authentication on 'B2' which is a subclass of polymorphic type 'A1' [ext:clang_ptrauth_vtable_pointer]
+   15 | struct V(process_independent, address_discrimination, type_discrimination) B2 : A1 { };
+      |                                                                          ^
+cxx_vtable_signing_and_memcmp.cpp:17:17: error: 'clang::ptrauth_vtable_pointer' attribute takes at least 3 arguments [ext:clang_ptrauth_vtable_pointer]
+   17 | struct [[clang::ptrauth_vtable_pointer]] B5 { virtual void f(); };
+      |                 ^
+cxx_vtable_signing_and_memcmp.cpp:19:53: error: 'clang::ptrauth_vtable_pointer' attribute requires an identifier [ext:clang_ptrauth_vtable_pointer]
+   19 | struct V(process_independent, 1, type_discrimination) B7 { virtual void f(); };
+      |                                                     ^
+cxx_vtable_signing_and_memcmp.cpp:20:93: error: cannot set vtable pointer authentication on monomorphic type 'C1' [ext:clang_ptrauth_vtable_pointer]
+   20 | template <class T> struct V(process_independent, address_discrimination, type_discrimination) C1 { };
+      |                                                                                             ^
+cxx_vtable_signing_and_memcmp.cpp:28:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   28 | static_assert(__builtin_memcmp(b, b, 8) == 0);
+      |               ^ only arrays of narrow character types can be read as bytes in a constant expression
+cxx_vtable_signing_and_memcmp.cpp:28:15: note: only arrays of narrow character types can be read as bytes in a constant expression
+cxx_vtable_signing_and_memcmp.cpp:29:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   29 | static_assert(__builtin_memcmp(b, ub, 8) == 0);
+      |               ^ only arrays of narrow character types can be read as bytes in a constant expression
+cxx_vtable_signing_and_memcmp.cpp:29:15: note: only arrays of narrow character types can be read as bytes in a constant expression
+cxx_vtable_signing_and_memcmp.cpp:32:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   32 | static_assert(__builtin_memcmp(ca, b, 2) != 0);
+      |               ^ only arrays of narrow character types can be read as bytes in a constant expression
+cxx_vtable_signing_and_memcmp.cpp:32:15: note: only arrays of narrow character types can be read as bytes in a constant expression
+cxx_vtable_signing_and_memcmp.cpp:33:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   33 | static_assert(__builtin_memcmp(s, b, 2) == 0);
+      |               ^ only arrays of narrow character types can be read as bytes in a constant expression
+cxx_vtable_signing_and_memcmp.cpp:33:15: note: only arrays of narrow character types can be read as bytes in a constant expression
+cxx_vtable_signing_and_memcmp.cpp:35:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   35 | static_assert(__builtin_bcmp(b, b, 8) == 0);
+      |               ^ only arrays of narrow character types can be read as bytes in a constant expression
+cxx_vtable_signing_and_memcmp.cpp:35:15: note: only arrays of narrow character types can be read as bytes in a constant expression
+cxx_vtable_signing_and_memcmp.cpp:36:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   36 | static_assert(__builtin_bcmp(b, ub, 8) == 0);
+      |               ^ only arrays of narrow character types can be read as bytes in a constant expression
+cxx_vtable_signing_and_memcmp.cpp:36:15: note: only arrays of narrow character types can be read as bytes in a constant expression
+cxx_vtable_signing_and_memcmp.cpp:37:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   37 | static_assert(__builtin_bcmp(ca, b, 1) == 0);
+      |               ^ only arrays of narrow character types can be read as bytes in a constant expression
+cxx_vtable_signing_and_memcmp.cpp:37:15: note: only arrays of narrow character types can be read as bytes in a constant expression
+19 errors generated.

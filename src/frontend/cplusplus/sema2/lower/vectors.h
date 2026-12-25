@@ -43,6 +43,11 @@ class VectorLowering
                        uint32_t from_align, uint64_t size);
     void copy(Value to, uint32_t to_align, Value from, uint32_t from_align,
               uint64_t size);
+    /* `size` bytes copied through whole registers; false: they are not */
+    bool copy_bytes(Value to, Value from, uint64_t size)
+    {
+        return operations().copy({.address = to}, {.address = from}, size);
+    }
     /* a compound assignment's operand `e` of half lanes that keeps excess
        precision: the slot of its float lanes; none: no such operand */
     Optional<Value> excess_lanes(Expression e);
@@ -63,6 +68,21 @@ class VectorLowering
         WideKind half = WideKind::None;
         /* [ext:gnu_int128] lanes of __int128, each an object of two words */
         WideKind words = WideKind::None;
+        /* a scalar in every lane: no object yet (object()) */
+        Value every;
+        codegen::gen::LaneOperand lane_operand() const
+        {
+            return {.address = at, .align = align, .every = every};
+        }
+        bool has_scalar_lanes() const
+        {
+            return !packed && half == WideKind::None && words == WideKind::None;
+        }
+        /* (... in an object registers are read from) */
+        bool plain() const
+        {
+            return has_scalar_lanes() && align >= 8;
+        }
     };
     using Binary = codegen::gen::Binary;
     using Compare = codegen::gen::Compare;
@@ -70,6 +90,11 @@ class VectorLowering
 
     Optional<Vector> vector(Type type, Value at);
     Optional<Vector> operand(Expression e);
+    /* ... which may be a scalar in every lane still */
+    Optional<Vector> operand_or_splat(Expression e);
+    Vector object(const Vector &x, Type type);
+    void fill_lanes(const Vector &out, Value v);
+    codegen::gen::LaneOperations operations() const;
     bool refuse(Expression e, const char *what);
     Value lane_value(Expression lane, const Vector &out);
     Value float_lanes(Expression e, const Vector &shape);
@@ -99,15 +124,20 @@ class VectorLowering
     bool convert(const Vector &out, const Vector &from, Expression e);
     bool unary(Expression e, const Vector &out);
     bool binary(Expression e, const Vector &out);
-    bool one_instruction(BinaryOperator which, const Vector &out,
-                         const Vector &x, const Vector &y);
     bool registers(BinaryOperator which, const Vector &out, const Vector &x,
                    const Vector &y);
+    bool lane_operation(BinaryOperator which, const Vector &out,
+                        const Vector &x, const Vector &y);
+    bool unary_operation(UnaryOperator which, const Vector &out,
+                         const Vector &x);
     void instruction(const Vector &out, vir::Type type, uint32_t code,
                      const Vector &x, const Vector &y);
     bool packed_binary(Expression e, const Vector &out, const Vector &x,
                        const Vector &y);
     bool operation(Expression e, const Vector &out);
+    bool select_registers(const Vector &out, const Operands &from,
+                          Expression condition, Compare chosen,
+                          codegen::gen::Scalar lane);
     bool shuffle(Expression e, const Vector &out, const Operands &from,
                  const OwnedArray<int64_t> &lanes);
     bool shuffle_instruction(const Vector &out, const Operands &from,

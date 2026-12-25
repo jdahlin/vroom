@@ -30,11 +30,14 @@
  *    `i < N` holds in the loop.  N may then be any value from outside the loop (`i < count`), and
  *    the compare reads N*S made in the preheader.  Only when i goes and has one scale, or a
  *    scale is none of an address's 1, 2, 4 and 8; when i goes and has several of those, they stay
- *    as they are, scales of one counter of 64 bits (S = 1).
+ *    as they are, scales of one counter of 64 bits (S = 1).  So they do when the loop's body reads i
+ *    as itself too (p[i] = q[i] + i): what reads it reads the low half of that counter, which costs less
+ *    than an extension for each access (x86-64: arm64's accesses extend their index themselves).
  * h gets a parameter o_S: i64, zext(init) * S from P, o_S + c*S from L.  It holds i * S at every
  * point h dominates, so each of those values reads it.  For an i32 counter whose only other readers
  * are its add (read only by L's br) and that compare (read only by the brif), i goes: the compare
- * reads o_S of the first scale against N*S (exact: both sides below 2^63, S > 0).  At most
+ * reads o_S of the first scale against N*S (exact: both sides below 2^63, S > 0).  An i64 counter
+ * goes likewise when it starts at a constant, N is one and no value of i times S reaches 2^63.  At most
  * IND_SCALES scales per counter; one counter per edit, IND_EDITS edits per function; the values
  * left unread go (dead_values_remove).
  *
@@ -42,6 +45,7 @@
  * IND_DROP left out, IND_COMPARE made again on the offset.  The context's block array 6: the
  * blocks rebuilt (a stamp).
  */
+#include <algorithm>
 #include <array>
 #include <bit>
 
@@ -64,9 +68,10 @@ struct Counter {
     uint32_t header, pre, latch, index; /* index: of the parameter in h's */
     uint32_t value, next;               /* i, and L's argument add i, c */
     uint64_t step;
-    bool narrow;  /* i32: the scaled values read ext.4u i */
-    bool bounded; /* i32: add i, c does not wrap where L runs */
-    bool sign;    /* i32: signed compares, the scaled values read ext.4s i */
+    bool narrow;   /* i32: the scaled values read ext.4u i */
+    bool bounded;  /* i32: add i, c does not wrap where L runs */
+    uint64_t most; /* i64: no value of i is above it, 0: not known */
+    bool sign;     /* i32: signed compares, the scaled values read ext.4s i */
     uint32_t compare;     /* the header's icmp i, N, 0 if none */
     uint64_t bound;       /* its N */
     uint32_t bound_value; /* ... when it is no constant, 0: it is */
@@ -77,6 +82,9 @@ struct Counter {
     bool
         drop; /* i and its add go, the compare reads the first scale's offset */
     bool widen_only; /* the only scale is 1: the scaled values stay */
+    /* widen_only: i goes, and what else reads it is behind this block's head and reads the
+       offset's low half made there; 0: nothing does */
+    uint32_t body;
 };
 
 bool ind_constant(const vir::Function *f, uint32_t v, uint64_t *k)
@@ -215,6 +223,47 @@ bool ind_bounded(vir::Function *f, Counter *counter)
     return true;
 }
 
+/* i64: from a constant and against one, i has a largest value, the one that leaves; the compare is
+   the header's then */
+void ind_wide_bound(vir::Function *f, Counter *counter)
+{
+    constexpr uint64_t LARGEST = uint64_t{1} << 62;
+    const vir::Insn &br = f->insns[vir::block_terminator(f, counter->header)];
+    const uint32_t entry = vir::block_terminator(f, counter->pre);
+    uint64_t first = 0, n = 0;
+
+    if (br.op != vir::Op::Brif || f->insns[br.a].op != vir::Op::Icmp ||
+        f->insns[br.a].a != counter->value ||
+        !ind_constant(f, f->insns[br.a].b, &n) ||
+        !ind_constant(f, f->extra[f->insns[entry].c + counter->index],
+                      &first) ||
+        n >= LARGEST || first >= LARGEST)
+        return;
+    /* (both are no negative numbers: signed and unsigned order are one) */
+    uint32_t inside = br.b;
+    switch (vir::int_condition(&f->insns[br.a])) {
+    case vir::IntCondition::Ult:
+    case vir::IntCondition::Ule:
+    case vir::IntCondition::Slt:
+    case vir::IntCondition::Sle:
+        break;
+    case vir::IntCondition::Uge:
+    case vir::IntCondition::Ugt:
+    case vir::IntCondition::Sge:
+    case vir::IntCondition::Sgt:
+        inside = br.c;
+        break;
+    default:
+        return;
+    }
+    if (inside == counter->header || f->blocks[inside].predecessor_count != 1 ||
+        !ind_dominates(f, inside, counter->latch))
+        return;
+    counter->compare = br.a;
+    counter->bound = n;
+    counter->most = std::max(first, n + counter->step);
+}
+
 /* the block of value v (a canonical function's blocks hold consecutive ranges in block order) */
 uint32_t ind_block_of(const vir::Function *f, uint32_t v)
 {
@@ -284,7 +333,7 @@ bool ind_scale_is_free(uint64_t scale)
    no address's: else its widening and a free scale are as short as an offset more */
 bool ind_pays(const Counter &counter)
 {
-    if (counter.drop && counter.scale_count == 1)
+    if (counter.narrow && counter.drop && counter.scale_count == 1)
         return true;
     for (uint32_t k = 0; k < counter.scale_count; k++)
         if (!ind_scale_is_free(counter.scale[k]))
@@ -293,7 +342,8 @@ bool ind_pays(const Counter &counter)
 }
 
 /* the uses of i and its widenings: the scales they ask for into C and the tags into f->scratch;
-   false: nothing to gain */
+   false: nothing to gain.  They are where the header dominates: the rest of a large function is
+   not read for every counter in it */
 bool ind_uses_classify(vir::Function *f, Counter *counter)
 {
     uint32_t *tag = f->scratch;
@@ -306,6 +356,8 @@ bool ind_uses_classify(vir::Function *f, Counter *counter)
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block *k = &f->blocks[b];
 
+        if (!ind_dominates(f, counter->header, b))
+            continue;
         for (uint32_t v = k->first; v < k->first + k->insn_count; v++) {
             vir::OperandIterator it;
             const uint32_t *o = nullptr;
@@ -334,6 +386,8 @@ bool ind_uses_classify(vir::Function *f, Counter *counter)
                         }
                     }
                     other++;
+                    if (counter->body && !ind_dominates(f, counter->body, b))
+                        counter->body = 0;
                 }
                 if (counter->compare && *o == counter->compare)
                     compare_uses++;
@@ -356,6 +410,8 @@ bool ind_uses_classify(vir::Function *f, Counter *counter)
         for (uint32_t b = 0; b < f->block_count; b++) {
             const vir::Block *k = &f->blocks[b];
 
+            if (!ind_dominates(f, counter->header, b))
+                continue;
             for (uint32_t v = k->first; v < k->first + k->insn_count; v++) {
                 vir::OperandIterator it;
                 const uint32_t *o = nullptr;
@@ -380,8 +436,14 @@ bool ind_uses_classify(vir::Function *f, Counter *counter)
     if (!counter->scale_count)
         return false;
     /* (the compare and the add have one reader each: the brif, L's br) */
-    counter->drop = counter->narrow && counter->bounded && !other &&
-                    compare_uses == 1 && next_uses == 1;
+    const bool exact =
+        counter->bounded ||
+        (counter->most &&
+         counter->scale[0] < (uint64_t{1} << 63) / counter->most);
+    const bool exits = other && !counter->body;
+    counter->drop = exact && !exits && compare_uses == 1 && next_uses == 1;
+    if (!other)
+        counter->body = 0;
     if (counter->drop) {
         /* (a widening the scaled values alone read goes with i) */
         for (uint32_t v = 0; v < f->insn_count; v++)
@@ -392,6 +454,20 @@ bool ind_uses_classify(vir::Function *f, Counter *counter)
         tag[counter->compare] = IND_COMPARE;
     }
     return true;
+}
+
+/* the block that each round enters from the header, and nothing else does; 0: none */
+uint32_t ind_body(const vir::Function *f, const Counter *counter)
+{
+    const vir::Insn &br = f->insns[vir::block_terminator(f, counter->header)];
+
+    if (br.op != vir::Op::Brif)
+        return 0;
+    for (const uint32_t b : {br.b, br.c})
+        if (b != counter->header && f->blocks[b].predecessor_count == 1 &&
+            ind_dominates(f, b, counter->latch))
+            return b;
+    return 0;
 }
 
 /* the counter of parameter j of header h, if it is one */
@@ -425,15 +501,19 @@ bool ind_counter(vir::Function *f, uint32_t h, uint32_t pre, uint32_t latch,
                                            ind_never_overflows(f, counter));
     if (counter->narrow && !counter->bounded)
         return false;
+    if (!counter->narrow)
+        ind_wide_bound(f, counter);
     if (!ind_uses_classify(f, counter))
         return false;
-    /* (a 64-bit counter stays, as does a scale that an address has) */
+    /* (a scale that an address has stays) */
     if (!counter->narrow)
         return ind_pays(*counter);
     if (!counter->signed_only || ind_pays(*counter))
         return true;
     counter->widen_only = true;
-    return counter->drop && ind_uses_classify(f, counter) && counter->drop;
+    if (f->target == vir::Target::X8664linux)
+        counter->body = ind_body(f, counter);
+    return ind_uses_classify(f, counter) && counter->drop;
 }
 
 uint32_t ind_constant_insert(vir::Editor &ed, uint64_t k, uint32_t at)
@@ -484,8 +564,9 @@ bool ind_apply(vir::Function *f, vir::PassContext *ctx, const Counter *counter)
     for (uint32_t b = 0; b < nb; b++) {
         const vir::Block *k = &f->blocks[b];
 
-        rebuilt[b] =
-            b == counter->header || b == counter->pre || b == counter->latch;
+        rebuilt[b] = b == counter->header || b == counter->pre ||
+                     b == counter->latch ||
+                     (counter->body && b == counter->body);
         for (uint32_t v = k->first; v < k->first + k->insn_count; v++)
             rebuilt[b] = rebuilt[b] || tag[v];
     }
@@ -569,6 +650,12 @@ bool ind_apply(vir::Function *f, vir::PassContext *ctx, const Counter *counter)
                 offset[s] = ed.insert(
                     vir::Insn{.op = vir::Op::Bparam, .type = vir::Type::I64},
                     first);
+        if (counter->body && b == counter->body)
+            ed.replace(counter->value,
+                       ed.insert(vir::Insn{.op = vir::Op::Trunc,
+                                           .type = vir::Type::I32,
+                                           .a = offset[0]},
+                                 first));
         for (uint32_t v = body; v < t; v++) {
             if (tag[v] == IND_DROP)
                 continue;

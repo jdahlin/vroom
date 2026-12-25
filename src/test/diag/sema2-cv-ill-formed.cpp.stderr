@@ -1,7 +1,22 @@
 sema2-cv-ill-formed.cpp:4:11: error: default initialization of an object of const type 'const int' [dcl.init]
+    4 | const int a;                  /* [dcl.init]/7 */
+      |           ^
 sema2-cv-ill-formed.cpp:6:10: error: default initialization of an object of const type 'const int' [dcl.init]
+    6 | ConstInt b;                   /* the same, through a typedef-name */
+      |          ^
 sema2-cv-ill-formed.cpp:8:5: error: a variable redeclared with another type [basic.link]
+    8 | int c;                        /* [basic.link]/11: another type */
+      |     ^
 sema2-cv-ill-formed.cpp:10:11: error: redefinition of a variable [basic.def.odr]
+   10 | const int d = 2;              /* [basic.def.odr]/1 */
+      |           ^
 sema2-cv-ill-formed.cpp:12:5: error: functions that differ only in their return type cannot be overloaded [over.load]
+   12 | int e();                      /* [over.load]/2.1 */
+      |     ^
 sema2-cv-ill-formed.cpp:15:15: error: default initialization of an object of const type 'const int' [dcl.init]
+   15 |     const int local;          /* [dcl.init]/7 */
+      |               ^
 sema2-cv-ill-formed.cpp:18:11: error: 'main' must return 'int' [basic.start.main]
+   18 | const int main()              /* [basic.start.main]/3 */
+      |           ^
+7 errors generated.

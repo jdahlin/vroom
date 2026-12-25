@@ -89,10 +89,10 @@ static void vx_target_label(void *ctx, uint32_t label)
     x64_label((static_cast<X64VirContext *>(ctx))->context, label);
 }
 
-/* 16 bytes, as clang: where a short loop falls across fetch lines decides its speed */
 static void vx_target_loop_align(void *ctx)
 {
-    x64_vir_text_append(static_cast<X64VirContext *>(ctx), "\t.p2align\t4\n");
+    x64_vir_text_append(static_cast<X64VirContext *>(ctx),
+                        codegen::x64_loop_alignment);
 }
 
 /* The epilogue in front of the cold blocks, so that the last block that returns falls into it: only
@@ -112,6 +112,11 @@ static bool vx_target_before_cold(void *ctx, uint32_t b)
                               x->records[k].label == l->ret);
     if (!returns)
         return true;
+    /* (the last block may end in a branch whose other way is b, the next one in the order) */
+    if (x->record_count &&
+        x64_flow_table()[x->records[x->record_count - 1].opcode] !=
+            RecordFlowStop)
+        x64_jump(l->context, x64_vir_block_label(l, b));
     x64_label(l->context, l->ret);
     l->return_record = x->record_count;
     /* (where the hidden result pointer goes to rax: known when all is lowered) */
@@ -231,6 +236,7 @@ static bool x64_vir_high_vectors_fit(vir::Function *f)
         case vir::Op::Vhalf:
         case vir::Op::Vbitsel:
         case vir::Op::X86Gather:
+        case vir::Op::X86GatherMask:
         case vir::Op::X86:
         case vir::Op::Param:
         case vir::Op::Call:
@@ -394,6 +400,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
 {
     VirbuildContext *context = e->vir_builder;
     vir::Function *f = &context->f;
+    if (e->unit->options->opt)
+        x64::x64_vir_copies_bypass(f);
     /* Windows (PLAN-win64.md): the Microsoft convention, rsi, rdi and xmm6-xmm15 callee-saved
 	   too, and always a frame pointer (print.c's Windows frame; the unwinder reads rbp) */
     /* (the function's own convention: ms_abi on x86_64-linux-gnu too, as clang) */
@@ -617,6 +625,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
         spframe && e->unit->options->optimize.shrink_wrap &&
         !x64_vir_context.has_returns_twice &&
         VIR_GROUP_KIND(f->extra[f->signature + 1]) != vir::VirGroupSret;
+    options.shrink_spills = options.shrink;
     const vir::AllocOptions *dopt = nullptr;
     if (options.shrink || x64_vir_context.map ||
         x64_vir_context.has_returns_twice) {
@@ -646,6 +655,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
         allocated =
             vir::alloc(f, &context->loops, &regs, dopt, &context->allocation);
     }
+    if (allocated && e->unit->options->opt)
+        vir::dying_reloads_mark(f, &context->allocation);
     if (x64_vir_context.map && allocated) {
         const vir::AllocStatistics *s = &context->allocation.statistics;
         fprintf(stderr,
@@ -726,14 +737,6 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
         static_cast<uint32_t *>(common::vector_reserve(
             context->lowering_labels, &context->lowering_label_capacity,
             f->block_count + 1, sizeof *x64_vir_context.label));
-    e->vir_try = true;
-    e->vir_failure_reason = nullptr;
-    if (VSETJMP(e->bail_jump)) {
-        *why = e->vir_failure_reason ? e->vir_failure_reason
-                                     : VIRBUILD_FAILURE(x64_lowering_failed);
-        e->vir_try = false;
-        return false;
-    }
     e->is_reachable = true;
     x64_begin(e, sym);
     e->x64_context->stack_pointer_frame = spframe;
@@ -894,12 +897,15 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     /* __builtin_setjmp: the caller's callee-saved registers as they were, after a longjmp */
     if (builtin_setjmp)
         context->allocation.callee[0] |= cs & ~(UINT64_C(1) << Rbp);
-    for (int r = 0; r < 16 && !interrupt; r++) {
-        if (context->allocation.callee[0] >> r & 1)
+    /* (an asm writes registers that its text need not name, as cpuid does) */
+    const bool all_saved = builtin_setjmp || !x64_vir_function_has_no_asm(f);
+    const uint64_t callee_saved =
+        context->allocation.callee[0] | context->allocation.callee[1] << Xmm0;
+    if (!interrupt && !all_saved)
+        e->x64_context->allocated_callee_saved = callee_saved;
+    for (int r = 0; r < 32 && !interrupt && all_saved; r++)
+        if (callee_saved >> r & 1)
             x64_callee_save_use(e, r);
-        if (context->allocation.callee[1] >> r & 1)
-            x64_callee_save_use(e, Xmm0 + r);
-    }
     virbuild_lower_body(&x64_vir_context.drv);
     codegen::debug_ranges_make(e, f, x64_vir_context.slot,
                                x64_vir_context.spill, x64_vir_dwarf_register);
@@ -920,7 +926,6 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
             x->records[--x->record_count];
     }
     x64_finish(e, sym, x64_vir_result_registers(f));
-    e->vir_try = false;
     *why = nullptr;
     return true;
 }

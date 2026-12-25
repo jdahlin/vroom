@@ -604,6 +604,10 @@ class DeclaredNames
     {
         return current_scope;
     }
+    bool is_class(ScopeIndex region) const
+    {
+        return scopes[region].kind == ScopeKind::Class;
+    }
 
     /* whether the declaring scope has a declaration of name of its own
        (not one a using-directive nominates) */
@@ -754,6 +758,14 @@ class DeclaredNames
     ScopeIndex snapshot(ScopeIndex region);
     void set_complete(ScopeIndex region, ScopeIndex complete);
     unsigned complete_contexts = 0;
+    /* [basic.lookup.unqual]/10: in the declarator of a friend that is a
+       member of another class, the region of that class, `after` which the
+       region of the class granting friendship is searched */
+    struct Befriended {
+        ScopeIndex member_of;
+        ScopeIndex after;
+    };
+    Befriended befriended;
     /* [class.pre]/2: a class-specifier defines a class an earlier
        declaration in the scope `in` may have declared (class X; ...
        class X { ... };): that declaration's region, which a typedef-name
@@ -908,6 +920,7 @@ class DeclaredNames
     struct Answer {
         uint32_t name = 0, from = 0, journal = 0, epoch = 0;
         uint32_t flags = 0;
+        ScopeIndex granting;
         ScopeIndex scope;
         NameKind found = NameKind::NotDeclared;
         bool declared = false, dependent = false;
@@ -1860,7 +1873,7 @@ class Parser
        arguments are complete-class contexts */
     bool member_declarator_context = false;
     /* [dcl.fct]/6 (C++23): the next parameter-declaration may begin with
-       `this` (the first parameter of a function declarator's clause) */
+       `this` (a parameter of a function declarator's clause) */
     bool explicit_object_ok = false;
     /* ... the declarator being parsed is a function's: its clause's first
        parameter may be one (parameters_and_qualifiers sets it) */

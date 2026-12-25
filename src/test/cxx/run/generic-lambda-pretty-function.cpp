@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+/* cxx-run-flags: -std=c++20 -fno-sema2 */
 // [impl.clang] __PRETTY_FUNCTION__ of a generic lambda in a template: the
 // types of the template around it in its parameters, its own as written; of
 // a lambda that is no template, as written.

@@ -120,9 +120,14 @@ const Definitions *Unit::look_up(const Module *scope, Name name,
         if (!m->is_block)
             break;
     }
-    for (const Module *m : {externs, std_prelude}) {
+    const Module *around = scope;
+    while (scope->edition == 2015 && around->parent)
+        around = around->parent;
+    /* (the crate's root, where paths may begin there) */
+    for (const Module *m :
+         std::to_array<const Module *>({externs, around, std_prelude})) {
         const Definitions *d = definitions(m, name);
-        if (d && d->has(n))
+        if (d && d->has(n) && sees(scope, d->binding(n).visibility))
             return d;
     }
     return nullptr;
@@ -143,6 +148,8 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
     const Name first = path.segments[0].name;
     if (path.is_global) {
         r.in = externs;
+        if (path.scope->edition == 2015 && !definitions(externs, first))
+            r.in = path.scope->root();
     } else if (is_named(first, "crate")) {
         r = {.in = path.crate(), .next = 1};
     } else if (is_named(first, "self")) {
@@ -342,6 +349,9 @@ void Collector::check_supertraits(Trait *t, uint32_t depth)
 
 void Collector::missing(const Impl &i, Name name)
 {
+    /* (a more general one has it: specialization) */
+    if (i.module->in_core)
+        return;
     unit.error(i.at, "E0046",
                "not all trait items implemented, missing: `%.*s`",
                unit.length_of(name), unit.text_of(name));
@@ -369,6 +379,7 @@ void Collector::impl(Impl *i)
     }
     i->next_of_trait = i->trait->first_impl;
     i->trait->first_impl = i;
+    i->trait->is_specialized = i->trait->is_specialized || i->is_default;
     for (Function *f : i->functions) {
         bool declared = false;
         for (const Function *wanted : i->trait->functions)
@@ -432,7 +443,7 @@ void Collector::bind(Import &i, Definitions &to, const Definitions &from,
     const Binding &given = from.binding(n);
     if (!from.has(n) || &to == &from)
         return;
-    if (!i.all && !takes_private && !sees(i.in, given.visibility))
+    if ((i.all || !takes_private) && !sees(i.in, given.visibility))
         return;
     if (!i.is_resolved)
         i.is_narrowed = true;
@@ -530,8 +541,9 @@ void Collector::import(Import &i)
             continue;
         Definitions of_module{.submodule = r.in};
         const Definitions *from = r.found;
-        /* (`use crate as c`: no name's) */
-        if (!from && r.in && n == Namespace::Type)
+        /* (`use crate as c`: no name's; `extern crate c`: whoever knows of it) */
+        const bool is_crate = i.path->is_global && segments == 1;
+        if ((!from || is_crate) && r.in && n == Namespace::Type)
             from = &of_module;
         if (!from || !from->has(n))
             continue;

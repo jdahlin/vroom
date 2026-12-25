@@ -325,9 +325,6 @@ DeclarationRules::array_binding_object(Location at, Type declared,
 {
     /* (a name's value is itself, evaluated again without effect) */
     bool named = initial.kind() == ExpressionKind::Name;
-    if (specifics.duration == StorageDuration::Static && !named)
-        return context.not_yet(at, "dcl.struct.bind",
-                               "a copied array of static storage duration");
     Type source = initial.type();
     ArrayType array = *source.as_array();
     if (!array.has_bound() || array.is_variable())
@@ -340,6 +337,21 @@ DeclarationRules::array_binding_object(Location at, Type declared,
         context.initialize_variable(e, initial);
         return e;
     }
+    /* (no reference to it is an object of static storage duration: the
+       bytes copied at once) */
+    if (specifics.duration == StorageDuration::Static && !named) {
+        auto c = source.element_type().as_class();
+        if (source.is_volatile() || (c && c->has_nontrivial_copy()))
+            return context.not_yet(at, "dcl.struct.bind",
+                                   "a copied array of static storage duration "
+                                   "whose elements a constructor copies");
+        Type whole = context.array_of(
+            context.qualified(array.element(), declared.qualifiers()),
+            array.bound());
+        Variable e = unnamed_variable(at, whole, specifics);
+        context.initialize_variable(e, new (context) ArrayCopy(initial, whole));
+        return e;
+    }
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable, .place = at});
     Type reference = context.reference_to(source, initial.is_lvalue());
@@ -348,7 +360,9 @@ DeclarationRules::array_binding_object(Location at, Type declared,
         return bound.failure();
     Expression source_object = initial;
     if (!named) {
-        Variable from = unnamed_variable(at, reference, specifics);
+        VariableSpecifics copied = specifics;
+        copied.copied_array = true;
+        Variable from = unnamed_variable(at, reference, copied);
         context.initialize_variable(from, *bound);
         source_object = new (context) VariableName(at, from);
     }

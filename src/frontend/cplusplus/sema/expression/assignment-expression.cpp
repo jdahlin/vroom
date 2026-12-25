@@ -32,8 +32,8 @@ AnalysisResult SemanticAnalysis::assignment(SyntaxRef n, ExpressionMeaning &m)
         return not_supported_because(
             n, "expr.ass",
             "an assignment not made of two operands and an operator");
-    PreprocessingOpOrPunc op = preprocessing_op_or_punc_primary(
-        tokens[first_element(n.elements(1)).token()].op_or_punc);
+    PreprocessingOpOrPunc op =
+        syntax_operator(n.kind(), first_element(n.elements(1)));
     ExpressionMeaning left, right;
     /* [ext:clang_atomic] an atomic object is assigned (written with one
        atomic store or read-modify-write, C's code generator) */

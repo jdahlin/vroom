@@ -1,4 +1,12 @@
 sema2-deduction-hard-error.cpp:4:48: error: static assertion failed due to requirement 'sizeof(Pair<double>) == 8': Unsupported type [dcl.pre]
+    4 | template <class T> struct Bits { static_assert(sizeof(T) == 8, "Unsupported type"); static constexpr int len = 52; };
+      |                                                ^         - expression evaluates to '16 == 8'
+  ...
+    8 | template <class T, class = typename ei<(Bits<T>::len < 128)>::type> int f(T);
+      |                                                                         - in instantiation of default argument for 'f' required here
 sema2-deduction-hard-error.cpp:4:58: note: expression evaluates to '16 == 8'
 sema2-deduction-hard-error.cpp:8:73: note: in instantiation of default argument for 'f' required here
 sema2-deduction-hard-error.cpp:10:21: note: while substituting deduced template arguments into function template 'f'
+   10 | int main() { return f(Pair<double>{}); }
+      |                     ^
+1 error generated.

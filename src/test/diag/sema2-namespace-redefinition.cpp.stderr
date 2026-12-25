@@ -1,5 +1,16 @@
 sema2-namespace-redefinition.cpp:4:11: error: redefinition as a different kind of entity [basic.scope.declarative]
+    4 | namespace v {     /* [basic.scope.declarative]: a variable, then a namespace */
+      |           ^
 sema2-namespace-redefinition.cpp:8:5: error: redefinition as a different kind of entity [basic.scope.declarative]
+    8 | int n;            /* ... a namespace, then a variable */
+      |     ^
 sema2-namespace-redefinition.cpp:10:11: error: redefinition as a different kind of entity [basic.scope.declarative]
+   10 | namespace f {     /* ... a function, then a namespace */
+      |           ^
 sema2-namespace-redefinition.cpp:14:18: error: a namespace that is not inline extended as inline [namespace.def]
+   14 | inline namespace o { /* [namespace.def]/5: inline only if it was */
+      |                  ^
 sema2-namespace-redefinition.cpp:18:5: error: redefinition of a variable [basic.def.odr]
+   18 | int q;            /* [basic.def.odr], in a namespace */
+      |     ^
+5 errors generated.

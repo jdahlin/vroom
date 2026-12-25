@@ -17,6 +17,7 @@
 #include "../class/local-class.h"
 #include "../expression/literal-type.h"
 #include "declarations.h"
+#include "../basic/linkage.h"
 #include "../../context/specializations.h"
 #include "../../context/statement-nodes.h"
 #include "../class/special-members.h"
@@ -215,9 +216,13 @@ Analysed<Function> DeclarationRules::function_defined(
         return checked.failure();
     /* [basic.def.odr]/1: "No translation unit shall contain more than one
        definition of any ... function" */
-    if (function->is_defined())
+    if (function->is_defined() || TemplateRules::defined_by_friend(*function))
         return context.ill_formed(meaning->id, "basic.def.odr",
                                   "redefinition of '{}'", function->name());
+    if (Checked one =
+            LinkageRules(context).c_redefinition(meaning->id, *function);
+        !one)
+        return one.failure();
     /* [ext:gnu_library_builtins]: a builtin of clang's headers is not the
        program's to define (they define some of them static) */
     if (function->header_instruction() != X86Operation::None &&
@@ -528,18 +533,16 @@ Analysed<Function>
 DeclarationRules::deleted_definition(syntax::FunctionBody written,
                                      Function function, bool redeclared)
 {
-    std::array<char, 512> text{':', ' '};
-    common::Buffer read{};
-    buffer_fixed(&read, text.data() + 2, text.size() - 3);
+    OwnedBuffer read;
+    common::buffer_append(read.get(), ": ", 2);
     Optional<Name> message;
     if (SyntaxElement literal = syntax::deleted_message(written)) {
-        if (!message_text(context, literal, &read) || read.failed)
+        if (!message_text(context, literal, read.get()))
             return context.not_yet(literal,
                                    "ext:clang_deleted_function_message",
                                    "a deleted function's message with a "
                                    "prefix or an escape");
-        text[read.n + 2] = '\0';
-        message = context.name_of(text.data());
+        message = context.name_of(read.data());
     }
     if (redeclared) {
         Failed failed = context.ill_formed(
@@ -948,6 +951,12 @@ Analysed<Statement> DeclarationRules::function_body_statement(
                     ConstantExpressionRules(context).definition(f, *body);
                 !checked)
                 return checked.failure();
+    }
+    /* (the statement refused is another than a return's) */
+    if (!body && defined && defined->has_undeduced_return() &&
+        !context.return_refused) {
+        Function f(*defined);
+        f.refuse_deduction(context);
     }
     return body;
 }

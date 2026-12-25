@@ -202,6 +202,9 @@ Evaluator::Flow Evaluator::declare(Variable variable, Location at,
         return failed();
     }
     auto init = variable.initializer();
+    /* [dcl.struct.bind]/1: the array copied, until the copy is made */
+    Optional<TemporaryRange> array = copied_array;
+    copied_array = none_value;
     Evaluated made = make(at, type, variable.index());
     if (!made)
         return failed();
@@ -210,7 +213,8 @@ Evaluator::Flow Evaluator::declare(Variable variable, Location at,
         return {};
     bool made_whole = true;
     if (init)
-        made_whole = initialize(made.address(), type, *init, true);
+        made_whole = initialize(made.address(), type, *init,
+                                !variable.is_copied_array());
     /* [dcl.init]/12: default-initialized */
     else if (frame.call)
         made_whole = default_initialize(made.address(), type, *frame.call);
@@ -220,7 +224,11 @@ Evaluator::Flow Evaluator::declare(Variable variable, Location at,
         memory.truncate(mark);
         return {};
     }
-    if (init && !end_full_expression(mark, *init))
+    if (init && variable.is_copied_array())
+        copied_array = TemporaryRange{.first = mark, .end = memory.top()};
+    else if (init && !end_full_expression(mark, *init))
+        return failed();
+    if (init && array && !end_temporaries(*array, *init))
         return failed();
     destroyed_later(made.address(), type);
     seal(made.address(), type);

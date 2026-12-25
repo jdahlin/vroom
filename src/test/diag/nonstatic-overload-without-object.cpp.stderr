@@ -1,10 +1,10 @@
-nonstatic-overload-without-object.cpp:8:33: error: a call to a non-static member function without an object argument ([class.mfct.non-static])
+nonstatic-overload-without-object.cpp:8:33: error: call to non-static member function without an object argument [class.mfct.non-static]
     8 |     static int named() { return f(1); }
       |                                 ^
-nonstatic-overload-without-object.cpp:9:37: error: a call to a non-static member function without an object argument ([class.mfct.non-static])
+nonstatic-overload-without-object.cpp:9:40: error: call to non-static member function without an object argument [class.mfct.non-static]
     9 |     static int qualified() { return S::f(1); }
-      |                                     ^
-nonstatic-overload-without-object.cpp:12:28: error: a call to a non-static member function without an object argument ([class.mfct.non-static])
+      |                                        ^
+nonstatic-overload-without-object.cpp:12:28: error: call to non-static member function without an object argument [class.mfct.non-static]
    12 |         return [] { return f(1); }();
       |                            ^
 3 errors generated.

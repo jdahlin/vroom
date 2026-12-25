@@ -1,4 +1,4 @@
-cxx_using_enum_dependent_chain_budget.cpp:73:16: error: the elaborated-enum-specifier of a using-enum-declaration shall not name a dependent type ([enum.udecl])
+cxx_using_enum_dependent_chain_budget.cpp:73:16: error: 'B31' (aka 'type-parameter-0-0') is not an enumerated type [enum.udecl]
    73 |     using enum B31;
       |                ^
 1 error generated.

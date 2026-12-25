@@ -1,0 +1,8 @@
+sema2-constexpr-modifies-finished-element.cpp:13:13: error: constexpr variable 'later' must be initialized by a constant expression [dcl.constexpr]
+   10 |             other->v = 9;
+      |                      - modification of object of const-qualified type is not allowed in a constant expression
+  ...
+   13 | constexpr A later[2] = {{1, nullptr}, {2, const_cast<A *>(&later[0])}};
+      |             ^
+sema2-constexpr-modifies-finished-element.cpp:10:22: note: modification of object of const-qualified type is not allowed in a constant expression
+1 error generated.

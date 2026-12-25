@@ -37,6 +37,11 @@ bool type_without_linkage(QualifiedType t);
 
 SymbolLinkage symbol_linkage_of(sema::Declared e);
 
+/* whether this translation unit has no definition of variable e, or one it
+   leaves to another ([temp.explicit]/11: a static data member of a class
+   that an explicit instantiation declaration names) */
+bool defined_elsewhere(sema::Declared e);
+
 } // namespace cplusplus
 
 #endif

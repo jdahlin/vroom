@@ -29,6 +29,13 @@ struct SourceText {
     List<uint32_t> lines;
 };
 
+/* what --cfg says holds: name, or name = "value" */
+struct Condition {
+    Name name;
+    bool has_value = false;
+    List<uint8_t> value;
+};
+
 /* reference.names.namespaces */
 enum class Namespace : uint8_t { Type, Value };
 
@@ -132,6 +139,7 @@ struct LangItem {
     Name name;
     Trait *trait = nullptr;
     Adt *adt = nullptr;
+    Function *function = nullptr;
 };
 
 struct Place {
@@ -171,10 +179,12 @@ class Unit
     OwnedArray<Import *> imports;
     OwnedArray<LangItem> lang_items;
 
-    /* the crate; core; the library's items in it (prelude.cpp); what every
-       module has without a `use`; the crates' names */
-    Module *root = nullptr, *core = nullptr, *library = nullptr,
-           *std_prelude = nullptr, *externs = nullptr;
+    /* the crate; core, alloc and std, the last two null without core's files;
+       the library's items in core (prelude.cpp); what every module has
+       without a `use`; the crates' names */
+    Module *root = nullptr, *core = nullptr, *alloc = nullptr,
+           *standard = nullptr, *library = nullptr, *std_prelude = nullptr,
+           *externs = nullptr;
     uint32_t blocks_numbered = 0;
     /* the first is no expansion */
     OwnedArray<Expansion> expansions;
@@ -182,9 +192,19 @@ class Unit
     uint32_t recursion_limit = 128; /* #![recursion_limit = "128"] */
     /* #![no_main] */
     bool no_main = false;
+    /* CompileOptions::configuration, of the crate and not of the library */
+    OwnedArray<Condition> configuration;
+    bool is_library = false;
 
     Name intern(const char *text, uint32_t length);
     Name intern(const char *text);
+    Name intern(std::string_view text)
+    {
+        return intern(text.data(), static_cast<uint32_t>(text.size()));
+    }
+    /* a string literal's bytes */
+    static std::string_view string_of(const Token &t);
+    std::string_view architecture() const;
     NameEntry &entry(Name name)
     {
         return names[name.id];
@@ -205,10 +225,9 @@ class Unit
     /* the file added to the sources; false: it cannot be read (errno) */
     bool load(const char *path, uint32_t &source);
     bool is_readable(const char *path) const;
-    /* (once the crate's own text is there) */
     bool is_in_core(Location at) const
     {
-        return at.at < sources[main_source].base;
+        return !main_source || at.at < sources[main_source].base;
     }
     Place place_of(Location at);
     /* a token as it is written */
@@ -268,6 +287,7 @@ bool sees(const Module *from, Visibility visibility);
 /* has_core: the text for the directory of core's own sources, some of which
    it has as modules */
 std::string_view prelude_source(bool has_core);
+std::string_view standard_source(bool has_files);
 
 /* the keywords' names, the first interned: by TokenKind */
 void intern_keywords(Unit &unit);

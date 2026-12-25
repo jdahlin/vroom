@@ -397,7 +397,7 @@ SemanticAnalysis::instantiate(SyntaxRef at, sema::TemplateName template_entity,
        until it is odr-used; defer instantiating specializations it calls
        until pass_deferred_needs marks them needed */
     if (!deducing && needs_deferred_by &&
-        entity_table[needs_deferred_by].implicit) {
+        entity_table[needs_deferred_by.value()].implicit) {
         mark_needed(function_or_variable_of(index_of(specialization)));
         return AnalysisResult::WellFormed;
     }
@@ -439,7 +439,7 @@ SemanticAnalysis::need_specialization_definition(SyntaxRef at, sema::Function f)
     }
     if (rec.defined || rec.defining || rec.pending)
         return AnalysisResult::WellFormed;
-    if (needs_deferred_by && entity_table[needs_deferred_by].implicit) {
+    if (needs_deferred_by && entity_table[needs_deferred_by.value()].implicit) {
         mark_needed(f);
         return AnalysisResult::WellFormed;
     }
@@ -581,8 +581,8 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
     quiet_member_bodies += quiet;
     /* [temp.inst]/4: a specialization nobody uses is not instantiated, so
        what a quiet definition needs is needed once the specialization is */
-    ScopedValue<Optional<sema::Function>> deferring(needs_deferred_by,
-                                                    needs_deferred_by);
+    ScopedValue<Optional<sema::FunctionOrVariable>> deferring(
+        needs_deferred_by, needs_deferred_by);
     defer_next_body_needs = quiet;
     /* (leave_instantiation drops the claims of the template's expressions:
        they are about one specialization, which clang makes none of) */
@@ -1766,6 +1766,13 @@ bool SemanticAnalysis::defer_static_initializer(SyntaxRef declarator,
         placeholder_class_template(e.type()) ||
         (s.constexpr_ && literal_type(e.type()) == Constness::NotConstant))
         return false;
+    /* (nor a member of an explicit specialization, analysed at its first use
+       but an ordinary class, or of a class nested in one) */
+    for (sema::Scope scope = entity_table[e].enclosing; !scope.is_global();
+         scope = entity_table[scope].enclosing)
+        if (entity_table[scope].kind == Entity::Kind::ClassType &&
+            is_explicit_specialization(scope.to_class()))
+            return false;
     Entity &x = entity_table[e];
     x.initializer_deferred = true;
     x.value = deferred_static_initializers.size();
@@ -2602,7 +2609,9 @@ AnalysisResult SemanticAnalysis::declare_specialization(
        gave */
     e.declare_exceptions(resolved_exceptions(exceptions, type, s.gnu_flags));
     e.declare_linkage(t.linkage_of_name);
-    if (type_without_external_linkage(type, false, true))
+    /* ([impl.clang] a local type that other units have too, of an inline
+       function, is no reason: clang's VisibleNoLinkage) */
+    if (type_without_external_linkage(type, true, true))
         e.declare_linkage(Entity::Linkage::Internal);
     e.declare_inline();
     /* (vague linkage, [temp.inst]: inline in its own right only when
@@ -2697,7 +2706,10 @@ AnalysisResult SemanticAnalysis::declare_variable_specialization(
     const sema::VariableDeclaration e = new_variable(t.name, t.enclosing);
     e.declare_type(type);
     e.declare_linkage(t.linkage_of_name);
-    if (s.static_ || type_without_external_linkage(type))
+    /* ([basic.link]/3.1: static gives internal linkage at namespace scope; a
+       static data member template has its class's) */
+    if ((s.static_ && !is_class_entity(t.enclosing)) ||
+        type_without_external_linkage(type, true))
         e.declare_linkage(Entity::Linkage::Internal);
     /* ([temp.expl.spec]/12: an explicit specialization's as declared) */
     /* ([dcl.constexpr]/1: a static data member declared constexpr is

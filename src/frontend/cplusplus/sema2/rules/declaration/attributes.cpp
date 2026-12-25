@@ -183,7 +183,8 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("always_destroy"),
     /* (vcc has no pointer authentication and no pointer field protection: no
        pointer is signed) */
-    hint("ptrauth_vtable_pointer"),
+    rule("ptrauth_vtable_pointer", AttributeMeaning::VtableSigning, vendor,
+         anything, "", "dcl.attr.grammar"),
     hint("no_field_protection"),
     hint("restrict"),
     hint("noalias"),
@@ -245,7 +246,8 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("regparm"),
     /* (a warning or error by the deployment target of Apple's systems) */
     hint("availability"),
-    hint("suppress"),
+    rule("suppress", AttributeMeaning::Hint, vendor | scope_bit(Namespace::Gsl),
+         anything, "", "dcl.attr.grammar"),
     /* -Wthread-safety and -Wconsumed */
     hint("capability"),
     hint("reentrant_capability"),
@@ -360,6 +362,9 @@ constexpr auto rules = std::to_array<AttributeRule>({
     rule("weak", AttributeMeaning::Weak, vendor,
          function | subject_bit(AttributeSubject::Variable),
          "variables, functions, and classes", "ext:gnu_attributes", true),
+    rule("weak_import", AttributeMeaning::WeakImport, vendor,
+         function | subject_bit(AttributeSubject::Variable),
+         "variables and functions", "ext:gnu_attributes", true),
     rule("used", AttributeMeaning::Used, vendor,
          function | subject_bit(AttributeSubject::Variable),
          "variables with non-local storage, functions, and Objective-C methods",
@@ -831,6 +836,9 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Weak:
         effects.symbol.weak = true;
         return done;
+    case AttributeMeaning::WeakImport:
+        effects.symbol.weak_import = true;
+        return done;
     case AttributeMeaning::Used:
         effects.symbol.used = true;
         return done;
@@ -1252,6 +1260,10 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         if (taken)
             return effect(context, a, r, *effects);
         break;
+    case AttributeMeaning::VtableSigning:
+        if (effects && subject == AttributeSubject::Class)
+            effects->signs_vtable = a.name;
+        return vtable_signing(context, a);
     /* (Microsoft's calls destroy every parameter where they are defined) */
     case AttributeMeaning::TrivialAbi:
         if (effects && !context.is_windows())
@@ -1266,6 +1278,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
             return effect(context, a, r, *effects);
         break;
     case AttributeMeaning::Weak:
+    case AttributeMeaning::WeakImport:
     case AttributeMeaning::Used:
     case AttributeMeaning::Request:
     case AttributeMeaning::TlsModel:

@@ -865,27 +865,43 @@ AnalysisResult SemanticAnalysis::target_expression(SyntaxElement e,
          tr.kind == Type::Kind::RvalueReference) &&
         (is_pointer(tr.operand) || is_member_pointer(tr.operand)))
         target = tr.operand;
-    FunctionSet set;
-    if (!function_target(target, ft, member_class)) {
-        /* [over.match.copy]: an object of class type, by the converting
-           constructor that takes a function of the set */
-        if (type_table[referenced_type(target).unqualified()].kind ==
-                Type::Kind::ClassType &&
-            named_function_set(e, set)) {
-            ExpressionMeaning named;
-            named.overload_name = set.at;
-            const ConversionSequence s =
-                user_defined_conversion(named, target, false);
-            if (s.kind == ConversionSequence::Form::UserDefined &&
-                !s.ambiguous) {
-                const CheckedSpan<const QualifiedType> parameters =
-                    type_table.parameters(
-                        entity_table[s.function].type.unqualified());
-                return target_expression(e, parameters[0], m);
-            }
-        }
-        return expression(e, m);
+    if (function_target(target, ft, member_class))
+        return function_target_expression(e, ft, member_class, m);
+    if (type_table[referenced_type(target).unqualified()].kind ==
+        Type::Kind::ClassType) {
+        const QualifiedType parameter = converting_function_type(e, target);
+        if (parameter.unqualified())
+            return target_expression(e, parameter, m);
     }
+    return expression(e, m);
+}
+
+/* [over.match.copy]: where e names an overload set and initializes an object
+   of the class type target: the parameter type of the converting constructor
+   that takes a function of the set; no type when there is none */
+QualifiedType SemanticAnalysis::converting_function_type(SyntaxElement e,
+                                                         QualifiedType target)
+{
+    FunctionSet set;
+    if (!named_function_set(e, set))
+        return {};
+    ExpressionMeaning named;
+    named.overload_name = set.at;
+    const ConversionSequence s = user_defined_conversion(named, target, false);
+    if (s.kind != ConversionSequence::Form::UserDefined || s.ambiguous)
+        return {};
+    return type_table.parameters(
+        entity_table[s.function].type.unqualified())[0];
+}
+
+/* target_expression for a target that is, or points to, the function type ft
+   (a member of member_class) */
+AnalysisResult
+SemanticAnalysis::function_target_expression(SyntaxElement e, QualifiedType ft,
+                                             Optional<sema::Class> member_class,
+                                             ExpressionMeaning &m)
+{
+    FunctionSet set;
     if (!named_function_set(e, set)) {
         if (!member_class) {
             bool handled = false;

@@ -128,6 +128,8 @@ class Statement : public Handle<StatementIndex>
     Statement then_statement() const;
     Optional<Statement> else_statement() const;
     bool is_constexpr_if() const;
+    /* [ext:clang_later_edition_features]: if consteval */
+    bool is_consteval_if() const;
     /* [except.handle]: a Handler's type, adjusted, without its reference
        and top-level cv ([except.handle]/3; none: catch (...)), and the
        variable its exception-declaration declares */

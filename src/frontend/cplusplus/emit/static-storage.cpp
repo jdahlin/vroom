@@ -1,4 +1,5 @@
 /* static-storage.cpp: static storage: zero, dynamic and guarded initialization, destruction at exit (emit-internal.h) */
+#include <algorithm>
 #include <array>
 #include "emit-internal.h"
 #include "frontend/cplusplus/print.h"
@@ -165,10 +166,10 @@ void CEmitter::static_destruction(sema::Declared e, TokenIndex at)
 uint32_t CEmitter::guard_symbol(sema::Declared e, sema::Function function,
                                 TokenIndex at)
 {
-    bool weak_guard = analysis.entity_table[function].inline_ &&
-                      analysis.entity_table[function].linkage_of_name !=
-                          Entity::Linkage::Internal &&
-                      !analysis.unit_local(function);
+    /* (as the function's symbol, and so the static's) */
+    bool weak_guard =
+        analysis.entity_table[function].inline_ &&
+        symbol_linkage_of(function).storage != SymbolStorage::Local;
     OwnedBuffer guard_name;
     if (!abi().guard_variable(e, guard_name.get())) {
         fail("an entity whose symbol is not mangled", at);
@@ -284,8 +285,7 @@ bool CEmitter::global_initializer(sema::Declared e, bool only_destroy)
     if (*failure.what)
         return false;
     uint32_t guarded_by = 0;
-    if (x.inline_ && x.linkage_of_name != Entity::Linkage::Internal &&
-        !analysis.unit_local(analysis.declared_of(e))) {
+    if (x.inline_ && symbol_linkage_of(e).storage != SymbolStorage::Local) {
         /* [basic.start.dynamic]/1, [abi:guards]: guard an inline variable's
            dynamic initialization with a weak guard variable */
         OwnedBuffer guard_name;
@@ -316,20 +316,17 @@ bool CEmitter::global_initializer(sema::Declared e, bool only_destroy)
     bool member_of_specialization =
         x.instantiation || (!x.enclosing.is_global() &&
                             analysis.entity_table[x.enclosing].instantiation);
-    if (x.details().gnu_priority) {
-        /* [ext:gnu_attributes] init_priority(N): [impl.clang] the
-           variable's function is called by the function of its priority
-           (dynamic_initialization) */
-        PrioritizedInitializer p{};
-        p.priority = x.details().gnu_priority;
-        p.call = f;
-        prioritized_initializers.append(p);
-    } else if (!x.constexpr_ || only_destroy)
-        initializers.append(f);
-    else if (member_of_specialization)
-        constant_member_initializers.append(f);
-    else
-        constant_initializers.append(f);
+    using Phase = DynamicInitializer::Phase;
+    Phase phase = Phase::Dynamic;
+    if (x.constexpr_ && !only_destroy) {
+        phase = Phase::Constexpr;
+        if (member_of_specialization)
+            phase = Phase::ConstexprMember;
+    }
+    initializers.append({.phase = phase,
+                         .priority = x.details().gnu_priority,
+                         .place = variable_place,
+                         .call = f});
     return direct_function(e, f, init.at, 0,
                            {.kind = codegen::Synthesis::Kind::Initialize,
                             .guard = guarded_by,
@@ -340,8 +337,7 @@ bool CEmitter::needs_thread_wrapper(sema::Declared e)
 {
     /* (Microsoft ABI) no _ZTH/_ZTW: a thread-local another translation unit
        defines is reached directly, through the TLS directory */
-    if (tokens.files.behavior.microsoft_abi &&
-        !analysis.entity_table[e].defined)
+    if (tokens.files.behavior.microsoft_abi && defined_elsewhere(e))
         return false;
     return constants.needs_thread_wrapper(e);
 }
@@ -369,8 +365,8 @@ uint32_t CEmitter::thread_symbol(sema::Declared e, const char *prefix,
     int storage = cc::AstStorageNone;
     uint32_t flags = cc::AstSymbolFlagGlobal;
     symbol_linkage(e, storage, flags);
-    const Entity &x = analysis.entity_table[e];
-    if (!x.defined) {
+    const bool elsewhere = defined_elsewhere(e);
+    if (elsewhere) {
         storage = cc::AstStorageExtern;
         flags = cc::AstSymbolFlagGlobal;
         if (prefix[3] == 'H')
@@ -380,7 +376,7 @@ uint32_t CEmitter::thread_symbol(sema::Declared e, const char *prefix,
         if (prefix[3] == 'W')
             storage = cc::AstStorageNone;
     }
-    if (prefix[3] == 'W' && x.defined && storage != cc::AstStorageStatic)
+    if (prefix[3] == 'W' && !elsewhere && storage != cc::AstStorageStatic)
         /* [impl.clang] weak_odr whatever the variable's binding: every
            translation unit that names it has a wrapper of its own */
         flags = cc::AstSymbolFlagGlobal | cc::AstSymbolFlagWeak |
@@ -423,11 +419,12 @@ size_t CEmitter::thread_entry(sema::Declared e, TokenIndex at)
         if (thread_variables[i].variable == e)
             return i;
     const Entity &x = analysis.entity_table[e];
+    const bool elsewhere = defined_elsewhere(e);
     uint32_t s = symbol(e, at);
     cc::AstQualifiedType t = type(x.type, at);
     cc::AstQualifiedType result = thread_result(e, t);
     cc::AstQualifiedType ft = cc::ast_builder_type_function(c, void_type);
-    bool initialized = !x.defined || needs_thread_wrapper(e);
+    bool initialized = elsewhere || needs_thread_wrapper(e);
     ThreadSymbols made;
     made.variable = analysis.variable_of(e);
     made.init = 0;
@@ -439,7 +436,7 @@ size_t CEmitter::thread_entry(sema::Declared e, TokenIndex at)
         return SIZE_MAX;
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagUsed);
     cc::ast_builder_symbol_visibility(c, made.wrapper, "hidden", 6);
-    if (!x.defined)
+    if (elsewhere)
         cc::ast_builder_symbol_flags_add(c, made.init,
                                          cc::AstSymbolFlagAddressTaken);
     else if (initialized)
@@ -450,9 +447,9 @@ size_t CEmitter::thread_entry(sema::Declared e, TokenIndex at)
             {.kind = codegen::Synthesis::Kind::ThreadWrapper,
              .target = made.init,
              .object = s,
-             .model = thread_model(x.defined || x.linkage_of_name ==
-                                                    Entity::Linkage::Internal),
-             .weak = !x.defined,
+             .model = thread_model(!elsewhere || x.linkage_of_name ==
+                                                     Entity::Linkage::Internal),
+             .weak = elsewhere,
              .reference = is_reference(x.type)}))
         return SIZE_MAX;
     thread_variables.append(made);
@@ -561,22 +558,22 @@ bool CEmitter::dynamic_initialization()
        .init_array.<priority>, before the file's own; those of a smaller
        priority first, a priority's variables in the order of their
        definitions */
-    OwnedArray<uint32_t> priorities;
-    for (const PrioritizedInitializer &p : prioritized_initializers) {
-        bool seen = false;
-        for (uint32_t q : priorities)
-            if (q == p.priority)
-                seen = true;
-        if (!seen)
-            priorities.append(p.priority);
-    }
-    for (size_t i = 1; i < priorities.size(); i++)
-        for (size_t k = i; k && priorities[k - 1] > priorities[k]; k--) {
-            uint32_t swap = priorities[k];
-            priorities[k] = priorities[k - 1];
-            priorities[k - 1] = swap;
-        }
-    for (uint32_t priority : priorities) {
+    DynamicInitializer *all = initializers.data();
+    std::sort(all, all + initializers.size(),
+              [](const DynamicInitializer &a, const DynamicInitializer &b) {
+                  if (a.priority != b.priority)
+                      return a.priority < b.priority;
+                  if (a.phase != b.phase && !a.priority)
+                      return a.phase < b.phase;
+                  return a.place < b.place;
+              });
+    /* (those without a priority, the file's own, are the first) */
+    size_t next = 0;
+    OwnedArray<uint32_t> ordered;
+    for (; next < initializers.size() && !initializers[next].priority; next++)
+        ordered.append(initializers[next].call);
+    while (next < initializers.size()) {
+        uint32_t priority = initializers[next].priority;
         OwnedBuffer prioritized_name;
         common::buffer_string_append(prioritized_name.get(), "_GLOBAL__I_");
         std::array<char, 6> digits{};
@@ -589,9 +586,10 @@ bool CEmitter::dynamic_initialization()
         uint32_t function =
             local_function(prioritized_name.data(), prioritized_name.size());
         OwnedArray<uint32_t> calls;
-        for (const PrioritizedInitializer &p : prioritized_initializers)
-            if (p.priority == priority)
-                calls.append(p.call);
+        for (; next < initializers.size() &&
+               initializers[next].priority == priority;
+             next++)
+            calls.append(initializers[next].call);
         mark_used(calls);
         cc::ast_builder_symbol_define(c, function);
         cc::ast_builder_symbol_constructor(c, function);
@@ -599,8 +597,7 @@ bool CEmitter::dynamic_initialization()
         if (!direct_calls(function, calls))
             return false;
     }
-    if (initializers.empty() && constant_initializers.empty() &&
-        constant_member_initializers.empty())
+    if (ordered.empty())
         return true;
     OwnedBuffer name;
     common::buffer_string_append(name.get(), "_GLOBAL__sub_I_");
@@ -621,13 +618,6 @@ bool CEmitter::dynamic_initialization()
         common::buffer_append(name.get(), &k, 1);
     }
     uint32_t start = local_function(name.data(), name.size());
-    OwnedArray<uint32_t> ordered;
-    for (uint32_t one : constant_member_initializers)
-        ordered.append(one);
-    for (uint32_t one : constant_initializers)
-        ordered.append(one);
-    for (uint32_t one : initializers)
-        ordered.append(one);
     mark_used(ordered);
     cc::ast_builder_symbol_define(c, start);
     cc::ast_builder_symbol_constructor(c, start);

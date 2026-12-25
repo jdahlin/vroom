@@ -1018,51 +1018,87 @@ static bool names_own_parameter(SemanticAnalysis &a, SyntaxElement p,
         const uint32_t name = a.token_identifier(t);
         if (!name || !pattern)
             continue;
-        for (uint32_t i = 0; i < a.specialization_argument_count(f); i++)
+        /* (a pack without elements has no argument) */
+        for (uint32_t i = 0; i < a.template_parameter_count(pattern.value());
+             i++)
             if (a.template_parameter_name(pattern.value(), i) == name)
                 return true;
     }
     return false;
 }
 
-/* [impl.clang] the function around the lambda with call operator f, when
-   clang has instantiated f's declaration with that function's arguments: f, or
-   a lambda around it, is generic, and a member of a template's definition
-   then; none for another lambda, whose parameters print as written */
-static Optional<sema::Function> around_generic_lambda(SemanticAnalysis &a,
-                                                      sema::Function f)
+/* whether the ellipsis of parameter-declaration p follows it, outside its
+   syntax: (T...) reads as (T, ...) until T is known to be a pack
+   ([dcl.fct]/17) */
+static bool ellipsis_after(SemanticAnalysis &a, SyntaxElement p)
 {
-    Optional<sema::Function> around;
-    bool generic = static_cast<bool>(a.entity_table[f].instantiation);
+    return spelled_token(a, p.end_token(), "...");
+}
+
+/* [impl.clang] of the lambda with call operator f, the innermost generic one
+   among it and those around it, and the function around that: the parameters
+   of f print with that function's template arguments and keep the names of the
+   generic lambda's own.  None where no lambda is generic: as written */
+struct GenericLambda {
+    sema::Function generic;
+    sema::Function around;
+};
+static Optional<GenericLambda> innermost_generic_lambda(SemanticAnalysis &a,
+                                                        sema::Function f)
+{
+    Optional<sema::Function> generic;
+    if (a.pretty_as_written)
+        return {};
+    if (a.entity_table[f].instantiation)
+        generic = f;
     for (sema::Scope e = a.scope_at(a.entity_table[f].enclosing).parent();
          !e.is_global(); e = e.parent()) {
         const Entity &x = a.entity_table[e];
         if (x.kind != Entity::Kind::Function)
             continue;
-        if (!around)
-            around = a.function_of(e.index());
+        const sema::Function function = a.function_of(e.index());
+        if (generic)
+            return GenericLambda{.generic = generic.value(),
+                                 .around = function};
         const Entity &c = a.entity_table[x.enclosing];
-        generic =
-            generic || (x.instantiation && c.kind == Entity::Kind::ClassType &&
-                        c.details().lambda);
+        if (x.instantiation && c.kind == Entity::Kind::ClassType &&
+            c.details().lambda)
+            generic = function;
     }
-    if (!generic)
-        return {};
-    return around;
+    return {};
+}
+
+/* whether the parameter-declaration p declares a pack: an ellipsis in its
+   declarator before the name (or its place), not one that expands a pack
+   within a function type's parameters or is that type's own */
+static bool declares_pack(SemanticAnalysis &a, SyntaxElement p,
+                          TokenIndex declarator)
+{
+    for (TokenIndex t = declarator;
+         t < p.end_token() && !spelled_token(a, t, "="); t++) {
+        if (!spelled_token(a, t, "..."))
+            continue;
+        if (t == declarator)
+            return true;
+        for (const char *before : {"*", "&", "&&", "const", "volatile"})
+            if (spelled_token(a, t - 1, before))
+                return true;
+    }
+    return false;
 }
 
 /* [impl.clang] the parameter types of f, a function around the one that is
    printed: as written, but a specialization's with its arguments in the place
-   of the template parameters.  Of a generic lambda in the function around
-   (around_generic_lambda), printed itself: its own template parameters stay */
+   of the template parameters.  Of a lambda printed itself: lambda is
+   innermost_generic_lambda's, whose own template parameters stay */
 static bool enclosing_parameters(SemanticAnalysis &a, SyntaxElement list,
                                  sema::Function f, OwnedBuffer &out,
-                                 Optional<sema::Function> around = {})
+                                 const Optional<GenericLambda> &lambda = {})
 {
     bool specialized = false;
     for (sema::Scope e = a.scope_at(f); !e.is_global(); e = e.parent())
         specialized = specialized || a.entity_table[e].instantiation;
-    if (!specialized)
+    if (!specialized || a.pretty_as_written)
         return written_parameters(a, list, f, out);
     OwnedArray<SyntaxElement> declared, work;
     for (SyntaxElement part : list.elements()) {
@@ -1084,7 +1120,10 @@ static bool enclosing_parameters(SemanticAnalysis &a, SyntaxElement list,
          a.type_table.parameters(a.entity_table[f].type.unqualified()))
         types.append(t);
     const bool variadic = type.variadic;
-    if (types.empty() && !variadic)
+    /* (no parameters, or (void); else a pack without elements) */
+    if (types.empty() && !variadic &&
+        (!lambda || declared.empty() ||
+         !names_own_parameter(a, declared.back(), lambda.value().generic)))
         return true;
     ScopedValue<Optional<sema::Function>> substituted(
         a.pretty_substituted, Optional<sema::Function>(f));
@@ -1097,10 +1136,16 @@ static bool enclosing_parameters(SemanticAnalysis &a, SyntaxElement list,
                 seq = part;
         if (!seq)
             return false;
-        bool pack = false, bare = true;
+        const bool after = !variadic && ellipsis_after(a, p);
+        const bool pack = after || declares_pack(a, p, specifiers_end(seq));
+        /* (an expansion in it is spelled from the type, which has the
+           elements) */
+        bool expanded = pack, bare = true;
+        for (TokenIndex t = p.first_token(); t < specifiers_end(seq); t++)
+            expanded = expanded || spelled_token(a, t, "...");
         for (TokenIndex t = specifiers_end(seq);
              t < p.end_token() && !spelled_token(a, t, "="); t++) {
-            pack = pack || spelled_token(a, t, "...");
+            expanded = expanded || spelled_token(a, t, "...");
             for (const char *operation : {"*", "&", "&&", "[", "("})
                 bare = bare && !spelled_token(a, t, operation);
         }
@@ -1132,26 +1177,29 @@ static bool enclosing_parameters(SemanticAnalysis &a, SyntaxElement list,
             count = types.size() + 1 - declared.size();
         }
         alone = alone && named == 1;
-        if (around && names_own_parameter(a, p, f)) {
+        if (lambda && names_own_parameter(a, p, lambda.value().generic)) {
             if (next + count > types.size())
                 return false;
             if (written_any)
                 append(out, ", ");
             written_any = true;
-            ScopedValue<Optional<sema::Function>> outer(a.pretty_substituted,
-                                                        around);
+            ScopedValue<Optional<sema::Function>> outer(
+                a.pretty_substituted,
+                Optional<sema::Function>(lambda.value().around));
             if (!written_parameter(a, p, f, out))
                 return false;
+            if (after)
+                append(out, "...");
             next += count;
             continue;
         }
-        if (next + count > types.size() || (pack && !alone))
+        if (next + count > types.size())
             return false;
         for (uint32_t end = next + count; next < end; next++) {
             if (written_any)
                 append(out, ", ");
             written_any = true;
-            if (!alone) {
+            if (!alone && !expanded) {
                 if (!written_parameter(a, p, f, out))
                     return false;
                 continue;
@@ -1493,11 +1541,11 @@ static bool pretty_function(SemanticAnalysis &a, sema::Function f,
         return false;
     unqualified_function_name(a, f, name);
     OwnedBuffer list;
-    Optional<sema::Function> around;
+    Optional<GenericLambda> lambda;
     if (lambda_call)
-        around = around_generic_lambda(a, f);
-    if (around) {
-        if (parameters && !enclosing_parameters(a, parameters, f, list, around))
+        lambda = innermost_generic_lambda(a, f);
+    if (lambda) {
+        if (parameters && !enclosing_parameters(a, parameters, f, list, lambda))
             return false;
     } else if (!implicit_default_ctor &&
                !written_parameters(a, parameters, f, list)) {
@@ -1701,15 +1749,21 @@ bool SemanticAnalysis::keep_pretty_function(sema::Function f)
         if (p.function == f)
             return true;
     OwnedBuffer text;
-    pretty_sugar_lost = false;
     size_t unsupported_before = unsupported.size();
     bool made = false;
-    {
+    /* (parameters that cannot be spelled with the arguments of the templates
+       around them are printed as they are written, not refused) */
+    for (bool as_written : {false, true}) {
+        ScopedValue<bool> written(pretty_as_written, as_written);
         DiagnosticsSuppressedIf hush(diagnostics, true);
-        made = pretty_function(*this, f, text);
+        pretty_sugar_lost = false;
+        text.get()->n = 0;
+        made = pretty_function(*this, f, text) && !pretty_sugar_lost;
+        if (made)
+            break;
     }
     unsupported.resize(unsupported_before);
-    if (!made || pretty_sugar_lost)
+    if (!made)
         return false;
     PrettyText p;
     p.function = function_of(f);

@@ -646,8 +646,22 @@ Evaluated Evaluator::locate_name(Expression name)
         return value(initializing->object);
     if (defining && variable->scope().kind() == ScopeKind::FunctionParameters)
         return violated(Violation::None, name);
-    if (reference)
-        return variable_value(name, *variable);
+    if (reference) {
+        Evaluated known = variable_value(name, *variable);
+        /* [expr.const]/8 (P2280R4): a reference of unknown binding refers to
+           an object "whose lifetime ... includes the entire constant
+           evaluation": the address of the variable stands for its, equal
+           to itself alone, and nothing is read through it */
+        if (!known && failure.status == EvaluationStatus::NotConstant &&
+            !folding() &&
+            context.has(
+                LanguageFeature::UnknownReferencesInConstantExpressions) &&
+            variable->constant_state() != ConstantState::Evaluating) {
+            failure = {};
+            return value(ConstantAddress::of_variable(variable->index()));
+        }
+        return known;
+    }
     if (auto layout = context.layout(variable->type());
         layout && layout->size > ConstantAddress::size_limit)
         return unsupported(name, "an object of this size");
@@ -695,6 +709,9 @@ Evaluated Evaluator::base_to_derived(Expression at, ConstantAddress object,
     if (!from || !to)
         return unsupported(at, "this conversion to a derived class");
     uint64_t offset = to->find_base(*from).first_offset;
+    if (unknown_reference(object))
+        return stated(at, "cannot cast an object of unknown dynamic type to a "
+                          "derived class");
     Optional<Type> whole;
     if (auto in = view(object))
         whole = context.bound_type(in->type);
@@ -789,6 +806,7 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
 {
     if (common && common->operand == glvalue)
         return common->made;
+    extend = extend || (extending && *extending == glvalue);
     switch (glvalue.kind()) {
     case ExpressionKind::Name:
         return locate_name(glvalue);
@@ -858,8 +876,13 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
             part_at(whole.address(), complex->part().unqualified(), i));
     }
     case ExpressionKind::MemberPointerAccess:
-        return locate_through_pointer(glvalue);
+        return locate_through_pointer(glvalue, extend);
     case ExpressionKind::Indirection: {
+        /* ([class.temporary]/6.3: the element of an array a reference
+           extends) */
+        Restore<Optional<Expression>> restore(extending, extending);
+        if (extend)
+            extending = glvalue.subscripted_array();
         Evaluated pointer = prvalue(glvalue.operand());
         /* ([impl.clang]: p[0] is not said to be one) */
         if (pointer && !pointer.value && !numbers() && !glvalue.is_subscript())
@@ -878,7 +901,7 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
     case ExpressionKind::Conversion:
         if (glvalue.conversion() == ConversionKind::Qualification ||
             glvalue.conversion() == ConversionKind::Identity)
-            return locate(glvalue.operand(), extend);
+            return locate(glvalue.operand(), extend && !glvalue.is_moved());
         if (glvalue.conversion() == ConversionKind::DerivedToBase) {
             Evaluated object = locate(glvalue.operand(), extend);
             if (!object)
@@ -966,9 +989,9 @@ Evaluated Evaluator::locate_type_info(Expression e)
 }
 
 /* [expr.mptr.oper]/2: the member the pointer designates, of the object */
-Evaluated Evaluator::locate_through_pointer(Expression access)
+Evaluated Evaluator::locate_through_pointer(Expression access, bool extend)
 {
-    Evaluated object = locate(access.left());
+    Evaluated object = locate(access.left(), extend);
     if (!object)
         return object;
     Evaluated pointer = prvalue(access.right());
@@ -1110,27 +1133,31 @@ bool Evaluator::under_construction(ConstantAddress at, Class c) const
 }
 
 /* [dcl.type.cv]/4: whether a subobject of the `root` that `at` points into,
-   which `at` is or is in, is const (`root` itself aside) */
+   which `at` is or is in, is const (`root` itself aside).  [class.ctor]/5: const semantics "are not applied
+   on an object under construction", whatever const object it is part of */
 bool Evaluator::in_const_part(ConstantAddress at, Type root) const
 {
     uint32_t left = at.offset();
     Type type = root;
+    bool constant = false;
     for (bool whole = true;; whole = false) {
-        auto c = type.as_class();
-        if (!whole && type.is_const() &&
-            !(c &&
-              under_construction(at.at_offset(at.offset() - left, false), *c)))
-            return true;
-        if (auto array = type.as_array()) {
+        /* ([basic.type.qualifier]/3: an array is as const as its elements) */
+        while (auto array = type.as_array()) {
+            whole = false;
             type = array->element();
             auto layout = context.layout(type);
             if (!layout || !layout->size)
-                return false;
+                return constant;
             left %= static_cast<uint32_t>(layout->size);
-            continue;
         }
+        auto c = type.as_class();
+        if (c &&
+            under_construction(at.at_offset(at.offset() - left, false), *c))
+            constant = false;
+        else if (!whole && type.is_const())
+            constant = true;
         if (!c || c->key() == ClassKey::Union)
-            return false;
+            return constant;
         Optional<Type> inner;
         uint32_t begins = 0;
         for (BaseClass base : c->bases()) {
@@ -1153,7 +1180,7 @@ bool Evaluator::in_const_part(ConstantAddress at, Type root) const
             }
         }
         if (!inner)
-            return false;
+            return constant;
         type = *inner;
         left -= begins;
     }
@@ -1205,6 +1232,13 @@ bool Evaluator::modifiable(Expression at, ConstantAddress to)
            [dcl.type.cv]/4) */
         if (at.kind() == ExpressionKind::Member &&
             at.accessed_member().is_mutable())
+            return true;
+        Type target = at.type();
+        if (at.kind() == ExpressionKind::New)
+            target = target.as_pointer()->pointee();
+        if (reads_mutable(context,
+                          context.bound_type(memory[*place].block.type),
+                          to.offset(), target))
             return true;
         (void)violated(Violation::StatedOfType, at);
         failure.what = "modification of object of const-qualified type '{}' "
@@ -1400,7 +1434,8 @@ Evaluated Evaluator::constant_address(uint64_t bits, Expression at,
         Variable variable = *context.declaration(a.declaration()).as_variable();
         /* [expr.const]/11: "the address of an object with static storage
            duration" */
-        if (variable.storage_duration() != StorageDuration::Static ||
+        if (variable.type().as_reference() ||
+            variable.storage_duration() != StorageDuration::Static ||
             variable.is_thread_local() ||
             variable.scope().kind() == ScopeKind::FunctionParameters)
             return violated(Violation::PointerToVariable, at, variable);

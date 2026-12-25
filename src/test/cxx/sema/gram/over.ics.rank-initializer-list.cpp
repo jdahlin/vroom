@@ -38,7 +38,7 @@ struct C {
   B b;
   std::initializer_list<double> c;
 };
-C c = {};
+void make_c() { C c = {}; }
 struct DeletedTemplate {
   template <class U> DeletedTemplate(U) = delete;
 };

@@ -37,6 +37,9 @@ struct MemberLookup {
     Name name;
     LookupResult found;
     bool arrow = false;
+    /* E1 of E1->E2 as written, a pointer or an object of a class with an
+       operator-> (`object`: what it points to) */
+    Optional<Expression> arrow_object;
     /* [temp.dep.expr]/5: E1 is type-dependent: nothing is looked up
        until instantiation */
     bool dependent = false;
@@ -102,9 +105,14 @@ bool cast_by_static(WrittenCast kinds);
 bool cast_by_const(WrittenCast kinds);
 bool cast_by_reinterpret(WrittenCast kinds);
 const char *cast_spelling(WrittenCast kinds);
+/* [expr.const.cast]/7, of pointer or pointer-to-member types */
+bool casts_away_constness(Type from, Type to);
 
 /* [impl.clang]: whether `name` is one of the builtin functions' */
 bool is_builtin_function(const Context &context, Name name);
+/* [ext:gnu_library_builtins]: whether a function of C of this name is one of
+   the library's the compiler knows (sin: there is a __builtin_sin) */
+bool is_library_function(const Context &context, Name name);
 
 /* [ext:gnu_complex]: whether `e` is __imag__ of a real glvalue.  clang
    treats it as an lvalue of no object, so a use that needs one is refused */
@@ -121,6 +129,7 @@ class ExpressionRules
   public:
     /* a call of `f` is its argument (library-identity.cpp) */
     static bool is_library_identity(Context &context, Function f);
+    static Failed library_identity_addressed(Context &context, Location at);
     /* &C::m, a pointer to the member */
     Expression pointer_to(Location at, Declaration member);
     /* [expr.prim.id]/4 */
@@ -349,10 +358,10 @@ class ExpressionRules
        template-id `written` names them, or a name with no arguments */
     /* ... (`address_of_member`: where &C::f is, which may name non-static
        members) */
-    Analysed<Expression>
-    overload_set(SyntaxElement at, LookupResult found,
-                 Optional<SyntaxElement> written,
-                 Optional<Location> address_of_member = {});
+    Analysed<Expression> overload_set(SyntaxElement at, LookupResult found,
+                                      Optional<SyntaxElement> written,
+                                      Optional<Location> address_of_member,
+                                      WrittenQualifier before);
     Failed names_no_value(SyntaxElement at, Declaration named);
     Failed non_static_named(SyntaxElement at);
     Analysed<Expression> function_value(Location at, Function function);
@@ -428,12 +437,16 @@ class ExpressionRules
        left-operand op right-operand */
     struct BinaryOperands {
         SyntaxElement left, op, right;
+        SyntaxKind kind{};
     };
     template <class Operation>
     static BinaryOperands operands_of(Operation written)
     {
         auto parts = written.binary();
-        return {parts.left(), parts.op(), parts.right()};
+        return {.left = parts.left(),
+                .op = parts.op(),
+                .right = parts.right(),
+                .kind = written.kind()};
     }
     static Optional<BinaryOperands> binary_operands(SyntaxElement written);
     Analysed<Expression> binary_operation(BinaryOperands parts);
@@ -667,6 +680,17 @@ class ExpressionRules
     Analysed<Expression> new_values(NewParts parts,
                                     const ScratchFrame<Expression> &placement,
                                     const ScratchFrame<Expression> &clauses);
+    /* ... its steps */
+    Checked deduce_allocated(NewParts &parts,
+                             const ScratchFrame<Expression> &clauses);
+    Expression new_in_template(const NewParts &parts, NewForm form,
+                               const ScratchFrame<Expression> &placement,
+                               const ScratchFrame<Expression> &clauses);
+    Checked may_be_allocated(Location at, Type allocated);
+    Checked describe_allocation(Location at, Function function, NewForm &form);
+    Analysed<Optional<Function>>
+    new_deallocation(const NewParts &parts, Function allocation,
+                     Optional<Expression> initializer, NewForm form);
     Analysed<Optional<uint32_t>> constant_count(Expression count);
     Checked enumeration_complete(Location at, Type type);
     Analysed<uint32_t> new_array_bound(const NewParts &parts, ArrayType array,
@@ -711,6 +735,19 @@ class ExpressionRules
                                        SyntaxElement last,
                                        Optional<QualifiedRegion> searched,
                                        SyntaxElement name);
+    /* (of `->`, the operand is the pointer) */
+    struct DestroyedObject {
+        Expression operand;
+        Expression glvalue;
+    };
+    Analysed<DestroyedObject>
+    destroyed_object(Location at, PostfixOperationMemberAccess access);
+    Analysed<Optional<Type>> destroyed_by_class(Class c, SyntaxElement name);
+    Analysed<Optional<Type>>
+    destroyed_by_template(Type destroyed, SyntaxElement name, bool in_class);
+    Analysed<Optional<Type>> destroyed_by_qualified(Location at,
+                                                    syntax::DestructorName name,
+                                                    Expression glvalue);
     /* [expr.prim.id.dtor] (destructor-call.cpp): none when `access` names
        no destructor */
     Analysed<Optional<Expression>>
@@ -751,6 +788,7 @@ class ExpressionRules
                                              PostfixOperationSubscript written);
     /* [dcl.fct.def.delete]/2: no reference to a deleted function */
     Checked not_deleted(Location at, Function function);
+    Checked discarded(Expression e);
     /* [expr.cast], [expr.type.conv], [expr.static.cast],
        [expr.reinterpret.cast] (`kinds`: the cast written, which says
        which conversions it may perform) */
@@ -782,6 +820,15 @@ class ExpressionRules
     {
         return explicit_conversion(context.location(at), to, operand, kinds);
     }
+    /* ... its cases, by the type cast to and the operand's */
+    Analysed<Expression> array_cast(Location at, Type to, Expression operand,
+                                    WrittenCast kinds);
+    Analysed<Expression> cast_from_class(Location at, Type to,
+                                         Expression operand);
+    Analysed<Expression> null_pointer_cast(Location at, Type to,
+                                           Expression value, WrittenCast kinds);
+    Analysed<Expression> scalar_cast(Location at, Type to, Expression operand,
+                                     WrittenCast kinds);
     [[gnu::cold, gnu::noinline]] Failed no_cast(Location at, WrittenCast kinds,
                                                 Expression operand, Type to);
     /* the casts that convert a pointer or a glvalue (pointer-casts.cpp) */

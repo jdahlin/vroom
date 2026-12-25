@@ -68,24 +68,27 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
     /* [ext:gnu_vector_size]: a whole register ([abi:calls]) */
     if (auto vector = type.as_vector()) {
         auto layout = context.layout(type);
-        bool wide = back_end.target() == vir::Target::X8664linux && layout &&
-                    (layout->size == 32 || layout->size == 64);
+        const bool sysv = back_end.target() == vir::Target::X8664linux;
+        bool wide =
+            sysv && layout && (layout->size == 32 || layout->size == 64);
         bool words = vector->element().is_int128();
-        /* (a class holding one is passed on arm64 by clang's rules for
-           i128, which are none of the AAPCS64's: not yet) */
-        if (words && back_end.target() != vir::Target::X8664linux)
-            return false;
-        if (layout && words && layout->size > 16) {
+        /* (no base type of AAPCS64's homogeneous aggregates, and SysV's
+           wider ones of __int128 whatever the registers) */
+        if (layout && layout->size > 16 && (words || !sysv)) {
             out.append({.offset = base, .memory = true});
             return true;
         }
+        /* (a class holding one is passed on arm64 by clang's rules for
+           i128, which are none of the AAPCS64's: not yet) */
+        if (words && !sysv)
+            return false;
         if (!layout || is_bool_vector(*vector) ||
             (!scalar_of(vector->element()) && !words &&
              !is_half(wide_kind(vector->element()))) ||
             (layout->size != 16 && layout->size != 8 && !wide))
             return false;
         /* [impl.clang] SysV's <1 x double>, as GCC's, is of class MEMORY */
-        if (back_end.target() == vir::Target::X8664linux && layout->size == 8 &&
+        if (sysv && layout->size == 8 &&
             scalar_of(vector->element()) == Scalar::F64) {
             out.append({.offset = base, .memory = true});
             return true;

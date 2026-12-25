@@ -203,9 +203,10 @@ class QualifierNames
   public:
     QualifierNames(Context &context, NestedNameSpecifier written,
                    bool declarator, Optional<QualifyingScalar &> scalar,
-                   Optional<Type> object)
+                   Optional<Type> object, bool members_searched)
         : context(context), written(written), declarator(declarator),
-          scalar(scalar), object(object), names(context.scratch),
+          scalar(scalar), object(object), members_searched(members_searched),
+          names(context.scratch),
           parts(syntax::nested_name_components(written, &names)),
           after(names.size())
     {
@@ -238,6 +239,7 @@ class QualifierNames
     bool declarator;
     Optional<QualifyingScalar &> scalar;
     Optional<Type> object;
+    bool members_searched;
     ScratchFrame<SyntaxElement> names;
     syntax::NestedNameParts parts;
     /* how many names follow the one looked up */
@@ -357,6 +359,7 @@ Checked QualifierNames::member_of_dependent(const Component &c)
         return given.failure();
     result.dependent =
         context.dependent_name_type(*result.dependent, c.name, *given);
+    result.alias.members++;
     return done;
 }
 
@@ -446,8 +449,10 @@ QualifierNames::template_component(const Component &c, Declaration found,
     if (!of)
         return context.ill_formed(c.id, "temp.names", "'{}' is not a template",
                                   c.name);
+    Optional<SpecializationIndex> written_as;
+    Restore<bool> named_alone(context.keeps_aliases, false);
     auto named = DeclarationRules(context).template_id_type(
-        SimpleTemplateId(c.written), *of);
+        SimpleTemplateId(c.written), *of, none_value, written_as);
     if (!named)
         return named.failure();
     /* [temp.dep.type]/9.6: a template-id with a dependent
@@ -461,6 +466,7 @@ QualifierNames::template_component(const Component &c, Declaration found,
                 return done;
             }
         result.dependent = *named;
+        result.alias = {.template_id = written_as};
         result.written.arguments = written_arguments(context, *of, c.written);
         return done;
     }
@@ -482,9 +488,12 @@ QualifierNames::template_component(const Component &c, Declaration found,
             "'{}' cannot be used prior to '::' because it has no "
             "members",
             *named);
-    if (Checked made = completed_qualifier(context, *named->as_class(), c.id);
-        !made)
-        return made;
+    /* [temp.inst]/2: its members are looked up */
+    if (members_searched || after)
+        if (Checked made =
+                completed_qualifier(context, *named->as_class(), c.id);
+            !made)
+            return made;
     result.region = QualifiedRegion::of_class(*named->as_class());
     result.written.levels++;
     return done;
@@ -505,7 +514,7 @@ bool QualifierNames::dependent_component(const Component &c, Declaration found)
         result.dependent = *aliased;
         result.written.levels = WrittenQualifier::Unnamed;
         if (names.size() == 1 && !parts.global)
-            result.alias = c.name;
+            result.alias.name = c.name;
         return true;
     }
     /* [namespace.udecl]/20: "the name introduced by the
@@ -535,7 +544,8 @@ bool QualifierNames::dependent_component(const Component &c, Declaration found)
     return false;
 }
 
-/* a name of a namespace, class or enumeration, or a typedef-name of one */
+/* a name of a namespace, class or enumeration, or a typedef-name of one;
+   [temp.dep.type]/1: a class template's own name inside it is a class's */
 Checked
 QualifierNames::region_component(const Component &c, Declaration found,
                                  const Optional<QualifiedRegion> &searched)
@@ -574,7 +584,8 @@ QualifierNames::region_component(const Component &c, Declaration found,
     }
     /* [temp.inst]/2: a class template's specialization, a member class of
        one, or a typedef-name of either, whose members are looked up */
-    if (Optional<Declaration> owner = next->owner())
+    if (Optional<Declaration> owner = next->owner();
+        owner && (members_searched || after))
         if (auto of = owner->as_class())
             if (Checked made = completed_qualifier(context, *of, c.id); !made)
                 return made;
@@ -586,9 +597,10 @@ QualifierNames::region_component(const Component &c, Declaration found,
 Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
                               bool declarator,
                               Optional<QualifyingScalar &> scalar,
-                              Optional<Type> object)
+                              Optional<Type> object, bool members_searched)
 {
-    return QualifierNames(context, written, declarator, scalar, object)
+    return QualifierNames(context, written, declarator, scalar, object,
+                          members_searched)
         .nominated();
 }
 

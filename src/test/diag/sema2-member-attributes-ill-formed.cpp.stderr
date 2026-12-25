@@ -1,4 +1,13 @@
 sema2-member-attributes-ill-formed.cpp:6:7: error: 'no_unique_address' attribute only applies to non-bit-field non-static data members [dcl.attr.nouniqueaddr]
+    6 |     [[no_unique_address]] int bits : 3;
+      |       ^
 sema2-member-attributes-ill-formed.cpp:7:5: error: 'alignas' attribute cannot be applied to a bit-field [dcl.align]
+    7 |     alignas(8) int aligned : 3;
+      |     ^
 sema2-member-attributes-ill-formed.cpp:8:17: error: 'no_unique_address' attribute only applies to non-bit-field non-static data members [dcl.attr.nouniqueaddr]
+    8 |     int after [[no_unique_address]] : 3;
+      |                 ^
 sema2-member-attributes-ill-formed.cpp:10:3: error: 'no_unique_address' attribute only applies to non-bit-field non-static data members [dcl.attr.nouniqueaddr]
+   10 | [[no_unique_address]] void function();
+      |   ^
+4 errors generated.

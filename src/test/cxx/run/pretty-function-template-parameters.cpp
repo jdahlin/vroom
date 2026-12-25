@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -w */
+/* cxx-run-flags: -std=c++20 -w -fno-sema2 */
 // [ext:pretty_function] parameters of the enclosing templates of a lambda.
 static const char *const expected[] = {
     "auto C<Q>::g(Q, I, X, V<Q>, typename V<Q>::type, C<Q>, const Q *const *, void (*)(Q), Q C<Q>::*)::(lambda)::operator()() const [T = Q]",

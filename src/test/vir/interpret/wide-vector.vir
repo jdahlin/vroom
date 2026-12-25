@@ -1,0 +1,58 @@
+; RUN: @f 0x100000001 0x200000002
+vir 1
+target x86_64-linux
+extern @log
+sig %l = (int, int, int, int) -> none
+sig %s = (int, int) -> none
+func @f %s {
+  slot $0 size 64 align 32
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64x2 = vsplat v0
+  v3:i64x2 = vsplat v1
+  v4:i64x4 = vjoin v2, v3
+  store.8 $0, v4
+  v5:i64x4 = load.8 $0
+  v6:i64x2 = vhalf v5, 0
+  v7:i64x2 = vhalf v5, 1
+  v8:i64x4 = vjoin v7, v6
+  store.8 $0+32, v8
+  v9:i64 = load.8u $0+8
+  v10:i64 = load.8u $0+16
+  v11:i64 = load.8u $0+40
+  v12:i64 = load.8u $0+56
+  call @log %l (v9, v10, v11, v12)
+  ret
+}
+; ---
+vir 1
+target x86_64-linux
+extern @log
+sig %s0 = (int, int, int, int) -> none
+sig %s1 = (int, int) -> none
+
+func @f %s1 {
+  slot $0 size 64 align 32
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64x2 = vsplat v0
+  v3:i64x2 = vsplat v1
+  v4:i64x4 = vjoin v2, v3
+  store.8 $0, v4
+  v5:i64x4 = load.8 $0
+  v6:i64x2 = vhalf v5, 0
+  v7:i64x2 = vhalf v5, 1
+  v8:i64x4 = vjoin v7, v6
+  store.8 $0+32, v8
+  v9:i64 = load.8u $0+8
+  v10:i64 = load.8u $0+16
+  v11:i64 = load.8u $0+40
+  v12:i64 = load.8u $0+56
+  call @log %s0 (v9, v10, v11, v12)
+  ret
+}
+; run @f 0x100000001 0x200000002: ok, outside
+;   call @log(i64:0x100000001, i64:0x200000002, i64:0x200000002, i64:0x100000001)
+;   ret

@@ -90,6 +90,12 @@ Analysed<Expression> DeclarationRules::placeholder_initializer(
                         (items[0].item.is_token() ||
                          !BracedInitList::accepts(items[0].item.kind())))
                         return items[0].item;
+                    if (items.size() == 1 && !items[0].designation)
+                        return context.ill_formed(
+                            list, "dcl.type.auto.deduct",
+                            "cannot deduce type for variable '{}' with type "
+                            "'auto' from nested initializer list",
+                            context.name(id));
                     if (items.size() == 1)
                         return context.not_yet(list, "dcl.type.auto.deduct",
                                                "auto deduced from this "
@@ -289,6 +295,9 @@ Analysed<Type> DeclarationRules::deduced_list_type(Location at, Expression list)
                                   "found; include <initializer_list>");
     ScratchFrame<TemplateArgument> arguments(context.scratch);
     arguments.append(TemplateArgument::of_type(*element));
+    /* [temp.dep.type]/1: of objects of the current instantiation */
+    if (context.is_dependent(arguments[0]))
+        return context.dependent_type();
     TemplateRules templates(context);
     for (uint32_t rest = 1; rest < of->parameter_count(); rest++) {
         auto given = templates.default_argument(*of, rest, arguments.span());
@@ -654,7 +663,16 @@ Analysed<Type> DeclarationRules::deduce_return(Function f, Location at,
     Type declared = f.declared_return_type();
     Type completed = Type::fundamental(FundamentalType::Void);
     if (operand && !operand->type().is_void()) {
-        auto deduced = deduced_type(f.where(), none_value, declared, *operand);
+        /* [class.copy.elision]/3 (C++23, P2266R3): an implicitly movable
+           operand is an xvalue, also for the deduction (decltype(auto) of an
+           unparenthesized name is the type of the variable) */
+        Expression asked = *operand;
+        bool names = declared.is_decltype_auto() && asked.parentheses() == 0;
+        if (context.has(LanguageFeature::SimplerImplicitMove) && !names &&
+            !asked.is_type_dependent() &&
+            InitializationRules::is_implicitly_movable(asked))
+            asked = InitializationRules::moved(context, asked);
+        auto deduced = deduced_type(f.where(), none_value, declared, asked);
         if (!deduced)
             return deduced.failure();
         completed = deduced->completed;
@@ -745,6 +763,13 @@ Checked DeclarationRules::return_deduced(Location at, Function f)
         return context.not_yet(at, "dcl.spec.auto",
                                "a templated function of deduced return type "
                                "used in its template");
+    /* (or its template's: the error is in the body) */
+    bool refused = f.is_refused();
+    if (auto made_from = f.specialization())
+        if (auto pattern = made_from->of().pattern())
+            refused = refused || pattern->as_function()->is_refused();
+    if (refused)
+        return context.refused_quietly();
     Failed failed = context.ill_formed(
         at, "dcl.spec.auto",
         "function '{}' with deduced return type cannot be used before it is "

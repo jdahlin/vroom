@@ -88,7 +88,8 @@ Analysed<Expression> ExpressionRules::delete_value(Location at, bool global,
     DeleteForm form{.array = array, .global = global};
     if (operand.is_type_dependent()) {
         form.dependent = true;
-        return new (context) DeleteNode(at, operand, form, none_value);
+        return new (context)
+            DeleteNode(at, operand, operand.type(), form, none_value);
     }
     if (auto c = operand.type().as_class()) {
         auto converted = delete_operand_of_class(at, operand, *c);
@@ -183,7 +184,7 @@ Analysed<Expression> ExpressionRules::delete_value(Location at, bool global,
             return converted.failure();
         pointer = *converted;
     }
-    return new (context) DeleteNode(at, *pointer, form, *function);
+    return new (context) DeleteNode(at, *pointer, pointee, form, *function);
 }
 
 } // namespace cplusplus::sema2

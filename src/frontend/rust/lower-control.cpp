@@ -6,48 +6,112 @@
 namespace rust
 {
 
+/* let p = value */
+void FunctionLowering::lower_let(const Statement &s)
+{
+    const size_t first = scheduled.size();
+    Type *t = used_type(s.value);
+    OwnedArray<PlaceStep> steps;
+    /* (a closure need not have what this does not use) */
+    if (s.pattern->kind == Pattern::Kind::Wildcard && s.value->is_whole() &&
+        place_of(program, *s.value, 0, steps))
+        return;
+    extend(s.value);
+    if (s.pattern->kind == Pattern::Kind::Binding && !s.pattern->element &&
+        !s.pattern->binds_reference) {
+        Value slot = local_slot(s.pattern->local);
+        store(t, slot, evaluate(s.value, slot));
+        end_scope(first);
+    } else {
+        /* a place's value is looked at where it is: `let ref x = y`; what
+           the pattern takes it copies */
+        if (extends(s.pattern))
+            s.value->is_extended = true;
+        const Reached at = matched_at(s.value);
+        plan_value(*s.value, at.owned, s.pattern);
+        if (s.otherwise) {
+            Label no = b.label(), yes = b.label();
+            match_pattern(s.pattern, t, at.address, no);
+            take(s.pattern, t, at.address, at.owned);
+            b.branch(yes);
+            b.place(no);
+            drop_scheduled(first, scheduled.size());
+            OwnedArray<Scheduled> temporaries;
+            for (size_t i = first; i < scheduled.size(); i++)
+                temporaries.append(scheduled[i]);
+            scheduled.resize(first);
+            evaluate_block(s.otherwise, {});
+            if (!b.is_terminated())
+                b.trap();
+            /* (its tail's temporaries are not there where p matches) */
+            scheduled.resize(first);
+            for (const Scheduled &one : temporaries)
+                scheduled.append(one);
+            b.place(yes);
+        } else {
+            match_all(s.pattern, t, at.address);
+            take(s.pattern, t, at.address, at.owned);
+        }
+        end_scope(first);
+    }
+    /* (those that live longer are the block's now) */
+    for (size_t i = first; i < scheduled.size(); i++)
+        scheduled[i].is_extended = false;
+    own_bindings(s.pattern);
+}
+
 Value FunctionLowering::evaluate_block(const Block *block, Value into)
 {
+    const size_t outer = scheduled.size();
+    const uint32_t outer_scope = open_scope();
     for (const Statement &s : block->statements) {
         if (s.defines)
             continue;
-        if (!s.pattern) {
-            evaluate(s.value);
+        if (s.pattern && !s.value) {
+            if (s.pattern->kind == Pattern::Kind::Binding)
+                own_local(s.pattern->local, false);
             continue;
         }
         if (b.is_terminated())
             break;
+        if (s.pattern) {
+            lower_let(s);
+            continue;
+        }
+        const size_t first = scheduled.size();
         Type *t = used_type(s.value);
-        if (s.pattern->kind == Pattern::Kind::Binding && !s.pattern->element &&
-            !s.pattern->binds_reference) {
-            Value slot = local_slot(s.pattern->local);
-            store(t, slot, evaluate(s.value, slot));
-            continue;
+        const Value unused = evaluate(s.value);
+        if (program.needs_drop(t) && !b.is_terminated()) {
+            refuse_drop(t, s.value->at);
+            drop_at(t, spill(t, unused));
         }
-        /* a place's value is looked at where it is: `let ref x = y`; what
-           the pattern takes it copies */
-        Value address = matched_at(s.value);
-        if (!s.otherwise) {
-            match_all(s.pattern, t, address);
-            continue;
-        }
-        Label no = b.label(), yes = b.label();
-        match_pattern(s.pattern, t, address, no);
-        b.branch(yes);
-        b.place(no);
-        evaluate_block(s.otherwise, {});
-        if (!b.is_terminated())
-            b.trap();
-        b.place(yes);
+        end_scope(first);
     }
+    Value made;
+    const size_t last = scheduled.size();
+    /* (until 2024 the tail's temporaries are the statement's around the
+       block) */
+    const bool ends_first = block->scope->edition >= 2024;
+    if (!ends_first)
+        scope = outer_scope;
     if (block->tail)
-        return evaluate(block->tail, into);
-    return {};
+        made = evaluate(block->tail, into);
+    scope = outer_scope;
+    if (ends_first) {
+        end_scope(outer);
+    } else {
+        drop_scheduled(outer, last);
+        for (size_t i = last; i < scheduled.size(); i++)
+            scheduled[outer + i - last] = scheduled[i];
+        scheduled.resize(outer + scheduled.size() - last);
+    }
+    return made;
 }
 
 /* e, a condition, and its patterns' variables bound where it holds */
 void FunctionLowering::condition(Expression *e, Label yes, Label no)
 {
+    const size_t first = scheduled.size();
     if (e->adjustment == Adjustment::None) {
         bool is_and = e->kind == Expression::Kind::LogicalAnd;
         if (is_and || e->kind == Expression::Kind::LogicalOr) {
@@ -57,13 +121,37 @@ void FunctionLowering::condition(Expression *e, Label yes, Label no)
             else
                 condition(e->left, yes, next);
             b.place(next);
-            condition(e->right, yes, no);
+            /* (what the left side's patterns matched goes, if the right side
+               does not hold) */
+            const size_t end = scheduled.size();
+            Label fails = no;
+            if (has_scheduled(first))
+                fails = b.label();
+            condition(e->right, yes, fails);
+            if (has_scheduled(first)) {
+                b.place(fails);
+                drop_scheduled(first, end);
+                b.branch(no);
+            }
             return;
         }
         if (e->kind == Expression::Kind::Let) {
             Type *t = used_type(e->left);
-            match_pattern(e->pattern, t, matched_at(e->left), no);
+            const Reached at = matched_at(e->left);
+            plan_value(*e->left, at.owned, e->pattern);
+            const size_t end = scheduled.size();
+            Label fails = no;
+            if (has_scheduled(first))
+                fails = b.label();
+            match_pattern(e->pattern, t, at.address, fails);
+            take(e->pattern, t, at.address, at.owned);
+            own_bindings(e->pattern);
             b.branch(yes);
+            if (has_scheduled(first) && end > first) {
+                b.place(fails);
+                drop_scheduled(first, end);
+                b.branch(no);
+            }
             return;
         }
         if (e->kind == Expression::Kind::Not && !e->callee) {
@@ -71,7 +159,9 @@ void FunctionLowering::condition(Expression *e, Label yes, Label no)
             return;
         }
     }
-    b.branch_if(evaluate(e), yes, no);
+    const Value holds = evaluate(e);
+    end_scope(first);
+    b.branch_if(holds, yes, no);
 }
 
 /* the value several branches make is kept in memory until they meet: into,
@@ -82,13 +172,18 @@ Value FunctionLowering::evaluate_if(Expression *e, Value into)
     Type *t = e->type;
     if (!into.id && form_of(t) != Form::Nothing)
         into = slot_of(t);
+    const size_t first = scheduled.size();
+    const uint32_t outer = open_scope();
     condition(e->left, yes, no);
     b.place(yes);
     store(t, into, evaluate(e->third, into));
+    end_branch(first, e->at);
     b.branch(end);
     b.place(no);
     if (e->right)
         store(t, into, evaluate(e->right, into));
+    end_branch(first, e->at);
+    scope = outer;
     b.place(end);
     if (t->is(Type::Kind::Never)) {
         b.trap();
@@ -124,10 +219,10 @@ static bool may_overlap(const Pattern &a, const Pattern &b)
     if (!are_scalars)
         return true;
     if (a.type->is_signed) {
-        auto a_low = static_cast<int64_t>(a.low);
-        auto b_low = static_cast<int64_t>(b.low);
-        return a_low <= static_cast<int64_t>(b.high) &&
-               b_low <= static_cast<int64_t>(a.high);
+        auto a_low = static_cast<SignedBits>(a.low);
+        auto b_low = static_cast<SignedBits>(b.low);
+        return a_low <= static_cast<SignedBits>(b.high) &&
+               b_low <= static_cast<SignedBits>(a.high);
     }
     return a.low <= b.high && b.low <= a.high;
 }
@@ -186,7 +281,7 @@ static bool next_choice(const OwnedArray<Pattern *> &choices)
 /* reference.expressions.match.guard: a guard is evaluated for each
    alternative that matches, until it holds */
 void FunctionLowering::match_guarded(const Arm &arm, Type *matched,
-                                     Value address, Label no)
+                                     const Reached &value, Label no)
 {
     constexpr uint32_t most = 256, most_in_function = 4096;
     Label holds = b.label();
@@ -194,10 +289,14 @@ void FunctionLowering::match_guarded(const Arm &arm, Type *matched,
     find_choices(arm.pattern, choices);
     uint32_t made = 0;
     bool is_left = true;
+    const size_t first = scheduled.size();
     while (is_left) {
-        Label next = b.label();
-        match_pattern(arm.pattern, matched, address, next);
-        condition(arm.guard, holds, next);
+        Label next = b.label(), passes = b.label();
+        match_pattern(arm.pattern, matched, value.address, next);
+        condition(arm.guard, passes, next);
+        b.place(passes);
+        take(arm.pattern, matched, value.address, value.owned);
+        b.branch(holds);
         b.place(next);
         if (++made == most || ++guards > most_in_function) {
             unit.unsupported(arm.pattern->at,
@@ -207,6 +306,11 @@ void FunctionLowering::match_guarded(const Arm &arm, Type *matched,
             break;
         }
         is_left = next_choice(choices);
+        if (is_left && has_scheduled(first)) {
+            unit.unsupported(arm.guard->at, "a guard whose pattern takes a "
+                                            "value, on several alternatives");
+            scheduled.resize(first);
+        }
         choices.resize(0);
         if (is_left)
             find_choices(arm.pattern, choices);
@@ -218,20 +322,29 @@ void FunctionLowering::match_guarded(const Arm &arm, Type *matched,
 Value FunctionLowering::evaluate_match(Expression *e, Value into)
 {
     Type *t = e->type, *matched = used_type(e->left);
-    Value address = matched_at(e->left);
+    const Reached at = matched_at(e->left);
+    for (const Arm &arm : e->arms)
+        plan_value(*e->left, at.owned, arm.pattern);
     if (!into.id && form_of(t) != Form::Nothing)
         into = slot_of(t);
     Label end = b.label();
+    const size_t first = scheduled.size();
+    const uint32_t outer = open_scope();
     for (const Arm &arm : e->arms) {
         Label next = b.label();
-        if (arm.guard)
-            match_guarded(arm, matched, address, next);
-        else
-            match_pattern(arm.pattern, matched, address, next);
+        if (arm.guard) {
+            match_guarded(arm, matched, at, next);
+        } else {
+            match_pattern(arm.pattern, matched, at.address, next);
+            take(arm.pattern, matched, at.address, at.owned);
+        }
+        own_bindings(arm.pattern);
         store(t, into, evaluate(arm.body, into));
+        end_branch(first, arm.body->at);
         b.branch(end);
         b.place(next);
     }
+    scope = outer;
     /* (some arm matches: checked) */
     b.trap();
     b.place(end);
@@ -250,6 +363,8 @@ void FunctionLowering::open_loop(LoopTarget &target, const Expression *e)
     target.next = b.label();
     target.end = b.label();
     target.outer = loops;
+    target.scheduled = scheduled.size();
+    target.scope = open_scope();
 }
 
 /* the body, then where `continue` goes */
@@ -258,6 +373,8 @@ void FunctionLowering::lower_body(LoopTarget &target, const Expression *e)
     loops = &target;
     evaluate_block(e->block, {});
     loops = target.outer;
+    end_scope(target.scheduled);
+    scope = target.scope;
     b.place(target.next);
 }
 
@@ -274,7 +391,10 @@ Value FunctionLowering::evaluate_loop(Expression *e, Value into)
     b.place(again);
     if (e->kind == Expression::Kind::While) {
         Label holds = b.label();
+        /* (it may leave the loop) */
+        loops = &target;
         condition(e->left, holds, target.end);
+        loops = target.outer;
         b.place(holds);
     }
     lower_body(target, e);
@@ -292,29 +412,28 @@ void FunctionLowering::lower_for_range(Expression *e)
 {
     const Expression &range = *e->left;
     Type *t = used_type(range.left);
-    Scalar s = scalar_of(*t);
-    vir::Type kept = codegen::gen::scalar_type(s);
-    LoopTarget target;
-    open_loop(target, e);
     Value counter = slot_of(t), limit, element = slot_of(t);
     store(t, counter, evaluate(range.left));
     if (range.right) {
         limit = slot_of(t);
         store(t, limit, evaluate(range.right));
     }
+    /* (the ends' temporaries are not the loop's: they are dropped once) */
+    LoopTarget target;
+    open_loop(target, e);
     Label again = b.label(), enters = b.label();
     /* (the last value of an inclusive one may be the type's: it is compared
        before the step) */
     if (range.is_inclusive) {
-        b.branch_if(b.compare(Compare::Le, load(t, counter), load(t, limit),
-                              t->is_signed),
-                    again, target.end);
+        b.branch_if(
+            compare_numbers(Compare::Le, t, load(t, counter), load(t, limit)),
+            again, target.end);
         b.place(again);
     } else {
         b.place(again);
         if (range.right) {
-            b.branch_if(b.compare(Compare::Lt, load(t, counter), load(t, limit),
-                                  t->is_signed),
+            b.branch_if(compare_numbers(Compare::Lt, t, load(t, counter),
+                                        load(t, limit)),
                         enters, target.end);
             b.place(enters);
         }
@@ -322,17 +441,29 @@ void FunctionLowering::lower_for_range(Expression *e)
     store(t, element, load(t, counter));
     match_all(e->pattern, t, element);
     lower_body(target, e);
-    Value at = load(t, counter), one = b.integer(kept, 1);
+    Value at = load(t, counter), one = number(t, 1);
     if (range.is_inclusive) {
         Label steps = b.label();
-        b.branch_if(b.compare(Compare::Eq, at, load(t, limit), false),
+        b.branch_if(compare_numbers(Compare::Eq, t, at, load(t, limit)),
                     target.end, steps);
         b.place(steps);
     }
-    if (range.right)
+    const bool is_character = t->is(Type::Kind::Character);
+    if (is_character && !range.right)
+        panic_if(compare_numbers(Compare::Eq, t, at, number(t, 0x10FFFF)),
+                 range.at, "overflow in `Step::forward`");
+    if (range.right || is_character)
         store(t, counter, integer_arithmetic(Binary::Add, t, at, one, nullptr));
     else
         store(t, counter, arithmetic(Operator::Add, t, at, one, t, range.at));
+    if (is_character) {
+        /* (char has no value between these) */
+        Label skips = b.label();
+        b.branch_if(compare_numbers(Compare::Eq, t, at, number(t, 0xD7FF)),
+                    skips, again);
+        b.place(skips);
+        store(t, counter, number(t, 0xE000));
+    }
     b.branch(again);
     b.place(target.end);
 }
@@ -345,6 +476,7 @@ void FunctionLowering::lower_for_elements(Expression *e)
     if (e->source == LoopSource::Elements) {
         /* (the array is moved: the body does not see a change to it) */
         all.address = spill(t, evaluate(e->left));
+        all.owned = own(t, all.address);
         all.length = size_constant(t->length);
         matched = t->element;
     } else {
@@ -353,10 +485,14 @@ void FunctionLowering::lower_for_elements(Expression *e)
     }
     if (!all.address.id)
         all.address = slot_of(t);
-    LoopTarget target;
-    open_loop(target, e);
     Value counter = b.slot(8, 8);
     store_scalar(Scalar::U64, counter, size_constant(0));
+    if (all.owned) {
+        all.owned->gone = b.slot(8, 8);
+        store_scalar(Scalar::U64, all.owned->gone, size_constant(0));
+    }
+    LoopTarget target;
+    open_loop(target, e);
     Label again = b.label(), enters = b.label();
     b.place(again);
     Value at = load_scalar(Scalar::U64, counter);
@@ -369,52 +505,69 @@ void FunctionLowering::lower_for_elements(Expression *e)
     Value address = b.offset(all.address, bytes);
     if (e->source == LoopSource::References)
         address = spill(matched, address);
-    match_all(e->pattern, matched, address);
+    if (all.owned)
+        store_scalar(Scalar::U64, all.owned->gone,
+                     combine(Binary::Add, at, size_constant(1)));
+    bind_owned(e->pattern, matched, address);
     lower_body(target, e);
     at = b.binary(Binary::Add, load_scalar(Scalar::U64, counter),
                   size_constant(1), false, false);
     store_scalar(Scalar::U64, counter, at);
     b.branch(again);
     b.place(target.end);
+    end_scope(target.scheduled - static_cast<size_t>(all.owned != nullptr));
 }
 
 /* while let Some(p) = iterator.next() */
 void FunctionLowering::lower_for_iterator(Expression *e)
 {
     Type *t = used_type(e->left);
+    Value first = evaluate(e->left);
+    if (e->helpers[0]) {
+        t = program.lowered_signature(e->helpers[0]).result;
+        first = call_function(e->helpers[0], &first, {});
+    }
     Value iterator = slot_of(t);
-    store(t, iterator, evaluate(e->left));
+    store(t, iterator, first);
+    const size_t outer = scheduled.size();
+    own(t, iterator);
     LoopTarget target;
     open_loop(target, e);
     Label again = b.label(), enters = b.label();
     b.place(again);
-    Type *option = program.signature_of(e->callee).result;
+    Type *option = program.lowered_signature(e->callee).result;
     Value next = spill(option, call_function(e->callee, &iterator, {}));
     /* enum Option { None, Some(T) } */
     const FieldLayout &field = program.layout_of(option).variants[1][0];
     b.branch_if(load_tag(option, next), enters, target.end);
     b.place(enters);
-    match_all(e->pattern, field.type,
-              b.offset(next, static_cast<int64_t>(field.offset)));
+    bind_owned(e->pattern, field.type,
+               b.offset(next, static_cast<int64_t>(field.offset)));
     lower_body(target, e);
     b.branch(again);
     b.place(target.end);
+    end_scope(outer);
 }
 
 void FunctionLowering::lower_for(Expression *e)
 {
+    /* (the head's temporaries end with the loop) */
+    const size_t first = scheduled.size();
+    const uint32_t outer = open_scope();
     switch (e->source) {
     case LoopSource::Range:
         lower_for_range(e);
-        return;
+        break;
     case LoopSource::Elements:
     case LoopSource::References:
         lower_for_elements(e);
-        return;
+        break;
     case LoopSource::Iterator:
         lower_for_iterator(e);
-        return;
+        break;
     }
+    end_scope(first);
+    scope = outer;
 }
 
 /* ---- jumps ---- */
@@ -453,6 +606,7 @@ Value FunctionLowering::evaluate_jump(Expression *e)
         Value v;
         if (e->left)
             v = evaluate(e->left);
+        drop_scheduled(0, scheduled.size());
         return_value(v);
         return {};
     }
@@ -460,6 +614,7 @@ Value FunctionLowering::evaluate_jump(Expression *e)
     while (target->loop != e->loop)
         target = target->outer;
     if (e->kind == Expression::Kind::Continue) {
+        drop_scheduled(target->scheduled, scheduled.size());
         b.branch(target->next);
         return {};
     }
@@ -470,6 +625,7 @@ Value FunctionLowering::evaluate_jump(Expression *e)
             return {};
         store(target->type, target->result, v);
     }
+    drop_scheduled(target->scheduled, scheduled.size());
     b.branch(target->end);
     return {};
 }
@@ -478,7 +634,15 @@ Value FunctionLowering::evaluate_jump(Expression *e)
 Value FunctionLowering::evaluate_try(Expression *e, Value into)
 {
     Type *t = used_type(e->left);
-    Value from = reach(e->left).address;
+    Value from;
+    if (e->callee) {
+        Value v = evaluate(e->left);
+        t = program.lowered_signature(e->callee).result;
+        from = spill(t, call_function(e->callee, &v, {}));
+    } else {
+        /* (its one part goes on in either case) */
+        from = spill(t, evaluate(e->left));
+    }
     bool is_option = t->arguments.count == 1;
     /* enum Option { None, Some(T) }, enum Result { Ok(T), Err(E) } */
     uint32_t good_at = 0, bad_at = 1;
@@ -493,16 +657,30 @@ Value FunctionLowering::evaluate_try(Expression *e, Value into)
     else
         b.branch_if(tag, bad, good);
     b.place(bad);
-    Value returned = slot_of(result);
-    set_tag(result, result->adt->variants[bad_at], returned);
+    Value error;
     if (!is_option) {
-        const FieldLayout &error = program.layout_of(t).variants[bad_at][0];
-        const FieldLayout &to = program.layout_of(result).variants[bad_at][0];
-        store(error.type, b.offset(returned, static_cast<int64_t>(to.offset)),
-              load(error.type,
-                   b.offset(from, static_cast<int64_t>(error.offset))));
+        const FieldLayout &field = program.layout_of(t).variants[bad_at][0];
+        error = load(field.type,
+                     b.offset(from, static_cast<int64_t>(field.offset)));
+        if (e->helpers[0])
+            error = call_function(e->helpers[0], &error, {});
     }
-    return_value(load(result, returned));
+    if (e->helpers[1]) {
+        Value returned = call_function(e->helpers[1], &error, {});
+        drop_scheduled(0, scheduled.size());
+        return_value(returned);
+    } else {
+        Value returned = slot_of(result);
+        set_tag(result, result->adt->variants[bad_at], returned);
+        if (!is_option) {
+            const FieldLayout &to =
+                program.layout_of(result).variants[bad_at][0];
+            store(to.type, b.offset(returned, static_cast<int64_t>(to.offset)),
+                  error);
+        }
+        drop_scheduled(0, scheduled.size());
+        return_value(load(result, returned));
+    }
     b.place(good);
     const FieldLayout &field = program.layout_of(t).variants[good_at][0];
     Value v =

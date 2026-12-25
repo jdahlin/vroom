@@ -88,7 +88,7 @@ void LinkageRules::declared(Function function)
         Declaration(function).mark_internal(context);
 }
 
-/* [dcl.link]/5: "If two declarations declare functions with the same name
+/* [dcl.link]/6: "If two declarations declare functions with the same name
    and parameter-type-list to be members of the same namespace ... and the
    declarations give the names different language linkages, the program is
    ill-formed" (clang's words); one without a linkage-specification takes the
@@ -96,7 +96,10 @@ void LinkageRules::declared(Function function)
 Checked LinkageRules::redeclared(SyntaxElement id, Function earlier)
 {
     Declaration before(earlier);
-    if (before.has_internal_linkage())
+    /* (/5: "A C language linkage is ignored in determining the language
+       linkage of the names of class members", in or outside the class) */
+    if (before.has_internal_linkage() ||
+        before.scope().kind() == ScopeKind::Class)
         return done;
     bool c = before.has_c_language_linkage();
     if (c == context.c_linkage() || (c && !context.cxx_linkage_written()))
@@ -106,6 +109,94 @@ Checked LinkageRules::redeclared(SyntaxElement id, Function earlier)
         earlier.name());
     context.note(earlier.where(), "previous declaration is here");
     return failed;
+}
+
+/* the declarations of `name` in the other namespaces that are, or are to be
+   checked against, an entity with C language linkage */
+static void c_candidates(const Context &context, Name name,
+                         ScratchFrame<Declaration> &found)
+{
+    Scope global = context.global_scope();
+    bool in_global = context.scope() == global;
+    if (context.scope().kind() != ScopeKind::Namespace ||
+        (!in_global && !context.c_linkage()))
+        return;
+    if (!in_global)
+        for (Declaration d : context.lookup_in(global, name))
+            found.append(d);
+    for (DeclarationIndex i : context.namespaced_c)
+        if (Declaration d = context.declaration(i);
+            d.name() == name && !(d.scope() == context.scope()))
+            found.append(d);
+}
+
+/* [dcl.link]/6: "Two declarations for a function with C language linkage
+   with the same function name (ignoring the namespace names that qualify
+   it) that appear in different namespace scopes refer to the same function"; "An
+   entity with C language linkage shall not be declared with the same name as
+   a variable in global scope, unless both declarations denote the same
+   entity" */
+Checked LinkageRules::c_conflict(SyntaxElement id, Name name, bool function)
+{
+    ScratchFrame<Declaration> found(context.scratch);
+    c_candidates(context, name, found);
+    for (Declaration d : found) {
+        bool other_function = d.as_function().has_value();
+        if ((!other_function && !d.as_variable()) || d.has_internal_linkage() ||
+            (function && other_function))
+            continue;
+        bool both = context.c_linkage() && d.has_c_language_linkage();
+        if (both && function == other_function)
+            continue;
+        Optional<Failed> failed;
+        if (both)
+            failed = context.ill_formed(
+                id, "dcl.link",
+                "redefinition of '{}' as different kind of symbol", name);
+        else if (context.c_linkage())
+            failed = context.ill_formed(
+                id, "dcl.link",
+                "declaration of '{}' with C language linkage conflicts with "
+                "declaration in global scope",
+                name);
+        else
+            failed = context.ill_formed(
+                id, "dcl.link",
+                "declaration of '{}' in global scope conflicts with "
+                "declaration with C language linkage",
+                name);
+        context.note(d.where(), "previous declaration is here");
+        return *failed;
+    }
+    return done;
+}
+
+void LinkageRules::c_declared(Declaration made)
+{
+    if (context.c_linkage() && context.scope().kind() == ScopeKind::Namespace &&
+        !(context.scope() == context.global_scope()) &&
+        !made.has_internal_linkage())
+        context.namespaced_c.append(made.index());
+}
+
+Checked LinkageRules::c_redefinition(SyntaxElement id, Function defined)
+{
+    Declaration made(defined);
+    if (!made.has_c_language_linkage() || made.has_internal_linkage())
+        return done;
+    ScratchFrame<Declaration> found(context.scratch);
+    c_candidates(context, made.name(), found);
+    for (Declaration d : found) {
+        auto other = d.as_function();
+        if (!other || !d.has_c_language_linkage() || d.has_internal_linkage() ||
+            !other->is_defined())
+            continue;
+        Failed failed = context.ill_formed(id, "basic.def.odr",
+                                           "redefinition of '{}'", made.name());
+        context.note(d.where(), "previous definition is here");
+        return failed;
+    }
+    return done;
 }
 
 void LinkageRules::computed(Function used)

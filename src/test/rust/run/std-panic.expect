@@ -1,0 +1,7 @@
+vtest-expect exit=101
+drop b
+drop a
+Ok(1)
+drop a
+Err(ParseIntError { kind: InvalidDigit })
+partial

@@ -1,7 +1,22 @@
 sema2-string-literals.cpp:4:6: error: cannot initialize a variable of type 'int *' with an lvalue of type 'const char[5]' [dcl.init]
+    4 | int *number = "text";
+      |      ^
 sema2-string-literals.cpp:5:13: error: cannot initialize a variable of type 'const char *' with an lvalue of type 'const wchar_t[5]' [dcl.init]
+    5 | const char *narrow = L"wide";
+      |             ^
 sema2-string-literals.cpp:6:5: error: cannot initialize a variable of type 'int' with an lvalue of type 'const char[6]' [dcl.init]
+    6 | int integer = "a\n\"b\"";
+      |     ^
 sema2-string-literals.cpp:8:6: error: cannot initialize a variable of type 'Enum' with an lvalue of type 'const char[2]' [dcl.init]
+    8 | Enum e = "x";
+      |      ^
 sema2-string-literals.cpp:12:7: error: no viable conversion from 'const char[2]' to 'Named' [dcl.init]
+   12 | Named named = "x";
+      |       ^
 sema2-string-literals.cpp:13:18: warning: ISO C++11 does not allow conversion from string literal to 'char *' [-Wwritable-strings]
+   13 | char *writable = "x";
+      |                  ^
 sema2-string-literals.cpp:16:11: error: cannot initialize a variable of type 'int **' with an lvalue of type 'int *__restrict *' [dcl.init]
+   16 |     int **q = p;
+      |           ^
+1 warning and 6 errors generated.

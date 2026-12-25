@@ -169,8 +169,21 @@ Analysed<Declaration> DeclarationRules::initialized_subobject(
             return type.failure();
         named = *type;
     }
-    if (auto c = named->as_class(); c && initializable_class(of, *c))
+    if (auto c = named->as_class(); c && initializable_class(of, *c)) {
+        /* /4: "If a mem-initializer-id is ambiguous because it designates
+           both a direct non-virtual base class and an inherited virtual base
+           class, the mem-initializer is ill-formed." */
+        bool direct = false;
+        for (BaseClass edge : of.bases())
+            direct = direct || (edge.base == *c && !edge.virtual_);
+        if (direct && of.virtual_base(*c))
+            return context.ill_formed(
+                parts.id, "class.base.init",
+                "base class initializer '{}' names both a direct base class "
+                "and an inherited virtual base class",
+                *named);
         return Declaration(*c);
+    }
     for (uint32_t i = 0; i < of.dependent_base_count(); i++)
         if (of.dependent_base(i).type == context.unqualified(*named))
             return context.declare_type_alias(context.location(parts.id),
@@ -291,6 +304,7 @@ Checked DeclarationRules::mem_initializer(
     else
         type = Type::of_class(*target->as_class());
     InitializerChecks checks(context);
+    Restore<bool> initializing(context.within.in_mem_initializer, true);
     auto value = subobject_initializer(type, parts, !target->as_data_member());
     if (!value)
         return value.failure();

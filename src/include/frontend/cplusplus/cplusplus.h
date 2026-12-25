@@ -123,6 +123,8 @@ struct ImplementationDefinedBehavior {
        they have a rule for.  A developer switch, not a language choice: it
        goes when the old rules do */
     bool sema2 = false;
+    /* ... asked for by name: what it did after syntax errors is noted */
+    bool sema2_notes = false;
     /* -fcxx-sema2-statistics: sema2's sizes and records made, to stderr */
     bool sema2_statistics = false;
     /* [temp.inst]/16, [implimits]: -ftemplate-depth=N, how deep
@@ -160,6 +162,9 @@ struct ImplementationDefinedBehavior {
        poisoned padding between a class's members (clang's
        mayInsertExtraPadding), which analysis does not lay out */
     bool address_field_padding = false;
+    /* -fno-aligned-new: a type's alignment chooses no allocation or
+       deallocation function ([expr.new]/14) */
+    bool aligned_new = true;
     /* [lex.phases]/1.1: trigraphs are part of the phase 1 mapping before C++17 */
     bool trigraphs = false;
     /* [lex.digraph]/2: and, or, ... are alternative tokens (clang's

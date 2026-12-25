@@ -923,7 +923,7 @@ void repeated_branches_fold(State *state)
         const uint32_t condition = state->resolve(f->insns[t].a);
         if (state->is_constant(condition))
             continue;
-        const int decided = dominating_comparison(state, t, condition, 1, 0);
+        const int decided = dominating_comparison(state, b, condition, 1, 0);
         if (decided < 0)
             continue;
         const uint32_t constant =

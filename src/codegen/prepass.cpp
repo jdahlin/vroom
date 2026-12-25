@@ -708,7 +708,11 @@ static void codegen_inline_sizes_ensure(CodegenUnit *unit, cc::Context *c,
                                   std::memory_order_acquire)) [[likely]]
         return;
     VLOCK(unit->inline_size_mutex);
+    if (unit->inline_search.running) /* a search that failed left it so */
+        common::job_leave();
+    unit->inline_search.running = true;
     codegen_inline_search(unit, c, s);
+    unit->inline_search.running = false;
 }
 
 VPRIV uint32_t codegen_inline_size(CodegenUnit *unit, cc::Context *c,
@@ -763,6 +767,19 @@ static void codegen_prepass_call_edge(CodegenPrepassState *state,
 
 static int codegen_prepass_node_walk(CodegenPrepassState *state, uint32_t n);
 
+/* -fvcc-fail-walk=NAME, for the tests: the walk of the function NAME fails as
+   one that runs out of memory */
+static void codegen_walk_fail_named(const CodegenUnit *unit, cc::Context *c,
+                                    uint32_t s)
+{
+    const common::Vident *id =
+        &common::intern_ents[SymbolInfo::of(c, s, false).name_id];
+    const char *name = unit->options->fail_walk;
+
+    if (strlen(name) == id->len && !memcmp(name, id->s, id->len))
+        common::out_of_memory();
+}
+
 VPRIV void codegen_function_walk_ensure(CodegenUnit *unit, cc::Context *c,
                                         uint32_t s)
 {
@@ -773,6 +790,8 @@ VPRIV void codegen_function_walk_ensure(CodegenUnit *unit, cc::Context *c,
         return;
     st = 0;
     if (std::atomic_compare_exchange_strong(&unit->walked[s], &st, 1)) {
+        if (unit->options->fail_walk) [[unlikely]]
+            codegen_walk_fail_named(unit, c, s);
         CodegenPrepassState codegen_prepass_state = {
             .unit = unit,
             .c = c,
@@ -838,7 +857,9 @@ VPRIV void codegen_function_walk_ensure(CodegenUnit *unit, cc::Context *c,
     }
     while (std::atomic_load_explicit(&unit->walked[s],
                                      std::memory_order_acquire) != 2)
-        ; /* another thread is walking it: a few microseconds */
+        /* another thread is walking it: a few microseconds, or it failed */
+        if (std::atomic_load_explicit(&unit->failed, std::memory_order_relaxed))
+            common::job_leave();
 }
 
 /* a static initializer takes a label's address (&&l, &&l - &&m, { &&l }) */

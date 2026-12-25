@@ -280,7 +280,7 @@ void Lexer::number(Token &made)
         uint32_t digit = digit_value(text[at]);
         if (digit >= radix)
             break;
-        if (made.value > (UINT64_MAX - digit) / radix)
+        if (made.value > (~Bits{0} - digit) / radix)
             too_large = true;
         made.value = made.value * radix + digit;
         bytes.append(static_cast<uint8_t>(text[at]));
@@ -326,9 +326,10 @@ void Lexer::number(Token &made)
         made.kind = TokenKind::Float;
     if (made.kind == TokenKind::Float) {
         bytes.append(0);
-        made.floating =
-            strtod(static_cast<const char *>(static_cast<void *>(bytes.data())),
-                   nullptr);
+        const char *digits =
+            static_cast<const char *>(static_cast<void *>(bytes.data()));
+        made.floating = strtod(digits, nullptr);
+        made.single = strtof(digits, nullptr);
     } else if (too_large) {
         unit.error({.at = base + start}, nullptr,
                    "integer literal is too large");

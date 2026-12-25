@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 
+#include "frontend/pp/pp.h"
 #include "port/fd.h"
 #include "port/file.h"
 
@@ -234,6 +235,9 @@ void Unit::report(Location at, const char *code, const char *format,
     constexpr uint32_t most_errors = 50;
     if (errors++ >= most_errors)
         return;
+    /* (what a macro of the library writes is not the user's to read) */
+    while (at.expansion && expansions[at.expansion].macro->scope->in_core)
+        at = expansions[at.expansion].call;
     /* (a path is resolved more than once, a generic function checked for each
        set of arguments) */
     if (code)
@@ -263,6 +267,19 @@ void Unit::report(Location at, const char *code, const char *format,
         dprintf(errfd, " that this one led to");
     dprintf(errfd, "\n");
     show_line(errfd, call);
+}
+
+std::string_view Unit::string_of(const Token &t)
+{
+    return {static_cast<const char *>(static_cast<const void *>(t.text.items)),
+            t.text.count};
+}
+
+std::string_view Unit::architecture() const
+{
+    if (target == pp::PpLinuxX8664 || target == pp::PpWin64)
+        return "x86_64";
+    return "aarch64";
 }
 
 void Unit::error(Location at, const char *code, const char *format, ...)

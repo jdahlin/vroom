@@ -262,7 +262,16 @@ UB.
 - the union of what the alternatives are based on, if it is a `select` or a
   block parameter;
 - **the exposed set**, in every other case (`i2p`, `load`, `param`, `proj`,
-  a call result, a non-symbol `iconst`).
+  a call result, a non-symbol `iconst`), with two exceptions.  A `load` that reads
+  a pointer the function itself stored there, all its bytes from that one store, is
+  based on what the stored pointer is based on, so a pass may replace it by that pointer
+  (LLVM does).  The other is `i2p` of a pointer's own address (6.7).
+
+A `param` is a pointer made before the function's slots were: no slot of the function
+is in its exposed set.  The memory at the `sret` parameter (group `0xffff`) is
+storage the caller made for this call and names in no other way: while that
+parameter is used only as an address and in `ptradd`, an access not based on it does not
+reach that memory (`vir/alias.h`, `pointers_distinct`).
 
 6.4 **Exposed.** A slot is exposed if a pointer based on it is used as
 anything other than: the address operand of `load`, `store`, `memcpy`,
@@ -288,12 +297,36 @@ what a program means.
 outside memory, and never a slot that is not exposed.
 
 6.6 Null is an ordinary address unless the function has `VF_NULLINVALID`; then
-an access at address 0 is immediate UB.
+an access at address 0 is immediate UB.  One pass assumes more, in every
+function: `null-checks` takes an access less than 4096 bytes from address 0, on
+either side, to trap, so that nothing behind it runs with that pointer null.
+`-fno-delete-null-pointer-checks` leaves the pass out, for code that has memory
+there (the Linux kernel).  The interpreter lets such an access be (13.10), so
+an equivalence run of that pass must not be given an argument that makes one.
 
 6.7 `p2i` gives the address. `i2p` gives a pointer to that address based on
-the exposed set. No rule equates `i2p(p2i(p))` with `p` (the simplifier does,
-today: an open question in PLAN-vir-passes.md), and no pass may
-replace a pointer by another value because they compare equal (R3).
+the exposed set, with one exception, the round trip: where the integer is the
+value of `p2i q` *identically*, the result is based on what `q` is based on.
+Identically means by what the instructions between them compute, whatever values
+their other operands hold: passed on as it was (as a value, a block parameter or
+through memory), `v + 0`, `v * 1`, `v & -1`, `(v + n) - n`, `(v sdiv 8 exact) * 8`.
+So `i2p(p2i q)` is `q`, and the simplifier makes it that; an access
+through it to another object is immediate UB (6.2). An integer that is `q`'s address
+only for some values of the other operands, `p2i q + i` where `i` happens to be 0 or
+the distance to another object, gives a pointer based on the exposed set: no pass may
+make `i2p(p2i q + i)` a `ptradd q, i`. LLVM folds the same round trips and keeps the same
+sum.
+
+A `p2i` that nothing uses exposes nothing: a pass may drop it (LLVM does too).
+The same goes for one used only by a round trip that folds: the slot is no longer
+exposed after the fold. What is exposed is thus asked of the function as it is
+now, not of the source, and a program that guesses a slot's address reaches it only while
+some `p2i`'s value is used otherwise.
+
+No pass may replace a pointer, or an integer that is a pointer's address, by
+another value because they compare equal (R3): the two may be based on different
+objects. A constant may take the integer's place, since `i2p` of one is based on
+the exposed set.
 
 6.8 **Overlaid slots.** Two slots whose `hint` ranges overlap may occupy the
 same bytes. The builder guarantees that no byte stored to one is read after a
@@ -434,7 +467,8 @@ other than to equal values, must clear its UB flags (R2).
 | 105 | `debugtrap` | void | i:imm | - | - | R W | a breakpoint execution may resume after: `__builtin_debugtrap` (0xf000), `__builtin_arm_trap(imm)`; arm64 `brk #imm`, x86-64 `int3` |
 | 95 | `x86dot` | `i64x4` `i64x8` | v:T | v:T | v | P | x86-64: `vpdpbusd`, `a` plus the byte products of `b` and `c`; flags select the fused multiply-add and masked blend forms |
 | 96 | `prefetch` | void | v:ptr | # which | - | U | x86-64: prefetch the line at `a`; writes nothing, so loads forward past it |
-| 97 | `x86gather` | `i64x4` `i64x8` | v | v:ptr | # which | R,U | x86-64: the lanes at `b + a[i] * scale` |
+| 97 | `x86gather` | `i64x4` `i64x8` | v | v:ptr | - | R,U | x86-64: the lanes at `b + a[i] * scale`. Flags: the scale's log2 in the low two bits, 4 lanes of 8 bytes, 8 the instruction of floats |
+| 120 | `x86gathermask` | `i64x4` | v | v:ptr | v:T mask | R,U | x86-64: `x86gather` of the lanes whose sign bit in `c` is set, the others zero |
 | 80-86 | terminators | | | | | T | Section 8 |
 | 89 | `crc32c64` | i64 | v:i64 | v:i64 | - | P | CRC32C update of the low 32 bits of `a` with the low 2^w bytes of `b` (w the flags' width, 0-3: 1 to 8 bytes), least significant first. Zero-extended result, no initial or final complement. |
 
@@ -772,7 +806,12 @@ exposed memory at return, a `trap`, and non-termination.
 10.3 **Possible write** to a location L between two points: any `store`,
 `memcpy`, `memset`, atomic write or `va_start`/`va_arg` whose pointer may
 access L under 6.3-6.5 and whose byte range is not provably disjoint; any
-call or asm with memory effects, and `barrier`, if L is exposed. Two accesses
+call or asm with memory effects, any atomic operation (`aload` and `afence`
+too) and `barrier`, if L is exposed: these are possible reads of L as well. An
+atomic operation is one wherever its own address points, since it is
+sequentially consistent (7.3) and what another thread wrote before it may be
+seen from there on; LLVM has the same rule for every ordering above relaxed.
+Two accesses
 based on the same slot or symbol with constant offsets are disjoint when their
 ranges do not overlap, and so are two accesses whose addresses are the same
 value plus constant offsets with ranges that do not overlap. Everything else
@@ -1062,8 +1101,9 @@ change is inconclusive).
   under `nullinvalid`.
 - `unsupported`: `asm`, `asmgoto`, `va_start`, `va_arg`, `setjmp`,
   `longjmp`, `frameaddr`, `retaddr`, `fpcontrol`, `debugtrap`, `htrunc`, the
-  exception instructions (8.8), `x86`, `x86dot`, `x86gather`, `x87`, and the
-  256- and 512-bit vector types.
+  exception instructions (8.8), `x86`, `x86dot`, `x86gather`, `x86gathermask`, `x87`, the
+  512-bit vector type, and of the 256-bit one all but `load`, `store`, `vjoin`,
+  `vhalf` and block parameters.
 - The step limit defaults to 10^6.
 
 `vtest vir-run-check` checks it against compiled code: every suite
@@ -1279,17 +1319,24 @@ distance a constant goes first. Evicting writes no code: it gives `v` a slot
 if it has none and clears the register. A value with a slot is stored once,
 after its definition (15.3), so its slot is current wherever it is live.
 Stores are otherwise placed where a value first leaves its register; after the
-sweep, a value with such a store (an eviction's or an edge's) deeper in loops
-than its definition is stored after its definition instead, and its other
-stores go.
+sweep, the stores of a value (an eviction's or an edge's) that are deeper in
+loops than its definition become one, at the end of the nearest block that
+dominates them all and is in no loop but the definition's; stores behind that
+block go. When it is the definition's own block (or the value is in no register
+at its end), the value is stored after its definition and every other store
+goes.
 
 A slot is shared with an earlier value of the same size class whose linear
 range ended before `v`'s definition (bounded probe of a free list).
 
-At a loop header, when the loop's largest `W` (recorded by sweep 5, the loops
-inside included; it counts the values live through the loop) exceeds the
-class's registers, that many values of the entry state without a use before
-the loop's end leave it (they get a slot). In the other direction, a live-in
+At a loop header, values of the entry state that the loop does not read on
+each round leave it (they get a slot), as many as the loop needs room for: its
+need is its largest `W` (recorded by sweep 5, the loops inside included)
+without the values that only pass through it, at least its parameters and the
+live-in values it reads, and two for temporaries. Those already in their slots
+go first, then the one read last. In a loop with a call outside `VB_COLD`
+blocks, and in linear mode, all of them go when at most two registers are
+free, those in slots always. In the other direction, a live-in
 value that reaches the header in its slot and has a use before the loop's end
 takes a register in the entry state, soonest use first (at most 16), so the
 edges into the loop load it once instead of the body on every round. It does
@@ -1329,8 +1376,9 @@ otherwise is in its slot, stored at its definition; so is every value when one
 of the invokes is laid out behind the pad. A `VB_ADDR`
 block starts with every live-in value in its slot and none in a register. A
 cycle is broken with a free register (one the target's entry state does not
-use), else an exchange of two registers, else the scratch register (a cycle
-through a slot); a move an exchange already did is dropped.
+use), else, when it is of two registers, an exchange of them, else the scratch
+register once (a longer cycle, or one through a slot); a move an exchange
+already did is dropped.
 
 **Webs.** A block parameter and its `br` arguments (not constants) are one
 variable, a web (union-find). Two webs are not joined when both have a
@@ -1346,7 +1394,8 @@ members a member's loop ranges cover leave too. The members that stay share:
   to cross a call;
 - the parameter's entry: a web parameter that crosses a call and is not used
   before one (`CALLFIRST`), or is only passed on to the block's `br`, enters in
-  the web's slot. One that is only passed on to a loop header's parameter
+  the web's slot. Inside a loop it keeps the register it is hinted to when
+  that is free and its own block does not call: the paths that do call store it. One that is only passed on to a loop header's parameter
   already placed takes that parameter's place, register or slot.
 On the edge, an argument stored in the web's slot needs no move to a parameter
 that enters in it. Effect on `sqlite3VdbeExec` (1664 functions of sqlite3.c
@@ -1388,6 +1437,24 @@ values in caller-saved registers that live across a call move to free
 callee-saved ones, by edits before S's first instruction. The output names S
 (`spoint`); the lowering places the prologue there and decides, from the code it
 produced, whether the blocks in front can run without the frame.
+With `shrink_spills` (x86-64) S is looked for again when the values are placed: a block that
+reloads, spills or writes a callee-saved register, or has an edge that does, needs the frame
+too, so a function without calls gets a save point, and one whose S did not cover its
+spills a wider one.
+
+15.13 **Copies the target does not make.**  Before allocation a lowering may let the readers of
+a value that is another one's register read that one: arm64 for `i2p` and `p2i`, x86-64 from
+`-O1` for a `bitcast` between vectors and for lane 0 of a vector that `fadd`, `fsub`, `fmul` or
+`fdiv` reads, and for the low half of an `i64` that 32-bit arithmetic or a compare reads.  The
+types no longer fit then, so an instruction whose lowering takes its width from an operand's type
+(a store) has to keep a scalar one, and such an `icmp` is marked `VirInsnFlagLowHalf`.
+
+15.14 **Reloads that die.**  The allocator leaves a reloaded value in its register as long as
+nothing else wants that, mostly for no reader.  `vir::dying_reloads_mark(f, out)` sets `dies` on
+each reload whose register nothing reads after the instruction it stands before, in the block or
+over an edge; x86-64 then reads the slot in that instruction (`cmp 8(%rsp), %eax`).
+A `switch` reads its selector more than once, so its reload is never one; nor is one that a cast
+hands on in the same register, as the cast may be no instruction.
 
 15.11 **Checking.** `vir_alloc_check(f, regs, out, msg)` walks the function
 forward with the allocator's output, tracking which value each register and
@@ -1534,7 +1601,7 @@ now than after more passes rely on it.
 |---|---|
 | R1 no undef, no poison; values and memory are concrete | 5.1, 6.1, 13.5 |
 | R2 strictness is an instruction flag meaning immediate UB; moving the instruction clears it | 7.2, 10.2 |
-| R3 `ptr` is not an integer; exposure is explicit; round trips are not folded | 4.3, 6.3-6.7 |
+| R3 `ptr` is not an integer; exposure is explicit; a round trip is the pointer it began with, arithmetic on the address is not folded | 4.3, 6.3-6.7 |
 | R4 slots have scopes, not lifetime markers; slot address comparisons are not folded | 3.3, 6.8, 6.9 |
 | R5 one alias rule; type tags are a field, never metadata | 6.5, 7.2, 10.3, O7 |
 | R6 effects are a static property of the opcode, refined by callee attributes | 7.3, 10.2 |

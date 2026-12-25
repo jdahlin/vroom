@@ -1,2 +1,8 @@
 sema2-no-warnings-no-notes.cpp:11:27: error: 'hidden' is a private member of 'C' [class.access]
+    9 |     int hidden;
+      |         - implicitly declared private here
+   10 | };
+   11 | int reads(C c) { return c.hidden; }
+      |                           ^
 sema2-no-warnings-no-notes.cpp:9:9: note: implicitly declared private here
+1 error generated.

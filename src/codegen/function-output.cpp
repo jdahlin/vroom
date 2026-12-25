@@ -146,10 +146,14 @@ static void sym_section_comdat(cc::Context *c, common::Tbuf *b, uint32_t s,
         type = flags + flags_length + 2;
         type_length = strcspn(type, "\n");
     }
+    /* (the name of the section is quoted as a whole when the symbol's is: an
+       assembler ends it at a quote inside it) */
+    std::array<char, 32> prefix{};
+    VCHECK(base_length + 2 <= prefix.size());
+    memcpy(prefix.data(), base, base_length);
+    prefix[base_length] = '.';
     common::vtext_string_append(b, "\t.section\t");
-    common::vtext_format_append(b, "%.*s.", static_cast<int>(base_length),
-                                base);
-    codegen_symbol_name_append(c, b, s);
+    codegen_symbol_name_append(c, b, s, prefix.data());
     common::vtext_format_append(b, ",\"%.*sG\",%.*s,",
                                 static_cast<int>(flags_length), flags,
                                 static_cast<int>(type_length), type);
@@ -258,8 +262,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
         }
         if (base) {
             common::vtext_string_append(b, "\t.section\t");
-            common::vtext_string_append(b, base);
-            codegen_symbol_name_append(c, b, s);
+            codegen_symbol_name_append(c, b, s, base);
             common::vtext_string_append(b, rest);
         } else {
             common::vtext_string_append(b, defsec);

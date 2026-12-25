@@ -23,6 +23,7 @@
 #include "../class/access.h"
 #include "../declaration/attributes.h"
 #include "../declaration/declarations.h"
+#include "../expression/constant-expression.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "../statement/statements.h"
@@ -86,10 +87,14 @@ Analysed<Statement> StatementRules::guarded(Location at, Statement body,
         }
         handlers.append(*analysed);
     }
+    bool of_function = context.scope().kind() == ScopeKind::FunctionParameters;
+    if (of_function)
+        ConstantExpressionRules(context).check_addressed(
+            context.enclosing_function());
     if (failed)
         return failed.failed();
     /* (the function's body: its handlers' jumps too) */
-    if (complete && context.scope().kind() == ScopeKind::FunctionParameters)
+    if (complete && of_function)
         if (Checked checked = check_jumps(true); !checked)
             return checked.failure();
     return new (context) TryNode(at, body, handlers);
@@ -198,7 +203,7 @@ Analysed<StatementRules::Caught> StatementRules::caught(Location at, Type type,
                                       "class",
                                       object.unqualified());
     }
-    Caught made{.type = object.unqualified(), .variable = none_value};
+    Caught made{.type = context.unqualified(object), .variable = none_value};
     /* (an unnamed object of class type is copied and destroyed too) */
     if (!name && (!c || reference || !c->is_nontrivial_for_calls()))
         return made;

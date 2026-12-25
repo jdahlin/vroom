@@ -58,6 +58,8 @@ struct State {
     bool
         constants_only; /* fold-constants (-O0, -O1): only an instruction whose operands are all
                             constants is rewritten, nothing numbered or forwarded */
+    bool
+        compares_shared; /* a compare seen so far is read by more than the branch behind it */
     uint32_t
         value_count; /* f->insn_count at the start: the pass's own values come after */
 
@@ -216,6 +218,7 @@ bool literal_load_value(State *state, uint32_t q, uint32_t *value);
 ValueEntry *far_load_find(State *s, uint32_t q, const Address *address,
                           bool *ok);
 void far_store_note(State *s_state, uint32_t q, uint32_t b);
+bool store_is_of_loaded(State *state, uint32_t q);
 
 } // namespace vir::simplify
 

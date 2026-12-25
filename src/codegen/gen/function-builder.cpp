@@ -210,10 +210,11 @@ const uint32_t *Signature::words(uint32_t *count)
 
 FunctionBuilder::FunctionBuilder(vir::Function *function, vir::Target target,
                                  uint32_t symbol, Signature &signature,
-                                 bool windows)
+                                 bool windows, bool wraps)
     : f(function)
 {
     microsoft = windows;
+    signed_wraps = wraps;
     if (windows)
         signature.microsoft();
     x86_64 = target == vir::Target::X8664linux;
@@ -934,10 +935,16 @@ Value FunctionBuilder::x86_dot(vir::Type t, uint32_t flag, Value a, Value b,
     return emit<vir::Op::X86Dot>(t, flag, a, b, c);
 }
 
-Value FunctionBuilder::x86_gather(vir::Type t, Value indices, Value base,
-                                  uint32_t code)
+Value FunctionBuilder::x86_gather(vir::Type t, uint32_t flags, Value indices,
+                                  Value base, Value source, Value mask)
 {
-    return emit<vir::Op::X86Gather>(t, 0, indices, base, code);
+    if (!mask)
+        return emit<vir::Op::X86Gather>(t, flags, indices, base);
+    Value lanes = emit<vir::Op::X86GatherMask>(t, flags, indices, base, mask);
+    uint32_t blend = vir::VirInsnFlagDotBlend;
+    if (flags & vir::VirInsnFlagGatherQwords)
+        blend = vir::VirInsnFlagDotBlendPd;
+    return x86_dot(t, blend, source, lanes, mask);
 }
 
 FunctionBuilder::Words FunctionBuilder::shift_words(bool left, bool is_signed,
@@ -1082,12 +1089,11 @@ void FunctionBuilder::store(const Place &p, Value v)
             Place piece = unit_piece(p, done);
             uint32_t at = 8 * done;
             done += scalar_size(piece.scalar);
-            /* (a volatile field that is all of the piece is not read, as
-               clang's) */
+            /* (a field that is all of the piece is not read) */
             uint64_t whole =
                 ~uint64_t{0} >> (64 - 8 * scalar_size(piece.scalar));
             Value old = integer(vir::Type::I64, 0);
-            if (!p.is_volatile || ((mask >> at) & whole) != whole)
+            if (((mask >> at) & whole) != whole)
                 old = convert(load(piece), piece.scalar, Scalar::U64);
             Value kept = binary(
                 Binary::And, old,
@@ -1158,7 +1164,7 @@ Value FunctionBuilder::binary(Binary op, Value a, Value b, bool is_signed,
             o = vir::Op::Ashr;
         break;
     }
-    if (no_signed_wrap && !is_float &&
+    if (no_signed_wrap && !signed_wraps && !is_float &&
         (op == Binary::Add || op == Binary::Sub || op == Binary::Mul))
         flags = vir::VirInsnFlagNsw;
     if ((op == Binary::Div || op == Binary::Rem) && !is_float) {
@@ -1426,6 +1432,12 @@ void FunctionBuilder::place(Label l)
     label_blocks[l.id - 1] = f->block_count;
 }
 
+void FunctionBuilder::place_alone(Label l)
+{
+    place(l);
+    unshared_block = f->block_count;
+}
+
 void FunctionBuilder::branch(Label to)
 {
     uint32_t none = 0;
@@ -1565,10 +1577,8 @@ Value FunctionBuilder::call_instruction(vir::Type t, Value callee,
     Value made =
         emit<vir::Op::Invoke>(t, 0, callee, vir::Extra{sig}, vir::Extra{list});
     terminate(made);
-    place(normal);
-    /* (an invoke's normal block has the invoke as its only predecessor: no
-       label placed next is that block) */
-    unshared_block = f->block_count;
+    /* (an invoke's normal block has the invoke as its only predecessor) */
+    place_alone(normal);
     return made;
 }
 

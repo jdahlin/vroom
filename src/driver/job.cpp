@@ -138,6 +138,28 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
     job_assemble_buffer(job, env, t, static_cast<size_t>(got));
 }
 
+/* whether sema2 analyses this C++ unit, or the old analysis: the last of
+   -fsema2 and -fno-sema2, else sema2, but the old one for what sema2 does not
+   have (doc/PLAN-sema2-migration.md, "Switching"): editions before C++20,
+   debug information, a prefix, the claims and trees of -fcxx-dump=, and the
+   Windows and Apple targets.  `debug`: with debug information */
+static bool uses_sema2(const driver::Job *job, bool debug)
+{
+    /* (98 and 3 are the oldest editions) */
+    bool chosen = job->cxx >= 20 && job->cxx < 98 && !debug &&
+                  !job->target_msvc && !job->target_win64 && !job->darwin;
+    const auto arguments =
+        common::vspan(job->cxx_arguments, job->cxx_argument_count);
+
+    for (const char *a : arguments)
+        if (!strncmp(a, "-fcxx-prefix=", 13) || !strncmp(a, "-fcxx-dump=", 11))
+            chosen = false;
+    for (const char *a : arguments)
+        if (!strcmp(a, "-fsema2") || !strcmp(a, "-fno-sema2"))
+            chosen = a[2] == 's';
+    return chosen;
+}
+
 /* the first half of pp_opts: the directories' lists, the language switches, the epoch */
 static void job_pp_options_prepare(driver::Job *job,
                                    const driver::Environment *env)
@@ -217,6 +239,7 @@ static void job_pp_options_finish(driver::Job *job,
         c_preprocessor && !job->preprocess_explicit;
     if (c_preprocessor) {
         cplusplus_feature_checks(&job->pp_options, !job->strict_standard,
+                                 uses_sema2(job, job->debug),
                                  job->cxx_arguments, job->cxx_argument_count);
         if (job->no_exceptions)
             job->pp_options.cxx_dialect |= pp::CxxDialectNoExceptions;
@@ -360,6 +383,7 @@ static void cxx_delta_release(driver::CxxBoundary *b)
         driver::buffer_free(&j->command_line_defines);
         driver::buffer_free(&j->include_text);
         driver::buffer_free(&j->include_macros_text);
+        driver::buffer_free(&j->rust_configuration);
         free(j);
     }
     free(b->defines);
@@ -466,6 +490,8 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
     o.directory = env->cwd;
     o.edition = job->cxx;
     o.gnu = !job->strict_standard;
+    o.sema2 = uses_sema2(job, job->debug);
+    o.old_for_debug_info = !o.sema2 && uses_sema2(job, false);
     o.predefines = job->predefines.data;
     o.predefines_length = job->predefines.length - 1; /* (its '\0') */
     o.search = &job->pp_options;
@@ -523,6 +549,12 @@ static int job_compile_rust(const driver::Job *job, pp::Context *p,
     o.sysroot = job->sysroot;
     o.is_msvc = job->target_msvc;
     o.errfd = job->errfd;
+    o.is_library = job->rust_library;
+    if (job->rust_configuration.length)
+        o.configuration = {job->rust_configuration.data,
+                           job->rust_configuration.length};
+    if (job->rust_edition)
+        o.edition = static_cast<uint32_t>(job->rust_edition);
     int failed = rust::compile(o, p, &co);
     if (pp::error_count(p))
         failed = 1;
@@ -606,6 +638,7 @@ static cc::Options job_build_cc_options(const driver::Job *job,
         .no_seh =
             job->no_seh && !(driver::exceptions(job) && job->target_win64),
         .dbg_name = job->main_file,
+        .fail_walk = job->fail_walk,
         .tlsmodel = job->tls_model,
         .pic = job->target_win64 ? 0
                : job->pic        ? 2
@@ -1158,6 +1191,7 @@ static void job_cleanup(driver::Job *job, port::JobRegion *br)
     driver::buffer_free(&job->command_line_defines);
     driver::buffer_free(&job->include_text);
     driver::buffer_free(&job->include_macros_text);
+    driver::buffer_free(&job->rust_configuration);
     port::job_region_pool_give(&driver::buffer_pool, br);
     driver::buffer_region = nullptr;
     driver::object_state_release();
@@ -1193,7 +1227,9 @@ static VNOINLINE int job_run_one(int argc, char **argv,
         /* pp_open lexes the main file: a full identifier table ends the job. */
         static thread_local jmp_buf jo;
         const void *saved_cxx_binding = cplusplus_analysis_binding_save();
+        const int held = port::mutexes_held();
         if (setjmp(jo)) {
+            port::mutexes_release(held);
             common::job_jb = nullptr;
             cplusplus_analysis_binding_restore(saved_cxx_binding);
             job->status = common::job_failure_status();
@@ -1219,7 +1255,9 @@ static VNOINLINE int job_run_one(int argc, char **argv,
     jmp_buf jb;
     pp::fatal_jump_set(p, &jb);
     const void *saved_cxx_binding = cplusplus_analysis_binding_save();
+    const int held = port::mutexes_held();
     if (setjmp(jb)) {
+        port::mutexes_release(held);
         common::job_jb = nullptr;
         cplusplus_analysis_binding_restore(saved_cxx_binding);
         job->status = common::job_failure_status();

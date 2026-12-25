@@ -1,6 +1,21 @@
 sema2-constrained-alias-checks-ill-formed.cpp:8:5: error: constraints not satisfied for an alias template named here [temp.names]
+    8 |     A<T> x;
+      |     ^
+    9 | };
+   10 | Member<int> member;
+      |             - in instantiation of template class 'Member<int>' requested here
 sema2-constrained-alias-checks-ill-formed.cpp:10:13: note: in instantiation of template class 'Member<int>' requested here
 sema2-constrained-alias-checks-ill-formed.cpp:11:33: error: constraints not satisfied for an alias template named here [temp.names]
+   11 | template <class T> int body() { return sizeof(A<T>); }
+      |                                 ^
+   12 | int called = body<int>();
+      |              - in instantiation of function template specialization 'body' requested here
 sema2-constrained-alias-checks-ill-formed.cpp:12:14: note: in instantiation of function template specialization 'body' requested here
 sema2-constrained-alias-checks-ill-formed.cpp:14:16: error: constraints not satisfied for an alias template named here [temp.names]
+   14 |     void f() { A<T> y{}; }
+      |                ^
+   15 | };
+   16 | void use(Function<int> w) { w.f(); }
+      |                               - in instantiation of member function 'Function::f' requested here
 sema2-constrained-alias-checks-ill-formed.cpp:16:31: note: in instantiation of member function 'Function::f' requested here
+3 errors generated.

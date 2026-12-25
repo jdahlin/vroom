@@ -1,0 +1,15 @@
+const-dropped-values.rs:11:20: error: destructor of `W` cannot be evaluated at compile-time [E0493]
+   11 | const FIELD: u32 = W { d: D(1), n: 2 }.n;
+      |                    ^
+const-dropped-values.rs:13:26: error: destructor of `(u32, D)` cannot be evaluated at compile-time [E0493]
+   13 | const OF_CONSTANT: u32 = PAIR.0;
+      |                          ^
+const-dropped-values.rs:14:22: error: destructor of `[D; 2]` cannot be evaluated at compile-time [E0493]
+   14 | const COUNT: usize = [D(4), D(5)].len();
+      |                      ^
+const-dropped-values.rs:15:21: error: destructor of `D` cannot be evaluated at compile-time [E0493]
+   15 | const ASSIGNED: D = {
+      |                     ^
+const-dropped-values.rs:20:21: error: destructor of `D` cannot be evaluated at compile-time [E0493]
+   20 | const INSIDE: u32 = {
+      |                     ^

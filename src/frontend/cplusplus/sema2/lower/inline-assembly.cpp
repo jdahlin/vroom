@@ -47,10 +47,10 @@ static bool flag_condition(const char *text)
         "a",  "ae",  "b",  "be",  "c",  "e",   "g",  "ge",  "l",  "le",
         "o",  "p",   "s",  "z",   "na", "nae", "nb", "nbe", "nc", "ne",
         "ng", "nge", "nl", "nle", "no", "np",  "ns", "nz",  "pe", "po"};
+    bool known = false;
     for (const char *condition : conditions)
-        if (!strcmp(text, condition))
-            return true;
-    return false;
+        known = known || !strcmp(text, condition);
+    return known;
 }
 
 static Optional<Scalar> integer_of_size(uint64_t size)
@@ -234,13 +234,12 @@ bool AssemblyLowering::input_kind(const char *constraint,
         !codegen::gen::scalar_is_float(*scalar)) {
         auto held = lowering.constant(made.expression);
         if (held) {
-            const char *letter = constraint;
-            while (*letter &&
-                   !codegen::gen::asm_immediate_letter(target, *letter, *held))
-                letter++;
+            const bool taken = codegen::gen::asm_immediate(
+                target, constraint, *held,
+                codegen::gen::asm_constant_bits(*scalar), made.printed);
             if (!x64 && !*held && strchr(constraint, 'Z'))
                 made.kind = Kind::Zero;
-            else if (*letter)
+            else if (taken)
                 made.kind = Kind::Immediate;
             else if (!classes.in_register)
                 return refuse("an asm immediate out of its constraint's "
@@ -377,8 +376,7 @@ bool AssemblyLowering::immediate_operand(Operand &made)
 {
     auto scalar = lowering.scalar_of(made.expression.type());
     if (scalar && *scalar != Scalar::Ptr) {
-        auto held = lowering.constant(made.expression);
-        made.value = b.integer(vir::Type::I64, held.value_or(0));
+        made.value = b.integer(vir::Type::I64, made.printed);
         return true;
     }
     made.value = lowering.expression(made.expression, b);
@@ -714,11 +712,11 @@ void AssemblyLowering::jump(uint32_t statement)
     for (AssemblyPart part : assembly.parts()) {
         if (!part.label)
             continue;
-        b.place(targets[next++]);
+        b.place_alone(targets[next++]);
         write_slots();
         lowering.goto_label(*part.label, b);
     }
-    b.place(targets[0]);
+    b.place_alone(targets[0]);
     write_slots();
 }
 

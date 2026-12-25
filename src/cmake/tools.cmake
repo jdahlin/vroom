@@ -5,7 +5,8 @@ vcc_objects(vxx_main SOURCES ${vxx_sources})
 set(vxx_ld ${vcc_ldflags} ${pthread_flag})
 vcc_tool(v++ HOST_LIBS OBJECTS vxx_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vxx_ld})
-vcc_objects(virtest_files SOURCES bin/virtest/virtest.cpp bin/virtest/edit-test.cpp bin/virtest/gen-test.cpp)
+vcc_objects(virtest_files SOURCES bin/virtest/virtest.cpp bin/virtest/edit-test.cpp bin/virtest/gen-test.cpp
+  bin/virtest/rule-units.cpp)
 # vtest: compile, link (vlink) and run many tests in one process (x86-64 and arm64 Linux)
 set(vtest_dep "")
 if(MSVC OR CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR ((host_arch STREQUAL "x86_64" OR host_arch STREQUAL "aarch64") AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND VCC_HOST_GLIBC))
@@ -111,7 +112,7 @@ vcc_objects(command_lines_test_main SOURCES test/driver/command-lines-test.cpp)
 vcc_tool(command-lines-test HOST_LIBS OBJECTS command_lines_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # sema2-model-test: sema2's storage checks that only a failing program reaches
-vcc_objects(sema2_model_test_main SOURCES test/cxx/sema2-model-test.cpp)
+vcc_objects(sema2_model_test_main SOURCES test/cxx/sema2-model-test.cpp FLAGS -fno-rtti)
 vcc_tool(sema2-model-test HOST_LIBS OBJECTS sema2_model_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # task-test: the unit test of port/task.cpp

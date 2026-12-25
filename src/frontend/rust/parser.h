@@ -1,8 +1,8 @@
 /*
  * parser.h: the recursive descent parser of one source text
  * (reference.items, .statements, .expressions, .patterns, .types), in
- * parse-items.cpp, parse-expressions.cpp, parse-types.cpp, parse-macros.cpp
- * and parse-builtin-macros.cpp.
+ * parse-items.cpp, parse-expressions.cpp, parse-assignments.cpp,
+ * parse-types.cpp, parse-macros.cpp and parse-builtin-macros.cpp.
  *
  * The first syntax error ends the parse: fail() reports it and goes to the
  * last token, End, at which every loop here stops.  So each function returns
@@ -18,19 +18,32 @@ namespace rust
 {
 
 struct Attributes {
+    bool is_default = false; /* #[default] */
+    /* the symbol of an item that is called name, null if its path makes it */
+    Name symbol_of(Name name) const
+    {
+        if (link_name || !keeps_name)
+            return link_name;
+        return name;
+    }
     uint32_t derives = 0;
     bool keeps_name = false;
+    Name link_name; /* what #[link_name] or #[export_name] says */
     /* #[cfg(...)] that does not hold, #[test]: the item is not there */
     bool is_left_out = false;
     /* #[macro_export], #[macro_use] */
     bool is_exported = false, keeps_macros = false;
     /* #[path = "..."] */
     List<uint8_t> path;
-    bool is_c = false; /* repr(C) */
+    Representation representation;
     /* #[lang = "..."] or #[rustc_diagnostic_item = "..."] of core */
     Name lang;
-    /* #[rustc_builtin_macro]: the parser knows it */
-    bool is_built_in = false;
+    /* one that is not known, which an item that is left out may have */
+    Name unknown;
+    Location unknown_at;
+    /* #[rustc_layout_scalar_valid_range_start(1)] */
+    bool is_never_null = false;
+    bool is_promotable = false;
 };
 
 /* a function's body, read once the crate's items are: it may call a macro by
@@ -47,6 +60,9 @@ struct UnreadBody {
 
 class Parser
 {
+    friend class FormatParser;
+    friend class FormatSpecs;
+
   public:
     /* the text is all of `into`'s.  includer: the parser of the file whose
        `mod` this one is, or null */
@@ -81,6 +97,16 @@ class Parser
         Stream outside;
         bool needs_semicolon = false;
     };
+    /* where an item of core begins, and what had been made before it */
+    struct ItemStart {
+        Stream at;
+        uint32_t depth = 0, inner_depth = 0;
+        Module *scope = nullptr;
+        size_t functions = 0, adts = 0, traits = 0, impls = 0, constants = 0,
+               aliases = 0, lang_items = 0;
+        /* of the item around it */
+        bool may_be_refused = false;
+    };
 
     /* ---- tokens ---- */
     bool at(TokenKind kind) const
@@ -98,17 +124,27 @@ class Parser
     /* to the End, as after an error */
     void stop();
     void unsupported(const char *what);
+    Name field_name();
     Name identifier();
     bool at_word(const char *word) const;
+    bool at_box() const;
 
     /* ---- items ---- */
     Attributes attributes();
+    void refuse_unknown(const Attributes &given);
+    void represent(Representation &r);
+    void written_items(const OwnedArray<uint8_t> &text, Location at);
+    void written_derives(const Adt &a, uint32_t derived,
+                         List<Token> generics_written);
     void attribute(Attributes &given);
     void derive_list(Attributes &given);
     void inner_attributes(Attributes &given);
     bool configuration();
     void skip_attribute_arguments();
     void item(const Attributes &given);
+    void known_item(const Attributes &given);
+    bool at_union() const;
+    TypeSyntax *named_type(Name name, Location at);
     void skip_item();
     bool at_item() const;
     Visibility visibility();
@@ -119,11 +155,13 @@ class Parser
     Function *function(bool in_block);
     void function_parameters(Function *f);
     void self_parameter(OwnedArray<Parameter> &out);
-    void structure(Visibility visible, const Attributes &given);
+    void structure(Visibility visible, const Attributes &given, bool is_union);
     void enumeration(Visibility visible, const Attributes &given);
     void variant_fields(Variant &v);
     void constant(Visibility visible, const Attributes &given);
+    /* without the `;`, or a where clause before it */
     Alias *alias(bool declared_only, Visibility visible);
+    Alias *associated_alias(bool declared_only);
     void use_declaration(Visibility visible);
     void use_tree(Visibility visible, bool is_global,
                   OwnedArray<PathSegment> &prefix);
@@ -139,17 +177,29 @@ class Parser
     void trait_members(Trait *t, Members &out);
     Constant *associated_constant(Function *f);
     void function_qualifiers(Function *f);
+    bool calling_convention();
     void external_block();
     Generics generics();
     /* may_be_unsized: a ?Sized among them */
+    ItemStart begin_item();
+    /* true: it is left out, and what follows it is next */
+    bool end_item(const ItemStart &start);
+    void bounds_of(TypeSyntax *t, List<Path *> &out, bool &may_be_unsized,
+                   OwnedArray<Predicate> &predicates);
+    void associated_bounds(PathSegment &s);
     void bounds(List<Path *> &out, bool &may_be_unsized);
     void where_clause(Generics &of);
     void higher_ranked();
+    void element(OwnedArray<Expression *> &items);
+    void cannot_remove(Location where);
+    void captured_generics();
 
     /* ---- types and patterns ---- */
     TypeSyntax *type();
+    TypeSyntax *implemented_type(TypeSyntax *t);
     Path *path(bool in_expression);
     PathSegment segment(bool in_expression);
+    TypeSyntax *generic_argument();
     void generic_arguments(PathSegment &s);
     void function_arguments(PathSegment &s);
     Pattern *pattern();
@@ -170,9 +220,16 @@ class Parser
     Expression *postfix(Expression *e);
     Expression *primary();
     Expression *path_expression();
+    Expression *try_block();
     Expression *struct_literal(Path *of);
+    /* (a, b) = e (parse-assignments.cpp) */
+    Expression *assignment(Expression *e);
+    Pattern *assigned_pattern(Expression *e, OwnedArray<Statement> &out);
+    void assigned_fields(Pattern *p, List<Expression *> operands,
+                         OwnedArray<Statement> &out);
     Expression *parenthesized();
     Expression *array();
+    void match_of_if(Expression &e);
     Expression *if_expression();
     Expression *condition();
     Expression *loop_expression(const Token &label);
@@ -180,14 +237,25 @@ class Parser
     Expression *match_expression();
     Expression *block_expression();
     Expression *jump();
+    Expression *closure();
     /* the language's own, after its ! */
     Expression *built_in_macro(Path *name);
     Expression *token_macro(Name macro, TokenKind end, Expression *call);
     Expression *concatenated(Expression *call, TokenKind end);
-    Expression *unless_optimized(Expression *call);
     void unknown_macro(const Path &name);
-    Expression *format_arguments(Expression *call);
-    Expression *panic_with(Expression *call, const char *text);
+
+    /* ---- format_args! (parse-format.cpp) ---- */
+    Expression *format_arguments(Location call, bool ends_line);
+    Expression *name_expression(Name name, Location where);
+    Path *library_path(std::string_view text, Location where);
+    Expression *library_call(std::string_view path, Location where,
+                             const OwnedArray<Expression *> &arguments);
+    Expression *borrowed(Expression *e);
+    Expression *borrowed_array(const OwnedArray<Expression *> &elements,
+                               Location where);
+    Expression *number_expression(Bits value, Location where);
+    Expression *string_expression(List<uint8_t> text, Location where);
+
     Block *block();
     void statement(OwnedArray<Statement> &out, Expression *&tail);
     void expression_statement(OwnedArray<Statement> &out, Expression *&tail);
@@ -246,22 +314,29 @@ class Parser
         return depth > deepest_nesting || port::stack_guard_low();
     }
     uint32_t inner_depth = 0; /* of types and patterns in each other */
+    uint32_t constant_blocks = 0;
     /* the last macro defined that is in scope here */
     const MacroRules *textual = nullptr;
     /* the calls this is in what they became of */
     uint32_t expansions = 0;
     /* the body being read is a function's of core: Block::refused */
     Block *lenient = nullptr;
+    /* an item of core is being read: one that uses what is not supported yet
+       is left out */
+    bool may_be_refused = false, is_refused = false;
+    bool in_slice_pattern = false;
+    /* <T as Trait>::Name: A, of each Trait<Name: A> in the bounds of a T that
+       are being read */
+    OwnedArray<Predicate> *of_associated = nullptr;
+    TypeSyntax *bounded_type = nullptr;
+    /* the function whose parameters or result is being read: what an `impl A`
+       there is */
+    Function *impl_of = nullptr;
+    OwnedArray<TypeSyntax *> *opaques = nullptr;
     /* only to find where a fragment ends: blocks and calls are passed over,
        and nothing is defined */
     bool matching = false;
 };
-
-/* a format string's pieces (alloc::fmt), its arguments' names added to
-   `arguments` as paths where `{name}` is none of `names` */
-List<FormatPiece> parse_format(Unit &unit, Module *scope, const Token &string,
-                               const OwnedArray<Name> &names,
-                               OwnedArray<Expression *> &arguments);
 
 } // namespace rust
 #endif

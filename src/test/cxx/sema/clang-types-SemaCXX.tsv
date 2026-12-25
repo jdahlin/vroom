@@ -62563,6 +62563,7 @@ E	103:38-103:41	lvalue	unsigned short
 E	104:36-104:38	lvalue	unsigned int
 E	105:36-105:40	lvalue	int
 E	124:17-124:107	lvalue	const bool
+E	125:17-125:113	lvalue	const bool
 E	128:67-128:81	-
 E	128:84-128:107	-
 E	131:68-131:84	-
@@ -92904,6 +92905,7 @@ E	205:21-205:24	-
 E	206:10-206:16	prvalue	char (*)[256]
 E	206:11-206:16	lvalue	char[256]
 E	216:35-216:36	prvalue	int	8
+E	217:3-217:11	prvalue	void
 @	SemaCXX/unavailable_aligned_allocation.cpp	-std=c++1z -DIOS
 D	15:31	unsigned long
 D	41:6	void ()
@@ -93277,6 +93279,7 @@ E	205:21-205:24	-
 E	206:10-206:16	prvalue	char (*)[256]
 E	206:11-206:16	lvalue	char[256]
 E	216:35-216:36	prvalue	int	8
+E	217:3-217:11	prvalue	void
 @	SemaCXX/undefined-inline.cpp	-std=c++11
 D	5:15	void ()
 D	6:8	void ()
@@ -99600,6 +99603,7 @@ E	110:38-110:41	lvalue	unsigned short
 E	111:36-111:38	lvalue	unsigned int
 E	112:36-112:40	lvalue	int
 E	131:17-131:107	lvalue	const bool
+E	132:17-132:113	lvalue	const bool
 E	135:67-135:81	-
 E	135:84-135:107	-
 E	138:68-138:84	-

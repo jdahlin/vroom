@@ -1,9 +1,28 @@
 sema2-options-werror.cpp:6:24: warning: implicit conversion from 'int' to 'unsigned char' changes value from 300 to 44 [-Wconstant-conversion]
+    6 | unsigned char narrow = 300;
+      |                        ^
 sema2-options-werror.cpp:7:36: error: ISO C++ requires field designators to be specified in declaration order; field 'b' will be initialized after field 'a' [-Werror,-Wreorder-init-list]
+    7 | Pair order() { return Pair{.b = 1, .a = 2}; }
+      |                                 -  ^
+      |                                 |
+      |                                 previous initialization for field 'b' is here
 sema2-options-werror.cpp:7:33: note: previous initialization for field 'b' is here
 sema2-options-werror.cpp:8:14: error: ISO C++11 does not allow conversion from string literal to 'char *' [-Werror,-Wwritable-strings]
+    8 | char *text = "abc";
+      |              ^
 sema2-options-werror.cpp:15:26: warning: implicit conversion from 'int' to 'unsigned char' changes value from 302 to 46 [-Wconstant-conversion]
+   15 |     unsigned char loud = 302;
+      |                          ^
 sema2-options-werror.cpp:18:7: error: equality comparison result unused [-Werror,-Wunused-comparison]
+   18 |     a == 2;
+      |       ^
 sema2-options-werror.cpp:20:7: error: equality comparison result unused [-Werror,-Wunused-comparison]
+   20 |     a == 3;
+      |       ^
 sema2-options-werror.cpp:22:11: warning: shift count >= width of type [-Wshift-count-overflow]
+   22 |     a = 1 << 40;
+      |           ^
 sema2-options-werror.cpp:24:10: error: empty case range specified [-Werror]
+   24 |     case 3 ... 2:
+      |          ^
+3 warnings and 5 errors generated.

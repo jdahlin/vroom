@@ -1,3 +1,10 @@
 sema2-converting-constructors-ambiguous.cpp:26:10: error: conversion from 'Derived' to 'Last' is ambiguous [dcl.init]
+   26 |     Last last = d;
+      |          ^
 sema2-converting-constructors-ambiguous.cpp:27:11: error: conversion from 'Derived' to 'First' is ambiguous [dcl.init]
+   27 |     First first = d;
+      |           ^
 sema2-converting-constructors-ambiguous.cpp:28:5: error: conversion from 'Derived' to 'Last' is ambiguous [dcl.init]
+   28 |     take(d);
+      |     ^
+3 errors generated.

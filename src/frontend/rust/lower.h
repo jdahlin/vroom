@@ -16,6 +16,7 @@
 
 #include "checker.h"
 #include "object.h"
+#include "vir/interpret.h"
 
 namespace rust
 {
@@ -32,11 +33,16 @@ using codegen::gen::Value;
 enum class Form : uint8_t { Nothing, Scalar, Memory };
 
 /* the scalar a type of Form::Scalar is */
-Scalar scalar_of(const Type &t);
 
 /* the Rust v0 symbol name of an instance, and of a static
    (mangle.cpp) */
 void mangle_function(Program &program, Type *definition, OwnedArray<char> &out);
+/* the place is not a variable's */
+bool is_temporary(const Owned &place);
+/* what core's type_id knows a type by */
+uint64_t type_number(Program &program, Type *t);
+void mangle_closure(Program &program, const ClosureType &c,
+                    OwnedArray<char> &out);
 void mangle_static(Program &program, const Constant &c, OwnedArray<char> &out);
 
 class CrateLowering
@@ -45,17 +51,57 @@ class CrateLowering
     CrateLowering(Program &of, ObjectUnit &to)
         : program(of), object(to), checker(of)
     {
+        program.lowering = this;
     }
     /* false: errors were reported */
     bool run();
 
     Form form_of(Type *t);
+    /* a closure's function, which is made with the one it is in */
+    Symbol closure_symbol(Type *closure);
     /* the symbol of an instance, which is made if it is not yet */
     Symbol function_symbol(Type *definition);
+    /* of the C library */
+    Symbol c_function(const char *name);
     Symbol static_symbol(Constant &c);
     /* a promoted constant's memory (reference.destructors.scope.const-
-       promotion), or 0: e is none */
-    Symbol promoted(const Expression &e, Type *t);
+       promotion), or 0: e is none.  is_run: any value is, by running it */
+    Symbol promoted(Expression &e, Type *t, bool is_run = false);
+    /* what a value may have in it that keeps it from being a constant's data */
+    enum class Part : uint8_t {
+        Destructor, /* that would run */
+        Cell,       /* an UnsafeCell, which a shared reference may change */
+    };
+    bool type_has(Type *t, Part part);
+    bool type_is(Type *t, Part part);
+    bool data_has(Type *t, uint64_t at, const cc::RawData &data, Part part);
+    bool value_has(Expression &e, Part part);
+    bool is_shareable(Expression &e);
+    Symbol block_symbol(Expression &e);
+    bool base_has(Expression &e, Part part);
+    bool known_data(Expression &e, cc::RawData &data, uint64_t &at);
+    Symbol symbol_named(Expression &e);
+    uint32_t variant_in(Type *t, uint64_t at, const cc::RawData &data);
+    bool is_promotable(Expression &e);
+    /* e names memory */
+    static bool is_place(const Expression &e);
+    /* the functions of `of` that the object's type calls, behind its
+       destructor, size and alignment (objects.cpp) */
+    Symbol table_symbol(Type *of, Type *as);
+    /* the function of a call through the Fn traits (objects.cpp) */
+    Symbol callable_symbol(Type *definition);
+    /* the function that drops a t at its parameter */
+    Symbol drop_symbol(Type *of);
+    void refuse_destructor(Type *t, Location at);
+    /* the type that the function of that symbol drops, or null */
+    Type *dropped_by(Symbol symbol) const;
+    /* where a constant's value is, a run's result */
+    Symbol constant_symbol(Constant &c);
+    OwnedArray<Type *> drops;           /* by their symbols */
+    OwnedArray<uint32_t> refused_drops; /* where they are */
+    Symbol evaluated(Expression &e, Type *t);
+    Symbol associated_symbol(Type *own, Type *t);
+    Bits number_in(Symbol constant) const;
     /* a constant checked, for its value to be lowered */
     bool ready(Constant &c);
     /* before c's value is lowered in the place of its name; false: it already
@@ -67,35 +113,135 @@ class CrateLowering
     void add_parameter(Signature &signature, Type *t, bool is_unnamed);
     void add_result(Signature &signature, Type *t);
 
+    /* ---- run at compile time (evaluate.cpp) ---- */
+    /* the value of e, checked, of type t, or what `called` returns, into
+       out's zeros */
+    Evaluation run(Expression *e, Type *called, Type *t, StaticData &out,
+                   uint64_t at);
+    Evaluation run_scalar(Expression *e, Type *called, Type *t, Bits &bits);
+    void evaluate(Constant &c);
+    bool keep(const vir::RunMemory &memory, Type *t, uint64_t at,
+              StaticData &out, uint32_t depth);
+    bool finish_run(const vir::RunMemory &memory, Type *t, uint64_t at,
+                    StaticData &out);
+    void refuse_open(Symbol symbol);
+    uint64_t size_of_data(Symbol symbol);
+    /* a function that waits to be made, if symbol is one's */
+    void make_now(Symbol symbol);
+
     Program &program;
     ObjectUnit &object;
+    Symbol panic_symbol = 0; /* what every panic calls */
 
   private:
     void scalar_fields(Type *t, uint64_t at,
                        OwnedArray<codegen::gen::Field> &out);
-    bool write_constant(const Expression &e, Type *t, uint64_t at,
-                        StaticData &out);
-    bool write_static(const Expression &e, Type *t, uint64_t at,
-                      StaticData &out);
-    bool write_static_value(const Expression &e, Type *t, uint64_t at,
+    bool keep_address(const vir::RunMemory &memory, const Type &t, uint64_t at,
+                      StaticData &out, uint32_t depth);
+    void run_associated(Type *own, Type *t, StaticData &out);
+    Evaluation run_checked(Type *own, Type *t, StaticData &out);
+    bool evaluate_used(const Checker &by);
+    bool copy_constant(Symbol constant, StaticData &out, uint64_t at);
+    Symbol constant_data(const StaticData &data, uint32_t align);
+    void report_cycle(const Constant &c);
+    static void write_address(StaticData &out, uint64_t at, Symbol symbol);
+    Symbol private_function(const char *format);
+    void make_drop(Type *of);
+    bool write_evaluated(Expression &value, Type *t, uint64_t at,
+                         StaticData &out);
+    bool write_constant(Expression &e, Type *t, uint64_t at, StaticData &out);
+    bool write_static(Expression &e, Type *t, uint64_t at, StaticData &out);
+    bool write_adjusted(Expression &e, Type *t, uint64_t at, StaticData &out);
+    bool write_static_value(Expression &e, Type *t, uint64_t at,
                             StaticData &out);
-    bool write_fields(const Expression &e, Type *t, uint64_t at,
-                      StaticData &out);
-    static void write_bytes(StaticData &out, uint64_t at, uint64_t bits,
+    bool write_fields(Expression &e, Type *t, uint64_t at, StaticData &out);
+    static void write_bytes(StaticData &out, uint64_t at, Bits bits,
                             uint64_t size);
     void lower_main();
+    /* an instance, checked with `with`, and its closures */
+    void make(Type *definition, Checker &with);
+    void check_unused();
+    void check_unused(Function &f);
+    void make_closures(Checker &with);
+    void make_closure(Type *closure);
+    /* an instance's function, a closure's, one of the Fn traits' for what has
+       no impl (callable_symbol), or one that drops a value */
+    enum class Role : uint8_t { Function, Closure, Callable, Drop };
+    void lower_body(Type *of, Symbol symbol, Role role,
+                    const SignatureTypes &types, Location at);
 
     Checker checker;
     OwnedArray<Type *> pending;
+    /* of constants: their trees keep what was found */
+    OwnedArray<Type *> pending_closures;
+    OwnedArray<Type *> pending_drops;
     const Type *instance = nullptr; /* the one being made */
     bool is_too_deep = false;       /* the limit of it was reported */
-    uint32_t promoted_count = 0;
+    struct Table {
+        const Type *of = nullptr;
+        const Type *object = nullptr;
+        Symbol symbol = 0;
+    };
+    OwnedArray<Table> tables;
+    OwnedArray<const Constant *> open_statics; /* being written */
+    /* what a run's references are to, once it is data */
+    struct Kept {
+        uint64_t address = 0;
+        const Type *type = nullptr;
+        uint64_t size = 0;
+        Symbol symbol = 0;
+    };
+    OwnedArray<Kept> interned;
+    uint32_t run_depth = 0; /* of constants that use others */
+    uint32_t promoted_count = 0, run_count = 0, private_count = 0;
 };
 
-/* memory: where it is, and how many elements a slice or str there has */
+/* a place that owns a value with a destructor: a variable, a temporary, or a
+   part of one that something moves out of (lower-drops.cpp) */
+struct Owned {
+    enum class Kind : uint8_t { Whole, Field, Content /* a Box's */ };
+    Kind kind = Kind::Whole;
+    Type *type = nullptr;
+    /* a Whole's */
+    Local *local = nullptr;
+    /* ... or a temporary's: what it is the value of, if it is reached there */
+    const Expression *temporary = nullptr;
+    Location at; /* where it is made */
+    Value address;
+    /* a Field's: an array's have no variant */
+    uint32_t variant = 0, index = 0;
+    const Owned *parent = nullptr;
+    Owned *first = nullptr, *next = nullptr; /* its parts */
+    /* something moves out of it: then flag is where it says whether its value
+       is there */
+    bool is_moved = false;
+    Value flag;
+    /* an array's: where the number of elements is that are gone */
+    Value gone;
+};
+
+/* null: nothing moves out of that part alone */
+Owned *find_part(const Owned &whole, Owned::Kind kind, uint32_t variant,
+                 uint32_t index);
+
+struct Scheduled {
+    Owned *value = nullptr; /* null: it has another owner now */
+    bool is_operand = false;
+    bool is_extended = false;
+    uint32_t scope = 0; /* the later one begins inside the others */
+};
+
+/* memory: where it is, how many elements a slice or str there has, and, of a
+   temporary, its destructor */
 struct Reached {
     Value address;
     Value length;
+    Owned *owned = nullptr;
+};
+
+/* how large a value is, and its alignment */
+struct Extent {
+    Value size, align;
 };
 
 struct LoopTarget {
@@ -105,6 +251,8 @@ struct LoopTarget {
     Type *type = nullptr;
     Value result;
     LoopTarget *outer = nullptr;
+    size_t scheduled = 0; /* what was, outside it */
+    uint32_t scope = 0;   /* the one around it */
 };
 
 class FunctionLowering
@@ -114,12 +262,32 @@ class FunctionLowering
                      FunctionBuilder &builder)
         : crate(of), program(of.program), unit(of.program.unit),
           types(of.program.types), instance(definition), self(symbol),
-          b(builder)
+          b(builder), checks_overflow(of.object.is_unoptimized() ||
+                                      is_of_constant(definition))
     {
     }
     void run(const SignatureTypes &signature);
+    void run_closure(const SignatureTypes &signature);
+    /* calls the value of type `of` at its first parameter with the elements
+       of the tuple that is the second */
+    void run_callable(Type *definition, const SignatureTypes &signature);
+    void run_drop(Type *of);
+    /* writes e's value, or what `called` returns, to its parameter */
+    void refuse_drop(Type *t, Location at);
+    void run_constant(Expression *e, Type *called, Type *t, bool may_fail);
 
   private:
+    /* (a constant's value overflows at every level) */
+    static bool is_of_constant(const Type *definition)
+    {
+        while (definition && definition->is(Type::Kind::Closure))
+            definition = definition->closure->in;
+        return !definition || !definition->function ||
+               definition->function->constant;
+    }
+    /* the parameters' values, each in memory of its own */
+    void receive(const SignatureTypes &signature, OwnedArray<Value> &out);
+
     /* ---- values in memory (lower.cpp) ---- */
     Form form_of(Type *t)
     {
@@ -154,9 +322,16 @@ class FunctionLowering
     /* what e, a reference or a place, leads to through `peeled` references;
        t: the type there */
     Reached reach_through(Expression *e, uint32_t peeled, Type *&t);
+    Symbol shared_symbol(Expression *e);
+    Reached reach_shared(Expression *e, uint32_t peeled, Type *&t);
     Value borrow(Expression *e, bool is_mutable, Value into);
     Value evaluate_path(Expression *e, Value into);
+    Value moved(Expression *e, Value into);
+    Type *box_behind(const Expression &e);
+    Value box_pointer(Type *box, Value address);
+    Value evaluate_box(Expression *e, Value into);
     Value evaluate_constant(Constant &c, Type *t, Value into);
+    Value constant_at(Symbol constant, Type *t, Value into);
     Value evaluate_associated(Expression *e, Value into);
     Value evaluate_number(const Expression *e);
     Value evaluate_parts(Expression *e, Value into);
@@ -172,6 +347,14 @@ class FunctionLowering
     Reached reach_index(Expression *e);
 
     /* ---- arithmetic (lower-arithmetic.cpp) ---- */
+    /* of whole words, wrapping, as unsigned ones */
+    Value combine(Binary op, Value x, Value y)
+    {
+        return b.binary(op, x, y, false, false);
+    }
+    /* an integer, a bool or a character */
+    Value number(Type *t, Bits bits);
+    Value compare_numbers(Compare how, Type *t, Value x, Value y);
     Value arithmetic(Operator op, Type *t, Value x, Value y, Type *amount,
                      Location at);
     Value integer_arithmetic(Binary op, Type *t, Value x, Value y,
@@ -179,7 +362,8 @@ class FunctionLowering
     Value divide(Operator op, Type *t, Value x, Value y, Location at);
     Value shift(Operator op, Type *t, Value x, Value y, Type *amount,
                 Location at);
-    Value float_to_integer(Value v, const Type &from, const Type &to);
+    Value convert_number(Value v, Type *from, Type *to);
+    Value float_to_integer(Value v, Type *from, Type *to);
     /* is_negated: != */
     Value tuples_differ(Type *t, Value x, Value y);
     Value equals(Type *t, Value x, Value y, bool is_negated = false);
@@ -187,8 +371,27 @@ class FunctionLowering
     void panic_if(Value condition, Location at, const char *message);
     Value place_text(Location at);
 
+    /* ---- 128-bit integers, by address (lower-wide.cpp) ---- */
+    Value wide_word(Value x, uint32_t i);
+    Value make_wide(FunctionBuilder::Words words);
+    FunctionBuilder::Words open_wide(Value x);
+    Value wide_arithmetic(Binary op, Type *t, Value x, Value y,
+                          Value *overflows);
+    Value wide_multiply(Type *t, Value x, Value y, Value *overflows);
+    Value wide_magnitude(Value v, Value sign);
+    Value have_signs(Value left, Value right);
+    Value wide_divide(Binary op, Type *t, Value x, Value y);
+    Value wide_compare(Compare how, Type *t, Value x, Value y);
+    /* a call of a function of the compiler's run-time library */
+    Value call_runtime(codegen::gen::Runtime helper, List<Type *> parameters,
+                       Type *returned, const Value *arguments);
+    /* where one of the two types is wide */
+    Value wide_convert(Value v, Type *from, Type *to);
+    Value count_bits(Intrinsic what, Type *t, Value x);
+
     /* ---- control flow (lower-control.cpp) ---- */
     Value evaluate_block(const Block *block, Value into);
+    void lower_let(const Statement &s);
     void condition(Expression *e, Label yes, Label no);
     Value evaluate_if(Expression *e, Value into);
     Value evaluate_match(Expression *e, Value into);
@@ -205,18 +408,95 @@ class FunctionLowering
 
     /* ---- patterns (lower-patterns.cpp) ---- */
     /* binds p's variables to what is at address, of type t, or goes to no */
+    void match_slice(Pattern *p, Type *t, Value address, Label no);
     void match_pattern(Pattern *p, Type *t, Value address, Label no);
     /* ... which matches everything */
-    void match_guarded(const Arm &arm, Type *matched, Value address, Label no);
+    void match_guarded(const Arm &arm, Type *matched, const Reached &value,
+                       Label no);
     void match_all(Pattern *p, Type *t, Value address);
     /* a pattern's `address`: where e is; of an unsized type, where a reference
        to it is */
-    Value matched_at(Expression *e);
+    Reached matched_at(Expression *e);
     void bind(Pattern *p, Type *t, Value address);
     Value local_slot(Local *local);
+    /* ---- what a closure has captured ---- */
+
+    /* what the closure has of the place that is `steps` from local, and with
+       how many of them; null: nothing */
+    const Capture *capture_of(const Local *local, const PlaceStep *steps,
+                              size_t count, uint32_t &used) const;
+    /* ... if it is e, dereferenced `peeled` times */
+    Local *held_place(const Expression &e, uint32_t peeled);
+    static Reached held_at(const Local &held)
+    {
+        return {.address = held.slot, .length = held.length};
+    }
+    /* e's value, if what it refers to is captured */
+    Value held_reference(const Expression &e, uint32_t peeled);
+    Reached reach_captured(const Capture &c);
+    Owned *owned_capture(const Capture &c, bool make);
+    /* in a closure's body: what it has */
+    const List<Capture> *captured = nullptr;
     void test(Value condition, Label no);
     /* the variant of the enum at address */
+    Value discriminant(Type *t, Value address);
     Value load_tag(Type *t, Value address);
+
+    /* ---- values with destructors (lower-drops.cpp) ---- */
+    Owned *make_part(Owned &whole, Owned::Kind kind, uint32_t variant,
+                     uint32_t index);
+    Owned *owned_local(Local *local, bool make);
+    Owned *owned_place(const Expression *e, bool make = false);
+    Value address_of(const Owned &place);
+    int64_t offset_in(Type *t, uint32_t variant, uint32_t index);
+    void plan_moves(Expression *e, const Block *block);
+    void plan_move(Owned *place, Location at);
+    void plan_pattern(Owned *place, const Pattern *p);
+    /* p is all that a temporary is matched against */
+    void plan_value(const Expression &e, Owned *place, const Pattern *p);
+    uint32_t elements_of(const Type &t, const Pattern &p,
+                         const FieldPattern &f);
+    bool moves(const Pattern *p);
+    static bool is_given(const Expression &e, uint32_t field);
+    bool can_move(const Expression &e) const;
+    void refuse_move(Location at);
+    void moved_from(const Owned *place);
+    void move_out(const Expression *e);
+    void set_flags(Owned &place, bool is_there);
+    void take(Pattern *p, Type *t, Value address, const Owned *place);
+    Owned *own(Type *t, Value address);
+    void hold(const Expression &of, Type *t, Value v);
+    void consume(size_t first);
+    void own_local(Local *local, bool is_there);
+    void own_bindings(const Pattern *p);
+    void bind_owned(Pattern *p, Type *t, Value address);
+    bool has_scheduled(size_t first) const;
+    void schedule(Owned *value)
+    {
+        scheduled.append({.value = value, .scope = scope});
+    }
+    /* where what is scheduled now ends */
+    uint32_t scope = 0, scope_count = 0;
+    uint32_t open_scope()
+    {
+        const uint32_t outer = scope;
+        scope = ++scope_count;
+        return outer;
+    }
+    void drop_scheduled(size_t first, size_t last);
+    void end_scope(size_t first);
+    void end_branch(size_t first, Location at);
+    static void extend(Expression *e);
+    static bool extends(const Pattern *p);
+    void drop_owned(const Owned &place);
+    void drop_at(Type *t, Value address);
+    void call_drop(Value function, Type *of, Value address);
+    void drop_elements(Type *element, Value address, Value at, Value end);
+    void drop_parts(Type *t, Value address, const Owned *place);
+    void drop_part(Type *whole, Type *t, Value address, const Owned *place,
+                   uint32_t variant, uint32_t index);
+    void drop_box(Type *t, Value address, const Owned *place);
+    void free_box(Type *t, Value address);
 
     /* ---- calls (lower-calls.cpp) ---- */
     Value call(Value callee, List<Type *> parameters, Type *returned,
@@ -226,23 +506,39 @@ class FunctionLowering
     Value call_function(Type *definition, const Value *arguments, Value into);
     Value call_prelude(const char *name, const Value *arguments,
                        Value into = {});
+    Value call_generic(const char *name, Type *definition,
+                       const Value *arguments, Value into);
+    Value overflowing(Binary op, Type *definition, const Value *arguments,
+                      Value into);
+    Value swap_bytes(Type *t, Value x);
     Value evaluate_call(Expression *e, Value into);
+    void evaluate_arguments(const Expression &of,
+                            const List<Expression *> &items,
+                            OwnedArray<Value> &out);
+    Value call_callable(Expression *e, Value into);
+    /* a reference to a `from` as one to the slice or object `to` */
+    Value unsize(Value v, Type *from, Type *to, Value into);
+    Value unsize_struct(Value v, Type *from, Type *to, Value into);
+    Value call_dispatched(Type *definition, const Value *arguments, Value into);
+    Value table_part(Scalar s, Value object, uint32_t part);
+    Value table_word(Scalar s, Value table, uint32_t part);
+    Value rounded_up(Value n, Value align);
+    Extent extent_of(Type *t, Value length);
+    Reached field_of(Type *t, const Reached &whole, uint32_t index);
+    Value call_closure(Expression *e, Value into);
+    Value evaluate_closure(Expression *e, Value into);
     Value evaluate_method_call(Expression *e, Value into);
     Value intrinsic(Type *definition, const Value *arguments, Value into);
+    Value atomic(Type *definition, const Value *arguments, Value into);
+    Value update(Intrinsic how, Type *t, const codegen::gen::Place &at,
+                 Value with);
+    Value updated(Intrinsic how, Type *t, Value old, Value with);
     Value equal_parts(Type *t, Value x, Value y);
+    Value order_parts(const Trait &trait, Type *made, Type *t,
+                      const Value *arguments, Value into);
     void clone_parts(Type *t, Value from, Value into);
-    /* whether every part was written */
-    Value format_parts(Type *t, Value x, Value formatter);
-    /* a call of f, Display's or Debug's fmt; goes to failed on its Err */
-    void format_value(Function *f, Type *t, Value address, Value formatter,
-                      Label failed);
-    void format_field(Type *t, Value address, Value formatter, Label failed);
-    void write_text(Value formatter, const char *s);
-    void write_name(Value formatter, Name name);
-    Value evaluate_macro(Expression *e, Value into);
-    void format_pieces(const Expression *e, const OwnedArray<Value> &arguments,
-                       Value formatter, Label failed);
-    void assertion(Expression *e);
+    Value format_parts(Type *t, Value x, Value formatter, Value into);
+    void append_name(Name name, OwnedArray<uint8_t> &out) const;
 
     CrateLowering &crate;
     Program &program;
@@ -251,9 +547,17 @@ class FunctionLowering
     Type *instance;
     Symbol self;
     FunctionBuilder &b;
+    bool checks_overflow;
+    /* it runs, or may run, as a constant is evaluated: no destructor does
+       then */
+    bool is_in_constant = false;
+    /* the constant whose part a reference is made to, and its data */
+    const Expression *shared_base = nullptr;
+    Symbol shared_data = 0;
     Type *result = nullptr;
     Value result_address;
     LoopTarget *loops = nullptr;
+    OwnedArray<Scheduled> scheduled;
     /* the times a match's guard has been lowered, once for each choice */
     uint32_t guards = 0;
 };

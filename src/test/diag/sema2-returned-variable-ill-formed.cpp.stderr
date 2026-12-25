@@ -1,17 +1,56 @@
 sema2-returned-variable-ill-formed.cpp:6:24: error: calling a private constructor of class 'A2' [class.access]
+    5 | struct A2 { A2(); A2(const A2 &); private: A2(A2 &&); };
+      |                                            - declared private here
+    6 | A2 t1() { A2 a; return a; }
+      |                        ^
 sema2-returned-variable-ill-formed.cpp:5:44: note: declared private here
 sema2-returned-variable-ill-formed.cpp:7:24: error: calling a private constructor of class 'A2' [class.access]
+    5 | struct A2 { A2(); A2(const A2 &); private: A2(A2 &&); };
+      |                                            - declared private here
+    6 | A2 t1() { A2 a; return a; }
+    7 | A2 t2() { A2 a; return static_cast<A2&&>(a); }
+      |                        ^
 sema2-returned-variable-ill-formed.cpp:5:44: note: declared private here
 sema2-returned-variable-ill-formed.cpp:9:23: error: conversion function from 'C' to 'B1' invokes a deleted function [dcl.fct.def.delete]
+    9 | B1 t3() { C c; return c; }
+      |                       ^
 sema2-returned-variable-ill-formed.cpp:10:23: error: conversion function from 'C' to 'B1' invokes a deleted function [dcl.fct.def.delete]
+   10 | B1 t4() { C c; return static_cast<C&&>(c); }
+      |                       ^
 sema2-returned-variable-ill-formed.cpp:12:23: error: conversion function from 'D1' to 'C' invokes a deleted function [dcl.fct.def.delete]
+   12 | C t5() { D1 b; return b; }
+      |                       ^
 sema2-returned-variable-ill-formed.cpp:13:21: error: conversion function from 'D1' to 'C' invokes a deleted function [dcl.fct.def.delete]
+   13 | void t6() { D1 b; C c = static_cast<D1&&>(b); }
+      |                     ^
 sema2-returned-variable-ill-formed.cpp:14:25: error: conversion function from 'C' to 'B1' invokes a deleted function [dcl.fct.def.delete]
+   14 | void t7() { C c; B1 b = static_cast<C&&>(c); }
+      |                         ^
 sema2-returned-variable-ill-formed.cpp:16:4: error: incomplete result type 'a1' in function definition [dcl.fct.def.general]
+   16 | a1 plain() { throw 1; }
+      |    ^
 sema2-returned-variable-ill-formed.cpp:20:11: error: calling 'h' with incomplete return type 'a1' [expr.call]
+   18 | template <class b> b h() { throw 1; }
+      |                      - 'h' declared here
+   19 | void t(){ f<a1>(); }
+   20 | void u(){ h<a1>(); }
+      |           ^
 sema2-returned-variable-ill-formed.cpp:18:22: note: 'h' declared here
 sema2-returned-variable-ill-formed.cpp:23:58: error: conversion function from 'M ()' to 'T' invokes a deleted function [dcl.fct.def.delete]
+   23 | T t8() { M (&&r)() = static_cast<M (&&)()>(make); return r; }
+      |                                                          ^
 sema2-returned-variable-ill-formed.cpp:17:33: error: variable has incomplete type 'a1' [basic.def]
+   17 | template <class b> void f() { b d; }
+      |                                 ^
+   18 | template <class b> b h() { throw 1; }
+   19 | void t(){ f<a1>(); }
+      |           - in instantiation of function template specialization 'f' requested here
 sema2-returned-variable-ill-formed.cpp:19:11: note: in instantiation of function template specialization 'f' requested here
 sema2-returned-variable-ill-formed.cpp:18:22: error: incomplete result type 'a1' in function definition [dcl.fct.def.general]
+   18 | template <class b> b h() { throw 1; }
+      |                      ^
+   19 | void t(){ f<a1>(); }
+   20 | void u(){ h<a1>(); }
+      |           - in instantiation of function template specialization 'h' requested here
 sema2-returned-variable-ill-formed.cpp:20:11: note: in instantiation of function template specialization 'h' requested here
+12 errors generated.

@@ -1,0 +1,15 @@
+unused-generics.rs:11:24: error: operator `+` cannot be applied to type `T` [E0369]
+   11 | fn k<T>(t: T) -> T { t + t }
+      |                        ^
+unused-generics.rs:10:42: error: no method named `missing` found for type `T` [E0599]
+   10 | impl<T> S<T> { fn h(&self) -> T { self.0.missing() } }
+      |                                          ^
+unused-generics.rs:3:20: error: cannot find type `Nope` [E0412]
+    3 |     fn f(&self) -> Nope;
+      |                    ^
+unused-generics.rs:4:31: error: mismatched types: expected `u8`, found `bool` [E0308]
+    4 |     fn g(&self) { let x: u8 = true; }
+      |                               ^
+unused-generics.rs:8:33: error: ambiguous associated type `T` in bounds of `Self` [E0221]
+    8 | trait D: B + C { fn f(&self) -> Self::T { loop {} } }
+      |                                 ^

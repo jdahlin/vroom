@@ -1,29 +1,78 @@
 sema2-half.cpp:7:9: error: assigning to '_Float16' from incompatible type '__bf16' [expr.ass]
+    7 |     h = b;
+      |         ^
 sema2-half.cpp:8:9: error: assigning to '__bf16' from incompatible type '_Float16' [expr.ass]
+    8 |     b = h;
+      |         ^
 sema2-half.cpp:9:7: error: cannot initialize a variable of type '_Float16' with an lvalue of type '__bf16' [dcl.init]
+    9 |     H x = b;
+      |       ^
 sema2-half.cpp:10:7: error: cannot initialize a variable of type '__bf16' with an lvalue of type '_Float16' [dcl.init]
+   10 |     B y(h);
+      |       ^
 sema2-half.cpp:11:5: error: C-style cast from '__bf16' to '_Float16' is not allowed [expr.cast]
+   11 |     (H)b;
+      |     ^
 sema2-half.cpp:12:5: error: static_cast from '_Float16' to '__bf16' is not allowed [expr.static.cast]
+   12 |     static_cast<B>(h);
+      |     ^
 sema2-half.cpp:16:9: error: constant expression evaluates to 100000 which cannot be narrowed to type '_Float16' [-Wc++11-narrowing]
+   16 |     H a{100000};
+      |         ^ insert an explicit cast to silence this issue
 sema2-half.cpp:16:9: note: insert an explicit cast to silence this issue
 sema2-half.cpp:17:9: error: constant expression evaluates to 6.553600e+04 which cannot be narrowed to type '_Float16' [-Wc++11-narrowing]
+   17 |     H c{65536.0};
+      |         ^ insert an explicit cast to silence this issue
 sema2-half.cpp:17:9: note: insert an explicit cast to silence this issue
 sema2-half.cpp:18:9: error: non-constant-expression cannot be narrowed from type 'float' to '_Float16' in initializer list [-Wc++11-narrowing]
+   18 |     H d{f};
+      |         ^ insert an explicit cast to silence this issue
 sema2-half.cpp:18:9: note: insert an explicit cast to silence this issue
 sema2-half.cpp:19:9: error: non-constant-expression cannot be narrowed from type 'float' to '__bf16' in initializer list [-Wc++11-narrowing]
+   19 |     B e{f};
+      |         ^ insert an explicit cast to silence this issue
 sema2-half.cpp:19:9: note: insert an explicit cast to silence this issue
 sema2-half.cpp:20:9: error: non-constant-expression cannot be narrowed from type 'int' to '_Float16' in initializer list [-Wc++11-narrowing]
+   20 |     H g{i};
+      |         ^ insert an explicit cast to silence this issue
 sema2-half.cpp:20:9: note: insert an explicit cast to silence this issue
 sema2-half.cpp:21:11: error: type '_Float16' cannot be narrowed to 'int' in initializer list [-Wc++11-narrowing]
+   21 |     int j{h};
+      |           ^ insert an explicit cast to silence this issue
 sema2-half.cpp:21:11: note: insert an explicit cast to silence this issue
 sema2-half.cpp:26:5: error: invalid argument type '_Float16' to unary expression [expr.unary.op]
+   26 |     ~h;
+      |     ^
 sema2-half.cpp:27:7: error: invalid operands to binary expression ('_Float16' and '_Float16') [expr.compound]
+   27 |     h % h;
+      |       ^
 sema2-half.cpp:28:7: error: invalid operands to binary expression ('_Float16' and 'int') [expr.compound]
+   28 |     h << 1;
+      |       ^
 sema2-half.cpp:29:7: error: invalid operands to binary expression ('_Float16' and 'int') [expr.compound]
+   29 |     h & i;
+      |       ^
 sema2-half.cpp:30:5: error: statement requires expression of integer type ('__bf16' invalid) [stmt.switch]
+   30 |     switch (b) {
+      |     ^
 sema2-half.cpp:41:5: error: call to 'o' is ambiguous [over.match.best]
+   37 | void o(float);
+      |      - candidate function
+   38 | void o(double);
+      |      - candidate function
+  ...
+   41 |     o(h);
+      |     ^
 sema2-half.cpp:37:6: note: candidate function
 sema2-half.cpp:38:6: note: candidate function
 sema2-half.cpp:42:5: error: call to 'o' is ambiguous [over.match.best]
+   37 | void o(float);
+      |      - candidate function
+   38 | void o(double);
+      |      - candidate function
+  ...
+   42 |     o(b);
+      |     ^
 sema2-half.cpp:37:6: note: candidate function
 sema2-half.cpp:38:6: note: candidate function
+19 errors generated.

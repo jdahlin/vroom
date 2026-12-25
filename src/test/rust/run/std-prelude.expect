@@ -1,0 +1,8 @@
+vtest-expect exit=0
+Ok(30) true
+Some("7 is odd") 8
+[3, 2]
+a!
+b!
+0 5
+1 6

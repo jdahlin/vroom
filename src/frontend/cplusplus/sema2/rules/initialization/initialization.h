@@ -79,6 +79,7 @@ struct ListCursor {
     }
 };
 
+class OverloadResolution;
 struct ViableConversion;
 
 /* [over.match.copy], [over.match.list]/1.1: the constructors of one argument
@@ -114,6 +115,8 @@ class InitializationRules
     /* [class.copy.elision]/3: the variable of automatic storage duration
        the operand of a return, co_return or throw names is moved from */
     static bool is_implicitly_movable(Expression operand);
+    /* the xvalue such an operand is then */
+    static Expression moved(Context &context, Expression operand);
     /* initializing `entity`: what a diagnostic of no conversion names */
     InitializationRules(Context &context, InitializedEntity entity)
         : context(context), constants(context), entity(entity)
@@ -212,6 +215,21 @@ class InitializationRules
         return construct(at, context.location(at), c, arguments,
                          list_arguments);
     }
+    /* ... its steps */
+    Optional<Expression> same_class_object(Class c, Expression argument,
+                                           bool list_arguments);
+    bool constructed_in_instances(Class c,
+                                  const ScratchFrame<Expression> &arguments);
+    Analysed<Optional<Expression>>
+    construct_by_conversion(Type type,
+                            const ScratchFrame<Expression> &arguments);
+    Analysed<Expression>
+    construct_implicitly(SyntaxElement written, Location at, Class c,
+                         const ScratchFrame<Expression> &arguments,
+                         bool list_arguments);
+    Checked consider_constructors(OverloadResolution &resolution, Location at,
+                                  Class c,
+                                  const ScratchFrame<Expression> &arguments);
     /* [dcl.init]/7: an object of class `c` default-initialized: the
        default constructor's call, or none when the implicit one runs (or
        nothing does) */
@@ -233,10 +251,14 @@ class InitializationRules
                                CheckedSpan<const Declaration> initialized,
                                CheckedSpan<const Expression> values,
                                Location at);
+    /* whose subobjects are default-initialized: an implicit constructor's
+       immediate invocations are its own caller's to answer for */
+    enum class SubobjectsOf : uint8_t { Written, Implicit };
     /* the default constructors a constructor of `of` calls for its
        subobjects, but those `initialized` names, used at `at` */
     Checked default_initialize_subobjects(
-        Class of, CheckedSpan<const Declaration> initialized, Location at);
+        Class of, CheckedSpan<const Declaration> initialized, Location at,
+        SubobjectsOf constructor = SubobjectsOf::Written);
     /* [conv.array], [conv.func], [conv.lval]: `e` as a prvalue, an array
        or a function as a pointer */
     Analysed<Expression> pointer_value(Expression e);
@@ -339,6 +361,7 @@ class InitializationRules
         const ScratchFrame<ConversionSequence> &sequences, bool list_arguments);
 
     Checked use_default_constructor(Class c, Location at);
+    Checked define_default_constructor(Class c, Location at);
     Checked implicit_exception_known(Class c, Location at);
 
   private:
@@ -411,6 +434,16 @@ class InitializationRules
     Analysed<Expression> conversion_called(Type destination,
                                            Expression initializer,
                                            const UserConversion &chosen);
+    bool list_awaits_instantiation(Type destination, Expression list);
+    Expression dependent_list(Type destination, Expression list, bool copy);
+    Analysed<Expression> aggregate_list_initialize(Type destination, Class c,
+                                                   Expression list,
+                                                   Optional<Expression> single,
+                                                   bool designated, bool copy);
+    Analysed<Expression> scalar_list_initialize(Type destination,
+                                                Expression list,
+                                                Optional<Expression> single,
+                                                bool copy);
     /* [dcl.init.list]/3.5, /3.7: a class's object by a constructor */
     Analysed<Expression> class_list_initialize(Class c, Expression list,
                                                bool copy);

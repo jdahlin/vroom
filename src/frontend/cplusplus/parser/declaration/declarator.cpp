@@ -426,8 +426,13 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                     /* a member's parameters are in its class's scope
                        ([basic.scope.class]/1), and so its body */
                     ScopeIndex outer = names.current();
-                    if (facts.has_member_of)
+                    ScopedValue friends(names.befriended);
+                    if (facts.has_member_of) {
+                        if (names.is_class(outer) && facts.member_of != outer)
+                            names.befriended = {.member_of = facts.member_of,
+                                                .after = outer};
                         names.reenter(facts.member_of);
+                    }
                     FlagSet detour(lookup_in_member_scope,
                                    lookup_in_member_scope ||
                                        facts.has_member_of);

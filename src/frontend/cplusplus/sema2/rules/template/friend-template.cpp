@@ -369,6 +369,8 @@ Optional<MemberFunctionBody> DeclarationRules::friend_function_template(
         context.drop_parameters(meaning.parameters);
         return none_value;
     }
+    (void)defaults_to_the_end(context,
+                              context.parameter_list(meaning.parameters));
     if (region) {
         qualified_friend_template(meaning, *region, parameters, constraints,
                                   definition, of_template);

@@ -46,11 +46,12 @@ Optional<Declaration> Substitution::renamed(Declaration from) const
     for (uint32_t i = bindings.size(); i > 0; i--)
         if (bindings[i - 1].from == from)
             return bindings[i - 1].to;
-    if (!element)
-        return none_value;
     /* [temp.variadic]/3: a function parameter pack's element */
     auto pack = variables_of(from);
-    if (!pack || *element >= pack->count)
+    if (pack && !element && pack->count == 1 &&
+        names_pack(pack_variables[pack->first]))
+        return pack_variables[pack->first];
+    if (!pack || !element || *element >= pack->count)
         return none_value;
     return pack_variables[pack->first + *element];
 }
@@ -125,6 +126,8 @@ Checked Substitution::member_specialization(Declaration named)
                 TemplateRules(context).local_enumeration(*this, *enumeration);
             !made)
             return made;
+    /* (a member template's specialization, in the constraint of a guide whose
+       arguments are known) */
     known_outside(named);
     if (instances.empty())
         return done;
@@ -238,12 +241,17 @@ void Substitution::instantiate_outside()
     current_instantiation(outside_of->pattern, *c);
 }
 
-/* ... when `named` is one, and the class is known */
+void Substitution::map_outside(Declaration named)
+{
+    if (within_outside(named) && !instance_of(outside_of->pattern))
+        instantiate_outside();
+}
+
+/* ... when the class is known */
 void Substitution::known_outside(Declaration named)
 {
-    if (within_outside(named) && !outside_of->named.is_dependent() &&
-        !instance_of(outside_of->pattern))
-        instantiate_outside();
+    if (outside_of && !outside_of->named.is_dependent())
+        map_outside(named);
 }
 
 Optional<Declaration> Substitution::declaration(Declaration from)
@@ -260,8 +268,7 @@ Optional<Declaration> Substitution::declaration(Declaration from)
                 if (made.instantiated_from() == Optional<Declaration>(from))
                     return made;
             }
-    if (within_outside(from) && !instance_of(outside_of->pattern))
-        instantiate_outside();
+    map_outside(from);
     auto owner = from.scope().owner();
     if (!owner)
         return from;

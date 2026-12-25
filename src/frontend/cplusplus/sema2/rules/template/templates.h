@@ -121,6 +121,9 @@ struct Deduced {
     /* [temp.arg.explicit]/7: specified, not deduced: an argument is
        converted to its parameter's type ([temp.deduct.call]/4) */
     bool explicit_ = false;
+    /* the type of an array's bound, std::size_t ([temp.deduct.type]/13):
+       any other type deduced for it is the one */
+    bool of_bound = false;
 };
 
 class TemplateRules;
@@ -176,6 +179,14 @@ struct FunctionSignature {
     TemplateConstraints constraints;
 };
 
+/* [class.derived]/2: a base of an instantiated class, not added yet */
+struct InstantiatedBase {
+    Class base;
+    MemberAccess access = MemberAccess::Public;
+    Location where;
+    bool virtual_ = false;
+};
+
 /* [dcl.fct.spec]/4: an instantiated explicit-specifier: `condition` when it
    depends on a template parameter still */
 struct InstantiatedExplicit {
@@ -195,6 +206,9 @@ class TemplateRules
     explicit TemplateRules(Context &context) : context(context)
     {
     }
+    /* whether an instantiated class's friend declaration defines `function` */
+    static bool defined_by_friend(Function function);
+    static uint32_t heads_around(Scope members);
     /* where the call is, for a note */
     Optional<Location> called_at;
     /* [temp.deduct.call]: the specialization of the function template
@@ -439,7 +453,9 @@ class TemplateRules
     /* [temp.inst]/2: a default argument `pattern` of `used`, a
        specialization's or a class specialization's member's, substituted
        where a call uses it */
+    /* (`place`: the parameter's from the last, 1 the last) */
     Analysed<Expression> function_default_argument(Function used,
+                                                   uint32_t place,
                                                    Expression pattern);
     /* [temp.dep.type]/9: whether `of` with `arguments` is a dependent type:
        one of them is, or it is "a nested class or enumeration that is a
@@ -533,6 +549,15 @@ class TemplateRules
     bool more_specialized(Template a, Template b, uint32_t count,
                           bool reversed = false);
 
+    /* [impl.clang]: the simple-template-id the defining-type-id of an alias
+       template is, for the specialization `named` (an AliasNamed type's):
+       its arguments that are expressions with the parameters replaced and
+       not evaluated (none: another type-id) */
+    Optional<Specialization> alias_as_written(Specialization named,
+                                              Location at);
+    /* ... each type `type` is made of that names one, recorded
+       (Context::types_by_alias); false: none does */
+    bool record_aliases(Type type, Location at);
     /* [temp.mem]/1: `of` a member template of a class template's
        specialization, or of its member class: the class's arguments, and
        those of the ones around it, added to `substitution` (false: of no
@@ -590,6 +615,10 @@ class TemplateRules
     matched_argument(Template of, uint32_t i, TemplateArgument argument,
                      CheckedSpan<const TemplateArgument> earlier, Location at,
                      Optional<uint32_t> element = none_value);
+    /* a non-type argument converted to a parameter's `type` (none: it is no
+       converted constant expression of it) */
+    Substituted<TemplateArgument> converted_argument(TemplateArgument argument,
+                                                     Type type, Location at);
     /* [temp.arg.explicit]/3: a template-id's arguments `made`, read before
        their template was known, converted to `of`'s first parameters
        (false: they are none of its) */
@@ -656,6 +685,10 @@ class TemplateRules
     uint32_t specified_elements(const TemplateArgument &pattern,
                                 const ScratchFrame<Deduced> &deduced) const;
     Checked complete_argument(Type parameter, Expression argument);
+    /* deduce_from_argument, the argument's class complete where its bases are
+       asked for */
+    Analysed<bool> deduce_completing(Type parameter, Expression argument,
+                                     ScratchFrame<Deduced> &deduced);
     static TemplateArgument parameter_argument(Type parameter);
     bool deduce_list(CheckedSpan<const TemplateArgument> pattern,
                      CheckedSpan<const TemplateArgument> actual,
@@ -701,6 +734,11 @@ class TemplateRules
   private:
     Checked instantiate_base(Substitution &substitution, Type pattern,
                              Location where, OwnedArray<Class> &bases);
+    Checked instantiate_bases(Substitution &substitution, Class pattern,
+                              Class made, OwnedArray<InstantiatedBase> &bases);
+    Checked instantiate_members(Substitution &substitution, Class pattern,
+                                Class made);
+    void keep_default_initializers(Class made);
     Checked member_parameters(Substitution &substitution, Template declared);
     Checked instantiate_member(Substitution &substitution, Class made,
                                Declaration member);
@@ -714,10 +752,11 @@ class TemplateRules
                                       Declaration member);
     Checked instantiate_static_member(Substitution &substitution,
                                       Variable pattern);
-    Checked
-    initialize_static_member(Substitution &substitution, Variable pattern,
-                             Variable declared, Type type,
-                             Optional<Expression> converted_initializer);
+    Checked initialize_static_member(Substitution &substitution,
+                                     Variable pattern, Variable declared,
+                                     Type type,
+                                     Optional<Expression> converted_initializer,
+                                     ClosureIndex closures);
     Checked instantiate_member_alias(Substitution &substitution,
                                      Declaration member);
     Checked returnable(Location at, Type returns);
@@ -751,6 +790,7 @@ class TemplateRules
        now those of the current scope */
     void bind_parameters(Substitution &substitution, ParameterList definition,
                          Scope pattern, const OwnedArray<uint32_t> &counts);
+    void bound_given(Variable made, Expression initial);
     Checked initialize_instance(Variable made, Variable pattern,
                                 Substitution &substitution, Location at);
     Checked define_specialization(Variable used);
@@ -771,9 +811,16 @@ class TemplateRules
     Context &context;
     /* the depth of the template whose arguments are deduced */
     uint16_t depth = 0;
+    /* [temp.deduct.call]/3: "A forwarding reference is an rvalue reference
+       to a cv-unqualified template parameter that does not represent a
+       template parameter of a class template (during class template argument
+       deduction)": how many of the first parameters are such */
+    uint32_t class_parameters = 0;
     /* [temp.deduct.partial]: deducing for partial ordering, where a P
        must match its A */
     bool ordering = false;
+    /* ... the partial specialization whose parameters A names */
+    Optional<Template> ordered;
     /* [ext:clang_trailing_pack_ordering]: ... which ignored a pack expansion
        of A that P has nothing for ([temp.deduct.type]/9): of two templates
        at least as specialized as each other, the one whose pack alone was
@@ -789,6 +836,13 @@ class TemplateRules
                                    OwnedArray<TemplateArgument> &deduced);
     /* [temp.class.order]: `a` more specialized than `b` */
     Analysed<bool> more_specialized(Template a, Template b);
+    Type ordered_type(Expression named) const;
+    Analysed<bool>
+    values_of_declared_types(Template partial, Substitution &substitution,
+                             const ScratchFrame<Deduced> &found,
+                             OwnedArray<TemplateArgument> &deduced);
+    bool deduce_through_placeholders(Template partial,
+                                     ScratchFrame<Deduced> &found);
     bool ends_beyond(Specialization a, Specialization b);
     /* [temp.class.spec.mfunc]/2: `of`'s partial specializations, added
        to `found` */
@@ -825,6 +879,20 @@ class TemplateRules
                          ScratchFrame<Deduced> &deduced);
     bool deduce_type(Type parameter, Type argument,
                      ScratchFrame<Deduced> &deduced);
+    /* ... the forms of P */
+    bool deduce_type_parameter(TemplateParameterPosition position,
+                               Type parameter, Type argument,
+                               ScratchFrame<Deduced> &deduced);
+    bool deduce_member_pointer(MemberPointerType member, Type argument,
+                               ScratchFrame<Deduced> &deduced);
+    bool deduce_array(ArrayType array, Type argument,
+                      ScratchFrame<Deduced> &deduced);
+    bool deduce_bit_int(Type parameter, Type argument,
+                        ScratchFrame<Deduced> &deduced);
+    bool deduce_vector(VectorType vector, Type argument,
+                       ScratchFrame<Deduced> &deduced);
+    bool deduce_function_type(FunctionType function, Type argument,
+                              ScratchFrame<Deduced> &deduced);
 };
 
 /* [temp.local]/1: the template `found` names before a <, itself or the
@@ -895,6 +963,7 @@ class Substitution
     /* ... a property named left unread (an operand written or
        subscripted) */
     Analysed<Expression> place(Expression pattern);
+    void mark_objects(Expression pattern, Expression made);
     Analysed<Statement> statement(Statement pattern);
     /* [temp.constr.constr]: whether `constraint` is satisfied by these
        arguments (requirements.cpp) */
@@ -902,6 +971,7 @@ class Substitution
     /* [expr.prim.req]/6: whether the requirements of the
        requires-expression `pattern` hold with these arguments */
     Analysed<Satisfaction> requirements(Expression pattern);
+    Analysed<WrittenAlias> written_alias(WrittenAlias pattern);
     /* the explicit arguments of a dependent call or overload set,
        substituted and still as written: each template converts its own */
     Analysed<bool>
@@ -926,6 +996,9 @@ class Substitution
     /* [temp.dep.candidate]/1: of a body: the first declaration after the
        pattern's definition */
     Optional<DeclarationIndex> definition;
+    /* a sizeof... stays as the pattern writes it
+       (TemplateRules::alias_as_written) */
+    bool keeps_pack_counts = false;
     /* a pack expansion some of whose packs have no argument yet makes
        nothing, `mixed` set, instead of being refused */
     bool partial = false;
@@ -1014,6 +1087,52 @@ class Substitution
        the instance's specialization becomes current too */
     Checked member_specialization(Declaration named);
     void instantiates_closure(Closure closure);
+    Optional<Class> closure_of(Closure pattern) const;
+    /* whether an argument is made of another template's parameters */
+    bool gives_dependent() const;
+    /* the levels of `pattern_levels` that this substitution leaves, and
+       those its arguments name (none: what it makes is no pattern) */
+    uint32_t levels_left(uint32_t pattern_levels) const;
+    /* [dcl.fct.default]/5: the default arguments of `pattern`, those of
+       `made`, a pattern of its own */
+    Checked own_defaults(Function made, Function pattern);
+    /* the levels of templates around what this substitution makes, of which
+       its arguments name parameters: a generic lambda's own is after them */
+    uint16_t levels_around = 0;
+    /* [temp.alias]/2: the parameters of the generic lambda `generic`, made
+       again as a pattern among other templates, at the level after those */
+    Checked move_parameters(Template generic,
+                            OwnedArray<TemplateParameter> &moved);
+    /* ... whose instance `made` keeps them and its constraints, all it is
+       written with substituted: it is instantiated from no template */
+    Checked own_pattern(Template made, Template generic,
+                        const OwnedArray<TemplateParameter> &moved);
+    /* the enclosing levels as they were, once a lambda-expression is made */
+    class EnclosingLevels
+    {
+      public:
+        explicit EnclosingLevels(Substitution &substitution)
+            : substitution(substitution), around(substitution.levels_around),
+              count(substitution.outers.size())
+        {
+        }
+        ~EnclosingLevels()
+        {
+            substitution.levels_around = around;
+            substitution.outers.truncate(count);
+        }
+        EnclosingLevels(const EnclosingLevels &) = delete;
+        EnclosingLevels &operator=(const EnclosingLevels &) = delete;
+
+      private:
+        Substitution &substitution;
+        uint16_t around;
+        size_t count;
+    };
+    /* a concept-id of arguments that depend on nothing stays one, to be
+       compared with another declaration's ([temp.over.link]/6), and is not
+       replaced by whether it is satisfied */
+    bool keep_concepts = false;
     /* [temp.mem]/1: a member template of a class template's
        specialization: the class's parameters, of depth `outer_depth`,
        replaced by `outer_arguments` too */
@@ -1077,6 +1196,9 @@ class Substitution
         Expression from, to;
     };
     Optional<SharedOperand> shared;
+    /* [expr.new]: the initializer of the object a new-expression around it
+       allocates, which destroys none */
+    Optional<Expression> new_initializer;
     /* [ext:clang_vla] each variable bound of the pattern, substituted once,
        so that the types and sizes of one instance share it */
     struct VariableBound {
@@ -1108,6 +1230,9 @@ class Substitution
     Optional<Outside> outside_of;
     bool within_outside(Declaration named) const;
     void instantiate_outside();
+    /* ... when `named` is that class or in it, and it is not done yet */
+    void map_outside(Declaration named);
+    /* ... and the class is known */
     void known_outside(Declaration named);
     Substituted<Type> type_outside(Declaration named);
     /* the instance of the class or enumeration `pattern`: of a current
@@ -1172,6 +1297,7 @@ class Substitution
                     const ScratchFrame<Expression> &operands);
     Analysed<Expression> callee(Expression pattern);
     Analysed<Expression> waiting_callee(Expression target);
+    Analysed<Expression> member_of_instance(Expression callee);
     bool waits(Type named) const;
     Failed invalid_arguments(Location at);
     Analysed<Expression> condition(Expression pattern);
@@ -1179,6 +1305,30 @@ class Substitution
        the stack) */
     [[gnu::noinline]] Analysed<Expression>
     variable_template_id(Expression pattern);
+    [[gnu::noinline]] Analysed<Expression>
+    requires_expression(Expression pattern);
+    /* a requires-expression some requirement of which these arguments leave
+       dependent, made again of the substituted parameters and requirements */
+    struct RebuiltRequires {
+        OwnedArray<Parameter> parameters;
+        OwnedArray<Expression> requirements;
+        Optional<Scope> scope;
+    };
+    Analysed<Satisfaction> requirements(Expression pattern,
+                                        Optional<RebuiltRequires &> rebuilt);
+    Analysed<Satisfaction> requirement(Expression pattern,
+                                       Optional<RebuiltRequires &> rebuilt);
+    Analysed<Satisfaction>
+    type_requirement(Expression pattern, Optional<RebuiltRequires &> rebuilt);
+    Analysed<Satisfaction>
+    nested_requirement(Expression pattern, Optional<RebuiltRequires &> rebuilt);
+    Expression renumbered_constraint(Expression constraint);
+    /* whether what is being checked still waits for arguments, and whether a
+       constraint may (else one that does cannot be decided) */
+    bool requirement_waits = false;
+    bool may_wait = false;
+    /* a requires-expression around this one is being rebuilt */
+    bool rebuilds_requires = false;
     [[gnu::noinline]] Analysed<Expression> type_trait(Expression pattern);
     [[gnu::noinline]] Analysed<Satisfaction>
     constrained_defaults(Expression constraint,
@@ -1189,6 +1339,8 @@ class Substitution
                                  ArgumentMatching matching,
                                  ScratchFrame<TemplateArgument> &made);
     [[gnu::noinline]] SubstitutedByKind of_kind(Expression pattern);
+    Analysed<Optional<Expression>> default_argument(Expression call,
+                                                    Expression written);
     [[gnu::noinline]] Analysed<Expression>
     of_substituted_operands(Expression pattern);
     [[gnu::noinline]] Analysed<Expression> size_of(Expression pattern);
@@ -1271,7 +1423,6 @@ class Substitution
     Analysed<Optional<Expression>> scoped_member_address(Location at,
                                                          Expression named);
     Analysed<MemberLookup> dependent_member(Expression pattern);
-    Analysed<Satisfaction> requirement(Expression pattern);
     /* a substituted expression (none: invalid with these arguments, its
        error trapped, [temp.deduct]/8; of `operand_of`, which finishes
        within the trap) */

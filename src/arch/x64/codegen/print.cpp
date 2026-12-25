@@ -56,9 +56,8 @@ static constexpr auto x64_two_address_kind =
 VPRIV void x64_two_address_convert(CodegenContext *e)
 {
     bool copies = e->unit->options->opt >= 1 && !e->unit->cleanups_disabled;
-    /* (-O0 and -O1, as clang's -O0 instruction selection folds a load into its reader; at -O2
-       the loads left are mostly reloads, whose register is a variable's location for -g) */
-    bool folds = e->unit->options->opt < 2 && !e->unit->cleanups_disabled;
+    /* (as clang's instruction selection folds a load into its reader, at every level) */
+    bool folds = !e->unit->cleanups_disabled;
     X64LoweringContext *context = e->x64_context;
     uint32_t n = 0;
     Record *o = context->two_address_records;
@@ -70,7 +69,8 @@ VPRIV void x64_two_address_convert(CodegenContext *e)
        are not written before its reader, and a later load into one of them is folded already */
     for (uint32_t k = context->record_count; folds && k-- > 0;)
         if (context->records[k].opcode == X64OpLdx &&
-            codegen::x64_load_operand_fold_at(e, k))
+            (codegen::x64_load_call_fold_at(e, k) ||
+             codegen::x64_load_operand_fold_at(e, k)))
             context->records[k].registers[2] = X64IndexedLoadFolded;
     for (uint32_t k = 0; k < context->record_count; k++) {
         const Record *i = &context->records[k];
@@ -85,7 +85,8 @@ VPRIV void x64_two_address_convert(CodegenContext *e)
         if (x64_indexed_load_is_folded(i))
             continue; /* (its reader reads the memory) */
         if (folds && i->opcode == X64OpLd &&
-            codegen::x64_load_operand_fold_at(e, k))
+            (codegen::x64_load_call_fold_at(e, k) ||
+             codegen::x64_load_operand_fold_at(e, k)))
             continue; /* (its reader, later in records, reads the slot itself) */
         if (i->opcode == X64OpAlum) { /* r0 = r2 op [...]: r0 = r0 op [...] */
             if (i->registers[0] != i->registers[2])
@@ -223,7 +224,8 @@ static void x64_memory_operand_append(CodegenContext *e, common::Tbuf *b,
     if (i->opcode == X64OpLdx || i->opcode == X64OpStx ||
         i->opcode == X64OpStxi ||
         ((i->opcode == X64OpTestm || i->opcode == X64OpCmpm ||
-          i->opcode == X64OpRmw || i->opcode == X64OpAlum) &&
+          i->opcode == X64OpRmw || i->opcode == X64OpAlum ||
+          i->opcode == X64OpCallm || i->opcode == X64OpTailcall) &&
          i->registers[3] != X64RegisterNone)) {
         common::vtext_char_append(b, ',');
         x64_register_name_append(b, i->registers[3], 8);
@@ -373,28 +375,37 @@ static uint64_t x64w_textregs(const char *p, size_t n)
     return m;
 }
 
-/* the callee-saved registers (of the function's convention) the body writes: the Windows
-   prologue saves them; a call writes what its callee's convention does not preserve */
-static uint64_t x64w_saves(CodegenContext *e)
+/* the registers the body's records write; a call writes what its callee's convention does not
+   preserve */
+VPRIV uint64_t x64_registers_written(CodegenContext *e)
 {
     X64LoweringContext *context = e->x64_context;
-    uint64_t def = context->csmask;
+    uint64_t written = 0;
 
     for (const auto &entry :
          common::vspan(context->records, context->record_count)) {
         const Record *i = &entry;
-        RecordEffects f;
 
         if (i->opcode == X64OpRaw) {
-            def |= x64w_textregs(e->raw.p + i->offset, i->reference);
+            written |= x64w_textregs(e->raw.p + i->offset, i->reference);
             continue;
         }
-        f = x64_record_effects(e, i);
+        const RecordEffects f = x64_record_effects(e, i);
         if ((f.flags & RecordEffectCall) &&
             (i->opcode == X64OpCall || i->opcode == X64OpCallr) && i->shift)
             continue; /* a Microsoft callee keeps them all */
-        def |= f.defines;
+        written |= f.defines;
     }
+    return written;
+}
+
+/* the callee-saved registers (of the function's convention) the body writes: the Windows
+   prologue saves them */
+static uint64_t x64w_saves(CodegenContext *e)
+{
+    X64LoweringContext *context = e->x64_context;
+    uint64_t def = context->csmask | x64_registers_written(e);
+
     if (e->walk_state->frame_alignment > 16)
         def |= XW_BIT(R12); /* the realigned frame base */
     return def & (context->msfn ? XW_MS_CS : XW_SYSV_CS);
@@ -709,11 +720,16 @@ static void x64_tail_call_append(CodegenContext *e, common::Tbuf *b,
         }
     } else
         x64_epilogue_leave_append(e, b, frame, cfi);
-    if (i->condition) {
-        if (e->unit->options->xcf & 4) /* -mretpoline-external-thunk */
-            common::vtext_string_append(b, "\tjmp\t__x86_indirect_thunk_rax");
-        else
-            common::vtext_string_append(b, "\tjmpq\t*%rax");
+    if (i->condition == 2) {
+        common::vtext_string_append(b, "\tjmpq\t*");
+        x64_memory_operand_append(e, b, i);
+    } else if (i->condition && (e->unit->options->xcf & 4)) {
+        /* -mretpoline-external-thunk */
+        common::vtext_string_append(b, "\tjmp\t__x86_indirect_thunk_");
+        common::vtext_string_append(b, x64_register_names_64[i->registers[1]]);
+    } else if (i->condition) {
+        common::vtext_string_append(b, "\tjmpq\t*");
+        x64_register_name_append(b, i->registers[1], 8);
     } else {
         common::vtext_string_append(b, "\tjmp\t");
         codegen_reference_name_append(c, b, i->reference);
@@ -1130,7 +1146,8 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
         user_text = i->opcode == X64OpRaw && i->shift == X64RawUser;
 
         if (i->opcode != X64OpLabel && i->opcode != X64OpTail)
-            aftercall = i->opcode == X64OpCall || i->opcode == X64OpCallr;
+            aftercall = i->opcode == X64OpCall || i->opcode == X64OpCallr ||
+                        i->opcode == X64OpCallm;
 
         if (objcode && dj < e->debug_row_count &&
             e->debug_rows[dj].record_index == k) {
@@ -1556,6 +1573,10 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             common::vtext_string_append(b, "\tcallq\t*");
             x64_register_name_append(b, i->registers[1], 8);
             break;
+        case X64OpCallm:
+            common::vtext_string_append(b, "\tcallq\t*");
+            x64_memory_operand_append(e, b, i);
+            break;
         case X64OpPush:
             common::vtext_string_append(b, "\tpushq\t");
             x64_register_name_append(b, i->registers[1], 8);
@@ -1584,10 +1605,14 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
                 common::vtext_string_append(b, ", %rsp");
                 if (context->stack_pointer_frame) {
                     context->stack_pointer_delta += i->immediate;
+                    /* (the offset itself, not .cfi_adjust_cfa_offset: that one counts from the
+                       last offset written, which .cfi_restore_state does not bring back) */
                     if (cfi)
                         common::vtext_format_append(
-                            b, "\n\t.cfi_adjust_cfa_offset %lld",
-                            static_cast<long long>(-i->immediate));
+                            b, "\n\t.cfi_def_cfa_offset %lld",
+                            static_cast<long long>(
+                                context->frame_size + 8 -
+                                context->stack_pointer_delta));
                 }
                 break;
             }

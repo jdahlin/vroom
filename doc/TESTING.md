@@ -62,8 +62,6 @@ A case passes when its result matches what is checked in next to it:
 - run suites (`vcc`, `gcc`, `tcc`, `cxx-run`, `abi`, `eh`, ...): `NAME.expect`
   (exit status and stdout); `cxx-run` at `-O0` also `NAME.symbols`, the
   object's defined symbols as clang `-O0` makes them.
-- `NAME.clang.symbols`: clang's symbols where `NAME.symbols` (the old
-  analysis's object) are not the same; `sema2-run` is held to these.
 - arm64 differences: `NAME.aarch64.expect`, `.aarch64.symbols`, `skip-aarch64.tsv`.
 - `diag`: `NAME.stderr` snapshots (text, JSON, SARIF).
 - shape suites (`asm-shape`, `vir-shape`, `vir-vectorize`): `CHECK`-style lines
@@ -284,6 +282,7 @@ build/linux/src/vtest vir-shape [-k PAT] # src/test/vir-shape: per builder pass,
 build/linux/src/vtest vir-roundtrip|vir-roundtrip-x86 [-O L]   # the fewest sources that cover every (op, type, flags) triple (`vir-roundtrip-corpus-*.inc`; `--full`: all of them, `--coverage FILE -j 1` regenerates the list), as -fvir-dump-after units, read back by virtest and run in its interpreter before/after `compact,redundant-extensions` (in process, ~1 s); VTEST_AFTER=PASS, VTEST_SAVE=DIR (the corpus of `virtest --equiv`)
 build/linux/src/vtest vir-equiv|vir-equiv-a64 [-O L] [-k PAT]   # every row of the pass table: the C and C++ suites' functions run in VIR's interpreter before and after each row that changed them, 0 may differ; a full vir-equiv run fails for a row nothing exercises (add a src/test/vir-shape source); ~10 s a level; CI's `passes` job
 v++ -O2 -fvir-dump-after=all -fvir-dump-only -S -o /dev/null F.c 2> d; virtest --equiv-dump d   # ... of one file: the function, the pass and both logs
+virtest --rules > d; virtest --equiv-dump d   # small functions for each of the simplifier's rules, before and after it; `virprove d` proves them (PLAN-vir-alive2.md)
 virtest --equiv [--passes A,B] [--seeds N] FILE... | --run [--args X,Y] FILE   # VIR's interpreter (vir/interpret.cpp, SPEC-vir.md 13): before/after the passes on N seeds; --run prints a function's log
 vtest vir-run-check -j 6 [-O L]   # the interpreter against compiled code: each suite function it runs without outside memory or calls, called natively (arm64: on an arm64 host or VTEST_QEMU=1) with the same arguments (~1 min)
 build/linux/src/vtest vas-obj   # assembler objects = clang -c's, also with -g (SHA-256 and error lines checked in: NAME.s.object, NAME.s.g.object; src/test/vas-obj, <0.2 s)

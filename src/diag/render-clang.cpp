@@ -376,6 +376,8 @@ VPRIV bool diag_head_render(pp::Context *p, common::Buffer *b,
     else if (d->flag)
         common::buffer_format_append(b, " [%s-W%s]",
                                      d->werror ? "-Werror," : "", d->flag);
+    else if (d->werror)
+        common::buffer_string_append(b, " [-Werror]");
     if (p->options->diag_show_id) {
         const char *docs =
             getenv("VCC_DIAG_DOCS"); /* where `vcc --explain` pages are (D6) */

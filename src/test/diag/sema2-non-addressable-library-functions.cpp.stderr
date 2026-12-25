@@ -1,0 +1,34 @@
+sema2-non-addressable-library-functions.cpp:16:22: error: taking address of non-addressable standard library function [namespace.std]
+   16 | void f() { take(std::move<B &>); take(&std::addressof<B>); B b; (std::move)(b); (*std::move<B &>)(b); (void)&std::move<B &>; }
+      |                      ^
+sema2-non-addressable-library-functions.cpp:16:45: error: taking address of non-addressable standard library function [namespace.std]
+   16 | void f() { take(std::move<B &>); take(&std::addressof<B>); B b; (std::move)(b); (*std::move<B &>)(b); (void)&std::move<B &>; }
+      |                                             ^
+sema2-non-addressable-library-functions.cpp:16:88: error: taking address of non-addressable standard library function [namespace.std]
+   16 | void f() { take(std::move<B &>); take(&std::addressof<B>); B b; (std::move)(b); (*std::move<B &>)(b); (void)&std::move<B &>; }
+      |                                                                                        ^
+sema2-non-addressable-library-functions.cpp:16:115: error: taking address of non-addressable standard library function [namespace.std]
+   16 | void f() { take(std::move<B &>); take(&std::addressof<B>); B b; (std::move)(b); (*std::move<B &>)(b); (void)&std::move<B &>; }
+      |                                                                                                                   ^
+sema2-non-addressable-library-functions.cpp:17:39: error: taking address of non-addressable standard library function [namespace.std]
+   17 | template <class T> void g(T t) { take(&std::move<T &>); }
+      |                                       ^
+   18 | template void g(B);
+      |               - in instantiation of function template specialization 'g' requested here
+sema2-non-addressable-library-functions.cpp:18:15: note: in instantiation of function template specialization 'g' requested here
+sema2-non-addressable-library-functions.cpp:19:46: error: taking address of non-addressable standard library function [namespace.std]
+   19 | template <B &&(*P)(B &)> struct X {}; X<std::move<B &>> x;
+      |                                              ^
+sema2-non-addressable-library-functions.cpp:21:16: error: taking address of non-addressable standard library function [namespace.std]
+   21 | bool eq = std::move<B &> == nullptr;
+      |                ^
+sema2-non-addressable-library-functions.cpp:22:17: error: taking address of non-addressable standard library function [namespace.std]
+   22 | void h() { std::move<B &>; auto &r = std::move<B &>; auto l = [](auto f) {}; l(std::move<B &>); }
+      |                 ^
+sema2-non-addressable-library-functions.cpp:22:43: error: taking address of non-addressable standard library function [namespace.std]
+   22 | void h() { std::move<B &>; auto &r = std::move<B &>; auto l = [](auto f) {}; l(std::move<B &>); }
+      |                                           ^
+sema2-non-addressable-library-functions.cpp:22:85: error: taking address of non-addressable standard library function [namespace.std]
+   22 | void h() { std::move<B &>; auto &r = std::move<B &>; auto l = [](auto f) {}; l(std::move<B &>); }
+      |                                                                                     ^
+10 errors generated.

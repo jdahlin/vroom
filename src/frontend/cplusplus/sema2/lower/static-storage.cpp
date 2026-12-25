@@ -11,6 +11,7 @@
 #include "linkage.h"
 #include "mangling.h"
 #include "../model/class.h"
+#include "../context/exception-specification.h"
 #include "../context/restore.h"
 #include <algorithm>
 #include <bit>
@@ -110,6 +111,31 @@ bool Lowering::destroyed_at_exit(Variable v)
            !asked_of(v).asks(SymbolRequest::NoDestroy);
 }
 
+/* (a class with a destructor to run gets only the warnings of that; a
+   thread's variable, a template's and those of its functions none; a block
+   variable's initialization is no global constructor) */
+void Lowering::warn_static_storage(Variable v, bool dynamic)
+{
+    if (v.is_thread_local() || v.specialization() || v.instantiated_from())
+        return;
+    bool in_block = v.scope().kind() == ScopeKind::Block;
+    if (in_block && lowered &&
+        (lowered->specialization() || lowered->instantiated_from()))
+        return;
+    if (destroyed_at_exit(v)) {
+        context.optional_warning(v.where(), "exit-time-destructors",
+                                 "declaration requires an exit-time "
+                                 "destructor");
+        if (!in_block)
+            context.optional_warning(v.where(), "global-constructors",
+                                     "declaration requires a global "
+                                     "destructor");
+    } else if (dynamic && !in_block) {
+        context.optional_warning(v.where(), "global-constructors",
+                                 "declaration requires a global constructor");
+    }
+}
+
 /* [basic.start.static]/1: a namespace-scope variable or static data member
    defined here */
 void Lowering::variable(Variable v)
@@ -135,8 +161,15 @@ void Lowering::variable(Variable v)
         return;
     /* (one of this unit alone gets its object where it is used, unless
        making it runs code) */
-    if (!used && has_local_symbol(v) && constant_object(v) && !outside)
-        return;
+    if (!used && has_local_symbol(v) && !outside) {
+        if (constant_object(v))
+            return;
+        if (initialized_without_effects(v)) {
+            warn_static_storage(v, true);
+            warned_static_storage.insert(v.index());
+            return;
+        }
+    }
     namespace_object(v);
     auto made = symbols[v.index()];
     if (!made || !outside || !constant)
@@ -162,6 +195,20 @@ bool Lowering::constant_object(Variable v)
                EvaluationStatus::Value;
 }
 
+/* `v`'s initialization at run time does nothing but give its value */
+bool Lowering::initialized_without_effects(Variable v)
+{
+    if (!trivially_destructible(v.type()) || !v.initializer())
+        return false;
+    /* (one that folds is data, and its value known where it is read) */
+    StaticBytes folded;
+    if (!v.type().as_reference() &&
+        conditions.static_data(*v.initializer(), v.type(), folded))
+        return false;
+    OperandEffects effects = temporary_effects(*v.initializer());
+    return !effects.side_effects && !effects.calls;
+}
+
 /* the object of `v`, and its initialization or destruction by the code
    that runs before main when it has one */
 void Lowering::namespace_object(Variable v)
@@ -179,6 +226,8 @@ void Lowering::namespace_object(Variable v)
         return;
     if (!by_code)
         return;
+    if (!warned_static_storage.contains(v.index()))
+        warn_static_storage(v, dynamic);
     dynamic_initializers.append(
         {.of = v,
          .object = *symbols[v.index()],
@@ -371,6 +420,14 @@ void Lowering::dynamic_initializer(uint32_t i)
         back_end.run_at(symbol, true, false, 0);
         return;
     }
+    /* [basic.start.dynamic]/1: a specialization's "is unordered"; [impl.clang]:
+       an entry of its own (a static variable template's) */
+    if (!d.thread && back_end.elf() && !asked_of(d.of).init_priority &&
+        d.of.explicitly() != Explicitly::Specialized &&
+        (d.of.specialization() || d.of.instantiated_from())) {
+        back_end.run_at(symbol, true, false, 0);
+        return;
+    }
     dynamic_initializers[i].function = symbol;
 }
 
@@ -514,13 +571,23 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
         }
         symbol_attributes(v, *symbols[v.index()]);
         bool dynamic = made == StaticInitialization::Dynamic;
-        if (!shared)
+        /* (one named before its definition is referenced by a declaration,
+           another symbol of the same name) */
+        bool named = false;
+        for (Variable other : named_locals)
+            named = named || other == v;
+        if (!shared || named)
             back_end.keep(*symbols[v.index()]);
+        /* ([impl.clang]: without optimization one nothing reads is there
+           when its function is) */
+        else if (back_end.is_unoptimized())
+            back_end.keep_with(*symbols[v.index()], *building);
         /* (no control reaches it: its object alone) */
         if (b.is_terminated())
             return;
         if (!dynamic && !destroyed_at_exit(v))
             return;
+        warn_static_storage(v, dynamic);
         earlier_body = StaticLocal{.of = v,
                                    .guard = guard_variable(v, name, linkage),
                                    .initialize = dynamic};
@@ -567,6 +634,23 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
     runtime_call("__cxa_guard_release", {&guard, 1}, none_value, false, b);
     b.branch(done_);
     b.place(done_);
+}
+
+/* [impl.clang]: a member of a local class names the static local of a
+   function nothing calls, whose return type alone is used */
+void Lowering::define_enclosing(Variable local)
+{
+    if (symbols[local.index()])
+        return;
+    for (Optional<Scope> s = local.scope(); s; s = s->enclosing())
+        if (auto f = s->function()) {
+            /* (a specialization is emitted with it, one of this unit alone
+               is not) */
+            Symbol made = function_symbol(*f);
+            if (!has_local_symbol(*f))
+                back_end.keep(made);
+            return;
+        }
 }
 
 void Lowering::every_named_local_defined()

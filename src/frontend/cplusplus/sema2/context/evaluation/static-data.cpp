@@ -27,6 +27,29 @@ bool Evaluator::static_data(Expression init, Type type, StaticBytes &made)
     return fold_part(init, type, 0, made);
 }
 
+/* the element of `size` bytes at `offset`, whose addresses are those from
+   `first`, `count` times again after itself: folded once, for the elements past
+   the initializers may be millions */
+static void repeat(StaticBytes &made, uint64_t offset, uint64_t size,
+                   uint64_t count, uint32_t first)
+{
+    const uint8_t *element = made.bytes.data() + offset;
+    bool zeros = true;
+    for (uint64_t i = 0; i < size; i++)
+        zeros = zeros && !element[i];
+    uint32_t last = made.addresses.size();
+    if (zeros && first == last)
+        return;
+    for (uint64_t n = 1; n <= count; n++) {
+        memcpy(made.bytes.data() + offset + n * size, element, size);
+        for (uint32_t i = first; i < last; i++) {
+            StaticBytes::Address address = made.addresses[i];
+            address.offset += static_cast<uint32_t>(n * size);
+            made.addresses.append(address);
+        }
+    }
+}
+
 /* [impl.clang] */
 bool Evaluator::fold_part(Expression e, Type type, uint64_t offset,
                           StaticBytes &made)
@@ -74,9 +97,15 @@ bool Evaluator::fold_part(Expression e, Type type, uint64_t offset,
                  (element.kind() == ExpressionKind::Literal &&
                   element.value() == ConstantValue{})))
                 break;
+            uint32_t addressed = made.addresses.size();
             if (!fold_part(element, array->element(), offset + i * layout->size,
                            made))
                 return false;
+            if (i < given)
+                continue;
+            repeat(made, offset + i * layout->size, layout->size,
+                   array->bound() - i - 1, addressed);
+            break;
         }
         return true;
     }

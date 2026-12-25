@@ -5,9 +5,11 @@
  */
 #pragma once
 
+#include "bit-field-units.h"
 #include "../context/context.h"
 #include "vtable-layout.h"
 #include "../context/evaluation/evaluator.h"
+#include "../model/index-set.h"
 #include "back-end.h"
 #include "visibility.h"
 
@@ -394,8 +396,14 @@ class Lowering
     void initialize_members(Class c, codegen::gen::Value at,
                             Optional<Function> constructor,
                             codegen::gen::FunctionBuilder &b);
+    bool initialized_without_effects(Variable v);
+    /* those not made unless used, whose warnings were given */
+    IndexSet<DeclarationIndex> warned_static_storage;
     bool constant_object(Variable v);
     bool destroyed_at_exit(Variable v);
+    /* [impl.clang] -Wglobal-constructors, -Wexit-time-destructors: `v` is
+       initialized (`dynamic`) or destroyed by code */
+    void warn_static_storage(Variable v, bool dynamic);
     /* (constants.cpp) */
     /* (wide.cpp: the values held as 16-byte objects) */
     WideKind wide_kind(Type type) const;
@@ -606,6 +614,7 @@ class Lowering
                                    codegen::gen::FunctionBuilder &b);
     static uint32_t alignment_in(DataMember member, uint32_t wanted);
     uint32_t alignment_of(Expression e, uint32_t wanted) const;
+    uint32_t access_alignment(Expression e, codegen::gen::Scalar scalar) const;
     uint32_t pointee_alignment(Expression e, uint32_t wanted) const;
     void aligned_object(DataMember member);
     codegen::gen::Value address(Expression e, codegen::gen::FunctionBuilder &b);
@@ -793,6 +802,11 @@ class Lowering
     void store_packed_bit_field(DataMember field, codegen::gen::Value at,
                                 codegen::gen::Value value, bool is_volatile,
                                 codegen::gen::FunctionBuilder &b);
+    BitFieldUnit bit_field_unit(DataMember field);
+    codegen::gen::Place bit_field_place(DataMember field,
+                                        codegen::gen::Value unit,
+                                        bool is_volatile,
+                                        codegen::gen::FunctionBuilder &b);
     codegen::gen::Value bit_field_value(DataMember field,
                                         codegen::gen::Value unit,
                                         bool is_volatile,
@@ -936,6 +950,8 @@ class Lowering
                    codegen::gen::FunctionBuilder &b);
     OwnedArray<ThreadVariable> thread_variables;
     void static_local(Variable v, codegen::gen::FunctionBuilder &b);
+    /* the function whose body defines `local` is lowered, called or not */
+    void define_enclosing(Variable local);
     /* each of named_locals has been defined */
     void every_named_local_defined();
     Symbol generated_function(const char *prefix, bool &made);
@@ -971,6 +987,8 @@ class Lowering
        local variable's slot in the function being lowered */
     Table<DeclarationIndex, Optional<Symbol>> symbols;
     Table<DeclarationIndex, Optional<codegen::gen::Value>> locals;
+    /* ... a bit-field's unit, once its class is divided (none: no bytes) */
+    Table<DeclarationIndex, BitFieldUnit> bit_field_units;
     /* ... the locals that have one, which the next function forgets */
     OwnedArray<DeclarationIndex> placed_locals;
     void place_local(Declaration v, codegen::gen::Value at);
@@ -992,12 +1010,19 @@ class Lowering
         codegen::gen::Value value;
     };
     Optional<CommonState> common;
+    /* the operand, of the expression being lowered, whose temporary a
+       reference extends */
+    Optional<Expression> extending;
+    /* where the temporaries begin of the array the next variable copies */
+    Optional<uint32_t> copied_array;
     /* the common operand of `conditional`, if it has one, lowered for the
        condition and the second operand to use; the caller restores
        `common` */
     void share_common(Expression conditional, codegen::gen::FunctionBuilder &b);
     Optional<codegen::gen::Value>
     library_copy(Expression e, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value extended_part(Expression e, Expression whole,
+                                      codegen::gen::FunctionBuilder &b);
     codegen::gen::Value extended_conditional(Expression e,
                                              codegen::gen::FunctionBuilder &b);
     /* the value the last compound assignment lowered read (E++'s) */
@@ -1206,6 +1231,13 @@ class Lowering
     void goto_label(Label label, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value condition_value(Expression condition, bool only_tested,
                                         codegen::gen::FunctionBuilder &b);
+    /* a condition, a full-expression, branched on: to `yes` or to `no` */
+    void branch_condition(Expression condition, bool only_tested,
+                          codegen::gen::Label yes, codegen::gen::Label no,
+                          codegen::gen::FunctionBuilder &b);
+    void branch_operands(Expression condition, bool only_tested,
+                         codegen::gen::Label yes, codegen::gen::Label no,
+                         codegen::gen::FunctionBuilder &b);
     void unreached_variables(Statement s, codegen::gen::FunctionBuilder &b);
     void case_label(Statement s, codegen::gen::FunctionBuilder &b);
     void loop(Statement s, codegen::gen::FunctionBuilder &b);
@@ -1392,6 +1424,9 @@ class Lowering
     /* [except.spec]/5: an exception leaving the function calls
        std::terminate */
     bool function_terminates = false;
+    /* the parameters' entries of `live`: not destroyed before that call
+       ([impl.clang]; [except.terminate]/2 leaves it to the implementation) */
+    uint32_t parameters_live = 0;
     /* the next call made is a musttail return's */
     bool pending_tail = false;
     /* an array or class object among its variables, which -fstack-protector
@@ -1417,6 +1452,7 @@ class Lowering
     /* the next call may throw (or not): where it unwinds to */
     void before_call(bool may_throw, codegen::gen::FunctionBuilder &b);
     Optional<codegen::gen::Label> unwind_pad(codegen::gen::FunctionBuilder &b);
+    bool handler_around(uint32_t node) const;
     uint32_t unwind_node(uint32_t depth, codegen::gen::FunctionBuilder &b);
     void landing_pad(uint32_t node, codegen::gen::FunctionBuilder &b);
     void unwind_block(uint32_t node, codegen::gen::FunctionBuilder &b);

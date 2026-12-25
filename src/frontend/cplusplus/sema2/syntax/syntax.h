@@ -1567,6 +1567,26 @@ inline SyntaxElement gnu_attribute_name(SyntaxElement attribute)
     return attribute[0];
 }
 
+/* the elements between an attribute's argument parentheses, the commas too:
+   tokens and bracketed balanced-tokens, of a GNU one expressions */
+template <typename Out>
+void attribute_argument_tokens(SyntaxElement arguments, Out *out)
+{
+    if (!arguments)
+        return;
+    uint32_t open = 0;
+    if (arguments.is(SyntaxKind::GnuAttribute))
+        open = 1;
+    for (uint32_t i = open + 1; i + 1 < arguments.size(); i++) {
+        SyntaxElement e = arguments[i];
+        if (e.is(SyntaxKind::BalancedTokenSeq, SyntaxKind::InitializerList))
+            for (SyntaxElement one : e.elements())
+                out->append(one);
+        else
+            out->append(e);
+    }
+}
+
 /* the elements between an attribute's argument parentheses, without the
    commas ({}: no arguments) */
 template <typename Out>
@@ -3207,6 +3227,9 @@ void abstract_declarator_suffixes(NoptrAbstractDeclarator d, Out *out)
     uint32_t first = 0;
     if (abstract_parenthesized(d))
         first = 3;
+    /* [dcl.decl]/5: a noptr-abstract-pack-declarator, ...[N] */
+    else if (d[0].is(PreprocessingOpOrPunc::Ellipsis))
+        first = 1;
     declarator_suffixes_from(d, first, out);
 }
 

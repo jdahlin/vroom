@@ -270,6 +270,11 @@ struct Type {
     uint32_t first_parameter = 0, parameter_count = 0;
 };
 
+/* the builtin of a VectorShuffle node that is c ? a : b with a vector
+   condition, its operands the node's list (the builtins' are
+   SemanticAnalysis::vector_builtin_kind's) */
+inline constexpr uint8_t vector_select_kind = 27;
+
 /* a GNU or an extended vector, whose operators work lane by lane */
 inline bool is_vector_kind(Type::Kind kind)
 {
@@ -3873,6 +3878,12 @@ class SemanticAnalysis
     {
         return explicitly_specialized_class(declared_or_none(c));
     }
+    /* ... the variable, one of a variable template */
+    bool is_explicit_specialization(sema::Variable v) const
+    {
+        const InstantiationRef record = entity_table[v].instantiation;
+        return record && instantiations[record].explicit_specialization;
+    }
     /* [temp.explicit]/1: e explicitly instantiated, a declaration (extern)
        or a definition */
     void mark_explicit_instantiation(sema::Declared e, bool extern_);
@@ -6478,6 +6489,12 @@ class SemanticAnalysis
         EntityIndex naming = 0;
     };
     OwnedArray<UsingNamed> using_named_members;
+    /* [class.access.base]/6: a set with a static function named in a class
+       (*this) does not convert to here (naming; 0: it does): an error when
+       the call chooses a non-static one */
+    OwnedArray<UsingNamed> inaccessible_objects;
+    bool inaccessible_object(TokenIndex t) const;
+    void note_object_access(TokenIndex t, sema::Class object, sema::Class base);
     Optional<sema::Class> using_naming_class(TokenIndex t) const;
     /* C::operator T: the conversion function of C to T */
     AnalysisResult qualified_conversion_function(QualifiedId n,
@@ -6501,6 +6518,7 @@ class SemanticAnalysis
         /* the scope the name was found bound in (LookupResult::found_in) */
         Optional<sema::Scope> found_in;
     };
+    bool parenthesized_decltype_operand(TokenIndex t) const;
     AnalysisResult named_entity(TokenIndex t, sema::Declared e_declared,
                                 ExpressionMeaning &m, bool record_use = true,
                                 FoundAs found_as = {});
@@ -7143,11 +7161,12 @@ class SemanticAnalysis
        when odr-used, so what its synthesized body uses is needed only
        once it is: while it is analysed (needs_deferred_by), the functions
        its body would need are kept here, and instantiate_pending passes
-       each on when its member is needed */
+       each on when its member is needed.  Likewise what the initializer of
+       an instantiated static data member uses ([temp.inst]/4) */
     struct DeferredNeed {
         EntityIndex by = 0, needed = 0;
     };
-    Optional<sema::Function> needs_deferred_by;
+    Optional<sema::FunctionOrVariable> needs_deferred_by;
     /* [class.base.init]/11: default member initializers that bind a
        reference member to a temporary, an error once the defaulted
        constructor that uses them is needed */
@@ -8767,6 +8786,9 @@ class SemanticAnalysis
                                       const Specified &s, Access access,
                                       uint32_t first,
                                       OwnedArray<SyntaxRef> &bodies);
+    AnalysisResult member_declarator_attributes(SyntaxRef declaration,
+                                                DeclaratorMeaning &m,
+                                                QualifiedType &type);
     AnalysisResult member_declarator(sema::Class c, SyntaxRef declaration,
                                      SyntaxElement d, const Specified &s,
                                      Access access, bool definition,
@@ -9225,6 +9247,8 @@ class SemanticAnalysis
     bool defining_class_postponed = false;
     /* the exception specifications of members with a constraint_pending */
     OwnedArray<PendingNoexcept> lazy_noexcepts;
+    AnalysisResult special_member_attributes(SyntaxElement declaration,
+                                             GnuAttributeSet &g);
     AnalysisResult special_member_declarator(
         sema::Class c, SyntaxRef declaration, SyntaxElement d, Access access,
         bool definition, bool constexpr_specified = false,
@@ -12018,6 +12042,9 @@ class SemanticAnalysis
     /* the specialization whose template parameters' names are spelled as their
        arguments: a function around the one __PRETTY_FUNCTION__ names */
     Optional<sema::Function> pretty_substituted;
+    /* no template arguments in parameter lists: keep_pretty_function's second
+       attempt */
+    bool pretty_as_written = false;
     /* __PRETTY_FUNCTION__'s characters per function, made where the
        analysis meets it (keep_pretty_function) */
     struct PrettyText {
@@ -12251,9 +12278,9 @@ class SemanticAnalysis
        function */
     uint8_t
     default_argument_closure_context(Optional<sema::Function> function) const;
-    bool specialization_visible(sema::FunctionOrVariable e) const;
     bool unit_local(sema::Declared e) const;
     bool unit_local_uncached(sema::Declared e) const;
+    bool member_type_unit_local(const Entity &x) const;
     /* unit_local's answers within one outermost query of it,
        argument_unit_local or type_without_external_linkage (each class is
        asked again for every type its specializations' arguments are made
@@ -13167,6 +13194,13 @@ class SemanticAnalysis
        expression() does */
     AnalysisResult target_expression(SyntaxElement e, QualifiedType target,
                                      ExpressionMeaning &m);
+    /* (its cases, apart: nested instantiations recurse through it) */
+    QualifiedType converting_function_type(SyntaxElement e,
+                                           QualifiedType target);
+    AnalysisResult
+    function_target_expression(SyntaxElement e, QualifiedType ft,
+                               Optional<sema::Class> member_class,
+                               ExpressionMeaning &m);
     /* the functions and function templates (function_templates' index plus
        one) a name denotes without arguments ([over.over]/1) */
     struct FunctionSet {

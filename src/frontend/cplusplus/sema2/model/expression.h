@@ -37,6 +37,21 @@ struct WrittenQualifier {
     static constexpr uint8_t Unnamed = 0xff;
 };
 
+/* [temp.alias]/2, [impl.clang]: the alias that a nested-name-specifier names
+   its innermost dependent type by, which the mangling of an unresolved name
+   keeps: a typedef-name (Name(0): none), or the template-id of an alias
+   template as written */
+struct WrittenAlias {
+    Name name{0};
+    Optional<SpecializationIndex> template_id;
+    /* how many names are written after the template-id */
+    uint8_t members = 0;
+    explicit operator bool() const
+    {
+        return template_id || !(name == Name(0));
+    }
+};
+
 /* [basic.lval]/1: "Every expression belongs to exactly one of the
    fundamental classifications in this taxonomy: lvalue, xvalue, or
    prvalue." */
@@ -537,6 +552,8 @@ enum class WrittenCast : uint8_t {
     Implicit,
     Notation,   /* ( T ) e */
     Functional, /* T ( e ) */
+    Braced,     /* T { e }, or T { }, of a scalar in a template: around what
+                   initializes it, for the symbol it is part of */
     Static,
     Reinterpret,
     Dynamic, /* (of a dependent cast alone) */
@@ -657,6 +674,9 @@ class Expression : public Handle<ExpressionIndex>
     Function allocation_function() const;
     Function deallocation_function() const;
     DeleteForm delete_form() const;
+    /* Delete: the type of the object, which the operand of a destroying
+       operator delete is converted from */
+    Type deleted_type() const;
     /* Destroy: the type its name names, and whether it is dependent */
     Type destroyed_type() const;
     bool destroys_dependent() const;
@@ -767,6 +787,12 @@ class Expression : public Handle<ExpressionIndex>
     {
         return written_cast() != WrittenCast::Implicit;
     }
+    /* a glvalue Conversion no cast wrote: an entity moved from, or the
+       result of std::move and its like, a function's */
+    bool is_moved() const
+    {
+        return conversion() == ConversionKind::Identity && !is_explicit();
+    }
     WrittenCast written_cast() const;
     /* a Unary's operator (its operand is operand()) */
     UnaryOperator unary_operator() const;
@@ -831,20 +857,23 @@ class Expression : public Handle<ExpressionIndex>
     Declaration overload(uint32_t i) const;
     Optional<SpecializationIndex> overload_arguments() const;
     bool overload_address() const;
-    /* a DependentScopeName's nested-name-specifier's type, and the
-       typedef-name that alone names it, else Name(0) */
+    /* a DependentScopeName's nested-name-specifier's type, and the alias
+       it is written by */
     Type scoped_qualifier() const;
-    Name scoped_alias() const;
+    WrittenAlias scoped_alias() const;
     /* a VariableTemplateId's template and arguments, as written */
     SpecializationIndex written_variable() const;
     Type written_variable_type() const;
-    /* a VariableTemplateId's, an UnresolvedName's or a
+    /* a VariableTemplateId's, an UnresolvedName's, an OverloadSet's or a
        DependentScopeName's nested-name-specifier */
     WrittenQualifier written_qualifier() const;
     /* Requires: its local parameters in order, and the scope that
        declares the named ones as variables */
     FunctionParameters requirement_parameters() const;
     Scope requirement_scope() const;
+    /* ... it is written in a parameter-declaration-clause or after it, in
+       the declarator's scope */
+    bool requirement_in_signature() const;
     /* Requirement: its kind; a type requirement's type; a simple,
        compound or nested one's expression; a compound one's noexcept and
        return-type-requirement (a concept-id whose first argument stands
@@ -905,6 +934,8 @@ class Expression : public Handle<ExpressionIndex>
     bool is_array_element() const;
     /* ... of an array or a pointer */
     bool is_subscript() const;
+    /* [expr.sub]/1: ... the array one of its operands is, a glvalue */
+    Optional<Expression> subscripted_array() const;
     /* Call, MemberCall: an operator function's, written with the operator;
        of a rewritten or reversed candidate */
     bool written_as_operator() const;

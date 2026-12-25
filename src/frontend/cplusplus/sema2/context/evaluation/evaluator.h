@@ -377,13 +377,14 @@ class Evaluator
     Optional<Type> root_type(ConstantAddress at) const;
     /* [ext:gnu_attributes]: it is of a weak function or variable, whose
        address may be null or another's */
+    bool unknown_reference(ConstantAddress address) const;
     bool of_weak(ConstantAddress address) const;
     /* ---- glvalues (object.cpp) ---- */
     /* the object or function a glvalue designates; `extend`: bound to a
        reference whose lifetime a temporary gets ([class.temporary]/6) */
     Evaluated locate(Expression glvalue, bool extend = false);
     Evaluated locate_name(Expression name);
-    Evaluated locate_through_pointer(Expression access);
+    Evaluated locate_through_pointer(Expression access, bool extend);
     Evaluated locate_type_info(Expression e);
     Evaluated related_object(Expression access, ConstantAddress object,
                              Class owner);
@@ -482,6 +483,13 @@ class Evaluator
     void destroyed_later(ConstantAddress object, Type type);
     /* the temporaries made since `mark` end with their full-expression */
     bool end_full_expression(uint32_t mark, Expression at);
+    struct TemporaryRange {
+        uint32_t first, end;
+    };
+    /* ... those of `range` no reference extends */
+    bool end_temporaries(TemporaryRange range, Expression at);
+    /* the temporaries of the array the next variable copies */
+    Optional<TemporaryRange> copied_array;
     Flow leave(uint32_t mark, Flow flow);
 
     /* ---- allocation (allocation.cpp) ---- */
@@ -740,6 +748,9 @@ class Evaluator
         Evaluated made;
     };
     Optional<Common> common;
+    /* the array, of the subscript being evaluated, whose temporary a
+       reference extends */
+    Optional<Expression> extending;
     /* the common operand of `conditional`, if it has one, evaluated for
        the condition and the second operand to use; the caller restores
        `common` */

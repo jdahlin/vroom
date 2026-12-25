@@ -25,6 +25,17 @@ TemplateRules::builtin_template_type(BuiltinTemplate which, Template of,
         return context.ill_formed(at, "temp.arg",
                                   "pack expansion used as argument for "
                                   "non-pack parameter of builtin template");
+    /* (its index, known before the types, is a std::size_t) */
+    if (which == BuiltinTemplate::TypePackElement && !given.empty() &&
+        !context.awaits_instantiation(given[0]) &&
+        !context.is_dependent(given[0])) {
+        Type size = Type::fundamental(context.size_type());
+        auto index = builtin_count(size, given[0], at);
+        if (!index)
+            return index.failure();
+        given.set(0, context.value_argument(size.unqualified(),
+                                            ConstantValue::of(*index)));
+    }
     /* (a pack, kept as written until the expansion that names it) */
     bool dependent = which == BuiltinTemplate::DedupPack;
     for (TemplateArgument argument : given) {

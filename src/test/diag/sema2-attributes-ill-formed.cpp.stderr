@@ -1,17 +1,52 @@
 sema2-attributes-ill-formed.cpp:5:13: warning: 'nodiscard' attribute only applies to Objective-C methods, enums, structs, unions, classes, functions, function pointers, and typedefs [-Wignored-attributes]
+    5 | namespace [[nodiscard]] N1 {}
+      |             ^
 sema2-attributes-ill-formed.cpp:6:13: error: 'noreturn' attribute only applies to functions [dcl.attr.noreturn]
+    6 | namespace [[noreturn]] N2 {}
+      |             ^
 sema2-attributes-ill-formed.cpp:7:13: warning: 'maybe_unused' attribute only applies to variables, value declarations, non-static data members, types, enums, enumerators, labels, non-static data members, Objective-C methods, functions, and function pointers [-Wignored-attributes]
+    7 | namespace [[maybe_unused]] N3 {}
+      |             ^
 sema2-attributes-ill-formed.cpp:8:13: error: 'carries_dependency' attribute only applies to parameters, Objective-C methods, and functions [dcl.attr.depend]
+    8 | namespace [[carries_dependency]] N4 {}
+      |             ^
 sema2-attributes-ill-formed.cpp:9:3: warning: 'nodiscard' attribute only applies to Objective-C methods, enums, structs, unions, classes, functions, function pointers, and typedefs [-Wignored-attributes]
+    9 | [[nodiscard]] int v1;
+      |   ^
 sema2-attributes-ill-formed.cpp:10:3: error: 'noreturn' attribute only applies to functions [dcl.attr.noreturn]
+   10 | [[noreturn]] int v2;
+      |   ^
 sema2-attributes-ill-formed.cpp:11:3: error: 'no_unique_address' attribute only applies to non-bit-field non-static data members [dcl.attr.nouniqueaddr]
+   11 | [[no_unique_address]] int v3;
+      |   ^
 sema2-attributes-ill-formed.cpp:12:3: error: 'likely' attribute cannot be applied to a declaration [dcl.attr.likelihood]
+   12 | [[likely]] int v4;
+      |   ^
 sema2-attributes-ill-formed.cpp:13:3: error: 'fallthrough' attribute cannot be applied to a declaration [dcl.attr.fallthrough]
+   13 | [[fallthrough]] int v5;
+      |   ^
 sema2-attributes-ill-formed.cpp:14:27: warning: 'nodiscard' attribute only applies to Objective-C methods, enums, structs, unions, classes, functions, function pointers, and typedefs [-Wignored-attributes]
+   14 | [[maybe_unused]] void f([[nodiscard]] int a, [[noreturn]] int b);
+      |                           ^
 sema2-attributes-ill-formed.cpp:14:48: error: 'noreturn' attribute only applies to functions [dcl.attr.noreturn]
+   14 | [[maybe_unused]] void f([[nodiscard]] int a, [[noreturn]] int b);
+      |                                                ^
 sema2-attributes-ill-formed.cpp:15:3: warning: 'nodiscard' attribute only applies to Objective-C methods, enums, structs, unions, classes, functions, function pointers, and typedefs [-Wignored-attributes]
+   15 | [[nodiscard]];
+      |   ^
 sema2-attributes-ill-formed.cpp:16:10: error: 'noreturn' attribute only applies to functions [dcl.attr.noreturn]
+   16 | int d2 [[noreturn]];
+      |          ^
 sema2-attributes-ill-formed.cpp:17:17: error: 'fallthrough' attribute cannot be applied to a declaration [dcl.attr.fallthrough]
+   17 | typedef int n [[fallthrough]];
+      |                 ^
 sema2-attributes-ill-formed.cpp:18:15: error: 'noreturn' attribute only applies to functions [dcl.attr.noreturn]
+   18 | enum E { e1 [[noreturn]], e2 };
+      |               ^
 sema2-attributes-ill-formed.cpp:20:7: error: 'noreturn' attribute only applies to functions [dcl.attr.noreturn]
+   20 |     [[noreturn]] int m;
+      |       ^
 sema2-attributes-ill-formed.cpp:21:13: error: 'noreturn' attribute only applies to functions [dcl.attr.noreturn]
+   21 |     int b [[noreturn]] : 3;
+      |             ^
+5 warnings and 12 errors generated.

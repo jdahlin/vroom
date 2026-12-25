@@ -915,6 +915,13 @@ class Emitter
     void vector_splat(const Address &x, QualifiedType t, Value v);
     bool vector_unary(const Address &x, QualifiedType t,
                       PreprocessingOpOrPunc op, SemanticIndex operand);
+    bool vector_select(const Address &x, QualifiedType t,
+                       const SemanticNode &n);
+    bool lanes_are_masks(const SemanticNode &n) const;
+    bool vector_select_registers(const Address &x, Address mask,
+                                 QualifiedType mask_type,
+                                 Optional<Compare> chosen, Scalar lane,
+                                 const Address &first, const Address &second);
     bool vector_builtin(const Address &x, QualifiedType t,
                         const SemanticNode &n);
     Value scalar_builtin(const SemanticNode &n, Scalar s);
@@ -1131,6 +1138,7 @@ class Emitter
     SemanticIndex static_root;
     OwnedArray<SemanticIndex> static_bindings;
     void static_extensions(SemanticIndex index);
+    bool take_static(SemanticIndex index);
     SemanticIndex static_backing_literal(SemanticIndex init) const;
     void collect_static_literals(SemanticIndex init);
     Value next_static_temporary(uint32_t &destroyer, SemanticIndex n,
@@ -1505,6 +1513,8 @@ struct AsmOperand {
     /* a matching constraint's output, -1 none */
     int tied = -1;
     Value value;
+    /* an immediate, as the text has it */
+    int64_t printed = 0;
     Place place;
     Scalar scalar = Scalar::I64;
     /* a whole vector, type its lanes' */

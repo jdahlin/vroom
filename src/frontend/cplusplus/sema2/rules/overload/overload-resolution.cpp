@@ -55,7 +55,9 @@ uint32_t OverloadResolution::explicit_object(Function f) const
 
 uint32_t OverloadResolution::object_operand(Function f) const
 {
-    if (operator_form && f.is_called_on_object() && !f.has_explicit_object())
+    /* (a static operator() or operator[] has one too, [over.match.funcs]/4) */
+    bool on_object = f.is_called_on_object() || f.is_static_member();
+    if (operator_form && on_object && !f.has_explicit_object())
         return 1;
     return 0;
 }
@@ -300,7 +302,8 @@ void OverloadResolution::conversion_note(const Candidate &c,
         CvQualifiers lost = from.qualifiers();
         lost.const_ = lost.const_ && !referred.qualifiers().const_;
         lost.volatile_ = lost.volatile_ && !referred.qualifiers().volatile_;
-        if (lost.any() && referred.unqualified() == from.unqualified()) {
+        if (lost.any() &&
+            context.unqualified(referred) == context.unqualified(from)) {
             context.note(f.where(),
                          "candidate {} not viable: {}{} argument ('{}') would "
                          "lose {} qualifier",
@@ -803,6 +806,9 @@ Analysed<Optional<Function>> OverloadResolution::best_operator(Attempt &attempt)
     if (Checked deduced = DeclarationRules(context).return_deduced(at, chosen);
         !deduced)
         return deduced.failure();
+    /* (one defined for its return type alone gets no symbol) */
+    if (context.within.unevaluated)
+        return found;
     auto of = chosen.object_class();
     auto in = context.enclosing_function();
     bool in_deferred = in &&

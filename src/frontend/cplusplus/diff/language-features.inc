@@ -43,6 +43,8 @@ LANGUAGE_FEATURE(SizeTSuffix, "size_t_suffix", Cplusplus23, Never, "P0330R8: lit
 LANGUAGE_FEATURE(NamedUniversalCharacterNames, "named_universal_character_names", Cplusplus23, Never,
                  "P2071R2: named universal character escapes")
 LANGUAGE_FEATURE(DelimitedEscapeSequences, "delimited_escape_sequences", Cplusplus23, Never, "P2290R3: delimited escape sequences")
+LANGUAGE_FEATURE(SimplerImplicitMove, "simpler_implicit_move", Cplusplus23, Never,
+                 "P2266R3: a returned implicitly movable entity is an xvalue")
 /* C++26 */
 LANGUAGE_FEATURE(RawStringDelimiterDollarAtGrave, "raw_string_delimiter_dollar_at_grave", Cplusplus26, Never,
                  "P2558R2: $ @ ` in the basic character set")
@@ -174,6 +176,8 @@ LANGUAGE_FEATURE(DefaultConstructibleLambdas, "default_constructible_lambdas", C
                  "default constructor and copy assignment operator")
 LANGUAGE_FEATURE(InitCapturePacks, "init_capture_packs", Cplusplus20, Never,
                  "P0780R2: an init-capture pack, ...identifier initializer")
+LANGUAGE_FEATURE(ConstexprPlacementNew, "constexpr_placement_new", Cplusplus26, Never,
+                 "P2747R2: a placement new-expression in a constant expression")
 LANGUAGE_FEATURE(ConstantCastFromVoidPointer, "constant_cast_from_void_pointer", Cplusplus26, Never,
                  "P2738R1: a cast from cv void* to a pointer to object is allowed in a "
                  "constant expression")

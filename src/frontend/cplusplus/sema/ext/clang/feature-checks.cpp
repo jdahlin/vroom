@@ -378,7 +378,7 @@ static long long preprocessor_feature(const pp::Opts *o, const char *query,
 } // namespace cplusplus
 
 // NOLINTNEXTLINE(custom-module-namespace-function): compile.h declares it, global as its API
-void cplusplus_feature_checks(pp::Opts *o, bool gnu,
+void cplusplus_feature_checks(pp::Opts *o, bool gnu, bool sema2,
                               const char *const *arguments, int count)
 {
     unsigned dialect = 0;
@@ -390,12 +390,12 @@ void cplusplus_feature_checks(pp::Opts *o, bool gnu,
     for (int i = 0; i < count; i++)
         if (!strcmp(arguments[i], "-fms-extensions"))
             dialect |= pp::CxxDialectMicrosoft;
-        else if (!strcmp(arguments[i], "-fsema2"))
-            dialect |= pp::CxxDialectSema2;
         else if (!strcmp(arguments[i], "-fchar8_t"))
             dialect |= pp::CxxDialectChar8;
         else if (!strcmp(arguments[i], "-fno-char8_t"))
             dialect |= pp::CxxDialectNoChar8;
+    if (sema2)
+        dialect |= pp::CxxDialectSema2;
     o->cxx_dialect = dialect;
     o->cxx_feature = cplusplus::preprocessor_feature;
 }

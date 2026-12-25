@@ -143,7 +143,7 @@ void SemanticAnalysis::defer_needs_of_instantiated_body(sema::Function f)
     if (!defer || !f.index())
         return;
     if (!entity_table[f].member_definition_needed && !entity_table[f].virtual_)
-        needs_deferred_by = f;
+        needs_deferred_by = sema::FunctionOrVariable(f);
     else
         needs_deferred_by = {};
 }
@@ -278,8 +278,8 @@ AnalysisResult SemanticAnalysis::analyse_function_body(SyntaxRef definition,
         record_target_features(definition, function_of(f.value()),
                                first_token(compound));
     size_t before = unsupported.size();
-    ScopedValue<Optional<sema::Function>> deferring(needs_deferred_by,
-                                                    needs_deferred_by);
+    ScopedValue<Optional<sema::FunctionOrVariable>> deferring(
+        needs_deferred_by, needs_deferred_by);
     defer_needs_of_instantiated_body(function_of(f.value()));
     AnalysisResult result =
         analyse_function_body_of(definition, compound, ctor_init, handlers);

@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "codegen/gen.h"
+#include "codegen/lane-operations.h"
 #include "codegen/x86-stencil.h"
 #include "common/bytes.h"
 #include "frontend/c/cc.h"
@@ -126,7 +127,7 @@ constexpr bool is_vague(ObjectLinkage linkage)
            linkage == ObjectLinkage::VagueThread;
 }
 
-class BackEnd
+class BackEnd final : public codegen::gen::LaneTables
 {
   public:
     explicit BackEnd(cc::Context &unit) : unit(unit)
@@ -141,8 +142,11 @@ class BackEnd
     struct VectorRegisters {
         uint32_t bytes = 16;
         uint32_t integer_bytes = 16;
+        /* pshufb is there */
+        bool byte_shuffle = false;
     };
     VectorRegisters vector_registers(Symbol function);
+    uint32_t constant_words(const uint32_t *words, uint32_t count) override;
     bool has_x86_feature(Symbol function, const char *name);
     /* what __builtin_cpu_supports or _is of `name` reads: a bit, or a
        value, of word `word` of the run-time library's table ("": none) */
@@ -199,6 +203,10 @@ class BackEnd
     /* -finstrument-functions, -ftrivial-auto-var-init=zero */
     bool instruments_functions() const;
     bool zeroes_variables() const;
+    /* -fwrapv: signed arithmetic wraps round */
+    bool signed_wraps() const;
+    /* -mstrict-align */
+    bool aligns_accesses() const;
     /* the personality routine, __cxa_begin_catch and std::terminate */
     struct ExceptionSymbols {
         Symbol personality, begin_catch, terminate;
@@ -262,6 +270,8 @@ class BackEnd
     /* a static local ([stmt.dcl]/3): kept even if nothing reads it, as its
        function is */
     void keep(Symbol object);
+    /* ... of a function that may be dropped: when `function` is emitted */
+    void keep_with(Symbol object, Symbol function);
     /* [ext:gnu_attributes]: weak; a visibility other than default; the
        section it is placed in; the instructions a function may use; run
        before main (`first`), after it (`last`), of `priority` (0: the
@@ -338,7 +348,13 @@ class BackEnd
   private:
     void raw_data(uint32_t symbol, CheckedSpan<const uint8_t> bytes,
                   CheckedSpan<const StoredAddress> addresses);
+    struct ConstantWords {
+        std::array<uint32_t, 16> words{};
+        uint32_t count = 0;
+        uint32_t symbol = 0;
+    };
     cc::Context &unit;
+    OwnedArray<ConstantWords> constant_vectors;
     /* raw_data's, for the unit to copy */
     OwnedArray<cc::RawRelocation> relocations;
 };

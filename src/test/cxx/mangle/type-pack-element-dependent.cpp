@@ -31,3 +31,11 @@ template <class T, T... I> struct sequence {};
 template <class T, int I>
 void length(alt<0, __make_integer_seq<sequence, int, I>>, __make_integer_seq<sequence, int, I> *, T) {}
 void use_length() { length<int, 0>({}, nullptr, 1); }
+
+/* the index a template around it gave is a std::size_t */
+template <class...> struct list {};
+template <int N, class... T> struct outer {
+    // MANGLE: _ZN5outerILi0EJiEE5innerIJiEEEv4listIJDpT_EEP19__type_pack_elementILm0EJS4_EE
+    template <class... U> void inner(list<U...>, __type_pack_element<N, U...> *) {}
+};
+void use_inner() { outer<0, int>().inner<int>({}, static_cast<int *>(nullptr)); }

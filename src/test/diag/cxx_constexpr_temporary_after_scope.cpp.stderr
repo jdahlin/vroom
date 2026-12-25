@@ -1,4 +1,9 @@
-cxx_constexpr_temporary_after_scope.cpp:14:15: error: in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
+cxx_constexpr_temporary_after_scope.cpp:14:15: error: constexpr variable 'v' must be initialized by a constant expression [dcl.constexpr]
+   12 |     return *p;
+      |            - read of object outside its lifetime is not allowed in a constant expression
+   13 | }
    14 | constexpr int v = g();
-      |               ^
+      |               ^   - in call to 'g()'
+cxx_constexpr_temporary_after_scope.cpp:12:12: note: read of object outside its lifetime is not allowed in a constant expression
+cxx_constexpr_temporary_after_scope.cpp:14:19: note: in call to 'g()'
 1 error generated.

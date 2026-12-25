@@ -407,6 +407,10 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         else if (!target || !target->bmi2)
             x->operands[1] = Rcx;
     }
+    if (x64::vir_clears_upper_lane(f, *i)) {
+        x->operand_count = 2;
+        x->mem = 2;
+    }
     if (x64_vir_is_constant_splat(f, i)) { /* (from memory, or made) */
         x->operand_count = 1;
         x->mem |= 1;
@@ -463,6 +467,11 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     case vir::Op::Bitcast: /* (the same bits: no instruction in place) */
         if (vir::register_class(f->insns[i->a].type) ==
             vir::register_class(i->type))
+            x->flags |= vir::VirConstraintFlagTied;
+        break;
+    case vir::Op::Vshuffle:
+        /* (pshufd and its kin have a destination of their own) */
+        if (x64_vir_shuffle_in_place(f, *i))
             x->flags |= vir::VirConstraintFlagTied;
         break;
     case vir::Op::Shl:

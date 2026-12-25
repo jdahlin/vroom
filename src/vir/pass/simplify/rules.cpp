@@ -231,27 +231,6 @@ uint32_t value_sign_extended_bytes(const State *state, uint32_t v)
     return sz;
 }
 
-/* icmp's condition cc (eq ne slt sle sgt sge ult ule ugt uge) of two constants of type ty,
-   through the shared constant arithmetic (common/constant-arithmetic.h) */
-bool compare_constants(uint32_t cc, vir::Type ty, int64_t a, int64_t b)
-{
-    static constexpr std::array<common::Comparison, 10> comparisons = {
-        common::Comparison::Equal,   common::Comparison::NotEqual,
-        common::Comparison::Less,    common::Comparison::LessEqual,
-        common::Comparison::Greater, common::Comparison::GreaterEqual,
-        common::Comparison::Less,    common::Comparison::LessEqual,
-        common::Comparison::Greater, common::Comparison::GreaterEqual};
-    cc = std::min<uint32_t>(cc, 9); /* (as before: anything past uge is uge) */
-    bool is_signed = cc >= 2 && cc <= 5;
-    common::IntegerType type{.bits = 8 * vir::type_size(ty),
-                             .is_signed = is_signed};
-
-    return common::integer_compare(
-        comparisons[cc], is_signed,
-        common::integer_extend(type, static_cast<uint64_t>(a)),
-        common::integer_extend(type, static_cast<uint64_t>(b)));
-}
-
 /* the F64 or F32 constant of bits */
 uint32_t constant_float(State *state, vir::Type ty, uint64_t bits)
 {
@@ -748,6 +727,8 @@ constexpr std::array<uint8_t, 10> opposite_condition = {1, 0, 5, 4, 3,
                                                         2, 9, 8, 7, 6};
 constexpr std::array<uint8_t, 10> exchanged_condition = {0, 1, 4, 5, 2,
                                                          3, 8, 9, 6, 7};
+/* which of less, equal and greater (1, 2, 4) each holds for */
+constexpr std::array<uint8_t, 10> orders = {2, 5, 1, 3, 4, 6, 1, 3, 4, 6};
 
 /* what the branches into a block say: each dominator entered from a single predecessor's brif, the
    nearest first (a bounded walk: those hold the facts that matter) */
@@ -784,9 +765,9 @@ struct DominatingBranches {
     }
 };
 
-/* `icmp cc x, k` decided (0 or 1) by those branches on `icmp x, K` or on x itself
+/* `icmp cc x, k` in block b decided (0 or 1) by those branches on `icmp x, K` or on x itself
    (gcc's 20041114-1: var - 1 after `var <= 0` was false); -1 unknown */
-int dominating_comparison(const State *state, uint32_t q, uint32_t x,
+int dominating_comparison(const State *state, uint32_t b, uint32_t x,
                           uint32_t cc, int64_t k)
 {
     const vir::Function *f = state->f;
@@ -794,10 +775,9 @@ int dominating_comparison(const State *state, uint32_t q, uint32_t x,
     if (ty == vir::Type::Ptr)
         ty = vir::Type::I64;
     if (state->constants_only ||
-        (ty != vir::Type::I32 && ty != vir::Type::I64) || cc > 9 ||
-        q >= state->value_count || state->block_of[q] == NONE)
+        (ty != vir::Type::I32 && ty != vir::Type::I64) || cc > 9 || b == NONE)
         return -1;
-    DominatingBranches branch = {.state = state, .block = state->block_of[q]};
+    DominatingBranches branch = {.state = state, .block = b};
     while (branch.next()) {
         const vir::Insn &c = f->insns[branch.condition];
         int64_t fk = 0;
@@ -846,9 +826,6 @@ int dominating_comparison(const State *state, uint32_t q, uint32_t x,
 int dominating_same_comparison(const State *state, uint32_t q, uint32_t x,
                                uint32_t y, uint32_t cc)
 {
-    /* which of less, equal and greater (1, 2, 4) each condition holds for */
-    static constexpr std::array<uint8_t, 10> orders = {2, 5, 1, 3, 4,
-                                                       6, 1, 3, 4, 6};
     const vir::Function *f = state->f;
 
     if (state->constants_only || cc > 9 || q >= state->value_count ||
@@ -1066,6 +1043,121 @@ static bool sign_extended_compare(State *state, uint32_t q, const vir::Insn &in,
     return true;
 }
 
+/* v's compare of integers, when it is one */
+static const vir::Insn *integer_compare(const State *state, uint32_t v)
+{
+    const vir::Insn *in = &state->f->insns[state->resolve(v)];
+
+    if (in->op != vir::Op::Icmp || (in->flags & 15) > 9)
+        return nullptr;
+    return in;
+}
+
+/* one and other, compares of the same two values, never hold together */
+static bool compares_exclude(const State *state, const vir::Insn *one,
+                             const vir::Insn *other)
+{
+    if (!one || !other)
+        return false;
+    const uint32_t a = state->resolve(one->a), b = state->resolve(one->b);
+    const uint32_t x = state->resolve(other->a), y = state->resolve(other->b);
+    const uint32_t first = one->flags & 15;
+    uint32_t second = other->flags & 15;
+
+    if (a == y && b == x)
+        second = exchanged_condition[second];
+    else if (a != x || b != y)
+        return false;
+    /* (below as signed says nothing of below as unsigned) */
+    if (first > 1 && second > 1 && (first >= 6) != (second >= 6))
+        return false;
+    return !(orders[first] & orders[second]);
+}
+
+/* The order of two numbers, x < y ? -1 : x > y and x > y ? 1 : x < y ? -1 : 0, is
+   (x > y) - (x < y): one compare, two setcc.  x86-64 only: arm64's csinv takes the choice itself. */
+static bool order_simplify(State *state, uint32_t q)
+{
+    vir::Function *f = state->f;
+    const vir::Insn in = f->insns[q];
+    const uint32_t other = state->resolve(in.c);
+    int64_t yes = 0, below = 0, equal = 0;
+
+    if (f->target != vir::Target::X8664linux || in.type != vir::Type::I32 ||
+        !value_integer_constant(state, in.b, &yes))
+        return false;
+    uint32_t greater = other, less = in.a;
+    if (static_cast<int32_t>(yes) == 1) {
+        const vir::Insn &inner = f->insns[other];
+        if (inner.op != vir::Op::Select || state->use_counts[other] != 1 ||
+            !value_integer_constant(state, inner.b, &below) ||
+            !value_integer_constant(state, inner.c, &equal) ||
+            static_cast<int32_t>(below) != -1 || equal)
+            return false;
+        greater = in.a;
+        less = state->resolve(inner.a);
+    } else if (static_cast<int32_t>(yes) != -1) {
+        return false;
+    }
+    if (!compares_exclude(state, integer_compare(state, greater),
+                          integer_compare(state, less)))
+        return false;
+    use_count_increment(state, greater), use_count_increment(state, less);
+    use_count_decrement(state, in.a), use_count_decrement(state, in.b);
+    use_count_decrement(state, in.c);
+    f->insns[q] = vir::Insn{.op = vir::Op::Sub,
+                            .type = vir::Type::I32,
+                            .flags = vir::VirInsnFlagNsw,
+                            .a = greater,
+                            .b = less,
+                            .c = 0};
+    return true;
+}
+
+/* x + 1 > y is x >= y, x + 1 <= y is x < y, and the like with x - 1 and with the step on y, when the
+   step cannot overflow and nothing else reads it */
+bool compare_without_step(State *state, uint32_t q)
+{
+    /* by condition: what it is without a step up of a, and without one down */
+    static constexpr std::array<uint8_t, 6> without_up = {0, 0, 0, 2, 5, 0};
+    static constexpr std::array<uint8_t, 6> without_down = {0, 0, 3, 0, 0, 4};
+    vir::Function *f = state->f;
+    vir::Insn &in = f->insns[q];
+    const std::array<uint32_t, 2> sides = {in.a, in.b};
+    int64_t k = 0;
+
+    for (uint32_t side = 0; side < 2 && (in.flags & 15) < 6; side++) {
+        const uint32_t v = state->resolve(sides[side]);
+        const vir::Insn &step = f->insns[v];
+        uint32_t cc = in.flags & 15;
+
+        if (step.op != vir::Op::Add || !(step.flags & vir::VirInsnFlagNsw) ||
+            state->use_counts[v] != 1 ||
+            !value_integer_constant(state, step.b, &k) || (k != 1 && k != -1))
+            continue;
+        if (side)
+            cc = exchanged_condition[cc];
+        if (k == 1)
+            cc = without_up[cc];
+        else
+            cc = without_down[cc];
+        if (!cc)
+            continue;
+        const uint32_t x = state->resolve(step.a);
+        use_count_decrement(state, v);
+        use_count_increment(state, x);
+        if (side) {
+            cc = exchanged_condition[cc];
+            in.b = x;
+        } else {
+            in.a = x;
+        }
+        in.flags = static_cast<uint16_t>((in.flags & ~15U) | cc);
+        return true;
+    }
+    return false;
+}
+
 bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
 {
     const vir::Function *f = state->f;
@@ -1123,6 +1215,8 @@ bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
     if (in.type != vir::Type::I32)
         return false;
     if (!value_integer_constant(state, in.b, &k)) {
+        if (compare_without_step(state, q))
+            return true;
         const int same = dominating_same_comparison(
             state, q, state->resolve(in.a), state->resolve(in.b), cc);
         if (same >= 0)
@@ -1201,10 +1295,164 @@ bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
         f->insns[q].b = moved;
         return true;
     }
-    int decided = dominating_comparison(state, q, x, cc, k);
+    int decided = -1;
+    if (q < state->value_count)
+        decided = dominating_comparison(state, state->block_of[q], x, cc, k);
     if (decided >= 0)
         *r = constant_integer(state, vir::Type::I32, decided);
     return false;
+}
+
+/* a bound below which the integer value v is, and at least zero (depth levels of its making
+   looked through): a masked value, a byte or two loaded, the extension or truncation of one, a
+   remainder */
+bool value_below(const State *state, uint32_t v, uint32_t depth,
+                 uint64_t *below)
+{
+    const vir::Function *f = state->f;
+    const vir::Insn &in = f->insns[state->resolve(v)];
+    int64_t k = 0;
+
+    if (value_integer_constant(state, v, &k) && k >= 0) {
+        *below = static_cast<uint64_t>(k) + 1;
+        return true;
+    }
+    if (!depth)
+        return false;
+    switch (in.op) {
+    case vir::Op::And:
+        if (value_integer_constant(state, in.b, &k) && k >= 0) {
+            *below = static_cast<uint64_t>(k) + 1;
+            return true;
+        }
+        return false;
+    case vir::Op::Load:
+        if ((in.flags & vir::VirInsnFlagMs) ||
+            VIR_INSN_FLAG_WIDTH_LOG2(in.flags) > 1)
+            return false;
+        *below = uint64_t{1} << (8U << VIR_INSN_FLAG_WIDTH_LOG2(in.flags));
+        return in.type == vir::Type::I32 || in.type == vir::Type::I64;
+    case vir::Op::Ext:
+    case vir::Op::Trunc:
+        /* (a sign extension of fewer bytes than the source has reads a byte's sign) */
+        if (in.op == vir::Op::Ext && (in.flags & vir::VirInsnFlagMs) &&
+            (uint32_t{1} << VIR_INSN_FLAG_WIDTH_LOG2(in.flags)) <
+                vir::type_size(f->insns[in.a].type))
+            return false;
+        if (!value_below(state, in.a, depth - 1, below))
+            return false;
+        return *below <= uint64_t{1} << 31;
+    case vir::Op::Urem:
+        if (value_integer_constant(state, in.b, &k) && k > 0) {
+            *below = static_cast<uint64_t>(k);
+            return true;
+        }
+        return false;
+    default:
+        return false;
+    }
+}
+
+/* q becomes op of value and the constant k; false: no room for the constant */
+static bool with_constant(State *state, uint32_t q, vir::Op op, uint32_t value,
+                          uint64_t k)
+{
+    vir::Insn &in = state->f->insns[q];
+    const uint32_t constant =
+        constant_integer(state, in.type, static_cast<int64_t>(k));
+
+    if (!constant)
+        return false;
+    use_count_increment(state, value), use_count_increment(state, constant);
+    use_count_decrement(state, in.a), use_count_decrement(state, in.b);
+    state->f->insns[q] =
+        vir::Insn{.op = op, .type = in.type, .a = value, .b = constant};
+    return true;
+}
+
+/* q, (x << up) >> down without a sign, is a bit-field read as the front end writes it: one shift
+   when x has no bits that the first loses, a mask when it only cuts them off */
+static bool field_read(State *state, uint32_t q, const vir::Insn &in,
+                       const vir::Insn &shifted, int64_t down, int64_t width,
+                       uint32_t *r)
+{
+    int64_t up = 0;
+
+    if (in.op != vir::Op::Lshr || shifted.op != vir::Op::Shl ||
+        shifted.type != in.type ||
+        !value_integer_constant(state, state->resolve(shifted.b), &up) ||
+        up <= 0 || down < up || down >= width)
+        return false;
+    const uint32_t x = state->resolve(shifted.a);
+    if (8 * static_cast<int64_t>(value_zero_extended_bytes(state, x)) + up <=
+        width) {
+        if (down == up) {
+            *r = x;
+            return false;
+        }
+        return with_constant(state, q, vir::Op::Lshr, x,
+                             static_cast<uint64_t>(down - up));
+    }
+    /* (a mask that is an immediate of either target) */
+    if (down != up || width - down > 31)
+        return false;
+    return with_constant(state, q, vir::Op::And, x,
+                         (uint64_t{1} << (width - down)) - 1);
+}
+
+/* q, `and` or `or` with k, of the other one with a constant: the inner one goes when it changes
+   only bits that q sets or clears itself (a bit-field's old value) */
+static bool field_overwritten(State *state, uint32_t q, const vir::Insn &in,
+                              uint64_t k)
+{
+    int64_t j = 0;
+
+    if (state->is_constant(in.a))
+        return false;
+    const vir::Insn inner = state->f->insns[in.a];
+    if (inner.type != in.type || !value_integer_constant(state, inner.b, &j))
+        return false;
+    uint64_t changed = 0;
+    if (in.op == vir::Op::Or && inner.op == vir::Op::And)
+        changed = ~static_cast<uint64_t>(j) & ~k;
+    else if (in.op == vir::Op::And && inner.op == vir::Op::Or)
+        changed = static_cast<uint64_t>(j) & k;
+    else
+        return false;
+    if (in.type == vir::Type::I32)
+        changed &= 0xffffffffu;
+    if (changed)
+        return false;
+    const uint32_t value = state->resolve(inner.a);
+    use_count_increment(state, value), use_count_decrement(state, in.a);
+    state->f->insns[q].a = value;
+    return true;
+}
+
+/* the mask k of q's operand, whose bytes above the low `bytes` are zero: a wide constant without
+   the bits it need not say, and all of 1, 2 or 4 bytes where only zeros that a shift brought in
+   were left out (what reads no more than those then does without it: demanded-bytes) */
+static bool mask_simplify(State *state, uint32_t q, const vir::Insn &in,
+                          uint64_t k, uint32_t bytes)
+{
+    const vir::Insn &from = state->f->insns[in.a];
+    int64_t up = 0;
+
+    if (from.op == vir::Op::Shl && from.type == in.type &&
+        value_integer_constant(state, state->resolve(from.b), &up) && up > 0 &&
+        up < 32) {
+        const uint64_t full = k | ((uint64_t{1} << up) - 1);
+        if (full != k && (full == 0xff || full == 0xffff ||
+                          (full == 0xffffffffu && in.type == vir::Type::I64)))
+            return with_constant(state, q, vir::Op::And, in.a, full);
+    }
+    if (in.type != vir::Type::I64 || bytes > 4 ||
+        static_cast<int64_t>(k) == static_cast<int32_t>(k))
+        return false;
+    const uint64_t held = k & ((uint64_t{1} << 8 * bytes) - 1);
+    if (held == k || held > 0x7fffffff)
+        return false;
+    return with_constant(state, q, vir::Op::And, in.a, held);
 }
 
 bool shift_simplify(State *state, uint32_t q, uint32_t *r)
@@ -1230,6 +1478,14 @@ bool shift_simplify(State *state, uint32_t q, uint32_t *r)
         *r = constant_integer(state, in.type, 0);
         return false;
     }
+    /* every bit of a small number is shifted out (c - (c >> 8) of a byte c) */
+    uint64_t below = 0;
+    if (in.op != vir::Op::Shl && k > 0 && k <= sign_shift &&
+        value_below(state, in.a, 4, &below) &&
+        below <= uint64_t{1} << static_cast<uint64_t>(k)) {
+        *r = constant_integer(state, in.type, 0);
+        return false;
+    }
     /* two shifts the same way by constants are one */
     vir::Insn inner = f->insns[state->resolve(in.a)];
 
@@ -1249,6 +1505,10 @@ bool shift_simplify(State *state, uint32_t q, uint32_t *r)
         f->insns[q].flags = 0;
         return true;
     }
+    if (field_read(state, q, in, inner, k, width, r))
+        return true;
+    if (*r != q)
+        return false;
     if (inner.op != in.op || inner.type != in.type ||
         !value_integer_constant(state, state->resolve(inner.b), &j) || j < 0 ||
         k < 0 || j >= width || k >= width || j + k >= width)
@@ -1309,6 +1569,22 @@ bool ptradd_simplify(State *state, uint32_t q, uint32_t *r)
         return true;
     }
     return false;
+}
+
+/* how far two pointers are apart that are one and a constant each, or one and that one + i */
+void psub_simplify(State *state, uint32_t q, uint32_t *r)
+{
+    const vir::Function *f = state->f;
+    const vir::Insn &in = f->insns[q];
+    const vir::Insn &a = f->insns[in.a];
+    uint64_t x = 0, y = 0;
+
+    if (vir::alias::without_constants(f, in.a, &x) ==
+        vir::alias::without_constants(f, in.b, &y))
+        *r = constant_integer(state, vir::Type::I64,
+                              static_cast<int64_t>(x - y));
+    else if (a.op == vir::Op::Ptradd && a.a == in.b)
+        *r = a.b;
 }
 
 /* c1 + c2 overflows type t (i32 or i64), signed or unsigned */
@@ -1644,49 +1920,6 @@ void constant_second(State *state, uint32_t q)
     }
 }
 
-/* a bound below which the integer value v is, and at least zero (depth levels of its making
-   looked through): a masked value, the extension or truncation of one, a remainder */
-static bool value_below(const State *state, uint32_t v, uint32_t depth,
-                        uint64_t *below)
-{
-    const vir::Function *f = state->f;
-    const vir::Insn &in = f->insns[state->resolve(v)];
-    int64_t k = 0;
-
-    if (value_integer_constant(state, v, &k) && k >= 0) {
-        *below = static_cast<uint64_t>(k) + 1;
-        return true;
-    }
-    if (!depth)
-        return false;
-    switch (in.op) {
-    case vir::Op::And:
-        if (value_integer_constant(state, in.b, &k) && k >= 0) {
-            *below = static_cast<uint64_t>(k) + 1;
-            return true;
-        }
-        return false;
-    case vir::Op::Ext:
-    case vir::Op::Trunc:
-        /* (a sign extension of fewer bytes than the source has reads a byte's sign) */
-        if (in.op == vir::Op::Ext && (in.flags & vir::VirInsnFlagMs) &&
-            (uint32_t{1} << VIR_INSN_FLAG_WIDTH_LOG2(in.flags)) <
-                vir::type_size(f->insns[in.a].type))
-            return false;
-        if (!value_below(state, in.a, depth - 1, below))
-            return false;
-        return *below <= uint64_t{1} << 31;
-    case vir::Op::Urem:
-        if (value_integer_constant(state, in.b, &k) && k > 0) {
-            *below = static_cast<uint64_t>(k);
-            return true;
-        }
-        return false;
-    default:
-        return false;
-    }
-}
-
 /* vector lanes and lanes of zeros, added, subtracted, or'ed or xor'ed: the lanes (a vector filled
    with a scalar is written `V{} + s`) */
 static void zero_lanes_simplify(State *state, const vir::Insn &in, uint32_t *r)
@@ -1763,7 +1996,7 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
     switch (in.op) {
     case vir::Op::I2p:
     case vir::Op::
-        P2i: { /* a pointer and its address as an integer are the same bits */
+        P2i: { /* a pointer and its address as an integer are the same bits, and the round trip is the pointer (SPEC-vir 6.7) */
         if (in.op == vir::Op::I2p && f->insns[in.a].type == vir::Type::Ptr) {
             *r = in.a;
             break;
@@ -1823,6 +2056,10 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
         rewritten = icmp_simplify(state, q, r);
         break;
     case vir::Op::Select: {
+        if (order_simplify(state, q)) {
+            rewritten = true;
+            break;
+        }
         /* c ? 1 : 0 and c ? 0 : 1 are comparisons of c with zero (c itself when it is 0 or 1
            already) */
         if (in.type != vir::Type::I32 ||
@@ -1902,11 +2139,17 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
             rewritten = add_chain_simplify(state, q, in);
         else if (in.op == vir::Op::Or || in.op == vir::Op::Xor)
             rewritten = bitwise_chain_simplify(state, q, in);
+        if (!rewritten && *r == q && in.op == vir::Op::Or &&
+            value_integer_constant(state, in.b, &k))
+            rewritten =
+                field_overwritten(state, q, in, static_cast<uint64_t>(k));
         if (!rewritten && in.op == vir::Op::Xor && in.type == vir::Type::I32 &&
             value_integer_constant(state, in.b, &k) && k == 1)
             rewritten = compare_negate(state, q, in);
         if (in.op == vir::Op::Sub && !rewritten && *r == q)
             sub_of_self_simplify(state, in, r);
+        if (in.op == vir::Op::Ashr && *r == q)
+            rewritten = shift_simplify(state, q, r);
         break;
     case vir::Op::Shl:
     case vir::Op::Lshr:
@@ -1959,10 +2202,16 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
         if (k > 0 && !(mask & (mask + 1)) && z < 8 &&
             mask >= (1ull << 8 * z) - 1)
             *r = in.a; /* the mask keeps every bit that can be set */
+        else
+            rewritten = field_overwritten(state, q, in, mask) ||
+                        mask_simplify(state, q, in, mask, z);
         break;
     }
     case vir::Op::Ptradd:
         rewritten = ptradd_simplify(state, q, r);
+        break;
+    case vir::Op::Psub:
+        psub_simplify(state, q, r);
         break;
     default:
         break;

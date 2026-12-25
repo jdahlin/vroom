@@ -1,17 +1,53 @@
 sema2-abstract-class-objects-ill-formed.cpp:8:7: error: field type 'A' is an abstract class [class.abstract]
+    8 |     A m;
+      |       ^
 sema2-abstract-class-objects-ill-formed.cpp:9:14: error: variable type 'A' is an abstract class [class.abstract]
+    9 |     static A s;
+      |              ^
 sema2-abstract-class-objects-ill-formed.cpp:10:7: error: array of abstract class type 'A' [class.abstract]
+   10 |     A two[2];
+      |       ^
 sema2-abstract-class-objects-ill-formed.cpp:12:3: error: array of abstract class type 'A' [class.abstract]
+   12 | A row[2];
+      |   ^
 sema2-abstract-class-objects-ill-formed.cpp:13:10: error: variable type 'A' is an abstract class [class.abstract]
+   13 | extern A elsewhere;
+      |          ^
 sema2-abstract-class-objects-ill-formed.cpp:14:11: error: array of abstract class type 'A' [class.abstract]
+   14 | typedef A Three[3];
+      |           ^
 sema2-abstract-class-objects-ill-formed.cpp:15:5: error: array of abstract class type 'A' [class.abstract]
+   15 | A (*to_row)[2];
+      |     ^
 sema2-abstract-class-objects-ill-formed.cpp:16:3: error: return type 'A' is an abstract class [class.abstract]
+   16 | A returned() { while (true) ; }
+      |   ^
 sema2-abstract-class-objects-ill-formed.cpp:17:13: error: parameter type 'A' is an abstract class [class.abstract]
+   17 | void taken(A) {}
+      |             ^
 sema2-abstract-class-objects-ill-formed.cpp:20:17: error: variable type 'Self' is an abstract class [class.abstract]
+   20 |     static Self s;
+      |                 ^
 sema2-abstract-class-objects-ill-formed.cpp:21:10: error: return type 'Self' is an abstract class [class.abstract]
+   21 |     Self g() { return *this; }
+      |          ^
 sema2-abstract-class-objects-ill-formed.cpp:24:7: error: field type 'A' is an abstract class [class.abstract]
+   24 |     T t;
+      |       ^
+   25 | };
+   26 | Holds<A> holds;
+      |          - in instantiation of template class 'Holds<A>' requested here
 sema2-abstract-class-objects-ill-formed.cpp:26:10: note: in instantiation of template class 'Holds<A>' requested here
 sema2-abstract-class-objects-ill-formed.cpp:27:37: error: parameter type 'A' is an abstract class [class.abstract]
+   27 | template <class T> void never_used(A) {}
+      |                                     ^
 sema2-abstract-class-objects-ill-formed.cpp:29:18: error: allocating an object of abstract class type 'A' [class.abstract]
+   29 | void use(A &a) { used<A>(a); }
+      |                  ^
 sema2-abstract-class-objects-ill-formed.cpp:28:31: error: parameter type 'A' is an abstract class [class.abstract]
+   28 | template <class T> void used(T) {}
+      |                               ^
+   29 | void use(A &a) { used<A>(a); }
+      |                  - in instantiation of function template specialization 'used' requested here
 sema2-abstract-class-objects-ill-formed.cpp:29:18: note: in instantiation of function template specialization 'used' requested here
+15 errors generated.

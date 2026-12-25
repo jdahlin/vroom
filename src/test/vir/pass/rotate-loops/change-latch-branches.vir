@@ -29,10 +29,12 @@ b0:
 -  store.4 v40, v14
 -  brif v14, b1, b4
 -  b4:
-+  brif v3, b1, b7
++  brif v3, b2, b1
 +b1:
-+  br b2
++  br b8
 +b2:
++  br b3
++b3:
 +  v4:ptr = ptradd v0, 64
 +  v5:ptr = ptradd v0, 68
 +  v6:i32 = load.4u v0
@@ -41,13 +43,11 @@ b0:
 +  v8:i32 = add v7, 1
 +  v9:i32 = and v8, 3
 +  store.4 v4, v9
-+  brif v9, b3, b6
-+b3:
-+  brif v3, b4, b5
++  brif v9, b4, b6
 +b4:
-+  br b2
++  brif v3, b5, b7
 +b5:
-+  br b8
++  br b3
 +b6:
   store.4 v1, v3
   ret

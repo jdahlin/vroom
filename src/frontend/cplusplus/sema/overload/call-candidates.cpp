@@ -326,6 +326,11 @@ AnalysisResult SemanticAnalysis::resolve_call(
             entity_index_in(semantics[f.node]
                                 .as<SemanticNode::Kind::BoundMemberFunction>()
                                 .accessed_through()));
+    if (x.nonstatic_member && inaccessible_object(callee_at))
+        return ill_formed(n,
+                          "the object cannot be converted to the class the "
+                          "member is named in, an inaccessible base class",
+                          "class.access.base");
     Optional<sema::Scope> access_class_of;
     if (object_class)
         access_class_of = object_class.value().scope();

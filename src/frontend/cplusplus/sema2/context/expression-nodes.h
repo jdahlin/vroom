@@ -1071,23 +1071,25 @@ struct UnresolvedNameNode : ExpressionNode {
 
 /* [over.over]: the functions and function templates `candidates` of one
    name, `arguments` a template-id's explicit ones (the first
-   template's written specialization), `address` when & is written */
+   template's written specialization), `address` when & is written; the
+   nested-name-specifier before the name, if it is one a symbol can say */
 struct OverloadSetNode : ExpressionNode {
     template <class At>
-    OverloadSetNode(At at, CheckedSpan<const Declaration> candidates,
-                    Optional<Type> arguments, bool address, bool dependent)
+    OverloadSetNode(
+        At at, CheckedSpan<const Declaration> candidates,
+        Optional<Type> arguments, bool address, bool dependent,
+        WrittenQualifier written = {.levels = WrittenQualifier::Unnamed})
         : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
                          ExpressionKind::OverloadSet,
                          {.overloads = {.candidates = {},
                                         .arguments = {},
-                                        .has_arguments = false,
-                                        .address = address}})
+                                        .address = address,
+                                        .written = written}})
     {
         record.payload.overloads.candidates = made_in().listed(candidates);
-        if (arguments) {
-            record.payload.overloads.arguments = arguments->stored();
-            record.payload.overloads.has_arguments = true;
-        }
+        if (arguments)
+            record.payload.overloads.arguments =
+                arguments->as_dependent_specialization();
         /* [temp.dep.expr]/3: a template-id of a dependent argument */
         if (dependent)
             typed(made_in().dependent_type());
@@ -1117,13 +1119,17 @@ struct DependentMemberNode : ExpressionNode {
 struct DependentScopeNameNode : ExpressionNode {
     template <class At>
     DependentScopeNameNode(At at, Type named, WrittenQualifier written,
-                           Name alias = Name(0))
+                           WrittenAlias alias = {})
         : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
                          ExpressionKind::DependentScopeName,
                          {.scoped = {.named = named.stored(),
                                      .written = written,
-                                     .alias = alias}})
+                                     .alias = alias.name}})
     {
+        if (alias.template_id) {
+            record.payload.scoped.alias_id = *alias.template_id;
+            record.payload.scoped.alias_members = alias.members;
+        }
         typed(made_in().dependent_type());
     }
     /* a name of a class that depends on nothing, whose lookup found `only`
@@ -1158,12 +1164,14 @@ struct VariableTemplateIdNode : ExpressionNode {
 struct RequiresNode : ExpressionNode {
     template <class At>
     RequiresNode(At at, CheckedSpan<const Expression> requirements,
-                 FunctionParameters parameters, Scope scope)
+                 FunctionParameters parameters, Scope scope,
+                 bool in_signature = false)
         : ExpressionNode(at, Type::fundamental(FundamentalType::Bool),
                          ValueCategory::Prvalue, ExpressionKind::Requires,
                          {.requires_ = {.list = {},
                                         .parameters = parameters.first,
                                         .parameter_count = parameters.count,
+                                        .in_signature = in_signature,
                                         .scope = scope.index()}})
     {
         record.payload.requires_.list = made_in().listed(requirements);
@@ -1257,12 +1265,13 @@ struct NewNode : ExpressionNode {
 /* [expr.delete]/1: "Its result is of type void" */
 struct DeleteNode : ExpressionNode {
     template <class At>
-    DeleteNode(At at, Expression operand, DeleteForm form,
+    DeleteNode(At at, Expression operand, Type object, DeleteForm form,
                Optional<Function> deallocation)
         : ExpressionNode(at, Type::fundamental(FundamentalType::Void),
                          ValueCategory::Prvalue, ExpressionKind::Delete,
                          {.deallocating = {.operand = operand.index(),
                                            .deallocation = {},
+                                           .object = object.stored(),
                                            .form = form}})
     {
         if (deallocation)

@@ -263,6 +263,8 @@ Checked DeclarationRules::explicit_class_specialization(
     for (Declaration d : *found)
         if (!of)
             of = d.as_template();
+    if (qualifier && of)
+        qualified_in_own_namespace(name_written, Declaration(*of).scope());
     if (!of || of->templated() != DeclarationKind::Class)
         return context.ill_formed(name_written, "temp.names",
                                   "'{}' is not a class template", name);
@@ -521,7 +523,8 @@ Checked DeclarationRules::explicit_function_specialization(
     bool in_class = context.scope().kind() == ScopeKind::Class;
     Restore<bool> template_ids(instantiating, true);
     DeferredAccessCheck access(context);
-    DeclSpecifiers specifiers{.placeholder_allowed = true};
+    DeclSpecifiers specifiers{.placeholder_allowed = true,
+                              .thread_allowed = true};
     Analysed<Type> returns = Type::fundamental(FundamentalType::Void);
     if (written.decl_specifier_seq())
         returns =
@@ -530,6 +533,8 @@ Checked DeclarationRules::explicit_function_specialization(
         specifiers.typeless = true;
     if (!returns)
         return returns.failure();
+    if (Checked checked = not_thread_local(specifiers); !checked)
+        return checked.failure();
     auto target = specialized_in(declarator_written);
     if (!target)
         return target.failure();
@@ -713,6 +718,11 @@ DeclarationRules::specialized_function(const DeclaratorMeaning &meaning,
                                           specifiers.constexpr_.kind);
             !same)
             return same.failure();
+        if (Checked same = same_exception_specification(
+                id, *chosen, context.parameter_list(meaning.parameters),
+                meaning.effects.symbol.nothrow);
+            !same)
+            return same.failure();
         if (specifiers.inline_)
             Function(*chosen).mark_inline(context);
         return *chosen;
@@ -790,7 +800,8 @@ Checked DeclarationRules::specialization_declarator(
     DeferredAccessCheck access(context);
     DeclSpecifiers specifiers{.attributes = attributes,
                               .placeholder_allowed = true,
-                              .class_template_allowed = true};
+                              .class_template_allowed = true,
+                              .thread_allowed = true};
     /* [class.ctor]/1, [class.dtor]/1: a constructor's, a destructor's or a
        conversion function's has no decl-specifier-seq */
     Analysed<Type> type = Type::fundamental(FundamentalType::Void);
@@ -822,6 +833,8 @@ Checked DeclarationRules::specialization_declarator(
     if (!meaning->function)
         return specialized_static_member(*meaning, specifiers,
                                          parts.initializer);
+    if (Checked checked = not_thread_local(specifiers); !checked)
+        return checked.failure();
     if (Checked checked = return_placeholder(specifiers, *meaning); !checked)
         return checked.failure();
     if (parts.initializer)
@@ -856,13 +869,12 @@ DeclarationRules::specialized_static_member(const DeclaratorMeaning &meaning,
     Optional<Variable> member;
     if (auto found = context.scope().find(name))
         member = found->as_variable();
-    if (member && member->is_thread_local())
-        return context.not_yet(meaning.id, "temp.expl.spec",
-                               "an explicit specialization of a "
-                               "thread_local member");
     if (!member || !member->instantiated_from())
         return context.not_yet(meaning.id, "temp.expl.spec",
                                "this explicit-specialization");
+    if (Checked checked = thread_redeclared(specifiers, meaning.id, *member);
+        !checked)
+        return checked.failure();
     storage_of_specialization(specifiers);
     if (!initializer)
         storage_outside_class(specifiers, *member->scope().owner()->as_class(),
@@ -878,6 +890,13 @@ DeclarationRules::specialized_static_member(const DeclaratorMeaning &meaning,
                                   "explicit specialization of '{}' after "
                                   "instantiation",
                                   Declaration(*member));
+    /* (an initializer in the class, not of an inline member, is still the
+       specialization's: [class.static.data]/4) */
+    Variable declared = *member->instantiated_from()->as_variable();
+    bool in_class = declared.initializer() && !declared.is_inline() &&
+                    !declared.is_initialized_outside();
+    if (member->explicitly() != Explicitly::Specialized && !in_class)
+        context.forget_definition(*member);
     context.declare_inline(*member, static_cast<bool>(specifiers.inline_));
     /* (its array bound is its own, not what the template's definition
        gave the member) */

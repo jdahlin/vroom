@@ -1,0 +1,820 @@
+/*
+ * check-closures.cpp: closures: their parameters by what they are used for,
+ * and how they use the variables around them (reference.expressions.closure,
+ * .types.closure).  What it captures is a place: a variable, or a field or
+ * what a pointer in it leads to (reference.types.closure.capture).
+ */
+#include "checker.h"
+
+namespace rust
+{
+
+/* ---- the closure's type ---- */
+
+/* e's type in the instance being checked: the same one if that is checked
+   again (Program::hidden_type) */
+Type *Checker::closure_type(Expression *e)
+{
+    for (Type *t = e->closure_types; t; t = t->closure->next)
+        if (t->closure->in == checked)
+            return t;
+    e->closure_types = types.closure({.expression = e,
+                                      .in = checked,
+                                      .constant = checked_constant,
+                                      .outer = closure,
+                                      .number = closures.size(),
+                                      .next = e->closure_types});
+    return e->closure_types;
+}
+
+/* what a bound of calls among `bounds`, written in `in`, says a closure that
+   is `of` takes and returns */
+bool Checker::expects_call(const List<Path *> &bounds, Type *of,
+                           const Environment &in, SignatureTypes &out)
+{
+    for (const Path *bound : bounds) {
+        const Trait *t = unit.trait_of_path(*bound);
+        if (!t || t->marker != Marker::Callable)
+            continue;
+        TraitRef wanted = program.convert_trait(*bound, of, in, false);
+        out.parameters = TypeTable::known(wanted.arguments[1])->arguments;
+        for (const TypeBinding &binding : bound->last().bindings)
+            out.result = program.convert(*binding.type, in);
+        return true;
+    }
+    return false;
+}
+
+/* the same of all that is known of the type a closure is to be; false: nothing
+   is */
+bool Checker::expected_call(Type *expected, SignatureTypes &out)
+{
+    if (!expected)
+        return false;
+    expected = TypeTable::known(expected);
+    if (expected->is(Type::Kind::Function)) {
+        out = {.parameters = expected->arguments, .result = expected->element};
+        return true;
+    }
+    if (expected->is(Type::Kind::Object) && expected->trait &&
+        expected->trait->marker == Marker::Callable) {
+        out = {.parameters =
+                   TypeTable::known(expected->arguments[0])->arguments,
+               .result = expected->arguments[1]};
+        return true;
+    }
+    if (!expected->is_open())
+        return false;
+    for (const Hidden &h : hidden)
+        if (TypeTable::known(h.type) == expected &&
+            expects_call(h.syntax->bounds, expected, environment, out))
+            return true;
+    for (size_t n = open_values.size(); n-- > 0;) {
+        Type *of = types.resolve(open_values[n], false);
+        if (expects_argument(Program::environment_of_adt(of), expected, out))
+            return true;
+    }
+    for (size_t n = open_instances.size(); n-- > 0;) {
+        Type *of = types.resolve(open_instances[n], false);
+        if (expects_argument(program.environment_of(of), expected, out))
+            return true;
+    }
+    return false;
+}
+
+/* the same of the bounds of in's generics, one of whose arguments the type is */
+bool Checker::expects_argument(const Environment &in, Type *expected,
+                               SignatureTypes &out)
+{
+    const uint32_t outer = in.outer.count;
+    for (uint32_t i = 0; i < outer + in.inner.count; i++) {
+        const Generic *g = nullptr;
+        if (i < outer)
+            g = &in.outer[i];
+        else
+            g = &in.inner[i - outer];
+        if (TypeTable::known(in.arguments[i]) == expected &&
+            expects_call(g->bounds, expected, in, out))
+            return true;
+    }
+    for (const Generics *generics : {&in.outer, &in.inner})
+        for (const Predicate &p : generics->predicates)
+            if (TypeTable::known(program.convert(*p.type, in)) == expected &&
+                expects_call(p.bounds, expected, in, out))
+                return true;
+    return false;
+}
+
+Type *Checker::check_closure(Expression *e, Type *expected)
+{
+    Type *made = closure_type(e);
+    ClosureType &c = *made->closure;
+    closures.append(made);
+    c.has_captures = false;
+    c.captures = {};
+    SignatureTypes wanted;
+    if (!expected_call(expected, wanted) ||
+        wanted.parameters.count != e->parameters.count)
+        wanted = {};
+    Type *outer_result = result, *outer_closure = closure;
+    OpenLoop *outer_loops = loops;
+    const size_t outer_scope = scope.size();
+    const bool was_ended = ended, was_alternative = in_alternative;
+    const size_t outer_pattern = pattern_scope;
+    loops = nullptr;
+    ended = in_alternative = false;
+    closure = made;
+    pattern_scope = outer_scope;
+    OwnedArray<Type *> parameters;
+    for (uint32_t i = 0; i < e->parameters.count; i++) {
+        const Parameter &p = e->parameters[i];
+        Type *t = nullptr;
+        if (p.type)
+            t = program.convert(*p.type, environment);
+        /* (one that disagrees is reported by the bound) */
+        if (t && wanted.parameters.count)
+            static_cast<void>(types.unify(t, wanted.parameters[i]));
+        if (!t && wanted.parameters.count)
+            t = wanted.parameters[i];
+        if (!t)
+            t = types.unknown();
+        parameters.append(t);
+        check_pattern(p.pattern, t, Binding::Value);
+        irrefutable.append(p.pattern);
+    }
+    c.parameters = unit.pool.list(parameters);
+    result = wanted.result;
+    if (e->annotation)
+        result = program.convert(*e->annotation, environment);
+    if (!result)
+        result = types.unknown();
+    c.result = result;
+    demand(e->left, result);
+    result = outer_result;
+    closure = outer_closure;
+    loops = outer_loops;
+    ended = was_ended;
+    in_alternative = was_alternative;
+    pattern_scope = outer_pattern;
+    scope.resize(outer_scope);
+    return made;
+}
+
+/* `|| panic!()`: nothing says what it returns */
+void Checker::settle_results()
+{
+    for (const Type *t : closures) {
+        const ClosureType &c = *t->closure;
+        if (TypeTable::known(c.result)->is_open() &&
+            TypeTable::known(c.expression->left->type)->is(Type::Kind::Never))
+            static_cast<void>(types.unify(c.result, types.unit_type));
+    }
+}
+
+/* ---- what it captures ---- */
+
+/* goes through a closure's body for the variables it uses that are not its
+   own, and how */
+class CaptureWalk
+{
+  public:
+    CaptureWalk(Program &of, Type *closure_type)
+        : program(of), closure(closure_type)
+    {
+    }
+    /* not a closure: only for what moves in a body */
+    CaptureWalk(Program &of, MovedPlaces &out) : program(of), moves(&out)
+    {
+    }
+    void run();
+    void run(Expression *e, const Block *body)
+    {
+        if (e)
+            value(e);
+        if (body)
+            block(body);
+    }
+
+  private:
+    void capture(Local *local, const PlaceStep *steps, uint32_t count, Use use);
+    /* what the patterns leave of a value of type t, which the closure takes,
+       has a destructor */
+    bool leaves_part(Type *t, const OwnedArray<const Pattern *> &patterns);
+    void require_whole(const Expression *matched, Use use,
+                       const OwnedArray<const Pattern *> &patterns);
+    void append_capture(const Capture &added, OwnedArray<Capture> &captures);
+    /* e moves, if it is a place whose value has a destructor */
+    void note(const Expression *e)
+    {
+        if (moves && e->is_whole() && program.needs_drop(e->type))
+            moves->moved.append(e);
+    }
+    void value(Expression *e);
+    void part(Expression *e, Use use);
+    /* e, a place if it is one, used so where it is */
+    void place(Expression *e, Use use)
+    {
+        through(e, 0, use);
+    }
+    /* e, what `peeled` references of its type lead to used so */
+    void through(Expression *e, uint32_t peeled, Use use);
+    void block(const Block *b);
+    /* another closure's value may be in one of t: what that one captures is
+       found first, for whether it is copied and what calls it */
+    void find_first(Type *t);
+    bool is_copy(Type *t)
+    {
+        find_first(t);
+        return program.is_copy(t);
+    }
+    void condition_pattern(Expression *matched, const Pattern *p);
+    Use pattern_use(const Pattern *p);
+    void require_base(const Expression &e);
+    static bool is_place(const Expression *e);
+
+    Program &program;
+    Type *closure = nullptr;
+    MovedPlaces *moves = nullptr;
+    OwnedArray<Capture> found;
+};
+
+void CaptureWalk::find_first(Type *t)
+{
+    t = TypeTable::known(t);
+    if (t->is(Type::Kind::Closure)) {
+        if (!t->closure->has_captures && t != closure)
+            CaptureWalk(program, t).run();
+        return;
+    }
+    if (t->element)
+        find_first(t->element);
+    for (Type *argument : t->arguments)
+        find_first(argument);
+}
+
+/* a place, as much of it as the closure is to have
+   (reference.types.closure.capture.precision) */
+void CaptureWalk::capture(Local *local, const PlaceStep *steps, uint32_t count,
+                          Use use)
+{
+    if (moves)
+        return;
+    for (const Type *t = local->closure; t; t = t->closure->outer)
+        if (t == closure)
+            return;
+    ClosureType &c = *closure->closure;
+    uint32_t length = 0, first_pointer = count, last_shared = 0;
+    const Type *t = TypeTable::known(local->type);
+    for (; length < count; length++) {
+        const bool is_dereference = steps[length].is_dereference;
+        if (is_dereference && t->is(Type::Kind::Pointer)) {
+            /* (the pointer itself is only read) */
+            use = Use::Read;
+            break;
+        }
+        if (!is_dereference && t->is(Type::Kind::Adt) && t->adt->is_union)
+            break;
+        if (is_dereference)
+            first_pointer = std::min(first_pointer, length);
+        if (is_dereference && t->is(Type::Kind::Reference)) {
+            use = std::min(use, Use::Write);
+            if (!t->is_mutable) {
+                use = Use::Read;
+                last_shared = length + 1;
+            }
+        }
+        t = TypeTable::known(steps[length].type);
+    }
+    c.use = std::max(c.use, use);
+    /* what it takes is not behind a pointer; of what is behind a shared
+       reference it has that reference */
+    if (c.expression->is_move || use == Use::Move)
+        length = std::min(length, first_pointer);
+    else if (use == Use::Read && last_shared)
+        length = last_shared;
+    OwnedArray<PlaceStep> kept;
+    for (uint32_t i = 0; i < length; i++)
+        kept.append(steps[i]);
+    found.append(
+        {.local = local, .steps = program.unit.pool.list(kept), .use = use});
+}
+
+/* how many steps two places have in common */
+static uint32_t common_steps(const Capture &a, const Capture &b)
+{
+    uint32_t n = 0;
+    while (n < a.steps.count && n < b.steps.count &&
+           a.steps[n].leads_as(b.steps[n]))
+        n++;
+    return n;
+}
+
+/* a place and a part of it are one capture; a variable's are in the order of
+   its fields */
+void CaptureWalk::append_capture(const Capture &added,
+                                 OwnedArray<Capture> &captures)
+{
+    Capture whole = added;
+    size_t kept = 0, at = captures.size();
+    bool is_placed = false;
+    for (size_t i = 0; i < captures.size(); i++) {
+        const Capture known = captures[i];
+        if (known.local == whole.local) {
+            const uint32_t n = common_steps(known, whole);
+            if (n == known.steps.count || n == whole.steps.count) {
+                if (n == known.steps.count)
+                    whole.steps = known.steps;
+                whole.use = std::max(whole.use, known.use);
+                if (!is_placed)
+                    at = kept;
+                is_placed = true;
+                continue;
+            }
+            if (!is_placed) {
+                at = kept + 1;
+                if (whole.steps[n].field < known.steps[n].field) {
+                    at = kept;
+                    is_placed = true;
+                }
+            }
+        }
+        captures[kept++] = known;
+    }
+    captures.resize(kept);
+    at = std::min(at, kept);
+    captures.append(whole);
+    for (size_t i = kept; i > at; i--)
+        captures[i] = captures[i - 1];
+    captures[at] = whole;
+}
+
+Local *place_of(Program &program, const Expression &e, uint32_t peeled,
+                OwnedArray<PlaceStep> &steps)
+{
+    Local *local = nullptr;
+    const bool is_part = e.kind == Expression::Kind::Field ||
+                         (e.kind == Expression::Kind::Dereference && !e.callee);
+    if (e.kind == Expression::Kind::Path)
+        local = e.local;
+    else if (is_part && e.left->adjustment == Adjustment::None)
+        local = place_of(program, *e.left, e.peeled, steps);
+    if (!local)
+        return nullptr;
+    if (is_part)
+        steps.append({.is_dereference = e.kind != Expression::Kind::Field,
+                      .field = e.field,
+                      .type = e.type});
+    Type *t = TypeTable::known(e.type);
+    for (uint32_t i = 0; i < peeled; i++) {
+        if (program.is_box(*t))
+            t = TypeTable::known(t->arguments[0]);
+        else
+            t = TypeTable::known(t->element);
+        steps.append({.is_dereference = true, .type = t});
+    }
+    return local;
+}
+
+bool CaptureWalk::leaves_part(Type *t,
+                              const OwnedArray<const Pattern *> &patterns)
+{
+    t = TypeTable::known(t);
+    OwnedArray<const Pattern *> parts;
+    bool is_enum = false;
+    for (const Pattern *p : patterns) {
+        if (p->kind == Pattern::Kind::Or) {
+            for (const Pattern *alternative : p->alternatives)
+                parts.append(alternative);
+            continue;
+        }
+        if (p->kind == Pattern::Kind::Binding && p->binds_reference &&
+            !closure->closure->expression->is_move)
+            continue;
+        if (p->peeled ||
+            (p->kind != Pattern::Kind::Wildcard && p->fields.empty()))
+            return false;
+        is_enum = is_enum || (p->variant && t->adt->is_enum);
+        if (p->kind != Pattern::Kind::Wildcard)
+            parts.append(p);
+    }
+    if (parts.empty())
+        return program.needs_drop(t);
+    /* (which variant it is, is asked of the whole) */
+    if (is_enum || t->is(Type::Kind::Array))
+        return false;
+    uint32_t count = t->arguments.count;
+    if (t->is(Type::Kind::Adt))
+        count = t->adt->variants[0].fields.count;
+    for (uint32_t i = 0; i < count; i++) {
+        OwnedArray<const Pattern *> fields;
+        for (const Pattern *p : parts) {
+            if (p->kind == Pattern::Kind::Or)
+                return false;
+            for (const FieldPattern &f : p->fields)
+                if (f.position == i)
+                    fields.append(f.pattern);
+        }
+        Type *field = nullptr;
+        if (t->is(Type::Kind::Adt))
+            field = program.field_type(t, t->adt->variants[0], i);
+        else
+            field = t->arguments[i];
+        if (leaves_part(field, fields))
+            return true;
+    }
+    return false;
+}
+
+/* a pattern takes parts of a place, and the closure has the whole */
+void CaptureWalk::require_whole(const Expression *matched, Use use,
+                                const OwnedArray<const Pattern *> &patterns)
+{
+    if (moves || (use != Use::Move && !closure->closure->expression->is_move) ||
+        !is_place(matched) || !leaves_part(matched->type, patterns))
+        return;
+    OwnedArray<PlaceStep> steps;
+    if (place_of(program, *matched, 0, steps))
+        program.unit.unsupported(matched->at,
+                                 "a closure's pattern that leaves a part with "
+                                 "a destructor");
+}
+
+/* S { a: 1, ..base } uses base's other fields alone */
+void CaptureWalk::require_base(const Expression &e)
+{
+    for (uint32_t i = 0; i < e.variant->fields.count; i++) {
+        bool is_given = false;
+        for (const FieldValue &f : e.fields)
+            is_given = is_given || f.name == e.variant->fields[i].name;
+        if (is_given && program.needs_drop(program.field_type(
+                            TypeTable::known(e.type), *e.variant, i))) {
+            program.unit.unsupported(e.left->at,
+                                     "a closure that leaves a part with a "
+                                     "destructor in a struct's base");
+            return;
+        }
+    }
+}
+
+bool CaptureWalk::is_place(const Expression *e)
+{
+    switch (e->kind) {
+    case Expression::Kind::Path:
+        return e->local != nullptr;
+    case Expression::Kind::Field:
+        return e->peeled || is_place(e->left);
+    case Expression::Kind::Index:
+    case Expression::Kind::Dereference:
+        return true;
+    default:
+        return false;
+    }
+}
+
+void CaptureWalk::through(Expression *e, uint32_t peeled, Use use)
+{
+    if (!moves && e->adjustment == Adjustment::None) {
+        OwnedArray<PlaceStep> steps;
+        if (Local *local = place_of(program, *e, peeled, steps)) {
+            capture(local, steps.data(), steps.size(), use);
+            return;
+        }
+    }
+    if (!peeled) {
+        part(e, use);
+        return;
+    }
+    /* (what a shared reference leads to is only read; what is moved from
+       there is copied) */
+    const Type *t = TypeTable::known(e->type);
+    for (uint32_t i = 0; i < peeled; i++) {
+        if (!t->is_mutable)
+            use = Use::Read;
+        t = TypeTable::known(t->element);
+    }
+    part(e, std::min(use, Use::Write));
+}
+
+/* ... of a place that is not a variable's */
+void CaptureWalk::part(Expression *e, Use use)
+{
+    if (e->adjustment != Adjustment::None || !is_place(e)) {
+        value(e);
+        return;
+    }
+    switch (e->kind) {
+    case Expression::Kind::Path:
+        return;
+    case Expression::Kind::Field:
+        through(e->left, e->peeled, use);
+        return;
+    case Expression::Kind::Index:
+        if (e->callee) {
+            through(e->left, e->peeled, std::min(use, Use::Write));
+            value(e->right);
+            return;
+        }
+        through(e->left, e->peeled, use);
+        for (Expression *part : {e->right, e->right->left, e->right->right})
+            if (part && part->kind != Expression::Kind::Range &&
+                (part == e->right || e->right->kind == Expression::Kind::Range))
+                value(part);
+        return;
+    default: {
+        if (e->callee) {
+            /* (deref_mut is called where it is written to) */
+            through(e->left, e->peeled, std::min(use, Use::Write));
+            return;
+        }
+        const Type *t = TypeTable::known(e->left->type);
+        for (uint32_t i = 0; i < e->peeled; i++)
+            t = TypeTable::known(t->element);
+        if (program.is_box(*t))
+            through(e->left, e->peeled, use);
+        else
+            through(e->left, 1, use);
+        return;
+    }
+    }
+}
+
+/* how a pattern uses what it matches */
+Use CaptureWalk::pattern_use(const Pattern *p)
+{
+    Use use = Use::Read;
+    if (p->kind == Pattern::Kind::Binding) {
+        const Type *t = TypeTable::known(p->local->type);
+        if (p->binds_reference && t->is_mutable)
+            use = Use::Write;
+        else if (!p->binds_reference && !is_copy(p->local->type))
+            use = Use::Move;
+    }
+    if (p->element)
+        use = std::max(use, pattern_use(p->element));
+    for (const FieldPattern &f : p->fields)
+        use = std::max(use, pattern_use(f.pattern));
+    for (const Pattern *alternative : p->alternatives)
+        use = std::max(use, pattern_use(alternative));
+    /* (what is behind a reference stays there) */
+    if (p->peeled || p->kind == Pattern::Kind::Reference)
+        use = std::min(use, Use::Write);
+    return use;
+}
+
+void CaptureWalk::condition_pattern(Expression *matched, const Pattern *p)
+{
+    if (moves)
+        moves->matched.append({.value = matched, .pattern = p});
+    /* (`let _ = x` does not use x) */
+    OwnedArray<PlaceStep> steps;
+    if (p->kind == Pattern::Kind::Wildcard && matched->is_whole() &&
+        place_of(program, *matched, 0, steps))
+        return;
+    OwnedArray<const Pattern *> patterns;
+    patterns.append(p);
+    const Use use = pattern_use(p);
+    require_whole(matched, use, patterns);
+    place(matched, use);
+}
+
+void CaptureWalk::block(const Block *b)
+{
+    for (const Statement &s : b->statements) {
+        if (s.value && s.pattern)
+            condition_pattern(s.value, s.pattern);
+        else if (s.value)
+            value(s.value);
+        if (s.otherwise)
+            block(s.otherwise);
+    }
+    if (b->tail)
+        value(b->tail);
+}
+
+/* e evaluated for its value */
+void CaptureWalk::value(Expression *e)
+{
+    if (is_place(e)) {
+        note(e);
+        const Adjustment how = e->adjustment;
+        e->adjustment = Adjustment::None;
+        if (how != Adjustment::Read && e->is_reborrowed)
+            through(e, 1, Use::Write);
+        else if (how == Adjustment::Read || is_copy(e->type))
+            place(e, Use::Read);
+        else
+            place(e, Use::Move);
+        e->adjustment = how;
+        return;
+    }
+    switch (e->kind) {
+    case Expression::Kind::Closure:
+        find_first(e->type);
+        for (const Capture &c : TypeTable::known(e->type)->closure->captures) {
+            Use use = c.use;
+            if (!c.is_reference && !is_copy(c.type))
+                use = Use::Move;
+            else if (!c.is_reference)
+                use = Use::Read;
+            capture(c.local, c.steps.items, c.steps.count, use);
+            if (moves && !c.is_reference && program.needs_drop(c.type))
+                moves->captured.append({.capture = &c, .at = e->at});
+        }
+        return;
+    case Expression::Kind::Borrow:
+        if (e->is_mutable)
+            place(e->left, Use::Write);
+        else
+            place(e->left, Use::Read);
+        return;
+    case Expression::Kind::Binary:
+        if (operator_compares(e->op)) {
+            place(e->left, Use::Read);
+            place(e->right, Use::Read);
+            return;
+        }
+        break;
+    case Expression::Kind::Assign:
+        value(e->right);
+        if (!e->field)
+            place(e->left, Use::Write);
+        return;
+    case Expression::Kind::CompoundAssign:
+        value(e->right);
+        place(e->left, Use::Write);
+        return;
+    case Expression::Kind::Call: {
+        for (Expression *item : e->items)
+            value(item);
+        if (e->variant)
+            return;
+        uint32_t peeled = 0;
+        Type *t = TypeTable::known(e->left->type);
+        while (t->is(Type::Kind::Reference)) {
+            t = TypeTable::known(t->element);
+            peeled++;
+        }
+        if (e->calls_by == Use::Move && !peeled)
+            note(e->left);
+        const Adjustment how = e->left->adjustment;
+        e->left->adjustment = Adjustment::None;
+        find_first(t);
+        Use use = program.use_of_call(t);
+        if (use == Use::Move && is_copy(t))
+            use = Use::Read;
+        through(e->left, peeled, use);
+        e->left->adjustment = how;
+        return;
+    }
+    case Expression::Kind::MethodCall: {
+        Use use = Use::Move;
+        if (e->borrows_mutable)
+            use = Use::Write;
+        else if (e->borrows || e->peeled)
+            use = Use::Read;
+        if (use == Use::Move)
+            value(e->left);
+        else
+            through(e->left, e->peeled, use);
+        for (Expression *item : e->items)
+            value(item);
+        return;
+    }
+    case Expression::Kind::Let:
+        condition_pattern(e->left, e->pattern);
+        return;
+    case Expression::Kind::Match: {
+        Use use = Use::Read;
+        OwnedArray<const Pattern *> patterns;
+        for (const Arm &arm : e->arms) {
+            patterns.append(arm.pattern);
+            if (moves)
+                moves->matched.append(
+                    {.value = e->left, .pattern = arm.pattern});
+            use = std::max(use, pattern_use(arm.pattern));
+            if (arm.guard)
+                value(arm.guard);
+            value(arm.body);
+        }
+        require_whole(e->left, use, patterns);
+        place(e->left, use);
+        return;
+    }
+    case Expression::Kind::Struct:
+        /* (the fields that are not given are what is used of the base) */
+        if (!e->left || !is_place(e->left))
+            break;
+        if (moves)
+            moves->bases.append(e);
+        else
+            require_base(*e);
+        place(e->left, Use::Move);
+        for (const FieldValue &f : e->fields)
+            value(f.value);
+        return;
+    case Expression::Kind::Constant: /* (it has variables of its own) */
+        return;
+    default:
+        break;
+    }
+    for (Expression *part : {e->left, e->right, e->third})
+        if (part)
+            value(part);
+    for (Expression *item : e->items)
+        value(item);
+    for (const FieldValue &f : e->fields)
+        value(f.value);
+    if (e->block)
+        block(e->block);
+}
+
+void CaptureWalk::run()
+{
+    ClosureType &c = *closure->closure;
+    for (Type *&t : c.parameters)
+        t = program.types.resolve(t, true);
+    c.result = program.types.resolve(c.result, true);
+    c.use = Use::Read;
+    value(c.expression->left);
+    OwnedArray<Capture> captures;
+    for (const Capture &used : found)
+        append_capture(used, captures);
+    for (Capture &capture : captures) {
+        capture.held = capture.local;
+        Type *t = capture.local->type;
+        if (!capture.steps.empty()) {
+            t = program.types.resolve(
+                capture.steps[capture.steps.count - 1].type, true);
+            capture.held = program.unit.pool.make<Local>();
+            *capture.held = {.name = capture.local->name,
+                             .at = capture.local->at,
+                             .type = t,
+                             .closure = capture.local->closure};
+        }
+        capture.is_reference =
+            !c.expression->is_move && capture.use != Use::Move;
+        capture.type = t;
+        if (capture.is_reference)
+            capture.type =
+                program.types.reference(t, capture.use == Use::Write);
+    }
+    c.captures = program.unit.pool.list(captures);
+    c.has_captures = true;
+}
+
+void find_moves(Program &program, Expression *e, const Block *block,
+                MovedPlaces &out)
+{
+    CaptureWalk(program, out).run(e, block);
+}
+
+void Checker::find_captures()
+{
+    for (Type *closure_made : closures)
+        if (!closure_made->closure->has_captures)
+            CaptureWalk(program, closure_made).run();
+}
+
+/* a closure that captures is no fn pointer; one that changes what it captures
+   is called where it may be */
+void Checker::finish_closure_use(Expression *e)
+{
+    if (e->adjustment == Adjustment::FunctionValue &&
+        e->type->is(Type::Kind::Closure) &&
+        !e->type->closure->captures.empty()) {
+        mismatch(e->at, e->adjusted, e->type);
+        return;
+    }
+    if (e->adjustment == Adjustment::Unsize) {
+        Type *object = e->adjusted, *f = e->type;
+        /* (what the one pointer in a Pin<Box<dyn A>> is to) */
+        while (object->is(Type::Kind::Adt) && f->is(Type::Kind::Adt) &&
+               object->adt == f->adt) {
+            object = TypeTable::known(object->arguments[0]);
+            f = TypeTable::known(f->arguments[0]);
+        }
+        if (object->is(Type::Kind::Reference) ||
+            object->is(Type::Kind::Pointer)) {
+            object = TypeTable::known(object->element);
+            f = TypeTable::known(f->element);
+        }
+        if (object->is(Type::Kind::Object) && object->trait &&
+            f->is(Type::Kind::Closure)) {
+            const TraitRef wanted = program.principal_of(*object, f);
+            if (program.satisfies(wanted, false) == Match::None)
+                unsatisfied(e->at, {.trait = wanted});
+        }
+    }
+    if (e->kind != Expression::Kind::Call || e->variant || e->callee)
+        return;
+    uint32_t count = 0;
+    Type *f = peel(e->left->type, count);
+    e->calls_by = program.use_of_call(f);
+    /* (one known to be FnOnce alone: each call is of a copy of its own) */
+    e->copies_callee = !count && !f->is_open() && e->calls_by == Use::Move &&
+                       program.is_copy(f);
+    if (!count && is_place(e->left) && program.use_of_call(f) == Use::Write)
+        require_mutable(e->left, e->left->at);
+}
+
+} // namespace rust

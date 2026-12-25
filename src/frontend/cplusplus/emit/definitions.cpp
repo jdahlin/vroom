@@ -75,9 +75,6 @@ bool CEmitter::definition_body(sema::Declared e, uint32_t s, int variant)
         for (uint32_t p : with_vtt)
             parameters.append(p);
     }
-    /* (the inliners do not follow the result object) */
-    if (built_in_place(f.operand) && result_in_memory(f.operand))
-        cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagNoinline);
     /* [impl.clang] the parameters destroyed here, not by the caller: their
        address is taken.  An inheriting constructor hands its own on to the
        constructor it inherits, which destroys them */
@@ -909,8 +906,9 @@ bool CEmitter::thread_access(sema::Declared e, codegen::ThreadAccess *out)
     if (!out->symbol)
         return false;
     const Entity &x = l->analysis.entity_table[e];
-    out->model = l->thread_model(x.defined || x.linkage_of_name ==
-                                                  Entity::Linkage::Internal);
+    out->model =
+        l->thread_model(!defined_elsewhere(e) ||
+                        x.linkage_of_name == Entity::Linkage::Internal);
     return true;
 }
 
@@ -1198,6 +1196,10 @@ bool CEmitter::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
     const char *why = "";
     if (codegen::build_function(request, &f, &why)) {
         cc::ast_builder_prebuilt_functions(c, target)->add(s, &f, named_blocks);
+        /* (the calls that the emitter does not make in place itself, those
+           of constructors and destructors among them, are VIR's inliner's) */
+        if (names_always_inline)
+            cc::ast_builder_prebuilt_functions(c, target)->always_inline_note();
         return true;
     }
     return direct_declined(analysis.declared_or_none(e), why, at);
@@ -1838,16 +1840,20 @@ bool CEmitter::translation_unit()
                     analysis.declared_of(analysis.index_of(d.entity))))
                 return false;
         } else if (x.kind == Entity::Kind::Variable) {
-            if (!variable_definition(
-                    analysis.declared_of(analysis.index_of(d.entity))))
+            EntityIndex e = analysis.index_of(d.entity);
+            if (definition_policy(e) == DefinitionPolicy::WhenUsed &&
+                !worklist.used(e)) {
+                while (waiting_places.size() <= e.index())
+                    waiting_places.append(0);
+                waiting_places[e] = i;
+                worklist.wait(e);
+                continue;
+            }
+            variable_place = i;
+            if (!variable_definition(analysis.declared_of(e)))
                 return false;
         }
     }
-    if (!(initializers.empty() && constant_initializers.empty() &&
-          constant_member_initializers.empty() &&
-          prioritized_initializers.empty()) &&
-        !dynamic_initialization())
-        return false;
     /* (after every definition, whose initializers it calls) */
     if (!thread_initialization())
         return false;
@@ -1911,10 +1917,13 @@ bool CEmitter::translation_unit()
     /* a complete object variant uses virtual tables, and so functions that
        wait for a use, which may use further variants */
     for (bool again = true; again;) {
-        if (!lower_waiting_functions() || !complete_variants())
+        if (!lower_waiting() || !complete_variants())
             return false;
         again = worklist.waiting_used();
     }
+    /* (every variable that has an initialization is defined now) */
+    if (!initializers.empty() && !dynamic_initialization())
+        return false;
     /* (not while a function that takes the handle is being built) */
     if (noop_coro_symbol &&
         !direct_function(EntityIndex(), noop_coro_symbol, TokenIndex(), 0,
@@ -1957,12 +1966,16 @@ void CEmitter::non_throwing_inference()
     }
 }
 
-/* the waiting functions a lowered definition uses, until none is left
-   that one uses; the others have no code */
-bool CEmitter::lower_waiting_functions()
+/* the waiting functions and variables a lowered definition uses, until none
+   is left that one uses; the others have no code */
+bool CEmitter::lower_waiting()
 {
     ScopedValue<bool> waiting(lowering_waiting, true);
     return worklist.drain_waiting([&](EntityIndex e) {
+        if (analysis.entity_table[e].kind == Entity::Kind::Variable) {
+            variable_place = waiting_places[e];
+            return variable_definition(analysis.declared_of(e));
+        }
         return function_definition_or_drop(analysis.declared_of(e));
     });
 }

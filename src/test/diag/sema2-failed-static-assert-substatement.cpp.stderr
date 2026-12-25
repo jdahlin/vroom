@@ -1,0 +1,5 @@
+sema2-failed-static-assert-substatement.cpp:4:50: error: static assertion failed due to requirement 'sizeof(int) == 5' [dcl.pre]
+    4 | constexpr int f(int i) { if (true) static_assert(sizeof(int) == 5); return i; }
+      |                                                  ^           - expression evaluates to '4 == 5'
+sema2-failed-static-assert-substatement.cpp:4:62: note: expression evaluates to '4 == 5'
+1 error generated.

@@ -1,3 +1,11 @@
 sema2-comparison-declared-before-ill-formed.cpp:9:17: error: defaulting this equality comparison operator is not allowed because it was already declared outside the class [class.compare.default]
+    6 | bool operator==(const Before &, const Before &);
+      |      - previous declaration is here
+  ...
+    9 |     friend bool operator==(const Before &, const Before &) = default;
+      |                 ^
 sema2-comparison-declared-before-ill-formed.cpp:6:6: note: previous declaration is here
 sema2-comparison-declared-before-ill-formed.cpp:28:26: error: only virtual member functions can be marked 'override' [class.virtual]
+   28 |     std::strong_ordering operator<=>(const Derived &) const override = default;
+      |                          ^
+2 errors generated.

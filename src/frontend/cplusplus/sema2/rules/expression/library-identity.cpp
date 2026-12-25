@@ -102,4 +102,12 @@ Optional<Expression> ExpressionRules::library_identity(Location place,
                         WrittenCast::Implicit);
 }
 
+Failed ExpressionRules::library_identity_addressed(Context &context,
+                                                   Location at)
+{
+    return context.ill_formed(
+        at, "namespace.std",
+        "taking address of non-addressable standard library function");
+}
+
 } // namespace cplusplus::sema2

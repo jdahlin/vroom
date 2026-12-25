@@ -828,9 +828,11 @@ Analysed<Expression> ExpressionRules::member_call(const WrittenCall &call,
     if (functions && waits) {
         Type written_as =
             named.value_or(context.dependent_name_type(qualifier, member.name));
-        Expression target = new (context)
-            DependentMemberNode(member.place, member.object, written_as, false,
-                                member.written_qualifier);
+        /* (E1->f as it is written, for the symbol) */
+        Expression target = new (context) DependentMemberNode(
+            member.place, member.arrow_object.value_or(member.object),
+            written_as, member.arrow_object.has_value(),
+            member.written_qualifier);
         return dependent_call(context.location(call.written.node), target,
                               call.arguments);
     }
@@ -1108,6 +1110,14 @@ Analysed<Expression> ExpressionRules::qualified_name_call(
     }
     if (found->empty())
         return not_found_in(context, identifier, region, "member");
+    /* [expr.type.conv]/1: "A simple-type-specifier or typename-specifier
+       followed by a parenthesized optional expression-list": the parser
+       takes a name for a type's where it knows the class, which an argument
+       of a template template-parameter may be */
+    if (auto named = found->first();
+        named->as_class() || named->as_type_alias() || named->as_enumeration())
+        return type_conversion(call.written.node, call.written.callee(),
+                               call.written.arguments());
     if (!names_functions(*found))
         return call_through(call);
     /* [class.static]/1: "A static member s of class X may be referred to
@@ -1743,8 +1753,21 @@ Analysed<Expression> ExpressionRules::member_function_call(
             return pointer.failure();
         object = new (context) Indirection(place, *pointer, object.type());
     }
+    /* [class.access.base]/6: the object as one of the class that names the
+       function */
+    if (through)
+        if (Checked checked = AccessRules(context).base_accessible(
+                object.where(), *through, naming);
+            !checked)
+            return checked.failure();
     /* [over.match.funcs]/5: the implicit object parameter of a base's
-       member function is bound to the base class subobject */
+       member function is bound to the base class subobject, which is one */
+    if (auto from = object.type().as_class(), to = best->object_class();
+        from && to && from->derives_from(*to))
+        if (Checked checked = InitializationRules(context).base_conversion(
+                place, *from, *to, false);
+            !checked)
+            return checked.failure();
     object = to_member_class(object, *best);
     /* [class.copy.assign]/9: a trivial one named copies the bytes */
     if (best->is_defaulted() && best->is_trivial() && !best->is_virtual() &&
@@ -2092,6 +2115,18 @@ static Optional<Function> made_from(Function f)
     return from->as_function();
 }
 
+/* [class.dtor]/15: a call that uses the default argument `made` destroys the
+   parameter, whose class nothing may have completed before */
+static Analysed<Expression> used_default(Context &context, Location at,
+                                         Parameter parameter,
+                                         Analysed<Expression> made)
+{
+    if (made && !context.within.unevaluated)
+        if (auto c = parameter.type.as_class())
+            context.mark_constructed(*c, at);
+    return made;
+}
+
 Analysed<Expression>
 ExpressionRules::default_argument_of(Function called, uint32_t i, Location at)
 {
@@ -2109,8 +2144,11 @@ ExpressionRules::default_argument_of(Function called, uint32_t i, Location at)
             for (Parameter written : pattern->parameters())
                 if (written.default_argument &&
                     written.where == parameter.where)
-                    return TemplateRules(context).function_default_argument(
-                        called, *written.default_argument);
+                    return used_default(
+                        context, at, parameter,
+                        TemplateRules(context).function_default_argument(
+                            called, called.parameters().size() - i,
+                            *written.default_argument));
         /* (its analysis failed, and was reported) */
         Optional<Class> of;
         if (auto owner = called.scope().owner())
@@ -2138,8 +2176,10 @@ ExpressionRules::default_argument_of(Function called, uint32_t i, Location at)
             return context.not_yet(parameter.where, "dcl.fct.default",
                                    "a default argument used before it is "
                                    "analysed");
-        return TemplateRules(context).function_default_argument(
-            called, *parameter.default_argument);
+        return used_default(context, at, parameter,
+                            TemplateRules(context).function_default_argument(
+                                called, called.parameters().size() - i,
+                                *parameter.default_argument));
     }
     return context.not_yet(called.where(), "dcl.fct.default",
                            "this default argument");

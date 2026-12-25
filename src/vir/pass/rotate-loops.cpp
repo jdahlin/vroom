@@ -1,6 +1,5 @@
 /*
- * rotate-loops: a loop that tests first tests at its end, behind a test in front of it, when a load can
- * then leave it.
+ * rotate-loops: a loop that tests first tests at its end, behind a test in front of it.
  *
  *     b0: br h(0)                              b0: brif 0 < n, g, x
  *     h(i): brif i < n, b, x                   g:  br b(0)
@@ -8,6 +7,10 @@
  *         ...                                      ...
  *         br h(i + 1)                              br h(i + 1)
  *     x:                                       h(i'): brif i' < n, l, x     l: br b(i')
+ *
+ * The loop is then entered without a jump to the test, and the first test often knows more: 0 < n is
+ * a test of n alone (n > 0), and one of two constants (0 < 2048) is not made.  Clang does this to
+ * every loop.
  *
  * The body of a `for` or `while` may not run at all, so a load in it cannot go in front of the loop:
  * the program might not have made it.  With the first test in front the body is the header, which
@@ -23,9 +26,12 @@
  *    ROTATE_INSNS_MAX instructions, none that writes memory, calls or is volatile;
  *  - nothing else goes to the block behind the test;
  *  - what the header computes is read only in the loop, and behind the exit when only the header goes there;
- *  - some load of it leaves the loop then (loop-accesses.h).
- * A loop at a time: each is an edit of its own, up to ROTATE_LOOPS_MAX.  -fno-rotate-loops leaves the pass out.
+ *  - its header is short (ROTATE_SHORT_MAX instructions with the branch), or some load leaves the
+ *    loop then (loop-accesses.h).
+ * A loop at a time: each is an edit of its own, up to ROTATE_LOOPS_MAX.  Behind them the
+ * blocks are put in order again: the way past a loop in front of it, its exit behind.  -fno-rotate-loops leaves the pass out.
  */
+#include "block-copy.h"
 #include "loop-accesses.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
@@ -36,8 +42,9 @@ namespace vir
 namespace
 {
 
-constexpr uint32_t ROTATE_INSNS_MAX = 10, ROTATE_VALUES_MAX = 16,
-                   ROTATE_LOOPS_MAX = 32;
+constexpr uint32_t ROTATE_INSNS_MAX = 10, ROTATE_SHORT_MAX = 4,
+                   ROTATE_VALUES_MAX = 16, ROTATE_LOOPS_MAX = 32;
+static_assert(ROTATE_VALUES_MAX + ROTATE_INSNS_MAX < BLOCK_COPY_MAX);
 
 struct ValueList {
     std::array<uint32_t, ROTATE_VALUES_MAX> value = {};
@@ -165,6 +172,15 @@ bool load_leaves(LoopAccesses *loop, const Rotation &r, uint32_t count)
     return false;
 }
 
+/* a header that is little more than the test: once more in front costs no more than the jump to a
+   test at the end, and the first one often knows more (0 < n: a test of n alone) */
+bool header_is_short(const vir::Function *f, const Rotation &r)
+{
+    const vir::Block &k = f->blocks[r.header];
+
+    return k.insn_count - k.parameter_count <= ROTATE_SHORT_MAX;
+}
+
 bool rotation_find(LoopAccesses *loop, uint32_t h, Rotation *r)
 {
     const vir::Function *f = loop->f;
@@ -186,37 +202,41 @@ bool rotation_find(LoopAccesses *loop, uint32_t h, Rotation *r)
         f->blocks[r->body].predecessor_count != 1 ||
         (f->blocks[r->exit].flags & vir::VirBlockFlagLpad))
         return false;
-    return load_leaves(loop, *r, count) && readers_find(*loop, r);
+    return (header_is_short(f, *r) || load_leaves(loop, *r, count)) &&
+           readers_find(*loop, r);
 }
 
-/* the header made once more: its values there, by their place in the header */
-struct HeaderCopy {
-    vir::Editor *ed;
-    const vir::Block old; /* the header as it was */
-    std::array<uint32_t, ROTATE_VALUES_MAX + ROTATE_INSNS_MAX + 1> value = {};
-
-    uint32_t of(uint32_t v) const
+/* the header made once more */
+struct HeaderCopy : BlockCopy {
+    /* the branch, or the way it always goes: a counter's first value against a constant (canon
+       drops the edge's block with the other way) */
+    vir::Insn decided(const vir::Insn &branch) const
     {
-        if (v >= old.first && v < old.first + old.insn_count)
-            return value[v - old.first];
-        return v;
+        const vir::Function *f = ed->f;
+        const vir::Insn &test = f->insns[branch.a];
+        int64_t a = 0, b = 0;
+
+        if (test.op != vir::Op::Icmp ||
+            !vir::alias::integer_constant(f, test.a, &a) ||
+            !vir::alias::integer_constant(f, test.b, &b))
+            return branch;
+        uint32_t to = branch.c;
+        if (vir::compare_constants(test.flags & 15u, f->insns[test.a].type, a,
+                                   b))
+            to = branch.b;
+        return {.op = vir::Op::Br, .type = vir::Type::Void, .a = to};
     }
 
     /* the instructions behind the parameters at the end of the open block, the test going to `body`
        and `exit` */
     void make(const Rotation &r, uint32_t body, uint32_t exit)
     {
-        vir::Function *f = ed->f;
 
         for (uint32_t v = old.first + old.parameter_count;
              v < old.first + old.insn_count; v++) {
             debug_values_make(v);
-            vir::Insn in = f->insns[v];
-            vir::OperandIterator it = {};
+            vir::Insn in = renamed(v);
 
-            vir::operand_iterator_init(&it, f, &in, false);
-            for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
-                *o = of(*o);
             if (in.op == vir::Op::Brif) {
                 if (in.b == r.body) {
                     in.b = body;
@@ -225,32 +245,27 @@ struct HeaderCopy {
                     in.b = exit;
                     in.c = body;
                 }
+                in = decided(in);
             }
+            constant_to_the_right(&in);
             value[v - old.first] = ed->insert(in, v);
         }
     }
 
-    /* the header's debug values in front of v, for the instruction made next */
-    void debug_values_make(uint32_t v)
+    /* 0 < n as n > 0: a compare takes a constant as its second operand */
+    void constant_to_the_right(vir::Insn *in) const
     {
-        const vir::Function *f = ed->f;
+        int64_t k = 0;
 
-        for (uint32_t i = 0; i < ed->old_debug_value_count; i++)
-            if (f->debug_values[i].before == v)
-                debug_value_make(f->debug_values[i],
-                                 of(f->debug_values[i].value));
-    }
-
-    void debug_value_make(vir::DebugValue d, uint32_t v)
-    {
-        vir::Function *f = ed->f;
-
-        if (d.value) {
-            ed->debug_value_add(d.variable, v);
-        } else if (f->debug_value_count < VIR_MAX_DEBUG_VALUE) {
-            d.before = f->insn_count;
-            f->debug_values[f->debug_value_count++] = d;
-        }
+        if (in->op != vir::Op::Icmp ||
+            !vir::alias::integer_constant(ed->f, in->a, &k) ||
+            vir::alias::integer_constant(ed->f, in->b, &k))
+            return;
+        std::swap(in->a, in->b);
+        in->flags = static_cast<uint16_t>(
+            (in->flags & ~15u) |
+            static_cast<uint32_t>(
+                vir::int_condition_swapped(vir::int_condition(in))));
     }
 };
 
@@ -323,8 +338,7 @@ bool rotate(const LoopAccesses &loop, const Rotation &r, vir::PassContext *ctx)
     const uint32_t entry = vir::block_terminator(f, r.before),
                    test = vir::block_terminator(f, r.header);
     const vir::Block old = f->blocks[r.header], before = f->blocks[r.before];
-    HeaderCopy first{.ed = &ed, .old = old, .value = {}},
-        last{.ed = &ed, .old = old, .value = {}};
+    HeaderCopy first{{.ed = &ed, .old = old}}, last{{.ed = &ed, .old = old}};
     ValueList body_parameter, exit_parameter;
     const uint16_t cold =
         f->blocks[r.exit].flags & uint16_t{vir::VirBlockFlagCold};
@@ -444,9 +458,12 @@ bool rotate_loops_run(vir::Function *f, vir::PassContext *ctx)
         if (!rotate(loop, r, ctx))
             return changed;
     }
-    /* (the test behind a single latch) */
-    if (changed)
+    /* (the test behind a single latch; an exit is behind its loop, not among the loop's blocks,
+       where the allocator would keep the loop's values over it) */
+    if (changed) {
         vir::join_blocks_run(f, ctx);
+        vir::blocks_reverse_postorder(f);
+    }
     return changed;
 }
 

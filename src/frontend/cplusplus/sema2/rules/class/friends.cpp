@@ -230,10 +230,11 @@ void DeclarationRules::friend_declaration(
                                "friends can only be classes or functions");
             continue;
         }
+        auto befriended = friend_function(*meaning, befriending, flags);
         /* (reported, and the function declared for argument-dependent lookup
            to find) */
-        (void)defines_no_default(context, *meaning);
-        auto befriended = friend_function(*meaning, befriending, flags);
+        if (befriended && befriended->where() == context.location(meaning->id))
+            (void)defines_no_default(context, *meaning);
         if (befriended && flags.inline_)
             Function(*befriended).mark_inline(context);
         if (befriended)
@@ -242,20 +243,45 @@ void DeclarationRules::friend_declaration(
     }
 }
 
+static bool has_default(ParameterList parameters)
+{
+    bool found = false;
+    for (Parameter p : parameters)
+        found = found || p.has_default;
+    return found;
+}
+
 /* [dcl.fct.default]/4: "If a friend declaration specifies a default
    argument expression, that declaration shall be a definition" (this one is
    not) */
 static bool defines_no_default(Context &context,
                                const DeclaratorMeaning &meaning)
 {
-    bool defaulted = false;
-    for (Parameter p : context.parameter_list(meaning.parameters))
-        defaulted = defaulted || p.has_default;
-    if (defaulted)
-        context.ill_formed(meaning.id, "dcl.fct.default",
-                           "friend declaration specifying a default "
-                           "argument must be a definition");
-    return !defaulted;
+    if (!has_default(context.parameter_list(meaning.parameters)))
+        return true;
+    context.ill_formed(meaning.id, "dcl.fct.default",
+                       "friend declaration specifying a default argument must "
+                       "be a definition");
+    return false;
+}
+
+/* ... "and shall be the only declaration of the function or function
+   template in the translation unit": `earlier`, which a friend declaration
+   of `parameters` declares again, or a later declaration (clang's words) */
+Checked DeclarationRules::only_friend_declaration(SyntaxElement id,
+                                                  Function earlier,
+                                                  ParameterList parameters)
+{
+    if (!has_default(parameters) &&
+        !(Declaration(earlier).is_hidden() && earlier.is_defined() &&
+          has_default(earlier.parameters())))
+        return done;
+    Failed failed =
+        context.ill_formed(id, "dcl.fct.default",
+                           "friend declaration specifying a default argument "
+                           "must be the only declaration");
+    context.note(earlier.where(), "previous declaration is here");
+    return failed;
 }
 
 /* [dcl.meaning]/1, in clang's words (`context.scope()`: the region named) */
@@ -305,7 +331,7 @@ void DeclarationRules::friend_member(SyntaxElement written, SyntaxElement id,
         dependent_class = named->dependent;
     }
     if (of_region && !dependent_class)
-        region = declarator_qualifier(QualifiedId(id), true);
+        region = declarator_qualifier(QualifiedId(id), QualifiedOf::Friend);
     if (!region)
         return;
     /* (the current instantiation's members are each specialization's) */
@@ -765,7 +791,7 @@ Checked DeclarationRules::instantiated_friend(Substitution &substitution,
 Analysed<Function>
 DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
                                   Class befriending,
-                                  const DeclSpecifiers &flags)
+                                  const DeclSpecifiers &flags, bool defines)
 {
     SyntaxElement id = meaning.id;
     if (meaning.parameters.of_object())
@@ -809,6 +835,7 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
             if (*same)
                 return *other;
         }
+        (void)defaults_to_the_end(context, parameters);
         Function declared = context.declare_hidden_function(
             target, context.location(id), name, meaning.type,
             meaning.parameters, flags.constexpr_.kind);
@@ -825,8 +852,13 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
                                       flags.constexpr_.kind);
             !same)
             return same.failure();
-        context.befriend(befriending, *earlier);
-        return *earlier;
+        (void)only_friend_declaration(id, *earlier, parameters);
+        /* [temp.inst]/3: a class template's definition of it defines the
+           function in each specialization, not here */
+        if (!defines || !befriending.is_pattern()) {
+            context.befriend(befriending, *earlier);
+            return *earlier;
+        }
     }
     /* [class.friend]/11: of a local class, "if there is no prior
        declaration, the program is ill-formed" */
@@ -834,6 +866,8 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
         return context.ill_formed(id, "class.friend",
                                   "cannot define friend function in a local "
                                   "class definition");
+    /* (reported: the friend is declared all the same) */
+    (void)defaults_to_the_end(context, parameters);
     Function declared = context.declare_hidden_function(
         target, context.location(id), name, meaning.type, meaning.parameters,
         flags.constexpr_.kind);

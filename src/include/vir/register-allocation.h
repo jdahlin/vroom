@@ -22,6 +22,7 @@
 #define VCC_VIR_ALLOC_H
 
 #include "common/literal.h"
+#include "vir/loops.h"
 #include "vir/vir.h"
 
 namespace vir
@@ -35,7 +36,9 @@ enum {
 #define VIR_REGISTER_CLASS(r)                                                  \
     ((r) >> 6 & 1) /* 0 integer, 1 float (not for VR_* specials) */
 #define VIR_REGISTER_NUMBER(r) ((r) & 63)
-#define VIR_REGISTER_MAKE(c, n) ((uint8_t)((unsigned)(c) << 6 | (unsigned)(n)))
+#define VIR_REGISTER_MAKE(c, n)                                                \
+    (static_cast<uint8_t>(static_cast<unsigned>(c) << 6 |                      \
+                          static_cast<unsigned>(n)))
 #define VIR_REGISTER_SCRATCH(c)                                                \
     ((c) ? vir::VirRegisterScratch1 : vir::VirRegisterScratch0)
 
@@ -106,23 +109,6 @@ struct TargetRegisters {
         operand_fixes; /* per opcode: nonzero if fixed() can say anything about it (NULL: call it always) */
 };
 
-/* ---- 15.5: the loop forest, as ranges of the block array ---- */
-struct Loop {
-    uint32_t head, end; /* blocks [head, end] */
-    uint32_t parent;    /* enclosing loop, VIR_BLOCK_NONE at the top */
-    uint32_t depth;     /* 1 for an outermost loop */
-};
-struct Loops {
-    vir::Loop *
-        loops; /* in order of head (an enclosing loop before the loops inside it) */
-    uint32_t count;
-    uint32_t *
-        inner; /* per block: its innermost loop, VIR_BLOCK_NONE outside loops */
-};
-/* every edge to the same or an earlier block makes the range target..source; partially
- * overlapping ranges are merged (irreducible regions become one loop); vir_cfg_build first */
-bool loops_build(vir::Function *f, vir::Loops *lp);
-
 /* ---- 15.2: the output ---- */
 enum {
     VirEditReload,
@@ -135,7 +121,8 @@ enum {
 struct Edit {     /* 12 bytes */
     uint32_t pos; /* before instruction pos (VIR_EDIT_SWAP: of it) */
     uint8_t kind, dst, src,
-        pad; /* VIR_EDIT_RELOAD dst <- spill slot of v; VIR_EDIT_REMATERIALIZE dst <- constant v; VIR_EDIT_MOVE dst <- src;
+        dies; /* a reload that only instruction pos reads (dying_reloads_mark) */
+    /* VIR_EDIT_RELOAD dst <- spill slot of v; VIR_EDIT_REMATERIALIZE dst <- constant v; VIR_EDIT_MOVE dst <- src;
 					 * VIR_EDIT_STORE spill slot of v <- src (dst VIR_REGISTER_NONE) */
     uint32_t value; /* the value moved */
 };
@@ -206,6 +193,8 @@ struct AllocOptions {
     bool
         private_spills; /* a resumed call can observe a spill after its ordinary live range */
     bool shrink; /* look for a save point (15.12) */
+    bool
+        shrink_spills; /* with shrink: again when the values are placed, for what only spills and saved registers need */
     const uint8_t *
         no_frame; /* with shrink, per instruction: a call that needs no frame (a sibling call); or NULL */
     /* Optional diagnostic observer, never consulted by allocation policy. v=0 is
@@ -219,6 +208,8 @@ struct AllocOptions {
 bool alloc(vir::Function *f, const vir::Loops *lp,
            const vir::TargetRegisters *rg, const vir::AllocOptions *opt,
            vir::AllocOut *out);
+/* 15.14: `dies` of f's reloads, for a target whose instructions read memory */
+void dying_reloads_mark(vir::Function *f, vir::AllocOut *out);
 /* 15.11: 0 when every operand reads its own value on every path; else the number of
  * failures, the first few described in msg */
 /* returns_twice: the function calls a returns-twice function (or has a setjmp

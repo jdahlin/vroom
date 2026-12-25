@@ -1,4 +1,5 @@
-cxx-bcmp-mixed-element-types.cpp:6:1: error: the expression is not a constant expression: the evaluation applies a rule of [expr.const]/5 ([expr.const])
+cxx-bcmp-mixed-element-types.cpp:6:15: error: static assertion expression is not an integral constant expression [dcl.pre]
     6 | static_assert(__builtin_bcmp(a, b, 2) != 0);
-      | ^
+      |               ^ only arrays of narrow character types can be read as bytes in a constant expression
+cxx-bcmp-mixed-element-types.cpp:6:15: note: only arrays of narrow character types can be read as bytes in a constant expression
 1 error generated.

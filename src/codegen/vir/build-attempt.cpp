@@ -433,14 +433,15 @@ static uint32_t virbuild_pass_row(const char *name)
 
 /* the instructions left of s when what it calls is inlined and it is
    optimized, up to the passes that make values of its slots and simplify
-   them: a small vector or iterator class's functions are ten times that as
-   the front end builds them */
+   them, and selects of its diamonds (a minimum is one instruction): a small
+   vector or iterator class's functions are ten times that as the front end
+   builds them */
 static uint32_t virbuild_optimized_cost(CodegenContext *e, uint32_t s)
 {
     if (VSETJMP(e->bail_jump) || !virbuild_prebuilt_load(e, s) ||
         !virbuild_prebuilt_inline(e, s) ||
         !virbuild_function_emit(e, virbuild_pass_row("canon"),
-                                virbuild_pass_row("simplify-again") + 1))
+                                virbuild_pass_row("if-conversion") + 1))
         return UINT32_MAX;
     return vir::inline_optimized_cost(&e->vir_builder->f);
 }
@@ -505,6 +506,33 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
         !e->vir_failure_reason)
         e->vir_failure_reason = VIRBUILD_FAILURE(build_failed);
     return true;
+}
+
+/* s's VIR as the target's records; false: why.  Whatever fails in a lowering, from its first instruction, comes
+   back here: the build's own frame, where a failure jumped until now, has returned */
+static bool virbuild_function_lower(CodegenContext *e, uint32_t s,
+                                    const char **why)
+{
+    const bool is_x64 = CODEGEN_IS_X64(e->compile_context);
+
+    e->vir_failure_reason = nullptr;
+    e->vir_try = true;
+    if (VSETJMP(e->bail_jump)) {
+        *why = e->vir_failure_reason;
+        if (!*why && is_x64)
+            *why = VIRBUILD_FAILURE(x64_lowering_failed);
+        else if (!*why)
+            *why = VIRBUILD_FAILURE(lowering_failed);
+        e->vir_try = false;
+        return false;
+    }
+    bool ok = false;
+    if (is_x64)
+        ok = x64_vir_function_lower(e, s, why);
+    else
+        ok = a64_vir_function_lower(e, s, why);
+    e->vir_try = false;
+    return ok;
 }
 
 VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
@@ -618,15 +646,10 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
         if (!nerr) {
             const char *why = nullptr;
 
-            bool ok = false;
-
             context->failure_detail[0] = 0;
             if (timed)
                 t0 = port::performance_now();
-            if (CODEGEN_IS_X64(e->compile_context))
-                ok = x64_vir_function_lower(e, s, &why);
-            else
-                ok = a64_vir_function_lower(e, s, &why);
+            const bool ok = virbuild_function_lower(e, s, &why);
             if (timed)
                 virbuild_pass_note(
                     e->unit, VIRBUILD_PASS_ROW_LOWER(npass),

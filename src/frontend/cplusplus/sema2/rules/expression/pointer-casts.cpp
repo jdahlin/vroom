@@ -50,6 +50,7 @@ const char *cast_spelling(WrittenCast kinds)
     case WrittenCast::Dynamic:
         return "dynamic_cast";
     case WrittenCast::Functional:
+    case WrittenCast::Braced:
         return "functional-style cast";
     case WrittenCast::Notation:
     case WrittenCast::Implicit:
@@ -85,7 +86,7 @@ static Optional<Type> next_level(Type type)
    one type has more of are not compared ([impl.clang]; an array's level is
    one with its elements', each qualifier of the target down to there
    counted) */
-static bool casts_away_constness(Type from, Type to)
+bool casts_away_constness(Type from, Type to)
 {
     bool const_above = true;
     for (;;) {

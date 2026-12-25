@@ -32,6 +32,11 @@ struct CplusplusCompileOptions {
     const char *directory;
     int edition; /* the standard's year as -std= gives it: 98 .. 26 */
     int gnu;     /* -std=gnu++NN */
+    /* the unit is analysed by sema2 (doc/PLAN-sema2.md), else by the old
+       analysis: driver/job.cpp's uses_sema2 decides */
+    bool sema2;
+    /* ... the old one, because of -g alone */
+    bool old_for_debug_info;
     /* clang's predefined macros and the command line's -D/-U/-include, as
        #define/#undef/#include lines (the driver's predefine text) */
     const char *predefines;
@@ -66,8 +71,8 @@ struct CplusplusCompileOptions {
 };
 
 /* the C preprocessor's __has_* queries of a C++ unit answered as the front
-   end has them: -std=gnu++NN and the -f options among its arguments */
-void cplusplus_feature_checks(pp::Opts *o, bool gnu,
+   end has them: -std=gnu++NN, the analysis and the -f options among its arguments */
+void cplusplus_feature_checks(pp::Opts *o, bool gnu, bool sema2,
                               const char *const *arguments, int count);
 
 /* -fcxx-prefix='s file, or "" */

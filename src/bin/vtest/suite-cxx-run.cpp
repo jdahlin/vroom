@@ -14,7 +14,6 @@
  *   cxx-run-xfail-levels: L  ... at those -O levels only (digits)
  * NAME.symbols (-O0 only, made by --bless, absent when vcc's names are not clang's: the program runs
  * code where clang has constant data): the symbols the main object defines.
- * NAME.clang.symbols: clang's, where NAME.symbols are those of the old analysis: sema2-run takes them.
  */
 #include "collect.h"
 #include "collector.h"
@@ -170,6 +169,28 @@ const char *cxx_library_find(const Host &h)
     return h.libstdcxx;
 }
 
+/* whether sema2 analyses a compile with `flags` (driver/job.cpp, uses_sema2) */
+bool flags_use_sema2(const Host &h, const Array<char *> &flags)
+{
+    bool edition = true;
+    /* (Windows and macOS targets are the old analysis' still) */
+    bool chosen = !strcmp(h.os, "linux");
+    const char *said = nullptr;
+    for (const char *f : flags) {
+        if (!strncmp(f, "-std=", 5)) {
+            const char *plus = strstr(f, "++");
+            edition = plus && plus[2] == '2';
+        } else if (!strcmp(f, "-g")) {
+            chosen = false;
+        } else if (!strcmp(f, "-fsema2") || !strcmp(f, "-fno-sema2")) {
+            said = f;
+        }
+    }
+    if (said)
+        return said[2] == 's';
+    return edition && chosen;
+}
+
 struct RunContext {
     const Host *h;
     const Options *o;
@@ -247,6 +268,10 @@ void run_declare(Test &test, const RunContext *ctx)
         if (skip_find(passes, name))
             xfail = nullptr;
     }
+    /* (each marks a bug of the old analysis) */
+    const bool sema2 = flags_use_sema2(h, flags);
+    if (sema2)
+        xfail = nullptr;
     if (xfail) {
         /* cxx-run-xfail-levels: 23: the known failure is at -O2 and -O3 only */
         if (char *levels = directive_text(source, "cxx-run-xfail-levels")) {
@@ -269,13 +294,6 @@ void run_declare(Test &test, const RunContext *ctx)
             if (file_exists(arch_symbols))
                 symbols = arch_symbols;
         }
-        /* (sema2-run: where the old analysis's object is not as clang's) */
-        for (const char *flag : flags)
-            if (!strcmp(flag, "-fsema2")) {
-                char *clangs = text_format("%.*s.clang.symbols", stem, path);
-                if (file_exists(clangs))
-                    symbols = clangs;
-            }
         if (o.bless || file_exists(symbols))
             test.symbols(symbols);
     }
@@ -324,6 +342,17 @@ void add_program(const Host &h, const Options &o, Collector &collector,
         free(source);
         return;
     }
+    /* --vflags -fno-sema2: the previous analysis runs its own programs, not
+       those written for what only sema2 takes */
+    bool previous_analysis = false;
+    for (int k = 0; k < o.vflags.n; k++)
+        previous_analysis |= !strcmp(o.vflags.v[k], "-fno-sema2");
+    for (char *f : own)
+        if (previous_analysis && !strcmp(f, "-fsema2")) {
+            collector.drop(text_format("%s: a sema2 program", name));
+            free(source);
+            return;
+        }
     const char *cxx_library = nullptr;
     if (hosted) { /* exceptions: libstdc++'s run time (the unwinder, __cxa_throw), the system's loader */
         cxx_library = cxx_library_find(h);

@@ -1,4 +1,4 @@
-cxx-class-deduction-extern.cpp:6:1: error: a variable of a deduced class type needs an initializer ([dcl.type.class.deduct])
+cxx-class-deduction-extern.cpp:6:12: error: declaration of variable 'absent' with deduced type 'Box' requires an initializer [dcl.type.class.deduct]
     6 | extern Box absent;
-      | ^
+      |            ^
 1 error generated.

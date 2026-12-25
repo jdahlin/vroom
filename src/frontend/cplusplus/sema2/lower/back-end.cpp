@@ -15,6 +15,7 @@
 
 #include "frontend/c/ast-builder.h"
 #include "frontend/c/cc.h"
+#include "frontend/cplusplus/print.h"
 #include "frontend/lex/lex.h"
 #include "obj/obj.h"
 
@@ -66,6 +67,16 @@ bool BackEnd::instruments_functions() const
 bool BackEnd::zeroes_variables() const
 {
     return cc::ast_builder_options(&unit)->autozero != 0;
+}
+
+bool BackEnd::signed_wraps() const
+{
+    return cc::ast_builder_options(&unit)->wrapv != 0;
+}
+
+bool BackEnd::aligns_accesses() const
+{
+    return cc::ast_builder_options(&unit)->strict_align != 0;
 }
 
 BackEnd::ExceptionSymbols BackEnd::exception_symbols()
@@ -144,7 +155,41 @@ BackEnd::VectorRegisters BackEnd::vector_registers(Symbol function)
 {
     uint32_t s = function.reference();
     return {.bytes = cc::ast_builder_vector_bytes(&unit, s),
-            .integer_bytes = cc::ast_builder_integer_vector_bytes(&unit, s)};
+            .integer_bytes = cc::ast_builder_integer_vector_bytes(&unit, s),
+            .byte_shuffle = cc::ast_builder_has_byte_shuffle(&unit, s)};
+}
+
+uint32_t BackEnd::constant_words(const uint32_t *words, uint32_t count)
+{
+    ConstantWords made{.count = count};
+    std::copy_n(words, count, made.words.begin());
+    for (const ConstantWords &v : constant_vectors)
+        if (v.count == count && v.words == made.words)
+            return v.symbol;
+    cc::AstQualifiedType type = cc::ast_builder_type_array(
+        &unit,
+        cc::ast_builder_type_qualified(
+            &unit, cc::ast_builder_type_basic(cc::AstTypeUnsignedInt),
+            cc::AstQualifierConst),
+        count, true);
+    OwnedBuffer name;
+    print(name.get(), ".L__vector.", constant_vectors.size() + 1);
+    made.symbol =
+        cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name.data(),
+                               name.size(), type, cc::AstStorageStatic, 0, 0);
+    std::array<uint8_t, sizeof made.words> bytes{};
+    for (uint32_t i = 0; i < count * 4; i++)
+        bytes[i] = static_cast<uint8_t>(words[i / 4] >> (8 * (i % 4)));
+    cc::ast_builder_toplevel(&unit, made.symbol);
+    cc::ast_builder_symbol_align(&unit, made.symbol, 64);
+    cc::ast_builder_symbol_raw_data(&unit, made.symbol, bytes.data(),
+                                    count * 4);
+    cc::ast_builder_symbol_flags_add(&unit, made.symbol,
+                                     cc::AstSymbolFlagDefined |
+                                         cc::AstSymbolFlagUsed |
+                                         cc::AstSymbolFlagAddressTaken);
+    constant_vectors.append(made);
+    return made.symbol;
 }
 
 Symbol BackEnd::defined_function(const char *name, size_t length, bool internal)
@@ -400,6 +445,12 @@ BackEnd::generic_stencil(const char *name,
 void BackEnd::keep(Symbol object)
 {
     cc::ast_builder_symbol_keep(&unit, object.reference());
+}
+
+void BackEnd::keep_with(Symbol object, Symbol function)
+{
+    cc::ast_builder_symbol_with_function(&unit, object.reference(),
+                                         function.reference());
 }
 
 void BackEnd::selectany(Symbol symbol)

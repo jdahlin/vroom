@@ -3,6 +3,7 @@
 #include <array>
 #include "common/literal.h"
 #include "lowering-internal.h"
+#include "vir/pass.h"
 namespace codegen
 {
 
@@ -48,6 +49,7 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     case vir::Op::Crc32c64:
     case vir::Op::X86:
     case vir::Op::X86Gather:
+    case vir::Op::X86GatherMask:
     case vir::Op::X87:
         return true;
     case vir::Op::Acas:
@@ -879,6 +881,7 @@ static bool vir_upper_half_is_clear(const vir::Function *f, uint32_t v,
     case vir::Op::Ashr:
     case vir::Op::Neg:
     case vir::Op::Not:
+    case vir::Op::Select: /* (cmovl writes 32 bits either way) */
     case vir::Op::Icmp:
     case vir::Op::Fcmp:
     case vir::Op::F2s:
@@ -896,6 +899,118 @@ static bool vir_upper_half_is_clear(const vir::Function *f, uint32_t v,
         return false;
     }
 }
+namespace
+{
+
+/* the value whose register holds v's bits: under casts between vectors of one size, and when
+   `scalar` allows it for a float that is a vector's low lane and for the low half of 64 bits, unless
+   f->scratch says that the half stays; v itself when it is no copy */
+uint32_t copied_value(const vir::Function *f, uint32_t v, bool scalar)
+{
+    for (;;) {
+        const vir::Insn &in = f->insns[v];
+        const bool cast = in.op == vir::Op::Bitcast &&
+                          vir::type_is_vector(in.type) &&
+                          vir::type_is_vector(f->insns[in.a].type);
+        const bool low = scalar && in.op == vir::Op::Vextract && !in.b &&
+                         vir::register_class(in.type);
+        const bool half =
+            scalar && in.op == vir::Op::Trunc && in.type == vir::Type::I32 &&
+            f->insns[in.a].type == vir::Type::I64 && !f->scratch[v];
+
+        if (!cast && !low && !half)
+            return v;
+        v = in.a;
+    }
+}
+
+/* in reads the low part of a register, whatever is above it, and its own type says how much (a
+   store and a compare are marked) */
+bool reads_low_part(const vir::Function *f, const vir::Insn &in)
+{
+    switch (in.op) {
+    case vir::Op::Fadd:
+    case vir::Op::Fsub:
+    case vir::Op::Fmul:
+    case vir::Op::Fdiv:
+        return !vir::type_is_vector(in.type);
+    case vir::Op::Add:
+    case vir::Op::Sub:
+    case vir::Op::Mul:
+    case vir::Op::And:
+    case vir::Op::Or:
+    case vir::Op::Xor:
+    case vir::Op::Shl:
+    case vir::Op::Lshr:
+    case vir::Op::Ashr:
+        return in.type == vir::Type::I32;
+    case vir::Op::Store: /* (of a float) */
+        return !vir::type_is_vector(f->insns[in.b].type) &&
+               vir::register_class(f->insns[in.b].type);
+    case vir::Op::Icmp:
+        return f->insns[in.a].type == vir::Type::I32;
+    default:
+        return false;
+    }
+}
+
+/* f->scratch: the values that something reads, but for those that need the low part alone, when
+   `whole` asks for the others */
+void readers_mark(vir::Function *f, bool whole)
+{
+    memset(f->scratch, 0, size_t{f->insn_count} * 4);
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+        vir::OperandIterator it{};
+
+        if (whole && reads_low_part(f, f->insns[i]))
+            continue;
+        vir::operand_iterator_init(&it, f, &f->insns[i], false);
+        for (uint32_t *p = nullptr; (p = vir::operand_iterator_next(&it));)
+            f->scratch[*p] = 1;
+    }
+}
+
+} // namespace
+
+/* A cast between vectors is no instruction, but its result is a value of its own to the allocator:
+   where both live on, a second register and a copy.  What reads the cast reads what it casts
+   (arm64 does so with i2p and p2i), a scalar operation the vector that its operand is the low lane
+   of.  So is the low half of a number (a counter of 64 bits that a sum reads as an int): what reads
+   it reads the number, when that leaves no reader of the half, else both registers live on.  The types no longer fit after this, which only the lowering sees. */
+VPRIV void x64_vir_copies_bypass(vir::Function *f)
+{
+    bool changed = false;
+
+    readers_mark(f, true);
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+        vir::OperandIterator it{};
+        const bool scalar = reads_low_part(f, f->insns[i]);
+
+        if (scalar && f->insns[i].op == vir::Op::Icmp)
+            f->insns[i].flags |= vir::VirInsnFlagLowHalf;
+
+        vir::operand_iterator_init(&it, f, &f->insns[i], false);
+        for (uint32_t *p = nullptr; (p = vir::operand_iterator_next(&it));) {
+            const uint32_t v = copied_value(f, *p, scalar);
+            changed |= v != *p;
+            *p = v;
+        }
+        if (scalar && f->insns[i].op == vir::Op::Store &&
+            vir::type_is_vector(f->insns[f->insns[i].b].type))
+            f->insns[i].flags |= vir::VirInsnFlagLowLane;
+    }
+    if (!changed)
+        return;
+    /* (a variable that was a copy nothing reads now is in what it was a copy of) */
+    if (f->debug_value_count)
+        readers_mark(f, false);
+    for (auto &record : common::vspan(f->debug_values, f->debug_value_count))
+        if (record.value && !f->scratch[record.value])
+            record.value = copied_value(f, record.value, true);
+    vir::dead_values_remove(f);
+    vir::function_compact(f);
+}
+
 /* v, an i64 lshr by a constant k below 32 whose one use is the next instruction, an and
    with a constant below 2^(32-k): a 32-bit shift gives the bits the and keeps (and clears the
    rest); *k its count */
@@ -1057,6 +1172,28 @@ bool vir_value_read_once(const X64VirContext *context, uint32_t v)
 }
 } // namespace
 
+/* whether pointer p may be to a slot of f's frame; one that comes out of memory or a call is not,
+   as a call that could be a tail call has no slot whose address went there */
+static bool pointer_may_be_to_frame(const vir::Function *f, uint32_t p)
+{
+    while (f->insns[p].op == vir::Op::Ptradd)
+        p = f->insns[p].a;
+    const vir::Op op = f->insns[p].op;
+    return op != vir::Op::Param && op != vir::Op::Load &&
+           op != vir::Op::Symaddr && op != vir::Op::Call;
+}
+
+/* in puts zero into the upper 8 bytes of a vector of 16, which takes no register for it */
+VPRIV bool vir_clears_upper_lane(const vir::Function *f, const vir::Insn &in)
+{
+    if (in.op != vir::Op::Vinsert || in.c != 1 ||
+        vir::type_size(vir::type_element(in.type)) != 8)
+        return false;
+    const vir::Insn &upper = f->insns[in.b];
+    return (upper.op == vir::Op::Iconst || upper.op == vir::Op::Fconst) &&
+           !x64_vir_constant_bits(&upper);
+}
+
 VPRIV bool vir_value_dies_at_reader(X64VirContext *context, uint32_t b,
                                     uint32_t v)
 {
@@ -1073,6 +1210,13 @@ VPRIV bool vir_value_dies_at_reader(X64VirContext *context, uint32_t b,
         vir::Op op = f->insns[reader].op;
         /* (a switch lowered as a chain compares its selector once per case) */
         if (op == vir::Op::Switch)
+            return false;
+        /* (a tail call jumps when the frame is gone, and a signal handler may have written there:
+           its target is not read from the frame) */
+        if (op == vir::Op::Call && f->insns[v].op == vir::Op::Load &&
+            pointer_may_be_to_frame(f, f->insns[v].a) &&
+            virbuild_call_is_sibling(context->context, f, context->ret32,
+                                     context->tail, b, reader))
             return false;
         /* (a block argument: the edge's copy to the parameter's register reads v, and v's
            register stays live when the parameter lives in it: a loop's invariant) */
@@ -1166,6 +1310,43 @@ VPRIV CodegenLvalue x64_vir_memory_operand(X64VirContext *context,
                        .register_number = (uint8_t)(reg));
 }
 
+/* address is in a slot whose last writes were of eight bytes each */
+static bool x64_vir_slot_has_words(const X64VirContext *context,
+                                   uint32_t address)
+{
+    const vir::Insn &at = context->function->insns[address];
+    return at.op == vir::Op::Slotaddr &&
+           (context->slots_of_words[at.a / 64 % 2] >> at.a % 64 & 1);
+}
+
+/* A load is served from the store buffer when one store wrote all of it, and waits for the cache
+ * otherwise, a dozen cycles.  So a copy of 16 bytes that were just written as two halves (an
+ * __int128, a pointer and a length) goes by halves too, and what it wrote is again such an object.
+ * Which slots are is noted in the order of the code, as the stores and copies are lowered. */
+static bool x64_vir_copies_words(const X64VirContext *context,
+                                 const vir::Insn &in)
+{
+    return in.op == vir::Op::Memcpy &&
+           x64_vir_constant_bits(&context->function->insns[in.c]) == 16 &&
+           x64_vir_slot_has_words(context, in.b);
+}
+
+VPRIV void x64_vir_words_note(X64VirContext *context, const vir::Insn &in)
+{
+    const vir::Insn &to = context->function->insns[in.a];
+
+    if (to.op != vir::Op::Slotaddr)
+        return;
+    const bool words =
+        (in.op == vir::Op::Store && VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == 3) ||
+        x64_vir_copies_words(context, in);
+    uint64_t &noted = context->slots_of_words[to.a / 64 % 2];
+    const uint64_t bit = uint64_t{1} << to.a % 64;
+    noted &= ~bit;
+    if (words)
+        noted |= bit;
+}
+
 /* Small constant blocks do not need REP's fixed registers or their clobbers.
  * SSE2 handles complete 16-byte pieces; scalar tails never overread. */
 VPRIV void x64_vir_memory_block_lower(X64VirContext *context,
@@ -1176,7 +1357,8 @@ VPRIV void x64_vir_memory_block_lower(X64VirContext *context,
         x64_vir_constant_bits(&context->function->insns[i->c]));
     bool copy = i->op == vir::Op::Memcpy;
     /* (-mgeneral-regs-only, -mno-sse: 8-byte moves through a general register) */
-    bool vector = !x64_target_has_no_simd(e);
+    const bool words = x64_vir_copies_words(context, *i);
+    bool vector = !x64_target_has_no_simd(e) && !words;
     if (!copy) {
         if (n >= 16 && vector)
             x64_record_emit_three_registers(e, X64OpFxor, 16, Xmm0 + 14,
@@ -1224,15 +1406,15 @@ VPRIV void x64_vir_memory_block_lower(X64VirContext *context,
 }
 
 /*
- * Whether the last record computed reg and its flags answer `reg CONDITION constant`: *condition
+ * Whether the last record computed reg, which holds `value`, and its flags answer `reg CONDITION constant`: *condition
  * is then the condition to ask them for.  A label or an allocator's move would be the last record.
  *   - a bitwise operation leaves what `test reg, reg` does;
  *   - an addition or subtraction, compared with 0: equal and unequal, and an order by the sign
- *     alone (the overflow flag is the addition's);
+ *     alone (the overflow flag is the addition's), or any signed one when it cannot overflow;
  *   - a step of -1, compared with -1: the borrow, or the missing carry, of a counter that was 0.
  */
-VPRIV bool x64_vir_flags_are_of_result(X64VirContext *context, int reg,
-                                       int size, int64_t constant,
+VPRIV bool x64_vir_flags_are_of_result(X64VirContext *context, uint32_t value,
+                                       int reg, int size, int64_t constant,
                                        uint8_t *condition)
 {
     const CodegenContext *e = context->context;
@@ -1278,6 +1460,15 @@ VPRIV bool x64_vir_flags_are_of_result(X64VirContext *context, int reg,
     }
     if (constant)
         return false;
+    /* (a - b made as -b + a, or a + -b as a - b, overflows elsewhere when b is the least number;
+       so does adding that as a constant.  The low half of a longer sum may overflow) */
+    const vir::Insn &sum = context->function->insns[value];
+    if ((asked == X64ConditionG || asked == X64ConditionLe) &&
+        ((sum.op == vir::Op::Sub && last->opcode != X64OpAdd) ||
+         (sum.op == vir::Op::Add && last->opcode != X64OpSub)) &&
+        (sum.flags & vir::VirInsnFlagNsw) &&
+        x64_vir_type_size(sum.type) == size && last->immediate != INT32_MIN)
+        return true;
     if (asked == X64ConditionL)
         *condition = X64ConditionS;
     else if (asked == X64ConditionGe)
@@ -1366,7 +1557,8 @@ VPRIV uint8_t x64_vir_condition_lower(X64VirContext *context, uint32_t b,
     } else {
         int size = x64_vir_type_size(context->function->insns[value].type);
 
-        if (!codegen::x64_vir_flags_are_of_result(context, reg, size, 0, &cc))
+        if (!codegen::x64_vir_flags_are_of_result(context, value, reg, size, 0,
+                                                  &cc))
             x64_record_emit_three_registers(e, X64OpTest, size, X64RegisterNone,
                                             reg, reg);
     }

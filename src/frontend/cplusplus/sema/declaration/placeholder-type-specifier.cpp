@@ -869,8 +869,7 @@ AnalysisResult SemanticAnalysis::deduced_initialization(
            initializer is named after the variable in every translation
            unit */
     } else if (entity_table[e].linkage_of_name == Entity::Linkage::External &&
-               (type_without_external_linkage(type) ||
-                unnamed_class_object(type))) {
+               type_without_external_linkage(type, true)) {
         /* [impl.clang] a closure type unique to the translation unit: the
            variable's symbol is local, as declare() makes one of an unnamed
            class's; so is one of a type of an unnamed namespace, as

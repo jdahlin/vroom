@@ -345,11 +345,23 @@ struct Follower {
                 out[k] = a[in.b * size + k];
             return out;
         }
+        case vir::Op::Vshuffle: {
+            const Origins a = of(in.a), b = of(in.b);
+            for (uint32_t k = 0; k < 16; k++) {
+                const uint32_t at =
+                    f->extra[in.c + k / 4] >> (k % 4 * 8) & 0xff;
+                if (at == BYTE_SHUFFLE_ZERO)
+                    out[k].value = FROM_ZERO;
+                else if (at < 16)
+                    out[k] = a[at];
+                else
+                    out[k] = b[at - 16];
+            }
+            break;
+        }
         case vir::Op::Vsplat:
         case vir::Op::Vinsert: {
-            uint32_t lane = vir::type_size(vir::type_element(in.type));
-            if (in.type == vir::Type::I16x8)
-                lane = 2;
+            const uint32_t lane = vir::type_lane_size(in.type);
             if (size != 16)
                 break;
             Origins element;
@@ -453,7 +465,14 @@ bool gathers(const Follower &follower, uint32_t i, bool from_slot)
         return false;
     if (in.op == vir::Op::Load)
         return from_slot && !(in.flags & vir::VirInsnFlagVol);
-    return in.op == vir::Op::Vinsert && !follower.inserted_into(i);
+    if (in.op != vir::Op::Vinsert || follower.inserted_into(i))
+        return false;
+    /* (8 bytes with zero above them: a movq, or nothing behind a load of them) */
+    const vir::Insn &lane = follower.f->insns[in.b];
+    const vir::Insn &low = follower.f->insns[in.a];
+    return vir::type_is_vector(follower.f->insns[low.a].type) ||
+           vir::type_size(lane.type) != 8 || !is_constant(lane) || lane.b ||
+           lane.c;
 }
 
 /* the place of a shuffle's choices in extra: an equal one's of the last few, so that value
@@ -786,7 +805,10 @@ bool lane_moves_run(vir::Function *f, vir::PassContext *ctx)
         ed.block_restart(b);
         ctx->changes += block_moves(&follower, old, &ed, &choices);
     }
-    return ed.finish();
+    if (!ed.finish())
+        return false;
+    vir::dead_values_remove(f); /* the pieces */
+    return true;
 }
 
 } // namespace vir

@@ -1,0 +1,15 @@
+--cfg:1:1: error: invalid `--cfg` argument: `feature=std` (expected `key` or `key="value"`)
+    1 | feature=std
+      | ^
+--cfg:1:1: error: invalid `--cfg` argument: `a,b` (expected `key` or `key="value"`)
+    1 | a,b
+      | ^
+--cfg:1:1: error: invalid `--cfg` argument: `` (expected `key` or `key="value"`)
+    1 | 
+      | ^
+--cfg:1:1: error: invalid `--cfg` argument: `1` (expected `key` or `key="value"`)
+    1 | 1
+      | ^
+--cfg:1:1: error: invalid `--cfg` argument: `f=b"x"` (expected `key` or `key="value"`)
+    1 | f=b"x"
+      | ^

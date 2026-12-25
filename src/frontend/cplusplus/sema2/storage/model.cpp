@@ -341,11 +341,14 @@ Type Expression::scoped_qualifier() const
     return dependent_named().as_dependent_name()->qualifier;
 }
 
-Name Expression::scoped_alias() const
+WrittenAlias Expression::scoped_alias() const
 {
-    return home->expressions[slot]
-        .of(ExpressionKind::DependentScopeName)
-        .scoped.alias;
+    const auto &scoped =
+        home->expressions[slot].of(ExpressionKind::DependentScopeName).scoped;
+    if (scoped.alias_members != scoped.NoTemplateId)
+        return {.template_id = scoped.alias_id,
+                .members = scoped.alias_members};
+    return {.name = scoped.alias};
 }
 
 Type Expression::written_variable_type() const
@@ -362,6 +365,8 @@ WrittenQualifier Expression::written_qualifier() const
         return record.of(ExpressionKind::UnresolvedName).unresolved.written;
     if (record.kind == ExpressionKind::DependentMember)
         return record.payload.member_name.written;
+    if (record.kind == ExpressionKind::OverloadSet)
+        return record.payload.overloads.written;
     return record.of(kind()).scoped.written;
 }
 
@@ -370,6 +375,13 @@ FunctionParameters Expression::requirement_parameters() const
     const auto &r = home->expressions[slot].of(ExpressionKind::Requires);
     return {.first = r.requires_.parameters,
             .count = r.requires_.parameter_count};
+}
+
+bool Expression::requirement_in_signature() const
+{
+    return home->expressions[slot]
+               .of(ExpressionKind::Requires)
+               .requires_.in_signature != 0;
 }
 
 Scope Expression::requirement_scope() const
@@ -477,12 +489,9 @@ Declaration Expression::overload(uint32_t i) const
 
 Optional<SpecializationIndex> Expression::overload_arguments() const
 {
-    const auto &overloads =
-        home->expressions[slot].of(ExpressionKind::OverloadSet).overloads;
-    if (!overloads.has_arguments)
-        return none_value;
-    return Type::bound(*home, overloads.arguments)
-        .as_dependent_specialization();
+    return home->expressions[slot]
+        .of(ExpressionKind::OverloadSet)
+        .overloads.arguments;
 }
 
 bool Expression::overload_address() const
@@ -560,6 +569,13 @@ Function Expression::deallocation_function() const
 DeleteForm Expression::delete_form() const
 {
     return home->expressions[slot].of(ExpressionKind::Delete).deallocating.form;
+}
+
+Type Expression::deleted_type() const
+{
+    return Type::bound(
+        *home,
+        home->expressions[slot].of(ExpressionKind::Delete).deallocating.object);
 }
 
 Type Expression::destroyed_type() const
@@ -784,6 +800,18 @@ bool Expression::lists_two_pointers() const
 bool Expression::is_subscript() const
 {
     return home->expressions[slot].operator_syntax;
+}
+
+Optional<Expression> Expression::subscripted_array() const
+{
+    /* (not (+a)[0], of a pointer) */
+    if (!is_array_element() || operand().kind() != ExpressionKind::Binary)
+        return none_value;
+    for (Expression side : {operand().left(), operand().right()})
+        if (side.kind() == ExpressionKind::Conversion &&
+            side.conversion() == ConversionKind::ArrayToPointer)
+            return side.operand();
+    return none_value;
 }
 
 bool Expression::is_array_element() const
@@ -1112,6 +1140,12 @@ bool Statement::is_constexpr_if() const
     return record.kind == StatementKind::If && record.constant;
 }
 
+bool Statement::is_consteval_if() const
+{
+    const auto &record = home->statements[slot];
+    return record.kind == StatementKind::If && record.consteval_;
+}
+
 Optional<Statement> Statement::else_statement() const
 {
     return handle<Statement>(
@@ -1206,6 +1240,16 @@ static bool instantiated_body(Scope scope)
     return f && (f->specialization() || f->instantiated_from());
 }
 
+/* `scope` is the member region of a closure type made again with arguments
+   that are known, in whatever template it is named ([temp.alias]/2) */
+static bool known_closure(Scope scope)
+{
+    if (scope.kind() != ScopeKind::Class)
+        return false;
+    auto c = scope.owner()->as_class();
+    return c && c->is_closure() && c->closure()->is_known();
+}
+
 bool Function::is_templated() const
 {
     /* (but for a specialization a class template keeps, [temp.expl.spec]
@@ -1219,7 +1263,7 @@ bool Function::is_templated() const
     for (Optional<Scope> s = scope(); s; s = s->enclosing()) {
         if (s->kind() == ScopeKind::TemplateParameters)
             return true;
-        if (instantiated_body(*s))
+        if (instantiated_body(*s) || known_closure(*s))
             return false;
         auto owner = s->owner();
         if (!owner)
@@ -1272,6 +1316,7 @@ Parameter ParameterList::Iterator::operator*() const
                         .has_default = stored.has_default,
                         .object_size = stored.object_size,
                         .alias_alignment = stored.alias_alignment,
+                        .written_by_alias = stored.written_by_alias,
                         .explicit_object = stored.explicit_object};
     if (stored.default_argument)
         parameter.default_argument =
@@ -1496,6 +1541,11 @@ bool Function::is_inline_out_of_class() const
     return record().inline_out_of_class;
 }
 
+bool Function::is_declared_outside() const
+{
+    return record().declared_outside;
+}
+
 bool Function::is_ineligible() const
 {
     return record().ineligible;
@@ -1572,6 +1622,13 @@ Optional<Expression> Function::direct_base_initializer(Declaration target) const
     return found;
 }
 
+Optional<Class> Function::class_of_instance() const
+{
+    if (auto befriending = friend_of_instance())
+        return befriending;
+    return member_of();
+}
+
 Optional<Class> Function::friend_of_instance() const
 {
     auto found = record().friend_of_instance;
@@ -1621,6 +1678,11 @@ bool Variable::is_thread_local() const
 ThreadStorage Variable::thread_storage() const
 {
     return record().thread_;
+}
+
+bool Variable::is_copied_array() const
+{
+    return record().copied_array;
 }
 
 bool Variable::is_constinit() const
@@ -2180,7 +2242,7 @@ bool Scope::is_templated() const
     for (Optional<Scope> region = *this; region; region = region->enclosing()) {
         if (region->is_template_parameters())
             return true;
-        if (instantiated_body(*region))
+        if (instantiated_body(*region) || known_closure(*region))
             return false;
     }
     return false;
@@ -3302,8 +3364,11 @@ bool Class::lacks_subobject() const
 bool Class::is_destroyed_elsewhere() const
 {
     auto provided = provided_destructor();
-    return provided && !provided->is_defaulted() && !provided->body() &&
-           !provided->instantiated_from();
+    if (!provided || provided->is_defaulted() || provided->body())
+        return false;
+    /* (an instantiation's is defined here where its template's is) */
+    auto pattern = provided->instantiated_from();
+    return !pattern || !pattern->is_defined();
 }
 
 bool Class::is_constructed_elsewhere() const

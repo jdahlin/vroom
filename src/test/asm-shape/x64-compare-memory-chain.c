@@ -3,14 +3,15 @@
  * across the pointer additions that stand between them (they are leas, which leave the
  * flags): `cmpb (%rsi), %al; leaq ...; je` and not sete, movzbl, test, then the branch
  * (arch/x64/vir/folds.cpp, x64_vir_condition_lower).  zlib's `*++scan == *++match` chains
- * (deflate.c longest_match) are this once the increments are behind the compare.
+ * (deflate.c longest_match) are this once the increments are behind the compare.  Both ways read
+ * both sums: one that only one way reads is made there (vir/pass/branch-sink.cpp).
  *
  * TARGET: x86_64-linux-gnu
  * MATCH: chain: \tcmpb\t\(%rsi\), %al\n\tleaq[^\n]*\n\tleaq[^\n]*\n\tj
  * NO-MATCH: chain: \tsete
  * NO-MATCH: chain: \ttestl
  */
-long g(unsigned char *);
+long g(unsigned char *, unsigned char *);
 
 long chain(unsigned char *s, unsigned char *m, long n)
 {
@@ -19,6 +20,6 @@ long chain(unsigned char *s, unsigned char *m, long n)
 	s += n;
 	m += n;
 	if (eq)
-		return g(s);
-	return g(m) + 1;
+		return g(s, m);
+	return g(m, s) + 1;
 }

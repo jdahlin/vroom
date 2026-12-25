@@ -1,5 +1,16 @@
 sema2-typedef-ill-formed.cpp:4:14: error: a typedef-name redeclared as another type [dcl.typedef]
+    4 | typedef long A;             /* /6: another type */
+      |              ^
 sema2-typedef-ill-formed.cpp:6:13: error: redefinition as a different kind of entity [basic.scope.declarative]
+    6 | typedef int b;              /* [basic.scope.declarative] */
+      |             ^
 sema2-typedef-ill-formed.cpp:8:8: error: definition of type 'C' conflicts with typedef of the same name [dcl.typedef]
+    7 | typedef int C;
+      |             - 'C' declared here
+    8 | struct C {                  /* /7: a class of a typedef-name's name */
+      |        ^
 sema2-typedef-ill-formed.cpp:7:13: note: 'C' declared here
 sema2-typedef-ill-formed.cpp:12:17: error: a member declared twice [class.mem]
+   12 |     typedef int E;          /* /4: twice in a class */
+      |                 ^
+4 errors generated.

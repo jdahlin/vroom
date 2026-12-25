@@ -1,0 +1,20 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: yes
+-; EQUIV: @f 4096
+-; a signalling NaN keeps its bits
+vir 1
+target x86_64-linux
+-sig %s = (int) -> none
+-func @f %s {
++sig %s0 = (int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+-  v1:f32 = bitcast 2141192193:i32
+-  store.4 v0, v1
++  store.4 v0, bits:0x7fa00001:f32
+  ret
+}
++; pass simplify @f: changed, 2 instructions

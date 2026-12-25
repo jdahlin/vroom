@@ -556,6 +556,8 @@ enum { CcDisabledBuiltinWords = 6 }; /* generated libbuiltins.inc indices */
       1) /* VIR: what a loop computes from values it keeps is made before it */ \
     X(hoist_loop_addresses, "hoist-loop-addresses",                             \
       1) /* VIR: an invariant address addition of a loop is made before it */   \
+    X(delete_null_pointer_checks, "delete-null-pointer-checks",                 \
+      1) /* VIR: a pointer that was accessed is not null */                     \
     X(strict_aliasing, "strict-aliasing",                                       \
       1) /* type-based aliasing: an access of one type does not write another \
             (codegen/walk alias classes, the tag of VIR's load and store) */
@@ -698,7 +700,8 @@ struct
     int no_seh; /* Windows: -fno-asynchronous-unwind-tables without -funwind-tables: no .seh_* (no .pdata/.xdata) */
     const char *dbg_dir,
         *dbg_name; /* the compilation directory and the main file, as named */
-    int tlsmodel;  /* -ftls-model=: VCC_TLS_*, 0: the default */
+    const char *fail_walk; /* -fvcc-fail-walk=NAME (tests), or null */
+    int tlsmodel;          /* -ftls-model=: VCC_TLS_*, 0: the default */
     int pic; /* ELF: 0 none (-fno-pic), 1 PIE (-fpie, the hosted default), 2 PIC (-fpic) */
     /* ELF: -fvisibility=: the STV_* of a definition without a visibility attribute or #pragma GCC
        visibility (declarations keep STV_DEFAULT, as clang); C++: -fvisibility-inlines-hidden */

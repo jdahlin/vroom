@@ -20,13 +20,28 @@ Value FunctionLowering::load_tag(Type *t, Value address)
 {
     const Layout &layout = program.layout_of(t);
     if (layout.is_tagless) {
-        Value pointer = load_scalar(Scalar::Ptr, address);
+        Value pointer = load_scalar(
+            layout.niche,
+            b.offset(address, static_cast<int64_t>(layout.niche_offset)));
         Compare is_one = Compare::Ne;
         if (!layout.pointer_variant)
             is_one = Compare::Eq;
-        return b.compare(is_one, pointer, b.integer(vir::Type::Ptr, 0), false);
+        return b.compare(is_one, pointer, b.integer(pointer.type, 0), false);
     }
     return load_scalar(t->adt->tag, address);
+}
+
+/* its variant's discriminant, as an isize */
+Value FunctionLowering::discriminant(Type *t, Value address)
+{
+    if (!t->is(Type::Kind::Adt) || !t->adt->is_enum || t->adt->variants.empty())
+        return size_constant(0);
+    if (!program.layout_of(t).size)
+        return size_constant(static_cast<uint64_t>(t->adt->variants[0].value));
+    Scalar tag = t->adt->tag;
+    if (program.layout_of(t).is_tagless)
+        tag = Scalar::I32;
+    return b.convert(load_tag(t, address), tag, Scalar::I64);
 }
 
 Value FunctionLowering::local_slot(Local *local)
@@ -38,19 +53,21 @@ Value FunctionLowering::local_slot(Local *local)
     return local->slot;
 }
 
-Value FunctionLowering::matched_at(Expression *e)
+Reached FunctionLowering::matched_at(Expression *e)
 {
     Reached at = reach(e);
-    if (used_type(e)->is_unsized())
-        return reference_to(at, {});
-    return at.address;
+    if (program.unsized_tail(used_type(e)))
+        return {.address = reference_to(at, {})};
+    if (!at.owned)
+        at.owned = owned_place(e);
+    return at;
 }
 
 /* what p names, its value at address: a copy of it, or its address */
 void FunctionLowering::bind(Pattern *p, Type *t, Value address)
 {
     Value slot = local_slot(p->local);
-    if (p->binds_reference && t->is_unsized())
+    if (p->binds_reference && program.unsized_tail(t))
         store(p->local->type, slot, address);
     else if (p->binds_reference)
         store_scalar(Scalar::Ptr, slot, address);
@@ -72,6 +89,50 @@ void FunctionLowering::match_all(Pattern *p, Type *t, Value address)
     b.place(never);
     b.trap();
     b.place(end);
+}
+
+/* [a, rest @ .., b] of an array at address, or of the slice it refers to */
+void FunctionLowering::match_slice(Pattern *p, Type *t, Value address, Label no)
+{
+    uint32_t count = p->fields.count;
+    for (const FieldPattern &f : p->fields)
+        if (f.is_rest)
+            count--;
+    const bool is_array = t->is(Type::Kind::Array);
+    Reached whole{.address = address};
+    if (is_array) {
+        whole.length = size_constant(t->length);
+    } else {
+        whole = open_fat(address);
+        Compare how = Compare::Eq;
+        if (p->has_rest)
+            how = Compare::Ge;
+        if (count || !p->has_rest)
+            test(b.compare(how, whole.length, size_constant(count), false), no);
+    }
+    const uint64_t stride = program.layout_of(t->element).size;
+    for (const FieldPattern &f : p->fields) {
+        Value index = size_constant(f.position);
+        if (f.from_end && !is_array)
+            index = b.binary(Binary::Sub, whole.length,
+                             size_constant(f.from_end), false, false);
+        Value at = b.offset(
+            whole.address,
+            b.binary(Binary::Mul, index, size_constant(stride), false, false));
+        if (!f.is_rest) {
+            match_pattern(f.pattern, t->element, at, no);
+            continue;
+        }
+        Type *rest = t;
+        if (is_array)
+            rest = types.array(t->element, t->length - count);
+        else
+            at = make_fat(at,
+                          b.binary(Binary::Sub, whole.length,
+                                   size_constant(count), false, false),
+                          {});
+        match_pattern(f.pattern, rest, at, no);
+    }
 }
 
 void FunctionLowering::match_pattern(Pattern *p, Type *t, Value address,
@@ -121,6 +182,9 @@ void FunctionLowering::match_pattern(Pattern *p, Type *t, Value address,
         }
         return;
     }
+    case Pattern::Kind::Slice:
+        match_slice(p, t, address, no);
+        return;
     case Pattern::Kind::Literal:
     case Pattern::Kind::Range:
     case Pattern::Kind::Path:
@@ -152,9 +216,8 @@ void FunctionLowering::match_pattern(Pattern *p, Type *t, Value address,
         test(equals(t, v, evaluate(p->first)), no);
         return;
     }
-    Value low = b.integer(v.type, static_cast<int64_t>(p->low));
     if (p->low == p->high) {
-        test(b.compare(Compare::Eq, v, low, false), no);
+        test(compare_numbers(Compare::Eq, t, v, number(t, p->low)), no);
         return;
     }
     /* (an end that every value is past needs no test) */
@@ -164,12 +227,9 @@ void FunctionLowering::match_pattern(Pattern *p, Type *t, Value address,
         to_greatest = p->high == integer_greatest(*t);
     }
     if (!from_least)
-        test(b.compare(Compare::Ge, v, low, t->is_signed), no);
+        test(compare_numbers(Compare::Ge, t, v, number(t, p->low)), no);
     if (!to_greatest)
-        test(b.compare(Compare::Le, v,
-                       b.integer(v.type, static_cast<int64_t>(p->high)),
-                       t->is_signed),
-             no);
+        test(compare_numbers(Compare::Le, t, v, number(t, p->high)), no);
 }
 
 } // namespace rust

@@ -1,13 +1,41 @@
 sema2-new-const-ill-formed.cpp:23:9: error: default initialization of an object of const type 'const A' without a user-provided default constructor [dcl.init]
+   23 |     new const A;
+      |         ^
 sema2-new-const-ill-formed.cpp:26:9: error: default initialization of an object of const type 'const D' without a user-provided default constructor [dcl.init]
+   26 |     new const D;
+      |         ^
 sema2-new-const-ill-formed.cpp:30:9: error: default initialization of an object of const type 'const A[2]' [dcl.init]
+   30 |     new const A[2];
+      |         ^
 sema2-new-const-ill-formed.cpp:32:9: error: default initialization of an object of const type 'const A[][3]' [dcl.init]
+   32 |     new const A[n][3];
+      |         ^
 sema2-new-const-ill-formed.cpp:33:9: error: default initialization of an object of const type 'const A[4]' [dcl.init]
+   33 |     new Row;
+      |         ^
 sema2-new-const-ill-formed.cpp:34:9: error: default initialization of an object of const type 'const int' [dcl.init]
+   34 |     new const int;
+      |         ^
 sema2-new-const-ill-formed.cpp:35:9: error: default initialization of an object of const type 'const int[2]' [dcl.init]
+   35 |     new const int[2];
+      |         ^
 sema2-new-const-ill-formed.cpp:42:5: error: default initialization of an object of const type 'const A' without a user-provided default constructor [dcl.init]
+   42 |     new const T;
+      |     ^
+  ...
+   45 | template void make<A>();
+      |               - in instantiation of function template specialization 'make' requested here
 sema2-new-const-ill-formed.cpp:45:15: note: in instantiation of function template specialization 'make' requested here
 sema2-new-const-ill-formed.cpp:87:9: error: default initialization of an object of const type 'const Bad' without a user-provided default constructor [dcl.init]
+   87 |     new const Bad;
+      |         ^
 sema2-new-const-ill-formed.cpp:88:9: error: default initialization of an object of const type 'const Two' without a user-provided default constructor [dcl.init]
+   88 |     new const Two;
+      |         ^
 sema2-new-const-ill-formed.cpp:101:15: error: default initialization of an object of const type 'const OfEmpty' without a user-provided default constructor [dcl.init]
+  101 | const OfEmpty of_empty;
+      |               ^
 sema2-new-const-ill-formed.cpp:102:17: error: default initialization of an object of const type 'const OfMutable' without a user-provided default constructor [dcl.init]
+  102 | const OfMutable of_mutable;
+      |                 ^
+12 errors generated.

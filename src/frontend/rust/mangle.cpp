@@ -7,6 +7,7 @@
 
 #include <array>
 
+#include "common/digest.h"
 #include "lower.h"
 
 namespace rust
@@ -15,11 +16,13 @@ namespace rust
 class Mangler
 {
   public:
+    void type(Type *t);
     Mangler(Program &of, OwnedArray<char> &to)
         : program(of), unit(of.unit), out(to)
     {
     }
     void function(Type *definition);
+    void closure(const ClosureType &c);
     void item(char name_space, Name name, const Module &in);
 
   private:
@@ -28,10 +31,11 @@ class Mangler
         for (const char *c = text; *c; c++)
             out.append(*c);
     }
+    void base_62(uint32_t number);
+    void constant(const Type &t);
     void identifier(const char *text, uint32_t length);
     void crate(const Module &root);
     void module(const Module &m);
-    void type(Type *t);
     void path(Name name, const Module &in, List<Type *> arguments);
     void trait(const TraitRef &t);
 
@@ -57,7 +61,12 @@ void Mangler::crate(const Module &root)
 {
     out.append('C');
     if (root.in_core) {
-        identifier("core", 4);
+        std::string_view name = "core";
+        if (&root == program.unit.alloc)
+            name = "alloc";
+        else if (&root == program.unit.standard)
+            name = "std";
+        identifier(name.data(), static_cast<uint32_t>(name.size()));
         return;
     }
     const char *base = unit.sources[unit.main_source].path;
@@ -96,14 +105,38 @@ void Mangler::module(const Module &m)
     out.append('C');
     module(*m.parent);
     out.append('s');
+    base_62(m.number);
+    write("_0");
+}
+
+void Mangler::base_62(uint32_t number)
+{
     std::array<char, 8> digits{};
     size_t n = 0;
-    for (uint32_t left = m.number; left; left /= 62)
+    do {
         digits[n++] = "0123456789abcdefghijklmnopqrstuvwxyz"
-                      "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[left % 62];
+                      "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[number % 62];
+        number /= 62;
+    } while (number);
     while (n)
         out.append(digits[--n]);
-    write("_0");
+}
+
+/* NC, the function it is in, its number there, no name */
+void Mangler::closure(const ClosureType &c)
+{
+    write("NC");
+    if (c.in)
+        function(c.in);
+    else
+        item('v', c.constant->name, *c.constant->module);
+    if (c.number) {
+        out.append('s');
+        if (c.number > 1)
+            base_62(c.number - 2);
+        out.append('_');
+    }
+    out.append('0');
 }
 
 /* N, a namespace (v a value, t a type), the module, a name */
@@ -141,15 +174,18 @@ void Mangler::type(Type *t)
         return;
     case Type::Kind::Never:
     case Type::Kind::Parameter:
+    case Type::Kind::Opaque:
     case Type::Kind::Unknown:
         out.append('z');
         return;
     case Type::Kind::Integer: {
-        /* by size: i8, i16, i32, i64, isize */
-        constexpr auto of_signed = std::to_array({'a', 's', 'l', 'x', 'i'});
-        constexpr auto of_unsigned = std::to_array({'h', 't', 'm', 'y', 'j'});
-        size_t at = 4;
-        for (size_t i = 0; i < 4 && !t->is_size; i++)
+        /* by size: i8, i16, i32, i64, i128, isize */
+        constexpr auto of_signed =
+            std::to_array({'a', 's', 'l', 'x', 'n', 'i'});
+        constexpr auto of_unsigned =
+            std::to_array({'h', 't', 'm', 'y', 'o', 'j'});
+        size_t at = 5;
+        for (size_t i = 0; i < 5 && !t->is_size; i++)
             if (t->bits == 8 << i)
                 at = i;
         if (t->is_signed)
@@ -175,12 +211,31 @@ void Mangler::type(Type *t)
         out.append('E');
         return;
     case Type::Kind::Array: {
-        std::array<char, 32> length{};
-        snprintf(length.data(), length.size(), "j%llx_",
-                 static_cast<unsigned long long>(t->length));
         out.append('A');
         type(t->element);
-        write(length.data());
+        constant(*t->arguments[0]);
+        return;
+    }
+    case Type::Kind::Constant:
+        out.append('K');
+        constant(*t);
+        return;
+    case Type::Kind::Object: {
+        out.append('D');
+        if (t->trait) {
+            const uint32_t given = t->trait->generics.count;
+            const List<ObjectType> names = program.object_types(*t->trait);
+            path(t->trait->name, *t->trait->module,
+                 {.items = t->arguments.items, .count = given});
+            for (uint32_t i = given; i < t->arguments.count; i++) {
+                const Name name = names[i - given].name;
+                out.append('p');
+                identifier(program.unit.text_of(name),
+                           static_cast<uint32_t>(program.unit.length_of(name)));
+                type(t->arguments[i]);
+            }
+        }
+        write("EL_");
         return;
     }
     case Type::Kind::Slice:
@@ -203,18 +258,44 @@ void Mangler::type(Type *t)
         return;
     case Type::Kind::Function:
         out.append('F');
+        if (t->convention.is_unsafe)
+            out.append('U');
+        if (t->convention.is_c) {
+            out.append('K');
+            out.append('C');
+        }
         for (Type *parameter : t->arguments)
             type(parameter);
+        if (t->convention.is_variadic)
+            out.append('v');
         out.append('E');
         type(t->element);
         return;
     case Type::Kind::Adt:
         path(t->adt->name, *t->adt->module, t->arguments);
         return;
+    case Type::Kind::Closure:
+        closure(*t->closure);
+        return;
     case Type::Kind::Definition:
         path(t->function->name, *t->function->module, {});
         return;
     }
+}
+
+/* its type, then n for a negative one, and its value */
+void Mangler::constant(const Type &t)
+{
+    uint64_t value = t.length;
+    type(t.element);
+    if (t.element->is_signed && static_cast<int64_t>(value) < 0) {
+        out.append('n');
+        value = uint64_t{0} - value;
+    }
+    std::array<char, 32> digits{};
+    snprintf(digits.data(), digits.size(), "%llx_",
+             static_cast<unsigned long long>(value));
+    write(digits.data());
 }
 
 void Mangler::trait(const TraitRef &t)
@@ -266,6 +347,21 @@ void mangle_function(Program &program, Type *definition, OwnedArray<char> &out)
     out.append('_');
     out.append('R');
     Mangler(program, out).function(definition);
+}
+
+void mangle_closure(Program &program, const ClosureType &c,
+                    OwnedArray<char> &out)
+{
+    out.append('_');
+    out.append('R');
+    Mangler(program, out).closure(c);
+}
+
+uint64_t type_number(Program &program, Type *t)
+{
+    OwnedArray<char> name;
+    Mangler(program, name).type(t);
+    return common::digest_xxh3(name.data(), name.size());
 }
 
 void mangle_static(Program &program, const Constant &c, OwnedArray<char> &out)

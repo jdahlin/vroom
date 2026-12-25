@@ -196,6 +196,7 @@ Analysed<LookupResult> NameLookup::in_scope(Scope region, Name name,
                                             Location at)
 {
     /* [class.member.lookup]: a class's scope, its bases' too */
+    Optional<Class> naming;
     if (auto owner = region.owner())
         if (auto class_ = owner->as_class()) {
             auto members =
@@ -206,12 +207,18 @@ Analysed<LookupResult> NameLookup::in_scope(Scope region, Name name,
                 members->found.is_injected())
                 return members->found;
             region = *members->found.scope();
+            naming = class_;
         }
     if (which == LookupFor::Any && !region.has_inline_namespaces())
         return context.lookup_in(region, name);
     Found found(context.scratch);
     collect(region, name, found);
-    return together(found.list, name, at);
+    auto types = together(found.list, name, at);
+    if (!types || !naming || types->empty())
+        return types;
+    LookupResult members = *types;
+    members.named_in(*naming);
+    return members;
 }
 
 /* a namespace a qualified lookup searches, and whether it declares the

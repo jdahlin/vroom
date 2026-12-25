@@ -3766,6 +3766,23 @@ AnalysisResult SemanticAnalysis::held_property(SyntaxRef declaration,
     return AnalysisResult::WellFormed;
 }
 
+/* [ext:gnu_attributes] the member's type by the declarator's mode or
+   vector_size (the decl-specifiers' is in s.type) */
+AnalysisResult SemanticAnalysis::member_declarator_attributes(
+    SyntaxRef declaration, DeclaratorMeaning &m, QualifiedType &type)
+{
+    if (m.mode) {
+        VTRY(moded, gnu_mode_type(declaration, m.mode, type));
+        m.mode = 0;
+    }
+    if (m.vector_bytes) {
+        VTRY(vectored, gnu_vector_type(declaration, m.vector_bytes, type));
+        m.vector_bytes = 0;
+    }
+    m.gnu_flags -= GnuFlag::Mode | GnuFlag::VectorSize;
+    return AnalysisResult::WellFormed;
+}
+
 /*
  *     member-declarator:
  *         declarator virt-specifier-seq_opt pure-specifier_opt
@@ -4002,17 +4019,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
         return not_supported_because(
             declaration, "class.mem",
             "a member declarator with no name or a qualified name");
-    /* [ext:gnu_attributes] the member's type by the declarator's mode or
-       vector_size (the decl-specifiers' is in s.type) */
-    if (m.mode) {
-        VTRY(moded, gnu_mode_type(declaration, m.mode, type));
-        m.mode = 0;
-    }
-    if (m.vector_bytes) {
-        VTRY(vectored, gnu_vector_type(declaration, m.vector_bytes, type));
-        m.vector_bytes = 0;
-    }
-    m.gnu_flags -= GnuFlag::Mode | GnuFlag::VectorSize;
+    VTRY(attributes, member_declarator_attributes(declaration, m, type));
     /* [ext:gnu_attributes] the declaration's and the declarator's */
     join_gnu_attributes(m, s);
     /* clang's layout of a data member keeps alignments up to 2^28 only */
@@ -4908,8 +4915,8 @@ AnalysisResult SemanticAnalysis::instantiated_member_body(
        body would need (a deleter's call operator, whose own body waits
        for the type to be complete) is needed only once the member is:
        kept in deferred_needs until then, as a defaulted special member's */
-    ScopedValue<Optional<sema::Function>> deferring(needs_deferred_by,
-                                                    needs_deferred_by);
+    ScopedValue<Optional<sema::FunctionOrVariable>> deferring(
+        needs_deferred_by, needs_deferred_by);
     defer_next_body_needs = !used;
     /* (what a used member's body wants is as used) */
     quiet_member_bodies += !used;
@@ -4983,7 +4990,6 @@ SemanticAnalysis::member_function_definition(sema::Class c,
                 "a conversion function body that is neither plain nor deleted");
         function_parameters.clear();
         function_empty_pack = 0;
-        ScopedValue in_class(defining_class, c);
         return analyse_any_function_body(definition, body);
     }
     bool constexpr_specified = false, body_virtual = false,
@@ -5356,6 +5362,21 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
                                                            SyntaxElement init,
                                                            const Specified &s)
 {
+    /* [dcl.inline]/1 (C++17): "A function or static data member
+       declared with the constexpr specifier is implicitly an inline
+       function or variable" */
+    const bool inline_member =
+        s.inline_ || (s.constexpr_ && tokens.files.behavior.edition >=
+                                          StandardEdition::Cplusplus17);
+    if (inline_member)
+        entity_table[e].inline_ = true;
+    /* (a lambda-expression in it is named after the member) */
+    ScopedValue<Optional<sema::Variable>> initializing(initializing_variable,
+                                                       e);
+    ScopedValue<Optional<sema::FunctionOrVariable>> deferring(
+        needs_deferred_by, needs_deferred_by);
+    if (instantiation_depth && !entity_table[e].member_definition_needed)
+        needs_deferred_by = sema::FunctionOrVariable(e);
     QualifiedType type = e.type();
     InitializedValue value;
     value.evaluation = Constness::Unknown;
@@ -5461,7 +5482,6 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
         }
         Entity &x = entity_table[e];
         x.definition = value.node;
-        x.inline_ = true;
         x.defined = true;
         return AnalysisResult::WellFormed;
     }
@@ -5578,6 +5598,16 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
             declarator, "class.temporary",
             "a static data member initializer with temporaries that is not "
             "folded");
+    if (value.evaluation == Constness::NotConstant && s.inline_ &&
+        !s.constexpr_ && !entity_table[e].constinit_) {
+        /* (the rule below is a non-inline member's: this one is initialized
+           dynamically) */
+        Entity &x = entity_table[e];
+        x.usable = Constness::NotConstant;
+        x.definition = value.node;
+        x.defined = true;
+        return AnalysisResult::WellFormed;
+    }
     if (value.evaluation == Constness::NotConstant) {
         const char *rule =
             "every initializer-clause of a static data member's in-class "
@@ -5629,20 +5659,15 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
         }
     }
     if (s.constexpr_ || s.inline_) {
-        /* [dcl.inline]/1 (C++17): "A function or static data member
-           declared with the constexpr specifier is implicitly an inline
-           function or variable"; this declaration (of it or of an inline
-           one) is its definition ([basic.def]/2.3), and an odr-use emits it
-           (COMDAT, [impl.clang] as clang) */
+        /* this declaration (of a constexpr or an inline member) is its
+           definition ([basic.def]/2.3), and an odr-use emits it (COMDAT,
+           [impl.clang] as clang) */
         x.constexpr_ = s.constexpr_;
         /* before C++17 it is not inline: the declaration in the class is not
            a definition, as for a const integral member ([class.static.data]/3,
            C++14) */
-        if (s.inline_ ||
-            tokens.files.behavior.edition >= StandardEdition::Cplusplus17) {
-            x.inline_ = true;
+        if (inline_member)
             x.defined = true;
-        }
     }
     return AnalysisResult::WellFormed;
 }

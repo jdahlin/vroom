@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+/* cxx-run-flags: -std=c++20 -fno-sema2 */
 // [ext:gnu_library_builtins] the atomics that move an object of 16 bytes, or one
 // less aligned than its size, are libatomic's functions; the ones here stand
 // for them, since the tests link without that library.

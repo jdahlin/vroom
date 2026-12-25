@@ -277,13 +277,18 @@ bool Emitter::asm_statement(const SemanticNode &n)
                    asm_constant(
                        o.as<SemanticNode::Kind::GnuAsmOperand>().expression(),
                        held)) {
-            const char *letters = text.data();
-            while (*letters && !::codegen::gen::asm_immediate_letter(
-                                   r.target, *letters, held))
-                letters++;
+            Scalar constant_scalar = Scalar::I64;
+            (void)scalar_of(
+                node(o.as<SemanticNode::Kind::GnuAsmOperand>().expression())
+                    .type,
+                constant_scalar);
+            const bool taken = ::codegen::gen::asm_immediate(
+                r.target, text.data(), held,
+                ::codegen::gen::asm_constant_bits(constant_scalar),
+                made.printed);
             if (!x64 && !held && strchr(text.data(), 'Z'))
                 made.kind = AsmKind::Zero;
-            else if (*letters)
+            else if (taken)
                 made.kind = AsmKind::Immediate;
             else if (!in_register)
                 return refuse("an asm immediate out of its constraint's "
@@ -384,7 +389,7 @@ bool Emitter::asm_statement(const SemanticNode &n)
             if (asm_constant(
                     o.as<SemanticNode::Kind::GnuAsmOperand>().expression(),
                     held)) {
-                made.value = word(static_cast<uint64_t>(held));
+                made.value = word(static_cast<uint64_t>(made.printed));
             } else {
                 /* an address constant: the symbol's address */
                 made.value = value(
@@ -570,11 +575,11 @@ bool Emitter::asm_statement(const SemanticNode &n)
         CheckedSpan<const uint32_t> labels =
             a.semantics.items(assembled.labels_first());
         for (uint32_t i = 0; i < label_count; i++) {
-            b->place(targets[i + 1]);
+            b->place_alone(targets[i + 1]);
             outputs_written();
             b->branch(named_label(labels[i]).label);
         }
-        b->place(targets[0]);
+        b->place_alone(targets[0]);
         outputs_written();
         return whole.end();
     }

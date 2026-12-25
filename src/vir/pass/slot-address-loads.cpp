@@ -7,6 +7,11 @@
  * promote-again turns the slots into SSA values.  Loading a slot that is not chosen is safe: a
  * frame slot can always be read.
  *
+ * An address outside the frame may be among them (std::min of a local and a field), when it can
+ * be read where its load goes: it is the one loaded whenever that point is reached (an edge into
+ * the merge, nothing between it and the load), or it was read on the way there.  Only for slots
+ * that are exposed nowhere: another stays in memory whatever is done here.
+ *
  * A load is rewritten only when its whole tree of selects and parameters ends in slot addresses
  * whose bytes nothing writes between where the tree merges and the load.  The rewrite then goes
  * one level a round, on the editing layer (vir/edit.h): load(select c, x, y) becomes select c,
@@ -34,6 +39,7 @@ namespace
 
 constexpr int LOAD_DEPTH = 6;
 constexpr uint32_t LOAD_LEAVES = 8; /* loads one rewritten load may become */
+constexpr uint32_t TREE_LOOKS = 64;
 constexpr uint32_t ROUNDS = LOAD_DEPTH + 2;
 
 /* what a round does to a block */
@@ -144,6 +150,8 @@ struct Leaves {
     std::array<vir::alias::SlotRange, LOAD_LEAVES> range = {};
     uint32_t count = 0;
     bool found = false;
+    uint32_t looked = 0;  /* addresses looked at, TREE_LOOKS at most */
+    bool outside = false; /* an address that is no slot's is among them */
 };
 
 /* v, seen for the first time, onto the stack */
@@ -222,6 +230,10 @@ void exposed_find(vir::Function *f)
     }
 }
 
+/* may write memory, or not return */
+constexpr uint32_t MEMORY_EFFECTS =
+    vir::VirEffectW | vir::VirEffectC | vir::VirEffectA | vir::VirEffectF;
+
 /* whether x, which may write memory, may write bytes of the leaves */
 bool may_write_leaves(vir::Function *f, const vir::Insn &x,
                       const Leaves &leaves)
@@ -271,9 +283,7 @@ bool unwritten(vir::Function *f, uint32_t b, uint32_t at, const Leaves &leaves)
          i < k->first + k->insn_count && i != at; i++) {
         const vir::Insn *x = &f->insns[i];
 
-        if ((vir::opcode_info(x->op).effects &
-             (vir::VirEffectW | vir::VirEffectC | vir::VirEffectA |
-              vir::VirEffectF)) &&
+        if ((vir::opcode_info(x->op).effects & MEMORY_EFFECTS) &&
             may_write_leaves(f, *x, leaves))
             return false;
         if (x->op == vir::Op::Load && (x->flags & vir::VirInsnFlagVol))
@@ -282,13 +292,68 @@ bool unwritten(vir::Function *f, uint32_t b, uint32_t at, const Leaves &leaves)
     return true;
 }
 
+/* what lies between the point a tree is looked at from and the load it is for */
+struct Path {
+    bool certain = true; /* reached, this address is the one loaded */
+    bool quiet = true;   /* nothing may write memory or not return */
+};
+
+/* whether no instruction of block b before `at` (the block's end if not in it) has an effect on
+   memory */
+bool block_quiet(const vir::Function *f, uint32_t b, uint32_t at)
+{
+    const vir::Block &k = f->blocks[b];
+
+    for (uint32_t i = k.first; i < k.first + k.insn_count && i != at; i++)
+        if ((vir::opcode_info(f->insns[i].op).effects & MEMORY_EFFECTS) ||
+            (f->insns[i].op == vir::Op::Load &&
+             (f->insns[i].flags & vir::VirInsnFlagVol)))
+            return false;
+    return true;
+}
+
+/* whether size bytes at base + offset are read on every way to the point before `at` of block b
+   (0: b's end), nothing after that being able to free them */
+bool read_before(const vir::Function *f, uint32_t base, int64_t offset,
+                 uint32_t b, uint32_t at, uint32_t size, uint64_t align)
+{
+    for (int steps = 0; steps < 8; steps++) {
+        const vir::Block &k = f->blocks[b];
+        uint32_t i = k.first + k.insn_count;
+        if (at)
+            i = at;
+        while (i-- > k.first) {
+            const vir::Insn &x = f->insns[i];
+            if (vir::opcode_info(x.op).effects &
+                (vir::VirEffectC | vir::VirEffectA | vir::VirEffectF))
+                return false;
+            if (x.op != vir::Op::Load || (x.flags & vir::VirInsnFlagVol))
+                continue;
+            int64_t distance = 0;
+            if (base_of(f, x.a, &distance) == base && distance == offset &&
+                vir::alias::access_bytes(f, &x) >= size &&
+                1ull << VIR_INSN_FLAG_ALIGN_LOG2(x.flags) >= align)
+                return true;
+        }
+        if (k.predecessor_count != 1)
+            return false;
+        b = f->extra[k.predecessor_first];
+        at = 0;
+    }
+    return false;
+}
+
+bool tree_possible(vir::Function *f, uint32_t v, int64_t distance, uint32_t b,
+                   uint32_t at, uint32_t size, uint64_t align, int depth,
+                   Path path, Leaves *leaves);
+
 /*
  * Whether v + distance, read at the point before instruction `at` of block b (0: b's end), is a
  * tree of slot addresses whose slots hold there what they held where the tree merges.
  */
-bool tree_possible(vir::Function *f, uint32_t v, int64_t distance, uint32_t b,
-                   uint32_t at, uint32_t size, uint64_t align, int depth,
-                   Leaves *leaves)
+bool tree_follow(vir::Function *f, uint32_t v, int64_t distance, uint32_t b,
+                 uint32_t at, uint32_t size, uint64_t align, int depth,
+                 Path path, Leaves *leaves)
 {
     uint32_t slot = 0, j = 0;
     int64_t offset = 0;
@@ -314,11 +379,13 @@ bool tree_possible(vir::Function *f, uint32_t v, int64_t distance, uint32_t b,
         return false;
     const vir::Insn *x = &f->insns[v];
 
-    if (x->op == vir::Op::Select)
+    if (x->op == vir::Op::Select) {
+        path.certain = false;
         return tree_possible(f, x->b, distance, b, at, size, align, depth + 1,
-                             leaves) &&
+                             path, leaves) &&
                tree_possible(f, x->c, distance, b, at, size, align, depth + 1,
-                             leaves);
+                             path, leaves);
+    }
     if (!parameter_of(f, v, &j))
         return false;
     /* back from the load to the parameter's block, nothing writing */
@@ -326,12 +393,14 @@ bool tree_possible(vir::Function *f, uint32_t v, int64_t distance, uint32_t b,
     for (int steps = 0;; steps++) {
         if (leaves->found && !unwritten(f, b, at, *leaves))
             return false;
+        path.quiet = path.quiet && block_quiet(f, b, at);
         if (b == merge)
             break;
         if (f->blocks[b].predecessor_count != 1 || steps >= 8)
             return false;
         b = f->extra[f->blocks[b].predecessor_first];
         at = 0;
+        path.certain = path.certain && br_of(f, b);
     }
     const vir::Block *m = &f->blocks[merge];
 
@@ -339,10 +408,36 @@ bool tree_possible(vir::Function *f, uint32_t v, int64_t distance, uint32_t b,
         uint32_t p = f->extra[m->predecessor_first + k], br = br_of(f, p);
 
         if (!br || !tree_possible(f, f->extra[f->insns[br].c + j], distance, p,
-                                  0, size, align, depth + 1, leaves))
+                                  0, size, align, depth + 1, path, leaves))
             return false;
     }
     return true;
+}
+
+/* the same, where v need not lead to slots alone: what cannot be followed to them is an address
+   outside the frame, if it can be read there */
+bool tree_possible(vir::Function *f, uint32_t v, int64_t distance, uint32_t b,
+                   uint32_t at, uint32_t size, uint64_t align, int depth,
+                   Path path, Leaves *leaves)
+{
+    if (++leaves->looked > TREE_LOOKS)
+        return false;
+    const Leaves before = *leaves;
+    if (tree_follow(f, v, distance, b, at, size, align, depth, path, leaves))
+        return true;
+    /* (one that leads to slots too, or that has no end in sight, would keep their addresses) */
+    if (leaves->count != before.count || depth >= LOAD_DEPTH)
+        return false;
+    const uint32_t looked = leaves->looked;
+    *leaves = before;
+    leaves->looked = looked;
+    leaves->outside = true;
+    uint32_t slot = 0;
+    int64_t offset = 0;
+    v = base_of(f, v, &distance);
+    if (!path.quiet || vir::alias::slot_address(f, v, &slot, &offset))
+        return false;
+    return path.certain || read_before(f, v, distance, b, at, size, align);
 }
 
 bool possible(vir::Function *f, uint32_t v, int64_t distance, uint32_t b,
@@ -350,10 +445,19 @@ bool possible(vir::Function *f, uint32_t v, int64_t distance, uint32_t b,
 {
     Leaves leaves;
 
-    if (!tree_possible(f, v, distance, b, at, size, align, 0, &leaves))
+    if (!tree_follow(f, v, distance, b, at, size, align, 0, Path{}, &leaves))
         return false;
+    if (leaves.outside) {
+        if (!leaves.count)
+            return false;
+        exposed_find(f);
+        for (uint32_t k = 0; k < leaves.count; k++)
+            if (state.exposed[leaves.range[k].slot])
+                return false;
+    }
     leaves.found = true;
-    return tree_possible(f, v, distance, b, at, size, align, 0, &leaves);
+    leaves.looked = 0;
+    return tree_follow(f, v, distance, b, at, size, align, 0, Path{}, &leaves);
 }
 
 /* whether some load reads through a select or a block parameter: the others need no CFG */

@@ -228,6 +228,7 @@ struct CodegenCallEdge {
 struct CodegenInlineSearchState {
     uint32_t *index, *low, *stack, *calls, *next, count;
     uint8_t *on_stack;
+    bool running; /* true to one that takes the mutex: the last one failed */
 };
 
 inline constexpr auto CODEGEN_RECORD_PASS_MAX = 24;
@@ -438,6 +439,8 @@ struct CodegenUnit {
     uint32_t *queue;
     uint32_t queue_head, queue_tail;
     int busy_count, thread_count, done;
+    /* a slot left through the job's exit: the others stop */
+    std::atomic<bool> failed;
     /* output */
     port::Mutex chunk_mutex;
     CodegenChunk *chunks;
@@ -848,6 +851,7 @@ VPRIV bool x64_x86_shift_immediate_code(uint32_t code, uint32_t count,
                                         uint32_t *out);
 VPRIV bool x64_x86_operator_is(uint32_t code, const char *is);
 VPRIV uint32_t x64_x86_operator_code(const char *mnemonic);
+VPRIV bool x64_x86_operator_of_floats(uint32_t code);
 using X64X86Shuffle = codegen::X86Shuffle;
 
 /* ---------------- object backend: records -> machine code ---------------- */

@@ -337,8 +337,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
     entity_table.set(entity_table[c], &EntityDetails::lambda, n);
     closure_entities.append(c);
     Optional<sema::Variable> closure_owner = deducing_variable;
-    if (!closure_owner && initializing_variable &&
-        entity_table[initializing_variable].instantiation)
+    if (!closure_owner && initializing_variable)
         closure_owner = initializing_variable;
     if (!function_state.active && closure_owner &&
         (entity_table[*closure_owner].inline_ ||
