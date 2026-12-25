@@ -1,6 +1,7 @@
 /* vcc front end: #pragma pack, weak, visibility, ms_struct and STDC */
+#include <algorithm>
 #include <array>
-#include <bit>
+#include <ctype.h>
 #include <string_view>
 #include "common/hash.h"
 #include "common/literal.h"
@@ -9,26 +10,8 @@
 namespace cc
 {
 
-/* #pragma pack as clang: pack(AST_NODE), pack(), push[, id][, AST_NODE], pop[, id][, AST_NODE],
-   show.  pack[npack-1] is the current value (bytes, 0: default), the entries
-   below are saved ones, packid[i] the label of pack[i] (0: none).  A
-   malformed pragma or a value other than 0/1/2/4/8/16 is ignored whole. */
-static int pragma_pack_word_parse(const char **ps, const char *e,
-                                  const char **w)
-{
-    const char *s = *ps;
-    int n = 0;
-
-    while (s < e && (*s == ' ' || *s == '\t'))
-        s++;
-    *w = s;
-    while (s < e && (((*s | 32) >= 'a' && (*s | 32) <= 'z') ||
-                     (*s >= '0' && *s <= '9') || *s == '_' || *s == '\''))
-        s++, n++;
-    *ps = s;
-    return n;
-}
-
+/* pack[npack-1] is the current value (bytes, 0: default), the entries below
+   are saved ones, packid[i] the label of pack[i] (0: none) */
 static void pragma_pack_set(cc::Context *c, uint32_t v)
 {
     if (!c->npack)
@@ -36,101 +19,194 @@ static void pragma_pack_set(cc::Context *c, uint32_t v)
     c->pack[c->npack - 1] = v;
 }
 
+/*
+ * What a #pragma pack asks.
+ *
+ * [impl.clang] HandlePragmaPack: "pack(N)", "pack()", "pack(show)",
+ * "pack(push[, label][, N])" and "pack(pop[, label][, N])"; N an integer
+ * literal, 0 (the default) or a power of two to 16.  One that is anything
+ * else, or that is followed by a token, is ignored whole.
+ */
+struct PragmaPack {
+    enum class Action : uint8_t { Ignored, Set, Push, Pop };
+
+    /* more tokens than a valid one has, so that no caller keeps the rest */
+    static constexpr size_t most_tokens = 8;
+
+    Action action = Action::Ignored;
+    /* Push and Pop; empty: none */
+    std::string_view label;
+    /* the packing afterwards, 0 the default; Push and Pop may leave it */
+    bool sets = false;
+    uint8_t value = 0;
+};
+
+static bool pragma_pack_is_label(std::string_view token)
+{
+    if (token.empty())
+        return false;
+    char first = token[0];
+    return (first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z') ||
+           first == '_' || first == '$' ||
+           static_cast<unsigned char>(first) >= 0x80;
+}
+
+static unsigned pragma_pack_digit(char c)
+{
+    if (c >= '0' && c <= '9')
+        return static_cast<unsigned>(c - '0');
+    if (c >= 'a' && c <= 'f')
+        return static_cast<unsigned>(c - 'a') + 10;
+    if (c >= 'A' && c <= 'F')
+        return static_cast<unsigned>(c - 'A') + 10;
+    return 99;
+}
+
+/* an integer literal of any base and suffix, with its separators, that is a
+   packing */
+static bool pragma_pack_value_read(std::string_view token, uint8_t &value)
+{
+    unsigned base = 10;
+    if (token.size() > 1 && token[0] == '0') {
+        base = 8;
+        if (token.size() > 2 && (token[1] == 'x' || token[1] == 'X'))
+            base = 16;
+        else if (token.size() > 2 && (token[1] == 'b' || token[1] == 'B'))
+            base = 2;
+        if (base != 8)
+            token.remove_prefix(2);
+    }
+    unsigned read = 0;
+    bool digits = false;
+    while (!token.empty() &&
+           (token[0] == '\'' || pragma_pack_digit(token[0]) < base)) {
+        if (token[0] != '\'') {
+            digits = true;
+            read = read * base + pragma_pack_digit(token[0]);
+        }
+        if (read > 16)
+            return false;
+        token.remove_prefix(1);
+    }
+    for (char c : token)
+        if (c != 'u' && c != 'U' && c != 'l' && c != 'L')
+            return false;
+    value = static_cast<uint8_t>(read);
+    return digits && (read & (read - 1)) == 0;
+}
+
+/* the operands, from "(" on, by their spelling */
+static PragmaPack pragma_pack_read(const std::string_view *tokens, size_t count)
+{
+    PragmaPack asked;
+    size_t at = 1;
+    bool valued = false;
+    if (count < 2 || tokens[0] != "(" || tokens[count - 1] != ")")
+        return {};
+    size_t end = count - 1;
+    if (at == end) {
+        asked = {.action = PragmaPack::Action::Set, .sets = true};
+    } else if (tokens[at] == "push" || tokens[at] == "pop") {
+        asked.action = PragmaPack::Action::Push;
+        if (tokens[at] == "pop")
+            asked.action = PragmaPack::Action::Pop;
+        at++;
+        if (at + 1 < end && tokens[at] == "," &&
+            pragma_pack_is_label(tokens[at + 1])) {
+            asked.label = tokens[at + 1];
+            at += 2;
+        }
+        if (at + 1 < end && tokens[at] == ",") {
+            valued = true;
+            at++;
+        }
+    } else {
+        asked.action = PragmaPack::Action::Set;
+        valued = true;
+    }
+    if (valued) {
+        if (!pragma_pack_value_read(tokens[at], asked.value))
+            return {};
+        asked.sets = true;
+        at++;
+    }
+    if (at != end)
+        return {};
+    return asked;
+}
+
+/* the next token of a pragma's text (separators: ' is one in a number, C23), comments and white space skipped; empty
+   at the end */
+static std::string_view pragma_token_take(const char **s, const char *e,
+                                          bool separators)
+{
+    const char *p = *s;
+
+    for (;;) {
+        std::string_view rest(p, static_cast<size_t>(e - p));
+        size_t skipped = 0;
+        if (rest.starts_with("//"))
+            skipped = rest.size();
+        else if (rest.starts_with("/*"))
+            skipped = std::min(rest.find("*/", 2), rest.size() - 2) + 2;
+        else if (!rest.empty() && strchr(" \t\v\f\r\n", rest[0]))
+            skipped = 1;
+        else if (rest.starts_with("\\\n"))
+            skipped = 2;
+        if (!skipped)
+            break;
+        p += skipped;
+    }
+    const char *b = p;
+    while (p < e && (isalnum(static_cast<unsigned char>(*p)) || *p == '_' ||
+                     *p == '$' || *p == '.' || (separators && *p == '\'') ||
+                     static_cast<unsigned char>(*p) >= 0x80))
+        p++;
+    if (p == b && p < e)
+        p++;
+    *s = p;
+    return {b, static_cast<size_t>(p - b)};
+}
+
 static void pragma_pack_parse(cc::Context *c, const char *s, const char *e)
 {
-    const char *w = nullptr, *it[3];
-    int n = 0, len[3], ni = 0, push = 0, pop = 0;
-    uint64_t id = 0;
-    long v = -1;
+    std::array<std::string_view, PragmaPack::most_tokens> tokens;
+    size_t count = 0;
 
-    while (s < e && (*s == ' ' || *s == '\t'))
-        s++;
-    if (s == e || *s++ != '(')
-        return;
-    for (;;) {
-        n = cc::pragma_pack_word_parse(&s, e, &w);
-        while (s < e && (*s == ' ' || *s == '\t'))
-            s++;
-        if (n) {
-            if (ni == 3)
-                return;
-            it[ni] = w, len[ni++] = n;
-        }
-        if (s < e && *s == ')')
+    while (count < tokens.size()) {
+        tokens[count] = pragma_token_take(&s, e, c->o->std == 23);
+        if (tokens[count].empty())
             break;
-        if (s == e || *s != ',' || !n)
-            return;
-        s++;
+        count++;
     }
-    for (int i = 0; i < ni; i++) {
-        if (it[i][0] >= '0' && it[i][0] <= '9') {
-            char *x = nullptr;
-            if (v >= 0)
-                return;
-            char *digits = VALLOCA(char, len[i] + 1);
-            size_t used = 0;
-
-            for (int k = 0; k < len[i]; k++)
-                if (it[i][k] != '\'') /* a C23 digit separator */
-                    digits[used++] = it[i][k];
-            digits[used] = 0;
-            v = strtol(digits, &x, 0);
-            if (x != digits + used ||
-                (v && (v < 0 || v > 16 ||
-                       !std::has_single_bit(static_cast<unsigned long>(v)))))
-                return;
-        } else if (i == 0 && len[i] == 4 && !memcmp(it[i], "push", 4))
-            push = 1;
-        else if (i == 0 && len[i] == 3 && !memcmp(it[i], "pop", 3))
-            pop = 1;
-        else if (i == 0 && len[i] == 4 && !memcmp(it[i], "show", 4)) {
-            if (ni != 1)
-                return;
-            return;
-        } else if ((push || pop) && !id && v < 0) {
-            id = common::hash_fnv1a(it[i], static_cast<size_t>(len[i])) | 1;
-        } else
-            return;
-    }
-    if (!push && !pop) {
-        if (ni > 1)
-            return;
-        uint32_t selected = 0;
-        if (v < 0) {
-            selected = 0;
-        } else {
-            selected = static_cast<uint32_t>(v);
-        }
-        cc::pragma_pack_set(c, selected);
-        return;
-    }
-    if (push) {
-        uint32_t cur = 0;
-        if (c->npack) {
-            cur = c->pack[c->npack - 1];
-        } else {
-            cur = 0;
-        }
-        if (!c->npack)
+    PragmaPack asked = pragma_pack_read(tokens.data(), count);
+    uint64_t label = 0;
+    if (!asked.label.empty())
+        label = common::hash_fnv1a(asked.label.data(), asked.label.size()) | 1;
+    if (asked.action == PragmaPack::Action::Push) {
+        uint32_t current = 0;
+        if (c->npack)
+            current = c->pack[c->npack - 1];
+        else
             c->pack[0] = 0, c->npack = 1;
         if (c->npack == 64)
             return;
-        c->packid[c->npack - 1] = id;
-        c->pack[c->npack] = cur, c->packid[c->npack] = 0;
+        c->packid[c->npack - 1] = label;
+        c->pack[c->npack] = current, c->packid[c->npack] = 0;
         c->npack++;
-    } else if (c->npack > 1) {
-        if (!id)
+    } else if (asked.action == PragmaPack::Action::Pop && c->npack > 1) {
+        if (!label)
             c->npack--;
         else
             for (int i = c->npack - 2; i >= 0; i--)
-                if (c->packid[i] == id) {
+                if (c->packid[i] == label) {
                     c->npack = i + 1;
                     break;
                 }
         c->packid[c->npack - 1] = 0;
     }
-    if (v >= 0)
-        cc::pragma_pack_set(c, static_cast<uint32_t>(v));
+    if (asked.sets)
+        cc::pragma_pack_set(c, asked.value);
 }
 
 /* the code after this pragma reads the floating-point environment, its rounding mode or its

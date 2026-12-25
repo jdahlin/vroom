@@ -65,6 +65,9 @@ struct Pweak {
     uint32_t key, alias, loc, sym;
     /* #pragma redefine_extname key alias, not weak */
     bool renames;
+    /* #pragma weak after a use of the symbol key: weak if it is defined,
+       which its uses alone are not */
+    bool when_defined;
 };
 
 struct NodeParentheses {

@@ -419,6 +419,16 @@ static bool pragma_expands(const char **q, const char *e)
     return matched;
 }
 
+/* the identifier's number (a frame of its own: callers loop over a line) */
+static VNOINLINE uint32_t pragma_word_id(const char *w, size_t n)
+{
+    auto *b = VALLOCA(char, n + 17);
+
+    memcpy(b, w, n);
+    memset(b + n, 0, 17);
+    return common::intern_copy(b, n);
+}
+
 static bool pragma_names_macro(pp::Context *p, const char *s, const char *e)
 {
     bool found = false;
@@ -428,18 +438,13 @@ static bool pragma_names_macro(pp::Context *p, const char *s, const char *e)
 
         while (s < e && poison_word_char(*s))
             s++;
-        if (s == w) {
+        if (s == w)
             s++;
-            continue;
-        }
-        if (*w >= '0' && *w <= '9')
-            continue;
-        auto n = static_cast<size_t>(s - w);
-        auto *b = VALLOCA(char, n + 17);
-
-        memcpy(b, w, n);
-        memset(b + n, 0, 17);
-        found = pp::macro_read(p, common::intern_copy(b, n)).macro() || found;
+        else if (*w < '0' || *w > '9')
+            found =
+                pp::macro_read(p, pragma_word_id(w, static_cast<size_t>(s - w)))
+                    .macro() ||
+                found;
     }
     return found;
 }
@@ -469,13 +474,11 @@ static void pragma_operands_expand(pp::Context *p, pp::Ptok *out,
         pp::token_expanded_next(p, &t);
         if (t.kind == lex::LexTokenEof)
             break;
-        char *spelled = VALLOCA(char, t.len + 1);
-        size_t n = 0;
-        const char *s = pp::token_spell(&t, spelled, &n);
-
         made.push_back(' ');
-        for (size_t i = 0; i < n; i++)
-            made.push_back(s[i]);
+        size_t const before = made.size();
+        made.resize_for_overwrite(before + t.len + 1);
+        const char *const end = pp::token_spell_to(made.data() + before, &t);
+        made.resize(static_cast<size_t>(end - made.data()));
     }
     p->in_directive--;
     pp::context_pop_to(p, depth);

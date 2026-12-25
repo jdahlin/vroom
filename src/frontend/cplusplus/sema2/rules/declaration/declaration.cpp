@@ -83,6 +83,7 @@ void DeclarationRules::declaration(syntax::Declaration written)
 
 void DeclarationRules::analyse_declaration(syntax::Declaration written)
 {
+    ExpressionIndex first = context.next_expression();
     written.visit(Overloaded{
         /* what the parser kept as tokens: its reason is in its note */
         [&](syntax::Declaration d) {
@@ -101,13 +102,18 @@ void DeclarationRules::analyse_declaration(syntax::Declaration written)
             if (!TemplateDeclarationRules(*this)
                      .abbreviated_template(d)
                      .declared)
-                (void)FunctionDefinitionRules(*this).function_definition(d);
+                if (Analysed<Function> f =
+                        FunctionDefinitionRules(*this).function_definition(d))
+                    SymbolPragmaRules(context).defined(*f, first);
         },
         [&](SimpleDeclaration d) {
             if (!TemplateDeclarationRules(*this)
                      .abbreviated_template(d)
                      .declared)
                 (void)simple_declaration(d);
+            Optional<Declaration> last = context.scope().last();
+            if (last && last->as_variable())
+                SymbolPragmaRules(context).defined(*last, first);
         },
         [&](StaticAssertDeclaration d) {
             (void)StaticAssertRules(context).static_assert_declaration(d);

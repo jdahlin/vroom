@@ -66,7 +66,8 @@ void SymbolPragmaRules::declared(Declaration entity)
         /* (redefine_extname of another entity of its name is reported) */
         if (!entity.has_c_language_linkage() && (p.weak || !global))
             continue;
-        applied = true;
+        /* (and waits on for one with C language linkage) */
+        applied = applied || entity.has_c_language_linkage();
         apply(context, p, entity);
     }
     if (applied)
@@ -88,12 +89,14 @@ void SymbolPragmaRules::apply_first(size_t count)
         if (declarations != 1 ||
             (!found->as_function() && !found->as_variable()))
             context.symbol_pragmas_waiting.append(p);
-        else if (p.other && p.weak)
+        else if ((p.other && p.weak) ||
+                 (!p.weak && !found->has_c_language_linkage()) ||
+                 (!found->is_defined() &&
+                  !context.is_named_in_emitted_code(*found)))
+            /* (one defined or used before the pragma keeps its symbol) */
             apply(context, p, *found);
-        else if (!found->is_defined() ||
-                 (!p.weak && !found->has_c_language_linkage()))
-            /* (one defined before the pragma is emitted as it was) */
-            apply(context, p, *found);
+        else if (!found->is_defined() && p.weak)
+            context.weak_when_defined.append(*found);
     }
 }
 
@@ -104,9 +107,32 @@ void SymbolPragmaRules::before(SyntaxRef written)
         apply_first(context.symbol_pragmas_before(written));
 }
 
+void SymbolPragmaRules::defined(Declaration entity, ExpressionIndex first)
+{
+    ExpressionIndex end = context.next_expression();
+    if (!first.precedes(end))
+        return;
+    if (Optional<Function> f = entity.as_function())
+        if (f->is_templated() || f->is_inline() || f->has_internal_linkage())
+            return;
+    context.emitted_code.append({.first = first, .end = end});
+}
+
+void SymbolPragmaRules::top_level_ended()
+{
+    context.emitted_before = context.emitted_code.size();
+}
+
 void SymbolPragmaRules::finish()
 {
     apply_first(context.symbol_pragma_count());
+    for (Declaration entity : context.weak_when_defined) {
+        if (!entity.is_defined())
+            continue;
+        SymbolAttributes asked;
+        asked.weak = true;
+        entity.add_symbol_attributes(context, asked);
+    }
     for (SymbolPragma p : context.symbol_pragmas_waiting) {
         if (!p.weak)
             continue;

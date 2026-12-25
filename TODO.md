@@ -40,10 +40,15 @@ by its effect, whoever found it and however sure it is.
   messages of 2,048 bytes.
 - [ ] **R24-33 [P] C++: `#pragma clang attribute push` drops everything but `target`** without a message.  `#pragma weak a = b`
   is refused, as the `alias` attribute is in both analyses.
-- [ ] **R24-106 [P] C++: `#pragma redefine_extname foo bar` is used up by an overload**: with `int foo(double)` declared
-  before `extern "C" int foo(int)`, both analyses warn for the first and leave the second named `foo`; clang names it `bar`.
 - [ ] **R24-107 [R] x86-64: the address spaces 256 to 258 (`__seg_gs`, `__seg_fs`, `%ss`) and 270 to 272 are refused** in C, and
   the attribute in C++.  They were dropped in C, so an access went without its segment.  A Linux x86-64 kernel needs them.
+- [ ] **C: `#pragma pack`'s malformed operands are ignored without clang's warning** (`-Wignored-pragmas`, `-Wpragma-pack`);
+  the layouts are clang's.
+- [ ] **C: a `#pragma pack` inside a struct's body changes the outer struct**: 18 bytes, clang 32.
+- [ ] **C: `#pragma options align=packed` and `#pragma align` do nothing**, without a message (C++ refuses the class).
+- [ ] **`#pragma redefine_extname`, what is left**: a function of `namespace { extern "C" int foo(void); }`;
+  `int foo(void); int foo(void) __asm__("lab");` after the pragma; `sizeof(foo())` before it counts as a use of `foo`;
+  in C, so does a call in a static or inline function that nothing has emitted yet.
 - [ ] **R24-103 [P] C++: names still exported under `#pragma GCC visibility push(hidden)`** that clang hides:
   a class first named by a friend declaration inside the region (`struct H { friend struct FS; };`, `FS` defined after it);
   a specialization outside it whose argument is hidden, `&hidden_var` or a class template (`tv<&hidden_var>()`,
@@ -1083,6 +1088,8 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `vpermpd` by an immediate with a writemask or into a zmm or ymm16 and up, `vdbpsadbw`, `movd` between `%xmm`
   registers (AVX10.2).
   *Validate:* `vtest vas-obj`.
+- [ ] **Scalar and one-form VEX instructions with wrong operands**: `vaddss`/`vaddsd`, `vmovhlps` and `vphminposuw` of ymm
+  registers, and `vpermq $1, %xmm1, %xmm3`, are accepted.  *Validate:* `src/test/vas/x86-refused.s`.
 - [ ] **VEX operands that `vasm` takes and llvm-mc refuses**: 814 of 12,160 forms of the 160 names (registers of two
   widths or a general register with an instruction of two operands: `vmovaps %xmm1, %ymm2`, `vpmovmskb`, `vsqrtps`,
   `vblendvps`, `vcvtpd2ps (%rax), %ymm2`, which llvm-mc encodes with a zmm source).  Three-operand rows have
@@ -1578,6 +1585,7 @@ in `src/test/cxx/run` (or the suite named) that compiles and passes.
 - `__builtin_LINE()` in a default argument that a nested `{}` uses is the line of what the outer list initializes:
   `new In{` with the `{}` on the next line; clang gives the inner list's line.
 - `[] __attribute__((aligned(64))) {}`: `aligned` on a lambda.
+- `f(TL<T, U>)` against `f(TL<T, typename Id<T>::type>)` is ambiguous; clang takes the second.
 - A private name in a requires-clause hides the same error in the body.
 - `template <class U, A::H *P> friend struct Z;`, with `A::H` private and `A` the class befriending `Z`.
 - A generic lambda captures `this` for a non-dependent call it need not, and

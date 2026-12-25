@@ -109,8 +109,7 @@ static void pragma_extname_apply(cc::Context *c, cc::Sym *y, uint32_t name)
 {
     if (y->attrs && c->attr[y->attrs].asmname)
         return;
-    if (y->sc == cc::AstStorageStatic ||
-        !(y->flags & cc::AstSymbolFlagGlobal)) {
+    if (y->sc == cc::AstStorageStatic) {
         const char *kind = "variable";
         if (y->kind == cc::AstSymbolFunction)
             kind = "function";
@@ -191,6 +190,8 @@ CC_PRIVATE void pragma_weak_parse(cc::Context *c, const char *s, const char *e,
             cc::pragma_weak_alias(c, k, name, nl);
         else if (cc::pragma_weak_symbol_is_open(y))
             y->flags |= cc::AstSymbolFlagWeak;
+        else if (!(y->flags & cc::AstSymbolFlagDefined))
+            c->pweak.push_back({.key = k, .loc = nl, .when_defined = true});
         return;
     }
     uint32_t alias = 0;
@@ -213,7 +214,8 @@ CC_PRIVATE void pragma_weak_declared(cc::Context *c, uint32_t s)
 {
     cc::Sym *y = &c->syms[s];
 
-    if (!cc::pragma_weak_is_function_or_variable(y))
+    if (!cc::pragma_weak_is_function_or_variable(y) ||
+        !(y->flags & cc::AstSymbolFlagGlobal))
         return;
     /* (the first of several, as clang) */
     for (const cc::Pweak &w : c->pweak)
@@ -221,12 +223,12 @@ CC_PRIVATE void pragma_weak_declared(cc::Context *c, uint32_t s)
             cc::pragma_extname_apply(c, y, w.alias);
             break;
         }
-    if (!(y->flags & cc::AstSymbolFlagGlobal) || y->sc == cc::AstStorageStatic)
+    if (y->sc == cc::AstStorageStatic)
         return;
     for (uint32_t i = 0; i < c->pweak.size();) {
         cc::Pweak w = c->pweak[i];
 
-        if (w.sym || w.renames || w.key != y->name) {
+        if (w.sym || w.renames || w.when_defined || w.key != y->name) {
             i++;
             continue;
         }
@@ -246,6 +248,12 @@ CC_PRIVATE void pragma_weak_finish(cc::Context *c)
     for (uint32_t i = 0; i < c->pweak.size(); i++) {
         const struct cc::Pweak *w = &c->pweak[i];
 
+        if (w->when_defined) {
+            if (c->syms[w->key].flags &
+                (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative))
+                c->syms[w->key].flags |= cc::AstSymbolFlagWeak;
+            continue;
+        }
         if (!w->sym && !w->renames && st &&
             !pp::location_is_in_system_header(c->p, w->loc))
             cc::report(c, st == 2 ? "error" : "warning", w->loc, nullptr, 0,

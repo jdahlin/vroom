@@ -16,6 +16,13 @@
 namespace cplusplus::sema2
 {
 
+static void top_level(Context &context, DeclarationRules &declarations,
+                      syntax::Declaration written)
+{
+    declarations.declaration(written);
+    SymbolPragmaRules(context).top_level_ended();
+}
+
 void analyse_translation_unit(Context &context, syntax::TranslationUnit written)
 {
     DeclarationRules declarations(context);
@@ -27,7 +34,7 @@ void analyse_translation_unit(Context &context, syntax::TranslationUnit written)
                                "missing 'module' declaration at end of global "
                                "module fragment introduced here");
         for (syntax::Declaration d : fragment.declaration_seq().declarations())
-            declarations.declaration(d);
+            top_level(context, declarations, d);
     }
     /* [module.unit]/1: a module unit is one with a module-declaration */
     if (ModuleDeclaration module = written.module_declaration())
@@ -35,11 +42,11 @@ void analyse_translation_unit(Context &context, syntax::TranslationUnit written)
     /* [basic.link]/1: "A translation unit consists of a sequence of
        declarations." */
     for (syntax::Declaration d : written.declaration_seq().declarations())
-        declarations.declaration(d);
+        top_level(context, declarations, d);
     if (PrivateModuleFragment fragment = written.private_module_fragment()) {
         ModuleRules(context).private_fragment(fragment);
         for (syntax::Declaration d : fragment.declaration_seq().declarations())
-            declarations.declaration(d);
+            top_level(context, declarations, d);
     }
 }
 

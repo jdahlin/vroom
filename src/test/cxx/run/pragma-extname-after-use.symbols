@@ -1,0 +1,10 @@
+_Z10overloadedi global
+_Z11call_absentv weak comdat
+_Z5afterv global
+_Z6beforev global
+main global
+renamed global
+renamed_overload global
+used global
+used_variable global
+used_weak weak

@@ -57,7 +57,15 @@ constexpr int internal_error_status = 70;
 int timeout_seconds = 60;
 bool isolate_all = false; /* --isolate */
 
-constexpr std::array<StressCase, 54> table = {{
+constexpr std::array<StressCase, 55> table = {{
+    {.name = "pragma-words-1m",
+     .expect = Expect::Ok,
+     .args = "-w -fsyntax-only",
+     .pattern = nullptr,
+     .budget_seconds = 0,
+     .closed_stdout = false,
+     .address_space = 0,
+     .main_file = "a.c"},
     {.name = "paren-200k",
      .expect = Expect::Error,
      .args = "",
@@ -547,6 +555,10 @@ void generate(const StressCase &c, const char *dir, const char *root)
         common::buffer_string_append(&t, "int x = ");
         nest(&t, "(", ")", 200000, "1");
         common::buffer_string_append(&t, ";\n");
+    } else if (!strcmp(name, "pragma-words-1m")) {
+        common::buffer_string_append(&t, "#define K 2\n#pragma pack(");
+        repeat(&t, "K ", 1000000);
+        common::buffer_string_append(&t, ")\nint x;\n");
     } else if (!strcmp(name, "unary-minus-300k")) {
         common::buffer_string_append(&t, "int x = ");
         repeat(&t, "- ", 300000);

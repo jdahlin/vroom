@@ -10,12 +10,12 @@ int before_c(void)
     return 1;
 }
 int declared_c(void);
-#pragma redefine_extname declared_c declared
+#pragma redefine_extname declared_c SYMBOL(declared)
 int declared_c(void)
 {
     return 2;
 }
-#pragma redefine_extname variable_c variable
+#pragma redefine_extname variable_c SYMBOL(variable)
 int variable_c = 3;
 int defined(void)
 {
@@ -24,7 +24,7 @@ int defined(void)
 #pragma redefine_extname defined never_made
 int in_block(void)
 {
-#pragma redefine_extname block_c variable
+#pragma redefine_extname block_c SYMBOL(variable)
     extern int block_c;
     return block_c;
 }

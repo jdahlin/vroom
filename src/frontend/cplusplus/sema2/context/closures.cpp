@@ -344,6 +344,20 @@ void Context::find_value_reads(ExpressionIndex from, uint32_t first)
     }
 }
 
+bool Context::is_named_in_emitted_code(Declaration entity) const
+{
+    bool named = false;
+    for (size_t i = 0; !named && i < emitted_before; i++) {
+        EmittedCode code = emitted_code[i];
+        for (ExpressionIndex at = code.first; !named && at.precedes(code.end);
+             at = storage.expressions.following(at)) {
+            auto of = Expression(storage, at).declaration();
+            named = of && *of == entity;
+        }
+    }
+    return named;
+}
+
 void Context::name_captured(Expression e, Expression as)
 {
     storage.expressions[e.index()] = storage.expressions[as.index()];

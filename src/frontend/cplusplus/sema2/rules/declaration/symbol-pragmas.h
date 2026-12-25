@@ -18,6 +18,10 @@ class SymbolPragmaRules
     void before(SyntaxRef written);
     /* a function or variable is declared: the pragmas that waited for it */
     void declared(Declaration entity);
+    /* `entity` is defined by the expressions made since `first` */
+    void defined(Declaration entity, ExpressionIndex first);
+    /* a declaration at the top level ends, and what it defines is emitted */
+    void top_level_ended();
     /* the end of the translation unit: a weak one never declared is
        reported */
     void finish();

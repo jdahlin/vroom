@@ -961,6 +961,19 @@ class Context : public Diagnostics
        far, and those of them whose names are not declared yet */
     size_t symbol_pragmas_read = 0;
     WaitingSymbolPragmas symbol_pragmas_waiting;
+    /* [impl.clang]: the expressions of each function and variable that is
+       emitted where it is written (not when something needs it), whose
+       symbols a pragma after them does not change; those of the declaration
+       at the top level that is being analysed come after emitted_before */
+    struct EmittedCode {
+        ExpressionIndex first;
+        ExpressionIndex end;
+    };
+    OwnedArray<EmittedCode> emitted_code;
+    size_t emitted_before = 0;
+    /* ... and what #pragma weak named after a use: weak if it is defined,
+       which its uses alone are not */
+    OwnedArray<Declaration> weak_when_defined;
     void set_symbol_attributes(Declaration entity,
                                const SymbolAttributes &asked);
     /* the current scope is in the class-specifier or a member's declarator
@@ -1831,6 +1844,9 @@ class Context : public Diagnostics
     void find_value_reads(ExpressionIndex from, uint32_t first);
     /* the index the next expression will have */
     ExpressionIndex next_expression() const;
+    /* the emitted code of the top-level declarations so far names or calls
+       `entity` (all of it is read: for what is seldom asked) */
+    bool is_named_in_emitted_code(Declaration entity) const;
     /* [expr.prim.lambda.closure]/1: the closure type of a
        lambda-expression at `at`, a class of the current scope, written in
        `enclosing` */
