@@ -20,6 +20,7 @@
 #include "../../context/restore.h"
 #include "expressions.h"
 #include "../declaration/declarations.h"
+#include "../template/constraint-expressions.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../../syntax/syntax.h"
@@ -176,10 +177,13 @@ ExpressionRules::requirement(cplusplus::Requirement written)
                    satisfied." (its first argument decided by
                    substitution: until then a parameter of a template-head
                    of its own, as clang invents one) */
-                auto made = DeclarationRules(context).type_constraint(
-                    ReturnTypeRequirement(returns).type_constraint(),
-                    context.template_parameter_type(
-                        {.depth = context.scope().template_levels()}));
+                DeclarationRules declarations(context);
+                auto made =
+                    ConstraintRules(declarations)
+                        .type_constraint(
+                            ReturnTypeRequirement(returns).type_constraint(),
+                            context.template_parameter_type(
+                                {.depth = context.scope().template_levels()}));
                 if (!made)
                     return made.failure();
                 constraint = *made;
@@ -191,8 +195,10 @@ ExpressionRules::requirement(cplusplus::Requirement written)
         /* [expr.prim.req.nested]/1: "A nested-requirement can be used to
            specify additional constraints in terms of local parameters." */
         [&](NestedRequirement r) -> Analysed<Expression> {
-            auto e = DeclarationRules(context).clause_expression(
-                syntax::nested_requirement_expression(r), true);
+            DeclarationRules declarations(context);
+            auto e = ConstraintRules(declarations)
+                         .clause_expression(
+                             syntax::nested_requirement_expression(r), true);
             if (!e)
                 return e.failure();
             return new (context)

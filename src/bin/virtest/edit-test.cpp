@@ -579,11 +579,34 @@ int inline_calls()
     return failures;
 }
 
+/* a full table of debug values: the function stays, without the values of its variables */
+int debug_values_full()
+{
+    Case t("debug values full",
+           "b0:\n  v0:i64 = param 0.0\n  v1:i64 = add v0, 1\n  ret v1\n");
+    vir::Function *f = &t.f;
+
+    while (f->debug_value_count < VIR_MAX_DEBUG_VALUE)
+        vir::debug_value_add(f, 1, 2); /* (2: the parameter) */
+    t.check(f->debug_values[7].value == 2, "a record has no value");
+    t.check(!vir::debug_value_add(f, 2, 2), "a record past the end");
+    t.check(!vir::is_failed(), "the function failed");
+    bool without = true;
+    for (const auto &d : common::vspan(f->debug_values, f->debug_value_count))
+        without = without && !d.value;
+    t.check(without, "a variable kept an old value");
+    f->debug_value_count = 1; /* (as after a pass that drops records) */
+    t.check(!vir::debug_value_add(f, 2, 2), "a value after some were lost");
+    f->debug_value_count = 0;
+    return t.failures;
+}
+
 } // namespace
 
 int virtest::edit_selftest()
 {
     return split_block() + redirect_edge() + add_parameter() +
            remove_parameter() + unreachable_branch() + insert_and_drop() +
-           long_chain() + source_locations() + limits() + inline_calls();
+           long_chain() + source_locations() + limits() + inline_calls() +
+           debug_values_full();
 }

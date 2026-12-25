@@ -24,6 +24,8 @@
 #include "../conversion/standard-conversions.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "../declaration/structured-binding.h"
+#include "../declaration/variables.h"
 
 namespace cplusplus::sema2
 {
@@ -59,8 +61,9 @@ Analysed<Expression> StatementRules::bool_condition(SyntaxElement written)
 Analysed<StatementRules::ConditionVariable>
 StatementRules::condition_variable(SyntaxElement written)
 {
-    auto variable = DeclarationRules(context).condition_variable(
-        ConditionDeclaration(written));
+    DeclarationRules declarations(context);
+    auto variable = VariableRules(declarations)
+                        .condition_variable(ConditionDeclaration(written));
     if (!variable)
         return variable.failure();
     ScratchFrame<Variable> declared(context.scratch);
@@ -319,10 +322,12 @@ StatementRules::range_for_statement(IterationStatement written,
     /* [temp.res]/8: what it is equivalent to waits for the range's type */
     if (*waits) {
         BlockScope iteration(context, BlockNumber::Enclosing);
-        auto unknown = declarations.initialized_variable(
-            variable,
-            new (context) DeclaredValue(variable.at, context.dependent_type(),
-                                        ValueCategory::Lvalue));
+        auto unknown =
+            VariableRules(declarations)
+                .initialized_variable(variable,
+                                      new (context) DeclaredValue(
+                                          variable.at, context.dependent_type(),
+                                          ValueCategory::Lvalue));
         if (!unknown)
             return unknown.failure();
         auto body = loop_body(parts.body, BlockNumber::Enclosing);
@@ -355,7 +360,7 @@ StatementRules::bound_range_for(Location at, Optional<Statement> init,
                                 const syntax::IterationParts &parts)
 {
     DeclarationRules declarations(context);
-    ScratchFrame<DeclarationRules::BoundName> names(context.scratch);
+    ScratchFrame<BoundName> names(context.scratch);
     auto type = declarations.range_bindings(declaration, &names);
     auto range = InitializationRules(context).clause(parts.range_initializer);
     if (!type)
@@ -377,7 +382,7 @@ StatementRules::bound_range_for(Location at, Optional<Statement> init,
     /* [temp.res]/8: what it is equivalent to waits for the range's type */
     if (*waits) {
         BlockScope iteration(context, BlockNumber::Enclosing);
-        if (Checked bound = declarations.bind(
+        if (Checked bound = StructuredBindingRules(context).bind(
                 place, *type,
                 new (context) DeclaredValue(place, context.dependent_type(),
                                             ValueCategory::Lvalue),

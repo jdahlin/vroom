@@ -5,6 +5,7 @@
 #include "declarations.h"
 #include "../../model/namespace.h"
 #include "../basic/qualified-lookup.h"
+#include "using-declaration.h"
 
 namespace cplusplus::sema2
 {
@@ -45,7 +46,7 @@ static Analysed<Namespace> namespace_name(Context &context,
  *     using-directive:
  *         attribute-specifier-seq_opt using namespace nested-name-specifier_opt namespace-name ;
  */
-Checked DeclarationRules::using_directive(UsingDirective written)
+Checked UsingRules::using_directive(UsingDirective written)
 {
     if (!attributes(context, written.attribute_specifier_seq(),
                     AttributeSubject::Namespace))
@@ -68,8 +69,7 @@ Checked DeclarationRules::using_directive(UsingDirective written)
  * name of the namespace denoted by the qualified-namespace-specifier and
  * becomes a namespace-alias."
  */
-Checked
-DeclarationRules::namespace_alias_definition(NamespaceAliasDefinition written)
+Checked UsingRules::namespace_alias_definition(NamespaceAliasDefinition written)
 {
     SyntaxElement identifier = syntax::namespace_alias(written);
     NestedNameSpecifier qualifier;

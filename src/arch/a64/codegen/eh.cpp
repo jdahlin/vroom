@@ -11,6 +11,7 @@
  * The labels are external (CODEGEN_LABEL_EXTERNAL): the record passes keep them, and a pad is
  * entered from outside the function's branches.
  */
+#include "common/literal.h"
 #include "../../../codegen/codegen-internal.h"
 #include "common/span.h"
 namespace codegen

@@ -1,7 +1,7 @@
 # C++ front end
 
 Written against the C++20 draft; cite `[label]/paragraph` ([AGENTS.md](../../../AGENTS.md) says how to fetch it).
-A clause's parser is `parser/CLAUSE/NAME.cpp` and its analysis `sema2/rules/CLAUSE/NAME.cpp`; a parser file never includes `sema2/` (`vtest --check cxx-layering`).
+A clause's parser is `parser/CLAUSE/NAME.cpp` and its analysis `sema2/rules/CLAUSE/NAME.cpp`; a parser file never includes `sema2/` (`vtest --check layering`).
 
 Preprocessing is [../pp/](../pp/).
 

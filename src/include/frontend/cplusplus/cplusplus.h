@@ -86,21 +86,21 @@ enum class StandardEdition : uint16_t {
 };
 
 /* [diff]: the changes between editions the front end asks about, named
-   (frontend/cplusplus/diff/language-features.inc has each one's edition and
+   (include/frontend/cplusplus/language-features.inc has each one's edition and
    where the standard records it) */
 enum class LanguageFeature : uint8_t {
 #define LANGUAGE_FEATURE(name, text, since, until, reference) name,
-#include "../../../frontend/cplusplus/diff/language-features.inc"
+#include "frontend/cplusplus/language-features.inc"
 #undef LANGUAGE_FEATURE
     Count
 };
 
 /* [intro.compliance]/8: the extensions, by the implementation they come
-   from (frontend/cplusplus/parser/ext/extensions.inc) */
+   from (include/frontend/cplusplus/extensions.inc) */
 enum class ExtensionVendor : uint8_t { Gnu, Clang, Microsoft, Vcc };
 enum class Extension : uint8_t {
 #define EXTENSION(name, text, vendor, reference) name,
-#include "../../../frontend/cplusplus/parser/ext/extensions.inc"
+#include "frontend/cplusplus/extensions.inc"
 #undef EXTENSION
     Count
 };
@@ -320,9 +320,9 @@ class SourceFile
 
 enum class DiagnosticId : uint16_t {
 #define DIAGNOSTIC(name, text, class, mapping, group, format) name,
-#include "../../../frontend/cplusplus/intro/diagnostic-messages.inc"
-#include "../../../frontend/cplusplus/parser/diagnostic-messages.inc"
-#include "../../../frontend/cplusplus/intro/analysis-messages.inc"
+#include "frontend/cplusplus/diagnostic-messages.inc"
+#include "frontend/cplusplus/parser-messages.inc"
+#include "frontend/cplusplus/analysis-messages.inc"
 #undef DIAGNOSTIC
     Count
 };
@@ -555,7 +555,7 @@ inline constexpr size_t enum_count<EncodingPrefix> =
    the table records */
 enum class PreprocessingOpOrPunc : uint8_t {
 #define PREPROCESSING_OP_OR_PUNC(name, spelling, primary, clang_name) name,
-#include "../../../frontend/cplusplus/lexer/operator-or-punctuator.inc"
+#include "frontend/cplusplus/operator-or-punctuator.inc"
 #undef PREPROCESSING_OP_OR_PUNC
     Count
 };
@@ -609,7 +609,7 @@ struct LexerOptions {
    first */
 enum class FundamentalType : uint16_t {
 #define FUNDAMENTAL_TYPE(name, spelling) name,
-#include "../../../frontend/cplusplus/parser/basic/fundamental-types.inc"
+#include "frontend/cplusplus/fundamental-types.inc"
 #undef FUNDAMENTAL_TYPE
     Count
 };

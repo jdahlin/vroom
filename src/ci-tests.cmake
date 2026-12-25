@@ -74,7 +74,8 @@ ci_test(generic cxx-mangle-clang "" [=[sh src/scripts/fetch-testsuites.sh llvm &
 ci_test(generic cxx-target "" [=["$BUILD/vtest" cxx-target]=])
 ci_test(generic cxx-spec-anchors "" [=["$BUILD/vtest" --check cxx-spec-anchors --check]=])
 ci_test(generic cxx-nullptr "" [=["$BUILD/vtest" --check cxx-nullptr --check]=])
-ci_test(generic cxx-layering "" [=["$BUILD/vtest" --check cxx-layering]=])
+ci_test(generic cxx-record-writers "" [=["$BUILD/vtest" --check cxx-record-writers]=])
+ci_test(generic layering "" [=["$BUILD/vtest" --check layering --check]=])
 # (clang-tidy's lint and the syntax-audit views run in the pre-commit hook only:
 # doc/PLAN-no-clang-in-tests.md; --casts needs no clang)
 ci_test(generic cxx-casts "" [=["$BUILD/vtest" --check syntax-audit --casts]=])

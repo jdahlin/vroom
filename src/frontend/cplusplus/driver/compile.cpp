@@ -170,7 +170,9 @@ class Reporter final : public sema2::DiagnosticSink
                                                            text, length, flag));
     }
 
-    void messages(const DiagnosticConsumer &diagnostics)
+    /* the preprocessor's and the parser's, kept until asked for: each
+       reported once */
+    void messages(DiagnosticConsumer &diagnostics)
     {
         for (const DiagnosticMessage &m : diagnostics.messages) {
             if (m.severity == DiagnosticSeverity::Ignored)
@@ -180,6 +182,7 @@ class Reporter final : public sema2::DiagnosticSink
             report(level_of(m.severity), m.location, text.data(), text.size(),
                    diagnostic_group(m.id));
         }
+        diagnostics.messages.clear();
     }
 
     /* sema2's, as each is made */
@@ -275,80 +278,107 @@ static bool pass_codegen_and_emit(Optional<cc::Context &> lowered)
     return emitted;
 }
 
-/* phases 7 to 9 up to the lowered unit: the parse, the analysis, and unless
-   -fsyntax-only the lowering into *lowered (nothing there after an error);
-   the developer outputs of the parse or of the analysis on out */
+/* phase 7's syntax: the translation unit's tree, with what made it (the
+   parser's own lookup, and the parser, whose keyword tables the tree's
+   views read) */
+struct Parse {
+    Parse(TokenStream &tokens, DiagnosticConsumer &diagnostics,
+          const DumpRequest &request)
+        : parser(tokens, *tree, *names, diagnostics)
+    {
+        /* the parser's statistics count them */
+        (*names).record_lookups = request.phase() == DumpPhase::Parsing;
+        (*parser).debug_fallbacks = request.debug_fallbacks;
+        if (request.speculation_limit)
+            (*parser).speculation_limit = request.speculation_limit;
+        (*parser).translation_unit();
+    }
+    OwnedObject<SyntaxTree> tree;
+    OwnedObject<DeclaredNames> names;
+    OwnedObject<Parser> parser;
+};
+
+/* the code generator's unit the analysis lowers into */
+static cc::Context &open_unit(pp::Context *p, const cc::Options *co,
+                              SourceFiles &files)
+{
+    cc::Context &unit = *cc::ast_builder_open(p, co);
+    if (files.floating_point_pragma_seen)
+        cc::ast_builder_floating_environment(&unit);
+    if (co->debug)
+        cc::ast_builder_location_describer(&unit, describe_location, &files);
+    return unit;
+}
+
+/* (98 and 3 are the oldest editions) */
+static bool older_than_cplusplus20(int edition)
+{
+    return edition < 20 || edition >= 98;
+}
+
+/* phases 7 to 9 up to the lowered unit, a step after the other: the parse,
+   the analysis, and unless -fsyntax-only the lowering into *lowered (nothing
+   there after an error); the developer outputs of the parse or of the
+   analysis on out */
 static int
 analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
                          const cc::Options *co, const DumpRequest &request,
                          TokenStream &tokens, DiagnosticConsumer &diagnostics,
                          common::Buffer *out, Optional<cc::Context &> &lowered)
 {
-    OwnedObject<SyntaxTree> tree_object;
-    SyntaxTree &tree = *tree_object;
-    OwnedObject<DeclaredNames> names_object;
-    DeclaredNames &names = *names_object;
-    /* the parser's statistics count them */
-    names.record_lookups = request.phase() == DumpPhase::Parsing;
-    OwnedObject<Parser> parse_object(tokens, tree, names, diagnostics);
-    Parser &parse = *parse_object;
-    parse.debug_fallbacks = request.debug_fallbacks;
-    if (request.speculation_limit)
-        parse.speculation_limit = request.speculation_limit;
-    parse.translation_unit();
+    /* 1: the parse */
+    Parse parse(tokens, diagnostics, request);
     if (request.phase() == DumpPhase::Parsing) {
-        dump_parsing(request, tree, tokens, parse, out);
+        dump_parsing(request, *parse.tree, tokens, *parse.parser, out);
         return 0;
     }
     /* after syntax errors, what parsed is checked all the same; there is
        nothing to lower or to claim then, nor anything to read after a fatal
        one */
-    const bool in_error =
+    const bool syntax_errors =
         diagnostics.error_count != 0 || pp::error_count(p) != 0;
+    const bool claims = request.phase() == DumpPhase::Analysis;
     const bool notes = tokens.files.behavior.analysis_notes;
-    if (diagnostics.fatal_count ||
-        (in_error && (co->emit || request.phase() == DumpPhase::Analysis))) {
+    if (diagnostics.fatal_count || (syntax_errors && (co->emit || claims))) {
         if (notes)
             dprintf(o->errfd, "vcc: note: not analysed after syntax errors\n");
         return 1;
     }
-    if (in_error && notes)
+    if (syntax_errors && notes)
         dprintf(o->errfd,
                 "vcc: note: analysed what parsed, after syntax errors\n");
-    Optional<cc::Context &> unit;
-    if (co->emit) {
-        unit = *cc::ast_builder_open(p, co);
-        if (tokens.files.floating_point_pragma_seen)
-            cc::ast_builder_floating_environment(&*unit);
-        if (co->debug)
-            cc::ast_builder_location_describer(&*unit, describe_location,
-                                               &tokens.files);
-    }
     /* (the parser's messages before the analysis's) */
     Reporter reporter(p, tokens.files);
     reporter.messages(diagnostics);
-    diagnostics.messages.clear();
-    sema2::Analysis analysis(tree, tokens, parse, diagnostics, reporter,
-                             o->errfd,
-                             tokens.files.behavior.analysis_statistics);
-    const uint32_t errors = analysis.finish(unit, o->path);
-    /* (98 and 3 are the oldest editions) */
-    if (errors && (o->edition < 20 || o->edition >= 98))
-        pp::diag_closing_note(
-            p, "vcc's C++ analysis has the rules of C++20 and later only; an "
-               "older -std= is analysed by C++20's");
-    if (request.phase() == DumpPhase::Analysis)
+
+    /* 2: the analysis */
+    sema2::Analysis analysis(
+        *parse.parser, reporter,
+        {.statistics = tokens.files.behavior.analysis_statistics,
+         .errfd = o->errfd});
+    analysis.translation_unit();
+    if (claims)
         analysis.write_claims(
             {.declarations = request.has(DumpOutput::DeclarationClaims),
              .lookups = request.has(DumpOutput::LookupClaims),
              .layouts = request.has(DumpOutput::LayoutClaims)},
             out);
-    if (errors || in_error) {
-        if (unit)
-            cc::ast_builder_close(&*unit);
-        return 1;
+
+    /* 3: the lowering, of a well-formed translation unit */
+    if (co->emit && !analysis.errors()) {
+        cc::Context &unit = open_unit(p, co, tokens.files);
+        analysis.lower(unit, o->path);
+        if (analysis.errors())
+            cc::ast_builder_close(&unit);
+        else
+            lowered = unit;
     }
-    lowered = unit;
+    if (analysis.errors() && older_than_cplusplus20(o->edition))
+        pp::diag_closing_note(
+            p, "vcc's C++ analysis has the rules of C++20 and later only; an "
+               "older -std= is analysed by C++20's");
+    if (analysis.errors() || syntax_errors)
+        return 1;
     return 0;
 }
 

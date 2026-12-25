@@ -577,6 +577,8 @@ struct Function {
     uint32_t location_count;
     vir::DebugValue *debug_values;
     uint32_t debug_value_count;
+    /* the table was full: no variable has a value (debug_value_push) */
+    bool debug_values_dropped;
     uint32_t *
         scratch; /* per value: scratch for the running pass, undefined between passes */
     uint32_t
@@ -990,7 +992,13 @@ uint32_t extra_add(vir::Function *f, const uint32_t *w,
 void location_add(vir::Function *f,
                   uint32_t loc); /* a run starting at the next instruction */
 /* D5a: variable takes value v (0: none) from the next instruction on; a constant v is copied */
-void debug_value_add(vir::Function *f, uint32_t variable, uint32_t v);
+vir::DebugValue *debug_value_add(vir::Function *f, uint32_t variable,
+                                 uint32_t v);
+/* `value` as the last record: where it is, or null when the table is full.  Then the function
+   compiles without the values of its variables: with later records missing, the ones there are
+   would say values the variables no longer have. */
+vir::DebugValue *debug_value_push(vir::Function *f,
+                                  const vir::DebugValue &value);
 /* instruction v is about to compute something else in place: a source variable that had its value
    has none any more (optimized out), not the new one */
 void debug_values_forget(vir::Function *f, uint32_t v);

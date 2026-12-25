@@ -12,6 +12,8 @@
 #include "../template/implied-checks.h"
 #include "../template/templates.h"
 #include "../template/unexpanded-packs.h"
+#include "../declaration/function-definition.h"
+#include "../declaration/functions.h"
 
 namespace cplusplus::sema2
 {
@@ -159,7 +161,7 @@ void DeferredMembers::exceptions(DeclarationRules &rules) const
             known.state = failed_exception(found.failure());
         context.set_exception_specification(pending.specification, known);
         if (pending.earlier)
-            (void)rules.same_exception_specification(
+            (void)FunctionRules(rules).same_exception_specification(
                 pending.id, *pending.earlier,
                 context.parameter_list(pending.later));
     }
@@ -233,7 +235,7 @@ void DeferredMembers::nested_bodies(DeclarationRules &rules) const
 void DeferredMembers::analyse(DeclarationRules &rules,
                               const MemberFunctionBody &body, Scope around)
 {
-    if (!rules.parameters_complete(body.function))
+    if (!FunctionDefinitionRules(rules).parameters_complete(body.function))
         return;
     /* [temp.local]/6: a member template's pattern in its parameters'
        region */
@@ -242,8 +244,8 @@ void DeferredMembers::analyse(DeclarationRules &rules,
     if (body.lexical)
         around = *body.lexical;
     EnteredScope in(rules.context, around);
-    (void)rules.function_body(body.body, body.function.return_type(),
-                              body.parameters, body.function);
+    (void)FunctionDefinitionRules(rules).function_body(
+        body.body, body.function.return_type(), body.parameters, body.function);
 }
 
 } // namespace cplusplus::sema2

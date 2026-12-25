@@ -646,6 +646,7 @@ CC_PRIVATE uint32_t literal_string_build(
             s = pp::token_spell(
                 t, tmp = static_cast<char *>(malloc(t->len + 1)), &sl);
         e = s + sl - 1;
+        const char *spelling = s; /* t->s, or its copy without the splices */
         /* each source byte gives at most 4 bytes */
         if (buf + n + sl * 4 + 16 > c->hend) [[unlikely]] {
             cc::report_fatal(
@@ -656,7 +657,7 @@ CC_PRIVATE uint32_t literal_string_build(
 
         while (*s != '"')
             s++;
-        if (s > t->s && s[-1] == 'R') {
+        if (s > spelling && s[-1] == 'R') {
             /* a raw string: R"delim( chars )delim", no escapes; each byte as it is (narrow) or as
                UTF-8's code point (wide) */
             const char *open = static_cast<const char *>(

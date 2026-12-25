@@ -13,6 +13,9 @@
 #include "../class/access.h"
 #include "../initialization/initialization.h"
 #include "../template/templates.h"
+#include "cleanup-attribute.h"
+#include "placeholder-deduction.h"
+#include "variables.h"
 
 namespace cplusplus::sema2
 {
@@ -42,29 +45,29 @@ Checked DeclarationRules::only_type_specifiers(const DeclSpecifiers &specifiers,
 /* [stmt.pre]/4: "The declarator shall not specify a function or an
    array." */
 Analysed<Variable>
-DeclarationRules::condition_variable(ConditionDeclaration written)
+VariableRules::condition_variable(ConditionDeclaration written)
 {
     /* [stmt.pre]/4: "The decl-specifier-seq shall not define a class or
        enumeration." */
     if (Checked checked =
-            defines_no_type(written.decl_specifier_seq(), "a condition");
+            rules.defines_no_type(written.decl_specifier_seq(), "a condition");
         !checked)
         return checked.failure();
     DeclSpecifiers specifiers;
     specifiers.placeholder_allowed = true;
     specifiers.class_template_allowed = true;
     specifiers.attributes = written.attribute_specifier_seq();
-    auto specified =
-        decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
+    auto specified = rules.decl_specifier_seq(written.decl_specifier_seq(),
+                                              true, specifiers);
     if (!specified)
         return specified.failure();
-    if (Checked checked = only_type_specifiers(specifiers, "condition");
+    if (Checked checked = rules.only_type_specifiers(specifiers, "condition");
         !checked)
         return checked.failure();
     SyntaxElement declared = written.identifier();
     if (cplusplus::Declarator d = written.declarator())
         declared = d;
-    auto meaning = declarator(declared, *specified);
+    auto meaning = rules.declarator(declared, *specified);
     if (!meaning)
         return meaning.failure();
     meaning =
@@ -73,7 +76,8 @@ DeclarationRules::condition_variable(ConditionDeclaration written)
     if (!meaning)
         return meaning.failure();
     DeclaratorMeaning aligned = *meaning;
-    if (Checked taken = take_alias(aligned, *specified, specifiers.alias, true);
+    if (Checked taken =
+            rules.take_alias(aligned, *specified, specifiers.alias, true);
         !taken)
         return taken.failure();
     meaning = aligned;
@@ -91,7 +95,8 @@ DeclarationRules::condition_variable(ConditionDeclaration written)
     auto made = variable_definition(meaning->id, meaning->type, specifiers,
                                     written.brace_or_equal_initializer());
     if (made && cleanup)
-        if (Checked checked = cleanup_of(*made, cleanup); !checked)
+        if (Checked checked = CleanupRules(context).cleanup_of(*made, cleanup);
+            !checked)
             return checked.failure();
     return made;
 }
@@ -143,12 +148,13 @@ DeclarationRules::range_declaration(cplusplus::ForRangeDeclaration written)
    type `type` (a placeholder in it deduced from `element`), initialized
    with `element` */
 Analysed<Variable>
-DeclarationRules::initialized_variable(const NamedDeclaration &declared,
-                                       Expression element)
+VariableRules::initialized_variable(const NamedDeclaration &declared,
+                                    Expression element)
 {
     Type type = declared.type;
     if (declared.placeholder || type.as_deduced_class()) {
-        auto deduced = deduced_type(declared.at, declared.name, type, element);
+        auto deduced = PlaceholderRules(context).deduced_type(
+            declared.at, declared.name, type, element);
         if (!deduced)
             return deduced.failure();
         if (Checked kept =

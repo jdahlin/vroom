@@ -23,7 +23,7 @@ struct SyntaxKindDescription {
 
 constexpr EnumArray<SyntaxKind, SyntaxKindDescription> syntax_kinds = {{
 #define SYNTAX_NODE(name, nonterminal, subclause) {nonterminal, subclause},
-#include "syntax-kinds.inc"
+#include "frontend/cplusplus/syntax-kinds.inc"
 #undef SYNTAX_NODE
 }};
 

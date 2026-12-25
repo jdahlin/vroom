@@ -338,7 +338,7 @@ class TypeTable
         uint64_t hashed() const;
         bool operator==(const Interned &other) const;
     };
-    unordered_set<Interned> interned;
+    OwnedSet<Interned> interned;
     OwnedArray<Type *> trail;
     uint32_t next_serial = 0;
 };

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include "common/bytes.h"
+#include "common/literal.h"
 #include "common/keep-extremum.h"
 
 #include "lowering-internal.h"
