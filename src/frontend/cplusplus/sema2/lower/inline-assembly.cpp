@@ -242,6 +242,8 @@ bool AssemblyLowering::constraint_classes(const char *constraint, Operand &made,
             /* a symbol's address (+ offset), printed without a '$' */
             classes.immediate = true;
             c++;
+        } else if (!x64 && c[0] == 'U' && c[1] == 'p') {
+            return refuse("a predicate register asm operand");
         } else if (!x64 && c[0] == 'U' && c[1] == 'c') {
             /* one of w8-w11 or of w12-w15 */
             classes.in_register = true;
@@ -338,8 +340,9 @@ bool AssemblyLowering::fix_register(uint32_t reg, Operand &made,
 }
 
 /* [ext:gnu_asm_labels] (GCC manual 6.48.5.2): an operand that is a local
-   register variable is in its register */
-bool AssemblyLowering::variable_register(const Operand &made, Classes &classes)
+   register variable is in its register, whichever file of registers its
+   constraint asks for ([impl.clang]) */
+bool AssemblyLowering::variable_register(Operand &made, Classes &classes)
 {
     Expression named = made.expression;
     if (named.kind() == ExpressionKind::LvalueToRvalue)
@@ -353,24 +356,24 @@ bool AssemblyLowering::variable_register(const Operand &made, Classes &classes)
     auto label = variable->symbol_attributes().asm_label;
     if (!label)
         return true;
-    if (made.kind == Kind::VectorRegister) {
-        size_t length = 0;
-        const char *spelled = lowering.context.spelling(*label, &length);
-        OwnedBuffer name;
-        common::buffer_append(name.get(), spelled, length);
-        common::buffer_append(name.get(), "", 1);
-        auto number = codegen::gen::asm_vector_register(target, name.data());
-        if (!number)
-            return refuse("a register variable not in a vector register");
-        classes.fixed = *number;
+    size_t length = 0;
+    const char *spelled = lowering.context.spelling(*label, &length);
+    OwnedBuffer name;
+    common::buffer_append(name.get(), spelled, length);
+    common::buffer_append(name.get(), "", 1);
+    if (auto vector = codegen::gen::asm_vector_register(target, name.data())) {
+        made.kind = Kind::VectorRegister;
+        classes.fixed = *vector;
         return true;
     }
     auto number = lowering.context.general_register(*label);
     if (!number)
         return refuse("a register variable not in a general register");
-    if (classes.fixed && *classes.fixed != *number)
+    if (classes.fixed && *classes.fixed != *number &&
+        made.kind == Kind::Register)
         return refuse("a register variable under a constraint of another "
                       "register");
+    made.kind = Kind::Register;
     classes.fixed = *number;
     return true;
 }
@@ -919,6 +922,7 @@ void AssemblyLowering::write(const Operand &o, Value value)
 
 void AssemblyLowering::write_results(Value made)
 {
+    /* (every result right behind the asm, before what is made of one) */
     OwnedArray<Value> values;
     for (const Operand &o : operands) {
         if (!o.is_result())
@@ -926,13 +930,19 @@ void AssemblyLowering::write_results(Value made)
         Value value = made;
         if (result_type == vir::Type::Multi)
             value = b.asm_result(made, o.type, values.size());
+        values.append(value);
+    }
+    uint32_t next = 0;
+    for (const Operand &o : operands) {
+        if (!o.is_result())
+            continue;
+        Value &value = values[next++];
         if (o.bits_of_integer)
             value = from_vector(o, value);
         if (o.in_register)
             value = b.convert(value, *o.in_register, o.scalar);
-        values.append(value);
     }
-    uint32_t next = 0;
+    next = 0;
     for (const Operand &o : operands)
         if (o.is_result())
             write(o, values[next++]);

@@ -23,13 +23,17 @@ static bool memory_alone(const Context &context, StringUnits constraint)
     bool memory = false;
     for (uint32_t i = 0; i < constraint.count; i++) {
         switch (static_cast<char>(context.code_unit(constraint, i))) {
-        /* (modifiers; arm64's "Ump" begins with U) */
+        /* arm64's memory for a pair, "Ump" and "Umq" */
+        case 'U':
+            return i + 1 < constraint.count &&
+                   static_cast<char>(context.code_unit(constraint, i + 1)) ==
+                       'm';
+        /* (modifiers) */
         case '=':
         case '+':
         case '&':
         case '%':
         case ',':
-        case 'U':
         case 'p':
             break;
         case 'm':
@@ -101,6 +105,14 @@ static bool matching_is_valid(const Context &context, const char *constraint,
                               const ScratchFrame<AssemblyPart> &parts)
 {
     for (const char *c = constraint; *c; c++) {
+        if (*c == '#') {
+            c += strcspn(c, ",") - 1;
+            continue;
+        }
+        if (c[0] == 'Y' && c[1] == '2') { /* (x86-64's "Y2") */
+            c++;
+            continue;
+        }
         const bool numbered = *c >= '0' && *c <= '9';
         if (!numbered && *c != '[')
             continue;

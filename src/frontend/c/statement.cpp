@@ -334,6 +334,14 @@ static bool asm_matching_is_valid(cc::Context *c, const char *s,
     for (; *s; s++) {
         size_t output = outs.size() / 3;
 
+        if (*s == '#') {
+            s += strcspn(s, ",") - 1;
+            continue;
+        }
+        if (s[0] == 'Y' && s[1] == '2') { /* (x86-64's "Y2") */
+            s++;
+            continue;
+        }
         if (*s == '[') {
             size_t length = strcspn(s + 1, "]");
             for (size_t k = 0; k < outs.size(); k += 3) {

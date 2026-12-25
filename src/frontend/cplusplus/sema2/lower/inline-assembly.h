@@ -101,7 +101,7 @@ class AssemblyLowering
     codegen::gen::Value to_vector(const Operand &o, codegen::gen::Value value);
     codegen::gen::Value from_vector(const Operand &o,
                                     codegen::gen::Value value);
-    bool variable_register(const Operand &made, Classes &classes);
+    bool variable_register(Operand &made, Classes &classes);
     uint32_t take(uint32_t first);
     uint32_t take_vector(bool low);
     bool evaluate(Operand &made);

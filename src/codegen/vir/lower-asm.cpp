@@ -415,6 +415,55 @@ uint8_t asm_register_group(const char *constraint)
     return 0;
 }
 
+/* the vector register a local register variable (register double x asm("d9"))
+   is bound to, -1 none */
+int asm_vector_register_variable(CodegenContext *e, uint32_t en)
+{
+    cc::Unit *c = e->compile_context;
+
+    if (N(en)->op != cc::AstNodeVariable ||
+        !codegen_symbol_is_local_variable(c, N(en)->a))
+        return -1;
+    const Attrs *at = codegen_symbol_attributes(c, N(en)->a);
+    if (SymbolInfo::of(c, N(en)->a, false).storage != cc::AstStorageRegister ||
+        !at->asmname)
+        return -1;
+    vir::Target target = vir::Target::A64Linux;
+    if (CODEGEN_IS_X64(c))
+        target = vir::Target::X8664linux;
+    if (auto number =
+            gen::asm_vector_register(target, c->strs[at->asmname - 1].s))
+        return static_cast<int>(*number);
+    return -1;
+}
+
+/* the letter of the file of registers the variable of operand k is bound to,
+   where a register satisfies its constraint: the variable's register is the
+   operand's whatever file the constraint asks for ([impl.clang]:
+   addVariableConstraints); 0 none, or the constraint's own file */
+char asm_bound_letter(CodegenContext *e, const AstAsmStatement *a, uint32_t k)
+{
+    cc::Unit *c = e->compile_context;
+    const char *written = c->strs[a->ops[k].constraint - 1].s;
+    const uint32_t en = a->ops[k].expr;
+    const bool x64 = CODEGEN_IS_X64(c);
+
+    if (asm_vector_register_variable(e, en) >= 0) {
+        if (!strpbrk(written, "rgqRXabcdSDA"))
+            return 0;
+        if (x64)
+            return 'x';
+        return 'w';
+    }
+    if (N(en)->op != cc::AstNodeVariable ||
+        !codegen_symbol_is_local_variable(c, N(en)->a) ||
+        SymbolInfo::of(c, N(en)->a, false).storage != cc::AstStorageRegister ||
+        !codegen_symbol_attributes(c, N(en)->a)->asmname ||
+        !strpbrk(written, "wxyv"))
+        return 0;
+    return 'r';
+}
+
 /* the statement's constraints with one spelling per meaning: a matching
    constraint "[name]" is its output's number, a flag output ("=@cc<cond>",
    which the lowering sets from the condition) a register, "X" the letters of
@@ -429,10 +478,24 @@ void asm_constraints_normalize(CodegenContext *e, const AstAsmStatement *a,
         const char *written = c->strs[a->ops[i].constraint - 1].s;
 
         cons[i] = written;
-        if (!strpbrk(written, "[@XY"))
+        if (!CODEGEN_IS_X64(c) && strstr(written, "Up") &&
+            !codegen_type_is_sve(c, N(a->ops[i].expr)->ty))
+            asm_fail(e, "a predicate register operand of this type");
+        const char bound = asm_bound_letter(e, a, i);
+        if (!bound && !strpbrk(written, "[@XY#"))
             continue;
         char *made = buffer;
         size_t n = 0;
+        if (bound) {
+            for (const char *p = written; *p; p++)
+                if (strchr("=+&", *p))
+                    made[n++] = *p;
+            made[n++] = bound;
+            made[n] = 0;
+            cons[i] = made;
+            buffer += n + 1;
+            continue;
+        }
         buffer += 3 * strlen(written) + 1;
         for (const char *p = written; *p; p++) {
             if (*p == 'Y' && CODEGEN_IS_X64(c)) {
@@ -443,6 +506,9 @@ void asm_constraints_normalize(CodegenContext *e, const AstAsmStatement *a,
                     made[n++] = 'y';
                 else if (*p != 'k')
                     made[n++] = 'x';
+            } else if (*p == '#') {
+                /* (a comment, up to the next alternative) */
+                p += strcspn(p, ",") - 1;
             } else if (*p == '@') {
                 made[n++] = 'r';
                 p += strcspn(p, ",") - 1;
@@ -716,28 +782,6 @@ uint8_t asm_vector_register_take(CodegenContext *e, uint32_t *used, bool low)
             return VIR_REGISTER_MAKE(1, r);
         }
     asm_fail(e, "out of vector registers");
-}
-
-/* the vector register a local register variable (register double x asm("d9"))
-   is bound to, -1 none */
-int asm_vector_register_variable(CodegenContext *e, uint32_t en)
-{
-    cc::Unit *c = e->compile_context;
-
-    if (N(en)->op != cc::AstNodeVariable ||
-        !codegen_symbol_is_local_variable(c, N(en)->a))
-        return -1;
-    const Attrs *at = codegen_symbol_attributes(c, N(en)->a);
-    if (SymbolInfo::of(c, N(en)->a, false).storage != cc::AstStorageRegister ||
-        !at->asmname)
-        return -1;
-    vir::Target target = vir::Target::A64Linux;
-    if (CODEGEN_IS_X64(c))
-        target = vir::Target::X8664linux;
-    if (auto number =
-            gen::asm_vector_register(target, c->strs[at->asmname - 1].s))
-        return static_cast<int>(*number);
-    return -1;
 }
 
 /* the vector register operand k of the statement is in whatever the others
@@ -1166,6 +1210,10 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
         bool mem_ok = strpbrk(cs, letters.mem) != nullptr,
              reg_ok = o->first || strpbrk(cs, letters.reg) != nullptr;
 
+        if (!x64 && strstr(cs, "Um")) { /* Ump, Umq: memory (for ldp, stp) */
+            reg_ok = false;
+            mem_ok = true;
+        }
         o->ast_type = N(en)->ty;
         o->inout = strchr(cs, '+') != nullptr;
         o->early = strchr(cs, '&') != nullptr;

@@ -182,6 +182,67 @@ __attribute__((noinline)) static unsigned __int128 wide(unsigned __int128 v)
 }
 #endif
 
+/* a variable's register is the operand's whichever file the constraint asks for */
+__attribute__((noinline)) static int other_file(double d, int i)
+{
+#if defined(__aarch64__)
+    register double v __asm__("d9") = d;
+    register int g __asm__("w9") = i;
+    __asm__("fadd %d0, %d0, d9" : "+r"(v));
+    __asm__("add %w0, %w0, w9" : "+w"(g));
+    __asm__("fadd %d0, %d0, d9" : "+wr"(v));
+#else
+    register double v __asm__("xmm3") = d;
+    register int g __asm__("ecx") = i;
+    __asm__("addsd %%xmm3, %0" : "+r"(v));
+    __asm__("addl %%ecx, %0" : "+x"(g));
+    __asm__("addsd %%xmm3, %0" : "+xr"(v));
+#endif
+    return (int)v + g;
+}
+
+/* two results, one of them an integer in a vector register */
+__attribute__((noinline)) static long two_vectors(int a, long b)
+{
+    int x;
+    long y;
+
+#if defined(__aarch64__)
+    __asm__("fmov %s0, %w2\n\tfmov %d1, %3" : "=&w"(x), "=w"(y) : "r"(a), "r"(b));
+#else
+    __asm__("movd %2, %0\n\tmovq %3, %1" : "=&x"(x), "=r"(y) : "r"(a), "r"(b));
+#endif
+    return x + y;
+}
+
+/* a comment after '#' is no constraint, whatever its letters */
+__attribute__((noinline)) static u64 commented(u64 *p)
+{
+    u64 out;
+
+#if defined(__aarch64__)
+    __asm__("ldr %0, [%1]" : "=r#wx1"(out) : "r#w0"(p) : "memory");
+#else
+    __asm__("movq (%1), %0" : "=r#xa1"(out) : "r#fast0"(p) : "memory");
+#endif
+    return out;
+}
+
+#if defined(__aarch64__)
+/* memory for a pair, stored to and loaded */
+__attribute__((noinline)) static u64 pair_memory(u64 a, u64 b)
+{
+    struct {
+        u64 x[2];
+    } m;
+    u64 low, high;
+
+    __asm__("stp %1, %2, %0" : "=Ump"(m) : "r"(a), "r"(b));
+    __asm__("ldp %0, %1, %2" : "=r"(low), "=r"(high) : "Umq"(m));
+    return low * 10 + high;
+}
+#endif
+
 int main(void)
 {
     if (below(1, 2) != 1 || below(2, 1) != 0)
@@ -200,11 +261,20 @@ int main(void)
         return 9;
     if (offset() != 43)
         return 10;
+    if (other_file(1.5, 4) != 14)
+        return 14;
+    if (two_vectors(-3, 1l << 33) != (1l << 33) - 3)
+        return 15;
+    u64 seven = 7;
+    if (commented(&seven) != 7)
+        return 16;
 #if defined(__x86_64__)
     if (xmm0(1.0) != ~0u)
         return 11;
 #endif
 #if defined(__aarch64__)
+    if (pair_memory(4, 2) != 42)
+        return 17;
 #if !defined(__cplusplus)
     if (sum_of_pair((unsigned __int128)3 << 64 | 4) != 7)
         return 12;
