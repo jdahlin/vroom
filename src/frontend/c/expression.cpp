@@ -61,13 +61,14 @@ static bool vector_scalar_is_ok(cc::Context *c, uint32_t s,
         if (cc::type_is_float(c, st))
             return false;
         if (k && v.kind == cc::CcValueInteger) {
+            if (b >= 128)
+                return true; /* (clang: whatever the signedness) */
             if (cc::type_is_signed(c, et))
                 return v.i >= -(static_cast<I128>(1) << (b - 1)) &&
                        v.i < (static_cast<I128>(1) << (b - 1));
+            /* (clang: -18 into unsigned lanes) */
             return v.i >= -(static_cast<I128>(1) << (b - 1)) &&
-                   (b >= 128 ||
-                    v.i < (static_cast<I128>(1)
-                           << b)); /* (clang: -18 into unsigned lanes) */
+                   v.i < (static_cast<I128>(1) << b);
         }
         /* Signed-to-unsigned at the same width preserves every source bit.
 		 * The reverse conversion can lose the unsigned scalar's top bit. */
