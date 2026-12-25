@@ -1,0 +1,92 @@
+; FORMAT: diff
+-; PASSES: canon,pair-compares
+-; CHANGES: yes
+-; constants for the two sides are one constant
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int) -> int
+-func @f %s {
++sig %s0 = (int, int, int) -> int
++
++func @f %s0 {
+b0:
+-  v1:ptr = param 0.0
+-  v2:ptr = param 1.0
+-  v3:ptr = param 2.0
+-  v20:f32 = load.4 v1 align 4
+-  v12:ptr = ptradd v1, 4
+-  v21:f32 = load.4 v12 align 4
+-  v13:ptr = ptradd v1, 8
+-  v22:f32 = load.4 v13 align 4
+-  v14:ptr = ptradd v1, 12
+-  v23:f32 = load.4 v14 align 4
+-  br b1(v2, 0)
+-b1(v10:ptr, v11:i32):
+-  v30:f32 = load.4 v10 align 4
+-  v31:ptr = ptradd v10, 4
+-  v32:f32 = load.4 v31 align 4
+-  v33:ptr = ptradd v10, 8
+-  v34:f32 = load.4 v33 align 4
+-  v35:ptr = ptradd v10, 12
+-  v36:f32 = load.4 v35 align 4
+-  v40:f32 = fmax v30, 0x1p+0:f32
+-  v41:f32 = fmax v32, 0x1p+1:f32
+-  v42:f32 = fmin v34, v22
+-  v43:f32 = fmin v36, v23
+-  v44:i32 = fcmp.olt v40, v42
+-  brif v44, b2, b3
+-b2:
+-  v45:i32 = fcmp.olt v41, v43
+-  br b4(v45)
++  v0:ptr = param 0.0
++  v1:ptr = param 1.0
++  v2:ptr = param 2.0
++  v3:ptr = ptradd v0, 8
++  v4:f64 = load.8 v3 align 4
++  v5:f64x2 = vsplat v4
++  v6:f64x2 = vinsert v5, 0x0p+0, 1
++  v7:f32x4 = bitcast v6
++  br b1(v1, 0)
++b1(v8:ptr, v9:i32):
++  v10:f64 = load.8 v8 align 4
++  v11:f64x2 = vsplat v10
++  v12:f64x2 = vinsert v11, 0x0p+0, 1
++  v13:f32x4 = bitcast v12
++  v14:f64x2 = vsplat 0x1.000003f8p+1
++  v15:f64x2 = vinsert v14, 0x0p+0, 1
++  v16:f32x4 = bitcast v15
++  v17:f32x4 = fmax v13, v16
++  v18:ptr = ptradd v8, 8
++  v19:f64 = load.8 v18 align 4
++  v20:f64x2 = vsplat v19
++  v21:f64x2 = vinsert v20, 0x0p+0, 1
++  v22:f32x4 = bitcast v21
++  v23:f32x4 = fmin v22, v7
++  v24:i32x4 = vfcmp.olt v17, v23
++  v25:i64x2 = bitcast v24
++  v26:i64 = vextract v25, 0
++  v27:i32 = icmp.eq v26, -1
++  br b2(v27)
++b2(v28:i32):
++  v29:i32 = add v9, v28
++  v30:ptr = ptradd v8, 16
++  v31:i32 = icmp.eq v30, v2
++  brif v31, b4, b3
+b3:
+-  br b4(0)
+-b4(v46:i32):
+-  v47:i32 = add v11, v46
+-  v48:ptr = ptradd v10, 16
+-  v49:i32 = icmp.eq v48, v3
+-  brif v49, b5, b6
+-b6:
+-  br b1(v48, v47)
+-b5:
+-  v50:i64 = ext.4u v47
+-  ret v50
++  br b1(v30, v29)
++b4:
++  v32:i64 = ext.4u v29
++  ret v32
+}
++; pass pair-compares @f: changed, 55 instructions

@@ -628,6 +628,19 @@ bool LaneOperations::add_step(Steps &steps, const char *mnemonic,
     return x64_unary_operator_named(mnemonic, &step.code);
 }
 
+/* the lanes of `bytes` bytes made half as wide by a saturating pack */
+bool LaneOperations::pack_fours(Steps &steps, const char *mnemonic,
+                                uint32_t bytes) const
+{
+    if (steps.count == steps.items.size())
+        return false;
+    Step &packed = steps.items[steps.count++];
+    packed.kind = Step::Kind::PackFours;
+    packed.type = register_type(bytes);
+    steps.bytes = 16;
+    return x64_operator_named(mnemonic, -1, &packed.code);
+}
+
 /* lanes integers of from bytes made to bytes wide, extended or truncated */
 bool LaneOperations::resize(Steps &steps, uint32_t lanes, uint32_t from,
                             uint32_t to, bool is_signed) const
@@ -667,11 +680,7 @@ bool LaneOperations::resize(Steps &steps, uint32_t lanes, uint32_t from,
         masked.bits = 0x00ff00ff00ff00ff;
         if (from == 4)
             masked.bits = 0x0000ffff0000ffff;
-        Step &packed = steps.items[steps.count++];
-        packed.kind = Step::Kind::PackFours;
-        packed.type = register_type(bytes);
-        steps.bytes = 16;
-        if (!x64_operator_named(packs[width], -1, &packed.code))
+        if (!pack_fours(steps, packs[width], bytes))
             return false;
     }
     return true;
@@ -733,6 +742,13 @@ bool LaneOperations::plan_convert(Steps &steps, uint32_t lanes, Scalar from,
         mnemonic = "cvttpd2dq";
     if (!add_step(steps, mnemonic, lanes * 4))
         return false;
+    if (out == 2 && lanes == 8) {
+        /* [ext:clang_convertvector] is a cast of each lane: one that does not fit is undefined
+           ([conv.fpint]/1), so the pack need not cut anything off */
+        if (scalar_is_signed(to))
+            return pack_fours(steps, "packssdw", 32);
+        return pack_fours(steps, "packusdw", 32);
+    }
     return out == 4 || resize(steps, lanes, 4, out, false);
 }
 

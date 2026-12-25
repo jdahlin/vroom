@@ -33,8 +33,9 @@ struct X86Operator {
         Dot,    /* vir::Op::X86Dot, its flag in code, of three operands */
         Mixed,  /* operands of their own widths, the result a vector of another
                    or the bits of a mask in an integer */
-        Gather, /* argument 2 the indices, 1 the address they count from */
-        Zero,   /* no operand: a vector of any value, zero here */
+        Gather, /* argument 2 the indices, 1 the address they count from; 0 the source of the
+                   lanes that the mask, 3, leaves out (masked) */
+        Zero, /* no operand: a vector of any value, zero here */
     };
     uint32_t code = 0;
     Kind kind = Kind::None;
@@ -43,6 +44,8 @@ struct X86Operator {
     std::array<uint8_t, 3> order = {0, 1, 2};
     /* Dot: argument 0 is a mask's bits in an integer */
     bool mask_first = false;
+    /* Gather: the mask is a vector, whatever its value */
+    bool masked = false;
 
     /* the result does not depend on the builtin's argument i: a source whose
        lanes a mask of all ones replaces, that mask (a gather's is argument 3),
@@ -51,7 +54,7 @@ struct X86Operator {
     bool drops(std::size_t i) const
     {
         if (kind == Kind::Gather)
-            return i == 0 || i == 3;
+            return !masked && (i == 0 || i == 3);
         return i >= operands;
     }
 };

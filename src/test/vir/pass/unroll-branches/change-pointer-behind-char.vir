@@ -1,0 +1,106 @@
+; FORMAT: diff
+-; PASSES: canon,unroll-branches
+-; CHANGES: yes
+-; the first loop counts with a char, for too many rounds; the pointer behind it steps by 200 bytes: 400 is no char
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
+-func @f %s {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+b0:
+-  v1:ptr = param 0.0
+-  v2:i64 = param 1.0
+-  v3:ptr = ptradd v1, 600
+-  v4:i32 = trunc v2
+-  br b1(0:i32, 0:i32)
+-b1(v10:i32, v11:i32):
+-  v12:i32 = and v11, v4
+-  v13:i32 = icmp.ne v12, 0
+-  brif v13, b2, b3
++  v0:ptr = param 0.0
++  v1:i64 = param 1.0
++  v2:ptr = ptradd v0, 600
++  v3:i32 = trunc v1
++  br b1(0, 0)
++b1(v4:i32, v5:i32):
++  v6:i32 = and v5, v3
++  v7:i32 = icmp.ne v6, 0
++  brif v7, b2, b3
+b2:
+-  v14:i32 = add v10, 3
+-  br b11(v14)
++  v8:i32 = add v4, 3
++  br b4(v8)
+b3:
+-  br b11(v10)
+-b11(v15:i32):
+-  v16:i32 = add v11, 1
+-  v17:i32 = ext.1s v16
+-  v18:i32 = icmp.ne v17, 100
+-  brif v18, b4, b5
+-b4:
+-  br b1(v15, v17)
++  br b4(v4)
++b4(v9:i32):
++  v10:i32 = add v5, 1
++  v11:i32 = ext.1s v10
++  v12:i32 = icmp.ne v11, 100
++  brif v12, b5, b6
+b5:
+-  br b6(v1)
+-b6(v20:ptr):
+-  v21:i32 = icmp.eq v20, v3
+-  brif v21, b9, b7
++  br b1(v9, v11)
++b6:
++  v13:ptr = ptradd v0, 0
++  v14:i32 = icmp.eq v13, v2
++  br b7
+b7:
+-  v22:i32 = load.4u v20
+-  v23:i32 = icmp.eq v22, v15
+-  brif v23, b10, b8
++  v15:i32 = load.4u v13
++  v16:i32 = icmp.eq v15, v9
++  brif v16, b14, b8
+b8:
+-  v24:ptr = ptradd v20, 200
+-  br b6(v24)
++  v17:ptr = ptradd v13, 200
++  br b9
+b9:
++  v18:ptr = ptradd v0, 200
++  v19:i32 = icmp.eq v18, v2
++  br b10
++b10:
++  v20:i32 = load.4u v18
++  v21:i32 = icmp.eq v20, v9
++  brif v21, b14, b11
++b11:
++  v22:ptr = ptradd v18, 200
++  br b12
++b12:
++  v23:ptr = ptradd v0, 400
++  v24:i32 = icmp.eq v23, v2
++  br b13
++b13:
++  v25:i32 = load.4u v23
++  v26:i32 = icmp.eq v25, v9
++  brif v26, b14, b15
++b14:
++  ret 0:i64
++b15:
++  v27:ptr = ptradd v23, 200
++  br b16
++b16:
++  v28:ptr = ptradd v0, 600
++  v29:i32 = icmp.eq v28, v2
++  br b17
++b17:
+  ret 1:i64
+-b10:
+-  ret 0:i64
+}
++; pass unroll-branches @f: changed, 69 instructions

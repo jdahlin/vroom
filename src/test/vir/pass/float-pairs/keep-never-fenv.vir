@@ -1,0 +1,38 @@
+; FORMAT: diff
+-; PASSES: canon,float-pairs
+-; CHANGES: no
+-; an fenv function sees what the upper lanes raise
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s fenv {
++sig %s0 = (int, int) -> none
++
++func @f %s0 fenv {
+b0:
+-  v1:ptr = param 0.0
+-  v2:ptr = param 1.0
+-  v3:f32 = load.4 v2 align 4
+-  v5:f32 = fmul v3, 0x1p-1:f32
+-  v6:f32 = fadd v5, 0x1p+0:f32
+-  v104:ptr = ptradd v2, 4
+-  v4:f32 = load.4 v104 align 4
+-  v7:f32 = fmul v4, 0x1p-1:f32
+-  v8:f32 = fadd v7, 0x1p+0:f32
+-  store.4 v1, v6 align 4
+-  v202:ptr = ptradd v1, 4
+-  store.4 v202, v8 align 4
++  v0:ptr = param 0.0
++  v1:ptr = param 1.0
++  v2:f32 = load.4 v1 align 4
++  v3:f32 = fmul v2, 0x1p-1
++  v4:f32 = fadd v3, 0x1p+0
++  v5:ptr = ptradd v1, 4
++  v6:f32 = load.4 v5 align 4
++  v7:f32 = fmul v6, 0x1p-1
++  v8:f32 = fadd v7, 0x1p+0
++  store.4 v0, v4 align 4
++  v9:ptr = ptradd v0, 4
++  store.4 v9, v8 align 4
+  ret
+}

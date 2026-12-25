@@ -1,0 +1,55 @@
+; FORMAT: diff
+-; PASSES: canon,count-down
+-; CHANGES: yes
+-; EQUIV: @f 3 4 ; @f 0 9 ; @f 9 1 ; @f -2 2
+-; a counter of 32 bits
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
+-func @f %s {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+b0:
+-  v1:i64 = param 0.0
+-  v2:i64 = param 1.0
+-  v3:i32 = icmp.sgt v2, 0
+-  brif v3, b4, b5
++  v0:i64 = param 0.0
++  v1:i64 = param 1.0
++  v2:i32 = icmp.sgt v1, 0
++  brif v2, b1, b6
++b1:
++  v3:i32 = trunc v1
++  v4:i32 = icmp.sgt v3, 0
++  brif v4, b2, b6
++b2:
++  br b3(v3, v0)
++b3(v5:i32, v6:i64):
++  v7:i64 = mul v6, 3
++  v8:i32 = add v5, -1
++  v9:i32 = icmp.ne v8, 0
++  brif v9, b4, b5
+b4:
+-  v9:i32 = trunc v2
+-  v10:i32 = icmp.sgt v9, 0
+-  brif v10, b6, b5
++  br b3(v8, v7)
++b5:
++  ret v7
+b6:
+-  br b1(0, v1)
+-b1(v4:i32, v5:i64):
+-  v6:i64 = mul v5, 3
+-  v7:i32 = add v4, 1
+-  v8:i32 = icmp.slt v7, v9
+-  brif v8, b2, b3
+-b2:
+-  br b1(v7, v6)
+-b3:
+-  ret v6
+-b5:
+-  ret v1
++  ret v0
+}
++; pass count-down @f: changed, 3 instructions

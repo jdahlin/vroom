@@ -158,6 +158,7 @@ asm-clobber-list	compiles
 asm-constraint-alternatives	compiles
 asm-flag-output	compiles
 asm-goto-basic	compiles
+asm-goto-outputs-on-every-way	compiles
 asm-goto-store-in-front	compiles
 asm-labels	compiles
 asm-symbol-address-constexpr-pointer	compiles
@@ -498,7 +499,6 @@ class.copy.ctor.union-defaulted-move	compiles
 class.copy.ctor.unused-implicit-deferred	compiles
 class.copy.elision-base-conversion	compiles
 class.copy.elision-conditional-result	compiles
-class.copy.elision-deduced-return	compiles
 class.copy.elision-implicit-move-converts-to-non-class	compiles
 class.copy.elision-member-prvalue-in-place	compiles
 class.copy.elision-retarget-declared-temporary	compiles
@@ -1392,6 +1392,9 @@ float-conversion-quiets-snan	compiles
 float-equality	compiles
 float128-literal-and-cast	compiles
 float16-constant-folding	compiles
+floats-carried-in-pairs	compiles
+floats-computed-in-pairs	compiles
+floats-to-words	compiles
 fold-lookahead-template-arguments	compiles
 fold-many-temporaries	compiles
 folded-array-bound	compiles
@@ -1465,6 +1468,8 @@ functional-cast-braced-constructor-template	compiles
 functional-cast-overload-target	compiles
 functional-cast-reference	compiles
 functional-cast-through-conversion-function	compiles
+gather-unread	compiles
+gathers-by-mask	compiles
 generic-lambda-auto-pack	compiles
 generic-lambda-default-argument-in-specialization	compiles
 generic-lambda-discriminator	compiles
@@ -1659,6 +1664,7 @@ landing-pad-callee-saved	compiles
 lane-division	compiles
 lane-extremes	compiles
 lane-moves	compiles
+lane-twice-and-zeros	compiles
 late-associated-function	compiles
 late-function-nondependent-call	compiles
 late-overload-after-template	compiles
@@ -1712,7 +1718,9 @@ loop-bound-reload-fold	compiles
 loop-counters	compiles
 loop-loads	compiles
 loop-memory-own-frame	compiles
+loop-pairs-behind-store	compiles
 loop-values-hoisted	compiles
+loops-count-down	compiles
 make-integer-seq-dependent-length-expression	compiles
 make-integer-seq	compiles
 make-signedness	compiles
@@ -2306,6 +2314,7 @@ over.over-overload-set-to-enum-reference	compiles
 over.over-qualified-argument	compiles
 over.over-template-id-pack-value-use	compiles
 over.over-template-id-sfinae	compiles
+overlap-in-one-compare	compiles
 overload-address-function-and-nominated-template	compiles
 overload-address-template-argument	compiles
 overload-address	compiles
@@ -2339,6 +2348,7 @@ pack-return-types	compiles
 packed-bases	compiles
 packed-bit-fields	compiles
 packed-non-pod-layout	compiles
+pair-compares-invoke	compiles
 parameter-decltype-qualified-type	compiles
 parameter-pack-expansion-not-last	compiles
 parameter-pack-in-parentheses	compiles
@@ -2424,6 +2434,7 @@ qualified-variable-concept-id	compiles
 range-for-adl-template	compiles
 range-for-few-rounds	compiles
 range-for	compiles
+ranges-of-known-length	compiles
 raw-string-digit-separator	compiles
 redeclaration-transformed-return	compiles
 ref-qualified-members	compiles
@@ -3078,8 +3089,10 @@ sizeof-flexible-array	compiles
 sizeof-member-of-opaque-alias	not-yet	expr.prim.id.qual
 sizeof-templates	compiles
 sizeof-types	compiles
+slot-halves-read-on-one-path	compiles
 slot-lanes-interleaved	compiles
 slot-mixed-width-fields	compiles
+slot-stores-read-on-one-path	compiles
 source-location-allocation-function	compiles
 source-location-stored	compiles
 spaceship-friend-of-base	compiles
@@ -3482,6 +3495,7 @@ temp.inst-recursive-unused-member	compiles
 temp.inst-reference-member-access	compiles
 temp.inst-static-member-array-of-member-class-crtp	compiles
 temp.inst-unchosen-overload-not-instantiated	compiles
+temp.inst-unneeded-static-members	compiles
 temp.inst-unused-friend-body	compiles
 temp.inst-unused-return-type-never-instantiated	compiles
 temp.inst.array-is-first-use	compiles
@@ -3777,7 +3791,6 @@ vector-minmax-choice	compiles
 vector-mixed-kinds	compiles
 vector-select-by-sign-bit	compiles
 vector-select	compiles
-vector-select-by-sign-bit	compiles
 vector-shift-count	compiles
 vector-shift-of-scalar	compiles
 vector-shuffle-registers	compiles
