@@ -1207,8 +1207,6 @@ Alias *Parser::alias(bool declared_only, Visibility visible)
         expect(TokenKind::Equal);
         a->type = type();
     }
-    where_clause(a->generics);
-    expect(TokenKind::Semicolon);
     return a;
 }
 
@@ -1217,6 +1215,8 @@ Alias *Parser::alias(bool declared_only, Visibility visible)
 Alias *Parser::associated_alias(bool declared_only)
 {
     Alias *a = alias(declared_only, {});
+    where_clause(a->generics);
+    expect(TokenKind::Semicolon);
     if (!a->generics.empty())
         unit.unsupported(a->generics[0].at,
                          "an associated type with type parameters");
@@ -1883,6 +1883,12 @@ void Parser::known_item(const Attributes &given)
     case TokenKind::Type:
         advance();
         unit.aliases.append(alias(false, visible));
+        if (at(TokenKind::Where))
+            unit.error(current.at, nullptr,
+                       "where clauses are not allowed after the type for type "
+                       "aliases");
+        where_clause(unit.aliases[unit.aliases.size() - 1]->generics);
+        expect(TokenKind::Semicolon);
         return;
     case TokenKind::Trait:
         advance();

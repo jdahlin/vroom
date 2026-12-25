@@ -409,6 +409,7 @@ class Program
     /* from, or the supertrait of it that declares the type */
     TraitRef declaring(const TraitRef &from, Name name);
     Type *implemented_result(const Type &opaque, Type *of, Type *own);
+    Type *undecided(const Function &f);
     List<Type *> complete(const Trait &t, OwnedArray<Type *> &arguments,
                           bool uses_defaults);
     Layout *laid_out(Type *t);

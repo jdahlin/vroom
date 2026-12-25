@@ -270,6 +270,12 @@ Found by a review of the first version, not fixed yet:
 - `dyn` of a trait whose associated type has a lifetime is accepted if the type
   is given (E0038).  An `impl A` result of an impl may have more than the
   trait's in a call through the impl's own type; here it has the trait's.
+- A function that returns its own `impl A`, `return f(n - 1)` in `f`, is
+  refused with E0308.  `-> impl Into<impl Display>` is accepted (E0666).
+- A `where` clause on an associated type is not checked where it is used
+  (E0277).
+- What an impl returns for its trait's `impl A` is found again each time a type
+  is erased; `Type::hidden` could keep it (`Program::implemented_result`).
 - A receiver such as `self: u32` is accepted (E0307).
 - A branch's temporary with a destructor that outlives the branch is refused:
   `let w = if c { &make(1) } else { &make(2) };`.

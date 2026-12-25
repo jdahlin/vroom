@@ -159,6 +159,7 @@ class Parser
     void enumeration(Visibility visible, const Attributes &given);
     void variant_fields(Variant &v);
     void constant(Visibility visible, const Attributes &given);
+    /* without the `;`, or a where clause before it */
     Alias *alias(bool declared_only, Visibility visible);
     Alias *associated_alias(bool declared_only);
     void use_declaration(Visibility visible);

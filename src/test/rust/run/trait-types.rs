@@ -103,7 +103,59 @@ impl Steps for Double {
 fn use_steps<S: Steps>(s: &S) {
     println!("{} {}", s.step()(5), s.twice()(5));
 }
+// a supertrait's default used from another trait's
+trait Named {
+    fn name(&self) -> &'static str;
+    fn held(&self) -> impl Drop {
+        Loud(self.name())
+    }
+}
+trait Holds: Named {
+    fn hold(&self) -> impl Drop {
+        let first = self.held();
+        println!("holds {}", self.name());
+        (first, self.held()).1
+    }
+}
+impl Named for A {
+    fn name(&self) -> &'static str {
+        "A"
+    }
+}
+impl Holds for A {}
+impl Named for Double {
+    fn name(&self) -> &'static str {
+        "Double"
+    }
+    fn held(&self) -> impl Drop {
+        Two(Loud("one"), Loud("two"), 7)
+    }
+}
+struct Two(Loud, Loud, u64);
+impl Drop for Two {
+    fn drop(&mut self) {
+        println!("drop two {}", self.2);
+    }
+}
+impl Holds for Double {}
+// an impl for references, whose result is that of the type behind them
+impl<T: Named> Named for &T {
+    fn name(&self) -> &'static str {
+        (**self).name()
+    }
+    fn held(&self) -> impl Drop {
+        (**self).held()
+    }
+}
+impl<T: Holds> Holds for &T {}
+fn holds<T: Holds>(x: T) {
+    let _last = x.hold();
+    println!("end");
+}
 fn main() {
+    holds(A);
+    holds(&A);
+    holds(&&Double);
     run(A);
     let mut c = Cells {
         v: [1, 2, 3],

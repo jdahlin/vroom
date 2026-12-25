@@ -861,19 +861,36 @@ Type *Program::implemented_result(const Type &opaque, Type *of, Type *own)
             agrees = agrees && bound_holds(*bound, in.opened[i], in, missing);
     Type *result = in.opened[static_cast<uint32_t>(opaque.length)];
     if (!agrees || TypeTable::known(result)->is(Type::Kind::Unknown))
-        return types.unit_type;
+        return undecided(*of->function);
     return types.erase(result);
+}
+
+/* what stands for a result's `impl A` that is not found: an error, or caller
+   and callee could disagree about its layout; not where `()` is Self */
+Type *Program::undecided(const Function &f)
+{
+    if (!unit.errors && !is_for_any)
+        unit.unsupported(f.result->at, "the type of this `impl Trait`");
+    return types.unit_type;
 }
 
 Type *Program::hidden_type(Type *opaque)
 {
     Type *of = types.definition(opaque->function, opaque->arguments);
     if (of->function->trait) {
-        Type *own = implementation_of(of);
+        /* (what asks is in the middle of a check of its own) */
+        GenericScope *asker = scope;
+        OwnedArray<Projection> open = std::move(projections);
+        scope = nullptr;
+        Type *own = implementation_of(of), *found = nullptr;
         if (!own)
-            return types.unit_type;
-        if (own != of)
-            return implemented_result(*opaque, of, own);
+            found = undecided(*of->function);
+        else if (own != of)
+            found = implemented_result(*opaque, of, own);
+        projections = std::move(open);
+        scope = asker;
+        if (found)
+            return found;
     }
     if (of->hidden.empty() && of->is_revealing)
         unit.error(of->function->result->at, "E0720",
@@ -912,7 +929,7 @@ Type *Program::hidden_type(Type *opaque)
         scope = asker;
     }
     if (of->hidden.empty())
-        return types.unit_type;
+        return undecided(*of->function);
     return of->hidden[static_cast<uint32_t>(opaque->length)];
 }
 
