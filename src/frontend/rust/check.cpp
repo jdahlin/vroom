@@ -859,7 +859,7 @@ void Checker::finish_expression(Expression *e)
         /* -128i8 */
         if (e->is_negated && e->type->is_signed)
             greatest++;
-        if (e->value > greatest) {
+        if (e->value > greatest && !e->may_overflow) {
             Spelled spelled(types, e->type);
             unit.error(e->at, nullptr, "literal out of range for `%s`",
                        spelled.c_str());

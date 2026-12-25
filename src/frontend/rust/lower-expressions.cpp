@@ -273,7 +273,7 @@ Value FunctionLowering::borrow_raw(Expression *e, bool is_mutable, Value into)
 Value FunctionLowering::evaluate_number(const Expression *e)
 {
     if (!e->type->is(Type::Kind::Float))
-        return number(e->type, e->value);
+        return number(e->type, integer_wrapped(e->value, *e->type));
     double value = e->floating;
     if (e->type->bits == 32)
         value = double{e->single};

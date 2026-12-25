@@ -182,10 +182,28 @@ static Intrinsic intrinsic_named(const Unit &unit, Name name)
 /* ---- attributes ---- */
 
 /* what is said of code that this compiler does the same without */
-static constexpr auto hints = std::to_array<const char *>(
-    {"inline", "cold", "allow", "warn", "deny", "forbid", "expect", "must_use",
-     "doc", "track_caller", "rustfmt", "clippy", "deprecated", "non_exhaustive",
-     "should_panic", "ignore", "automatically_derived", "no_std", "feature"});
+static constexpr auto hints =
+    std::to_array<const char *>({"inline",
+                                 "cold",
+                                 "crate_name",
+                                 "crate_type",
+                                 "allow",
+                                 "warn",
+                                 "deny",
+                                 "forbid",
+                                 "expect",
+                                 "must_use",
+                                 "doc",
+                                 "track_caller",
+                                 "rustfmt",
+                                 "clippy",
+                                 "deprecated",
+                                 "non_exhaustive",
+                                 "should_panic",
+                                 "ignore",
+                                 "automatically_derived",
+                                 "no_std",
+                                 "feature"});
 
 /* ... and of core's, by its beginning */
 static constexpr auto core_hints = std::to_array<const char *>(
@@ -343,6 +361,34 @@ void Parser::target_features(Attributes &given)
     expect(TokenKind::RightParenthesis);
 }
 
+/* #[link(name = "c", ...)].  The parts of the C library are linked with every
+   program; another library is not found by its name here */
+void Parser::linked_library(Attributes &given)
+{
+    static constexpr auto known = std::to_array<std::string_view>(
+        {"c", "m", "rt", "pthread", "util", "dl"});
+    const Location where = current.at;
+    bool is_known = false;
+    expect(TokenKind::LeftParenthesis);
+    while (!at(TokenKind::RightParenthesis) && !at(TokenKind::End)) {
+        const bool is_name = at_word("name");
+        advance();
+        if (is_name && take(TokenKind::Equal)) {
+            for (const std::string_view name : known)
+                is_known = is_known || Unit::string_of(current) == name;
+            expect(TokenKind::String);
+        }
+        skip_attribute_arguments();
+        if (!take(TokenKind::Comma))
+            break;
+    }
+    expect(TokenKind::RightParenthesis);
+    if (!is_known && !given.unknown) {
+        given.unknown = unit.intern("link");
+        given.unknown_at = where;
+    }
+}
+
 /* = "text", or (name = "text") */
 List<uint8_t> Parser::test_text(const char *name)
 {
@@ -397,6 +443,17 @@ void Parser::attribute(Attributes &given)
         expect(TokenKind::String);
     } else if (unit.is_named(name, "default")) {
         given.is_default = true;
+    } else if (!scope->in_core && unit.is_named(name, "link")) {
+        linked_library(given);
+    } else if (unit.is_named(name, "allow") || unit.is_named(name, "warn")) {
+        /* (the one lint that is an error unless it is allowed) */
+        advance();
+        while (!at(TokenKind::End) && !closes(current.kind)) {
+            given.allows_overflow =
+                given.allows_overflow || at_word("overflowing_literals");
+            skip_tree();
+        }
+        expect(TokenKind::RightParenthesis);
     } else if (unit.is_named(name, "no_main")) {
         unit.no_main = unit.no_main || scope == unit.root;
     } else if (unit.is_named(name, "macro_export")) {
@@ -556,7 +613,8 @@ void Parser::refuse_test(const Attributes &given)
 
 void Parser::refuse_unknown(const Attributes &given)
 {
-    if (given.unknown && !given.is_left_out && !failed)
+    /* (what a macro only matches is parsed again where it is used) */
+    if (given.unknown && !given.is_left_out && !failed && !matching)
         unit.error(given.unknown_at, nullptr,
                    "the attribute `%.*s` is not supported yet",
                    unit.length_of(given.unknown), unit.text_of(given.unknown));
@@ -1111,7 +1169,8 @@ Function *Parser::function(bool in_block)
                    .scope = scope,
                    .textual = textual,
                    .expansions = expansions,
-                   .depth = depth});
+                   .depth = depth,
+                   .allows_overflow = allows_overflow});
     skip_tree();
     return f;
 }
@@ -1734,6 +1793,7 @@ void Parser::module(Visibility visible, const Attributes &given)
     const MacroRules *outside = textual;
     Attributes own;
     inner_attributes(own);
+    allows_overflow = allows_overflow || own.allows_overflow;
     if (!own.is_left_out)
         unit.modules.append(m);
     while (own.is_left_out && !at(TokenKind::RightBrace) && !at(TokenKind::End))
@@ -2074,7 +2134,10 @@ void Parser::item(const Attributes &given)
         return;
     }
     const ItemStart start = begin_item();
+    const bool did_allow = allows_overflow;
+    allows_overflow = allows_overflow || given.allows_overflow;
     known_item(given);
+    allows_overflow = did_allow;
     end_item(start);
 }
 
@@ -2234,6 +2297,9 @@ Parser::Parser(Unit &crate_unit, OwnedArray<UnreadBody> &function_bodies,
       scope(into), outer(includer), tokens(tokens_of(crate_unit, source_number))
 {
     current = tokens[0];
+    allows_overflow = into->root()->allows_overflow;
+    if (includer)
+        allows_overflow = includer->allows_overflow;
 }
 
 Parser::Parser(Unit &crate_unit, OwnedArray<UnreadBody> &function_bodies,
@@ -2241,7 +2307,7 @@ Parser::Parser(Unit &crate_unit, OwnedArray<UnreadBody> &function_bodies,
     : unit(crate_unit), bodies(function_bodies), source(0), scope(body.scope),
       outer(nullptr), tokens(body.tokens), current(tokens[body.position]),
       position(body.position), depth(body.depth), textual(body.textual),
-      expansions(body.expansions)
+      expansions(body.expansions), allows_overflow(body.allows_overflow)
 {
 }
 
@@ -2249,6 +2315,7 @@ void Parser::file()
 {
     Attributes given;
     inner_attributes(given);
+    allows_overflow = allows_overflow || given.allows_overflow;
     /* #![cfg(...)] */
     if (given.is_left_out)
         return;

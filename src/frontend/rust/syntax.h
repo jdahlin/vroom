@@ -290,6 +290,7 @@ struct Module {
     Module *crates = nullptr;
     /* ... its #[macro_use] extern crates, the last first */
     const MacroCrate *macro_crates = nullptr;
+    bool allows_overflow = false;   /* overflowing_literals, everywhere in it */
     uint32_t recursion_limit = 128; /* #![recursion_limit = "128"] */
     bool is_block = false;
     /* a block's with items: how its items' symbols differ from others' */
@@ -698,6 +699,8 @@ struct Expression {
     const Type *evaluated_for = nullptr;
     bool is_evaluated = false;
     /* a number after a minus sign */
+    /* #[allow(overflowing_literals)]: an integer's is cut to its type */
+    bool may_overflow = false;
     bool is_negated = false;
     bool is_known = false;
 

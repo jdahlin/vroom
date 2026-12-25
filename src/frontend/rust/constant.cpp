@@ -354,7 +354,10 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
     case Expression::Kind::Character:
         bits = e.value;
         done = Evaluation::Done;
-        if (type->is(Type::Kind::Integer) && bits > integer_greatest(*type))
+        if (type->is(Type::Kind::Integer) && e.may_overflow)
+            bits = integer_wrapped(bits, *type);
+        else if (type->is(Type::Kind::Integer) &&
+                 bits > integer_greatest(*type))
             done = Evaluation::Overflow;
         break;
     case Expression::Kind::Negate:

@@ -51,6 +51,8 @@ struct Attributes {
     int constant_argument = -1;
     bool is_test = false;
     TestCase test;
+    /* allow(overflowing_literals) */
+    bool allows_overflow = false;
     uint32_t immediate_bits = 8;
     /* #[target_feature] is there */
     bool names_features = false;
@@ -67,6 +69,7 @@ struct UnreadBody {
     const MacroRules *textual = nullptr;
     uint32_t expansions = 0;
     uint32_t depth = 0;
+    bool allows_overflow = false;
 };
 
 class Parser
@@ -149,6 +152,7 @@ class Parser
     void represent(Representation &r);
     void target_features(Attributes &given);
     List<uint8_t> test_text(const char *name);
+    void linked_library(Attributes &given);
     void written_items(const OwnedArray<uint8_t> &text, Location at);
     void written_derives(const Adt &a, uint32_t derived,
                          List<Token> generics_written);
@@ -355,6 +359,8 @@ class Parser
     /* only to find where a fragment ends: blocks and calls are passed over,
        and nothing is defined */
     bool matching = false;
+    /* what is read is in an allow(overflowing_literals) */
+    bool allows_overflow = false;
 };
 
 } // namespace rust

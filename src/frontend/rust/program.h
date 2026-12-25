@@ -440,6 +440,23 @@ class Program
     /* evaluate() met a const parameter */
     bool uses_parameter = false;
     uint32_t matching = 0, matches_made = 0; /* match_impl's */
+    /* how often it gave up, being too deep */
+    uint32_t matches_cut = 0;
+    /* find_impl's answers of types that are known, while the outermost
+       match_impl runs: B: Iterator<Item = A::Item> asks for A twice, which
+       doubles the work at each level of a type */
+    struct Answer {
+        uint32_t serial = 0; /* the outermost match_impl it is of */
+        const GenericScope *scope = nullptr;
+        const Trait *trait = nullptr;
+        List<Type *> wanted;
+        Match match = Match::None;
+        FoundImpl found;
+    };
+    std::array<Answer, 256> answers;
+    uint32_t answers_serial = 1;
+    Answer *answer_for(const TraitRef &wanted);
+    Match search_impls(const TraitRef &wanted, bool commits, FoundImpl &out);
     uint32_t revealing = 0; /* the checks hidden_type is in the middle of */
     static constexpr uint32_t deepest_constant = 200;
     uint32_t depth = 0, layout_depth = 0;

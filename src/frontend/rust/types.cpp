@@ -73,14 +73,14 @@ TypeTable::TypeTable(Unit &crate_unit, Program &crate_program)
 
 /* ---- making ---- */
 
-static uint64_t mixed(uint64_t hash, uint64_t value)
+uint64_t mixed(uint64_t hash, uint64_t value)
 {
     constexpr uint64_t multiplier = 0x9e3779b97f4a7c15;
     hash = (hash ^ value) * multiplier;
     return hash ^ (hash >> 29);
 }
 
-static uint64_t address_of(const void *p)
+uint64_t address_of(const void *p)
 {
     return std::bit_cast<uintptr_t>(p); /* hashed alone */
 }
@@ -128,6 +128,8 @@ Type *TypeTable::make(const Type &given)
     bool has_unknown = from.element && from.element->has_unknown;
     bool has_parameter = from.is(Type::Kind::Opaque) ||
                          (from.element && from.element->has_parameter);
+    bool has_closure =
+        from.closure || (from.element && from.element->has_closure);
     uint64_t parts = 1;
     /* (its name has its function's) */
     if (from.closure && from.closure->in)
@@ -137,6 +139,7 @@ Type *TypeTable::make(const Type &given)
     for (const Type *argument : from.arguments) {
         has_unknown = has_unknown || argument->has_unknown;
         has_parameter = has_parameter || argument->has_parameter;
+        has_closure = has_closure || argument->has_closure;
         parts += argument->parts;
     }
     Type **bucket = nullptr;
@@ -153,6 +156,7 @@ Type *TypeTable::make(const Type &given)
         unit.pool.list(from.arguments.items, from.arguments.count);
     made->has_unknown = has_unknown;
     made->has_parameter = has_parameter;
+    made->has_closure = has_closure;
     made->next_of_hash = nullptr;
     made->layout = nullptr;
     made->symbol = 0;

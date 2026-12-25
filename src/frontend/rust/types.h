@@ -80,6 +80,10 @@ struct Capture {
 };
 
 /* the type of a closure in one instance of the function it is written in */
+/* for a hash of what types and items are, each at one address */
+uint64_t mixed(uint64_t hash, uint64_t value);
+uint64_t address_of(const void *p);
+
 struct ClosureType {
     Expression *expression = nullptr;
     /* the function's instance, or the constant whose value has it */
@@ -155,6 +159,7 @@ struct Type {
     Unknown unknown = Unknown::Any;
     bool has_unknown = false;
     bool has_parameter = false;
+    bool has_closure = false;
     /* how many types it is written with, at most most_parts */
     static constexpr uint32_t most_parts = 1u << 30;
     static constexpr uint8_t wide_bits = 128;

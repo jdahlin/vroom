@@ -837,6 +837,7 @@ static List<uint8_t> float_text(Unit &unit, const Token &t)
 Expression *Parser::primary()
 {
     Expression *e = make(Expression::Kind::Integer, current.at);
+    e->may_overflow = allows_overflow;
     switch (current.kind) {
     case TokenKind::Integer:
     case TokenKind::Byte:

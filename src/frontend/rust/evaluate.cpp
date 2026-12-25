@@ -553,6 +553,15 @@ Pattern *CrateLowering::pattern_in(Type *t, uint64_t at,
         made->first = value;
         return made;
     }
+    if (t->is(Type::Kind::Pointer) && layout.size == sizeof(uint64_t)) {
+        /* (1 as *mut T; the address of something is not known yet) */
+        for (uint32_t i = 0; i < data.relocation_count; i++)
+            if (data.relocations[i].offset == at)
+                return nullptr;
+        made->kind = Pattern::Kind::Literal;
+        made->low = made->high = number_of(data.bytes + at, layout.size);
+        return made;
+    }
     uint32_t variant = 0;
     if (t->is(Type::Kind::Tuple)) {
         made->kind = Pattern::Kind::Tuple;

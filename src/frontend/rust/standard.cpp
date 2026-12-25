@@ -156,6 +156,10 @@ mod panicking {
     use crate::any::Any;
     pub fn panicking() -> bool { false }
     pub unsafe fn r#try<R, F: FnOnce() -> R>(f: F) -> Result<R, Box<dyn Any + Send>> { Ok(f()) }
+    /* (panic!(a), before 2021: core does not know String) */
+    pub fn text_of(value: &dyn Any) -> Option<&str> {
+        match value.downcast_ref::<String>() { Some(text) => Some(text.as_str()), None => None }
+    }
     pub fn rust_panic_without_hook(_: Box<dyn Any + Send>) -> ! { crate::process::exit(101) }
 }
 extern "C" fn at_end() { crate::sys_common::cleanup(); }
@@ -166,6 +170,7 @@ fn __start<T: crate::process::Termination + 'static>(main: fn() -> T, argc: isiz
         crate::sys::args::init(argc, argv);
         /* (a panic ends the process, and what is printed is still seen) */
         libc::atexit(at_end);
+        core::__library::__TEXT_OF = Some(panicking::text_of);
     }
     let code = main().report();
     crate::sys_common::cleanup();

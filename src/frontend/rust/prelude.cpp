@@ -66,6 +66,15 @@ macro_rules! panic {
     () => ($crate::__library::__panic_text("explicit panic", $crate::__place!()));
     ($($arg:tt)+) => ($crate::__library::__panic($crate::format_args!($($arg)+), $crate::__place!()))
 }
+/* the same in a crate from before 2021: what is alone is a value, whatever its
+   type, and a string there is no format (Parser::expand) */
+#[macro_export]
+macro_rules! __panic_2015 {
+    () => ($crate::__library::__panic_text("explicit panic", $crate::__place!()));
+    ($message:literal $(,)?) => ($crate::__library::__panic_text(concat!($message), $crate::__place!()));
+    ($message:expr $(,)?) => ($crate::__library::__panic_value($message, $crate::__place!()));
+    ($($arg:tt)+) => ($crate::__library::__panic($crate::format_args!($($arg)+), $crate::__place!()))
+}
 #[macro_export]
 macro_rules! unreachable {
     () => ($crate::__library::__panic_text("internal error: entered unreachable code", $crate::__place!()));
@@ -1338,6 +1347,8 @@ pub fn __panic_text(message: &str, place: &str) -> ! {
     let _ = to.write_str("\n");
     exit(101)
 }
+/* panic!(a), before 2021 */
+pub use crate::__values::*;
 pub fn __panic(message: Arguments, place: &str) -> ! {
     let mut to = __open_panic(place);
     let _ = crate::fmt::write(&mut to, message);
@@ -1941,6 +1952,20 @@ pub mod cell;
 pub mod fmt;
 pub mod alloc;
 pub mod any;
+mod __values {
+    use crate::any::Any;
+    use crate::__library::__panic_text;
+    /* std's, which knows String */
+    pub static mut __TEXT_OF: Option<fn(&dyn Any) -> Option<&str>> = None;
+    pub fn __panic_value<M: Any>(message: M, place: &str) -> ! {
+        let value: &dyn Any = &message;
+        if let Some(text) = value.downcast_ref::<&'static str>() { __panic_text(text, place) }
+        if let Some(text_of) = unsafe { __TEXT_OF } {
+            if let Some(text) = text_of(value) { __panic_text(text, place) }
+        }
+        __panic_text("Box<dyn Any>", place)
+    }
+}
 pub mod pin;
 pub mod raw;
 pub mod panic;
@@ -1982,6 +2007,7 @@ impl<T, const N: usize> IntoIterator for [T; N] {
 )rust";
 
 static constexpr std::string_view own_facade = R"rust(
+mod __values { pub fn __panic_value(message: &str, place: &str) -> ! { crate::__library::__panic_text(message, place) } }
 pub mod slice { pub use crate::__library::{Iter, IterMut, Windows, Chunks}; }
 pub mod str { pub use crate::__library::{Chars, CharIndices, Bytes}; }
 pub mod f64 {

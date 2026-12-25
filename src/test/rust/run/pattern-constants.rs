@@ -22,6 +22,8 @@ const BOX: Shape = Shape::Box { w: 1, h: 'h' };
 const HALF: (f32, f64) = (0.5, -0.0);
 const REFERENCE: &I = &I(5);
 const UNIT: () = ();
+const MARK: *const u8 = 1 as *const u8;
+const NULL: *const u8 = std::ptr::null();
 const fn made(n: u16) -> I { I(n * 2) }
 const MADE: I = made(4);
 
@@ -63,6 +65,10 @@ fn main() {
     println!("{} {} {}", many((2, false)), many((4, true)), many((4, false)));
     for x in [f64::MAX, f64::INFINITY, 1.0] {
         println!("{}", match x { f64::MAX => "greatest", f64::INFINITY => "infinite", _ => "other" });
+    }
+    let a = 7u8;
+    for p in [&a as *const u8, NULL, MARK] {
+        println!("{}", match p { MARK => "mark", NULL => "null", _ => "address" });
     }
     println!("{}", match (1, 'x', true) { TUPLE => 1, _ => 0 });
     println!("{} {}", matches!([1, -1, 0], ARRAY), matches!([1, 1, 0], ARRAY));

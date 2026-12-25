@@ -261,6 +261,12 @@ void FunctionLowering::match_pattern(Pattern *p, Type *t, Value address,
         test(equals(t, v, evaluate(p->first)), no);
         return;
     }
+    if (t->is(Type::Kind::Pointer)) {
+        const Value address_of = convert_number(
+            size_constant(static_cast<uint64_t>(p->low)), types.usize, t);
+        test(equals(t, v, address_of), no);
+        return;
+    }
     VCHECK(t->is(Type::Kind::Integer) || t->is(Type::Kind::Bool) ||
            t->is(Type::Kind::Character));
     if (p->low == p->high) {

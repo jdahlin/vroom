@@ -457,8 +457,7 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      trait for another crate's type; an inherent `impl` for another crate's type
      (E0116); what `#[non_exhaustive]` forbids outside its crate (E0004, E0638,
      E0639).  An older edition is not followed in: `[1, 2].into_iter()`,
-     which gives references until 2021 (a wrong value here); `panic!("{}")` with
-     no argument, a plain text until 2021; `TryFrom`, `TryInto` and
+     which gives references until 2021 (a wrong value here); `TryFrom`, `TryInto` and
      `FromIterator`, in the prelude only from 2021; `async`, `await`, `dyn` and
      `try` as names in 2015.  `module_path!()` is an error in
      every crate.
@@ -484,11 +483,14 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      bitflags 39, unicode-width 34, semver 34, ryu 22, lexopt 19, fastrand 13,
      itoa 10, either 7, adler2, base64 and textwrap 6 each, and fnv.  Of smallvec's
      63, 57 pass: five ask `catch_unwind` for a panic, and `test_size` wants an
-     enum's variant to lie beside another's niche, where rustc puts it.  What needs
-     a crate that was not there was not compiled with either: `quickcheck` for
-     memchr, bstr, byteorder, crc32fast, regex-automata; `rand`,
-     `pretty_assertions`, `matches` and others for the rest.  Left: those crates,
-     `include_bytes!`, and regex's own tests, which need them.
+     enum's variant to lie beside another's niche, where rustc puts it.  With
+     `quickcheck` 1.0.3 and what it needs (`rand` 0.8.5, `rand_core`,
+     `getrandom`, `libc` 0.2.155, `cfg-if`) memchr's 141 pass too (`-O1`, `-O2`).
+     They take 50 s of processor time, rustc's `-O` 13 s: not looked into.  Left:
+     the unit tests of bstr, byteorder, crc32fast and regex-automata, which need
+     `quickcheck`; what needs `pretty_assertions`, `matches` and others;
+     `include_bytes!`; and the integration tests of regex and regex-automata,
+     which need `serde`'s derive, a procedural macro.
   4. (done, for x86-64's integer vectors) `#[target_feature]`, `core::arch`,
      `repr(packed)`.  `memchr` and `aho-corasick`, each with a program that
      compares its searches with plain loops, print what they do with rustc at

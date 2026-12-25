@@ -718,6 +718,8 @@ bool Program::match_impl(Impl &i, const TraitRef &wanted,
 {
     /* an impl of bounds on itself would be asked without end */
     constexpr uint32_t deepest = 100, most = 1u << 16;
+    if (depth > deepest)
+        matches_cut++;
     if (depth > deepest || has_overflowed || i.names_missing ||
         !may_be_for(*i.self_type, *TypeTable::known(wanted.self())))
         return false;
@@ -767,6 +769,8 @@ bool Program::match_impl(Impl &i, const TraitRef &wanted,
     projections.resize(projected);
     depth--;
     matching--;
+    if (!matching)
+        answers_serial++;
     return matches;
 }
 
@@ -852,7 +856,85 @@ bool Program::match_self(Impl &i, Type *t, List<Type *> &arguments)
         arguments);
 }
 
+/* whether nothing is left to find out about t: not what a closure in it takes
+   and gives either */
+static bool is_settled(TypeTable &types, Type *t, uint32_t depth)
+{
+    constexpr uint32_t deepest = 50;
+    t = types.resolve(t, false);
+    if (t->has_unknown || depth > deepest)
+        return false;
+    if (!t->has_closure)
+        return true;
+    if (t->closure) {
+        if (!t->closure->result ||
+            !is_settled(types, t->closure->result, depth + 1))
+            return false;
+        for (Type *parameter : t->closure->parameters)
+            if (!is_settled(types, parameter, depth + 1))
+                return false;
+    }
+    if (t->element && !is_settled(types, t->element, depth + 1))
+        return false;
+    for (Type *argument : t->arguments)
+        if (!is_settled(types, argument, depth + 1))
+            return false;
+    return true;
+}
+
+/* where the answer to wanted is or is to be; null: it may still change */
+Program::Answer *Program::answer_for(const TraitRef &wanted)
+{
+    if (!matching || (scope && scope->is_converting))
+        return nullptr;
+    uint64_t hash = address_of(wanted.trait);
+    for (Type *argument : wanted.arguments) {
+        if (!is_settled(types, argument, 0))
+            return nullptr;
+        hash = mixed(hash, address_of(types.resolve(argument, false)));
+    }
+    return &answers[hash % answers.size()];
+}
+
 Match Program::find_impl(const TraitRef &wanted, bool commits, FoundImpl &out)
+{
+    Answer *kept = answer_for(wanted);
+    if (!kept)
+        return search_impls(wanted, commits, out);
+    bool is_known = kept->serial == answers_serial && kept->scope == scope &&
+                    kept->trait == wanted.trait;
+    for (uint32_t n = 0; is_known && n < wanted.arguments.count; n++)
+        is_known = kept->wanted[n] == types.resolve(wanted.arguments[n], false);
+    if (is_known) {
+        out = kept->found;
+        return kept->match;
+    }
+    const uint32_t cut = matches_cut, serial = answers_serial;
+    FoundImpl found;
+    const Match match = search_impls(wanted, commits, found);
+    out = found;
+    bool is_final = match != Match::Several && cut == matches_cut &&
+                    serial == answers_serial && !has_overflowed;
+    for (Type *argument : found.arguments)
+        is_final = is_final && is_settled(types, argument, 0);
+    for (Type *argument : found.general_arguments)
+        is_final = is_final && is_settled(types, argument, 0);
+    if (!is_final)
+        return match;
+    OwnedArray<Type *> arguments;
+    for (Type *argument : wanted.arguments)
+        arguments.append(types.resolve(argument, false));
+    *kept = {.serial = serial,
+             .scope = scope,
+             .trait = wanted.trait,
+             .wanted = unit.pool.list(arguments),
+             .match = match,
+             .found = found};
+    return match;
+}
+
+Match Program::search_impls(const TraitRef &wanted, bool commits,
+                            FoundImpl &out)
 {
     const Type *self = TypeTable::known(wanted.self());
     if (self->is_open())

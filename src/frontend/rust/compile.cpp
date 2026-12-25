@@ -251,6 +251,8 @@ static bool find_externals(Unit &unit, const CompileOptions &options,
             known = &found[found.size() - 1];
             known->root->name = id;
             known->root->edition = options.edition;
+            /* (what cargo asks for in a crate that is not the user's) */
+            known->root->allows_overflow = true;
             break;
         case ExternalOption::Edition:
             if (!known)

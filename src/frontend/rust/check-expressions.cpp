@@ -696,7 +696,8 @@ Type *Checker::check_cast(Expression *e, Type *wanted)
         is_later = TypeTable::known(from->element)->is(Type::Kind::Array) &&
                    TypeTable::known(to->element)->is(Type::Kind::Unknown);
     if (to->is(Type::Kind::Pointer) && from->is(Type::Kind::Pointer))
-        is_later = TypeTable::known(from->element)->is(Type::Kind::Unknown);
+        is_later = TypeTable::known(from->element)->is(Type::Kind::Unknown) ||
+                   TypeTable::known(to->element)->is(Type::Kind::Unknown);
     if (is_later) {
         open_casts.append({.value = e->left, .to = to});
         return to;
