@@ -186,6 +186,35 @@ void Context::mark_subobjects(Class c, ObjectUse use)
     }
 }
 
+void Context::mark_default_constructor_used(Class c, Location at)
+{
+    /* (as mark_constructed: in a template's pattern nothing is made) */
+    if (!c.is_defined() || scope().is_templated() ||
+        !c.default_constructor_is_implicit())
+        return;
+    /* (a default argument's objects are made where it is used) */
+    if (!within.in_default_argument) {
+        if (get_record(c).default_constructor_used)
+            return;
+        get_record(c).default_constructor_used = true;
+    }
+    if (c.is_constructed_elsewhere()) {
+        mark_constructed(c, at, ObjectUse::Made);
+        mark_subobjects(c, ObjectUse::MadeAndDestroyed);
+    }
+    for (BaseClass base : c.bases())
+        mark_default_constructor_used(base.base, at);
+    if (c.key() == ClassKey::Union)
+        return;
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member || member->has_default_initializer())
+            continue;
+        if (auto inner = member->type().element_type().as_class())
+            mark_default_constructor_used(*inner, at);
+    }
+}
+
 bool Context::mark_default_constructed(Class c)
 {
     bool known = get_record(c).default_constructed;

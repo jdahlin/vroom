@@ -63,6 +63,20 @@ Template:
 
 ## Entries
 
+### 2026-12-25 C++: a virtual table without the functions of a base made by a defaulted constructor
+- **Symptom**: a link error, `undefined symbol` of a virtual member function of a class template (SwiftShader's
+  `OptionValueBase<HelpPrinter>::compare`), every level and target.
+- **Reduced**: `cxx/run/virtual-table-defaulted-constructor.cpp`: `struct Holder { Value<N> held; };`, where `Value` has
+  `Value() = default;`, `Value(int)` and a base with a virtual function.
+- **Root cause**: what is constructed was marked in two walks: a class that declares a constructor stops the walk over
+  subobjects, since that constructor marks its own; that its defaulted one is used was marked only for the class itself,
+  not for a member or base of one with an implicit constructor.
+- **Why nothing caught it**: the incremental build of Chromium kept an object file of an older compiler; the tests had the
+  two constructors only in a class that is made by itself.
+- **Fix and test**: the commit that adds this entry; the test does not link without it.
+- **Class**: two walks over the same structure that disagree on who goes on.
+- **Structure**: one walk follows the constructors that are used; done for defaulted ones.
+
 ### 2026-12-25 C++: a base's constructor gets the address of its `trivial_abi` default argument
 - **Symptom**: a crash far from the cause: `headless_shell` read an `aura::Window` at the address of the caller's temporary.
   Every level and target, only where the constructor is defined in another unit.

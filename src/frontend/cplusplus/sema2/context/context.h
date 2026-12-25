@@ -1283,6 +1283,10 @@ class Context : public Diagnostics
        defined here potentially destroys ([class.base.init]/12,
        [class.dtor]/13) */
     void mark_subobjects(Class c, ObjectUse use);
+    /* the default constructor of `c` is used: one that is implicit, or
+       defaulted on its first declaration, makes the subobjects of `c` here,
+       with their own default constructors, though `c` declares others */
+    void mark_default_constructor_used(Class c, Location at);
     uint32_t constructed_count() const;
     /* its default constructor is called for a subobject; false: known */
     bool mark_default_constructed(Class c);

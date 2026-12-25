@@ -1026,6 +1026,7 @@ struct Storage {
         /* [class.default.ctor]/4: its default constructor's call for a
            subobject was analysed, and the call when it has parameters */
         bool default_constructed : 1 = false;
+        bool default_constructor_used : 1 = false;
         /* [over.match]: it declares several constructors callable without
            arguments: overload resolution chooses, or finds none */
         bool several_default_constructors : 1 = false;

@@ -562,12 +562,8 @@ Checked InitializationRules::use_default_constructor(Class c, Location at)
        that does is the first */
     if (context.within.unevaluated != 0)
         return done;
-    /* ([class.base.init]/12: the defaulted one is defined here, though the
-       class's other constructors are not) */
-    if (c.default_constructor_is_implicit() && c.is_constructed_elsewhere()) {
-        context.mark_constructed(c, at, ObjectUse::Made);
-        context.mark_subobjects(c, ObjectUse::MadeAndDestroyed);
-    }
+    /* ([class.base.init]/12) */
+    context.mark_default_constructor_used(c, at);
     if (Checked defined = define_default_constructor(c, at); !defined)
         return defined;
     return ConstantExpressionRules(context).immediate_default(at, c);
