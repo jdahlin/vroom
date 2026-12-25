@@ -730,7 +730,7 @@ void ast_builder_symbol_preserve(cc::Unit *unit, uint32_t s,
 void ast_builder_symbol_raw_data(cc::Unit *unit, uint32_t s,
                                  const uint8_t *bytes, uint32_t size,
                                  const cc::RawRelocation *relocations,
-                                 uint32_t relocation_count)
+                                 uint32_t relocation_count, uint32_t before)
 {
     cc::Context *c = cc::context_of(unit);
     auto *kept =
@@ -748,7 +748,8 @@ void ast_builder_symbol_raw_data(cc::Unit *unit, uint32_t s,
     *kept = {.bytes = data,
              .size = size,
              .relocations = moves,
-             .relocation_count = relocation_count};
+             .relocation_count = relocation_count,
+             .before = before};
     c->syms[s].raw = kept;
 }
 

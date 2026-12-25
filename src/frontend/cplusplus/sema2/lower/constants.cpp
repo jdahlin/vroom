@@ -49,9 +49,6 @@ Optional<Symbol> Lowering::designated_symbol(ConstantAddress address,
             *context.declaration(address.declaration()).as_function());
     case Base::StringLiteral:
         return string_symbol(context.expression(address.string()));
-    case Base::VirtualTable:
-        return vtable_symbol(
-            *context.declaration(address.declaration()).as_class());
     case Base::Temporary:
         return temporary_symbol(address.number(), at);
     case Base::Label:
@@ -59,6 +56,7 @@ Optional<Symbol> Lowering::designated_symbol(ConstantAddress address,
     case Base::TypeInfo:
         return type_info(context.bound_type(
             context.constants.type_info_of(address.number())));
+    case Base::VirtualTable:
     case Base::Null:
     case Base::Object:
         break;
@@ -173,14 +171,24 @@ void Lowering::contents(Symbol symbol, ConstantView kept, Location at)
             return true;
         memset(bytes.data() + place.offset, 0, sizeof bits);
         ConstantAddress pointed = ConstantAddress::from_value(bits);
+        if (place.kind == ValuePlace::Kind::VirtualTablePointer) {
+            Class dynamic =
+                *context.declaration(pointed.declaration()).as_class();
+            if (context.microsoft_layout())
+                data.store_address(
+                    place.offset,
+                    *function_table_at(dynamic, pointed.offset()));
+            else
+                data.store_address(place.offset, vtable_symbol(dynamic),
+                                   address_point(dynamic,
+                                                 *place.type.as_class(),
+                                                 pointed.offset()));
+            return true;
+        }
         auto target = designated_symbol(pointed, at);
         if (!target)
             return false;
         int64_t addend = pointed.offset();
-        if (place.kind == ValuePlace::Kind::VirtualTablePointer)
-            addend = address_point(
-                *context.declaration(pointed.declaration()).as_class(),
-                *place.type.as_class(), pointed.offset());
         data.store_address(place.offset, *target, addend);
         return true;
     };

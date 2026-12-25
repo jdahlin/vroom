@@ -232,6 +232,17 @@ void Context::set_deallocation(Class c, const DestructorDeallocation &chosen)
         record.deallocation = chosen.function->index();
 }
 
+void Context::set_array_deallocation(Class c,
+                                     const DestructorDeallocation &chosen)
+{
+    array_deallocations.insert_or_assign(c.index(), chosen);
+}
+
+Optional<DestructorDeallocation> Context::array_deallocation(Class c) const
+{
+    return kept_in(array_deallocations, c.index());
+}
+
 void Context::mark_deallocation_missing(Class c)
 {
     get_record(c).deallocation_missing = true;

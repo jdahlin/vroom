@@ -1398,6 +1398,10 @@ class Context : public Diagnostics
     void set_selected_default_constructor(Class c, Function selected);
     void set_deallocation(Class c, const DestructorDeallocation &chosen);
     void mark_deallocation_missing(Class c);
+    /* [impl.clang], Microsoft's ABI: what frees an array of `c` that the
+       destructor in its virtual table destroys (none: nothing can) */
+    void set_array_deallocation(Class c, const DestructorDeallocation &chosen);
+    Optional<DestructorDeallocation> array_deallocation(Class c) const;
     ConstructedClass constructed(uint32_t i) const;
     /* [temp.param]/13: a redeclaration's default template-arguments merged
        into the template's; [basic.def]: a definition of it */
@@ -2303,6 +2307,7 @@ class Context : public Diagnostics
     Class declare_va_list_class(Location at, VaListForm form);
     /* (mutable: a cache of the order the lowering's symbols ask in) */
     mutable unordered_map<DeclarationIndex, uint32_t> unit_numbers;
+    unordered_map<DeclarationIndex, DestructorDeallocation> array_deallocations;
     mutable uint32_t unit_numbered = 0;
     unordered_map<DeclarationIndex, Name> declarator_named;
     /* ... how many a function has */

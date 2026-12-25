@@ -144,11 +144,13 @@ Lowering::MemberFunctionWords Lowering::member_function_words(Type pointer,
         pointer, value, *f.scope().owner()->as_class());
     if (marks_adjustment())
         adjustment *= 2;
-    if (f.is_virtual() &&
-        itanium_alone(f.where(), "expr.unary.op",
-                      "a pointer to a virtual member function by Microsoft's "
-                      "ABI"))
-        return {.function = table_thunk_symbol(f), .adjustment = adjustment};
+    if (f.is_virtual() && context.microsoft_layout()) {
+        auto slot = virtual_slot(*f.object_class(), f);
+        if (!slot)
+            return {};
+        return {.function = table_thunk_symbol(f, slot->index),
+                .adjustment = adjustment + static_cast<int64_t>(slot->within)};
+    }
     if (!f.is_virtual())
         return {.function = function_symbol(f), .adjustment = adjustment};
     auto entry = static_cast<int64_t>(8 * f.vtable_slot());

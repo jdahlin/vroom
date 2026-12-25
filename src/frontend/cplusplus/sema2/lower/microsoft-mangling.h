@@ -9,6 +9,7 @@
 #include "../context/context.h"
 #include "../model/closure.h"
 #include "common/buffer.h"
+#include "microsoft-tables.h"
 
 #include <array>
 #include <string_view>
@@ -26,6 +27,18 @@ enum class MicrosoftStructor : uint8_t {
     /* the scalar and the vector deleting destructor, ?_G and ?_E */
     ScalarDeleting,
     VectorDeleting,
+};
+
+/* [msvc.table]: the tables of a class */
+enum class MicrosoftTable : uint8_t {
+    Functions, /* the vftable, ??_7 */
+    Bases,     /* the vbtable, ??_8 */
+    /* of its run-time type information: the hierarchy's base classes (??_R2),
+       the hierarchy (??_R3), and what the entry before a vftable points to
+       (??_R4) */
+    BaseArray,
+    Hierarchy,
+    ObjectLocator,
 };
 
 class MicrosoftMangler
@@ -47,6 +60,17 @@ class MicrosoftMangler
        of `c` */
     void implicit_member_symbol(Class c, bool destructor,
                                 MicrosoftStructor which);
+    /* [msvc.table]: of a table of `c`, one of several told apart by `path` */
+    void table_symbol(MicrosoftTable table, Class c,
+                      CheckedSpan<const Class> path);
+    /* ... of a type's descriptor, ??_R0, and of a base class's, ??_R1 */
+    void type_descriptor_symbol(Type of);
+    void base_descriptor_symbol(Class base, const MicrosoftBase &where);
+    /* ... of the thunk of a vftable's entry */
+    void thunk_symbol(const FunctionTableEntry &entry);
+    /* ... of the function that calls `function`, `entry` bytes from the
+       start of the object's vftable: what a pointer to it holds */
+    void table_call_symbol(Function function, uint32_t entry);
     /* a type's name in its type descriptor, `.` and the type */
     void type_name(Type of);
     /* the symbol written names an entity unique to the translation unit
@@ -129,6 +153,9 @@ class MicrosoftMangler
     void artificial_type(std::string_view letter, std::string_view name,
                          bool in_clang);
     void number(common::UInt128 magnitude, bool negative = false);
+    void signed_number(int64_t value);
+    /* the 32 bits of `value`, unsigned */
+    void word(int64_t value);
     void number_of(Type type, ConstantValue held);
     void text(std::string_view characters);
     void refuse(const char *label, const char *what);

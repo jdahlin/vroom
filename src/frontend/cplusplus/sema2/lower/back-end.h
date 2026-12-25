@@ -56,6 +56,8 @@ struct StoredAddress {
     uint32_t offset;
     Symbol symbol;
     int64_t addend;
+    /* four bytes, from where the image is loaded (Windows) */
+    bool in_image = false;
 };
 
 /* an object's bytes as they are made, zeros at first, and the addresses
@@ -77,9 +79,19 @@ struct ObjectData {
         addresses.append(
             {.offset = offset, .symbol = symbol, .addend = addend});
     }
+    /* the address in the image, in four bytes */
+    void store_image_address(uint32_t offset, Symbol symbol)
+    {
+        addresses.append({.offset = offset,
+                          .symbol = symbol,
+                          .addend = 0,
+                          .in_image = true});
+    }
 
     OwnedArray<uint8_t> bytes;
     OwnedArray<StoredAddress> addresses;
+    /* (Windows) what the eight bytes before the object hold the address of */
+    Optional<Symbol> before;
 };
 
 /* a variable's symbol: global ([basic.link]/4), local to the object
@@ -364,7 +376,8 @@ class BackEnd final : public codegen::gen::LaneTables
   private:
     friend class DebugInformation;
     void raw_data(uint32_t symbol, CheckedSpan<const uint8_t> bytes,
-                  CheckedSpan<const StoredAddress> addresses);
+                  CheckedSpan<const StoredAddress> addresses,
+                  Optional<Symbol> before = none_value);
     struct ConstantWords {
         std::array<uint32_t, 16> words{};
         uint32_t count = 0;
