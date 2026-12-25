@@ -1,5 +1,6 @@
 /* vcc preprocessor: header cache: building a region's entry when it ends and publishing it */
 #include <array>
+#include "common/hash.h"
 #include "port/fd.h"
 #include "common/literal.h"
 #include "pp-internal.h"
@@ -62,7 +63,7 @@ static const char *header_cache_spelling_blob(pp::Context *p, const char *s,
     memcpy(&w, s, 8); /* (spellings are readable 16 bytes past their end) */
     if (len < 8)
         w &= ~(~0ull << (8 * len));
-    h = static_cast<uint32_t>(((w ^ len) * 0x9E3779B97F4A7C15ull) >> 52);
+    h = common::hash_u64(w ^ len) >> 20;
     d = static_cast<const char *>(p->blob_cache[h]);
     if (d &&
         (static_cast<const pp::HeaderCacheChunk *>(

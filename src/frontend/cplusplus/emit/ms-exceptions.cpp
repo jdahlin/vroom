@@ -1,5 +1,7 @@
 /* ms-exceptions.cpp: throw-expressions on the Microsoft ABI (emit-internal.h; doc/PLAN-msvc.md EW1) */
 #include <array>
+#include "common/bytes.h"
+#include "common/hash.h"
 #include "emit-internal.h"
 
 namespace cplusplus::emission
@@ -14,8 +16,9 @@ namespace cplusplus::emission
 
 static void ms_put32(OwnedArray<uint8_t> &bytes, uint32_t value)
 {
-    for (uint32_t k = 0; k < 4; k++)
-        bytes.append(static_cast<uint8_t>(value >> (8 * k)));
+    const uint32_t at = bytes.size();
+    bytes.resize(at + 4);
+    vbytes_store_u32(bytes.data() + at, value);
 }
 
 static void ms_text(common::Buffer *out, const char *text)
@@ -41,9 +44,7 @@ uint32_t CEmitter::ms_data_object(const OwnedBuffer &name,
                                   const OwnedArray<cc::RawRelocation> &rel)
 {
     /* one object per name in a TU (a COMDAT: the descriptor of void * is also each pointer throw's) */
-    uint64_t hash = 1469598103934665603ull;
-    for (size_t i = 0; i < name.size(); i++)
-        hash = (hash ^ static_cast<uint8_t>(name.data()[i])) * 1099511628211ull;
+    uint64_t hash = common::hash_fnv1a(name.data(), name.size());
     for (size_t i = 0; i < ms_object_hashes.size(); i++)
         if (ms_object_hashes[i] == hash)
             return ms_object_symbols[i];

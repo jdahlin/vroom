@@ -17,6 +17,7 @@
  * checks vir_is_failed() before using the function.
  */
 #include <algorithm>
+#include "common/hash.h"
 #include "common/keep-extremum.h"
 #include <array>
 #include "common/startup.h"
@@ -99,13 +100,11 @@ bool is_failed()
 static inline uint32_t constant_hash(vir::Op op, vir::Type ty, uint32_t a,
                                      uint32_t b, uint32_t c)
 {
-    uint64_t h = (static_cast<uint64_t>(op) << 8 | std::to_underlying(ty)) *
-                 0x9e3779b97f4a7c15ull;
-
-    h = (h ^ a) * 0xff51afd7ed558ccdull;
-    h = (h ^ b) * 0xc4ceb9fe1a85ec53ull;
-    h = (h ^ c) * 0x9e3779b97f4a7c15ull;
-    return static_cast<uint32_t>(h >> 32);
+    uint64_t h = common::hash_combine(0, common::pair_key(a, b));
+    h = common::hash_combine(
+        h, common::pair_key(
+               static_cast<uint32_t>(op) << 8 | std::to_underlying(ty), c));
+    return static_cast<uint32_t>(h);
 }
 
 static inline bool constant_matches(const vir::Insn *x, vir::Op op,

@@ -7,6 +7,8 @@
  * what is known now: absolute symbols, equal symbols and two symbols defined in the same frag; a
  * difference across frags stays a value for the fixup or variable-item code.  Parsing never allocates
  * outside the context and reports through as_error_report. */
+#include "common/format.h"
+#include "common/hash.h"
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "as-internal.h"
@@ -96,12 +98,7 @@ static int number_parse(as::ExpressionReader *l, as::Value *v)
         p += 2;
         const char *s = p;
         while (p < e && as::char_is_hex_digit(static_cast<unsigned char>(*p))) {
-            x = x * 16 +
-                static_cast<uint64_t>(
-                    as::char_is_digit(static_cast<unsigned char>(*p))
-                        ? *p - '0'
-                        : (as::char_to_lower(static_cast<unsigned char>(*p)) -
-                           'a' + 10));
+            x = x * 16 + static_cast<uint64_t>(common::hex_digit_value(*p));
             p++;
         }
         if (p == s)
@@ -159,6 +156,17 @@ static int number_parse(as::ExpressionReader *l, as::Value *v)
     l->cursor = p;
     *v = VCC_LITERAL(as::Value, 0, 0, (int64_t)x);
     return 0;
+}
+
+/* the register named [s, end) as a value, the same for the same register: a hash
+   of its name in lower case */
+static as::Value register_value(const char *s, const char *end)
+{
+    uint64_t h = common::fnv1a_seed;
+    for (; s < end; s++)
+        h = common::hash_fnv1a_byte(h, static_cast<uint8_t>(as::char_to_lower(
+                                           static_cast<unsigned char>(*s))));
+    return VCC_LITERAL(as::Value, 0, 0, (int64_t)(h >> 2) | ((int64_t)1 << 61));
 }
 
 static int expression_primary_parse(as::ExpressionReader *l, as::Value *v)
@@ -239,14 +247,8 @@ static int expression_primary_parse(as::ExpressionReader *l, as::Value *v)
             p++;
         if (p == s)
             return as::error_report(a, "unknown token in expression");
-        uint64_t h = 1469598103934665603ull;
-        for (const char *q = s; q < p; q++)
-            h = (h ^ static_cast<uint64_t>(
-                         as::char_to_lower(static_cast<unsigned char>(*q)))) *
-                1099511628211ull;
         l->cursor = p;
-        *v = VCC_LITERAL(as::Value, 0, 0,
-                         (int64_t)(h >> 2) | ((int64_t)1 << 61));
+        *v = as::register_value(s, p);
         return 0;
     }
     if (as::char_is_digit(static_cast<unsigned char>(c)))
@@ -315,13 +317,7 @@ static int expression_primary_parse(as::ExpressionReader *l, as::Value *v)
         if (!a->register_aliases.empty()) {
             const char *rn = as::register_alias_find(a, y);
             if (rn) { /* an alias of a register: as the register */
-                uint64_t h = 1469598103934665603ull;
-                for (const char *q = rn; *q; q++)
-                    h = (h ^ static_cast<uint64_t>(as::char_to_lower(
-                                 static_cast<unsigned char>(*q)))) *
-                        1099511628211ull;
-                *v = VCC_LITERAL(as::Value, 0, 0,
-                                 (int64_t)(h >> 2) | ((int64_t)1 << 61));
+                *v = as::register_value(rn, rn + strlen(rn));
                 return 0;
             }
         }

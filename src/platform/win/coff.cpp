@@ -390,7 +390,7 @@ static void coff_strings(obj::ElfObj *o, CoffOut *w, common::StringRef *v,
     uint32_t size = common::string_table_layout(v, n, 4);
     auto *t = static_cast<uint8_t *>(common::region_push(&o->arena, size, 8));
 
-    obj::put(t, size, 4);
+    common::bytes_store(t, size, 4);
     common::string_table_fill(t, v, n, 0);
     w->strings = t;
     w->string_size = size;
@@ -605,11 +605,6 @@ static uint32_t coff_symbol_index(obj::ElfObj *o, CoffOut *w, uint32_t target)
     return w->entries[w->entry_of[target] - 1].index;
 }
 
-static void coff_uleb(uint8_t *p, uint32_t *n, uint32_t v)
-{
-    *n += static_cast<uint32_t>(common::leb128_unsigned_store(p + *n, v));
-}
-
 size_t coff_finish(obj::ElfObj *o)
 {
     auto *w = static_cast<CoffOut *>(
@@ -724,7 +719,7 @@ size_t coff_finish(obj::ElfObj *o)
         } else {
             index = 0;
         }
-        obj::put(x->p, index, 4);
+        common::bytes_store(x->p, index, 4);
     }
     if (w->addrsig) { /* the symbols' indices (a temporary: its section's), registered ones only */
         auto *b = static_cast<uint8_t *>(common::region_push(
@@ -735,11 +730,11 @@ size_t coff_finish(obj::ElfObj *o)
             if (!y->reg)
                 continue;
             if (!coff_is_temporary(y) && w->entry_of[o->addrsig[i]])
-                coff_uleb(b, &n,
-                          w->entries[w->entry_of[o->addrsig[i]] - 1].index);
+                n += common::leb128_unsigned_store(
+                    b + n, w->entries[w->entry_of[o->addrsig[i]] - 1].index);
             else if (obj::insec(y))
-                coff_uleb(
-                    b, &n,
+                n += common::leb128_unsigned_store(
+                    b + n,
                     w->entries[w->section_entry[obj::symsec(o, y)]].index);
         }
         obj::elf_bytes(o, w->addrsig, b, n);
@@ -822,10 +817,10 @@ void coff_emit(obj::ElfObj *o, uint8_t *b)
         }
         crc_table[i] = c;
     }
-    obj::put(b, 0x8664, 2);
-    obj::put(b + 2, ns - 1, 2);
-    obj::put(b + 8, w->symbol_offset, 4);
-    obj::put(b + 12, w->symbol_count, 4);
+    common::bytes_store(b, 0x8664, 2);
+    common::bytes_store(b + 2, ns - 1, 2);
+    common::bytes_store(b + 8, w->symbol_offset, 4);
+    common::bytes_store(b + 12, w->symbol_count, 4);
     auto *crc = static_cast<uint32_t *>(
         common::region_push(&o->arena, sizeof(uint32_t) * ns, 8));
     for (uint32_t s = 1; s < ns; s++) {
@@ -842,14 +837,14 @@ void coff_emit(obj::ElfObj *o, uint8_t *b)
         }
         uint8_t *r = b + w->relocation_offset[s];
         if (n >= 0xffff) {
-            obj::put(r, static_cast<uint64_t>(n) + 1, 4);
+            common::bytes_store(r, static_cast<uint64_t>(n) + 1, 4);
             r += 10;
         }
         for (uint32_t i = w->relocation_first[s];
              i < w->relocation_first[s + 1]; i++, r += 10) {
-            obj::put(r, w->relocations[i].offset, 4);
-            obj::put(r + 4, w->relocations[i].target, 4);
-            obj::put(r + 8, w->relocations[i].type, 2);
+            common::bytes_store(r, w->relocations[i].offset, 4);
+            common::bytes_store(r + 4, w->relocations[i].target, 4);
+            common::bytes_store(r + 8, w->relocations[i].type, 2);
         }
     }
     for (uint32_t k = 1; k < ns; k++) { /* headers, in section-number order */
@@ -857,22 +852,23 @@ void coff_emit(obj::ElfObj *o, uint8_t *b)
         obj::ElfSec *se = obj::elf_sec(o, s);
         uint8_t *h = b + 20 + 40 * static_cast<uint64_t>(k - 1);
         coff_section_name(h, se, w->section_string[s]);
-        obj::put(h + 16, se->size, 4);
-        obj::put(h + 20, w->raw_offset[s], 4);
-        obj::put(h + 24, w->relocation_offset[s], 4);
+        common::bytes_store(h + 16, se->size, 4);
+        common::bytes_store(h + 20, w->raw_offset[s], 4);
+        common::bytes_store(h + 24, w->relocation_offset[s], 4);
         uint64_t selected;
         if (n >= 0xffff) {
             selected = 0xffff;
         } else {
             selected = n;
         }
-        obj::put(h + 32, selected, 2);
-        obj::put(h + 36,
-                 static_cast<uint32_t>(se->flags) |
-                     static_cast<uint32_t>(se->align + 1) << 20 |
-                     (n >= 0xffff ? static_cast<uint32_t>(ImageScnLnkNrelocOvfl)
-                                  : 0),
-                 4);
+        common::bytes_store(h + 32, selected, 2);
+        common::bytes_store(
+            h + 36,
+            static_cast<uint32_t>(se->flags) |
+                static_cast<uint32_t>(se->align + 1) << 20 |
+                (n >= 0xffff ? static_cast<uint32_t>(ImageScnLnkNrelocOvfl)
+                             : 0),
+            4);
     }
     uint8_t *y = b + w->symbol_offset;
     for (auto &entry : w->entries) {
@@ -880,10 +876,11 @@ void coff_emit(obj::ElfObj *o, uint8_t *b)
         if (e->length <= 8)
             memcpy(y, e->name, e->length);
         else
-            obj::put(y + 4, e->string_offset, 4);
-        obj::put(y + 8, e->value, 4);
-        obj::put(y + 12, static_cast<uint16_t>(e->section_number), 2);
-        obj::put(y + 14, e->type, 2);
+            common::bytes_store(y + 4, e->string_offset, 4);
+        common::bytes_store(y + 8, e->value, 4);
+        common::bytes_store(y + 12, static_cast<uint16_t>(e->section_number),
+                            2);
+        common::bytes_store(y + 14, e->type, 2);
         y[16] = e->storage_class;
         y[17] = e->aux_count;
         y += 18;
@@ -898,21 +895,21 @@ void coff_emit(obj::ElfObj *o, uint8_t *b)
                     number = 0;
                 }
             }
-            obj::put(y, se->size, 4);
+            common::bytes_store(y, se->size, 4);
             uint64_t selected_2;
             if (n >= 0xffff) {
                 selected_2 = 0xffff;
             } else {
                 selected_2 = n;
             }
-            obj::put(y + 4, selected_2, 2);
-            obj::put(y + 8, crc[e->ref], 4);
-            obj::put(y + 12, number, 2);
+            common::bytes_store(y + 4, selected_2, 2);
+            common::bytes_store(y + 8, crc[e->ref], 4);
+            common::bytes_store(y + 12, number, 2);
             y[14] = se->comdat;
         } else if (e->kind == obj::CoffEntrySymbol &&
                    e->aux_count) { /* a weak external */
-            obj::put(y, w->entries[e->link - 1].index, 4);
-            obj::put(y + 4, obj::elf_symp(o, e->ref)->coff_weak, 4);
+            common::bytes_store(y, w->entries[e->link - 1].index, 4);
+            common::bytes_store(y + 4, obj::elf_symp(o, e->ref)->coff_weak, 4);
         } else if (e->kind == obj::CoffEntryFile) {
             memcpy(y, cs->files[e->ref].name, cs->files[e->ref].length);
         }

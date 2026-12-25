@@ -1,6 +1,7 @@
 /* The script's =fill patterns between and after input sections. */
 
 #include <array>
+#include "common/bytes.h"
 #include "ld-internal.h"
 #include "common/span.h"
 
@@ -37,10 +38,8 @@ VPRIV void gap_fills_write(ld::Context *ctx)
         }
         if (!v)
             continue;
-        std::array<uint8_t, 4> f = {
-            static_cast<uint8_t>(v >> 24), static_cast<uint8_t>(v >> 16),
-            static_cast<uint8_t>(v >> 8),
-            static_cast<uint8_t>(v)}; /* big-endian (lld readFill) */
+        std::array<uint8_t, 4> f{};
+        vbytes_store_u32_be(f.data(), v); /* (lld readFill) */
         uint8_t *b = ctx->output.image + os->offset;
         uint64_t at = 0;
         for (const auto &command : os->commands) {

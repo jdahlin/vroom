@@ -319,11 +319,11 @@ VPRIV void version_definitions_write(ld::Context *ctx, uint8_t *vd,
         memcpy(e + 2, &flags, 2);
         memcpy(e + 4, &ndx, 2);
         memcpy(e + 6, &cnt, 2);
-        ld::u32_store(e + 8, ld::symbol_name_elf_hash(nm));
-        ld::u32_store(e + 12, 20);
-        ld::u32_store(e + 16, next);
-        ld::u32_store(e + 20, name);
-        ld::u32_store(e + 24, 0);
+        vbytes_store_u32(e + 8, ld::symbol_name_elf_hash(nm));
+        vbytes_store_u32(e + 12, 20);
+        vbytes_store_u32(e + 16, next);
+        vbytes_store_u32(e + 20, name);
+        vbytes_store_u32(e + 24, 0);
     }
 }
 
@@ -373,8 +373,8 @@ VPRIV void dynamic_sections_write(ld::Context *ctx)
     uint32_t nb = n + 1,
              *bk = static_cast<uint32_t *>(static_cast<void *>(h + 8)),
              *ch = bk + nb;
-    ld::u32_store(h, nb);
-    ld::u32_store(h + 4, nb);
+    vbytes_store_u32(h, nb);
+    vbytes_store_u32(h + 4, nb);
     for (uint32_t i = 0; i < n; i++) {
         uint32_t b = ld::symbol_name_elf_hash(
                          ld::global_name(ctx, ctx->dynamic.symbols[i])) %
@@ -385,10 +385,10 @@ VPRIV void dynamic_sections_write(ld::Context *ctx)
     /* .gnu.hash */
     uint8_t *gh =
         ld::input_section_image_pointer(ctx, ctx->output.gnu_hash_section);
-    ld::u32_store(gh, ctx->dynamic.gnu_hash_buckets);
-    ld::u32_store(gh + 4, ctx->dynamic.first_hashed_symbol);
-    ld::u32_store(gh + 8, ctx->dynamic.gnu_hash_mask_words);
-    ld::u32_store(gh + 12, 26);
+    vbytes_store_u32(gh, ctx->dynamic.gnu_hash_buckets);
+    vbytes_store_u32(gh + 4, ctx->dynamic.first_hashed_symbol);
+    vbytes_store_u32(gh + 8, ctx->dynamic.gnu_hash_mask_words);
+    vbytes_store_u32(gh + 12, 26);
     auto *bloom = static_cast<uint64_t *>(static_cast<void *>(gh + 16));
     uint32_t *gb = static_cast<uint32_t *>(static_cast<void *>(
                  gh + 16 + ctx->dynamic.gnu_hash_mask_words * 8)),
@@ -432,8 +432,8 @@ VPRIV void dynamic_sections_write(ld::Context *ctx)
     uint32_t at = 0;
 #define LD_DYNAMIC_ENTRY_APPEND(tag, v)                                        \
     do {                                                                       \
-        ld::u64_store(dy + 16 * at, (uint64_t)(tag));                          \
-        ld::u64_store(dy + 16 * at + 8, (uint64_t)(v));                        \
+        vbytes_store_u64(dy + 16 * at, (uint64_t)(tag));                       \
+        vbytes_store_u64(dy + 16 * at + 8, (uint64_t)(v));                     \
         at++;                                                                  \
     } while (0)
     if (ctx->options.soname)

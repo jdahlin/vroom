@@ -12,6 +12,7 @@
 
 #include <stdint.h>
 
+#include "common/hash.h"
 #include "frontend/cplusplus/cplusplus.h"
 #include "frontend/cplusplus/optional.h"
 
@@ -141,7 +142,7 @@ class Name
     /* its bit in a scope's set of the names it may have */
     constexpr uint32_t bit() const
     {
-        return uint32_t{1} << (identifier * 0x9e3779b1u >> 27);
+        return uint32_t{1} << (common::hash_u64(identifier) >> 27);
     }
 
   private:

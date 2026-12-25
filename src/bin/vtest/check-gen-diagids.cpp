@@ -19,6 +19,7 @@
 #include <array>
 #include <ctype.h>
 #include <stdio.h>
+#include "common/format.h"
 #include "source-check.h"
 
 namespace vtest_check
@@ -213,14 +214,7 @@ void decode_into(const char *b, const char *e, common::vector<char> *out)
             int val = 0, k = 0;
             while (k < 2 && p + 1 < e &&
                    isxdigit(static_cast<unsigned char>(p[1]))) {
-                char d = *++p;
-                if (d >= 'a')
-                    d = static_cast<char>(d - 'a' + 10);
-                else if (d >= 'A')
-                    d = static_cast<char>(d - 'A' + 10);
-                else
-                    d = static_cast<char>(d - '0');
-                val = val * 16 + d;
+                val = val * 16 + common::hex_digit_value(*++p);
                 k++;
             }
             v = static_cast<char>(val);

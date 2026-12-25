@@ -1,4 +1,5 @@
 /* vcc preprocessor: include search, entering files, #include */
+#include "common/hash.h"
 #include "port/path.h"
 #include <atomic>
 #include "port/fd.h"
@@ -412,13 +413,13 @@ include_find_at(pp::Context *p, const pp::PpContext *from, const char *name,
     kp = (kl + 8) & ~static_cast<size_t>(7);
     memset(kb + kl, 0, 8);
     fsig = p->search_path_signatures[p->options->ndirs];
-    h = (static_cast<uint64_t>(sig) << 32 ^
-         (static_cast<uint64_t>(static_cast<uint32_t>(mode)) << 17) ^ kl) +
-        static_cast<uint64_t>(fsig) * 0xD6E8FEB86659FD93ull;
+    h = common::hash_combine(
+        fsig, static_cast<uint64_t>(sig) << 32 ^
+                  (static_cast<uint64_t>(static_cast<uint32_t>(mode)) << 17) ^
+                  kl);
     for (size_t j = 0; j < kp; j += 8) {
         memcpy(&w, kb + j, 8);
-        h = (h ^ w) * 0x9E3779B97F4A7C15ull;
-        h ^= h >> 29;
+        h = common::hash_combine(h, w);
     }
     ep = lex::vcache_epoch();
     for (i = static_cast<uint32_t>(h >> (64 - PP_INCLUDE_ANSWER_TABLE_BITS));;

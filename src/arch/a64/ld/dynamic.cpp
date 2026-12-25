@@ -125,25 +125,25 @@ VPRIV void a64_dyn_plt_write(ld::Context *ctx)
 
     if (ctx->dyn.dynexe) {
         reserved = 3;
-        ld::u32_store(p, a64_stp_x16_x30);
-        ld::u32_store(p + 4, a64_adrp_x16(gva + 16, pva + 4));
-        ld::u32_store(p + 8, a64_ldr_x17(gva + 16));
-        ld::u32_store(p + 12, a64_add_x16(gva + 16));
-        ld::u32_store(p + 16, a64_br_x17);
-        ld::u32_store(p + 20, a64_nop);
-        ld::u32_store(p + 24, a64_nop);
-        ld::u32_store(p + 28, a64_nop);
+        vbytes_store_u32(p, a64_stp_x16_x30);
+        vbytes_store_u32(p + 4, a64_adrp_x16(gva + 16, pva + 4));
+        vbytes_store_u32(p + 8, a64_ldr_x17(gva + 16));
+        vbytes_store_u32(p + 12, a64_add_x16(gva + 16));
+        vbytes_store_u32(p + 16, a64_br_x17);
+        vbytes_store_u32(p + 20, a64_nop);
+        vbytes_store_u32(p + 24, a64_nop);
+        vbytes_store_u32(p + 28, a64_nop);
     }
     for (uint32_t i = 0; i < ctx->dyn.plts.size(); i++) {
         uint64_t off = ld::dyn_plt_offset(ctx, i), eva = pva + off,
                  slot = gva + 8 * (reserved + static_cast<uint64_t>(i));
         uint8_t *e = p + off;
 
-        ld::u32_store(e, a64_adrp_x16(slot, eva));
-        ld::u32_store(e + 4, a64_ldr_x17(slot));
-        ld::u32_store(e + 8, a64_add_x16(slot));
-        ld::u32_store(e + 12, a64_br_x17);
-        ld::u64_store(gp + 8 * (reserved + static_cast<uint64_t>(i)), pva);
+        vbytes_store_u32(e, a64_adrp_x16(slot, eva));
+        vbytes_store_u32(e + 4, a64_ldr_x17(slot));
+        vbytes_store_u32(e + 8, a64_add_x16(slot));
+        vbytes_store_u32(e + 12, a64_br_x17);
+        vbytes_store_u64(gp + 8 * (reserved + static_cast<uint64_t>(i)), pva);
         jr[i].r_offset = slot;
         jr[i].r_info = static_cast<uint64_t>(
                            ctx->symbols.globals[ctx->dyn.plts[i]].dynamic_index)
@@ -158,10 +158,10 @@ VPRIV void a64_dyn_plt_write(ld::Context *ctx)
                  slot = gva + 8 * (reserved + static_cast<uint64_t>(i));
         uint8_t *e = p + off;
 
-        ld::u32_store(e, a64_adrp_x16(slot, eva));
-        ld::u32_store(e + 4, a64_ldr_x17(slot));
-        ld::u32_store(e + 8, a64_add_x16(slot));
-        ld::u32_store(e + 12, a64_br_x17);
+        vbytes_store_u32(e, a64_adrp_x16(slot, eva));
+        vbytes_store_u32(e + 4, a64_ldr_x17(slot));
+        vbytes_store_u32(e + 8, a64_add_x16(slot));
+        vbytes_store_u32(e + 12, a64_br_x17);
         ld::ifunc_slot_write(ctx, ctx->dyn.ifuncs[k],
                              gp + 8 * (reserved + static_cast<uint64_t>(i)),
                              slot, &jr[i]);

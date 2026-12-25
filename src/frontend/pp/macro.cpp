@@ -1,4 +1,5 @@
 /* vcc preprocessor: the macro table, #define, content-canonical macros */
+#include "common/hash.h"
 #include "common/attributes.h"
 #include "common/hash-table.h"
 #include "pp-internal.h"
@@ -15,9 +16,9 @@ const lex::Token macro_empty_body[1] = {0};
 
 static uint32_t macro_hash(const pp::Macro *m)
 {
-    uint64_t h = m->name * 0x9E3779B97F4A7C15ull ^
-                 (static_cast<uint64_t>(m->kind) << 8 | m->flags |
-                  static_cast<uint64_t>(m->parameter_count) << 16);
+    uint64_t h = common::hash_combine(
+        m->name, static_cast<uint64_t>(m->kind) << 8 | m->flags |
+                     static_cast<uint64_t>(m->parameter_count) << 16);
 
     for (uint32_t j = 0; j < m->body_count; j++) {
         const lex::Token *v = &m->body[j];
@@ -29,11 +30,11 @@ static uint32_t macro_hash(const pp::Macro *m)
         if (m->parameter_indices)
             x |= m->parameter_indices[j] << 16;
 
-        h = (h ^ x) * 0x100000001B3ull;
-        h = (h ^ common::intern_hash(m->source + v->off, v->len)) *
-            0x100000001B3ull;
+        h = common::hash_combine(
+            h, common::pair_key(
+                   x, common::intern_hash(m->source + v->off, v->len)));
     }
-    return static_cast<uint32_t>(h ^ h >> 32);
+    return static_cast<uint32_t>(h);
 }
 
 static bool macro_is_same(const pp::Macro *a, const pp::Macro *b)

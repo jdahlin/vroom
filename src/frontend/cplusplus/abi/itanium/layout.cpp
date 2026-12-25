@@ -28,6 +28,7 @@
  * -fdump-record-layouts.
  */
 #include <algorithm>
+#include "common/bytes.h"
 #include "common/keep-extremum.h"
 
 #include "frontend/cplusplus/sema.h"
@@ -38,13 +39,6 @@ namespace cplusplus
 
 namespace
 {
-
-uint64_t align_up(uint64_t n, uint64_t alignment)
-{
-    if (!alignment)
-        return n;
-    return (n + alignment - 1) / alignment * alignment;
-}
 
 /* the class a base class subobject or a data member is an object of,
    through any array bounds; none for a member that is no class object */
@@ -210,7 +204,7 @@ class ClassLayout
 
     uint64_t data_size() const
     {
-        return align_up(data_bits, 8) / 8;
+        return valign_up(data_bits, 8) / 8;
     }
     void raise_alignment(uint64_t to)
     {
@@ -471,10 +465,10 @@ const char *ClassLayout::base(Entity &b)
     bool empty = empty_class(of);
     uint64_t at = 0;
     if (!empty)
-        at = align_up(data_size(), base_alignment);
+        at = valign_up(data_size(), base_alignment);
     if (conflicts_with_placed(of, at)) {
         if (empty)
-            at = align_up(data_size(), base_alignment);
+            at = valign_up(data_size(), base_alignment);
         while (conflicts_with_placed(of, at))
             at += base_alignment;
     }
@@ -535,7 +529,7 @@ void ClassLayout::bit_field(Entity &m, bool packed)
            a non-union class": at offset 0, its bytes the union's data */
         table.set(m, &EntityDetails::offset, 0);
         table.set(m, &EntityDetails::bit_offset, 0);
-        uint64_t bits = align_up(m.details().bit_width, 8);
+        uint64_t bits = valign_up(m.details().bit_width, 8);
         common::keep_max(data_bits, bits);
         raise_size(data_size());
         raise_alignment(class_alignment);
@@ -545,7 +539,7 @@ void ClassLayout::bit_field(Entity &m, bool packed)
     if (!packed && !cap &&
         (!m.details().bit_width ||
          (at % bit_alignment) + m.details().bit_width > unit))
-        at = align_up(at, bit_alignment);
+        at = valign_up(at, bit_alignment);
     table.set(m, &EntityDetails::offset, at / 8);
     table.set(m, &EntityDetails::bit_offset, at);
     data_bits = at + m.details().bit_width;
@@ -570,7 +564,7 @@ void ClassLayout::potentially_overlapping_member(Entity &m, sema::Class of,
         table.set(m, &EntityDetails::offset, 0);
         if (conflicts(of, 0, true)) {
             table.set(m, &EntityDetails::offset,
-                      align_up(data_size(), member_alignment));
+                      valign_up(data_size(), member_alignment));
             while (conflicts(of, m.details().offset, true))
                 table.edit(m).offset += member_alignment;
         }
@@ -578,7 +572,7 @@ void ClassLayout::potentially_overlapping_member(Entity &m, sema::Class of,
         raise_size(m.details().offset + table[of].object_size());
     } else {
         table.set(m, &EntityDetails::offset,
-                  align_up(data_size(), member_alignment));
+                  valign_up(data_size(), member_alignment));
         while (conflicts(of, m.details().offset, true))
             table.edit(m).offset += member_alignment;
         record(of, m.details().offset, true);
@@ -665,7 +659,7 @@ const char *ClassLayout::data_member(Entity &m)
             count = elements(m, of.value());
         }
         table.set(m, &EntityDetails::offset,
-                  align_up(data_size(), member_alignment));
+                  valign_up(data_size(), member_alignment));
         while (of && elements_conflict(of.value(), m.details().offset, element,
                                        count))
             table.edit(m).offset += member_alignment;
@@ -958,7 +952,7 @@ const char *ClassLayout::finalization()
     Entity &x = table[c];
     table.set(x, &EntityDetails::alignment, alignment);
     raise_size(data_size());
-    table.set(x, &EntityDetails::size, align_up(size, alignment));
+    table.set(x, &EntityDetails::size, valign_up(size, alignment));
     /* [ext:gnu_zero_length_array] a class whose data members are all arrays of
        zero elements or of unknown bound (flexible), or classes of such,
        with no base class or virtual table pointer, takes no bytes

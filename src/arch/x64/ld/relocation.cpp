@@ -264,36 +264,37 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                     ctx->symbols
                         .globals[o->global_slots[symi - o->first_global_index]]
                         .tlsgd_index;
-            ld::u32_store(loc, static_cast<uint32_t>(
-                                   ld::input_section_address(
-                                       ctx, ctx->output.got_section, 8 * slot) +
-                                   static_cast<uint64_t>(rl->r_addend) - p));
+            vbytes_store_u32(
+                loc, static_cast<uint32_t>(
+                         ld::input_section_address(ctx, ctx->output.got_section,
+                                                   8 * slot) +
+                         static_cast<uint64_t>(rl->r_addend) - p));
             continue;
         }
         switch (type) {
         case RX8664None:
             break;
         case RX866464:
-            ld::u64_store(loc, t.address);
+            vbytes_store_u64(loc, t.address);
             if (dyn)
                 ld::dyn_reloc64(ctx, o, is, rl, &t, p, dyn, &nd);
             break;
         case RX8664Pc64:
-            ld::u64_store(loc, t.address - p);
+            vbytes_store_u64(loc, t.address - p);
             break;
         case RX866432:
             if (t.address > UINT32_MAX)
                 ld::a64_ld_relocation_error_report(
                     ctx, o, is, rl, "out of range",
                     static_cast<int64_t>(t.address));
-            ld::u32_store(loc, static_cast<uint32_t>(t.address));
+            vbytes_store_u32(loc, static_cast<uint32_t>(t.address));
             break;
         case RX866432s:
             if (!ld::value_fits_signed(static_cast<int64_t>(t.address), 32))
                 ld::a64_ld_relocation_error_report(
                     ctx, o, is, rl, "out of range",
                     static_cast<int64_t>(t.address));
-            ld::u32_store(loc, static_cast<uint32_t>(t.address));
+            vbytes_store_u32(loc, static_cast<uint32_t>(t.address));
             break;
         case RX866416:
         case RX8664Pc16: {
@@ -324,7 +325,7 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             if (!ld::value_fits_signed(v, 32))
                 ld::a64_ld_relocation_error_report(ctx, o, is, rl,
                                                    "out of range", v);
-            ld::u32_store(loc, static_cast<uint32_t>(v));
+            vbytes_store_u32(loc, static_cast<uint32_t>(v));
             break;
         case RX8664Size32:
         case RX8664Size64: {
@@ -338,11 +339,11 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             }
 
             if (type == RX8664Size32)
-                ld::u32_store(loc,
-                              static_cast<uint32_t>(
-                                  sz + static_cast<uint64_t>(rl->r_addend)));
+                vbytes_store_u32(loc,
+                                 static_cast<uint32_t>(
+                                     sz + static_cast<uint64_t>(rl->r_addend)));
             else
-                ld::u64_store(loc, sz + static_cast<uint64_t>(rl->r_addend));
+                vbytes_store_u64(loc, sz + static_cast<uint64_t>(rl->r_addend));
             break;
         }
         case RX8664Gotpcrel:
@@ -356,13 +357,13 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                 v = static_cast<int64_t>(t.address - p);
                 if (op == 0x8b) {
                     loc[-2] = 0x8d; /* mov -> lea */
-                    ld::u32_store(loc, static_cast<uint32_t>(v));
+                    vbytes_store_u32(loc, static_cast<uint32_t>(v));
                 } else if (modrm == 0x15) {
                     loc[-2] = 0x67, loc[-1] = 0xe8; /* addr32 call */
-                    ld::u32_store(loc, static_cast<uint32_t>(v));
+                    vbytes_store_u32(loc, static_cast<uint32_t>(v));
                 } else {
                     loc[-2] = 0xe9, loc[3] = 0x90; /* jmp, nop */
-                    ld::u32_store(loc - 1, static_cast<uint32_t>(v + 1));
+                    vbytes_store_u32(loc - 1, static_cast<uint32_t>(v + 1));
                 }
             } else if (k == 2) {
                 /* test/binop sym@GOTPCREL(%rip), %reg -> $sym (absolute: the -4 compensated) */
@@ -378,7 +379,7 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                     loc[-2] = 0x81;
                 }
                 loc[-3] = static_cast<uint8_t>((rex & ~0x4) | (rex & 0x4) >> 2);
-                ld::u32_store(loc, static_cast<uint32_t>(a));
+                vbytes_store_u32(loc, static_cast<uint32_t>(a));
             } else {
                 uint64_t selected_3 = 0;
                 if (symi < o->first_global_index) {
@@ -395,7 +396,7 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
 
                 v = static_cast<int64_t>(
                     slot + static_cast<uint64_t>(rl->r_addend) - p);
-                ld::u32_store(loc, static_cast<uint32_t>(v));
+                vbytes_store_u32(loc, static_cast<uint32_t>(v));
             }
             break;
         }
@@ -404,9 +405,9 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             v = static_cast<int64_t>(t.address -
                                      ctx->layout.tls_thread_pointer);
             if (type == RX8664Tpoff64)
-                ld::u64_store(loc, static_cast<uint64_t>(v));
+                vbytes_store_u64(loc, static_cast<uint64_t>(v));
             else
-                ld::u32_store(loc, static_cast<uint32_t>(v));
+                vbytes_store_u32(loc, static_cast<uint32_t>(v));
             break;
         case RX8664Dtpoff32:
         case RX8664Dtpoff64:
@@ -419,16 +420,16 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             else
                 v = static_cast<int64_t>(t.address - ctx->layout.tls_start);
             if (type == RX8664Dtpoff64)
-                ld::u64_store(loc, static_cast<uint64_t>(v));
+                vbytes_store_u64(loc, static_cast<uint64_t>(v));
             else
-                ld::u32_store(loc, static_cast<uint32_t>(v));
+                vbytes_store_u32(loc, static_cast<uint32_t>(v));
             break;
         case RX8664Gottpoff: {
             if (ld::GlobalSymbol *im = ld::dyn_imported(ctx, o, symi)) {
                 uint64_t slot = ld::input_section_address(
                     ctx, ctx->output.got_section, 8 * im->got_index);
 
-                ld::u32_store(
+                vbytes_store_u32(
                     loc, static_cast<uint32_t>(
                              slot + static_cast<uint64_t>(rl->r_addend) - p));
                 break;
@@ -464,9 +465,9 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                     "R_X86_64_GOTTPOFF must be used in MOVQ or ADDQ "
                     "instructions only",
                     0);
-            ld::u32_store(loc,
-                          static_cast<uint32_t>(
-                              t.address - ctx->layout.tls_thread_pointer + 4));
+            vbytes_store_u32(
+                loc, static_cast<uint32_t>(t.address -
+                                           ctx->layout.tls_thread_pointer + 4));
             break;
         }
         case RX8664Tlsgd: {
@@ -490,14 +491,15 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                     ctx, ctx->output.got_section, 8 * im->got_index);
 
                 memcpy(loc - 4, initial_exec.data(), sizeof initial_exec);
-                ld::u32_store(loc + 8, static_cast<uint32_t>(slot - (p + 12)));
+                vbytes_store_u32(loc + 8,
+                                 static_cast<uint32_t>(slot - (p + 12)));
                 r++; /* (the call to __tls_get_addr is gone) */
                 break;
             }
             memcpy(loc - 4, in, sizeof in);
-            ld::u32_store(loc + 8,
-                          static_cast<uint32_t>(
-                              t.address - ctx->layout.tls_thread_pointer + 4));
+            vbytes_store_u32(
+                loc + 8, static_cast<uint32_t>(
+                             t.address - ctx->layout.tls_thread_pointer + 4));
             r++; /* (the call to __tls_get_addr is gone) */
             break;
         }

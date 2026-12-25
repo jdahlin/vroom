@@ -11,6 +11,7 @@
  * parameters to the arguments, and its returns go to a label (wkinl); the prepass (prepass.c) says
  * whether a function may be inlined.
  */
+#include "common/bytes.h"
 #include "port/jump.h"
 #include <algorithm>
 #include "common/keep-extremum.h"
@@ -238,7 +239,7 @@ int64_t walk_slot_permanent_kind_t(CodegenContext *e, uint64_t size,
         size > limit - static_cast<uint64_t>(state->frame_offset))
         codegen_fatal_report(e, e->current_location, "x86-64: frame too large");
     o = state->frame_offset + static_cast<int64_t>(size);
-    o = (o + align - 1) & ~static_cast<int64_t>(align - 1);
+    o = common::align_up_power(o, align);
     state->frame_offset = o;
     common::keep_max(state->frame_alignment, align);
     Target::op_slot(e, -o, size, align, kind);

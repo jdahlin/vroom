@@ -24,6 +24,7 @@
  */
 #include <type_traits>
 #include <array>
+#include "common/hash.h"
 #include "port/memory.h"
 #include "port/sync.h"
 #include <atomic>
@@ -565,12 +566,9 @@ static void snapshot_restore(cc::Context *c, const driver::Snapshot *s,
    of them key the trie, plus emit (code generation keeps more per decl) */
 static uint64_t snapshot_options_signature(const cc::Options *o)
 {
-    const auto *p = reinterpret_cast<const unsigned char *>(o);
-    uint64_t h = 1469598103934665603ull;
-
-    for (size_t i = 0; i < offsetof(cc::Options, outfd); i++)
-        h = (h ^ p[i]) * 1099511628211ull;
-    return (h ^ static_cast<uint64_t>(o->emit)) * 1099511628211ull;
+    return common::hash_combine(
+        common::hash_fnv1a(o, offsetof(cc::Options, outfd)),
+        static_cast<uint64_t>(o->emit));
 }
 
 static driver::SnapshotNode *snapshot_root_get(uint64_t sig)

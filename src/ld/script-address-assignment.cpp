@@ -125,8 +125,7 @@ VPRIV bool output_section_offsets_assign(ld::Context *ctx, uint32_t oi,
         ld::output_section_is_in_load_segment(os))
         ctx->layout.dot = ld::deflayout_dot(ctx, oi, ctx->layout.dot);
     if (!os->address_expression)
-        ctx->layout.dot =
-            ld::value_align_up(ctx->layout.dot, os->address_alignment);
+        ctx->layout.dot = valign_up(ctx->layout.dot, os->address_alignment);
     bool changed = os->address != ctx->layout.dot;
     os->address = ctx->layout.dot;
     for (auto &command : os->commands) {
@@ -139,8 +138,7 @@ VPRIV bool output_section_offsets_assign(ld::Context *ctx, uint32_t oi,
             &ctx->script.input_descriptions[cm->index];
         for (auto section : d->sections) {
             ld::InputSection *is = &ctx->inputs.sections[section];
-            ctx->layout.dot =
-                ld::value_align_up(ctx->layout.dot, is->alignment);
+            ctx->layout.dot = valign_up(ctx->layout.dot, is->alignment);
             is->offset = ctx->layout.dot - os->address;
             ctx->layout.dot += is->size;
         }

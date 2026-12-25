@@ -1,4 +1,5 @@
 /* vcc preprocessor: header cache: option signatures, the key table and the #pragma once set */
+#include "common/hash.h"
 #include "port/sync.h"
 #include <array>
 #include "common/hash-table.h"
@@ -122,14 +123,13 @@ VPRIV pp::HeaderCacheKey *header_cache_key_get(uint32_t sig, const lex::File *f,
                                                bool make)
 {
     size_t sl = strlen(spath);
-    uint64_t h = (static_cast<uint64_t>(reinterpret_cast<uintptr_t>(f)) *
-                  0x9E3779B97F4A7C15ull) ^
-                 (static_cast<uint64_t>(sig) << 40 |
-                  static_cast<uint64_t>(static_cast<uint32_t>(sdir)) << 16 |
-                  static_cast<uint64_t>(sys) << 15 | nfile);
+    uint64_t h = common::hash_combine(
+        common::hash_combine(0, reinterpret_cast<uintptr_t>(f)),
+        static_cast<uint64_t>(sig) << 40 |
+            static_cast<uint64_t>(static_cast<uint32_t>(sdir)) << 16 |
+            static_cast<uint64_t>(sys) << 15 | nfile);
 
-    h = (h ^ common::intern_hash(spath, sl)) * 0xff51afd7ed558ccdull;
-    h ^= h >> 29;
+    h = common::hash_combine(h, common::intern_hash(spath, sl));
     return common::atomic_table_get(
         pp::header_cache_key_table, PP_HEADER_CACHE_KEY_TABLE_BITS, h,
         1u << PP_HEADER_CACHE_KEY_TABLE_BITS,

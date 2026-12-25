@@ -151,6 +151,14 @@ A target's code in a shared module carries both: `a64_as_`, `x64_ld_`.
   `unordered_map` and `unordered_set`, or `HashIndex`, which finds an entry of an
   array by its hash.  `vtest --check hash-tables` refuses one written by hand;
   its list of exceptions gives the reason for each.
+- A hash is one of `common/hash.h`'s functions: `hash_bytes` for text, `hash_u64`
+  for a key of one word, `hash_combine` for one of several, `hash_fnv1a` where the
+  value is printed, stored or stands for the text.  `vtest --check hashes`
+  refuses another.
+- Bytes are loaded, stored and aligned by `common/bytes.h`, LEB128 is
+  `common/leb128.h`'s, a hexadecimal digit's value `common/format.h`'s
+  `hex_digit_value`, and an object file's string table `common/string-table.h`'s.
+  `vtest --check bytes` refuses the first two written by hand.
 - Third-party code is vendored and pinned, builds under our flags, allocates
   through our allocator or not at all, and has a compatible licence.
 

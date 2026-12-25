@@ -1,4 +1,5 @@
 /* vcc preprocessor: header cache: may an #include be a region, and does an entry's recorded input match this TU */
+#include "common/hash.h"
 #include "common/literal.h"
 #include "pp-internal.h"
 
@@ -103,10 +104,8 @@ static bool header_cache_children_valid(pp::Context *p,
         bool ok;
 
         if (!lex_character_next && !k->exclusion_count) {
-            auto h = static_cast<uint32_t>(
-                ((reinterpret_cast<uintptr_t>(k->e) >> 4) *
-                 0x9E3779B97F4A7C15ull) >>
-                52);
+            uint32_t h =
+                common::hash_u64(reinterpret_cast<uintptr_t>(k->e) >> 4) >> 20;
 
             if (p->child_verdicts[h].e == k->e &&
                 p->child_verdicts[h].gen == p->child_verdict_generation) {

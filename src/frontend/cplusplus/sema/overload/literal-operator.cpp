@@ -9,6 +9,7 @@
  * a user-defined-integer-literal and a user-defined-floating-point-literal
  * (whose long double value analysis does not compute).
  */
+#include "common/format.h"
 #include "common/int128.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -360,15 +361,10 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
         common::UInt128 value = 0;
         for (; i < length; i++) {
             char c = s[i];
-            unsigned digit = base;
             if (c == '\'')
                 continue;
-            if (c >= '0' && c <= '9')
-                digit = static_cast<unsigned>(c - '0');
-            else if (c >= 'a' && c <= 'f')
-                digit = static_cast<unsigned>(c - 'a' + 10);
-            else if (c >= 'A' && c <= 'F')
-                digit = static_cast<unsigned>(c - 'A' + 10);
+            const auto digit =
+                static_cast<unsigned>(common::hex_digit_value(c));
             if (digit >= base)
                 /* a user-defined-floating-point-literal ([lex.ext]/4) */
                 return not_supported_because(current_declaration, "lex.ext",

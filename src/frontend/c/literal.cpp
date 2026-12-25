@@ -1,4 +1,5 @@
 /* vcc front end: literals: numbers, characters, strings */
+#include "common/format.h"
 #include "port/cpu.h"
 #include <array>
 #include <bit>
@@ -230,18 +231,12 @@ static uint32_t literal_number_parse_text(cc::Context *c, const pp::Ptok *t,
     } else if (s[0] == '0')
         base = 8;
     for (; i < n; i++) {
-        unsigned d = 0;
         char ch = s[i];
 
         if (ch == '\'')
             continue;
-        if (ch >= '0' && ch <= '9')
-            d = static_cast<unsigned>(ch - '0');
-        else if (base == 16 && ch >= 'a' && ch <= 'f')
-            d = static_cast<unsigned>(ch - 'a' + 10);
-        else if (base == 16 && ch >= 'A' && ch <= 'F')
-            d = static_cast<unsigned>(ch - 'A' + 10);
-        else
+        const auto d = static_cast<unsigned>(common::hex_digit_value(ch));
+        if (d > 9 && (base != 16 || d > 15))
             break;
         if (d >= base) {
             const char *selected = nullptr;
@@ -484,15 +479,8 @@ static uint32_t literal_character_parse(cc::Context *c, const char **ps,
         s++;
         v = 0;
         while (reinterpret_cast<const char *>(s) < e &&
-               ((*s >= '0' && *s <= '9') ||
-                ((*s | 32) >= 'a' && (*s | 32) <= 'f'))) {
-            uint32_t selected = 0;
-            if (*s <= '9') {
-                selected = static_cast<uint32_t>(*s - '0');
-            } else {
-                selected = static_cast<uint32_t>((*s | 32) - 'a' + 10);
-            }
-            auto digit = selected;
+               common::hex_digit_value(*s) >= 0) {
+            auto digit = static_cast<uint32_t>(common::hex_digit_value(*s));
 
             overflow |= v > (limit - digit) / 16;
             v = v * 16 + digit;
@@ -524,8 +512,7 @@ static uint32_t literal_character_parse(cc::Context *c, const char **ps,
         v = 0;
         for (int k = 0; k < nd && reinterpret_cast<const char *>(s) < e;
              k++, s++)
-            v = v * 16 + static_cast<uint32_t>(
-                             *s <= '9' ? *s - '0' : (*s | 32) - 'a' + 10);
+            v = v * 16 + static_cast<uint32_t>(common::hex_digit_value(*s));
         *wide_ok = false; /* caller encodes */
         *ps = reinterpret_cast<const char *>(s);
         return v | 0x80000000u; /* marks a code point */

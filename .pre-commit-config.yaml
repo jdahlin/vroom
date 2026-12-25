@@ -72,6 +72,22 @@ repos:
         files: ^src/.*\.(cpp|h|inc)$
         exclude: ^src/(test|headers|runtime)/
         pass_filenames: false
+      # Bytes are stored and aligned by common/bytes.h, LEB128 written by common/leb128.h.
+      - id: bytes
+        name: no byte store, rounding up or LEB128 by hand
+        language: system
+        entry: .github/ci/pre-commit-vtest-check.sh bytes
+        files: ^src/.*\.(cpp|h|inc)$
+        exclude: ^src/(test|headers|runtime)/
+        pass_filenames: false
+      # The hash functions are common/hash.h's (vtest --check hashes).
+      - id: hashes
+        name: no hash function but common/hash.h's
+        language: system
+        entry: .github/ci/pre-commit-vtest-check.sh hashes
+        files: ^src/.*\.(cpp|h|inc)$
+        exclude: ^src/(test|headers|runtime)/
+        pass_filenames: false
       # One hash table, common/hash-table.h (vtest --check hash-tables, CI's
       # hash-tables step): none written by hand beside it.
       - id: hash-tables

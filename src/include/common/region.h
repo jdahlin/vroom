@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "common/bytes.h"
 #include "common/asan.h"
 #include "common/attributes.h"
 #include "common/fail.h"
@@ -112,7 +113,7 @@ static inline VUSE VRETNONNULL VNONNULL(1) void *region_push(common::Region *r,
                                                              size_t n,
                                                              size_t al)
 {
-    size_t u = (r->used + al - 1) & ~(al - 1);
+    size_t u = common::align_up_power(r->used, al);
 
     if (u + n > r->cap || u + n < u) [[unlikely]]
         common::job_fail(r->full);

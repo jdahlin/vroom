@@ -2,6 +2,7 @@
  * specialization-keys.cpp: the specializations by template and arguments
  * (specialization-keys.h).
  */
+#include "common/hash.h"
 #include "specialization-keys.h"
 #include <string.h>
 
@@ -10,13 +11,9 @@ namespace cplusplus::sema2
 namespace
 {
 
-/* (a word mixed into the hash: FNV-1a over its bytes' worth) */
-uint32_t mixed(uint32_t hash, uint32_t word)
+uint32_t mixed(uint32_t hash, uint64_t word)
 {
-    hash ^= word;
-    hash *= 0x01000193U;
-    hash ^= hash >> 15;
-    return hash;
+    return static_cast<uint32_t>(common::hash_combine(hash, word));
 }
 
 } // namespace
@@ -28,12 +25,14 @@ uint32_t SpecializationKeys::argument_hash(uint32_t seed,
     static_assert(sizeof argument.type.reference == sizeof reference);
     /* (both members of the union are one index: either reads its bits) */
     memcpy(&reference, &argument.type.reference, sizeof reference);
-    seed = mixed(seed, static_cast<uint32_t>(argument.kind) |
-                           static_cast<uint32_t>(argument.type.form) << 8 |
-                           static_cast<uint32_t>(argument.type.which) << 16 |
-                           uint32_t{argument.type.cv.const_} << 30 |
-                           uint32_t{argument.type.cv.volatile_} << 31);
-    seed = mixed(seed, reference);
+    seed = mixed(
+        seed,
+        common::pair_key(static_cast<uint32_t>(argument.kind) |
+                             static_cast<uint32_t>(argument.type.form) << 8 |
+                             static_cast<uint32_t>(argument.type.which) << 16 |
+                             uint32_t{argument.type.cv.const_} << 30 |
+                             uint32_t{argument.type.cv.volatile_} << 31,
+                         reference));
     seed = mixed(seed, argument.low);
     seed = mixed(seed, argument.high);
     if (argument.dependent)
@@ -63,8 +62,9 @@ uint32_t SpecializationKeys::hash(DeclarationIndex of,
                                   CheckedSpan<const TemplateArgument> arguments,
                                   bool written, uint16_t defaulted)
 {
-    uint32_t made = mixed(0x811c9dc5U, of.number);
-    made = mixed(made, uint32_t{written} | uint32_t{defaulted} << 1);
+    uint32_t made =
+        mixed(0, common::pair_key(of.number, uint32_t{written} |
+                                                 uint32_t{defaulted} << 1));
     for (const TemplateArgument &argument : arguments)
         made = argument_hash(made, argument);
     return made;

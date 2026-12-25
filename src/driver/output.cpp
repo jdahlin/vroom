@@ -8,6 +8,7 @@
  * between only.  driver_object_write lays out the object (ELF, or Mach-O for Darwin targets) and writes it
  * with one write.  Failures are reported on the job's error fd and returned as 1.
  */
+#include "common/bytes.h"
 #include "port/file.h"
 #include "port/path.h"
 #include "port/clock.h"
@@ -198,9 +199,9 @@ VPRIV int object_write(const char *cwd, const char *out, int outfd, int errfd,
         n, errfd);
     if (port::job_region_trim_scratch) {
         size_t page = port::page_size();
-        size_t keep = (port::job_region_keep_bytes + page - 1) & ~(page - 1);
+        size_t keep = common::align_up_power(port::job_region_keep_bytes, page);
         if (n > keep) {
-            size_t drop = ((n - keep) + page - 1) & ~(page - 1);
+            size_t drop = common::align_up_power(n - keep, page);
             port::vaddress_drop(driver::object_buffer + keep, drop);
         }
     }

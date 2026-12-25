@@ -14,6 +14,7 @@
 #include <errno.h>
 #include <setjmp.h>
 
+#include "common/format.h"
 #include "common/hash-table.h"
 #include "common/attributes.h"
 #include "vir-internal.h"
@@ -225,20 +226,6 @@ static inline bool parse_character_is_symbol(int c)
 {
     return vir::parse_character_is_identifier(c) || c == '$';
 }
-static inline int parse_hex_digit_value(int c)
-{
-    if (c >= '0' && c <= '9') {
-        return c - '0';
-    }
-    if (c >= 'a' && c <= 'f') {
-        return c - 'a' + 10;
-    }
-    if (c >= 'A' && c <= 'F') {
-        return c - 'A' + 10;
-    }
-    return -1;
-}
-
 static void parse_string_append(vir::ParseState *p, int c)
 {
     p->string_buffer.push_back(static_cast<char>(c));
@@ -287,17 +274,17 @@ static void parse_tokens_lex(vir::ParseState *p, const char *src, size_t n)
             bool ovf = false, flt = false;
 
             if (*c == '0' && c + 1 < end && (c[1] == 'x' || c[1] == 'X') &&
-                c + 2 < end && vir::parse_hex_digit_value(c[2]) >= 0) {
+                c + 2 < end && common::hex_digit_value(c[2]) >= 0) {
                 const char *q = c + 2;
 
-                while (q < end && vir::parse_hex_digit_value(*q) >= 0)
+                while (q < end && common::hex_digit_value(*q) >= 0)
                     q++;
                 if (q < end && *q == '.' &&
                     q + 1 <
                         end) { /* a hexadecimal float needs its p exponent */
                     const char *r = q + 1;
 
-                    while (r < end && vir::parse_hex_digit_value(*r) >= 0)
+                    while (r < end && common::hex_digit_value(*r) >= 0)
                         r++;
                     if (r < end && (*r == 'p' || *r == 'P'))
                         flt = true, q = r;
@@ -321,12 +308,12 @@ static void parse_tokens_lex(vir::ParseState *p, const char *src, size_t n)
                     c = q;
                     t.kind = vir::VirParseTokenFlt;
                 } else {
-                    for (c += 2; c < end && vir::parse_hex_digit_value(*c) >= 0;
+                    for (c += 2; c < end && common::hex_digit_value(*c) >= 0;
                          c++) {
                         if (v >> 60)
                             ovf = true;
-                        v = v << 4 | static_cast<uint64_t>(
-                                         vir::parse_hex_digit_value(*c));
+                        v = v << 4 |
+                            static_cast<uint64_t>(common::hex_digit_value(*c));
                     }
                     t.kind = vir::VirParseTokenInt;
                 }
@@ -409,8 +396,8 @@ static void parse_tokens_lex(vir::ParseState *p, const char *src, size_t n)
                 case 'x': {
                     int v = 0, nd = 0;
 
-                    while (c < end && vir::parse_hex_digit_value(*c) >= 0) {
-                        v = (v << 4 | vir::parse_hex_digit_value(*c)) & 255;
+                    while (c < end && common::hex_digit_value(*c) >= 0) {
+                        v = (v << 4 | common::hex_digit_value(*c)) & 255;
                         c++;
                         nd++;
                     }

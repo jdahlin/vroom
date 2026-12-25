@@ -1,4 +1,5 @@
 /* reserve.cpp: address space mapped where it is touched (include/port/reserve.h) */
+#include "common/bytes.h"
 #include "port/memory.h"
 #include <algorithm>
 #include "common/keep-extremum.h"
@@ -118,11 +119,6 @@ static int vaddress_lazy;
 static struct sigaction vaddress_previous;
 static port::Once vaddress_once = PORT_ONCE_INIT;
 static port::Mutex vaddress_lock = PORT_MUTEX_INIT;
-
-static uintptr_t vaddress_round_up(uintptr_t x, uintptr_t to)
-{
-    return (x + to - 1) & ~(to - 1);
-}
 
 /* maps [p, p + n) where nothing is mapped; 0, or the errno */
 static int vaddress_map_fixed(uintptr_t p, size_t n)
@@ -343,7 +339,7 @@ static VaddressRange *vaddress_take_back(size_t size)
 static void *vaddress_claim(size_t n)
 {
     size_t size =
-        vaddress_round_up(n, port::VaddressGuard) + port::VaddressGuard;
+        common::align_up_power(n, port::VaddressGuard) + port::VaddressGuard;
 
     while (vaddress_zone_next + size <= vaddress_zone_high &&
            vaddress_range_count < port::VaddressRanges) {
@@ -359,7 +355,7 @@ static void *vaddress_claim(size_t n)
         VaddressRange *r = &vaddress_ranges[vaddress_range_count];
         r->base = base;
         r->size = size;
-        r->limit = vaddress_round_up(n, vaddress_page);
+        r->limit = common::align_up_power(n, vaddress_page);
         r->faults = 0;
         r->scattered = 0;
         r->frontier = base + vaddress_page;
@@ -373,7 +369,7 @@ static void *vaddress_claim(size_t n)
     r->faults = 0;
     r->scattered = 0;
     r->frontier = r->base + vaddress_page;
-    std::atomic_ref(r->limit).store(vaddress_round_up(n, vaddress_page),
+    std::atomic_ref(r->limit).store(common::align_up_power(n, vaddress_page),
                                     std::memory_order_release);
     return reinterpret_cast<void *>(r->base);
 }

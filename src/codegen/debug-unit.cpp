@@ -10,6 +10,7 @@
  * abbreviations, 7.5.4 attributes, 7.5.6 forms, 2.5 expressions, 2.6 location descriptions and
  * lists, 2.17 address ranges.  The names (dwarf::DW_*) are the specification's, in common/dwarf.h.
  */
+#include "common/leb128.h"
 #include "common/indexed-table.h"
 #include <algorithm>
 #include <array>
@@ -326,10 +327,8 @@ static void debug_die_write(DebugWriter *w, const DebugDie *d)
         }
         case DebugFormRegisterOffset: {
             int64_t offset = static_cast<int64_t>(a->number) >> 8;
-            unsigned bytes = 1;
-
-            for (int64_t v = offset; v < -64 || v > 63; v >>= 7)
-                bytes++;
+            auto bytes =
+                static_cast<unsigned>(common::leb128_signed_length(offset));
             common::buffer_format_append(
                 b, "\t.byte\t%u, %u\n\t.sleb128\t%lld\n", bytes + 1,
                 dwarf::DW_OP_breg0 + static_cast<unsigned>(a->number & 0xff),
@@ -339,10 +338,8 @@ static void debug_die_write(DebugWriter *w, const DebugDie *d)
         case DebugFormFrameIndirect:
         case DebugFormFrameOffset: { /* DW_OP_fbreg */
             auto offset = static_cast<int64_t>(a->number);
-            unsigned bytes = 1;
-
-            for (int64_t v = offset; v < -64 || v > 63; v >>= 7)
-                bytes++;
+            auto bytes =
+                static_cast<unsigned>(common::leb128_signed_length(offset));
             bool indirect = a->form == DebugFormFrameIndirect;
 
             common::buffer_format_append(
@@ -361,10 +358,8 @@ static void debug_die_write(DebugWriter *w, const DebugDie *d)
         case DebugFormVirtualBase: {
             /* DW_OP_dup, deref (the virtual table), constu N, minus, deref
                (the base's offset), plus */
-            unsigned bytes = 1;
-
-            for (uint64_t v = a->number; v > 127; v >>= 7)
-                bytes++;
+            auto bytes = static_cast<unsigned>(
+                common::leb128_unsigned_length(a->number));
             common::buffer_format_append(
                 b,
                 "\t.byte\t%u, %u, %u, %u\n\t.uleb128\t%llu\n"
@@ -1415,17 +1410,8 @@ static void debug_location_description_append(common::Buffer *b,
     uint32_t n = 0;
 
     auto sleb = [&](int64_t v) {
-        bool more = true;
-
-        while (more) {
-            auto byte = static_cast<uint8_t>(v & 0x7f);
-
-            v >>= 7;
-            more = !((v == 0 && !(byte & 0x40)) || (v == -1 && (byte & 0x40)));
-            if (more)
-                byte |= 0x80;
-            bytes[n++] = byte;
-        }
+        n += static_cast<uint32_t>(
+            common::leb128_signed_store(bytes.data() + n, v));
     };
     switch (r.kind) {
     case codegen::DebugRangeKind::Register:

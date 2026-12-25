@@ -12,6 +12,7 @@
 #ifndef VCC_AS_INTERNAL_H
 #define VCC_AS_INTERNAL_H
 
+#include "common/leb128.h"
 #include "common/indexed-table.h"
 #include "port/memory.h"
 #include "common/attributes.h"
@@ -450,23 +451,11 @@ struct ByteSpan {
 /* LEB128 into a caller's bytes */
 static inline void leb128_unsigned_append(as::ByteSpan *b, uint64_t v)
 {
-    do {
-        uint8_t c = v & 0x7f;
-        v >>= 7;
-        b->p[b->n++] = static_cast<uint8_t>(c | (v ? 0x80 : 0));
-    } while (v);
+    b->n += common::leb128_unsigned_store(b->p + b->n, v);
 }
 static inline void leb128_signed_append(as::ByteSpan *b, int64_t v)
 {
-    for (;;) {
-        uint8_t c = v & 0x7f;
-        v >>= 7;
-        if ((v == 0 && !(c & 0x40)) || (v == -1 && (c & 0x40))) {
-            b->p[b->n++] = c;
-            return;
-        }
-        b->p[b->n++] = static_cast<uint8_t>(c | 0x80);
-    }
+    b->n += common::leb128_signed_store(b->p + b->n, v);
 }
 
 /* as.c */

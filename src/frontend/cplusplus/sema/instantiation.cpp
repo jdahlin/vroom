@@ -11,6 +11,7 @@
  * reuses a result.  No template is instantiated yet.
  */
 #include <algorithm>
+#include "common/hash.h"
 #include "common/keep-extremum.h"
 #include <array>
 #include <algorithm>
@@ -2343,7 +2344,7 @@ uint64_t SemanticAnalysis::bound_signature(uint64_t key) const
     uint64_t signature = 0;
     for (sema::Declared e :
          overloads_of(entity_table.find(scope, static_cast<uint32_t>(key))))
-        signature = signature * 1099511628211ULL + e.index().index() + 1;
+        signature = common::hash_combine(signature, e.index().index() + 1);
     return signature;
 }
 

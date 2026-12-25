@@ -40,6 +40,7 @@
  * function whose every run before was undefined or cannot be told is `not compared`.
  * --run prints each function's log, `; status` first; --args gives the argument pieces.
  */
+#include "common/format.h"
 #include "vir/diff-form.h"
 #include <algorithm>
 #include <array>
@@ -715,18 +716,7 @@ bool number_parse(const char *s, size_t n, uint64_t *out)
     if (!n)
         return false;
     for (size_t i = 0; i < n; i++) {
-        unsigned d{};
-        char ch = s[i];
-
-        if (ch >= '0' && ch <= '9') {
-            d = static_cast<unsigned>(ch - '0');
-        } else if (base == 16 && ch >= 'a' && ch <= 'f') {
-            d = static_cast<unsigned>(ch - 'a' + 10);
-        } else if (base == 16 && ch >= 'A' && ch <= 'F') {
-            d = static_cast<unsigned>(ch - 'A' + 10);
-        } else {
-            return false;
-        }
+        const auto d = static_cast<unsigned>(common::hex_digit_value(s[i]));
         if (d >= base || x > (UINT64_MAX - d) / base)
             return false;
         x = x * base + d;

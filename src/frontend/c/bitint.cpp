@@ -1,6 +1,7 @@
 /* Wide constant values are constructed only while parsing. Published AST words
  * are immutable, including while emitters concurrently evaluate initializers. */
 #include <bit>
+#include "common/format.h"
 #include "common/literal.h"
 #include "cc-internal.h"
 #include "common/bigint.h"
@@ -71,17 +72,12 @@ CC_PRIVATE uint32_t bitint_literal_parse(cc::Context *c, const char *s,
         start = 0;
     }
     for (size_t i = start; i < len; i++) {
-        unsigned d = 0;
-        auto ch = static_cast<unsigned char>(s[i]);
-        if (ch == '\'')
+        if (s[i] == '\'')
             continue;
-        if (ch >= '0' && ch <= '9')
-            d = ch - '0';
-        else if ((ch | 32) >= 'a' && (ch | 32) <= 'f')
-            d = (ch | 32) - 'a' + 10;
-        else
+        const int d = common::hex_digit_value(s[i]);
+        if (d < 0)
             break;
-        uint64_t carry = d;
+        auto carry = static_cast<uint64_t>(d);
         for (auto &entry : common::vspan(a.data(), used)) {
             carry += static_cast<uint64_t>(entry) * base;
             entry = static_cast<uint32_t>(carry);

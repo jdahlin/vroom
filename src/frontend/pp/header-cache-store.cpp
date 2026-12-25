@@ -1,4 +1,5 @@
 /* vcc preprocessor: header cache: the shared store of deduplicated chunks and blobs */
+#include "common/hash.h"
 #include "port/sync.h"
 #include "common/hash-table.h"
 #include "pp-internal.h"
@@ -47,7 +48,7 @@ static uint64_t header_cache_chunk_hash(const void *s, size_t n, uint32_t esz)
     }
     for (; i < n; i++)
         h0 = __crc32cb(h0, b[i]);
-    return (static_cast<uint64_t>(h0) << 32 | h1) * 0x9E3779B97F4A7C15ull;
+    return common::hash_combine(0, common::pair_key(h0, h1));
 }
 
 /* the shared chunk holding n elements of size esz equal to a (stored once) */
@@ -131,7 +132,7 @@ VPRIV pp::HeaderCacheVector header_cache_vector_store(pp::Context *p,
         uint32_t id;
 
         memcpy(&id, b + static_cast<size_t>(i) * esz, 4);
-        if (((id * 0x9E3779B1u) >> 27) == 0 || i + 1 - st == 256 ||
+        if ((common::hash_u64(id) >> 27) == 0 || i + 1 - st == 256 ||
             i + 1 == n) {
             /* a chunk this TU met lately, found by its ids before any hashing */
             uint32_t m = i + 1 - st, id0;
@@ -140,10 +141,9 @@ VPRIV pp::HeaderCacheVector header_cache_vector_store(pp::Context *p,
 
             memcpy(&id0, q, 4);
             vc = &p->chunk_cache_by_ids
-                      [((static_cast<uint64_t>(id0) * 0x9E3779B97F4A7C15ull) ^
-                        (static_cast<uint64_t>(id) * 0xc2b2ae3d27d4eb4full) ^
-                        (static_cast<uint64_t>(m) << 8 | esz)) *
-                           0xff51afd7ed558ccdull >>
+                      [common::hash_combine(
+                           common::hash_combine(0, common::pair_key(id0, id)),
+                           static_cast<uint64_t>(m) << 8 | esz) >>
                        52];
             if (!*vc || (*vc)->n != m || (*vc)->element_size != esz ||
                 memcmp(pp::header_chunk_data((*vc)), q,

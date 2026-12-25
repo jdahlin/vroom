@@ -15,6 +15,7 @@
  * their parameters' scopes and which names depend on a parameter
  * (doc/PLAN-cxx-parse.md lists what each step adds).
  */
+#include "common/hash.h"
 #include "../cplusplus-internal.h"
 
 namespace cplusplus
@@ -539,8 +540,9 @@ NameKind DeclaredNames::lookup_unqualified(uint32_t name,
     const uint32_t flags = complete_contexts << 2 |
                            static_cast<uint32_t>(ignoring_non_types) << 1 |
                            static_cast<uint32_t>(ignoring_non_scopes);
-    Answer &answer =
-        answers[(name * 31 + current_scope.index()) % answer_count];
+    Answer &answer = answers[common::hash_u64(common::pair_key(
+                                 name, current_scope.index())) %
+                             answer_count];
     if (answer.name != name || answer.from != current_scope.index() ||
         answer.journal != journal.size() || answer.epoch != epoch ||
         answer.flags != flags || answer.granting != befriended.after) {

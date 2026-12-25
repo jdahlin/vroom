@@ -49,7 +49,7 @@ VPRIV void eh_frame_header_write(ld::Context *ctx)
         t[n].pc =
             fva + 8 +
             static_cast<uint64_t>(
-                static_cast<int64_t>(static_cast<int32_t>(ld::u32_load(
+                static_cast<int64_t>(static_cast<int32_t>(vbytes_load_u32(
                     b + 8)))); /* initial_location: pcrel sdata4 (vcc, clang) */
         t[n].fde = fva;
         n++;
@@ -81,11 +81,11 @@ VPRIV void eh_frame_header_write(ld::Context *ctx)
     h[1] = dwarf::DW_EH_PE_pcrel | dwarf::DW_EH_PE_sdata4;
     h[2] = dwarf::DW_EH_PE_udata4;
     h[3] = dwarf::DW_EH_PE_datarel | dwarf::DW_EH_PE_sdata4;
-    ld::u32_store(h + 4, static_cast<uint32_t>(ehva - (hva + 4)));
-    ld::u32_store(h + 8, m);
+    vbytes_store_u32(h + 4, static_cast<uint32_t>(ehva - (hva + 4)));
+    vbytes_store_u32(h + 8, m);
     for (uint32_t k = 0; k < m; k++) {
-        ld::u32_store(h + 12 + 8 * k, static_cast<uint32_t>(t[k].pc - hva));
-        ld::u32_store(h + 16 + 8 * k, static_cast<uint32_t>(t[k].fde - hva));
+        vbytes_store_u32(h + 12 + 8 * k, static_cast<uint32_t>(t[k].pc - hva));
+        vbytes_store_u32(h + 16 + 8 * k, static_cast<uint32_t>(t[k].fde - hva));
     }
 }
 

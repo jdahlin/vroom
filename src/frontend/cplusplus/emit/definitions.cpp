@@ -1,4 +1,5 @@
 /* definitions.cpp: definitions: functions, variables, the translation unit (emit-internal.h) */
+#include "common/bytes.h"
 #include "common/int128.h"
 #include <algorithm>
 
@@ -1509,8 +1510,7 @@ bool CEmitter::variable_definition(sema::Declared e)
             /* x87's 10 bytes of the binary128 bits held */
             common::softfloat_to_x87(value, bytes.data());
         } else {
-            for (uint32_t i = 0; i < 16; i++)
-                bytes[i] = static_cast<uint8_t>(value >> (8 * i));
+            common::bytes_store(bytes.data(), value, 16);
         }
         uint64_t size = analysis.size_of_type(x.type);
         if (size > bytes.size())

@@ -12,6 +12,7 @@
  * constructor applied.
  */
 #include <algorithm>
+#include "common/hash.h"
 #include "common/keep-extremum.h"
 
 #include "common/int128.h"
@@ -418,12 +419,11 @@ uint32_t SemanticAnalysis::expression_node_make(uint32_t tag, uint64_t word,
     if (expression_nodes.empty()) /* (index 0 is none) */
         expression_nodes.append(
             StructureNode{.word = 0, .tag = 0, .a = 0, .b = 0});
-    uint64_t h = (word ^ static_cast<uint64_t>(tag) << 59 ^
-                  static_cast<uint64_t>(a) << 29 ^ static_cast<uint64_t>(b)) *
-                 0x9e3779b97f4a7c15ull;
+    uint32_t h = common::hash_u64(word ^ static_cast<uint64_t>(tag) << 59 ^
+                                  static_cast<uint64_t>(a) << 29 ^
+                                  static_cast<uint64_t>(b));
     auto [made, added] = expression_node_index.try_emplace(
-        static_cast<uint32_t>(h >> 32), expression_nodes.size(),
-        [&](uint32_t k) {
+        h, expression_nodes.size(), [&](uint32_t k) {
             const StructureNode &n = expression_nodes[k];
             return n.tag == tag && n.word == word && n.a == a && n.b == b;
         });

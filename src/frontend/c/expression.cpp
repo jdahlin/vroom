@@ -1,5 +1,6 @@
 /* vcc front end: expression semantic actions (operators, members) and primary and postfix parsing */
 #include <array>
+#include "common/format.h"
 #include "common/attributes.h"
 #include "common/literal.h"
 #include <ctype.h>
@@ -163,14 +164,9 @@ static uint32_t vector_swizzle_build(cc::Context *c, uint32_t n, uint32_t id,
             ix[static_cast<size_t>(k++)] = i;
     } else if ((s[0] == 's' || s[0] == 'S') && len > 1) {
         for (int i = 1; i < len && k < 16; i++) {
-            int d = 0;
-            if (isdigit(static_cast<unsigned char>(s[i]))) {
-                d = s[i] - '0';
-            } else if (isxdigit(static_cast<unsigned char>(s[i]))) {
-                d = (s[i] | 32) - 'a' + 10;
-            } else {
+            int d = common::hex_digit_value(s[i]);
+            if (d < 0)
                 d = 99;
-            }
 
             if (d >= ne) {
                 cc::swizzle_range_error(c, loc, vt);

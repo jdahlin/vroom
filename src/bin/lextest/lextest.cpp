@@ -13,6 +13,7 @@
  *                                 touched: pure lexing speed of one core
  */
 #include <array>
+#include "common/hash.h"
 #include "common/cmdlib.h"
 #include "port/clock.h"
 #include "port/resources.h"
@@ -221,7 +222,7 @@ static int lextest_core(const char *list, int repetitions)
     int pmc = getenv("PMC") && !pmc_init(getenv("PMC"));
     uint64_t c0[PmcN], c1[PmcN], cb[PmcN] = {0};
     port::Perf vbest = {.ins = ~0ull, .cyc = ~0ull}, v0;
-    uint64_t h = 1469598103934665603ull;
+    uint64_t h = common::fnv1a_seed;
 
     for (int r = 0; r < repetitions; r++) {
         toks = 0;
@@ -252,10 +253,7 @@ static int lextest_core(const char *list, int repetitions)
     for (size_t i = 0; i < lextest_paths.size(); i++)
         if (src[i]) {
             size_t n = lex::tokenize(src[i], sz[i], out, scratch);
-            const auto *q = reinterpret_cast<const unsigned char *>(out);
-
-            for (size_t k = 0; k < n * sizeof(lex::Token); k++)
-                h = (h ^ q[k]) * 1099511628211ull;
+            h = common::hash_fnv1a(out, n * sizeof(lex::Token), h);
         }
     printf("%.1f MB, %.2f M tokens: best of %d %.1f ms = %.2f GB/s, %.1f "
            "ns/token\n",

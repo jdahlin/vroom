@@ -1148,7 +1148,7 @@ static void virbuild_reference_name(void *context, uint32_t reference,
     uint32_t k = CODEGEN_REFERENCE_KIND(reference),
              i = CODEGEN_REFERENCE_INDEX(reference);
     std::array<char, 4096> text;
-    common::Buffer t;
+    common::Buffer t = {};
     common::buffer_fixed(&t, text.data(), text.size());
 
     if (k >= kinds.size()) {

@@ -78,13 +78,13 @@ VPRIV void file_offsets_assign(ld::Context *ctx)
                  ctx->layout.program_header_sections[os->load_segment]
                          .first_output_section ==
                      static_cast<int>(output_section))
-            off = ld::value_align_skew(
+            off = valign_skew(
                 off, ctx->layout.program_headers[os->load_segment].p_align,
                 os->address);
         else if (os->type == ld::ShtNobits)
             ;
         else if (os->load_segment < 0)
-            off = ld::value_align_up(off, os->address_alignment);
+            off = valign_up(off, os->address_alignment);
         else {
             ld::OutputSection *f =
                 &ctx->script
@@ -101,10 +101,10 @@ VPRIV void file_offsets_assign(ld::Context *ctx)
         ld::OutputSection *os = &ctx->script.sections[output_section];
         if (os->flags & ld::ShfAlloc)
             continue;
-        os->offset = ld::value_align_up(off, os->address_alignment);
+        os->offset = valign_up(off, os->address_alignment);
         off = os->offset + os->size;
     }
-    ctx->layout.section_header_offset = ld::value_align_up(off, 8);
+    ctx->layout.section_header_offset = valign_up(off, 8);
     ctx->layout.file_size =
         ctx->layout.section_header_offset +
         static_cast<uint64_t>(ctx->layout.output_sections.size() + 1) *
@@ -151,12 +151,11 @@ VPRIV void file_offsets_assign(ld::Context *ctx)
             } else {
                 a = 1;
             }
-            ctx->layout.tls_thread_pointer =
-                p->p_vaddr - ld::value_align_up(16, a);
+            ctx->layout.tls_thread_pointer = p->p_vaddr - valign_up(16, a);
             if (ctx->inputs
                     .x86) /* variant 2: the thread pointer at the block's end */
                 ctx->layout.tls_thread_pointer =
-                    p->p_vaddr + ld::value_align_up(p->p_memsz, a);
+                    p->p_vaddr + valign_up(p->p_memsz, a);
             ctx->layout.tls_start = p->p_vaddr;
             ctx->layout.has_tls = true;
         }

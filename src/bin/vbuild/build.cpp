@@ -10,6 +10,7 @@
 //
 // The ready edges start in order of their critical path: the longest chain
 // of expected durations (the log's, else 1) from the edge to a target.
+#include "common/hash.h"
 #include "port/clock.h"
 #include "port/fd.h"
 #include "vbuild.h"
@@ -60,13 +61,7 @@ const char *edge_kind_name(EdgeKind k)
 
 uint64_t hash_command(const std::string &s)
 {
-    // FNV-1a, 64 bits: only compared with itself
-    uint64_t h = 1469598103934665603ull;
-    for (unsigned char c : s) {
-        h ^= c;
-        h *= 1099511628211ull;
-    }
-    return h;
+    return common::hash_fnv1a(s.data(), s.size());
 }
 
 static int64_t now_ms()

@@ -14,6 +14,7 @@
  * A difference fails.  Where the old analysis is the one that is wrong, src/test/cxx/sema2/claims-intended.tsv says so
  * (PLACE, sema2's row, the clause it follows).
  */
+#include "common/format.h"
 #include "check.h"
 #include "collector.h"
 #include "sema2-corpus.h"
@@ -85,17 +86,6 @@ int fields_of(char *line, std::array<char *, 8> &fields)
     return n;
 }
 
-int hex_value(char c)
-{
-    if (c >= '0' && c <= '9')
-        return c - '0';
-    if (c >= 'a' && c <= 'f')
-        return c - 'a' + 10;
-    if (c >= 'A' && c <= 'F')
-        return c - 'A' + 10;
-    return -1;
-}
-
 /* [lex.charset]: a universal-character-name and its character are one name,
    which the old analysis writes as spelled: each as UTF-8, in place */
 void characters_decoded(char *text)
@@ -109,8 +99,9 @@ void characters_decoded(char *text)
             digits = 8;
         uint32_t c = 0;
         int read = 0;
-        while (read < digits && hex_value(from[2 + read]) >= 0)
-            c = c * 16 + static_cast<uint32_t>(hex_value(from[2 + read++]));
+        while (read < digits && common::hex_digit_value(from[2 + read]) >= 0)
+            c = c * 16 + static_cast<uint32_t>(
+                             common::hex_digit_value(from[2 + read++]));
         if (!digits || read != digits || c < 0x80 || c > 0x10ffff) {
             *to++ = *from++;
             continue;

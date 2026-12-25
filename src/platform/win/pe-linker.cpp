@@ -169,14 +169,6 @@ static const char *pe_file_name(const ld::PeFile *f)
     return pe_format("%s(%s)", pe_basename(f->parent), pe_basename(f->path));
 }
 
-static inline uint64_t pe_align_up(uint64_t v, uint64_t a)
-{
-    if (a) {
-        return (v + a - 1) / a * a;
-    }
-    return v;
-}
-
 } // namespace ld
 #include "pe-options.cpp"
 #include "pe-options-msvc.cpp"

@@ -1,6 +1,7 @@
 /* values.cpp: values: reads, constants, string literals, conversions (emit-internal.h) */
 
 #include <array>
+#include "common/bytes.h"
 #include "emit-internal.h"
 #include "frontend/cplusplus/sema/enum.h"
 #include "frontend/cplusplus/print.h"
@@ -98,10 +99,8 @@ bool CEmitter::source_location(const SemanticNode &n)
             .addend = 0,
             .size = 8};
         std::array<uint8_t, 24> object = {};
-        for (uint32_t i = 0; i < 4; i++) {
-            object[16 + i] = static_cast<uint8_t>(p.line >> (8 * i));
-            object[20 + i] = static_cast<uint8_t>(p.column >> (8 * i));
-        }
+        vbytes_store_u32(object.data() + 16, p.line);
+        vbytes_store_u32(object.data() + 20, p.column);
         OwnedBuffer sym_name;
         print(sym_name.get(), ".L__srcloc.", ++generated_suffix);
         uint32_t s = cc::ast_builder_symbol(c, cc::AstSymbolVariable,

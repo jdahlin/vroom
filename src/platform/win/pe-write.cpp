@@ -144,14 +144,15 @@ static void pe_symbol_emit(ld::PeSymbol *d)
     o.str = -1;
     uint8_t *p = o.raw;
     if (d->kind == ld::PeSymAbsolute) {
-        pe_wr32(p + 8, static_cast<uint32_t>(d->value));
-        pe_wr16(p + 12, static_cast<uint16_t>(ImageSymAbsolute));
+        vbytes_store_u32(p + 8, static_cast<uint32_t>(d->value));
+        vbytes_store_u16(p + 12, static_cast<uint16_t>(ImageSymAbsolute));
     } else {
         ld::PeOutput *os = pe_symbol_output(d);
         if (!os)
             return;
-        pe_wr32(p + 8, static_cast<uint32_t>(pe_symbol_rva(d) - os->rva));
-        pe_wr16(p + 12, static_cast<uint16_t>(os->index));
+        vbytes_store_u32(p + 8,
+                         static_cast<uint32_t>(pe_symbol_rva(d) - os->rva));
+        vbytes_store_u16(p + 12, static_cast<uint16_t>(os->index));
     }
     if (d->runtime_pseudo_reloc)
         return;
@@ -162,10 +163,10 @@ static void pe_symbol_emit(ld::PeSymbol *d)
     bool coff = d->storage_class &&
                 (d->kind == ld::PeSymRegular || d->kind == ld::PeSymCommon);
     if (coff) {
-        pe_wr16(p + 14, d->type);
+        vbytes_store_u16(p + 14, d->type);
         p[16] = d->storage_class;
     } else if (d->kind == ld::PeSymImportThunk) {
-        pe_wr16(p + 14, ImageSymDtypeFunction << 4);
+        vbytes_store_u16(p + 14, ImageSymDtypeFunction << 4);
         p[16] = ImageSymClassExternal;
     } else
         p[16] = ImageSymClassExternal;
@@ -211,8 +212,8 @@ static void pe_symbol_table()
             pe_output->strtab_offset = pe_strings[pe_output->str].offset;
     for (auto &pe_out_symbol : pe_out_symbols)
         if (pe_out_symbol.str >= 0)
-            pe_wr32(pe_out_symbol.raw + 4,
-                    pe_strings[pe_out_symbol.str].offset);
+            vbytes_store_u32(pe_out_symbol.raw + 4,
+                             pe_strings[pe_out_symbol.str].offset);
     if (pe_out_symbols.empty() && !pe_strtab_size)
         return;
     pe_symtab_offset = pe_file_size;
@@ -220,22 +221,22 @@ static void pe_symbol_table()
         pe_file_size +
         static_cast<uint64_t>(pe_out_symbols.size()) * CoffSymbolSize + 4 +
         pe_strtab_size;
-    pe_file_size = pe_align_up(end, cfg.file_align);
+    pe_file_size = valign_up(end, cfg.file_align);
 }
 
 /* ---------------- relocations ---------------- */
 
 static void pe_add16(uint8_t *p, uint16_t v)
 {
-    pe_wr16(p, static_cast<uint16_t>(pe_rd16(p) + v));
+    vbytes_store_u16(p, static_cast<uint16_t>(vbytes_load_u16(p) + v));
 }
 static void pe_add32(uint8_t *p, uint32_t v)
 {
-    pe_wr32(p, pe_rd32(p) + v);
+    vbytes_store_u32(p, vbytes_load_u32(p) + v);
 }
 static void pe_add64(uint8_t *p, uint64_t v)
 {
-    pe_wr64(p, pe_rd64(p) + v);
+    vbytes_store_u64(p, vbytes_load_u64(p) + v);
 }
 
 static void pe_section_chunk_write(ld::PeChunk *c, uint8_t *buf)
@@ -248,8 +249,8 @@ static void pe_section_chunk_write(ld::PeChunk *c, uint8_t *buf)
     for (uint32_t r = 0; r < c->nrelocs; r++) {
         const uint8_t *rel =
             c->relocs + static_cast<size_t>(r) * CoffRelocationSize;
-        uint32_t va = pe_rd32(rel), ix = pe_rd32(rel + 4);
-        uint16_t type = pe_rd16(rel + 8);
+        uint32_t va = vbytes_load_u32(rel), ix = vbytes_load_u32(rel + 4);
+        uint16_t type = vbytes_load_u16(rel + 8);
         if (va >= c->size) {
             pe_error("relocation points beyond the end of its parent section");
             continue;
@@ -364,18 +365,18 @@ static void pe_chunk_write(ld::PeChunk *c, uint8_t *buf, uint8_t *image)
         break;
     case ld::PeChunkImportDirectory:
         memset(buf, 0, PeImportDirectorySize);
-        pe_wr32(buf, c->target->rva);
-        pe_wr32(buf + 12, c->target3->rva);
-        pe_wr32(buf + 16, c->target2->rva);
+        vbytes_store_u32(buf, c->target->rva);
+        vbytes_store_u32(buf + 12, c->target3->rva);
+        vbytes_store_u32(buf + 16, c->target2->rva);
         break;
     case ld::PeChunkLookup:
-        pe_wr64(buf, c->target->rva);
+        vbytes_store_u64(buf, c->target->rva);
         break;
     case ld::PeChunkOrdinalOnly:
-        pe_wr64(buf, (1ull << 63) | c->value);
+        vbytes_store_u64(buf, (1ull << 63) | c->value);
         break;
     case ld::PeChunkHintName:
-        pe_wr16(buf, static_cast<uint16_t>(c->value));
+        vbytes_store_u16(buf, static_cast<uint16_t>(c->value));
         memcpy(buf + 2, c->str, strlen(c->str));
         break;
     case ld::PeChunkString:
@@ -384,34 +385,36 @@ static void pe_chunk_write(ld::PeChunk *c, uint8_t *buf, uint8_t *image)
     case ld::PeChunkImportThunk:
         buf[0] = 0xff;
         buf[1] = 0x25;
-        pe_wr32(buf + 2,
-                static_cast<uint32_t>(pe_symbol_rva(c->sym) - c->rva - 6));
+        vbytes_store_u32(
+            buf + 2, static_cast<uint32_t>(pe_symbol_rva(c->sym) - c->rva - 6));
         break;
     case ld::PeChunkAbsolutePointer:
-        pe_wr64(buf, c->value);
+        vbytes_store_u64(buf, c->value);
         break;
     case ld::PeChunkPseudoRelocTable: {
         if (!c->aux_count)
             break;
         auto *rels = static_cast<PePseudoReloc *>(c->aux);
-        pe_wr32(buf, 0);
-        pe_wr32(buf + 4, 0);
-        pe_wr32(buf + 8, 1);
+        vbytes_store_u32(buf, 0);
+        vbytes_store_u32(buf + 4, 0);
+        vbytes_store_u32(buf + 8, 1);
         for (uint32_t i = 0; i < c->aux_count; i++) {
-            pe_wr32(buf + 12 + 12 * i,
-                    static_cast<uint32_t>(pe_symbol_rva(rels[i].sym)));
-            pe_wr32(buf + 16 + 12 * i, rels[i].target->rva + rels[i].offset);
-            pe_wr32(buf + 20 + 12 * i, rels[i].flags);
+            vbytes_store_u32(buf + 12 + 12 * i,
+                             static_cast<uint32_t>(pe_symbol_rva(rels[i].sym)));
+            vbytes_store_u32(buf + 16 + 12 * i,
+                             rels[i].target->rva + rels[i].offset);
+            vbytes_store_u32(buf + 20 + 12 * i, rels[i].flags);
         }
         break;
     }
     case ld::PeChunkDebugDirectory: {
         ld::PeChunk *cv = pe_cv_record;
         memset(buf, 0, PeDebugDirectorySize);
-        pe_wr32(buf + 12, ImageDebugTypeCodeview);
-        pe_wr32(buf + 16, cv->size);
-        pe_wr32(buf + 20, cv->rva);
-        pe_wr32(buf + 24, cv->os->file_offset + (cv->rva - cv->os->rva));
+        vbytes_store_u32(buf + 12, ImageDebugTypeCodeview);
+        vbytes_store_u32(buf + 16, cv->size);
+        vbytes_store_u32(buf + 20, cv->rva);
+        vbytes_store_u32(buf + 24,
+                         cv->os->file_offset + (cv->rva - cv->os->rva));
         break;
     }
     case ld::PeChunkCodeviewRecord:
@@ -422,43 +425,44 @@ static void pe_chunk_write(ld::PeChunk *c, uint8_t *buf, uint8_t *image)
         memcpy(buf, c->bytes, c->size);
         break;
     case ld::PeChunkLocalImport:
-        pe_wr64(buf, pe_symbol_rva(c->sym) + cfg.image_base);
+        vbytes_store_u64(buf, pe_symbol_rva(c->sym) + cfg.image_base);
         break;
     case ld::PeChunkExportDirectory: {
         auto *dll = static_cast<ld::PeChunk *>(c->aux);
         memset(buf, 0, PeExportDirectorySize);
-        pe_wr32(buf + 12, dll->rva);
-        pe_wr32(buf + 16, pe_export_base);
-        pe_wr32(buf + 20, static_cast<uint32_t>(c->value));
-        pe_wr32(buf + 24, c->aux_count);
-        pe_wr32(buf + 28, c->target->rva);
-        pe_wr32(buf + 32, c->target2->rva);
-        pe_wr32(buf + 36, c->target3->rva);
+        vbytes_store_u32(buf + 12, dll->rva);
+        vbytes_store_u32(buf + 16, pe_export_base);
+        vbytes_store_u32(buf + 20, static_cast<uint32_t>(c->value));
+        vbytes_store_u32(buf + 24, c->aux_count);
+        vbytes_store_u32(buf + 28, c->target->rva);
+        vbytes_store_u32(buf + 32, c->target2->rva);
+        vbytes_store_u32(buf + 36, c->target3->rva);
         break;
     }
     case ld::PeChunkExportAddressTable:
         for (auto &i : cfg.exports) {
             ld::PeExport *e = &i;
             if (e->forward_chunk)
-                pe_wr32(buf + 4 * (e->ordinal - pe_export_base),
-                        e->forward_chunk->rva);
+                vbytes_store_u32(buf + 4 * (e->ordinal - pe_export_base),
+                                 e->forward_chunk->rva);
             else if (e->sym && pe_sym_is_defined(e->sym))
-                pe_wr32(buf + 4 * (e->ordinal - pe_export_base),
-                        static_cast<uint32_t>(pe_symbol_rva(e->sym)));
+                vbytes_store_u32(buf + 4 * (e->ordinal - pe_export_base),
+                                 static_cast<uint32_t>(pe_symbol_rva(e->sym)));
         }
         break;
     case ld::PeChunkExportNamePointers: {
         auto **strs = static_cast<ld::PeChunk **>(c->aux);
         for (uint32_t i = 0; i < c->aux_count; i++)
-            pe_wr32(buf + 4 * i, strs[i]->rva);
+            vbytes_store_u32(buf + 4 * i, strs[i]->rva);
         break;
     }
     case ld::PeChunkExportOrdinals: {
         uint32_t k = 0;
         for (auto &i : cfg.exports)
             if (!i.no_name)
-                pe_wr16(buf + 2 * k++,
-                        static_cast<uint16_t>(i.ordinal - pe_export_base));
+                vbytes_store_u16(
+                    buf + 2 * k++,
+                    static_cast<uint16_t>(i.ordinal - pe_export_base));
         break;
     }
     }
@@ -489,17 +493,17 @@ static void pe_headers_write(uint8_t *img)
     const uint32_t stub = PeDosHeaderSize + sizeof pe_dos_program;
     img[0] = 'M';
     img[1] = 'Z';
-    pe_wr16(img + 2, stub % 512);
-    pe_wr16(img + 4, static_cast<uint16_t>((stub + 511) / 512));
-    pe_wr16(img + 8, PeDosHeaderSize / 16);
-    pe_wr16(img + 24, PeDosHeaderSize);
-    pe_wr32(img + 60, stub);
+    vbytes_store_u16(img + 2, stub % 512);
+    vbytes_store_u16(img + 4, static_cast<uint16_t>((stub + 511) / 512));
+    vbytes_store_u16(img + 8, PeDosHeaderSize / 16);
+    vbytes_store_u16(img + 24, PeDosHeaderSize);
+    vbytes_store_u32(img + 60, stub);
     memcpy(img + PeDosHeaderSize, pe_dos_program, sizeof pe_dos_program);
     uint8_t *p = img + stub;
     memcpy(p, "PE\0\0", 4);
     uint8_t *coff = p + 4;
-    pe_wr16(coff, ImageFileMachineAmd64);
-    pe_wr16(coff + 2, static_cast<uint16_t>(pe_outputs.size()));
+    vbytes_store_u16(coff, ImageFileMachineAmd64);
+    vbytes_store_u16(coff + 2, static_cast<uint16_t>(pe_outputs.size()));
     uint16_t ch = ImageFileExecutableImage;
     if (cfg.large_address_aware)
         ch |= ImageFileLargeAddressAware;
@@ -507,35 +511,36 @@ static void pe_headers_write(uint8_t *img)
         ch |= ImageFileDll;
     if (!cfg.relocatable)
         ch |= ImageFileRelocsStripped;
-    pe_wr16(coff + 16, Pe32plusOptionalHeaderSize);
-    pe_wr16(coff + 18, ch);
+    vbytes_store_u16(coff + 16, Pe32plusOptionalHeaderSize);
+    vbytes_store_u16(coff + 18, ch);
     if (!pe_out_symbols.empty() || pe_strtab_size) {
-        pe_wr32(coff + 8, static_cast<uint32_t>(pe_symtab_offset));
-        pe_wr32(coff + 12, pe_out_symbols.size());
+        vbytes_store_u32(coff + 8, static_cast<uint32_t>(pe_symtab_offset));
+        vbytes_store_u32(coff + 12, pe_out_symbols.size());
     }
     uint8_t *o = coff + CoffFileHeaderSize;
-    pe_wr16(o, Pe32plusMagic);
+    vbytes_store_u16(o, Pe32plusMagic);
     o[2] = 14;
     o[3] = 0;
     if (pe_text && !pe_text->removed && pe_text->virtual_size) {
-        pe_wr32(o + 4, pe_text->raw_size);
-        pe_wr32(o + 20, pe_text->rva);
+        vbytes_store_u32(o + 4, pe_text->raw_size);
+        vbytes_store_u32(o + 20, pe_text->rva);
     }
-    pe_wr32(o + 8, pe_size_of_initialized_data());
+    vbytes_store_u32(o + 8, pe_size_of_initialized_data());
     if (!cfg.no_entry && pe_entry_sym && pe_sym_is_defined(pe_entry_sym))
-        pe_wr32(o + 16, static_cast<uint32_t>(pe_symbol_rva(pe_entry_sym)));
-    pe_wr64(o + 24, cfg.image_base);
-    pe_wr32(o + 32, cfg.section_align);
-    pe_wr32(o + 36, cfg.file_align);
-    pe_wr16(o + 40, cfg.major_os);
-    pe_wr16(o + 42, cfg.minor_os);
-    pe_wr16(o + 44, cfg.major_image);
-    pe_wr16(o + 46, cfg.minor_image);
-    pe_wr16(o + 48, cfg.major_subsystem);
-    pe_wr16(o + 50, cfg.minor_subsystem);
-    pe_wr32(o + 56, pe_size_of_image);
-    pe_wr32(o + 60, pe_size_of_headers);
-    pe_wr16(o + 68, cfg.subsystem);
+        vbytes_store_u32(o + 16,
+                         static_cast<uint32_t>(pe_symbol_rva(pe_entry_sym)));
+    vbytes_store_u64(o + 24, cfg.image_base);
+    vbytes_store_u32(o + 32, cfg.section_align);
+    vbytes_store_u32(o + 36, cfg.file_align);
+    vbytes_store_u16(o + 40, cfg.major_os);
+    vbytes_store_u16(o + 42, cfg.minor_os);
+    vbytes_store_u16(o + 44, cfg.major_image);
+    vbytes_store_u16(o + 46, cfg.minor_image);
+    vbytes_store_u16(o + 48, cfg.major_subsystem);
+    vbytes_store_u16(o + 50, cfg.minor_subsystem);
+    vbytes_store_u32(o + 56, pe_size_of_image);
+    vbytes_store_u32(o + 60, pe_size_of_headers);
+    vbytes_store_u16(o + 68, cfg.subsystem);
     uint16_t dc = 0;
     if (cfg.appcontainer)
         dc |= ImageDllCharacteristicsAppcontainer;
@@ -555,17 +560,17 @@ static void pe_headers_write(uint8_t *img)
         dc |= ImageDllCharacteristicsNoSeh;
     if (cfg.ts_aware)
         dc |= ImageDllCharacteristicsTerminalServerAware;
-    pe_wr16(o + 70, dc);
-    pe_wr64(o + 72, cfg.stack_reserve);
-    pe_wr64(o + 80, cfg.stack_commit);
-    pe_wr64(o + 88, cfg.heap_reserve);
-    pe_wr64(o + 96, cfg.heap_commit);
-    pe_wr32(o + 108, PeDirCount);
+    vbytes_store_u16(o + 70, dc);
+    vbytes_store_u64(o + 72, cfg.stack_reserve);
+    vbytes_store_u64(o + 80, cfg.stack_commit);
+    vbytes_store_u64(o + 88, cfg.heap_reserve);
+    vbytes_store_u64(o + 96, cfg.heap_commit);
+    vbytes_store_u32(o + 108, PeDirCount);
     uint8_t *dir = o + 112;
 #define PE_DIR(i, rva, size)                                                   \
     do {                                                                       \
-        pe_wr32(dir + 8 * (i), (rva));                                         \
-        pe_wr32(dir + 8 * (i) + 4, (size));                                    \
+        vbytes_store_u32(dir + 8 * (i), (rva));                                \
+        vbytes_store_u32(dir + 8 * (i) + 4, (size));                           \
     } while (0)
     if (pe_edata_start)
         PE_DIR(PeDirExport, pe_edata_start->rva,
@@ -591,7 +596,7 @@ static void pe_headers_write(uint8_t *img)
         if (!c->has_data || off + 4 > c->size)
             pe_error("_load_config_used is malformed");
         else {
-            uint32_t size = pe_rd32(c->data + off);
+            uint32_t size = vbytes_load_u32(c->data + off);
             if (off + size > c->size)
                 pe_error("_load_config_used is too large");
             else
@@ -615,11 +620,11 @@ static void pe_headers_write(uint8_t *img)
             memcpy(sh, nm, selected);
         } else
             memcpy(sh, s->name, strlen(s->name) < 8 ? strlen(s->name) : 8);
-        pe_wr32(sh + 8, s->virtual_size);
-        pe_wr32(sh + 12, s->rva);
-        pe_wr32(sh + 16, s->raw_size);
-        pe_wr32(sh + 20, s->file_offset);
-        pe_wr32(sh + 36, s->chars);
+        vbytes_store_u32(sh + 8, s->virtual_size);
+        vbytes_store_u32(sh + 12, s->rva);
+        vbytes_store_u32(sh + 16, s->raw_size);
+        vbytes_store_u32(sh + 20, s->file_offset);
+        vbytes_store_u32(sh + 36, s->chars);
     }
     if (!pe_out_symbols.empty() || pe_strtab_size) {
         uint8_t *st = img + pe_symtab_offset;
@@ -627,7 +632,7 @@ static void pe_headers_write(uint8_t *img)
             memcpy(st + static_cast<size_t>(i) * CoffSymbolSize,
                    pe_out_symbols[i].raw, CoffSymbolSize);
         st += static_cast<size_t>(pe_out_symbols.size()) * CoffSymbolSize;
-        pe_wr32(st, static_cast<uint32_t>(pe_strtab_size) + 4);
+        vbytes_store_u32(st, static_cast<uint32_t>(pe_strtab_size) + 4);
         if (pe_strtab_size)
             memcpy(st + 4, pe_strtab, pe_strtab_size);
     }
@@ -703,7 +708,7 @@ static bool pe_write_run()
                 static_cast<Row *>(pe_memory.allocate_zeroed(n * sizeof(Row)));
             memcpy(rows, b, n * sizeof(Row));
             std::sort(rows, rows + n, [](const Row &x, const Row &y) {
-                return pe_rd32(x.data()) < pe_rd32(y.data());
+                return vbytes_load_u32(x.data()) < vbytes_load_u32(y.data());
             });
             memcpy(b, rows, n * sizeof(Row));
         }
@@ -726,10 +731,10 @@ static bool pe_write_run()
                 uint32_t a = 0, al = pe_tls_alignment;
                 while ((1u << a) < al)
                     a++;
-                uint32_t chars = pe_rd32(d + 36);
-                pe_wr32(d + 36,
-                        (chars & ~static_cast<uint32_t>(ImageScnAlignMask)) |
-                            ((a + 1) << 20));
+                uint32_t chars = vbytes_load_u32(d + 36);
+                vbytes_store_u32(d + 36, (chars & ~static_cast<uint32_t>(
+                                                      ImageScnAlignMask)) |
+                                             ((a + 1) << 20));
             }
         }
     }
@@ -757,14 +762,16 @@ static bool pe_write_run()
         }
         if (cfg.build_id) {
             memcpy(cv, "RSDS", 4);
-            pe_wr64(cv + 4, h);
+            vbytes_store_u64(cv + 4, h);
             memcpy(cv + 12, "LLD PDB.", 8);
-            pe_wr32(cv + 20, 1);
+            vbytes_store_u32(cv + 20, 1);
         }
     }
     if (pe_debug_directory && !pe_debug_directory->os->removed)
-        pe_wr32(pe_chunk_buffer(img, pe_debug_directory) + 4, timestamp);
-    pe_wr32(img + PeDosHeaderSize + sizeof pe_dos_program + 4 + 4, timestamp);
+        vbytes_store_u32(pe_chunk_buffer(img, pe_debug_directory) + 4,
+                         timestamp);
+    vbytes_store_u32(img + PeDosHeaderSize + sizeof pe_dos_program + 4 + 4,
+                     timestamp);
     if (pe_error_count)
         return false;
     int fd = port::file_create_at(pe_dirfd, cfg.output, 0755);

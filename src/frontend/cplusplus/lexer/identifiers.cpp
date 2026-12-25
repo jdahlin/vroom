@@ -6,6 +6,7 @@
 #include <array>
 #include <stdio.h>
 
+#include "common/format.h"
 #include "../cplusplus-internal.h"
 #include "common/hash.h"
 #include "common/span.h"
@@ -63,9 +64,7 @@ void append_utf8(common::Buffer *out, uint32_t c)
 /* the value of a hexadecimal digit */
 uint32_t hexadecimal_value(char c)
 {
-    if (is_digit(static_cast<unsigned char>(c)))
-        return static_cast<uint32_t>(c - '0');
-    return static_cast<uint32_t>((c | 32) - 'a' + 10);
+    return static_cast<uint32_t>(common::hex_digit_value(c));
 }
 
 /* the code point of the universal-character-name at s[i] ('\' 'u' or 'U'

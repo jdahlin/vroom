@@ -6,6 +6,7 @@
  * second case, which has no rules yet), and
  * /2's prvalue of incomplete or abstract class type.
  */
+#include "common/hash.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/syntax-parts.h"
@@ -1448,19 +1449,17 @@ TypeIndex SemanticAnalysis::dependent_written_type(
         for (const WrittenBinding &b : also.value())
             bindings.append(b);
     /* (chained by a hash of the operand's length and its bindings) */
-    auto mix = [](uint64_t h, uint64_t v) {
-        h = (h ^ v) * 0x9E3779B97F4A7C15u;
-        return h ^ (h >> 29);
-    };
     auto hashed = [&](uint64_t length, const WrittenBinding *b,
                       uint32_t count) {
-        uint64_t h = mix(length, count);
+        uint64_t h = common::hash_combine(length, count);
         for (const auto &binding : common::vspan(b, count)) {
-            h = mix(h, static_cast<uint64_t>(binding.identifier) << 32 |
-                           binding.type.bits);
-            h = mix(h, static_cast<uint64_t>(binding.element) << 32 |
-                           binding.pack_position);
-            h = mix(h, index_of(binding.placeholder).index());
+            h = common::hash_combine(
+                h, static_cast<uint64_t>(binding.identifier) << 32 |
+                       binding.type.bits);
+            h = common::hash_combine(h, static_cast<uint64_t>(binding.element)
+                                                << 32 |
+                                            binding.pack_position);
+            h = common::hash_combine(h, index_of(binding.placeholder).index());
         }
         return static_cast<size_t>(h >> 48);
     };

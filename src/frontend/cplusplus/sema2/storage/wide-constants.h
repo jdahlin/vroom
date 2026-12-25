@@ -5,6 +5,7 @@
  */
 #pragma once
 
+#include "common/hash.h"
 #include "../model/constant-value.h"
 #include "frontend/cplusplus/hash-table.h"
 
@@ -31,7 +32,8 @@ class WideConstants
   private:
     static uint32_t hash(ConstantValue value)
     {
-        return common::hash_u64(value.low ^ value.high * 0xff51afd7ed558ccdULL);
+        return static_cast<uint32_t>(common::hash_combine(
+            common::hash_combine(0, value.high), value.low));
     }
     OwnedArray<ConstantValue> values;
     HashIndex slots;

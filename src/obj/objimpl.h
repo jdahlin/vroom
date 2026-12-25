@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "common/bytes.h"
 #include "port/memory.h"
 #include "obj/obj.h"
 #include "common/hash.h"
@@ -47,12 +48,6 @@ static inline int insec(obj::ElfSym *y)
 {
     return (y->flags & (obj::EsymDefined | obj::EsymAbs)) == obj::EsymDefined;
 }
-static inline void put(uint8_t *p, uint64_t v, int n)
-{
-    for (int i = 0; i < n; i++)
-        p[i] = static_cast<uint8_t>(v >> 8 * i);
-}
-
 /* the object file writer's relocation output (platform/linux/elf.cpp) */
 struct Out;
 

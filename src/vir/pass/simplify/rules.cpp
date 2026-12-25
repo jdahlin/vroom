@@ -1,5 +1,6 @@
 /* The simplifier's rewrite rules: what one instruction becomes, given its operands (ported from
  * the pre-IR's, removed with its simplifier). */
+#include "common/hash.h"
 #include "common/int128.h"
 #include <algorithm>
 #include <bit>
@@ -45,13 +46,12 @@ static common::IndexResult constant_enter(const State *state, vir::Op op,
                                           uint32_t c, uint32_t v)
 {
     const vir::Function *f = state->f;
-    uint64_t h = (static_cast<uint64_t>(op) << 8 | std::to_underlying(ty)) *
-                 0x9e3779b97f4a7c15ull;
-
-    h = (h ^ a ^ static_cast<uint64_t>(b) << 32) * 0xff51afd7ed558ccdull;
-    h = (h ^ c) * 0xc4ceb9fe1a85ec53ull;
+    uint64_t h = common::hash_combine(0, common::pair_key(a, b));
+    h = common::hash_combine(
+        h, common::pair_key(
+               static_cast<uint32_t>(op) << 8 | std::to_underlying(ty), c));
     return state->constant_table->try_emplace(
-        static_cast<uint32_t>(h >> 32), v, [&](uint32_t i) {
+        static_cast<uint32_t>(h), v, [&](uint32_t i) {
             const vir::Insn *x = &f->insns[i];
             return x->op == op && x->type == ty && x->a == a && x->b == b &&
                    x->c == c;

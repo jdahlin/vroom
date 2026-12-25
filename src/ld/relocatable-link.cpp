@@ -285,7 +285,7 @@ VPRIV int relocatable_link(ld::Context *ctx)
         }
         common::keep_max(r->alignment, is->alignment);
         is->output_section = ri;
-        r->size = ld::value_align_up(r->size, is->alignment);
+        r->size = valign_up(r->size, is->alignment);
         is->offset = r->size;
         r->size += is->size;
         is->first_dynamic_relocation = static_cast<uint32_t>(r->rela_count);
@@ -357,12 +357,12 @@ VPRIV int relocatable_link(ld::Context *ctx)
     uint64_t off = sizeof(ld::ElfFileHeader);
     for (auto &section : ctx->relocatable.sections) {
         ld::RelocatableSection *r = &section;
-        off = ld::value_align_up(off, r->alignment);
+        off = valign_up(off, r->alignment);
         r->offset = off;
         if (r->type != ld::ShtNobits)
             off += r->size;
     }
-    off = ld::value_align_up(off, 8);
+    off = valign_up(off, 8);
     for (auto &section : ctx->relocatable.sections) {
         ld::RelocatableSection *r = &section;
         if (!r->rela_count)
@@ -376,7 +376,7 @@ VPRIV int relocatable_link(ld::Context *ctx)
     off += strsz;
     ctx->relocatable.shstrtab_offset = off;
     off += ctx->relocatable.shstrtab_size;
-    uint64_t shoff_r = ld::value_align_up(off, 8);
+    uint64_t shoff_r = valign_up(off, 8);
     uint64_t fsize =
         shoff_r + static_cast<uint64_t>(ctx->relocatable.section_header_count) *
                       sizeof(ld::ElfSectionHeader);

@@ -183,13 +183,10 @@ static int value_fits_int8(int64_t v)
 
 static int leb128_length(int64_t v, int sgn)
 {
-    std::array<uint8_t, 16> t;
-    as::ByteSpan b = {.p = t.data(), .n = 0};
     if (sgn)
-        as::leb128_signed_append(&b, v);
-    else
-        as::leb128_unsigned_append(&b, static_cast<uint64_t>(v));
-    return static_cast<int>(b.n);
+        return static_cast<int>(common::leb128_signed_length(v));
+    return static_cast<int>(
+        common::leb128_unsigned_length(static_cast<uint64_t>(v)));
 }
 
 /* v under the current layout: label differences in one section, deferred expressions */

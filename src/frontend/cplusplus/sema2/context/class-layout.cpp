@@ -2,17 +2,13 @@
  * class-layout.cpp: a class's layout by the Itanium C++ ABI
  * (class-layout.h).
  */
+#include "common/bytes.h"
 #include "class-layout.h"
 
 #include <algorithm>
 
 namespace cplusplus::sema2
 {
-
-static uint64_t aligned(uint64_t offset, uint64_t alignment)
-{
-    return (offset + alignment - 1) / alignment * alignment;
-}
 
 /* [dcl.array]/1: the class of an array's elements, how many there are
    (every bound multiplied) and their size; a class type itself as one */
@@ -290,7 +286,7 @@ bool ClassLayout::place_base(BaseClass base)
         return false;
     uint32_t nvalign = limited(type.nonvirtual_alignment());
     align_to(nvalign);
-    uint64_t start = aligned(data_bytes(), nvalign);
+    uint64_t start = valign_up(data_bytes(), nvalign);
     bool at_start = type.is_empty() && !conflicts(type, 0, false);
     for (const Shared &with : shared_primaries)
         at_start = at_start && !conflicts(with.type, with.offset, false);
@@ -423,7 +419,7 @@ bool ClassLayout::place_member(DataMember member)
     uint64_t offset = 0;
     auto elements = class_elements(member.type());
     if (!union_) {
-        offset = aligned(data_bytes(), layout.alignment);
+        offset = valign_up(data_bytes(), layout.alignment);
         if (elements)
             offset = free_offset(elements->type, offset, layout.alignment,
                                  elements->count, elements->type.size(), true);
@@ -450,7 +446,7 @@ void ClassLayout::place_overlapping(DataMember member, ObjectLayout layout)
     Class type = *member.type().as_class();
     uint64_t offset = 0;
     if (!union_) {
-        offset = aligned(data_bytes(), layout.alignment);
+        offset = valign_up(data_bytes(), layout.alignment);
         if (type.is_empty() && !conflicts(type, 0, true))
             offset = 0;
         offset = free_offset(type, offset, layout.alignment, 1, 0, true);
@@ -504,9 +500,9 @@ uint64_t ClassLayout::place_bits(const BitField &field)
     if (!union_)
         start = data_bits;
     if (!field.width || (!limit && start % of_bits + field.width > unit))
-        start = aligned(start, of_bits);
+        start = valign_up(start, of_bits);
     else if (asked && (!limit || asked <= limit))
-        start = aligned(start, uint64_t{asked} * 8);
+        start = valign_up(start, uint64_t{asked} * 8);
     data_bits = std::max(data_bits, start + field.width);
     size = std::max(size, data_bytes());
     return start;
@@ -543,7 +539,7 @@ void ClassLayout::finalize()
 {
     /* (an empty base raises sizeof(C) and leaves dsize(C) where it was) */
     uint64_t covered = std::max(size, data_bytes());
-    uint64_t total = aligned(std::max(covered, padded_size), alignment);
+    uint64_t total = valign_up(std::max(covered, padded_size), alignment);
     /* [ext:gnu_zero_length_array] [impl.clang]: a class of no bytes that
        is not empty (its members are arrays of no elements, or of such
        classes) stays of no bytes */

@@ -12,6 +12,7 @@
  * statics it points to get emitted too.  Errors (an object too large, a non-constant initializer)
  * longjmp to e->bail and drop this object only.
  */
+#include "common/bytes.h"
 #include "port/jump.h"
 #include <algorithm>
 #include "common/keep-extremum.h"
@@ -37,9 +38,8 @@ static void codegen_data_store(CodegenContext *e, uint64_t off, uint64_t v,
                off + static_cast<uint64_t>(n) - e->data.n);
         e->data.n = off + static_cast<uint64_t>(n);
     }
-    for (int i = 0; i < n; i++)
-        e->data.p[off + static_cast<uint64_t>(i)] =
-            static_cast<char>(v >> (8 * i));
+    common::bytes_store(
+        static_cast<uint8_t *>(static_cast<void *>(e->data.p)) + off, v, n);
     if (n && off < e->relocation_end) [[unlikely]]
         for (uint32_t j = 0; j < e->relocation_count;
              j++) /* overwritten: the relocation goes */

@@ -1,4 +1,5 @@
 /* scan.cpp: vbuild's reader of a build.ninja file (rules, edges, variables). */
+#include "common/hash.h"
 #include "port/fd.h"
 #include "scan.h"
 
@@ -87,9 +88,8 @@ std::string word_at(const std::string &s, size_t *at)
 
 uint64_t mix(uint64_t hash, const std::string &s)
 {
-    for (char c : s)
-        hash = (hash ^ static_cast<unsigned char>(c)) * 1099511628211ULL;
-    return (hash ^ '\n') * 1099511628211ULL;
+    return common::hash_fnv1a_byte(common::hash_fnv1a(s.data(), s.size(), hash),
+                                   '\n');
 }
 
 } // namespace

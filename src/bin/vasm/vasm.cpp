@@ -5,6 +5,7 @@
  *       vasm --target=arm64-apple-macos [-o out.o] in.s  (Apple's syntax, a Mach-O object)
  *       vasm --bench N in.s...  (assemble each file N times, report MB/s)
  */
+#include "common/hash.h"
 #include "port/clock.h"
 #include <array>
 #include "port/fd.h"
@@ -114,7 +115,7 @@ static int vasm_run_benchmark(int repetitions, int file_count, char **files)
     }
     double best = 1e9;
     port::Perf vbest = {.ins = ~0ull, .cyc = ~0ull};
-    uint64_t h = 1469598103934665603ull;
+    uint64_t h = common::fnv1a_seed;
     for (int r = 0; r < repetitions; r++) {
         double t0 = port::clock_seconds();
         port::Perf v0 = port::performance_now();
@@ -130,8 +131,7 @@ static int vasm_run_benchmark(int repetitions, int file_count, char **files)
             if (!r) {
                 tin += ns[i];
                 tout += k;
-                for (size_t b = 0; b < k; b++)
-                    h = (h ^ buf[b]) * 1099511628211ull;
+                h = common::hash_fnv1a(buf.data(), k, h);
             }
         }
         v0 = port::performance_subtract(port::performance_now(), v0);

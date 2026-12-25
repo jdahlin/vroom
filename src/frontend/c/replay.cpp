@@ -29,6 +29,7 @@
  * VCC_DR_MAX_MB caps the entries' memory (default 512).
  */
 #include <array>
+#include "common/hash.h"
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "port/sync.h"
@@ -587,14 +588,18 @@ constexpr auto DR_WCOST = 1200;
 constexpr auto DR_OWNCOST = 320;
 constexpr auto DR_FIXCOST = 24000;
 
+static uint64_t region_hash(const void *he, unsigned ctr, uint32_t pack,
+                            uint64_t sig)
+{
+    uint64_t h = common::hash_combine(0, reinterpret_cast<uintptr_t>(he));
+    h = common::hash_combine(h, common::pair_key(ctr, pack));
+    return common::hash_combine(h, sig);
+}
+
 static uint32_t key_hash(const void *he, unsigned ctr, uint32_t pack,
                          uint64_t sig)
 {
-    uint64_t h = reinterpret_cast<uintptr_t>(he) * 0x9E3779B97F4A7C15ull ^
-                 (ctr + 0x632BE59BD9B4E019ull) * 0xC2B2AE3D27D4EB4Full;
-
-    h ^= (pack + sig * 31) * 0x165667B19E3779F9ull;
-    return static_cast<uint32_t>(h >> 40) & (DR_NB - 1);
+    return static_cast<uint32_t>(region_hash(he, ctr, pack, sig)) & (DR_NB - 1);
 }
 
 /* the #pragma state a region sees: pack's depth (lazy bodies) and the alignment in effect,
@@ -641,11 +646,7 @@ static struct Never {
 static uint64_t never_key(const void *he, unsigned ctr, uint32_t pack,
                           uint64_t sig)
 {
-    uint64_t h = reinterpret_cast<uintptr_t>(he) * 0x9E3779B97F4A7C15ull ^
-                 (ctr + 1) * 0xC2B2AE3D27D4EB4Full ^
-                 (pack + 7 + sig * 131) * 0x165667B19E3779F9ull;
-
-    return h | 1;
+    return region_hash(he, ctr, pack, sig) | 1;
 }
 
 static Never *never_slot(uint64_t k, bool make)
@@ -847,12 +848,10 @@ static std::atomic<uint64_t> tc_bytes, tc_n;
 
 static const void *tc_intern(const char *b, uint32_t n)
 {
-    uint64_t h = 0xcbf29ce484222325ull;
+    uint64_t h = common::hash_fnv1a(b, n);
     Tcont *x = nullptr;
     uint32_t j = 0;
 
-    for (auto entry : common::vspan(b, n))
-        h = (h ^ static_cast<unsigned char>(entry)) * 0x100000001b3ull;
     j = static_cast<uint32_t>(h >> 40) & (TC_NB - 1);
     for (x = std::atomic_load_explicit(&tc_tab[j], std::memory_order_acquire);
          x; x = x->next)
@@ -1577,16 +1576,16 @@ static uint64_t opt_sig(const cc::Options *o)
                    static_cast<uint64_t>(o->strict_flex_arrays) << 29 |
                    static_cast<uint64_t>(!!o->ms_bitfields) << 31;
     for (auto disabled_builtin : o->disabled_builtins)
-        sig = (sig ^ disabled_builtin) * UINT64_C(1099511628211);
+        sig = common::hash_combine(sig, disabled_builtin);
     if (PP_IS_X86_64(o->target)) {
         auto sets = std::to_array<const X86Features *>(
             {&o->x86_features, &o->x86_disabled, &o->x86_raw,
              &o->x86_override_on, &o->x86_override_off});
-        sig = (sig ^ static_cast<uint64_t>(o->x86_features_set)) *
-              UINT64_C(1099511628211);
+        sig = common::hash_combine(sig,
+                                   static_cast<uint64_t>(o->x86_features_set));
         for (auto &set : sets)
             for (unsigned long bit : set->bits)
-                sig = (sig ^ bit) * UINT64_C(1099511628211);
+                sig = common::hash_combine(sig, bit);
     }
     return sig;
 }

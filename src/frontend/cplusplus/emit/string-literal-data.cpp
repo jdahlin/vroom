@@ -1,4 +1,5 @@
 /* string-literal-data.cpp: the bytes of a string literal or a predefined name, from the analysis alone (string-literal-data.h) */
+#include "common/bytes.h"
 #include "frontend/cplusplus/string-literal-data.h"
 #include "frontend/lex/lex.h"
 
@@ -41,9 +42,9 @@ void string_literal_data(const SemanticNode &n, StringLiteralData &out)
         if (i < v.string_length)
             u = units[v.string_offset + i];
         /* little-endian, as the targets are */
-        for (uint8_t b = 0; b < out.size; b++)
-            out.bytes[static_cast<size_t>(i) * out.size + b] =
-                static_cast<uint8_t>(u >> (8 * b));
+        common::bytes_store(out.bytes.data() +
+                                static_cast<size_t>(i) * out.size,
+                            u, static_cast<int>(out.size));
     }
 }
 

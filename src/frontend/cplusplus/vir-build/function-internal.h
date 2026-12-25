@@ -3,6 +3,7 @@
  * emitter of one function and its helper types.
  */
 #pragma once
+#include "common/bytes.h"
 #include "codegen/lane-operations.h"
 #include "common/int128.h"
 #include "frontend/cplusplus/vtable-layout.h"
@@ -398,7 +399,7 @@ class Emitter
     {
         if (!block_depth || pad_storage)
             return b->slot(size, align);
-        uint64_t at = (block_bytes + align - 1) / align * align;
+        uint64_t at = valign_up(block_bytes, align);
         block_bytes = at + size;
         return b->slot(size, align, static_cast<int64_t>(at));
     }

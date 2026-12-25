@@ -33,6 +33,7 @@
  * lifetime began within the evaluation of E".  Only the outermost node's
  * not_constant is taken as it is.
  */
+#include "common/bytes.h"
 #include "common/int128.h"
 #include <array>
 #include <bit>
@@ -702,8 +703,7 @@ bool SemanticAnalysis::bit_cast_store(const ConstantEvaluation &state,
             common::softfloat_to_x87(v.integer, image.data());
             value_bytes = 10;
         } else {
-            for (uint32_t i = 0; i < 16; i++)
-                image[i] = static_cast<uint8_t>(v.integer >> (8 * i));
+            common::bytes_store(image.data(), v.integer, 16);
         }
         if (value_bytes > size)
             return false;
@@ -720,10 +720,8 @@ bool SemanticAnalysis::bit_cast_store(const ConstantEvaluation &state,
             !long_double_encode(fraction_bits, v.floating, bits, value_bytes) ||
             value_bytes > size)
             return false;
-        for (uint32_t i = 0; i < value_bytes; i++) {
-            bytes[i] = static_cast<uint8_t>(bits >> (8 * i));
-            set[i] = 1;
-        }
+        common::bytes_store(bytes, bits, static_cast<int>(value_bytes));
+        memset(set, 1, value_bytes);
         return true;
     }
     if (wide_integer(f)) {
@@ -738,10 +736,8 @@ bool SemanticAnalysis::bit_cast_store(const ConstantEvaluation &state,
             return false;
         bits = kept;
     }
-    for (uint64_t i = 0; i < size; i++) {
-        bytes[i] = static_cast<uint8_t>(bits >> (8 * i));
-        set[i] = 1;
-    }
+    common::bytes_store(bytes, bits, static_cast<int>(size));
+    memset(set, 1, size);
     return true;
 }
 
@@ -1405,8 +1401,7 @@ bool SemanticAnalysis::wide_integer_constant(SemanticIndex n, uint8_t *bytes,
     if (evaluate_node(state, n, v) != Constness::Constant || state.heap_live ||
         v.kind != ConstantValue::Kind::Integer)
         return false;
-    for (uint32_t i = 0; i < 16; i++)
-        bytes[i] = static_cast<uint8_t>(v.integer >> (8 * i));
+    common::bytes_store(bytes, v.integer, 16);
     return true;
 }
 

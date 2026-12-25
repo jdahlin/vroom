@@ -1,4 +1,5 @@
 /* vtables.cpp: virtual tables and VTTs: their layout and definitions (emit-internal.h) */
+#include "common/bytes.h"
 #include "emit-internal.h"
 
 namespace cplusplus::emission
@@ -116,9 +117,8 @@ void CEmitter::define_table(uint32_t s, const OwnedArray<TableEntry> &entries)
                                 .size = 8});
             continue;
         }
-        for (uint32_t k = 0; k < 8; k++)
-            bytes[i * 8 + k] =
-                static_cast<uint8_t>(static_cast<uint64_t>(e.value) >> (8 * k));
+        vbytes_store_u64(bytes.data() + uint64_t{i} * 8,
+                         static_cast<uint64_t>(e.value));
     }
     cc::ast_builder_symbol_raw_data(c, s, bytes.data(), bytes.size(),
                                     relocations.data(), relocations.size());

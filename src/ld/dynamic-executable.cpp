@@ -670,7 +670,7 @@ VPRIV void dyn_localize(ld::Context *ctx)
             }
 
             a = std::min<uint32_t>(a, 32);
-            coff = ld::value_align_up(coff, a);
+            coff = valign_up(coff, a);
             common::keep_max(calign, a);
             /* the same object under other names (environ, __environ): one copy, all of them
 			 * exported (the shared object's own references bind to the copy) */
@@ -1124,8 +1124,8 @@ static void x64_ifunc_plt_write(ld::Context *ctx, uint8_t *got, uint32_t first)
 
         memset(e, 0xcc, 16);
         e[0] = 0xff, e[1] = 0x25; /* jmp *slot(%rip) */
-        ld::u32_store(e + 2,
-                      static_cast<uint32_t>(slot - (plt_address + offset + 6)));
+        vbytes_store_u32(
+            e + 2, static_cast<uint32_t>(slot - (plt_address + offset + 6)));
         ld::ifunc_slot_write(ctx, ctx->dyn.ifuncs[k],
                              got + 8 * (static_cast<size_t>(first) + k), slot,
                              &rela[entry]);
@@ -1149,7 +1149,7 @@ VPRIV void dyn_write_gotplt(ld::Context *ctx)
         return;
     }
     if (ctx->dyn.dynexe)
-        ld::u64_store(
+        vbytes_store_u64(
             gp, ld::input_section_address(ctx, ctx->output.dynamic_section, 0));
     if (!ctx->dyn.dynexe || !ld::dyn_plt_count(ctx))
         return;
@@ -1165,9 +1165,9 @@ VPRIV void dyn_write_gotplt(ld::Context *ctx)
 
     /* PLT0: pushq GOTPLT+8(%rip); jmp *GOTPLT+16(%rip); nopl 0(%rax) */
     p[0] = 0xff, p[1] = 0x35;
-    ld::u32_store(p + 2, static_cast<uint32_t>(gva + 8 - (pva + 6)));
+    vbytes_store_u32(p + 2, static_cast<uint32_t>(gva + 8 - (pva + 6)));
     p[6] = 0xff, p[7] = 0x25;
-    ld::u32_store(p + 8, static_cast<uint32_t>(gva + 16 - (pva + 12)));
+    vbytes_store_u32(p + 8, static_cast<uint32_t>(gva + 16 - (pva + 12)));
     memcpy(p + 12, "\x0f\x1f\x40\x00", 4);
     for (uint32_t i = 0; i < ctx->dyn.plts.size(); i++) {
         uint8_t *e = p + 16 * (i + 1);
@@ -1175,12 +1175,12 @@ VPRIV void dyn_write_gotplt(ld::Context *ctx)
                  slot = gva + 8 * (3 + static_cast<uint64_t>(i));
 
         e[0] = 0xff, e[1] = 0x25; /* jmp *slot(%rip) */
-        ld::u32_store(e + 2, static_cast<uint32_t>(slot - (eva + 6)));
+        vbytes_store_u32(e + 2, static_cast<uint32_t>(slot - (eva + 6)));
         e[6] = 0x68; /* pushq $i */
-        ld::u32_store(e + 7, i);
+        vbytes_store_u32(e + 7, i);
         e[11] = 0xe9; /* jmp PLT0 */
-        ld::u32_store(e + 12, static_cast<uint32_t>(pva - (eva + 16)));
-        ld::u64_store(
+        vbytes_store_u32(e + 12, static_cast<uint32_t>(pva - (eva + 16)));
+        vbytes_store_u64(
             gp + 8 * (3 + i),
             eva + 6); /* lazy: back to the push (ld.so adds the load bias) */
         jr[i].r_offset = slot;
@@ -1275,30 +1275,31 @@ VPRIV void dyn_write(ld::Context *ctx)
 
             memcpy(e, &ver, 2);
             memcpy(e + 2, &cnt, 2);
-            ld::u32_store(e + 4, ld::xstr_add(ctx, ctx->dso.dsos[d]->soname));
-            ld::u32_store(e + 8, 16);
+            vbytes_store_u32(e + 4,
+                             ld::xstr_add(ctx, ctx->dso.dsos[d]->soname));
+            vbytes_store_u32(e + 8, 16);
             uint32_t selected = 0;
             if (last) {
                 selected = 0;
             } else {
                 selected = 16 + 16 * c;
             }
-            ld::u32_store(e + 12, selected);
+            vbytes_store_u32(e + 12, selected);
             for (uint32_t j = 0; j < c; j++) {
                 uint8_t *a = e + 16 + 16 * j;
                 uint16_t fl = 0, oth = ctx->dyn.needvers[k + j].other;
 
-                ld::u32_store(a, ctx->dyn.needvers[k + j].hash);
+                vbytes_store_u32(a, ctx->dyn.needvers[k + j].hash);
                 memcpy(a + 4, &fl, 2);
                 memcpy(a + 6, &oth, 2);
-                ld::u32_store(a + 8, ctx->dyn.needvers[k + j].name);
+                vbytes_store_u32(a + 8, ctx->dyn.needvers[k + j].name);
                 uint32_t selected_2 = 0;
                 if (j + 1 == c) {
                     selected_2 = 0;
                 } else {
                     selected_2 = 16;
                 }
-                ld::u32_store(a + 12, selected_2);
+                vbytes_store_u32(a + 12, selected_2);
             }
             at += 16 + 16 * c;
             k += c;
@@ -1311,8 +1312,8 @@ VPRIV void dyn_write(ld::Context *ctx)
                  *bk = static_cast<uint32_t *>(static_cast<void *>(h + 8)),
                  *ch = bk + nb;
 
-        ld::u32_store(h, nb);
-        ld::u32_store(h + 4, nb);
+        vbytes_store_u32(h, nb);
+        vbytes_store_u32(h + 4, nb);
         for (uint32_t i = 0; i < n; i++) {
             uint32_t b = ld::symbol_name_elf_hash(
                              ld::global_name(ctx, ctx->dyn.xdsyms[i])) %
@@ -1330,10 +1331,10 @@ VPRIV void dyn_write(ld::Context *ctx)
                      static_cast<void *>(gh + 16 + ctx->dyn.xgh_mw * 8)),
                  *gv = gb + ctx->dyn.xgh_nb, old = LD_NONE;
 
-        ld::u32_store(gh, ctx->dyn.xgh_nb);
-        ld::u32_store(gh + 4, ctx->dyn.xsymndx);
-        ld::u32_store(gh + 8, ctx->dyn.xgh_mw);
-        ld::u32_store(gh + 12, 26);
+        vbytes_store_u32(gh, ctx->dyn.xgh_nb);
+        vbytes_store_u32(gh + 4, ctx->dyn.xsymndx);
+        vbytes_store_u32(gh + 8, ctx->dyn.xgh_mw);
+        vbytes_store_u32(gh + 12, 26);
         for (uint32_t i = ctx->dyn.xsymndx - 1; i < n; i++) {
             uint32_t hv = ctx->dyn.xhash[i], b = hv % ctx->dyn.xgh_nb;
             bool last =
@@ -1379,8 +1380,8 @@ VPRIV void dyn_write(ld::Context *ctx)
     uint32_t at = 0;
 #define XDYN(tag, v)                                                           \
     do {                                                                       \
-        ld::u64_store(dy + 16 * at, (uint64_t)(tag));                          \
-        ld::u64_store(dy + 16 * at + 8, (uint64_t)(v));                        \
+        vbytes_store_u64(dy + 16 * at, (uint64_t)(tag));                       \
+        vbytes_store_u64(dy + 16 * at + 8, (uint64_t)(v));                     \
         at++;                                                                  \
     } while (0)
     for (auto needed : ctx->dyn.needed)
@@ -1506,10 +1507,9 @@ VPRIV uint64_t deflayout_dot(ld::Context *ctx, uint32_t oi, uint64_t d)
 
         if (split) {
             if (os->flags & ld::ShfTls)
-                d = ld::value_align_up(d, pg) +
-                    ld::value_align_up(d % pg, os->address_alignment);
+                d = valign_up(d, pg) + valign_up(d % pg, os->address_alignment);
             else
-                d = ld::value_align_up(d, pg) + d % pg;
+                d = valign_up(d, pg) + d % pg;
         }
     }
     ctx->dyn.dl_prev = oi;

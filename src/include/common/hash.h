@@ -1,9 +1,17 @@
 /*
- * The string hash of the tools' tables (the object writer's symbols, vobjcopy's
- * string table): 8 bytes per step with multiply-xorshift mixing.  No output
- * byte depends on the value (a build with another mix gives identical
- * objects and identical vobjcopy output), so a table may be built on it
- * freely.  Not for digests (digest.h).
+ * Every hash function of the tools but digests (digest.h) and the identifier
+ * table's (intern.h, on the CPU's crc32c); vtest --check hashes refuses others.
+ *
+ *   hash_bytes, hash_string   text, for a table: 8 bytes per step
+ *   hash_u64, pair_key        one 64-bit key, or two 32-bit words as one
+ *   hash_combine              a key of several words, a word at a time
+ *   hash_spelling[_caseless]  text, in a constant expression
+ *   hash_fnv1a                text whose hash is printed, stored or compared in
+ *                             place of the text: 64-bit FNV-1a, never to change
+ *   splitmix64                random numbers, the same for a seed on every host
+ *
+ * No output byte depends on a value of the first four (a build with another mix
+ * gives identical objects), so a table may be built on them freely.
  */
 #ifndef VCC_COMMON_HASH_H
 #define VCC_COMMON_HASH_H
@@ -69,6 +77,30 @@ constexpr uint64_t hash_combine(uint64_t seed, uint64_t word)
 {
     uint64_t h = (seed ^ word) * 0xff51afd7ed558ccdull;
     return h ^ h >> 32;
+}
+
+/* 64-bit FNV-1a: one byte, and n of them after what seed is the hash of */
+constexpr uint64_t fnv1a_seed = 1469598103934665603ull;
+constexpr uint64_t hash_fnv1a_byte(uint64_t seed, uint8_t byte)
+{
+    return (seed ^ byte) * 1099511628211ull;
+}
+static inline uint64_t hash_fnv1a(const void *bytes, size_t n,
+                                  uint64_t seed = fnv1a_seed)
+{
+    const auto *p = static_cast<const uint8_t *>(bytes);
+    for (size_t i = 0; i < n; i++)
+        seed = hash_fnv1a_byte(seed, p[i]);
+    return seed;
+}
+
+/* the next random number after *state (splitmix64) */
+constexpr uint64_t splitmix64(uint64_t *state)
+{
+    uint64_t z = *state += 0x9e3779b97f4a7c15ull;
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+    return z ^ (z >> 31);
 }
 
 /* a spelling of any case, for the tables built at compile time (FNV-1a: a byte

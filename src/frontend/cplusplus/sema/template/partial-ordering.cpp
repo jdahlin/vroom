@@ -16,6 +16,7 @@
  * to member), are not ordered (unknown).
  */
 #include <array>
+#include "common/hash.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/syntax-parts.h"
@@ -1121,7 +1122,7 @@ bool SemanticAnalysis::fold_atom(SyntaxElement e, sema::Scope scope,
     if (conjunction)
         atom = 0x9ce484222325cbf2ull;
     for (uint64_t x : pattern)
-        atom = (atom ^ x) * 0x100000001b3ull;
+        atom = common::hash_combine(atom, x);
     fold_atoms.append(FoldAtom{.atom = atom,
                                .conjunction = conjunction,
                                .first = fold_patterns.size(),
@@ -1223,8 +1224,7 @@ void SemanticAnalysis::constraint_atoms(
         at = e.token();
     else
         at = e.first_token();
-    uint64_t key = (static_cast<uint64_t>(at.index()) * 0x9e3779b97f4a7c15ull) ^
-                   constraint_mapping(e, env);
+    uint64_t key = common::hash_combine(at.index(), constraint_mapping(e, env));
     conjoin_atom(atoms, key);
 }
 
@@ -1348,8 +1348,7 @@ void SemanticAnalysis::literal_arguments(SyntaxElement e,
         if (expression(x, m) != AnalysisResult::WellFormed ||
             m.evaluation != Constness::Constant || !is_integral(m.type))
             continue;
-        one.hash =
-            (m.value * 0x9e3779b97f4a7c15ull) ^ m.type.unqualified().index();
+        one.hash = common::hash_combine(m.value, m.type.unqualified().index());
         known_literal_arguments.append(one);
         out.append(one);
     }
@@ -1363,7 +1362,7 @@ SemanticAnalysis::constraint_mapping(SyntaxElement a,
 {
     OwnedArray<LiteralArgument> literals;
     literal_arguments(a, literals);
-    uint64_t h = 0xcbf29ce484222325ull;
+    uint64_t h = common::fnv1a_seed;
     TokenIndex first = 0, end = 0;
     if (a.is_token()) {
         first = a.token();
@@ -1378,7 +1377,7 @@ SemanticAnalysis::constraint_mapping(SyntaxElement a,
         bool replaced = false;
         for (const LiteralArgument &l : literals)
             if (l.first == t) {
-                h = (h ^ l.hash) * 0x100000001b3ull;
+                h = common::hash_combine(h, l.hash);
                 t = l.end - 1;
                 replaced = true;
             }
@@ -1396,7 +1395,7 @@ SemanticAnalysis::constraint_mapping(SyntaxElement a,
         } else if (tokens[t].kind == TokenKind::OperatorOrPunctuator) {
             x = static_cast<uint64_t>(tokens[t].op_or_punc) << 8;
         }
-        h = (h ^ x) * 0x100000001b3ull;
+        h = common::hash_combine(h, x);
     }
     return h;
 }

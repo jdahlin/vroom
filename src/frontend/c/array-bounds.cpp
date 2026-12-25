@@ -41,7 +41,7 @@ array_bounds_art_draw(cc::Context *c, pp::DiagRecord *d, const char *nm,
         ll = 0;
     std::array<char, 2048> buf;
     std::array<char, 160> t;
-    common::Buffer a;
+    common::Buffer a = {};
     common::buffer_inline(&a, buf.data(), buf.size());
 
     if (i < 0)

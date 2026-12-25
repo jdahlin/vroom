@@ -12,6 +12,8 @@
  * the same memory.  The log is text: one line per call, volatile access and return, then the
  * bytes changed outside the frame.
  */
+#include "common/hash.h"
+#include "common/bytes.h"
 #include "common/int128.h"
 #include <algorithm>
 #include "common/keep-extremum.h"
@@ -59,10 +61,7 @@ constexpr uint64_t PAGE = 4096;
 
 uint64_t mix(uint64_t x)
 {
-    x += 0x9e3779b97f4a7c15ull;
-    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ull;
-    x = (x ^ (x >> 27)) * 0x94d049bb133111ebull;
-    return x ^ (x >> 31);
+    return common::splitmix64(&x);
 }
 
 uint64_t name_hash(const char *s)
@@ -2193,7 +2192,7 @@ void Machine::enter_frame()
         malloc((static_cast<size_t>(f_->slot_count) + 1) * sizeof(uint64_t)));
     for (uint32_t s = 0; s < f_->slot_count; s++) {
         const uint64_t align = std::max<uint64_t>(f_->slot[s].align, 16);
-        stack_ = (stack_ + align - 1) & ~(align - 1);
+        stack_ = common::align_up_power(stack_, align);
         slot_addresses_[s] = stack_;
         stack_ += f_->slot[s].size;
     }

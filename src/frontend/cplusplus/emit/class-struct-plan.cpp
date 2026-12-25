@@ -1,6 +1,7 @@
 /* class-struct-plan.cpp: a class as a struct of bytes, from the analysis alone (class-struct-plan.h) */
 #include <algorithm>
 
+#include "common/bytes.h"
 #include "frontend/cplusplus/class-struct-plan.h"
 
 namespace cplusplus
@@ -85,9 +86,7 @@ ClassStructPlan class_struct_plan(const SemanticAnalysis &analysis,
         align = std::max<uint64_t>(m.details().alignment, align);
         TailUse tail = TailUse::Whole;
         if (!x.union_ && !m.bit_field) {
-            uint64_t natural = end;
-            if (align)
-                natural = (end + align - 1) / align * align;
+            uint64_t natural = valign_up(end, align);
             if (m.details().offset > natural && m.details().offset > end)
                 padding(m.details().offset - end);
             /* the next member placed inside this base's tail padding */

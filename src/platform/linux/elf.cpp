@@ -19,6 +19,7 @@
  * descending; a string that ends the previous one shares its bytes).
  */
 #include <array>
+#include "common/leb128.h"
 #include "port/file.h"
 #include "port/fd.h"
 #include "common/literal.h"
@@ -119,11 +120,6 @@ static void build_strtab(obj::ElfObj *o, Out *w, common::StringRef *v,
 }
 
 /* ---- finish ---- */
-
-static uint64_t al(uint64_t v, uint64_t a)
-{
-    return (v + a - 1) & ~(a - 1);
-}
 
 static size_t elf_finish_tail(obj::ElfObj *o, Out *w);
 
@@ -258,12 +254,7 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
                     w->symtab[y->idx - 1] != id)
                     continue;
             }
-            uint32_t v = y->idx;
-            do {
-                uint8_t c = v & 0x7f;
-                v >>= 7;
-                w->as_data[n++] = static_cast<uint8_t>(c | (v ? 0x80 : 0));
-            } while (v);
+            n += common::leb128_unsigned_store(w->as_data + n, y->idx);
         }
         w->as_size = n;
     }
@@ -323,7 +314,8 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
     uint64_t off = 64;
     for (uint32_t s = 1; s < ns; s++) {
         obj::ElfSec *se = obj::elf_sec(o, s);
-        off = al(off, static_cast<uint64_t>(1) << se->align);
+        off =
+            common::align_up_power(off, static_cast<uint64_t>(1) << se->align);
         w->secoff[s] = off;
         if (se->type != obj::ShtNobits)
             off += se->size;
@@ -332,7 +324,7 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
         obj::ElfSec *se = obj::elf_sec(o, s);
         if (!se->gidx)
             continue;
-        off = al(off, 4);
+        off = common::align_up_power(off, 4);
         w->goff[s] = off;
         off += 4;
         for (uint32_t k = s; k < ns; k++) {
@@ -346,14 +338,14 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
             }
         }
     }
-    off = al(off, 8);
+    off = common::align_up_power(off, 8);
     w->symoff_ = off;
     off += 24 * static_cast<uint64_t>(w->nsymtab + 1);
     for (uint32_t s = 1; s < ns; s++) {
         obj::ElfSec *se = obj::elf_sec(o, s);
         if (!se->rela_idx)
             continue;
-        off = al(off, 8);
+        off = common::align_up_power(off, 8);
         w->relaoff[s] = off;
         off += 24 * static_cast<uint64_t>(se->nfix_reloc);
     }
@@ -363,40 +355,27 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
     }
     w->stroff = off;
     off += w->strsize;
-    off = al(off, 8);
+    off = common::align_up_power(off, 8);
     w->shoff = off;
     off += 64 * static_cast<uint64_t>(w->nshdr);
     w->size = off;
     return off;
 }
 
-static void p16(uint8_t *p, uint64_t v)
-{
-    obj::put(p, v, 2);
-}
-static void p32(uint8_t *p, uint64_t v)
-{
-    obj::put(p, v, 4);
-}
-static void p64(uint8_t *p, uint64_t v)
-{
-    obj::put(p, v, 8);
-}
-
 static void shdr(uint8_t *p, uint32_t name, uint32_t type, uint64_t flags,
                  uint64_t off, uint64_t size, uint32_t link, uint32_t info,
                  uint64_t align, uint64_t entsize)
 {
-    p32(p, name);
-    p32(p + 4, type);
-    p64(p + 8, flags);
-    p64(p + 16, 0);
-    p64(p + 24, off);
-    p64(p + 32, size);
-    p32(p + 40, link);
-    p32(p + 44, info);
-    p64(p + 48, align);
-    p64(p + 56, entsize);
+    vbytes_store_u32(p, name);
+    vbytes_store_u32(p + 4, type);
+    vbytes_store_u64(p + 8, flags);
+    vbytes_store_u64(p + 16, 0);
+    vbytes_store_u64(p + 24, off);
+    vbytes_store_u64(p + 32, size);
+    vbytes_store_u32(p + 40, link);
+    vbytes_store_u32(p + 44, info);
+    vbytes_store_u64(p + 48, align);
+    vbytes_store_u64(p + 56, entsize);
 }
 
 void elf_emit(obj::ElfObj *o, uint8_t *b)
@@ -411,14 +390,14 @@ void elf_emit(obj::ElfObj *o, uint8_t *b)
     static std::array<const uint8_t, 16> ident = {0x7f, 'E', 'L', 'F',
                                                   2,    1,   1,   0};
     memcpy(b, ident.data(), 16);
-    p16(b + 16, 1);
-    p16(b + 18, o->machine);
-    p32(b + 20, 1);
-    p64(b + 40, w->shoff);
-    p16(b + 52, 64);
-    p16(b + 58, 64);
-    p16(b + 60, w->nshdr);
-    p16(b + 62, 1);
+    vbytes_store_u16(b + 16, 1);
+    vbytes_store_u16(b + 18, o->machine);
+    vbytes_store_u32(b + 20, 1);
+    vbytes_store_u64(b + 40, w->shoff);
+    vbytes_store_u16(b + 52, 64);
+    vbytes_store_u16(b + 58, 64);
+    vbytes_store_u16(b + 60, static_cast<uint16_t>(w->nshdr));
+    vbytes_store_u16(b + 62, 1);
     /* section data */
     for (uint32_t s = 1; s < ns; s++) {
         obj::ElfSec *se = obj::elf_sec(o, s);
@@ -483,12 +462,12 @@ void elf_emit(obj::ElfObj *o, uint8_t *b)
                 SttTls; /* MC: labels in a TLS section (CombineSymbolTypes keeps TLS over OBJECT) */
         if (type == obj::SttGnuIfunc || s->bind == 10)
             b[7] = 3; /* ELFOSABI_GNU (MC) */
-        p32(y, s->size_sub);
+        vbytes_store_u32(y, s->size_sub);
         y[4] = static_cast<uint8_t>(s->bind << 4 | type);
         y[5] = s->vis;
-        p16(y + 6, shndx);
-        p64(y + 8, val);
-        p64(y + 16, size);
+        vbytes_store_u16(y + 6, shndx);
+        vbytes_store_u64(y + 8, val);
+        vbytes_store_u64(y + 16, size);
     }
     /* rela */
     for (uint32_t s = 1; s < ns; s++) {
@@ -498,12 +477,13 @@ void elf_emit(obj::ElfObj *o, uint8_t *b)
         uint8_t *r = b + w->relaoff[s];
         for (uint32_t i = w->relbeg[s]; i < w->relbeg[s + 1]; i++, r += 24) {
             Rel *e = &w->rel[i];
-            p64(r, e->off);
-            p64(r + 8, static_cast<uint64_t>(
-                           e->sym ? obj::elf_symp(o, e->sym)->idx : 0)
-                               << 32 |
-                           e->type);
-            p64(r + 16, static_cast<uint64_t>(e->addend));
+            vbytes_store_u64(r, e->off);
+            vbytes_store_u64(r + 8,
+                             static_cast<uint64_t>(
+                                 e->sym ? obj::elf_symp(o, e->sym)->idx : 0)
+                                     << 32 |
+                                 e->type);
+            vbytes_store_u64(r + 16, static_cast<uint64_t>(e->addend));
         }
     }
     memcpy(b + w->stroff, w->strtab, w->strsize);
@@ -516,15 +496,15 @@ void elf_emit(obj::ElfObj *o, uint8_t *b)
         if (se->gidx) {
             uint8_t *g = b + w->goff[s];
             uint64_t n = 4;
-            p32(g, se->comdat);
+            vbytes_store_u32(g, se->comdat);
             for (uint32_t k = s; k < ns; k++) {
                 obj::ElfSec *m = obj::elf_sec(o, k);
                 if (m->group != se->group)
                     continue;
-                p32(g + n, m->idx);
+                vbytes_store_u32(g + n, m->idx);
                 n += 4;
                 if (m->rela_idx) {
-                    p32(g + n, m->rela_idx);
+                    vbytes_store_u32(g + n, m->rela_idx);
                     n += 4;
                 }
             }

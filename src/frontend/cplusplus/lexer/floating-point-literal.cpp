@@ -6,6 +6,7 @@
  *         decimal-floating-point-literal
  *         hexadecimal-floating-point-literal
  */
+#include "common/hash.h"
 #include "common/int128.h"
 #include <array>
 #include <bit>
@@ -87,9 +88,8 @@ common::UInt128 round_to_format(RoundedLiterals *cache, const char *s, size_t n,
 {
     if (!cache || n > sizeof cache->slots[0].spelling)
         return round_to_format_exactly(s, n, f);
-    uint32_t h = static_cast<uint32_t>(f.fraction_bits) * 0x9E3779B1u;
-    for (size_t i = 0; i < n; i++)
-        h = (h ^ static_cast<unsigned char>(s[i])) * 0x01000193u;
+    uint32_t h = common::hash_u64(common::pair_key(
+        static_cast<uint32_t>(f.fraction_bits), common::hash_bytes(s, n)));
     RoundedLiterals::Slot &r = cache->slots[h >> 24];
     if (r.length == n && r.fraction_bits == f.fraction_bits &&
         !memcmp(r.spelling.data(), s, n))

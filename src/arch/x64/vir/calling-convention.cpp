@@ -3,6 +3,7 @@
  * xmm0-xmm3), else at 16 + 8g above the frame base (the caller's 32 bytes of shadow space below it). */
 
 #include <algorithm>
+#include "common/bytes.h"
 #include "common/keep-extremum.h"
 
 #include "lowering-internal.h"
@@ -38,7 +39,7 @@ bool X64Arguments::group_is_stacked()
     int align = 1 << VIR_GROUP_ALIGN_LOG2(w1);
     common::keep_max(stack_alignment, static_cast<uint32_t>(align));
     /* (from the area's start) */
-    at.stack = ((at.stack - 16 + align - 1) & -align) + 16;
+    at.stack = common::align_up_power(at.stack - 16, align) + 16;
     return true;
 }
 

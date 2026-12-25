@@ -25,8 +25,8 @@ struct RecordSlotCells {
     common::vector<RecordSlotRange> cells, writes;
     common::vector<int64_t> write_ends;
     common::vector<uint8_t> flags;
-    uint32_t count;
-    bool has_multi_range, valid;
+    uint32_t count = 0;
+    bool has_multi_range = false, valid = false;
 };
 /* Reusable caller-owned scratch: begin resets facts without freeing capacity.
  * First submit all accesses and escaped allocation IDs, then submit details

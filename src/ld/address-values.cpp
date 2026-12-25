@@ -97,7 +97,7 @@ VPRIV uint64_t expression_value_resolve(ld::Context *ctx, ld::ExpressionValue v)
     default:
         x = v.value;
     }
-    return ld::value_align_up(x, v.alignment);
+    return valign_up(x, v.alignment);
 }
 VPRIV uint64_t expression_value_section_offset(ld::Context *ctx,
                                                ld::ExpressionValue v)

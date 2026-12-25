@@ -1,6 +1,7 @@
 /*
  * vcc lexer, see lex.h.
  */
+#include "common/format.h"
 #include "port/clock.h"
 #include <algorithm>
 #include "common/keep-extremum.h"
@@ -750,17 +751,6 @@ static bool character_is_c11_identifier(uint32_t c, bool first)
     return false;
 }
 
-static inline int hex_digit_value(uint8_t c)
-{
-    if (c >= '0' && c <= '9')
-        return c - '0';
-    c |= 0x20;
-    if (c >= 'a' && c <= 'f') {
-        return c - 'a' + 10;
-    }
-    return -1;
-}
-
 /*
  * Length of an identifier character outside ASCII at p: a UCN (\uXXXX,
  * \UXXXXXXXX) or a UTF-8 sequence for an allowed code point; else 0.
@@ -782,7 +772,7 @@ static size_t identifier_extended_length(const char *s, size_t p, bool first)
         if (!n)
             return 0;
         for (size_t i = 0; i < n; i++) {
-            int h = lex::hex_digit_value(u[2 + i]);
+            int h = common::hex_digit_value(u[2 + i]);
 
             if (h < 0)
                 return 0;
@@ -1631,8 +1621,8 @@ l_bslash:
     } else {
         q = 0;
     }
-    for (a = 0;
-         a < q && lex::hex_digit_value(static_cast<uint8_t>(s[p + 2 + a])) >= 0;
+    for (a = 0; a < q && common::hex_digit_value(
+                             static_cast<uint8_t>(s[p + 2 + a])) >= 0;
          a++)
         ;
     if (q && a == q) {

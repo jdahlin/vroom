@@ -21,6 +21,7 @@
 /* a function or object one part defines and another uses */
 #define VPRIV
 
+#include "common/bytes.h"
 #include "common/hash-table.h"
 #include "common/indexed-table.h"
 #include "common/attributes.h"
@@ -1071,35 +1072,6 @@ VPRIV int relocatable_link(ld::Context *ctx);
 VPRIV bool first_input_is_macho(int argc, char **argv, port::Dir dirfd);
 
 /* ---- small helpers every part inlines ---- */
-
-/* unaligned 32/64-bit loads and stores, alignment */
-static inline uint32_t u32_load(const void *p)
-{
-    uint32_t v = 0;
-    memcpy(&v, p, 4);
-    return v;
-}
-static inline void u32_store(void *p, uint32_t v)
-{
-    memcpy(p, &v, 4);
-}
-static inline void u64_store(void *p, uint64_t v)
-{
-    memcpy(p, &v, 8);
-}
-static inline uint64_t value_align_up(uint64_t v, uint64_t a)
-{
-    if (a <= 1) {
-        return v;
-    }
-    return (v + a - 1) & ~(a - 1);
-}
-/* smallest x >= v with x % a == skew % a (llvm::alignTo with skew) */
-static inline uint64_t value_align_skew(uint64_t v, uint64_t a, uint64_t skew)
-{
-    skew %= a;
-    return ((v + a - 1 - skew) / a) * a + skew;
-}
 
 static inline uint32_t name_hash(const char *s, size_t n)
 {

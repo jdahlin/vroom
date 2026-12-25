@@ -1,6 +1,7 @@
 /*
  * types.cpp: making, finding and spelling types (types.h).
  */
+#include "common/hash.h"
 #include "types.h"
 
 #include "program.h"
@@ -68,13 +69,6 @@ TypeTable::TypeTable(Unit &crate_unit, Program &crate_program)
 
 /* ---- making ---- */
 
-static uint64_t mixed(uint64_t hash, uint64_t value)
-{
-    constexpr uint64_t multiplier = 0x9e3779b97f4a7c15;
-    hash = (hash ^ value) * multiplier;
-    return hash ^ (hash >> 29);
-}
-
 static uint64_t address_of(const void *p)
 {
     return std::bit_cast<uintptr_t>(p); /* hashed alone */
@@ -83,21 +77,21 @@ static uint64_t address_of(const void *p)
 uint64_t TypeTable::Interned::hashed() const
 {
     const Type &t = *type;
-    uint64_t hash =
-        mixed(static_cast<uint64_t>(t.kind),
-              t.bits + (uint64_t{t.is_signed} << 8) +
-                  (uint64_t{t.is_size} << 9) + (uint64_t{t.is_mutable} << 10) +
-                  (uint64_t{t.convention.is_unsafe} << 11) +
-                  (uint64_t{t.convention.is_c} << 12) +
-                  (uint64_t{t.convention.is_variadic} << 13));
-    hash = mixed(hash, t.length);
-    hash = mixed(hash, address_of(t.element));
-    hash = mixed(hash, address_of(t.adt));
-    hash = mixed(hash, address_of(t.function));
-    hash = mixed(hash, address_of(t.closure));
-    hash = mixed(hash, address_of(t.trait));
+    uint64_t hash = common::hash_combine(
+        static_cast<uint64_t>(t.kind),
+        t.bits + (uint64_t{t.is_signed} << 8) + (uint64_t{t.is_size} << 9) +
+            (uint64_t{t.is_mutable} << 10) +
+            (uint64_t{t.convention.is_unsafe} << 11) +
+            (uint64_t{t.convention.is_c} << 12) +
+            (uint64_t{t.convention.is_variadic} << 13));
+    hash = common::hash_combine(hash, t.length);
+    hash = common::hash_combine(hash, address_of(t.element));
+    hash = common::hash_combine(hash, address_of(t.adt));
+    hash = common::hash_combine(hash, address_of(t.function));
+    hash = common::hash_combine(hash, address_of(t.closure));
+    hash = common::hash_combine(hash, address_of(t.trait));
     for (const Type *argument : t.arguments)
-        hash = mixed(hash, address_of(argument));
+        hash = common::hash_combine(hash, address_of(argument));
     return hash;
 }
 

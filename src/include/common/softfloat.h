@@ -8,6 +8,8 @@
    codegen/ each include it. */
 #ifndef VCC_COMMON_SOFTFLOAT_H
 #define VCC_COMMON_SOFTFLOAT_H
+#include "common/bytes.h"
+#include "common/format.h"
 #include "common/int128.h"
 #include <algorithm>
 #include <bit>
@@ -46,16 +48,8 @@ F128_UNUSED static bool softfloat_nan_payload(const char *text, int p,
             valid = false;
     }
     for (; *text; text++) {
-        unsigned digit = 0;
-        if (*text >= '0' && *text <= '9') {
-            digit = static_cast<unsigned>(*text - '0');
-        } else if (*text >= 'a' && *text <= 'f') {
-            digit = static_cast<unsigned>(*text - 'a' + 10);
-        } else if (*text >= 'A' && *text <= 'F') {
-            digit = static_cast<unsigned>(*text - 'A' + 10);
-        } else {
-            digit = base;
-        }
+        const auto digit =
+            static_cast<unsigned>(common::hex_digit_value(*text));
         if (digit >= base || payload > (UINT64_MAX - digit) / base) {
             valid = false;
             break;
@@ -575,18 +569,15 @@ F128_UNUSED static void softfloat_to_x87(F128U a, uint8_t *out)
 
     if (e)
         m |= 1ull << 63; /* normal, infinity and NaN: the integer bit set */
-    for (int i = 0; i < 8; i++)
-        out[i] = static_cast<uint8_t>(m >> (8 * i));
-    out[8] = static_cast<uint8_t>(se), out[9] = static_cast<uint8_t>(se >> 8);
+    vbytes_store_u64(out, m);
+    vbytes_store_u16(out + 8, static_cast<uint16_t>(se));
 }
 
 /* softfloat_to_x87's inverse: the ten bytes as the value held here */
 F128_UNUSED static F128U softfloat_of_x87(const uint8_t *in)
 {
-    uint64_t m = 0;
-    for (int i = 0; i < 8; i++)
-        m |= static_cast<uint64_t>(in[i]) << (8 * i);
-    unsigned se = in[8] | static_cast<unsigned>(in[9]) << 8;
+    uint64_t m = vbytes_load_u64(in);
+    unsigned se = vbytes_load_u16(in + 8);
     return static_cast<F128U>(se) << 112 |
            static_cast<F128U>(m & ((1ull << 63) - 1)) << 49;
 }
@@ -832,17 +823,12 @@ F128_UNUSED static F128U softfloat_parse_with_precision(const char *s, size_t n,
         bool sticky = false, frac = false, eneg = false;
 
         for (i += 2; i < n; i++) {
-            int d = 0;
-
             if (s[i] == '.') {
                 frac = true;
                 continue;
             }
-            if (s[i] >= '0' && s[i] <= '9')
-                d = s[i] - '0';
-            else if ((s[i] | 32) >= 'a' && (s[i] | 32) <= 'f')
-                d = (s[i] | 32) - 'a' + 10;
-            else
+            const int d = common::hex_digit_value(s[i]);
+            if (d < 0)
                 break;
             if (!(m >> 120)) {
                 m = m << 4 | static_cast<unsigned>(d);

@@ -27,7 +27,7 @@ VPRIV common::vector<ld::EhFrameRecord> eh_frame_records_split(ld::Context *ctx,
     uint32_t r = 0;
 
     for (uint64_t off = 0; off + 4 <= is->size;) {
-        uint32_t len = ld::u32_load(is->data + off);
+        uint32_t len = vbytes_load_u32(is->data + off);
 
         if (len == 0xffffffffu) {
             ld::error_report(
@@ -45,7 +45,7 @@ VPRIV common::vector<ld::EhFrameRecord> eh_frame_records_split(ld::Context *ctx,
             v.release();
             return v;
         }
-        uint32_t id = ld::u32_load(is->data + off + 4);
+        uint32_t id = vbytes_load_u32(is->data + off + 4);
         ld::EhFrameRecord e = {.offset = static_cast<uint32_t>(off),
                                .size = len + 4,
                                .is_cie = id == 0};

@@ -7,6 +7,7 @@
  * A symbol or label operand becomes a fixup recorded in the ElfObj (never a number here), so
  * relaxation and relocation stay in the object.  Pending literal pools live in the context
  * (a->literal_pools) and are written by .ltorg (a64_as_pools_ltorg) or at as_end (a64_as_pools_flush).  A malformed statement fails the assembly through as_error_report. */
+#include "common/bytes.h"
 #include "port/strings.h"
 #include <array>
 #include <bit>
@@ -960,10 +961,7 @@ put:;
     obj::elf_code(o, a->fragment_current);
     uint64_t off = obj::elf_frag(o, a->fragment_current)->size;
     uint8_t *q = obj::elf_grow(o, a->fragment_current, 4);
-    q[0] = static_cast<uint8_t>(w);
-    q[1] = static_cast<uint8_t>(w >> 8);
-    q[2] = static_cast<uint8_t>(w >> 16);
-    q[3] = static_cast<uint8_t>(w >> 24);
+    vbytes_store_u32(q, w);
     if (fx.type)
         obj::elf_fixup(o, a->fragment_current, off, q, fx.type, fx.v);
     if (as::trace_level)

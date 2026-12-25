@@ -7,6 +7,7 @@
  * against glibc and run.  A TU that does not link (the suites' runtime is not linked), has constructors, or that
  * v++ rejects is not checked.  (arm64: on an arm64 host, or under VTEST_QEMU=1; a result of 32 bits or fewer is compared in its low half.)
  */
+#include "common/hash.h"
 #include "../virtest/virtest.h"
 #include "port/fd.h"
 #include "check.h"
@@ -46,14 +47,6 @@ struct Context {
 
 Context context;
 
-uint64_t splitmix(uint64_t *state)
-{
-    uint64_t z = (*state += 0x9e3779b97f4a7c15ULL);
-    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
-    z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
-    return z ^ (z >> 31);
-}
-
 enum class Kind { Int, F32, F64 };
 
 struct Signature {
@@ -67,19 +60,20 @@ uint64_t sample(Kind kind, uint64_t *state)
     if (kind == Kind::Int) {
         const std::array<uint64_t, 11> pool = {
             0, 1, 2, 7, 100, ~0ULL, ~99ULL, 0x7fffffff, 0x80000000, 0, 0};
-        uint64_t pick = splitmix(state) % pool.size();
+        uint64_t pick = common::splitmix64(state) % pool.size();
         if (pick == 9)
-            return splitmix(state);
+            return common::splitmix64(state);
         if (pick == 10)
-            return splitmix(state) & 0xffff;
+            return common::splitmix64(state) & 0xffff;
         return pool[pick];
     }
     const std::array<double, 6> pool = {0.0, 1.0, -2.5, 0.1, 1e9, 0.0};
-    uint64_t pick = splitmix(state) % pool.size();
+    uint64_t pick = common::splitmix64(state) % pool.size();
     double x = pool[pick];
     if (pick == 5)
         x = static_cast<double>(
-                static_cast<int64_t>(splitmix(state) % 2000000) - 1000000) /
+                static_cast<int64_t>(common::splitmix64(state) % 2000000) -
+                1000000) /
             1000.0;
     if (kind == Kind::F32) {
         auto f = static_cast<float>(x);

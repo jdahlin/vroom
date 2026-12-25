@@ -20,6 +20,8 @@
  * program (standard opcodes 6.2.5.2, extended 6.2.5.3, special 6.2.5.1), 7.22 the encodings.
  * The names (dwarf::DW_*, the header's fields) are the specification's. */
 #include <array>
+#include "common/format.h"
+#include "common/bytes.h"
 #include "port/fd.h"
 #include "common/literal.h"
 #include "common/dwarf.h"
@@ -41,12 +43,7 @@ static int dwarf_number_parse(as::Context *a, const char **pp, const char *e,
     if (p + 1 < e && p[0] == '0' && (p[1] | 0x20) == 'x') {
         p += 2;
         while (p < e && as::char_is_hex_digit(static_cast<unsigned char>(*p))) {
-            x = x * 16 +
-                static_cast<uint64_t>(
-                    as::char_is_digit(static_cast<unsigned char>(*p))
-                        ? *p - '0'
-                        : as::char_to_lower(static_cast<unsigned char>(*p)) -
-                              'a' + 10);
+            x = x * 16 + static_cast<uint64_t>(common::hex_digit_value(*p));
             p++;
         }
     } else
@@ -127,23 +124,8 @@ VPRIV int directive_file(as::Context *a, const char *p, const char *e)
             if (p - s != 32)
                 return as::error_report(a, "invalid MD5 checksum specified");
             for (int i = 0; i < 16; i++) {
-                int h;
-                if (as::char_is_digit(static_cast<unsigned char>(s[2 * i]))) {
-                    h = s[2 * i] - '0';
-                } else {
-                    h = as::char_to_lower(
-                            static_cast<unsigned char>(s[2 * i])) -
-                        'a' + 10;
-                }
-                int l;
-                if (as::char_is_digit(
-                        static_cast<unsigned char>(s[2 * i + 1]))) {
-                    l = s[2 * i + 1] - '0';
-                } else {
-                    l = as::char_to_lower(
-                            static_cast<unsigned char>(s[2 * i + 1])) -
-                        'a' + 10;
-                }
+                const int h = common::hex_digit_value(s[2 * i]);
+                const int l = common::hex_digit_value(s[2 * i + 1]);
                 md5[static_cast<size_t>(i)] = static_cast<uint8_t>(h << 4 | l);
             }
             hasmd5 = 1;
@@ -712,9 +694,7 @@ static void md5(const uint8_t *msg, size_t len, uint8_t out[16])
             }
         }
         if (last) /* the last block: the length in bits */
-            for (int i = 0; i < 8; i++)
-                blk[static_cast<size_t>(56 + i)] = static_cast<uint8_t>(
-                    (static_cast<uint64_t>(len) * 8) >> (8 * i));
+            vbytes_store_u64(blk.data() + 56, static_cast<uint64_t>(len) * 8);
         for (int i = 0; i < 16; i++)
             w[static_cast<size_t>(i)] =
                 static_cast<uint32_t>(blk[static_cast<size_t>(4 * i)]) |
@@ -1028,8 +1008,8 @@ static void gen_dwarf_put(obj::ElfObj *o, uint32_t sec, const as::ByteSpan *b,
 
 static void gen_put(as::ByteSpan *b, uint64_t v, int n)
 {
-    for (int i = 0; i < n; i++)
-        b->p[b->n++] = static_cast<uint8_t>(v >> (8 * i));
+    common::bytes_store(b->p + b->n, v, n);
+    b->n += static_cast<size_t>(n);
 }
 static void gen_string(as::ByteSpan *b, const char *s, size_t n)
 {

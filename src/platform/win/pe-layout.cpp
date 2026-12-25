@@ -228,7 +228,7 @@ static bool pe_idata_create()
                 size_t ln = strlen(f->external_name);
                 ld::PeChunk *h =
                     pe_synth(ld::PeChunkHintName,
-                             static_cast<uint32_t>(pe_align_up(ln + 3, 2)), 2);
+                             static_cast<uint32_t>(valign_up(ln + 3, 2)), 2);
                 h->str = f->external_name;
                 h->value = f->hint;
                 lk = pe_synth(ld::PeChunkLookup, 8, 8);
@@ -480,7 +480,7 @@ static void pe_runtime_pseudo_relocs()
             for (uint32_t r = 0; r < c->nrelocs; r++) {
                 const uint8_t *rel =
                     c->relocs + static_cast<size_t>(r) * CoffRelocationSize;
-                uint32_t ix = pe_rd32(rel + 4);
+                uint32_t ix = vbytes_load_u32(rel + 4);
                 ld::PeSymbol *t = nullptr;
                 if (ix < f->nsyms) {
                     t = f->syms[ix];
@@ -493,7 +493,7 @@ static void pe_runtime_pseudo_relocs()
                                      : static_cast<ld::PeChunk *>(nullptr))
                           : t->chunk))
                     continue;
-                uint16_t type = pe_rd16(rel + 8);
+                uint16_t type = vbytes_load_u16(rel + 8);
                 int bits = 0;
                 if (type == ImageRelAmd64Addr64) {
                     bits = 64;
@@ -518,7 +518,7 @@ static void pe_runtime_pseudo_relocs()
                             pe_file_name(f), t->name, bits);
                 PePseudoReloc pr = {.sym = t,
                                     .target = c,
-                                    .offset = pe_rd32(rel),
+                                    .offset = vbytes_load_u32(rel),
                                     .flags = static_cast<uint32_t>(bits)};
                 rels.push_back(pr);
             }
@@ -790,13 +790,13 @@ static void pe_baserel_blocks(PeBaserel *v, uint32_t n)
         uint32_t page = v[i].rva & ~0xfffu, j = i;
         while (j < n && (v[j].rva & ~0xfffu) == page)
             j++;
-        auto size = static_cast<uint32_t>(pe_align_up((j - i) * 2 + 8, 4));
+        auto size = static_cast<uint32_t>(valign_up((j - i) * 2 + 8, 4));
         ld::PeChunk *c = pe_synth(ld::PeChunkBaserelBlock, size, 4);
         c->bytes = static_cast<uint8_t *>(pe_memory.allocate_zeroed(size));
-        pe_wr32(c->bytes, page);
-        pe_wr32(c->bytes + 4, size);
+        vbytes_store_u32(c->bytes, page);
+        vbytes_store_u32(c->bytes + 4, size);
         for (uint32_t k = i; k < j; k++)
-            pe_wr16(
+            vbytes_store_u16(
                 c->bytes + 8 + (k - i) * 2,
                 static_cast<uint16_t>(static_cast<uint32_t>(v[k].type << 12) |
                                       (v[k].rva - page)));
@@ -825,9 +825,9 @@ static void pe_add_baserels()
             for (uint32_t r = 0; r < c->nrelocs; r++) {
                 const uint8_t *rel =
                     c->relocs + static_cast<size_t>(r) * CoffRelocationSize;
-                if (pe_rd16(rel + 8) != ImageRelAmd64Addr64)
+                if (vbytes_load_u16(rel + 8) != ImageRelAmd64Addr64)
                     continue;
-                uint32_t ix = pe_rd32(rel + 4);
+                uint32_t ix = vbytes_load_u32(rel + 4);
                 ld::PeSymbol *t = nullptr;
                 if (ix < c->file->nsyms) {
                     t = c->file->syms[ix];
@@ -836,7 +836,7 @@ static void pe_add_baserels()
                 }
                 if (!t || t->kind == ld::PeSymAbsolute)
                     continue;
-                PeBaserel b = {.rva = c->rva + pe_rd32(rel),
+                PeBaserel b = {.rva = c->rva + vbytes_load_u32(rel),
                                .type = ImageRelBasedDir64};
                 v.push_back(b);
             }
@@ -850,12 +850,12 @@ static void pe_add_baserels()
 static void pe_assign_addresses()
 {
     pe_size_of_headers = static_cast<uint32_t>(
-        pe_align_up(PeDosHeaderSize + 56 + 4 + CoffFileHeaderSize +
-                        Pe32plusOptionalHeaderSize +
-                        CoffSectionHeaderSize * pe_outputs.size(),
-                    cfg.file_align));
+        valign_up(PeDosHeaderSize + 56 + 4 + CoffFileHeaderSize +
+                      Pe32plusOptionalHeaderSize +
+                      CoffSectionHeaderSize * pe_outputs.size(),
+                  cfg.file_align));
     pe_file_size = pe_size_of_headers;
-    uint64_t rva = pe_align_up(pe_size_of_headers, cfg.section_align);
+    uint64_t rva = valign_up(pe_size_of_headers, cfg.section_align);
     for (auto *o : pe_outputs) {
         if (o == pe_reloc)
             pe_add_baserels();
@@ -863,12 +863,12 @@ static void pe_assign_addresses()
         o->rva = static_cast<uint32_t>(rva);
         for (uint32_t ci = 0; ci < o->chunks.size(); ci++) {
             ld::PeChunk *c = o->chunks[ci];
-            vsize = pe_align_up(vsize, c->align);
+            vsize = valign_up(vsize, c->align);
             c->rva = static_cast<uint32_t>(rva + vsize);
             c->os = o;
             vsize += c->size;
             if (c->has_data)
-                raw = pe_align_up(vsize, cfg.file_align);
+                raw = valign_up(vsize, cfg.file_align);
         }
         if (vsize > UINT32_MAX)
             pe_error("section larger than 4 GiB: %s", o->name);
@@ -876,11 +876,10 @@ static void pe_assign_addresses()
         o->raw_size = static_cast<uint32_t>(raw);
         if (raw)
             o->file_offset = static_cast<uint32_t>(pe_file_size);
-        rva += pe_align_up(vsize, cfg.section_align);
-        pe_file_size += pe_align_up(raw, cfg.file_align);
+        rva += valign_up(vsize, cfg.section_align);
+        pe_file_size += valign_up(raw, cfg.file_align);
     }
-    pe_size_of_image =
-        static_cast<uint32_t>(pe_align_up(rva, cfg.section_align));
+    pe_size_of_image = static_cast<uint32_t>(valign_up(rva, cfg.section_align));
     if (rva > UINT32_MAX)
         pe_error("image larger than 4 GiB");
 }

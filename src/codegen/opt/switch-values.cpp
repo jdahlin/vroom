@@ -10,6 +10,7 @@
  * adapters in walk/switch-values.c and arm64.
  */
 #include <array>
+#include "common/bytes.h"
 #include "common/literal.h"
 #include "../codegen-internal.h"
 #include "common/span.h"
@@ -260,9 +261,8 @@ VPRIV bool em_switch_values_queue(CodegenContext *e, uint32_t n,
     t->bytes = r->element_bytes;
     t->next = nullptr;
     for (unsigned i = 0; i < r->slots; i++)
-        for (unsigned b = 0; b < r->element_bytes; b++)
-            switch_value_bytes(t)[i * r->element_bytes + b] =
-                static_cast<unsigned char>(r->values[i] >> (8 * b));
+        common::bytes_store(switch_value_bytes(t) + i * r->element_bytes,
+                            r->values[i], static_cast<int>(r->element_bytes));
     EmSwitchValuesData **tail = &e->switch_values;
     while (*tail)
         tail = &(*tail)->next;

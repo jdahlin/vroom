@@ -20,7 +20,7 @@ VPRIV void input_section_write(void *arg, size_t j)
     case ld::LdSectionKindNormal:
         memcpy(dst, is->data, is->size);
         if (is->eh_frame_cie_piece) /* an FDE's CIE pointer: from the field to its CIE */
-            ld::u32_store(
+            vbytes_store_u32(
                 dst + 4,
                 static_cast<uint32_t>(ld::input_section_address(ctx, si, 4) -
                                       ld::input_section_address(
@@ -56,8 +56,9 @@ VPRIV void input_section_write(void *arg, size_t j)
             uint64_t s = ld::a64_ld_thunk_destination(ctx, t),
                      p = ld::a64_ld_thunk_address(ctx, t);
             if (!ctx->relocations.thunks[t].is_long) {
-                ld::u32_store(b, 0x14000000 | static_cast<uint32_t>(
-                                                  ((s - p) & 0x0ffffffc) >> 2));
+                vbytes_store_u32(
+                    b, 0x14000000 |
+                           static_cast<uint32_t>(((s - p) & 0x0ffffffc) >> 2));
                 continue;
             }
             auto pg = static_cast<int64_t>((s & ~0xfffULL) - (p & ~0xfffULL));
@@ -65,10 +66,10 @@ VPRIV void input_section_write(void *arg, size_t j)
             uint32_t adrp =
                 0x90000010 | static_cast<uint32_t>((imm & 3) << 29 |
                                                    ((imm >> 2) & 0x7ffff) << 5);
-            ld::u32_store(b, adrp);
-            ld::u32_store(b + 4, 0x91000210 | static_cast<uint32_t>(s & 0xfff)
-                                                  << 10);
-            ld::u32_store(b + 8, 0xd61f0200);
+            vbytes_store_u32(b, adrp);
+            vbytes_store_u32(b + 4, 0x91000210 |
+                                        static_cast<uint32_t>(s & 0xfff) << 10);
+            vbytes_store_u32(b + 8, 0xd61f0200);
         }
         break;
     }
@@ -94,7 +95,7 @@ VPRIV void input_section_write(void *arg, size_t j)
                 if (uint64_t plt = ld::ifunc_plt_global(ctx, g))
                     v = plt; /* an ifunc: its address is its PLT entry */
             }
-            ld::u64_store(dst + 8 * k, v);
+            vbytes_store_u64(dst + 8 * k, v);
             if (ld::got_slot_is_symbolic(ctx, g)) {
                 dyn[nd].r_offset = ld::input_section_address(ctx, si, 8 * k);
                 auto kind = ld::DynRelocKind::GlobDat;
@@ -134,7 +135,7 @@ VPRIV void input_section_write(void *arg, size_t j)
             uint64_t at =
                 8 * (static_cast<uint64_t>(ctx->output.got_symbols.size()) + k);
 
-            ld::u64_store(dst + at, v);
+            vbytes_store_u64(dst + at, v);
             if (ctx->relocations.pic && !abs) {
                 dyn[nd].r_offset = ld::input_section_address(ctx, si, at);
                 dyn[nd].r_info =
@@ -152,7 +153,7 @@ VPRIV void input_section_write(void *arg, size_t j)
             uint32_t dynsym = 0;
             bool symbolic = false;
 
-            ld::u64_store(dst + at, 0);
+            vbytes_store_u64(dst + at, 0);
             if (e.global != LD_NONE) {
                 symbolic = ld::tls_pair_is_symbolic(ctx, e.global);
                 dynsym = ctx->symbols.globals[e.global].dynamic_index;
@@ -180,17 +181,17 @@ VPRIV void input_section_write(void *arg, size_t j)
                     static_cast<uint64_t>(dynsym) << 32 |
                     ld::dyn_reloc_type(ctx, ld::DynRelocKind::DtpOff);
                 dyn[nd++].r_addend = 0;
-                ld::u64_store(dst + at + 8, 0);
+                vbytes_store_u64(dst + at + 8, 0);
             } else {
-                ld::u64_store(dst + at + 8, offset);
+                vbytes_store_u64(dst + at + 8, offset);
             }
         }
         break;
     }
     case ld::LdSectionKindBuildId:
-        ld::u32_store(dst, 4);
-        ld::u32_store(dst + 4, static_cast<uint32_t>(is->size) - 16);
-        ld::u32_store(dst + 8, 3);
+        vbytes_store_u32(dst, 4);
+        vbytes_store_u32(dst + 4, static_cast<uint32_t>(is->size) - 16);
+        vbytes_store_u32(dst + 8, 3);
         memcpy(dst + 12, "GNU", 4);
         break;
     default:

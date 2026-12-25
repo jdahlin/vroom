@@ -10,6 +10,7 @@
 
 #include <stdint.h>
 
+#include "common/hash.h"
 #include "../model/type.h"
 #include "frontend/cplusplus/hash-table.h"
 #include "table.h"
@@ -172,8 +173,8 @@ class TypeInterner
                uint64_t{f.variadic} << 60 | uint64_t{f.non_throwing} << 61 |
                uint64_t{f.dependent_noexcept} << 62;
         key ^= uint64_t{static_cast<uint8_t>(f.convention)} << 49;
-        key ^= uint64_t{record.bound} * 0xff51afd7ed558ccdULL;
-        return common::hash_u64(key);
+        return static_cast<uint32_t>(
+            common::hash_combine(common::hash_combine(0, record.bound), key));
     }
     Table<CompoundTypeIndex, CompoundTypeRecord> records;
     HashIndex slots;

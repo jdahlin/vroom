@@ -148,8 +148,8 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
                     DBAD("%s: invalid .gnu.version_d", d->path);
                 const uint8_t *e = b + vd->sh_offset + off;
                 uint16_t ndx = 0;
-                uint32_t aux = ld::u32_load(e + 12),
-                         next = ld::u32_load(e + 16);
+                uint32_t aux = vbytes_load_u32(e + 12),
+                         next = vbytes_load_u32(e + 16);
 
                 memcpy(&ndx, e + 4, 2);
                 ndx &= 0x7fff;
@@ -158,7 +158,7 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
                 } else {
                     if (!common::checked_range(off + aux, 8, vd->sh_size))
                         DBAD("%s: invalid .gnu.version_d", d->path);
-                    uint32_t nm = ld::u32_load(e + aux);
+                    uint32_t nm = vbytes_load_u32(e + aux);
 
                     if (nm >= d->dstrsz)
                         DBAD("%s: invalid version name", d->path);

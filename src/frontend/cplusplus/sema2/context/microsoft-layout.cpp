@@ -9,15 +9,11 @@
 #include <algorithm>
 #include <stdint.h>
 
+#include "common/bytes.h"
 #include "class-layout.h"
 
 namespace cplusplus::sema2
 {
-
-static uint64_t rounded(uint64_t offset, uint32_t alignment)
-{
-    return (offset + alignment - 1) / alignment * alignment;
-}
 
 /* a virtual table pointer of its own: no base lends one */
 static bool own_virtual_pointer(Class c)
@@ -57,7 +53,7 @@ void MicrosoftClassLayout::run()
         return;
     uint64_t shift = 0;
     if (own)
-        shift = rounded(pointer.size, std::max(required, alignment));
+        shift = valign_up(pointer.size, std::max(required, alignment));
     /* (once more, to record every offset moved) */
     if (shift && !place(shift))
         return;
@@ -107,7 +103,7 @@ bool MicrosoftClassLayout::place_base(BaseClass base, uint64_t shift)
     uint32_t wanted = capped(type.alignment());
     alignment = std::max(alignment, wanted);
     required = std::max(required, type.required_alignment());
-    size = rounded(size, std::max(wanted, type.required_alignment()));
+    size = valign_up(size, std::max(wanted, type.required_alignment()));
     base.place(context, shift + size);
     size += type.nonvirtual_size();
     previous = type;
@@ -197,7 +193,7 @@ MicrosoftClassLayout::place_bit_field(const BitField &field)
         size = std::max(size, field.type.size);
         return {};
     }
-    uint64_t unit = rounded(size, field.type.alignment);
+    uint64_t unit = valign_up(size, field.type.alignment);
     size = unit + field.type.size;
     alignment = std::max(alignment, field.type.alignment);
     bits_left = bits - field.width;
@@ -213,7 +209,7 @@ void MicrosoftClassLayout::end_unit(const BitField &field)
         size = std::max(size, field.type.size);
         return;
     }
-    size = rounded(size, field.type.alignment);
+    size = valign_up(size, field.type.alignment);
     alignment = std::max(alignment, field.type.alignment);
 }
 
@@ -257,7 +253,7 @@ bool MicrosoftClassLayout::place_member(DataMember member, uint64_t shift)
     alignment = std::max(alignment, wanted);
     uint64_t offset = 0;
     if (!union_)
-        offset = rounded(size, wanted);
+        offset = valign_up(size, wanted);
     member.place(context, shift + offset);
     size = std::max(size, offset + natural->size);
     return true;
@@ -267,12 +263,12 @@ bool MicrosoftClassLayout::place_member(DataMember member, uint64_t shift)
    big as it is aligned, and takes none as a base */
 void MicrosoftClassLayout::finalize(uint64_t shift)
 {
-    uint64_t taken = rounded(shift + size, capped(alignment));
+    uint64_t taken = valign_up(shift + size, capped(alignment));
     /* (the class's own __declspec(align) and alignas come in here: they move
        nothing within it) */
     required = std::max(required, c.symbol_attributes().alignment);
     alignment = std::max(alignment, required);
-    uint64_t total = rounded(taken, std::max(capped(alignment), required));
+    uint64_t total = valign_up(taken, std::max(capped(alignment), required));
     if (!total) {
         total = alignment;
         ends_with_empty = true;

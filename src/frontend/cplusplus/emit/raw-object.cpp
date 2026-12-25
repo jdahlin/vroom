@@ -1,6 +1,7 @@
 /* raw-object.cpp: a constant-initialized object as its bytes, from the analysis alone (raw-object.h) */
 #include <algorithm>
 
+#include "common/bytes.h"
 #include "frontend/cplusplus/c-headers.h"
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/constant-data.h"
@@ -318,8 +319,7 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
                 for (uint32_t i = 0; i < 10; i++)
                     bytes[base + i] = x87[i];
             } else {
-                for (uint32_t i = 0; i < 16; i++)
-                    bytes[base + i] = static_cast<uint8_t>(q >> (8 * i));
+                common::bytes_store(bytes.data() + base, q, 16);
             }
             return true;
         }
@@ -394,16 +394,14 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
                 for (uint32_t i = 0; i < 10; i++)
                     bytes[base + i] = x87[i];
             } else {
-                for (uint32_t i = 0; i < 16; i++)
-                    bytes[base + i] = static_cast<uint8_t>(q >> (8 * i));
+                common::bytes_store(bytes.data() + base, q, 16);
             }
             return true;
         }
     }
     if (!scalar || (size != 1 && size != 2 && size != 4 && size != 8))
         return false;
-    for (uint64_t i = 0; i < size; i++)
-        bytes[base + i] = static_cast<uint8_t>(value >> (8 * i));
+    common::bytes_store(bytes.data() + base, value, static_cast<int>(size));
     return true;
 }
 
@@ -454,8 +452,8 @@ bool ConstantData::member_pointer_bytes(
         return false;
     uint64_t size = analysis.size_of_type(object);
     auto store = [&](uint64_t at, uint64_t width, uint64_t value) {
-        for (uint64_t i = 0; i < width; i++)
-            bytes[base + at + i] = static_cast<uint8_t>(value >> (8 * i));
+        common::bytes_store(bytes.data() + base + at, value,
+                            static_cast<int>(width));
     };
     if (record(record(object).operand).kind != Type::Kind::Function) {
         int64_t value = -1;
@@ -669,8 +667,7 @@ bool ConstantData::address_bytes(SemanticIndex index, uint64_t base,
                 return false;
             }
             bits += static_cast<uint64_t>(addend);
-            for (uint64_t i = 0; i < 8; i++)
-                bytes[base + i] = static_cast<uint8_t>(bits >> (8 * i));
+            vbytes_store_u64(bytes.data() + base, bits);
             return true;
         }
         /* [conv.ptr]/3: the base subobject's address, a fixed offset in the

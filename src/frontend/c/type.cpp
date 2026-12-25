@@ -1,4 +1,5 @@
 /* vcc front end: types: interning, predicates, compatibility (C11 6.2.7) */
+#include "common/hash.h"
 #include "common/indexed-table.h"
 #include "frontend/vector-layout.h"
 #include "cc-internal.h"
@@ -122,13 +123,11 @@ CC_PRIVATE bool type_is_signed(cc::Context *c, cc::AstQualifiedType t)
 
 CC_PRIVATE uint32_t type_hash(const cc::Ctype *t)
 {
-    uint64_t h = static_cast<uint64_t>(t->kind) * 0x9E3779B97F4A7C15ull;
-
-    h ^= t->base + 0x632BE59BD9B4E019ull + (h << 6) + (h >> 2);
-    h ^= t->n + 0x8CB92BA72F3D8DD7ull + (h << 6) + (h >> 2);
-    h ^= t->aux + static_cast<uint64_t>(t->flags) * 31 + t->align * 131 +
-         static_cast<uint64_t>(t->ext) * 7919 + (h << 6) + (h >> 2);
-    return static_cast<uint32_t>(h ^ (h >> 32));
+    uint64_t h = common::hash_combine(0, common::pair_key(t->base, t->n));
+    h = common::hash_combine(h, common::pair_key(t->aux, t->align));
+    return static_cast<uint32_t>(
+        common::hash_combine(h, uint64_t{t->kind} | uint64_t{t->flags} << 8 |
+                                    uint64_t{t->ext} << 16));
 }
 
 CC_PRIVATE bool type_equal(const cc::Ctype *a, const cc::Ctype *b)
@@ -302,12 +301,12 @@ CC_PRIVATE uint32_t type_function_hash(cc::AstQualifiedType ret,
                                        const cc::AstQualifiedType *par,
                                        uint32_t n, int flags)
 {
-    uint32_t h =
-        (ret * 0x9E3779B1u) ^ (n * 0x85EBCA77u) ^ static_cast<uint32_t>(flags);
+    uint64_t h = common::hash_combine(
+        common::pair_key(n, static_cast<uint32_t>(flags)), ret);
 
     for (auto type : common::vspan(par, n))
-        h = (h ^ type) * 0x01000193u;
-    return h ^ (h >> 15);
+        h = common::hash_combine(h, type);
+    return static_cast<uint32_t>(h);
 }
 
 /* function types have their own table: the key includes the parameter list */

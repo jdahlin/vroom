@@ -1,4 +1,6 @@
 /* vcc code generator, x86-64: two-address form and the AT&T printer (x64-internal.h) */
+#include "common/bytes.h"
+#include "common/leb128.h"
 #include "common/dwarf.h"
 #include "common/indexed-table.h"
 #include <array>
@@ -315,15 +317,8 @@ static void x64_callee_save_access_append(CodegenContext *e, common::Buffer *b,
 static void x64_callee_save_cfi_append(common::Buffer *b, int r, int64_t off)
 {
     std::array<uint8_t, 10> leb;
-    unsigned n = 0;
-    for (;;) {
-        unsigned byte = static_cast<unsigned>(off) & 127;
-        off >>= 7;
-        bool last = (off == 0 && !(byte & 64)) || (off == -1 && (byte & 64));
-        leb[n++] = static_cast<uint8_t>(byte | (last ? 0 : 128));
-        if (last)
-            break;
-    }
+    auto n =
+        static_cast<unsigned>(common::leb128_signed_store(leb.data(), off));
     /* DW_CFA_expression (DWARF5 6.4.2.3), register (rbx/r12-r15), then a block: its length and the
        expression DW_OP_breg12 offset */
     /* DWARF's numbering of the general registers */
@@ -949,7 +944,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
     /* (a realigned frame keeps the stack pointer aligned as much below it:
        a call's 32- or 64-byte aligned stack arguments) */
     if (a > 16)
-        frame = (frame + a - 1) & -static_cast<int64_t>(a);
+        frame = common::align_up_power(frame, a);
     bool uintr = x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_UINTR);
     bool cfi =
         e->unit->options->cfi &&

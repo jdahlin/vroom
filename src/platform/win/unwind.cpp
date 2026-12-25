@@ -297,9 +297,7 @@ static void coff_seh_byte(obj::ElfObj *o, uint32_t frag, unsigned v)
 }
 static void coff_seh_u16(obj::ElfObj *o, uint32_t frag, unsigned v)
 {
-    uint8_t *p = obj::elf_grow(o, frag, 2);
-    p[0] = static_cast<uint8_t>(v);
-    p[1] = static_cast<uint8_t>(v >> 8);
+    common::bytes_store(obj::elf_grow(o, frag, 2), v, 2);
 }
 
 /* label - begin in one byte, resolved at layout */

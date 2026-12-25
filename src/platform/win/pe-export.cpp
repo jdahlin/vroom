@@ -300,7 +300,7 @@ static void pe_mini_object(common::Buffer *out, PeMiniSection *secs,
         uint8_t sc[2] = {syms[i].sclass, 0};
         common::buffer_append(out, sc, 2);
     }
-    pe_wr32(strtab.p, static_cast<uint32_t>(strtab.n));
+    vbytes_store_u32(strtab.p, static_cast<uint32_t>(strtab.n));
     common::buffer_append(out, strtab.p, strtab.n);
     common::buffer_release(&strtab);
 }
@@ -329,10 +329,9 @@ static void pe_ar_header(common::Buffer *b, const char *name, size_t size)
 
 static void pe_be32_put(common::Buffer *b, uint32_t v)
 {
-    uint8_t x[4] = {static_cast<uint8_t>(v >> 24),
-                    static_cast<uint8_t>(v >> 16), static_cast<uint8_t>(v >> 8),
-                    static_cast<uint8_t>(v)};
-    common::buffer_append(b, x, 4);
+    uint32_t stored = 0;
+    vbytes_store_u32_be(&stored, v);
+    common::buffer_value_append<uint32_t>(b, stored);
 }
 
 struct PeArSym {

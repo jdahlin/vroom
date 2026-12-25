@@ -199,7 +199,7 @@ VPRIV void ifunc_slot_write(ld::Context *ctx, const ld::DynIfunc &f,
             ctx, o->first_input_section + o->symbols[f.symbol].st_shndx,
             o->symbols[f.symbol].st_value);
     }
-    ld::u64_store(data, 0);
+    vbytes_store_u64(data, 0);
     rela->r_offset = slot;
     rela->r_info = ld::dyn_reloc_type(ctx, ld::DynRelocKind::Irelative);
     rela->r_addend = static_cast<int64_t>(resolver);

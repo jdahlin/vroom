@@ -4,6 +4,8 @@
  * writing the file per format (platform/linux/elf.cpp, platform/darwin/macho.cpp).
  */
 #include <array>
+#include "common/hash.h"
+#include "common/bytes.h"
 #include "port/memory.h"
 #include "common/literal.h"
 #include "objimpl.h"
@@ -53,10 +55,10 @@ void elf_reset(obj::ElfObj *o)
 {
     if (port::job_region_trim_scratch) {
         size_t page = port::page_size();
-        size_t keep = (port::job_region_keep_bytes + page - 1) & ~(page - 1);
+        size_t keep = common::align_up_power(port::job_region_keep_bytes, page);
         for (common::Region *r : {&o->arena, &o->syms, &o->secs, &o->fixes}) {
             if (r->used > keep) {
-                size_t drop = ((r->used - keep) + page - 1) & ~(page - 1);
+                size_t drop = common::align_up_power(r->used - keep, page);
                 if (keep + drop <= r->cap)
                     port::vaddress_drop(r->base + keep, drop);
             }
@@ -330,7 +332,7 @@ static uint32_t newfrag(obj::ElfObj *o, uint32_t id, uint32_t sec, int32_t sub)
 
 static uint32_t section_hash(const char *name, uint32_t len, uint32_t group)
 {
-    return common::hash_string(name, len) ^ group * 0x9e3779b1U;
+    return common::hash_string(name, len) ^ common::hash_u64(group);
 }
 
 /* the newest section of this name and group, 0 none */

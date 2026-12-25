@@ -12,6 +12,7 @@
  * the token copies are freed: do not keep pointers into them.  The token hash covers kind, spacing
  * flags, location, spelling and the file names (VXX_TOKCOUNT=1 only counts).
  */
+#include "common/hash.h"
 #include "port/file.h"
 #include <array>
 #include "port/memory.h"
@@ -264,18 +265,15 @@ VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
 {
     {
         /* a hash of what pp_token_next hands the parser: kind, SOL/SPACE, spelling, id, file:line:col, sys */
-        uint64_t h = 1469598103934665603ull;
+        uint64_t h = common::fnv1a_seed;
         unsigned long n = 0;
         char tmp[1 << 16], line[64];
         pp::Ptok t{};
         const int count_only = job->token_count_only;
 
-#define DRIVER_TOKENS_HASH_BYTES(ptr, len)                                     \
-    do {                                                                       \
-        const unsigned char *q_ = (const unsigned char *)(ptr);                \
-        for (size_t k_ = 0; k_ < (size_t)(len); k_++)                          \
-            h = (h ^ q_[k_]) * 1099511628211ull;                               \
-    } while (0)
+        auto add = [&](const void *bytes, size_t size) {
+            h = common::hash_fnv1a(bytes, size, h);
+        };
         for (;;) {
             const char *sp;
             size_t sl;
@@ -289,25 +287,22 @@ VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
                 continue;
             kf[0] = t.kind, kf[1] = t.flags & (lex::LexTokenFlagLineStart |
                                                lex::LexTokenFlagSpaceBefore);
-            DRIVER_TOKENS_HASH_BYTES(kf.data(), 2);
-            DRIVER_TOKENS_HASH_BYTES(
-                &t.loc,
+            add(kf.data(), 2);
+            add(&t.loc,
                 4); /* the same in every run: file bases are assigned in order */
             if (t.len < sizeof(tmp)) {
                 sp = pp::token_spell(&t, tmp, &sl);
             } else {
                 sp = (sl = 0, "");
             }
-            DRIVER_TOKENS_HASH_BYTES(sp, sl);
+            add(sp, sl);
             if (t.kind == lex::LexTokenIdentifier)
-                DRIVER_TOKENS_HASH_BYTES(common::intern_ents[t.id].s,
-                                         common::intern_ents[t.id].len);
+                add(common::intern_ents[t.id].s, common::intern_ents[t.id].len);
         }
         common::Owned<common::vector<const char *>> names;
         pp::file_names(p, &names, 0);
         for (const char *name : names)
-            DRIVER_TOKENS_HASH_BYTES(name, strlen(name) + 1);
-#undef DRIVER_TOKENS_HASH_BYTES
+            add(name, strlen(name) + 1);
         snprintf(line, sizeof(line), "%016llx %lu\n",
                  static_cast<unsigned long long>(h), n);
         if (pp::error_count(p)) {

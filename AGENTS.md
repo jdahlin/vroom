@@ -206,6 +206,9 @@ argument in the thread.
   loop, bucket array or growth of your own, and no class around it that only
   forwards; what it cannot do is added to it.  `vtest --check hash-tables` (CI, and
   the pre-commit hook) refuses others; an exception is a row there with its reason.
+- **One set of hash functions, `common/hash.h`, and of byte helpers, `common/bytes.h`**
+  (load, store, `valign_up`) and `common/leb128.h`: `vtest --check hashes` and
+  `vtest --check bytes` (CI, and the pre-commit hook).
 - Modern C++: `.clang-tidy` enables clang-tidy's
   modernize checks by name (`auto`, range-`for`, designated initializers,
   named casts, `= default`, `override`, structured bindings, ...);

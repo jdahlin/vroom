@@ -175,7 +175,7 @@ VPRIV ld::ExpressionValue expression_eval(ld::Context *ctx, ld::Expression *e)
         return ld::expression_value_absolute_make(
             ctx->script.sections[e->symbol].address_alignment);
     case ld::LdExpressionAlignOneArgument:
-        return ld::expression_value_absolute_make(ld::value_align_up(
+        return ld::expression_value_absolute_make(valign_up(
             ctx->layout.dot,
             ld::alignment_check(
                 ctx, ld::expression_value_resolve(

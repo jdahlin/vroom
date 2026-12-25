@@ -12,6 +12,7 @@
  * overload set of them, [over.call.func]/2) of the class or of one of its bases
  * (there are no static data members yet).
  */
+#include "common/format.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -1250,13 +1251,7 @@ AnalysisResult SemanticAnalysis::ext_vector_component(SyntaxRef n,
             if (text[0] == xyzw[k] || text[0] == rgba[k])
                 index = k;
     } else if (length == 2 && (text[0] == 's' || text[0] == 'S')) {
-        char d = text[1];
-        if (d >= '0' && d <= '9')
-            index = d - '0';
-        else if (d >= 'a' && d <= 'f')
-            index = d - 'a' + 10;
-        else if (d >= 'A' && d <= 'F')
-            index = d - 'A' + 10;
+        index = common::hex_digit_value(text[1]);
     }
     if (index < 0)
         return ext_vector_components(n, name, text, length, m);
@@ -1354,14 +1349,7 @@ AnalysisResult SemanticAnalysis::ext_vector_components(SyntaxRef n,
          odd = spelled(text, length, "odd");
     if (known && (text[0] == 's' || text[0] == 'S')) {
         for (size_t k = 1; k < length; k++) {
-            char d = text[k];
-            int64_t v = -1;
-            if (d >= '0' && d <= '9')
-                v = d - '0';
-            else if (d >= 'a' && d <= 'f')
-                v = d - 'a' + 10;
-            else if (d >= 'A' && d <= 'F')
-                v = d - 'A' + 10;
+            const int64_t v = common::hex_digit_value(text[k]);
             known = known && v >= 0;
             lanes.append(v);
         }

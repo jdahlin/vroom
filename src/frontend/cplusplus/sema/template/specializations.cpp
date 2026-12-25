@@ -4,6 +4,7 @@
  * templates, and the records of the specializations instantiated
  * (find_instantiation, record_instantiation).
  */
+#include "common/hash.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "../../parser/template/declared-templates.h"
@@ -1085,10 +1086,7 @@ SemanticAnalysis::instantiation_bucket(Optional<sema::Declared> t_declared,
                                        uint32_t count)
 {
     uint64_t h = index_of(t_declared).index();
-    auto mix = [&](uint64_t v) {
-        h = (h ^ v) * 0x9E3779B97F4A7C15u;
-        h ^= h >> 29;
-    };
+    auto mix = [&](uint64_t v) { h = common::hash_combine(h, v); };
     for (const auto &argument : common::vspan(a, count)) {
         mix(static_cast<uint64_t>(argument.type.bits) << 8 |
             static_cast<uint64_t>(argument.kind));
