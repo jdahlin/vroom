@@ -1,4 +1,4 @@
 gcc: accept
-vcc: refused
-verdict: refused
-refused: cannot compile function 'bar': VIR: inline asm: an output in no register or memory
+vcc: reject
+verdict: we-reject
+error: invalid output constraint '=&p' in asm

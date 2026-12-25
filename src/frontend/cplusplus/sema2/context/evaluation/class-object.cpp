@@ -153,6 +153,9 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
         }
         return scalar && store(init, place, type, scalar.constant(), bit_field);
     }
+    Restore<ExtendedIn> within(extended_in);
+    if (extended_in == ExtendedIn::Initializer && init.is_written_object())
+        extended_in = ExtendedIn::WrittenObject;
     switch (init.kind()) {
     case ExpressionKind::Aggregate:
         if (array)
@@ -200,6 +203,9 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
         Evaluated condition = prvalue(init.condition());
         if (!condition)
             return false;
+        /* (clang extends the temporaries of its operands, T{...} or not) */
+        if (extended_in == ExtendedIn::Initializer)
+            extended_in = ExtendedIn::Temporary;
         if (condition.value)
             return initialize(place, type, init.if_true(), extend);
         return initialize(place, type, init.if_false(), extend);

@@ -853,6 +853,11 @@ class Evaluator
        `common` */
     Evaluated share_common(Expression conditional);
     Optional<Initializing> initializing;
+    /* [impl.clang]: what a temporary that a reference extends is made in: a
+       variable's initializer; an object in it written T{...}; a temporary
+       extended itself, whatever is written in it */
+    enum class ExtendedIn : uint8_t { Initializer, WrittenObject, Temporary };
+    ExtendedIn extended_in = ExtendedIn::Initializer;
     /* the object an evaluated class prvalue is (evaluate_result) */
     Optional<uint32_t> result_object;
     /* (clang's -fconstexpr-depth and -fconstexpr-steps defaults) */

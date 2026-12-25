@@ -990,6 +990,8 @@ class Expression : public Handle<ExpressionIndex>
     bool is_implicit_construction() const;
     /* an Aggregate's: initialized from parentheses */
     bool from_parentheses() const;
+    /* ... or a dependent expression's: written T{...} */
+    bool is_written_object() const;
     /* [dcl.init.list]/5: an AggregateInitialization of a std::initializer_list
        of two pointers (Microsoft's): its array and the number of elements,
        after which the second one points */

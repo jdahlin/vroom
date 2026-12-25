@@ -38,6 +38,8 @@ class AssemblyLowering
         /* arm64's "x" and "y": v0-v7 */
         bool low = false;
         uint32_t reg = no_register;
+        /* arm64's "Uci" and "Ucj": the first of its four registers */
+        uint32_t first = 0;
         /* more descriptor bits (gen.h's asm_stand_in_bits) */
         uint32_t bits = 0;
         /* a matching constraint's output */
@@ -56,6 +58,9 @@ class AssemblyLowering
         codegen::gen::Value slot;
         /* a vector of 16 bytes, of `type` */
         bool whole = false;
+        /* in a vector register, but no floating-point value: `scalar`'s bits
+           as one of `type` */
+        bool bits_of_integer = false;
         uint32_t slot_reg = no_register;
         bool is_result() const
         {
@@ -72,6 +77,13 @@ class AssemblyLowering
         Optional<uint32_t> fixed;
     };
 
+    /* a file's registers: clobbered, taken, and those taken by an output and
+       by an input (an input may be in the register of an output written at
+       the end) */
+    struct RegisterFile {
+        uint32_t clobbered = 0, used = 0, written = 0, read = 0;
+    };
+
     bool refuse(const char *what);
     uint32_t record();
     bool clobber(const AssemblyPart &part);
@@ -82,9 +94,15 @@ class AssemblyLowering
     bool matching_kind(Operand &made);
     bool input_kind(const char *constraint, const Classes &classes,
                     Operand &made);
-    bool fix_register(uint32_t reg, Operand &made);
-    bool variable_register(const Operand &made, Classes &classes);
-    uint32_t take();
+    bool fix_register(uint32_t reg, Operand &made, RegisterFile &file);
+    Optional<uint32_t> output_named(const char *name, size_t length) const;
+    void any_class(const Operand &made, Classes &classes);
+    bool vector_bits(Operand &made);
+    codegen::gen::Value to_vector(const Operand &o, codegen::gen::Value value);
+    codegen::gen::Value from_vector(const Operand &o,
+                                    codegen::gen::Value value);
+    bool variable_register(Operand &made, Classes &classes);
+    uint32_t take(uint32_t first);
     uint32_t take_vector(bool low);
     bool evaluate(Operand &made);
     bool immediate_operand(Operand &made);
@@ -114,10 +132,7 @@ class AssemblyLowering
     OwnedArray<uint32_t> words;
     /* the instruction's */
     vir::Type result_type = vir::Type::Void;
-    uint32_t clobbered = 0, clobbered_vector = 0;
-    /* the registers taken, and those taken by an output and by an input: an
-       input may be in the register of an output written at the end */
-    uint32_t used = 0, used_vector = 0, written = 0, read = 0;
+    RegisterFile general_file, vector_file;
     bool with_alternatives = false;
 };
 

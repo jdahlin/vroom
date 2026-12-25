@@ -4,6 +4,7 @@
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "cc-internal.h"
+#include "frontend/assembly-constraint.h"
 #include <ctype.h>
 
 namespace cc
@@ -325,54 +326,57 @@ CC_PRIVATE bool asm_register_name_is_known(cc::Context *c, const char *s)
            !(s[1] >= '0' && s[1] <= '7' && !s[2]);
 }
 
-/* whether a constraint names a letter the target does not have (clang's
-   validateOutputConstraint and validateInputConstraint: x86-64's register
-   letters on arm64, arm64's "w" on x86-64); multi-letter forms ("Upa", "Yz",
-   "@cc", "{reg}", "[name]") are not read */
-static bool asm_constraint_is_foreign(cc::Context *c, const char *s, bool out)
+/* whether operand constraint s of an input names an output: a number or
+   "[name]" of one that is not read too ("+"); one that names none is taken */
+static bool asm_matching_is_valid(cc::Context *c, const char *s,
+                                  const cc::IdList &outs)
 {
-    const char *bad = "tufAabcdDqRCGelv";
-    const char *bad_output = "EFsp";
-
-    if (CC_X86_64(c)) {
-        bad = "w";
-        bad_output = "f"; /* (clang: "f" is an input only) */
-    }
     for (; *s; s++) {
-        if (*s == '@')
-            return false;
-        if (*s == '{' || *s == '[') {
-            char close = '}';
+        size_t output = outs.size() / 3;
 
-            if (*s == '[')
-                close = ']';
-            while (s[1] && s[1] != close)
-                s++;
+        if (*s == '#') {
+            s += strcspn(s, ",") - 1;
             continue;
         }
-        if (*s == 'U' && !CC_X86_64(c)) { /* (Upa, Upl, Ump, ...) */
-            for (int k = 0; k < 2 && s[1]; k++)
-                s++;
+        if (s[0] == 'Y' && s[1] == '2') { /* (x86-64's "Y2") */
+            s++;
             continue;
         }
-        if (*s == 'Y' && CC_X86_64(c)) { /* (Yz, Yk, ...) */
-            if (s[1])
-                s++;
+        if (*s == '[') {
+            size_t length = strcspn(s + 1, "]");
+            for (size_t k = 0; k < outs.size(); k += 3) {
+                const common::Vident *name = &common::intern_ents[outs[k]];
+                if (outs[k] && name->len == length &&
+                    !memcmp(name->s, s + 1, length))
+                    output = k / 3;
+            }
+            s += length + 1;
+        } else if (*s >= '0' && *s <= '9') {
+            output = 0;
+            for (; *s >= '0' && *s <= '9' && output < outs.size(); s++)
+                output = output * 10 + static_cast<size_t>(*s - '0');
+            s--;
+        } else {
             continue;
         }
-        if (strchr(bad, *s) || (out && strchr(bad_output, *s)))
-            return true;
+        if (output >= outs.size() / 3)
+            return false;
+        uint32_t constraint = outs[3 * output + 1];
+        if (constraint && *c->strs[constraint - 1].s == '+')
+            return false;
     }
-    return false;
+    return true;
 }
 
-static void asm_operands_parse(cc::Context *c, cc::IdList *ops, bool out,
-                               bool *invalid)
+/* outs: the outputs before an input's list, null for the outputs' own */
+static void asm_operands_parse(cc::Context *c, cc::IdList *ops,
+                               const cc::IdList *outs, bool *invalid)
 {
     if (cc::token_is(c, lex::LexTokenColon) ||
         cc::token_is(c, lex::LexTokenColonColon) ||
         cc::token_is(c, lex::LexTokenRightParen))
         return;
+    const bool out = !outs;
     for (;;) {
         uint32_t name = 0, cons = 0, e = 0;
 
@@ -386,7 +390,10 @@ static void asm_operands_parse(cc::Context *c, cc::IdList *ops, bool out,
 
         cons = cc::asm_string_parse(c);
         if (cons && !*invalid &&
-            cc::asm_constraint_is_foreign(c, c->strs[cons - 1].s, out)) {
+            (!frontend::assembly_constraint_is_valid(
+                 CC_X86_64(c), c->strs[cons - 1].s, out) ||
+             (outs &&
+              !cc::asm_matching_is_valid(c, c->strs[cons - 1].s, *outs)))) {
             *invalid = true; /* (clang: one per statement) */
             if (out)
                 cc::report_error(c, cons_loc,
@@ -505,10 +512,10 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
     if (!toplevel && cc::asm_colons_parse(c, &pending)) {
         a->extended = 1;
         if (!pending)
-            cc::asm_operands_parse(c, &outs, true, &invalid);
+            cc::asm_operands_parse(c, &outs, nullptr, &invalid);
         if (cc::asm_colons_parse(c, &pending)) {
             if (!pending)
-                cc::asm_operands_parse(c, &ins, false, &invalid);
+                cc::asm_operands_parse(c, &ins, &outs, &invalid);
             if (cc::asm_colons_parse(c, &pending)) {
                 if (!pending && !cc::token_is(c, lex::LexTokenColon) &&
                     !cc::token_is(c, lex::LexTokenColonColon) &&
