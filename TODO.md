@@ -141,14 +141,23 @@ by its effect, whoever found it and however sure it is.
   `cxx/run/static-local-of-uncalled-function-template.cpp` with `-fsema2`, `vtest --msvc-root`.
 - [ ] **R24-129 [R] sema2: `<chrono>` costs 3.71 G instructions against the first analysis's 2.03** (`vpp -fsyntax-only`,
   libstdc++; peak memory is 14-35 % lower on every header).  *Validate:* `perf stat -e instructions:u`.
-- [ ] **R24-134 [R] C++, first analysis: a static data member nothing uses is initialized.**  With `template <class T> struct Q {
-  static inline int unused = f(); static int g(); };`, using `Q<int>::g` calls `f`; clang and `-fsema2` do not ([temp.inst]/3).
-  The emitter defines each inline member of an instantiated class, and learns of some uses only after the unit's
-  initialization is built.  *Validate:* a `cxx/run` program with `-fno-sema2` that prints from the initializers.
+- [ ] **R24-135 [R] C++, first analysis: static members of an explicit specialization nothing uses are not emitted.**
+  `template <> struct Y<long> { static inline int v = f(); };` never calls `f` when nothing uses `Y<long>`; clang and `-fsema2`
+  do, it is an ordinary class.  The analysis makes such a class, and one nested in it, only at its first use.  *Validate:* a case in
+  `cxx/run/temp.inst-unneeded-static-members.cpp`.
+- [ ] **R24-136 [R] sema2: initializations that do not run.**  A static data member of a class template that only a function
+  nothing calls uses, `inline int g() { return C<int>::v; }`: its definition is required ([temp.inst]/4), and clang runs its
+  initialization.  And `template <> inline int v<int> = f();`, which is no implicit instantiation, when nothing uses it.  *Validate:*
+  `cxx/run/temp.inst-unneeded-static-members.cpp` without its `-fno-sema2`.
 - [ ] **R24-139 [P, reviewer] C++, first analysis: the virtual table of `W<int>::N::D<char>`**, of a member template of a member
   class, is left undefined after `extern template struct W<int>;`.  *Validate:* `cxx/abi/extern_template_first`.
 - [ ] **R24-140 [P, read only] C++, first analysis: `unit_local` answers "no" for an entity while it is asking about it**, to end a
   cycle; another entity of the cycle may keep an answer that rests on that.  *Validate:* a program whose symbols show it.
+- [ ] **R24-141 [R] C++, first analysis: which static members a program needs is not always found.**  `-fsema2` has all three right.
+  A static data member defined outside its class that only a default argument uses, `static int fd(int q = A::d)`, is not
+  defined: a link error.  One used only by the constructor of a member class whose objects nothing needs, or by a virtual function
+  of a class nothing constructs, is initialized; clang's is not.  And `int u = A<int>::x;` reads 0 when `x` is initialized by
+  code, which runs later; clang runs it first (unordered in the standard).  *Validate:* `cxx/run/temp.inst-unneeded-static-members.cpp`.
 - [ ] **R24-125 [R] C++: an ABI tag of a variable is missing from the name of a closure in its initializer**:
   `[[gnu::abi_tag("t3")]] inline int iv = ret([] { return 1; });` names the closure `2ivM...`; clang has `2ivB2t3M...`.
   *Validate:* `cxx/mangle/closure-member-initializer.cpp`.

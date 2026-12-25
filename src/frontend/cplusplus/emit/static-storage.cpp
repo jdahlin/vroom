@@ -1,4 +1,5 @@
 /* static-storage.cpp: static storage: zero, dynamic and guarded initialization, destruction at exit (emit-internal.h) */
+#include <algorithm>
 #include <array>
 #include "emit-internal.h"
 #include "frontend/cplusplus/print.h"
@@ -315,20 +316,17 @@ bool CEmitter::global_initializer(sema::Declared e, bool only_destroy)
     bool member_of_specialization =
         x.instantiation || (!x.enclosing.is_global() &&
                             analysis.entity_table[x.enclosing].instantiation);
-    if (x.details().gnu_priority) {
-        /* [ext:gnu_attributes] init_priority(N): [impl.clang] the
-           variable's function is called by the function of its priority
-           (dynamic_initialization) */
-        PrioritizedInitializer p{};
-        p.priority = x.details().gnu_priority;
-        p.call = f;
-        prioritized_initializers.append(p);
-    } else if (!x.constexpr_ || only_destroy)
-        initializers.append(f);
-    else if (member_of_specialization)
-        constant_member_initializers.append(f);
-    else
-        constant_initializers.append(f);
+    using Phase = DynamicInitializer::Phase;
+    Phase phase = Phase::Dynamic;
+    if (x.constexpr_ && !only_destroy) {
+        phase = Phase::Constexpr;
+        if (member_of_specialization)
+            phase = Phase::ConstexprMember;
+    }
+    initializers.append({.phase = phase,
+                         .priority = x.details().gnu_priority,
+                         .place = variable_place,
+                         .call = f});
     return direct_function(e, f, init.at, 0,
                            {.kind = codegen::Synthesis::Kind::Initialize,
                             .guard = guarded_by,
@@ -560,22 +558,22 @@ bool CEmitter::dynamic_initialization()
        .init_array.<priority>, before the file's own; those of a smaller
        priority first, a priority's variables in the order of their
        definitions */
-    OwnedArray<uint32_t> priorities;
-    for (const PrioritizedInitializer &p : prioritized_initializers) {
-        bool seen = false;
-        for (uint32_t q : priorities)
-            if (q == p.priority)
-                seen = true;
-        if (!seen)
-            priorities.append(p.priority);
-    }
-    for (size_t i = 1; i < priorities.size(); i++)
-        for (size_t k = i; k && priorities[k - 1] > priorities[k]; k--) {
-            uint32_t swap = priorities[k];
-            priorities[k] = priorities[k - 1];
-            priorities[k - 1] = swap;
-        }
-    for (uint32_t priority : priorities) {
+    DynamicInitializer *all = initializers.data();
+    std::sort(all, all + initializers.size(),
+              [](const DynamicInitializer &a, const DynamicInitializer &b) {
+                  if (a.priority != b.priority)
+                      return a.priority < b.priority;
+                  if (a.phase != b.phase && !a.priority)
+                      return a.phase < b.phase;
+                  return a.place < b.place;
+              });
+    /* (those without a priority, the file's own, are the first) */
+    size_t next = 0;
+    OwnedArray<uint32_t> ordered;
+    for (; next < initializers.size() && !initializers[next].priority; next++)
+        ordered.append(initializers[next].call);
+    while (next < initializers.size()) {
+        uint32_t priority = initializers[next].priority;
         OwnedBuffer prioritized_name;
         common::buffer_string_append(prioritized_name.get(), "_GLOBAL__I_");
         std::array<char, 6> digits{};
@@ -588,9 +586,10 @@ bool CEmitter::dynamic_initialization()
         uint32_t function =
             local_function(prioritized_name.data(), prioritized_name.size());
         OwnedArray<uint32_t> calls;
-        for (const PrioritizedInitializer &p : prioritized_initializers)
-            if (p.priority == priority)
-                calls.append(p.call);
+        for (; next < initializers.size() &&
+               initializers[next].priority == priority;
+             next++)
+            calls.append(initializers[next].call);
         mark_used(calls);
         cc::ast_builder_symbol_define(c, function);
         cc::ast_builder_symbol_constructor(c, function);
@@ -598,8 +597,7 @@ bool CEmitter::dynamic_initialization()
         if (!direct_calls(function, calls))
             return false;
     }
-    if (initializers.empty() && constant_initializers.empty() &&
-        constant_member_initializers.empty())
+    if (ordered.empty())
         return true;
     OwnedBuffer name;
     common::buffer_string_append(name.get(), "_GLOBAL__sub_I_");
@@ -620,13 +618,6 @@ bool CEmitter::dynamic_initialization()
         common::buffer_append(name.get(), &k, 1);
     }
     uint32_t start = local_function(name.data(), name.size());
-    OwnedArray<uint32_t> ordered;
-    for (uint32_t one : constant_member_initializers)
-        ordered.append(one);
-    for (uint32_t one : constant_initializers)
-        ordered.append(one);
-    for (uint32_t one : initializers)
-        ordered.append(one);
     mark_used(ordered);
     cc::ast_builder_symbol_define(c, start);
     cc::ast_builder_symbol_constructor(c, start);
