@@ -184,12 +184,14 @@ last unmarked one changed the function.
 | `rotate-loops`, `hoist-loop-loads-rotated`*, `hoist-loop-values-again` | `-O1` | a loop's test at its end, when the test is short or a load can then leave the loop |
 | `loop-carried-loads` | `-O1` | `*p += a[i]` carries the sum in a register and still stores it each round; also past several stores to it in a round |
 | `address-sink-late` | `-O1` only | x86-64 |
+| `count-down` | `-O1` | a counter that only its loop's test reads counts the rounds left down to 0: the step's flags are the test, and the bound needs no register.  Not yet (`src/test/vir/pass/count-down/keep-todo-*`): `<=`, a bound divided by a step, a loop without a guard |
 | `step-compare` | `-O1` | `n-- > 0` as a compare of the stepped value, whose flags x86-64 reads |
 | `increment-sink` | `-O1` | see the options below |
 | `float-extremes` | `-O0` | x86-64: a strict float compare and the select of its operands are `minss` or `maxss` |
 | `loop-pairs` | `-O2` | x86-64: two floats that a loop carries round and computes alike (the smallest x and y of points) are two lanes of one vector |
 | `float-pairs` | `-O2` | x86-64: two floats computed alike and stored side by side (an x and a y), or joined to one number of 8 bytes, are two lanes of one vector |
 | `pair-compares` | `-O2` | x86-64: `a < b && c < d` on the smaller and larger of floats side by side in memory, or made in front of the loop, is one compare of two lanes and one branch |
+| `branch-sink` | `-O1` | a value that only one way out of a branch reads is made on that way.  Not yet (`src/test/vir/pass/branch-sink/keep-todo-*`): a load, a copy for each of two ways |
 | `load-sink` | `-O1` | x86-64: a load moves to right before its one reader, which then reads memory itself.  Not yet (`src/test/vir/pass/load-sink/keep-todo-*`): a float compare's or conversion's load, one from another block |
 | `rotate-form` | `-O1` | x86-64: rotates |
 | `wide-products` | `-O1` | x86-64: both halves of a 128-bit product from one `mul` |

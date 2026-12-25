@@ -1,0 +1,33 @@
+; FORMAT: diff
+-; PASSES: canon,branch-sink
+-; CHANGES: yes
+-; EQUIV: @f 3 1 ; @f 3 2 ; @f 3 3
+-; one case of a switch
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
+-func @f %s {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+b0:
+-  v1:i64 = param 0.0
+-  v2:i64 = param 1.0
+-  v3:i64 = mul v1, 7
+-  v4:i32 = trunc v2
+-  switch v4, b3 [1: b1, 2: b2]
++  v0:i64 = param 0.0
++  v1:i64 = param 1.0
++  v2:i32 = trunc v1
++  switch v2, b3 [1: b1, 2: b2]
+b1:
++  v3:i64 = mul v0, 7
+  ret v3
+b2:
+-  ret v2
++  ret v1
+b3:
+-  ret v1
++  ret v0
+}
++; pass branch-sink @f: changed, 6 instructions

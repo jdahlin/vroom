@@ -457,6 +457,15 @@ constexpr IntCondition int_condition_swapped(IntCondition condition)
         return condition;
     }
 }
+/* the condition that holds when this one does not */
+constexpr IntCondition int_condition_inverted(IntCondition condition)
+{
+    using enum IntCondition;
+    constexpr std::array inverted = {Ne,  Eq,  Sge, Sgt, Sle,
+                                     Slt, Uge, Ugt, Ule, Ult};
+
+    return inverted[std::to_underlying(condition)];
+}
 /* icmp in's condition */
 inline IntCondition int_condition(const struct Insn *in);
 

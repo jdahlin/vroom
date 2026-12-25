@@ -728,6 +728,12 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("loop-carried-loads", 18),
      .option = &cc::Optimizations::
                    hoist_loop_loads}, /* vir/pass/loop-carried-loads.cpp */
+    /* a counter that is left for its loop's test alone: behind the passes that unroll loops and make
+       pointers of indices */
+    {.name = "count-down",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("count-down", 10)}, /* vir/pass/count-down.cpp */
     /* -O1, x86-64, again (-O0 runs no simplifier): what the simplifier shared (a scaled index two accesses read)
        is computed at each access, so each folds into its addressing mode */
     {.name = "address-sink-late",
@@ -760,6 +766,13 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagTargetX64,
      .vir = vir::pass_find("pair-compares", 13)},
+    /* a value that only one way out of a branch reads: made there.  Behind the passes that turn
+       branches into choices, which want short ways, those that move values up,
+       and pair-compares, which looks for both ways' values in front of the branch */
+    {.name = "branch-sink",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("branch-sink", 11)}, /* vir/pass/branch-sink.cpp */
     /* a load next to its one reader, which reads the memory itself: after the passes that move or
        share addresses and loads */
     {.name = "load-sink",

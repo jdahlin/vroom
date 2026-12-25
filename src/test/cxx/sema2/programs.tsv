@@ -1655,6 +1655,7 @@ loop-counters	compiles
 loop-loads	compiles
 loop-memory-own-frame	compiles
 loop-values-hoisted	compiles
+loops-count-down	compiles
 make-integer-seq-dependent-length-expression	compiles
 make-integer-seq	compiles
 make-signedness	compiles

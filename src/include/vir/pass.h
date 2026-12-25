@@ -234,6 +234,10 @@ bool hoist_loop_values_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_loop_addresses_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_loop_constants_run(vir::Function *f, vir::PassContext *ctx);
 bool increment_sink_run(vir::Function *f, vir::PassContext *ctx);
+/* a counter that only its loop's test reads counts down to zero */
+bool count_down_run(vir::Function *f, vir::PassContext *ctx);
+/* a value that only one way out of a branch reads, made on that way */
+bool branch_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool induction_offsets_run(vir::Function *f, vir::PassContext *ctx);
 bool pointer_inductions_run(vir::Function *f, vir::PassContext *ctx);
 bool unroll_two_run(vir::Function *f, vir::PassContext *ctx);
