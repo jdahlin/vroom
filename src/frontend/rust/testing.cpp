@@ -4,8 +4,8 @@
  *
  * It is not the crate `test`: a panic ends the process here, so each test runs
  * in a process of its own, and what it prints goes to a file that nobody else
- * sees.  The options and what is printed are the crate's, but for the time it
- * took.  C's functions and slices are all it uses, so that it is the same with
+ * sees.  The options are the crate's, as far as they are here, and with them
+ * what is printed is (doc/PLAN-rust.md has the differences).  C's functions and slices are all it uses, so that it is the same with
  * the library's files and without them.
  */
 #include "unit.h"
@@ -29,8 +29,10 @@ struct __Test {
     reason: &'static str,
     /* its process, and the file of what it prints */
     process: i32,
-    output: i32,
+    file: *mut u8,
     status: i32,
+    has_run: bool,
+    printed: &'static str,
     is_good: bool,
 }
 struct __Tests { all: *mut __Test, count: usize, arguments: *const *const u8, argument_count: usize }
@@ -44,7 +46,7 @@ extern "C" {
     fn tmpfile() -> *mut u8;
     fn fileno(file: *mut u8) -> i32;
     fn dup2(from: i32, to: i32) -> i32;
-    fn close(file: i32) -> i32;
+    fn fclose(file: *mut u8) -> i32;
     fn lseek(file: i32, offset: i64, from: i32) -> i64;
     fn read(file: i32, to: *mut u8, count: usize) -> isize;
     fn sysconf(name: i32) -> i64;
@@ -119,7 +121,8 @@ pub fn __add_test(name: *const u8, name_length: usize, place: *const u8, place_l
         let made = __Test {
             name: __slice(name, name_length), place: __slice(place, place_length), call, function, panics,
             expected: __slice(expected, expected_length), is_ignored,
-            reason: __slice(reason, reason_length), process: 0, output: -1, status: 0, is_good: false,
+            reason: __slice(reason, reason_length), process: 0, file: 0 as *mut u8, status: 0,
+            has_run: false, printed: "", is_good: false,
         };
         __write(TESTS.all.add(TESTS.count), made);
         TESTS.count += 1;
@@ -225,12 +228,12 @@ fn __start_test(test: &mut __Test) {
     unsafe {
         let file = tmpfile();
         if file.is_null() { __refuse("error: no file for the output of ", test.name, ""); }
-        test.output = fileno(file);
+        test.file = file;
         test.process = fork();
         if test.process < 0 { __refuse("error: no process for ", test.name, ""); }
         if test.process == 0 {
-            dup2(test.output, 1);
-            dup2(test.output, 2);
+            dup2(fileno(file), 1);
+            dup2(fileno(file), 2);
             /* (_IONBF: what goes to stdout and stderr stays in its order) */
             setvbuf(stdout, 0 as *mut u8, 2, 0);
             __TEST = test.name;
@@ -238,35 +241,41 @@ fn __start_test(test: &mut __Test) {
         }
     }
 }
-/* what the test printed */
+/* what the test, which has ended, printed: its file is closed, as only so many
+   may be open */
 fn __output(test: &__Test) -> &'static str {
     unsafe {
-        let size = lseek(test.output, 0, 2) as usize;
-        lseek(test.output, 0, 0);
+        let output = fileno(test.file);
+        let size = lseek(output, 0, 2) as usize;
+        lseek(output, 0, 0);
         let text = malloc(size + 1);
         let mut done = 0;
         while done < size {
-            let got = read(test.output, text.add(done), size - done);
+            let got = read(output, text.add(done), size - done);
             if got <= 0 { break; }
             done += got as usize;
         }
+        fclose(test.file);
         __slice(text, done)
     }
 }
+/* whether text has the line that says where the test panicked at i */
+fn __is_heading(text: &[u8], i: usize, name: &[u8]) -> bool {
+    let (before, after) = ("\nthread '".as_bytes(), "' panicked at ".as_bytes());
+    let named = i + before.len();
+    let ended = named + name.len();
+    ended + after.len() <= text.len() && __same(&text[i..named], before)
+        && __same(&text[named..ended], name) && __same(&text[ended..ended + after.len()], after)
+}
 /* the message of the panic that ended the test, the last: it is after the line
    that says where */
-fn __message(output: &'static str) -> &'static str {
-    let heading = "\nthread '";
-    let mut at = output.len();
-    let mut from = 0;
-    loop {
-        let rest = &output.as_bytes()[from..];
-        let next = __find(rest, heading.as_bytes());
-        if next == rest.len() { break; }
-        at = from + next + 1;
-        from = at;
-    }
+fn __message(test: &__Test) -> &'static str {
+    let output = test.printed;
     let bytes = output.as_bytes();
+    let mut at = bytes.len();
+    for i in 0..bytes.len() {
+        if __is_heading(bytes, i, test.name.as_bytes()) { at = i + 1; }
+    }
     while at < bytes.len() && bytes[at] != b'\n' { at += 1; }
     if at < bytes.len() { at += 1; }
     let mut length = bytes.len() - at;
@@ -278,14 +287,10 @@ const PANICKED: i32 = 101 << 8;
 fn __succeeded(test: &__Test) -> bool {
     if !test.panics { return test.status == 0; }
     if test.status != PANICKED { return false; }
-    if test.expected.is_empty() { return true; }
-    let text = __output(test);
-    let found = __has(__message(text), test.expected);
-    unsafe { free(text.as_ptr() as *mut u8); }
-    found
+    test.expected.is_empty() || __has(__message(test), test.expected)
 }
 fn __show(test: &__Test, is_first: &mut bool) {
-    let text = __output(test);
+    let text = test.printed;
     let has_note = !test.is_good && test.panics && (test.status == 0 || test.status == PANICKED);
     if text.is_empty() && !has_note && test.status & 0x7f == 0 { return; }
     if *is_first { __say("\n"); }
@@ -301,7 +306,7 @@ fn __show(test: &__Test, is_first: &mut bool) {
     }
     if has_note && test.status == PANICKED {
         __say("note: panic did not contain expected string\n      panic message: \"");
-        __say(__message(text));
+        __say(__message(test));
         __say("\"\n expected substring: \"");
         __say(test.expected);
         __say("\"\n");
@@ -312,7 +317,6 @@ fn __show(test: &__Test, is_first: &mut bool) {
         __say("\n");
     }
     if !has_note { __say("\n"); }
-    unsafe { free(text.as_ptr() as *mut u8); }
 }
 /* what those that failed, or did not, printed; then their names */
 fn __show_all(all: *mut __Test, count: usize, heading: &str, failed: bool) {
@@ -320,12 +324,12 @@ fn __show_all(all: *mut __Test, count: usize, heading: &str, failed: bool) {
     let mut is_first = true;
     for i in 0..count {
         let test = unsafe { &*all.add(i) };
-        if test.output >= 0 && test.is_good != failed { __show(test, &mut is_first); }
+        if test.has_run && test.is_good != failed { __show(test, &mut is_first); }
     }
     __say(heading);
     for i in 0..count {
         let test = unsafe { &*all.add(i) };
-        if test.output >= 0 && test.is_good != failed { __say("    "); __say(test.name); __say("\n"); }
+        if test.has_run && test.is_good != failed { __say("    "); __say(test.name); __say("\n"); }
     }
 }
 fn __say_name(test: &__Test, runs: bool) {
@@ -401,13 +405,11 @@ pub fn __run_tests() {
             continue;
         }
         let ended = unsafe { waitpid(test.process, &mut test.status, 0) };
+        test.has_run = true;
+        test.printed = __output(test);
         let is_good = ended == test.process && __succeeded(test);
         test.is_good = is_good;
-        if !asked.captures {
-            let text = __output(test);
-            __say(text);
-            unsafe { free(text.as_ptr() as *mut u8); }
-        }
+        if !asked.captures { __say(test.printed); }
         if is_good { passed += 1; } else { failed += 1; }
         if asked.is_quiet && is_good {
             __say(".");
@@ -422,8 +424,8 @@ pub fn __run_tests() {
             __say(if is_good { "ok\n" } else { "FAILED\n" });
         }
         if is_good && !asked.shows {
-            unsafe { close(test.output); }
-            test.output = -1;
+            unsafe { free(test.printed.as_ptr() as *mut u8); }
+            test.printed = "";
         }
     }
     if asked.shows { __show_all(all, n, "\nsuccesses:\n", false); }

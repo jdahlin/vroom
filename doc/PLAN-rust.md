@@ -470,10 +470,13 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      text, prints what it does with rustc at every level (by hand; 0.08 s at
      `-O1`, rustc's `-O`
      0.03 s).  Still missing: for indexmap slices indexed by `(Bound, Bound)`.
-  3. `#[test]` and its harness (done: `--test`, `testing.cpp`).  The options are
-     rustc's (`--list`, `--exact`, `--skip`, `--ignored`, `--include-ignored`,
-     `--show-output`, `--test-threads`, `-q`), and so is what is printed, but for
-     the time.  A panic ends the process, so each test runs in one of its own.
+  3. `#[test]` and its harness (done: `--test`, `testing.cpp`).  Of rustc's
+     options there are `--list`, `--exact`, `--skip`, `--ignored`,
+     `--include-ignored`, `--show-output`, `--test-threads` and `-q`.  With them
+     the output is rustc's but for the time, the thread's number in a panic, the
+     name of a thread that a test starts, and `-q`, which does not begin a new
+     line after so many tests; `--ignored` with `--include-ignored` is no error.
+     A panic ends the process, so each test runs in one of its own.
      Tests that return a value need the library.  Not there: `#[bench]` (left
      out), `--nocapture` as the test runs (it is printed when it ends), Windows.
      By hand, the crates' own tests with `-O0`, against rustc's results.  The same:

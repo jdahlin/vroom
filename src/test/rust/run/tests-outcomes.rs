@@ -22,6 +22,10 @@ mod tests {
     #[test]
     #[ignore]
     fn left_out() { panic!() }
+    /* (what looks like a panic's first line is in the message) */
+    #[test]
+    #[should_panic(expected = "first\nthread 'x' second")]
+    fn message_of_lines() { panic!("first\nthread 'x' second") }
     #[test]
     #[ignore = "too slow"]
     fn slow() {}

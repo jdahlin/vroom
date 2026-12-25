@@ -143,6 +143,9 @@ class Parser
     /* ---- items ---- */
     Attributes attributes();
     void refuse_unknown(const Attributes &given);
+    bool at_function() const;
+    void misplaced_test();
+    void refuse_test(const Attributes &given);
     void represent(Representation &r);
     void target_features(Attributes &given);
     List<uint8_t> test_text(const char *name);

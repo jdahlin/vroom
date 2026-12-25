@@ -422,8 +422,6 @@ void Parser::attribute(Attributes &given)
         }
     } else if (unit.is_named(name, "test")) {
         given.is_test = true;
-        if (!unit.is_test || scope->root() != unit.root)
-            given.is_left_out = true;
     } else if (unit.is_named(name, "bench")) {
         given.is_left_out = true;
         skip_attribute_arguments();
@@ -509,7 +507,51 @@ Attributes Parser::attributes()
         expect(TokenKind::RightBracket);
     }
     refuse_unknown(given);
+    given.is_test = given.is_test && !given.is_left_out;
+    if (given.is_test) {
+        if (!matching && !at_macro_call() && !at_function())
+            misplaced_test();
+        given.is_left_out = !unit.is_test || scope->root() != unit.root;
+    }
     return given;
+}
+
+/* whether what is next is a function, in a macro's fragment or not */
+bool Parser::at_function() const
+{
+    for (uint32_t n = 0;; n++) {
+        switch (ahead(n).kind) {
+        case TokenKind::Fn:
+            return true;
+        case TokenKind::LeftParenthesis: /* pub(crate) */
+            n = closing(position + n) - position;
+            break;
+        case TokenKind::OpenGroup:
+        case TokenKind::CloseGroup:
+        case TokenKind::Pub:
+        case TokenKind::Const:
+        case TokenKind::Async:
+        case TokenKind::Unsafe:
+        case TokenKind::Extern:
+        case TokenKind::String:
+            break;
+        default:
+            return false;
+        }
+    }
+}
+
+void Parser::misplaced_test()
+{
+    unit.error(current.at, nullptr,
+               "the `#[test]` attribute may only be used on a free function");
+}
+
+/* given: an item's of an impl, a trait or an extern block */
+void Parser::refuse_test(const Attributes &given)
+{
+    if (given.is_test && at_function())
+        misplaced_test();
 }
 
 void Parser::refuse_unknown(const Attributes &given)
@@ -1095,6 +1137,7 @@ void Parser::external_block()
     expect(TokenKind::LeftBrace);
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
         const Attributes given = attributes();
+        refuse_test(given);
         if (given.is_left_out) {
             skip_item();
             continue;
@@ -1790,6 +1833,7 @@ void Parser::trait_members(Trait *t, Members &out)
 {
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
         const Attributes given = attributes();
+        refuse_test(given);
         if (given.is_left_out) {
             skip_item();
             continue;
@@ -1885,6 +1929,7 @@ void Parser::implementation_members(Impl *i, Members &out)
 {
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
         Attributes given = attributes();
+        refuse_test(given);
         if (given.is_left_out) {
             skip_item();
             continue;

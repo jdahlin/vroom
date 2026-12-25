@@ -399,8 +399,17 @@ void CrateLowering::list_test(FunctionBuilder &b, Function &f)
                    what);
         return;
     }
+    if (f.is_unsafe) {
+        unit.error(f.at, nullptr, "unsafe functions cannot be used for tests");
+        return;
+    }
     Type *definition = program.types.definition(&f, {});
     Type *returned = program.lowered_signature(definition).result;
+    if (f.test->panics && !returned->is_unit()) {
+        unit.error(f.at, nullptr,
+                   "functions using `#[should_panic]` must return `()`");
+        return;
+    }
     Function *call = program.prelude_function("__call_plain_test");
     List<Type *> arguments;
     if (!returned->is_unit()) {

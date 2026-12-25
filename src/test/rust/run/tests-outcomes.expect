@@ -1,14 +1,15 @@
 vtest-expect exit=0
 
-running 8 tests
+running 9 tests
 test root_first ... ok
 test tests::deeper::works ... ok
 test tests::left_out ... ignored
+test tests::message_of_lines - should panic ... ok
 test tests::panics - should panic ... ok
 test tests::panics_as_expected - should panic ... ok
 test tests::panics_with_text - should panic ... ok
 test tests::slow ... ignored, too slow
 test tests::works ... ok
 
-test result: ok. 6 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out
+test result: ok. 7 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out
 
