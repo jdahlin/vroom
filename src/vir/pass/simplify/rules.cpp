@@ -1921,7 +1921,7 @@ void constant_second(State *state, uint32_t q)
 }
 
 /* vector lanes and lanes of zeros, added, subtracted, or'ed or xor'ed: the lanes (a vector filled
-   with a scalar is written `V{} + s`) */
+   with a scalar is written `V{} + s`).  Lanes of zeros shifted right: zeros */
 static void zero_lanes_simplify(State *state, const vir::Insn &in, uint32_t *r)
 {
     const vir::Function *f = state->f;
@@ -1940,6 +1940,8 @@ static void zero_lanes_simplify(State *state, const vir::Insn &in, uint32_t *r)
             !value_integer_constant(state, zeros.a, &k) || k)
             continue;
         *r = sides[1 - side];
+        if (in.op == vir::Op::Ashr) /* (zeros moved by any count) */
+            *r = in.a;
         return;
     }
 }

@@ -43,7 +43,7 @@ Template:
 |---|---|---|
 | Data without an initializer is an explicit state: a referenced static whose definition was never lowered is an internal error, never zeros | 2026-12-24 | open |
 | A function's body and what belongs to it (static locals, guards) are lowered as one unit, whether it is emitted, inlined or both | 2026-12-24 | open |
-| Random programs of the shape a pass edits, run in VIR's interpreter before and after it | 2026-12-24 (lost store, splat's lane, store behind a load) | slots: `vtest vir-slots`, with loops and late writes; branches, loops and vectors, every pass alone and in random orders: `vtest vir-random`, new functions every night; calls and x86 operations open |
+| Random programs of the shape a pass edits, run in VIR's interpreter before and after it | 2026-12-24 (lost store, splat's lane, store behind a load) | slots: `vtest vir-slots`, with loops and late writes; branches, loops and vectors, every pass alone and in random orders: `vtest vir-random`, new functions every night, x86-64's and arm64's; calls and x86 operations open |
 | A pass asks what a block holds of a record that editing does not empty | 2026-12-24 (store behind a load) | open |
 | The interpreter runs the target's operations, so that `vir-equiv` covers the target's own rows | 2026-12-24 (masks of a blend) | open |
 | Whether a class's default-initialization calls a constructor is one question with one answer, asked by every form that makes an object | 2026-12-24 (new without an initializer) | sema2 has it (`InitializationRules::default_initialize`); the old analysis not |
@@ -1437,3 +1437,12 @@ Template:
   (`(char *)d + (unsigned long)a`), which the builder swapped into `ptradd @a, d`, and one that was in a register already
   (`(u = (unsigned long)a) + d`).  Sums of integers now make both operands numbers, whatever they are, and a pointer's own sums
   have a function of their own (`walk_pointer_offset_t`), where only the index is made one.
+
+### 2026-12-25 Lanes of zeros shifted right become the count (simplifier)
+- **Symptom**: `ashr (vsplat 0), 16` of `i32x4` was replaced by 16, a scalar, where a vector was meant: the store of it wrote 4 bytes
+  of 16 for 16 of 0.
+- **Reduced**: `vir/pass/simplify/change-zero-lanes-shifted.vir`, reduced from one of 60,000 random functions.
+- **Root cause**: `zero_lanes_simplify` gives the other operand of `zeros + x`, `zeros | x`, ...; `ashr` came to share their case.
+- **Why nothing caught it**: scalars fold before; no C program was found whose vectorized shift has an operand that is zeros only then.
+- **Fix and test**: zeros shifted are the zeros.  That test, and `vtest vir-random` now makes such shifts.
+- **Class**: a rule for commutative operations used for one that is not.
