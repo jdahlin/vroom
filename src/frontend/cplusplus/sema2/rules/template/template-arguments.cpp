@@ -1014,8 +1014,8 @@ Analysed<Type> DeclarationRules::builtin_template_id(SimpleTemplateId written)
     auto builtin =
         context.builtin_template(context.name(name), context.location(name));
     if (!builtin)
-        return context.not_yet(name, "lex.name",
-                               "a builtin template of the implementation");
+        return context.ill_formed(name, "temp.names", "no template named '{}'",
+                                  context.name(name));
     BuiltinTemplate which = *context.builtin_template_of(*builtin);
     ScratchFrame<SyntaxElement> items(context.scratch);
     template_argument_items(id.arguments(), &items);

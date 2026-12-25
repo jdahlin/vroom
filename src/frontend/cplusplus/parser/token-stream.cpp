@@ -437,7 +437,11 @@ SourceLocation TokenStream::location(TokenIndex i)
 {
     if (SourceLocation e = expansion(i))
         return e;
-    return (*this)[i].location;
+    const Token &t = (*this)[i];
+    /* the end has no place of its own: the last token's */
+    if (t.kind == TokenKind::EndOfFile && tokens.size() > 1)
+        return location(TokenIndex{(tokens.size() - 2)});
+    return t.location;
 }
 
 SourcePosition TokenStream::position(TokenIndex i)

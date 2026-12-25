@@ -157,13 +157,13 @@ type, `clang::musttail`, `clang::code_align`, register variables.
 
 ## Where it stands (2026-12-25)
 
-- **Results**, x86-64 Linux: `vtest sema2` 952 of 1,017 agree, 41 not yet, 24 not
-  parsed, 0 wrong, 0 crash, 281 refusals; all 3,873 programs compile, and
+- **Results**, x86-64 Linux: `vtest sema2` 959 of 1,017 agree, 38 not yet, 20 not
+  parsed, 0 wrong, 0 crash, 266 refusals; all 3,874 programs compile, and
   `sema2-run` passes at `-O 0`, which also compares symbols with clang's, and
   `-O 2`; `sema2-claims`: 0 differ.
-- **The refusals** by subclause: [expr.const] 81, [dcl.attr.grammar] 63,
-  [ext:gnu_vector_size] 55, [ext:gnu_attributes] 12, [ext:clang_vla] 11,
-  [lex.name] 10, [namespace.udecl] 9.
+- **The refusals** by subclause: [expr.const] 81, [ext:gnu_vector_size] 55,
+  [dcl.attr.grammar] 16, [ext:gnu_attributes] 12, [ext:clang_vla] 8,
+  [namespace.udecl] 8, [over.over] 8.
 - **Whole features missing**: compiled module interfaces, so every import, and code for
   module units; code for coroutines (they are analysed);
   function multiversioning; `_BitInt` over 128 bits; blocks; structured exception
@@ -201,7 +201,7 @@ type, `clang::musttail`, `clang::code_align`, register variables.
   comparisons or conditionals is given, as sema1 gives none.
 - **Left in dependent names** (each refuses):
   - another feature: a friend member template of a dependent class
-    (friends); a local enumeration of dependent values (local entities); a
+    (friends); a
     pack expansion in a mem-initializer (variadics); a concept-id or a
     variable template-id invalid in a constraint (its parameter mapping), a
     constrained alias template and a dependent type-constraint

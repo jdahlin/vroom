@@ -1252,6 +1252,9 @@ class ExpressionRules
        the conversion to the parameter's type */
     Analysed<Expression> default_argument_of(Function called, uint32_t i,
                                              Location at);
+    /* ... its instance, when `called` is one of a template */
+    Analysed<Expression> instantiated_default_argument(Function called,
+                                                       uint32_t i, Location at);
     /* [expr.ref]/4: `object` as one of the class `member` is of */
     Expression to_member_class(Expression object, Declaration member);
 

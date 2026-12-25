@@ -163,6 +163,7 @@ NodeIndex Parser::recover_declaration(NodeIndex (Parser::*alternative)())
         {
             p.block_scope = false;
             p.unknown_name = false;
+            p.defined_concept = 0;
             p.nesting_limit_exceeded = false;
             p.declaration_speculations = 0;
             p.speculation_limit_exceeded = false;
@@ -261,6 +262,8 @@ NodeIndex Parser::recover_declaration(NodeIndex (Parser::*alternative)())
         add(n);
         diagnostics.issue(failed_with.id, tokens.location(failed_with.at))
             << failed_with.expected << failed_with.subclause;
+        if (defined_concept)
+            names.declare(defined_concept, NameKind::ConceptName);
     }
     return n;
 }

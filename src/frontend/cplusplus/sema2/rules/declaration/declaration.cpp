@@ -175,8 +175,8 @@ void DeclarationRules::linkage_specification(LinkageSpecification written)
         declaration(syntax::Declaration(body.contained));
         return;
     }
-    for (SyntaxElement d : syntax::declaration_seq_items(body.contained))
-        declaration(syntax::Declaration(d));
+    for (syntax::Declaration d : DeclarationSeq(body.contained).declarations())
+        declaration(d);
 }
 
 } // namespace cplusplus::sema2

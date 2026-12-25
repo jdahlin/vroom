@@ -3039,12 +3039,6 @@ SyntaxElement module_identifier(Written written)
     return {};
 }
 
-/* [dcl.pre]/1: a declaration-seq's declarations, in order */
-inline SyntaxElements declaration_seq_items(SyntaxElement seq)
-{
-    return seq.elements();
-}
-
 /*
  * [dcl.decl]/4:
  *

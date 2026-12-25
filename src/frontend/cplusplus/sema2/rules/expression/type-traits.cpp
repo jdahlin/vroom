@@ -362,46 +362,36 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
     /* (not on the scratch stack: analysing the trait grows it) */
     OwnedArray<Type> types;
     DeclarationRules declarations(context);
-    /* each type is analysed whatever another's was */
-    Failures failures;
     for (uint32_t i = 0; i < arguments; i++) {
         if (argument[i].is(PreprocessingOpOrPunc::Ellipsis))
             continue;
         SyntaxElement id = syntax::trait_argument_type_id(argument[i]);
         if (!id && trait == TypeTraitKind::VectorElements) {
             auto operand = operand_type(argument[i]);
-            failures.add(operand);
-            if (operand)
-                types.append(*operand);
+            if (!operand)
+                return operand.failure();
+            types.append(*operand);
             continue;
         }
-        if (!id) {
-            failures.add(context.ill_formed(
-                argument[i], "ext:clang_type_traits", "expected a type"));
-            continue;
-        }
+        if (!id)
+            return context.ill_formed(argument[i], "ext:clang_type_traits",
+                                      "expected a type");
         /* (an unevaluated operand: its bounds are not evaluated) */
         BoundsCollector bounds(context);
         auto type = declarations.type_id(id);
-        failures.add(type);
         if (!type)
-            continue;
+            return type.failure();
         (void)bounds.take(context.location(id));
         if (auto array = type->as_array();
             array && array->is_variable() &&
-            trait == TypeTraitKind::StructuredBindingSize) {
-            failures.add(context.ill_formed(
-                id, "dcl.struct.bind", "type '{}' cannot be bound", *type));
-            continue;
-        }
+            trait == TypeTraitKind::StructuredBindingSize)
+            return context.ill_formed(id, "dcl.struct.bind",
+                                      "type '{}' cannot be bound", *type);
         if (auto array = type->as_array();
             array && array->is_variable() &&
-            trait != TypeTraitKind::IsCppTriviallyRelocatable) {
-            failures.add(
-                context.not_yet(id, "ext:clang_vla",
-                                "a type trait of a variable length array"));
-            continue;
-        }
+            trait != TypeTraitKind::IsCppTriviallyRelocatable)
+            return context.not_yet(id, "ext:clang_vla",
+                                   "a type trait of a variable length array");
         bool expanded = i + 1 < arguments &&
                         argument[i + 1].is(PreprocessingOpOrPunc::Ellipsis);
         if (expanded)
@@ -409,8 +399,6 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
         else
             types.append(*type);
     }
-    if (failures)
-        return failures.failed();
     return trait_value(context.location(keyword), *trait,
                        {types.data(), types.size()});
 }

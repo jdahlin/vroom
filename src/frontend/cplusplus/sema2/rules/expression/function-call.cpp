@@ -667,10 +667,6 @@ Analysed<Expression> ExpressionRules::template_id_call(
     for (Declaration d : found)
         if (!first)
             first = d.as_template();
-    /* [lex.name]/3: the implementation's (clang's builtin templates) */
-    if (!first && found.empty() && context.is_reserved(name))
-        return context.not_yet(id, "lex.name",
-                               "a builtin template of the implementation");
     /* [temp.names]/2.3: "the terminal name of ... an unqualified-id that
        ... finds one or more functions or finds nothing" names a template
        argument-dependent lookup finds */
@@ -2132,6 +2128,20 @@ ExpressionRules::default_argument_of(Function called, uint32_t i, Location at)
 {
     if (auto from = called.inherited_from())
         return default_argument_of(*from, i, at);
+    uint32_t errors = context.errors();
+    auto used = instantiated_default_argument(called, i, at);
+    if (context.errors() != errors && made_from(called))
+        context.note(at,
+                     "in instantiation of default function argument expression "
+                     "for '{}' required here",
+                     Declaration(called));
+    return used;
+}
+
+Analysed<Expression>
+ExpressionRules::instantiated_default_argument(Function called, uint32_t i,
+                                               Location at)
+{
     uint32_t position = 0;
     for (Parameter parameter : called.parameters()) {
         if (position++ != i)

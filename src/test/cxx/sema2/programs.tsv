@@ -3371,6 +3371,7 @@ temp.inst-explicit-names-only	compiles
 temp.inst-ill-formed-leading-default-argument	compiles
 temp.inst-implicit-move-forwarding-ctor	compiles
 temp.inst-inherited-constructors-and-naming-class	compiles
+temp.inst-local-enumeration-dependent-values	compiles
 temp.inst-member-class-as-base	compiles
 temp.inst-member-class-incomplete-dep	compiles
 temp.inst-member-class-incomplete	compiles

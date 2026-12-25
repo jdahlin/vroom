@@ -44,6 +44,7 @@ NodeIndex Parser::concept_definition()
     if (!accept(PreprocessingOpOrPunc::Equal))
         return expected("'=' after the concept-name", "temp.concept");
     names.declare(name, NameKind::ConceptName);
+    defined_concept = name;
     binary_expression(0); /* logical-or-expression */
     if (failed())
         return 0;

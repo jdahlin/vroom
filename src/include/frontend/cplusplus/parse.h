@@ -1441,6 +1441,9 @@ class Parser
        ([implimits]/2), and the most this implementation accepts */
     unsigned nesting = 0;
     static constexpr unsigned nesting_limit = 1024;
+    /* the concept last defined: still a concept-name when its
+       constraint-expression did not parse */
+    uint32_t defined_concept = 0;
     /* the current declaration went past the limit, at this token: its
        diagnostic is this one, whatever a tentative parse made of it */
     bool nesting_limit_exceeded = false;
@@ -1714,6 +1717,8 @@ class Parser
     /* enum-specifier or elaborated-enum-specifier in a decl-specifier-seq */
     NodeIndex enum_specifier_or_elaborated(DeclSpecifierFacts &facts);
     NodeIndex enumerator_list(bool scoped, ScopeIndex region);
+    /* to the ',' or '}' after an enumerator that did not end */
+    void skip_to_enumerator_end();
     NodeIndex using_enum_declaration();
 
     /* ---- [namespace.udecl], [dcl.asm] */

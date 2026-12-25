@@ -1317,16 +1317,8 @@ Checked TemplateRules::local_enumeration(Substitution &substitution,
     substitution.rename(pattern, made);
     if (!pattern.is_defined())
         return done;
-    if (Checked defined = DeclarationRules(context).instantiated_enumerators(
-            substitution, made, pattern);
-        !defined)
-        return defined;
-    auto of = made.enumerators().begin();
-    for (Enumerator from : pattern.enumerators()) {
-        substitution.rename(from, *of);
-        ++of;
-    }
-    return done;
+    return DeclarationRules(context).instantiated_enumerators(substitution,
+                                                              made, pattern);
 }
 
 Checked TemplateRules::defined_from(Substitution &substitution, Class pattern,

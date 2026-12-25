@@ -570,7 +570,7 @@ NodeIndex Parser::unparsed_declaration()
                 erroneous = true;
             } else if (position > first) {
                 diagnostics.issue(DiagnosticId::ParseExpectedEndOfDeclaration,
-                                  tokens.location(position));
+                                  tokens.location(position - 1));
                 erroneous = true;
             }
             break;
@@ -626,7 +626,7 @@ NodeIndex Parser::unparsed_declaration()
                 if (position > first && !erroneous) {
                     diagnostics.issue(
                         DiagnosticId::ParseExpectedEndOfDeclaration,
-                        tokens.location(position));
+                        tokens.location(position - 1));
                     erroneous = true;
                 }
                 break;

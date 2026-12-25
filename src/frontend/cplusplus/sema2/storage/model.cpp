@@ -696,10 +696,12 @@ bool Expression::is_value_dependent() const
             return false;
         return counts_pack() || measured_type().is_instantiation_dependent();
     /* [temp.dep.constexpr]/2.2: an enumerator of a template's definition
-       (its enumeration is another in each instantiation; a body's own, whose
-       values depend on no parameter, is one for all) */
+       (its enumeration is another in each instantiation; a body's own by its
+       value, which may depend on no parameter) */
     case ExpressionKind::Enumerator:
-        return !named().scope().is_block() && named().is_pattern();
+        if (named().scope().is_block())
+            return named().as_enumerator()->is_dependent();
+        return named().is_pattern();
     /* [temp.dep.constexpr] ([impl.clang]): a type trait of a dependent
        type */
     case ExpressionKind::TypeTrait: {

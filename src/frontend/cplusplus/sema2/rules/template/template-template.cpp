@@ -40,7 +40,8 @@ DeclarationRules::template_template_argument(SyntaxElement written)
         if (!looked_up)
             return looked_up.failure();
         found = looked_up->first();
-        if (!found && context.is_reserved(context.name(name)))
+        if (!found && context.builtin_template(context.name(name),
+                                               context.location(name)))
             return context.not_yet(name, "lex.name",
                                    "a builtin template of the "
                                    "implementation");

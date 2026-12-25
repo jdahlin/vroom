@@ -150,7 +150,7 @@ CXX/expr/expr.prim/expr.prim.req/simple-requirement.cpp	not-yet	temp.friend
 CXX/expr/expr.prim/expr.prim.req/type-requirement.cpp	agree
 CXX/expr/expr.unary/expr.delete/p10.cpp	agree
 CXX/module/dcl.dcl/dcl.module/p2.cpp	agree
-CXX/module/module.interface/p2-2.cpp	not-yet	dcl.pre
+CXX/module/module.interface/p2-2.cpp	agree
 CXX/module/module.interface/p3.cpp	agree
 CXX/module/module.interface/p5.cpp	agree
 CXX/module/module.interface/p6.cpp	agree
@@ -201,7 +201,7 @@ CXX/temp/temp.decls/temp.spec.partial/temp.spec.partial.member/p2.cpp	agree
 CXX/temp/temp.decls/temp.variadic/init-capture.cpp	not-parsed
 CXX/temp/temp.decls/temp.variadic/p4.cpp	not-parsed
 CXX/temp/temp.decls/temp.variadic/sizeofpack.cpp	agree
-CXX/temp/temp.deduct/p5.cpp	not-parsed
+CXX/temp/temp.deduct/p5.cpp	agree
 CXX/temp/temp.deduct/p9.cpp	agree
 CXX/temp/temp.explicit/p8.cpp	agree
 CXX/temp/temp.fct.spec/temp.deduct/p7.cpp	agree
@@ -269,8 +269,8 @@ SemaCXX/char8_t.cpp	agree
 SemaCXX/co_await-ast.cpp	agree
 SemaCXX/co_await-range-for.cpp	agree
 SemaCXX/compare-function-pointer.cpp	agree
-SemaCXX/concept-crash-on-diagnostic.cpp	not-parsed
-SemaCXX/concept-fatal-error.cpp	not-parsed
+SemaCXX/concept-crash-on-diagnostic.cpp	agree
+SemaCXX/concept-fatal-error.cpp	agree
 SemaCXX/concepts-subsumption.cpp	agree
 SemaCXX/constant-expression-cxx11.cpp	not-yet	expr.const
 SemaCXX/constant-expression-cxx14.cpp	agree
@@ -294,7 +294,7 @@ SemaCXX/constexpr-never-constant.cpp	agree
 SemaCXX/constexpr-single-element-array.cpp	agree
 SemaCXX/constexpr-string.cpp	not-yet	expr.const
 SemaCXX/constexpr-string.cpp#2	not-yet	expr.const
-SemaCXX/constexpr-string.cpp#3	not-yet	dcl.pre
+SemaCXX/constexpr-string.cpp#3	not-yet	expr.const
 SemaCXX/constexpr-turing-cxx2a.cpp	agree
 SemaCXX/constexpr-vectors-access-elements.cpp	agree
 SemaCXX/constexpr-x86-avx-builtins.cpp	agree
@@ -643,7 +643,7 @@ SemaTemplate/gh57943.cpp	agree
 SemaTemplate/gh61159.cpp	agree
 SemaTemplate/instantiate-abbreviated-template.cpp	agree
 SemaTemplate/instantiate-expanded-type-constraint.cpp	agree
-SemaTemplate/instantiate-local-class.cpp	not-parsed
+SemaTemplate/instantiate-local-class.cpp	agree
 SemaTemplate/instantiate-member-specialization.cpp	agree
 SemaTemplate/instantiate-requires-clause.cpp	agree
 SemaTemplate/instantiate-requires-expr.cpp	agree
@@ -657,8 +657,8 @@ SemaTemplate/operator-template.cpp	agree
 SemaTemplate/pr52909.cpp	agree
 SemaTemplate/pr52970.cpp	agree
 SemaTemplate/recovery-crash-cxx20.cpp	agree
-SemaTemplate/sort-types-builtin.cpp	not-yet	lex.name
-SemaTemplate/sort-types-builtin.cpp#2	not-yet	lex.name
+SemaTemplate/sort-types-builtin.cpp	agree
+SemaTemplate/sort-types-builtin.cpp#2	agree
 SemaTemplate/subst-into-subst.cpp	agree
 SemaTemplate/temp_arg_nontype_arg_type.cpp	agree
 SemaTemplate/temp_arg_nontype_cxx20.cpp	agree
