@@ -15,17 +15,11 @@
 namespace cplusplus::sema2
 {
 
-bool has_trivial_default(Class c)
-{
-    return c.has_trivial_default_constructor() &&
-           (c.default_constructor() || c.default_constructor_is_implicit());
-}
-
 bool is_pod(Context &context, Type type)
 {
     Type element = type.element_type();
     if (auto c = element.as_class())
-        return c->is_standard_layout() && has_trivial_default(*c) &&
+        return c->is_standard_layout() && c->has_trivial_default() &&
                SpecialMemberRules(context).is_trivially_copyable(*c);
     return !element.as_function_type() && !element.as_reference() &&
            !element.is_void() && !element.as_atomic();
@@ -93,7 +87,7 @@ Analysed<bool> ExpressionRules::gnu_member_trait(Location at,
         /* [impl.clang] the implicit one is there for clang when it is
            defined as deleted too, and throws nothing then */
         exists = true;
-        trivial = has_trivial_default(c);
+        trivial = c.has_trivial_default();
         if (special.default_constructible(c) && !trivial && nothrow) {
             std::array<Type, 1> types{Type::of_class(c)};
             auto made = direct_initialization(at, {types.data(), types.size()});
@@ -135,7 +129,8 @@ Analysed<bool> ExpressionRules::gnu_member_trait(Location at,
             if (kind)
                 trivial = trivial && derived && f.is_trivial();
             else
-                trivial = trivial && f.is_defaulted() && has_trivial_default(c);
+                trivial =
+                    trivial && f.is_defaulted() && c.has_trivial_default();
             if (f.is_deleted())
                 continue;
             if (!(derived && f.is_trivial()))
@@ -512,7 +507,7 @@ Analysed<bool> ExpressionRules::class_query(Location at, TypeTraitKind trait,
             destruction(*c).subobject_deleted)
             return false;
         /* an eligible constructor: not deleted */
-        if (has_trivial_default(*c) && special.default_constructible(*c) &&
+        if (c->has_trivial_default() && special.default_constructible(*c) &&
             !(c->default_constructor() &&
               c->default_constructor()->is_deleted()))
             return true;

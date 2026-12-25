@@ -9,12 +9,16 @@
 namespace cplusplus::sema2
 {
 
-/* `v` is a base class subobject's primary base along `c`'s chain of
-   primary bases */
-static bool primary_chain_has(Class c, Class v)
+/* `v` is the primary base of `c` or of a base class subobject in its
+   non-virtual part */
+static bool holds_primary(Class c, Class v)
 {
-    auto shared = c.primary_virtual_base();
-    return shared && Declaration(*shared) == Declaration(v);
+    auto primary = c.primary_base();
+    bool found = primary && c.primary_base_is_virtual() &&
+                 Declaration(*primary) == Declaration(v);
+    for (BaseClass base : c.bases())
+        found = found || (!base.virtual_ && holds_primary(base.base, v));
+    return found;
 }
 
 /* [abi:class-types] I, the primary base of `c`: its first non-virtual
@@ -36,13 +40,9 @@ Optional<PrimaryBase> primary_base_of(Class c, uint64_t pointer_size)
             first = PrimaryBase{.base = v, .virtual_ = true};
         bool indirect = false;
         for (BaseClass other : c.virtual_bases())
-            indirect =
-                indirect || (!(Declaration(other.base) == Declaration(v)) &&
-                             primary_chain_has(other.base, v));
+            indirect = indirect || holds_primary(other.base, v);
         for (BaseClass other : c.bases())
-            indirect =
-                indirect || (!(Declaration(other.base) == Declaration(v)) &&
-                             primary_chain_has(other.base, v));
+            indirect = indirect || holds_primary(other.base, v);
         if (!indirect)
             return PrimaryBase{.base = v, .virtual_ = true};
     }

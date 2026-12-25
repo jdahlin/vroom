@@ -1,0 +1,18 @@
+pattern-coverage.rs:15:12: error: non-exhaustive patterns: some values are not covered [E0004]
+   15 |     match (S { a: 1 }) { ONE => {} }
+      |            ^
+pattern-coverage.rs:16:11: error: non-exhaustive patterns: `A` not covered [E0004]
+   16 |     match E::B { A1 => {} B => {} }
+      |           ^
+pattern-coverage.rs:19:11: error: non-exhaustive patterns: some values are not covered [E0004]
+   19 |     match bytes { b"ab" => {} [_, ..] => {} }
+      |           ^
+pattern-coverage.rs:21:11: error: non-exhaustive patterns: some values are not covered [E0004]
+   21 |     match b"ab" { b"ab" => {} }
+      |           ^
+pattern-coverage.rs:22:11: error: non-exhaustive patterns: some values are not covered [E0004]
+   22 |     match bytes { b"" => {} b"a" => {} }
+      |           ^
+pattern-coverage.rs:23:11: error: non-exhaustive patterns: some values are not covered [E0004]
+   23 |     match (bytes, true) { (b"a", true) => {} (_, false) => {} }
+      |           ^

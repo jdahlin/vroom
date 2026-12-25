@@ -1,0 +1,18 @@
+test-places.rs:3:1: error: the `#[test]` attribute may only be used on a free function
+    3 | struct S;
+      | ^
+test-places.rs:6:5: error: the `#[test]` attribute may only be used on a free function
+    6 |     fn method() {}
+      |     ^
+test-places.rs:8:5: error: the `#[test]` attribute may only be used on a free function
+    8 |     const A: u8 = 1;
+      |     ^
+test-places.rs:12:5: error: the `#[test]` attribute may only be used on a free function
+   12 |     fn required();
+      |     ^
+test-places.rs:16:5: error: the `#[test]` attribute may only be used on a free function
+   16 |     fn abs(x: i32) -> i32;
+      |     ^
+test-places.rs:19:1: error: the `#[test]` attribute may only be used on a free function
+   19 | mod m {}
+      | ^

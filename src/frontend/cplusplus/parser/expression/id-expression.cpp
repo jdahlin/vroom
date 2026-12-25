@@ -117,30 +117,51 @@ bool Parser::ends_expression_at(unsigned ahead)
            at(PreprocessingOpOrPunc::Semicolon, ahead);
 }
 
-bool Parser::same_template_id(TokenIndex a, TokenIndex b, uint32_t length)
+/* whether token a, of the template-id a specialization was defined with, and
+   token b, of one written here, are the same: the parameters of the
+   template-heads around each by their positions ([temp.over.link]/6) */
+bool Parser::same_template_id_token(const SpecializationRegion &r, TokenIndex a,
+                                    TokenIndex b)
 {
+    if (tokens[a].kind == TokenKind::Identifier &&
+        tokens[b].kind == TokenKind::Identifier) {
+        const auto mine = names.template_parameter(
+            names.enclosing_region(r.region), tokens.identifier(a));
+        const auto theirs =
+            names.template_parameter(names.current(), tokens.identifier(b));
+        if (mine && theirs && mine->head == theirs->head)
+            return mine->index == theirs->index;
+    }
+    OwnedBuffer x, y;
+    tokens.spelling(a, x.get());
+    tokens.spelling(b, y.get());
+    return x.size() == y.size() && !memcmp(x.data(), y.data(), x.size());
+}
+
+/* whether the template-id at b is the one specialization r was defined with */
+bool Parser::same_template_id(const SpecializationRegion &r, TokenIndex b)
+{
+    const uint32_t length = r.end - r.first;
     if (b + length > position)
         return false;
-    for (uint32_t i = 0; i < length; i++) {
-        OwnedBuffer x, y;
-        tokens.spelling(a + i, x.get());
-        tokens.spelling(b + i, y.get());
-        if (x.size() != y.size() || memcmp(x.data(), y.data(), x.size()))
+    for (uint32_t i = 0; i < length; i++)
+        if (!same_template_id_token(r, r.first + i, b + i))
             return false;
-    }
     return true;
 }
 
 /*
- * whether the template-ids at a and b (of length_a and length_b tokens) are
+ * whether r's template-id and the one at b (of length_b tokens) are
  * the same but for their nested-name-specifiers: GraphTraits<ExplodedGraph *>
  * written under using-directives for GraphTraits<clang::ento::ExplodedGraph
  * *>.  The parser cannot resolve the names; a caller takes only a unique
  * match.
  */
-bool Parser::same_unqualified_template_id(TokenIndex a, uint32_t length_a,
+bool Parser::same_unqualified_template_id(const SpecializationRegion &r,
                                           TokenIndex b, uint32_t length_b)
 {
+    const TokenIndex a = r.first;
+    const uint32_t length_a = r.end - r.first;
     if (b + length_b > position)
         return false;
     uint32_t i = 0, k = 0;
@@ -161,10 +182,7 @@ bool Parser::same_unqualified_template_id(TokenIndex a, uint32_t length_a,
             k++;
         if (i == length_a || k == length_b)
             return i == length_a && k == length_b;
-        OwnedBuffer x, y;
-        tokens.spelling(a + i, x.get());
-        tokens.spelling(b + k, y.get());
-        if (x.size() != y.size() || memcmp(x.data(), y.data(), x.size()))
+        if (!same_template_id_token(r, a + i, b + k))
             return false;
         i++;
         k++;
@@ -273,8 +291,7 @@ NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
             bool exact = false;
             for (size_t i = specialization_regions.size(); i-- > 0;) {
                 const SpecializationRegion &r = specialization_regions[i];
-                if (r.primary == found &&
-                    same_template_id(r.first, id_first, r.end - r.first)) {
+                if (r.primary == found && same_template_id(r, id_first)) {
                     *scope = r.region;
                     exact = true;
                     break;
@@ -286,9 +303,9 @@ NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
             uint32_t loose_count = 0;
             for (size_t i = specialization_regions.size(); !exact && i-- > 0;) {
                 const SpecializationRegion &r = specialization_regions[i];
-                if (r.primary == found && same_unqualified_template_id(
-                                              r.first, r.end - r.first,
-                                              id_first, position - id_first)) {
+                if (r.primary == found &&
+                    same_unqualified_template_id(r, id_first,
+                                                 position - id_first)) {
                     loose = r.region;
                     loose_count++;
                 }

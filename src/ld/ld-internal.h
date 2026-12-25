@@ -397,6 +397,15 @@ struct OutputSection {
     ld::Expression *fill;                /* =fill */
     const char *program_header_names[4]; /* :phdr names */
     uint8_t program_header_name_count;
+    int orphan_rank; /* made for orphans: orphan_section_rank of them all, else 0 */
+};
+
+/* an output section allocated orphans go to: the flags and type of them all */
+struct OrphanOutput {
+    ld::OrphanOutput *next;
+    const char *name;
+    uint64_t flags;
+    uint32_t type;
 };
 
 /* PHDRS */
@@ -479,6 +488,7 @@ struct Layout {
         *name_cache; /* open addressing, grown at half full; in the arena */
     uint32_t name_cache_mask, name_cache_count;
     VVEC(uint32_t) orphans; /* input sections no script rule placed */
+    ld::OrphanOutput *orphan_outputs;
 
     /* program headers and file offsets */
     VVEC(ld::ElfProgramHeader) program_headers;
@@ -958,9 +968,11 @@ VPRIV void section_commit(ld::Context *ctx, ld::OutputSection *os,
                           ld::InputSection *is);
 VPRIV const char *default_output_section_name(const char *n);
 VPRIV bool dynamic_synthetic(ld::Context *ctx, const ld::InputSection *is);
+VPRIV bool section_name_is_relro(const char *name);
 VPRIV int orphan_section_rank(ld::Context *ctx, uint64_t flags, uint32_t type,
                               const char *name);
-VPRIV uint64_t orphan_section_key(ld::Context *ctx, const ld::InputSection *is);
+VPRIV uint64_t orphan_section_key(ld::Context *ctx, const ld::InputSection *is,
+                                  uint64_t flags, uint32_t type);
 VPRIV int rank_proximity(int a, int b);
 VPRIV int output_section_rank(ld::Context *ctx, uint32_t oi);
 VPRIV void name_cache_init(ld::Context *ctx);

@@ -688,6 +688,19 @@ Type *Checker::check_cast(Expression *e, Type *wanted)
         value = inner;
     }
     Type *from = TypeTable::known(check(e->left, expected));
+    /* (&[T; n] as *const _: to the array or to its elements, as what uses it
+       says; v.as_ptr() as *const u8, before what v has is known: it says
+       nothing of that, if anything else does) */
+    bool is_later = false;
+    if (to->is(Type::Kind::Pointer) && from->is(Type::Kind::Reference))
+        is_later = TypeTable::known(from->element)->is(Type::Kind::Array) &&
+                   TypeTable::known(to->element)->is(Type::Kind::Unknown);
+    if (to->is(Type::Kind::Pointer) && from->is(Type::Kind::Pointer))
+        is_later = TypeTable::known(from->element)->is(Type::Kind::Unknown);
+    if (is_later) {
+        open_casts.append({.value = e->left, .to = to});
+        return to;
+    }
     /* (a number's type is not decided by what it is cast to) */
     if (!from->is(Type::Kind::Unknown) && !from->is_number())
         coerce_cast(e->left, to);
@@ -702,6 +715,15 @@ void Checker::coerce_cast(Expression *value, Type *to)
         return;
     types.undo(mark);
     adjust(value, Adjustment::None, nullptr);
+    /* (&[T; n] as *const _) */
+    const Type *from = TypeTable::known(value->type);
+    if (from->is(Type::Kind::Reference) && to->is(Type::Kind::Pointer)) {
+        const Type *array = TypeTable::known(from->element);
+        /* (a number's type is not decided by what it is cast to) */
+        if (array->is(Type::Kind::Array) &&
+            TypeTable::known(to->element)->is(Type::Kind::Unknown))
+            static_cast<void>(types.unify(array->element, to->element));
+    }
 }
 
 /* ---- parts of values ---- */

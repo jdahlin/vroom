@@ -82,6 +82,16 @@ class CrateLowering
     bool known_data(Expression &e, cc::RawData &data, uint64_t &at);
     Symbol symbol_named(Expression &e);
     uint32_t variant_in(Type *t, uint64_t at, const cc::RawData &data);
+    /* the pattern that matches the t at `at` of a constant's data; null: a part
+       of it is what no pattern is */
+    Pattern *pattern_in(Type *t, uint64_t at, const cc::RawData &data,
+                        Location where);
+    bool is_structural(Type *t);
+    void not_structural(Type *t, Location where);
+    Pattern *elements_in(Type *t, uint64_t count, uint64_t at,
+                         const cc::RawData &data, Location where);
+    Pattern *referred_in(Type *t, uint64_t at, const cc::RawData &data,
+                         Location where);
     bool is_promotable(Expression &e);
     /* e names memory */
     static bool is_place(const Expression &e);
@@ -163,6 +173,11 @@ class CrateLowering
     static void write_bytes(StaticData &out, uint64_t at, Bits bits,
                             uint64_t size);
     void lower_main();
+    void find_tests(OwnedArray<Function *> &out);
+    void name_test(const Function &f, OwnedArray<char> &out) const;
+    void list_tests(FunctionBuilder &b, const OwnedArray<Function *> &tests,
+                    Value count, Value texts);
+    void list_test(FunctionBuilder &b, Function &f);
     void allow_features(Symbol function, Features features);
     /* an instance, checked with `with`, and its closures */
     void make(Type *definition, Checker &with);

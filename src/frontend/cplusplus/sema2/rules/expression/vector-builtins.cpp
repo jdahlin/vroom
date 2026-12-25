@@ -264,9 +264,6 @@ ExpressionRules::lane_builtin(const BuiltinDescriptor &builtin, Location place,
                 place, "ext:clang_builtin_functions",
                 "arguments are of different types ('{}' vs '{}')",
                 values[0].type(), value.type());
-    if (element.is_floating_point() && rule.reduces)
-        return context.not_yet(place, "ext:clang_builtin_functions",
-                               builtin.spelling);
     /* (of half lanes the back end has code for the operations clang's
        headers use) */
     if (is_half(element.representation()) && element.is_floating_point() &&

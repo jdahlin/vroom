@@ -1315,10 +1315,19 @@ pub fn __print(stream: i32, args: Arguments, place: &str) {
     }
 }
 
+/* the test that this process runs (testing.cpp), or empty */
+pub static mut __TEST: &str = "";
 /* (what a panic at compile time is known by) */
 pub fn __open_panic(place: &str) -> __Stream {
     let mut to = __Stream(2);
-    let _ = to.write_str("thread 'main' panicked at ");
+    let test = unsafe { __TEST };
+    if test.is_empty() {
+        let _ = to.write_str("thread 'main");
+    } else {
+        let _ = to.write_str("\nthread '");
+        let _ = to.write_str(test);
+    }
+    let _ = to.write_str("' panicked at ");
     let _ = to.write_str(place);
     let _ = to.write_str(":\n");
     to
@@ -2049,6 +2058,29 @@ pub use crate::{__addr_of as addr_of, __addr_of_mut as addr_of_mut};
 /* 1.56: before it, in std alone */
 pub auto trait UnwindSafe {}
 pub auto trait RefUnwindSafe {}
+)rust"},
+    {.module = "num", .text = R"rust(
+/* 1.66 */
+macro_rules! __add_signed {
+    ($($t:ident $signed:ident)*) => { $(
+        impl $t {
+            pub const fn wrapping_add_signed(self, other: $signed) -> $t { self.wrapping_add(other as $t) }
+            pub const fn overflowing_add_signed(self, other: $signed) -> ($t, bool) {
+                let (sum, overflows) = self.overflowing_add(other as $t);
+                (sum, overflows ^ (other < 0))
+            }
+            pub const fn checked_add_signed(self, other: $signed) -> Option<$t> {
+                let (sum, overflows) = self.overflowing_add_signed(other);
+                if overflows { None } else { Some(sum) }
+            }
+            pub const fn saturating_add_signed(self, other: $signed) -> $t {
+                let (sum, overflows) = self.overflowing_add_signed(other);
+                if !overflows { sum } else if other < 0 { 0 } else { $t::MAX }
+            }
+        }
+    )* }
+}
+__add_signed! { u8 i8 u16 i16 u32 i32 u64 i64 u128 i128 usize isize }
 )rust"},
     {.module = "char", .text = R"rust(
 /* 1.59 */

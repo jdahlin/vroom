@@ -407,6 +407,183 @@ Bits CrateLowering::number_in(Symbol constant) const
     return number_of(data.bytes, data.size);
 }
 
+/* the elements of an array or a slice */
+Pattern *CrateLowering::elements_in(Type *t, uint64_t count, uint64_t at,
+                                    const cc::RawData &data, Location where)
+{
+    const uint64_t stride = program.layout_of(t->element).size;
+    OwnedArray<FieldPattern> fields;
+    for (uint64_t i = 0; i < count; i++) {
+        Pattern *part = pattern_in(t->element, at + i * stride, data, where);
+        if (!part)
+            return nullptr;
+        fields.append({.position = static_cast<uint32_t>(i),
+                       .at = where,
+                       .pattern = part});
+    }
+    auto *made = program.unit.pool.make<Pattern>();
+    made->kind = Pattern::Kind::Slice;
+    made->at = where;
+    made->type = t;
+    made->fields = program.unit.pool.list(fields);
+    return made;
+}
+
+/* what a reference to a value that is not changed leads to */
+Pattern *CrateLowering::referred_in(Type *t, uint64_t at,
+                                    const cc::RawData &data, Location where)
+{
+    constexpr uint32_t pointer_size = 8;
+    Type *to = t->element;
+    if (to->is(Type::Kind::Object))
+        return nullptr;
+    uint64_t count = 0;
+    const bool is_text = to->is(Type::Kind::Str);
+    if (is_text || to->is(Type::Kind::Slice))
+        count = static_cast<uint64_t>(
+            number_of(data.bytes + at + pointer_size, pointer_size));
+    cc::RawData led_to{};
+    uint64_t start = 0;
+    /* (one to what has no bytes has no symbol) */
+    for (uint32_t i = 0; i < data.relocation_count; i++) {
+        const cc::RawRelocation &r = data.relocations[i];
+        if (r.offset != at)
+            continue;
+        if (!object.data(r.reference, led_to))
+            return nullptr;
+        start = static_cast<uint64_t>(r.addend);
+    }
+    Unit &unit = program.unit;
+    auto *made = unit.pool.make<Pattern>();
+    made->at = where;
+    made->type = t;
+    if (is_text) {
+        OwnedArray<uint8_t> text;
+        if (count && start + count > led_to.size)
+            return nullptr;
+        for (uint64_t i = 0; i < count; i++)
+            text.append(led_to.bytes[start + i]);
+        made->kind = Pattern::Kind::Literal;
+        made->first = unit.pool.make<Expression>();
+        made->first->kind = Expression::Kind::String;
+        made->first->at = where;
+        made->first->type = t;
+        made->first->text = unit.pool.list(text);
+        return made;
+    }
+    uint64_t size = count;
+    if (to->is(Type::Kind::Slice))
+        size *= program.layout_of(to->element).size;
+    else
+        size = program.layout_of(to).size;
+    if (size && start + size > led_to.size)
+        return nullptr;
+    made->kind = Pattern::Kind::Reference;
+    if (to->is(Type::Kind::Slice))
+        made->element = elements_in(to, count, start, led_to, where);
+    else
+        made->element = pattern_in(to, start, led_to, where);
+    if (!made->element)
+        return nullptr;
+    return made;
+}
+
+/* (reference.patterns.const.structural-equality): its `==` is derived, so it
+   compares as a pattern does */
+bool CrateLowering::is_structural(Type *t)
+{
+    if (t->adt->derives & derive::PartialEq)
+        return true;
+    const Trait *said = program.lang_trait("structural_peq");
+    return said && program.satisfies(program.standard_ref(*said, t), false) ==
+                       Match::One;
+}
+
+void CrateLowering::not_structural(Type *t, Location where)
+{
+    Spelled spelled(program.types, t);
+    program.unit.error(where, nullptr,
+                       "constant of non-structural type `%s` in a pattern",
+                       spelled.c_str());
+}
+
+bool is_nan(Bits bits, uint32_t width)
+{
+    Bits infinity = 0x7ff0000000000000;
+    if (width == 32)
+        infinity = 0x7f800000;
+    const Bits sign = Bits{1} << (width - 1);
+    return (bits & ~sign) > infinity;
+}
+
+Pattern *CrateLowering::pattern_in(Type *t, uint64_t at,
+                                   const cc::RawData &data, Location where)
+{
+    VCHECK(at + program.layout_of(t).size <= data.size);
+    if (t->is(Type::Kind::Array))
+        return elements_in(t, t->length, at, data, where);
+    if (t->is(Type::Kind::Reference))
+        return referred_in(t, at, data, where);
+    Unit &unit = program.unit;
+    const Layout &layout = program.layout_of(t);
+    auto *made = unit.pool.make<Pattern>();
+    made->at = where;
+    made->type = t;
+    if (t->is(Type::Kind::Integer) || t->is(Type::Kind::Bool) ||
+        t->is(Type::Kind::Character) || t->is(Type::Kind::Float)) {
+        const Bits bits = number_of(data.bytes + at, layout.size);
+        made->kind = Pattern::Kind::Literal;
+        if (t->is(Type::Kind::Float) && is_nan(bits, t->bits)) {
+            unit.error(where, nullptr, "cannot use NaN in patterns");
+            return nullptr;
+        }
+        if (!t->is(Type::Kind::Float)) {
+            made->low = made->high = integer_wrapped(bits, *t);
+            return made;
+        }
+        auto *value = unit.pool.make<Expression>();
+        value->kind = Expression::Kind::Float;
+        value->at = where;
+        value->type = t;
+        value->single = std::bit_cast<float>(static_cast<uint32_t>(bits));
+        value->floating = double{value->single};
+        if (t->bits != 32)
+            value->floating =
+                std::bit_cast<double>(static_cast<uint64_t>(bits));
+        made->first = value;
+        return made;
+    }
+    uint32_t variant = 0;
+    if (t->is(Type::Kind::Tuple)) {
+        made->kind = Pattern::Kind::Tuple;
+    } else if (t->is(Type::Kind::Adt) && !t->adt->is_union) {
+        made->kind = Pattern::Kind::Struct;
+        if (!is_structural(t)) {
+            not_structural(t, where);
+            return nullptr;
+        }
+        /* (one without bytes has one variant or none) */
+        if (t->adt->is_enum && layout.size)
+            variant = variant_in(t, at, data);
+        if (variant >= t->adt->variants.count)
+            return nullptr;
+        made->variant = &t->adt->variants[variant];
+    } else {
+        return nullptr;
+    }
+    OwnedArray<FieldPattern> fields;
+    const List<FieldLayout> &parts = layout.variants[variant];
+    for (uint32_t i = 0; i < parts.count; i++) {
+        Pattern *part =
+            pattern_in(parts[i].type, at + parts[i].offset, data, where);
+        if (!part)
+            return nullptr;
+        fields.append({.position = i, .at = where, .pattern = part});
+    }
+    made->fields = unit.pool.list(fields);
+    return made;
+}
+
 Evaluation CrateLowering::run_scalar(Expression *e, Type *called, Type *t,
                                      Bits &bits)
 {
@@ -493,6 +670,28 @@ Evaluation Program::evaluate_constant(Constant &c, Bits &bits)
     }
     bits = c.bits;
     return c.evaluation;
+}
+
+Pattern *Program::constant_pattern(Constant *c, Type *definition, Type *t,
+                                   Location at)
+{
+    if (!lowering)
+        return nullptr;
+    const Suspended suspended(*this);
+    Symbol symbol = 0;
+    if (c)
+        symbol = lowering->constant_symbol(*c);
+    else if (Type *own = implementation_of(definition))
+        symbol = lowering->associated_symbol(own, t);
+    cc::RawData data{};
+    if (layout_of(t).size && (!symbol || !lowering->object.data(symbol, data)))
+        return nullptr;
+    const uint32_t errors = unit.errors;
+    Pattern *made = lowering->pattern_in(t, 0, data, at);
+    if (made && unit.errors == errors &&
+        satisfies(standard_ref(*equal_trait, t), false) != Match::One)
+        lowering->not_structural(t, at);
+    return made;
 }
 
 Evaluation Program::evaluate_call(Type *definition, Type *type, Bits &bits)

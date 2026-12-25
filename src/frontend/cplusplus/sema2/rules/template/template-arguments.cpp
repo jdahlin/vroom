@@ -49,6 +49,14 @@ void template_argument_items(SyntaxElement list,
         written->append(list);
 }
 
+/* (a function template's name is an expression, a set of overloads) */
+static bool names_class_template(Declaration d)
+{
+    auto template_ = d.as_template();
+    return template_ &&
+           !(template_->pattern() && template_->pattern()->as_function());
+}
+
 /* [temp.arg.template]/1: whether the type-id `argument` is the name of a
    class or alias template alone (its injected-class-name is a type's) */
 static Analysed<bool> names_template(Context &context, SyntaxElement argument)
@@ -63,7 +71,7 @@ static Analysed<bool> names_template(Context &context, SyntaxElement argument)
             return false;
         if (auto parameter = first->as_template_parameter())
             return *parameter == TemplateParameterKind::Template;
-        return first->as_template().has_value();
+        return names_class_template(*first);
     }
     if (!name || name.is_token() || SimpleTemplateId::accepts(name.kind()))
         return false;
@@ -153,7 +161,7 @@ static Analysed<TemplateParameterKind> written_form(Context &context,
         return TemplateParameterKind::NonType;
     if (auto parameter = first->as_template_parameter())
         return *parameter;
-    if (first->as_template())
+    if (names_class_template(*first))
         return TemplateParameterKind::Template;
     if (first->as_class() || first->as_enumeration() || first->as_type_alias())
         return TemplateParameterKind::Type;
@@ -284,6 +292,8 @@ TemplateRules::converted_argument(TemplateArgument argument, Type type,
                                   Location at)
 {
     using Result = Optional<TemplateArgument>;
+    /* [temp.param]/10: an array or function type the instantiation gave */
+    type = context.adjusted_parameter(type);
     /* (an argument's own type is the one decltype(auto) had deduced) */
     if (argument.kind == TemplateArgumentKind::Value &&
         (type.unqualified() == context.bound_type(argument.type) ||
@@ -758,6 +768,23 @@ Checked DeclarationRules::braced_template_argument(
     return done;
 }
 
+Analysed<Optional<Type>>
+DeclarationRules::member_type_named(SyntaxElement written)
+{
+    auto named = names_member_type(context, written);
+    if (!named)
+        return named.failure();
+    if (!*named)
+        return Optional<Type>();
+    auto [nested, identifier] =
+        syntax::qualified_name(syntax::id_expression_in(written));
+    auto type = type_named_in(NestedNameSpecifier(nested), identifier,
+                              SimpleTemplateId(), {});
+    if (!type)
+        return type.failure();
+    return Optional<Type>(*type);
+}
+
 /* one template-argument, for `of`'s parameter `i` (`unknown`: for one not
    known yet, of no template perhaps), added to `out`, the ones before it */
 Checked DeclarationRules::template_argument(Optional<Template> of, uint32_t i,
@@ -796,9 +823,9 @@ Checked DeclarationRules::template_argument(Optional<Template> of, uint32_t i,
                         !cplusplus::TypeId::accepts(argument.kind()) &&
                         (SimpleTemplateId::accepts(argument.kind()) ||
                          !SimpleTypeSpecifier::accepts(argument.kind())));
-        bool member = false;
+        Optional<Type> member;
         if (expression && !literal) {
-            auto named = names_member_type(context, argument);
+            auto named = member_type_named(argument);
             if (!named)
                 return named.failure();
             member = *named;
@@ -810,12 +837,9 @@ Checked DeclarationRules::template_argument(Optional<Template> of, uint32_t i,
         Analysed<Type> type = Failed{Failure::Diagnosed};
         /* [ext:clang_vla]: clang's error for a variably modified one */
         BoundsCollector bounds(context);
-        if (member) {
-            auto [nested, identifier] =
-                syntax::qualified_name(syntax::id_expression_in(argument));
-            type = type_named_in(NestedNameSpecifier(nested), identifier,
-                                 SimpleTemplateId(), {});
-        } else if (argument.is_token())
+        if (member)
+            type = *member;
+        else if (argument.is_token())
             type = simple_type_specifier(argument);
         else
             type = type_id(argument);

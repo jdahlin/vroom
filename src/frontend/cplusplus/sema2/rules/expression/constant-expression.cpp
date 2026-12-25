@@ -257,14 +257,14 @@ void ConstantExpressionRules::note(const EvaluationResult &result,
     case Violation::InactiveMember:
         if (result.active)
             note_at(result,
-                    "read of member '{}' of union with active member '{}' is "
-                    "not allowed in a constant expression",
-                    result.member->name(), result.active->name());
+                    "{} member '{}' of union with active member '{}' is not "
+                    "allowed in a constant expression",
+                    result.what, result.member->name(), result.active->name());
         else
             note_at(result,
-                    "read of member '{}' of union with no active member is "
-                    "not allowed in a constant expression",
-                    result.member->name());
+                    "{} member '{}' of union with no active member is not "
+                    "allowed in a constant expression",
+                    result.what, result.member->name());
         return;
     case Violation::ElementRange: {
         const char *plural = "s";

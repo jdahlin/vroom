@@ -291,8 +291,10 @@ class DeclarationRules
     /* [temp.alias]/1: an alias template's declaration */
     /* [temp.param]/4: the constraint of the type-constraint `written` on
        the parameter `constrained` */
-    Analysed<Expression> type_constraint(TypeConstraint written,
-                                         Type constrained);
+    /* (`of`: the template parameter it is written in) */
+    Analysed<Expression>
+    type_constraint(TypeConstraint written, Type constrained,
+                    Optional<TemplateParameterPosition> of = none_value);
     /* [temp.constr.decl]/3: into `constraints`, those of the
        type-constraints of `written`'s parameters and its
        requires-clause, and a function template's trailing one */
@@ -1348,7 +1350,8 @@ class DeclarationRules
        when new, and only of a template whose namespace `here` is (when
        given: the templates elsewhere are not matched, nothing is made of
        them).  `matches` counts the templates it matches: the caller
-       judges none or several */
+       judges none or several.  `granting`: of a friend declaration's class,
+       whose scope its arguments are read in */
     struct NamedSpecialization {
         SyntaxElement id;
         Name name;
@@ -1358,7 +1361,8 @@ class DeclarationRules
     Analysed<NamedSpecialization> named_specialization(
         const DeclaratorMeaning &meaning, Optional<SpecializationDeclared> own,
         Optional<Scope> here,
-        Optional<CheckedSpan<const TemplateArgument>> made = {});
+        Optional<CheckedSpan<const TemplateArgument>> made = {},
+        Optional<Class> granting = {});
     static bool in_namespace_of(Scope here, Declaration d);
     bool specializes_member_template() const;
     bool respecializes(Template earlier) const;
@@ -1527,6 +1531,9 @@ class DeclarationRules
     Checked braced_template_argument(Optional<Template> of, uint32_t i,
                                      BracedInitList argument, bool unknown,
                                      ScratchFrame<TemplateArgument> &out);
+    /* [dcl.ambig.res]/2: the type `written`, read as an expression where the
+       grammar alone does not say what X::Y is, names (none: no type) */
+    Analysed<Optional<Type>> member_type_named(SyntaxElement written);
     Checked template_argument(Optional<Template> of, uint32_t i,
                               SyntaxElement argument, bool unknown,
                               ScratchFrame<TemplateArgument> &out,

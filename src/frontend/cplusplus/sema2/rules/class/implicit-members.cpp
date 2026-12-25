@@ -161,7 +161,8 @@ SpecialMemberRules::selected(Class of, Class inner, CopyMember kind,
                 argument, false, base_of);
         InitializedEntity entity{.kind = InitializedEntity::Kind::Return,
                                  .written = {},
-                                 .place = at};
+                                 .place = at,
+                                 .copied_subobject = true};
         if (base)
             entity.kind = InitializedEntity::Kind::Base;
         ScratchFrame<Expression> arguments(context.scratch);

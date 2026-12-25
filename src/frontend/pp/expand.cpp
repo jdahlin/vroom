@@ -715,6 +715,10 @@ static int paste_result_classify(const char *s, size_t n, int rkind, bool raw)
 
 static bool paste_is_valid(const pp::Ptok *l, const pp::Ptok *r)
 {
+    /* ('$' alone: the assembler's, split_dollars) */
+    if ((l->kind == lex::LexTokenUnknown && l->s[0] == '$') ||
+        (r->kind == lex::LexTokenUnknown && r->s[0] == '$'))
+        return false;
     char *b = VALLOCA(char, l->len + r->len + 1), *w = pp::token_spell_to(b, l);
 
     w = pp::token_spell_to(w, r);

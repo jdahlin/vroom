@@ -138,7 +138,7 @@ void TemplateRules::define_constructed_members(uint32_t &next)
                it is not pure"; [class.dtor]/12: a destructor, pure too */
             bool used = f->is_virtual() && !f->is_pure();
             if (f->name().is_destructor())
-                used = made.destroyed || f->is_virtual();
+                used = made.use != ObjectUse::Made || f->is_virtual();
             if (!used)
                 continue;
             /* (a failure is reported, and the function's state) */
@@ -194,14 +194,16 @@ Checked TemplateRules::use(Function used, Location at)
     }
     /* ([temp.inst]/8: not for an unevaluated operand; one that a constant
        expression in it evaluates is defined then,
-       Context::define_function) */
+       Context::define_function; nor for a defaulted comparison, whose
+       definition waits for its use) */
+    bool made = used.specialization() || used.instantiated_from();
     bool evaluated = !context.within.unevaluated &&
+                     !(context.comparing && made) &&
                      used.constexpr_kind() != ConstexprKind::None;
     /* ([impl.clang]: a local class's not in the middle of another
        instantiation, which it may call: [dcl.spec.auto]/11) */
     auto of = used.object_class();
-    if (of && of->local_type() && context.instantiation_depth &&
-        (used.specialization() || used.instantiated_from()))
+    if (of && of->local_type() && context.instantiation_depth && made)
         evaluated = false;
     /* (a member template's specialization of the class template itself
        depends on its parameters still: a call there needs no body, and a
@@ -214,18 +216,28 @@ Checked TemplateRules::use(Function used, Location at)
     /* ([basic.def.odr]/2: an expression in a discarded statement is not
        potentially evaluated, so it odr-uses nothing) */
     if (context.within.unevaluated || context.nesting.discarded ||
-        used.body() || used.instantiation() != Instantiation::NotBegun ||
-        (!used.specialization() && !used.instantiated_from()))
+        used.body() || used.instantiation() != Instantiation::NotBegun || !made)
         return done;
     if (context.comparing) {
         context.comparison_uses.append(
             {.comparison = *context.comparing, .of = use});
         return done;
     }
-    Specializations(context).instantiation(used, Instantiation::Used);
-    use.within = context.defining_use;
-    context.used_instantiations.append(use);
+    define_later(used, at);
     return done;
+}
+
+void TemplateRules::define_later(Function used, Location at)
+{
+    if (used.body() || used.instantiation() != Instantiation::NotBegun ||
+        (!used.specialization() && !used.instantiated_from()) ||
+        of_class_pattern(used))
+        return;
+    Specializations(context).instantiation(used, Instantiation::Used);
+    context.used_instantiations.append({.function = used.index(),
+                                        .depth = context.instantiation_depth,
+                                        .at = at,
+                                        .within = context.defining_use});
 }
 
 /* the functions a defaulted comparison calls, used now that it is (one
@@ -498,12 +510,20 @@ Checked TemplateRules::instantiate_definition(Function used, Needed needed)
                     AccessRules(context).check_specialization(used, pattern);
                 !allowed)
                 return allowed;
-        Substitution substitution(context, pattern.where(), of.depth(),
+        /* [temp.friend]: one a friend declaration of a class template
+           declared, defined outside it: of its own parameters alone, written
+           below no others */
+        bool outside = needed == Needed::Definition && pattern.body() &&
+                       pattern.friend_of_instance();
+        uint16_t of_depth = of.depth();
+        if (outside)
+            of_depth = 0;
+        Substitution substitution(context, pattern.where(), of_depth,
                                   *specialization);
         /* [temp.mem]/1: of a class template specialization's member
            template, the body is the class template's member template's,
            with the class's arguments too */
-        if (enclose(of, substitution)) {
+        if (!outside && enclose(of, substitution)) {
             /* (a friend template of a class template: its own pattern) */
             if (auto member_pattern = pattern.instantiated_from();
                 member_pattern && !pattern.body())
@@ -1559,6 +1579,10 @@ TemplateRules::default_argument(Template of, uint32_t i,
         return context.ill_formed(*parameter.default_argument, "temp.arg",
                                   "a default template argument invalid "
                                   "with the template's arguments");
+    /* [temp.param]/6 */
+    if (Checked allowed = structural(*type, *parameter.default_argument);
+        !allowed)
+        return allowed.failure();
     auto converted =
         non_type_argument(*type, *value, *parameter.default_argument);
     if (!converted)

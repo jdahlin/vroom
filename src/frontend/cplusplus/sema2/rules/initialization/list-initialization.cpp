@@ -230,8 +230,9 @@ bool InitializationRules::is_initializer_list(Template of) const
 }
 
 /* [temp.dep.expr]: a list-initialization made at instantiation; the current
-   instantiation's too where it cannot be made yet, incomplete or a default
-   member initializer of its still to be written */
+   instantiation's too where it cannot be made yet, incomplete, a default
+   member initializer of its still to be written or of a dependent base, whose
+   constructors it may inherit */
 bool InitializationRules::list_awaits_instantiation(Type destination,
                                                     Expression list)
 {
@@ -246,7 +247,8 @@ bool InitializationRules::list_awaits_instantiation(Type destination,
     return destination.is_dependent() || by_constructor ||
            list.is_type_dependent() ||
            (later && Declaration(*later).is_pattern() &&
-            (!destination.is_complete() || awaits_initializer(*later)));
+            (!destination.is_complete() || awaits_initializer(*later) ||
+             later->dependent_base_count() != 0));
 }
 
 Expression InitializationRules::dependent_list(Type destination,

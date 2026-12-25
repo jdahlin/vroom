@@ -962,7 +962,8 @@ Analysed<DeclarationRules::NamedSpecialization>
 DeclarationRules::named_specialization(
     const DeclaratorMeaning &meaning, Optional<SpecializationDeclared> own,
     Optional<Scope> here,
-    Optional<CheckedSpan<const TemplateArgument>> made_arguments)
+    Optional<CheckedSpan<const TemplateArgument>> made_arguments,
+    Optional<Class> granting)
 {
     Optional<SyntaxElement> specified;
     SyntaxElement id = meaning.id;
@@ -1036,6 +1037,14 @@ DeclarationRules::named_specialization(
             for (const TemplateArgument &argument : *made_arguments)
                 given.append(argument);
         } else if (specified) {
+            /* [basic.lookup.unqual]/10: "if the name is part of a
+               template-argument in the declarator-id, the look up is as
+               described for unqualified names in the definition of the class
+               granting friendship" */
+            Scope around = context.scope();
+            if (granting)
+                around = granting->members();
+            EnteredScope in(context, around);
             Diagnostics::Trap trap(context);
             Checked checked = done;
             if (instantiating)
