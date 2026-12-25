@@ -19,6 +19,10 @@ namespace cplusplus::sema2
    returned: by its bytes or through memory; Unsettled: its copy and move
    members were not looked at; Unknown: no rule here says ([impl.clang]) */
 enum class ClassCalls : uint8_t { Unsettled, Trivial, Nontrivial, Unknown };
+/* the copies and assignments of a class: Plain are its bytes' and call nothing
+   the program declared; of the Other ones a class known to be trivially
+   copyable has Trivial ones ([class.prop]/1) */
+enum class ClassCopies : uint8_t { Unsettled, Plain, Other, Trivial };
 
 /* [class.pre]/1: class-key */
 enum class ClassKey : uint8_t {
@@ -317,6 +321,8 @@ class Class : public Declaration
     bool has_undestroyable_subobject() const;
     /* SpecialMemberRules::is_plain's answer, once asked */
     Optional<bool> is_plain() const;
+    /* SpecialMemberRules::is_trivially_copyable was asked, and it is */
+    bool is_trivially_copyable() const;
     /* ... and SpecialMemberRules::default_constructible's, of its implicit
        default constructor */
     Optional<bool> is_default_constructible() const;

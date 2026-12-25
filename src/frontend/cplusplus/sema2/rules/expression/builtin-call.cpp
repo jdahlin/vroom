@@ -11,6 +11,7 @@
 #include "builtin-signatures.h"
 #include "dump-struct.h"
 #include "constant-expression.h"
+#include "../class/special-members.h"
 #include "../template/templates.h"
 #include "../initialization/initialization.h"
 #include "../conversion/standard-conversions.h"
@@ -637,6 +638,16 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
         if (!made)
             return made.failure();
         return Optional<Expression>(*made);
+    }
+    /* ([impl.clang]: a constant evaluation of it asks) */
+    case BuiltinId::MemCpy:
+    case BuiltinId::MemMove: {
+        Type copied = arguments[0].type().element_type();
+        if (auto pointer = copied.as_pointer())
+            copied = pointer->pointee().element_type();
+        if (auto c = copied.as_class(); c && c->is_defined())
+            (void)SpecialMemberRules(context).is_trivially_copyable(*c);
+        break;
     }
     /* [impl.clang]: a CPU's or a system register's name */
     case BuiltinId::CpuIs:

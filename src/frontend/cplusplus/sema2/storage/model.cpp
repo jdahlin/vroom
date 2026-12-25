@@ -3351,9 +3351,15 @@ bool Class::declares_assignment() const
 
 Optional<bool> Class::is_plain() const
 {
-    if (!record().plain_known)
+    if (record().copies == ClassCopies::Unsettled)
         return none_value;
-    return record().plain;
+    return record().copies == ClassCopies::Plain;
+}
+
+bool Class::is_trivially_copyable() const
+{
+    return record().copies == ClassCopies::Plain ||
+           record().copies == ClassCopies::Trivial;
 }
 
 Optional<bool> Class::is_default_constructible() const

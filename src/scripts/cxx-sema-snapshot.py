@@ -386,6 +386,10 @@ def verdicts(job):
     test, opts = job
     cwd, name = os.path.dirname(test), os.path.basename(test)
 
+    def own(path):
+        # (a line marker may name the test with directories of its path)
+        return ('/' + relative(test)).endswith('/' + path)
+
     def diagnostics(o):
         return cxxparse.cached('diagnostics' + ''.join(TARGET), clang, test, o, lambda: list(cxxparse.run(
             [clang, '-cc1'] + TARGET + ['-x', 'c++'] + o + ['-fsyntax-only', '-fdiagnostics-show-category',
@@ -404,14 +408,14 @@ def verdicts(job):
             return 'skip=clang-crashed'
     syntax, err = set(), set()
     for m in CLANG_ERROR.finditer(c[2]):
-        if m.group(1) != name:
+        if not own(m.group(1)):
             continue
         (syntax if m.group(3) in SYNTAX_CATEGORIES else err).add(int(m.group(2)))
     outermost, last_is_error = None, False
     raw = set(err)
     for m in list(CLANG_DIAGNOSTIC.finditer(c[2])) + [None]:
         if m is None or m.group(3) != 'note':
-            if outermost is not None and outermost[0] == name:
+            if outermost is not None and own(outermost[0]):
                 err.add(outermost[1])
             outermost = None
             if m is not None:

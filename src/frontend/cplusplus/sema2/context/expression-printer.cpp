@@ -165,6 +165,10 @@ void ExpressionPrinter::literal(Expression e)
     Type type = e.type();
     FundamentalType which = type.representation();
     ConstantValue value = e.value();
+    if (type.fundamental_type() == FundamentalType::StdNullptrT) {
+        out.append("nullptr");
+        return;
+    }
     if (which == FundamentalType::Bool) {
         if (value.low)
             out.append("true");
@@ -649,10 +653,21 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
     }
 }
 
+bool ExpressionPrinter::holds_address(Type type)
+{
+    return type.as_pointer() || type.as_member_pointer() ||
+           type.as_function_type() ||
+           type.fundamental_type() == FundamentalType::StdNullptrT;
+}
+
 void ExpressionPrinter::value(ConstantValue v, Type type)
 {
     FundamentalType which = type.representation();
     uint64_t low = v.low;
+    if (holds_address(type)) {
+        out.append("nullptr");
+        return;
+    }
     if (which == FundamentalType::Bool) {
         if (low)
             out.append("true");

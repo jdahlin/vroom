@@ -2058,9 +2058,9 @@ SemaCXX/constexpr-return-non-void-cxx2b.cpp	-Wno-error=return-type -std=c++23 -W
 SemaCXX/constexpr-single-element-array.cpp	-std=c++20	err=	syn=
 SemaCXX/constexpr-steps.cpp	-std=c++1y -DMAX=1234	err=	syn=
 SemaCXX/constexpr-steps.cpp	-std=c++1y -DMAX=10	err=	syn=
-SemaCXX/constexpr-string.cpp	-std=c++2a -pedantic -Wno-vla-extension	err=	syn=
-SemaCXX/constexpr-string.cpp	-std=gnu++2a -pedantic -Wno-vla-extension -DGNUMODE	err=	syn=
-SemaCXX/constexpr-string.cpp	-std=c++2a -pedantic -Wno-vla-extension -DNO_PREDEFINED_WCHAR_T	err=	syn=
+SemaCXX/constexpr-string.cpp	-std=c++2a -pedantic -Wno-vla-extension	err=56,57,79,80,83,97,104,115,129,138,139,143,144,172,173,175,176,190,191,192,193,194,195,196,197,198,200,201,202,203,204,205,206,207,208,210,211,212,318,319,322,340,349,355,356,357,369,370,372,373,377,378,388,389,402,403,408,418,422,423,424,425,435,436,448,449,481,482,490,491,494,495,539,540,541,543,544,550,552,553,557,558,561,562,570,571,577,578,579,580,581,582,583,584,585,586,588,606,611,612,617,625,642,654,660,663,669,672,679	syn=
+SemaCXX/constexpr-string.cpp	-std=gnu++2a -pedantic -Wno-vla-extension -DGNUMODE	err=56,57,79,80,83,97,104,115,129,138,139,143,144,172,173,175,176,190,191,192,193,194,195,196,197,198,200,201,202,203,204,205,206,207,208,210,211,212,215,318,319,322,340,349,355,356,357,369,370,372,373,377,378,388,389,402,403,408,418,422,423,424,425,435,436,448,449,481,482,490,491,494,495,539,540,541,543,544,550,552,553,557,558,561,562,570,571,577,578,579,580,581,582,583,584,585,586,588,606,611,612,617,625,642,654,660,663,669,672,679	syn=
+SemaCXX/constexpr-string.cpp	-std=c++2a -pedantic -Wno-vla-extension -DNO_PREDEFINED_WCHAR_T	err=56,57,79,80,83,97,104,115,129,138,139,143,144,172,173,175,176,190,191,192,193,194,195,196,197,198,200,201,202,203,204,205,206,207,208,210,211,212,318,319,322,340,349,355,356,357,369,370,372,373,377,378,388,389,402,403,408,418,422,423,424,425,435,436,448,449,481,482,490,491,494,495,539,540,541,543,544,550,552,553,557,558,561,562,570,571,577,578,579,580,581,582,583,584,585,586,588,606,611,612,617,625,642,654,660,663,669,672,679	syn=
 SemaCXX/constexpr-subobj-initialization.cpp	-std=gnu++17	err=10,12,16,20,23,29,37,45,58	syn=26
 SemaCXX/constexpr-turing-cxx2a.cpp	-std=c++2a	err=	syn=
 SemaCXX/constexpr-turing.cpp	-std=c++11	err=	syn=

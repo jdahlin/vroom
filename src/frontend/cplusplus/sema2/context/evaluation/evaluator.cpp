@@ -41,6 +41,12 @@ Evaluated Evaluator::stated(Expression at, const char *note)
     return {};
 }
 
+Evaluated Evaluator::null_read(Expression at)
+{
+    return stated(at, "read of dereferenced null pointer is not allowed in a "
+                      "constant expression");
+}
+
 Evaluated Evaluator::stated_in_call(Expression at, const char *note)
 {
     (void)violated(Violation::StatedInCall, at);
@@ -161,6 +167,16 @@ static bool is_unconditional(const EvaluationResult &result)
     case Violation::Operation:
     case Violation::StepsExceeded:
     case Violation::ElementRange:
+    case Violation::ComparedTypes:
+    case Violation::SearchedType:
+    case Violation::IncompleteType:
+    case Violation::CopyOfNoObject:
+    case Violation::CopyConversion:
+    case Violation::CopyIncomplete:
+    case Violation::CopyNontrivial:
+    case Violation::CopyRemainder:
+    case Violation::CopyRange:
+    case Violation::CopyOverlap:
         return true;
     }
     return true;

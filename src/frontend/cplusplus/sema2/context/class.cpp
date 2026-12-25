@@ -85,8 +85,15 @@ void Context::set_class_calls(Class c, ClassCalls calls)
 
 void Context::set_plain(Class c, bool plain)
 {
-    get_record(c).plain_known = true;
-    get_record(c).plain = plain;
+    get_record(c).copies = ClassCopies::Other;
+    if (plain)
+        get_record(c).copies = ClassCopies::Plain;
+}
+
+void Context::mark_trivially_copyable(Class c)
+{
+    if (get_record(c).copies == ClassCopies::Other)
+        get_record(c).copies = ClassCopies::Trivial;
 }
 
 void Context::set_default_constructible(Class c, bool constructible)

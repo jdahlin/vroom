@@ -1001,10 +1001,7 @@ struct Storage {
            settled later (Context::unsettled_passing) */
         bool passing_unsettled : 1 = false;
         ClassCalls calls : 2 = ClassCalls::Unsettled;
-        /* its copies and assignments are its bytes' and call nothing the
-           program declared (known: found once) */
-        bool plain_known : 1 = false;
-        bool plain : 1 = false;
+        ClassCopies copies : 2 = ClassCopies::Unsettled;
         /* Class::is_default_constructible (known: found once) */
         bool default_constructible_known : 1 = false;
         bool default_constructible : 1 = false;

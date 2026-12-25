@@ -142,6 +142,8 @@ class ConstantExpressionRules
     void note_at(const EvaluationResult &result, const char *pattern,
                  const Arguments &...arguments);
     void note_calls();
+    [[gnu::cold, gnu::noinline]] void
+    note_memory_function(const EvaluationResult &result);
     [[gnu::cold, gnu::noinline]] void note_fault(const EvaluationResult &result,
                                                  Optional<Type> declared);
     [[gnu::cold, gnu::noinline]] void

@@ -295,6 +295,18 @@ void ConstantExpressionRules::note(const EvaluationResult &result,
                     "allowed in a constant expression",
                     access_words(result.access), result.member->name());
         return;
+    case Violation::ComparedTypes:
+    case Violation::SearchedType:
+    case Violation::IncompleteType:
+    case Violation::CopyOfNoObject:
+    case Violation::CopyConversion:
+    case Violation::CopyIncomplete:
+    case Violation::CopyNontrivial:
+    case Violation::CopyRemainder:
+    case Violation::CopyRange:
+    case Violation::CopyOverlap:
+        note_memory_function(result);
+        return;
     case Violation::ElementRange: {
         const char *plural = "s";
         if (result.high == 1)
@@ -322,6 +334,84 @@ void ConstantExpressionRules::note(const EvaluationResult &result,
         return;
     case Violation::Operation:
         note_fault(result, declared);
+        return;
+    }
+}
+
+/* clang's notes of a memory function that is not evaluated */
+void ConstantExpressionRules::note_memory_function(
+    const EvaluationResult &result)
+{
+    const BuiltinDescriptor &builtin =
+        *result.at->called().builtin_descriptor();
+    const char *side = "source";
+    if (result.low)
+        side = "destination";
+    switch (result.violation) {
+    case Violation::ComparedTypes:
+        note_at(result,
+                "constant evaluation of '{}' between arrays of types '{}' "
+                "and '{}' is not supported; only arrays of narrow character "
+                "types can be compared",
+                builtin.spelling, *result.type, *result.other);
+        return;
+    case Violation::SearchedType:
+        note_at(result,
+                "constant evaluation of '{}' on array of type '{}' is not "
+                "supported; only arrays of narrow character types can be "
+                "searched",
+                builtin.spelling, *result.type);
+        return;
+    case Violation::IncompleteType:
+        note_at(result,
+                "read of incomplete type '{}' is not allowed in a constant "
+                "expression",
+                *result.type);
+        return;
+    case Violation::CopyOfNoObject:
+        if (result.value.low)
+            note_at(result, "{} of '{}' is (void *){}", side, builtin.library,
+                    common::Int128{result.value.low});
+        else
+            note_at(result, "{} of '{}' is nullptr", side, builtin.library);
+        return;
+    case Violation::CopyConversion:
+        note_at(result,
+                "cannot constant evaluate '{}' from object of type '{}' to "
+                "object of type '{}'",
+                builtin.library, *result.type, *result.other);
+        return;
+    case Violation::CopyIncomplete:
+        note_at(result,
+                "cannot constant evaluate '{}' between objects of incomplete "
+                "type '{}'",
+                builtin.library, *result.type);
+        return;
+    case Violation::CopyNontrivial:
+        note_at(result,
+                "cannot constant evaluate '{}' between objects of "
+                "non-trivially-copyable type '{}'",
+                builtin.library, *result.type);
+        return;
+    case Violation::CopyRemainder:
+        note_at(result,
+                "'{}' not supported: size to copy ({}) is not a multiple of "
+                "size of element type '{}' ({})",
+                builtin.library, common::Int128{result.value.low}, *result.type,
+                common::Int128{result.high});
+        return;
+    case Violation::CopyRange:
+        note_at(result,
+                "'{}' not supported: {} is not a contiguous array of at least "
+                "{} elements of type '{}'",
+                builtin.library, side, common::Int128{result.value.low},
+                *result.type);
+        return;
+    case Violation::CopyOverlap:
+        note_at(result, "'{}' between overlapping memory regions",
+                builtin.library);
+        return;
+    default:
         return;
     }
 }

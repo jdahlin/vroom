@@ -322,6 +322,12 @@ Failed DeclarationRules::static_assert_failed(StaticAssertDeclaration written,
     auto r = initialization.constant_value(right);
     if (!l || !r || !*l || !*r)
         return failed;
+    /* (an address that is not null has no number to show) */
+    if ((ExpressionPrinter::holds_address(left.type()) &&
+         !(**l == ConstantValue{})) ||
+        (ExpressionPrinter::holds_address(right.type()) &&
+         !(**r == ConstantValue{})))
+        return failed;
     DiagnosticText values;
     ExpressionPrinter(context, values)
         .operation(**l, left.type(), shown.binary_operator(), **r,

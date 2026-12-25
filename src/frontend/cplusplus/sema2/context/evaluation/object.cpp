@@ -95,8 +95,7 @@ Evaluated Evaluator::outside_lifetime(ConstantAddress at, Expression why,
 bool Evaluator::ready(ConstantAddress at, Expression why, ObjectAccess access)
 {
     if (at.is_null()) {
-        (void)stated(why, "read of dereferenced null pointer is not allowed "
-                          "in a constant expression");
+        (void)null_read(why);
         return false;
     }
     /* ([impl.clang]: what a definition's evaluation went on after may have

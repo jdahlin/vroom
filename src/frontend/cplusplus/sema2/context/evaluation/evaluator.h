@@ -85,6 +85,26 @@ enum class Violation : uint8_t {
     /* [basic.life]/9: `variable`, or a part of it, where its scope ends */
     DestroyedBefore,
     InactiveMember, /* [expr.const]/5.10: `member`; `active` is, or none */
+    /* [impl.clang]: what clang's memcmp, memchr and memcpy, `at`, do not read
+       or copy in a constant expression.  Of arrays of `type` and `other`,
+       not both of narrow characters; of one of `type`; an object of `type`,
+       which is incomplete */
+    ComparedTypes,
+    SearchedType,
+    IncompleteType,
+    /* ... the source (`low`: the destination) is no object's address: null,
+       or the number `value` */
+    CopyOfNoObject,
+    /* ... from objects of `type` to ones of `other`; between ones of `type`,
+       which is incomplete or not trivially copyable */
+    CopyConversion,
+    CopyIncomplete,
+    CopyNontrivial,
+    /* ... `value` bytes, no multiple of the `high` of `type`; `value`
+       elements, more than the source (`low`: the destination) has */
+    CopyRemainder,
+    CopyRange,
+    CopyOverlap,
 };
 
 /* what is done with an object that does not allow it */
@@ -112,6 +132,8 @@ struct EvaluationResult {
     common::Int128 exact = 0;
     /* an EnumerationRange's values */
     uint64_t low = 0, high = 0;
+    /* the types a memory function's violation is about */
+    Optional<Type> type, other;
     /* an Unsupported's place and rule, a Stated violation's note */
     Optional<Location> unsupported_at;
     const char *subclause = "";
@@ -308,6 +330,7 @@ class Evaluator
     [[gnu::cold]] Evaluated mutable_read(Expression at);
     /* a violation whose note is `note` */
     [[gnu::cold]] Evaluated stated(Expression at, const char *note);
+    [[gnu::cold]] Evaluated null_read(Expression at);
     [[gnu::cold]] Evaluated stated_in_call(Expression at, const char *note);
     [[gnu::cold]] Evaluated unsupported(Location at, const char *subclause,
                                         const char *what);
@@ -598,14 +621,17 @@ class Evaluator
     /* (a class result initializes the object `into`) */
     Evaluated call(Expression e, ConstantAddress into = {});
     Evaluated builtin_call(Expression call, BuiltinId builtin);
-    Evaluated element_at(Expression at, ConstantAddress from, uint64_t i,
-                         Type type, bool bytes);
+    struct ReadArray;
+    ReadArray read_array(ConstantAddress from, Type type, bool bytes);
+    Evaluated element_at(Expression at, const ReadArray &array, uint64_t i);
     Evaluated compared_elements(Expression call, bool strings, bool bounded,
                                 bool bytes);
     /* strlen and wcslen; strchr and wcschr (through the terminating NUL);
        memchr and wmemchr, of a count */
     enum class Search : uint8_t { Length, String, Bytes, Elements };
     Evaluated searched(Expression call, Search search);
+    [[gnu::cold]] Evaluated not_copied(Violation violation, Expression call,
+                                       Type type);
     Evaluated copied_bytes(Expression call, bool overlapping, bool counted);
     Optional<Evaluated> library_builtin(Expression call);
     Evaluated extremum(Expression call, bool maximum, bool numbers);

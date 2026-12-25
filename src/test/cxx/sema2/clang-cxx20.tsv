@@ -292,9 +292,9 @@ SemaCXX/constexpr-if.cpp	agree
 SemaCXX/constexpr-late-instantiation.cpp	agree
 SemaCXX/constexpr-never-constant.cpp	agree
 SemaCXX/constexpr-single-element-array.cpp	agree
-SemaCXX/constexpr-string.cpp	not-yet	expr.const
-SemaCXX/constexpr-string.cpp#2	not-yet	expr.const
-SemaCXX/constexpr-string.cpp#3	not-yet	expr.const
+SemaCXX/constexpr-string.cpp	agree
+SemaCXX/constexpr-string.cpp#2	agree
+SemaCXX/constexpr-string.cpp#3	agree
 SemaCXX/constexpr-turing-cxx2a.cpp	agree
 SemaCXX/constexpr-vectors-access-elements.cpp	agree
 SemaCXX/constexpr-x86-avx-builtins.cpp	agree
