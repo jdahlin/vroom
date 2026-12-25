@@ -672,6 +672,12 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   exceptional path is missing too.  Until Darwin has exception tables, such a function has to be refused.
   Validate: that refusal, or the program run on macOS.
 
+- **`_Atomic` arguments clang passes by accident of its lowering** (review of #1690): C, `ms_abi`: a whole `_Atomic` record is
+  spread over one position per member in clang (`_Atomic(struct { int a, b; })` takes `rcx` and `rdx`, the next argument is in
+  `r8`), one position here (`x64w_classify`).  C++ refuses, on System V, an `_Atomic` vector of up to 4 bytes or of
+  `__int128` as an argument or result (`PassingRules::atomic_vector`); C has no `_Atomic` vectors.
+  *Validate:* each side compiled by clang, linked with the other by vcc.
+
 ## Tier 3: features general C needs
 
 ### Codegen (`src/codegen/`)

@@ -192,6 +192,31 @@ void sysv_vector_eightbytes(const Field *fields, uint32_t count, bool result,
     }
 }
 
+/* SysV 3.2.3, over 16 bytes: a class is in one 256- or 512-bit register if a
+   vector as large as it gives SSE and SSEUP and nothing else in it, as a
+   union's other members, another class: the first eightbyte may be SSE twice
+   and the others are SSEUP alone */
+bool one_wide_vector(const PassingRules &rules, const Field *fields,
+                     uint32_t count, const Passing &of)
+{
+    if (of.size > rules.vector_bytes)
+        return false;
+    bool whole = false;
+    for (uint32_t i = 0; i < count; i++) {
+        const Field &field = fields[i];
+        if (field.vector >= 16) {
+            if (field.offset)
+                return false;
+            whole = whole || field.vector == of.size;
+            continue;
+        }
+        bool sse = field.vector || field.half || scalar_is_float(field.scalar);
+        if (!sse || field.offset >= 8)
+            return false;
+    }
+    return whole;
+}
+
 /* a class with vector members: AAPCS64's homogeneous short-vector aggregate
    (B.5: 1 to 4 members of one size, a union's repeating offsets) in as many
    vector registers (C.2), one of over 16 bytes else by reference; SysV's
@@ -214,12 +239,14 @@ void with_vectors(const PassingRules &rules, const Field *fields,
             members++;
     }
     homogeneous = homogeneous && out.size == uint64_t{members} * bytes;
-    /* SysV 3.2.3: a class of one 256- or 512-bit vector is SSE, SSEUP...:
-       in one register of that width, as the vector itself */
+    if (!arm64(rules) && out.size > 16 &&
+        one_wide_vector(rules, fields, count, out)) {
+        out = one_register(vector_class(out.size), out.size, out.align);
+        return;
+    }
     bool registers = members <= 4;
     if (!arm64(rules))
-        registers = out.size <= 16 || (members == 1 && out.align == bytes &&
-                                       bytes <= rules.vector_bytes);
+        registers = out.size <= 16;
     if (homogeneous && registers) {
         out.kind = Passing::Kind::Registers;
         out.pieces = static_cast<uint8_t>(members);
@@ -358,6 +385,22 @@ bool PassingRules::vector(const VectorShape &of, bool result,
         return false;
     out = in_memory(extent, result);
     return true;
+}
+
+bool PassingRules::atomic_vector(const VectorShape &of, bool result,
+                                 Passing &out) const
+{
+    if (microsoft || arm64(*this))
+        return atomic_aggregate({.size = of.size, .align = of.align}, result,
+                                out);
+    /* (one of up to 4 bytes, of bits or of __int128: LLVM's own choice of
+       registers: not yet) */
+    if (of.size <= 4 || of.lane == VectorShape::Lane::Bit ||
+        of.lane == VectorShape::Lane::Int128)
+        return false;
+    /* clang's class of the type is MEMORY, but it passes what is no
+       aggregate as the value it is: as a vector is returned */
+    return vector(of, true, out);
 }
 
 bool PassingRules::atomic_aggregate(const Extent &of, bool result,

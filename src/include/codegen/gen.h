@@ -229,6 +229,8 @@ struct PassingRules {
     bool aggregate(Field *fields, uint32_t count, const Extent &of, bool result,
                    Passing &out) const;
     /* [impl.clang] an _Atomic class */
+    /* an _Atomic vector ([impl.clang]) */
+    bool atomic_vector(const VectorShape &of, bool result, Passing &out) const;
     bool atomic_aggregate(const Extent &of, bool result, Passing &out) const;
 };
 

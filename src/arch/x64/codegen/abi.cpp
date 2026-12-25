@@ -43,6 +43,13 @@ static bool x64_abi_type_is_atomic(cc::Unit *c, cc::AstQualifiedType t)
     return T(c, t)->flags & cc::AstTypeFlagAtomic;
 }
 
+/* [impl.clang]: a record that ends in a flexible array member is of class
+   MEMORY, whatever its size without the array */
+static bool x64_abi_record_is_flexible(cc::Unit *c, cc::AstQualifiedType t)
+{
+    return c->types.tags[T(c, t)->aux].flags & cc::AstRecordFlagFlexible;
+}
+
 /* the classes of the eightbytes of t at byte offset off; false: memory */
 static bool x64_abi_classes_find(cc::Unit *c, cc::AstQualifiedType t,
                                  uint64_t off, int cls[2])
@@ -57,6 +64,8 @@ static bool x64_abi_classes_find(cc::Unit *c, cc::AstQualifiedType t,
            gives its eightbyte no class */
         if (r->flags & cc::AstRecordFlagNoData)
             return true;
+        if (x64_abi_record_is_flexible(c, t))
+            return false;
         for (const auto &entry : r->fields_range()) {
             const cc::Field *f = &entry;
             uint64_t fo = off + f->off / 8;
@@ -176,6 +185,8 @@ static bool x64_abi_wide_classes_find(cc::Unit *c, cc::AstQualifiedType t,
         const cc::Tag *r = &c->types.tags[x->aux];
         std::array<int, 8> fields = {0};
 
+        if (x64_abi_record_is_flexible(c, t))
+            return false;
         for (const auto &entry : r->fields_range()) {
             const cc::Field *f = &entry;
             uint64_t fo = off + f->off / 8;
@@ -301,7 +312,9 @@ VPRIV void x64_abi_classify_named(CodegenContext *e, cc::AstQualifiedType t,
     memset(a, 0, sizeof *a);
     a->size = size;
     a->is_vector = codegen_type_is_vector(c, t);
-    a->is_wide_record = x64_abi_type_is_wide_record(c, t);
+    bool atomic_record =
+        codegen_type_is_record(c, t) && x64_abi_type_is_atomic(c, t);
+    a->is_wide_record = !atomic_record && x64_abi_type_is_wide_record(c, t);
     if (codegen_type_alignment(c, t) > 8) {
         a->align = codegen_type_alignment(c, t);
     } else {
@@ -309,6 +322,10 @@ VPRIV void x64_abi_classify_named(CodegenContext *e, cc::AstQualifiedType t,
     }
     if (codegen_type_is_in_memory(c, t)) {
         /* [abi:calls]: a C++ class non-trivial for calls */
+        a->is_in_memory = true;
+        return;
+    }
+    if (atomic_record) {
         a->is_in_memory = true;
         return;
     }
@@ -367,9 +384,7 @@ VPRIV void x64_abi_classify_named(CodegenContext *e, cc::AstQualifiedType t,
             true; /* COMPLEX_X87: passed in memory, returned in st(0) (real), st(1) */
         return;
     }
-    if (size > 16 ||
-        (codegen_type_is_record(c, t) && x64_abi_type_is_atomic(c, t)) ||
-        !x64_abi_classes_find(c, t, 0, cls.data()) ||
+    if (size > 16 || !x64_abi_classes_find(c, t, 0, cls.data()) ||
         cls[0] == X64AbiClassMemory || cls[1] == X64AbiClassMemory) {
         a->is_in_memory = true;
         return;

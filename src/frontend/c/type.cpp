@@ -491,7 +491,8 @@ type_atomic(cc::Context *c, cc::AstQualifiedType t, uint32_t loc)
     v.flags = static_cast<uint8_t>((v.flags & ~cc::AstTypeFlagAligned) |
                                    cc::AstTypeFlagAtomic);
     v.n = AST_QUALIFIED_TYPE_INDEX(t);
-    if (v.size && v.size <= 16) {
+    /* (an empty record's too: 1 byte) */
+    if (v.size <= 16) {
         uint64_t s = 1;
 
         while (s < v.size)
