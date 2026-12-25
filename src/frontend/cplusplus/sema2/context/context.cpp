@@ -482,14 +482,10 @@ void Context::publish(DeclarationIndex made)
 void Context::hide(DeclarationIndex made)
 {
     Storage::DeclarationRecord &record = storage.declarations[made];
-    Storage::ScopeRecord &here = storage.scopes[record.scope];
+    Storage::HiddenKey key = storage.hidden_key(Declaration(storage, made));
     record.hidden = true;
-    record.next = here.hidden;
-    here.hidden = made;
-    if (storage.hidden_names.first(record.scope, record.name))
-        storage.hidden_names.replace(record.scope, record.name, made);
-    else
-        storage.hidden_names.add(record.scope, record.name, made);
+    record.next = storage.hidden_names.find(record.scope, key);
+    storage.hidden_names.replace(record.scope, key, made);
 }
 
 DeclarationIndex Context::declare(Name name, Location at, Declared declared)
@@ -951,9 +947,8 @@ Declaration Context::next_friend(Optional<FriendIndex> &cursor) const
 Optional<Function> Context::hidden_friend(Scope target, Name name,
                                           ParameterList parameters) const
 {
-    if (!storage.hidden_names.first(target.index(), name))
-        return none_value;
-    for (Optional<DeclarationIndex> d = storage.scopes[target.index()].hidden;
+    for (Optional<DeclarationIndex> d = storage.hidden_names.find(
+             target.index(), storage.hidden_key(name, parameters));
          d; d = storage.declarations[*d].next) {
         if (storage.declarations[*d].name != name)
             continue;
@@ -973,9 +968,8 @@ Optional<Function> Context::hidden_friend(Scope target, Name name,
 
 Optional<Template> Context::hidden_template(Scope target, Name name) const
 {
-    if (!storage.hidden_names.first(target.index(), name))
-        return none_value;
-    for (Optional<DeclarationIndex> d = storage.scopes[target.index()].hidden;
+    for (Optional<DeclarationIndex> d = storage.hidden_names.find(
+             target.index(), storage.hidden_key(name));
          d; d = storage.declarations[*d].next) {
         if (storage.declarations[*d].name != name)
             continue;
@@ -988,9 +982,8 @@ Optional<Template> Context::hidden_template(Scope target, Name name) const
 
 Optional<Variable> Context::hidden_variable(Scope target, Name name) const
 {
-    if (!storage.hidden_names.first(target.index(), name))
-        return none_value;
-    for (Optional<DeclarationIndex> d = storage.scopes[target.index()].hidden;
+    for (Optional<DeclarationIndex> d = storage.hidden_names.find(
+             target.index(), storage.hidden_key(name));
          d; d = storage.declarations[*d].next) {
         if (storage.declarations[*d].name != name)
             continue;
@@ -1009,7 +1002,7 @@ Class Context::declare_hidden_class(Scope target, Location at, Name name,
         {.detail = DeclarationDetail::class_type(storage.classes.next())},
         target);
     if (target.is_block())
-        local_types.append({.type = declared});
+        local_types.append(target.function(), {.type = declared});
     /* (its region is enclosed by the namespace's) */
     Scope outer = current;
     current = target;
@@ -1027,12 +1020,15 @@ void Context::reveal(Declaration hidden)
 {
     DeclarationIndex made = hidden.index();
     Storage::DeclarationRecord &record = storage.declarations[made];
-    Storage::ScopeRecord &here = storage.scopes[record.scope];
-    /* off the hidden list */
-    if (here.hidden == made) {
-        here.hidden = record.next;
+    /* off its key's chain */
+    Storage::HiddenKey key = storage.hidden_key(hidden);
+    DeclarationIndex before = *storage.hidden_names.find(record.scope, key);
+    if (before == made) {
+        if (record.next)
+            storage.hidden_names.replace(record.scope, key, *record.next);
+        else
+            storage.hidden_names.forget(record.scope, key);
     } else {
-        DeclarationIndex before = *here.hidden;
         while (storage.declarations[before].next != made)
             before = *storage.declarations[before].next;
         storage.declarations[before].next = record.next;
@@ -1203,20 +1199,17 @@ Variable Context::declare_variable(Location at, Name name, Type type,
                                     .internal = specifics.internal}));
     if (specifics.defined && specifics.duration != StorageDuration::Automatic &&
         made.scope().is_block())
-        local_statics.append(made.index());
+        local_statics.append(made.scope().function(), made.index());
     return made;
 }
 
 uint32_t Context::local_static_number(Variable local) const
 {
-    auto function = local.scope().function();
     uint32_t number = 0;
-    for (DeclarationIndex at : local_statics) {
+    for (DeclarationIndex at : local_statics.of(local.scope().function())) {
         if (at == local.index())
             break;
-        Declaration other(storage, at);
-        if (same_symbol_name(other, local) &&
-            other.scope().function() == function)
+        if (same_symbol_name(Declaration(storage, at), local))
             number++;
     }
     return number;
@@ -1744,7 +1737,7 @@ Class Context::declare_class(Location at, Name name, ClassKey key)
          .defined = false,
          .internal = false});
     if (current.is_block())
-        local_types.append({.type = declared});
+        local_types.append(current.function(), {.type = declared});
     storage.classes.append(
         Storage::ClassRecord{.members = region(declared, ScopeKind::Class),
                              .key = key,
@@ -1763,7 +1756,7 @@ Enumeration Context::declare_enumeration(Location at, Name name, bool scoped,
          .defined = false,
          .internal = false});
     if (current.is_block())
-        local_types.append({.type = declared});
+        local_types.append(current.function(), {.type = declared});
     storage.enumerations.append(
         {.members = region(declared, ScopeKind::Enumeration),
          .first = none_value,
@@ -1910,22 +1903,15 @@ void Context::name_for_linkage(Declaration unnamed, Name name)
 
 uint32_t Context::unit_number(Declaration unnamed) const
 {
-    uint32_t number = 0;
-    for (; number < unit_numbers.size(); number++)
-        if (unit_numbers[number] == unnamed.index())
-            return number;
-    unit_numbers.append(unnamed.index());
-    return number;
-}
-
-uint32_t Context::unit_number_in_function(Declaration unnamed) const
-{
-    uint32_t number = 0;
-    auto function = unnamed.scope().function();
-    for (uint32_t i = 0; i < unit_number(unnamed); i++)
-        if (Declaration(storage, unit_numbers[i]).scope().function() ==
-            function)
-            number++;
+    if (auto asked = unit_numbers.find(unnamed.index()))
+        return *asked;
+    /* (each counts among the unit's) */
+    uint32_t number = unit_numbered++;
+    if (auto function = unnamed.scope().function()) {
+        number = numbered_in.find(function->index()).value_or(0);
+        numbered_in.replace(function->index(), number + 1);
+    }
+    unit_numbers.replace(unnamed.index(), number);
     return number;
 }
 
@@ -2029,15 +2015,13 @@ uint32_t Context::local_unit_number(Declaration local) const
 {
     uint32_t number = 0;
     auto function = local.scope().function();
-    for (DeclarationIndex asked : local_unit_numbers) {
+    for (DeclarationIndex asked : local_unit_numbers.of(function)) {
         if (asked == local.index())
             return number;
-        Declaration other(storage, asked);
-        if (same_symbol_name(other, local) &&
-            other.scope().function() == function)
+        if (same_symbol_name(Declaration(storage, asked), local))
             number++;
     }
-    local_unit_numbers.append(local.index());
+    local_unit_numbers.append(function, local.index());
     return number;
 }
 
@@ -2048,15 +2032,12 @@ uint32_t Context::local_number(Declaration local, bool entities) const
         return local_number(*from, entities);
     uint32_t number = 0;
     uint32_t declared = 0;
-    auto function = local.scope().function();
-    for (BlockType at : local_types) {
+    for (BlockType at : local_types.of(local.scope().function())) {
         if (entities && at.again)
             continue;
-        Declaration other(storage, at.type);
         if (at.type == local.index() && !at.redundant)
             number = declared;
-        if (same_symbol_name(other, local) &&
-            other.scope().function() == function)
+        if (same_symbol_name(Declaration(storage, at.type), local))
             declared++;
     }
     return number;

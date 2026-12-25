@@ -823,7 +823,6 @@ class DeclarationRules
                                     Location where);
     Analysed<bool> parameter_declaration(syntax::ParameterDeclaration written,
                                          FunctionParameters &list,
-                                         ScratchFrame<Name> &names,
                                          bool adjoining);
     /* ... its steps */
     struct WrittenParameter;
@@ -834,7 +833,7 @@ class DeclarationRules
     Checked parameter_adjusted(WrittenParameter &p, SyntaxElement object,
                                bool adjoining);
     Checked parameter_attributes(WrittenParameter &p);
-    void name_parameter(WrittenParameter &p, ScratchFrame<Name> &names);
+    void name_parameter(WrittenParameter &p);
     Checked parameter_default(WrittenParameter &p, uint32_t position);
     /* [dcl.fct]/18: the placeholders of the function template whose
        declarator is analysed, and its template parameters, until its

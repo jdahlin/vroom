@@ -20,7 +20,9 @@
 #include "../model/variable.h"
 #include "../storage/storage.h"
 #include "analysed.h"
+#include "block-entities.h"
 #include "diagnostics.h"
+#include "list-conversions.h"
 #include "../storage/member-pointer-value.h"
 #include "measurement.h"
 #include "restore.h"
@@ -155,6 +157,8 @@ class Context : public Diagnostics
        allocates once it has grown to the deepest nesting met
        (-fcxx-sema2-statistics: its growths, apart from the tables') */
     Scratch scratch;
+    /* [over.ics.list]: what the ranking under way found of nested lists */
+    ListConversions list_conversions;
     /* [expr.const]: the objects of constant evaluation, and the values of
        constant variables of class or array type (evaluation/memory.h) */
     ConstantMemory constants;
@@ -1218,11 +1222,9 @@ class Context : public Diagnostics
                             const ScratchFrame<TemplateParameter> &parameters,
                             bool definition);
     /* [impl.clang]: the number of an unnamed class, enumeration or closure
-       type among all those a symbol names, in the order they are asked for
-       ($_0, $_1, ...) */
+       type among all those a symbol names, or those of its function, one
+       of a function, in the order they are asked for ($_0, $_1, ...) */
     uint32_t unit_number(Declaration unnamed) const;
-    /* ... and among those of its function, one of them */
-    uint32_t unit_number_in_function(Declaration unnamed) const;
     /* [class.local], [dcl.enum]: a declaration of a class or enumeration of
        a block */
     struct BlockType {
@@ -1246,7 +1248,8 @@ class Context : public Diagnostics
     /* ... `local` is declared again */
     void declared_again(Class local)
     {
-        local_types.append({.type = local.index(),
+        local_types.append(Declaration(local).scope().function(),
+                           {.type = local.index(),
                             .again = true,
                             .redundant = local.is_defined()});
     }
@@ -1256,10 +1259,12 @@ class Context : public Diagnostics
     void record_local_instance(Variable pattern, Variable instance);
     Optional<Variable> local_instance(Variable pattern,
                                       Function function) const;
-    /* ... all of them, in order */
-    CheckedSpan<const BlockType> block_types() const
+    /* [class.local], [dcl.enum]: the classes and enumerations declared in
+       the blocks of `function`, in order */
+    BlockEntities<BlockType>::Walk
+    block_types(Optional<Function> function) const
     {
-        return {local_types.data(), local_types.size()};
+        return local_types.of(function);
     }
     /* [abi:mangling-scope]: the number of the static variable `local` of a
        block among those of its name in its function */
@@ -1983,12 +1988,16 @@ class Context : public Diagnostics
     Optional<Namespace> implicit_std;
     Class declare_va_list_class(Location at, VaListForm form);
     /* (mutable: a cache of the order the lowering's symbols ask in) */
-    mutable OwnedArray<DeclarationIndex> unit_numbers, local_unit_numbers;
+    mutable IndexMap<uint32_t> unit_numbers;
+    mutable uint32_t unit_numbered = 0;
+    /* ... how many a function has */
+    mutable IndexMap<uint32_t> numbered_in;
+    mutable BlockEntities<DeclarationIndex> local_unit_numbers;
     /* [class.local], [dcl.enum]: the classes and enumerations of blocks */
-    OwnedArray<BlockType> local_types;
+    BlockEntities<BlockType> local_types;
     /* [stmt.dcl]/3: the static and thread variables of blocks, in the order
        of their declarations */
-    OwnedArray<DeclarationIndex> local_statics;
+    BlockEntities<DeclarationIndex> local_statics;
     uint32_t binaries = 0;
 
   public:

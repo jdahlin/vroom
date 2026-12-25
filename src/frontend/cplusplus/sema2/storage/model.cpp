@@ -9,6 +9,7 @@
 #include "../model/lookup.h"
 #include "common/fail.h"
 #include "frontend/sema2-x86-builtins.h"
+#include <bit>
 #include <ranges>
 
 namespace cplusplus::sema2
@@ -2652,12 +2653,34 @@ Optional<Template> Class::class_template() const
     return of;
 }
 
+Storage::HiddenKey Storage::hidden_key(Name name) const
+{
+    return {.number = name.packed()};
+}
+
+/* (what two functions' parameters are compared by, ParameterList's ==,
+   gives one key; the walk of the key compares the rest) */
+Storage::HiddenKey Storage::hidden_key(Name name, ParameterList types) const
+{
+    uint32_t number = name.packed();
+    for (Parameter parameter : types)
+        number = std::rotl(number, 5) * 0x9e3779b1u ^
+                 parameter.type.unqualified().stored().hashed();
+    return {.number = number};
+}
+
+Storage::HiddenKey Storage::hidden_key(Declaration hidden) const
+{
+    if (auto function = hidden.as_function())
+        return hidden_key(hidden.name(), function->parameters());
+    return hidden_key(hidden.name());
+}
+
 Optional<Class> Scope::hidden_class(Name name) const
 {
-    if (!home->hidden_names.first(slot, name))
-        return none_value;
-    for (Optional<DeclarationIndex> d = home->scopes[slot].hidden; d;
-         d = home->declarations[*d].next) {
+    for (Optional<DeclarationIndex> d =
+             home->hidden_names.find(slot, home->hidden_key(name));
+         d; d = home->declarations[*d].next) {
         Declaration declared(*home, *d);
         if (declared.name() == name)
             if (auto c = declared.as_class())
