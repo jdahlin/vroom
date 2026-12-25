@@ -1395,6 +1395,14 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
                 refuse(e.where(), "expr",
                        "lowering __builtin_alloca where a variable length "
                        "array is in scope");
+        /* (the handler's end gives the stack back; cl refuses it too) */
+        for (const LiveObject &object : live)
+            if (object.kind == LiveObject::Kind::Handled &&
+                context.microsoft_layout()) {
+                refuse(e.where(), "except.handle",
+                       "__builtin_alloca in a handler, by Microsoft's ABI");
+                break;
+            }
         Value space = zeroed_allocation(values[0], b);
         keep_stack(b);
         return space;

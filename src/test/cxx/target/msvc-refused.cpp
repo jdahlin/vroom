@@ -116,4 +116,16 @@ int before = f();
 #pragma init_seg(lib)
 int constant = 3;
 int early = f();
+#elif REFUSED == 14
+void g(char *);
+void f(int n)
+{
+    char *space = nullptr;
+    try {
+        g(space);
+    } catch (int) {
+        space = static_cast<char *>(__builtin_alloca(n));
+    }
+    g(space);
+}
 #endif

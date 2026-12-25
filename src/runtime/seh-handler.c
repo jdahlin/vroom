@@ -381,35 +381,60 @@ static void jumped(const Record *record, const void *frame)
         end_catch(innermost, 0);
 }
 
+/* the frame's cleanup, for a kind of exception that has one (another destroys nothing, as with /EHsc) */
+static void clean_up(const Record *record, const Dispatcher *dispatch)
+{
+    Site site;
+    if (record->code != CXX_EXCEPTION && record->code != CONSOLIDATE &&
+        record->code != LONGJUMP)
+        return;
+    if (!site_find(dispatch, &site) || !site_cleanup(&site))
+        return;
+    /* std::uncaught_exceptions(), until the cleanup ends */
+    ++*__processing_throw();
+    __vccxx_run_pad(site.pad, dispatch->context_record);
+    --*__processing_throw();
+}
+
+/* the function at `frame` is left: its handlers that no cleanup of it has ended (by another kind of
+   exception, or from an instruction that is no call), whose records are on the stack that goes */
+static void left(const void *frame)
+{
+    Caught *c = innermost;
+    while (c) {
+        Caught *outer = c->outer;
+        if (c->frame == frame)
+            end_catch(c, 1);
+        c = outer;
+    }
+}
+
 int __vccxx_handler(Record *record, void *frame, void *context,
                     const Dispatcher *dispatch)
 {
     Site site;
-    if ((record->flags & TARGET_UNWIND) && record->code == LONGJUMP)
-        jumped(record, frame);
-    if (!site_find(dispatch, &site))
-        return CONTINUE_SEARCH;
     if (!(record->flags & (UNWINDING | EXIT_UNWIND))) {
-        search(record, frame, context, dispatch, &site);
+        if (site_find(dispatch, &site))
+            search(record, frame, context, dispatch, &site);
         return CONTINUE_SEARCH;
     }
-    /* (another kind of exception destroys nothing, as with /EHsc) */
-    if (record->code != CXX_EXCEPTION && record->code != CONSOLIDATE &&
-        record->code != LONGJUMP)
-        return CONTINUE_SEARCH;
-    /* std::uncaught_exceptions(), until the handler begins or the cleanup ends */
-    if (record->flags & TARGET_UNWIND) {
-        if (record->code != CXX_EXCEPTION || record->count != UNWIND_COUNT)
-            return CONTINUE_SEARCH;
+    /* (only a C++ exception can be the one a handler threw again) */
+    if (record->code != CXX_EXCEPTION && record->code != CONSOLIDATE)
+        for (Caught *c = innermost; c; c = c->outer)
+            if (c->frame == frame)
+                c->rethrown = 0;
+    if (!(record->flags & TARGET_UNWIND)) {
+        clean_up(record, dispatch);
+        left(frame);
+    } else if (record->code == LONGJUMP) {
+        jumped(record, frame);
+    } else if (record->code == CXX_EXCEPTION && record->count == UNWIND_COUNT &&
+               site_find(dispatch, &site)) {
+        /* (until the handler begins) */
         ++*__processing_throw();
         __vccxx_enter_pad(site.pad, dispatch->context_record,
                           (Caught *)record->information[CAUGHT],
                           record->information[SELECTOR]);
-    }
-    if (site_cleanup(&site)) {
-        ++*__processing_throw();
-        __vccxx_run_pad(site.pad, dispatch->context_record);
-        --*__processing_throw();
     }
     return CONTINUE_SEARCH;
 }

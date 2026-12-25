@@ -125,4 +125,7 @@ vcc_tool(task-test OBJECTS task_test_main task_port task_fail)
 # process-test: port::process_run keeps argument boundaries and the exit code (the test process-test)
 vcc_objects(process_test_main SOURCES test/port/process-test.cpp)
 vcc_tool(process-test OBJECTS process_test_main)
+# seh-handler-test: Windows' exception handler (runtime/seh-handler.c) against a stand-in for its unwinder
+vcc_objects(seh_handler_test_main SOURCES test/runtime/seh-handler-test.c)
+vcc_tool(seh-handler-test OBJECTS seh_handler_test_main)
 # vcc: every tool, the default target

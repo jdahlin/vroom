@@ -201,17 +201,26 @@ entry of a pad is `seh-pad.S`).  A frame needs nothing else of the frames around
   the end of the handler sets it back, after `__vccxx_end_catch` has destroyed the object.
 - `noexcept`: the pad calls `__vccxx_terminate`.  A coroutine's handler cannot suspend ([expr.await]/2); what is thrown by an
   expression that awaits is refused.
-- An exception that is not a C++ one destroys nothing (`/EHsc`).  A call of an `extern "C"` function may throw, as clang's
+- An exception that is not a C++ one (an access violation that a `__except` around us recovers from) destroys nothing
+  (`/EHsc`) but what the handlers it leaves had caught; `-fasync-exceptions` (`/EHa`) is refused.  `__builtin_alloca` in a handler is refused,
+  as cl's: the handler's end would give it back.  A call of an `extern "C"` function may throw, as clang's
   (cl's `/EHs`).  `longjmp` runs the cleanups it passes and ends the handlers it leaves; C++ tells `_setjmp` its frame, C
   does not (TODO.md R24-172).
 
 Checked by hand under Wine, at `-O0` to `-O2`: the programs of `cxx/run` that throw; three files, each by v++ or cl, in all 27
 mixes; the records of 30 types against cl's.  In the tree: `cxx/run` (on Linux; the Windows jobs of `msvc.yml` are off),
-`asm-shape/x64-msvc-exceptions.cpp`.
+`asm-shape/x64-msvc-exceptions.cpp`, and `test/runtime/seh-handler-test.c`, the handler itself on Linux against a stand-in
+for the unwinder.  Not tried: `/MDd`, and exceptions between DLLs.
+
+The runtime calls functions of vcruntime that it exports for its own compiler and does not document
+(`_CreateFrameInfo`, `_FindAndUnlinkFrame`, `_IsExceptionObjectToBeDestroyed`, `__DestructExceptionObject`,
+`__processing_throw`): a later version may change them.
 
 Where the two differ: the exception a handler was entered for is destroyed, when the handler throws another, while
 `std::uncaught_exceptions()` is 1 (cl: 0); objects of a `noexcept` function are destroyed before it terminates, as clang's
 code does (cl: not); a handler's variable is copied after the frames are unwound (cl: before); when a constructor of
-`new N[3]` throws, the class's own `operator delete[]` is called, as [expr.new] says (cl: not).
+`new N[3]` throws, the class's own `operator delete[]` is called, as [expr.new] says (cl: not); a handler's
+variable of an over-aligned class is aligned (cl: not always).  A copy constructor that throws while it makes a
+handler's variable terminates, as [except.terminate] says.
 
 Not planned: SEH (`__try`/`__except`), `/EHa`, `__CxxFrameHandler4`.
