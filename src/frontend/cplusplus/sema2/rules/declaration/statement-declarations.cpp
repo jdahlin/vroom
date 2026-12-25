@@ -13,6 +13,8 @@
 #include "../class/access.h"
 #include "../initialization/initialization.h"
 #include "../template/templates.h"
+#include "cleanup-attribute.h"
+#include "placeholder-deduction.h"
 
 namespace cplusplus::sema2
 {
@@ -91,7 +93,8 @@ DeclarationRules::condition_variable(ConditionDeclaration written)
     auto made = variable_definition(meaning->id, meaning->type, specifiers,
                                     written.brace_or_equal_initializer());
     if (made && cleanup)
-        if (Checked checked = cleanup_of(*made, cleanup); !checked)
+        if (Checked checked = CleanupRules(context).cleanup_of(*made, cleanup);
+            !checked)
             return checked.failure();
     return made;
 }
@@ -148,7 +151,8 @@ DeclarationRules::initialized_variable(const NamedDeclaration &declared,
 {
     Type type = declared.type;
     if (declared.placeholder) {
-        auto deduced = deduced_type(declared.at, declared.name, type, element);
+        auto deduced = PlaceholderRules(context).deduced_type(
+            declared.at, declared.name, type, element);
         if (!deduced)
             return deduced.failure();
         if (Checked kept =

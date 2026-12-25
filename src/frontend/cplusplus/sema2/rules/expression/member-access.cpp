@@ -15,11 +15,13 @@
 #include "../overload/overloaded-address.h"
 #include "../declaration/declarations.h"
 #include "../overload/user-conversion.h"
+#include "../template/template-arguments.h"
 #include "../template/templates.h"
 #include "../basic/name-lookup.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/qualified-lookup.h"
 #include "../class/access.h"
+#include "../class/conversion-functions.h"
 #include "../class/member-lookup.h"
 #include "../initialization/initialization.h"
 #include "../../model/class.h"
@@ -223,7 +225,9 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
     }
     Optional<Type> converts_to;
     if (conversion) {
-        auto type = DeclarationRules(context).conversion_type(conversion);
+        DeclarationRules declarations(context);
+        auto type =
+            ConversionFunctionRules(declarations).conversion_type(conversion);
         if (!type)
             return type.failure();
         converts_to = *type;
@@ -261,7 +265,7 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
                 return named.failure();
         } else if (parts.template_id && !names_class_template(id)) {
             if (Checked keyword =
-                    DeclarationRules(context).after_template_keyword(id);
+                    TemplateArgumentRules::after_template_keyword(context, id);
                 !keyword)
                 return keyword.failure();
         }
@@ -270,8 +274,9 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
             qualifier = Type::of_class(*naming);
         if (dependent_qualifier)
             qualifier = *dependent_qualifier;
-        auto named =
-            DeclarationRules(context).written_member_name(qualifier, parts);
+        DeclarationRules declarations(context);
+        auto named = TemplateArgumentRules(declarations)
+                         .written_member_name(qualifier, parts);
         if (!named)
             return named.failure();
         return MemberLookup{.object = *object,

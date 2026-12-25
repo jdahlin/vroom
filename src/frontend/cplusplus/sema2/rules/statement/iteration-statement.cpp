@@ -24,6 +24,7 @@
 #include "../conversion/standard-conversions.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "../declaration/structured-binding.h"
 
 namespace cplusplus::sema2
 {
@@ -354,7 +355,7 @@ StatementRules::bound_range_for(Location at, Optional<Statement> init,
                                 const syntax::IterationParts &parts)
 {
     DeclarationRules declarations(context);
-    ScratchFrame<DeclarationRules::BoundName> names(context.scratch);
+    ScratchFrame<BoundName> names(context.scratch);
     auto type = declarations.range_bindings(declaration, &names);
     auto range = InitializationRules(context).clause(parts.range_initializer);
     if (!type)
@@ -376,7 +377,7 @@ StatementRules::bound_range_for(Location at, Optional<Statement> init,
     /* [temp.res]/8: what it is equivalent to waits for the range's type */
     if (*waits) {
         BlockScope iteration(context);
-        if (Checked bound = declarations.bind(
+        if (Checked bound = StructuredBindingRules(context).bind(
                 place, *type,
                 new (context) DeclaredValue(place, context.dependent_type(),
                                             ValueCategory::Lvalue),

@@ -30,6 +30,7 @@
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "../template/templates.h"
+#include "../declaration/structured-binding.h"
 
 namespace cplusplus::sema2
 {
@@ -305,15 +306,14 @@ Analysed<Variable> RangeForRules::element(const NamedDeclaration &declared)
                                                           *designated);
 }
 
-Checked
-RangeForRules::bindings(Location at, Type declared,
-                        const ScratchFrame<DeclarationRules::BoundName> &names)
+Checked RangeForRules::bindings(Location at, Type declared,
+                                const ScratchFrame<BoundName> &names)
 {
     auto designated = ExpressionRules(context).address_or_indirection(
         where, true, named(*first));
     if (!designated)
         return designated.failure();
-    return DeclarationRules(context).bind(
+    return StructuredBindingRules(context).bind(
         at, declared, *designated,
         {.duration = StorageDuration::Automatic,
          .constexpr_ = false,

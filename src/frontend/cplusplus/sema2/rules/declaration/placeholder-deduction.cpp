@@ -17,13 +17,15 @@
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "../template/class-deduction.h"
+#include "../template/constraint-expressions.h"
 #include "../template/templates.h"
+#include "placeholder-deduction.h"
 
 namespace cplusplus::sema2
 {
 
 /* [dcl.type.auto.deduct]/2.2: E, the variable's initializer, analysed */
-Analysed<Expression> DeclarationRules::placeholder_initializer(
+Analysed<Expression> PlaceholderRules::placeholder_initializer(
     SyntaxElement id, SyntaxElement placeholder, SyntaxElement initializer)
 {
     /* [dcl.spec.auto]/4: each declarator "shall be followed by a
@@ -250,7 +252,7 @@ Type with_placeholder(Context &context, Location at, Type p, Type u)
    copy-list-initialization, std::initializer_list<U>": U from each clause
    ([temp.deduct.call]/1), then the specialization; a dependent clause
    makes it dependent */
-Analysed<Type> DeclarationRules::deduced_list_type(Location at, Expression list)
+Analysed<Type> PlaceholderRules::deduced_list_type(Location at, Expression list)
 {
     Optional<Type> element;
     bool braced = false;
@@ -287,7 +289,7 @@ Analysed<Type> DeclarationRules::deduced_list_type(Location at, Expression list)
     /* [dcl.init.list]/2: "if the header <initializer_list> is not imported
        or included prior to a use of std::initializer_list ... the program is
        ill-formed" */
-    Optional<Template> of = std_class_template("initializer_list");
+    Optional<Template> of = std_class_template(context, "initializer_list");
     if (!of)
         return context.ill_formed(at, "dcl.init.list",
                                   "cannot deduce type of initializer list "
@@ -323,7 +325,7 @@ Analysed<Type> DeclarationRules::deduced_list_type(Location at, Expression list)
    decltype(auto) type-specifier, T shall be the placeholder alone.  The
    type deduced for T is determined as described in [dcl.type.simple], as
    though e had been the operand of the decltype" */
-Type DeclarationRules::decltype_of(Expression e)
+Type PlaceholderRules::decltype_of(Expression e)
 {
     /* [dcl.type.decltype]/1.3: "if E is an unparenthesized id-expression or
        an unparenthesized class member access, decltype(E) is the type of the
@@ -405,7 +407,7 @@ DeclarationRules::deduced_class_variable(SyntaxElement id, Type declared,
 }
 
 /* clang's error of a declaration no U fits */
-Failed DeclarationRules::not_deduced(Location at, Optional<Name> variable,
+Failed PlaceholderRules::not_deduced(Location at, Optional<Name> variable,
                                      Type declared, Expression initial)
 {
     if (variable)
@@ -422,8 +424,8 @@ Failed DeclarationRules::not_deduced(Location at, Optional<Name> variable,
 /* [dcl.type.auto.deduct]/4: T' from T and E, U deduced as from the call
    f(E) of `template <class U> void f(P)`, P being T with U for auto; of
    the variable `variable`, or a function's return type */
-Analysed<DeclarationRules::Deduction>
-DeclarationRules::unconstrained_type(Location at, Optional<Name> variable,
+Analysed<PlaceholderRules::Deduction>
+PlaceholderRules::unconstrained_type(Location at, Optional<Name> variable,
                                      Type declared, Expression initial)
 {
     Type argument = initial.type();
@@ -580,8 +582,8 @@ static Optional<Type> constrained_part(Type p)
 Analysed<Type> DeclarationRules::constrained_auto(SyntaxElement written,
                                                   Type base)
 {
-    auto constraint =
-        type_constraint(TypeConstraint(written), Type::placeholder());
+    auto constraint = ConstraintRules(*this).type_constraint(
+        TypeConstraint(written), Type::placeholder());
     if (!constraint)
         return constraint.failure();
     return context.constrained_placeholder(base,
@@ -592,7 +594,7 @@ Analysed<Type> DeclarationRules::constrained_auto(SyntaxElement written,
    type-constraint, the immediately-declared constraint ([temp.param]) of
    the type-constraint for the type deduced for the placeholder shall be
    satisfied" */
-Checked DeclarationRules::placeholder_constraint_holds(Location at,
+Checked PlaceholderRules::placeholder_constraint_holds(Location at,
                                                        Type declared,
                                                        Type deduced)
 {
@@ -629,8 +631,8 @@ Checked DeclarationRules::placeholder_constraint_holds(Location at,
 }
 
 /* [dcl.type.auto.deduct]/4, /6 */
-Analysed<DeclarationRules::Deduction>
-DeclarationRules::deduced_type(Location at, Optional<Name> variable,
+Analysed<PlaceholderRules::Deduction>
+PlaceholderRules::deduced_type(Location at, Optional<Name> variable,
                                Type declared, Expression initial)
 {
     auto made = unconstrained_type(at, variable, declared, initial);
@@ -657,7 +659,7 @@ DeclarationRules::deduced_type(Location at, Optional<Name> variable,
    the return statement.  If the return statement has no operand, then E is
    void()".  The return type from here on ([dcl.spec.auto]/10), or the same
    as an earlier return's (/8) */
-Analysed<Type> DeclarationRules::deduce_return(Function f, Location at,
+Analysed<Type> PlaceholderRules::deduce_return(Function f, Location at,
                                                Optional<Expression> operand)
 {
     Type declared = f.declared_return_type();
@@ -728,7 +730,7 @@ Analysed<Type> DeclarationRules::deduce_return(Function f, Location at,
    a placeholder type, the return type of the function is deduced from
    non-discarded return statements, if any, in the body": without any, from
    a return without an operand ([stmt.return]/2) */
-Checked DeclarationRules::finish_return_deduction(Function f)
+Checked PlaceholderRules::finish_return_deduction(Function f)
 {
     if (!f.has_undeduced_return() || f.is_templated() ||
         context.scope().is_templated())
@@ -747,7 +749,7 @@ Checked DeclarationRules::finish_return_deduction(Function f)
 
 /* [dcl.spec.auto]/11: "If the name of an entity with an undeduced
    placeholder type appears in an expression, the program is ill-formed" */
-Checked DeclarationRules::return_deduced(Location at, Function f)
+Checked PlaceholderRules::return_deduced(Location at, Function f)
 {
     if (!f.has_undeduced_return())
         return done;

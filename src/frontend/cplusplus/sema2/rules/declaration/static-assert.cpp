@@ -15,6 +15,7 @@
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "../template/templates.h"
+#include "static-assert.h"
 
 #include <bit>
 
@@ -121,7 +122,7 @@ bool useful_to_print(Expression e)
    ill-formed, and the resulting diagnostic message ([intro.compliance])
    shall include the text of the string-literal, if one is supplied" */
 Checked
-DeclarationRules::static_assert_declaration(StaticAssertDeclaration written)
+StaticAssertRules::static_assert_declaration(StaticAssertDeclaration written)
 {
     auto kept = static_assert_kept(written);
     if (!kept)
@@ -142,7 +143,7 @@ DeclarationRules::static_assert_declaration(StaticAssertDeclaration written)
 /* [temp.res]/8: the condition, kept when it is value-dependent (none: it
    is not, and was evaluated) */
 Analysed<Optional<Expression>>
-DeclarationRules::static_assert_kept(StaticAssertDeclaration written)
+StaticAssertRules::static_assert_kept(StaticAssertDeclaration written)
 {
     SyntaxElement condition = syntax::static_assert_condition(written);
     uint32_t explained = context.constraint_failures.assignments.size();
@@ -193,9 +194,9 @@ DeclarationRules::static_assert_kept(StaticAssertDeclaration written)
     return Optional<Expression>();
 }
 
-Checked DeclarationRules::instantiated_assertion(uint32_t written,
-                                                 Expression condition,
-                                                 Location at)
+Checked StaticAssertRules::instantiated_assertion(uint32_t written,
+                                                  Expression condition,
+                                                  Location at)
 {
     if (written) {
         SyntaxElement node = SyntaxRef(NodeIndex(written));
@@ -224,8 +225,8 @@ Checked DeclarationRules::instantiated_assertion(uint32_t written,
 
 /* [dcl.pre]/6 of the condition `analysed`, which depends on no template
    parameter */
-Checked DeclarationRules::static_assert_holds(StaticAssertDeclaration written,
-                                              Expression analysed)
+Checked StaticAssertRules::static_assert_holds(StaticAssertDeclaration written,
+                                               Expression analysed)
 {
     SyntaxElement condition = syntax::static_assert_condition(written);
     InitializationRules initialization(context);
@@ -269,8 +270,8 @@ Checked DeclarationRules::static_assert_holds(StaticAssertDeclaration written,
     return static_assert_failed(written, *prvalue);
 }
 
-bool DeclarationRules::message_text(Context &context, SyntaxElement literal,
-                                    common::Buffer *message)
+bool StaticAssertRules::message_text(Context &context, SyntaxElement literal,
+                                     common::Buffer *message)
 {
     if (literal.is_token())
         return append_piece(context, literal, message);
@@ -283,8 +284,8 @@ bool DeclarationRules::message_text(Context &context, SyntaxElement literal,
 /* [impl.clang] "static assertion failed", "due to requirement 'E'" unless
    E is a literal, ": message"; and of a binary operator, a note of its
    operands' values */
-Failed DeclarationRules::static_assert_failed(StaticAssertDeclaration written,
-                                              Expression condition)
+Failed StaticAssertRules::static_assert_failed(StaticAssertDeclaration written,
+                                               Expression condition)
 {
     /* the string-literal's text: one token or several concatenated
        ([lex.string]/9), without its quotes */

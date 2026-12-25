@@ -9,6 +9,9 @@
  */
 #include "../basic/name-lookup.h"
 #include "../declaration/declarations.h"
+#include "constraint-expressions.h"
+#include "template-arguments.h"
+#include "template-declaration.h"
 #include "templates.h"
 
 namespace cplusplus::sema2
@@ -44,7 +47,7 @@ static bool all_deducible(Context &context, Function guide,
     return false;
 }
 
-void DeclarationRules::deduction_guide(
+void TemplateDeclarationRules::deduction_guide(
     DeductionGuide written, const ScratchFrame<TemplateParameter> &parameters,
     const TemplateConstraints &constraints)
 {
@@ -88,8 +91,8 @@ void DeclarationRules::deduction_guide(
         return;
     }
     /* /3 (the enclosing class is being defined) */
-    if (region.owner() && region.owner()->as_class() && guide_access &&
-        !(*guide_access == Declaration(*of).member_access())) {
+    if (region.owner() && region.owner()->as_class() && rules.guide_access &&
+        !(*rules.guide_access == Declaration(*of).member_access())) {
         context.ill_formed(parts.name, "temp.deduct.guide",
                            "deduction guide has different access from the "
                            "corresponding member template");
@@ -104,12 +107,14 @@ void DeclarationRules::deduction_guide(
     }
     DeclSpecifiers specifiers;
     if (parts.explicit_.is_node()) {
-        if (!explicit_specifier(ExplicitSpecifier(parts.explicit_), specifiers))
+        if (!rules.explicit_specifier(ExplicitSpecifier(parts.explicit_),
+                                      specifiers))
             return;
     } else {
         specifiers.explicit_ = parts.explicit_;
     }
-    auto list = parameters_and_qualifiers(parts.parameters, false, none_value);
+    auto list =
+        rules.parameters_and_qualifiers(parts.parameters, false, none_value);
     if (!list)
         return;
     /* [ext:clang_later_edition_features] CWG2707 */
@@ -120,9 +125,10 @@ void DeclarationRules::deduction_guide(
             context.parameter_list(*list).declarator_scope().value_or(
                 context.scope()),
             none_value);
-        auto trailing = clause_expression(
+        auto trailing = ConstraintRules(rules).clause_expression(
             syntax::requires_clause_expression(parts.requires_clause));
-        if (!trailing || !conjoin(constrained, *trailing)) {
+        if (!trailing ||
+            !ConstraintRules(rules).conjoin(constrained, *trailing)) {
             context.drop_parameters(*list);
             return;
         }
@@ -134,7 +140,7 @@ void DeclarationRules::deduction_guide(
             context.parameter_list(*list).declarator_scope().value_or(
                 context.scope()),
             none_value);
-        return template_id_type(parts.id, *of);
+        return TemplateArgumentRules(rules).template_id_type(parts.id, *of);
     }();
     if (!returns) {
         context.drop_parameters(*list);
@@ -143,7 +149,7 @@ void DeclarationRules::deduction_guide(
     Function guide = context.declare_hidden_function(
         region, context.location(parts.name), name, *returns, *list,
         ConstexprKind::None);
-    declared_explicit(guide, specifiers);
+    rules.declared_explicit(guide, specifiers);
     if (!templated) {
         for (uint32_t i = context.last_guide(*of); i;) {
             Context::Guide earlier = context.guides[i - 1];

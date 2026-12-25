@@ -12,6 +12,7 @@
  */
 #include "coroutine-definition.h"
 #include "../basic/allocation-functions.h"
+#include "../class/constructor-initializer.h"
 #include "../class/defaulted-comparison.h"
 #include "../class/abstract-classes.h"
 #include "../class/local-class.h"
@@ -21,12 +22,17 @@
 #include "../../context/specializations.h"
 #include "../../context/statement-nodes.h"
 #include "../class/special-members.h"
+#include "../template/constraint-expressions.h"
+#include "../template/specializations.h"
+#include "../template/template-declaration.h"
 #include "../template/templates.h"
 #include "../statement/statements.h"
 #include "../class/access.h"
 #include "../basic/qualified-lookup.h"
 #include "../../model/template.h"
 #include "../expression/constant-expression.h"
+#include "placeholder-deduction.h"
+#include "static-assert.h"
 
 namespace cplusplus::sema2
 {
@@ -116,7 +122,8 @@ Analysed<Function> DeclarationRules::function_defined(
         context.used_by.region = target;
         /* (a specialization's own is counted once its function is chosen) */
         if (!head && specialization_heads == 0)
-            if (Checked counted = template_headers(target, false, qualified_id);
+            if (Checked counted = SpecializationRules(*this).template_headers(
+                    target, false, qualified_id);
                 !counted)
                 return counted.failure();
     }
@@ -126,7 +133,7 @@ Analysed<Function> DeclarationRules::function_defined(
     /* [temp.mem.func]/1: the template-head's names are the definition's */
     Scope named = target;
     if (head)
-        named = head_scope(target);
+        named = TemplateDeclarationRules(*this).head_scope(target);
     Analysed<DeclaratorMeaning> meaning = [&] {
         EnteredScope in_head(context, named);
         Restore<bool> consteval_(immediate_arguments,
@@ -135,7 +142,8 @@ Analysed<Function> DeclarationRules::function_defined(
         auto declared =
             declarator(syntax::function_declarator(written), return_type);
         if (declared)
-            declared = constrained(written.requires_clause(), *declared);
+            declared = ConstraintRules(*this).constrained(
+                written.requires_clause(), *declared);
         return declared;
     }();
     access.collected();
@@ -537,7 +545,8 @@ DeclarationRules::deleted_definition(syntax::FunctionBody written,
     common::buffer_append(read.get(), ": ", 2);
     Optional<Name> message;
     if (SyntaxElement literal = syntax::deleted_message(written)) {
-        if (!message_text(context, literal, read.get()))
+        if (!StaticAssertRules(context).message_text(context, literal,
+                                                     read.get()))
             return context.not_yet(literal,
                                    "ext:clang_deleted_function_message",
                                    "a deleted function's message with a "
@@ -801,7 +810,10 @@ DeclarationRules::defaulted_after_declaration(syntax::FunctionBody written,
                         context.parameter_list(parameters), function);
     Scope parameter_scope = context.scope();
     if (!destructor && !pattern)
-        if (Checked initialized = ctor_initializer(function, {}); !initialized)
+        if (Checked initialized =
+                ConstructorInitializerRules(*this).ctor_initializer(function,
+                                                                    {});
+            !initialized)
             return initialized.failure();
     ScratchFrame<Statement> none(context.scratch);
     function.define(context,
@@ -890,7 +902,9 @@ Analysed<Statement> DeclarationRules::function_body_statement(
        default-initialized, which must be possible */
     Optional<Failed> uninitialized;
     if (constructor)
-        if (Checked initialized = ctor_initializer(*defined, initializers);
+        if (Checked initialized =
+                ConstructorInitializerRules(*this).ctor_initializer(
+                    *defined, initializers);
             !initialized)
             uninitialized = initialized.failure();
     StatementRules statements(context);
@@ -932,7 +946,9 @@ Analysed<Statement> DeclarationRules::function_body_statement(
        and its parameters' names */
     if (body && defined) {
         Function f(*defined);
-        if (Checked deduced = finish_return_deduction(f); !deduced)
+        if (Checked deduced =
+                PlaceholderRules(context).finish_return_deduction(f);
+            !deduced)
             return deduced.failure();
         if (Checked checked = CoroutineRules::finish(context, f); !checked)
             return checked.failure();

@@ -16,6 +16,7 @@
 #include "../initialization/initialization.h"
 #include "../template/templates.h"
 #include "../template/unexpanded-packs.h"
+#include "../declaration/placeholder-deduction.h"
 
 namespace cplusplus::sema2
 {
@@ -635,7 +636,7 @@ Checked LambdaRules::init_capture(const syntax::CaptureParts &parts,
                                   "list",
                                   name);
     DeclarationRules declarations(context);
-    auto initial = declarations.placeholder_initializer(
+    auto initial = PlaceholderRules(context).placeholder_initializer(
         parts.identifier, parts.identifier, parts.initializer);
     if (!initial)
         return initial.failure();
@@ -652,7 +653,8 @@ Checked LambdaRules::init_capture(const syntax::CaptureParts &parts,
     Type declared = Type::placeholder();
     if (parts.reference)
         declared = context.reference_to(declared, true);
-    auto deduced = declarations.deduced_type(at, name, declared, *initial);
+    auto deduced =
+        PlaceholderRules(context).deduced_type(at, name, declared, *initial);
     if (!deduced)
         return deduced.failure();
     Captured held{.type = deduced->completed, .value = *initial};

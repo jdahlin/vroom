@@ -21,6 +21,8 @@
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/specializations.h"
+#include "placeholder-deduction.h"
+#include "structured-binding.h"
 #include <array>
 
 namespace cplusplus::sema2
@@ -33,7 +35,7 @@ namespace
    frame opened after the names' */
 struct BoundNames {
     Context &context;
-    ScratchFrame<DeclarationRules::BoundName> &names;
+    ScratchFrame<BoundName> &names;
     /* the `...` before the next, and the first of them */
     Optional<Location> pack, first_pack;
     Failures failed;
@@ -176,8 +178,8 @@ Checked DeclarationRules::structured_binding(syntax::SimpleDeclaration written)
         return context.ill_formed(written, "dcl.struct.bind",
                                   "structured binding declaration requires an "
                                   "initializer");
-    auto initial = placeholder_initializer(written, specifiers.placeholder,
-                                           written.initializer());
+    auto initial = PlaceholderRules(context).placeholder_initializer(
+        written, specifiers.placeholder, written.initializer());
     if (!initial)
         return initial.failure();
     bool block = context.scope().is_block();
@@ -193,10 +195,10 @@ Checked DeclarationRules::structured_binding(syntax::SimpleDeclaration written)
     /* [dcl.stc]/3: thread_local alone is static of a block's variable */
     if (block && !static_ && !specifiers.thread_)
         specifics.duration = StorageDuration::Automatic;
-    Restore<bool> form(copies_elements,
-                       EqualInitializer::accepts(written.initializer().kind()));
-    return bind(context.location(syntax::structured_binding_bracket(written)),
-                *declared, *initial, specifics, names);
+    return StructuredBindingRules(context).bind(
+        context.location(syntax::structured_binding_bracket(written)),
+        *declared, *initial, specifics, names,
+        EqualInitializer::accepts(written.initializer().kind()));
 }
 
 /* [stmt.ranged]/1: "for-range-declaration = * begin ;" of an
@@ -228,8 +230,9 @@ DeclarationRules::range_bindings(cplusplus::ForRangeDeclaration written,
 }
 
 /* a variable of the implementation's, under a name no lookup asks for */
-Variable DeclarationRules::unnamed_variable(Location at, Type type,
-                                            const VariableSpecifics &specifics)
+Variable
+StructuredBindingRules::unnamed_variable(Location at, Type type,
+                                         const VariableSpecifics &specifics)
 {
     return context.declare_variable(at, context.name_of("[]"), type, specifics);
 }
@@ -238,9 +241,11 @@ Variable DeclarationRules::unnamed_variable(Location at, Type type,
    v2, ... of the identifier-list as names ([basic.scope.declarative]) of
    structured bindings": e, of the type deduced for `declared`, and the
    bindings */
-Checked DeclarationRules::bind(Location at, Type declared, Expression initial,
-                               const VariableSpecifics &specifics,
-                               const ScratchFrame<BoundName> &names)
+Checked StructuredBindingRules::bind(Location at, Type declared,
+                                     Expression initial,
+                                     const VariableSpecifics &specifics,
+                                     const ScratchFrame<BoundName> &names,
+                                     bool copies_elements)
 {
     /* [temp.dep]: made by each instantiation */
     auto enclosing = context.enclosing_function();
@@ -262,7 +267,8 @@ Checked DeclarationRules::bind(Location at, Type declared, Expression initial,
     }
     Optional<Variable> e;
     if (initial.type().as_array() && !declared.as_reference()) {
-        auto copied = array_binding_object(at, declared, initial, specifics);
+        auto copied = array_binding_object(at, declared, initial, specifics,
+                                           copies_elements);
         if (!copied)
             return copied.failure();
         e = *copied;
@@ -270,10 +276,12 @@ Checked DeclarationRules::bind(Location at, Type declared, Expression initial,
         Name first(0);
         if (!names.empty())
             first = names[0].name;
-        auto deduced = deduced_type(at, first, declared, initial);
+        auto deduced = PlaceholderRules(context).deduced_type(
+            at, first, declared, initial);
         if (!deduced)
             return deduced.failure();
-        if (Checked kept = alias_not_kept(at, deduced->completed, initial);
+        if (Checked kept = DeclarationRules(context).alias_not_kept(
+                at, deduced->completed, initial);
             !kept)
             return kept.failure();
         Type type = deduced->completed;
@@ -295,8 +303,9 @@ Checked DeclarationRules::bind(Location at, Type declared, Expression initial,
 
 /* [temp.res]/8: in a template, the names bound to `initial` of a type that
    does not depend on its parameters are counted already */
-Checked DeclarationRules::known_bindings(Location at, Expression initial,
-                                         const ScratchFrame<BoundName> &names)
+Checked
+StructuredBindingRules::known_bindings(Location at, Expression initial,
+                                       const ScratchFrame<BoundName> &names)
 {
     Type type = initial.type();
     if (type.is_dependent() || initial.is_type_dependent())
@@ -318,10 +327,9 @@ Checked DeclarationRules::known_bindings(Location at, Expression initial,
    copy-initialized or direct-initialized from the corresponding element of
    the assignment-expression as specified by the form of the initializer":
    the array evaluated once, a reference bound to it */
-Analysed<Variable>
-DeclarationRules::array_binding_object(Location at, Type declared,
-                                       Expression initial,
-                                       const VariableSpecifics &specifics)
+Analysed<Variable> StructuredBindingRules::array_binding_object(
+    Location at, Type declared, Expression initial,
+    const VariableSpecifics &specifics, bool copies_elements)
 {
     /* (a name's value is itself, evaluated again without effect) */
     bool named = initial.kind() == ExpressionKind::Name;
@@ -396,7 +404,8 @@ DeclarationRules::array_binding_object(Location at, Type declared,
 }
 
 /* [expr.sub]/1: element `i` of `array` */
-Analysed<Expression> DeclarationRules::element_of(Expression array, uint32_t i)
+Analysed<Expression> StructuredBindingRules::element_of(Expression array,
+                                                        uint32_t i)
 {
     Location at = array.where();
     return ExpressionRules(context).subscript_values(
@@ -406,9 +415,9 @@ Analysed<Expression> DeclarationRules::element_of(Expression array, uint32_t i)
                               LiteralCategory::Integer));
 }
 
-void DeclarationRules::declare_binding(BoundName name, Type type,
-                                       Expression lvalue,
-                                       const VariableSpecifics &specifics)
+void StructuredBindingRules::declare_binding(BoundName name, Type type,
+                                             Expression lvalue,
+                                             const VariableSpecifics &specifics)
 {
     Variable binding =
         context.declare_variable(name.where, name.name, type, specifics);
@@ -417,9 +426,10 @@ void DeclarationRules::declare_binding(BoundName name, Type type,
 
 /* /3: "the number of elements in the identifier-list shall be equal to the
    number of elements of E"; `each`: the name of each element */
-Checked DeclarationRules::as_many_names(Location at, Type type, uint64_t count,
-                                        const ScratchFrame<BoundName> &written,
-                                        ScratchFrame<BoundName> &each)
+Checked
+StructuredBindingRules::as_many_names(Location at, Type type, uint64_t count,
+                                      const ScratchFrame<BoundName> &written,
+                                      ScratchFrame<BoundName> &each)
 {
     /* [ext:clang_structured_binding_packs]: a pack is a name of each element
        the others leave */
@@ -461,9 +471,10 @@ Checked DeclarationRules::as_many_names(Location at, Type type, uint64_t count,
 /* /2: "Let cv denote the cv-qualifiers in the decl-specifier-seq ... E is
    the type of the entity e": what each name is bound to, by the kind of E
    (/3 arrays, /4 tuple-like classes, /5 other classes) */
-Checked DeclarationRules::bind_elements(Variable e,
-                                        const VariableSpecifics &specifics,
-                                        const ScratchFrame<BoundName> &names)
+Checked
+StructuredBindingRules::bind_elements(Variable e,
+                                      const VariableSpecifics &specifics,
+                                      const ScratchFrame<BoundName> &names)
 {
     Location at = e.where();
     Expression object = new (context) VariableName(at, e);
@@ -541,8 +552,8 @@ Checked DeclarationRules::bind_elements(Variable e,
 /* /5: "all of E's non-static data members shall be direct members of E or of
    the same base class of E": the class of them (none: no member at all);
    `other` when a second one has some too */
-Optional<Class> DeclarationRules::class_of_members(Class c,
-                                                   Optional<Class> &other)
+Optional<Class> StructuredBindingRules::class_of_members(Class c,
+                                                         Optional<Class> &other)
 {
     Optional<Class> found;
     for (Declaration d : c.members())
@@ -564,9 +575,10 @@ Optional<Class> DeclarationRules::class_of_members(Class c,
    declaration order), each vi is the name of an lvalue that refers to the
    member mi of e and whose type is cv Ti, where Ti is the declared type of
    that member" */
-Checked DeclarationRules::bind_members(Variable e, Class c,
-                                       const VariableSpecifics &specifics,
-                                       const ScratchFrame<BoundName> &names)
+Checked
+StructuredBindingRules::bind_members(Variable e, Class c,
+                                     const VariableSpecifics &specifics,
+                                     const ScratchFrame<BoundName> &names)
 {
     Location at = e.where();
     Expression object = new (context) VariableName(at, e);
@@ -603,8 +615,8 @@ Checked DeclarationRules::bind_members(Variable e, Class c,
 
 /* /5: the members the names are bound to, and the class they are of */
 Analysed<Optional<Class>>
-DeclarationRules::members_bound(Location at, Type type, Class c,
-                                ScratchFrame<DataMember> &members)
+StructuredBindingRules::members_bound(Location at, Type type, Class c,
+                                      ScratchFrame<DataMember> &members)
 {
     if (c.key() == ClassKey::Union)
         return context.ill_formed(at, "dcl.struct.bind",
@@ -641,8 +653,8 @@ DeclarationRules::members_bound(Location at, Type type, Class c,
 
 /* [ext:clang_type_traits] __builtin_structured_binding_size: how many names
    `type` binds to (none: it cannot be bound) */
-Analysed<Optional<uint64_t>> DeclarationRules::binding_size(Location at,
-                                                            Type type)
+Analysed<Optional<uint64_t>> StructuredBindingRules::binding_size(Location at,
+                                                                  Type type)
 {
     Optional<uint64_t> none;
     if (auto array = type.as_array()) {
@@ -684,7 +696,7 @@ Analysed<Optional<uint64_t>> DeclarationRules::binding_size(Location at,
 }
 
 /* the class template `name` of namespace std, if one is declared */
-Optional<Template> DeclarationRules::std_class_template(const char *name)
+Optional<Template> std_class_template(Context &context, const char *name)
 {
     auto found = context.global_scope().find(context.name_of("std"));
     if (!found)
@@ -703,12 +715,12 @@ Optional<Template> DeclarationRules::std_class_template(const char *name)
 
 /* the member `name` of the specialization of std's `trait` with
    `arguments`; none when that names no complete class with such a member */
-Analysed<Optional<Declaration>>
-DeclarationRules::trait_member(Location at, const char *trait, const char *name,
-                               CheckedSpan<const TemplateArgument> arguments)
+Analysed<Optional<Declaration>> StructuredBindingRules::trait_member(
+    Location at, const char *trait, const char *name,
+    CheckedSpan<const TemplateArgument> arguments)
 {
     Optional<Declaration> none;
-    auto of = std_class_template(trait);
+    auto of = std_class_template(context, trait);
     if (!of)
         return none;
     TemplateRules templates(context);
@@ -730,8 +742,8 @@ DeclarationRules::trait_member(Location at, const char *trait, const char *name,
 /* /4: "if the qualified-id std::tuple_size<E> names a complete class type
    with a member named value, the expression std::tuple_size<E>::value shall
    be a well-formed integral constant expression" */
-Analysed<Optional<uint64_t>> DeclarationRules::tuple_size(Location at,
-                                                          Type type)
+Analysed<Optional<uint64_t>> StructuredBindingRules::tuple_size(Location at,
+                                                                Type type)
 {
     Optional<uint64_t> none;
     TemplateArgument argument = TemplateArgument::of_type(type);
@@ -778,7 +790,7 @@ Analysed<Optional<uint64_t>> DeclarationRules::tuple_size(Location at,
    parameter, the initializer is e.get<i>().  Otherwise, the initializer is
    get<i>(e), where get is looked up in the associated namespaces
    ([basic.lookup.argdep])." */
-Analysed<Expression> DeclarationRules::tuple_get(Expression e, uint32_t i)
+Analysed<Expression> StructuredBindingRules::tuple_get(Expression e, uint32_t i)
 {
     Location at = e.where();
     Name get = context.name_of("get");
@@ -813,9 +825,9 @@ Analysed<Expression> DeclarationRules::tuple_get(Expression e, uint32_t i)
    otherwise, variables are introduced with unique names ri as follows:
    S Ui ri = initializer ;  Each vi is the name of an lvalue of type Ti that
    refers to the object bound to ri; the referenced type is Ti." */
-Checked DeclarationRules::bind_tuple(Variable e, Type type,
-                                     const VariableSpecifics &specifics,
-                                     const ScratchFrame<BoundName> &names)
+Checked StructuredBindingRules::bind_tuple(Variable e, Type type,
+                                           const VariableSpecifics &specifics,
+                                           const ScratchFrame<BoundName> &names)
 {
     /* (each element is its own type's) */
     Failures failed;
@@ -827,14 +839,15 @@ Checked DeclarationRules::bind_tuple(Variable e, Type type,
 }
 
 /* /4: the name bound to element `i` of the tuple-like `e` */
-Checked DeclarationRules::bind_tuple_element(Variable e, Type type,
-                                             const VariableSpecifics &specifics,
-                                             BoundName name, uint32_t i)
+Checked
+StructuredBindingRules::bind_tuple_element(Variable e, Type type,
+                                           const VariableSpecifics &specifics,
+                                           BoundName name, uint32_t i)
 {
     Location at = name.where;
     /* (converted to the type of its parameter) */
     Type index = Type::fundamental(context.size_type());
-    if (auto trait = std_class_template("tuple_element");
+    if (auto trait = std_class_template(context, "tuple_element");
         trait && trait->parameter_count() &&
         trait->parameter(0).kind == TemplateParameterKind::NonType)
         if (Type declared = context.value_type(trait->parameter(0));

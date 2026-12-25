@@ -19,12 +19,15 @@
 #include "../conversion/standard-conversions.h"
 #include "../expression/expressions.h"
 #include "../../context/expression-nodes.h"
+#include "../template/template-arguments.h"
 #include "../template/templates.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 #include "../class/access.h"
 #include "../overload/enable-if.h"
 #include "../../model/namespace.h"
+#include "../class/classes.h"
+#include "../class/friends.h"
 
 #include <array>
 
@@ -360,7 +363,8 @@ Analysed<Type> DeclarationRules::named_type_specifier(SyntaxElement specifier,
 {
     /* [temp.names]/1: a class template's template-id names a class */
     if (SimpleTemplateId::accepts(specifier.kind()))
-        return template_id_type(SimpleTemplateId(specifier), seq.alias);
+        return TemplateArgumentRules(*this).template_id_type(
+            SimpleTemplateId(specifier), seq.alias);
     if (specifier.is(SyntaxKind::GnuTypeofSpecifier))
         return typeof_specifier(specifier, seq.alias);
     return DeclSpecifier(specifier).visit(Overloaded{
@@ -374,8 +378,9 @@ Analysed<Type> DeclarationRules::named_type_specifier(SyntaxElement specifier,
         [&](ElaboratedClassSpecifier s) -> Analysed<Type> {
             /* (friend class X *f(); befriends f alone) */
             if (seq.befriends && !seq.declarators)
-                return friend_class(s);
-            return elaborated_class(s, !seq.declarators && seq.specifiers);
+                return FriendRules(*this).friend_class(s);
+            return ClassRules(*this).elaborated_class(s, !seq.declarators &&
+                                                             seq.specifiers);
         },
         [&](EnumSpecifier s) -> Analysed<Type> { return enum_specifier(s); },
         [&](ClangAtomicTypeSpecifier s) -> Analysed<Type> {
@@ -424,7 +429,7 @@ Analysed<Type> DeclarationRules::class_among_specifiers(ClassSpecifier written,
         seq.specifiers->anonymous = written;
     Restore<SyntaxElement> among(class_among, seq.written);
     seq.class_defined = true;
-    auto c = class_specifier(written);
+    auto c = ClassRules(*this).class_specifier(written);
     if (!c)
         return c.failure();
     return Type::of_class(*c);
@@ -1016,7 +1021,8 @@ DeclarationRules::simple_type_specifier(SyntaxElement written,
     if (written.is(SyntaxKind::ClangBitIntTypeSpecifier))
         return bit_int_specifier(ClangBitIntTypeSpecifier(written), false);
     if (written.is_node() && SimpleTemplateId::accepts(written.kind()))
-        return template_id_type(SimpleTemplateId(written), alias);
+        return TemplateArgumentRules(*this).template_id_type(
+            SimpleTemplateId(written), alias);
     if (written.is_node() && TypenameSpecifier::accepts(written.kind()))
         return typename_specifier(TypenameSpecifier(written));
     if (written.is_node() && ClangTypeTransformation::accepts(written.kind()))
@@ -1354,10 +1360,12 @@ Analysed<Type> DeclarationRules::type_named_in(
                                       context.name(identifier));
         Optional<SpecializationIndex> arguments;
         if (template_id) {
-            if (Checked keyword = after_template_keyword(identifier); !keyword)
+            if (Checked keyword = TemplateArgumentRules::after_template_keyword(
+                    context, identifier);
+                !keyword)
                 return keyword.failure();
-            auto given =
-                dependent_arguments(template_id.template_id().arguments());
+            auto given = TemplateArgumentRules(*this).dependent_arguments(
+                template_id.template_id().arguments());
             if (!given)
                 return given.failure();
             arguments = *given;
@@ -1385,8 +1393,8 @@ Analysed<Type> DeclarationRules::type_named_in(
         bool unknown = !found && of.is_pattern() && of.dependent_base_count();
         Optional<SpecializationIndex> arguments;
         if (unknown && template_id) {
-            auto given =
-                dependent_arguments(template_id.template_id().arguments());
+            auto given = TemplateArgumentRules(*this).dependent_arguments(
+                template_id.template_id().arguments());
             if (!given)
                 return given.failure();
             arguments = *given;
@@ -1410,7 +1418,8 @@ Analysed<Type> DeclarationRules::type_named_in(
         if (!of)
             return context.ill_formed(identifier, "temp.names",
                                       "'{}' is not a template", name);
-        return template_id_type(template_id, *of, alias);
+        return TemplateArgumentRules(*this).template_id_type(template_id, *of,
+                                                             alias);
     }
     if (Checked one =
             AccessRules(context).injected_unambiguous(identifier, *in);

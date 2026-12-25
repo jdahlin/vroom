@@ -17,6 +17,7 @@
 #include "../../context/specializations.h"
 #include "../expression/constant-expression.h"
 #include "../initialization/initialization.h"
+#include "../declaration/placeholder-deduction.h"
 
 namespace cplusplus::sema2
 {
@@ -292,7 +293,7 @@ Analysed<Type> TemplateRules::placeholder_argument_type(Type type,
         /* (the deduction's message is replaced by the one below) */
         Diagnostics::Trap trap(context);
         auto deduced =
-            DeclarationRules(context).deduced_type(at, none_value, type, value);
+            PlaceholderRules(context).deduced_type(at, none_value, type, value);
         if (deduced)
             completed = deduced->completed;
         else if (deduced.failure().why != Failure::Diagnosed || !trap.sprung())

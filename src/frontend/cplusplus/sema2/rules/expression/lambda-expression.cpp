@@ -27,8 +27,11 @@
 #include "../declaration/attributes.h"
 #include "../initialization/initialization.h"
 #include "../statement/statements.h"
+#include "../template/constraint-expressions.h"
+#include "../template/template-parameters.h"
 #include "../template/templates.h"
 #include "../../syntax/lambda-expression.h"
+#include "../declaration/placeholder-deduction.h"
 
 namespace cplusplus::sema2
 {
@@ -69,7 +72,7 @@ Checked LambdaRules::body(LambdaExpression written, LambdaBody &lambda,
     if (!analysed)
         return analysed.failure();
     if (Checked deduced =
-            DeclarationRules(context).finish_return_deduction(*lambda.call);
+            PlaceholderRules(context).finish_return_deduction(*lambda.call);
         !deduced)
         return deduced.failure();
     if (Checked checked = constant_names_captured(lambda, start); !checked)
@@ -184,7 +187,8 @@ LambdaRules::operator_constraints(LambdaExpression written, LambdaBody &lambda,
     DeclarationRules declarations(context);
     TemplateParameterList list = written.template_parameter_list();
     if (list)
-        if (Checked checked = declarations.default_arguments(list, &parameters);
+        if (Checked checked = TemplateParameterRules(declarations)
+                                  .default_arguments(list, &parameters);
             !checked)
             return checked.failure();
     for (TemplateParameter parameter : parameters) {
@@ -210,8 +214,10 @@ LambdaRules::operator_constraints(LambdaExpression written, LambdaBody &lambda,
         context.note(lambda.introducer, "lambda expression begins here");
     }
     if (list)
-        if (Checked checked = declarations.head_constraints(
-                list, written.requires_clause(), parameters, constraints);
+        if (Checked checked =
+                ConstraintRules(declarations)
+                    .head_constraints(list, written.requires_clause(),
+                                      parameters, constraints);
             !checked)
             return checked.failure();
     LambdaDeclarator declared = written.lambda_declarator();
@@ -222,8 +228,9 @@ LambdaRules::operator_constraints(LambdaExpression written, LambdaBody &lambda,
         region = *declarator;
     {
         EnteredScope in(context, region);
-        if (Checked checked = declarations.invented_constraints(
-                auto_, parameters, constraints);
+        if (Checked checked =
+                TemplateParameterRules(declarations)
+                    .invented_constraints(auto_, parameters, constraints);
             !checked)
             return checked.failure();
     }
@@ -237,13 +244,15 @@ LambdaRules::operator_constraints(LambdaExpression written, LambdaBody &lambda,
         /* (`this` is the enclosing function's, [expr.prim.lambda]/3) */
         auto trailing = [&] {
             EnteredScope in(context, region);
-            return declarations.clause_expression(
-                syntax::requires_clause_expression(declared.requires_clause()));
+            return ConstraintRules(declarations)
+                .clause_expression(syntax::requires_clause_expression(
+                    declared.requires_clause()));
         }();
         if (!trailing)
             return trailing.failure();
         constraints.trailing = *trailing;
-        if (Checked checked = declarations.conjoin(constraints, *trailing);
+        if (Checked checked =
+                ConstraintRules(declarations).conjoin(constraints, *trailing);
             !checked)
             return checked.failure();
     }
@@ -402,9 +411,10 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     syntax::LambdaSpecifiers specifiers;
     EnteredScope members(context, closure_class.members());
     DeclarationRules declarations(context);
-    ScratchFrame<DeclarationRules::PlaceholderParameter> auto_(context.scratch);
+    ScratchFrame<PlaceholderParameter> auto_(context.scratch);
     if (declared)
-        declarations.placeholder_parameters(SyntaxRef(declared), &auto_);
+        TemplateParameterRules(declarations)
+            .placeholder_parameters(SyntaxRef(declared), &auto_);
     ScratchFrame<TemplateParameter> parameters(context.scratch);
     if (declared)
         if (Checked checked =
@@ -416,8 +426,10 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
        specified template-parameter-list, if any, to which is appended one
        invented type template-parameter for each occurrence of auto in the
        lambda's parameter-declaration-clause, in order of appearance" */
-    if (Checked checked = declarations.lambda_template_parameters(
-            written.template_parameter_list(), auto_, &parameters);
+    if (Checked checked =
+            TemplateParameterRules(declarations)
+                .lambda_template_parameters(written.template_parameter_list(),
+                                            auto_, &parameters);
         !checked)
         return checked.failure();
     bool generic = !parameters.empty();
@@ -508,7 +520,7 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
 /* [temp.param], [dcl.spec.auto]/2: the parameters of a generic lambda's
    operator(): the written ones, then one invented for each auto of the
    parameter-declaration-clause */
-Checked DeclarationRules::lambda_template_parameters(
+Checked TemplateParameterRules::lambda_template_parameters(
     TemplateParameterList written,
     const ScratchFrame<PlaceholderParameter> &auto_,
     ScratchFrame<TemplateParameter> *parameters)

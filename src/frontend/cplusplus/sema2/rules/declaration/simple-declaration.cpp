@@ -8,8 +8,14 @@
  *         attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt [ identifier-list ] initializer ;
  */
 #include "../class/deferred-members.h"
+#include "../template/constraint-expressions.h"
+#include "../template/specializations.h"
+#include "../template/template-declaration.h"
 #include "../template/unexpanded-packs.h"
 #include "../basic/linkage.h"
+#include "cleanup-attribute.h"
+#include "operator-function.h"
+#include "placeholder-deduction.h"
 #include "x86-header-functions.h"
 #include "../expression/constant-expression.h"
 #include "../class/abstract-classes.h"
@@ -24,6 +30,8 @@
 #include "../../context/expression-nodes.h"
 #include "../../context/restore.h"
 #include "../../context/exception-specification.h"
+#include "../class/anonymous-unions.h"
+#include "../template/variable-template.h"
 
 namespace cplusplus::sema2
 {
@@ -115,7 +123,7 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
         return context.not_yet(specifiers.thread_, "dcl.stc",
                                "thread_local where no variable is declared");
     if (specifiers.anonymous)
-        return anonymous_object(*type, specifiers);
+        return AnonymousUnionRules(context).anonymous_object(*type, specifiers);
     if (!list)
         if (Checked checked = constexpr_nothing(specifiers, *type); !checked)
             return checked;
@@ -473,7 +481,8 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
         target = *nominated;
         context.used_by.region = target;
         if (specialization_heads == 0)
-            if (Checked counted = template_headers(target, false, qualified_id);
+            if (Checked counted = SpecializationRules(*this).template_headers(
+                    target, false, qualified_id);
                 !counted)
                 return counted;
     }
@@ -516,7 +525,7 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
        of that type, its parameters unnamed */
     meaning = through_function_type(*meaning);
     if (meaning->function) {
-        meaning = constrained(requires_clause, *meaning);
+        meaning = ConstraintRules(*this).constrained(requires_clause, *meaning);
         if (!meaning)
             return meaning.failure();
         return function_declarator(*meaning, parts, specifiers);
@@ -648,7 +657,8 @@ Checked DeclarationRules::variable_effects(Variable variable,
             context.warning(context.location(effects.at), "ignored-attributes",
                             "'cleanup' attribute only applies to local "
                             "variables");
-        else if (Checked checked = cleanup_of(variable, effects.cleanup);
+        else if (Checked checked = CleanupRules(context).cleanup_of(
+                     variable, effects.cleanup);
                  !checked)
             return checked;
     }
@@ -1069,7 +1079,8 @@ DeclarationRules::same_function(const WrittenFunction &written,
         }
         return different;
     }
-    auto same_constraints = same_constraint(*function, written.meaning);
+    auto same_constraints =
+        ConstraintRules(*this).same_constraint(*function, written.meaning);
     if (!same_constraints)
         return same_constraints.failure();
     if (!*same_constraints)
@@ -1262,8 +1273,8 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
        inside the class definition"): a member declared out of its class
        ([dcl.stc]/4 has static on class members alone) */
     if (member) {
-        storage_outside_class(specifiers, *owner->as_class(),
-                              DeclarationKind::Function);
+        TemplateDeclarationRules(*this).storage_outside_class(
+            specifiers, *owner->as_class(), DeclarationKind::Function);
         static_ = false;
     } else if (Checked checked = no_object_qualifiers(meaning, returns);
                !checked)
@@ -1285,8 +1296,8 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
             !checked)
             return checked.failure();
     if (name.is_operator() || name.is_literal_operator())
-        if (Checked checked = operator_function(context.location(id), name,
-                                                parameters, member, false);
+        if (Checked checked = OperatorFunctionRules(context).operator_function(
+                context.location(id), name, parameters, member, false);
             !checked)
             return checked.failure();
     LookupResult here = context.declarations_here(name);
@@ -1746,11 +1757,11 @@ DeclarationRules::deduced_variable(SyntaxElement id, Type type,
         context.deducing,
         Context::Deducing{.name = context.name(id), .scope = context.scope()});
     EnteredScope in_head(context, member_head.value_or(context.scope()));
-    auto initial =
-        placeholder_initializer(id, specifiers.placeholder, initializer);
+    auto initial = PlaceholderRules(context).placeholder_initializer(
+        id, specifiers.placeholder, initializer);
     if (!initial)
         return initial.failure();
-    auto deduced = deduced_type(id, type, *initial);
+    auto deduced = PlaceholderRules(context).deduced_type(id, type, *initial);
     if (!deduced)
         return deduced.failure();
     /* [dcl.spec.auto]/7: "if the type that replaces the
@@ -1798,7 +1809,7 @@ DeclarationRules::object_declaration(SyntaxElement id,
                     context.scope().kind() == ScopeKind::Namespace),
         .inline_ = static_cast<bool>(specifiers.inline_),
         .class_member = owner && owner->as_class(),
-        .in_class = initialized_in_class(id)};
+        .in_class = VariableTemplateRules(*this).initialized_in_class(id)};
     /* [ext:microsoft_declspec]: a dllimport variable without an
        initializer is declared, not defined */
     if (imported_declaration && !initializer && !object.static_)
@@ -1896,9 +1907,9 @@ Checked DeclarationRules::object_type(const ObjectDeclaration &object,
 {
     SyntaxElement id = object.id;
     if (object.class_member && !static_member_declaration)
-        storage_outside_class(object.specifiers,
-                              *context.scope().owner()->as_class(),
-                              DeclarationKind::Variable);
+        TemplateDeclarationRules(*this).storage_outside_class(
+            object.specifiers, *context.scope().owner()->as_class(),
+            DeclarationKind::Variable);
     /* [class.static.data]/4: "An inline static data member may be defined
        in the class definition and may specify a
        brace-or-equal-initializer" */
@@ -2273,10 +2284,10 @@ Analysed<Variable> DeclarationRules::destroyed(SyntaxElement id,
 
 /* [class.static.data]/4: whether `id` is a static data member whose
    declaration in its class has the initializer */
-bool DeclarationRules::initialized_in_class(SyntaxElement id)
+bool VariableTemplateRules::initialized_in_class(SyntaxElement id)
 {
     Optional<Declaration> owner = context.scope().owner();
-    if (!owner || !owner->as_class() || static_member_declaration)
+    if (!owner || !owner->as_class() || rules.static_member_declaration)
         return false;
     auto previous = context.scope().find(context.name(id));
     if (!previous)

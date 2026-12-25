@@ -19,6 +19,7 @@
 #include "../template/unexpanded-packs.h"
 #include "../../syntax/packs.h"
 #include "../class/abstract-classes.h"
+#include "../class/conversion-functions.h"
 #include "../class/local-class.h"
 #include "../overload/enable-if.h"
 #include "declarations.h"
@@ -314,7 +315,8 @@ DeclarationRules::no_previous_declaration(const DeclaratorMeaning &meaning,
     DiagnosticText written;
     context.format(written, "{}", name);
     if (ConversionFunctionId conversion = syntax::conversion_declarator_id(id))
-        if (auto type = conversion_type(conversion))
+        if (auto type =
+                ConversionFunctionRules(*this).conversion_type(conversion))
             context.format(written, " {}", *type);
     const char *what = "declaration";
     if (definition)
@@ -1436,9 +1438,10 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
         id = literal;
     if (ConversionFunctionId conversion =
             syntax::conversion_declarator_id(d1)) {
-        auto type = conversion_type(conversion);
+        auto type = ConversionFunctionRules(*this).conversion_type(conversion);
         if (type)
-            type = conversion_function(conversion, *type, parameters);
+            type = ConversionFunctionRules(*this).conversion_function(
+                conversion, *type, parameters);
         if (!type) {
             context.drop_parameters(parameters);
             return type.failure();

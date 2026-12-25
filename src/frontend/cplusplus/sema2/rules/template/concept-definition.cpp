@@ -8,6 +8,10 @@
  * Their satisfaction is rules/template/constraints.cpp's.
  */
 #include "unexpanded-packs.h"
+#include "constraint-expressions.h"
+#include "template-declaration.h"
+#include "template-arguments.h"
+#include "template-parameters.h"
 #include "templates.h"
 #include "implied-checks.h"
 
@@ -26,7 +30,7 @@ namespace cplusplus::sema2
 {
 
 /* [temp.concept]/2: its pattern a bool variable */
-void DeclarationRules::concept_definition(
+void ConstraintRules::concept_definition(
     ConceptDefinition written,
     const ScratchFrame<TemplateParameter> &parameters,
     const TemplateConstraints &constraints)
@@ -47,8 +51,8 @@ void DeclarationRules::concept_definition(
     /* (an invalid one is still a concept, of no pattern: each concept-id
        of it fails without another error) */
     Checked valid = atomic_constraints_bool(context, *constraint);
-    auto declared = template_named(name, DeclarationKind::Variable, parameters,
-                                   constraints, true);
+    auto declared = TemplateDeclarationRules(rules).template_named(
+        name, DeclarationKind::Variable, parameters, constraints, true);
     if (!declared)
         return;
     declared->mark_concept(context);
@@ -73,8 +77,8 @@ void DeclarationRules::concept_definition(
 /* [temp.param]/4: "If Q is of the form C<A_1, ..., A_n>, then let E' be
    C<T, A_1, ..., A_n>.  Otherwise, let E' be C<T>." */
 Analysed<Expression>
-DeclarationRules::type_constraint(TypeConstraint written, Type constrained,
-                                  Optional<TemplateParameterPosition> of)
+ConstraintRules::type_constraint(TypeConstraint written, Type constrained,
+                                 Optional<TemplateParameterPosition> of)
 {
     TypeConstraintNamed named = written.named();
     SyntaxElement id = named.concept_name();
@@ -142,21 +146,23 @@ DeclarationRules::type_constraint(TypeConstraint written, Type constrained,
     ScratchFrame<TemplateArgument> given(context.scratch);
     given.append(TemplateArgument::of_type(constrained));
     uint32_t values = context.written_values.size();
-    if (Checked checked =
-            template_arguments(*concept_, items, written, &given, false, 1);
+    if (Checked checked = TemplateArgumentRules(rules).template_arguments(
+            *concept_, items, written, &given, false, 1);
         !checked)
         return checked.failure();
     Expression made = new (context) VariableTemplateIdNode(
         written, Type::fundamental(FundamentalType::Bool),
         Specializations(context).written(
-            *concept_, given.span(), defaulted_arguments(*concept_, items, 1)),
+            *concept_, given.span(),
+            TemplateArgumentRules(rules).defaulted_arguments(*concept_, items,
+                                                             1)),
         ValueCategory::Prvalue, written_qualifier);
     return context.keep_written_values(made, values);
 }
 
 /* left && right, the associated constraints so far */
-Checked DeclarationRules::conjoin(TemplateConstraints &constraints,
-                                  Expression constraint)
+Checked ConstraintRules::conjoin(TemplateConstraints &constraints,
+                                 Expression constraint)
 {
     if (!constraints.joined) {
         constraints.joined = constraint;
@@ -173,8 +179,8 @@ Checked DeclarationRules::conjoin(TemplateConstraints &constraints,
 /* [temp.pre]/1: a requires-clause's expression, its operators the
    built-in && and || ([expr.log.and], [expr.log.or]) over its
    primary-expressions (syntax::constraint_operands) */
-Analysed<Expression> DeclarationRules::clause_expression(SyntaxElement written,
-                                                         bool nested)
+Analysed<Expression> ConstraintRules::clause_expression(SyntaxElement written,
+                                                        bool nested)
 {
     bool and_ = false;
     ScratchFrame<SyntaxElement> operands(context.scratch);
@@ -211,8 +217,8 @@ Analysed<Expression> DeclarationRules::clause_expression(SyntaxElement written,
     return *joined;
 }
 
-Analysed<Expression> DeclarationRules::with_implied(Expression atom,
-                                                    ImpliedChecks &checks)
+Analysed<Expression> ConstraintRules::with_implied(Expression atom,
+                                                   ImpliedChecks &checks)
 {
     if (checks.empty())
         return atom;
@@ -228,7 +234,7 @@ Analysed<Expression> DeclarationRules::with_implied(Expression atom,
 
 /* [temp.param]/4: the constraint-expression that the type-constraint of
    template parameter `i` introduces, added to `constraints` */
-Checked DeclarationRules::parameter_constraint(
+Checked ConstraintRules::parameter_constraint(
     TypeConstraint written, uint32_t i,
     ScratchFrame<TemplateParameter> &parameters,
     TemplateConstraints &constraints)
@@ -237,7 +243,7 @@ Checked DeclarationRules::parameter_constraint(
     Type constrained = context.template_parameter_type(parameter.position);
     if (parameter.kind == TemplateParameterKind::NonType) {
         /* [temp.param]/11: "the immediately-declared constraint of the
-           type-constraint for the invented type parameter corresponding to
+           type-constraint for the rules.invented type parameter corresponding to
            the placeholder", the type deduced: decltype(V) where that is
            all of V's type ([impl.clang] too refuses another) */
         if (!context.bound_type(parameter.type)
@@ -286,10 +292,10 @@ Checked DeclarationRules::parameter_constraint(
    template-parameter-list ([temp.pre])" (a function's later ones not
    yet) */
 Checked
-DeclarationRules::head_constraints(TemplateParameterList list,
-                                   RequiresClause clause,
-                                   ScratchFrame<TemplateParameter> &parameters,
-                                   TemplateConstraints &constraints)
+ConstraintRules::head_constraints(TemplateParameterList list,
+                                  RequiresClause clause,
+                                  ScratchFrame<TemplateParameter> &parameters,
+                                  TemplateConstraints &constraints)
 {
     Restore<bool> observable(context.constraint_observable, true);
     Restore<bool> collecting(context.collecting_obligations, true);
@@ -328,23 +334,24 @@ DeclarationRules::head_constraints(TemplateParameterList list,
    ([dcl.fct])", the last; analysed in the scope of the function's
    parameters ([basic.scope.param]/1), which are dropped with a declaration
    that fails */
-Checked DeclarationRules::trailing_constraint(SyntaxElement written,
-                                              const DeclaratorMeaning &meaning,
-                                              TemplateConstraints &constraints)
+Checked ConstraintRules::trailing_constraint(SyntaxElement written,
+                                             const DeclaratorMeaning &meaning,
+                                             TemplateConstraints &constraints)
 {
     Restore<bool> observable(context.constraint_observable, true);
     Restore<bool> collecting(context.collecting_obligations, true);
-    if (auto head = abbreviated_head) {
+    if (auto head = rules.abbreviated_head) {
         /* (a type-constraint may name the parameters before it) */
-        abbreviated_head = none_value;
+        rules.abbreviated_head = none_value;
         Scope region = context.scope();
         if (auto declared =
                 context.parameter_list(meaning.parameters).declarator_scope())
             region = *declared;
         DeclaratorScope in(context, region,
-                           declarator_object(meaning.parameters));
-        if (Checked checked = invented_constraints(
-                head->placeholders, head->parameters, constraints);
+                           rules.declarator_object(meaning.parameters));
+        if (Checked checked =
+                TemplateParameterRules(rules).invented_constraints(
+                    head->placeholders, head->parameters, constraints);
             !checked) {
             context.drop_parameters(meaning.parameters);
             return checked;
@@ -366,7 +373,7 @@ Checked DeclarationRules::trailing_constraint(SyntaxElement written,
                 context.parameter_list(meaning.parameters).declarator_scope())
             region = *declared;
         DeclaratorScope in(context, region,
-                           declarator_object(meaning.parameters));
+                           rules.declarator_object(meaning.parameters));
         return clause_expression(syntax::requires_clause_expression(clause));
     }();
     if (!analysed) {
@@ -378,7 +385,7 @@ Checked DeclarationRules::trailing_constraint(SyntaxElement written,
 }
 
 Analysed<DeclaratorMeaning>
-DeclarationRules::constrained(SyntaxElement written, DeclaratorMeaning meaning)
+ConstraintRules::constrained(SyntaxElement written, DeclaratorMeaning meaning)
 {
     if (!written)
         return meaning;
@@ -404,8 +411,8 @@ DeclarationRules::constrained(SyntaxElement written, DeclaratorMeaning meaning)
    parameter-type-list are one only when their trailing requires-clauses are
    equivalent */
 Analysed<bool>
-DeclarationRules::same_constraint(Function earlier,
-                                  const DeclaratorMeaning &meaning)
+ConstraintRules::same_constraint(Function earlier,
+                                 const DeclaratorMeaning &meaning)
 {
     switch (TemplateRules(context).equivalent(
         earlier.trailing_requires_clause(), meaning.trailing_requires_clause)) {
