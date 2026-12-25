@@ -262,8 +262,8 @@ Found by a review of the first version, not fixed yet:
 - A receiver such as `self: u32` is accepted (E0307).
 - A branch's temporary with a destructor that outlives the branch is refused:
   `let w = if c { &make(1) } else { &make(2) };`.
-- In a destructuring assignment, a unit struct as a part, `(U, a) = (U, 1)`, is
-  refused with E0070.
+- An assignment to a unit struct, `U = U` or as a part of one that destructures,
+  `(U, a) = (U, 1)`, is refused with E0070.
 - Each `return`, `?` or `break` has its own copy of the destructors it runs, so
   the code and the compile time of a function are quadratic in its variables
   with destructors, each followed by an exit: 800 take 1.3 s and 600 MB at

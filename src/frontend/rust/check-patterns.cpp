@@ -448,7 +448,9 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
         bool fits = type->is(Type::Kind::Tuple) &&
                     (p->fields.count == count ||
                      (p->has_rest && p->fields.count < count));
-        if (!fits) {
+        if (type->is_open()) {
+            unit.error(p->at, "E0282", "type annotations needed");
+        } else if (!fits) {
             Spelled spelled(types, type);
             unit.error(p->at, "E0308",
                        "mismatched types: expected `%s`, found a tuple of %u "

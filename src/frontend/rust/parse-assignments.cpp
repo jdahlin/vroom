@@ -22,11 +22,11 @@ static bool is_underscore(const Unit &unit, const Expression &e)
            unit.is_named(e.path->last().name, "_");
 }
 
-/* `..` among the operands */
+/* `..` */
 static bool is_rest(const Expression &e)
 {
     return e.kind == Expression::Kind::Range && !e.left && !e.right &&
-           !e.is_inclusive && !e.is_parenthesized;
+           !e.is_inclusive;
 }
 
 /* whether e to the left of `=` is a pattern, not one place */
@@ -39,6 +39,9 @@ static bool is_destructured(const Expression &e)
         return true;
     case Expression::Kind::Call:
         return e.left->kind == Expression::Kind::Path;
+    case Expression::Kind::Range:
+        /* ((..): a tuple of any elements) */
+        return is_rest(e) && e.is_parenthesized;
     default:
         return false;
     }
@@ -51,7 +54,7 @@ void Parser::assigned_fields(Pattern *p, List<Expression *> operands,
     OwnedArray<FieldPattern> fields;
     size_t before_rest = 0;
     for (Expression *e : operands) {
-        if (is_rest(*e)) {
+        if (is_rest(*e) && !e->is_parenthesized) {
             if (p->has_rest)
                 unit.error(e->at, nullptr,
                            "`..` can only be used once per pattern");
@@ -132,6 +135,10 @@ Pattern *Parser::assigned_pattern(Expression *e, OwnedArray<Statement> &out)
         p->fields = unit.pool.list(fields);
         break;
     }
+    case Expression::Kind::Range:
+        p->kind = Pattern::Kind::Tuple;
+        p->has_rest = true;
+        break;
     default:
         p->kind = Pattern::Kind::Tuple;
         assigned_fields(p, e->items, out);

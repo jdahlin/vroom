@@ -88,6 +88,19 @@ Type *Checker::check_block(Block *b, Type *expected, bool demanded)
     return t;
 }
 
+/* whether p says nothing of the type it is matched with */
+static bool fits_any(const Pattern &p)
+{
+    if (p.kind == Pattern::Kind::Wildcard)
+        return true;
+    if (p.kind == Pattern::Kind::Binding)
+        return !p.element || fits_any(*p.element);
+    bool fits = p.kind == Pattern::Kind::Or;
+    for (const Pattern *alternative : p.alternatives)
+        fits = fits && fits_any(*alternative);
+    return fits;
+}
+
 void Checker::check_statement(Statement &s)
 {
     if (s.defines) {
@@ -120,12 +133,17 @@ void Checker::check_statement(Statement &s)
         demand(s.value, t);
     } else {
         t = check(s.value, nullptr);
-        /* `let (a, b) = return;`: the pattern says of what type */
-        if (s.pattern->kind != Pattern::Kind::Binding &&
-            TypeTable::known(t)->is(Type::Kind::Never)) {
-            t = types.unknown();
-            adjust(s.value, Adjustment::Diverges, t);
-        }
+    }
+    const bool diverges =
+        TypeTable::known(s.value->type)->is(Type::Kind::Never);
+    if (diverges && fits_any(*s.pattern)) {
+        /* `let _: _ = return;`: nothing else says of what type */
+        if (TypeTable::known(t)->is(Type::Kind::Unknown))
+            static_cast<void>(types.unify(t, types.never));
+    } else if (diverges && !s.annotation) {
+        /* `let (a, b) = return;`: the pattern says */
+        t = types.unknown();
+        adjust(s.value, Adjustment::Diverges, t);
     }
     if (s.otherwise) {
         bool before = ended;
