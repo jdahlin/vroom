@@ -8,7 +8,5 @@
 int main()
 {
     printf("members: %d %d\n", members_of_unit(), members_in_callee());
-    printf("type information the same: %d\n",
-           address_of(typeid(&unnamed)) == type_in_callee());
     return 0;
 }

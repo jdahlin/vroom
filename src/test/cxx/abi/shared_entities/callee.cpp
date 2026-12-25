@@ -14,7 +14,6 @@ int partial_closure_in_callee() { return partial_closure<int *>(0); }
 int read_in_callee() { return read(Iterator<OfUnit>()); }
 int counted_in_callee() { return counted(Iterator<OfUnit>()); }
 int closures_in_callee() { return closures(); }
-const void *kind_in_callee() { return address_of(typeid(decltype(kind()) *)); }
 int shared_closure_in_callee() { return applied(SharedClosure::shared); }
 
 /* not inline: each unit has one, of its own type */

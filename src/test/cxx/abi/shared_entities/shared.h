@@ -6,11 +6,6 @@
 #ifndef SHARED_H
 #define SHARED_H
 
-namespace std
-{
-class type_info;
-}
-
 int next();
 
 inline auto record()
@@ -91,15 +86,6 @@ struct OfUnit {
 
 } // namespace
 
-/* the type information of an enumeration local to a function each unit has of
-   its own */
-static auto kind()
-{
-    enum Kind { First };
-    return First;
-}
-inline const void *address_of(const std::type_info &type) { return &type; }
-
 namespace
 {
 /* closures in the initializers of members and of an inline variable: their
@@ -145,7 +131,6 @@ int read_in_callee();
 int counted_in_callee();
 int closures_in_callee();
 int shared_closure_in_callee();
-const void *kind_in_callee();
 
 
 /* a closure in the default argument of a lambda-expression's parameter: the

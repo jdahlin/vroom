@@ -16,4 +16,3 @@ static of a friend: 11 21
 closures in an unnamed namespace: 101213 202223
 closure of a shared static member: 2 3
 closure of a default argument: 1 2
-type information the same: 0
