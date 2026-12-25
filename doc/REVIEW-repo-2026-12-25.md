@@ -69,6 +69,11 @@ What is weak is one level up:
   harnesses, the review documents) and does not mention sema2, the Rust
   front end, `vbuild`'s in-process role or `vtest`.
 
+**Fixed since**: O1 for `vbuild` (the epoch advances before each prefix
+group), O18, B6, B7, B8, the wide strings and Mach-O archive members of B10;
+B9 was fixed before this review landed.  B1 and B2 are in #1636.  Of item 10
+the cleanup list (O2, O4, O19 to O21) is open.
+
 ### The ten things to fix first
 
 1. **arm64: early returns and sibling calls do not restore q8-q15** (B1).
