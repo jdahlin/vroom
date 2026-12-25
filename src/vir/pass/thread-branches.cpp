@@ -40,7 +40,7 @@ namespace
 
 constexpr uint32_t THREAD_INSNS_MAX = 8, THREAD_PARAMETERS_MAX = 16,
                    THREAD_WAYS_MAX = 32, THREAD_ABOVE_MAX = 64,
-                   THREAD_ROUNDS_MAX = 64;
+                   THREAD_ROUNDS_MAX = 64, THREAD_TOGETHER_MAX = 16;
 static_assert(THREAD_INSNS_MAX + THREAD_PARAMETERS_MAX < BLOCK_COPY_MAX);
 
 enum class Known : uint8_t { No, True, False };
@@ -392,12 +392,11 @@ bool meeting_edge_make(vir::Editor &ed, const Meeting &meeting, uint32_t t,
     return true;
 }
 
-/* some ways get a copy of m */
-bool copy_thread(vir::Editor &ed, const Thread &way)
+/* some ways get a copy of m; `blocks`: how many the function had before the round */
+bool copy_thread(vir::Editor &ed, const Thread &way, uint32_t blocks)
 {
     vir::Function *f = ed.f;
-    const uint32_t m = way.block, t = vir::block_terminator(f, m),
-                   blocks = f->block_count;
+    const uint32_t m = way.block, t = vir::block_terminator(f, m);
     const Meeting &meeting = way.meeting;
     BlockCopy copy{.ed = &ed, .old = f->blocks[m]};
     BlockCopy parameter{.ed = &ed, .old = f->blocks[m]};
@@ -464,22 +463,79 @@ bool copy_thread(vir::Editor &ed, const Thread &way)
     return passed;
 }
 
-bool thread(vir::Function *f, const Thread &way, vir::PassContext *ctx)
+/* the branch that every way in decides */
+void branch_decide(vir::Function *f, const Thread &way)
 {
-    vir::Editor ed(f);
+    vir::Insn &branch = f->insns[vir::block_terminator(f, way.block)];
+    uint32_t to = branch.c;
 
-    if (way.copied == Known::No) {
-        vir::Insn &branch = f->insns[vir::block_terminator(f, way.block)];
-        uint32_t to = branch.c;
+    if (way.of(Known::True))
+        to = branch.b;
+    branch = vir::Insn{.op = vir::Op::Br, .type = vir::Type::Void, .a = to};
+}
 
-        if (way.of(Known::True))
-            to = branch.b;
-        branch = vir::Insn{.op = vir::Op::Br, .type = vir::Type::Void, .a = to};
-        ctx->changes++;
-    } else if (!copy_thread(ed, way)) {
+/* no way into either block, nor the block itself, lies behind the other: what one's copy changes
+   the other's does not read */
+bool are_apart(const vir::Function *f, const Thread &a, const Thread &b)
+{
+    if (vir::block_dominates(f, a.block, b.block) ||
+        vir::block_dominates(f, b.block, a.block))
         return false;
+    for (uint32_t i = 0; i < a.ways; i++)
+        if (vir::block_dominates(
+                f, b.block, f->extra[f->blocks[a.block].predecessor_first + i]))
+            return false;
+    for (uint32_t i = 0; i < b.ways; i++)
+        if (vir::block_dominates(
+                f, a.block, f->extra[f->blocks[b.block].predecessor_first + i]))
+            return false;
+    return true;
+}
+
+/* what one round does: each round numbers the whole function again */
+struct Round {
+    std::array<Thread, THREAD_TOGETHER_MAX> copied;
+    uint32_t copies = 0;
+    uint32_t decided = 0;
+
+    void add(const vir::Function *f, const Thread &way)
+    {
+        for (uint32_t i = 0; i < copies; i++)
+            if (!are_apart(f, copied[i], way))
+                return;
+        copied[copies++] = way;
     }
-    ctx->changes += ed.changes;
+};
+
+/* every branch that all ways in decide, else blocks made twice that are apart from each other.
+   (With a branch gone fewer ways are left, so what the dominators said of the others is still
+   so.)  False: a limit was reached */
+bool round_run(vir::Function *f, vir::PassContext *ctx, Round *round)
+{
+    for (uint32_t b = 1;
+         b < f->block_count && round->copies < THREAD_TOGETHER_MAX; b++) {
+        Thread way;
+
+        if (!thread_find(f, b, &way))
+            continue;
+        if (way.copied == Known::No) {
+            branch_decide(f, way);
+            round->decided++;
+        } else if (!round->decided) {
+            round->add(f, way);
+        }
+    }
+    if (round->decided)
+        round->copies = 0;
+    if (!round->decided && !round->copies)
+        return true;
+    vir::Editor ed(f);
+    const uint32_t blocks = f->block_count;
+
+    for (uint32_t i = 0; i < round->copies; i++)
+        if (!copy_thread(ed, round->copied[i], blocks))
+            return false;
+    ctx->changes += round->decided + ed.changes;
     return ed.finish();
 }
 
@@ -487,23 +543,23 @@ bool thread(vir::Function *f, const Thread &way, vir::PassContext *ctx)
 
 bool thread_branches_run(vir::Function *f, vir::PassContext *ctx)
 {
-    bool changed = false;
+    bool changed = false, passes_alone = false;
 
     for (uint32_t round = 0; round < THREAD_ROUNDS_MAX; round++) {
-        Thread way;
-        bool found = false;
+        Round work;
 
         if (!vir::cfg_build(f) || !vir::dominators_build(f))
             return changed;
-        for (uint32_t b = 1; b < f->block_count && !found; b++)
-            found = thread_find(f, b, &way);
-        if (!found)
+        if (!round_run(f, ctx, &work))
+            return true;
+        if (work.decided || work.copies) {
+            changed = passes_alone = true;
+            continue;
+        }
+        /* (what one way passes alone, a constant maybe, may decide another) */
+        if (!passes_alone || !vir::parameters_trivial_remove(f, ctx))
             break;
-        changed = true;
-        if (!thread(f, way, ctx))
-            return changed;
-        /* (what one way passes alone, a constant maybe, is seen by the next round) */
-        vir::parameters_trivial_remove(f, ctx);
+        passes_alone = false;
     }
     if (changed) {
         vir::join_blocks_run(f, ctx);
