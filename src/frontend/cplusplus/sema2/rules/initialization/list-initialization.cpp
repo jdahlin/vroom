@@ -245,14 +245,17 @@ bool InitializationRules::list_awaits_instantiation(Type destination,
                                                     Expression list)
 {
     auto later = destination.as_class();
-    bool by_constructor = false;
-    if (later && !destination.is_dependent() && destination.is_complete() &&
-        !later->is_aggregate())
+    /* (by a constructor of the class, or a conversion function to another
+       type) */
+    bool by_conversion = false;
+    bool constructed = later && !destination.is_dependent() &&
+                       destination.is_complete() && !later->is_aggregate();
+    if (!later || constructed)
         for (Expression clause : list.arguments())
-            by_constructor = by_constructor ||
-                             ExpressionRules(context).converts_at_instantiation(
-                                 clause.type(), destination);
-    return destination.is_dependent() || by_constructor ||
+            by_conversion = by_conversion ||
+                            ExpressionRules(context).converts_at_instantiation(
+                                clause.type(), destination);
+    return destination.is_dependent() || by_conversion ||
            list.is_type_dependent() ||
            (later && Declaration(*later).is_pattern() &&
             (!destination.is_complete() || awaits_initializer(*later) ||

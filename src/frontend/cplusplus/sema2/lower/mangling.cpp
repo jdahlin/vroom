@@ -747,6 +747,8 @@ void Mangler::requires_clause(Optional<Expression> trailing, Function of)
     Restore<Optional<Class>> within(clause_class, none_value);
     if (auto owner = of.scope().owner())
         clause_class = owner->as_class();
+    /* (a class template's member's names its own parameters) */
+    Restore<Optional<Function>> own(signature_of, of);
     writer.write(itanium::Terminal::QRequiresClause);
     expression(*trailing);
 }

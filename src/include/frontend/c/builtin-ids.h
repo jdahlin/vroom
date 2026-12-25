@@ -52,6 +52,7 @@ enum {
     CcBuiltinUnreachable,
     CcBuiltinTrap,
     CcBuiltinDebugtrap,
+    CcBuiltinClearCache,
     CcBuiltinReturnAddress,
     CcBuiltinFrameAddress,
     CcBuiltinStackAddress,

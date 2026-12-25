@@ -5,8 +5,8 @@
  * On the text without comments and literals, what one written by hand has:
  *   - a structure with a pointer to char or uint8_t, a capacity, and nothing
  *     but pointers and integers beside them;
- *   - a kept result of file_write_bytes, which is how much of a short write to
- *     go on from.
+ *   - a kept result of file_write_bytes or of a File's write(), which is how
+ *     much of a short write to go on from.
  * A file that has to have one is in `exceptions`, with how many such places it
  * has and why.
  */
@@ -122,7 +122,7 @@ bool is_buffer(const char *p, const char *end)
 /* the call whose name starts at p is what a variable is set to */
 bool is_kept(const char *text, const char *p)
 {
-    while (p > text && (is_word(p[-1]) || p[-1] == ':'))
+    while (p > text && (is_word(p[-1]) || p[-1] == ':' || p[-1] == '.'))
         p--;
     while (p > text && is_space(p[-1]))
         p--;
@@ -137,7 +137,9 @@ void find(const char *text, const char *end, common::vector<size_t> *places)
         const char *stop = word_end(p, end);
         std::string_view word = {p, static_cast<size_t>(stop - p)};
         if (((word == "struct" || word == "class") && is_buffer(stop, end)) ||
-            (word == "file_write_bytes" && is_kept(text, p)))
+            ((word == "file_write_bytes" ||
+              (word == "write" && p > text && p[-1] == '.')) &&
+             is_kept(text, p)))
             places->push_back(static_cast<size_t>(p - text));
         p = stop - 1;
     }

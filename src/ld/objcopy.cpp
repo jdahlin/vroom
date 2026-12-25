@@ -507,20 +507,11 @@ static int objcopy_file_write(port::Dir dirfd, const char *path,
         objcopy_error_report("'%s': %s", path, strerror(errno));
         return 1;
     }
-    uint64_t off = 0;
-    while (off < n) {
-        uint64_t selected = 0;
-        if (n - off > (1u << 30)) {
-            selected = (1u << 30);
-        } else {
-            selected = n - off;
-        }
-        ptrdiff_t w = fd.write(b + off, selected);
-        if (w <= 0) {
-            objcopy_error_report("write '%s': %s", path, strerror(errno));
-            return 1;
-        }
-        off += static_cast<uint64_t>(w);
+    if (!port::file_write_all(fd, b, n)) {
+        objcopy_error_report("write '%s': %s", path, strerror(errno));
+        fd.close();
+        (void)port::path_remove_at(dirfd, tmp.data());
+        return 1;
     }
     fd.close(); /* an open file cannot be renamed on Windows */
     if (input)

@@ -440,10 +440,13 @@ Analysed<Expression> Substitution::pack_indexed(Expression pattern)
 }
 
 /* [expr.prim.fold]: one operation of a fold's expansion */
-Analysed<Expression> Substitution::folded(Location at, FoldOperator operation,
+Analysed<Expression> Substitution::folded(Expression pattern,
+                                          FoldOperator operation,
                                           Expression left, Expression right)
 {
+    Location at = pattern.where();
     ExpressionRules expressions(context);
+    expressions.template_wrote = pattern.operator_lookup_point();
     if (left.is_type_dependent() || right.is_type_dependent()) {
         const std::array<Expression, 2> operands{left, right};
         return expressions.made_dependent(at, operation.form, operation.op,
@@ -582,7 +585,7 @@ Analysed<Expression> Substitution::fold(Expression pattern)
             next = 0;
         }
         for (uint32_t i = next; i < elements.size(); i++) {
-            auto one = folded(at, operation, value, elements[i]);
+            auto one = folded(pattern, operation, value, elements[i]);
             if (!one)
                 return one.failure();
             value = *one;
@@ -599,7 +602,7 @@ Analysed<Expression> Substitution::fold(Expression pattern)
         left = elements.size();
     }
     for (uint32_t i = left; i > 0; i--) {
-        auto one = folded(at, operation, elements[i - 1], value);
+        auto one = folded(pattern, operation, elements[i - 1], value);
         if (!one)
             return one.failure();
         value = *one;

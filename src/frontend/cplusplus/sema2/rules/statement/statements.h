@@ -142,6 +142,7 @@ class StatementRules
     Analysed<Statement> switch_statement(SelectionStatement written,
                                          syntax::SelectionParts parts);
     Analysed<Statement> labeled_statement(LabeledStatement written);
+    Analysed<Statement> labeled_by(LabeledStatement written);
     Checked nothing_left(Location at);
     /* [dcl.attr.grammar]/5: the attributes that appertain to a statement */
     Analysed<Statement> attributed_statement(AttributedStatement written);

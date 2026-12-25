@@ -264,6 +264,9 @@ class BackEnd final : public codegen::gen::LaneTables
                       const OwnedArray<AssemblyOperand> &operands,
                       const OwnedArray<CheckedSpan<const char>> &clobbers,
                       const OwnedArray<uint32_t> &labels);
+    /* a memory operand at `address` is printed without a register */
+    bool asm_address_is_direct(const codegen::gen::FunctionBuilder &b,
+                               codegen::gen::Value address, bool names_r12);
     /* [dcl.asm]: assembled with the translation unit */
     void file_assembly(CheckedSpan<const char> text);
     /* the function's result is a 32-bit integer: the ABI leaves the upper

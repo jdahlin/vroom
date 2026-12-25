@@ -18,6 +18,20 @@ VPRIV int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
 
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;
     /* ---- x87 ---- */
+    static constexpr auto waiting = std::to_array<const char *>(
+        {"fstcw", "fstcww", "fstsw", "fstsww", "fsave", "finit", "fclex"});
+    for (const char *name : waiting)
+        if (!strcmp(mn, name)) {
+            /* wait, then the instruction of the name with fn- */
+            static constexpr uint8_t wait = 0x9b;
+            if (as::x64_raw(a, &wait, 1))
+                return -1;
+            std::array<char, 8> suffix{};
+            strcpy(suffix.data(), mn + 1);
+            mn[1] = 'n';
+            strcpy(mn + 2, suffix.data());
+            break;
+        }
     if (mn[0] == 'f') {
         static const struct {
             const char *n;
@@ -40,7 +54,9 @@ VPRIV int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
             {.n = "fistpl", .op = 0xdb, .d = 3},
             {.n = "fistps", .op = 0xdf, .d = 3},
             {.n = "fnstcw", .op = 0xd9, .d = 7},
+            {.n = "fnstcww", .op = 0xd9, .d = 7},
             {.n = "fldcw", .op = 0xd9, .d = 5},
+            {.n = "fldcww", .op = 0xd9, .d = 5},
             {.n = "fisttpll", .op = 0xdd, .d = 1},
             {.n = "fadds", .op = 0xd8, .d = 0},
             {.n = "faddl", .op = 0xdc, .d = 0},
@@ -51,8 +67,12 @@ VPRIV int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
             {.n = "fdivs", .op = 0xd8, .d = 6},
             {.n = "fdivl", .op = 0xdc, .d = 6},
             {.n = "fnstsw", .op = 0xdd, .d = 7},
+            {.n = "fnstsww", .op = 0xdd, .d = 7},
         };
 
+        if (nops == 1 && o[0].kind == as::XkReg && o[0].size == 2 &&
+            o[0].reg == 0 && (!strcmp(mn, "fnstsw") || !strcmp(mn, "fnstsww")))
+            return as::x64_x87r(a, 0xdf, 0xe0, 0); /* %ax */
         if (nops == 1 && o[0].kind != as::XkReg) {
             if (o[0].kind == as::XkExpr)
                 o[0].kind = as::XkMem;

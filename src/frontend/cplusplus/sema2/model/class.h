@@ -308,6 +308,14 @@ class Class : public Declaration
        ([dcl.fct.default]); none: no use of it was, or it does what the
        implicit one does */
     Optional<Expression> default_construction() const;
+    /* [class.base.init]/9: ... of its base `base` by `constructor` of this
+       class (none: the implicit default one), when the call's default
+       arguments name the constructor's place */
+    Optional<Expression>
+    base_construction_in(Class base, Optional<Function> constructor) const;
+    void bind_base_construction(Context &context, Class base,
+                                Optional<Function> constructor,
+                                Expression call) const;
     /* [class.copy.ctor]/1: it declares a copy or move constructor (and so
        overload resolution chooses the copy, /6) */
     bool declares_copy_constructor() const;
@@ -584,7 +592,9 @@ class DataMember : public Declaration
     /* [class.union.anon]/4: it, or a member of the anonymous union or struct it
        is, has a default member initializer */
     bool has_variant_initializer() const;
-    /* [class.mem]/10: its default member initializer, once analysed */
+    /* [class.mem]/10: its default member initializer, once analysed; of a
+       specialization's member its template's until it is made ([temp.inst]/3),
+       which may be analysed later than the specialization is defined */
     Optional<Expression> default_initializer() const;
     /* ... as `constructor` (none: the implicit default constructor) uses
        it, its source location builtins naming the constructor */

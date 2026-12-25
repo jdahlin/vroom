@@ -6,6 +6,7 @@
 #include "port/fd.h"
 #include "port/process.h"
 #include "port/tree.h"
+#include "common/hash-table.h"
 #include <host/posix.h>
 #include <algorithm>
 #include <errno.h>
@@ -29,6 +30,7 @@ struct Test {
     char *name = nullptr;
     common::vector<char *> command;
     char *directory = nullptr;
+    char *temporary = nullptr; /* its TMPDIR, removed when it ends */
     common::vector<char *> labels, environment, pass, skip_patterns, setups,
         required, locks, depends;
     double timeout = default_timeout;
@@ -396,10 +398,98 @@ const char *program_path(const char *command)
     return command;
 }
 
-bool start(Test &t, const char *log_dir)
+/* The files below the directories the tests run in, by path.  A run that ends with more of them wrote
+   where the sources are.  (Hidden ones are an editor's or git's; tests may write to build/, and
+   work/ holds what they fetch.) */
+struct SourceFiles {
+    common::vector<char *> paths;
+    common::Owned<common::unordered_set<common::StringKey>> known;
+};
+
+bool is_directory(const char *path)
+{
+    port::FileStat st = {};
+    return !port::path_stat_link(path, &st) &&
+           port::mode_is_directory(st.st_mode);
+}
+
+void source_files_read(const char *directory, SourceFiles *files)
+{
+    port::DirList names(directory);
+    while (const char *name = names.next()) {
+        if (name[0] == '.' || !strcmp(name, "build") || !strcmp(name, "work") ||
+            !strcmp(name, "__pycache__"))
+            continue;
+        char *path = text_format("%s/%s", directory, name);
+        const common::StringKey key =
+            common::string_key(path, static_cast<uint32_t>(strlen(path)));
+        if (files->known.contains(key)) {
+            free(path);
+            continue;
+        }
+        files->known.insert(key);
+        files->paths.push_back(path);
+        if (is_directory(path))
+            source_files_read(path, files);
+    }
+}
+
+/* the directories the selected tests run in, once each */
+common::vector<const char *> run_directories(const common::vector<Test> &tests)
+{
+    common::vector<const char *> directories;
+    for (const Test &t : tests) {
+        if (!t.selected)
+            continue;
+        const char *directory = t.directory;
+        if (!directory)
+            directory = ".";
+        bool known = false;
+        for (const char *d : directories)
+            known = known || !strcmp(d, directory);
+        if (!known)
+            directories.push_back(directory);
+    }
+    return directories;
+}
+
+/* the files the run added, each named: how many */
+int leftovers_report(const common::vector<const char *> &directories,
+                     const SourceFiles &before)
+{
+    SourceFiles after;
+    int count = 0;
+    for (const char *directory : directories)
+        source_files_read(directory, &after);
+    for (const char *path : after.paths) {
+        if (before.known.contains(
+                common::string_key(path, static_cast<uint32_t>(strlen(path)))))
+            continue;
+        count++;
+        printf("left behind: %s\n", path);
+    }
+    return count;
+}
+
+/* the test's temporary directory, for whatever it does not remove itself (it may be killed) */
+void temporary_remove(Test &t)
+{
+    if (t.temporary && !port::tree_remove(t.temporary))
+        fprintf(stderr, "vtest: cannot remove %s\n", t.temporary);
+}
+
+bool start(Test &t, const char *log_dir, const char *temporary_dir)
 {
     common::vector<Saved> saved;
-    for (const char *entry : t.environment) {
+    common::vector<const char *> environment;
+    t.temporary = text_format("%s/%s", temporary_dir, t.name);
+    if (port::tree_make(t.temporary))
+        for (const char *name : {"TMPDIR", "TMP", "TEMP"})
+            environment.push_back(text_format("%s=%s", name, t.temporary));
+    environment.push_back("PYTHONDONTWRITEBYTECODE=1"); /* (no __pycache__) */
+    for (const char *entry : t.environment) /* (last: the test's own win) */
+        environment.push_back(entry);
+    for (const char *entry : environment) {
         const char *eq = strchr(entry, '=');
         if (!eq)
             continue;
@@ -431,7 +521,9 @@ bool start(Test &t, const char *log_dir)
         ok = true;
     port::file_close(out);
     port::file_close(in);
-    for (const Saved &s : saved) {
+    for (size_t i = saved.size();
+         i-- > 0;) { /* (a name set twice: the first is the old) */
+        const Saved &s = saved[i];
         if (s.value)
             setenv(s.name, s.value, 1);
         else
@@ -648,6 +740,17 @@ int test_list_main(int argc, char **argv)
         log_dir = text_format("%s/vtest-tests-out", log_dir);
     }
     port::tree_make(log_dir);
+    /* absolute: a test may run elsewhere.  What a killed run left goes first. */
+    std::array<char, 4096> here = {};
+    if (log_dir[0] != '/' && !strchr(log_dir, ':') &&
+        getcwd(here.data(), here.size()))
+        log_dir = text_format("%s/%s", here.data(), log_dir);
+    const char *temporary_dir = text_format("%s/tmp", log_dir);
+    port::tree_remove(temporary_dir);
+    const common::vector<const char *> directories = run_directories(tests);
+    SourceFiles before;
+    for (const char *directory : directories)
+        source_files_read(directory, &before);
 
     int done = 0, used = 0, running = 0;
     while (done < total) {
@@ -681,7 +784,8 @@ int test_list_main(int argc, char **argv)
             }
             if (!best)
                 break;
-            if (!start(*best, log_dir)) {
+            if (!start(*best, log_dir, temporary_dir)) {
+                temporary_remove(*best);
                 best->state = State::Done;
                 best->outcome = Outcome::NotRun;
                 report(*best, ++done, total, verbose);
@@ -721,6 +825,7 @@ int test_list_main(int argc, char **argv)
                 timed_out = true;
             }
             judge(t, how, timed_out);
+            temporary_remove(t);
             used -= t.slots;
             running--;
             ended = true;
@@ -730,6 +835,7 @@ int test_list_main(int argc, char **argv)
             port::ChildExit how;
             if (port::process_wait(&first->child, 5, &how)) {
                 judge(*first, how, false);
+                temporary_remove(*first);
                 used -= first->slots;
                 running--;
                 report(*first, ++done, total, verbose);
@@ -737,6 +843,8 @@ int test_list_main(int argc, char **argv)
         }
     }
 
+    port::tree_remove(temporary_dir);
+    const int left = leftovers_report(directories, before);
     int failed = 0, passed = 0, skipped = 0;
     for (const Test &t : tests) {
         if (!t.selected)
@@ -758,7 +866,10 @@ int test_list_main(int argc, char **argv)
                 printf("  %s (%s; log %s)\n", t.name, t.why,
                        choose_text(t.log != nullptr, t.log, "none"));
     }
-    if (failed)
+    if (left)
+        printf("%d files or directories left among the sources by the tests\n",
+               left);
+    if (failed || left)
         return 8;
     return 0;
 }

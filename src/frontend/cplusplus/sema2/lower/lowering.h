@@ -561,7 +561,7 @@ class Lowering
                                       codegen::gen::FunctionBuilder &b);
     bool relocate(const StaticBytes &made,
                   OwnedArray<StoredAddress> &addresses);
-    void initialize_base(Class base, codegen::gen::Value at,
+    void initialize_base(Class of, Class base, codegen::gen::Value at,
                          const BaseSubobject &subobject,
                          Optional<Function> constructor, bool direct,
                          codegen::gen::FunctionBuilder &b);

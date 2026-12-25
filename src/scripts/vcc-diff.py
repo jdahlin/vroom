@@ -25,7 +25,7 @@ with --target=x86_64-w64-mingw32 --sysroot=SYSROOT in build/win64-headers
 ($VCC_MINGW_SYSROOT).  Every mode works on them, and so do the harnesses
 that import this module (vcc-sema.py run/layout/warn).
 """
-import glob, hashlib, os, re, shlex, subprocess, sys
+import glob, hashlib, os, re, shlex, subprocess, sys, tempfile
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from work_dir import work_dir
@@ -219,11 +219,14 @@ if __name__ == '__main__':
     if '--kernel' in sys.argv: ts = [t for t in ts if not t[0].startswith('scripts/')]
     if mode == 'dm': ts = [t for t in ts if t[1][-1].endswith('.c')]	# .S: clang's -dM drops macros (TODO.md)
     if mode == 'batch':
-        jf = f'/tmp/vcc-batch-{os.getpid()}.jobs'
-        with open(jf, 'w') as f:
-            for obj, a in ts: f.write('\x1f'.join([refname(obj)] + a) + '\n')
-        r = subprocess.run([VXX, '--batch', jf, '-j', str(j), '-C', B] + (['--cmp'] if '--cmp' in sys.argv else []))
-        os.unlink(jf); sys.exit(r.returncode)
+        jf = f'{tempfile.gettempdir()}/vcc-batch-{os.getpid()}.jobs'
+        try:
+            with open(jf, 'w') as f:
+                for obj, a in ts: f.write('\x1f'.join([refname(obj)] + a) + '\n')
+            r = subprocess.run([VXX, '--batch', jf, '-j', str(j), '-C', B] + (['--cmp'] if '--cmp' in sys.argv else []))
+        finally:
+            os.unlink(jf)
+        sys.exit(r.returncode)
     if mode == 'ref': os.makedirs(REF, exist_ok=True)
     with Pool(j) as pool:
         res = pool.map({'ref': mkref, 'dm': dm, 'deps': deps, 'hdr': hdr, 'dd': dd, 'text': text, 'textc': textc, 'lines': lines}.get(mode, cmp), ts, chunksize=4)

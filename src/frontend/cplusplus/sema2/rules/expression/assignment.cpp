@@ -373,10 +373,13 @@ Analysed<Expression> ExpressionRules::class_assignment(Location at,
     /* P0847R7: the object is its first argument, as an operand of a
        non-member function */
     if (best->has_explicit_object())
-        return operator_call(at, *best, operands, attempt.sequences, false);
+        return operator_call(at, resolution.chosen(), operands,
+                             attempt.sequences);
     AccessRules access(context);
     if (!base_of || !access.subobject_member_usable(*base_of, *best, true))
-        if (Checked checked = access.accessible(at, *best); !checked)
+        if (Checked checked = access.accessible(
+                at, *best, c, resolution.chosen().introduction);
+            !checked)
             return checked.failure();
     Type parameter = (*best->parameters().begin()).type;
     if (best->is_defaulted() && best->is_trivial() && !best->is_virtual() &&

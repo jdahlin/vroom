@@ -319,7 +319,7 @@ Substitution::dependent(Expression pattern,
     if (*kept)
         return **kept;
     uint8_t op = pattern.dependent_operator();
-    expressions.definition = definition;
+    expressions.template_wrote = pattern.operator_lookup_point();
     switch (pattern.dependent_form()) {
     case DependentForm::Binary:
         return expressions.binary_values(at, static_cast<BinaryOperator>(op),
@@ -461,8 +461,10 @@ Substitution::dependent(Expression pattern,
                 pattern.dependent_operator()) ==
             InitializedEntity::Kind::Return)
             kind = InitializedEntity::Kind::Return;
-        InitializationRules initialization(context,
-                                           {.kind = kind, .place = at});
+        InitializedEntity entity{.kind = kind, .place = at};
+        if (kind == InitializedEntity::Kind::Return)
+            entity.returned = destination->as_class();
+        InitializationRules initialization(context, entity);
         if (kind == InitializedEntity::Kind::Return)
             return initialization.returned_value(*destination, operands[0]);
         return initialization.copy_initialize(*destination, operands[0]);
@@ -572,6 +574,10 @@ Substitution::dependent(Expression pattern,
                     found = members->found;
                 }
         }
+        /* (of a template-id lookup found no template for) */
+        bool unfound = callee.type().as_dependent_name().has_value();
+        if (unfound && !qualified)
+            found = template_candidates(found);
         for (Declaration d : found)
             if (!d.as_function() && !d.as_template())
                 return context.not_yet(at, "temp.dep.candidate",
@@ -613,8 +619,6 @@ Substitution::dependent(Expression pattern,
                                           "invalid with the template's "
                                           "arguments");
         }
-        /* (of a template-id lookup found no template for) */
-        bool unfound = callee.type().as_dependent_name().has_value();
         if (unfound) {
             auto named = written_name(callee.type());
             if (!named)

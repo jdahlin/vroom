@@ -55,6 +55,7 @@ VPRIV bool codegen_expression_has_side_effects(cc::Unit *c, uint32_t n)
         case cc::CcBuiltinAlloca:
         case cc::CcBuiltinTrap:
         case cc::CcBuiltinDebugtrap:
+        case cc::CcBuiltinClearCache:
         case cc::CcBuiltinUnreachable:
         case cc::CcBuiltinAddOverflow:
         case cc::CcBuiltinSubOverflow:

@@ -63,6 +63,53 @@ Template:
 
 ## Entries
 
+### 2026-12-25 A default member initializer lost when a member template is used in its own class
+- **Symptom**: a member of a specialization of a member template was left uninitialized, its default member initializer
+  forgotten; sema2, every level and target.  With a union or a const member the constructor was refused instead.
+- **Reduced**: `struct I { template <int k> struct B { int v = 5 + k; }; B<1> c; };`: `I().c.v` is whatever was there.
+- **Root cause**: `B<1>` is defined while `I` is not complete, before `B`'s initializers are analysed.  The instance copied
+  the initializers its template had at that moment, and "none analysed yet" was read as "none written".
+- **Why nothing caught it**: the tests' member templates are used after their class, or in a class template, whose members
+  are instantiated when all of it is known.  Found in Chromium's `InvalidationSet`, where the member is a union and the
+  constructor was refused.
+- **Fix and test**: an instance keeps that an initializer is written, and has its template's until its own is made
+  (`DataMember::default_initializer`); `cxx/run/default-initializer-of-member-template-in-its-class.cpp`, which fails without
+  it.
+- **Class**: new: a part of the program that waits is taken for one that is not there.
+- **Structure**: "written, not yet analysed" and "not written" are different answers of one question; no reader can get the
+  second for the first.
+
+### 2026-12-25 An operator declared after a template is called by its signature
+- **Symptom**: a function template whose return type, alias or constraint has an operator of dependent operands
+  (`decltype(o << t)`) chose, for a pointer, an operator that is only visible where the template is named: another
+  overload, another type and another function's symbol; sema2, every level and target.
+- **Reduced**: `long operator<<(S &, const void *); template <class T> auto f(S &o, T t) -> decltype(o << t); char
+  operator<<(S &, const void *);` in a namespace that calls `f(o, p)`: `char`, clang has `long`.
+- **Root cause**: the unqualified lookup of a dependent operator was made from the scope of the use.  A body's was cut off at
+  the template's definition, by a place kept with the function; a signature, an alias, a class and a concept had no such
+  place, and nothing said that it was missing.
+- **Why nothing caught it**: `cxx-run` and `cxx-libcxx` have such operators in bodies.  Chromium's Abseil has one in an alias
+  template, and there a constraint failed.
+- **Fix and test**: the expression keeps where its template wrote it (`Expression::operator_lookup_point`);
+  `cxx/run/temp.dep.candidate-operator-where-written.cpp`, which fails without it.
+- **Class**: new: the front end chooses another entity than the program names.
+- **Structure**: a dependent name carries its lookup, or the place of it, from the definition; the instantiation has no
+  scope to look in by mistake.
+
+### 2026-12-25 `T{}` calls an inherited initializer-list constructor
+- **Symptom**: `T{}`, `T x = {}` and an argument `{}` of a class that inherits its base's constructors called the base's
+  `std::initializer_list` constructor with an empty list, not `T`'s default constructor; sema2, every level and target.
+- **Reduced**: `struct B { B(); B(std::initializer_list<int>); }; struct D : B { using B::B; }; D d{};`: clang calls `B()`.
+- **Root cause**: [dcl.init.list]/3.4 asks whether the class has a default constructor; the question was answered from the
+  constructors it declares, and an implicit one beside inherited ones was not among them.
+- **Why nothing caught it**: the tests of the rule declare the default constructor, or inherit no list constructor.  Seen in
+  Chromium as a map whose `{}` was refused for its element type.
+- **Fix and test**: the question counts the implicit constructor; `cxx/run/list-initialized-heir-of-list-constructor.cpp`,
+  which fails without it.
+- **Class**: new: the front end chooses another entity than the program names.
+- **Structure**: whether a class has a default constructor is one question of the class, asked nowhere through a list of
+  declarations.
+
 ### 2026-12-25 A coroutine destroyed inside an object being made leaks its parts
 - **Symptom**: `destroy()` of a coroutine suspended between two elements of an aggregate, an array, a braced list, a
   lambda's captures or a `new T[2]{...}` did not call the destructors of the elements already made; sema2, at every
@@ -1607,3 +1654,42 @@ Template:
 - **Fix and test**: `Checker::shadowed` has what no variable may be called.  Each line of the test was accepted before.
 - **Class**: invalid code accepted with another meaning.
 - **Structure**: none asked for.
+
+### 2026-12-25 Virtual functions numbered before a base class's were settled
+- **Symptom**: `template <class T> struct W : T { virtual int h(); }`, used in `Outer` for a class nested in `Outer` whose covariant
+  return type is `Outer`, gave `h` the slot of another function: a call through the base ran `h`.
+- **Reduced**: `cxx/run/covariant-return-of-class-around-base.cpp`; found by the review of PR 1673, which introduced it.
+- **Root cause**: slots of a class nested in one that is being defined are assigned again when that class has its layout; a class derived
+  from it and not nested itself was assigned slots once.
+- **Why nothing caught it**: the test had only nested classes.
+- **Fix and test**: `Context::slots_awaiting` asks the base classes too.  Without it the test ends in an internal error.
+- **Class**: a provisional answer copied as a final one.
+- **Structure**: a class awaits one named class, so that each is numbered again only when that one is complete.
+
+### 2026-12-25 `T{}` calls the initializer-list constructor
+- **Symptom**: `V v{}` with `template <class... T> V(T...)` or `template <class T = int> V()` and `V(std::initializer_list<int>)` called the
+  latter.
+- **Reduced**: `cxx/run/empty-list-default-constructor-template.cpp`; found by the review of PR 1673.
+- **Root cause**: [dcl.init.list]/3.5 asks for a default constructor; only declared ones were asked for, not a template's specialization.
+- **Why nothing caught it**: no test had such a template beside an initializer-list constructor.
+- **Fix and test**: `selected_default_constructor`, what overload resolution finds.  The test exits with 1 without it.
+- **Class**: a second, narrower answer to a question that has an owner.
+
+### 2026-12-25 An inline asm operand's address is wrong
+- **Symptom**: `"m"(t[(g(), 0xfffffff0u)])` was `t-16`; `%H0` of a memory operand was the operand itself, not eight bytes further; `call %P0` of
+  a function was `call fn(%rip)`, a call of the address in its code.
+- **Reduced**: `cxx/run/asm-memory-constant-offset.cpp`, `asm-shape/x64-asm-symbol-modifiers.cpp`; found by the review of PR 1673.
+- **Root cause**: `FunctionBuilder::constant_offset` read an extension's operand as signed; the x86-64 template printer knew neither letter
+  for memory.
+- **Why nothing caught it**: the subscripts in the tests were signed; letters were tested on registers.
+- **Fix and test**: the extension's width and sign; the letters.  Both tests fail without the fix.
+- **Class**: a letter that is not known was printed as if it were absent.
+
+### 2026-12-25 `movd %rax, %xmm0` moves 32 bits
+- **Symptom**: `movd` and `vmovd` of a 64-bit register dropped the upper half; `vmovd %xmm1, %xmm2` and undefined EVEX forms (a broadcast byte, a
+  masked AES round) were encoded.
+- **Reduced**: `vas-obj/x86-movd-wide.s`, `vas/x86-refused.s`; found by the review of PR 1673 and by comparing 36,448 forms with llvm-mc.
+- **Root cause**: W came from the mnemonic alone; the EVEX table did not say what may decorate an instruction.
+- **Why nothing caught it**: the assembler's tests had what is valid, and clang writes `movq`.
+- **Fix and test**: MC's rule; `decorations` and `least` in the table.  98 of the 113 lines of `vasm-refused` were accepted before.
+- **Class**: operands that are ignored instead of refused.

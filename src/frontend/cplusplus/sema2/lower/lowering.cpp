@@ -1427,7 +1427,7 @@ Lowering::BaseSubobject Lowering::base_subobject(Class c, Class base,
     return {.vtt = b.offset(vtt, int64_t{8} * index)};
 }
 
-void Lowering::initialize_base(Class base, Value at,
+void Lowering::initialize_base(Class of, Class base, Value at,
                                const BaseSubobject &subobject,
                                Optional<Function> constructor, bool direct,
                                FunctionBuilder &b)
@@ -1437,6 +1437,8 @@ void Lowering::initialize_base(Class base, Value at,
         initializer = constructor->direct_base_initializer(base);
     else if (constructor)
         initializer = constructor->member_initializer(base);
+    if (!initializer)
+        initializer = of.base_construction_in(base, constructor);
     uint32_t mark = live.size();
     if (initializer)
         initialize_object(*initializer, at, false, b, subobject);
@@ -1484,7 +1486,7 @@ void Lowering::initialize_subobjects(Class c, Value at,
         construction_order(c, order);
         for (Class base : order) {
             uint64_t offset = c.virtual_base(base)->offset;
-            initialize_base(base, b.offset(at, static_cast<int64_t>(offset)),
+            initialize_base(c, base, b.offset(at, static_cast<int64_t>(offset)),
                             base_subobject(c, base, offset, b), constructor,
                             false, b);
         }
@@ -1496,7 +1498,7 @@ void Lowering::initialize_subobjects(Class c, Value at,
         if (base.offset)
             place = b.offset(at, static_cast<int64_t>(base.offset));
         initialize_base(
-            base.base, place, base_subobject(c, base.base, base.offset, b),
+            c, base.base, place, base_subobject(c, base.base, base.offset, b),
             constructor, static_cast<bool>(c.virtual_base(base.base)), b);
     }
     /* [class.cdtor]/4: after the bases, before the members */
@@ -2276,6 +2278,8 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
         if (auto aligned = v->object_alignment(context);
             aligned && *aligned > context.layout(v->type())->alignment)
             back_end.align(made, static_cast<uint32_t>(*aligned));
+    if (entity.as_function() && asked.alignment)
+        back_end.align(made, asked.alignment);
     if (!visibilities.all_default() && !has_local_symbol(entity))
         give_visibility(made, visibilities.of_entity(entity, asked));
     if (asked == SymbolAttributes())

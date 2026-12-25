@@ -1,0 +1,13 @@
+test	temporary
+command	sh
+command	-c
+command	test -d "$TMPDIR" && echo x > "$TMPDIR/left"
+test	killed
+command	sh
+command	-c
+command	echo x > "$TMPDIR/left"; exec sleep 5
+TIMEOUT	1
+test	sources
+command	sh
+command	-c
+command	mkdir -p sub && echo x > sub/left-behind

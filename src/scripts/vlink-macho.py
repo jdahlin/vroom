@@ -14,7 +14,7 @@ the outcomes (link status, run status) of the new side; exit 1 on any
 difference.  Nothing else in src/scripts/ links Mach-O with vld: the self build
 links with the host cc.
 """
-import argparse, collections, glob, os, platform, random, subprocess, sys, tempfile, shutil
+import argparse, atexit, collections, glob, os, platform, random, subprocess, sys, tempfile, shutil
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 LINUX = sys.platform == 'linux'
 BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'build', 'linux/src' if LINUX else 'src')
@@ -29,6 +29,7 @@ if platform.system() != 'Darwin':
     sys.exit('vlink-macho: macOS only')
 base, new = os.path.abspath(a.base), os.path.abspath(a.bin_dir)
 T = tempfile.mkdtemp(prefix='vlink-macho-')
+atexit.register(shutil.rmtree, T, ignore_errors=True)
 env = dict(os.environ, ASAN_OPTIONS='detect_leaks=0')
 
 files = sorted(glob.glob(f'{R}/src/test/vcc/*.c'))
@@ -77,5 +78,4 @@ for args, run in links:
               f'same bytes {b[2] == n[2]}\n  base: {b[1][:300]!r}\n  new:  {n[1][:300]!r}')
 print('outcomes of the new side (link status, run status):', dict(outcomes))
 print(f'vlink-macho: {len(links) - bad}/{len(links)} identical ({len(objs)} programs, 4 error cases)')
-shutil.rmtree(T)
 sys.exit(1 if bad else 0)

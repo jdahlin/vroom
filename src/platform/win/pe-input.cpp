@@ -1095,57 +1095,53 @@ static uint32_t pe_be32(const uint8_t *p)
            static_cast<uint32_t>(p[2]) << 8 | p[3];
 }
 
-/* a member header at OFF: its body and name; false if malformed */
-static bool pe_archive_member(ld::PeArchive *a, uint32_t off,
-                              const uint8_t **body, size_t *size,
-                              const char **name)
+/* a header fits at the cursor */
+static bool pe_archive_has_member(const common::ArchiveCursor &cursor)
 {
-    if (static_cast<uint64_t>(off) + 60 > a->size) {
+    return cursor.offset + common::VarchiveHeaderSize <= cursor.size;
+}
+
+/* the size field is a number and spaces, as lld requires */
+static bool pe_archive_size_valid(const common::ArchiveMember &member)
+{
+    const char *p = member.header + 48; /* (the header's "`" ends both spans) */
+    p += strspn(p, "0123456789");
+    p += strspn(p, " ");
+    return p == member.header + 58;
+}
+
+/* the member at the cursor; false and an error if it is malformed */
+static bool pe_archive_read(ld::PeArchive *a, common::ArchiveCursor *cursor,
+                            common::ArchiveMember *member)
+{
+    if (!common::archive_member_next(cursor, member)) {
         pe_error("%s: truncated archive member header", a->path);
         return false;
     }
-    const uint8_t *h = a->data + off;
-    if (h[58] != 0x60 || h[59] != 0x0a) {
-        pe_error("%s: malformed archive member header at %u", a->path, off);
+    if (!member->header_valid) {
+        pe_error("%s: malformed archive member header at %zu", a->path,
+                 member->header_offset);
         return false;
     }
-    char sz[11];
-    memcpy(sz, h + 48, 10);
-    sz[10] = 0;
-    char *e = nullptr;
-    unsigned long long n = strtoull(sz, &e, 10);
-    while (*e == ' ')
-        e++;
-    if (*e || static_cast<uint64_t>(off) + 60 + n > a->size) {
-        pe_error("%s: archive member at %u extends past the end of the file",
-                 a->path, off);
+    if (!member->data_fits || !pe_archive_size_valid(*member)) {
+        pe_error("%s: archive member at %zu extends past the end of the file",
+                 a->path, member->header_offset);
         return false;
     }
-    *body = h + 60;
-    *size = static_cast<size_t>(n);
-    if (name) {
-        const char *nm = reinterpret_cast<const char *>(h);
-        if (nm[0] == '/' && nm[1] >= '0' && nm[1] <= '9') {
-            unsigned long lo = strtoul(nm + 1, nullptr, 10);
-            if (!a->longnames || lo >= a->longnames_size) {
-                pe_error("%s: invalid long member name", a->path);
-                return false;
-            }
-            const char *s = a->longnames + lo;
-            size_t k = 0;
-            while (lo + k < a->longnames_size && s[k] != '\n' && s[k] != 0)
-                k++;
-            if (k && s[k - 1] == '/')
-                k--;
-            *name = pe_strndup(s, k);
-        } else {
-            size_t k = 0;
-            while (k < 16 && nm[k] != '/' && nm[k] != ' ')
-                k++;
-            *name = pe_strndup(nm, k);
-        }
+    if (member->kind == common::VarchiveMemberFile && !member->name) {
+        pe_error("%s: invalid long member name", a->path);
+        return false;
     }
     return true;
+}
+
+/* the member whose header is at offset */
+static bool pe_archive_member(ld::PeArchive *a, uint32_t offset,
+                              common::ArchiveMember *member)
+{
+    common::ArchiveCursor cursor = a->cursor;
+    cursor.offset = offset;
+    return pe_archive_read(a, &cursor, member);
 }
 
 static ld::PeArchive *pe_archive_open(const char *path, const uint8_t *data,
@@ -1157,35 +1153,31 @@ static ld::PeArchive *pe_archive_open(const char *path, const uint8_t *data,
     a->data = data;
     a->size = size;
     pe_archives.push_back(a);
-    if (!memcmp(data, "!<thin>\n", 8)) {
+    common::archive_cursor_init(&a->cursor, data, size);
+    if (a->cursor.thin) {
         pe_error("%s: thin archives are not supported by vlink", path);
         return nullptr;
     }
-    uint32_t off = 8;
     const uint8_t *first = nullptr, *second = nullptr;
     size_t first_size = 0, second_size = 0;
     /* the special members: "/" (once or twice) and "//" */
-    for (int k = 0; k < 3 && off + 60 <= size; k++) {
-        const uint8_t *h = data + off;
-        const uint8_t *body = nullptr;
-        size_t n = 0;
-        if (!pe_archive_member(a, off, &body, &n, nullptr))
+    for (int k = 0; k < 3 && pe_archive_has_member(a->cursor); k++) {
+        common::ArchiveCursor next = a->cursor;
+        common::ArchiveMember member{};
+        if (!pe_archive_read(a, &next, &member))
             return nullptr;
-        if (h[0] == '/' && h[1] == ' ') {
+        if (!memcmp(member.header, "/ ", 2)) {
             if (!first) {
-                first = body;
-                first_size = n;
+                first = member.data;
+                first_size = member.size;
             } else {
-                second = body;
-                second_size = n;
+                second = member.data;
+                second_size = member.size;
             }
-        } else if (h[0] == '/' && h[1] == '/' && h[2] == ' ') {
-            a->longnames = reinterpret_cast<const char *>(body);
-            a->longnames_size = n;
-        } else
+        } else if (member.kind != common::VarchiveMemberLongNames)
             break;
-        off += 60 + static_cast<uint32_t>(n);
-        off += off & 1;
+        common::archive_cursor_advance(&next, &member);
+        a->cursor = next;
     }
     if (second) {
         /* Microsoft's sorted table: members, offsets, symbols, 1-based indices, names */

@@ -1157,7 +1157,6 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
     if (auto of = used.member_of(); of && of->scope().function())
         around = used.scope();
     EnteredScope template_scope(context, around);
-    substitution.definition = pattern.defined_before();
     ParameterList definition = pattern.definition_parameters();
     OwnedArray<uint32_t> counts;
     if (Checked counted = substitution.parameter_counts(
@@ -1214,14 +1213,17 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
                     !outlived)
                     return outlived;
             if (!delegates)
-                if (Checked called = InitializationRules(context)
-                                         .default_initialize_subobjects(
-                                             of, with_values, used.where());
+                if (Checked called =
+                        InitializationRules(context)
+                            .default_initialize_subobjects(
+                                of, with_values, used.where(),
+                                InitializationRules::SubobjectsOf::Written,
+                                used);
                     !called)
                     return called;
             /* (their default member initializers are instantiated now) */
-            if (Checked bound =
-                    SourceLocationRules(context).bind_constructor(used);
+            if (Checked bound = SourceLocationRules(context).bind_constructor(
+                    used, used.where());
                 !bound)
                 return bound;
         }
@@ -1349,16 +1351,8 @@ Checked TemplateRules::local_enumeration(Substitution &substitution,
     substitution.rename(pattern, made);
     if (!pattern.is_defined())
         return done;
-    if (Checked defined = EnumeratorRules(context).instantiated_enumerators(
-            substitution, made, pattern);
-        !defined)
-        return defined;
-    auto of = made.enumerators().begin();
-    for (Enumerator from : pattern.enumerators()) {
-        substitution.rename(from, *of);
-        ++of;
-    }
-    return done;
+    return EnumeratorRules(context).instantiated_enumerators(substitution, made,
+                                                             pattern);
 }
 
 Checked TemplateRules::defined_from(Substitution &substitution, Class pattern,
@@ -2365,12 +2359,10 @@ void TemplateRules::keep_default_initializers(Class made)
         auto origin = member.instantiated_from();
         if (!origin)
             continue;
-        Optional<Expression> initializer =
-            origin->as_data_member()->default_initializer();
-        if (!initializer)
-            continue;
-        context.default_member_initializer(*data, *initializer);
-        Specializations(context).instantiation(*data, Instantiation::Used);
+        /* (`origin`'s may wait for the class it is in to be complete,
+           [class.mem]/6) */
+        if (origin->as_data_member()->has_default_initializer())
+            context.await_member_initializer(*data);
     }
 }
 
@@ -2468,6 +2460,13 @@ Checked TemplateRules::member_initializer(DataMember member)
     /* [class.mem]/6: written and not yet analysed, its class is not complete
        (clang's words) */
     if (state == Instantiation::Used && !member.default_initializer()) {
+        if (auto origin = Declaration(member).instantiated_from()) {
+            Instantiation written =
+                origin->as_data_member()->initializer_instantiation();
+            if (written == Instantiation::Diagnosed ||
+                written == Instantiation::Unsupported)
+                return instantiation_state(written);
+        }
         Class within = *member.scope().owner()->as_class();
         /* (in a template the use is the instantiation's, which asks again) */
         if (within.is_pattern())

@@ -134,6 +134,7 @@ static const auto codegen_fixed_function_names =
         "__main",
         "__stack_chk_guard",
         "__stack_chk_fail",
+        "__clear_cache",
     });
 
 VPRIV uint32_t codegen_symbol_canonical(const cc::Unit *c, uint32_t s)

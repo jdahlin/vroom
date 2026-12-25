@@ -2,4 +2,5 @@ exit 1
 src/ld/a.cpp:2: struct Text {
 src/ld/a.cpp:6: struct Bytes {
 src/ld/a.cpp:36: ptrdiff_t w = port::file_write_bytes(fd, p, n);
-buffers: 3 written by hand: use common/buffer.h (Buffer), and port/file.h's file_write_all to write all of it
+src/ld/a.cpp:48: ptrdiff_t w = file.write(p, n);
+buffers: 4 written by hand: use common/buffer.h (Buffer), and port/file.h's file_write_all to write all of it

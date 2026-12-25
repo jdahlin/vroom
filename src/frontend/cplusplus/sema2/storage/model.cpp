@@ -518,6 +518,13 @@ bool Expression::overload_address() const
         .overloads.address;
 }
 
+LookupPoint Expression::operator_lookup_point() const
+{
+    const auto &written =
+        home->expressions[slot].of(ExpressionKind::Dependent).dependent;
+    return {.scope = {*home, written.scope}, .before = written.before};
+}
+
 Scope Expression::unresolved_scope() const
 {
     return {*home, home->expressions[slot]
@@ -723,7 +730,8 @@ bool Expression::is_value_dependent() const
        (its enumeration is another in each instantiation; a body's own, whose
        values depend on no parameter, is one for all) */
     case ExpressionKind::Enumerator:
-        return !named().scope().is_block() && named().is_pattern();
+        return named().as_enumerator()->is_dependent() ||
+               (!named().scope().is_block() && named().is_pattern());
     /* [temp.dep.constexpr] ([impl.clang]): a type trait of a dependent
        type */
     case ExpressionKind::TypeTrait: {
@@ -1307,11 +1315,6 @@ Type Function::return_type() const
 ParameterList Function::definition_parameters() const
 {
     return {*home, record().definition_parameters};
-}
-
-Optional<DeclarationIndex> Function::defined_before() const
-{
-    return record().defined_before;
 }
 
 Optional<Scope> Function::parameter_scope() const
@@ -3185,6 +3188,18 @@ Optional<Expression> Class::default_construction() const
     return Expression(*home, *found);
 }
 
+Optional<Expression>
+Class::base_construction_in(Class base, Optional<Function> constructor) const
+{
+    DeclarationIndex in = index();
+    if (constructor)
+        in = constructor->index();
+    auto bound = kept_in(home->bound_initializers, {base.index(), in});
+    if (!bound)
+        return none_value;
+    return Expression(*home, *bound);
+}
+
 bool Class::default_constructor_is_implicit() const
 {
     if (record().constructors == 0 || record().inherits_default_constructor)
@@ -3730,6 +3745,10 @@ bool designates_lane(Expression glvalue)
 
 Optional<Expression> DataMember::default_initializer() const
 {
+    if (!record().initializer &&
+        initializer_instantiation() != Instantiation::NotBegun)
+        if (auto origin = Declaration(*this).instantiated_from())
+            return origin->as_data_member()->default_initializer();
     return handle<Expression>(*home, record().initializer);
 }
 

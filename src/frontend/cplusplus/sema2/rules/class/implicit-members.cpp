@@ -616,13 +616,15 @@ void SpecialMemberRules::settle_trivial_abi(Class c, bool usable)
                         Type::of_class(c));
     ClassCalls calls = ClassCalls::Nontrivial;
     if (!provided && may_be_trivial) {
-        if (applies && subobjects.by_attribute)
-            calls = ClassCalls::Trivial;
-        else if (asked || subobjects.unknown)
-            /* ([impl.clang]: the members it was given before the attribute
-               was dropped are trivial for calls, and it is passed as its
-               subobjects are: a call that passes one is refused) */
+        /* (`asked`, [impl.clang]: the members it was given before the
+           attribute was dropped are trivial for calls; it is passed by its
+           bytes, its non-trivial subobjects having class MEMORY) */
+        bool by_attribute = applies && subobjects.by_attribute;
+        if (!by_attribute && context.microsoft_layout() &&
+            (asked || subobjects.unknown))
             calls = ClassCalls::Unknown;
+        else if (by_attribute || asked)
+            calls = ClassCalls::Trivial;
     }
     context.set_class_calls(c, calls);
 }
