@@ -538,7 +538,15 @@ by its effect, whoever found it and however sure it is.
   *Validate:* a vcpkg port that runs `make test`.
 - [ ] **T13 More real programs with tests of their own**, each a port in `packages/`: lua, zlib/zstd/xz round trips,
   musl with libc-test, CPython, SQLite's TCL suite.  There: SQLite, FFmpeg, Stockfish, OpenTTD, nlohmann/json,
-  V8, PostgreSQL.
+  V8, PostgreSQL, Skia, WebKit.
+- [ ] **T13a web-platform-tests on WebKit** (2026-12-25).  `js`, `wasm`, `dom`, `encoding` and `url` ran on the engine
+  that `webkit-wpe[minibrowser]` builds: 3,016 tests, 1,416,046 of 1,422,838 subtests pass.  Not compared with a clang
+  build of the same port yet, so what fails may be WebKit's or ours; two of the stops were read in the source and are
+  WebKit's.  Not looked into: `css/css-display/display-contents-svg-tspan-child-character-positions.html` stops
+  responding every time, and the scrolling thread crashed once in `CoordinatedSceneState::flushPendingState`.  The
+  rest of `css` has not run.  Pages over HTTPS need glib-networking's TLS module as a shared library, which the
+  triplets build static.
+  *Validate:* every subtest that passes with clang passes with `v++`, run by the port.
 - [ ] **T14 the kernel runs, not just boots.**  KUnit built in
   (`CONFIG_KUNIT=y` plus the common suites, run at boot, TAP on the
   console), compared with the clang build's TAP; then kselftests and an LTP

@@ -120,6 +120,7 @@ Always through vcpkg ports in `packages/` ([HOWTO-project-bringup.md](HOWTO-proj
 |---|---|
 | PostgreSQL 18.6 | built at `-O2` with assertions; 663 regression and isolation tests pass (2026-12-24) |
 | V8 15.9.135 | all 2,079 C++ files with `sema2`; its `mjsunit`: 9,415 of 9,416 (2026-12-23) |
+| WebKit (WPE 2.54.6) | JavaScriptCore alone and the whole engine; `jsc` runs a script and a headless view shows a page; web-platform-tests started, not yet compared with a clang build (T13a) (2026-12-25) |
 | SQLite, FFmpeg, Stockfish, OpenTTD, nlohmann/json | ports exist; not rerun for this review |
 | Skia 2026-11-11 | its `dm` on the CPU: 2,205 unit tests and 1,064 drawings pass (2026-12-24).  Speed against clang at the same level, 485 benchmarks, cycles: 1.07 times at `-O1`; an earlier round gave 0.90 at `-O0` and 1.46 at `-O2` (#1574) |
 
