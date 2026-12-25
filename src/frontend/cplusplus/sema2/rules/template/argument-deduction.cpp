@@ -677,6 +677,15 @@ TemplateRules::obligations_hold(Template of,
     OwnedArray<bool> defaulted;
     for (Deduced d : deduced)
         defaulted.append(!d.found);
+    /* [expr.prim.this]/2: `this` in a member function's trailing return type */
+    Optional<Class> in;
+    if (auto owner = of.scope().owner())
+        in = owner->as_class();
+    Optional<Type> object;
+    if (auto pattern = of.pattern())
+        if (auto function = pattern->as_function())
+            object = object_of_declaration(in, *function);
+    DeclaratorScope declared_in(context, of.scope(), object);
     return obligations_of_use(
         of, arguments, of.where(),
         {.defaults = {defaulted.data(), defaulted.size()}});

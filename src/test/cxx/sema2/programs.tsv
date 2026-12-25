@@ -3352,6 +3352,7 @@ temp.constr.mangled-alias-grows-entities	compiles
 temp.constr.order-abbreviated	compiles
 temp.deduct-abstract-parameter	compiles
 temp.deduct-abstract-return-type	compiles
+temp.deduct-alias-argument-calls-member	compiles
 temp.deduct-body-outside-immediate-context	compiles
 temp.deduct-builtin-invoke-of-enumeration-substitution-failure	compiles
 temp.deduct-conversion-template-constraints	compiles
