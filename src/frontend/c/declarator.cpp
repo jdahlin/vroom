@@ -65,12 +65,12 @@ static bool declarator_parameter_list_parse(cc::Context *c,
 
     uint32_t prefer = 0;
 
-    cc::id_list_init(&ptys);
-    cc::id_list_init(&psyms);
+    cc::id_list_init(c, &ptys);
+    cc::id_list_init(c, &psyms);
     cc::scope_open(c);
     op->kr = false;
     if (!c->in_proto)
-        c->nptag = 0;
+        c->prototype_tags.clear();
     if (cc::token_is(c, lex::LexTokenRightParen)) {
         if (cc::keyword_map != cc::keyword_map_c23)
             fl |= cc::AstTypeFlagNoPrototype;
@@ -95,14 +95,14 @@ static bool declarator_parameter_list_parse(cc::Context *c,
                                cc::type_basic(cc::AstTypeInt), cc::tok(c)->loc);
             c->syms[s].flags |= cc::AstSymbolFlagParameter;
             c->syms[s].sc = cc::AstStorageAuto;
-            cc::id_list_append(c, &psyms, s);
+            cc::id_list_append(&psyms, s);
             cc::next(c);
             if (!cc::token_accept(c, lex::LexTokenComma))
                 break;
         }
     } else {
         if (!c->in_proto)
-            c->nptag = 0;
+            c->prototype_tags.clear();
         c->in_proto++;
         for (;;) {
             cc::DeclarationSpecifiers ds;
@@ -130,7 +130,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
                                      "expected parameter declarator");
                 }
             }
-            if (leading && !ptys.n) {
+            if (leading && ptys.empty()) {
                 cc::attribute_merge(&ds.at, leading);
                 if (leading->mode) {
                     int kind = cc::attribute_mode_kind(
@@ -216,7 +216,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
             } else if (pk == cc::AstTypeFunction) {
                 t = cc::type_pointer(c, t);
             } else if (pk == cc::AstTypeVoid) [[unlikely]] {
-                if (!d.name && !ptys.n &&
+                if (!d.name && ptys.empty() &&
                     !cc::token_is(c, lex::LexTokenComma) &&
                     !AST_QUALIFIED_TYPE_QUALIFIERS(t))
                     break; /* "(void void)" after its error, "(void;": still no parameters */
@@ -229,7 +229,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
                     voidat = cc::tok(c)->loc;
                 ds.invalid = true;
             }
-            cc::id_list_append(c, &ptys, t);
+            cc::id_list_append(&ptys, t);
             if (d.name) {
                 uint32_t o = cc::symbol_lookup(c, d.name);
 
@@ -269,7 +269,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
                 c->syms[s].sc = cc::AstStorageAuto;
             }
             cc::symbol_bind(c, s);
-            cc::id_list_append(c, &psyms, s);
+            cc::id_list_append(&psyms, s);
             if (!cc::token_accept(c, lex::LexTokenComma))
                 break;
         }
@@ -287,8 +287,8 @@ static bool declarator_parameter_list_parse(cc::Context *c,
     op->kind = 2;
     op->fl = static_cast<uint16_t>(fl);
     op->a = cc::id_list_freeze(c, &ptys);
-    op->b = ptys.n;
-    op->np = psyms.n;
+    op->b = ptys.size();
+    op->np = psyms.size();
     /* the parameter syms follow the types */
     cc::id_list_freeze(c, &psyms);
     return ok;

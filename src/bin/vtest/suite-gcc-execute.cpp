@@ -23,8 +23,8 @@ namespace
 {
 
 void one_execute(const Host &h, const Options &o, Collector &collector,
-                 Array<SkipEntry> &table, const char *root, const char *kind,
-                 const char *file)
+                 common::vector<SkipEntry> &table, const char *root,
+                 const char *kind, const char *file)
 {
     char *stem = text_dup(file);
     stem[strlen(stem) - 2] = 0;
@@ -37,7 +37,7 @@ void one_execute(const Host &h, const Options &o, Collector &collector,
         return;
     }
     char *script = text_format("%s/%s/%s.x", root, kind, stem);
-    Array<char *> legacy;
+    common::vector<char *> legacy;
     bool present = false;
     if (const char *why =
             dg_legacy_options(script, o.level + 2, &legacy, &present)) {
@@ -60,22 +60,22 @@ void one_execute(const Host &h, const Options &o, Collector &collector,
         collector.drop(text_format("%s: %s", name, skip->why));
         return;
     }
-    Array<char *> flags;
-    flags.add() = text_dup("-std=gnu17");
-    flags.add() = text_dup("-fno-pie");
-    Array<char *> defaults;
-    if (legacy.n)
+    common::vector<char *> flags;
+    flags.push_back(text_dup("-std=gnu17"));
+    flags.push_back(text_dup("-fno-pie"));
+    common::vector<char *> defaults;
+    if (!legacy.empty())
         defaults = legacy;
     else if (builtins)
-        defaults.add() = text_dup("-fno-inline-functions");
+        defaults.push_back(text_dup("-fno-inline-functions"));
     else
-        defaults.add() = text_dup("-fno-inline");
+        defaults.push_back(text_dup("-fno-inline"));
     if (dg_replaces_default_options(source))
-        defaults.n = 0;
-    for (int i = 0; i < defaults.n; i++)
-        flags.add() = defaults[i];
-    for (int i = 0; i < conf.flags.n; i++)
-        flags.add() = conf.flags[i];
+        defaults.clear();
+    for (int i = 0; i < std::ssize(defaults); i++)
+        flags.push_back(defaults[i]);
+    for (int i = 0; i < std::ssize(conf.flags); i++)
+        flags.push_back(conf.flags[i]);
     Test &test =
         collector.test(name)
             .source(path)
@@ -104,7 +104,7 @@ void collect_execute(const Host &h, const Options &o, Collected *out)
             "needs work/testsuites/gcc (src/scripts/fetch-testsuites.sh gcc)");
         return;
     }
-    Array<SkipEntry> table;
+    common::vector<SkipEntry> table;
     char *skip = text_format("%s/src/test/gcc-execute/skip.tsv", h.source_root);
     skip_table_read(skip, &table);
     Collector collector;

@@ -342,8 +342,8 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
 
             if (i + 1 < nl)
                 separator = " ";
-            port::file_write_bytes(errfd, lav[i], strlen(lav[i]));
-            port::file_write_bytes(errfd, separator, 1);
+            port::file_write_all(errfd, lav[i], strlen(lav[i]));
+            port::file_write_all(errfd, separator, 1);
         }
     if (!status)
         status = link(nl, lav_storage, ctx);

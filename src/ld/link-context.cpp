@@ -40,7 +40,7 @@ VPRIV ld::Context *context_create(FILE *error_stream, port::Dir directory_fd)
    is in the regions, which ld_regions_free unmaps) */
 VPRIV void context_destroy(ld::Context *ctx)
 {
-    free(ctx->inputs.lazy_symbols.v); /* the one malloc'ed field */
+    ctx->inputs.lazy_symbols.release(); /* the one malloc'ed field */
     free(ctx);
 }
 

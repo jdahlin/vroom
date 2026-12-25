@@ -5,6 +5,7 @@
  *         postfix-expression ( expression-list_opt )
  */
 #include <algorithm>
+#include "common/hash.h"
 #include "source-location.h"
 #include "../basic/dependent-base-lookup.h"
 #include "../template/templates.h"
@@ -429,7 +430,7 @@ static uint64_t parameters_key(ParameterList parameters)
             referred = compound.value().hashed();
         else if (auto class_ = type.class_declaration())
             referred = class_.value().hashed();
-        key = (key ^ referred) * 0x100000001b3;
+        key = common::hash_combine(key, referred);
     }
     return key;
 }

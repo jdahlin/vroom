@@ -1,0 +1,7 @@
+exit 1
+src/include/obj/obj.h: 0 places, its row in check-arenas.cpp says 1
+src/ld/a.cpp:2: struct Block {
+src/ld/a.cpp:6: struct Chunk { struct Chunk *before; };
+src/ld/a.cpp:7: class Slab
+src/ld/a.cpp:12: struct alignas(16) Aligned { Aligned *next; std::size_t size; };
+arenas: 4 written by hand: use common/block-arena.h (BlockArena), or common/region.h over reserved address space

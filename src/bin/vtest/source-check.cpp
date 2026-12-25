@@ -3,6 +3,7 @@
  */
 #include "source-check.h"
 #include <algorithm>
+#include <string_view>
 #include <stdarg.h>
 #include <stdio.h>
 #include <host/posix.h>
@@ -39,7 +40,7 @@ void walk(Context &c, const char *directory)
     free(full);
     if (!entries)
         return;
-    Array<char *> files, directories;
+    common::vector<char *> files, directories;
     while (const char *name = entries.next()) {
         if (name[0] == '.' && (!name[1] || (name[1] == '.' && !name[2])))
             continue;
@@ -49,20 +50,20 @@ void walk(Context &c, const char *directory)
         bool is_directory = stat(absolute, &st) == 0 && S_ISDIR(st.st_mode);
         free(absolute);
         if (is_directory)
-            directories.add() = relative;
+            directories.push_back(relative);
         else
-            files.add() = relative;
+            files.push_back(relative);
     }
-    qsort(files.v, static_cast<size_t>(files.n), sizeof(char *), compare_names);
-    qsort(directories.v, static_cast<size_t>(directories.n), sizeof(char *),
+    qsort(files.data(), files.size(), sizeof(char *), compare_names);
+    qsort(directories.data(), directories.size(), sizeof(char *),
           compare_names);
-    for (int i = 0; i < files.n; i++) {
+    for (int i = 0; i < std::ssize(files); i++) {
         size_t size = 0;
         char *absolute = c.path(files[i]);
         char *text = vtest_suite::file_text(absolute, &size);
         free(absolute);
         if (text) {
-            SourceFile &f = c.tree.add();
+            SourceFile &f = c.tree.emplace_back();
             f.path = files[i];
             f.text = text;
             f.size = size;
@@ -70,18 +71,18 @@ void walk(Context &c, const char *directory)
             free(files[i]);
         }
     }
-    for (int i = 0; i < directories.n; i++) {
+    for (int i = 0; i < std::ssize(directories); i++) {
         walk(c, directories[i]);
         free(directories[i]);
     }
-    free(files.v);
-    free(directories.v);
+    free(files.data());
+    free(directories.data());
 }
 
 void print_output(const Context &c)
 {
-    if (c.out_size)
-        fwrite(c.out, 1, c.out_size, stdout);
+    if (c.out.n)
+        fwrite(c.out.p, 1, c.out.n, stdout);
 }
 
 const char *verdict_name(int code)
@@ -93,7 +94,7 @@ const char *verdict_name(int code)
 
 int run_check(Check *check, Context &c)
 {
-    c.out_size = 0;
+    c.out.n = 0;
     return check->run(c);
 }
 
@@ -114,13 +115,14 @@ int selftest(Check *check, Context &c)
     fixture.root = vtest_suite::text_format("%s/%s/tree", c.root, base);
     fixture.check = true;
     fixture.verbose = true;
+    fixture.partial = true;
     walk(fixture, "src");
     int code = run_check(check, fixture);
     const char *shown = "";
-    if (fixture.out_size)
-        shown = fixture.out;
+    if (fixture.out.n)
+        shown = fixture.out.p;
     char *actual = vtest_suite::text_format(
-        "exit %d\n%.*s", code, static_cast<int>(fixture.out_size), shown);
+        "exit %d\n%.*s", code, static_cast<int>(fixture.out.n), shown);
     int result = 0;
     if (strcmp(actual, expected)) {
         fprintf(stderr,
@@ -157,18 +159,12 @@ void Context::print(const char *format, ...)
     va_copy(again, ap);
     int n = vsnprintf(nullptr, 0, format, ap);
     va_end(ap);
-    size_t need = out_size + static_cast<size_t>(n) + 2;
-    if (need > out_capacity) {
-        out_capacity = std::max<size_t>(need, out_capacity * 2);
-        out = static_cast<char *>(realloc(out, out_capacity));
-        if (!out)
-            abort();
+    if (n >= 0 && common::buffer_reserve(&out, static_cast<size_t>(n))) {
+        vsnprintf(out.p + out.n, static_cast<size_t>(n) + 1, format, again);
+        out.n += static_cast<size_t>(n);
     }
-    vsnprintf(out + out_size, out_capacity - out_size, format, again);
     va_end(again);
-    out_size += static_cast<size_t>(n);
-    out[out_size++] = '\n';
-    out[out_size] = 0;
+    common::buffer_append(&out, "\n", 1);
 }
 
 char *Context::path(const char *relative) const
@@ -197,7 +193,8 @@ bool selected(const Selection &s, const char *path)
     return has_suffix_in(path, s);
 }
 
-bool baseline_read(const Context &c, const char *name, Array<char *> *lines)
+bool baseline_read(const Context &c, const char *name,
+                   common::vector<char *> *lines)
 {
     char *relative = vtest_suite::text_format("src/scripts/%s.baseline", name);
     char *absolute = c.path(relative);
@@ -213,7 +210,7 @@ bool baseline_read(const Context &c, const char *name, Array<char *> *lines)
         if (end)
             *end = 0;
         if (*rest && *rest != '#')
-            lines->add() = vtest_suite::text_dup(rest);
+            lines->push_back(vtest_suite::text_dup(rest));
         if (!end)
             break;
         rest = end + 1;
@@ -356,13 +353,12 @@ int check_main(int argc, char **argv)
         else if (!name)
             name = a;
         else
-            c.files.add() = argv[i];
+            c.files.push_back(argv[i]);
     }
     if (!name) {
-        fprintf(
-            stderr,
-            "usage: vtest --check NAME|all [--check] [--bless] [--list] [-v] "
-            "[--selftest] [--root DIR] [FILE...]\nchecks:\n");
+        fprintf(stderr, "usage: vtest --check NAME[,NAME...]|all [--check] "
+                        "[--bless] [--list] [-v] "
+                        "[--selftest] [--root DIR] [FILE...]\nchecks:\n");
         for (Check *k = first_check; k; k = k->next)
             fprintf(stderr, "  %-18s %s\n", k->name, k->about);
         return 2;
@@ -370,13 +366,19 @@ int check_main(int argc, char **argv)
     if (!strcmp(argv[1], "gen")) /* vtest --gen NAME is the check gen-NAME */
         name = vtest_suite::text_format("gen-%s", name);
     bool all = !strcmp(name, "all");
-    Check *one = nullptr;
-    for (Check *k = first_check; k && !all; k = k->next)
-        if (!strcmp(k->name, name))
-            one = k;
-    if (!all && !one) {
-        fprintf(stderr, "vtest check: no check %s\n", name);
-        return 2;
+    common::Owned<common::vector<const Check *>> chosen;
+    for (std::string_view names = name; !all && !names.empty();) {
+        std::string_view one = names.substr(0, names.find(','));
+        names.remove_prefix(std::min(one.size() + 1, names.size()));
+        Check *k = first_check;
+        while (k && one != k->name)
+            k = k->next;
+        if (!k) {
+            fprintf(stderr, "vtest check: no check %.*s\n",
+                    static_cast<int>(one.size()), one.data());
+            return 2;
+        }
+        chosen.push_back(k);
     }
     double started = port::clock_seconds();
     if (!test)
@@ -388,7 +390,7 @@ int check_main(int argc, char **argv)
             if (!k->in_all)
                 continue;
             c.check = true;
-        } else if (k != one) {
+        } else if (!std::ranges::contains(chosen, k)) {
             continue;
         }
         double begun = port::clock_seconds();
@@ -409,6 +411,70 @@ int check_main(int argc, char **argv)
         printf("check all: %d failed (the tree read in %.3f s)\n", failed,
                read);
     return verdict(failed > 0);
+}
+
+static void print_line(Context &c, const SourceFile &f, size_t position,
+                       int line)
+{
+    const char *first = f.text + position, *last = first;
+    while (first > f.text && first[-1] != '\n')
+        first--;
+    while (*last && *last != '\n')
+        last++;
+    first = skip_space(first, last);
+    c.print("%s:%d: %.*s", f.path, line, static_cast<int>(last - first), first);
+}
+
+int refuse_code(Context &c, const ForbiddenCode &rule)
+{
+    const std::array skipped = {"src/test/", "src/headers/", "src/runtime/",
+                                "src/third_party/", rule.header};
+    constexpr std::array<const char *, 3> suffixes = {".cpp", ".h", ".inc"};
+    Selection s{.prefix = "src/",
+                .suffixes = suffixes.data(),
+                .suffix_count = suffixes.size(),
+                .skips = skipped.data(),
+                .skip_count = skipped.size()};
+    int found = 0;
+    bool outdated = false;
+    common::Owned<common::vector<size_t>> places;
+    for (const SourceFile &f : c.tree) {
+        if (!selected(s, f.path))
+            continue;
+        places.clear();
+        char *code = mask_code(f.text, f.size, ' ', 1, false);
+        rule.find(code, code + f.size, &places);
+        free(code);
+        int allowed = 0;
+        for (const Exception &e : rule.exceptions)
+            if (!strcmp(e.path, f.path))
+                allowed = e.places;
+        auto count = static_cast<int>(places.size());
+        if (count < allowed) {
+            c.print("%s: %d places, its row in %s says %d", f.path, count,
+                    rule.source, allowed);
+            outdated = true;
+        }
+        if (count <= allowed)
+            continue;
+        LineCounter lines = {.text = f.text};
+        for (size_t place : places)
+            print_line(c, f, place, lines.at(place));
+        found += count - allowed;
+    }
+    for (const Exception &e : rule.exceptions) {
+        if (c.partial || std::ranges::any_of(c.tree, [&](const SourceFile &f) {
+                return !strcmp(f.path, e.path);
+            }))
+            continue;
+        c.print("%s: no such file, but a row in %s", e.path, rule.source);
+        outdated = true;
+    }
+    if (found)
+        c.print("%s: %d %s: %s", rule.name, found, rule.what, rule.instead);
+    else
+        c.print("%s: 0 %s", rule.name, rule.what);
+    return verdict(found || outdated);
 }
 
 } // namespace vtest_check

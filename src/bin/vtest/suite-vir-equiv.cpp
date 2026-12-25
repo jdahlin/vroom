@@ -33,7 +33,7 @@ struct EquivContext {
     const char *name = nullptr, *triple = nullptr;
     char *root = nullptr, *headers = nullptr;
     const char *level = "-O2";
-    Array<char *> flags; /* --vflags */
+    common::vector<char *> flags; /* --vflags */
     port::Mutex lock = PORT_MUTEX_INIT;
     virtest::PassResults results = {}; /* of the whole run (under lock) */
     int rejected = 0;                  /* (under lock) */
@@ -82,17 +82,17 @@ char *judge_equiv(void *context, const Instance &instance)
     char *source = text_format("%s/src/test/%s", d->root, relative);
     size_t length = strlen(relative);
     bool cxx = length > 4 && !strcmp(relative + length - 4, ".cpp");
-    Array<char *> args;
-    args.add() = text_format("--target=%s", d->triple);
-    args.add() = text_dup(d->level);
-    args.add() = text_dup("-nostdinc");
-    args.add() = text_format("-I%s/src/test/rt/include", d->root);
-    args.add() = text_format("-isystem%s/freestanding", d->headers);
+    common::vector<char *> args;
+    args.push_back(text_format("--target=%s", d->triple));
+    args.push_back(text_dup(d->level));
+    args.push_back(text_dup("-nostdinc"));
+    args.push_back(text_format("-I%s/src/test/rt/include", d->root));
+    args.push_back(text_format("-isystem%s/freestanding", d->headers));
     for (const char *f :
          {"-fno-PIE", "-w", "-fno-strict-aliasing", "-ffp-contract=off"})
-        args.add() = text_dup(f);
+        args.push_back(text_dup(f));
     if (cxx) {
-        args.add() = text_dup("-std=c++20");
+        args.push_back(text_dup("-std=c++20"));
         size_t size = 0;
         if (char *text = file_text(source, &size)) {
             const char *program_path = source;
@@ -105,17 +105,18 @@ char *judge_equiv(void *context, const Instance &instance)
               "-Wno-error=implicit-int", "-Wno-error=int-conversion",
               "-Wno-error=incompatible-pointer-types", "-Wno-error=return-type",
               "-Wno-error=incompatible-function-pointer-types"})
-            args.add() = text_dup(f);
+            args.push_back(text_dup(f));
     }
-    for (int i = 0; i < d->flags.n; i++)
-        args.add() = text_dup(d->flags[i]);
+    for (int i = 0; i < std::ssize(d->flags); i++)
+        args.push_back(text_dup(d->flags[i]));
     for (const char *f : {"-fvir-dump-after=all", "-fvir-dump-only", "-S", "-o",
                           port::NULL_DEVICE})
-        args.add() = text_dup(f);
-    args.add() = source;
+        args.push_back(text_dup(f));
+    args.push_back(source);
     char *dump = nullptr;
-    int status = compile_capture(d->root, args.v, args.n, &dump);
-    for (int i = 0; i < args.n; i++)
+    int status = compile_capture(d->root, args.data(),
+                                 static_cast<int>(args.size()), &dump);
+    for (int i = 0; i < std::ssize(args); i++)
         free(args[i]);
     char *why = nullptr;
     if (!status) {
@@ -155,16 +156,16 @@ int run_equiv(EquivContext *d, const Host &h, const Options &o)
     const std::array<const char *, 2> suffixes = {".c", ".cpp"};
     for (const char *s : suites) {
         char *directory = text_format("%s/src/test/%s", h.source_root, s);
-        Array<char *> files;
+        common::vector<char *> files;
         files_below(directory, suffixes.data(), 2, &files);
-        for (int i = 0; i < files.n; i++)
+        for (int i = 0; i < std::ssize(files); i++)
             collector.test(text_format("%s/%s", s, files[i]));
         free(directory);
     }
     int status = collector_run(d->name, collector, judge_equiv, d, o, false);
     if (o.list)
         return status;
-    bool whole = !o.filters.n && !o.nodes.n && !o.failed_only;
+    bool whole = o.filters.empty() && o.nodes.empty() && !o.failed_only;
     if (whole && !d->results.count) {
         printf("FAIL %s: v++ rejected every source, nothing was compared\n",
                d->name);

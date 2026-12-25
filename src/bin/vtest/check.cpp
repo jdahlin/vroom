@@ -104,7 +104,7 @@ void record_verdict(Pool *pool, RunRecord *record, int i)
             run_record_result(record, id, "ERROR", "judge", 0,
                               "interrupted by the crash of another case");
     }
-    for (int i = 0; i < pool->picked.n;
+    for (int i = 0; i < std::ssize(pool->picked);
          i++) { /* (queued behind the crash: never started) */
         if (pool->verdicts[i].recorded)
             continue;
@@ -191,18 +191,18 @@ void cases_drop_needing(CheckCases *cases, const char *dir, const char *needle)
 {
     int kept = 0;
 
-    for (int i = 0; i < cases->names.n; i++) {
+    for (int i = 0; i < std::ssize(cases->names); i++) {
         char *path = text_format("%s/%s", dir, cases->names[i]);
         size_t length = 0;
         char *text = file_text(path, &length);
 
         if (text && strstr(text, needle))
-            cases->skipped.add() = text_format("%s: needs %s, not on this host",
-                                               cases->names[i], needle);
+            cases->skipped.push_back(text_format(
+                "%s: needs %s, not on this host", cases->names[i], needle));
         else
             cases->names[kept++] = cases->names[i];
     }
-    cases->names.n = kept;
+    cases->names.resize(static_cast<size_t>(kept));
 }
 
 int check_run(CheckCases *cases, const Options &o)
@@ -231,50 +231,53 @@ int check_run(CheckCases *cases, const Options &o)
                 line[--n] = 0;
             if (!*line)
                 continue;
-            for (int i = 0; i < cases->names.n; i++) {
+            for (int i = 0; i < std::ssize(cases->names); i++) {
                 if (!strcmp(cases->names[i], line)) {
                     if (o.list)
                         printf("%s\n", cases->names[i]);
-                    pool.picked.add() = i;
-                    pool.verdicts.add();
+                    pool.picked.push_back(i);
+                    pool.verdicts.emplace_back();
                     break;
                 }
             }
         }
         free(text);
     } else {
-        for (int i = 0; i < cases->names.n; i++) {
+        for (int i = 0; i < std::ssize(cases->names); i++) {
             if (!matches(o, cases->names[i]))
                 continue;
             if (o.list)
                 printf("%s\n", cases->names[i]);
-            pool.picked.add() = i;
-            pool.verdicts.add();
+            pool.picked.push_back(i);
+            pool.verdicts.emplace_back();
         }
     }
     if (o.list) {
         if (o.why)
-            for (int i = 0; i < cases->skipped.n; i++)
+            for (int i = 0; i < std::ssize(cases->skipped); i++)
                 printf("dropped %s\n", cases->skipped[i]);
         fprintf(stderr, "%s: %d collected, %d dropped\n", cases->suite,
-                pool.picked.n, cases->skipped.n);
-        if (!pool.picked.n)
+                static_cast<int>(pool.picked.size()),
+                static_cast<int>(cases->skipped.size()));
+        if (pool.picked.empty())
             return 5; /* pytest's: no tests were collected */
         return 0;
     }
-    if (!pool.picked.n) {
+    if (pool.picked.empty()) {
         fprintf(stderr, "%s: no case collected (%d dropped)\n", cases->suite,
-                cases->skipped.n);
+                static_cast<int>(cases->skipped.size()));
         return 5; /* pytest's: no tests were collected */
     }
-    int width = std::max(1, std::min(o.jobs, pool.picked.n));
+    int width =
+        std::max(1, std::min(o.jobs, static_cast<int>(pool.picked.size())));
     if (o.replay)
         width = 1;
-    if (!o.replay && o.order == Options::Order::Seed && pool.picked.n > 1) {
+    if (!o.replay && o.order == Options::Order::Seed &&
+        std::ssize(pool.picked) > 1) {
         uint64_t s = o.seed;
         if (s == 0)
             s = 0x9e3779b97f4a7c15ULL;
-        for (int i = pool.picked.n - 1; i > 0; i--) {
+        for (int i = static_cast<int>(pool.picked.size()) - 1; i > 0; i--) {
             s ^= s << 13;
             s ^= s >> 7;
             s ^= s << 17;
@@ -290,7 +293,7 @@ int check_run(CheckCases *cases, const Options &o)
                     o.record);
             return 2;
         }
-        for (int i = 0; i < pool.picked.n; i++)
+        for (int i = 0; i < std::ssize(pool.picked); i++)
             run_record_case(&record, cases->names[pool.picked[i]]);
         fflush(record.file); /* the selection is on disk before anything runs */
     }
@@ -308,34 +311,34 @@ int check_run(CheckCases *cases, const Options &o)
             port::fault_handlers_install(port::FaultCrashes, crash_handler,
                                          {.stay_unmasked = true});
         }
-        port::task_parallel_for(static_cast<size_t>(pool.picked.n), width,
-                                judge_item, &pool, 0);
+        port::task_parallel_for(pool.picked.size(), width, judge_item, &pool,
+                                0);
         if (o.record) {
             port::fault_handlers_default(port::FaultCrashes);
             pool.live = nullptr;
         }
     }
     int failed = 0, not_run = 0, skipped = 0;
-    Array<char *> selected, failed_now, passed_now, skipped_now;
-    for (int i = 0; i < pool.picked.n; i++) {
+    common::vector<char *> selected, failed_now, passed_now, skipped_now;
+    for (int i = 0; i < std::ssize(pool.picked); i++) {
         const char *why = pool.verdicts[i].why;
         record_verdict(&pool, &record, i);
         if (!pool.verdicts[i].judged) {
             not_run++; /* -x stopped before it, or its worker was lost; an earlier failure stays recorded */
             continue;
         }
-        selected.add() = cases->names[pool.picked[i]];
+        selected.push_back(cases->names[pool.picked[i]]);
         if (!why) {
-            passed_now.add() = cases->names[pool.picked[i]];
+            passed_now.push_back(cases->names[pool.picked[i]]);
             continue;
         }
         if (!verdict_is_failure(why)) {
-            skipped_now.add() = cases->names[pool.picked[i]];
+            skipped_now.push_back(cases->names[pool.picked[i]]);
             skipped++;
             /* UNSUPPORTED: a skip, as pytest's, not a failure */
         } else {
             failed++;
-            failed_now.add() = cases->names[pool.picked[i]];
+            failed_now.push_back(cases->names[pool.picked[i]]);
         }
         if (!o.quiet) {
             const char *label = marker_label(&why);
@@ -357,15 +360,15 @@ int check_run(CheckCases *cases, const Options &o)
                 printf("PASSED %s\n", n);
     }
     if (o.durations >= 0) {
-        Array<int> order;
-        for (int i = 0; i < pool.picked.n; i++)
+        common::vector<int> order;
+        for (int i = 0; i < std::ssize(pool.picked); i++)
             if (pool.verdicts[i].judged)
-                order.add() = i;
-        std::sort(order.v, order.v + order.n, [&](int a, int b) {
+                order.push_back(i);
+        std::sort(order.begin(), order.end(), [&](int a, int b) {
             return pool.verdicts[a].milliseconds >
                    pool.verdicts[b].milliseconds;
         });
-        int shown = order.n;
+        int shown = static_cast<int>(order.size());
         if (o.durations > 0 && o.durations < shown)
             shown = o.durations;
         if (shown)
@@ -381,12 +384,13 @@ int check_run(CheckCases *cases, const Options &o)
         snprintf(skipped_text.data(), skipped_text.size(), ", %d skipped",
                  skipped);
     printf("%s: %d passed, %d failed%s, %d not run, %d dropped  (%.2f s)\n",
-           cases->suite, pool.picked.n - failed - not_run - skipped, failed,
-           skipped_text.data(), not_run, cases->skipped.n,
-           port::clock_seconds() - t0);
+           cases->suite,
+           static_cast<int>(pool.picked.size()) - failed - not_run - skipped,
+           failed, skipped_text.data(), not_run,
+           static_cast<int>(cases->skipped.size()), port::clock_seconds() - t0);
     bool archived = run_record_end(&record, true);
     /* every case skipped itself: nothing was tested, as when none was collected */
-    if (archived && skipped == pool.picked.n) {
+    if (archived && skipped == std::ssize(pool.picked)) {
         fprintf(stderr, "%s: every selected case is unsupported here\n",
                 cases->suite);
         return 5;
@@ -461,7 +465,7 @@ namespace
 
 void files_walk(const char *root, const char *relative,
                 const char *const *suffixes, int suffix_count,
-                Array<char *> *out)
+                common::vector<char *> *out)
 {
     char *dir = text_dup(root);
     if (relative[0]) {
@@ -488,7 +492,7 @@ void files_walk(const char *root, const char *relative,
                     size_t sl = strlen(suffixes[s]);
                     if (length >= sl &&
                         !strcmp(rel + length - sl, suffixes[s])) {
-                        out->add() = text_dup(rel);
+                        out->push_back(text_dup(rel));
                         break;
                     }
                 }
@@ -508,11 +512,11 @@ bool path_less(const char *a, const char *b)
 } // namespace
 
 void files_below(const char *dir, const char *const *suffixes, int suffix_count,
-                 Array<char *> *out)
+                 common::vector<char *> *out)
 {
-    int first = out->n;
+    int first = static_cast<int>(out->size());
     files_walk(dir, "", suffixes, suffix_count, out);
-    std::sort(out->v + first, out->v + out->n, path_less);
+    std::sort(out->data() + first, out->end(), path_less);
 }
 
 /* the text of function NAME in the assembly: after its label up to its .size line; null when missing */

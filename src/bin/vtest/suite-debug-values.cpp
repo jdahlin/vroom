@@ -84,17 +84,17 @@ char *debug_values_render(const char *base, const char *argument)
     char *output = command_output(command);
     /* name -> value: a line "@NAME=VALUE" (or "@NAME VALUE") */
     char *text = text_dup("");
-    Array<char *> asked;
+    common::vector<char *> asked;
     list = text_dup(names);
     for (char *r = list, *word = nullptr; (word = strsep(&r, " "));)
         if (*word)
-            asked.add() = word;
+            asked.push_back(word);
     list = text_dup(types);
     for (char *r = list, *word = nullptr; (word = strsep(&r, " "));)
         if (*word)
-            asked.add() = text_format("type:%s", word);
-    for (int i = 0; i < asked.n; i++) {
-        char *needle = text_format("@%s=", asked.v[i]);
+            asked.push_back(text_format("type:%s", word));
+    for (int i = 0; i < std::ssize(asked); i++) {
+        char *needle = text_format("@%s=", asked[i]);
         const char *value = "(missing)";
         char *found = nullptr;
         for (char *at = output; output && (at = strstr(at, needle));) {
@@ -112,7 +112,7 @@ char *debug_values_render(const char *base, const char *argument)
             value = addresses_masked(
                 strndup(start, static_cast<size_t>(end - start)));
         }
-        text = text_format("%s%s %s\n", text, asked.v[i], value);
+        text = text_format("%s%s %s\n", text, asked[i], value);
     }
     return text;
 }
@@ -164,41 +164,41 @@ void collect_debug_values(const Host &h, const Options &o, Collected *out)
                                 choose_text(direct != 0, " direct", "")))
                             .source(path)
                             .directory(directory);
-                    Array<char *> compile;
+                    common::vector<char *> compile;
                     for (const char *a : {"v++", "-g"})
-                        compile.add() = text_dup(a);
-                    compile.add() = text_dup(level);
-                    compile.add() = text_dup("-w");
+                        compile.push_back(text_dup(a));
+                    compile.push_back(text_dup(level));
+                    compile.push_back(text_dup("-w"));
                     if (!cxx) {
-                        compile.add() = text_dup("-isystem");
-                        compile.add() =
-                            text_format("%s/freestanding", h.headers);
+                        compile.push_back(text_dup("-isystem"));
+                        compile.push_back(
+                            text_format("%s/freestanding", h.headers));
                     }
                     if (direct)
-                        compile.add() = text_dup("-fvir-cxx=only");
+                        compile.push_back(text_dup("-fvir-cxx=only"));
                     for (const char *a : {"-c"})
-                        compile.add() = text_dup(a);
-                    compile.add() = text_dup(names[i]);
-                    compile.add() = text_dup("-o");
-                    compile.add() = text_dup("@OBJECT@");
+                        compile.push_back(text_dup(a));
+                    compile.push_back(text_dup(names[i]));
+                    compile.push_back(text_dup("-o"));
+                    compile.push_back(text_dup("@OBJECT@"));
                     test.probe({.argv = {}, .expectation = ""});
                     for (char *a : compile)
                         test.probe_argument(a);
-                    Array<char *> link;
+                    common::vector<char *> link;
                     for (const char *a :
                          {"vlink", "-no-pie", "--eh-frame-hdr",
                           "--dynamic-linker", "/lib64/ld-linux-x86-64.so.2"})
-                        link.add() = text_dup(a);
+                        link.push_back(text_dup(a));
                     for (const char *a : {h.crt1, h.crti, h.crtbegin})
-                        link.add() = text_dup(a);
-                    link.add() = text_dup("@OBJECT@");
+                        link.push_back(text_dup(a));
+                    link.push_back(text_dup("@OBJECT@"));
                     if (cxx && h.libstdcxx)
-                        link.add() = text_dup(h.libstdcxx);
+                        link.push_back(text_dup(h.libstdcxx));
                     for (const char *a : {h.libgcc, h.libgcc_s, h.libm, h.libc,
                                           h.libc_nonshared, h.crtend, h.crtn})
-                        link.add() = text_dup(a);
-                    link.add() = text_dup("-o");
-                    link.add() = text_dup("@ALT_OBJECT@");
+                        link.push_back(text_dup(a));
+                    link.push_back(text_dup("-o"));
+                    link.push_back(text_dup("@ALT_OBJECT@"));
                     test.probe({.argv = {},
                                 .expectation = "",
                                 .checks = check_silent,

@@ -34,12 +34,12 @@ struct Row {
 
 struct Job {
     char *path = nullptr;
-    Array<Row> rows;
+    common::vector<Row> rows;
 };
 
 struct Settings {
     char *vxx = nullptr;
-    Array<Job> *jobs = nullptr;
+    common::vector<Job> *jobs = nullptr;
 };
 
 Settings settings;
@@ -52,22 +52,10 @@ void run_vxx(void *, size_t index)
                                  "-fcxx-dump=syntax-conformance '%s' "
                                  "2>/dev/null",
                                  settings.vxx, job.path);
-    FILE *p = popen(command, "r");
+    char *out = vtest_suite::command_output(command);
     free(command);
-    if (!p)
+    if (!out)
         return;
-    size_t n = 0, cap = 1 << 14;
-    char *out = static_cast<char *>(malloc(cap));
-    size_t got = 0;
-    while ((got = fread(out + n, 1, cap - n - 1, p)) > 0) {
-        n += got;
-        if (cap - n < 2) {
-            cap *= 2;
-            out = static_cast<char *>(realloc(out, cap));
-        }
-    }
-    out[n] = 0;
-    pclose(p);
     for (char *rest = out, *line = nullptr; (line = strsep(&rest, "\n"));) {
         std::array<char *, 5> words = {};
         size_t count = 0;
@@ -85,7 +73,7 @@ void run_vxx(void *, size_t index)
         }
         if (count != 4)
             continue;
-        Row &r = job.rows.add();
+        Row &r = job.rows.emplace_back();
         r.key =
             vtest_suite::text_format("%s %s %s", words[0], words[1], words[2]);
         r.first = vtest_suite::text_dup(words[3]);
@@ -94,7 +82,7 @@ void run_vxx(void *, size_t index)
 }
 
 /* every .cpp below DIR */
-void walk_cpp(const char *dir, Array<char *> *out)
+void walk_cpp(const char *dir, common::vector<char *> *out)
 {
     port::DirList entries(dir);
     if (!entries)
@@ -107,7 +95,7 @@ void walk_cpp(const char *dir, Array<char *> *out)
         if (stat(path, &st) == 0 && S_ISDIR(st.st_mode))
             walk_cpp(path, out);
         else if (ends_with(path, ".cpp"))
-            out->add() = path;
+            out->push_back(path);
     }
 }
 
@@ -146,9 +134,9 @@ int run_conformance(Context &c)
     }
     settings.vxx = vxx;
     bool suites = false;
-    for (int i = 0; i < c.files.n; i++)
+    for (int i = 0; i < std::ssize(c.files); i++)
         suites = suites || !strcmp(c.files[i], "--suites");
-    Array<char *> files;
+    common::vector<char *> files;
     char *own = vtest_suite::text_format("%s/src/test/cxx", root);
     walk_cpp(own, &files);
     if (suites) {
@@ -166,39 +154,38 @@ int run_conformance(Context &c)
             walk_cpp(dir, &files);
         }
     }
-    std::sort(files.v, files.v + files.n, string_less);
-    Array<Job> jobs;
-    for (int i = 0; i < files.n; i++)
-        jobs.add().path = files[i];
+    std::sort(files.begin(), files.end(), string_less);
+    common::vector<Job> jobs;
+    for (int i = 0; i < std::ssize(files); i++)
+        jobs.emplace_back().path = files[i];
     settings.jobs = &jobs;
     int width = c.jobs;
     if (width <= 0)
         width = static_cast<int>(port::online_cpus());
     port::task_budget_set(width);
-    port::task_parallel_for(static_cast<size_t>(jobs.n), width, run_vxx,
-                            nullptr, 0);
-    Array<Count> counts;
+    port::task_parallel_for(jobs.size(), width, run_vxx, nullptr, 0);
+    common::vector<Count> counts;
     int total = 0;
-    for (int i = 0; i < jobs.n; i++) {
-        for (int k = 0; k < jobs[i].rows.n; k++) {
+    for (int i = 0; i < std::ssize(jobs); i++) {
+        for (int k = 0; k < std::ssize(jobs[i].rows); k++) {
             const Row &r = jobs[i].rows[k];
             total++;
             bool found = false;
-            for (int m = 0; m < counts.n && !found; m++) {
+            for (int m = 0; m < std::ssize(counts) && !found; m++) {
                 if (!strcmp(counts[m].key, r.key)) {
                     counts[m].n++;
                     found = true;
                 }
             }
             if (!found) {
-                Count &n = counts.add();
+                Count &n = counts.emplace_back();
                 n.key = r.key;
                 n.first = r.first;
                 n.n = 1;
             }
         }
     }
-    for (int i = 1; i < counts.n;
+    for (int i = 1; i < std::ssize(counts);
          i++) { /* a stable insertion sort: most_common's order */
         Count moving = counts[i];
         int k = i;
@@ -208,13 +195,13 @@ int run_conformance(Context &c)
         }
         counts[k] = moving;
     }
-    for (int i = 0; i < counts.n; i++)
+    for (int i = 0; i < std::ssize(counts); i++)
         c.print("%6d %s  (first at %s)", counts[i].n, counts[i].key,
                 counts[i].first);
     c.print("cxx-syntax-conformance: %d files, %d nodes not as the grammar has "
             "them",
-            files.n, total);
-    return verdict(counts.n > 0);
+            static_cast<int>(files.size()), total);
+    return verdict(!counts.empty());
 }
 
 Check syntax_conformance = {

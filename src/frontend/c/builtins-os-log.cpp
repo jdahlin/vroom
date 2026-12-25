@@ -28,21 +28,21 @@ CC_PRIVATE uint32_t builtin_os_log_build(cc::Context *c, int id, uint32_t loc)
     } else {
         first = 0;
     }
-    if (args.n < first + 1) {
+    if (args.size() < first + 1) {
         cc::builtin_arity_check(c, loc, first + 1, &args);
         return cc::node_error_new(c, loc);
     }
-    uint32_t s = args.v[first];
+    uint32_t s = args[first];
     while (AST_NODE(s)->op == cc::AstNodeCast)
         s = AST_NODE(s)->a;
     if (AST_NODE(s)->op != cc::AstNodeString) {
-        cc::report_error(c, AST_NODE(args.v[first])->loc,
+        cc::report_error(c, AST_NODE(args[first])->loc,
                          "os_log() format must be a string literal");
         return cc::node_error_new(c, loc);
     }
     const char *f = c->strs[AST_NODE(s)->a].s;
-    uint32_t *va = args.v + first + 1;
-    unsigned nva = args.n - first - 1;
+    uint32_t *va = args.data() + first + 1;
+    unsigned nva = args.size() - first - 1;
     for (auto &entry : common::vspan(va, nva))
         entry = cc::builtin_os_log_argument(c, entry);
     cc::OsLogLayout layout = cc::os_log_layout({f, strlen(f)}, nva);
@@ -59,12 +59,12 @@ CC_PRIVATE uint32_t builtin_os_log_build(cc::Context *c, int id, uint32_t loc)
 
     /* ({ unsigned char *p = buf; p[0] = summary; ...; *(AST_TYPE *)(p + k) = arg; ...; (void *)p; }) */
     cc::IdList body;
-    cc::id_list_init(&body);
+    cc::id_list_init(c, &body);
     cc::AstQualifiedType u8p =
         cc::type_pointer(c, cc::type_basic(cc::AstTypeUnsignedChar));
-    uint32_t buf = cc::node_rvalue(c, cc::conversion_decay(c, args.v[0]));
+    uint32_t buf = cc::node_rvalue(c, cc::conversion_decay(c, args[0]));
     if (!cc::type_is_pointer(c, AST_NODE(buf)->ty)) {
-        cc::report_error(c, AST_NODE(args.v[0])->loc,
+        cc::report_error(c, AST_NODE(args[0])->loc,
                          "os_log() buffer must be a pointer");
         return cc::node_error_new(c, loc);
     }
@@ -129,8 +129,8 @@ CC_PRIVATE uint32_t builtin_os_log_build(cc::Context *c, int id, uint32_t loc)
     cc::lowering_statement_append(
         c, &body, cc::cast_insert(c, cc::node_rvalue(c, p), vp, cc::AstCastNop),
         loc);
-    uint32_t block = cc::statement_new(c, cc::AstNodeBlock, loc, 0,
-                                       cc::id_list_freeze(c, &body), body.n);
+    uint32_t block = cc::statement_new(
+        c, cc::AstNodeBlock, loc, 0, cc::id_list_freeze(c, &body), body.size());
     uint32_t out = cc::node_new(c, cc::AstNodeStatementExpression, vp, loc);
     AST_NODE(out)->a = block;
     return out;

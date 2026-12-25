@@ -136,18 +136,18 @@ static inline bool token_starts_directive(const lex::Token *t)
 static pp::Skeleton *skeleton_build(const lex::File *f)
 {
     const lex::Token *t = f->tok;
-    uint32_t n = f->ntok, count = 0, sp = 0, *stk;
+    uint32_t n = f->ntok, sp = 0, *stk;
     auto *fi =
         static_cast<pp::Skeleton *>(pp::shared_allocate(sizeof(pp::Skeleton)));
     pp::DirectiveSpan *d;
 
     /* Keep just the directive positions. The second pass only needs
 	 * these tokens and their lines, even in a large amalgamation. */
-    uint32_t *positions = nullptr;
-    size_t capacity = 0;
+    common::vector<uint32_t> positions;
     for (uint32_t i = 0; i < n; i++)
         if (pp::token_starts_directive(&t[i]))
-            VVECTOR_APPEND(positions, count, capacity, i);
+            positions.push_back(i);
+    uint32_t count = positions.size();
     d = static_cast<pp::DirectiveSpan *>(
         pp::shared_allocate((static_cast<size_t>(count) + 1) * sizeof(*d)));
     stk = static_cast<uint32_t *>(
@@ -192,7 +192,7 @@ static pp::Skeleton *skeleton_build(const lex::File *f)
         fi->unbalanced = 2,
         fi->unbalanced_token = d[stk[sp - 1]].hash_token + 1;
     free(stk);
-    free(positions);
+    positions.release();
     fi->directives = d;
     fi->macros = static_cast<std::atomic<const pp::Macro *> *>(
         pp::shared_allocate((static_cast<size_t>(count) + 1) *

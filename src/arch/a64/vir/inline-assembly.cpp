@@ -10,7 +10,7 @@ namespace codegen
 {
 
 /* an SVE operand's load or store (descriptor d) as text */
-VPRIV void a64_vir_sve_access(common::Tbuf *rb, const char *op, uint32_t d)
+VPRIV void a64_vir_sve_access(common::Buffer *rb, const char *op, uint32_t d)
 {
     common::vtext_string_append(rb, op);
     common::vtext_char_append(rb, '\t');
@@ -29,7 +29,7 @@ VPRIV void a64_vir_sve_access(common::Tbuf *rb, const char *op, uint32_t d)
 
 /* a 16-byte register operand's pair (descriptor d: its first register in
    bits 27 and up) loaded or stored at its address */
-VPRIV void a64_vir_pair_access(common::Tbuf *rb, const char *op, uint32_t d)
+VPRIV void a64_vir_pair_access(common::Buffer *rb, const char *op, uint32_t d)
 {
     common::vtext_string_append(rb, op);
     common::vtext_char_append(rb, '\t');
@@ -45,7 +45,7 @@ VPRIV void a64_vir_pair_access(common::Tbuf *rb, const char *op, uint32_t d)
 }
 
 /* between descriptor d's stand-in and the register the template names */
-static void a64_vir_stand_in_move(common::Tbuf *rb, bool load, uint32_t d)
+static void a64_vir_stand_in_move(common::Buffer *rb, bool load, uint32_t d)
 {
     int from = vir_asm_template_register(d),
         to = VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d));
@@ -182,7 +182,7 @@ VPRIV void a64_vir_asm_lower(A64VirContext *context, uint32_t b,
             a64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
         }
     }
-    common::Tbuf *rb = &e->raw;
+    common::Buffer *rb = &e->raw;
     size_t start = rb->n;
     /* asm goto with outputs: the template's labels are trampolines in the
        text that store the outputs (lower-asm.cpp), as the fallthrough does */

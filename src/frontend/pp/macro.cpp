@@ -1,5 +1,7 @@
 /* vcc preprocessor: the macro table, #define, content-canonical macros */
+#include "common/hash.h"
 #include "common/attributes.h"
+#include "common/hash-table.h"
 #include "pp-internal.h"
 
 /* ---- content-canonical macros (definitions in the main file and <built-in>) ---- */
@@ -14,9 +16,9 @@ const lex::Token macro_empty_body[1] = {0};
 
 static uint32_t macro_hash(const pp::Macro *m)
 {
-    uint64_t h = m->name * 0x9E3779B97F4A7C15ull ^
-                 (static_cast<uint64_t>(m->kind) << 8 | m->flags |
-                  static_cast<uint64_t>(m->parameter_count) << 16);
+    uint64_t h = common::hash_combine(
+        m->name, static_cast<uint64_t>(m->kind) << 8 | m->flags |
+                     static_cast<uint64_t>(m->parameter_count) << 16);
 
     for (uint32_t j = 0; j < m->body_count; j++) {
         const lex::Token *v = &m->body[j];
@@ -28,11 +30,11 @@ static uint32_t macro_hash(const pp::Macro *m)
         if (m->parameter_indices)
             x |= m->parameter_indices[j] << 16;
 
-        h = (h ^ x) * 0x100000001B3ull;
-        h = (h ^ common::intern_hash(m->source + v->off, v->len)) *
-            0x100000001B3ull;
+        h = common::hash_combine(
+            h, common::pair_key(
+                   x, common::intern_hash(m->source + v->off, v->len)));
     }
-    return static_cast<uint32_t>(h ^ h >> 32);
+    return static_cast<uint32_t>(h);
 }
 
 static bool macro_is_same(const pp::Macro *a, const pp::Macro *b)
@@ -60,76 +62,67 @@ static bool macro_is_same(const pp::Macro *a, const pp::Macro *b)
 static const pp::Macro *macro_canonical_get(const pp::Macro *m)
 {
     uint32_t h = pp::macro_hash(m);
-    pp::Macro *c = nullptr;
 
-    for (uint32_t i = h >> (32 - PP_MACRO_CANONICAL_TABLE_BITS), k = 0; k < 64;
-         i = (i + 1) & ((1u << PP_MACRO_CANONICAL_TABLE_BITS) - 1), k++) {
-        const pp::Macro *e = std::atomic_load_explicit(
-            &pp::macro_canonical_table[i], std::memory_order_acquire);
-
-        if (!e) {
-            if (!c) {
-                /* a copy in shared memory: body tokens rebased on a copy of their text */
-                uint32_t lo;
-                if (m->body_count) {
-                    lo = m->body[0].off;
-                } else {
-                    lo = 0;
-                }
-                uint32_t hi;
-                if (m->body_count) {
-                    hi = m->body[m->body_count - 1].off +
-                         m->body[m->body_count - 1].len;
-                } else {
-                    hi = 0;
-                }
-                char *t =
-                    static_cast<char *>(pp::shared_allocate(hi - lo + 64));
-                auto *v = static_cast<lex::Token *>(
-                    m->body_count
-                        ? pp::shared_allocate(m->body_count *
-                                              sizeof(lex::Token))
-                        : VUNCONST(lex::Token *, pp::macro_empty_body));
-
-                memcpy(t, m->source + lo, hi - lo);
-                memset(t + (hi - lo), 0, 64);
-                for (uint32_t j = 0; j < m->body_count; j++) {
-                    v[j] = m->body[j];
-                    v[j].off -= lo;
-                }
-                c = static_cast<pp::Macro *>(pp::shared_allocate(sizeof(*c)));
-                *c = *m;
-                c->body = v;
-                c->source = t;
-                c->hash = h;
-                if (m->parameter_list_count) {
-                    /* -dM spells the parameters from these tokens: they live in the TU's buffer, which the
-                       next job reuses */
-                    auto *q = static_cast<lex::Token *>(pp::shared_allocate(
-                        m->parameter_list_count * sizeof(lex::Token)));
-
-                    memcpy(q, m->parameter_list,
-                           m->parameter_list_count * sizeof(lex::Token));
-                    c->parameter_list = q;
-                }
-                if (m->parameter_indices) {
-                    auto *x = static_cast<uint32_t *>(pp::shared_allocate(
-                        sizeof(uint32_t) * (m->body_count + 1)));
-
-                    memcpy(x, m->parameter_indices,
-                           sizeof(uint32_t) * m->body_count);
-                    c->parameter_indices = x;
-                }
+    /* (null: the table is crowded here, the per-TU one is kept) */
+    return common::atomic_table_get(
+        pp::macro_canonical_table, PP_MACRO_CANONICAL_TABLE_BITS,
+        uint64_t{h} << 32, 64,
+        [&](const pp::Macro *e) {
+            return e->hash == h && pp::macro_is_same(e, m);
+        },
+        [&] {
+            /* a copy in shared memory: body tokens rebased on a copy of their text */
+            uint32_t lo;
+            if (m->body_count) {
+                lo = m->body[0].off;
+            } else {
+                lo = 0;
             }
-            if (std::atomic_compare_exchange_strong_explicit(
-                    &pp::macro_canonical_table[i], &e, c,
-                    std::memory_order_acq_rel, std::memory_order_acquire))
-                return c;
-        }
-        if (e->hash == h && pp::macro_is_same(e, m))
-            return e;
-    }
-    return nullptr; /* table crowded here: keep the per-TU one */
+            uint32_t hi;
+            if (m->body_count) {
+                hi = m->body[m->body_count - 1].off +
+                     m->body[m->body_count - 1].len;
+            } else {
+                hi = 0;
+            }
+            char *t = static_cast<char *>(pp::shared_allocate(hi - lo + 64));
+            auto *v = static_cast<lex::Token *>(
+                m->body_count
+                    ? pp::shared_allocate(m->body_count * sizeof(lex::Token))
+                    : VUNCONST(lex::Token *, pp::macro_empty_body));
+
+            memcpy(t, m->source + lo, hi - lo);
+            memset(t + (hi - lo), 0, 64);
+            for (uint32_t j = 0; j < m->body_count; j++) {
+                v[j] = m->body[j];
+                v[j].off -= lo;
+            }
+            auto *c = static_cast<pp::Macro *>(
+                pp::shared_allocate(sizeof(pp::Macro)));
+            *c = *m;
+            c->body = v;
+            c->source = t;
+            c->hash = h;
+            if (m->parameter_list_count) {
+                /* -dM spells the parameters from these tokens: they live in the TU's buffer, which the
+               next job reuses */
+                auto *q = static_cast<lex::Token *>(pp::shared_allocate(
+                    m->parameter_list_count * sizeof(lex::Token)));
+
+                memcpy(q, m->parameter_list,
+                       m->parameter_list_count * sizeof(lex::Token));
+                c->parameter_list = q;
+            }
+            if (m->parameter_indices) {
+                auto *x = static_cast<uint32_t *>(pp::shared_allocate(
+                    sizeof(uint32_t) * (m->body_count + 1)));
+
+                memcpy(x, m->parameter_indices,
+                       sizeof(uint32_t) * m->body_count);
+                c->parameter_indices = x;
+            }
+            return c;
+        });
 }
 
 /* -Wvariadic-macros (-pedantic): "#define M(args...)"; out of line, pp_macro_define() is hot */
@@ -213,30 +206,17 @@ static bool va_opt_check(pp::Context *p, const pp::PpContext *c,
 static VNOINLINE VCOLD void unused_macro_add(pp::Context *p, uint32_t id,
                                              uint32_t loc)
 {
-    if (p->unused_macro_count == p->unused_macro_capacity) {
-        uint32_t capacity = p->unused_macro_capacity * 2 + 32;
-        auto *grown = static_cast<pp::UnusedMacro *>(common::arena_alloc(
-            &p->permanent_region, capacity * sizeof(pp::UnusedMacro)));
-
-        if (p->unused_macro_count)
-            memcpy(grown, p->unused_macros,
-                   p->unused_macro_count * sizeof(pp::UnusedMacro));
-        p->unused_macros = grown;
-        p->unused_macro_capacity = capacity;
-    }
-    p->unused_macros[p->unused_macro_count++] = {.id = id, .loc = loc};
+    p->unused_macros.push_back({.id = id, .loc = loc});
 }
 
 /* the candidate of id, taken off the list: its place in the source, or 0 */
 static uint32_t unused_macro_take(pp::Context *p, uint32_t id)
 {
-    for (uint32_t i = 0; i < p->unused_macro_count; i++)
+    for (uint32_t i = 0; i < p->unused_macros.size(); i++)
         if (p->unused_macros[i].id == id) {
             uint32_t loc = p->unused_macros[i].loc;
 
-            p->unused_macro_count--;
-            memmove(p->unused_macros + i, p->unused_macros + i + 1,
-                    (p->unused_macro_count - i) * sizeof(pp::UnusedMacro));
+            p->unused_macros.erase(p->unused_macros.begin() + i);
             return loc;
         }
     return 0;
@@ -271,11 +251,11 @@ VPRIV VNOINLINE void unused_macro_end(pp::Context *p, uint32_t id)
 
 VPRIV VNOINLINE VCOLD void unused_macros_report(pp::Context *p)
 {
-    uint32_t n = p->unused_macro_count;
+    auto unused = p->unused_macros;
 
-    p->unused_macro_count = 0;
-    for (uint32_t i = 0; i < n; i++)
-        pp::unused_macro_warn(p, p->unused_macros[i].loc);
+    p->unused_macros.clear();
+    for (const pp::UnusedMacro &macro : unused)
+        pp::unused_macro_warn(p, macro.loc);
 }
 
 VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
@@ -325,9 +305,9 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
            and allocates them shared */
         bool shared = site || p->options->cxx;
         auto *n = static_cast<pp::Macro *>(
-            shared
-                ? pp::shared_allocate(sizeof(pp::Macro))
-                : common::arena_alloc(&p->permanent_region, sizeof(pp::Macro)));
+            shared ? pp::shared_allocate(sizeof(pp::Macro))
+                   : common::region_alloc(&p->permanent_region,
+                                          sizeof(pp::Macro)));
 
         void *(*selected)(void *, size_t);
         if (shared) {
@@ -433,7 +413,7 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
                 pp::macro_note_at(p, om, nloc, "previous definition is here");
         }
     }
-    if (p->unused_macro_count) [[unlikely]]
+    if (!p->unused_macros.empty()) [[unlikely]]
         pp::unused_macro_end(p, m->name);
     if (p->prefix) [[unlikely]]
         pp::prefix_macro_defined(p, m->name);

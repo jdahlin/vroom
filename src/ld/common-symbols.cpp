@@ -26,7 +26,7 @@ VPRIV void common_symbols_replace(ld::Context *ctx)
             ctx->symbols.globals[g].size = 0, ctx->symbols.globals[g].value = 1,
             ctx->symbols.globals[g].object = LD_NONE;
     for (uint32_t i = 0; i < ctx->inputs.real_object_count; i++) {
-        ld::Object *o = ctx->inputs.objects.v[i];
+        ld::Object *o = ctx->inputs.objects[i];
 
         for (uint32_t k = o->file_bytes ? o->first_global_index : 0;
              o->file_bytes && k < o->symbol_count; k++) {
@@ -45,7 +45,7 @@ VPRIV void common_symbols_replace(ld::Context *ctx)
         }
     }
     for (uint32_t i = 0; i < ctx->inputs.real_object_count; i++) {
-        ld::Object *o = ctx->inputs.objects.v[i];
+        ld::Object *o = ctx->inputs.objects[i];
         bool has = false;
 
         for (uint32_t k = o->file_bytes ? o->first_global_index : 0;
@@ -71,8 +71,8 @@ VPRIV void common_symbols_replace(ld::Context *ctx)
                 ctx, "COMMON", ld::LdSectionKindNormal, ld::ShtNobits,
                 ld::ShfAlloc | ld::ShfWrite, align);
 
-            ctx->inputs.sections.v[is].size = s->size;
-            ctx->inputs.sections.v[is].object = s->object;
+            ctx->inputs.sections[is].size = s->size;
+            ctx->inputs.sections[is].object = s->object;
             s->input_section = is;
             s->value = 0;
         }

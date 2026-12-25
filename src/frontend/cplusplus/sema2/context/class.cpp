@@ -36,11 +36,11 @@ void DataMember::bind_initializer(Context &context,
                                   Expression value) const
 {
     check_element(home == &context.storage);
+    DeclarationIndex in;
     if (constructor)
-        context.storage.bound_initializers.replace(index(), *constructor,
-                                                   value.index());
-    else
-        context.storage.bound_initializers.replace(index(), value.index());
+        in = *constructor;
+    context.storage.bound_initializers.insert_or_assign({index(), in},
+                                                        value.index());
 }
 
 void DataMember::mark_overlapping(Context &context) const
@@ -138,7 +138,7 @@ void Context::default_argument_objects(Expression argument, uint32_t first)
 {
     uint32_t count = argument_objects.size() - first;
     if (count)
-        objects_of_argument.replace(
+        objects_of_argument.insert_or_assign(
             argument.index(),
             argument_object_runs.append({.first = first, .count = count}));
 }
@@ -146,9 +146,9 @@ void Context::default_argument_objects(Expression argument, uint32_t first)
 void Context::default_argument_used(Expression argument)
 {
     auto known = objects_of_argument.find(argument.index());
-    if (!known)
+    if (known == objects_of_argument.end())
         return;
-    ObjectRun run = argument_object_runs[*known];
+    ObjectRun run = argument_object_runs[known->second];
     for (uint32_t i = run.first; i < run.first + run.count; i++) {
         /* (a copy: another default argument's adds to them) */
         ConstructedClass made = argument_objects[i];
@@ -190,7 +190,8 @@ void Context::set_default_construction(Class c, Expression call)
 
 void Context::set_selected_default_constructor(Class c, Function selected)
 {
-    storage.selected_default_constructors.replace(c.index(), selected.index());
+    storage.selected_default_constructors.insert_or_assign(c.index(),
+                                                           selected.index());
 }
 
 void Context::set_deallocation(Class c, const DestructorDeallocation &chosen)

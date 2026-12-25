@@ -324,11 +324,11 @@ Analysed<bool> ExpressionRules::layout_compatible(Location at, Type a, Type b,
     auto y = b.as_class();
     if (!x || !y || !x->is_standard_layout() || !y->is_standard_layout())
         return false;
-    if (auto known = compared.find(x->index(), y->index()))
+    if (auto known = kept_in(compared, {x->index(), y->index()}))
         return *known;
     auto found = classes_compatible(at, *x, *y, compared);
     if (found)
-        compared.replace(x->index(), y->index(), *found);
+        compared.insert_or_assign({x->index(), y->index()}, *found);
     return found;
 }
 

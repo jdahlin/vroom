@@ -190,9 +190,10 @@ Expression Context::keep_written_values(Expression id, uint32_t first)
 {
     for (uint32_t i = first; i < written_values.size(); i++) {
         Storage::ArgumentPosition at{written_values[i].position};
-        storage.written_values.add(id.index(), at, written_values[i].value);
-        storage.first_written_values.add(id.written_variable(), at,
-                                         written_values[i].value);
+        storage.written_values.try_emplace({id.index(), at},
+                                           written_values[i].value);
+        storage.first_written_values.try_emplace({id.written_variable(), at},
+                                                 written_values[i].value);
     }
     written_values.resize(first);
     return id;
@@ -203,16 +204,15 @@ Expression Context::copy_written_values(Expression made, Expression id)
     uint32_t count = specialization(id.written_variable()).argument_count();
     for (uint32_t i = 0; i < count; i++)
         if (auto value = written_value(id, i))
-            storage.written_values.add(
-                made.index(), Storage::ArgumentPosition{i}, value->index());
+            storage.written_values.try_emplace({made.index(), {i}},
+                                               value->index());
     return made;
 }
 
 Optional<Expression> Context::written_value(Expression id,
                                             uint32_t position) const
 {
-    if (auto kept = storage.written_values.find(
-            id.index(), Storage::ArgumentPosition{position}))
+    if (auto kept = kept_in(storage.written_values, {id.index(), {position}}))
         return Expression(storage, *kept);
     return none_value;
 }
@@ -220,8 +220,7 @@ Optional<Expression> Context::written_value(Expression id,
 Optional<Expression> Context::written_value(SpecializationIndex id,
                                             uint32_t position) const
 {
-    if (auto kept = storage.first_written_values.find(
-            id, Storage::ArgumentPosition{position}))
+    if (auto kept = kept_in(storage.first_written_values, {id, {position}}))
         return Expression(storage, *kept);
     return none_value;
 }
@@ -229,7 +228,8 @@ Optional<Expression> Context::written_value(SpecializationIndex id,
 Optional<Expression> Context::closure_argument(Expression pattern,
                                                Function of) const
 {
-    if (auto kept = storage.closure_arguments.find(pattern.index(), of.index()))
+    if (auto kept =
+            kept_in(storage.closure_arguments, {pattern.index(), of.index()}))
         return Expression(storage, *kept);
     return none_value;
 }
@@ -237,7 +237,8 @@ Optional<Expression> Context::closure_argument(Expression pattern,
 void Context::keep_closure_argument(Expression pattern, Function of,
                                     Expression value)
 {
-    storage.closure_arguments.add(pattern.index(), of.index(), value.index());
+    storage.closure_arguments.try_emplace({pattern.index(), of.index()},
+                                          value.index());
 }
 
 ClosureIndex Context::next_closure() const

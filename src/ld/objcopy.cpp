@@ -22,6 +22,7 @@
  * (null, FILE, SECTION, $d/$x mapping symbols) are not printed.
  */
 #include <algorithm>
+#include "common/string-table.h"
 #include "common/keep-extremum.h"
 #include <bit>
 #include <algorithm>
@@ -32,7 +33,8 @@
 #include "common/literal.h"
 #include "ld/ld.h"
 #include "common/archive-reader.h"
-#include "common/hash.h"
+#include "common/hash-table.h"
+#include "common/vector.h"
 #include "common/scoped-cleanup.h"
 #include "port/file.h"
 #include "common/checked-arithmetic.h"
@@ -50,6 +52,9 @@
 #include <string.h>
 
 constexpr auto OBJCOPY_NONE = 0xffffffffu;
+/* the original offset of a section the input does not have: after every other,
+   in no segment */
+constexpr uint64_t OBJCOPY_ADDED = UINT64_MAX;
 
 namespace ld
 {
@@ -90,21 +95,6 @@ static void *objcopy_zeroed_alloc(size_t n, size_t s)
         common::out_of_memory();
     }
     return p;
-}
-
-static uint64_t objcopy_value_align_up(uint64_t v, uint64_t a)
-{
-    if (a <= 1) {
-        return v;
-    }
-    return (v + a - 1) / a * a;
-}
-static uint64_t objcopy_value_align_skew(uint64_t v, uint64_t a, uint64_t skew)
-{
-    if (a <= 1)
-        return v;
-    skew %= a;
-    return (v + a - 1 - skew) / a * a + skew;
 }
 
 /* ---------------- input ---------------- */
@@ -218,8 +208,8 @@ static int objcopy_elf_open(ObjcopyElf *e, port::Dir dirfd, const char *path)
         objcopy_error_report("'%s': %s", path, strerror(errno));
         return -1;
     }
-    port::FileMapping m;
-    port::FileStat st;
+    port::FileMapping m{};
+    port::FileStat st{};
     bool mapped = port::file_map_fd(fd, &m, &st);
     e->size = m.n;
     e->file_bytes = m.p;
@@ -248,204 +238,74 @@ static void objcopy_elf_close(ObjcopyElf *e)
     e->file_bytes = nullptr; /* closed once, whoever comes first */
 }
 
-/* ---------------- StringTableBuilder (ELF, optimized) ---------------- */
+/* ---------------- StringTableBuilder (ELF) ---------------- */
 
 struct ObjcopyStringEntry {
     const char *string;
-    uint32_t length, hash;
-    uint64_t offset;
+    uint32_t length, offset;
 };
 struct ObjcopyStringTable {
-    ObjcopyStringEntry *entries;
-    uint32_t count, capacity;
-    uint32_t *hash_table; /* dedup hash: index+1 */
-    uint32_t hash_mask;
-    uint64_t size;
+    common::vector<ObjcopyStringEntry> entries;
+    common::HashIndex index; /* of entries, by string */
+    uint64_t size{};
 };
 
-static void objcopy_string_table_grow(ObjcopyStringTable *t)
-{
-    uint32_t nm = 0;
-    if (t->hash_table) {
-        nm = (t->hash_mask + 1) * 2;
-    } else {
-        nm = 1024;
-    }
-    auto *nt = static_cast<uint32_t *>(objcopy_zeroed_alloc(nm, 4));
-    for (uint32_t i = 0; i < t->count; i++) {
-        uint32_t j = t->entries[i].hash & (nm - 1);
-        while (nt[j])
-            j = (j + 1) & (nm - 1);
-        nt[j] = i + 1;
-    }
-    free(t->hash_table);
-    t->hash_table = nt;
-    t->hash_mask = nm - 1;
-}
 static void objcopy_string_table_reserve(ObjcopyStringTable *t, uint32_t n)
 {
-    uint32_t m = 1024;
-    while (m < n * 2 + 2)
-        m *= 2;
-    if (t->hash_table && t->hash_mask + 1 >= m)
-        return;
-    uint32_t selected = 0;
-    if (n > t->capacity) {
-        selected = n;
-    } else {
-        selected = t->capacity;
-    }
-    t->entries = static_cast<ObjcopyStringEntry *>(realloc(
-        t->entries, (t->capacity = selected) * sizeof(ObjcopyStringEntry)));
-    t->hash_mask = m / 2 - 1; /* objcopy_string_table_grow doubles */
-    uint32_t *old = t->hash_table;
-    t->hash_table = static_cast<uint32_t *>(objcopy_zeroed_alloc(1, 4));
-    objcopy_string_table_grow(t);
-    free(old);
+    t->entries.reserve(n);
+    t->index.reserve(n);
+}
+static bool objcopy_string_is(const ObjcopyStringEntry *e, const char *s,
+                              uint32_t len)
+{
+    return e->length == len && !memcmp(e->string, s, len);
 }
 static uint32_t objcopy_string_table_add(ObjcopyStringTable *t, const char *s)
 {
     uint32_t len = static_cast<uint32_t>(strlen(s)),
              h = common::hash_string(s, len);
-    if (!t->hash_table || (t->count + 1) * 2 > t->hash_mask)
-        objcopy_string_table_grow(t);
-    uint32_t j = h & t->hash_mask;
-    while (t->hash_table[j]) {
-        ObjcopyStringEntry *e = &t->entries[t->hash_table[j] - 1];
-        if (e->hash == h && e->length == len && !memcmp(e->string, s, len))
-            return t->hash_table[j] - 1;
-        j = (j + 1) & t->hash_mask;
-    }
-    if (t->count == t->capacity) {
-        if (t->capacity) {
-            t->capacity = t->capacity * 2;
-        } else {
-            t->capacity = 256;
-        }
-        t->entries = static_cast<ObjcopyStringEntry *>(
-            realloc(t->entries, t->capacity * sizeof(ObjcopyStringEntry)));
-    }
-    t->entries[t->count] =
-        VCC_LITERAL(ObjcopyStringEntry, .string = s, .length = len, .hash = h);
-    t->hash_table[j] = ++t->count;
-    return t->count - 1;
+    auto [at, added] =
+        t->index.try_emplace(h, t->entries.size(), [&](uint32_t i) {
+            return objcopy_string_is(&t->entries[i], s, len);
+        });
+    if (!added)
+        return at;
+    t->entries.push_back({.string = s, .length = len, .offset = 0});
+    return at;
 }
 static uint64_t objcopy_string_table_find(const ObjcopyStringTable *t,
                                           const char *s)
 {
-    uint32_t len = static_cast<uint32_t>(strlen(s)),
-             h = common::hash_string(s, len);
+    auto len = static_cast<uint32_t>(strlen(s));
     if (!len)
         return 0;
-    uint32_t j = h & t->hash_mask;
-    while (t->hash_table[j]) {
-        const ObjcopyStringEntry *e = &t->entries[t->hash_table[j] - 1];
-        if (e->hash == h && e->length == len && !memcmp(e->string, s, len))
-            return e->offset;
-        j = (j + 1) & t->hash_mask;
-    }
-    return 0;
-}
-/* multikeySort order: by characters from the end, larger first, a string
-   before its own suffixes; a total order on distinct strings.  That is
-   descending lexicographic order of the reversed strings, so each entry
-   carries its reversed name (one shared buffer) and comparisons are
-   memcmp, with the first 8 bytes as an integer key. */
-struct ObjcopySortEntry {
-    uint64_t key;
-    const char *reversed_name;
-    uint32_t length;
-    ObjcopyStringEntry *entry;
-};
-/* whether p sorts before q: by key, then the rest of the reversed name,
-   descending, so that a suffix comes after the string it ends */
-static bool objcopy_string_table_before(const ObjcopySortEntry &p,
-                                        const ObjcopySortEntry &q)
-{
-    if (p.key != q.key)
-        return p.key > q.key;
-    uint32_t n = std::min(p.length, q.length);
-    if (n > 8)
-        if (int c = memcmp(p.reversed_name + 8, q.reversed_name + 8, n - 8))
-            return c > 0;
-    return p.length > q.length;
+    uint32_t at = t->index.find(common::hash_string(s, len), [&](uint32_t i) {
+        return objcopy_string_is(&t->entries[i], s, len);
+    });
+    if (at == common::no_index)
+        return 0;
+    return t->entries[at].offset;
 }
 static void objcopy_string_table_finalize(ObjcopyStringTable *t)
 {
-    auto *p = static_cast<ObjcopySortEntry *>(
-        objcopy_zeroed_alloc(t->count, sizeof(ObjcopySortEntry)));
-    size_t tot = 0;
-    for (const auto &entry : common::vspan(t->entries, t->count))
-        tot += entry.length;
-    char *rev = static_cast<char *>(objcopy_zeroed_alloc(tot + 8, 1));
-    size_t ro = 0;
-    for (uint32_t i = 0; i < t->count; i++) {
-        ObjcopyStringEntry *e = &t->entries[i];
-        char *r = rev + ro;
-        for (uint32_t j = 0; j < e->length; j++)
-            r[j] = e->string[e->length - 1 - j];
-        uint64_t k = 0;
-        for (uint32_t j = 0; j < 8; j++)
-            k = k << 8 | (j < e->length ? static_cast<uint8_t>(r[j]) : 0);
-        p[i] = VCC_LITERAL(ObjcopySortEntry, k, r, e->length, e);
-        ro += e->length;
-    }
-    /* LSD radix sort on the key, descending; ties (same last 8 bytes)
-	   are then sorted by the full comparison */
-    auto *tmp = static_cast<ObjcopySortEntry *>(
-        objcopy_zeroed_alloc(t->count, sizeof(ObjcopySortEntry)));
-    for (int sh = 0; sh < 64; sh += 8) {
-        std::array<uint32_t, 257> cnt = {0};
-        for (const auto &entry : common::vspan(p, t->count))
-            cnt[255 - (entry.key >> sh & 255) + 1]++;
-        bool one = false;
-        for (int i = 1; i < 257; i++)
-            one |= cnt[static_cast<size_t>(i)] == t->count;
-        if (one)
-            continue;
-        for (int i = 0; i < 256; i++)
-            cnt[static_cast<size_t>(i + 1)] += cnt[static_cast<size_t>(i)];
-        for (const auto &entry : common::vspan(p, t->count))
-            tmp[cnt[255 - (entry.key >> sh & 255)]++] = entry;
-        ObjcopySortEntry *x = p;
-        p = tmp;
-        tmp = x;
-    }
-    free(tmp);
-    for (uint32_t i = 0, j = 0; i < t->count; i = j) {
-        for (j = i + 1; j < t->count && p[j].key == p[i].key; j++)
-            ;
-        if (j - i > 1 && p[i].length >= 8)
-            std::sort(p + i, p + j, objcopy_string_table_before);
-    }
-    t->size = 1;
-    const ObjcopyStringEntry *prev = nullptr;
-    for (const auto &entry : common::vspan(p, t->count)) {
-        ObjcopyStringEntry *e = entry.entry;
-        if (prev && prev->length >= e->length &&
-            !memcmp(prev->string + prev->length - e->length, e->string,
-                    e->length)) {
-            e->offset = t->size - e->length - 1;
-            continue;
-        }
-        e->offset = t->size;
-        t->size += e->length + 1;
-        prev = e;
-    }
-    free(p);
-    free(rev);
+    common::Owned<common::vector<common::StringRef>> strings;
+    strings.reserve(t->entries.size());
+    for (auto &entry : t->entries)
+        strings.push_back(
+            {.s = entry.string, .n = entry.length, .out = &entry.offset});
+    t->size = common::string_table_layout(strings.data(), strings.size(), 1);
 }
 static void objcopy_string_table_write(const ObjcopyStringTable *t,
                                        uint8_t *dst)
 {
     memset(dst, 0, t->size);
-    for (const auto &entry : common::vspan(t->entries, t->count))
+    for (const auto &entry : t->entries)
         memcpy(dst + entry.offset, entry.string, entry.length);
 }
 static void objcopy_string_table_free(ObjcopyStringTable *t)
 {
-    free(t->entries);
-    free(t->hash_table);
+    t->entries.release();
+    t->index.release();
 }
 
 /* ---------------- objcopy model ---------------- */
@@ -541,29 +401,24 @@ struct ObjcopyPattern {
 };
 
 static struct ObjcopyOptionSet {
-    const char *input_path, *output_path;
-    bool binary, binary_input, strip_all, strip_debug, keep_debug, wildcard;
-    const char *prefix_symbols, *prefix_alloc_sections;
-    const char **remove_names;
-    uint32_t remove_count;
-    const char **redefine_symbols; /* "old=new" */
-    uint32_t redefine_count;
-    const char **add_sections; /* --add-section name=file */
-    uint32_t add_count;
-    const char *debuglink;
-    const char **set_section_flags; /* --set-section-flags name=f1,f2 */
-    uint32_t set_section_flags_count;
-    const char **rename_sections; /* --rename-section old=new[,f1,f2] */
-    uint32_t rename_sections_count;
-    const char **only_sections;
-    uint32_t only_count;
-    const char **unneeded_symbols;
-    uint32_t unneeded_count;
-    const char **dump_sections;
-    uint32_t dump_count;
+    const char *input_path{}, *output_path{};
+    bool binary{}, binary_input{}, strip_all{}, strip_debug{}, keep_debug{},
+        wildcard{};
+    const char *prefix_symbols{}, *prefix_alloc_sections{};
+    common::vector<const char *> remove_names;
+    common::vector<const char *> redefine_symbols; /* "old=new" */
+    common::vector<const char *> add_sections;     /* --add-section name=file */
+    const char *debuglink{};
+    common::vector<const char *>
+        set_section_flags; /* --set-section-flags name=f1,f2 */
+    common::vector<const char *>
+        rename_sections; /* --rename-section old=new[,f1,f2] */
+    common::vector<const char *> only_sections;
+    common::vector<const char *> unneeded_symbols;
+    common::vector<const char *> dump_sections;
 } objcopy_options;
 
-static bool objcopy_name_list_match(common::VspanRange<const char *> v,
+static bool objcopy_name_list_match(const common::vector<const char *> &v,
                                     const char *name)
 {
     for (const auto *entry : v) {
@@ -609,6 +464,8 @@ static const char *objcopy_symbol_name(ObjcopySymbol *y)
 static bool objcopy_section_is_in_segment(const ObjcopySection *s,
                                           const ObjcopySegment *g)
 {
+    if (s->original_offset == OBJCOPY_ADDED)
+        return false;
     uint64_t sz = 0;
     if (s->size) {
         sz = s->size;
@@ -643,7 +500,7 @@ static int objcopy_file_write(port::Dir dirfd, const char *path,
 {
     if (!strcmp(path, "/dev/null"))
         return 0;
-    std::array<char, 4096> tmp;
+    std::array<char, 4096> tmp{};
     snprintf(tmp.data(), sizeof tmp, "%s.vobjcopy-tmp", path);
     port::File fd = port::file_create_at(dirfd, tmp.data(), mode);
     if (fd < 0) {
@@ -690,7 +547,7 @@ static int objcopy_output_write(port::Dir dirfd, const uint8_t *b, uint64_t n,
 static int objcopy_binary_input(port::Dir dirfd)
 {
     port::File fd = port::file_open_read_at(dirfd, objcopy_options.input_path);
-    port::FileStat st;
+    port::FileStat st{};
 
     if (fd < 0 || fd.stat(&st) < 0) {
         objcopy_error_report("'%s': %s", objcopy_options.input_path,
@@ -714,7 +571,7 @@ static int objcopy_binary_input(port::Dir dirfd)
     }
     base[bl] = 0;
     static std::array<const char *const, 3> suf = {"start", "end", "size"};
-    ObjcopyStringTable t = {.entries = nullptr};
+    ObjcopyStringTable t;
     common::ScopeExit t_free{[&] { objcopy_string_table_free(&t); }};
     for (int i = 0; i < 3; i++) {
         snprintf(nm[static_cast<size_t>(i)], sizeof nm[static_cast<size_t>(i)],
@@ -726,9 +583,9 @@ static int objcopy_binary_input(port::Dir dirfd)
     objcopy_string_table_add(&t, ".data");
     objcopy_string_table_finalize(&t);
     uint64_t stroff = sizeof(ld::ElfFileHeader),
-             symoff = objcopy_value_align_up(stroff + t.size, 8),
+             symoff = valign_up(stroff + t.size, 8),
              datoff = symoff + 4 * sizeof(ld::ElfSymbol);
-    uint64_t shoff = objcopy_value_align_up(datoff + dsz, 8),
+    uint64_t shoff = valign_up(datoff + dsz, 8),
              total = shoff + 4 * sizeof(ld::ElfSectionHeader);
     common::AutoFree b = static_cast<uint8_t *>(objcopy_zeroed_alloc(total, 1));
     auto *h = reinterpret_cast<ld::ElfFileHeader *>(b.get());
@@ -796,7 +653,7 @@ static void objcopy_owned_free(ObjcopyOwned *o)
 
 static int objcopy_run(port::Dir dirfd)
 {
-    ObjcopyElf e;
+    ObjcopyElf e{};
     common::ScopeExit e_close{[&] { objcopy_elf_close(&e); }};
     if (objcopy_elf_open(&e, dirfd, objcopy_options.input_path))
         return 1;
@@ -805,9 +662,10 @@ static int objcopy_run(port::Dir dirfd)
     uint32_t ns = e.section_header_count;
     ObjcopyOwned own = {.sections = nullptr};
     common::ScopeExit own_free{[&] { objcopy_owned_free(&own); }};
-    ObjcopySection *sec = own.sections = static_cast<ObjcopySection *>(
-        objcopy_zeroed_alloc(ns + objcopy_options.add_count + 1, sizeof *sec));
-    own.section_count = ns + objcopy_options.add_count + 1;
+    ObjcopySection *sec = own.sections =
+        static_cast<ObjcopySection *>(objcopy_zeroed_alloc(
+            ns + objcopy_options.add_sections.size() + 1, sizeof *sec));
+    own.section_count = ns + objcopy_options.add_sections.size() + 1;
     for (uint32_t i = 0; i < ns; i++) {
         const ld::ElfSectionHeader *h = &e.section_headers[i];
         ObjcopySection *s = &sec[i];
@@ -848,16 +706,14 @@ static int objcopy_run(port::Dir dirfd)
     }
     /* --rename-section (llvm-objcopy: before --set-section-flags, which sees the new name;
 	 * the .rela of a renamed section follows it; flags as --set-section-flags) */
-    for (uint32_t a = 0; a < objcopy_options.rename_sections_count; a++) {
-        const char *eq = strchr(objcopy_options.rename_sections[a], '='),
-                   *fl = strchr(eq + 1, ',');
-        size_t ol =
-                   static_cast<size_t>(eq - objcopy_options.rename_sections[a]),
+    for (auto &rename_section : objcopy_options.rename_sections) {
+        const char *eq = strchr(rename_section, '='), *fl = strchr(eq + 1, ',');
+        size_t ol = static_cast<size_t>(eq - rename_section),
                nl = fl ? static_cast<size_t>(fl - eq - 1) : strlen(eq + 1);
         for (uint32_t k = 1; k < ns; k++) {
             ObjcopySection *s = &sec[k];
             if (s->original_name || strlen(s->name) != ol ||
-                strncmp(s->name, objcopy_options.rename_sections[a], ol))
+                strncmp(s->name, rename_section, ol))
                 continue;
             s->original_name = s->name;
             s->new_name = strndup(eq + 1, nl);
@@ -878,20 +734,19 @@ static int objcopy_run(port::Dir dirfd)
         }
     }
     /* --set-section-flags */
-    for (uint32_t a = 0; a < objcopy_options.set_section_flags_count; a++) {
-        const char *eq = strchr(objcopy_options.set_section_flags[a], '=');
-        auto nl =
-            static_cast<size_t>(eq - objcopy_options.set_section_flags[a]);
+    for (auto &set_section_flag : objcopy_options.set_section_flags) {
+        const char *eq = strchr(set_section_flag, '=');
+        auto nl = static_cast<size_t>(eq - set_section_flag);
         for (uint32_t k = 1; k < ns; k++)
             if (strlen(sec[k].name) == nl &&
-                !strncmp(sec[k].name, objcopy_options.set_section_flags[a], nl))
+                !strncmp(sec[k].name, set_section_flag, nl))
                 objcopy_section_flags_set(&sec[k], eq + 1);
     }
     /* --add-section: at the end, after everything else (llvm-objcopy: PROGBITS, or NOTE for .note*) */
-    for (uint32_t a = 0; a < objcopy_options.add_count; a++) {
+    for (uint32_t a = 0; a < objcopy_options.add_sections.size(); a++) {
         const char *eq = strchr(objcopy_options.add_sections[a], '=');
         ObjcopySection *s = &sec[ns];
-        port::FileStat st;
+        port::FileStat st{};
         port::File fd = port::file_open_read_at(dirfd, eq + 1);
 
         if (fd < 0 || fd.stat(&st) < 0) {
@@ -910,7 +765,7 @@ static int objcopy_run(port::Dir dirfd)
         }
         s->alignment = 1;
         s->size = static_cast<uint64_t>(st.st_size);
-        s->original_offset = UINT64_MAX;
+        s->original_offset = OBJCOPY_ADDED;
         s->parent_segment = -1;
         s->generated_contents =
             static_cast<uint8_t *>(objcopy_zeroed_alloc(s->size + 1, 1));
@@ -921,6 +776,10 @@ static int objcopy_run(port::Dir dirfd)
             objcopy_error_report(
                 "'%s': %s data must be either empty or at least 12 bytes long",
                 objcopy_options.input_path, s->name);
+        else if (s->type == ld::ShtNote && s->size % 4)
+            objcopy_error_report(
+                "'%s': %s data size must be a  multiple of 4 bytes",
+                objcopy_options.input_path, s->name);
         ns++;
     }
     /* --add-gnu-debuglink (after --add-section): .gnu_debuglink = basename, NUL, padding to 4, CRC-32 of the file */
@@ -928,7 +787,7 @@ static int objcopy_run(port::Dir dirfd)
         ObjcopySection *s = &sec[ns];
         port::File fd =
             port::file_open_read_at(dirfd, objcopy_options.debuglink);
-        port::FileStat st;
+        port::FileStat st{};
         const char *base = nullptr;
         if (strrchr(objcopy_options.debuglink, '/')) {
             base = strrchr(objcopy_options.debuglink, '/') + 1;
@@ -942,7 +801,7 @@ static int objcopy_run(port::Dir dirfd)
             objcopy_error_report("'%s': %s", objcopy_options.debuglink,
                                  strerror(errno));
         } else {
-            std::array<uint8_t, 65536> buf;
+            std::array<uint8_t, 65536> buf{};
             ptrdiff_t r = 0;
 
             while ((r = fd.read(buf.data(), sizeof buf)) > 0)
@@ -956,7 +815,7 @@ static int objcopy_run(port::Dir dirfd)
             s->type = ld::ShtProgbits;
             s->alignment = 4;
             s->size = sz;
-            s->original_offset = UINT64_MAX;
+            s->original_offset = OBJCOPY_ADDED;
             s->parent_segment = -1;
             s->generated_contents =
                 static_cast<uint8_t *>(objcopy_zeroed_alloc(sz, 1));
@@ -1009,23 +868,23 @@ static int objcopy_run(port::Dir dirfd)
     }
 
     /* --dump-section */
-    for (uint32_t i = 0; i < objcopy_options.dump_count; i++) {
-        const char *eq = strchr(objcopy_options.dump_sections[i], '=');
+    for (auto &dump_section : objcopy_options.dump_sections) {
+        const char *eq = strchr(dump_section, '=');
         if (!eq) {
-            objcopy_error_report("bad --dump-section %s",
-                                 objcopy_options.dump_sections[i]);
+            objcopy_error_report("bad --dump-section %s", dump_section);
             continue;
         }
-        auto nl = static_cast<size_t>(eq - objcopy_options.dump_sections[i]);
+        auto nl = static_cast<size_t>(eq - dump_section);
         uint32_t k = 0;
+        /* (llvm-objcopy dumps, and removes, before it adds) */
         for (k = 1; k < ns; k++)
-            if (strlen(sec[k].name) == nl &&
-                !memcmp(sec[k].name, objcopy_options.dump_sections[i], nl))
+            if (sec[k].original_offset != OBJCOPY_ADDED &&
+                strlen(sec[k].name) == nl &&
+                !memcmp(sec[k].name, dump_section, nl))
                 break;
         if (k == ns) {
             objcopy_error_report("section '%.*s' not found",
-                                 static_cast<int>(nl),
-                                 objcopy_options.dump_sections[i]);
+                                 static_cast<int>(nl), dump_section);
             continue;
         }
         if (sec[k].type == ld::ShtNobits) {
@@ -1050,11 +909,12 @@ static int objcopy_run(port::Dir dirfd)
     }
     for (uint32_t k = 1; k < ns; k++) {
         ObjcopySection *s = &sec[k];
-        bool rm = objcopy_options.remove_count &&
-                  objcopy_name_list_match(
-                      common::vspan(objcopy_options.remove_names,
-                                    objcopy_options.remove_count),
-                      s->original_name ? s->original_name : s->name);
+        if (s->original_offset == OBJCOPY_ADDED)
+            continue;
+        bool rm = !objcopy_options.remove_names.empty() &&
+                  objcopy_name_list_match(objcopy_options.remove_names,
+                                          s->original_name ? s->original_name
+                                                           : s->name);
         if (objcopy_options.strip_all && !rm && k != shstr_i &&
             strncmp(s->name, ".gnu.warning", 12) &&
             strncmp(s->name, ".gnu_debuglink", 14) && s->type != 0x70000003 &&
@@ -1064,11 +924,8 @@ static int objcopy_run(port::Dir dirfd)
             (!strncmp(s->name, ".debug", 6) ||
              !strncmp(s->name, ".zdebug", 7) || !strcmp(s->name, ".gdb_index")))
             rm = true; /* llvm-objcopy's isDebugSection */
-        if (objcopy_options.only_count) {
-            if (objcopy_name_list_match(
-                    common::vspan(objcopy_options.only_sections,
-                                  objcopy_options.only_count),
-                    s->name))
+        if (!objcopy_options.only_sections.empty()) {
+            if (objcopy_name_list_match(objcopy_options.only_sections, s->name))
                 rm = false;
             else if (!rm)
                 rm = !(k == shstr_i || k == symtab_i || k == symstr_i);
@@ -1117,8 +974,8 @@ static int objcopy_run(port::Dir dirfd)
         }
         common::AutoFree<bool> referenced = nullptr;
         /* llvm-objcopy's Symbol::Referenced: named by a kept relocation or group */
-        if ((objcopy_options.unneeded_count && rel) ||
-            objcopy_options.only_count) {
+        if ((!objcopy_options.unneeded_symbols.empty() && rel) ||
+            !objcopy_options.only_sections.empty()) {
             referenced = static_cast<bool *>(objcopy_zeroed_alloc(nsym, 1));
             for (uint32_t k = 1; k < ns; k++) {
                 if (!sec[k].removed && sec[k].type == ld::ShtGroup &&
@@ -1136,8 +993,8 @@ static int objcopy_run(port::Dir dirfd)
         for (uint32_t i = 1; i < nsym; i++) {
             ObjcopySymbol *y = &sym[i];
             uint8_t type = y->info & 15, bind = y->info >> 4;
-            for (uint32_t r = 0;
-                 r < objcopy_options.redefine_count && type != ld::SttSection;
+            for (uint32_t r = 0; r < objcopy_options.redefine_symbols.size() &&
+                                 type != ld::SttSection;
                  r++) {
                 const char *eq =
                     strchr(objcopy_options.redefine_symbols[r], '=');
@@ -1172,11 +1029,9 @@ static int objcopy_run(port::Dir dirfd)
             if (objcopy_options.strip_all ||
                 (objcopy_options.strip_debug && type == ld::SttFile))
                 y->removed = true;
-            else if (objcopy_options.unneeded_count &&
-                     objcopy_name_list_match(
-                         common::vspan(objcopy_options.unneeded_symbols,
-                                       objcopy_options.unneeded_count),
-                         objcopy_symbol_name(y))) {
+            else if (!objcopy_options.unneeded_symbols.empty() &&
+                     objcopy_name_list_match(objcopy_options.unneeded_symbols,
+                                             objcopy_symbol_name(y))) {
                 bool unneeded = !referenced ||
                                 (!referenced[i] &&
                                  (bind == ld::StbLocal ||
@@ -1186,7 +1041,7 @@ static int objcopy_run(port::Dir dirfd)
                     y->removed = true;
             }
             /* -j: undefined symbols whose references were all removed go too */
-            if (objcopy_options.only_count &&
+            if (!objcopy_options.only_sections.empty() &&
                 y->original_section_index == ld::ShnUndef && !referenced[i])
                 y->removed = true;
         }
@@ -1291,8 +1146,7 @@ static int objcopy_run(port::Dir dirfd)
         return 1;
     }
     /* string tables */
-    ObjcopyStringTable names = {.entries = nullptr},
-                       symnames = {.entries = nullptr};
+    ObjcopyStringTable names, symnames;
     common::ScopeExit names_free{[&] { objcopy_string_table_free(&names); }};
     common::ScopeExit symnames_free{
         [&] { objcopy_string_table_free(&symnames); }};
@@ -1433,8 +1287,8 @@ static int objcopy_run(port::Dir dirfd)
             g->offset = seg[g->parent_segment].offset + g->original_offset -
                         seg[g->parent_segment].original_offset;
         else
-            g->offset = objcopy_value_align_skew(
-                off, g->alignment ? g->alignment : 1, g->virtual_address);
+            g->offset = valign_skew(off, g->alignment ? g->alignment : 1,
+                                    g->virtual_address);
         common::keep_max(off, g->offset + g->file_size);
     }
     common::AutoFree outside =
@@ -1463,12 +1317,12 @@ static int objcopy_run(port::Dir dirfd)
         ObjcopySection *s = &sec[entry];
         if (!(objcopy_options.keep_debug &&
               s->type == ld::ShtNobits)) /* (llvm: not aligned there) */
-            off = objcopy_value_align_up(off, s->alignment ? s->alignment : 1);
+            off = valign_up(off, s->alignment ? s->alignment : 1);
         s->new_offset = off;
         if (s->type != ld::ShtNobits)
             off += s->size;
     }
-    uint64_t shoff = objcopy_value_align_up(off, 8);
+    uint64_t shoff = valign_up(off, 8);
     uint64_t total =
         shoff + static_cast<uint64_t>(nkept + 1) * sizeof(ld::ElfSectionHeader);
     auto *b = static_cast<uint8_t *>(port::memory_map(total));
@@ -1521,8 +1375,9 @@ static int objcopy_run(port::Dir dirfd)
     auto *sh = reinterpret_cast<ld::ElfSectionHeader *>(b + shoff);
     /* llvm-objcopy: .llvm_addrsig's sh_link is dropped once sections or symbols may be removed */
     bool changed = objcopy_options.strip_all || objcopy_options.strip_debug ||
-                   objcopy_options.remove_count || objcopy_options.only_count ||
-                   objcopy_options.unneeded_count;
+                   !objcopy_options.remove_names.empty() ||
+                   !objcopy_options.only_sections.empty() ||
+                   !objcopy_options.unneeded_symbols.empty();
     for (uint32_t k = 1; k < ns; k++) {
         ObjcopySection *s = &sec[k];
         if (s->removed)
@@ -1549,18 +1404,11 @@ static int objcopy_run(port::Dir dirfd)
     return rc;
 }
 
-static void objcopy_name_list_append(const char ***v, uint32_t *n,
-                                     const char *s)
-{
-    *v = static_cast<const char **>(realloc(*v, (*n + 1) * sizeof(char *)));
-    (*v)[(*n)++] = s;
-}
-
 int objcopy_main(int argc, char **argv, port::Dir dirfd, FILE *err)
 {
     objcopy_diagnostics.reset(err, "vobjcopy", 0);
-    memset(&objcopy_options, 0, sizeof objcopy_options);
-    std::array<const char *, 2> files;
+    objcopy_options = {};
+    std::array<const char *, 2> files{};
     int nf = 0;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -1596,44 +1444,35 @@ int objcopy_main(int argc, char **argv, port::Dir dirfd, FILE *err)
             objcopy_options.wildcard = true;
         } else if ((v = OBJCOPY_ARGUMENT_VALUE("--remove-section")) ||
                    (v = OBJCOPY_ARGUMENT_VALUE("-R"))) {
-            objcopy_name_list_append(&objcopy_options.remove_names,
-                                     &objcopy_options.remove_count, v);
+            objcopy_options.remove_names.push_back(v);
         } else if ((v = OBJCOPY_ARGUMENT_VALUE("--only-section")) ||
                    (v = OBJCOPY_ARGUMENT_VALUE("-j"))) {
-            objcopy_name_list_append(&objcopy_options.only_sections,
-                                     &objcopy_options.only_count, v);
+            objcopy_options.only_sections.push_back(v);
         } else if ((v = OBJCOPY_ARGUMENT_VALUE("--strip-unneeded-symbol"))) {
-            objcopy_name_list_append(&objcopy_options.unneeded_symbols,
-                                     &objcopy_options.unneeded_count, v);
+            objcopy_options.unneeded_symbols.push_back(v);
         } else if ((v = OBJCOPY_ARGUMENT_VALUE("--dump-section"))) {
-            objcopy_name_list_append(&objcopy_options.dump_sections,
-                                     &objcopy_options.dump_count, v);
+            objcopy_options.dump_sections.push_back(v);
         } else if ((v = OBJCOPY_ARGUMENT_VALUE("--set-section-flags"))) {
             if (!strchr(v, '=') || v[0] == '=')
                 objcopy_error_report(
                     "bad format for --set-section-flags: missing '='");
-            objcopy_name_list_append(&objcopy_options.set_section_flags,
-                                     &objcopy_options.set_section_flags_count,
-                                     v);
+            objcopy_options.set_section_flags.push_back(v);
         } else if ((v = OBJCOPY_ARGUMENT_VALUE("--rename-section"))) {
             if (!strchr(v, '=') || v[0] == '=')
                 objcopy_error_report(
                     "bad format for --rename-section: missing '='");
-            objcopy_name_list_append(&objcopy_options.rename_sections,
-                                     &objcopy_options.rename_sections_count, v);
+            objcopy_options.rename_sections.push_back(v);
         } else if ((v = OBJCOPY_ARGUMENT_VALUE("--add-gnu-debuglink"))) {
             objcopy_options.debuglink = v;
         } else if ((v = OBJCOPY_ARGUMENT_VALUE("--add-section"))) {
             if (!strchr(v, '=') || v[0] == '=')
                 objcopy_error_report(
                     "bad format for --add-section: missing '='");
-            objcopy_name_list_append(&objcopy_options.add_sections,
-                                     &objcopy_options.add_count, v);
+            objcopy_options.add_sections.push_back(v);
         } else if ((v = OBJCOPY_ARGUMENT_VALUE("--redefine-sym"))) {
             if (!strchr(v, '='))
                 objcopy_error_report("bad format for --redefine-sym");
-            objcopy_name_list_append(&objcopy_options.redefine_symbols,
-                                     &objcopy_options.redefine_count, v);
+            objcopy_options.redefine_symbols.push_back(v);
         } else if ((v = OBJCOPY_ARGUMENT_VALUE("--prefix-symbols"))) {
             objcopy_options.prefix_symbols = v;
         } else if ((v = OBJCOPY_ARGUMENT_VALUE("--prefix-alloc-sections"))) {
@@ -1649,8 +1488,8 @@ int objcopy_main(int argc, char **argv, port::Dir dirfd, FILE *err)
 #undef OBJCOPY_ARGUMENT_VALUE
     }
     /* llvm-objcopy: flags of a renamed section (by either name) are --rename-section's */
-    for (uint32_t i = 0; i < objcopy_options.set_section_flags_count; i++)
-        for (uint32_t j = 0; j < objcopy_options.rename_sections_count; j++) {
+    for (uint32_t i = 0; i < objcopy_options.set_section_flags.size(); i++)
+        for (uint32_t j = 0; j < objcopy_options.rename_sections.size(); j++) {
             const char *eq = strchr(objcopy_options.rename_sections[j], '='),
                        *nw = eq + 1;
             size_t sl = strcspn(objcopy_options.set_section_flags[i], "="),
@@ -1685,14 +1524,14 @@ int objcopy_main(int argc, char **argv, port::Dir dirfd, FILE *err)
             rc = objcopy_run(dirfd);
         }
     }
-    free(objcopy_options.remove_names);
-    free(objcopy_options.only_sections);
-    free(objcopy_options.unneeded_symbols);
-    free(objcopy_options.dump_sections);
-    free(objcopy_options.redefine_symbols);
-    free(objcopy_options.add_sections);
-    free(objcopy_options.set_section_flags);
-    free(objcopy_options.rename_sections);
+    objcopy_options.remove_names.release();
+    objcopy_options.only_sections.release();
+    objcopy_options.unneeded_symbols.release();
+    objcopy_options.dump_sections.release();
+    objcopy_options.redefine_symbols.release();
+    objcopy_options.add_sections.release();
+    objcopy_options.set_section_flags.release();
+    objcopy_options.rename_sections.release();
     return rc || std::atomic_load(&objcopy_diagnostics.error_count);
 }
 
@@ -1793,17 +1632,17 @@ static bool nm_coff_is_object(const uint8_t *p, size_t n)
 {
     if (n < CoffFileHeaderSize)
         return false;
-    uint16_t machine = pe_rd16(p);
+    uint16_t machine = vbytes_load_u16(p);
     return (machine == 0x8664 || machine == 0x14c || machine == 0xaa64 ||
             machine == 0x1c4) &&
-           pe_rd16(p + 2) != 0xffff;
+           vbytes_load_u16(p + 2) != 0xffff;
 }
 
 static bool nm_coff_symbols(const uint8_t *p, size_t n, bool undef, bool defd,
                             bool ext, NmSymbol **out, uint32_t *count)
 {
-    uint32_t nsec = pe_rd16(p + 2), symptr = pe_rd32(p + 8),
-             nsym = pe_rd32(p + 12), opt = pe_rd16(p + 16);
+    uint32_t nsec = vbytes_load_u16(p + 2), symptr = vbytes_load_u32(p + 8),
+             nsym = vbytes_load_u32(p + 12), opt = vbytes_load_u16(p + 16);
     uint64_t sec0 = CoffFileHeaderSize + static_cast<uint64_t>(opt),
              strtab = static_cast<uint64_t>(symptr) +
                       static_cast<uint64_t>(nsym) * CoffSymbolSize;
@@ -1814,7 +1653,7 @@ static bool nm_coff_symbols(const uint8_t *p, size_t n, bool undef, bool defd,
         return false;
     uint32_t strsize = 0;
     if (nsym) {
-        strsize = pe_rd32(p + strtab);
+        strsize = vbytes_load_u32(p + strtab);
     } else {
         strsize = 0;
     }
@@ -1829,16 +1668,16 @@ static bool nm_coff_symbols(const uint8_t *p, size_t n, bool undef, bool defd,
     for (uint32_t i = 0; i < nsym; i++) {
         const uint8_t *y =
             p + symptr + static_cast<uint64_t>(i) * CoffSymbolSize;
-        auto secno = static_cast<int16_t>(pe_rd16(y + 12));
+        auto secno = static_cast<int16_t>(vbytes_load_u16(y + 12));
         uint8_t klass = y[16], naux = y[17];
-        uint32_t value = pe_rd32(y + 8);
+        uint32_t value = vbytes_load_u32(y + 8);
         char *name = nullptr;
 
-        if (pe_rd32(y)) {
+        if (vbytes_load_u32(y)) {
             name = static_cast<char *>(objcopy_zeroed_alloc(9, 1));
             memcpy(name, y, 8);
         } else {
-            uint32_t off = pe_rd32(y + 4);
+            uint32_t off = vbytes_load_u32(y + 4);
             if (off >= strsize) {
                 free(v);
                 return false;
@@ -1862,7 +1701,7 @@ static bool nm_coff_symbols(const uint8_t *p, size_t n, bool undef, bool defd,
         if (weak_external && naux && i + 1 < nsym) {
             const uint8_t *aux = y + CoffSymbolSize;
             weak = true;
-            undefined |= pe_rd32(aux + 4) != ImageWeakExternSearchAlias;
+            undefined |= vbytes_load_u32(aux + 4) != ImageWeakExternSearchAlias;
         }
         i += naux;
         if (klass == ImageSymClassFile || section_def)
@@ -1888,7 +1727,7 @@ static bool nm_coff_symbols(const uint8_t *p, size_t n, bool undef, bool defd,
             const uint8_t *h =
                 p + sec0 +
                 static_cast<uint64_t>(secno - 1) * CoffSectionHeaderSize;
-            uint32_t ch = pe_rd32(h + 36);
+            uint32_t ch = vbytes_load_u32(h + 36);
 
             if (!memcmp(h, ".idata", 6))
                 c = 'i';
@@ -1922,8 +1761,8 @@ static bool nm_coff_symbols(const uint8_t *p, size_t n, bool undef, bool defd,
 static bool nm_coff_import_symbols(const uint8_t *p, size_t n, bool undef,
                                    bool ext, NmSymbol **out, uint32_t *count)
 {
-    uint32_t size = pe_rd32(p + 12);
-    uint16_t type = pe_rd16(p + 18) & 3;
+    uint32_t size = vbytes_load_u32(p + 12);
+    uint16_t type = vbytes_load_u16(p + 18) & 3;
     const char *name = reinterpret_cast<const char *>(p) + CoffImportHeaderSize;
 
     *out = nullptr, *count = 0;
@@ -1970,27 +1809,18 @@ struct NmInput {
     const char *archive;
 };
 
-static void nm_input_append(NmInput **v, int *n, NmInput x)
-{
-    *v = static_cast<NmInput *>(
-        realloc(*v, static_cast<size_t>(*n + 1) * sizeof **v));
-    (*v)[(*n)++] = x;
-}
-
-static void nm_inputs_collect(port::Dir dirfd, const char *path, NmInput **v,
-                              int *n)
+static void nm_inputs_collect(port::Dir dirfd, const char *path,
+                              common::vector<NmInput> *v)
 {
     port::File fd = port::file_open_read_at(dirfd, path);
-    port::FileStat st;
-    std::array<char, 8> magic;
+    port::FileStat st{};
+    std::array<char, 8> magic{};
 
     if (fd < 0 || fd.stat(&st) < 0 || st.st_size < 8 ||
         port::file_pread_bytes(fd, magic.data(), 8, 0) != 8 ||
         common::archive_format_detect(magic.data(), 8) ==
             common::VarchiveFormatNone) {
-        nm_input_append(
-            v, n,
-            VCC_LITERAL(NmInput, .label = strdup(path), .path = strdup(path)));
+        v->push_back({.label = strdup(path), .path = strdup(path)});
         return;
     }
     port::MappedFile m;
@@ -1999,14 +1829,14 @@ static void nm_inputs_collect(port::Dir dirfd, const char *path, NmInput **v,
         return;
     }
     const char *slash = strrchr(path, '/');
-    common::ArchiveCursor cursor;
-    common::ArchiveMember member;
+    common::ArchiveCursor cursor{};
+    common::ArchiveMember member{};
 
     fd.close(); /* (the mapping outlives the descriptor) */
     common::archive_cursor_init(&cursor, m.p, m.n);
     for (; common::archive_member_next(&cursor, &member);
          common::archive_cursor_advance(&cursor, &member)) {
-        std::array<char, 4096> name;
+        std::array<char, 4096> name{};
 
         if (!member.header_valid || (member.has_data && !member.data_fits)) {
             objcopy_error_report("'%s': truncated or malformed archive", path);
@@ -2031,7 +1861,7 @@ static void nm_inputs_collect(port::Dir dirfd, const char *path, NmInput **v,
         NmInput x = {
             .label = strdup(name.data()), .is_member = true, .archive = path};
         if (cursor.thin) {
-            std::array<char, 8192> full;
+            std::array<char, 8192> full{};
 
             if (name[0] == '/' || !slash)
                 snprintf(full.data(), sizeof full, "%s", name.data());
@@ -2045,7 +1875,7 @@ static void nm_inputs_collect(port::Dir dirfd, const char *path, NmInput **v,
             memcpy(x.member_bytes, member.data, member.size);
             x.size = member.size;
         }
-        nm_input_append(v, n, x);
+        v->push_back(x);
     }
 }
 
@@ -2158,24 +1988,24 @@ int nm_main(int argc, char **argv, port::Dir dirfd, FILE *out, FILE *err)
         free(files);
         return 1;
     }
-    NmInput *in = nullptr;
-    int nin = 0;
+    common::vector<NmInput> in;
     for (const auto *file : common::vspan(files, nf))
-        nm_inputs_collect(dirfd, file, &in, &nin);
-    for (const auto &input : common::vspan(in, nin)) {
-        ObjcopyElf e;
+        nm_inputs_collect(dirfd, file, &in);
+    for (const auto &input : in) {
+        ObjcopyElf e{};
         /* COFF: its own symbol reader, the same sort and output */
         const uint8_t *cp = input.member_bytes;
         size_t cn = input.size;
         port::MappedFile cm;
         if (!cp) {
             port::File cfd = port::file_open_read_at(dirfd, input.path);
-            port::FileStat cst;
+            port::FileStat cst{};
             if (cfd >= 0 && port::file_map_fd(cfd, &cm, &cst))
                 cp = cm.p, cn = cm.n;
         }
-        bool import = cp && cn >= CoffImportHeaderSize && pe_rd16(cp) == 0 &&
-                      pe_rd16(cp + 2) == 0xffff;
+        bool import = cp && cn >= CoffImportHeaderSize &&
+                      vbytes_load_u16(cp) == 0 &&
+                      vbytes_load_u16(cp + 2) == 0xffff;
         if (cp && (nm_coff_is_object(cp, cn) || import)) {
             NmSymbol *v = nullptr;
             uint32_t m = 0;
@@ -2336,12 +2166,12 @@ int nm_main(int argc, char **argv, port::Dir dirfd, FILE *out, FILE *err)
         if (!input.member_bytes)
             objcopy_elf_close(&e);
     }
-    for (const auto &input : common::vspan(in, nin)) {
+    for (const auto &input : in) {
         free(input.label);
         free(input.path);
         free(input.member_bytes);
     }
-    free(in);
+    in.release();
     free(files);
     return objcopy_diagnostics.error_count.load() != 0;
 }

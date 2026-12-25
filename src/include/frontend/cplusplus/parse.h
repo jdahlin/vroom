@@ -16,6 +16,7 @@
 #ifndef VCC_CPLUSPLUS_PARSE_H
 #define VCC_CPLUSPLUS_PARSE_H
 
+#include "frontend/cplusplus/hash-table.h"
 #include "frontend/cplusplus/stable-array.h"
 #include "frontend/cplusplus/optional.h"
 #include "frontend/cplusplus/table-index.h"
@@ -881,15 +882,10 @@ class DeclaredNames
         bool dependent = false;
     };
     /* a large region's declarations by name: the latest of each (index plus
-       one) in open-addressed slots, and the one before each */
+       one), and the one before each */
     struct ByName {
-        struct Slot {
-            uint32_t name, latest;
-        };
-        OwnedArray<Slot> slots;
+        unordered_map<uint32_t, uint32_t> latest;
         OwnedArray<uint32_t> previous;
-        size_t used = 0;
-        Slot &of(uint32_t name);
         /* the entries of the declarations added since the last call */
         void index(const OwnedArray<Declaration> &declarations);
     };

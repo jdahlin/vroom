@@ -13,17 +13,17 @@ VPRIV void section_name_table_build(ld::Context *ctx)
     /* deduplicated, in section header order (StringTableBuilder in insertion order) */
     size_t cap = 1;
     for (auto output_section : ctx->layout.output_sections)
-        cap += strlen(ctx->script.sections.v[output_section].name) + 1;
+        cap += strlen(ctx->script.sections[output_section].name) + 1;
     ctx->output.shstrtab = static_cast<uint8_t *>(ld::region_alloc(cap));
     size_t n = 1;
-    for (uint32_t i = 0; i < ctx->layout.output_sections.n; i++) {
+    for (uint32_t i = 0; i < ctx->layout.output_sections.size(); i++) {
         ld::OutputSection *os =
-            &ctx->script.sections.v[ctx->layout.output_sections.v[i]];
+            &ctx->script.sections[ctx->layout.output_sections[i]];
         size_t l = strlen(os->name);
         uint32_t found = LD_NONE;
-        for (auto entry : common::vspan(ctx->layout.output_sections.v, i))
-            if (!strcmp(ctx->script.sections.v[entry].name, os->name)) {
-                found = ctx->script.sections.v[entry].name_offset;
+        for (auto entry : common::vspan(ctx->layout.output_sections.data(), i))
+            if (!strcmp(ctx->script.sections[entry].name, os->name)) {
+                found = ctx->script.sections[entry].name_offset;
                 break;
             }
         if (found != LD_NONE) {
@@ -34,7 +34,7 @@ VPRIV void section_name_table_build(ld::Context *ctx)
         os->name_offset = static_cast<uint32_t>(n);
         n += l + 1;
     }
-    ctx->inputs.sections.v[ctx->output.shstrtab_section].size = n;
+    ctx->inputs.sections[ctx->output.shstrtab_section].size = n;
 }
 
 VPRIV void headers_write(ld::Context *ctx)
@@ -78,35 +78,36 @@ VPRIV void headers_write(ld::Context *ctx)
             eh->e_entry = 0;
         }
     }
-    if (ctx->layout.program_headers.n) {
+    if (!ctx->layout.program_headers.empty()) {
         eh->e_phoff = sizeof(ld::ElfFileHeader);
     } else {
         eh->e_phoff = 0;
     }
     eh->e_shoff = ctx->layout.section_header_offset;
     eh->e_ehsize = sizeof(ld::ElfFileHeader);
-    if (ctx->layout.program_headers.n) {
+    if (!ctx->layout.program_headers.empty()) {
         eh->e_phentsize = static_cast<uint16_t>(sizeof(ld::ElfProgramHeader));
     } else {
         eh->e_phentsize = 0;
     }
-    eh->e_phnum = static_cast<uint16_t>(ctx->layout.program_headers.n);
+    eh->e_phnum = static_cast<uint16_t>(ctx->layout.program_headers.size());
     eh->e_shentsize = sizeof(ld::ElfSectionHeader);
-    eh->e_shnum = static_cast<uint16_t>(ctx->layout.output_sections.n + 1);
+    eh->e_shnum = static_cast<uint16_t>(ctx->layout.output_sections.size() + 1);
     eh->e_shstrndx =
-        static_cast<uint16_t>(ctx->script.sections
-                                  .v[ld::input_section_output_section(
+        static_cast<uint16_t>(ctx->script
+                                  .sections[ld::input_section_output_section(
                                       ctx, ctx->output.shstrtab_section)]
                                   .section_header_index);
-    if (ctx->layout.program_headers.n)
+    if (!ctx->layout.program_headers.empty())
         memcpy(ctx->output.image + sizeof(ld::ElfFileHeader),
-               ctx->layout.program_headers.v,
-               ctx->layout.program_headers.n * sizeof(ld::ElfProgramHeader));
+               ctx->layout.program_headers.data(),
+               ctx->layout.program_headers.size() *
+                   sizeof(ld::ElfProgramHeader));
     auto *sh = reinterpret_cast<ld::ElfSectionHeader *>(
         ctx->output.image + ctx->layout.section_header_offset);
-    for (uint32_t i = 0; i < ctx->layout.output_sections.n; i++) {
+    for (uint32_t i = 0; i < ctx->layout.output_sections.size(); i++) {
         ld::OutputSection *os =
-            &ctx->script.sections.v[ctx->layout.output_sections.v[i]];
+            &ctx->script.sections[ctx->layout.output_sections[i]];
         ld::ElfSectionHeader *d = &sh[i + 1];
         d->sh_name = os->name_offset;
         d->sh_type = os->type;
@@ -124,11 +125,10 @@ VPRIV void headers_write(ld::Context *ctx)
 VPRIV void synthetic_sections_write(ld::Context *ctx)
 {
     /* .rela.dyn, .symtab and .strtab were written in place */
-    ld::InputSection *is =
-        &ctx->inputs.sections.v[ctx->output.shstrtab_section];
+    ld::InputSection *is = &ctx->inputs.sections[ctx->output.shstrtab_section];
     memcpy(ctx->output.image +
-               ctx->script.sections
-                   .v[ld::input_section_output_section(
+               ctx->script
+                   .sections[ld::input_section_output_section(
                        ctx, ctx->output.shstrtab_section)]
                    .offset +
                is->offset,
@@ -140,11 +140,10 @@ VPRIV void build_id_write(ld::Context *ctx)
 {
     if (ctx->output.build_id_section == LD_NONE)
         return;
-    ld::InputSection *is =
-        &ctx->inputs.sections.v[ctx->output.build_id_section];
+    ld::InputSection *is = &ctx->inputs.sections[ctx->output.build_id_section];
     uint8_t *dst = ctx->output.image +
-                   ctx->script.sections
-                       .v[ld::input_section_output_section(
+                   ctx->script
+                       .sections[ld::input_section_output_section(
                            ctx, ctx->output.build_id_section)]
                        .offset +
                    is->offset + 16;

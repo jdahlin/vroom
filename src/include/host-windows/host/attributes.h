@@ -8,6 +8,8 @@
  */
 #include <sal.h>
 
+/* an empty member takes no room (MSVC ignores the standard spelling, to keep its ABI) */
+#define VNO_UNIQUE_ADDRESS [[msvc::no_unique_address]]
 #define VNOINLINE __declspec(noinline)
 #define VALWAYS_INLINE __forceinline
 #define VCOLD
