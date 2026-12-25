@@ -806,6 +806,7 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
 {
     if (common && common->operand == glvalue)
         return common->made;
+    extend = extend || (extending && *extending == glvalue);
     switch (glvalue.kind()) {
     case ExpressionKind::Name:
         return locate_name(glvalue);
@@ -879,13 +880,9 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
     case ExpressionKind::Indirection: {
         /* ([class.temporary]/6.3: the element of an array a reference
            extends) */
-        Restore<Optional<Common>> restore(common, common);
-        if (auto array = glvalue.subscripted_array(); array && extend) {
-            Evaluated whole = locate(*array, true);
-            if (!whole)
-                return whole;
-            common = Common{.operand = *array, .made = whole};
-        }
+        Restore<Optional<Expression>> restore(extending, extending);
+        if (extend)
+            extending = glvalue.subscripted_array();
         Evaluated pointer = prvalue(glvalue.operand());
         /* ([impl.clang]: p[0] is not said to be one) */
         if (pointer && !pointer.value && !numbers() && !glvalue.is_subscript())
@@ -904,7 +901,7 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
     case ExpressionKind::Conversion:
         if (glvalue.conversion() == ConversionKind::Qualification ||
             glvalue.conversion() == ConversionKind::Identity)
-            return locate(glvalue.operand(), extend);
+            return locate(glvalue.operand(), extend && !glvalue.is_moved());
         if (glvalue.conversion() == ConversionKind::DerivedToBase) {
             Evaluated object = locate(glvalue.operand(), extend);
             if (!object)

@@ -3303,6 +3303,10 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
 {
     if (common && common->operand == e)
         return common->value;
+    if (extending && *extending == e) {
+        Restore<Optional<Expression>> restore(extending, none_value);
+        return extended_address(e, b);
+    }
     switch (e.kind()) {
     case ExpressionKind::Name: {
         auto variable = e.named().as_variable();

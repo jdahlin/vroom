@@ -1010,6 +1010,9 @@ class Lowering
         codegen::gen::Value value;
     };
     Optional<CommonState> common;
+    /* the operand, of the expression being lowered, whose temporary a
+       reference extends */
+    Optional<Expression> extending;
     /* the common operand of `conditional`, if it has one, lowered for the
        condition and the second operand to use; the caller restores
        `common` */

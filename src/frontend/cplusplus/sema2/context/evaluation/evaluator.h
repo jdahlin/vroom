@@ -741,6 +741,9 @@ class Evaluator
         Evaluated made;
     };
     Optional<Common> common;
+    /* the array, of the subscript being evaluated, whose temporary a
+       reference extends */
+    Optional<Expression> extending;
     /* the common operand of `conditional`, if it has one, evaluated for
        the condition and the second operand to use; the caller restores
        `common` */

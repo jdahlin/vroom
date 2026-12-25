@@ -787,6 +787,12 @@ class Expression : public Handle<ExpressionIndex>
     {
         return written_cast() != WrittenCast::Implicit;
     }
+    /* a glvalue Conversion no cast wrote: an entity moved from, or the
+       result of std::move and its like, a function's */
+    bool is_moved() const
+    {
+        return conversion() == ConversionKind::Identity && !is_explicit();
+    }
     WrittenCast written_cast() const;
     /* a Unary's operator (its operand is operand()) */
     UnaryOperator unary_operator() const;

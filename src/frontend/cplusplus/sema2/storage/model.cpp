@@ -804,7 +804,8 @@ bool Expression::is_subscript() const
 
 Optional<Expression> Expression::subscripted_array() const
 {
-    if (!is_subscript() || operand().kind() != ExpressionKind::Binary)
+    /* (not (+a)[0], of a pointer) */
+    if (!is_array_element() || operand().kind() != ExpressionKind::Binary)
         return none_value;
     for (Expression side : {operand().left(), operand().right()})
         if (side.kind() == ExpressionKind::Conversion &&

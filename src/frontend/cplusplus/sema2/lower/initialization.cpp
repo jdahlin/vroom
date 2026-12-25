@@ -208,15 +208,18 @@ void Lowering::initialize(Type type, Expression initializer, Value at,
    subobject to which the reference is bound persists for the lifetime of
    the reference if the glvalue to which the reference is bound was
    obtained through one of the following": a temporary materialization
-   conversion, a member or an array element of one, by name, subscript or .*, a
-   conversion to a base,
-   a comma's right operand, a conditional's operands */
+   conversion, a member or an array element of one, by name, subscript or .*,
+   a conversion to a base, a comma's right operand, a conditional's operands */
 Value Lowering::extended_address(Expression e, FunctionBuilder &b)
 {
+    if (common && common->operand == e)
+        return common->value;
     switch (e.kind()) {
     case ExpressionKind::Materialize:
         return materialize(e, true, b);
     case ExpressionKind::Conversion:
+        if (e.is_moved())
+            break;
         /* (/6.6: a cast to a reference, of the same address) */
         if (e.conversion() == ConversionKind::Identity ||
             e.conversion() == ConversionKind::Qualification)
@@ -255,13 +258,12 @@ Value Lowering::extended_address(Expression e, FunctionBuilder &b)
     return address(e, b);
 }
 
-/* ... of a subobject `e` of the glvalue `whole`, its operand */
+/* ... of a subobject `e` of the glvalue `whole`, its operand, evaluated
+   where it stands among the others */
 Value Lowering::extended_part(Expression e, Expression whole,
                               FunctionBuilder &b)
 {
-    Restore<Optional<CommonState>> restore(common, common);
-    Value at = extended_address(whole, b);
-    common = CommonState{.operand = whole, .value = at};
+    Restore<Optional<Expression>> restore(extending, whole);
     return address(e, b);
 }
 
