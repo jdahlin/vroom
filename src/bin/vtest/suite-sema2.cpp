@@ -414,11 +414,8 @@ void run_one(Run &r)
     bool same = true;
     for (int i = 0; i < std::ssize(r.errors); i++) {
         bool ours = contains(lines, r.errors[i]);
-        /* (clang's own mistake, which sema2 need not make; an error of clang's
-           alone in another file, where the record has no line to tell one
-           from another by) */
-        if (!ours && (!r.errors[i] || differs(r, r.errors[i]) ||
-                      any_answer(r, r.errors[i])))
+        /* (clang's own mistake, which sema2 need not make) */
+        if (!ours && (differs(r, r.errors[i]) || any_answer(r, r.errors[i])))
             counted++;
         else
             same = same && ours;
