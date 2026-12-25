@@ -233,16 +233,42 @@ rewritten_operator(PreprocessingOpOrPunc op)
     }
 }
 
-/* [over.match.oper]/3.2: the unqualified lookup of operator `name`,
-   member functions ignored */
+/* [over.match.oper]/3.2: the unqualified lookup of operator `name`, from
+   where the template wrote it in an instantiation */
 Analysed<LookupResult> ExpressionRules::operator_lookup(Location at, Name name)
+{
+    if (!template_wrote)
+        return operator_lookup(at, name, context.scope(), none_value);
+    auto found = operator_lookup(at, name, template_wrote->scope,
+                                 template_wrote->before);
+    if (!found)
+        return found.failure();
+    /* ([temp.inst]/1: what a block of the template declares, the
+       specialization's block declares for its arguments) */
+    auto first = found->first_entry();
+    if (!first || !first->is_block_declaration())
+        return found;
+    auto made = operator_lookup(at, name, context.scope(), none_value);
+    if (!made)
+        return made.failure();
+    if (auto here = made->first_entry(); here && here->is_block_declaration())
+        return made;
+    return found;
+}
+
+/* ... from scope `from`, of the functions declared before `before`, member
+   functions ignored */
+Analysed<LookupResult>
+ExpressionRules::operator_lookup(Location at, Name name, Scope from,
+                                 Optional<DeclarationIndex> before)
 {
     LookupResult unqualified;
     bool simple_assignment =
         name.operator_token() == PreprocessingOpOrPunc::Equal;
     NameLookup lookup(context);
-    if (definition)
-        lookup.before(*definition);
+    if (before)
+        lookup.before(*before);
+    EnteredScope written_in(context, from);
     if (!simple_assignment) {
         auto found = lookup.unqualified(name, at);
         if (!found)

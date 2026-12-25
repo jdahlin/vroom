@@ -689,7 +689,6 @@ Analysed<Expression> Substitution::expression(Expression pattern)
     /* [ext:microsoft_declspec]: a property used as a value is read */
     if (made && made->kind() == ExpressionKind::Property) {
         ExpressionRules expressions(context);
-        expressions.definition = definition;
         return expressions.property_read(*made);
     }
     return made;

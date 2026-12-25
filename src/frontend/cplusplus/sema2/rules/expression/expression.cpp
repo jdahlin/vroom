@@ -960,7 +960,8 @@ ExpressionRules::made_dependent(Location at, DependentForm form, uint8_t op,
                                 CheckedSpan<const Expression> operands,
                                 Optional<Type> type)
 {
-    return new (context) DependentOperationNode(at, form, op, operands, type);
+    return new (context)
+        DependentOperationNode(at, form, op, operands, type, template_wrote);
 }
 
 /* the punctuator of a unary operator */

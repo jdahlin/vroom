@@ -1025,17 +1025,27 @@ struct DependentOperationNode : ExpressionNode {
     template <class At>
     DependentOperationNode(At at, DependentForm form, uint8_t op,
                            CheckedSpan<const Expression> operands,
-                           Optional<Type> type = none_value)
-        : ExpressionNode(
-              at, Type::placeholder(), ValueCategory::Prvalue,
-              ExpressionKind::Dependent,
-              {.dependent = {.operands = {}, .form = form, .op = op}})
+                           Optional<Type> type = none_value,
+                           Optional<LookupPoint> written = none_value)
+        : ExpressionNode(at, Type::placeholder(), ValueCategory::Prvalue,
+                         ExpressionKind::Dependent,
+                         {.dependent = {.operands = {},
+                                        .form = form,
+                                        .op = op,
+                                        .scope = {},
+                                        .before = {}}})
     {
         if (type)
             typed(*type);
         else
             typed(made_in().dependent_type());
         record.payload.dependent.operands = made_in().listed(operands);
+        record.payload.dependent.scope = made_in().scope().index();
+        record.payload.dependent.before = made_in().next_declaration();
+        if (written) {
+            record.payload.dependent.scope = written->scope.index();
+            record.payload.dependent.before = written->before;
+        }
     }
 };
 

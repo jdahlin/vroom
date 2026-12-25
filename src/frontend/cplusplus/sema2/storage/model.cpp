@@ -518,6 +518,13 @@ bool Expression::overload_address() const
         .overloads.address;
 }
 
+LookupPoint Expression::operator_lookup_point() const
+{
+    const auto &written =
+        home->expressions[slot].of(ExpressionKind::Dependent).dependent;
+    return {.scope = {*home, written.scope}, .before = written.before};
+}
+
 Scope Expression::unresolved_scope() const
 {
     return {*home, home->expressions[slot]
@@ -1307,11 +1314,6 @@ Type Function::return_type() const
 ParameterList Function::definition_parameters() const
 {
     return {*home, record().definition_parameters};
-}
-
-Optional<DeclarationIndex> Function::defined_before() const
-{
-    return record().defined_before;
 }
 
 Optional<Scope> Function::parameter_scope() const

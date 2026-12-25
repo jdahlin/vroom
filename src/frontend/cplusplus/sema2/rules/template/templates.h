@@ -1007,9 +1007,6 @@ class Substitution
     /* what failed in the declaration-statement last made: initializers
        alone, its variables declared */
     bool only_initializers = false;
-    /* [temp.dep.candidate]/1: of a body: the first declaration after the
-       pattern's definition */
-    Optional<DeclarationIndex> definition;
     /* a sizeof... stays as the pattern writes it
        (TemplateRules::alias_as_written) */
     bool keeps_pack_counts = false;
@@ -1302,7 +1299,7 @@ class Substitution
   private:
     Checked operand_of_list(Expression operand, ScratchFrame<Expression> &made);
     Analysed<Expression> fold(Expression pattern);
-    Analysed<Expression> folded(Location at, FoldOperator operation,
+    Analysed<Expression> folded(Expression pattern, FoldOperator operation,
                                 Expression left, Expression right);
     Analysed<Expression> pack_count(Expression pattern);
     Analysed<Expression> dependent(Expression pattern,

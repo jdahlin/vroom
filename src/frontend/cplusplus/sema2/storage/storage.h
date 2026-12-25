@@ -472,6 +472,9 @@ struct Storage {
             Run<ExpressionIndex> operands;
             DependentForm form;
             uint8_t op;
+            /* Expression::operator_lookup_point */
+            ScopeIndex scope;
+            DeclarationIndex before;
         };
         /* UnresolvedName: the name and the scope it was written in */
         struct Unresolved {
@@ -1164,8 +1167,6 @@ struct Storage {
         Optional<StoredType> declared_return;
         FunctionParameters parameters, definition_parameters;
         Optional<ScopeIndex> parameter_scope;
-        /* the first declaration after its definition */
-        Optional<DeclarationIndex> defined_before;
         Optional<StatementIndex> body;
         /* ... /4: explicit ( constant-expression ), value-dependent */
         Optional<ExpressionIndex> explicit_condition;

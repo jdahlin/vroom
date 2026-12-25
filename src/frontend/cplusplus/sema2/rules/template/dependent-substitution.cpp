@@ -319,7 +319,7 @@ Substitution::dependent(Expression pattern,
     if (*kept)
         return **kept;
     uint8_t op = pattern.dependent_operator();
-    expressions.definition = definition;
+    expressions.template_wrote = pattern.operator_lookup_point();
     switch (pattern.dependent_form()) {
     case DependentForm::Binary:
         return expressions.binary_values(at, static_cast<BinaryOperator>(op),

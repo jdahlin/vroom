@@ -661,6 +661,8 @@ class ExpressionRules
         return type.as_class() || type.is_enumeration();
     }
     Analysed<LookupResult> operator_lookup(Location at, Name name);
+    Analysed<LookupResult> operator_lookup(Location at, Name name, Scope from,
+                                           Optional<DeclarationIndex> before);
     Checked consider_operators(OverloadResolution &resolution,
                                OperatorForm form, bool reversed,
                                const ScratchFrame<Declaration> &functions,
@@ -1305,10 +1307,10 @@ class ExpressionRules
 
     Context &context;
     bool in_constraint = false;
-    /* [temp.dep.candidate]/1: in an instantiation, the declaration the
-       template's definition precedes: unqualified lookup finds the operator
-       functions declared before it */
-    Optional<DeclarationIndex> definition;
+    /* [temp.dep.candidate]/1: in an instantiation, where the template wrote
+       the operation: unqualified lookup finds the operator functions
+       declared there */
+    Optional<LookupPoint> template_wrote;
 };
 
 } // namespace cplusplus::sema2

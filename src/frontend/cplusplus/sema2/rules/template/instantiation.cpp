@@ -1145,7 +1145,6 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
     if (auto of = used.member_of(); of && of->scope().function())
         around = used.scope();
     EnteredScope template_scope(context, around);
-    substitution.definition = pattern.defined_before();
     ParameterList definition = pattern.definition_parameters();
     OwnedArray<uint32_t> counts;
     if (Checked counted = substitution.parameter_counts(
