@@ -228,6 +228,7 @@ struct CodegenCallEdge {
 struct CodegenInlineSearchState {
     uint32_t *index, *low, *stack, *calls, *next, count;
     uint8_t *on_stack;
+    bool running; /* true to one that takes the mutex: the last one failed */
 };
 
 inline constexpr auto CODEGEN_RECORD_PASS_MAX = 24;
@@ -438,7 +439,8 @@ struct CodegenUnit {
     uint32_t *queue;
     uint32_t queue_head, queue_tail;
     int busy_count, thread_count, done;
-    bool failed; /* a worker left through the job's exit: the others stop */
+    /* a slot left through the job's exit: the others stop */
+    std::atomic<bool> failed;
     /* output */
     port::Mutex chunk_mutex;
     CodegenChunk *chunks;

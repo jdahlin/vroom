@@ -169,7 +169,9 @@ const lex::File *file_without_digraphs(const lex::File *f);
 void cache_flush(); /* only with no lookups in flight */
 /* The cache epoch: an answer of an older epoch is checked against the file system once before it is used again. */
 uint32_t vcache_epoch();
-/* A new epoch: files may have changed since the last one (a build ran a generator).  Any time, lookups in flight or not. */
+/* A new epoch: files may have changed since the last one (a build ran a generator).  Any time, lookups in flight or not.
+   C's header cache (pp/header-cache-key.cpp) does not ask the epoch: a header that has not changed is replayed with what
+   it included before, changed or not.  A C++ compile does not use that cache (its -E does). */
 void cache_epoch_advance();
 /*
  * Read-ahead hint: path will probably be needed.  I/O threads open and read

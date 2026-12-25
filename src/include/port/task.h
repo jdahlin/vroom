@@ -21,7 +21,9 @@
  * A loop started inside a job (common/fail.h) is part of it on every thread: an
  * item that fails on a helper reports as the job does, no further item starts,
  * and the caller leaves through the job's exit once every helper is out of the
- * loop.  An item that others wait for must wake them when it fails (common::job_try).
+ * loop.  A failing item's mutexes are given back (port/sync.h).  Whatever else
+ * other items wait for (a condition, a flag they spin on), it must tell them that
+ * it failed (common::job_try), and they leave with common::job_leave.
  *
  * Every function here is thread safe.
  */

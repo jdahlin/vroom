@@ -3,6 +3,7 @@
  * jump buffer or exit.  The only exit() of the library; nothing aborts.
  */
 #include "port/fd.h"
+#include "port/sync.h"
 #include <array>
 #include <errno.h>
 #include <stdio.h>
@@ -42,6 +43,7 @@ void job_context_set(const JobContext &context)
 bool job_try(JobPart *part, void *arg)
 {
     jmp_buf *const outer = job_jb;
+    const int held = port::mutexes_held();
     jmp_buf here;
 
     if (!outer) {
@@ -49,6 +51,7 @@ bool job_try(JobPart *part, void *arg)
         return true;
     }
     if (setjmp(here)) {
+        port::mutexes_release(held);
         job_jb = outer;
         return false;
     }

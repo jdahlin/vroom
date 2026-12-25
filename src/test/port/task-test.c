@@ -360,7 +360,8 @@ static void test_blocking(void)
 
 typedef struct Failing {
 	std::atomic<int> run;
-	bool on_helper, internal, blocking;
+	bool on_helper, internal, blocking, locks;
+	port::Mutex outer, inner;
 } Failing;
 
 static void failing_item(void *arg, size_t)
@@ -369,8 +370,17 @@ static void failing_item(void *arg, size_t)
 
 	std::atomic_fetch_add(&f->run, 1);
 	spin(20000);
-	if (f->on_helper != (port::task_worker_index() >= 0))
+	if (f->locks) {	/* every item takes them: one left locked stops the loop for ever */
+		port::mutex_lock(&f->outer);
+		port::mutex_lock(&f->inner);
+	}
+	if (f->on_helper != (port::task_worker_index() >= 0)) {
+		if (f->locks) {
+			port::mutex_unlock(&f->outer);	/* (in either order) */
+			port::mutex_unlock(&f->inner);
+		}
 		return;
+	}
 	if (f->blocking)
 		port::task_blocking_begin();
 	if (f->internal)
@@ -390,11 +400,14 @@ static volatile bool failed;
 static void test_failure(void)
 {
 	port::task_budget_set(4);
-	for (int k = 0; k < 16; k++) {
+	port::mutex_init(&f.outer);
+	port::mutex_init(&f.inner);
+	for (int k = 0; k < 32; k++) {
 		std::atomic_store(&f.run, 0);
 		f.on_helper = k & 1;
 		f.internal = k & 2;
 		f.blocking = k & 4;
+		f.locks = k & 16;
 		failed = false;
 		common::job_fail_fd = -1;
 		common::job_name = "task-test";
@@ -415,6 +428,10 @@ static void test_failure(void)
 		CHECK((k & 8) || std::atomic_load(&f.run) < 100000);
 		CHECK(port::task_stats_get().running == 0);
 		CHECK(port::task_stats_get().blocked == 0);
+		CHECK(port::mutexes_held() == 0);
+		CHECK(port::mutex_trylock(&f.outer) && port::mutex_trylock(&f.inner));
+		port::mutex_unlock(&f.inner);
+		port::mutex_unlock(&f.outer);
 
 		/* the pool is as before: a loop outside a job runs whole */
 		Counts *c = counts_new(1000, 300);

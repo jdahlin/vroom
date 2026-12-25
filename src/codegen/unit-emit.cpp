@@ -301,16 +301,16 @@ static void codegen_items_run(void *arg)
     port::mutex_unlock(&unit->queue_mutex);
 }
 
-/* A worker that fails is still counted busy: the ones that wait for what it
-   may queue are told, before the failure goes on to the loop. */
-static void codegen_worker_run(CodegenContext *e)
+/* One slot's part of the unit's work.  When it fails, the slots that wait for
+   it (it is still counted busy, a function it was walking stays at 1) are told
+   before the failure goes on to the loop. */
+static void codegen_slot_run(CodegenUnit *unit, common::JobPart *part,
+                             void *arg)
 {
-    CodegenUnit *unit = e->unit;
-
-    if (common::job_try(codegen_items_run, e))
+    if (common::job_try(part, arg))
         return;
     port::mutex_lock(&unit->queue_mutex);
-    unit->failed = true;
+    std::atomic_store(&unit->failed, true);
     port::cond_broadcast(&unit->queue_condition);
     port::mutex_unlock(&unit->queue_mutex);
     common::job_leave();
@@ -319,7 +319,9 @@ static void codegen_worker_run(CodegenContext *e)
 /* one slot of the drain loop (vtask_parallel_for item) */
 static void codegen_drain_slot_run(void *arg, size_t i)
 {
-    codegen_worker_run(&(static_cast<CodegenContext *>(arg))[i]);
+    CodegenContext *e = &(static_cast<CodegenContext *>(arg))[i];
+
+    codegen_slot_run(e->unit, codegen_items_run, e);
 }
 
 /* the functions whose size decides whether they are inlined, measured by the
@@ -329,15 +331,30 @@ struct CodegenMeasures {
     std::atomic<uint32_t> next;
 };
 
-static void codegen_measure_slot_run(void *arg, size_t i)
+struct CodegenMeasureSlot {
+    CodegenMeasures *measures;
+    CodegenContext *context;
+};
+
+static void codegen_measures_run(void *arg)
 {
-    auto *measures = static_cast<CodegenMeasures *>(arg);
-    CodegenContext *e = &measures->contexts[i];
+    auto *slot = static_cast<CodegenMeasureSlot *>(arg);
+    CodegenMeasures *measures = slot->measures;
+    CodegenContext *e = slot->context;
     const uint32_t span = e->compile_context->prebuilt_functions->symbol_span();
 
     for (uint32_t s = 0;
          (s = measures->next.fetch_add(1, std::memory_order_relaxed)) < span;)
         codegen::virbuild_inline_cost_measure(e, s);
+}
+
+static void codegen_measure_slot_run(void *arg, size_t i)
+{
+    auto *measures = static_cast<CodegenMeasures *>(arg);
+    CodegenMeasureSlot slot = {.measures = measures,
+                               .context = &measures->contexts[i]};
+
+    codegen_slot_run(slot.context->unit, codegen_measures_run, &slot);
 }
 
 /* The functions in the order clang emits them: a function that is emitted only because something

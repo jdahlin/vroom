@@ -21,7 +21,8 @@
  *                        every build
  *
  *   job_try(fn, arg)     fn(arg) with an exit of its own: false when the job
- *                        failed in it (the message is written), and the caller
+ *                        failed in it (the message is written, the mutexes it
+ *                        took are given back: port/sync.h), and the caller
  *                        puts its own state right before job_leave(), which goes
  *                        on out through the job's exit.  Without a job it is
  *                        fn(arg): a failure ends the process.

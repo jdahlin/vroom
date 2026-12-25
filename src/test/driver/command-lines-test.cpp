@@ -217,7 +217,8 @@ void targets()
 /* an option whose value is not there is an error, also for one that a handler reads */
 void missing_values()
 {
-    for (const char *option : {"-MT", "-MQ", "-MF", "-o", "-target"}) {
+    for (const char *option : {"-MT", "-MQ", "-MF", "-o", "-target", "-I", "-isystem", "-iquote", "-D",
+          "-include", "-x", "--sysroot", "-Xclang", "-L", "-l", "-T", "-arch", "-framework"}) {
         std::array<char, 64> message{};
 
         snprintf(message.data(), message.size(), "argument to '%s' is missing",
@@ -251,6 +252,34 @@ void failure_on_helper()
     CHECK(run({LINUX, "-O2", "-fvcc-threads=4", "-c", "many.c", "-o",
                "x.o"}) == 0);
     CHECK(contains("x.o", "many399"));
+    port::task_budget_set(0);
+}
+
+/* ... also when the others wait for the function it was walking: every function calls that one */
+void failure_in_walk()
+{
+    FILE *f = open_here("calls.c", "wb");
+
+    CHECK(f != nullptr);
+    if (!f)
+        return;
+    fprintf(f, "static int shared(int a) { return a * 3 + 1; }\n");
+    for (int i = 0; i < 400; i++)
+        fprintf(f, "int calls%d(int a) { return shared(a) ^ %d; }\n", i, i);
+    fclose(f);
+    port::task_budget_set(4);
+    for (const char *level : {"-O0", "-O1", "-O2"})
+        for (const char *threads : {"-fvcc-threads=1", "-fvcc-threads=4"})
+            for (int i = 0; i < 10; i++) {
+                CHECK(run({LINUX, level, threads, "-fvcc-fail-walk=shared", "-c",
+                           "calls.c", "-o", "x.o"}) == 1);
+                CHECK(contains("messages", "out of memory"));
+                CHECK(object_machine("x.o") == 0);
+                CHECK(port::task_stats_get().running == 0);
+            }
+    CHECK(run({LINUX, "-O2", "-fvcc-threads=4", "-c", "calls.c", "-o", "x.o"}) ==
+          0);
+    CHECK(contains("x.o", "calls399"));
     port::task_budget_set(0);
 }
 
@@ -332,6 +361,7 @@ int main(int argc, char **argv)
     targets();
     missing_values();
     failure_on_helper();
+    failure_in_walk();
     header_made_later();
     rust_sysroot();
     return check_failures != 0;

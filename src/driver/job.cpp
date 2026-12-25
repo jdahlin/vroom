@@ -633,6 +633,7 @@ static cc::Options job_build_cc_options(const driver::Job *job,
         .no_seh =
             job->no_seh && !(driver::exceptions(job) && job->target_win64),
         .dbg_name = job->main_file,
+        .fail_walk = job->fail_walk,
         .tlsmodel = job->tls_model,
         .pic = job->target_win64 ? 0
                : job->pic        ? 2
@@ -1220,7 +1221,9 @@ static VNOINLINE int job_run_one(int argc, char **argv,
         /* pp_open lexes the main file: a full identifier table ends the job. */
         static thread_local jmp_buf jo;
         const void *saved_cxx_binding = cplusplus_analysis_binding_save();
+        const int held = port::mutexes_held();
         if (setjmp(jo)) {
+            port::mutexes_release(held);
             common::job_jb = nullptr;
             cplusplus_analysis_binding_restore(saved_cxx_binding);
             job->status = common::job_failure_status();
@@ -1246,7 +1249,9 @@ static VNOINLINE int job_run_one(int argc, char **argv,
     jmp_buf jb;
     pp::fatal_jump_set(p, &jb);
     const void *saved_cxx_binding = cplusplus_analysis_binding_save();
+    const int held = port::mutexes_held();
     if (setjmp(jb)) {
+        port::mutexes_release(held);
         common::job_jb = nullptr;
         cplusplus_analysis_binding_restore(saved_cxx_binding);
         job->status = common::job_failure_status();

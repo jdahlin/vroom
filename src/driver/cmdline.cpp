@@ -1466,6 +1466,9 @@ constexpr auto option_defs = std::to_array<OptionDef>({
              "Report job timing on stderr.", &Job::report_time, 1, true),
     opt_atoi(OptionGroup::Developer, "-fvcc-threads=", "N",
              "Set codegen helper thread count.", &Job::codegen_threads, true),
+    opt_str(OptionGroup::Developer, "-fvcc-fail-walk=", "NAME",
+            "Fail as out of memory in the walk of function NAME (for tests).",
+            ArgKind::Equals, &Job::fail_walk, true),
     opt_help(OptionGroup::Developer, "-fcxx-dump=", "WHAT",
              "Dump C++ front-end phase output (-fcxx-dump=help lists them).",
              true),
@@ -1575,6 +1578,14 @@ bool apply_option(Job *job, const OptionDef &opt, const char *arg,
     return true;
 }
 
+/* the last word is an option whose value should follow */
+void missing_value_report(Job *job, const char *a)
+{
+    dprintf(job->errfd,
+            "vcc: error: argument to '%s' is missing (expected 1 value)\n", a);
+    job->status = 1;
+}
+
 /* Match non-exact options (JoinedOrSeparate, Equals, EqualsOrSeparate, Prefix). */
 int match_prefix_option(Job *job, const char *a, int &i, int argc, char **argv)
 {
@@ -1596,16 +1607,22 @@ int match_prefix_option(Job *job, const char *a, int &i, int argc, char **argv)
                 val = a + n;
             else if (i + 1 < argc)
                 val = argv[++i];
-            else
-                val = "";
+            else {
+                missing_value_report(job, a);
+                return -1;
+            }
             break;
         case ArgKind::EqualsOrSeparate:
             if (a[n] == '=')
                 val = a + n + 1;
-            else if (!a[n] && i + 1 < argc)
-                val = argv[++i];
-            else
+            else if (a[n])
                 continue;
+            else if (i + 1 < argc)
+                val = argv[++i];
+            else {
+                missing_value_report(job, a);
+                return -1;
+            }
             break;
         case ArgKind::Flag:
         case ArgKind::Separate:
@@ -2014,11 +2031,7 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
             const char *val = nullptr;
             if (opt->arg == ArgKind::Separate) {
                 if (i + 1 >= argc) {
-                    dprintf(job->errfd,
-                            "vcc: error: argument to '%s' is missing "
-                            "(expected 1 value)\n",
-                            a);
-                    job->status = 1;
+                    missing_value_report(job, a);
                     return 1;
                 }
                 val = argv[++i];
@@ -2050,6 +2063,10 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
 
         /* 5. An option vcc does not know, with its value. */
         if (driver::option_takes_value(a)) {
+            if (i + 1 >= argc) {
+                missing_value_report(job, a);
+                return 1;
+            }
             i++;
             continue;
         }
