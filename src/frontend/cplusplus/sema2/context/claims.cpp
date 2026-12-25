@@ -99,8 +99,8 @@ bool write_type(Type type, common::Buffer *out)
         print(out, "::vcc_claim::const_<");
     if (cv.volatile_)
         print(out, "::vcc_claim::volatile_<");
-    /* (the claims have no spelling of __unaligned) */
-    if (cv.unaligned_)
+    /* (the claims have no spelling of __unaligned and address_space) */
+    if (cv.unaligned_ || cv.space)
         return false;
     if (cv.restrict_)
         print(out, "::vcc_claim::restrict_<");

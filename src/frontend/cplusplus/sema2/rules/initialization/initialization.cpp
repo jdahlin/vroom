@@ -788,7 +788,8 @@ Analysed<Expression> InitializationRules::class_copy(Class c, Expression from)
             from.where(), DependentForm::Initialize,
             static_cast<uint8_t>(entity.kind),
             CheckedSpan<const Expression>(&from, 1), Type::of_class(c));
-    if (SpecialMemberRules(context).is_plain(c) && !from.type().is_volatile())
+    if (SpecialMemberRules(context).is_plain(c) && !from.type().is_volatile() &&
+        !from.type().qualifiers().space)
         return new (context) LvalueToRvalue{from};
     ScratchFrame<Expression> arguments(context.scratch);
     arguments.append(from);
@@ -1478,6 +1479,11 @@ Failed InitializationRules::unbound_reference(Type t1, Expression initializer,
     bool lvalue = initializer.category() == ValueCategory::Lvalue;
     CvQualifiers cv1 = t1.qualifiers();
     CvQualifiers cv2 = t2.qualifiers();
+    if (related && cv1.space != cv2.space)
+        return context.ill_formed(at, "ext:clang_address_space",
+                                  "binding reference of type '{}' to value "
+                                  "of type '{}' changes address space",
+                                  t1, t2);
     if (lvalue && related) {
         bool const_ = cv2.const_ && !cv1.const_;
         bool volatile_ = cv2.volatile_ && !cv1.volatile_;
@@ -1542,8 +1548,7 @@ InitializationRules::bind_reference(ReferenceType reference,
     /* (a function that does not throw is one that may) */
     bool compatible = false;
     if (to_base)
-        compatible =
-            (!cv2.const_ || cv1.const_) && (!cv2.volatile_ || cv1.volatile_);
+        compatible = cv2.within(cv1);
     else
         compatible = reference_compatible(context, t1, t2);
     if (compatible && t2.as_function_type())
@@ -1625,6 +1630,8 @@ InitializationRules::bind_reference(ReferenceType reference,
                                   "an rvalue reference bound to an lvalue");
     /* 5.4.3: "cv1 shall be the same cv-qualification as, or greater
        cv-qualification than, cv2" */
+    if (related && cv1.space != cv2.space)
+        return unbound_reference(t1, initializer, related);
     if (related && !compatible)
         return context.ill_formed(initializer.where(), "dcl.init.ref",
                                   "binding reference of type '{}' to value "
@@ -1835,7 +1842,7 @@ InitializationRules::converted_constant(Type destination, Expression value,
         value = *called;
     }
     constants.constant_evaluated(value);
-    Type from = value.type().unqualified();
+    Type from = context.unqualified(value.type());
     Type to = destination.unqualified();
     if (from.is_floating_point() && to.is_integral())
         return context.ill_formed(value.where(), "expr.const",

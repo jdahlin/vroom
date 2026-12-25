@@ -1399,7 +1399,8 @@ bool TemplateRules::deduce_type_parameter(TemplateParameterPosition position,
         CvQualifiers a = argument.qualifiers();
         t = context.qualified(context.unqualified(argument),
                               {.const_ = a.const_ && !p.const_,
-                               .volatile_ = a.volatile_ && !p.volatile_});
+                               .volatile_ = a.volatile_ && !p.volatile_,
+                               .space = a.left_space(p)});
     }
     if (!argument.as_array() && !argument.as_reference()) {
         CvQualifiers p = parameter.qualifiers();
@@ -1411,7 +1412,8 @@ bool TemplateRules::deduce_type_parameter(TemplateParameterPosition position,
             {.const_ = a.const_ && !p.const_,
              .volatile_ = a.volatile_ && !p.volatile_,
              .restrict_ = a.restrict_ && !p.restrict_,
-             .unaligned_ = a.unaligned_ && !p.unaligned_});
+             .unaligned_ = a.unaligned_ && !p.unaligned_,
+             .space = a.left_space(p)});
     }
     return deduce_parameter(position, TemplateArgument::of_type(t), deduced);
 }

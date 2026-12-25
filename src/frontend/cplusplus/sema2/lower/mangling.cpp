@@ -2653,6 +2653,12 @@ void Mangler::cv_qualifiers(CvQualifiers cv)
 {
     /* [abi:mangle.qualified-type]: a vendor extended qualifier precedes
        the CV-qualifiers ([ext:microsoft_unaligned], clang's name) */
+    if (cv.space) {
+        std::array<char, 8> name{};
+        snprintf(name.data(), name.size(), "AS%d", cv.space - 1);
+        writer.write(itanium::Terminal::UVendorQualifier);
+        writer.source_name(name.data());
+    }
     if (cv.unaligned_) {
         writer.write(itanium::Terminal::UVendorQualifier);
         writer.source_name("__unaligned");

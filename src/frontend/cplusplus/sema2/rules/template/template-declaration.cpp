@@ -511,7 +511,8 @@ DeclarationRules::member_function_template_declared(
 {
     /* [dcl.fct.def.general]/1: they appertain to the template's
        specializations, as to a function's */
-    DeclSpecifiers specifiers{.placeholder_allowed = true,
+    DeclSpecifiers specifiers{.attributes = leading,
+                              .placeholder_allowed = true,
                               .class_template_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
     if (written_specifiers)

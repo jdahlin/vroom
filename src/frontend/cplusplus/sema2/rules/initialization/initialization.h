@@ -355,6 +355,8 @@ class InitializationRules
 
     /* [basic.def.odr]/7: `constructor` is called: its definition */
     Checked use_constructor(Function constructor, Location at);
+    void initialize_defaults(Location at, Class c, Function constructor,
+                             uint32_t given);
     /* `constructor` called for `arguments`, converted by `sequences` when
        there are some */
     Analysed<Expression> constructor_call(

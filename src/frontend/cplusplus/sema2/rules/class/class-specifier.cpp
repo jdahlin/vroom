@@ -2288,7 +2288,8 @@ void DeclarationRules::member_function_definition(
 {
     /* [class.ctor]/1, /7: a constructor, of no decl-specifiers and no
        return type */
-    DeclSpecifiers specifiers{.typeless = !written.decl_specifier_seq(),
+    DeclSpecifiers specifiers{.attributes = written.attribute_specifier_seq(),
+                              .typeless = !written.decl_specifier_seq(),
                               .placeholder_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
     if (written.decl_specifier_seq())
@@ -2833,6 +2834,10 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type,
     if (incomplete)
         return context.ill_formed(id, "class.mem",
                                   "field has incomplete type '{}'", object);
+    if (element.qualifiers().space)
+        return context.ill_formed(id, "ext:clang_address_space",
+                                  "field may not be qualified with an address "
+                                  "space");
     if (Checked checked = not_abstract(context, context.location(id), type,
                                        AbstractUse::DataMember);
         !checked)

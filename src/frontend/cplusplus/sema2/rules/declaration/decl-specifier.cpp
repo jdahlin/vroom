@@ -173,6 +173,14 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                         .specifiers = specifiers,
                         .nullability = Nullability(context),
                         .befriends = specifiers && specifiers->friend_};
+    if (specifiers) {
+        AttributeEffects leading;
+        if (Checked checked = type_making_attributes(
+                context, specifiers->attributes, leading);
+            !checked)
+            return checked.failure();
+        take_made_type(leading, seq);
+    }
     /* [class.friend]/3: a friend's elaborated-type-specifier names a class
        (friend before or after it) */
     for (SyntaxElement specifier : syntax::decl_specifiers(written))
@@ -200,6 +208,8 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
     specifiers_written = SyntaxElement(written);
     specifiers_type = *type;
     auto made = vector_type(context, seq.vector, *type);
+    if (made)
+        made = in_address_space(context, seq.space, *made);
     /* (a vector made of the type is another one) */
     if (made && !(*made == *type) && alias)
         *alias = {};
@@ -259,6 +269,17 @@ Checked DeclarationRules::decl_specifier(SyntaxElement specifier,
     return done;
 }
 
+/* the attributes of `effects` that make another type of the one the
+   specifiers name */
+void DeclarationRules::take_made_type(AttributeEffects &effects,
+                                      SpecifiersSoFar &seq)
+{
+    if (effects.vector.at)
+        seq.vector = effects.take_vector();
+    if (effects.space.at)
+        seq.space = effects.take_space();
+}
+
 /* [dcl.spec]/1: "The optional attribute-specifier-seq in a
    decl-specifier-seq appertains to the type determined by the preceding
    decl-specifiers"; an alignment-specifier */
@@ -269,14 +290,14 @@ Checked DeclarationRules::type_attributes(SyntaxElement specifier,
         return attributes(context, specifier, AttributeSubject::Type);
     AttributeEffects on_type;
     Optional<AttributeEffects &> effects;
-    if (has_vector_size(context, specifier))
+    if (makes_type(context, specifier))
         effects = on_type;
     if (Checked checked =
             attributes(context, specifier, AttributeSubject::Type, effects);
         !checked)
         return checked;
     if (effects)
-        seq.vector = on_type.take_vector();
+        take_made_type(on_type, seq);
     return no_effects(context, on_type);
 }
 
@@ -303,14 +324,14 @@ Checked DeclarationRules::gnu_attributes(SyntaxElement specifier,
         effects = seq.specifiers->effects;
     else if (parameter_effects)
         effects = parameter_effects;
-    else if (has_vector_size(context, specifier))
+    else if (makes_type(context, specifier))
         effects = on_type;
     if (Checked checked =
             attributes(context, specifier, AttributeSubject::Declared, effects);
         !checked)
         return checked;
-    if (effects && effects->vector.at)
-        seq.vector = effects->take_vector();
+    if (effects)
+        take_made_type(*effects, seq);
     if (effects && effects->thread)
         if (Checked checked =
                 thread_specifier(effects->take_thread(), seq.specifiers);

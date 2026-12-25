@@ -1289,6 +1289,7 @@ ext-vector-overload	compiles
 ext-vector-type-standard-attribute	compiles
 ext-vector-type	compiles
 ext-vector-zero-convert	compiles
+ext.clang-address-space	compiles
 ext.clang-atomic-class-unevaluated	compiles
 ext.clang-atomic-class	compiles
 ext.clang-builtin-invoke-reference-wrapper	compiles

@@ -176,6 +176,9 @@ EXTENSION(ClangBitInt, "clang_bit_int", Clang,
 EXTENSION(ClangPackIndexing, "clang_pack_indexing", Clang,
           "clang Language Extensions, Pack indexing: C++26's T...[I] and e...[I] "
           "(P2662R3) in every language mode (libc++'s tuple)")
+EXTENSION(ClangAddressSpace, "clang_address_space", Clang,
+          "clang: __attribute__((address_space(N))), a qualifier of a type: the "
+          "numbered memory its objects are in")
 EXTENSION(ClangExtVectorType, "clang_ext_vector_type", Clang,
           "clang Language Extensions, Vectors and Extended Vectors: "
           "__attribute__((ext_vector_type(N))) on an alias-declaration, a vector of N "

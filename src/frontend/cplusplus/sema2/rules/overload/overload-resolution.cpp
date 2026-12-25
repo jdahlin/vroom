@@ -232,6 +232,55 @@ void OverloadResolution::count_note(Function f)
                  candidate_kind(), at_least, required, noun, have, were);
 }
 
+/* "address space '1'", "generic address space" */
+static void append_space(Context &context, DiagnosticText &out, uint8_t space)
+{
+    if (space)
+        context.format(out, "address space '{}'", space - 1);
+    else
+        out.append("generic address space");
+}
+
+/* [ext:clang_address_space]: ... of an argument in an address space the
+   parameter, a reference or a pointer, is not to; false: it is */
+bool OverloadResolution::address_space_note(const Candidate &c, Type parameter,
+                                            Type from, ModelInteger ordinal,
+                                            const char *suffix)
+{
+    auto reference = parameter.as_reference();
+    auto pointer = parameter.as_pointer();
+    auto pointed = from.as_pointer();
+    uint8_t here = 0;
+    uint8_t there = 0;
+    if (reference) {
+        here = from.qualifiers().space;
+        there = reference->referred().qualifiers().space;
+    } else if (pointer && pointed) {
+        here = pointed->pointee().qualifiers().space;
+        there = pointer->pointee().qualifiers().space;
+    }
+    if (here == there)
+        return false;
+    DiagnosticText from_space;
+    DiagnosticText to_space;
+    append_space(context, from_space, here);
+    append_space(context, to_space, there);
+    if (pointer) {
+        context.note(c.function.where(),
+                     "candidate {} not viable: cannot pass pointer to {} as a "
+                     "pointer to {} in {}{} argument",
+                     candidate_kind(), from_space.text(), to_space.text(),
+                     ordinal, suffix);
+        return true;
+    }
+    context.note(c.function.where(),
+                 "candidate {} not viable: cannot bind reference in {} to "
+                 "object in {} in {}{} argument",
+                 candidate_kind(), from_space.text(), to_space.text(), ordinal,
+                 suffix);
+    return true;
+}
+
 void OverloadResolution::conversion_note(const Candidate &c,
                                          const Attempt &attempt, uint32_t row)
 {
@@ -248,6 +297,14 @@ void OverloadResolution::conversion_note(const Candidate &c,
         CvQualifiers declared = f.object_qualifiers();
         missing.const_ = missing.const_ && !declared.const_;
         missing.volatile_ = missing.volatile_ && !declared.volatile_;
+        if (missing.space != declared.space) {
+            context.note(f.where(),
+                         "candidate function not viable: 'this' object is in "
+                         "address space '{}', but method expects object in "
+                         "generic address space",
+                         missing.space - 1);
+            return;
+        }
         if (!missing.any()) {
             const char *expected = "lvalue";
             if (f.ref_qualifier() == RefQualifier::Rvalue)
@@ -299,6 +356,8 @@ void OverloadResolution::conversion_note(const Candidate &c,
     /* (clang: a reference to the argument's class less qualified than
        the argument) */
     Type from = given->type();
+    if (address_space_note(c, (*parameter).type, from, ordinal, suffix))
+        return;
     if (auto reference = (*parameter).type.as_reference()) {
         Type referred = reference->referred();
         CvQualifiers lost = from.qualifiers();
@@ -497,6 +556,14 @@ Failed OverloadResolution::object_not_bound(Function f)
     CvQualifiers declared = f.object_qualifiers();
     missing.const_ = missing.const_ && !declared.const_;
     missing.volatile_ = missing.volatile_ && !declared.volatile_;
+    if (missing.space != declared.space)
+        return context.ill_formed(
+            object->where(), "ext:clang_address_space",
+            "cannot initialize object parameter of type '{}' with an "
+            "expression of type '{}'",
+            Type::of_class(*Declaration(f).scope().owner()->as_class())
+                .qualified(declared),
+            object->type());
     if (!missing.any()) {
         const char *category = "an rvalue";
         const char *takes = "non-const lvalue";

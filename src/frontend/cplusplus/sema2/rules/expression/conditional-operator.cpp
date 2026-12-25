@@ -141,8 +141,7 @@ conditional_sequence(Context &context, Expression from, Expression to)
            T2 at least as cv-qualified) */
         CvQualifiers x = t1.qualifiers();
         CvQualifiers y = t2.qualifiers();
-        bool within = (!x.const_ || y.const_) && (!x.volatile_ || y.volatile_);
-        if (!within || !(*a == *b || a->derives_from(*b)))
+        if (!x.within(y) || !(*a == *b || a->derives_from(*b)))
             return ConditionalSequence{};
         return ConditionalSequence{.parameter = t2};
     }

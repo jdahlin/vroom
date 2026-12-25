@@ -63,7 +63,7 @@ int form_order(Sequence::Form form)
 /* cv-qualifiers `a` holds none of which `b` lacks */
 bool within(CvQualifiers a, CvQualifiers b)
 {
-    return (!a.const_ || b.const_) && (!a.volatile_ || b.volatile_);
+    return a.within(b);
 }
 
 bool qualification_converts(Type from, Type to)

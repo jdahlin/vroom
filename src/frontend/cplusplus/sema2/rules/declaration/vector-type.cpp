@@ -61,6 +61,61 @@ Analysed<Type> vector_type(Context &context, AttributeEffects::VectorSize asked,
     return context.vector_of(element, *lanes, asked.extended).qualified(cv);
 }
 
+Analysed<Type> in_address_space(Context &context,
+                                AttributeEffects::AddressSpace asked, Type type)
+{
+    if (!asked.at)
+        return type;
+    const char *subclause = "ext:clang_address_space";
+    if (type.is_placeholder() || type.is_decltype_auto() || type.as_reference())
+        return context.not_yet(asked.at, subclause,
+                               "an address space of a placeholder or a "
+                               "reference type");
+    auto written = ExpressionRules(context).expression(asked.number);
+    if (!written)
+        return written.failure();
+    if (written->is_value_dependent())
+        return context.not_yet(asked.at, subclause,
+                               "a value-dependent address space");
+    Optional<ConstantValue> value;
+    if (!written->type().as_array() &&
+        written->type().unqualified().is_integral()) {
+        InitializationRules initialization(
+            context, {.kind = InitializedEntity::Kind::Argument,
+                      .written = {},
+                      .place = written->where()});
+        auto read = initialization.pointer_value(*written);
+        if (!read)
+            return read.failure();
+        auto known = initialization.constant_value(*read);
+        if (!known)
+            return known.failure();
+        value = *known;
+    }
+    if (!value)
+        return context.ill_formed(asked.at, subclause,
+                                  "'address_space' attribute requires an "
+                                  "integer constant");
+    if (context.is_signed(written->type().fundamental_type()) &&
+        static_cast<int64_t>(value->low) < 0)
+        return context.ill_formed(asked.at, subclause,
+                                  "address space is negative");
+    /* (what clang's qualifiers have room for) */
+    if (value->low > 8388580)
+        return context.ill_formed(asked.at, subclause,
+                                  "address space is larger than the maximum "
+                                  "supported (8388580)");
+    if (value->low >= CvQualifiers::spaces)
+        return context.not_yet(asked.at, subclause,
+                               "an address space of a number above 14");
+    auto space = static_cast<uint8_t>(value->low + 1);
+    uint8_t already = type.element_type().qualifiers().space;
+    if (already && already != space)
+        return context.ill_formed(asked.at, subclause,
+                                  "multiple address spaces specified for type");
+    return context.qualified(type, {.space = space});
+}
+
 Analysed<uint32_t> vector_lanes(Context &context, Location at, Type element,
                                 Expression written, bool extended)
 {
@@ -71,9 +126,11 @@ Analysed<uint32_t> vector_lanes(Context &context, Location at, Type element,
         context, {.kind = InitializedEntity::Kind::Argument,
                   .written = {},
                   .place = written.where()});
-    Expression number = ConversionRules(context).promote_enumeration(written);
+    Expression number = written;
+    if (!written.type().as_array())
+        number = ConversionRules(context).promote_enumeration(written);
     Optional<ConstantValue> value;
-    Type type = number.type().unqualified();
+    Type type = context.unqualified(number.type());
     if (type.is_integral()) {
         auto read = initialization.pointer_value(number);
         if (!read)

@@ -353,6 +353,9 @@ entity_attributes(Context &context, SyntaxElement leading,
     if (Checked checked = attributes(context, leading, subject, effects);
         !checked)
         return checked.failure();
+    /* (DeclarationRules::decl_specifier_seq took them) */
+    (void)effects.take_vector();
+    (void)effects.take_space();
     uint32_t before_declarator = effects.condition_count;
     if (Checked checked =
             attributes(context, meaning.attributes, subject, effects);
@@ -405,6 +408,16 @@ entity_attributes(Context &context, SyntaxElement leading,
             return context.not_yet(vector.at, "ext:gnu_vector_size",
                                    "a vector attribute of a function");
         auto type = vector_type(context, vector, meaning.type);
+        if (!type)
+            return type.failure();
+        meaning.type = *type;
+    }
+    if (AttributeEffects::AddressSpace space = meaning.effects.take_space();
+        space.at) {
+        if (meaning.function)
+            return context.not_yet(space.at, "ext:clang_address_space",
+                                   "an address space of a function");
+        auto type = in_address_space(context, space, meaning.type);
         if (!type)
             return type.failure();
         meaning.type = *type;
@@ -1019,7 +1032,8 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
     of_pointer.sizes_only = true;
     of_pointer.passes_target = declared.has_value();
     Optional<AttributeEffects &> taking;
-    if (parameter_effects || declared)
+    if (parameter_effects || declared ||
+        makes_type(context, written.attribute_specifier_seq()))
         taking = of_pointer;
     if (Checked checked = attributes(context, written.attribute_specifier_seq(),
                                      AttributeSubject::Type, taking);
@@ -1036,6 +1050,7 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
         declared->cleanup = of_pointer.cleanup;
         declared->at = of_pointer.at;
     }
+    AttributeEffects::AddressSpace space = of_pointer.take_space();
     bool block =
         syntax::ptr_operator_token(written).is(PreprocessingOpOrPunc::Caret);
     if (block) {
@@ -1122,6 +1137,9 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
         if (operand.is_void())
             return context.ill_formed(written, "dcl.ref",
                                       "a reference to void");
+        if (space.at)
+            return context.not_yet(space.at, "ext:clang_address_space",
+                                   "an address space of a reference");
         return context.reference_to(operand,
                                     syntax::ptr_operator_token(written).is(
                                         PreprocessingOpOrPunc::Ampersand));
@@ -1165,11 +1183,11 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
                                    "const and volatile");
     }
     if (!atomic)
-        return pointer->qualified(cv);
+        return in_address_space(context, space, pointer->qualified(cv));
     auto made = atomic_type(atomic, *pointer);
     if (!made)
         return made;
-    return made->qualified(cv);
+    return in_address_space(context, space, made->qualified(cv));
 }
 
 /* [dcl.mptr]/1: "pointer to member of class nested-name-specifier of type
@@ -2195,6 +2213,9 @@ Checked DeclarationRules::parameter_adjusted(WrittenParameter &p,
         !checked)
         return checked;
     Type before_adjustment = p.made.type;
+    bool specified_space =
+        before_adjustment.element_type().qualifiers().space ||
+        p.taken.take_space().at;
     p.made.type = context.adjusted_parameter(p.made.type);
     /* [dcl.fct]/21: "A declarator-id or abstract-declarator containing an
        ellipsis shall only be used in a parameter-declaration.  When it is
@@ -2221,6 +2242,15 @@ Checked DeclarationRules::parameter_adjusted(WrittenParameter &p,
         return context.ill_formed(object, "dcl.fct",
                                   "the explicit object parameter cannot be a "
                                   "function parameter pack");
+    /* [ext:clang_address_space] */
+    if (specified_space) {
+        SyntaxElement where = p.written;
+        if (p.id)
+            where = p.id;
+        return context.ill_formed(where, "ext:clang_address_space",
+                                  "parameter may not be qualified with an "
+                                  "address space");
+    }
     if (half_by_value(context, p.made.type)) {
         SyntaxElement where = p.written;
         if (p.id)
@@ -2367,6 +2397,11 @@ Analysed<bool> DeclarationRules::parameter_declaration(
     else
         type = decl_specifier_seq(written.decl_specifier_seq(), true,
                                   none_value, alias);
+    /* (of the type specified, written before it) */
+    if (type)
+        type = vector_type(context, taken.take_vector(), *type);
+    if (type)
+        type = in_address_space(context, taken.take_space(), *type);
     if (generic)
         taken.merge(specifiers.effects);
     if (!type && type_missing)

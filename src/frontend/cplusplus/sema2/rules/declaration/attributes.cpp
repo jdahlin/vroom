@@ -393,6 +393,8 @@ constexpr auto rules = std::to_array<AttributeRule>({
          "ext:gnu_vector_size", true),
     rule("ext_vector_type", AttributeMeaning::Vector, vendor, anything, "",
          "ext:clang_ext_vector_type", true),
+    rule("address_space", AttributeMeaning::AddressSpace, vendor, anything, "",
+         "ext:clang_address_space", true),
     rule("type_visibility", AttributeMeaning::Visibility, vendor, anything, "",
          "ext:gnu_attributes", true),
 });
@@ -921,6 +923,18 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
             .extended = context.attribute_token(a).names("ext_vector_type")};
         return done;
     }
+    case AttributeMeaning::AddressSpace: {
+        SyntaxElement number = syntax::attribute_only_argument(a.arguments);
+        if (!number)
+            return context.ill_formed(a.name, r.subclause,
+                                      "'address_space' attribute takes one "
+                                      "argument");
+        if (effects.space.at)
+            return context.not_yet(a.name, r.subclause,
+                                   "a second address_space attribute");
+        effects.space = {.at = a.name, .number = number};
+        return done;
+    }
     default:
         break;
     }
@@ -1154,6 +1168,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
          r.meaning == AttributeMeaning::PassObjectSize ||
          r.meaning == AttributeMeaning::Cleanup ||
          r.meaning == AttributeMeaning::DiagnoseIf ||
+         r.meaning == AttributeMeaning::AddressSpace ||
          (r.meaning == AttributeMeaning::Target && effects->passes_target));
     /* [dcl.attr.grammar]/5: "If an attribute-specifier-seq that
        appertains to some entity or statement contains an attribute ...
@@ -1292,6 +1307,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Packed:
     case AttributeMeaning::Mode:
     case AttributeMeaning::Vector:
+    case AttributeMeaning::AddressSpace:
     case AttributeMeaning::InitPriority:
     case AttributeMeaning::PassObjectSize:
     case AttributeMeaning::DiagnoseIf:
@@ -1352,14 +1368,33 @@ struct FindNoreturn {
     }
 };
 
-struct FindVectorSize {
+bool makes_type(const AttributeRule &rule)
+{
+    return rule.meaning == AttributeMeaning::Vector ||
+           rule.meaning == AttributeMeaning::AddressSpace;
+}
+
+struct FindMadeType {
     Context &context;
     bool found = false;
 
     void operator()(const syntax::SyntaxAttribute &a)
     {
         auto rule = attribute_rule(context, a);
-        found = found || (rule && rule->meaning == AttributeMeaning::Vector);
+        found = found || (rule && makes_type(*rule));
+    }
+};
+
+struct TakeMadeType {
+    Context &context;
+    AttributeEffects &effects;
+    Failures failed;
+
+    void operator()(const syntax::SyntaxAttribute &a)
+    {
+        auto rule = attribute_rule(context, a);
+        if (rule && makes_type(*rule))
+            failed.add(effect(context, a, *rule, effects));
     }
 };
 
@@ -1384,11 +1419,21 @@ bool has_nonnull(Context &context, SyntaxElement seq)
     return find.found;
 }
 
-bool has_vector_size(Context &context, SyntaxElement seq)
+bool makes_type(Context &context, SyntaxElement seq)
 {
-    FindVectorSize find{.context = context};
+    FindMadeType find{.context = context};
     syntax::each_attribute(seq, find);
     return find.found;
+}
+
+Checked type_making_attributes(Context &context, SyntaxElement seq,
+                               AttributeEffects &effects)
+{
+    TakeMadeType take{.context = context, .effects = effects, .failed = {}};
+    syntax::each_attribute(seq, take);
+    if (take.failed)
+        return take.failed.failed();
+    return done;
 }
 
 NoreturnAttribute noreturn_attribute(Context &context, SyntaxElement seq)

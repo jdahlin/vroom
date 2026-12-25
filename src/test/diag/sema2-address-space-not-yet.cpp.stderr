@@ -1,0 +1,10 @@
+sema2-address-space-not-yet.cpp:3:48: error: vcc does not analyse a value-dependent address space yet [ext:clang_address_space]
+    3 | template <int N> using in = int __attribute__((address_space(N)));
+      |                                                ^
+sema2-address-space-not-yet.cpp:4:16: error: vcc does not analyse an address space of a number above 14 yet [ext:clang_address_space]
+    4 | __attribute__((address_space(200))) int far;
+      |                ^
+sema2-address-space-not-yet.cpp:6:37: error: vcc does not analyse an object of a class with constructors in an address space yet [ext:clang_address_space]
+    6 | __attribute__((address_space(1))) C object;
+      |                                     ^
+3 errors generated.

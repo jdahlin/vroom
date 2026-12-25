@@ -50,9 +50,20 @@ struct CvQualifiers {
     /* [ext:microsoft_unaligned] __unaligned: part of the type, converted to
        and from as if it were not; its objects are of alignment 1 */
     bool unaligned_ : 1 = false;
+    /* [ext:clang_address_space] address_space(N) as N + 1; 0: none (what
+       address_space(0) names is not that) */
+    uint8_t space : 4 = 0;
+    static constexpr uint32_t spaces = 15;
     constexpr bool any() const
     {
-        return const_ || volatile_ || restrict_ || unaligned_;
+        return const_ || volatile_ || restrict_ || unaligned_ || space;
+    }
+    /* [conv.qual]/3, [dcl.init.ref]/4: what these qualify is, by adding
+       qualifiers, what `more` do: no address space is another's */
+    constexpr bool within(CvQualifiers more) const
+    {
+        return (!const_ || more.const_) && (!volatile_ || more.volatile_) &&
+               space == more.space;
     }
     /* [basic.type.qualifier]/1: both sets together (a cv-qualifier added
        twice through a typedef-name is one: [dcl.type.cv]/1) */
@@ -61,7 +72,23 @@ struct CvQualifiers {
         return {.const_ = const_ || other.const_,
                 .volatile_ = volatile_ || other.volatile_,
                 .restrict_ = restrict_ || other.restrict_,
-                .unaligned_ = unaligned_ || other.unaligned_};
+                .unaligned_ = unaligned_ || other.unaligned_,
+                .space = common_space(other)};
+    }
+    /* [temp.deduct.type]: the address space `taken`, a parameter's
+       qualifiers, leaves T */
+    constexpr uint8_t left_space(CvQualifiers taken) const
+    {
+        if (taken.space)
+            return 0;
+        return space;
+    }
+    /* (of both sets: the one a set has) */
+    constexpr uint8_t common_space(CvQualifiers other) const
+    {
+        if (space)
+            return space;
+        return other.space;
     }
     friend constexpr bool operator==(CvQualifiers, CvQualifiers) = default;
 };

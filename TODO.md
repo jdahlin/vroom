@@ -45,6 +45,9 @@ by its effect, whoever found it and however sure it is.
   before `extern "C" int foo(int)`, both analyses warn for the first and leave the second named `foo`; clang names it `bar`.
 - [ ] **R24-107 [R] x86-64: the address spaces 256 to 258 (`__seg_gs`, `__seg_fs`, `%ss`) and 270 to 272 are refused** in C, and
   the attribute in C++.  They were dropped in C, so an access went without its segment.  A Linux x86-64 kernel needs them.
+  `-fsema2` has the spaces 0 to 14, all of them plain memory; it refuses a higher number, a value-dependent one
+  (`template <int N> using in = int __attribute__((address_space(N)))`) and an object of a class with constructors in one.
+  *Validate:* `diag/sema2-address-space-not-yet.cpp`.
 - [ ] **R24-103 [P] C++: names still exported under `#pragma GCC visibility push(hidden)`** that clang hides.  Both analyses:
   a class first named by a friend declaration inside the region (`struct H { friend struct FS; };`, `FS` defined after it);
   a specialization outside it whose argument is hidden, `&hidden_var` or a class template (`tv<&hidden_var>()`,

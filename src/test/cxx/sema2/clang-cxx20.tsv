@@ -406,7 +406,7 @@ SemaCXX/deduced-return-void.cpp	agree
 SemaCXX/dependent-switch-case.cpp	agree
 SemaCXX/deprecated.cpp	agree
 SemaCXX/deprecated.cpp#2	agree
-SemaCXX/derived-to-base-propagate-qualifiers.cpp	not-yet	dcl.attr.grammar
+SemaCXX/derived-to-base-propagate-qualifiers.cpp	agree
 SemaCXX/diagnose_if.cpp	agree
 SemaCXX/disallow_void_deref.cpp	agree
 SemaCXX/dllexport-constrained-inherited-ctor.cpp	agree
@@ -488,7 +488,7 @@ SemaCXX/std-compare-cxx2a.cpp	agree
 SemaCXX/std-compare-cxx2a.cpp#2	agree
 SemaCXX/thread-safety-coro.cpp	agree
 SemaCXX/try-print-as-string-literal-type-check.cpp	agree
-SemaCXX/type-trait-common-type.cpp	not-yet	dcl.attr.grammar
+SemaCXX/type-trait-common-type.cpp	agree
 SemaCXX/type-trait-synthesizes-from-spaceship.cpp	agree
 SemaCXX/type-traits-nonobject.cpp	agree
 SemaCXX/type-traits-unsatisfied-diags-std.cpp	agree

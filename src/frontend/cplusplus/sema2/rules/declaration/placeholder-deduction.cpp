@@ -145,6 +145,7 @@ static Type without(Context &context, Type a, CvQualifiers of_p)
     CvQualifiers left = a.qualifiers();
     left.const_ = left.const_ && !of_p.const_;
     left.volatile_ = left.volatile_ && !of_p.volatile_;
+    left.space = left.left_space(of_p);
     return context.qualified(context.unqualified(a), left);
 }
 

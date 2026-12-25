@@ -301,6 +301,7 @@ Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written,
         !checked)
         return checked.failure();
     AttributeEffects::VectorSize vector = effects.take_vector();
+    AttributeEffects::AddressSpace space = effects.take_space();
     /* [ext:gnu_attributes] aligned: the typedef-name's (a template's alias
        takes none yet) */
     AliasAlignment own{.bytes = effects.symbol.alignment,
@@ -327,6 +328,8 @@ Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written,
         !checked)
         return checked.failure();
     auto made = vector_type(context, vector, named.type);
+    if (made)
+        made = in_address_space(context, space, *made);
     if (!made || !alias)
         return made;
     *alias = own;
@@ -1910,6 +1913,11 @@ Analysed<Type> DeclarationRules::variable_bound(const ObjectDeclaration &object,
             type = context.array_of(array->element(), folded);
         }
     }
+    if (object.block && !object.static_ && !object.extern_ &&
+        type.element_type().qualifiers().space)
+        return context.ill_formed(id, "ext:clang_address_space",
+                                  "automatic variable qualified with an "
+                                  "address space");
     /* (a name with linkage of such a type) */
     if ((!object.block || object.extern_) && type.is_variably_modified())
         return context.not_yet(id, "ext:clang_vla",
@@ -1955,6 +1963,13 @@ Checked DeclarationRules::object_type(const ObjectDeclaration &object,
        object shall not be an incomplete type" */
     /* (an array's bound may come from its initializer, [dcl.array]/7:
        the initialization decides) */
+    /* (clang constructs one by constructors declared for that space alone) */
+    if (auto c = type.element_type().as_class();
+        object.defines && c && type.element_type().qualifiers().space &&
+        !c->is_aggregate() && !type.is_instantiation_dependent())
+        return context.not_yet(id, "ext:clang_address_space",
+                               "an object of a class with constructors in an "
+                               "address space");
     bool bound_to_come = object.initializer &&
                          type.is_array_of_unknown_bound() &&
                          type.element_type().is_complete();

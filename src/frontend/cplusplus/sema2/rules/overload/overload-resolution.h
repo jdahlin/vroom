@@ -288,6 +288,9 @@ class OverloadResolution
        'float *' to 'int *' for 1st argument", of row `row` */
     [[gnu::cold, gnu::noinline]] void
     conversion_note(const Candidate &c, const Attempt &attempt, uint32_t row);
+    [[gnu::cold, gnu::noinline]] bool
+    address_space_note(const Candidate &c, Type parameter, Type from,
+                       ModelInteger ordinal, const char *suffix);
     /* [dcl.fct.def.delete]/2: the best viable function is deleted */
     [[gnu::cold, gnu::noinline]] Failed deleted_chosen(Function chosen,
                                                        const Attempt &attempt);

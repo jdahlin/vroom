@@ -227,8 +227,7 @@ Optional<bool> qualification_convertible(Type from, Type to)
         CvQualifiers cv1 = from.qualifiers();
         CvQualifiers cv2 = to.qualifiers();
         /* [ext:gnu_restrict]: __restrict converts as the others do */
-        if ((cv1.const_ && !cv2.const_) || (cv1.volatile_ && !cv2.volatile_) ||
-            (cv1.restrict_ && !cv2.restrict_))
+        if (!cv1.within(cv2) || (cv1.restrict_ && !cv2.restrict_))
             return false;
         bool added = cv1.const_ != cv2.const_ ||
                      cv1.volatile_ != cv2.volatile_ ||
@@ -494,9 +493,7 @@ ConversionRules::classify_pointer(Expression value, Type source,
            to cv void"", then [conv.qual] may add cv-qualifiers */
         CvQualifiers cv1 = from_pointee.qualifiers();
         CvQualifiers cv2 = to_pointee.qualifiers();
-        bool within =
-            (!cv1.const_ || cv2.const_) && (!cv1.volatile_ || cv2.volatile_);
-        if (!within)
+        if (!cv1.within(cv2))
             return Optional<StandardConversion>();
         kind = ConversionKind::PointerToVoid;
         classified.qualification_after = !(cv1 == cv2);
@@ -512,9 +509,7 @@ ConversionRules::classify_pointer(Expression value, Type source,
         Class base = *to_pointee.as_class();
         CvQualifiers cv1 = from_pointee.qualifiers();
         CvQualifiers cv2 = to_pointee.qualifiers();
-        bool within =
-            (!cv1.const_ || cv2.const_) && (!cv1.volatile_ || cv2.volatile_);
-        if (!within || !derived.derives_from(base))
+        if (!cv1.within(cv2) || !derived.derives_from(base))
             return Optional<StandardConversion>();
         kind = ConversionKind::DerivedToBase;
         classified.qualification_after = !(cv1 == cv2);
