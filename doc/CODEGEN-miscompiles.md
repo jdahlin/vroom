@@ -63,6 +63,19 @@ Template:
 
 ## Entries
 
+### 2026-12-25 C++: a virtual table without what its implicit virtual destructor destroys
+- **Symptom**: a link error, `undefined symbol` of the destructor of a class template's member (a `std::map` in the Vulkan
+  validation layers), every level and target.
+- **Reduced**: `cxx/run/virtual-table-inline-key-function.cpp`: a class with an implicit virtual destructor, a constructor
+  defined elsewhere, and its key function defined here.
+- **Root cause**: 1677 told apart objects that are made and objects that are destroyed; the definition of a key function
+  counted as "made" alone, though the virtual table it emits names the virtual destructor, which is then defined.
+- **Why nothing caught it**: the tests that define a key function define the constructor in the same file, which marks the
+  subobjects itself.
+- **Fix and test**: the commit that adds this entry; the test does not link without it.
+- **Class**: a use split in two kinds with one of the users given the wrong one.
+- **Structure**: none; each user of `ObjectUse` was read again.
+
 ### 2026-12-25 C++: a virtual table without the functions of a base made by a defaulted constructor
 - **Symptom**: a link error, `undefined symbol` of a virtual member function of a class template (SwiftShader's
   `OptionValueBase<HelpPrinter>::compare`), every level and target.

@@ -216,7 +216,9 @@ void Function::define(Context &context, Statement body,
     if (of && !is_pattern() &&
         (structor || (is_virtual() && of->key_function() == *this))) {
         ObjectUse use = ObjectUse::Made;
-        if (name().is_destructor())
+        /* (a virtual table has its virtual destructor, implicit or not) */
+        if (name().is_destructor() ||
+            (!structor && of->virtual_destructor_slot()))
             use = ObjectUse::MadeAndDestroyed;
         context.mark_constructed(*of, where(), use);
     }
