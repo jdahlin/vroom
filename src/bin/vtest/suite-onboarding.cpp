@@ -320,7 +320,7 @@ void collect_onboarding(const Host &h, const Options &o, Collected *out)
                     test.probe_argument("-c");
                     test.probe_argument(text_format("%s.c", variant));
                     test.probe_argument("-o");
-                    test.probe_argument(text_format("%s.o", variant));
+                    test.probe_argument("@OBJECT@");
                     unsigned checks = check_silent;
                     const char *want_text = nullptr;
                     if (!strcmp(variant, "broken")) {
@@ -337,10 +337,9 @@ void collect_onboarding(const Host &h, const Options &o, Collected *out)
                         {.argv = {"vlink", "-no-pie", "--eh-frame-hdr",
                                   "--dynamic-linker",
                                   "/lib64/ld-linux-x86-64.so.2", h.crt1, h.crti,
-                                  h.crtbegin, text_format("%s.o", variant),
-                                  h.libgcc, h.libgcc_s, h.libm, h.libc,
-                                  h.libc_nonshared, h.crtend, h.crtn, "-o",
-                                  text_format("%s.exe", variant)},
+                                  h.crtbegin, "@OBJECT@", h.libgcc, h.libgcc_s,
+                                  h.libm, h.libc, h.libc_nonshared, h.crtend,
+                                  h.crtn, "-o", "@ALT_OBJECT@"},
                          .expectation = "",
                          .checks = checks,
                          .link = true,

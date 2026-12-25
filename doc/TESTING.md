@@ -36,6 +36,14 @@ There is no CTest: configuring writes the tests of `src/tests.cmake` to
 | `cmake --workflow --preset x86` (or `arm64`, ...), in `src/` | exactly what one CI job runs |
 | `vtest SUITE ...` | iterating on one suite, case selection, `--bless` |
 
+**A test leaves nothing behind.**  `vtest --tests` gives each test a temporary directory of
+its own as `TMPDIR` (`TMP`, `TEMP`), below `vtest-tests-out/tmp`, and removes it when the
+test ends, also when it is killed for its timeout; so a test uses `TMPDIR`, never `/tmp`.
+A run also fails when a new file or directory is in the checkout at its end (`left behind: PATH`);
+only `build/`, `work/` and hidden files are not looked at.  A compile without `-o` writes to
+the current directory: give it `-o`.  A script of `src/scripts/` removes its files on every
+exit.  (`vtest SUITE` by itself writes below `build/`.)
+
 ## Selecting and running cases
 
 vtest's options follow pytest's where they overlap:
