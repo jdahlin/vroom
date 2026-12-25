@@ -1,0 +1,47 @@
+; PASSES: canon,if-conversion
+; CHANGES: yes
+; EQUIV: @f 1 9 ; @f 1 1 ; @f 9 9 ; @f 3 8
+; the arm's select reads a member of the joined condition as its third operand: it goes behind
+; the condition, not before it
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v9:i32 = icmp.eq v0, v1
+  v2:i32 = icmp.slt v0, 5
+  v3:i32 = icmp.sgt v1, 7
+  v4:i32 = and v2, v3
+  brif v4, b1, b2
+b1:
+  v5:i32 = select v9, 1, v3
+  br b3(v5)
+b2:
+  br b3(0)
+b3(v6:i32):
+  v7:i64 = ext.4u v6
+  ret v7
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = icmp.eq v0, v1
+  v3:i32 = icmp.slt v0, 5
+  v4:i32 = icmp.sgt v1, 7
+  v5:i32 = select v2, 1, v4
+  v6:i32 = and v3, v4
+  v7:i32 = select v6, v5, 0
+  br b1
+b1:
+  v8:i64 = ext.4u v7
+  ret v8
+}
+; pass if-conversion @f: changed, 21 instructions
