@@ -20,6 +20,7 @@ Plans, specifications, research notes and reviews. `TODO.md` is at the repositor
 - [PLAN-debuginfo.md](PLAN-debuginfo.md): Debug information: functions, types, variables
 - [PLAN-diag.md](PLAN-diag.md): World-class diagnostics for vcc
 - [PLAN-invariants.md](PLAN-invariants.md): Plan: invariants in the structure, not in conventions
+- [PLAN-layering.md](PLAN-layering.md): Plan: modules in layers (steps LY0-LY7)
 - [PLAN-msvc-host.md](PLAN-msvc-host.md): Building vcc with MSVC (host port)
 - [PLAN-msvc.md](PLAN-msvc.md): Windows x64 MSVC target and self-hosting
 - [PLAN-pch.md](PLAN-pch.md): PLAN-pch: precompiled headers with clang's command line

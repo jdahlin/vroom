@@ -65,6 +65,8 @@ Major directories have a `README.md`; update it when what it says changes.
   results, defects found with how far each was confirmed, structure, what
   shows that an AI wrote it, what is left, what to improve first.
 - `PLAN-invariants.md` (steps IV0-IV8): invariants in the structure: the bug classes behind the review's defects and the liblzma miscompile, rules for new code, an audit log per class.
+- `PLAN-layering.md` (steps LY0-LY7, a proposal): which module may use which,
+  the include cycles there are and how each goes, a check that holds it.
 - `PLAN-robustness.md` (steps R0-R11, a proposal): never crash, never
   miscompile: checks in release builds, one internal error path, bounded
   recursion, containment of failures, fuzzing, the verifier on every compile,
