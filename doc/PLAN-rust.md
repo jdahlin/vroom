@@ -264,9 +264,11 @@ Found by a review of the first version, not fixed yet:
   `-O0`.
 - Derives on a struct whose last field has no size, and patterns that take it
   apart, are not supported.
-- A destructor that a constant would run is refused (E0493) only where it is
-  certain to: not in a generic `const fn` that nothing calls, nor of a value
-  that is an enum or that some path moves, all or a part of.
+- A destructor that a constant would run is refused (E0493) where it runs, or
+  where code that is made is certain to run it.  So these are accepted: a
+  generic `const fn`, also one that is called, if its argument has no
+  destructor; a branch that is not taken; and in a `const fn` that no constant
+  uses, a value that is an enum or that some path moves, all or a part of.
 - A pattern of several alternatives that takes a value with a destructor
   cannot have a guard in every form that Rust allows.
 - `[x; 0]` does not evaluate `x` in a static.  `&(1i32 << 40)` is an error under
@@ -300,8 +302,12 @@ Found by a review of the first version, not fixed yet:
   nested in ways core does not use, have few tests with destructors.
 - `pub use t::T as _` is lost through a glob import; next to `use x::*`, a
   `pub use x::*` leaves the names private.
-- `cfg` on a parameter, an array's element, or a field in a struct expression
-  or pattern is refused.
+- `cfg` on a parameter or an array's element is refused.
+- A reference to a temporary that a function returns is accepted, and points to
+  its dead frame, where rustc refuses it (E0515): `&(A.n + 1)` of an `A` with a
+  destructor, `&f(1)`, `&if b { 1 } else { 2 }`, `&mut [1]`, `&(1 / 0)`.  A check
+  that a borrowed temporary is never the value returned would find these, and
+  make an error of a constant that is wrongly not shared.
 - `S { a: 5, ..base }` with a private field in `base`, `cfg(not(a, b))`, two
   `#[no_mangle]` functions of one name, and a source text that is not UTF-8
   are accepted; one that begins with a byte order mark is refused.

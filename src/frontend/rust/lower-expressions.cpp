@@ -215,9 +215,9 @@ Reached FunctionLowering::reach(Expression *e)
 Symbol FunctionLowering::shared_symbol(Expression *e)
 {
     if (CrateLowering::is_place(*e) || e->adjustment != Adjustment::None ||
-        program.has_cell(e->type))
+        !crate.is_shareable(*e))
         return 0;
-    const Symbol constant = constant_of(*e);
+    const Symbol constant = crate.symbol_named(*e);
     if (constant)
         return constant;
     return crate.promoted(*e, used_type(e));
@@ -300,19 +300,6 @@ Value FunctionLowering::constant_at(Symbol constant, Type *t, Value into)
         into = slot_of(t);
     store(t, into, v);
     return into;
-}
-
-Symbol FunctionLowering::constant_of(const Expression &e)
-{
-    if (e.kind != Expression::Kind::Path || e.adjustment != Adjustment::None ||
-        !e.constant || e.constant->is_static || program.needs_drop(e.type))
-        return 0;
-    if (!e.callee)
-        return crate.constant_symbol(*e.constant);
-    Type *own = program.implementation_of(e.callee);
-    if (!own)
-        return 0;
-    return crate.associated_symbol(own, e.type);
 }
 
 /* T::N: its bits, or what the function of its value returns */

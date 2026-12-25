@@ -67,6 +67,19 @@ class CrateLowering
     /* a promoted constant's memory (reference.destructors.scope.const-
        promotion), or 0: e is none.  is_run: any value is, by running it */
     Symbol promoted(Expression &e, Type *t, bool is_run = false);
+    /* what a value may have in it that keeps it from being a constant's data */
+    enum class Part : uint8_t {
+        Destructor, /* that would run */
+        Cell,       /* an UnsafeCell, which a shared reference may change */
+    };
+    bool type_has(Type *t, Part part);
+    bool type_is(Type *t, Part part);
+    bool data_has(Type *t, uint64_t at, const cc::RawData &data, Part part);
+    bool value_has(const Expression &e, Part part);
+    bool is_shareable(const Expression &e);
+    Symbol symbol_named(const Expression &e);
+    uint32_t variant_in(Type *t, uint64_t at, const cc::RawData &data);
+    bool is_promotable(const Expression &e);
     /* e names memory */
     static bool is_place(const Expression &e);
     /* the functions of `of` that the object's type calls, behind its
@@ -76,8 +89,12 @@ class CrateLowering
     Symbol callable_symbol(Type *definition);
     /* the function that drops a t at its parameter */
     Symbol drop_symbol(Type *of);
+    void refuse_destructor(Type *t, Location at);
+    /* the type that the function of that symbol drops, or null */
+    Type *dropped_by(Symbol symbol) const;
     /* where a constant's value is, a run's result */
     Symbol constant_symbol(Constant &c);
+    OwnedArray<Type *> drops;           /* by their symbols */
     OwnedArray<uint32_t> refused_drops; /* where they are */
     Symbol evaluated(Expression &e, Type *t);
     Symbol associated_symbol(Type *own, Type *t);
@@ -311,8 +328,6 @@ class FunctionLowering
     Value box_pointer(Type *box, Value address);
     Value evaluate_box(Expression *e, Value into);
     Value evaluate_constant(Constant &c, Type *t, Value into);
-    /* where the constant is that e names, or 0 */
-    Symbol constant_of(const Expression &e);
     Value constant_at(Symbol constant, Type *t, Value into);
     Value evaluate_associated(Expression *e, Value into);
     Value evaluate_number(const Expression *e);

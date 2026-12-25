@@ -412,14 +412,15 @@ void FunctionLowering::lower_for_range(Expression *e)
 {
     const Expression &range = *e->left;
     Type *t = used_type(range.left);
-    LoopTarget target;
-    open_loop(target, e);
     Value counter = slot_of(t), limit, element = slot_of(t);
     store(t, counter, evaluate(range.left));
     if (range.right) {
         limit = slot_of(t);
         store(t, limit, evaluate(range.right));
     }
+    /* (the ends' temporaries are not the loop's: they are dropped once) */
+    LoopTarget target;
+    open_loop(target, e);
     Label again = b.label(), enters = b.label();
     /* (the last value of an inclusive one may be the type's: it is compared
        before the step) */

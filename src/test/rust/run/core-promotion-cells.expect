@@ -1,0 +1,19 @@
+vtest-expect exit=0
+2304
+true true 4
+true 3
+true true
+true true
+Some(3) 8 true
+2 2
+2 4
+2 2
+2 4
+0
+1
+2
+0 true
+1 true
+0 2
+1 2
+true 1
