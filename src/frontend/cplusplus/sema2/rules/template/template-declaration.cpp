@@ -260,7 +260,8 @@ void TemplateDeclarationRules::alias_template(
         return;
     AliasAlignment alias;
     context.alias_named = none_value;
-    auto aliased = rules.alias_type(written, alias);
+    auto aliased =
+        rules.alias_type(written, {.alias = alias, .deferred = place.deferred});
     if (!aliased)
         return;
     Optional<DeclarationIndex> through = context.alias_named;
@@ -552,8 +553,8 @@ TemplateDeclarationRules::member_function_template_declared(
                               .class_template_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
     if (written_specifiers)
-        return_type =
-            rules.decl_specifier_seq(written_specifiers, true, specifiers);
+        return_type = rules.decl_specifier_seq(
+            written_specifiers, true, specifiers, {.deferred = place.deferred});
     if (!return_type)
         return none_value;
     SyntaxElement gnu = syntax::gnu_declarator(declarator_written);
@@ -606,7 +607,8 @@ TemplateDeclarationRules::member_function_template_declared(
                                               ConstexprKind::Consteval,
                                  .specifiers = specifiers.written,
                                  .template_id = true,
-                                 .abbreviated = place.abbreviated});
+                                 .abbreviated = place.abbreviated,
+                                 .deferred = place.deferred});
     }();
     if (!meaning || !rules.return_placeholder(specifiers, *meaning))
         return none_value;
@@ -1727,7 +1729,8 @@ void TemplateDeclarationRules::templated_simple_declaration(
                                     {.qualified = static_cast<bool>(id),
                                      .specifiers = specifiers.written,
                                      .template_id = true,
-                                     .abbreviated = place.abbreviated});
+                                     .abbreviated = place.abbreviated,
+                                     .deferred = place.deferred});
     access.collected();
     if (!meaning || !rules.return_placeholder(specifiers, *meaning))
         return;
@@ -2397,7 +2400,8 @@ void TemplateDeclarationRules::function_template_definition(
         rules.declarator(syntax::function_declarator(written), *return_type,
                          {.qualified = qualified,
                           .specifiers = specifiers.written,
-                          .abbreviated = place.abbreviated});
+                          .abbreviated = place.abbreviated,
+                          .deferred = place.deferred});
     context.defer_access = false;
     if (!meaning || !rules.return_placeholder(specifiers, *meaning))
         return;
@@ -2497,9 +2501,8 @@ Function TemplateDeclarationRules::function_pattern(
         context.scope(), context.location(meaning.id),
         rules.declared_name(meaning), meaning.type, meaning.parameters,
         constexpr_kind);
-    if (rules.deferred_members)
-        rules.deferred_members->declared(pattern, meaning.parameters,
-                                         context.scope());
+    if (place.deferred)
+        place.deferred->declared(pattern, meaning.parameters, context.scope());
     declared.set_pattern(context, pattern);
     return pattern;
 }
@@ -2867,9 +2870,10 @@ Analysed<Template> TemplateDeclarationRules::function_template_named(
         return declared;
     }
     if (auto pattern = earlier->pattern())
-        if (Checked same = FunctionRules(rules).same_exception_specification(
-                id, *pattern->as_function(),
-                context.parameter_list(meaning.parameters));
+        if (Checked same = FunctionRules(rules, place.deferred)
+                               .same_exception_specification(
+                                   id, *pattern->as_function(),
+                                   context.parameter_list(meaning.parameters));
             !same)
             return same.failure();
     /* [basic.def.odr]/1: "No translation unit shall contain more than one

@@ -10,6 +10,8 @@
 namespace cplusplus::sema2
 {
 
+class DeferredMembers;
+
 /* [dcl.constexpr]: constexpr or consteval, or neither, and where it is
    written */
 struct ConstexprSpecifier {
@@ -40,6 +42,9 @@ struct SpecifiersPlace {
     bool needs_typename = false;
     /* [temp.explicit]/4: of an explicit instantiation */
     bool explicit_instantiation = false;
+    /* [class.mem]/6: in a class being defined: what waits for the outermost
+       of them to be complete */
+    Optional<DeferredMembers &> deferred;
 };
 
 /* [dcl.spec]: the decl-specifiers that are no type-specifier and that

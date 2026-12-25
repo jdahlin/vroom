@@ -1745,8 +1745,8 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list,
             pack = static_cast<bool>(adjoining);
         /* [ext:clang_vla]: a parameter's bounds, evaluated on entry */
         BoundsCollector bounds(context);
-        auto declared = parameter_declaration(declaration, list, pack,
-                                              place.immediate, invented);
+        auto declared =
+            parameter_declaration(declaration, list, pack, place, invented);
         if (context.in_template()) {
             if (declared && bounds.any_variable()) {
                 refused_one.add(context.not_yet(
@@ -2087,8 +2087,9 @@ struct DeclarationRules::WrittenParameter {
     /* its declarator-id, and whether it declares a parameter pack */
     SyntaxElement id;
     bool pack = false;
-    /* DeclaratorPlace::immediate, of the function's */
+    /* DeclaratorPlace::immediate and deferred, of the function's */
     bool immediate = false;
+    Optional<DeferredMembers &> deferred;
     Parameter made;
 };
 
@@ -2097,7 +2098,8 @@ struct DeclarationRules::WrittenParameter {
 Checked DeclarationRules::declared_parameter(WrittenParameter &p,
                                              const DeclSpecifiers &specifiers)
 {
-    /* (a nested declarator's parameters invent none) */
+    /* (a nested declarator's parameters invent none, and wait for no class:
+       none may have a default argument) */
     auto meaning =
         parameter_declarator(p.parts.declarator, p.specified,
                              {.immediate = p.immediate, .parameter = p.taken});
@@ -2264,12 +2266,12 @@ Checked DeclarationRules::parameter_default(WrittenParameter &p,
     }
     p.made.has_default = true;
     /* [class.mem]/7: a member's is a complete-class context */
-    if (deferred_members)
-        deferred_members->await({.initializer = p.parts.default_argument,
-                                 .list = context.scope().index(),
-                                 .parameter = position,
-                                 .function = none_value,
-                                 .around = none_value});
+    if (p.deferred)
+        p.deferred->await({.initializer = p.parts.default_argument,
+                           .list = context.scope().index(),
+                           .parameter = position,
+                           .function = none_value,
+                           .around = none_value});
     else {
         auto value = default_argument(p.parts.default_argument, p.made.type,
                                       p.immediate);
@@ -2282,7 +2284,7 @@ Checked DeclarationRules::parameter_default(WrittenParameter &p,
 
 Analysed<bool> DeclarationRules::parameter_declaration(
     syntax::ParameterDeclaration written, FunctionParameters &list,
-    bool adjoining, bool immediate,
+    bool adjoining, DeclaratorPlace of,
     Optional<TemplateParameterPosition> &invented)
 {
     /* [dcl.fct]/3: "The optional attribute-specifier-seq in a
@@ -2322,7 +2324,8 @@ Analysed<bool> DeclarationRules::parameter_declaration(
     bool folded_before = std::exchange(context.alias_folded, false);
     SpecifiersPlace place{.alias = alias,
                           .parameter = taken,
-                          .without_placeholder = "in function prototype"};
+                          .without_placeholder = "in function prototype",
+                          .deferred = of.deferred};
     if (generic || syntax::has_trailing_return(written))
         type = decl_specifier_seq(written.decl_specifier_seq(), true,
                                   specifiers, place);
@@ -2333,19 +2336,21 @@ Analysed<bool> DeclarationRules::parameter_declaration(
         taken.merge(specifiers.effects);
     if (!type)
         return type.failure();
-    WrittenParameter p{.written = written,
-                       .parts = syntax::parameter_declaration_parts(written),
-                       .specified = *type,
-                       .alias = alias,
-                       .taken = taken,
-                       .id = {},
-                       .immediate = immediate,
-                       /* (an unnamed parameter is where its omitted declarator
+    WrittenParameter p{
+        .written = written,
+        .parts = syntax::parameter_declaration_parts(written),
+        .specified = *type,
+        .alias = alias,
+        .taken = taken,
+        .id = {},
+        .immediate = of.immediate,
+        .deferred =
+            of.deferred, /* (an unnamed parameter is where its omitted declarator
                           would be) */
-                       .made = {.type = *type,
-                                .where = context.location_after(
-                                    SyntaxRef(written.decl_specifier_seq())),
-                                .explicit_object = static_cast<bool>(object)}};
+        .made = {.type = *type,
+                 .where = context.location_after(
+                     SyntaxRef(written.decl_specifier_seq())),
+                 .explicit_object = static_cast<bool>(object)}};
     p.id = p.parts.identifier;
     p.pack = static_cast<bool>(p.parts.ellipsis);
     if (p.parts.declarator)

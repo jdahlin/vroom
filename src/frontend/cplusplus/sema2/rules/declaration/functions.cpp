@@ -636,9 +636,8 @@ Checked FunctionRules::same_exception_specification(SyntaxElement id,
 {
     TemplateRules templates(context);
     /* (a friend's, which waits for the class it is in) */
-    if (later.exception_state() == ExceptionState::Unparsed &&
-        rules.deferred_members &&
-        rules.deferred_members->redeclares(id, earlier, later.declared()))
+    if (later.exception_state() == ExceptionState::Unparsed && deferred &&
+        deferred->redeclares(id, earlier, later.declared()))
         return done;
     if (Checked known = templates.exception_needed(earlier); !known)
         return known.failure();

@@ -379,6 +379,46 @@ void LambdaRules::declare_operator(
     }
 }
 
+/* the parameters and exception specification of a lambda-declarator */
+static Analysed<FunctionParameters>
+lambda_parameters(DeclarationRules &declarations, LambdaDeclarator written,
+                  FunctionParameters list, const AbbreviatedHead &generic)
+{
+    Context &context = declarations.context;
+    /* [basic.scope.param]/1 */
+    Scope region = context.parameter_region();
+    EnteredScope in(context, region);
+    /* [temp.res]/5.2.4: "parameter-declaration in a lambda-declarator" */
+    Restore<bool> implied(context.typename_implied, true);
+    DeclaratorPlace place;
+    if (!generic.placeholders.empty())
+        place.abbreviated = generic;
+    auto parameters =
+        declarations.parameter_clause(SyntaxRef(written), list, place);
+    if (!parameters)
+        return parameters;
+    list = *parameters;
+    /* (reported: the lambda-expression is analysed all the same) */
+    (void)defaults_to_the_end(context, context.parameter_list(list));
+    list.scope = region.index();
+    if (!written.noexcept_specifier())
+        return list;
+    list.noexcept_written = true;
+    SyntaxElement argument =
+        syntax::noexcept_argument(written.noexcept_specifier());
+    if (!argument) {
+        list.non_throwing = true;
+        return list;
+    }
+    auto found = declarations.exception_specification(argument);
+    if (!found)
+        return found.failure();
+    list.non_throwing = found->non_throwing;
+    if (found->state != ExceptionState::Known)
+        list.exception = context.exception_specification(*found);
+    return list;
+}
+
 Analysed<Expression> LambdaRules::expression(LambdaExpression written)
 {
     Location at = context.location(written);
@@ -454,8 +494,9 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
         lambda.in_specifiers = !specifiers.parameters;
         if (lambda.in_specifiers)
             context.lambda_declarator = lambda;
-        auto clause = declarations.lambda_parameters(
-            declared, list, {.placeholders = auto_, .parameters = parameters});
+        auto clause = lambda_parameters(
+            declarations, declared, list,
+            {.placeholders = auto_, .parameters = parameters});
         lambda.in_specifiers = false;
         if (!clause)
             return clause.failure();
@@ -536,44 +577,6 @@ Checked TemplateParameterRules::lambda_template_parameters(
     if (Checked distinct = parameters_distinct(*parameters); !distinct)
         return distinct.failure();
     return invented_parameters(auto_, parameters);
-}
-
-Analysed<FunctionParameters>
-DeclarationRules::lambda_parameters(LambdaDeclarator written,
-                                    FunctionParameters list,
-                                    const AbbreviatedHead &generic)
-{
-    /* [basic.scope.param]/1 */
-    Scope region = context.parameter_region();
-    EnteredScope in(context, region);
-    /* [temp.res]/5.2.4: "parameter-declaration in a lambda-declarator" */
-    Restore<bool> implied(context.typename_implied, true);
-    DeclaratorPlace place;
-    if (!generic.placeholders.empty())
-        place.abbreviated = generic;
-    auto parameters = parameter_clause(SyntaxRef(written), list, place);
-    if (!parameters)
-        return parameters;
-    list = *parameters;
-    /* (reported: the lambda-expression is analysed all the same) */
-    (void)defaults_to_the_end(context, context.parameter_list(list));
-    list.scope = region.index();
-    if (!written.noexcept_specifier())
-        return list;
-    list.noexcept_written = true;
-    SyntaxElement argument =
-        syntax::noexcept_argument(written.noexcept_specifier());
-    if (!argument) {
-        list.non_throwing = true;
-        return list;
-    }
-    auto found = exception_specification(argument);
-    if (!found)
-        return found.failure();
-    list.non_throwing = found->non_throwing;
-    if (found->state != ExceptionState::Known)
-        list.exception = context.exception_specification(*found);
-    return list;
 }
 
 } // namespace cplusplus::sema2

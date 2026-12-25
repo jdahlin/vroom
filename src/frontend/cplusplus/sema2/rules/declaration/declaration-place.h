@@ -9,6 +9,8 @@
 namespace cplusplus::sema2
 {
 
+class DeferredMembers;
+
 /* [dcl.spec.auto]/2: a function parameter's placeholder */
 struct PlaceholderParameter {
     SyntaxElement placeholder;
@@ -45,6 +47,9 @@ struct DeclarationPlace {
     /* [temp.friend]/5: the first of the template-heads before the one of the
        member template declared (none: it is the only one) */
     SyntaxElement first_member_head;
+    /* [class.mem]/6: in a class being defined: what waits for the outermost
+       of them to be complete */
+    Optional<DeferredMembers &> deferred;
 };
 
 } // namespace cplusplus::sema2

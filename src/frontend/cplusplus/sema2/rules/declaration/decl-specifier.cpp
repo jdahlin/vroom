@@ -386,7 +386,8 @@ Analysed<Type> DeclarationRules::named_type_specifier(SyntaxElement specifier,
             if (seq.befriends && !seq.declarators)
                 return FriendRules(*this).friend_class(s);
             return ClassRules(*this, {.explicit_instantiation =
-                                          seq.place.explicit_instantiation})
+                                          seq.place.explicit_instantiation,
+                                      .deferred = seq.place.deferred})
                 .elaborated_class(s, !seq.declarators && seq.specifiers);
         },
         [&](EnumSpecifier s) -> Analysed<Type> {
@@ -438,7 +439,8 @@ Analysed<Type> DeclarationRules::class_among_specifiers(ClassSpecifier written,
         seq.specifiers->anonymous = written;
     seq.class_defined = true;
     auto c = ClassRules(*this, {.explicit_instantiation =
-                                    seq.place.explicit_instantiation})
+                                    seq.place.explicit_instantiation,
+                                .deferred = seq.place.deferred})
                  .class_specifier(written, none_value, seq.written);
     if (!c)
         return c.failure();
@@ -814,8 +816,7 @@ Analysed<Type> DeclarationRules::type_id(SyntaxElement written,
 Checked DeclarationRules::named_type(SyntaxElement specifiers,
                                      SyntaxElement abstract,
                                      Optional<DeclSpecifiers &> allowed,
-                                     NamedType &named,
-                                     const char *without_placeholder)
+                                     NamedType &named, SpecifiersPlace place)
 {
     bool trailing = abstract &&
                     TrailingAbstractDeclarator::accepts(abstract.kind()) &&
@@ -824,10 +825,10 @@ Checked DeclarationRules::named_type(SyntaxElement specifiers,
     if (trailing)
         type = trailing_type_id(SyntaxRef(specifiers),
                                 TrailingAbstractDeclarator(abstract));
-    else
-        type = decl_specifier_seq(
-            specifiers, true, allowed,
-            {.alias = named.alias, .without_placeholder = without_placeholder});
+    else {
+        place.alias = named.alias;
+        type = decl_specifier_seq(specifiers, true, allowed, place);
+    }
     if (!type)
         return type.failure();
     named.specified = *type;

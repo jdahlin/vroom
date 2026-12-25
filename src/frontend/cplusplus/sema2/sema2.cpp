@@ -9,7 +9,7 @@
 #include "lower/back-end.h"
 #include "lower/lowering.h"
 #include "rules/class/special-members.h"
-#include "rules/declaration/declarations.h"
+#include "rules/basic/translation-unit.h"
 #include "rules/expression/lambda-escape.h"
 #include "rules/template/templates.h"
 
@@ -21,7 +21,7 @@ struct Analysis::State {
           DiagnosticSink &sink, int errfd, bool statistics)
         : tree(tree), tokens(tokens), parser(parser),
           syntax(tree, tokens, parser), errfd(errfd), statistics(statistics),
-          context(tokens, sink), declarations(context)
+          context(tokens, sink)
     {
     }
     const SyntaxTree &tree;
@@ -33,7 +33,6 @@ struct Analysis::State {
     int errfd;
     bool statistics;
     Context context;
-    DeclarationRules declarations;
 };
 
 /* Context::define_function */
@@ -82,8 +81,8 @@ uint32_t Analysis::finish(Optional<cc::Context &> unit, const char *main_path)
     SyntaxScope views(s.syntax);
     Measurement analysis(s.statistics);
     s.context.translation_unit = SyntaxRef(s.tree.root);
-    s.declarations.translation_unit(
-        syntax::TranslationUnit(SyntaxRef(s.tree.root)));
+    analyse_translation_unit(s.context,
+                             syntax::TranslationUnit(SyntaxRef(s.tree.root)));
     for (TokenIndex unread : s.parser.unread_attributes)
         s.context.ill_formed(SyntaxElement::from_token(unread),
                              "ext:gnu_attributes",

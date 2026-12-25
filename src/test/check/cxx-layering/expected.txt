@@ -20,4 +20,10 @@ src/frontend/cplusplus/sema2/context/context.cpp:2: writes `.flexible_array = ` 
 src/frontend/cplusplus/sema2/lower/l.cpp:3: writes `cc::RawRelocation` outside lower/back-end.: lowering stores addresses in ObjectData; the C unit's record is the back end's (doc/STYLE-sema.md)
 src/frontend/cplusplus/sema2/rules/basic/g.cpp:2: writes `get_record(` outside context/: the context's record accessors are its own and its entities' (doc/STYLE-sema.md)
 src/frontend/cplusplus/sema2/rules/basic/w.cpp:2: writes `.vtable_slot = ` outside context/function.cpp: a function's records change through Function's mutations (doc/STYLE-sema.md)
-cxx-layering: 2 parser files, 5 include(s) of sema; 2 emit/abi files, 5 include(s) of lower/; 12 sema2 files, 2 include(s) of sema, 5 across its layers, 4 record(s) written past their owner
+src/frontend/cplusplus/sema2/rules/declaration/declarations.h:25: `bool module_missing = false;`: DeclarationRules holds the context alone: an operation's state is its own or an argument (doc/PLAN-sema2-declarations.md)
+src/frontend/cplusplus/sema2/rules/declaration/declarations.h:28: `Optional<DeferredMembers &> deferred;`: DeclarationRules holds the context alone: an operation's state is its own or an argument (doc/PLAN-sema2-declarations.md)
+src/frontend/cplusplus/sema2/rules/declaration/declarations.h:29: `const Scope around = context.scope();`: DeclarationRules holds the context alone: an operation's state is its own or an argument (doc/PLAN-sema2-declarations.md)
+src/frontend/cplusplus/sema2/rules/declaration/declarations.h:30: `ScratchFrame<Type> types{context.scratch};`: DeclarationRules holds the context alone: an operation's state is its own or an argument (doc/PLAN-sema2-declarations.md)
+src/frontend/cplusplus/sema2/rules/module/m.cpp:1: defines a method of DeclarationRules, whose are in rules/declaration/ (doc/PLAN-sema2-declarations.md)
+src/frontend/cplusplus/sema2/rules/module/m.cpp:6: defines a method of DeclarationRules, whose are in rules/declaration/ (doc/PLAN-sema2-declarations.md)
+cxx-layering: 2 parser files, 5 include(s) of sema; 2 emit/abi files, 5 include(s) of lower/; 15 sema2 files, 2 include(s) of sema, 5 across its layers, 4 record(s) written past their owner, 4 field(s) and 2 method(s) of DeclarationRules out of place

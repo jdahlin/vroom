@@ -48,6 +48,9 @@ struct DeclaratorPlace {
     bool template_id = false;
     /* [dcl.fct]/18: of an abbreviated function template */
     Optional<const AbbreviatedHead &> abbreviated;
+    /* [class.mem]/6: in a class being defined: what waits for the outermost
+       of them to be complete */
+    Optional<DeferredMembers &> deferred;
 };
 
 /* [dcl.meaning]: what a declarator declares, so far a name or "D1 ( )", a

@@ -608,18 +608,14 @@ Analysed<Class> ClassRules::class_body(syntax::ClassSpecifier written,
        initializers and bodies of a nested class are complete-class contexts
        of the enclosing class too: they wait for the outermost class */
     DeferredMembers own;
-    bool nested = rules.deferred_members.has_value();
-    Optional<DeferredMembers &> outermost = rules.deferred_members;
+    bool nested = place.deferred.has_value();
+    Optional<DeferredMembers &> outermost = place.deferred;
     if (!nested)
         outermost = own;
     DeferredMembers::OfClass initializers(*outermost);
-    {
-        Restore<Optional<DeferredMembers &>> waiting(rules.deferred_members,
-                                                     outermost);
-        if (written.member_specification())
-            MemberRules(rules).member_specification(
-                written.member_specification(), &bodies);
-    }
+    if (written.member_specification())
+        MemberRules(rules, outermost)
+            .member_specification(written.member_specification(), &bodies);
     if (Checked equality =
             ComparisonRules(context, defined).declare_equality(defined);
         !equality)
@@ -664,7 +660,7 @@ Analysed<Class> ClassRules::class_body(syntax::ClassSpecifier written,
         return compared.failure();
     if (nested) {
         for (MemberFunctionBody deferred : bodies)
-            rules.deferred_members->await(deferred);
+            place.deferred->await(deferred);
         return defined;
     }
     /* [class.mem]/6: a function body is a complete-class context: analysed

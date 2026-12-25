@@ -82,15 +82,15 @@ Checked DeclarationRules::noexcept_specifier(SyntaxElement written,
     if (declares)
         object = declarator_object(list, place);
     if (declares && place.of != DeclaratorOf::Other &&
-        place.of != DeclaratorOf::Typedef && deferred_members) {
+        place.of != DeclaratorOf::Typedef && place.deferred) {
         list.exception = context.exception_specification({});
-        deferred_members->await({.specification = *list.exception,
-                                 .argument = argument,
-                                 .parameters = region,
-                                 .object = object,
-                                 .id = {},
-                                 .earlier = none_value,
-                                 .later = {}});
+        place.deferred->await({.specification = *list.exception,
+                               .argument = argument,
+                               .parameters = region,
+                               .object = object,
+                               .id = {},
+                               .earlier = none_value,
+                               .later = {}});
         return done;
     }
     DeclaratorScope in(context, region, object);

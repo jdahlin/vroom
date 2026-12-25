@@ -1587,6 +1587,16 @@ class Context : public Diagnostics
         named_module = module;
         attached = true;
     }
+    /* [module.import]/7: ... or it needs one that is not found: nothing after
+       it is analysed */
+    void lose_module()
+    {
+        module_lost = true;
+    }
+    bool lost_module() const
+    {
+        return module_lost;
+    }
     ModuleUnitPart module_part() const
     {
         return unit_part;
@@ -2067,6 +2077,7 @@ class Context : public Diagnostics
     bool exporting = false;
     ModuleUnitPart unit_part = ModuleUnitPart::Global;
     Optional<Name> named_module;
+    bool module_lost = false;
 };
 
 /* [dcl.link]/2: while it lives, the declarations analysed have the

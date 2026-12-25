@@ -556,8 +556,9 @@ Checked SpecializationRules::explicit_function_specialization(
                               .thread_allowed = true};
     Analysed<Type> returns = Type::fundamental(FundamentalType::Void);
     if (written.decl_specifier_seq())
-        returns = rules.decl_specifier_seq(written.decl_specifier_seq(), true,
-                                           specifiers);
+        returns =
+            rules.decl_specifier_seq(written.decl_specifier_seq(), true,
+                                     specifiers, {.deferred = place.deferred});
     else
         specifiers.typeless = true;
     if (!returns)
@@ -573,7 +574,8 @@ Checked SpecializationRules::explicit_function_specialization(
         {.qualified = static_cast<bool>(
              syntax::qualified_declarator_id(declarator_written)),
          .specifiers = specifiers.written,
-         .template_id = true});
+         .template_id = true,
+         .deferred = place.deferred});
     access.waived();
     if (meaning)
         meaning = ConstraintRules(rules).constrained(written.requires_clause(),
@@ -754,9 +756,11 @@ SpecializationRules::specialized_function(const DeclaratorMeaning &meaning,
                                           specifiers.constexpr_.kind);
             !same)
             return same.failure();
-        if (Checked same = FunctionRules(rules).same_exception_specification(
-                id, *chosen, context.parameter_list(meaning.parameters),
-                meaning.effects.symbol.nothrow);
+        if (Checked same =
+                FunctionRules(rules, place.deferred)
+                    .same_exception_specification(
+                        id, *chosen, context.parameter_list(meaning.parameters),
+                        meaning.effects.symbol.nothrow);
             !same)
             return same.failure();
         if (specifiers.inline_)
@@ -842,7 +846,8 @@ Checked SpecializationRules::specialization_declarator(
        conversion function's has no decl-specifier-seq */
     Analysed<Type> type = Type::fundamental(FundamentalType::Void);
     if (written_specifiers)
-        type = rules.decl_specifier_seq(written_specifiers, true, specifiers);
+        type = rules.decl_specifier_seq(written_specifiers, true, specifiers,
+                                        {.deferred = place.deferred});
     else
         specifiers.typeless = true;
     if (!type)
@@ -856,7 +861,8 @@ Checked SpecializationRules::specialization_declarator(
         {.qualified = static_cast<bool>(
              syntax::qualified_declarator_id(parts.declarator)),
          .specifiers = specifiers.written,
-         .template_id = true});
+         .template_id = true,
+         .deferred = place.deferred});
     access.waived();
     if (!meaning)
         return meaning.failure();

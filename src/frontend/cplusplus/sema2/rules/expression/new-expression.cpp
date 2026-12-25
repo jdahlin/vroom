@@ -26,13 +26,24 @@
 namespace cplusplus::sema2
 {
 
+/* /1: the type of a new-type-id, or of its elements when `bound` is the first
+   `[ ]` of its noptr-new-declarator */
+struct NewType {
+    Type type;
+    /* [dcl.spec.auto]/2: a placeholder in it, as written */
+    SyntaxElement placeholder;
+    bool array = false;
+    SyntaxElement bracket, bound;
+};
+
 /* [ext:gnu_attributes] what a new-expression allocates of a typedef-name's
    alignment: beyond the plain operator new's, a delete-expression would have
    to know it from the pointer's type, which drops it */
-Checked DeclarationRules::new_alignment(SyntaxElement at, Type specified,
-                                        Type built, AliasAlignment alias,
-                                        bool array)
+static Checked new_alignment(DeclarationRules &declarations, SyntaxElement at,
+                             Type specified, Type built, AliasAlignment alias,
+                             bool array)
 {
+    Context &context = declarations.context;
     if (!alias)
         return done;
     AliasAlignment kept = kept_alias(specified, built, alias);
@@ -42,16 +53,17 @@ Checked DeclarationRules::new_alignment(SyntaxElement at, Type specified,
                                "alignment");
     if (!array || !kept.bytes || built.is_dependent() || specified.as_array())
         return done;
-    return aligned_element(at, built, kept.bytes);
+    return declarations.aligned_element(at, built, kept.bytes);
 }
 
-Analysed<DeclarationRules::NewType>
-DeclarationRules::new_type_id(NewTypeId written)
+static Analysed<NewType> new_type_id(DeclarationRules &declarations,
+                                     NewTypeId written)
 {
+    Context &context = declarations.context;
     DeclSpecifiers specifiers{.placeholder_allowed = true,
                               .class_template_allowed = true};
-    auto type =
-        decl_specifier_seq(written.type_specifier_seq(), true, specifiers);
+    auto type = declarations.decl_specifier_seq(written.type_specifier_seq(),
+                                                true, specifiers);
     using Part = syntax::NewDeclaratorPart;
     ScratchFrame<Part> parts(context.scratch);
     syntax::new_declarator_parts(written, &parts);
@@ -67,8 +79,8 @@ DeclarationRules::new_type_id(NewTypeId written)
     for (uint32_t i = 0; i < parts.size(); i++) {
         Part part = parts[i];
         if (part.kind == Part::Kind::Operator && !failures) {
-            auto pointer =
-                ptr_operator(PtrOperator(part.written), *built, false);
+            auto pointer = declarations.ptr_operator(PtrOperator(part.written),
+                                                     *built, false);
             if (!pointer)
                 failures.add(pointer.failure());
             else
@@ -100,16 +112,16 @@ DeclarationRules::new_type_id(NewTypeId written)
                 failures.add(expressions.expression(part.bound));
             continue;
         }
-        auto made =
-            array_suffix(part.written, part.bound, *built, SyntaxElement());
+        auto made = declarations.array_suffix(part.written, part.bound, *built,
+                                              SyntaxElement());
         if (!made)
             failures.add(made.failure());
         else
             built = *made;
     }
     if (!failures)
-        failures.add(
-            new_alignment(written, *type, *built, specifiers.alias, array));
+        failures.add(new_alignment(declarations, written, *type, *built,
+                                   specifiers.alias, array));
     if (failures) {
         /* the first bound, which new_expression analyses otherwise */
         if (bound)
@@ -123,13 +135,16 @@ DeclarationRules::new_type_id(NewTypeId written)
                    .bound = bound};
 }
 
-Analysed<DeclarationRules::NewType>
-DeclarationRules::new_parenthesized_type(SyntaxElement type_id)
+/* ... or of the type-id in its parentheses */
+static Analysed<NewType> new_parenthesized_type(DeclarationRules &declarations,
+                                                SyntaxElement type_id)
 {
+    Context &context = declarations.context;
     cplusplus::TypeId view(type_id);
     DeclSpecifiers specifiers{.placeholder_allowed = true,
                               .class_template_allowed = true};
-    auto type = decl_specifier_seq(view.type_specifier_seq(), true, specifiers);
+    auto type = declarations.decl_specifier_seq(view.type_specifier_seq(), true,
+                                                specifiers);
     if (!type)
         return type.failure();
     Type specified = *type;
@@ -138,12 +153,12 @@ DeclarationRules::new_parenthesized_type(SyntaxElement type_id)
             return context.not_yet(abstract,
                                    syntax_kind_subclause(abstract.kind()),
                                    syntax_kind_name(abstract.kind()));
-        type = abstract_declarator(abstract, *type);
+        type = declarations.abstract_declarator(abstract, *type);
         if (!type)
             return type.failure();
     }
-    if (Checked checked =
-            new_alignment(type_id, specified, *type, specifiers.alias, false);
+    if (Checked checked = new_alignment(declarations, type_id, specified, *type,
+                                        specifiers.alias, false);
         !checked)
         return checked.failure();
     return NewType{.type = *type,
@@ -153,32 +168,21 @@ DeclarationRules::new_parenthesized_type(SyntaxElement type_id)
                    .bound = {}};
 }
 
-Analysed<Type> DeclarationRules::new_deduced_type(SyntaxElement at,
-                                                  Type declared,
-                                                  Expression initial)
-{
-    auto deduced =
-        PlaceholderRules(context).deduced_type(at, declared, initial);
-    if (!deduced)
-        return deduced.failure();
-    return deduced->completed;
-}
-
 Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
 {
     syntax::NewExpressionParts syntax_parts =
         syntax::new_expression_parts(written);
     DeclarationRules declarations(context);
-    Analysed<DeclarationRules::NewType> named = Failed{Failure::Diagnosed};
+    Analysed<NewType> named = Failed{Failure::Diagnosed};
     {
         /* [temp.res]/5: the type-id alone, not the initializer */
         Restore<bool> implied(context.typename_implied, true);
         /* [ext:clang_vla]: the outer bound written is the count below */
         BoundsCollector bounds(context);
         if (syntax_parts.new_type_id)
-            named = declarations.new_type_id(syntax_parts.new_type_id);
+            named = new_type_id(declarations, syntax_parts.new_type_id);
         else
-            named = declarations.new_parenthesized_type(syntax_parts.type_id);
+            named = new_parenthesized_type(declarations, syntax_parts.type_id);
     }
     if (!named) {
         ScratchFrame<SyntaxElement> rest(context.scratch);
@@ -310,11 +314,11 @@ Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
             return context.not_yet(named->placeholder, "dcl.type.auto.deduct",
                                    "a new-expression's placeholder deduced "
                                    "from a dependent expression");
-        auto deduced =
-            declarations.new_deduced_type(written, parts.allocated, clauses[0]);
+        auto deduced = PlaceholderRules(context).deduced_type(
+            written, parts.allocated, clauses[0]);
         if (!deduced)
             return deduced.failure();
-        parts.allocated = *deduced;
+        parts.allocated = deduced->completed;
     }
     return new_values(parts, placement, clauses);
 }

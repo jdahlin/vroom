@@ -84,7 +84,8 @@ void FriendRules::friend_types(ClangFriendTypeDeclaration written)
     for (syntax::FriendTypeSpecifier one : types) {
         DeclSpecifiers flags;
         flags.friend_ = friend_;
-        auto type = rules.decl_specifier_seq(one.specifiers, false, flags);
+        auto type = rules.decl_specifier_seq(one.specifiers, false, flags,
+                                             {.deferred = place.deferred});
         friend_ = flags.friend_;
         if (!type)
             continue;
@@ -116,7 +117,8 @@ void FriendRules::templated_friend_types(
         return;
     }
     DeclSpecifiers flags;
-    auto type = rules.decl_specifier_seq(types[0].specifiers, false, flags);
+    auto type = rules.decl_specifier_seq(types[0].specifiers, false, flags,
+                                         {.deferred = place.deferred});
     if (!type)
         return;
     UnexpandedPacks named;
@@ -224,9 +226,10 @@ void FriendRules::friend_declaration(
             continue;
         }
         SyntaxElement gnu = syntax::gnu_declarator(member);
-        auto meaning = rules.declarator(
-            syntax::declarator_of_gnu(member), type,
-            {.of = DeclaratorOf::Friend, .specifiers = flags.written});
+        auto meaning = rules.declarator(syntax::declarator_of_gnu(member), type,
+                                        {.of = DeclaratorOf::Friend,
+                                         .specifiers = flags.written,
+                                         .deferred = place.deferred});
         if (!meaning)
             continue;
         meaning = entity_attributes(context, {}, flags.effects, gnu, *meaning,
@@ -357,9 +360,10 @@ void FriendRules::friend_member(SyntaxElement written, SyntaxElement id,
             names.region = *region;
         Restore<Optional<Context::FriendDeclarator>> friend_(
             context.friend_declarator, names);
-        return rules.declarator(
-            syntax::declarator_of_gnu(written), type,
-            {.qualified = of_region, .specifiers = flags.written});
+        return rules.declarator(syntax::declarator_of_gnu(written), type,
+                                {.qualified = of_region,
+                                 .specifiers = flags.written,
+                                 .deferred = place.deferred});
     }();
     access.collected();
     if (meaning)
@@ -664,8 +668,9 @@ FriendRules::befriend_named(Class befriending, Scope region, bool of_region,
     /* (a destructor without one has the declared one's, [except.spec]/8) */
     if (chosen &&
         (!chosen->name().is_destructor() || parameters.noexcept_written()))
-        if (Checked same = FunctionRules(rules).same_exception_specification(
-                name, *chosen, parameters);
+        if (Checked same =
+                FunctionRules(rules, place.deferred)
+                    .same_exception_specification(name, *chosen, parameters);
             !same)
             return same.failure();
     if (!chosen) {
@@ -870,9 +875,9 @@ FriendRules::friend_function(const DeclaratorMeaning &meaning,
         Function declared = context.declare_hidden_function(
             target, context.location(id), name, meaning.type,
             meaning.parameters, flags.constexpr_.kind);
-        if (rules.deferred_members)
-            rules.deferred_members->declared(declared, meaning.parameters,
-                                             context.scope());
+        if (place.deferred)
+            place.deferred->declared(declared, meaning.parameters,
+                                     context.scope());
         declared.constrain(context, *meaning.trailing_requires_clause);
         context.befriend(befriending, declared);
         return declared;
@@ -881,8 +886,9 @@ FriendRules::friend_function(const DeclaratorMeaning &meaning,
         return own.failure();
     earlier = FunctionRules(rules).earlier_function(target, name, parameters);
     if (earlier) {
-        if (Checked same = FunctionRules(rules).redeclares(
-                id, *earlier, meaning.type, parameters, flags.constexpr_.kind);
+        if (Checked same = FunctionRules(rules, place.deferred)
+                               .redeclares(id, *earlier, meaning.type,
+                                           parameters, flags.constexpr_.kind);
             !same)
             return same.failure();
         (void)only_friend_declaration(id, *earlier, parameters);
@@ -905,9 +911,8 @@ FriendRules::friend_function(const DeclaratorMeaning &meaning,
         target, context.location(id), name, meaning.type, meaning.parameters,
         flags.constexpr_.kind);
     LinkageRules(context).declared(declared);
-    if (rules.deferred_members)
-        rules.deferred_members->declared(declared, meaning.parameters,
-                                         context.scope());
+    if (place.deferred)
+        place.deferred->declared(declared, meaning.parameters, context.scope());
     context.befriend(befriending, declared);
     return declared;
 }

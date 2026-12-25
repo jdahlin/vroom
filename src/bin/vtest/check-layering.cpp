@@ -10,7 +10,8 @@
  * old one: it includes none of its headers either (doc/PLAN-sema2.md).  Inside sema2, its
  * directories are layers (doc/PLAN-sema2.md, "Layers"): syntax/ and model/ at the bottom, then
  * storage/, context/, and rules/ and lower/ apart from each other; sema2.cpp at the top is the
- * only file that names both.
+ * only file that names both.  DeclarationRules, which most rules construct, holds the context
+ * alone and is defined in rules/declaration/ (doc/PLAN-sema2-declarations.md, D7).
  */
 #include <array>
 #include <stdio.h>
@@ -346,6 +347,134 @@ bool source_suffix(const char *path)
     return found;
 }
 
+/* the class that most rules construct, its header and the directory its methods are in */
+constexpr const char *shared_class = "DeclarationRules";
+constexpr const char *shared_header = "rules/declaration/declarations.h";
+constexpr const char *shared_directory = "rules/declaration/";
+constexpr const char *shared_state = "Context &context;";
+
+int line_of(const SourceFile &f, const char *at)
+{
+    int line = 1;
+    for (const char *p = f.text; p < at; p++)
+        line += static_cast<int>(*p == '\n');
+    return line;
+}
+
+/* past the comment or access-specifier at `p`, or `p` */
+const char *skip_no_member(const char *p)
+{
+    if (p[0] == '/' && p[1] == '*')
+        if (const char *close = strstr(p, "*/"))
+            return close + 2;
+    static constexpr std::array<const char *, 3> access = {
+        "public:", "protected:", "private:"};
+    for (const char *word : access)
+        if (!strncmp(p, word, strlen(word)))
+            return p + strlen(word);
+    return p;
+}
+
+/* a member-declaration of the class: its text, and what it declares */
+struct Member {
+    const char *begin = nullptr;
+    const char *end = nullptr;
+    bool function = false;
+    bool type = false;
+};
+
+/* the member-declaration at `p`, before the class's closing brace */
+bool next_member(const char *p, Member *m)
+{
+    while (is_space(*p) || skip_no_member(p) != p) {
+        if (is_space(*p))
+            p++;
+        else
+            p = skip_no_member(p);
+    }
+    if (!*p || *p == '}')
+        return false;
+    *m = {.begin = p};
+    static constexpr std::array<const char *, 6> types = {
+        "struct ", "class ", "enum ", "using ", "friend ", "static constexpr "};
+    for (const char *word : types)
+        m->type = m->type || !strncmp(p, word, strlen(word));
+    /* (of the parentheses and braces it is in; an initializer's declare no
+       function) */
+    int depth = 0, angles = 0;
+    bool initializer = false;
+    while (*p) {
+        if (const char *past = skip_no_member(p); past != p && *p == '/') {
+            p = past;
+            continue;
+        }
+        char ch = *p++;
+        if (depth == 0 && angles == 0 && ch == '(' && !initializer)
+            m->function = true;
+        if (depth == 0 && (ch == '=' || ch == '{'))
+            initializer = true;
+        if (ch == '(' || ch == '{')
+            depth++;
+        else if (ch == ')' || ch == '}')
+            depth--;
+        else if (ch == '<')
+            angles++;
+        else if (ch == '>')
+            angles--;
+        if (depth == 0 && (ch == ';' || (ch == '}' && m->function)))
+            break;
+    }
+    m->end = p;
+    return true;
+}
+
+/* the state DeclarationRules holds beside the context, reported (-1: the class is not found) */
+int shared_fields(Context &c, const SourceFile &f)
+{
+    const char *body = strstr(f.text, "class DeclarationRules\n{");
+    if (!body)
+        return -1;
+    int fields = 0;
+    Member m;
+    for (const char *p = strchr(body, '{') + 1; next_member(p, &m); p = m.end) {
+        if (m.function || m.type ||
+            !strncmp(m.begin, shared_state, strlen(shared_state)))
+            continue;
+        c.print("%s:%d: `%.*s`: %s holds the context alone: an operation's "
+                "state is its own or an argument "
+                "(doc/PLAN-sema2-declarations.md)",
+                f.path, line_of(f, m.begin), static_cast<int>(m.end - m.begin),
+                m.begin, shared_class);
+        fields++;
+    }
+    return fields;
+}
+
+/* the methods of DeclarationRules defined in `f`, a file of another directory, reported */
+int methods_elsewhere(Context &c, const SourceFile &f)
+{
+    int methods = 0;
+    size_t length = strlen(shared_class);
+    for (const char *at = strstr(f.text, shared_class); at;
+         at = strstr(at + length, shared_class)) {
+        const char *p = at + length;
+        if (p[0] != ':' || p[1] != ':' || (at > f.text && is_word(at[-1])))
+            continue;
+        p = word_end(p + 2, f.text + f.size);
+        /* (a definition's first line, or its declarator's, is not indented) */
+        const char *line = at;
+        while (line > f.text && line[-1] != '\n')
+            line--;
+        if (*p != '(' || is_space(*line))
+            continue;
+        c.print("%s:%d: defines a method of %s, whose are in %s "
+                "(doc/PLAN-sema2-declarations.md)",
+                f.path, line_of(f, at), shared_class, shared_directory);
+        methods++;
+    }
+    return methods;
+}
+
 int run_layering(Context &c)
 {
     int parser_files = 0, sema_includes = 0, apart_files = 0, lowered = 0;
@@ -449,20 +578,36 @@ int run_layering(Context &c)
             const char *at = strstr(f.text, rule.writes);
             if (!at)
                 continue;
-            int line = 1;
-            for (const char *p = f.text; p < at; p++)
-                line += static_cast<int>(*p == '\n');
             c.print("%s:%d: writes `%s` outside %s: %s (doc/STYLE-sema.md)",
-                    f.path, line, rule.writes, rule.owner, rule.why);
+                    f.path, line_of(f, at), rule.writes, rule.owner, rule.why);
             written++;
         }
     }
-    c.print("cxx-layering: %d parser files, %d include(s) of sema; %d emit/abi "
-            "files, %d include(s) of lower/; %d sema2 files, %d include(s) of "
-            "sema, %d across its layers, %d record(s) written past their owner",
-            parser_files, sema_includes, apart_files, lowered, sema2_files,
-            sema2_includes, across, written);
-    if (sema_includes || lowered || sema2_includes || across || written)
+    int fields = -1, methods = 0;
+    for (int i = 0; i < c.tree.n; i++) {
+        const SourceFile &f = c.tree[i];
+        if (!source_suffix(f.path) || strncmp(f.path, sema2_root, root))
+            continue;
+        if (!strcmp(f.path + root, shared_header))
+            fields = shared_fields(c, f);
+        if (strncmp(f.path + root, shared_directory, strlen(shared_directory)))
+            methods += methods_elsewhere(c, f);
+    }
+    if (fields < 0) {
+        c.print("cxx-layering: no class %s in %s%s: the check would pass on "
+                "an empty scan",
+                shared_class, sema2_root, shared_header);
+        return 1;
+    }
+    c.print(
+        "cxx-layering: %d parser files, %d include(s) of sema; %d emit/abi "
+        "files, %d include(s) of lower/; %d sema2 files, %d include(s) of "
+        "sema, %d across its layers, %d record(s) written past their owner, "
+        "%d field(s) and %d method(s) of DeclarationRules out of place",
+        parser_files, sema_includes, apart_files, lowered, sema2_files,
+        sema2_includes, across, written, fields, methods);
+    if (sema_includes || lowered || sema2_includes || across || written ||
+        fields || methods)
         return 1;
     return 0;
 }
@@ -472,7 +617,8 @@ Check layering = {
     .about =
         "no parser or sema2 file includes sema; emit/ and abi/ do not include "
         "lower/; sema2's directories include only those below them; sema2's "
-        "owned records are written by their owner alone",
+        "owned records are written by their owner alone; DeclarationRules "
+        "holds the context alone",
     .run = run_layering};
 CheckRegistration layering_registration(&layering);
 
