@@ -310,6 +310,13 @@ struct Module {
             m = m->parent;
         return m;
     }
+    const Module *root() const
+    {
+        const Module *m = this;
+        while (m->parent)
+            m = m->parent;
+        return m;
+    }
 };
 
 /* how a function is called, which the type of a pointer to it says

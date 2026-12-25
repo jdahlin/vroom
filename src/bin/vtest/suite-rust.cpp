@@ -18,7 +18,8 @@
  * `rust-fail-flags: ...`.
  *
  * rust-depfile: -MD of the run programs that have modules, and other crates,
- * in files of their own writes src/test/rust/NAME.d.
+ * in files of their own writes src/test/rust/NAME.d.  And two objects that each
+ * have the same --extern crate link.
  */
 #include <array>
 #include <stdlib.h>
@@ -147,6 +148,23 @@ void collect_rust_depfile(const Host &h, const Options &o, Collected *out)
                 .output_file = "x.d",
                 .expectation = text_format("%s/several-crates.d", dir),
                 .copy_directory = text_format("%s/run", dir)});
+    /* (vlink refuses two definitions of a global symbol) */
+    Test &two = collector.test("two-objects")
+                    .source(text_format("%s/run/crates/two-objects.rs", dir))
+                    .directory(text_format("%s/run/crates", dir));
+    two.probe({.argv = {"v++", "-c", "two-objects.rs", "-o", "@OBJECT@",
+                        "--extern", "counted=counted.rs"},
+               .expectation = "",
+               .checks = check_silent});
+    two.probe({.argv = {"v++", "-c", "second-object.rs", "-o", "@ALT_OBJECT@",
+                        "--extern", "counted=counted.rs"},
+               .expectation = "",
+               .checks = check_silent});
+    two.probe({.argv = {"vlink", "-r", "@OBJECT@", "@ALT_OBJECT@", "-o",
+                        "@THIRD_OBJECT@"},
+               .expectation = "",
+               .checks = check_silent,
+               .link = true});
     collector_cases("rust-depfile", collector, h, o, out);
     free(dir);
 }

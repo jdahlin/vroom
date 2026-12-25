@@ -157,6 +157,7 @@ class Parser
     Module *ancestor();
     void module(Visibility visible, const Attributes &given);
     void file_module(Module *m, const Attributes &given);
+    void name_crate(Name name, Name other);
     void external_crate(Visibility visible, const Attributes &given);
     void macro_crate(const Attributes &given, Name name, Location where);
     void find_macro_crates();
