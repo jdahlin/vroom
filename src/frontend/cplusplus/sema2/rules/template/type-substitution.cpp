@@ -878,6 +878,7 @@ Substituted<Type> Substitution::function_type(FunctionType pattern)
     if ((*returns)->as_array() || (*returns)->as_function_type())
         return invalid();
     ScratchFrame<Type> parameters(context.scratch);
+    Restore<bool> of_this(array_adjusted, false);
     for (Type parameter : pattern.parameter_types()) {
         auto valid = expand_parameter(parameter, parameters);
         if (!valid)
@@ -912,6 +913,9 @@ Substituted<Type> Substitution::function_type(FunctionType pattern)
             list, {.type = parameter, .where = point, .name = none_value});
     Type built = context.function_type(**returns, list);
     context.drop_parameters(list);
+    context.written_as(pattern, *built.as_function_type());
+    if (array_adjusted)
+        context.parameters_written_apart(*built.as_function_type());
     return made(built);
 }
 
@@ -996,6 +1000,7 @@ Substituted<Type> Substitution::parameter_type(Type pattern)
     if ((*substituted)->is_void())
         return invalid();
     /* [dcl.fct]/5: an argument's array or function type, adjusted */
+    array_adjusted = array_adjusted || (*substituted)->as_array();
     return made(context.adjusted_parameter(**substituted));
 }
 

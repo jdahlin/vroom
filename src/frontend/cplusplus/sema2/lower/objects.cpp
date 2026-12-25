@@ -169,17 +169,23 @@ static bool assigns_nontrivially(Class c)
 
 /* [impl.clang], the Microsoft ABI: a class is returned in a register only
    if it is an aggregate as C++14 has it and copied by its bytes: no base
-   class, virtual function, private or protected member, or constructor or
-   assignment operator the user provided */
+   class, virtual function, private or protected member, non-trivial
+   destructor, or constructor (a template's too) or assignment operator the
+   user provided */
 static bool returned_in_memory(Class c)
 {
     if (!c.bases().empty() || c.is_polymorphic() ||
+        c.has_nontrivial_destructor() ||
         (c.data_member_access() & ~static_cast<uint8_t>(MemberAccess::Public)))
         return true;
-    for (Declaration d : c.members())
+    for (Declaration d : c.members()) {
+        if (auto generic = d.as_template())
+            if (auto pattern = generic->pattern())
+                d = *pattern;
         if (auto f = d.as_function();
-            f && f->is_constructor() && !f->is_defaulted())
+            f && f->is_constructor() && !f->is_defaulted() && !f->is_deleted())
             return true;
+    }
     return assigns_nontrivially(c);
 }
 

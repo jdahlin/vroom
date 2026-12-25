@@ -254,8 +254,10 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-167 The rest of C++ for Windows.**  Names, calls and array cookies of `x86_64-pc-windows-msvc` are made; refused are
   vtables and RTTI, virtual bases (vbptr, vtordisp), landing pads (so most code needs `-fno-exceptions`), dynamic
   `thread_local`, the layout of a polymorphic class under `#pragma pack`, and names that hold the address of a subobject or a
-  pointer to a virtual member; all C++ for MinGW is.  Microsoft's guards of static locals are not made (SPEC-msvc-mangling.md
-  has this and the known differences of names).  *Validate:* the tests of `289b103f21`: `src/test/cxx/target`,
+  pointer to a virtual member; all C++ for MinGW is.  SPEC-msvc-mangling.md has the
+  names that are refused.  Of Microsoft's library `<cstdio>` and `<cstring>` compile; `<type_traits>` does not (a partial
+  specialization per calling convention, `__vectorcall`, is one of the same type here) and `<vector>`, `<string>`,
+  `<memory>` need `[[msvc::constexpr]]`.  *Validate:* the tests of `289b103f21`: `src/test/cxx/target`,
   `asm-shape/x64-windows-long-double-libcalls.cpp`; the cross jobs of `msvc.yml`; in `src/tests.cmake` the
   `cxx-run-O*` rows on Windows, `cxx-run-windows-O*` (under Wine) and `windows-unwind-registers-O*` (a value a landing
   pad reads is in no register the unwinder loses: C makes no landing pad there, so nothing checks it now).

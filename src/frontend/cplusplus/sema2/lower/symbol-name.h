@@ -34,6 +34,8 @@ class SymbolName
     /* [class.default.ctor]/4, [class.dtor]/10: the implicitly-defined
        default constructor or destructor of `c` */
     void implicit_member_symbol(Class c, bool destructor, StructorSymbol which);
+    /* [impl.clang], Microsoft's: a static local's guard */
+    void static_guard(Variable local, uint32_t number);
     /* a type's name in its type_info */
     void type_name(Type of);
     /* the symbol written names an entity unique to the translation unit

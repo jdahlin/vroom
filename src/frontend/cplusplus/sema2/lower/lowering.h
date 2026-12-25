@@ -985,6 +985,15 @@ class Lowering
     void array_destroyer(const ArrayDestroyer &d);
     void initialize_static(Variable v, Symbol object, bool initialize_it,
                            codegen::gen::FunctionBuilder &b);
+    void guard_acquire(codegen::gen::Value guard, codegen::gen::Label mine,
+                       codegen::gen::Label made,
+                       codegen::gen::FunctionBuilder &b);
+    void microsoft_guard_acquire(codegen::gen::Value guard,
+                                 codegen::gen::Label mine,
+                                 codegen::gen::Label made,
+                                 codegen::gen::FunctionBuilder &b);
+    /* _Init_thread_epoch, once declared */
+    Optional<Symbol> initialization_epoch;
     Symbol guard_variable(Variable v, const OwnedBuffer &name,
                           ObjectLinkage linkage);
     void initialize_dynamically(Variable v);
@@ -1040,6 +1049,8 @@ class Lowering
        condition and the second operand to use; the caller restores
        `common` */
     void share_common(Expression conditional, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value microsoft_list_start(Expression e,
+                                             codegen::gen::FunctionBuilder &b);
     Optional<codegen::gen::Value>
     library_copy(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value extended_part(Expression e, Expression whole,

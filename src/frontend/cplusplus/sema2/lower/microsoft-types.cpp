@@ -399,6 +399,10 @@ void MicrosoftMangler::function_type(FunctionType function, bool member,
                                      Optional<Function> returns)
 {
     FunctionQualifiers of = function.qualifiers();
+    if (context.written_apart(function))
+        refuse("msvc.function",
+               "a function type whose parameter is written as an array or a "
+               "cv-qualified pointer in a Microsoft name");
     if (member)
         this_qualifiers(of);
     convention(of.convention);

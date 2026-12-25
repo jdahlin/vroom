@@ -38,6 +38,9 @@ class MicrosoftMangler
     /* the entity's symbol: its decorated name, or the identifier where it
        has none ([msvc.name]) */
     void symbol(Declaration entity);
+    /* [msvc.name]: the guard of the `number`th static variable of a
+       function, `local` */
+    void static_guard(Variable local, uint32_t number);
     /* ... of a constructor or destructor */
     void structor_symbol(Function function, MicrosoftStructor which);
     /* ... of the implicitly-defined default constructor or the destructor
@@ -73,6 +76,7 @@ class MicrosoftMangler
     void closure_name(Closure closure);
     void unnamed_type_name(Declaration entity);
     void operator_name(Name name);
+    uint32_t block_of(Declaration entity);
     void source_name(std::string_view identifier);
     void source_name(Name identifier);
     /* ?$name@ arguments, with back references of its own */

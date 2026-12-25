@@ -83,6 +83,11 @@ void SymbolName::implicit_member_symbol(Class c, bool destructor,
     std::get_if<Mangler>(&mangler)->implicit_member_symbol(c, variant);
 }
 
+void SymbolName::static_guard(Variable local, uint32_t number)
+{
+    std::get_if<MicrosoftMangler>(&mangler)->static_guard(local, number);
+}
+
 void SymbolName::type_name(Type of)
 {
     if (auto *microsoft = std::get_if<MicrosoftMangler>(&mangler))
@@ -93,7 +98,7 @@ void SymbolName::type_name(Type of)
 
 bool SymbolName::unit_local() const
 {
-    if (auto *microsoft = std::get_if<MicrosoftMangler>(&mangler))
+    if (const auto *microsoft = std::get_if<MicrosoftMangler>(&mangler))
         return microsoft->unit_local();
     return std::get_if<Mangler>(&mangler)->unit_local();
 }

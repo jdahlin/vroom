@@ -83,4 +83,32 @@ void g()
 {
     f<&a[1]>();
 }
+#elif REFUSED == 11
+void f(void (*)(int[]))
+{
+}
+#elif REFUSED == 12
+void f(int *const);
+auto pointer = &f;
+#elif REFUSED == 13
+int f();
+template <class T> struct A {
+    static int value;
+};
+template <class T> int A<T>::value = f();
+int read()
+{
+    return A<int>::value;
+}
+#elif REFUSED == 14
+int f();
+inline int once()
+{
+    static thread_local int value = f();
+    return value;
+}
+int call()
+{
+    return once();
+}
 #endif

@@ -77,8 +77,75 @@ Type Context::type_of(Function function)
     ParameterList parameters = function.parameters();
     for (Parameter parameter : parameters)
         types.append(parameter.type.unqualified());
-    return Type::function_of(storage, function.return_type(), types.span(),
-                             type_qualifiers(parameters));
+    Type made = Type::function_of(storage, function.return_type(), types.span(),
+                                  type_qualifiers(parameters));
+    parameters_written(parameters, made, WrittenApart::Declared);
+    return made;
+}
+
+void Context::parameters_written(ParameterList list, Type function,
+                                 WrittenApart where)
+{
+    if (!microsoft_layout())
+        return;
+    bool found = false;
+    for (Parameter parameter : list) {
+        CvQualifiers cv = parameter.type.qualifiers();
+        bool pointer =
+            parameter.type.as_pointer() || parameter.type.as_member_pointer();
+        found = found || parameter.adjustment == ParameterAdjustment::Array ||
+                (pointer && (cv.const_ || cv.volatile_ || cv.restrict_));
+    }
+    if (!found)
+        return;
+    auto at = apart.try_emplace(*function.stored().compound_record(), where);
+    if (where == WrittenApart::Type)
+        at.first->second = where;
+}
+
+bool Context::written_apart(FunctionType function) const
+{
+    auto found = apart.find(*function.type().stored().compound_record());
+    return found != apart.end() && found->second == WrittenApart::Type;
+}
+
+void Context::parameters_written_apart(FunctionType function)
+{
+    apart.insert_or_assign(*function.type().stored().compound_record(),
+                           WrittenApart::Type);
+}
+
+void Context::written_as(FunctionType pattern, FunctionType built)
+{
+    if (written_apart(pattern))
+        parameters_written_apart(built);
+}
+
+void Context::keeps_written_parameters(Type type)
+{
+    if (apart.empty())
+        return;
+    Optional<Type> inner;
+    if (auto pointer = type.as_pointer())
+        inner = pointer->pointee();
+    else if (auto reference = type.as_reference())
+        inner = reference->referred();
+    else if (auto array = type.as_array())
+        inner = array->element();
+    else if (auto member = type.as_member_pointer())
+        inner = member->member_type();
+    if (inner) {
+        keeps_written_parameters(*inner);
+        return;
+    }
+    auto function = type.as_function_type();
+    if (!function)
+        return;
+    if (apart.contains(*type.stored().compound_record()))
+        parameters_written_apart(*function);
+    keeps_written_parameters(function->return_type());
+    for (Type parameter : function->parameter_types())
+        keeps_written_parameters(parameter);
 }
 
 void *Context::node_slot()
@@ -1243,6 +1310,23 @@ uint32_t Context::local_static_number(Variable local) const
     return number;
 }
 
+uint32_t Context::static_guard_number(Variable local) const
+{
+    if (auto from = static_patterns.find(Declaration(local).index());
+        from != static_patterns.end())
+        return static_guard_number(
+            *Declaration(storage, from->second).as_variable());
+    uint32_t number = 0;
+    for (LocalStatic at : local_statics.of(local.scope().function())) {
+        if (at.variable == Declaration(local).index())
+            break;
+        Variable other = *Declaration(storage, at.variable).as_variable();
+        if (other.is_thread_local() == local.is_thread_local())
+            number++;
+    }
+    return number;
+}
+
 uint32_t Context::block_number(Declaration local) const
 {
     if (auto from = local.instantiated_from())
@@ -1286,8 +1370,11 @@ Type Context::function_type(Type returns, FunctionParameters list)
     if (has(LanguageFeature::ExceptionSpecificationInType) &&
         parameter_list(list).exception_state() == ExceptionState::Dependent)
         condition = parameter_list(list).dependent_exception().index();
-    return Type::function_of(storage, returns, types.span(),
-                             type_qualifiers(parameter_list(list)), condition);
+    Type made =
+        Type::function_of(storage, returns, types.span(),
+                          type_qualifiers(parameter_list(list)), condition);
+    parameters_written(parameter_list(list), made, WrittenApart::Type);
+    return made;
 }
 
 Optional<Type> Context::with_convention(Type type, CallingConvention convention)

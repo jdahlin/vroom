@@ -343,6 +343,17 @@ class Context : public Diagnostics
             return Type::array_of(storage, element, *bound);
         return Type::array_of_unknown_bound(storage, element);
     }
+    /* [impl.clang], [msvc.function]: Microsoft's names write a parameter of a
+       function type as the program did, an array or a cv-qualified pointer,
+       which the type does not keep ([dcl.fct]/5): whether `function` was
+       written so anywhere */
+    bool written_apart(FunctionType function) const;
+    /* `type`, deduced from an expression or its decltype, has the function
+       types of the functions named in it as they were declared */
+    void keeps_written_parameters(Type type);
+    /* `built` is `pattern` substituted */
+    void written_as(FunctionType pattern, FunctionType built);
+    void parameters_written_apart(FunctionType function);
     /* the declaration at `index` */
     Declaration declaration(DeclarationIndex index) const
     {
@@ -1297,6 +1308,15 @@ class Context : public Diagnostics
        function's blocks in the order they begin, from 2 (an instantiation's
        as its template's) */
     uint32_t block_number(Declaration local) const;
+    /* ... a block that declares nothing is counted too */
+    void count_block()
+    {
+        blocks.last++;
+    }
+    /* [impl.clang]: the number of `local` among its function's static
+       variables, or its thread_local ones (an instantiation's as its
+       template's), which Microsoft's guard is named by */
+    uint32_t static_guard_number(Variable local) const;
     /* ... among those a symbol names, in the order they are asked for */
     /* [abi:mangle.name], [impl.clang]: the name a symbol gives `entity`: the
        binding's for the variable that holds its element */
@@ -2084,6 +2104,12 @@ class Context : public Diagnostics
         uint32_t block = 0;
     };
     BlockEntities<LocalStatic> local_statics;
+    /* the function types with a parameter written apart (written_apart()): of
+       a type written so, or only of a declared function's */
+    enum class WrittenApart : uint8_t { Declared, Type };
+    void parameters_written(ParameterList list, Type function,
+                            WrittenApart where);
+    unordered_map<CompoundTypeIndex, WrittenApart> apart;
     /* ... an instantiation's, the variables of its pattern they are from */
     unordered_map<DeclarationIndex, DeclarationIndex> static_patterns;
     /* the blocks of the function whose body is analysed: the number of the

@@ -32,7 +32,7 @@ static void shorten(common::Buffer *out, size_t first)
 {
     constexpr size_t longest = 4096;
     size_t length = out->n - first;
-    if (length <= longest)
+    if (length < longest)
         return;
     std::array<uint8_t, 16> digest{};
     common::digest_md5(out->p + first, length, digest);
@@ -45,15 +45,30 @@ static void shorten(common::Buffer *out, size_t first)
     print(out, '@');
 }
 
-/* [msvc.name]: decorated, but for what has C language linkage, main and a
-   variable of the global namespace with internal linkage */
+/* [impl.clang]: the functions Microsoft's run-time library calls */
+static bool is_entry_point(const Context &context, Function function)
+{
+    if (function.is_main())
+        return true;
+    if (!Declaration(function).scope().is_global() ||
+        !function.name().is_identifier())
+        return false;
+    size_t length = 0;
+    const char *spelled = context.spelling(function.name(), &length);
+    std::string_view name(spelled, length);
+    return name == "wmain" || name == "WinMain" || name == "wWinMain" ||
+           name == "DllMain" || name == "main";
+}
+
+/* [msvc.name]: decorated, but for what has C language linkage, an entry point
+   and a variable of the global namespace with internal linkage */
 bool MicrosoftMangler::is_decorated(Declaration entity) const
 {
     if (entity.has_c_language_linkage() && !entity.has_internal_linkage() &&
         !entity.symbol_attributes().overloadable)
         return false;
     if (auto function = entity.as_function())
-        return !function->is_main();
+        return !is_entry_point(context, *function);
     auto variable = entity.as_variable();
     if (variable && variable->specialization())
         return true;
@@ -86,6 +101,25 @@ void MicrosoftMangler::symbol(Declaration entity)
         decorated(entity);
     else
         identifier(entity);
+    shorten(out, first);
+}
+
+void MicrosoftMangler::static_guard(Variable local, uint32_t number)
+{
+    named_at = Declaration(local).where();
+    size_t first = out->n;
+    OwnedBuffer guard;
+    std::string_view type = "@4HA";
+    if (local.is_thread_local()) {
+        print(guard.get(), "$S", number + 1);
+        type = "@4IA";
+    } else {
+        print(guard.get(), "$TSS", number);
+    }
+    text("?");
+    source_name({guard.data(), guard.size()});
+    scopes(local);
+    text(type);
     shorten(out, first);
 }
 
@@ -252,6 +286,14 @@ void MicrosoftMangler::scopes(Declaration entity)
     }
 }
 
+uint32_t MicrosoftMangler::block_of(Declaration entity)
+{
+    uint32_t block = context.block_number(entity);
+    if (!block)
+        refuse("msvc.name", "the block of this entity in a Microsoft name");
+    return block;
+}
+
 /* [msvc.name]: ?<number>?, which of its function's blocks declares the
    entity, before the function's own decorated name */
 void MicrosoftMangler::local_scope(Declaration entity)
@@ -261,7 +303,7 @@ void MicrosoftMangler::local_scope(Declaration entity)
     if (c && c->is_closure())
         block = 1;
     else if (!has_local_symbol(entity))
-        block = context.block_number(entity);
+        block = block_of(entity);
     else if (entity.name() == Name(0) && !context.named_after(entity))
         return;
     else

@@ -1814,6 +1814,19 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     }
 }
 
+/* [impl.clang]: Microsoft's __va_start(&list, ...), of whose arguments only
+   the first is evaluated */
+Value Lowering::microsoft_list_start(Expression e, FunctionBuilder &b)
+{
+    if (!e.argument_count() || !lowered ||
+        !lowered->definition_parameters().variadic())
+        refuse(e.where(), "cstdarg.syn",
+               "__va_start outside a function with an ellipsis");
+    else
+        b.start_list(expression(e.argument(0), b));
+    return b.integer(vir::Type::I32, 0);
+}
+
 /* [ext:gnu_library_builtins] memcpy of a small constant size is the copy:
    no call, so no address of a local leaves the function */
 Optional<Value> Lowering::library_copy(Expression e, FunctionBuilder &b)
@@ -1930,6 +1943,8 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     if (e.kind() == ExpressionKind::Call) {
         if (auto made = header_instruction(e, b))
             return *made;
+        if (e.called().library_builtin() == BuiltinId::VaStart)
+            return microsoft_list_start(e, b);
         if (!into)
             if (auto made = library_copy(e, b))
                 return *made;
