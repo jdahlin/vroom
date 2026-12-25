@@ -11,6 +11,7 @@
 #include <stdio.h>
 
 #include "../context/context.h"
+#include "port/fd.h"
 
 namespace cplusplus::sema2
 {
