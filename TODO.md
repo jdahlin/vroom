@@ -218,7 +218,6 @@ by its effect, whoever found it and however sure it is.
   clang `__atomic_load` (`atomic-sixteen-bytes`; without the flag clang calls `__atomic_load_16`, the previous analysis
   does not).  Not analysed: `__builtin_bit_cast` of a pointer to member function
   (`bit-cast-member-pointer`), `sizeof(Z::x)` of an alias the parser cannot look into (`sizeof-member-of-opaque-alias`).
-  Nor on arm64 a class of a 32-byte vector by value (`asm-shape/a64-class-of-vectors`).
   Validated by: these tests without their `-fno-sema2`.
 - [ ] **R24-84 [P, reviewer] `struct C::m y;` is not checked for access**, in either analysis.
 - [ ] **R24-85 [P] C: a wrong `-Wreturn-type`** where a call that does not return is inside an expression:

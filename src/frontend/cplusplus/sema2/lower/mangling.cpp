@@ -1368,11 +1368,11 @@ void Mangler::entity_name(Declaration entity,
     if (!substitution(of)) {
         /* (a dependent specialization's tags are its class's; a template
            template-argument has none, [impl.clang]) */
-        Declaration tagged = entity;
-        if (entity.as_template())
-            tagged = of.pattern().value_or(entity);
+        Optional<Name> tag = entity.abi_tag();
+        if (auto pattern = of.pattern(); pattern && entity.as_template())
+            tag = pattern->abi_tag();
         unqualified_name_without_tags(entity);
-        abi_tags(tagged);
+        abi_tags(entity, tag);
         candidates.append({.declaration = of.index()});
     }
     template_args(*specialization);
@@ -1730,7 +1730,7 @@ static Optional<Name> first_member_name(Class c)
 void Mangler::unqualified_name(Declaration entity)
 {
     unqualified_name_without_tags(entity);
-    abi_tags(entity);
+    abi_tags(entity, entity.abi_tag());
 }
 
 /* whether the names in a type have tags */
@@ -1821,9 +1821,8 @@ void Mangler::find_derived_tags(Declaration entity, Optional<Function> local_to)
  * has the tags of its return type or its type that neither its scopes nor
  * its parameters have (`S f()` is _Z1fB1tv for a tagged S)
  */
-void Mangler::abi_tags(Declaration entity)
+void Mangler::abi_tags(Declaration entity, Optional<Name> own)
 {
-    auto own = entity.abi_tag();
     if (own)
         written_tags.used.append(*own);
     if (entity.as_namespace())
