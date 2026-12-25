@@ -227,6 +227,11 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
                    specialization, and so are its members */
                 class_name = name;
                 class_known = false;
+            } else if (kind == NameKind::NotDeclared && !arguments &&
+                       !qualified && p.names_dependent_base_member(name)) {
+                class_name = name;
+                class_known = false;
+                dependent = true;
             } else if (arguments &&
                        (is_template_kind(kind) || kind == NameKind::Function)) {
                 class_name = name;
@@ -920,6 +925,18 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                      at(PreprocessingOpOrPunc::Semicolon, 1)) &&
                     undeclared_for_certain(tokens.identifier(position), false,
                                            true)) {
+                    add_token();
+                    facts.has_defining_type_specifier = true;
+                    facts.count++;
+                    continue;
+                }
+                /* [impl.clang]: with -fms-compatibility, a dependent base's,
+                   the analysis says */
+                if ((facts.implicit_typename || facts.only_type) &&
+                    facts.type_specifier_seq &&
+                    !facts.has_defining_type_specifier && length == 1 &&
+                    at_identifier() &&
+                    names_dependent_base_member(tokens.identifier(position))) {
                     add_token();
                     facts.has_defining_type_specifier = true;
                     facts.count++;

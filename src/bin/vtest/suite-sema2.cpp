@@ -305,6 +305,7 @@ void run_one(Run &r)
         if (next)
             *next = 0;
         char *error = strstr(line, ": error: ");
+        bool of_warning = false;
         if (char *warning = strstr(line, ": warning: ")) {
             warned = line;
             warned_length = static_cast<size_t>(warning - line);
@@ -315,8 +316,12 @@ void run_one(Run &r)
                 !memcmp(warned, line, warned_length);
         if (!error)
             if (char *note = strstr(line, ": note: in instantiation of "))
-                if (!next || !next_line_instantiation(next + 1))
+                if (!next || !next_line_instantiation(next + 1)) {
                     error = note;
+                    /* (clang prints it with the instantiation's first
+                       diagnostic, which may be the warning) */
+                    of_warning = after_warning;
+                }
         /* (an implicit constructor's exception specification too) */
         if (!error)
             error = strstr(line, ": note: in evaluation of exception ");
@@ -368,6 +373,8 @@ void run_one(Run &r)
             /* (a fatal error stops clang there, in a header included at the
                line perhaps: neither goes on to be compared) */
             if (r.fatal && (!number || number > r.fatal))
+                judged = false;
+            if (of_warning && !contains(r.errors, number))
                 judged = false;
             if (!in_copy && judged && !contains(lines, number))
                 lines.add() = number;

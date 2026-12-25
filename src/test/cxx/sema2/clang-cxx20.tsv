@@ -650,7 +650,7 @@ SemaTemplate/instantiate-requires-expr.cpp	agree
 SemaTemplate/instantiate-static-local.cpp	agree
 SemaTemplate/instantiate-template-argument.cpp	agree
 SemaTemplate/lambda-capture-pack.cpp	agree
-SemaTemplate/ms-lookup-template-base-classes.cpp	not-yet	stmt.pre
+SemaTemplate/ms-lookup-template-base-classes.cpp	agree
 SemaTemplate/ms-unqualified-base-class.cpp	agree
 SemaTemplate/nested-implicit-deduction-guides.cpp	agree
 SemaTemplate/operator-template.cpp	agree

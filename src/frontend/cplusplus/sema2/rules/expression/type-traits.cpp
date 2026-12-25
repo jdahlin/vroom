@@ -397,7 +397,7 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
                                       "expected a type");
         /* (an unevaluated operand: its bounds are not evaluated) */
         BoundsCollector bounds(context);
-        auto type = declarations.type_id(id);
+        auto type = declarations.only_type_id(id);
         if (!type)
             return type.failure();
         (void)bounds.take(context.location(id));
@@ -575,7 +575,7 @@ Analysed<Expression> ExpressionRules::array_extent(
     if (!id || syntax::trait_argument_type_id(argument[1]))
         return context.not_yet(written, "ext:clang_type_traits",
                                "this form of __array_extent");
-    auto type = DeclarationRules(context).type_id(id);
+    auto type = DeclarationRules(context).only_type_id(id);
     if (!type)
         return type.failure();
     auto operand = expression(argument[1]);

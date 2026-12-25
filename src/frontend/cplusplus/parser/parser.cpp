@@ -147,6 +147,11 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
                          tokens.files.identifiers.intern(name, strlen(name)) +
                              1,
                          NameKind::TypeName);
+    /* ... and of -fms-compatibility, as MSVC's */
+    if (behavior.sema2 && behavior.microsoft_compatibility)
+        names.declare_in(DeclaredNames::global_namespace,
+                         tokens.files.identifiers.intern("size_t", 6) + 1,
+                         NameKind::TypeName);
     /* [ext:clang_builtin_templates] clang's predeclared templates
        (libc++'s common_type derives from the first, tuple_element uses the
        second, integer_sequence the third; V8's unions the fourth) */
@@ -326,6 +331,14 @@ bool Parser::undeclared_for_certain(uint32_t name, bool in_template,
     bool dependent = false;
     return names.lookup_unqualified(name, found, dependent) ==
            NameKind::NotDeclared;
+}
+
+bool Parser::names_dependent_base_member(uint32_t name)
+{
+    return tokens.files.behavior.sema2 &&
+           tokens.files.behavior.microsoft_compatibility &&
+           names.within_class_template_member() &&
+           undeclared_for_certain(name, true, true);
 }
 
 /* the reserved identifiers ([lex.name]/3) the implementations use for their

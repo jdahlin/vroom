@@ -5,6 +5,7 @@
  * still (a member template's own parameters).
  */
 #include "../../context/specializations.h"
+#include "../basic/dependent-base-lookup.h"
 #include "class-deduction.h"
 #include "templates.h"
 #include "../basic/argument-dependent-lookup.h"
@@ -623,6 +624,19 @@ Substitution::dependent(Expression pattern,
                  (*named)->dependent_name_arguments()->arguments())
                 specified.append(argument);
         }
+        /* ([basic.lookup.argdep]/1: an unqualified name's alone) */
+        WrittenQualifier qualifier = callee.written_qualifier();
+        bool unqualified = qualifier.levels == 0 && !qualifier.global;
+        /* [temp.dep]/3: a member of a dependent base, which the lookup of an
+           unqualified name does not find */
+        if (unqualified && !qualified && found.empty() &&
+            !ArgumentDependentLookup(context, name, found, call_arguments)
+                 .next()) {
+            auto members = unfound_member(callee, at);
+            if (!members)
+                return members.failure();
+            found = *members;
+        }
         if (found.empty() && !qualified) {
             if (Checked visible = declared_too_late(callee, call_arguments, at);
                 !visible)
@@ -632,24 +646,65 @@ Substitution::dependent(Expression pattern,
         if (explicit_ || unfound)
             given = CheckedSpan<const TemplateArgument>(specified.span());
         /* [class.mfct.non-static]/3: a member of the instance */
-        auto object = expressions.implied_object(at, found);
-        if (!object)
-            return object.failure();
-        if (*object)
-            return expressions.member_function_call(
-                SyntaxElement(), at, name, **object, found, call_arguments,
-                written, at, none_value, given);
-        /* ([basic.lookup.argdep]/1: an unqualified name's alone) */
-        WrittenQualifier qualifier = callee.written_qualifier();
-        bool unqualified = qualifier.levels == 0 && !qualifier.global;
-        return expressions.named_call(SyntaxElement(), at, name, found,
-                                      unqualified, call_arguments, written,
-                                      none_value, given);
+        auto call = [&](const LookupResult &candidates,
+                        Optional<bool &> none_viable) -> Analysed<Expression> {
+            auto object = expressions.implied_object(at, candidates);
+            if (!object)
+                return object.failure();
+            if (*object)
+                return expressions.member_function_call(
+                    SyntaxElement(), at, name, **object, candidates,
+                    call_arguments, written, at, none_value, given);
+            return expressions.named_call(SyntaxElement(), at, name, candidates,
+                                          unqualified, call_arguments, written,
+                                          none_value, given, none_viable);
+        };
+        /* [impl.clang]: with -fms-compatibility, a dependent base's member
+           where no function found takes the arguments */
+        if (!unqualified || !context.microsoft_compatible())
+            return call(found, none_value);
+        bool none_viable = false;
+        auto made = call(found, none_viable);
+        if (!none_viable)
+            return made;
+        auto members = unfound_member(callee, at);
+        if (!members)
+            return members.failure();
+        if (members->empty())
+            return call(found, none_value);
+        return call(*members, none_value);
     }
     default:
         return context.not_yet(at, "temp.inst",
                                "this dependent expression instantiated");
     }
+}
+
+/* [temp.dep]/3: the members of the classes around the call of the name
+   `callee`, which its lookup did not find: those of dependent bases */
+Analysed<LookupResult> Substitution::unfound_member(Expression callee,
+                                                    Location at)
+{
+    LookupResult found;
+    for (Optional<Scope> s = callee.unresolved_scope(); s && found.empty();
+         s = s->enclosing()) {
+        auto owner = s->owner();
+        if (!owner || !owner->as_class())
+            continue;
+        known_outside(*owner);
+        auto instance = instance_of(*owner);
+        if (!instance || !instance->as_class())
+            continue;
+        Class c = *instance->as_class();
+        if (Checked made = TemplateRules(context).complete(c); !made)
+            return made.failure();
+        auto members = DependentBaseLookup(context).called_member(
+            c, callee.unresolved_name(), at);
+        if (!members)
+            return members.failure();
+        found = *members;
+    }
+    return found;
 }
 
 /* [temp.dep.expr]/5: E1.name, E1 substituted, the name looked up in its

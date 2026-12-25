@@ -6,6 +6,7 @@
  */
 #include <algorithm>
 #include "source-location.h"
+#include "../basic/dependent-base-lookup.h"
 #include "../template/templates.h"
 #include "../class/special-members.h"
 #include "../../context/specializations.h"
@@ -989,6 +990,15 @@ Analysed<Expression> ExpressionRules::unqualified_call(const WrittenCall &call)
     if (dependent_arguments && call.parenthesized && !found.empty() &&
         (found.first()->as_function() || found.first()->as_template()))
         return call_through(call);
+    if (found.empty() && !call.parenthesized && call.name.is_identifier())
+        if (DependentBaseLookup(context).names_known_type(name))
+            return type_conversion(call.written.node, call.written.callee(),
+                                   call.written.arguments());
+    bool may_wait = as_name && !names_non_static_member(found) &&
+                    DependentBaseLookup(context).calls_wait();
+    if (found.empty() && may_wait &&
+        !ArgumentDependentLookup(context, name, found, call.arguments).next())
+        return waiting_call(call, name, found);
     if (found.empty())
         return undeclared_call(call, name, found);
     if (auto t = found.first()->as_template();
@@ -1011,8 +1021,16 @@ Analysed<Expression> ExpressionRules::unqualified_call(const WrittenCall &call)
         return member_function_call(call.name, name, **object, found,
                                     call.arguments, call.items,
                                     context.last_location(call.written.node));
-    return named_call(call.name, name, found, !call.parenthesized,
-                      call.arguments, call.items);
+    if (!may_wait)
+        return named_call(call.name, name, found, !call.parenthesized,
+                          call.arguments, call.items);
+    bool none_viable = false;
+    auto made = named_call(call.name, context.location(call.name), name, found,
+                           !call.parenthesized, call.arguments, call.items,
+                           none_value, none_value, none_viable);
+    if (none_viable)
+        return waiting_call(call, name, found);
+    return made;
 }
 
 /* the functions and function templates of `found` are all there is */
@@ -1524,7 +1542,8 @@ Analysed<Expression> ExpressionRules::named_call(
     bool argument_dependent, const ScratchFrame<Expression> &arguments,
     const ScratchFrame<SyntaxElement> &written,
     Optional<ExplicitArguments> specified,
-    Optional<CheckedSpan<const TemplateArgument>> substituted)
+    Optional<CheckedSpan<const TemplateArgument>> substituted,
+    Optional<bool &> none_viable)
 {
     /* [basic.lookup.argdep]/1: a class member found by unqualified lookup,
        a static one too, leaves argument-dependent lookup nothing to add */
@@ -1583,6 +1602,15 @@ Analysed<Expression> ExpressionRules::named_call(
             return candidate.failure();
         if (*candidate)
             resolution.consider(**candidate);
+    }
+    if (none_viable) {
+        OverloadResolution::Attempt attempt(resolution);
+        auto viable = resolution.any_viable(attempt);
+        if (!viable)
+            return viable.failure();
+        *none_viable = !*viable;
+        if (*none_viable)
+            return Failed();
     }
     return resolved_call(resolution, callee, place, arguments, written,
                          found.naming());

@@ -1130,6 +1130,8 @@ struct DeclSpecifierFacts {
     /* in: [temp.res]/5's contexts, where a qualified-id that names a member
        of an unknown specialization is assumed to name a type */
     bool implicit_typename = false;
+    /* ... nor can anything but a type be named: an exception-declaration's */
+    bool only_type = false;
     /* in: an enum-base, after whose type a { or a ; follows */
     bool enum_base = false;
     /* in: an alias-declaration's type-id, whose first specifier is a type
@@ -1861,6 +1863,10 @@ class Parser
     bool is_reserved(TokenIndex identifier) const;
     bool undeclared_for_certain(uint32_t name, bool in_template = false,
                                 bool type_name = false);
+    /* [impl.clang]: with -fms-compatibility the undeclared name, in a member
+       of a class template, is taken for a member of a dependent base (the
+       analysis says whether there is one) */
+    bool names_dependent_base_member(uint32_t name);
     /* whether a declaration kept as tokens may declare the name: one of
        them spells it, or a using or namespace may bring names in; true
        when there are too many to look through */

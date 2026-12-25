@@ -24,7 +24,7 @@ Analysed<Type> TypeTransformationRules::written(ClangTypeTransformation written)
     if (!which || !operand)
         return context.not_yet(written, "ext.clang",
                                "this type transformation");
-    auto type = DeclarationRules(context).type_id(operand);
+    auto type = DeclarationRules(context).only_type_id(operand);
     if (!type)
         return type.failure();
     return transformed(context.location(written), *which, *type);

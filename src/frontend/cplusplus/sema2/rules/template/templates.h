@@ -201,6 +201,7 @@ class TemplateRules
     friend class ClassDeduction;
     friend class LambdaRules;
     friend class Substitution;
+    friend class DependentBaseLookup;
 
   public:
     explicit TemplateRules(Context &context) : context(context)
@@ -1470,6 +1471,7 @@ class Substitution
     Analysed<Deduced> deduced(Variable pattern);
 
   private:
+    Analysed<LookupResult> unfound_member(Expression callee, Location at);
     Checked declared_too_late(Expression callee,
                               const ScratchFrame<Expression> &arguments,
                               Location at);

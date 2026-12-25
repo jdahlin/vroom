@@ -14,8 +14,19 @@
 namespace cplusplus::sema2
 {
 
+/* [impl.clang]: with -fms-compatibility every translation unit starts with a
+   declaration of ::size_t, as MSVC's */
+static void predeclare_size_t(Context &context, syntax::TranslationUnit written)
+{
+    if (context.microsoft_compatible())
+        context.declare_type_alias(context.location(written),
+                                   context.name_of("size_t"),
+                                   Type::fundamental(context.size_type()));
+}
+
 void DeclarationRules::translation_unit(syntax::TranslationUnit written)
 {
+    predeclare_size_t(context, written);
     /* [module.global.frag]/1: its declarations are attached to the global
        module; the module-declaration it needs is after it (clang's words) */
     if (GlobalModuleFragment fragment = written.global_module_fragment()) {

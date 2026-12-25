@@ -455,6 +455,9 @@ class DeclarationRules
     Optional<uint32_t> folded_bound(Expression bound);
     Analysed<Type> type_id(SyntaxElement written, bool placeholder = false,
                            Optional<AliasAlignment &> alias = none_value);
+    /* [temp.res]/5: a type-id where only a type can be: typename may be
+       left out ([impl.clang]: of the builtins' too) */
+    Analysed<Type> only_type_id(SyntaxElement written);
     /* the type of a type-id's specifiers, and with its declarator's; and
        the alignment of the typedef-name written */
     struct NamedType {
@@ -1249,8 +1252,10 @@ class DeclarationRules
                                  ConstructorNameContext in_context,
                                  Optional<AliasAlignment &> alias = none_value);
     /* [dcl.type.simple]: the class a type-name names */
+    /* (`required`: a decl-specifier, where nothing but a type can be) */
     Analysed<Type> type_name(SyntaxElement identifier,
-                             Optional<AliasAlignment &> alias = none_value);
+                             Optional<AliasAlignment &> alias = none_value,
+                             bool required = false);
     /* [class.mem] */
     void member_specification(syntax::MemberSpecification written,
                               ScratchFrame<MemberFunctionBody> *bodies);

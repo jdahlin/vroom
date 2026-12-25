@@ -325,10 +325,15 @@ DeclarationRules::instantiated_head(Substitution &substitution,
         auto substituted = substitution.type(base);
         if (!substituted)
             return substituted.failure();
-        if (!*substituted)
-            return context.ill_formed(pattern.where(), "temp.inst",
-                                      "an enum-base invalid with the "
-                                      "template's arguments");
+        if (!*substituted) {
+            Failed failed = context.ill_formed(pattern.where(), "temp.inst",
+                                               "an enum-base invalid with the "
+                                               "template's arguments");
+            if (context.is_trapping())
+                return failed;
+            /* ([impl.clang]: it goes on, for the errors of the rest) */
+            return FundamentalType::Int;
+        }
         return underlying_of(context.unqualified(**substituted), where);
     };
     FundamentalType fixed = FundamentalType::None;

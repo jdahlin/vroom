@@ -157,8 +157,8 @@ type, `clang::musttail`, `clang::code_align`, register variables.
 
 ## Where it stands (2026-12-25)
 
-- **Results**, x86-64 Linux: `vtest sema2` 1012 of 1,017 agree, 4 not yet, 1 not
-  parsed, 0 wrong, 0 crash, 17 refusals; 4,007 of 4,009 programs compile, and
+- **Results**, x86-64 Linux: `vtest sema2` 1013 of 1,017 agree, 3 not yet, 1 not
+  parsed, 0 wrong, 0 crash, 15 refusals; 4,007 of 4,009 programs compile, and
   `sema2-run` fails 9 of them at `-O 0`, which also compares symbols with clang's, and
   `-O 2`, all marked `-fno-sema2` (`pretty-function-*` most); `sema2-claims`: 0 differ.
 - **The refusals** by subclause: [expr.const] 48, [ext:gnu_vector_size] 55,
@@ -201,8 +201,7 @@ type, `clang::musttail`, `clang::code_align`, register variables.
     constrained alias template and a dependent type-constraint
     (constraints); a constrained generic lambda in a template (lambdas).
   - of this feature, not done: the address of a conversion function beside
-    conversion function templates ([over.over]); a template named without
-    arguments in a class with dependent bases (-fms-compatibility); an
+    conversion function templates ([over.over]); an
     invalid requirement in a class template's member ([expr.prim.req]); a
     lambda default template argument naming a local class object; a member
     template beside a using-declaration's of the same parameters and another

@@ -121,8 +121,12 @@ Parser::Reading Parser::reading_at(unsigned ahead)
                when a declarator's name follows it (Z z; Z *z;), else an
                expression, which analysis diagnoses or binds by
                argument-dependent lookup ([basic.lookup.argdep]) */
+            /* (with -fms-compatibility a dependent base may have the type,
+               which the analysis says) */
             if (length == 1 && at_identifier(ahead) &&
-                undeclared_for_certain(tokens.identifier(position + ahead))) {
+                (undeclared_for_certain(tokens.identifier(position + ahead)) ||
+                 names_dependent_base_member(
+                     tokens.identifier(position + ahead)))) {
                 if (at_identifier(ahead + 1) ||
                     ((at(PreprocessingOpOrPunc::Star, ahead + 1) ||
                       at(PreprocessingOpOrPunc::Ampersand, ahead + 1) ||
@@ -132,6 +136,15 @@ Parser::Reading Parser::reading_at(unsigned ahead)
                     return Reading::Declaration;
                 return Reading::Expression;
             }
+            /* (N::f(); of an undeclared N, in a template too) */
+            if (tokens.files.behavior.sema2 && length == 1 &&
+                at_identifier(ahead) &&
+                at(PreprocessingOpOrPunc::ColonColon, ahead + 1) &&
+                at_identifier(ahead + 2) &&
+                at(PreprocessingOpOrPunc::LeftParenthesis, ahead + 3) &&
+                undeclared_for_certain(tokens.identifier(position + ahead),
+                                       true))
+                return Reading::Expression;
             return Reading::Unknown;
         case NameClass::Constructor:
             return Reading::Unknown;

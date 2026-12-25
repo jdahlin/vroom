@@ -14,6 +14,7 @@
  *         inline
  */
 #include "type-transformation.h"
+#include "../basic/dependent-base-lookup.h"
 #include "declarations.h"
 #include "../initialization/initialization.h"
 #include "../conversion/standard-conversions.h"
@@ -367,7 +368,7 @@ Checked DeclarationRules::type_name_specifier(SyntaxElement specifier,
             !seq.specifiers->typedef_ && !seq.specifiers->friend_);
     Analysed<Type> found = Failed();
     if (specifier.is_token())
-        found = type_name(specifier, seq.alias);
+        found = type_name(specifier, seq.alias, true);
     else
         found = qualified_type_name(SimpleTypeName(specifier), seq.alias);
     if (!found)
@@ -837,6 +838,12 @@ Analysed<Type> DeclarationRules::type_id(SyntaxElement written,
     return named.type;
 }
 
+Analysed<Type> DeclarationRules::only_type_id(SyntaxElement written)
+{
+    Restore<bool> implied(context.typename_implied, true);
+    return type_id(written);
+}
+
 Checked DeclarationRules::named_type(SyntaxElement specifiers,
                                      SyntaxElement abstract,
                                      Optional<DeclSpecifiers &> allowed,
@@ -1186,7 +1193,8 @@ Checked DeclarationRules::no_deduced_class(SyntaxElement at, Type specified,
 /* [dcl.type.simple]/1: a type-name, an identifier; [class.name]/1: a
    class-name, found by unqualified name lookup ([basic.lookup.unqual]/1) */
 Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier,
-                                           Optional<AliasAlignment &> alias)
+                                           Optional<AliasAlignment &> alias,
+                                           bool required)
 {
     auto looked_up =
         NameLookup(context).unqualified(context.name(identifier), identifier);
@@ -1202,6 +1210,15 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier,
     if (!found)
         if (auto predeclared = predeclared_type(context, identifier))
             return *predeclared;
+    /* [impl.clang]: with -fms-compatibility, a dependent base's */
+    if (!found) {
+        DependentBaseLookup bases(context);
+        auto member = bases.known_type(identifier);
+        if (!member && required)
+            member = bases.assumed_member(identifier);
+        if (member)
+            return *member;
+    }
     if (!found) {
         type_unknown = !context.is_trapping();
         return context.ill_formed(identifier, "basic.lookup.unqual",

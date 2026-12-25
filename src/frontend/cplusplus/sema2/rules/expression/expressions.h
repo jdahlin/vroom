@@ -358,6 +358,7 @@ class ExpressionRules
     Analysed<Expression> primary_token(SyntaxElement token);
     /* [expr.prim.id.unqual] */
     Analysed<Expression> qualified_id(QualifiedId written);
+    Optional<Expression> unknown_base_member(SyntaxElement id, Name name);
     Expression dependent_base_member(SyntaxElement id,
                                      const LookupResult &found);
     /* (unqualified: its access is checked here, a qualified-id's by
@@ -1168,6 +1169,8 @@ class ExpressionRules
                                           Expression right,
                                           bool qualified = false,
                                           Optional<Class> base_of = none_value);
+    /* (`none_viable`: set, and no error reported, when no function takes the
+       arguments) */
     /* (`callee` empty and `place` its place: an instantiation's call,
        [temp.dep.candidate]) */
     /* (`specified`: a template-id's templates' explicit arguments,
@@ -1183,7 +1186,8 @@ class ExpressionRules
         bool argument_dependent, const ScratchFrame<Expression> &arguments,
         const ScratchFrame<SyntaxElement> &written,
         Optional<ExplicitArguments> specified = none_value,
-        Optional<CheckedSpan<const TemplateArgument>> substituted = none_value);
+        Optional<CheckedSpan<const TemplateArgument>> substituted = none_value,
+        Optional<bool &> none_viable = none_value);
     Analysed<Expression> named_call(SyntaxElement callee, Name name,
                                     LookupResult found, bool argument_dependent,
                                     const ScratchFrame<Expression> &arguments,

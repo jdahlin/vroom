@@ -13,6 +13,7 @@
  * template-id's with its arguments); the lookup of its members waits for
  * the instantiation ([temp.res]/5).
  */
+#include "dependent-base-lookup.h"
 #include "qualified-lookup.h"
 #include "name-lookup.h"
 #include "../class/access.h"
@@ -177,15 +178,6 @@ static uint8_t written_arguments(Context &context, Template of,
     template_argument_items(SimpleTemplateId(written).template_id().arguments(),
                             &items);
     return static_cast<uint8_t>(items.size());
-}
-
-static Optional<Class> class_of_dependent_bases(Context &context)
-{
-    for (Optional<Scope> at = context.scope(); at; at = at->enclosing())
-        if (auto owner = at->owner())
-            if (auto c = owner->as_class(); c && c->dependent_base_count())
-                return c;
-    return none_value;
 }
 
 /* [basic.lookup.classref]/4: the class, enumeration or template `name` is in
@@ -563,6 +555,14 @@ Checked QualifierNames::not_found(const Component &c)
         result.region = *within;
         return done;
     }
+    /* [impl.clang]: with -fms-compatibility, a dependent base's */
+    if (!c.template_id) {
+        result.dependent = DependentBaseLookup(context).assumed_member(c.id);
+        if (result.dependent) {
+            result.written.levels = WrittenQualifier::Unnamed;
+            return done;
+        }
+    }
     return context.ill_formed(c.id, "basic.lookup.qual",
                               "use of undeclared identifier '{}'", c.name);
 }
@@ -654,20 +654,13 @@ bool QualifierNames::dependent_component(const Component &c, Declaration found)
     }
     /* [temp.names]: a template is named with its arguments.  [impl.clang]:
        with -fms-compatibility it is a dependent base's name */
-    if (auto derived = class_of_dependent_bases(context);
-        found.as_template() && derived && context.microsoft_compatible()) {
-        context.extension_warning(
-            context.location(c.id), "microsoft-template",
-            "use of undeclared identifier '{}'; unqualified lookup into "
-            "dependent bases of class template '{}' is a Microsoft "
-            "extension",
-            c.name, Declaration(*derived).name());
-        result.dependent =
-            context.dependent_name_type(Type::of_class(*derived), c.name);
-        result.written.levels = WrittenQualifier::Unnamed;
-        return true;
-    }
-    return false;
+    if (!found.as_template())
+        return false;
+    result.dependent = DependentBaseLookup(context).assumed_member(c.id);
+    if (!result.dependent)
+        return false;
+    result.written.levels = WrittenQualifier::Unnamed;
+    return true;
 }
 
 /* a name of a namespace, class or enumeration, or a typedef-name of one;

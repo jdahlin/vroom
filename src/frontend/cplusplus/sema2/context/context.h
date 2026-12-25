@@ -454,6 +454,10 @@ class Context : public Diagnostics
     bool return_accepted = false;
     /* where the last use of an undeclared name was */
     Optional<Location> undeclared;
+    /* [impl.clang] ... of one -fms-compatibility takes for a member of a
+       dependent base, which is warned of once (a call's qualifier is
+       analysed with the call and with its name) */
+    Optional<Location> assumed_of_base;
     /* the case labels whose constant-expression was ill-formed, so far: a
        switch with one checks its other labels all the same, then fails */
     uint32_t ill_formed_cases = 0;

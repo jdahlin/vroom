@@ -2,6 +2,7 @@
  * expression.cpp: [expr.pre] the expressions by their form.
  */
 #include "../class/defaulted-comparison.h"
+#include "../basic/dependent-base-lookup.h"
 #include "source-location.h"
 #include "../overload/enable-if.h"
 #include "../declaration/coroutine-definition.h"
@@ -367,11 +368,43 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
     if (!found && context.is_builtin_of_clang(name))
         return context.not_yet(identifier, "lex.name",
                                "a builtin of the implementation");
-    if (!found)
+    if (!found) {
+        if (auto member = unknown_base_member(identifier, name))
+            return *member;
         return undeclared(identifier, name);
+    }
     if (context.is_refused_parameter(*found))
         return context.refused_quietly(context.last_report());
     return named_entity(identifier, *looked_up, true);
+}
+
+/* [impl.clang]: with -fms-compatibility, the undeclared `name` is a member of
+   a dependent base of the class: (*this).name, or the class's where there is
+   no object */
+Optional<Expression> ExpressionRules::unknown_base_member(SyntaxElement id,
+                                                          Name name)
+{
+    DependentBaseLookup bases(context);
+    if (!context.microsoft_compatible() || bases.names_known_type(name))
+        return none_value;
+    Optional<Class> of;
+    auto object = this_object();
+    if (object)
+        of = object->as_class();
+    else if (auto function = context.enclosing_function())
+        of = function->member_of();
+    if (!of || !of->is_pattern() || !of->dependent_base_count())
+        return none_value;
+    bases.warn_undeclared(id, *of);
+    Location at = context.location(id);
+    if (object)
+        if (auto pointer = this_expression(at))
+            return Expression(new (context) DependentMemberNode(
+                at, *pointer,
+                context.dependent_name_type(Type::placeholder(), name), true));
+    return Expression(new (context) DependentScopeNameNode(
+        id, context.dependent_name_type(Type::of_class(*of), name),
+        WrittenQualifier()));
 }
 
 /* [basic.scope.pdecl]/1: "The point of declaration for a name is
