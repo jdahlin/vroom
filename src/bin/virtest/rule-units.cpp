@@ -8,10 +8,14 @@
 #include <algorithm>
 #include <array>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "common/buffer.h"
+#include "common/span.h"
+#include "rule-shape.h"
 #include "rule-units.h"
+#include "vir/interpret.h"
 #include "vir/pass.h"
 #include "vir/vir.h"
 #include "virtest.h"
@@ -21,28 +25,10 @@ namespace virtest
 namespace
 {
 
-/* Lines end with `;`.  A function is made for every choice of $0 to $5 from their pools, `|` between the choices, and
-   for both widths where $T is used.
-     $T $W $U  i32 4 31, i64 8 63: the type, its bytes, its highest shift count
-     $x $y     two arguments of type T; $a $b as i64, $c $d as i32, $e $f as f64
-     $C $E $S  (a pool) constants of type T, few of them, and shift counts
-     $r        returns the T or i32 that follows
-     $o        v5, 128 bits that no rule looks into
-     $s0       the slot's address, in a function that names it
-   Block 0 begins with the arguments. */
-struct Shape {
-    const char *name;
-    const char *body;
-    std::array<const char *, 6> pools = {};
-    /* how many of its functions the pass rewrites, of i64 (or of all) and of i32: another number is a rule that
-       stopped or began to fire, to be looked at and written here */
-    std::array<uint32_t, 2> rewritten = {};
-    /* how many of those no seed compares: flags that promise what none of the seeds' arguments keeps */
-    std::array<uint32_t, 2> uncompared = {};
-    const char *flags = ""; /* the function's */
-};
-
 constexpr uint32_t SEEDS = 64; /* the runs of each before and after */
+
+/* virprove-loops' --unroll: how often a run may be in one block */
+constexpr uint32_t UNROLLED = 10;
 
 constexpr const char *CONSTANTS_32 =
     "0|1|2|3|8|31|127|255|256|65535|-1|-2|-8|2147483647|-2147483648";
@@ -52,7 +38,6 @@ constexpr const char *CONSTANTS_64 =
     "-9223372036854775808";
 constexpr const char *COUNTS_32 = "0|1|8|15|16|24|30|31|32|33";
 constexpr const char *COUNTS_64 = "0|1|8|31|32|33|56|62|63|64|65";
-constexpr const char *CONDITIONS = "eq|ne|slt|sle|sgt|sge|ult|ule|ugt|uge";
 constexpr const char *EXTENSIONS = "1u|1s|2u|2s|4u|4s";
 constexpr const char *LONG_EXTENSIONS = "1u|1s|2u|2s|4u|4s|8u|8s";
 constexpr const char *NO_WRAP = "| nsw| nuw| nsw nuw";
@@ -777,6 +762,19 @@ uint32_t pool_size(const char *pool)
     return count;
 }
 
+/* the fragment that text begins with the name of, or null */
+const Fragment *fragment_at(const char *text)
+{
+    if (*text != '{')
+        return nullptr;
+    for (uint32_t i = 0; i < loop_fragment_count; i++) {
+        const Fragment *part = &loop_fragments[i];
+        if (!strncmp(text, part->name, strlen(part->name)))
+            return part;
+    }
+    return nullptr;
+}
+
 /* body (length bytes, or to its NUL) with each letter replaced; a choice may hold letters itself */
 void body_append(common::Buffer *out, const char *body, size_t length,
                  const Shape &shape, const Choices &choices, const Width &width)
@@ -803,6 +801,12 @@ void body_append(common::Buffer *out, const char *body, size_t length,
         if (*body == ';') {
             common::buffer_string_append(out, "\n");
             body++;
+            continue;
+        }
+        if (const Fragment *part = fragment_at(body)) {
+            body_append(out, part->text, strlen(part->text), shape, choices,
+                        width);
+            body += strlen(part->name);
             continue;
         }
         if (*body != '$') {
@@ -854,9 +858,20 @@ void body_append(common::Buffer *out, const char *body, size_t length,
 }
 
 /* whether a letter is in the shape's text or its pools */
+bool text_names(const char *text, const char *letter)
+{
+    if (strstr(text, letter))
+        return true;
+    for (; *text; text++)
+        if (const Fragment *part = fragment_at(text))
+            if (text_names(part->text, letter))
+                return true;
+    return false;
+}
+
 bool names_letter(const Shape &shape, const char *letter)
 {
-    bool found = strstr(shape.body, letter);
+    bool found = text_names(shape.body, letter);
     for (const char *pool : shape.pools)
         found = found || (pool && strstr(pool, letter));
     return found;
@@ -876,7 +891,7 @@ void unit_append(common::Buffer *out, const Shape &shape,
     common::buffer_string_append(out, shape.flags);
     common::buffer_string_append(out, " {\n");
     if (uses_slot(shape))
-        common::buffer_string_append(out, "slot $0 size 8 align 8\n");
+        common::buffer_format_append(out, "slot $0 %s\n", shape.slot);
     common::buffer_string_append(
         out, "b0:\nv0:i64 = param 0.0\n"
              "v1:i64 = param 1.0\nv2:i32 = trunc v0\nv3:i32 = trunc v1\n"
@@ -885,15 +900,61 @@ void unit_append(common::Buffer *out, const Shape &shape,
     common::buffer_string_append(out, "\n}\n");
 }
 
+/* how often a run is in the block it is in most: the least and the most of all runs */
+struct Rounds {
+    uint32_t least = UINT32_MAX, most = 0;
+};
+
+/* f's, of runs with arguments made of seeds, and with the same small number for each.  One that is undefined counts for
+   nothing. */
+Rounds rounds_run(const vir::Function *f, const vir::Unit *unit)
+{
+    constexpr uint32_t SMALL = 24;
+    common::Buffer log = {.p = nullptr};
+    auto *visits =
+        static_cast<uint32_t *>(malloc(f->block_count * sizeof(uint32_t)));
+    Rounds rounds;
+
+    if (!visits)
+        abort();
+    for (uint32_t run = 0; run < SEEDS + SMALL; run++) {
+        std::array<uint64_t, 4> arguments = {};
+        vir::RunOptions options = {
+            .seed = run + 1, .steps = 5000, .block_visits = visits};
+        if (run >= SEEDS) {
+            arguments.fill(uint64_t{run} - SEEDS - 8); /* from -8 on */
+            options.args = arguments.data();
+            options.arg_count = arguments.size();
+        }
+        memset(visits, 0, f->block_count * sizeof(uint32_t));
+        log.n = 0;
+        const vir::RunStatus status = vir::run(f, unit, options, &log).status;
+        if (status != vir::RunStatus::Ok && status != vir::RunStatus::Timeout)
+            continue;
+        uint32_t most = 0;
+        for (uint32_t b = 0; b < f->block_count; b++)
+            most = std::max(most, visits[b]);
+        rounds.least = std::min(rounds.least, most);
+        rounds.most = std::max(rounds.most, most);
+    }
+    free(log.p);
+    free(visits);
+    return rounds;
+}
+
 /* what a shape's functions came to */
 struct Counts {
     uint32_t functions = 0, changed = 0, invalid = 0;
+    /* functions the pass changed that some arguments keep in a loop longer than virprove unrolls it, before the pass and
+       after it.  (It unrolls twice as far while no run returns: a constant count is covered.) */
+    uint32_t long_before = 0, long_after = 0;
+    common::Buffer first_long = {.p = nullptr}; /* one of them, before */
     common::Buffer dump = {.p = nullptr}; /* the changed ones, as printed */
 };
 
 /* the function of these choices, on the dump before and after the pass if that changed it */
 void function_write(FILE *err, const Shape &shape, const Choices &choices,
-                    const Width &width, Counts *counts)
+                    const Width &width, bool counts_rounds, Counts *counts)
 {
     common::Buffer text = {.p = nullptr}, before = {.p = nullptr},
                    after = {.p = nullptr}, report = {.p = nullptr};
@@ -921,27 +982,44 @@ void function_write(FILE *err, const Shape &shape, const Choices &choices,
                                     .simplifies_after = true};
         vir::print_unit(&before, &unit);
         vir::function_load(&f, &unit, 0); /* (the printer loaded it too) */
+        Rounds rounds;
+        if (counts_rounds)
+            rounds = rounds_run(&f, &unit);
         const bool changed =
-            vir::pass_run(&f, vir::pass_find("simplify", 8), &context,
-                          message.data(), message.size());
+            vir::pass_run(&f, vir::pass_find(shape.pass, strlen(shape.pass)),
+                          &context, message.data(), message.size());
         vir::function_store(&unit, 0, &f);
         valid = !message[0] && !vir::verify(&f, &unit, &report, 5);
         if (valid && changed) {
             vir::print_unit(&after, &unit);
             const uint32_t number = counts->changed++;
-            const char *slots = "; slots";
+            if (counts_rounds) {
+                uint32_t unrolled = UNROLLED;
+                while (unrolled < rounds.least && unrolled < 64)
+                    unrolled *= 2;
+                if (rounds.most > unrolled && !counts->long_before++)
+                    common::buffer_append(&counts->first_long, before.p,
+                                          before.n);
+                counts->long_after += rounds_run(&f, &unit).most > unrolled;
+            }
+            common::Buffer slots = {.p = nullptr};
+            common::buffer_string_append(&slots, "; slots");
+            for (uint32_t k = 1; k <= f.slot_count; k++)
+                common::buffer_format_append(&slots, " %u", k);
+            const char *slots_before = "; slots";
             if (uses_slot(shape))
-                slots = "; slots 1";
+                slots_before = "; slots 1";
             common::buffer_format_append(
                 &counts->dump,
                 "; function %s.%s.%u after canon\n%s\n%s"
-                "; function %s.%s.%u after simplify\n%s\n%s",
-                shape.name, width.type, number, slots, before.p, shape.name,
-                width.type, number, slots, after.p);
+                "; function %s.%s.%u after %s\n%s\n%s",
+                shape.name, width.type, number, slots_before, before.p,
+                shape.name, width.type, number, shape.pass, slots.p, after.p);
+            free(slots.p);
         }
     }
     if (!valid && !counts->invalid++) {
-        fprintf(err, "virtest --rules: %s: ", shape.name);
+        fprintf(err, "virtest: %s: ", shape.name);
         if (error.message[0])
             fprintf(err, "%u:%u: %s", error.line, error.col, error.message);
         fprintf(err, "\n%s%.*s", text.p, static_cast<int>(report.n), report.p);
@@ -961,11 +1039,12 @@ bool depends_on_width(const Shape &shape)
 
 } // namespace
 
-int rule_units_write(FILE *out, FILE *err)
+static int shapes_write(FILE *out, FILE *err, const Shape *table,
+                        uint32_t count, bool counts_rounds)
 {
     int bad = 0;
 
-    for (const Shape &shape : shapes) {
+    for (const Shape &shape : common::vspan(table, count)) {
         const bool has_type = depends_on_width(shape);
         for (uint32_t i = 0; i < widths.size(); i++) {
             const Width &width = widths[i];
@@ -973,7 +1052,8 @@ int rule_units_write(FILE *out, FILE *err)
             Choices choices = {};
             uint32_t k = 0;
             while (k < choices.size()) {
-                function_write(err, shape, choices, width, &counts);
+                function_write(err, shape, choices, width, counts_rounds,
+                               &counts);
                 for (k = 0; k < choices.size(); k++) {
                     if (shape.pools[k] &&
                         ++choices[k] <
@@ -998,16 +1078,26 @@ int rule_units_write(FILE *out, FILE *err)
             const uint32_t expected = shape.rewritten[i];
             if (counts.changed != expected)
                 fprintf(err,
-                        "virtest --rules: %s.%s: %u rewritten, not %u "
-                        "(rule-units.cpp)\n",
+                        "virtest: %s.%s: %u rewritten, not %u "
+                        "(its shape)\n",
                         shape.name, width.type, counts.changed, expected);
             if (uncompared != shape.uncompared[i])
                 fprintf(err,
-                        "virtest --rules: %s.%s: %u not compared, not %u "
-                        "(rule-units.cpp)\n",
+                        "virtest: %s.%s: %u not compared, not %u "
+                        "(its shape)\n",
                         shape.name, width.type, uncompared,
                         shape.uncompared[i]);
-            bad += counts.invalid || failed || counts.changed != expected ||
+            if (counts.long_before || counts.long_after)
+                fprintf(err,
+                        "virtest: %s.%s: %u before and %u after the pass run "
+                        "more rounds than virprove unrolls\n%.*s",
+                        shape.name, width.type, counts.long_before,
+                        counts.long_after,
+                        static_cast<int>(counts.first_long.n),
+                        counts.first_long.p);
+            free(counts.first_long.p);
+            bad += counts.invalid || failed || counts.long_before ||
+                   counts.long_after || counts.changed != expected ||
                    uncompared != shape.uncompared[i];
             fprintf(err,
                     "%-28s %s %6u functions %6u rewritten %6u not compared\n",
@@ -1018,6 +1108,16 @@ int rule_units_write(FILE *out, FILE *err)
         }
     }
     return bad;
+}
+
+int rule_units_write(FILE *out, FILE *err)
+{
+    return shapes_write(out, err, shapes.data(), shapes.size(), false);
+}
+
+int loop_units_write(FILE *out, FILE *err)
+{
+    return shapes_write(out, err, loop_shapes, loop_shape_count, true);
 }
 
 } // namespace virtest

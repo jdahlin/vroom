@@ -210,7 +210,8 @@ Symbol CrateLowering::function_symbol(Type *definition)
     bool is_trait_method = f.trait || (f.impl && f.impl->trait);
     bool is_global =
         f.link_name || (f.visibility.is_public() && !is_trait_method &&
-                        !f.module->in_core && definition->arguments.empty());
+                        f.module->root() == program.unit.root &&
+                        definition->arguments.empty());
     definition->symbol = object.define_function(name, is_global);
     /* (rustc's limit is its recursion_limit too) */
     constexpr uint32_t deepest = 128, most_parts = 1u << 16;

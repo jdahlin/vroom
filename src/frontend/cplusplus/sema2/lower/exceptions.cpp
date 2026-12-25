@@ -601,6 +601,8 @@ void Lowering::handler(Statement s, bool rethrows, BlockLabel done_,
                        FunctionBuilder &b)
 {
     uint32_t mark = live.size();
+    DebugBlock block(debug);
+    debug.place(s.where(), b);
     Value exception = b.load(pointer_at(*exception_slot));
     auto type = s.caught_type();
     auto variable = s.caught_variable();

@@ -251,8 +251,9 @@ bool Editor::finish()
 
 /* the operands of the blocks renamed through the map and nothing more: f stays as the edit left
    it (dead ranges, constants made inside blocks), for a later Editor over it or vir::canon.
-   The function has no debug values (finish moves them) and no block the edit cut off (its
-   branches would not match the parameters of the blocks it renamed) */
+   Debug values move and are renamed with them: with -g and without, the next reader sees the
+   same function.  No block may be one the edit cut off (its branches would not match the
+   parameters of the blocks it renamed) */
 bool Editor::rename()
 {
     failed = failed || vir::is_failed();
@@ -280,6 +281,10 @@ bool Editor::rename()
                 if (*p < f->insn_count)
                     *p = map[*p];
         }
+    debug_values_move();
+    for (vir::DebugValue &d :
+         common::vspan(f->debug_values, f->debug_value_count))
+        d.value = map[d.value];
     return true;
 }
 
@@ -288,7 +293,7 @@ bool Editor::rename()
    after the copy of the last instruction before it in the old range that was copied there, else
    before the copy of the next one, else before the block's terminator: the variable still takes
    its value where the source says, never earlier.  One in a block not rebuilt stays, and a copy
-   of its instruction elsewhere gets a copy of it.  Its value is canon's to rename (through the map). */
+   of its instruction elsewhere gets a copy of it.  Its value is canon's or rename's to rename (through the map). */
 void Editor::debug_values_move()
 {
     if (!f->debug_value_count)

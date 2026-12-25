@@ -79,7 +79,7 @@ judges them, by `-std=`:
 
 **C++, `sema2`.**  Of clang's 1,017 C++20 runs 950 agree, 43 meet something not
 written yet and 24 are not parsed; none is wrong.  Of our 3,760 C++20 programs 3,759
-compile and run (`static-local-of-uncalled-function` is refused).  It does not stand alone yet: no debug information, no edition below
+compile and run (`static-local-of-uncalled-function` is refused).  It does not stand alone yet: no edition below
 C++20.  The list is in
 [PLAN-sema2-migration.md](PLAN-sema2-migration.md), "Switching".
 

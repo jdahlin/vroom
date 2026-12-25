@@ -2863,6 +2863,7 @@ sema2-inherited-object-parameter	compiles
 sema2-injected-class-name-templates	compiles
 sema2-injected-name-arguments	compiles
 sema2-inline-assembly	compiles
+sema2-inline-code-with-debug-info	compiles
 sema2-inline	compiles
 sema2-instrument-functions	compiles
 sema2-int128-bit-fields	compiles
@@ -2995,10 +2996,10 @@ sema2-parser-found-names	compiles
 sema2-partial-ordering-array-bound	compiles
 sema2-partial-own-arguments	compiles
 sema2-partial-specialization-const-reference	compiles
-sema2-partial-specialization-inline-namespace	compiles
-sema2-partial-specialization	compiles
 sema2-partial-specialization-converted-value	compiles
 sema2-partial-specialization-enclosing-type	compiles
+sema2-partial-specialization-inline-namespace	compiles
+sema2-partial-specialization	compiles
 sema2-passed-by-target-rules	compiles
 sema2-placeholder-parameter-declarators	compiles
 sema2-placeholder-partial-specialization	compiles
@@ -3672,8 +3673,8 @@ temp.variadic.own-pack-before-pack	compiles
 template-aliases	compiles
 template-arg-mixin-members	compiles
 template-argument-greater-equal	compiles
-template-argument-list-closed-by-shift-token	compiles
 template-argument-list-closed-by-shift-token-first-analysis	compiles
+template-argument-list-closed-by-shift-token	compiles
 template-argument-local-static-inline-function	compiles
 template-argument-local-static-specialization	compiles
 template-argument-member-pointer-qualification	compiles

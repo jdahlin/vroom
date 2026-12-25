@@ -381,6 +381,7 @@ void Lowering::dynamic_initializer(uint32_t i)
     codegen::gen::Signature own;
     begin_function(symbol, false);
     FunctionBuilder b = body_builder(built, own);
+    debug.place(d.of.definition_where(), b);
     OwnedBuffer own_name;
     Mangler(context, own_name.get()).symbol(d.of);
     Restore<Optional<const OwnedBuffer &>> named(naming);

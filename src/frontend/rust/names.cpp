@@ -120,17 +120,33 @@ const Definitions *Unit::look_up(const Module *scope, Name name,
         if (!m->is_block)
             break;
     }
-    const Module *around = scope;
-    while (scope->edition == 2015 && around->parent)
-        around = around->parent;
-    /* (the crate's root, where paths may begin there) */
-    for (const Module *m :
-         std::to_array<const Module *>({externs, around, std_prelude})) {
-        const Definitions *d = definitions(m, name);
+    for (const Definitions *d : std::to_array<const Definitions *>(
+             {crate_named(scope, name), definitions(std_prelude, name)}))
         if (d && d->has(n) && sees(scope, d->binding(n).visibility))
             return d;
-    }
     return nullptr;
+}
+
+const Definitions *Unit::crate_named(const Module *scope, Name name) const
+{
+    const Module *top = scope;
+    while (top->parent)
+        top = top->parent;
+    if (top->crates)
+        if (const Definitions *d = definitions(top->crates, name))
+            return d;
+    return definitions(externs_of(scope), name);
+}
+
+/* whether a `use` at the crate's root, other than path's own, may still give
+   the root the name that path begins with */
+static bool is_undecided(const Unit &unit, const Path &path)
+{
+    for (const Import *i : unit.imports)
+        if (i->name == path.segments[0].name && !i->is_resolved &&
+            i->path != &path && i->in == path.scope->root())
+            return true;
+    return false;
 }
 
 /* what segment i of a path names: a module or type, the last in n */
@@ -146,10 +162,33 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
 {
     Resolved r;
     const Name first = path.segments[0].name;
-    if (path.is_global) {
-        r.in = externs;
-        if (path.scope->edition == 2015 && !definitions(externs, first))
+    if (path.is_crate) {
+        const Definitions *crate = definitions(externs_of(path.scope), first);
+        r = {.found = crate, .next = 1};
+        if (crate)
+            r.in = crate->submodule;
+        else if (is_named(first, "self"))
             r.in = path.scope->root();
+        if (!r.in)
+            return r;
+    } else if (path.is_global) {
+        /* reference.paths.qualifiers.global-root.edition2018: until then from
+           the crate's root, and only what that does not have is a crate */
+        const Definitions *crate = crate_named(path.scope, first);
+        if (path.scope->edition == 2015) {
+            const Definitions *own = definitions(path.scope->root(), first);
+            if (!crate || (own && own->has(namespace_at(0, segments, n))) ||
+                is_undecided(*this, path)) {
+                crate = nullptr;
+                r.in = path.scope->root();
+            }
+        }
+        if (!r.in)
+            r = {.found = crate, .next = 1};
+        if (crate)
+            r.in = crate->submodule;
+        else if (!r.in)
+            return r;
     } else if (is_named(first, "crate")) {
         r = {.in = path.crate(), .next = 1};
     } else if (is_named(first, "self")) {
@@ -542,7 +581,9 @@ void Collector::import(Import &i)
         Definitions of_module{.submodule = r.in};
         const Definitions *from = r.found;
         /* (`use crate as c`: no name's; `extern crate c`: whoever knows of it) */
-        const bool is_crate = i.path->is_global && segments == 1;
+        const bool is_crate =
+            i.path->is_crate ||
+            (i.path->is_global && segments == 1 && i.in->edition != 2015);
         if ((!from || is_crate) && r.in && n == Namespace::Type)
             from = &of_module;
         if (!from || !from->has(n))

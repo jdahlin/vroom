@@ -1,0 +1,6 @@
+{
+  local:
+    c_star;
+    extern "C++" { "engine::unfinished()"; };
+    *;
+};

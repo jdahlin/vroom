@@ -282,9 +282,6 @@ VPRIV bool virbuild_joins_store(CodegenContext *e)
         editor.copy(last);
     }
     context->editor = nullptr;
-    /* (only finish moves the debug values with the instructions) */
-    if (f->debug_value_count)
-        return editor.finish();
     return editor.rename();
 }
 } // namespace codegen

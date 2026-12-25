@@ -285,6 +285,20 @@ uint32_t round_trip(const vir::Function &f, const vir::Insn &in)
     return pointer;
 }
 
+/* The only pointer whose address, once, is in the sum that `i2p` in reads; 0: there is none or another too */
+uint32_t summed_pointer(const vir::Function &f, const vir::Insn &in)
+{
+    uint32_t pointer = 0;
+    for (const auto &[value, count] : address_sum(f, in.a, 8).factors) {
+        if (f.insns[value].type != vir::Type::Ptr)
+            continue;
+        if (pointer || count != 1)
+            return 0;
+        pointer = value;
+    }
+    return pointer;
+}
+
 /* how many bytes a load or store moves */
 unsigned access_bytes(vir::Type value_type, uint32_t flags)
 {
@@ -347,6 +361,8 @@ class Translator
     std::vector<Value *> slots_;
     std::map<std::pair<uint32_t, uint32_t>, Value *> pieces_; /* `proj`s */
     std::map<std::pair<uint32_t, uint32_t>, Value *> params_;
+    std::map<const Value *, Value *>
+        float_bits_; /* by float, what it was made of bit by bit */
     std::map<std::pair<IR::Type *, std::string>, Value *> constants_;
     std::map<std::string, Value *> globals_;
     std::map<uint32_t, Value *> shared_slots_; /* by the slot's id */
@@ -412,6 +428,7 @@ class Translator
     void slots_make();
     void insn_translate(uint32_t v);
     Value &exposed(Value &value, const vir::Insn &in);
+    Value &sum_into(uint32_t pointer, const AddressSum &sum);
     Value &parameter(const vir::Insn &in);
     Value *value_translate(const vir::Insn &in, uint32_t v);
     Value *vector_translate(const vir::Insn &in);
@@ -563,7 +580,16 @@ Value &Translator::convert(Value &v, IR::Type &type, ConversionOp::Op op)
 {
     if (&v.getType() == &type)
         return v;
-    return make<ConversionOp>(type, v, op);
+    if (op != ConversionOp::BitCast)
+        return make<ConversionOp>(type, v, op);
+    /* (`bitcast` and a move keep every bit, where Alive2 lets a float that is no number change them) */
+    const auto bits = float_bits_.find(&v);
+    if (bits != float_bits_.end())
+        return convert(*bits->second, type, op);
+    Value &made = make<ConversionOp>(type, v, op);
+    if (type.isFloatType() && !v.getType().isFloatType())
+        float_bits_[&made] = &v;
+    return made;
 }
 
 /* an integer in `bits` bits */
@@ -1316,6 +1342,19 @@ Value *Translator::vector_translate(const vir::Insn &in)
             binary(BinOp::And, moved, aggregate(type, std::move(kept)));
         return &convert(masked, type_of(in.type), ConversionOp::BitCast);
     }
+    case vir::Op::Vwiden: /* f64's 8 bytes, zero-extended */
+        return &convert(as_lanes(use(in.a), 8), type_of(in.type),
+                        ConversionOp::ZExt);
+    case vir::Op::Vnarrow: { /* signed lanes, clamped to a byte */
+        Value &lanes = use(in.a);
+        IR::Type &type = lanes.getType();
+        Value &bottom = binary(BinOp::SMax, lanes, zero(type));
+        Value &clamped = binary(BinOp::SMin, bottom,
+                                splat(type, integer(int_type(16), 255)));
+        Value &bytes =
+            convert(clamped, vector_type(8, int_type(8)), ConversionOp::Trunc);
+        return &convert(bytes, type_of(in.type), ConversionOp::BitCast);
+    }
     case vir::Op::Vjoin: {
         Value &low = as_lanes(use(in.a), 64);
         Value &high = as_lanes(use(in.b), 64);
@@ -1391,13 +1430,32 @@ unsigned wrap_flags(const vir::Insn &in)
 }
 
 /* A parameter or a call's result is a pointer into any exposed object (6.3), as an `i2p` is: Alive2 would
-   hold it to the one object it points at. */
+   hold it to the one object it points at, which is the other way a pair is checked (Reach). */
 Value &Translator::exposed(Value &value, const vir::Insn &in)
 {
-    if (in.type != vir::Type::Ptr)
+    if (in.type != vir::Type::Ptr || interface_.reach != Reach::Everything)
         return value;
     return convert(convert(value, int_type(64), ConversionOp::Ptr2Int),
                    pointer_type(), ConversionOp::Int2Ptr);
+}
+
+/* the sum, which holds pointer's address, as a pointer into its object */
+Value &Translator::sum_into(uint32_t pointer, const AddressSum &sum)
+{
+    Value *bytes = &integer(int_type(64), sum.constant);
+    for (const auto &[value, count] : sum.factors) {
+        if (value == pointer)
+            continue;
+        Value &term =
+            binary(BinOp::Mul, use(value), integer(int_type(64), count));
+        bytes = &binary(BinOp::Add, *bytes, term);
+    }
+    auto gep = std::make_unique<IR::GEP>(pointer_type(), fresh(), use(pointer),
+                                         false, false, false);
+    gep->addIdx(1, *bytes);
+    Value &result = *gep;
+    block_->addInstr(std::move(gep));
+    return result;
 }
 
 /* The caller extended a narrow one to 32 bits, where the flags say so. */
@@ -1603,6 +1661,9 @@ Value *Translator::value_translate(const vir::Insn &in, uint32_t v)
     case vir::Op::I2p:
         if (const uint32_t pointer = folded_round_trip(in))
             return &use(pointer);
+        if (const uint32_t pointer = summed_pointer(f_, in);
+            pointer && interface_.reach == Reach::NumbersHeld)
+            return &sum_into(pointer, address_sum(f_, in.a, 8));
         return &make<ConversionOp>(pointer_type(), use(in.a),
                                    ConversionOp::Int2Ptr);
     case vir::Op::Load:
@@ -2023,11 +2084,16 @@ void Interface::add(const vir::Function &f, const vir::Unit &u,
         }
         if (in.op == vir::Op::I2p) {
             has_i2p = true;
+            if (summed_pointer(f, in))
+                has_summed_pointer = true;
             if (round_trip(f, in) && is_source)
                 source_round_trips++;
             else if (round_trip(f, in))
                 target_round_trips++;
         }
+        if (in.type == vir::Type::Ptr &&
+            (in.op == vir::Op::Param || in.op == vir::Op::Proj))
+            has_outside_pointer = true;
         if (in.op == vir::Op::P2i || in.op == vir::Op::Psub ||
             (in.op == vir::Op::Icmp && f.insns[in.a].type == vir::Type::Ptr &&
              !is_null_test(f, in)))
@@ -2161,17 +2227,27 @@ bool Interface::has_shared_slots() const
     return shared != 0;
 }
 
+bool Interface::is_held() const
+{
+    return (reach != Reach::Everything && has_outside_pointer) ||
+           (reach == Reach::NumbersHeld && has_summed_pointer);
+}
+
 bool Interface::round_trips_fold() const
 {
-    return source_round_trips && !target_round_trips;
+    return !source_round_trips != !target_round_trips;
 }
 
 std::vector<std::string_view> Interface::assumptions() const
 {
     std::vector<std::string_view> all;
-    if (round_trips_fold())
+    if (round_trips_fold() && source_round_trips)
         all.push_back("an address made a number and a pointer again reaches "
                       "what it did");
+    if (reach != Reach::Everything && has_outside_pointer)
+        all.push_back("a pointer stays in the object it points at");
+    if (reach == Reach::NumbersHeld && has_summed_pointer)
+        all.push_back("a number made of one address stays in that object");
     if (has_overlaid_slots)
         all.push_back("slots that share bytes are apart");
     if (target_result_bits < result_bits)

@@ -238,6 +238,16 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             continue;
         }
         ld::relocation_target_final_find(ctx, o, symi, rl->r_addend, &t);
+        if (auto dropped = ld::dropped_target_value(is, t)) {
+            if (type == RX866464 || type == RX8664Dtpoff64) {
+                ld::u64_store(loc, *dropped);
+                continue;
+            }
+            if (type == RX866432 || type == RX8664Dtpoff32) {
+                ld::u32_store(loc, static_cast<uint32_t>(*dropped));
+                continue;
+            }
+        }
         ld::ifunc_target_set(ctx, o, symi, is->flags & ld::ShfAlloc,
                              rl->r_addend, &t);
         {
