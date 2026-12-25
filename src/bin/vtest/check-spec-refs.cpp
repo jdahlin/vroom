@@ -1365,9 +1365,8 @@ int run_refs(Context &c)
                 for (int k = 0; k < std::ssize(extensions); k++)
                     known = known || !strcmp(extensions[k].name, name);
                 if (!known) {
-                    c.print(
-                        "%s:%d: [ext:%s] is no extension of extensions.inc",
-                        rel, el.at(static_cast<size_t>(m - content)), name);
+                    c.print("%s:%d: [ext:%s] is no extension of extensions.inc",
+                            rel, el.at(static_cast<size_t>(m - content)), name);
                     errors++;
                 }
                 p = after;
