@@ -309,6 +309,10 @@ Found by a review of the first version, not fixed yet:
 - `pub use t::T as _` is lost through a glob import; next to `use x::*`, a
   `pub use x::*` leaves the names private.
 - `cfg` on a parameter or an array's element is refused.
+- Valid code that returns a reference to its dead frame, silently: where a type
+  may have a destructor and the value has none, a part of a value that is
+  written out, `&((None::<D>, 4).0, 7)`, and a block, `&{ K }`.  They are not
+  promoted (`CrateLowering::value_has`, `is_promotable`).
 - A reference to a temporary that a function returns is accepted, and points to
   its dead frame, where rustc refuses it (E0515): `&(A.n + 1)` of an `A` with a
   destructor, `&f(1)`, `&if b { 1 } else { 2 }`, `&mut [1]`, `&(1 / 0)`.  A check

@@ -1,0 +1,13 @@
+vtest-expect exit=0
+10 20
+816 927 816
+3
+1
+6
+drop 4
+drop 3
+3
+1
+6
+drop 4
+drop 3

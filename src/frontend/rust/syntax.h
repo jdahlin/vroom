@@ -662,6 +662,10 @@ struct Expression {
     Type *closure_types = nullptr;
     /* a path to a number of the language's own, u8::MAX: it is in value or
        floating */
+    /* a const { }'s data, in the instance of its function made last */
+    uint32_t evaluated = 0;
+    const Type *evaluated_for = nullptr;
+    bool is_evaluated = false;
     /* a number after a minus sign */
     bool is_negated = false;
     bool is_known = false;
