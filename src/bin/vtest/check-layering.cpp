@@ -513,7 +513,7 @@ int run_layering(Context &c)
         }
     }
     int fields = -1, methods = 0;
-    for (int i = 0; i < c.tree.n; i++) {
+    for (int i = 0; i < std::ssize(c.tree); i++) {
         const SourceFile &f = c.tree[i];
         if (!source_suffix(f.path) || strncmp(f.path, sema2_root, root))
             continue;
