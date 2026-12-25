@@ -228,6 +228,34 @@ __attribute__((noinline)) static u64 commented(u64 *p)
     return out;
 }
 
+/* a variable tied to an output by a name that has a register letter in it (clang reads the letter) */
+__attribute__((noinline)) static long tied_by_name(long a)
+{
+    long y;
+
+#if defined(__aarch64__)
+    register long v __asm__("x9") = a;
+    __asm__("add %0, %0, #1" : [xyval] "=r"(y) : "[xyval]"(v));
+#else
+    register long v __asm__("r9") = a;
+    __asm__("incq %0" : [xyval] "=r"(y) : "[xyval]"(v));
+#endif
+    return y;
+}
+
+/* registers by GCC's numbers and with a "%", and a narrower constant tied to an output */
+__attribute__((noinline)) static long numbered_clobbers(long a)
+{
+    long out;
+
+#if defined(__aarch64__)
+    __asm__("mov w3, wzr\n\tmov x4, xzr\n\tadd %0, %0, #2" : "=r"(out) : "0"(5) : "3", "%x4");
+#else
+    __asm__("xorl %%eax, %%eax\n\txorl %%edx, %%edx\n\taddq $2, %0" : "=r"(out) : "0"(5) : "0", "%rdx");
+#endif
+    return out + a;
+}
+
 #if defined(__aarch64__)
 /* memory for a pair, stored to and loaded */
 __attribute__((noinline)) static u64 pair_memory(u64 a, u64 b)
@@ -265,6 +293,10 @@ int main(void)
         return 14;
     if (two_vectors(-3, 1l << 33) != (1l << 33) - 3)
         return 15;
+    if (tied_by_name(41) != 42)
+        return 18;
+    if (numbered_clobbers(30) != 37)
+        return 19;
     u64 seven = 7;
     if (commented(&seven) != 7)
         return 16;

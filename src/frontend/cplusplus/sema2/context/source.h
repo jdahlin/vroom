@@ -216,8 +216,9 @@ class SourceReader
     bool in_system_macro(Location at) const;
     /* [ext:gnu_asm_labels]: whether `name` is a register of the target */
     bool names_register(Name name) const;
-    /* ... its number, if it is a general register */
-    Optional<uint32_t> general_register(Name name) const;
+    /* ... the number of the one the target calls `name`, if it is a general
+       register */
+    Optional<uint32_t> general_register(const char *name) const;
     /* [ext:clang_predefined_names]: the names the preferred_name attributes
        of the translation unit give */
     CheckedSpan<const Name> preferred_names();

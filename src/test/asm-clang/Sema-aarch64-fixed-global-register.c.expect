@@ -1,3 +1,6 @@
 clang: reject
-vcc: accept
-verdict: we-accept
+vcc: reject
+verdict: other-lines
+error: register 'x15' unsuitable for global register variables on this target
+reference lines: 6 7 8 9
+our lines: 6 7 8 9 10 11 12 13

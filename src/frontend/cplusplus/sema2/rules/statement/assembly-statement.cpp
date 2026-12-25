@@ -4,6 +4,7 @@
  * Whether an operand suits its constraint is the lowering's to say.
  */
 #include "../../context/statement-nodes.h"
+#include "assembly-checks.h"
 #include "statements.h"
 #include "../../model/class.h"
 #include "../expression/expressions.h"
@@ -49,6 +50,21 @@ static bool memory_alone(const Context &context, StringUnits constraint)
     return memory;
 }
 
+/* whether an object of `type` is const, or has a const member */
+static bool is_read_only(Type type)
+{
+    if (type.is_const())
+        return true;
+    auto class_ = type.element_type().as_class();
+    if (!class_)
+        return false;
+    bool found = false;
+    for (Declaration d : class_->members())
+        if (auto member = d.as_data_member())
+            found = found || is_read_only(member->type());
+    return found;
+}
+
 Analysed<Statement> StatementRules::assembly_statement(GnuAsmStatement written)
 {
     ScratchFrame<syntax::AssemblyItem> items(context.scratch);
@@ -64,6 +80,16 @@ Analysed<Statement> StatementRules::assembly_statement(GnuAsmStatement written)
         AssemblyPart part;
         if (item.string)
             part.constraint = context.string_literal_units(item.string);
+        if (item.expression &&
+            AssemblyChecks::has_embedded_null(context, part.constraint)) {
+            const char *side = "input";
+            if (item.section == 1)
+                side = "output";
+            failed.add(context.ill_formed(
+                item.string, "ext:gnu_asm_statements",
+                "{} constraint contains an embedded null character", side));
+            continue;
+        }
         if (item.name)
             part.name = context.name(item.name);
         switch (item.section) {
@@ -78,6 +104,14 @@ Analysed<Statement> StatementRules::assembly_statement(GnuAsmStatement written)
             break;
         default:
             part.kind = AssemblyPartKind::Label;
+            /* (clang: a label's name is one of the operands' too) */
+            for (AssemblyPart other : parts)
+                if (other.name == part.name) {
+                    failed.add(context.ill_formed(
+                        item.name, "ext:gnu_asm_statements",
+                        "duplicate use of asm operand name \"{}\"", part.name));
+                    break;
+                }
             part.label =
                 label_named(part.name, context.location(item.name), false);
             break;
@@ -94,6 +128,16 @@ Analysed<Statement> StatementRules::assembly_statement(GnuAsmStatement written)
     }
     auto made = assembly(context.location(written), form, parts);
     failed.add(made);
+    if (!failed) {
+        AssemblyChecks checks(context, form, parts);
+        for (syntax::AssemblyItem item : items)
+            if (item.section == 3)
+                if (Checked checked = checks.clobber(item.string); !checked)
+                    failed.add(checked.failure());
+        if (Checked checked = checks.references(context.location(words.text));
+            !checked)
+            failed.add(checked.failure());
+    }
     if (failed)
         return failed.failed();
     return made;
@@ -162,6 +206,13 @@ StatementRules::assembly_operand(const AssemblyPart &part,
     OwnedBuffer constraint;
     context.characters(part.constraint, constraint.get());
     common::buffer_append(constraint.get(), "", 1);
+    if (operand.kind() == ExpressionKind::Indirection &&
+        !type.as_function_type() && !type.is_complete() &&
+        (part.kind == AssemblyPartKind::Output || !type.is_void()))
+        return context.ill_formed(at, "ext:gnu_asm_statements",
+                                  "dereference of pointer to incomplete type "
+                                  "'{}'",
+                                  type);
     /* [class.bit]/3: a bit-field has no address */
     bool bit_field = operand.is_lvalue() && designated_bit_field(operand);
     const bool known = frontend::assembly_constraint_is_valid(
@@ -173,7 +224,8 @@ StatementRules::assembly_operand(const AssemblyPart &part,
                                       "invalid output constraint '{}' in asm",
                                       constraint.data());
         }
-        if (!operand.is_lvalue() || type.as_function_type() || type.is_const())
+        if (!operand.is_lvalue() || type.as_function_type() ||
+            is_read_only(type))
             return context.ill_formed(at, "ext:gnu_asm_statements",
                                       "invalid lvalue in asm output");
         if (bit_field && strpbrk(constraint.data(), "mogVQX"))
@@ -189,12 +241,6 @@ StatementRules::assembly_operand(const AssemblyPart &part,
                                   "invalid input constraint '{}' in asm",
                                   constraint.data());
     }
-    if (type.is_void()) {
-        return context.ill_formed(at, "ext:gnu_asm_statements",
-                                  "invalid type '{}' in asm input for "
-                                  "constraint '{}'",
-                                  type, constraint.data());
-    }
     if (bit_field && strpbrk(constraint.data(), "mogVQX"))
         return context.ill_formed(at, "ext:gnu_asm_statements",
                                   "reference to a bit-field in asm input "
@@ -209,9 +255,21 @@ StatementRules::assembly_operand(const AssemblyPart &part,
         }
         return operand;
     }
+    if (type.is_void()) {
+        return context.ill_formed(at, "ext:gnu_asm_statements",
+                                  "invalid type '{}' in asm input for "
+                                  "constraint '{}'",
+                                  type, constraint.data());
+    }
     if (type.as_class())
         return operand;
-    return InitializationRules(context).pointer_value(operand);
+    auto value = InitializationRules(context).pointer_value(operand);
+    if (value)
+        if (Checked checked =
+                AssemblyChecks::immediate(context, *value, constraint.data());
+            !checked)
+            return checked.failure();
+    return value;
 }
 
 Analysed<Statement>
@@ -255,6 +313,8 @@ StatementRules::assembly(Location at, const AssemblyForm &form,
     }
     if (failed)
         return failed.failed();
+    if (Checked checked = AssemblyChecks(context, form, parts).ties(); !checked)
+        return checked.failure();
     return new (context) AssemblyNode(at, context.make_assembly(form, parts));
 }
 

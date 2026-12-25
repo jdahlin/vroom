@@ -238,92 +238,41 @@ static uint32_t asm_string_parse(cc::Context *c)
     return cc::attribute_string_parse(c, 0);
 }
 
-/* whether s is prefix then a decimal number in [0, limit] */
-static bool asm_register_numbered(const char *s, const char *prefix, int limit)
+/* a constraint or a clobber (what): no character of it is null */
+static uint32_t asm_word_parse(cc::Context *c, const char *what, bool *invalid)
 {
-    size_t n = strlen(prefix);
-
-    if (strncmp(s, prefix, n) != 0 || !s[n])
-        return false;
-    int v = 0;
-    for (const char *p = s + n; *p; p++) {
-        if (*p < '0' || *p > '9' || v > limit)
-            return false;
-        v = v * 10 + (*p - '0');
+    const uint32_t loc = cc::tok(c)->loc;
+    const uint32_t word = cc::asm_string_parse(c);
+    if (word && strlen(c->strs[word - 1].s) + 1 != c->strs[word - 1].n) {
+        cc::report_error(c, loc, "%s contains an embedded null character",
+                         what);
+        *invalid = true;
     }
-    return v <= limit;
+    return word;
 }
 
-/* whether the target has a register of this name, as clang's
-   isValidGCCRegisterName answers (a register variable's, a clobber's);
-   a number is an index, taken whatever it is */
+/* the register string `word` names, spelled as the target does: a number is
+   an index in GCC's list, and a "%" may precede a name */
+CC_PRIVATE uint32_t asm_register_word(cc::Context *c, uint32_t word)
+{
+    const char *spelled = c->strs[word - 1].s;
+    std::array<char, 8> numbered = {0};
+    const char *name =
+        frontend::assembly_register_spelling(CC_X86_64(c), spelled, numbered);
+    if (name == spelled)
+        return word;
+    size_t length = strlen(name);
+    char *kept = static_cast<char *>(cc::heap_allocate(c, length + 16));
+    memset(kept, 0, length + 16);
+    memcpy(kept, name, length);
+    c->strs[c->nstr++] = VCC_LITERAL(
+        Cstr, kept, static_cast<uint32_t>(length) + 1, 1, lex::LexTokenString);
+    return c->nstr;
+}
+
 CC_PRIVATE bool asm_register_name_is_known(cc::Context *c, const char *s)
 {
-    if (*s == '%' || *s == '#')
-        s++;
-    if (!*s)
-        return false;
-    if (strspn(s, "0123456789") == strlen(s))
-        return true;
-    if (!CC_X86_64(c)) {
-        static const auto names = std::to_array<const char *const>(
-            {"sp", "wsp", "fp", "lr", "za", "zt0"});
-        static const struct {
-            const char *prefix;
-            int limit;
-        } numbered[] = {
-            {.prefix = "x", .limit = 31},  {.prefix = "w", .limit = 31},
-            {.prefix = "r", .limit = 30},  {.prefix = "v", .limit = 31},
-            {.prefix = "d", .limit = 31},  {.prefix = "s", .limit = 31},
-            {.prefix = "q", .limit = 31},  {.prefix = "h", .limit = 31},
-            {.prefix = "b", .limit = 31},  {.prefix = "z", .limit = 31},
-            {.prefix = "pn", .limit = 15}, {.prefix = "p", .limit = 15}};
-
-        for (const char *n : names)
-            if (!strcmp(s, n))
-                return true;
-        for (const auto &r : numbered)
-            if (asm_register_numbered(s, r.prefix, r.limit))
-                return true;
-        return false;
-    }
-    static const auto names = std::to_array<const char *const>(
-        {"ax",  "bx",   "cx",    "dx",   "si",   "di",      "bp",   "sp",
-         "eax", "ebx",  "ecx",   "edx",  "esi",  "edi",     "ebp",  "esp",
-         "rax", "rbx",  "rcx",   "rdx",  "rsi",  "rdi",     "rbp",  "rsp",
-         "al",  "bl",   "cl",    "dl",   "ah",   "bh",      "ch",   "dh",
-         "st",  "argp", "flags", "fpsr", "fpcr", "dirflag", "frame"});
-    static const struct {
-        const char *prefix;
-        int limit;
-    } numbered[] = {
-        {.prefix = "xmm", .limit = 31}, {.prefix = "ymm", .limit = 31},
-        {.prefix = "zmm", .limit = 31}, {.prefix = "mm", .limit = 7},
-        {.prefix = "k", .limit = 7},    {.prefix = "cr", .limit = 8},
-        {.prefix = "dr", .limit = 7},   {.prefix = "tmm", .limit = 7},
-        {.prefix = "bnd", .limit = 3}};
-
-    for (const char *n : names)
-        if (!strcmp(s, n))
-            return true;
-    for (const auto &r : numbered)
-        if (asm_register_numbered(s, r.prefix, r.limit))
-            return true;
-    if (!strncmp(s, "st(", 3) && s[3] >= '0' && s[3] <= '7' && s[4] == ')' &&
-        !s[5])
-        return true;
-    /* r8-r31, and their d, w and b parts */
-    if (s[0] != 'r')
-        return false;
-    std::array<char, 8> part = {0};
-    size_t n = strlen(s);
-    if (n > 2 && n < sizeof part &&
-        (s[n - 1] == 'd' || s[n - 1] == 'w' || s[n - 1] == 'b')) {
-        memcpy(part.data(), s, n - 1);
-        s = part.data();
-    }
-    return asm_register_numbered(s, "r", 31) && strcmp(s, "r0") != 0 &&
-           !(s[1] >= '0' && s[1] <= '7' && !s[2]);
+    return frontend::assembly_register_is_known(CC_X86_64(c), s);
 }
 
 /* whether operand constraint s of an input names an output: a number or
@@ -368,6 +317,74 @@ static bool asm_matching_is_valid(cc::Context *c, const char *s,
     return true;
 }
 
+/* whether an object of type t is const, or has a const member */
+static bool asm_type_is_read_only(cc::Context *c, cc::AstQualifiedType t)
+{
+    while (cc::type_is_array(c, t))
+        t = AST_TYPE(c, t)->base;
+    if (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierConst)
+        return true;
+    if (!cc::type_is_record(c, t) || !cc::type_complete(c, t))
+        return false;
+    const cc::Tag *record = &c->types.tags[AST_TYPE(c, t)->aux];
+    for (uint32_t i = 0; i < record->nfield; i++)
+        if (cc::asm_type_is_read_only(c, record->f[i].ty))
+            return true;
+    return false;
+}
+
+/* operand e, an lvalue, under constraint cons: clang's checks of what it
+   designates; false when one was reported */
+static bool asm_lvalue_check(cc::Context *c, uint32_t e, const char *cons,
+                             bool out)
+{
+    const cc::AstQualifiedType type = AST_NODE(e)->ty;
+    const uint32_t loc = AST_NODE(e)->loc;
+
+    if (AST_NODE(e)->op == cc::AstNodeDereference &&
+        !cc::type_complete(c, type) && (out || !cc::type_is_void(c, type))) {
+        cc::report_error(c, loc,
+                         "dereference of pointer to incomplete type "
+                         "'%s'",
+                         cc::tyname(c, type));
+        return false;
+    }
+    if (out && cc::asm_type_is_read_only(c, type)) {
+        cc::report_error(c, loc, "invalid lvalue in asm output");
+        return false;
+    }
+    if (cc::node_bitfield(c, e) && strpbrk(cons, "mogVQX")) {
+        const char *side = "input";
+        if (out)
+            side = "output";
+        cc::report_error(c, loc,
+                         "reference to a bit-field in asm %s with a memory "
+                         "constraint '%s'",
+                         side, cons);
+        return false;
+    }
+    return true;
+}
+
+/* input e, under a constraint only an immediate satisfies: a constant is of
+   the constraint's range (that it is one, the lowering says: it may be after
+   inlining) */
+static void asm_immediate_check(cc::Context *c, uint32_t e, const char *cons)
+{
+    const frontend::AssemblyImmediate wanted =
+        frontend::assembly_immediate(CC_X86_64(c), cons);
+    cc::Value value = {};
+
+    if (!wanted.required || (AST_NODE(e)->flags & cc::AstNodeFlagError))
+        return;
+    if (cc::eval(c, e, &value) && value.kind == cc::CcValueInteger &&
+        !cc::type_is_float(c, AST_NODE(e)->ty) &&
+        !wanted.admits(static_cast<int64_t>(value.i)))
+        cc::report_error(c, AST_NODE(e)->loc,
+                         "value '%lld' out of range for constraint '%s'",
+                         static_cast<long long>(value.i), cons);
+}
+
 /* outs: the outputs before an input's list, null for the outputs' own */
 static void asm_operands_parse(cc::Context *c, cc::IdList *ops,
                                const cc::IdList *outs, bool *invalid)
@@ -388,7 +405,10 @@ static void asm_operands_parse(cc::Context *c, cc::IdList *ops,
         }
         uint32_t cons_loc = cc::tok(c)->loc;
 
-        cons = cc::asm_string_parse(c);
+        const char *what = "input constraint";
+        if (out)
+            what = "output constraint";
+        cons = cc::asm_word_parse(c, what, invalid);
         if (cons && !*invalid &&
             (!frontend::assembly_constraint_is_valid(
                  CC_X86_64(c), c->strs[cons - 1].s, out) ||
@@ -416,11 +436,12 @@ static void asm_operands_parse(cc::Context *c, cc::IdList *ops,
             else if (!(AST_NODE(e)->flags & cc::AstNodeFlagLvalue))
                 cc::report_error(c, AST_NODE(e)->loc,
                                  "invalid lvalue in asm output");
+            else if (cons)
+                cc::asm_lvalue_check(c, e, c->strs[cons - 1].s, true);
         } else {
             /* clang: an input only memory satisfies ("m", "o", "V") is an
                lvalue */
-            /* (a cast or a statement expression is clang's warning under
-               -fheinous-gnu-extensions, not this error) */
+            /* (a cast is clang's warning under -fheinous-gnu-extensions) */
             if (cons && !(AST_NODE(e)->flags & cc::AstNodeFlagLvalue) &&
                 AST_NODE(e)->op == cc::AstNodeCast && *c->strs[cons - 1].s &&
                 !c->strs[cons - 1].s[strspn(c->strs[cons - 1].s, "moV%&,")])
@@ -429,7 +450,6 @@ static void asm_operands_parse(cc::Context *c, cc::IdList *ops,
                                  "context requiring an lvalue");
             else if (cons && !(AST_NODE(e)->flags & cc::AstNodeFlagLvalue) &&
                      AST_NODE(e)->op != cc::AstNodeCast &&
-                     AST_NODE(e)->op != cc::AstNodeStatementExpression &&
                      *c->strs[cons - 1].s &&
                      !c->strs[cons - 1]
                           .s[strspn(c->strs[cons - 1].s, "moV%&,")])
@@ -437,6 +457,17 @@ static void asm_operands_parse(cc::Context *c, cc::IdList *ops,
                                  "invalid lvalue in asm input for constraint "
                                  "'%s'",
                                  c->strs[cons - 1].s);
+            else if (cons && cc::type_is_void(c, AST_NODE(e)->ty) &&
+                     !(AST_NODE(e)->flags & cc::AstNodeFlagError))
+                cc::report_error(c, AST_NODE(e)->loc,
+                                 "invalid type '%s' in asm input for "
+                                 "constraint '%s'",
+                                 cc::tyname(c, AST_NODE(e)->ty),
+                                 c->strs[cons - 1].s);
+            else if (cons &&
+                     (!(AST_NODE(e)->flags & cc::AstNodeFlagLvalue) ||
+                      cc::asm_lvalue_check(c, e, c->strs[cons - 1].s, false)))
+                cc::asm_immediate_check(c, e, c->strs[cons - 1].s);
             e = cc::conversion_decay(c, e);
         }
         cc::id_list_append(ops, name);
@@ -463,6 +494,214 @@ static int asm_colons_parse(cc::Context *c, int *pending)
     return 0;
 }
 
+/* the labels of an asm goto, one at least */
+static void asm_labels_parse(cc::Context *c, cc::IdList *labels,
+                             cc::IdList *locs)
+{
+    do {
+        if (!cc::token_is(c, lex::LexTokenIdentifier) ||
+            cc::token_keyword(cc::tok(c))) {
+            cc::report_error(c, cc::tok(c)->loc, "expected identifier");
+            cc::recovery_skip_close(c, -1);
+            return;
+        }
+        cc::id_list_append(locs, cc::tok(c)->loc);
+        cc::id_list_append(
+            labels, cc::label_reference(c, cc::tok(c)->id, cc::tok(c)->loc));
+        cc::next(c);
+    } while (cc::token_accept(c, lex::LexTokenComma));
+}
+
+/* the output input i of statement a is tied to, by number or by name, -1
+   none */
+static int asm_tied_output(cc::Context *c, const AstAsmStatement *a, uint32_t i)
+{
+    if (!a->ops[i].constraint)
+        return -1;
+    const char *cons = c->strs[a->ops[i].constraint - 1].s;
+    if (strpbrk(cons, "#Y"))
+        return -1; /* (a comment's or a name's digits) */
+    cons += strcspn(cons, "[0123456789");
+    if (*cons == '[') {
+        const size_t length = strcspn(++cons, "]");
+        for (uint32_t k = 0; k < a->nout; k++) {
+            const common::Vident *name = &common::intern_ents[a->ops[k].name];
+            if (a->ops[k].name && name->len == length &&
+                !memcmp(name->s, cons, length))
+                return static_cast<int>(k);
+        }
+        return -1;
+    }
+    uint32_t output = 0;
+    if (!*cons)
+        return -1;
+    for (; *cons >= '0' && *cons <= '9' && output < a->nout; cons++)
+        output = output * 10 + static_cast<uint32_t>(*cons - '0');
+    if (output >= a->nout)
+        return -1;
+    return static_cast<int>(output);
+}
+
+/* the name of a register variable's register, where operand e is one */
+static const char *asm_operand_register(cc::Context *c, uint32_t e)
+{
+    if (AST_NODE(e)->op != cc::AstNodeVariable)
+        return nullptr;
+    const cc::Sym *y = &c->syms[AST_NODE(e)->a];
+    if (y->sc != cc::AstStorageRegister || !y->attrs ||
+        !c->attr[y->attrs].asmname)
+        return nullptr;
+    return c->strs[c->attr[y->attrs].asmname - 1].s;
+}
+
+static frontend::AssemblyTied asm_tied_operand(cc::Context *c, uint32_t e,
+                                               bool printed)
+{
+    const cc::AstQualifiedType type = AST_NODE(e)->ty;
+    frontend::AssemblyTied tied = {.printed = printed};
+    if (cc::type_is_integer(c, type) || cc::type_is_pointer(c, type))
+        tied.domain = frontend::AssemblyDomain::Integer;
+    else if (cc::type_is_float(c, type))
+        tied.domain = frontend::AssemblyDomain::Floating;
+    tied.aggregate = cc::type_is_record(c, type) || cc::type_is_array(c, type);
+    if (tied.aggregate || tied.domain != frontend::AssemblyDomain::Other)
+        tied.size = cc::type_size(c, type);
+    return tied;
+}
+
+/* clang's checks of a whole asm statement at loc: what the template names,
+   the inputs tied to outputs, the operands' registers against the clobbers.
+   printed: room for a flag of each operand */
+static void asm_statement_check(cc::Context *c, const AstAsmStatement *a,
+                                uint32_t template_loc, bool *printed)
+{
+    const uint32_t operands = a->nout + a->nin;
+    uint32_t read = 0; /* the outputs that are read too have a number more */
+
+    for (uint32_t i = 0; i < a->nout; i++)
+        if (a->ops[i].constraint && *c->strs[a->ops[i].constraint - 1].s == '+')
+            read++;
+    const char *text = "";
+    if (a->tmpl && a->extended)
+        text = c->strs[a->tmpl - 1].s;
+    frontend::AssemblyReference reference;
+    while (frontend::assembly_reference_next(text, reference)) {
+        switch (reference.fault) {
+        case frontend::AssemblyFault::None:
+            break;
+        case frontend::AssemblyFault::Unterminated:
+            cc::report_error(c, template_loc,
+                             "unterminated symbolic operand name in inline "
+                             "assembly string");
+            return;
+        case frontend::AssemblyFault::Empty:
+            cc::report_error(c, template_loc,
+                             "empty symbolic operand name in inline assembly "
+                             "string");
+            return;
+        case frontend::AssemblyFault::Escape:
+            cc::report_error(c, template_loc,
+                             "invalid %% escape in inline assembly string");
+            return;
+        }
+        uint32_t named = operands + a->nlabel + read;
+        if (!reference.name && reference.number >= named) {
+            cc::report_error(c, template_loc,
+                             "invalid operand number in inline asm string");
+            return;
+        }
+        if (!reference.name)
+            named = reference.number;
+        for (uint32_t i = 0; reference.name && i < operands + a->nlabel; i++) {
+            uint32_t name = 0;
+            if (i < operands)
+                name = a->ops[i].name;
+            else
+                name = c->labels[a->labels[i - operands]].name;
+            if (name && common::intern_ents[name].len == reference.length &&
+                !memcmp(common::intern_ents[name].s, reference.name,
+                        reference.length)) {
+                named = i;
+                break;
+            }
+        }
+        if (named >= operands + a->nlabel + read) {
+            cc::report_error(c, template_loc,
+                             "unknown symbolic operand name in inline "
+                             "assembly string");
+            return;
+        }
+        if (named < operands)
+            printed[named] = true;
+    }
+    for (uint32_t i = a->nout; i < operands; i++) {
+        const uint32_t e = a->ops[i].expr;
+        const int tied = cc::asm_tied_output(c, a, i);
+        if (tied < 0 || (AST_NODE(e)->flags & cc::AstNodeFlagError))
+            continue;
+        const uint32_t output = a->ops[tied].expr;
+        for (uint32_t k = a->nout; k < i; k++)
+            if (cc::asm_tied_output(c, a, k) == tied) {
+                cc::report_error(c, AST_NODE(e)->loc,
+                                 "more than one input constraint matches the "
+                                 "same output '%d'",
+                                 tied);
+                return;
+            }
+        const cc::AstQualifiedType to =
+            AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(output)->ty);
+        if (to == AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(e)->ty))
+            continue;
+        cc::Value value = {};
+        const bool constant = cc::eval(c, e, &value);
+        const frontend::AssemblyTie valid = frontend::assembly_tie(
+            cc::asm_tied_operand(c, e, printed[i]),
+            cc::asm_tied_operand(c, output, printed[tied]),
+            frontend::assembly_output_in_register(
+                c->strs[a->ops[tied].constraint - 1].s),
+            constant);
+        if (valid == frontend::AssemblyTie::Impossible) {
+            cc::report_error(c, AST_NODE(output)->loc,
+                             "impossible constraint in asm: cannot store "
+                             "value into a register");
+            return;
+        }
+        if (valid == frontend::AssemblyTie::Mismatch) {
+            cc::report_error(c, AST_NODE(e)->loc,
+                             "unsupported inline asm: input with type '%s' "
+                             "matching output with type '%s'",
+                             cc::tyname(c, AST_NODE(e)->ty),
+                             cc::tyname(c, AST_NODE(output)->ty));
+            return;
+        }
+    }
+}
+
+/* locs: the clobbers' locations */
+static void asm_clobber_conflict_check(cc::Context *c, const AstAsmStatement *a,
+                                       const cc::IdList &locs)
+{
+    for (uint32_t i = 0; i < a->nout + a->nin; i++) {
+        const AstAsmOperand *o = &a->ops[i];
+        if (!o->constraint)
+            continue;
+        const char *reg = cc::asm_operand_register(c, o->expr);
+        if (!reg)
+            reg = frontend::assembly_letter_register(
+                CC_X86_64(c), c->strs[o->constraint - 1].s);
+        for (uint32_t k = 0; reg && k < a->nclob; k++) {
+            if (!a->clob[k] ||
+                !frontend::assembly_same_register(
+                    CC_X86_64(c), c->strs[a->clob[k] - 1].s, reg))
+                continue;
+            cc::report_error(c, locs[k],
+                             "asm-specifier for input or output variable "
+                             "conflicts with asm clobber list");
+            return;
+        }
+    }
+}
+
 CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
 {
     uint32_t loc = cc::tok(c)->loc, ai = c->nasm++, n = 0;
@@ -473,7 +712,7 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
         CC_REPORT_EXTENSION_MICROSOFT(c, "asm", "language-extension-token",
                                       cc::warning_group_pedantic, loc,
                                       "extension used");
-    cc::IdList outs{}, ins{}, clob{}, labs{};
+    cc::IdList outs{}, ins{}, clob{}, clobber_locs{}, labs{}, label_locs{};
     int pending = 0;
     bool invalid = false;
 
@@ -506,8 +745,11 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
         cc::next(c);
     }
     cc::id_list_init(c, &outs), cc::id_list_init(c, &ins),
-        cc::id_list_init(c, &clob), cc::id_list_init(c, &labs);
+        cc::id_list_init(c, &clob), cc::id_list_init(c, &clobber_locs),
+        cc::id_list_init(c, &labs), cc::id_list_init(c, &label_locs);
     cc::token_expect(c, lex::LexTokenLeftParen, "'('");
+    const uint32_t template_loc = cc::tok(c)->loc;
+    const int errors = c->errors;
     a->tmpl = cc::asm_string_parse(c);
     if (!toplevel && cc::asm_colons_parse(c, &pending)) {
         a->extended = 1;
@@ -522,7 +764,8 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
                     !cc::token_is(c, lex::LexTokenRightParen)) {
                     do {
                         uint32_t clobber_loc = cc::tok(c)->loc,
-                                 clobber = cc::asm_string_parse(c);
+                                 clobber =
+                                     cc::asm_word_parse(c, "clobber", &invalid);
                         const char *name = "";
 
                         if (clobber)
@@ -534,24 +777,26 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
                             cc::report_error(
                                 c, clobber_loc,
                                 "unknown register name '%s' in asm", name);
+                        if (clobber)
+                            clobber = cc::asm_register_word(c, clobber);
                         cc::id_list_append(&clob, clobber);
+                        cc::id_list_append(&clobber_locs, clobber_loc);
                     } while (cc::token_accept(c, lex::LexTokenComma));
-                }
-                if (cc::asm_colons_parse(c, &pending)) {
-                    if (!cc::token_is(c, lex::LexTokenRightParen)) {
-                        do {
-                            if (!cc::token_is(c, lex::LexTokenIdentifier))
-                                cc::report_fatal(c, cc::tok(c)->loc,
-                                                 "expected identifier");
-                            cc::id_list_append(
-                                &labs, cc::label_reference(c, cc::tok(c)->id,
-                                                           cc::tok(c)->loc));
-                            cc::next(c);
-                        } while (cc::token_accept(c, lex::LexTokenComma));
-                    }
                 }
             }
         }
+    }
+    /* the labels are an asm goto's, which has one at least */
+    if (a->go && a->extended) {
+        if (pending || cc::token_accept(c, lex::LexTokenColon)) {
+            cc::asm_labels_parse(c, &labs, &label_locs);
+        } else {
+            cc::report_error(c, cc::tok(c)->loc, "expected ':'");
+            cc::recovery_skip_close(c, -1);
+        }
+    } else if (pending) {
+        cc::report_error(c, cc::tok(c)->loc, "expected ')'");
+        cc::recovery_skip_close(c, -1);
     }
     cc::token_expect(c, lex::LexTokenRightParen, "')'");
     a = &c->asms[ai];
@@ -584,6 +829,27 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
     a->labels = static_cast<uint32_t *>(
         cc::heap_allocate(c, (labs.size() + 1) * sizeof(uint32_t)));
     std::ranges::copy(labs, a->labels);
+    /* (clang: a label's name is one of the operands' too) */
+    for (uint32_t i = 0; i < a->nlabel; i++) {
+        const uint32_t name = c->labels[a->labels[i]].name;
+        bool taken = false;
+        for (uint32_t k = 0; k < a->nout + a->nin; k++)
+            taken = taken || a->ops[k].name == name;
+        for (uint32_t k = 0; k < i; k++)
+            taken = taken || a->labels[k] == a->labels[i];
+        if (taken)
+            cc::report_error(c, label_locs[i],
+                             "duplicate use of asm operand name \"%.*s\"",
+                             static_cast<int>(common::intern_ents[name].len),
+                             common::intern_ents[name].s);
+    }
+    if (c->errors == errors) {
+        cc::asm_clobber_conflict_check(c, a, clobber_locs);
+        const size_t flags = a->nout + a->nin + 1;
+        bool *printed = static_cast<bool *>(cc::heap_allocate(c, flags));
+        memset(printed, 0, flags);
+        cc::asm_statement_check(c, a, template_loc, printed);
+    }
     cc::token_expect_semicolon(c, "after asm statement");
     n = cc::statement_new(c, cc::AstNodeAsm, loc, ai, 0, 0);
     return n;

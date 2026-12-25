@@ -84,6 +84,9 @@ class VariableRules
     Checked alias_not_kept(Location at, Type deduced, Expression initial);
     /* a variable of a deduced type keeps its initializer's */
     Checked deduced_alias(Variable variable);
+    /* [ext:gnu_asm_labels] (GCC manual 6.48.5.1): the register `label` of a
+       register variable that is not automatic */
+    Checked global_register(Variable variable, Name label);
     /* [ext:gnu_attributes]: what the attributes of a variable's
        declaration ask, given to it */
     Checked variable_effects(Variable variable,

@@ -1,4 +1,4 @@
 clang: reject
 vcc: reject
 verdict: agree
-error: vcc does not analyse an asm register operand of this type yet [ext:gnu_asm_statements]
+error: impossible constraint in asm: cannot store value into a register [ext:gnu_asm_statements]

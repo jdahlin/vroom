@@ -437,6 +437,23 @@ int asm_vector_register_variable(CodegenContext *e, uint32_t en)
     return -1;
 }
 
+/* whether the constraint has one of `letters` as a letter: not in the name of
+   a matching constraint, a flag's condition or a comment */
+bool asm_constraint_has(const char *written, const char *letters)
+{
+    for (const char *p = written; *p; p++) {
+        if (*p == '[')
+            p += strcspn(p, "]");
+        else if (*p == '#' || *p == '@')
+            p += strcspn(p, ",");
+        else if (strchr(letters, *p))
+            return true;
+        if (!*p)
+            break;
+    }
+    return false;
+}
+
 /* the letter of the file of registers the variable of operand k is bound to,
    where a register satisfies its constraint: the variable's register is the
    operand's whatever file the constraint asks for ([impl.clang]:
@@ -449,7 +466,7 @@ char asm_bound_letter(CodegenContext *e, const AstAsmStatement *a, uint32_t k)
     const bool x64 = CODEGEN_IS_X64(c);
 
     if (asm_vector_register_variable(e, en) >= 0) {
-        if (!strpbrk(written, "rgqRXabcdSDA"))
+        if (!asm_constraint_has(written, "rgqRXabcdSDA"))
             return 0;
         if (x64)
             return 'x';
@@ -459,7 +476,7 @@ char asm_bound_letter(CodegenContext *e, const AstAsmStatement *a, uint32_t k)
         !codegen_symbol_is_local_variable(c, N(en)->a) ||
         SymbolInfo::of(c, N(en)->a, false).storage != cc::AstStorageRegister ||
         !codegen_symbol_attributes(c, N(en)->a)->asmname ||
-        !strpbrk(written, "wxyv"))
+        !asm_constraint_has(written, "wxyv"))
         return 0;
     return 'r';
 }

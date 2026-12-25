@@ -9,6 +9,7 @@
 #include <array>
 #include <string.h>
 
+#include "frontend/assembly-constraint.h"
 #include "frontend/cplusplus/owned.h"
 #include "vir/register-allocation.h"
 
@@ -127,7 +128,10 @@ bool AssemblyLowering::clobber(const AssemblyPart &part)
     /* ("unwind": the asm may throw, and has no unwind edge here) */
     if (!strcmp(name.data(), "unwind"))
         return refuse("an asm that may unwind");
-    if (!codegen::gen::asm_clobber(target, name.data(), general_file.clobbered,
+    std::array<char, 8> numbered{};
+    const char *spelled =
+        frontend::assembly_register_spelling(x64, name.data(), numbered);
+    if (!codegen::gen::asm_clobber(target, spelled, general_file.clobbered,
                                    vector_file.clobbered))
         return refuse("an asm clobber of this register");
     return true;
@@ -357,16 +361,19 @@ bool AssemblyLowering::variable_register(Operand &made, Classes &classes)
     if (!label)
         return true;
     size_t length = 0;
-    const char *spelled = lowering.context.spelling(*label, &length);
+    const char *written = lowering.context.spelling(*label, &length);
     OwnedBuffer name;
-    common::buffer_append(name.get(), spelled, length);
+    common::buffer_append(name.get(), written, length);
     common::buffer_append(name.get(), "", 1);
-    if (auto vector = codegen::gen::asm_vector_register(target, name.data())) {
+    std::array<char, 8> numbered{};
+    const char *spelled =
+        frontend::assembly_register_spelling(x64, name.data(), numbered);
+    if (auto vector = codegen::gen::asm_vector_register(target, spelled)) {
         made.kind = Kind::VectorRegister;
         classes.fixed = *vector;
         return true;
     }
-    auto number = lowering.context.general_register(*label);
+    auto number = lowering.context.general_register(spelled);
     if (!number)
         return refuse("a register variable not in a general register");
     if (classes.fixed && *classes.fixed != *number &&

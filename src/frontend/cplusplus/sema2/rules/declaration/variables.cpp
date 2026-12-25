@@ -17,6 +17,8 @@
 #include "../class/access.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/restore.h"
+#include "frontend/assembly-constraint.h"
+#include "frontend/cplusplus/owned.h"
 
 namespace cplusplus::sema2
 {
@@ -123,6 +125,40 @@ Checked VariableRules::deduced_alias(Variable variable)
         context.carry_alignment(type, Context::Carried::Pointee);
     variable.add_symbol_attributes(context, of_type);
     return done;
+}
+
+Checked VariableRules::global_register(Variable variable, Name label)
+{
+    if (variable.storage_duration() == StorageDuration::Automatic)
+        return done;
+    if (!context.names_register(label))
+        return context.ill_formed(variable.where(), "ext:gnu_asm_labels",
+                                  "unknown register name '{}' in asm", label);
+    size_t length = 0;
+    const char *spelled = context.spelling(label, &length);
+    OwnedBuffer name;
+    common::buffer_append(name.get(), spelled, length);
+    common::buffer_append(name.get(), "", 1);
+    const uint32_t bits = frontend::assembly_global_register_bits(
+        context.is_x86_64(), name.data());
+    if (!bits)
+        return context.ill_formed(variable.where(), "ext:gnu_asm_labels",
+                                  "register '{}' unsuitable for global "
+                                  "register variables on this target",
+                                  label);
+    Type type = variable.type();
+    if (auto layout = context.layout(type); layout && layout->size * 8 != bits)
+        return context.ill_formed(variable.where(), "ext:gnu_asm_labels",
+                                  "size of register '{}' does not match "
+                                  "variable size",
+                                  label);
+    if (!type.is_integral() && !type.is_unscoped_enumeration() &&
+        !type.as_pointer())
+        return context.ill_formed(variable.where(), "ext:gnu_asm_labels",
+                                  "unsupported type for named register "
+                                  "variable");
+    return context.not_yet(variable.where(), "ext:gnu_asm_labels",
+                           "a register variable at namespace scope");
 }
 
 /* [ext:gnu_attributes]: what the attributes ask of a variable's symbol

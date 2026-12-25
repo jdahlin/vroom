@@ -382,6 +382,12 @@ Analysed<Type> in_address_space(Context &context,
 [[nodiscard]] Checked same_abi_tag(Context &context, Declaration declared,
                                    const SymbolAttributes &asked, Location at);
 
+/* [ext:gnu_asm_labels], [impl.clang]: ... has no other asm label than an
+   earlier one */
+[[nodiscard]] Checked same_asm_label(Context &context, Declaration declared,
+                                     const SymbolAttributes &asked,
+                                     Location at);
+
 /* [dcl.attr.noreturn]: whether the standard noreturn attribute is in `seq`,
    and GNU's, which any declaration may have ([ext:gnu_attributes]) */
 struct NoreturnAttribute {

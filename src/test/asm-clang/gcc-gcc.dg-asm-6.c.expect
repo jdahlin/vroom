@@ -1,6 +1,4 @@
 gcc: reject
 vcc: reject
-verdict: other-lines
+verdict: agree
 error: duplicate use of asm operand name "data"
-reference lines: 5 6
-our lines: 5

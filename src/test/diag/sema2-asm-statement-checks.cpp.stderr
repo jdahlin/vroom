@@ -1,0 +1,124 @@
+sema2-asm-statement-checks.cpp:20:9: error: invalid operand number in inline asm string [ext:gnu_asm_statements]
+   20 |     asm("%1" : : "r"(i));
+      |         ^
+sema2-asm-statement-checks.cpp:21:9: error: unknown symbolic operand name in inline assembly string [ext:gnu_asm_statements]
+   21 |     asm("%[no]" : : [yes] "r"(i));
+      |         ^
+sema2-asm-statement-checks.cpp:22:9: error: empty symbolic operand name in inline assembly string [ext:gnu_asm_statements]
+   22 |     asm("%[]" : : "r"(i));
+      |         ^
+sema2-asm-statement-checks.cpp:23:9: error: unterminated symbolic operand name in inline assembly string [ext:gnu_asm_statements]
+   23 |     asm("%[yes" : : [yes] "r"(i));
+      |         ^
+sema2-asm-statement-checks.cpp:24:9: error: invalid % escape in inline assembly string [ext:gnu_asm_statements]
+   24 |     asm("% 0" : : "r"(i));
+      |         ^
+sema2-asm-statement-checks.cpp:32:28: error: unsupported inline asm: input with type 'float' matching output with type 'int' [ext:gnu_asm_statements]
+   32 |     asm("" : "=r"(i) : "0"(f));
+      |                            ^
+sema2-asm-statement-checks.cpp:33:36: error: more than one input constraint matches the same output '0' [ext:gnu_asm_statements]
+   33 |     asm("" : "=r"(i) : "0"(1), "0"(2));
+      |                                    ^
+sema2-asm-statement-checks.cpp:34:30: error: unsupported inline asm: input with type 'int' matching output with type 'long' [ext:gnu_asm_statements]
+   34 |     asm("%1" : "=r"(l) : "0"(i));
+      |                              ^
+sema2-asm-statement-checks.cpp:36:28: error: unsupported inline asm: input with type 'four' matching output with type 'int' [ext:gnu_asm_statements]
+   36 |     asm("" : "=r"(i) : "0"(s));
+      |                            ^
+sema2-asm-statement-checks.cpp:37:19: error: impossible constraint in asm: cannot store value into a register [ext:gnu_asm_statements]
+   37 |     asm("" : "=r"(t) : "0"(i));
+      |                   ^
+sema2-asm-statement-checks.cpp:38:28: error: unsupported inline asm: input with type 'int' matching output with type 'four' [ext:gnu_asm_statements]
+   38 |     asm("" : "=m"(s) : "0"(i));
+      |                            ^
+sema2-asm-statement-checks.cpp:43:19: error: dereference of pointer to incomplete type 'incomplete' [ext:gnu_asm_statements]
+   43 |     asm("" : "=m"(*p));
+      |                   ^
+sema2-asm-statement-checks.cpp:44:20: error: dereference of pointer to incomplete type 'incomplete' [ext:gnu_asm_statements]
+   44 |     asm("" : : "m"(*p));
+      |                    ^
+sema2-asm-statement-checks.cpp:45:19: error: invalid lvalue in asm output [ext:gnu_asm_statements]
+   45 |     asm("" : "=m"(*q));
+      |                   ^
+sema2-asm-statement-checks.cpp:47:22: error: reference to a bit-field in asm output with a memory constraint '+m' [ext:gnu_asm_statements]
+   47 |     asm("" : "+m"(b->b));
+      |                      ^
+sema2-asm-statement-checks.cpp:52:14: error: output constraint contains an embedded null character [ext:gnu_asm_statements]
+   52 |     asm("" : "=r\0"(i));
+      |              ^
+sema2-asm-statement-checks.cpp:53:16: error: input constraint contains an embedded null character [ext:gnu_asm_statements]
+   53 |     asm("" : : "r\0"(i));
+      |                ^
+sema2-asm-statement-checks.cpp:54:18: error: clobber contains an embedded null character [ext:gnu_asm_statements]
+   54 |     asm("" : : : "memory\0");
+      |                  ^
+sema2-asm-statement-checks.cpp:61:29: error: asm-specifier for input or output variable conflicts with asm clobber list [ext:gnu_asm_statements]
+   61 |     asm("" : : "r"(bound) : "rcx");
+      |                             ^
+sema2-asm-statement-checks.cpp:62:25: error: asm-specifier for input or output variable conflicts with asm clobber list [ext:gnu_asm_statements]
+   62 |     asm("" : : "a"(i) : "al");
+      |                         ^
+sema2-asm-statement-checks.cpp:69:18: error: unknown register name 'nosuch' in asm [ext:gnu_asm_statements]
+   69 |     asm("" : : : "nosuch");
+      |                  ^
+sema2-asm-statement-checks.cpp:71:18: error: unknown register name '1000' in asm [ext:gnu_asm_statements]
+   71 |     asm("" : : : "1000");
+      |                  ^
+sema2-asm-statement-checks.cpp:78:20: error: value '32' out of range for constraint 'I' [ext:gnu_asm_statements]
+   78 |     asm("" : : "I"(32));
+      |                    ^
+sema2-asm-statement-checks.cpp:79:20: error: value '-129' out of range for constraint 'K' [ext:gnu_asm_statements]
+   79 |     asm("" : : "K"(-129));
+      |                    ^
+sema2-asm-statement-checks.cpp:80:20: error: value '3' out of range for constraint 'L' [ext:gnu_asm_statements]
+   80 |     asm("" : : "L"(3));
+      |                    ^
+sema2-asm-statement-checks.cpp:88:30: error: duplicate use of asm operand name "lab" [ext:gnu_asm_statements]
+   88 |     asm goto("" : : : : lab, lab);
+      |                              ^
+sema2-asm-statement-checks.cpp:89:38: error: duplicate use of asm operand name "lab" [ext:gnu_asm_statements]
+   89 |     asm goto("" : : [lab] "i"(0) : : lab);
+      |                                      ^
+sema2-asm-statement-checks.cpp:94:12: error: conflicting asm label [ext:gnu_asm_labels]
+   92 | int labelled asm("one");
+      |     - previous declaration is here
+   93 | extern int labelled asm("one");
+   94 | extern int labelled asm("two");
+      |            ^
+sema2-asm-statement-checks.cpp:92:5: note: previous declaration is here
+sema2-asm-statement-checks.cpp:96:6: error: conflicting asm label [ext:gnu_asm_labels]
+   95 | void called(void) asm("three");
+      |      - previous declaration is here
+   96 | void called(void) asm("four");
+      |      ^
+sema2-asm-statement-checks.cpp:95:6: note: previous declaration is here
+sema2-asm-statement-checks.cpp:100:20: error: value '32' out of range for constraint 'I' [ext:gnu_asm_statements]
+  100 |     asm("" : : "I"(N));
+      |                    ^
+  ...
+  103 | template void in_template<32>();
+      |               - in instantiation of function template specialization 'in_template' requested here
+sema2-asm-statement-checks.cpp:103:15: note: in instantiation of function template specialization 'in_template' requested here
+sema2-asm-statement-checks.cpp:108:28: error: unsupported inline asm: input with type 'float' matching output with type 'int' [ext:gnu_asm_statements]
+  108 |     asm("" : "=r"(i) : "0"(v));
+      |                            ^
+  ...
+  111 | template void tied(float);
+      |               - in instantiation of function template specialization 'tied' requested here
+sema2-asm-statement-checks.cpp:111:15: note: in instantiation of function template specialization 'tied' requested here
+sema2-asm-statement-checks.cpp:114:24: error: vcc does not analyse a register variable at namespace scope yet [ext:gnu_asm_labels]
+  114 | register unsigned long stack asm("rsp");
+      |                        ^
+sema2-asm-statement-checks.cpp:115:14: error: size of register 'rsp' does not match variable size [ext:gnu_asm_labels]
+  115 | register int narrow asm("rsp");
+      |              ^
+sema2-asm-statement-checks.cpp:116:15: error: register 'r14' unsuitable for global register variables on this target [ext:gnu_asm_labels]
+  116 | register long other asm("r14");
+      |               ^
+sema2-asm-statement-checks.cpp:117:17: error: register 'xmm0' unsuitable for global register variables on this target [ext:gnu_asm_labels]
+  117 | register double vector asm("xmm0");
+      |                 ^
+sema2-asm-statement-checks.cpp:118:15: error: unknown register name 'nosuch' in asm [ext:gnu_asm_labels]
+  118 | register long unknown asm("nosuch");
+      |               ^
+36 errors generated.
