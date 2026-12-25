@@ -24,6 +24,7 @@
 #include "common/indexed-table.h"
 #include "common/attributes.h"
 #include "ld/ld.h"
+#include "ld/usage.h"
 #include "arch/x64/reloc.h"
 #include "common/archive-reader.h"
 #include "common/buffer.h"
