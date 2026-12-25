@@ -41,6 +41,44 @@ NOINLINE int global(long long d)
     return second[1];
 }
 
+/* the address as the index of a pointer's sum: d is no pointer, so nothing says the sum stays in first */
+NOINLINE int indexed(Address d)
+{
+    second[1] = 1;
+    *(int *)((char *)d + (Address)first + 4) = 7;
+    return second[1];
+}
+
+NOINLINE int indexed_constant(Address d)
+{
+    second[1] = 1;
+    *(int *)((char *)(d + 4) + (Address)first) = 7;
+    return second[1];
+}
+
+NOINLINE int subscripted(Address d)
+{
+    second[1] = 1;
+    *(int *)&((char *)d)[(Address)first + 4] = 7;
+    return second[1];
+}
+
+NOINLINE int indexed_vla(Address d, int n)
+{
+    second[1] = 1;
+    *(int *)((char(*)[n])d + (Address)first + 4) = 7;
+    return second[1];
+}
+
+/* the address already in a register */
+NOINLINE int assigned(Address d)
+{
+    Address at;
+    second[1] = 1;
+    *(int *)((at = (Address)first) + d + 4) = 7;
+    return second[1];
+}
+
 /* writes to 2 * 64 elements from low on, which reach 3 of the array behind it: what the rounds read there, added.
    (The three products are for the simplifier to run once more behind the vectorizer, when it has factored them.) */
 #define ROUNDS(low, high)                                                      \
@@ -65,6 +103,19 @@ NOINLINE int loop(int x, int y, int rounds)
     if ((Address)a == (Address)b + sizeof b)
         ROUNDS(b, a);
     return 351; /* (the arrays are not neighbours: nothing to see) */
+}
+
+/* each round reads what the one before it wrote through the other array's address */
+NOINLINE int overlap(int x, int rounds)
+{
+    int a[64], b[72];
+    sink(a, b);
+    if ((Address)b != (Address)a + sizeof a)
+        return x + 32;
+    b[0] = x;
+    for (long long i = 0; i < rounds; i++)
+        *(int *)((Address)a + 260 + 4 * (Address)i) = b[i] + 1;
+    return b[32];
 }
 
 /* the same downwards, and with a step of two elements */
@@ -107,11 +158,17 @@ int main(void)
                      global((long long)second - (long long)first),
                      loop(2, 3, 4),
                      loop_down(2, 3, 4),
-                     loop_stride(2, 3, 4)};
-    static const int expected[] = {7, 7, 7, 351, 351, 351};
+                     loop_stride(2, 3, 4),
+                     indexed((Address)second - (Address)first),
+                     indexed_constant((Address)second - (Address)first),
+                     subscripted((Address)second - (Address)first),
+                     indexed_vla((Address)second - (Address)first, 1),
+                     assigned((Address)second - (Address)first),
+                     overlap(5, 64)};
+    static const int expected[] = {7, 7, 7, 351, 351, 351, 7, 7, 7, 7, 7, 37};
     int fail = 0;
 
-    for (int i = 0; i < 6; i++)
+    for (int i = 0; i < 12; i++)
         if (results[i] != expected[i]) {
             printf("%d: %d\n", i, results[i]);
             fail = 1;

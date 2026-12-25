@@ -7,19 +7,26 @@ namespace codegen
 
 /* ptradd i (operands collected) with a constant offset, used once, by the next
  * instruction as its address: that adds the offset (its base's register is still
- * there unless an edit before it writes it) */
+ * there unless an edit before it writes it).  Or an add, whose sum an i2p makes the
+ * address: nothing reads provenance here, and the i2p itself has no code and no use
+ * (function.cpp: its users read its operand). */
 VPRIV bool a64_vir_pointer_fold(A64VirContext *context, uint32_t b, uint32_t i)
 {
     const vir::Function *f = context->function;
-    const vir::Insn *in = &f->insns[i], *nx = &f->insns[i + 1];
+    const uint32_t end = f->blocks[b].first + f->blocks[b].insn_count;
+    uint32_t access = i + 1, reads = 1;
+    if (access < end && f->insns[access].op == vir::Op::I2p &&
+        f->insns[access].a == i && !context->uses[access])
+        access++, reads++; /* (it is still counted as a read of the sum) */
+    const vir::Insn *in = &f->insns[i], *nx = &f->insns[access];
     uint8_t base = context->operand_registers[0];
     int64_t k = 0;
 
     if (context->operand_registers[1] != vir::VirRegisterNone ||
         !a64_vir_value_is_integer_constant(f, in->b) ||
-        base == vir::VirRegisterNone || context->uses[i] != 1 ||
+        base == vir::VirRegisterNone || context->uses[i] != reads ||
         context->allocation->slot[i] != VIR_BLOCK_NONE ||
-        i + 1 >= f->blocks[b].first + f->blocks[b].insn_count || nx->a != i ||
+        in->type == vir::Type::I32 || access >= end || nx->a != i ||
         (nx->op != vir::Op::Load &&
          !(nx->op == vir::Op::Store && nx->b != i)) ||
         a64_vir_access_is_vector(f, nx))
@@ -28,9 +35,9 @@ VPRIV bool a64_vir_pointer_fold(A64VirContext *context, uint32_t b, uint32_t i)
     if (k < -256 || k > 32760)
         return false;
     for (uint32_t x = context->edit_next;
-         x < context->edit_end && context->allocation->edit[x].pos <= i + 1;
+         x < context->edit_end && context->allocation->edit[x].pos <= access;
          x++)
-        if (context->allocation->edit[x].pos == i + 1 &&
+        if (context->allocation->edit[x].pos > i &&
             context->allocation->edit[x].dst == base)
             return false;
     context->pointer_value = i;

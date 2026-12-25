@@ -1181,9 +1181,10 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
 ## Tier 4: quality
 
 - [ ] **T-integer-address-modes An address computed as an integer uses fewer addressing modes.**
-  `*(int *)((unsigned long)g + d * 4)` takes a `shl` that `g[d]` folds into the scale (x86-64), and
-  `*(int *)((long)p + d + 8)` an `add` that belongs in the offset (arm64).  The lowerings' folds match `ptradd` only; they may
-  look through `i2p(add)`, since nothing reads provenance behind them.
+  `*(int *)((unsigned long)g + d * 4)` takes a `shl` that `g[d]` folds into the scale (x86-64), and two
+  accesses at `x + 12` and `x + 16` a `lea` each.  arm64 folds the constant (`asm-shape/a64-integer-address-offset.c`)
+  but not an index.  The other folds match `ptradd` only; they may look through `i2p(add)`, since nothing reads
+  provenance behind them.
   *Validate:* `asm-shape` cases for both.
 
 - [ ] **arm64 computes `fmin` and `fmax` with two compares and two selects** (`vir/pass/math-calls.cpp`):
