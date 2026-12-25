@@ -467,7 +467,8 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      `ptr::addr_of!`, `core::panic::UnwindSafe`, `u8::try_from(char)`,
      `Vec::retain_mut`.  With them regex-syntax, regex-automata and regex
      compile: a program with some 20 patterns, five of them over 285 kB of
-     text, prints what it does with rustc at `-O1` (by hand; 0.08 s, rustc's `-O`
+     text, prints what it does with rustc at every level (by hand; 0.08 s at
+     `-O1`, rustc's `-O`
      0.03 s).  Their own tests wait for step 3.  Still missing:
      `wrapping_add_signed` (unicode-width), and for indexmap slices indexed by
      `(Bound, Bound)`.
