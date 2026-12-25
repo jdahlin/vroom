@@ -32,7 +32,12 @@ VPRIV bool a64_vir_pointer_fold(A64VirContext *context, uint32_t b, uint32_t i)
         a64_vir_access_is_vector(f, nx))
         return false;
     k = a64_vir_constant_bits(&f->insns[in->b]);
-    if (k < -256 || k > 32760)
+    /* what the access encodes: 12 bits of its own size, or 9 signed bits of bytes (with any other the constant would
+       take a register, and an instruction more than the add) */
+    const uint32_t scale = VIR_INSN_FLAG_WIDTH_LOG2(nx->flags);
+    const bool is_scaled =
+        k >= 0 && !(k & ((int64_t{1} << scale) - 1)) && k >> scale <= 4095;
+    if (!is_scaled && (k < -256 || k > 255))
         return false;
     for (uint32_t x = context->edit_next;
          x < context->edit_end && context->allocation->edit[x].pos <= access;

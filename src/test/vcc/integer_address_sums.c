@@ -70,6 +70,14 @@ NOINLINE int indexed_vla(Address d, int n)
     return second[1];
 }
 
+/* a pointer less one that was an integer (undefined in C; clang makes numbers of both) */
+NOINLINE int difference(Address d)
+{
+    second[1] = 1;
+    *(int *)((char *)&first[1] - (char *)(0 - d)) = 7;
+    return second[1];
+}
+
 /* the address already in a register */
 NOINLINE int assigned(Address d)
 {
@@ -164,11 +172,12 @@ int main(void)
                      subscripted((Address)second - (Address)first),
                      indexed_vla((Address)second - (Address)first, 1),
                      assigned((Address)second - (Address)first),
-                     overlap(5, 64)};
-    static const int expected[] = {7, 7, 7, 351, 351, 351, 7, 7, 7, 7, 7, 37};
+                     overlap(5, 64),
+                     difference((Address)second - (Address)first)};
+    static const int expected[] = {7, 7, 7, 351, 351, 351, 7, 7, 7, 7, 7, 37, 7};
     int fail = 0;
 
-    for (int i = 0; i < 12; i++)
+    for (int i = 0; i < 13; i++)
         if (results[i] != expected[i]) {
             printf("%d: %d\n", i, results[i]);
             fail = 1;
