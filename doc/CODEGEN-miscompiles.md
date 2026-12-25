@@ -59,6 +59,44 @@ Template:
 
 ## Entries
 
+### 2026-12-25 Rust: what the ends of a `for` loop's range leave behind is dropped in the loop
+- **Symptom**: a double free, or a lock that is released after the first iteration, at every
+  level; with no iteration, a destructor that does not run.  Found by review.
+- **Reduced**:
+  ```
+  let s = String::from("abc");
+  for i in 0..s.to_uppercase().len() { println!("{i}"); }     // free(): double free
+  for _ in 0..made(0).0 {}                                    // made(0).1 is not dropped
+  ```
+- **Root cause**: `lower_for_range` opened the loop before it evaluated the two ends, so their
+  temporaries were above the mark from which the end of the body drops what the body made.
+- **Why nothing caught it**: the loops over iterators and arrays evaluate their head first, and
+  had the tests; the ends in the tests of ranges had no destructors.
+- **Fix and test**: the ends are evaluated, then the loop is opened.
+  `rust/run/for-range-temporaries.rs`, `rust/run/core-promotion-cells.rs` (its last part).
+- **Class**: a scope that begins too early.
+- **Structure**: `open_loop` takes its mark when it is called; what is evaluated once comes first.
+
+### 2026-12-25 Rust: a reference to a constant whose value is computed, or could have a cell
+- **Symptom**: a reference that a function returns is to its own frame, at every level.  And
+  `&&K` of a constant with a `Cell` was one cell in memory that cannot be written: `set` crashed.
+  The first was found by review, the second while it was fixed.
+- **Reduced**: with `struct D(u32)`, which has a destructor,
+  ```
+  const A: (Option<D>, u32) = { let x = (None, 5); x };
+  fn a() -> &'static (Option<D>, u32) { &A }                  // also &Self::Z, &O::Z.n
+  fn b() -> &'static (Option<Cell<u32>>, u32) { &(None, 4) }
+  ```
+- **Root cause**: whether a constant has something to drop was read off the expression of its
+  value, and an associated one had none to read; whether it has a cell was still asked of its
+  type, and of what a borrowed operand borrows not at all.
+- **Why nothing caught it**: the tests of the entry below had literals only, and no cells.
+- **Fix and test**: `CrateLowering::data_has` asks the bytes the constant was evaluated to, for
+  both, and `is_shareable` is the one question before a value becomes shared data.
+  `rust/run/promotion-constants.rs`, `rust/run/core-promotion-cells.rs`.
+- **Class**: the one of the entry below, whose fix covered one of the ways there.
+- **Structure**: a question about a constant's value is asked of the value.
+
 ### 2026-12-25 Rust: a borrowed value of a constant with a destructor
 - **Symptom**: a destructor does not run, at every level; and a reference that a function
   returns is to its own frame.  Found by the review of a pull request that had nothing to do
@@ -74,7 +112,7 @@ Template:
   could have a destructor and the value has none.
 - **Why nothing caught it**: the tests of promotion had no destructors, being older than
   those, and the tests of destructors printed variables, not expressions of constants.
-- **Fix and test**: the pull request that adds this entry; `CrateLowering::value_drops` asks
+- **Fix and test**: the pull request that adds this entry; `CrateLowering::value_has` asks
   the value, and `is_promotable` asks it of every part that is borrowed or taken apart.
   `rust/run/promotion-destructors.rs`; without the fix twelve lines of it are missing and one
   is wrong.

@@ -122,16 +122,16 @@ void CrateLowering::make_now(Symbol symbol)
         }
 }
 
-static uint64_t number_at(const StaticData &data, uint64_t at, uint64_t size)
+static uint64_t number_at(const uint8_t *bytes, uint64_t at, uint64_t size)
 {
     uint64_t value = 0;
-    memcpy(&value, data.bytes.data() + at, size);
+    memcpy(&value, bytes + at, size);
     return value;
 }
 
 /* which variant the enum t at `at` of data is; their count: none */
 static uint32_t variant_of(const Type &t, const Layout &layout, uint64_t at,
-                           const StaticData &data)
+                           const uint8_t *data)
 {
     if (layout.is_tagless) {
         if (number_at(data, at + layout.niche_offset,
@@ -151,12 +151,24 @@ static uint32_t variant_of(const Type &t, const Layout &layout, uint64_t at,
     return t.adt->variants.count;
 }
 
+/* ... of a constant's data, whose addresses are 0 among its bytes */
+uint32_t CrateLowering::variant_in(Type *t, uint64_t at,
+                                   const cc::RawData &data)
+{
+    const Layout &layout = program.layout_of(t);
+    for (uint32_t i = 0; i < data.relocation_count; i++)
+        if (layout.is_tagless &&
+            data.relocations[i].offset == at + layout.niche_offset)
+            return layout.pointer_variant;
+    return variant_of(*t, layout, at, data.bytes);
+}
+
 /* the address at `at` of out, of a run's memory: what it points to, a `to`, is
    made a constant's data (what rustc calls interning); false: that cannot be */
 bool CrateLowering::keep_address(const vir::RunMemory &memory, const Type &t,
                                  uint64_t at, StaticData &out, uint32_t depth)
 {
-    const uint64_t address = number_at(out, at, 8);
+    const uint64_t address = number_at(out.bytes.data(), at, 8);
     vir::RunPlace place = memory.place(memory.run, address);
     if (place.kind == vir::RunPlace::Kind::None)
         return true;
@@ -166,12 +178,13 @@ bool CrateLowering::keep_address(const vir::RunMemory &memory, const Type &t,
         uint64_t size = layout.size;
         uint32_t align = std::max(layout.align, 1u);
         if (to->is(Type::Kind::Str)) {
-            size = number_at(out, at + 8, 8);
+            size = number_at(out.bytes.data(), at + 8, 8);
         } else if (to->is(Type::Kind::Slice)) {
             const Layout &element = program.layout_of(to->element);
             align = std::max(element.align, 1u);
-            size = element.size * number_at(out, at + 8, 8);
-            to = program.types.array(to->element, number_at(out, at + 8, 8));
+            size = element.size * number_at(out.bytes.data(), at + 8, 8);
+            to = program.types.array(to->element,
+                                     number_at(out.bytes.data(), at + 8, 8));
         }
         /* (one of nothing may be behind the last element) */
         if (!size) {
@@ -235,8 +248,8 @@ bool CrateLowering::keep(const vir::RunMemory &memory, Type *t, uint64_t at,
            data) */
         const Type &table =
             *program.types.pointer(program.types.unit_type, false);
-        return memory.place(memory.run, number_at(out, at, 8)).kind !=
-                   vir::RunPlace::Kind::Frame &&
+        return memory.place(memory.run, number_at(out.bytes.data(), at, 8))
+                       .kind != vir::RunPlace::Kind::Frame &&
                keep_address(memory, table, at, out, depth) &&
                keep_address(memory, table, at + 8, out, depth);
     }
@@ -261,7 +274,7 @@ bool CrateLowering::keep(const vir::RunMemory &memory, Type *t, uint64_t at,
         return true;
     uint32_t variant = 0;
     if (t->is(Type::Kind::Adt) && t->adt->is_enum) {
-        variant = variant_of(*t, layout, at, out);
+        variant = variant_of(*t, layout, at, out.bytes.data());
         if (variant == t->adt->variants.count)
             return false;
     }
@@ -275,7 +288,8 @@ bool CrateLowering::keep(const vir::RunMemory &memory, Type *t, uint64_t at,
         scalar_fields(t, 0, fields);
         for (const codegen::gen::Field &f : fields)
             if (with_bytes > 1 && f.scalar == Scalar::Ptr &&
-                memory.place(memory.run, number_at(out, at + f.offset, 8))
+                memory.place(memory.run,
+                             number_at(out.bytes.data(), at + f.offset, 8))
                         .kind != vir::RunPlace::Kind::None)
                 return false;
         if (with_bytes > 1)
