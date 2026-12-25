@@ -523,8 +523,8 @@ Value FunctionLowering::instruction(const Type &definition,
     int immediate = -1;
     if (definition.arguments.count > 1) {
         constexpr uint32_t byte = 0xff;
-        const auto value = static_cast<uint32_t>(
-            static_cast<uint64_t>(definition.arguments[1]->length));
+        const auto value =
+            static_cast<uint32_t>(definition.arguments[1]->length);
         if (value > byte)
             unit.error(f.at, "E0080", "the constant is not a byte");
         immediate = static_cast<int>(value & byte);

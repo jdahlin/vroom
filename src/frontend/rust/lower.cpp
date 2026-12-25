@@ -643,8 +643,8 @@ void FunctionLowering::store(Type *t, Value address, Value v)
         return;
     case Form::Memory:
         if (v.id != address.id)
-            b.copy(address, alignment(layout.align), v,
-                   alignment(layout.align), layout.size);
+            b.copy(address, alignment(layout.align), v, alignment(layout.align),
+                   layout.size);
         return;
     }
 }
@@ -690,7 +690,8 @@ void FunctionLowering::require_aligned(const Expression &e)
         t = t->element;
     if (program.unsized_tail(t) || program.layout_of(t).align <= packed)
         return;
-    unit.error(e.at, "E0793", "reference to field of packed struct is unaligned");
+    unit.error(e.at, "E0793",
+               "reference to field of packed struct is unaligned");
 }
 
 Value FunctionLowering::spill(Type *t, Value v)

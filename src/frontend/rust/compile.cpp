@@ -95,12 +95,11 @@ static void read_newer(Unit &unit, const Sources &sources, Module *crate)
             if (m->parent == crate && unit.is_named(m->name, newer.module))
                 into = m;
         if (into)
-            parse_crate(
-                unit,
-                unit.add_source(
-                    file_of(unit, sources, "library/core/src/<newer>"),
-                    newer.text.data(), newer.text.size()),
-                into);
+            parse_crate(unit,
+                        unit.add_source(
+                            file_of(unit, sources, "library/core/src/<newer>"),
+                            newer.text.data(), newer.text.size()),
+                        into);
     }
 }
 

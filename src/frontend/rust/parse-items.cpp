@@ -672,12 +672,11 @@ Module *Parser::ancestor()
     bool is_first = false; /* a name is next, with no :: before it */
     if (take(TokenKind::Crate)) {
         m = m->root();
-    } else if (scope->edition == 2015 && at(TokenKind::Identifier)) {
+    } else if (scope->edition == 2015 &&
+               (at(TokenKind::Identifier) || at(TokenKind::PathSeparator))) {
         /* reference.visibility.scoped.edition2018: from the crate's root */
         m = m->root();
-        is_first = true;
-    } else if (scope->edition == 2015 && at(TokenKind::PathSeparator)) {
-        m = m->root();
+        is_first = at(TokenKind::Identifier);
     } else if (!take(TokenKind::SelfValue)) {
         do {
             expect(TokenKind::Super);
