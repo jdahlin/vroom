@@ -110,6 +110,10 @@ A const generic argument is a type (`Type::Kind::Constant`), so it is unified,
 mangled and instantiated as the others are.  A 128-bit integer is VIR's pair
 of 64-bit halves, its division a call of compiler-rt's.
 
+`(a, b) = e` is read as `{ let (v0, v1) = e; a = v0; b = v1; }`
+(`parse-assignments.cpp`), as rustc does it, so nothing after the parser knows
+of it but that such a pattern looks through no reference (`Pattern::is_assigned`).
+
 A constructor that is not called (`map(Some)`) becomes the closure that calls
 it.
 
@@ -159,7 +163,8 @@ call by path a macro defined further down.
 Functions, structs, tuples, enums, arrays, slices, `str`, references, raw
 pointers, function pointers, statics and constants; `match` with
 exhaustiveness, `if let` chains, `let else`, `?`, labelled loops, `for` over
-iterators; generics, traits with default methods and associated types,
+iterators; destructuring assignment, `(x, y) = (y, x)`; generics, traits with
+default methods and associated types,
 operator and comparison traits with any right side, `derive` of `Debug`,
 `Clone`, `Copy`, `PartialEq`, `Eq`, `PartialOrd`, `Ord`;
 `println!` and the like with all their options (`{:e}` only with core's `fmt`),
@@ -256,8 +261,9 @@ Found by a review of the first version, not fixed yet:
   conflict.
 - A receiver such as `self: u32` is accepted (E0307).
 - A branch's temporary with a destructor that outlives the branch is refused:
-  `let w = if c { &make(1) } else { &make(2) };`.  So is destructuring
-  assignment, `(x, y) = (y, x)`.
+  `let w = if c { &make(1) } else { &make(2) };`.
+- An assignment to a unit struct, `U = U` or as a part of one that destructures,
+  `(U, a) = (U, 1)`, is refused with E0070.
 - Each `return`, `?` or `break` has its own copy of the destructors it runs, so
   the code and the compile time of a function are quadratic in its variables
   with destructors, each followed by an exit: 800 take 1.3 s and 600 MB at
@@ -303,6 +309,10 @@ Found by a review of the first version, not fixed yet:
 - `pub use t::T as _` is lost through a glob import; next to `use x::*`, a
   `pub use x::*` leaves the names private.
 - `cfg` on a parameter or an array's element is refused.
+- Valid code that returns a reference to its dead frame, silently: where a type
+  may have a destructor and the value has none, a part of a value that is
+  written out, `&((None::<D>, 4).0, 7)`, and a block, `&{ K }`.  They are not
+  promoted (`CrateLowering::value_has`, `is_promotable`).
 - A reference to a temporary that a function returns is accepted, and points to
   its dead frame, where rustc refuses it (E0515): `&(A.n + 1)` of an `A` with a
   destructor, `&f(1)`, `&if b { 1 } else { 2 }`, `&mut [1]`, `&(1 / 0)`.  A check

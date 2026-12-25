@@ -823,7 +823,7 @@ Value FunctionLowering::evaluate_kind(Expression *e, Value into)
     case Expression::Kind::Block:
         return evaluate_block(e->block, into);
     case Expression::Kind::Constant:
-        return constant_at(crate.evaluated(*e->left, e->type), e->type, into);
+        return constant_at(crate.block_symbol(*e), e->type, into);
     case Expression::Kind::If:
         return evaluate_if(e, into);
     case Expression::Kind::Let: /* (a condition's: condition()) */

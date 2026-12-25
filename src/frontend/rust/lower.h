@@ -75,11 +75,14 @@ class CrateLowering
     bool type_has(Type *t, Part part);
     bool type_is(Type *t, Part part);
     bool data_has(Type *t, uint64_t at, const cc::RawData &data, Part part);
-    bool value_has(const Expression &e, Part part);
-    bool is_shareable(const Expression &e);
-    Symbol symbol_named(const Expression &e);
+    bool value_has(Expression &e, Part part);
+    bool is_shareable(Expression &e);
+    Symbol block_symbol(Expression &e);
+    bool base_has(Expression &e, Part part);
+    bool known_data(Expression &e, cc::RawData &data, uint64_t &at);
+    Symbol symbol_named(Expression &e);
     uint32_t variant_in(Type *t, uint64_t at, const cc::RawData &data);
-    bool is_promotable(const Expression &e);
+    bool is_promotable(Expression &e);
     /* e names memory */
     static bool is_place(const Expression &e);
     /* the functions of `of` that the object's type calls, behind its
