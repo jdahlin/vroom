@@ -658,6 +658,16 @@ void SpecialMemberRules::prepare_calls(Type type)
         ((context.has_trivial_abi || context.microsoft_layout()) &&
          c->has_nontrivial_destructor()))
         declare_copies(*c);
+    /* (one passed by its bytes is passed as its subobjects are, whose own
+       answers `c` may not have needed: [abi:calls]) */
+    if (c->is_nontrivial_for_calls().value_or(true) ||
+        !context.mark_subobject_calls_settled(*c))
+        return;
+    for (BaseClass base : c->bases())
+        prepare_calls(Type::of_class(base.base));
+    for (Declaration d : c->members())
+        if (auto member = d.as_data_member())
+            prepare_calls(member->element_type());
 }
 
 void SpecialMemberRules::prepare_calls(Function f)

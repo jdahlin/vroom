@@ -949,6 +949,8 @@ struct Storage {
            copies_declared */
         bool nontrivially_copied : 1 = false;
         bool nontrivial_assignment : 1 = false;
+        /* SpecialMemberRules::prepare_calls has settled its subobjects */
+        bool subobject_calls_settled : 1 = false;
         /* log2 of Class::required_alignment */
         uint8_t required_alignment = 0;
         /* [class.ctor]: how many constructors it declares, and its default

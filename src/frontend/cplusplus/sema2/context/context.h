@@ -1262,6 +1262,8 @@ class Context : public Diagnostics
     /* [special]/1: `c`'s implicit copy and move members are declared from
        here on; false: they were */
     bool mark_copies_declared(Class c);
+    /* how its subobjects are passed is settled; false: known */
+    bool mark_subobject_calls_settled(Class c);
     void set_class_calls(Class c, ClassCalls calls);
     void set_copied(Class c, bool nontrivially, bool nontrivial_assignment);
     void set_plain(Class c, bool plain);

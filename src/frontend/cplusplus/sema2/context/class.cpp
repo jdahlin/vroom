@@ -75,6 +75,13 @@ void Context::mark_member_initialized(Class c)
     get_record(c).nontrivial_default_constructor = true;
 }
 
+bool Context::mark_subobject_calls_settled(Class c)
+{
+    bool known = get_record(c).subobject_calls_settled;
+    get_record(c).subobject_calls_settled = true;
+    return !known;
+}
+
 bool Context::mark_copies_declared(Class c)
 {
     bool known = get_record(c).copies_declared;
