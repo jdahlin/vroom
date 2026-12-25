@@ -293,27 +293,4 @@ Checked DeclarationRules::anonymous_variable(Class c, Type type,
     return done;
 }
 
-/* [class.union.anon]/4: "At most one variant member of a union may have a default
-   member initializer." (clang's words) */
-Checked DeclarationRules::one_variant_initializer(
-    Class defined, const OwnedArray<DeferredInitializer> &initializers)
-{
-    if (defined.key() != ClassKey::Union)
-        return done;
-    Optional<Declaration> first;
-    for (const DeferredInitializer &deferred : initializers) {
-        if (deferred.locks)
-            continue;
-        Declaration variant = deferred.member;
-        while (!(variant.scope().owner() == Optional<Declaration>(defined)))
-            variant = *variant.scope().owner()->as_class()->anonymous_object();
-        if (first && !(*first == variant))
-            return context.ill_formed(deferred.member.where(), "class.union",
-                                      "initializing multiple members of "
-                                      "union");
-        first = variant;
-    }
-    return done;
-}
-
 } // namespace cplusplus::sema2

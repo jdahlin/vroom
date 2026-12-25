@@ -67,29 +67,7 @@ struct MemberFunctionBody {
     Optional<Scope> lexical;
 };
 
-/* [class.mem]/10: a default member initializer, analysed once its class
-   is complete ([class.mem]/6) */
-struct DeferredInitializer {
-    DataMember member;
-    syntax::BraceOrEqualInitializer initializer;
-    /* ... or the locks a thread-safety attribute of the member names */
-    SyntaxElement locks;
-};
-
-/* [class.mem]/6: a member's or a friend's noexcept-specifier, analysed once
-   the class is complete: its constant-expression, in its declarator's
-   function parameter scope, `object` the type of `*this` there */
-struct DeferredException {
-    ExceptionSpecificationIndex specification;
-    SyntaxElement argument;
-    Scope parameters;
-    Optional<Type> object;
-    /* a friend, `later` its parameters, declared before: it must have the
-       specification of `earlier` */
-    SyntaxElement id;
-    Optional<Function> earlier;
-    FunctionParameters later;
-};
+class DeferredMembers;
 
 /* whose declarator is analysed: a member's own, in its class, or a friend's;
    Other a typedef-name's too */
@@ -99,20 +77,6 @@ enum class DeclaratorOf : uint8_t {
     Friend,
     NonStaticMember,
     StaticMember,
-};
-
-/* [class.mem]/7: a default argument written in a class, analysed once the
-   outermost class around it is complete */
-struct DeferredDefault {
-    SyntaxElement initializer;
-    /* the parameter, by its place in the list that is of the region `list` */
-    ScopeIndex list;
-    uint32_t parameter = 0;
-    /* the function declared with that list, and the scope its declarator is
-       in (bind_default_arguments; none: no function was, and nothing uses
-       it) */
-    Optional<Function> function;
-    Optional<Scope> around;
 };
 
 /* [temp.param]: the position of the next parameter of the template-head
@@ -769,8 +733,6 @@ class DeclarationRules
                                bool declares);
     Analysed<ExceptionSpecification>
     exception_specification(SyntaxElement argument);
-    /* [class.mem]/6: of the members of a class now complete */
-    void deferred_exceptions(const OwnedArray<DeferredException> &deferred);
     void overriders_no_laxer(Class of);
     [[gnu::cold]] Failed qualified_member(QualifiedId written);
     SyntaxElement extra_qualification(QualifiedId written);
@@ -1497,10 +1459,6 @@ class DeclarationRules
     Checked anonymous_object(Type type, const DeclSpecifiers &specifiers);
     Checked anonymous_variable(Class c, Type type,
                                const DeclSpecifiers &specifiers);
-    /* [class.union.anon]/4: at most one variant member of the union `defined` has
-       a default member initializer */
-    Checked one_variant_initializer(
-        Class defined, const OwnedArray<DeferredInitializer> &initializers);
     void property_member(DeclaratorMeaning meaning, Type type,
                          const DeclSpecifiers &flags,
                          const syntax::MemberDeclaratorParts &parts);
@@ -1746,9 +1704,6 @@ class DeclarationRules
     /* the variable being analysed is a static data member declared in its
        class ([class.static.data]/3) */
     bool static_member_declaration = false;
-    /* [class.union.anon]: the class-specifier to analyse is an anonymous
-       union's or struct's */
-    bool anonymous_body = false;
     /* the decl-specifier-seq a class-specifier is among, whose GNU
        attributes after it are the class's too (class_attributes) */
     SyntaxElement class_among;
@@ -1756,28 +1711,16 @@ class DeclarationRules
        outside its class template are looked up: the template-head's
        parameters, then the class */
     Optional<Scope> member_head;
-    /* the class being defined's default member initializers, deferred */
-    /* (an array of its own: they are found under the scratch frames of
-       the declarations that give them) */
-    Optional<OwnedArray<DeferredInitializer> &> deferred_initializers;
-    Optional<OwnedArray<DeferredDefault> &> deferred_defaults;
+    /* [class.mem]/6: what waits for the outermost class being defined to be
+       complete (none: no class is) */
+    Optional<DeferredMembers &> deferred_members;
     /* [expr.const]/13: the default arguments are of an immediate function,
        whose parameter scope is an immediate function context */
     bool immediate_arguments = false;
-    Optional<OwnedArray<DeferredException> &> pending_exceptions;
     DeclaratorOf declarator_of = DeclaratorOf::Other;
     static DeclaratorOf declarator_of_member(const DeclSpecifiers &specifiers);
-    Optional<OwnedArray<MemberFunctionBody> &> deferred_bodies;
-    void member_body(const MemberFunctionBody &deferred, Scope around);
+    friend class DeferredMembers;
     Analysed<Expression> default_argument(SyntaxElement written, Type type);
-    /* `declared`, just declared in the current scope with the parameters
-       `list`, is the function whose deferred default arguments they have */
-    void bind_default_arguments(Function declared,
-                                const FunctionParameters &list);
-    void deferred_default_arguments(const OwnedArray<DeferredDefault> &pending);
-    uint32_t
-    function_default_arguments(const OwnedArray<DeferredDefault> &pending,
-                               uint32_t first);
 };
 
 /* [ext:clang_using_declarator_attributes]: an attribute-specifier-seq of a
