@@ -191,6 +191,10 @@ argument in the thread.
   banned; `std::sort` gets a comparator (libc++ keeps the plain one in its
   dylib); `std::atomic` only of lock-free sizes.  Reasons and measurements:
   `doc/RESEARCH-std-freestanding.md`; CI runs the check.
+- **One growable array: `common/vector.h`** (`vector`, with `std::vector`'s names; the C++
+  front end's is `OwnedArray`).  Call no `realloc` and double no capacity of your own.
+  `vtest --check arrays` (CI, and the pre-commit hook) refuses it; an exception is a row
+  there with its reason.
 - **One hash table: `common/hash-table.h`** (`unordered_map`, `unordered_set`, `HashIndex`,
   `FixedHashIndex`, and `atomic_table_get` for what threads share).  Write no probe
   loop, bucket array or growth of your own, and no class around it that only

@@ -49,6 +49,11 @@ CC_PRIVATE void *heap_allocate(cc::Context *c, size_t n)
     return r;
 }
 
+void *HeapTableAllocator::allocate(size_t bytes) const
+{
+    return cc::heap_allocate(context, bytes);
+}
+
 void *HeapTableAllocator::allocate_zeroed(size_t bytes) const
 {
     void *p = cc::heap_allocate(context, bytes);
@@ -130,6 +135,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
     const cc::HeapTableAllocator heap{c};
     c->string_index = cc::HeapIndex(heap);
     c->psabi_calls = decltype(c->psabi_calls)(heap);
+    c->prototype_tags = decltype(c->prototype_tags)(heap);
     c->type_index = cc::HeapIndex(heap);
     c->type_index.reserve(1 << 13);
     c->function_type_index = cc::HeapIndex(heap);

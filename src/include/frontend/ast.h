@@ -42,6 +42,7 @@ namespace cc
 /* a table's memory from the translation unit's heap, never given back */
 struct HeapTableAllocator {
     cc::Context *context;
+    void *allocate(size_t bytes) const;
     void *allocate_zeroed(size_t bytes) const;
     static void release(void *)
     {

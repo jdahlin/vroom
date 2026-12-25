@@ -205,7 +205,7 @@ struct Context {
                               const char **name, uint32_t *line,
                               uint32_t *column);
     void *describe_location_context;
-    uint32_t *ptag, nptag, cptag;
+    common::vector<uint32_t, cc::HeapTableAllocator> prototype_tags;
     /* tags declared in the outermost parameter list: a definition's body sees them */ /* parameter declarations being parsed: a new tag there is -Wvisibility */
     uint32_t uv_asg;
     /* the variable an '=' being parsed assigns */ /* if/loop/switch bodies being parsed */

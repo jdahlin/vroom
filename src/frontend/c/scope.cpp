@@ -69,22 +69,7 @@ CC_PRIVATE void scope_prototype_bindings_save(cc::Context *c, uint32_t s)
 {
     if (c->in_proto != 1)
         return;
-    if (c->nptag == c->cptag) {
-        uint32_t cap = 0;
-        if (c->cptag) {
-            cap = c->cptag * 2;
-        } else {
-            cap = 16;
-        }
-        auto *p = static_cast<uint32_t *>(
-            cc::heap_allocate(c, static_cast<size_t>(cap) * sizeof(uint32_t)));
-
-        if (c->nptag)
-            memcpy(p, c->ptag, static_cast<size_t>(c->nptag) * sizeof(*p));
-        c->ptag = p;
-        c->cptag = cap;
-    }
-    c->ptag[c->nptag++] = s;
+    c->prototype_tags.push_back(s);
 }
 
 CC_PRIVATE uint32_t symbol_new(cc::Context *c, int kind, uint32_t name,

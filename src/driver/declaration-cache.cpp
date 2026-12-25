@@ -307,7 +307,6 @@ static void snapshot_state_translate(driver::SnapshotCoder *k, cc::Context *s,
     ((x) = (std::remove_reference_t<                                           \
             decltype(x)>)(enc ? driver::snapshot_pointer_encode(k, (x))        \
                               : driver::snapshot_pointer_decode(k, (x))))
-    P(s->ptag);
     cc::HeapTableAllocator heap{nullptr};
     if (!enc)
         heap.context = s;
@@ -544,6 +543,7 @@ static void snapshot_restore(cc::Context *c, const driver::Snapshot *s,
     c->psabi_sites = keep.psabi_sites;
     const cc::HeapTableAllocator heap{c};
     c->psabi_calls = decltype(c->psabi_calls)(heap);
+    c->prototype_tags = decltype(c->prototype_tags)(heap);
     c->psabi_calls_seen = nullptr;
     c->dops = keep.dops,
     c->ndops = keep.ndops; /* (scratch in this TU's heap) */

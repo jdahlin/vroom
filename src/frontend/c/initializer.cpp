@@ -31,27 +31,21 @@ struct InitializerRun {
 };
 
 struct InitializerList {
-    cc::AstQualifiedType ty;
-    bool array, isunion, unknown;
-    bool shared;    /* range elements share this list until a later write */
-    uint64_t n;     /* fields, or array length (unknown: grows) */
-    uint64_t max;   /* array: highest index initialized + 1 */
-    uint32_t *slot; /* struct/union: value per field */
-    cc::InitializerList **sub; /* struct/union: sub-list per field */
-    cc::InitializerRun
-        *runs; /* array: in order, later runs override earlier ones */
-    uint32_t nrun, caprun;
-    uint32_t ufield; /* union: the initialized field */
-    bool uset;
-    bool excess; /* -Wexcess-initializers reported for this list */
-    uint32_t
-        ubase; /* union expanded from this value (cc_initializer_list_expand), 0: none */
-
-    /* the nrun elements at runs */
-    auto runs_range() const
-    {
-        return common::vspan(runs, nrun);
-    }
+    cc::AstQualifiedType ty = {};
+    bool array = false, isunion = false, unknown = false;
+    bool shared =
+        false;        /* range elements share this list until a later write */
+    uint64_t n = 0;   /* fields, or array length (unknown: grows) */
+    uint64_t max = 0; /* array: highest index initialized + 1 */
+    uint32_t *slot = nullptr;            /* struct/union: value per field */
+    cc::InitializerList **sub = nullptr; /* struct/union: sub-list per field */
+    /* array: in order, later runs override earlier ones */
+    common::vector<cc::InitializerRun, cc::HeapTableAllocator> runs;
+    uint32_t ufield = 0; /* union: the initialized field */
+    bool uset = false;
+    bool excess = false; /* -Wexcess-initializers reported for this list */
+    uint32_t ubase =
+        0; /* union expanded from this value (cc_initializer_list_expand), 0: none */
 };
 
 static cc::InitializerList *initializer_list_new(cc::Context *c,
@@ -60,8 +54,7 @@ static cc::InitializerList *initializer_list_new(cc::Context *c,
     auto *l = static_cast<cc::InitializerList *>(
         cc::heap_allocate(c, sizeof(cc::InitializerList)));
 
-    memset(l, 0, sizeof(*l));
-    l->ty = ty;
+    *l = {.ty = ty, .runs = decltype(l->runs)(cc::HeapTableAllocator{c})};
     if (cc::type_is_vector(c, ty)) {
         l->array = true;
         l->n = AST_TYPE(c, ty)->n;
@@ -98,11 +91,9 @@ initializer_list_copy(cc::Context *c, const cc::InitializerList *from)
     *s = *from;
     s->shared = false;
     if (s->array) {
-        s->runs = static_cast<cc::InitializerRun *>(
-            cc::heap_allocate(c, s->caprun * sizeof(cc::InitializerRun)));
-        if (s->nrun)
-            memcpy(s->runs, from->runs, s->nrun * sizeof(cc::InitializerRun));
-        for (const auto &run : s->runs_range())
+        s->runs = decltype(s->runs)(cc::HeapTableAllocator{c});
+        s->runs.append_range(from->runs);
+        for (const auto &run : s->runs)
             if (run.sub)
                 run.sub->shared = true;
     } else {
@@ -132,36 +123,23 @@ static void initializer_list_run_set(cc::Context *c, cc::InitializerList *l,
                                      uint64_t lo, uint64_t hi, uint32_t node,
                                      cc::InitializerList *sub)
 {
-    if (l->nrun == l->caprun) {
-        uint32_t ncap = 0;
-        if (l->caprun) {
-            ncap = l->caprun * 2;
-        } else {
-            ncap = 8;
-        }
-        auto *nr = static_cast<cc::InitializerRun *>(
-            cc::heap_allocate(c, ncap * sizeof(cc::InitializerRun)));
-
-        if (l->nrun)
-            memcpy(nr, l->runs, l->nrun * sizeof(cc::InitializerRun));
-        l->runs = nr;
-        l->caprun = ncap;
-    }
     /* earlier runs this one covers are dropped, never evaluated (clang);
 	   none can be when the run starts past all of them (the usual in-order
 	   case: no scan, so a long list stays linear) */
     if (lo < l->max) {
         uint32_t k = 0;
 
-        for (const auto &run : l->runs_range())
+        for (const auto &run : l->runs)
             if (!(run.lo >= lo && run.hi <= hi))
                 l->runs[k++] = run;
-        l->nrun = k;
+        l->runs.resize(k);
     }
     if (sub && lo != hi)
         sub->shared = true;
-    l->runs[l->nrun++] =
-        VCC_LITERAL(cc::InitializerRun, (uint32_t)lo, (uint32_t)hi, node, sub);
+    l->runs.push_back({.lo = static_cast<uint32_t>(lo),
+                       .hi = static_cast<uint32_t>(hi),
+                       .node = node,
+                       .sub = sub});
     common::keep_max(l->max, hi + 1);
 }
 
@@ -297,7 +275,7 @@ initializer_list_child(cc::Context *c, cc::InitializerList *l, uint64_t i)
     uint32_t old = 0;
 
     if (l->array) {
-        for (uint32_t k = i < l->max ? l->nrun : 0; k-- > 0;)
+        for (uint32_t k = i < l->max ? l->runs.size() : 0; k-- > 0;)
             if (l->runs[k].lo <= i && i <= l->runs[k].hi) {
                 if (l->runs[k].sub) {
                     cc::InitializerList *s = l->runs[k].sub;
@@ -919,7 +897,7 @@ static uint32_t initializer_list_finish(cc::Context *c, cc::InitializerList *l,
         ty = cc::type_array(c, AST_TYPE(c, ty)->base, l->max, 0);
     n = cc::node_new(c, cc::AstNodeInitializer, ty, loc);
     if (l->array) {
-        for (auto &run : l->runs_range()) {
+        for (auto &run : l->runs) {
             cc::InitializerRun *r = &run;
             uint32_t x = 0;
             if (r->sub) {

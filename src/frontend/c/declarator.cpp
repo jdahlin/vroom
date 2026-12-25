@@ -70,7 +70,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
     cc::scope_open(c);
     op->kr = false;
     if (!c->in_proto)
-        c->nptag = 0;
+        c->prototype_tags.clear();
     if (cc::token_is(c, lex::LexTokenRightParen)) {
         if (cc::keyword_map != cc::keyword_map_c23)
             fl |= cc::AstTypeFlagNoPrototype;
@@ -102,7 +102,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
         }
     } else {
         if (!c->in_proto)
-            c->nptag = 0;
+            c->prototype_tags.clear();
         c->in_proto++;
         for (;;) {
             cc::DeclarationSpecifiers ds;

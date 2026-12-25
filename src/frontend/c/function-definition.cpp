@@ -59,8 +59,8 @@ CC_PRIVATE void function_definition_parse(cc::Context *c, uint32_t s,
         cc::symbol_bind(c, p);
     }
     if (!d->kr) /* tags from the parameter list (clang: visible in the body; not K&R's) */
-        for (uint32_t i = 0; i < c->nptag; i++)
-            cc::symbol_bind(c, c->ptag[i]);
+        for (uint32_t tag : c->prototype_tags)
+            cc::symbol_bind(c, tag);
     c->in_loop = c->in_switch = 0;
     c->in_proto = 0, c->uv_any = 0, c->nuv = 0, c->cnd = 0, c->uv_asg = 0;
     {
