@@ -205,11 +205,13 @@ VPRIV int orphan_section_rank(ld::Context *ctx, uint64_t flags, uint32_t type,
 }
 
 /* orphans sort by rank; .eh_frame_hdr and .eh_frame are lld synthetics, after
- * the input orphans of their rank, the header first */
-VPRIV uint64_t orphan_section_key(ld::Context *ctx, const ld::InputSection *is)
+ * the input orphans of their rank, the header first (flags, type: those of the
+ * output section) */
+VPRIV uint64_t orphan_section_key(ld::Context *ctx, const ld::InputSection *is,
+                                  uint64_t flags, uint32_t type)
 {
     auto r = static_cast<unsigned>(ld::orphan_section_rank(
-        ctx, is->flags, is->type,
+        ctx, flags, type,
         ctx->dyn.deflayout ? ld::default_output_section_name(is->name)
                            : is->name));
     unsigned syn = 0;
@@ -234,13 +236,15 @@ VPRIV int rank_proximity(int a, int b)
     return std::countl_zero(static_cast<unsigned>(a ^ b));
 }
 
-/* the rank of a script output section, from its first input section */
+/* the rank of an output section: that of the orphans it was made for, or from its first input section */
 VPRIV int output_section_rank(ld::Context *ctx, uint32_t oi)
 {
     ld::OutputSection *os = &ctx->script.sections.v[oi];
     for (const auto &command : os->commands)
         if (command.kind == ld::LdCommandInputSectionDescription &&
             ctx->script.input_descriptions.v[command.index].sections.n) {
+            if (os->orphan_rank)
+                return os->orphan_rank;
             ld::InputSection *is =
                 &ctx->inputs.sections
                      .v[ctx->script.input_descriptions.v[command.index]

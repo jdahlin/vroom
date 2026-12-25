@@ -176,6 +176,9 @@ by its effect, whoever found it and however sure it is.
   template<class> friend struct P; Bs() = default; ~Bs() = default; Bs(const Bs &) = default; };` with `struct P : private Bs<U>`,
   copied.  Also `struct G { int *p; G(const G &) = delete; }; G g{&n};` is an aggregate in C++17.  *Validate:* the headers with
   `-fsema2 -std=gnu++17`.
+- [ ] **R24-153 [R] as: `.section NAME,FLAGS,TYPE,unique,N` is the section NAME, not one of its own.**  Its contents and flags are
+  joined with the others' (`.section .data.rel.ro,"a",@progbits,unique,1` before a writable one makes that read-only).
+  Validated by: a `vas-obj` case with two unique sections of a name, clang's object.
 - [ ] **R24-128 [R] sema2: a trailing-return-type does not see the closure's copies**: `[x]() -> decltype((x))` returns
   `int &` for `const int &` ([expr.prim.id.unqual]/2).  The first analysis is right.  *Validate:* a `cxx/run` program under `-fsema2`.
 - [ ] **R24-127 [R] C++, first analysis: an unnamed pack of a variadic class template in a lambda is C's ellipsis**:

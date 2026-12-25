@@ -217,6 +217,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
   vcc_test(vlink-shared-run "x86;fast" ${OUT}/vlink-shared-program)
   vcc_test_properties(vlink-shared-run PROPERTIES FIXTURES_REQUIRED vlink-shared-program PASS_REGULAR_EXPRESSION
     "lib ctor\ntls=7\n123 len=3 hook=1 data=11/11 app=42 weak=0 s=1\n11\nlib dtor")
+  # an output section's place is by the flags of all its inputs
+  vcc_test(vlink-relro-read-only-program "x86;fast" ${OUT}/v++ -O1 -fPIE -pie ${shared_dir}/relro-read-only.s
+    ${shared_dir}/relro-read-only.c -o ${OUT}/vlink-relro-read-only-program)
+  vcc_test_properties(vlink-relro-read-only-program PROPERTIES FIXTURES_SETUP vlink-relro-read-only-program)
+  vcc_test(vlink-relro-read-only-run "x86;fast" ${OUT}/vlink-relro-read-only-program)
+  vcc_test_properties(vlink-relro-read-only-run PROPERTIES FIXTURES_REQUIRED vlink-relro-read-only-program
+    PASS_REGULAR_EXPRESSION "started\none\ntwo\n41\n")
 endif()
 
 # A suite of `vtest NAME`: collected, built, run and judged by one tool, no Python, no other
