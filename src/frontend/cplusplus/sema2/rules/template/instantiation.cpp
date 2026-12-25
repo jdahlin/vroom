@@ -236,8 +236,8 @@ void TemplateRules::define_later(Function used, Location at)
     Specializations(context).instantiation(used, Instantiation::Used);
     context.used_instantiations.append({.function = used.index(),
                                         .depth = context.instantiation_depth,
-                                        .within = context.defining_use,
-                                        .at = at});
+                                        .at = at,
+                                        .within = context.defining_use});
 }
 
 /* the functions a defaulted comparison calls, used now that it is (one
