@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [expr.add] a pointer plus or minus an integer, the difference
    of two pointers, [expr.rel] and [expr.eq] comparisons of pointers and
    with a null pointer constant, [expr.sub] E1[E2] (either way round, a

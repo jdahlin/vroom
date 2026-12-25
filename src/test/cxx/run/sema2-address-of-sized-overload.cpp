@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:gnu_attributes]: a function with a pass_object_size parameter has no address, so a cast to an integer or an object pointer chooses the other (glibc's fortified printf) */
 extern "C" int print(const char *, ...) { return 5; }
 extern "C" __attribute__((overloadable)) inline int print(const char *const __attribute__((pass_object_size(1))) f, ...)

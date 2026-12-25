@@ -502,7 +502,8 @@ Failed InitializationRules::excess_elements(Location at)
 Checked InitializationRules::check_narrowing(Type destination,
                                              Expression source)
 {
-    if (tried)
+    /* ([diff.cpp03.dcl.dcl]: narrowing is an error since C++11) */
+    if (tried || !context.has(LanguageFeature::ListInitialization))
         return done;
     Type from_type = source.type().unqualified();
     Type to_type = destination.unqualified();
@@ -858,6 +859,30 @@ Expression InitializationRules::moved(Context &context, Expression operand)
         ConversionKind::Identity, WrittenCast::Implicit);
 }
 
+/* [except.spec]/6: whether the call of a trivial copy or move member stays one
+   in an unevaluated operand: a noexcept-expression asks for the exception
+   specification it was defaulted with */
+bool InitializationRules::call_measured(Function trivial) const
+{
+    ParameterList parameters = trivial.parameters();
+    return context.within.unevaluated && parameters.noexcept_written() &&
+           (parameters.exception_state() != ExceptionState::Known ||
+            !parameters.non_throwing());
+}
+
+/* [impl.clang]: before C++11 an implicit move is made only by a constructor
+   that takes an rvalue reference (a trivial one, the bytes, by any) */
+static bool takes_rvalue(Expression copied)
+{
+    if (copied.kind() != ExpressionKind::Construct)
+        return true;
+    ParameterList parameters = copied.called().parameters();
+    if (parameters.empty())
+        return false;
+    auto reference = (*parameters.begin()).type.as_reference();
+    return reference && !reference->is_lvalue();
+}
+
 /* [stmt.return]/2, [class.copy.elision]/3: an implicitly movable entity
    returned by value: "overload resolution to select the constructor for the
    copy ... is first performed as if the expression or operand were an
@@ -890,15 +915,18 @@ Analysed<Expression> InitializationRules::returned_value(Type returns,
         /* ("If the first overload resolution fails": one that chose a deleted
            or an inaccessible function did not) */
         bool deleted = false;
+        bool moves = true;
         auto made = well_formed(context, [&] {
             Diagnostics::Trap trap(context);
             auto result = copy_initialize(returns, xvalue);
             deleted = trap.chose_deleted();
+            if (result && !context.has(LanguageFeature::RvalueReferences))
+                moves = takes_rvalue(*result);
             return result;
         });
         if (!made)
             return made.failure();
-        if (*made || deleted)
+        if ((*made && moves) || deleted)
             operand = xvalue;
     }
     return copy_initialize(returns, operand);
@@ -1864,7 +1892,8 @@ InitializationRules::converted_constant(Type destination, Expression value,
                                   from, to);
     /* (narrowing judged on the value before it is converted, so the
        conversion's own change-of-value warning is not given too) */
-    if (from.is_integral() && to.is_integral()) {
+    if (context.has(LanguageFeature::ListInitialization) &&
+        from.is_integral() && to.is_integral()) {
         FundamentalType f = from.fundamental_type();
         FundamentalType t = to.fundamental_type();
         auto own = copy_initialize(from, value);

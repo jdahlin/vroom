@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 recovery (doc/PLAN-sema2-recovery.md, SR1): a block goes on after
    a refused statement, and reports every refusal */
 

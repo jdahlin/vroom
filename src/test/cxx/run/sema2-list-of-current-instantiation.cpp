@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [dcl.type.auto.deduct]/4, [temp.dep.type]/1: the std::initializer_list deduced
    from objects of the class template itself, its nested class or enumeration, a
    function template's local class or this is dependent: it is made at

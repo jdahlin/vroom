@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [over.ics.rank]/3.2.2: conversions of one rank are told apart by paragraph
    4's rules (derived-to-base, bool, fixed underlying types) before /3.2.3
    prefers an rvalue reference bound to an rvalue */

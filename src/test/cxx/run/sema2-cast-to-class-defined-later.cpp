@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.res]/8: T(e) of a class not yet defined, e type-dependent, waits for the instantiation, when an explicit specialization has defined it */
 template <class T> struct Tag; struct Obj {};
 template <class T> struct Impl { T v; template <class U> U cast() const { return static_cast<U>(Tag<Obj>(v)); } };

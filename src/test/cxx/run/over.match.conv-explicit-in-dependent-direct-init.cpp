@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [over.match.conv]/1, [class.conv.fct]/2: a dependent value in parentheses direct-initializes: an explicit
 // conversion function is a candidate in the instantiation too (gtest's AssertionResult)
 extern "C" int printf(const char *, ...);

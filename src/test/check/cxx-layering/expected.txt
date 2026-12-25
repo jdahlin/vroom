@@ -1,16 +1,9 @@
 exit 1
-src/frontend/cplusplus/parser/expr/a.cpp:1: a parser file includes semantic analysis (move the code to sema/, or ask through cplusplus-internal.h)
-src/frontend/cplusplus/parser/expr/a.cpp:2: a parser file includes semantic analysis (move the code to sema/, or ask through cplusplus-internal.h)
-src/frontend/cplusplus/parser/expr/a.cpp:3: a parser file includes semantic analysis (move the code to sema/, or ask through cplusplus-internal.h)
-src/frontend/cplusplus/parser/expr/a.cpp:4: a parser file includes semantic analysis (move the code to sema/, or ask through cplusplus-internal.h)
-src/frontend/cplusplus/lexer/b.h:1: a parser file includes semantic analysis (move the code to sema/, or ask through cplusplus-internal.h)
-src/frontend/cplusplus/emit/x/e.cpp:1: includes the C-AST lowering (lower/), which is deleted at U6
-src/frontend/cplusplus/emit/x/e.cpp:2: includes the C-AST lowering (lower/), which is deleted at U6
-src/frontend/cplusplus/emit/x/e.cpp:3: includes the C-AST lowering (lower/), which is deleted at U6
-src/frontend/cplusplus/emit/x/e.cpp:4: includes the C-AST lowering (lower/), which is deleted at U6
-src/frontend/cplusplus/abi/f.inc:1: includes the C-AST lowering (lower/), which is deleted at U6
-src/frontend/cplusplus/sema2/rules/r.cpp:1: sema2 includes the old analysis (it uses none of it: doc/PLAN-sema2.md)
-src/frontend/cplusplus/sema2/rules/r.cpp:2: sema2 includes the old analysis (it uses none of it: doc/PLAN-sema2.md)
+src/frontend/cplusplus/parser/expr/a.cpp:1: a parser file includes semantic analysis (move the code to sema2/, or ask through cplusplus-internal.h)
+src/frontend/cplusplus/parser/expr/a.cpp:2: a parser file includes semantic analysis (move the code to sema2/, or ask through cplusplus-internal.h)
+src/frontend/cplusplus/parser/expr/a.cpp:3: a parser file includes semantic analysis (move the code to sema2/, or ask through cplusplus-internal.h)
+src/frontend/cplusplus/parser/expr/a.cpp:4: a parser file includes semantic analysis (move the code to sema2/, or ask through cplusplus-internal.h)
+src/frontend/cplusplus/lexer/b.h:1: a parser file includes semantic analysis (move the code to sema2/, or ask through cplusplus-internal.h)
 src/frontend/cplusplus/sema2/lower/l.cpp:1: sema2's lower/ includes rules/: rules and lowering know nothing of each other: sema2.cpp joins them (doc/PLAN-sema2.md, "Layers")
 src/frontend/cplusplus/sema2/model/m.h:1: sema2's model/ includes storage/: a handle's header names no record (doc/PLAN-sema2.md, "Layers")
 src/frontend/cplusplus/sema2/rules/basic/t.cpp:2: sema2's rules/ includes lower/: rules and lowering know nothing of each other: sema2.cpp joins them (doc/PLAN-sema2.md, "Layers")
@@ -26,4 +19,4 @@ src/frontend/cplusplus/sema2/rules/declaration/declarations.h:29: `const Scope a
 src/frontend/cplusplus/sema2/rules/declaration/declarations.h:30: `ScratchFrame<Type> types{context.scratch};`: DeclarationRules holds the context alone: an operation's state is its own or an argument (doc/PLAN-sema2-declarations.md)
 src/frontend/cplusplus/sema2/rules/module/m.cpp:1: defines a method of DeclarationRules, whose are in rules/declaration/ (doc/PLAN-sema2-declarations.md)
 src/frontend/cplusplus/sema2/rules/module/m.cpp:6: defines a method of DeclarationRules, whose are in rules/declaration/ (doc/PLAN-sema2-declarations.md)
-cxx-layering: 2 parser files, 5 include(s) of sema; 2 emit/abi files, 5 include(s) of lower/; 15 sema2 files, 2 include(s) of sema, 5 across its layers, 4 record(s) written past their owner, 4 field(s) and 2 method(s) of DeclarationRules out of place
+cxx-layering: 2 parser files, 5 include(s) of sema2; 5 across sema2's layers, 4 record(s) written past their owner, 4 field(s) and 2 method(s) of DeclarationRules out of place

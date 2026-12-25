@@ -6,7 +6,7 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O2
- * FLAGS: -std=c++20 -fsema2
+ * FLAGS: -std=c++20
  * MATCH: _Z3addee: faddp
  * MATCH: _Z3mulee: fldt
  * MATCH: _Z3addgg: __addtf3

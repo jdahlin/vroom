@@ -304,8 +304,13 @@ Checked LambdaRules::declarator_specifiers(LambdaDeclarator declared,
     }
     lambda.mutable_ = static_cast<bool>(specifiers.mutable_);
     if (specifiers.throws) {
-        FunctionParameters unused;
-        DeclarationRules(context).dynamic_exceptions(specifiers.throws, unused);
+        FunctionParameters thrown;
+        DeclarationRules rules(context);
+        rules.dynamic_exceptions(specifiers.throws, thrown);
+        if (Checked checked = rules.unexpected_exceptions(
+                context.location(specifiers.throws), thrown);
+            !checked)
+            return checked;
     }
     if (specifiers.static_)
         if (Checked checked =

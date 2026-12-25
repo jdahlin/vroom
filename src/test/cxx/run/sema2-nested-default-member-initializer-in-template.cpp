@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.mem]/6: in a class template too, a nested class's default member
    initializer waits for the outermost class: it names a later member, and
    one that needs the enclosing template's own initializers (libc++'s

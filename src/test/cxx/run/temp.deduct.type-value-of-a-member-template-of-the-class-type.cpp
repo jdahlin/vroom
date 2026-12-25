@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.deduct.type]/17: a value deduced for a member template's parameter whose type the class's arguments give is
 // of exactly that type
 extern "C" int printf(const char *, ...);

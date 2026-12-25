@@ -1,5 +1,3 @@
-/* cxx-run-xfail: x86-64 -O0 symbols differ from clang's (TODO.md: C++ x86-64 -O0 symbol attributes) */
-/* cxx-run-xfail-levels: 0 */
 // [impl.clang] the closure type of a namespace-scope inline variable's
 // initializer as a template argument: its data-member-prefix makes it a
 // <nested-name>, N 6bottom M UlvE_ E, and a substitution candidate after.

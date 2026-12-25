@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* [temp.deduct]/2, [temp.expl.spec]: a member template specialized by explicit
    arguments of a pack whose types are the class template's */
 template<typename ...T> struct A { template <T... V> void f(int i, int (&... arr)[V]); template <T... V> static int k(); template <class U, T... V> void m(U, int (&...arr)[V]); };

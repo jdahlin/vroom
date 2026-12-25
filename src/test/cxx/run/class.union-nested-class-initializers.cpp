@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.union.anon]/4: "At most one variant member of a union may have a
    default member initializer.": the members of a class nested in it are no
    variants of it, whether or not that class has a name */

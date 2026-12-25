@@ -920,17 +920,12 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                             "an undeclared name",
                             "basic.lookup.unqual", position);
                     /* [temp.names]/2: N::B<int> with N::B no template */
-                    if (tokens.files.behavior.sema2 && length > 1 &&
-                        at(PreprocessingOpOrPunc::Less, length))
+                    if (length > 1 && at(PreprocessingOpOrPunc::Less, length))
                         return violates("a declarator after a type-name that "
                                         "names no template",
                                         "temp.names", position + length);
                     return beyond_this_step();
                 }
-                /* in an expression's type-id (a cast, new T[n]), what
-                   follows is read by what the name is */
-                if (facts.type_specifier_seq)
-                    unknown_name = true;
                 break;
             } else {
                 break; /* a declarator-id, or a constructor's */

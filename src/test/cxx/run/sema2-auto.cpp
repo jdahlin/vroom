@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [dcl.type.auto.deduct] a variable's auto deduced from its
    initializer as from a call: cv auto, cv auto *, cv auto & and auto &&,
    arrays and functions decayed, top-level cv-qualifiers dropped */

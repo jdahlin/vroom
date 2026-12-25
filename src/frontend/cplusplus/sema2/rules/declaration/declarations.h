@@ -327,6 +327,7 @@ class DeclarationRules
     Checked parameter_not_redeclared(SyntaxElement id);
     Checked controlling_not_redeclared(SyntaxElement id);
     void dynamic_exceptions(SyntaxElement written, FunctionParameters &list);
+    Checked unexpected_exceptions(Location at, const FunctionParameters &list);
     [[nodiscard]] Checked explicit_specifier(ExplicitSpecifier written,
                                              DeclSpecifiers &specifiers);
     void declared_explicit(Function declared, const DeclSpecifiers &specifiers);

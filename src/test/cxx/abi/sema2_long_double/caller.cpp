@@ -1,6 +1,6 @@
 /* abi-cxx-x86_64: also built and run for x86-64 Linux */
 /* vcc-skip-arm64: __float128 is x86-64's */
-/* abi-vflags: -std=c++20 -fsema2 */
+/* abi-vflags: -std=c++20 */
 #include "shared.h"
 
 extern "C" int printf(const char *, ...);

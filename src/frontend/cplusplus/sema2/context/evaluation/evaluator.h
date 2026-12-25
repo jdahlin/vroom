@@ -231,7 +231,7 @@ class Evaluator
     {
         return trace_values[i];
     }
-    /* the nodes asked for, of -fcxx-sema2-statistics */
+    /* the nodes asked for, of -fcxx-analysis-statistics */
     uint64_t visits() const
     {
         return visit_count;

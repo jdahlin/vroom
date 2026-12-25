@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-requires: os!=windows */
 // [impl.clang] A virtual function known to be the final overrider is called directly, at every level.  WebKit's
 // destroying operator delete relies on it: the object of a final class is destroyed, then asked for its count, when its

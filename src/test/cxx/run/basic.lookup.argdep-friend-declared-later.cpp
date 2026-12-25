@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [namespace.memdef]/3, [temp.dep.candidate]/1: a friend that its namespace
 // declares only after a template's definition is found by argument-dependent
 // lookup where the template is instantiated, once, beside overloads that

@@ -1,4 +1,0 @@
-cxx-aggregate-lost-member.cpp:5:14: error: the type of a non-static data member shall not be an incomplete type ([class.mem])
-    5 |   Incomplete i;
-      |              ^
-1 error generated.

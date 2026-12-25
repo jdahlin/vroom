@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [over.match.list]/1: V { { S { "x" } } } copies the S, whose constructor may be explicit; [impl.clang]: an
 // explicit constructor is no conversion of a list
 namespace std { template <class E> class initializer_list { const E *first; decltype(sizeof 0) count; public: constexpr decltype(sizeof 0) size() const { return count; } constexpr const E *begin() const { return first; } }; }

@@ -98,6 +98,11 @@ Analysed<Type> DeclarationRules::bound_names(Written written, Type type,
                      .failed = {}};
     syntax::StructuredBindingParts parts =
         syntax::structured_binding_parts(written, &found);
+    if (!context.has(LanguageFeature::StructuredBindings))
+        context.extension_warning(
+            context.location(syntax::structured_binding_first(written)),
+            "c++17-extensions",
+            "structured binding declarations are a C++17 extension");
     /* [ext:clang_empty_structured_binding] */
     if (names->empty())
         context.extension_warning(

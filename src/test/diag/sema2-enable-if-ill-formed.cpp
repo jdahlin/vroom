@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [ext:gnu_attributes] clang's enable_if and unavailable: calls that find
    every function disabled, conditions that are never constant, addresses
    that are not always enabled, and uses of an unavailable function */

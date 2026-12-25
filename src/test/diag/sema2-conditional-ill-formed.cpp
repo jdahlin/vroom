@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [expr.cond], [expr.type]/3: what a conditional and the comparisons
    refuse */
 struct A { int v; };

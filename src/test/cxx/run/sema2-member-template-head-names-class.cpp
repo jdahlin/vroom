@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.mem]/1, [temp.dep.type]/1: in a member template's own head outside the class, the class template with its parameters is the class */
 enum class Mode { minor, major };
 template <Mode m> struct Visitor {

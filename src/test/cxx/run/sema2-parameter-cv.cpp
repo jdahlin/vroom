@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-units: sema2-parameter-cv-other.cpp */
 /* sema2: [dcl.fct]/5, a parameter's top-level cv-qualifiers are not
    part of the function's type: `second` is declared here with int

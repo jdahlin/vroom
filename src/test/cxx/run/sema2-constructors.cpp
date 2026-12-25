@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [class.ctor], [class.base.init]: constructors declared in and out
    of their class, overloaded; ctor-initializers for members and bases, in
    declaration order whatever the order written ([class.base.init]/13);

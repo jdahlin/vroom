@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2 [expr.const]: constructors, destructors, class values, unions and
    mutable members in a constant expression.  The exit status is the number
    of wrong values */

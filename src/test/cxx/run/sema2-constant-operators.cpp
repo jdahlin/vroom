@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: the operators in constant expressions ([expr.const]): constexpr
    and const integral variables folded at compile time, static
    initializers emitted with their values; the exit

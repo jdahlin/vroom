@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [expr.prim.lambda.capture]/15: an implicit capture by copy in a generic lambda uses the copy constructor where the
 // lambda is written, which is defined for it
 extern "C" int printf(const char *, ...);

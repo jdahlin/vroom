@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.variadic]/5: a pack named in the template arguments of a
 // qualified name of an unknown specialization is expanded by the ellipsis
 // behind the call of it

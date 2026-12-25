@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [temp.names]/7: a dependent constrained alias's check kept with
    the member or statement that instantiation visits: none of an unused
    body or a discarded statement is checked */

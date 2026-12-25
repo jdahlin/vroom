@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [dcl.constinit]/1: a block-scope thread_local variable has thread storage
    duration without being written static */
 static int &counter()

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fms-compatibility */
+/* cxx-run-flags: -std=c++20 -fms-compatibility */
 // [impl.clang] -fms-compatibility: a dependent base class is not examined before the namespaces
 extern "C" int printf(const char *, ...);
 namespace units { template <class V> struct Length { static constexpr int id = 5; }; }

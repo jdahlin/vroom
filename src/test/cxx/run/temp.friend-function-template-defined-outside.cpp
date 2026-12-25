@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.friend]: a function template a class template befriends, defined outside it: its parameters are
 // its own, also where a specialization of the class was made before the definition
 extern "C" int printf(const char *, ...);

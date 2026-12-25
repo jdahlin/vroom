@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -w */
+/* cxx-run-flags: -std=c++20  -w */
 /* [namespace.qual]/1: std::source_location found through an inline namespace,
    as libc++ declares it */
 namespace std

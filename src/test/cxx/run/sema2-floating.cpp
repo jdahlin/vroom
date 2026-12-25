@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: float and double: literals, [conv.fpprom], [conv.fpconv],
    [conv.fpint], [conv.bool], the usual arithmetic conversions, the
    operators, constants folded and objects of static storage duration */

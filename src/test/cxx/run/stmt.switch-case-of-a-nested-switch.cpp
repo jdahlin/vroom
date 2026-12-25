@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [stmt.switch]: a case label belongs to the innermost switch: statements after a return that hold only a
 // nested switch's are not reached, and the variables declared there have a place all the same
 extern "C" int printf(const char *, ...);

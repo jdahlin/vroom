@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.fct.default]: ill-formed default arguments and calls, on clang's
    lines */
 void a(int x = 1, int y);

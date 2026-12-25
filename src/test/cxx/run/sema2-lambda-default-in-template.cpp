@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.inst]/3, [dcl.fct.default]/9: a lambda in a default member initializer
    or a default argument of a class in a template (a local class, one nested in
    it, a member of a class template, a class in a generic lambda) is one

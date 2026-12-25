@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.access]/1, /4: a member template and a static member function chosen
    by a qualified name have their access; [temp.mem]/2, [over.load]/2.2 */
 class Access {

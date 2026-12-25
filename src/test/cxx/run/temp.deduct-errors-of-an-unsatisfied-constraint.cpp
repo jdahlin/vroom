@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.constr.constr]: errors inside a constraint that is not satisfied are its answer, not the enclosing
 // question's: neither the trait nor the implicit copy fails for them (WebKit's LengthPercentage)
 extern "C" int printf(const char *, ...);

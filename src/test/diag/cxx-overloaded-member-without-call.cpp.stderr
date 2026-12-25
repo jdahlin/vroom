@@ -1,4 +1,5 @@
-cxx-overloaded-member-without-call.cpp:6:19: error: a non-static member function named by a class member access can be used only as the left-hand operand of a member function call ([expr.ref])
+cxx-overloaded-member-without-call.cpp:6:19: error: reference to non-static member function must be called [expr.prim.id]
     6 |   C &g() { return m; }
       |                   ^
 1 error generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

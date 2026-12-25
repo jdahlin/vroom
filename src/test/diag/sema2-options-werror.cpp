@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -Werror -Wno-error=constant-conversion */
+/* diag-vxx-flags: -std=c++20  -Werror -Wno-error=constant-conversion */
 /* sema2: -Werror, but for a group and what a pragma makes a warning */
 struct Pair {
     int a, b;

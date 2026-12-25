@@ -1,7 +1,0 @@
-cxx_lambda_unevaluated.cpp:4:16: error: lambda expression in an unevaluated operand ([expr.prim.lambda])
-    4 | int a = sizeof([] { return 0; }());
-      |                ^
-cxx_lambda_unevaluated.cpp:5:10: error: lambda expression in an unevaluated operand ([expr.prim.lambda])
-    5 | decltype([] { return 1; }()) b;
-      |          ^
-2 errors generated.

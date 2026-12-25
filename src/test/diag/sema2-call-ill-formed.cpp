@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [over.match.viable], [basic.lookup.unqual], [stmt.return],
    [dcl.constexpr]: calls that are ill-formed */
 int f(int a, int b);

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [expr.const]/5: const, volatile and past-the-end objects in constant
    evaluation */
 namespace n1

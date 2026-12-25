@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [ext:clang_type_traits]: clang's errors, and what sema2 refuses of the
    traits rather than answering */
 struct B {};

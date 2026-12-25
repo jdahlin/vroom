@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.constr.atomic]/3: a concept's argument that does not substitute (UC<SR> violates UC's own constraint) leaves
 // the constraint not satisfied
 template<class T, class U> concept same = __is_same(T, U);

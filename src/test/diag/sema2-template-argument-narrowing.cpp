@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [temp.arg.nontype]/2, [expr.const]/10: a non-type template argument is
    a converted constant expression: no narrowing integral conversion (an
    explicit argument, a default argument, a class template's argument) and

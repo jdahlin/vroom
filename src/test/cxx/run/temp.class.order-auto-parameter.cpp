@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.class.order]/1: a partial specialization for a class template's
 // specializations over a placeholder non-type parameter (Length<R, V>) is
 // more specialized than a constrained one for any type, in either order

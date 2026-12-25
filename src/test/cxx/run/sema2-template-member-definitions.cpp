@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.mem.func]/1: members of a class template defined outside it,
    the parameters named as the definition names them, and the names of
    the class in their declarators */

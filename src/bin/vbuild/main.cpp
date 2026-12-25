@@ -5,7 +5,6 @@
 #include "vbuild.h"
 
 #if defined(__GLIBC__)
-#include <malloc.h>
 #endif
 #include <cstdio>
 #include <cstdlib>
@@ -31,8 +30,6 @@ static void usage()
         "  -n             dry run (don't run commands but act like they "
         "succeeded)\n"
         "  -v             show all command lines while building\n"
-        "  --shared-prefix\n"
-        "                 fork compiles that share headers from one process\n"
         "  -d MODE        explain, or report=FILE (each edge's kind, time, "
         "peak memory)\n"
         "  -t TOOL        commands, compdb, targets, classify, recompact, "
@@ -196,19 +193,6 @@ static int tool(State &state, const std::string &name,
     return 1;
 }
 
-/* The members of a shared prefix compile as threads of this process, so a
-   mapping or unmapping by one holds up the page faults of all (the kernel's
-   one lock per address space).  malloc is told to keep what it has: freed
-   memory is not handed back and taken again by the next compile. */
-static void keep_heap_mapped()
-{
-#if defined(__GLIBC__)
-    mallopt(M_TOP_PAD, 128 << 20);
-    mallopt(M_TRIM_THRESHOLD, 256 << 20);
-    mallopt(M_MMAP_THRESHOLD, 32 << 20);
-#endif
-}
-
 int main(int argc, char **argv)
 {
     // vbuild again, as the compiler and linker of one edge (build.cpp)
@@ -263,9 +247,6 @@ int main(int argc, char **argv)
             opts.dry_run = true;
         } else if (a == "-v" || a == "--verbose") {
             opts.verbose = true;
-        } else if (a == "--shared-prefix") {
-            opts.shared_prefix = true;
-            keep_heap_mapped();
         } else if (a == "--quiet") {
         } else if (a.rfind("-d", 0) == 0) {
             std::string mode = value("-d");

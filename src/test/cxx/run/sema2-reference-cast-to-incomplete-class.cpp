@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [expr.cast]/4, [expr.reinterpret.cast]/11: a cast notation to a
    reference to an incomplete class is the reinterpret_cast, also of a
    member of an unrelated class */

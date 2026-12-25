@@ -851,6 +851,8 @@ class ExpressionRules
     Checked downcast(Location at, WrittenCast kinds, Class base, Class derived);
     Analysed<Expression> pointer_cast(Location at, Type to, Expression value,
                                       WrittenCast kinds);
+    /* a cast of a pointer to an integral type too small for it */
+    Failed loses_information(Location at, Type to);
     Analysed<Expression> pointer_integer_cast(Location at, Type to,
                                               Expression value,
                                               WrittenCast kinds);

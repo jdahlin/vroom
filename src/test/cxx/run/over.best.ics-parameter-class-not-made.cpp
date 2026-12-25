@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [over.best.ics]/4: no user-defined conversion to a converting constructor's
 // parameter is considered, so the parameter's class is not instantiated
 // ([temp.inst]/2): WTF's ValueOrReference<String>, String incomplete here

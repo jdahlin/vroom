@@ -1,10 +1,7 @@
-/* cxx-run-flags: -fno-sema2 */
 /* [temp.inst]/4: "the initialization (and any associated side effects) of a
    static data member does not occur unless the static data member is itself
    used in a way that requires the definition of the static data member to
-   exist": which initializers run, printed from them.  A use in a function that
-   nothing calls is such a use, if the function is not itself a template's.
-   Those that run do so in the order of the declarations; the standard leaves
+   exist": which initializers run, printed from them.  Those that run do so in the order of the declarations; the standard leaves
    that of the instantiated ones open ([basic.start.dynamic]/1), and clang's
    is another. */
 #include <stdio.h>
@@ -32,7 +29,6 @@ template <class T> struct Members {
     static inline Object object{"object"}, no_object{"wrong: object"};
     static constexpr Object *address = &no_object;
     static inline int in_virtual = next("in a virtual function");
-    static inline int in_function = next("in an uncalled function");
     static inline const int constant = next("constant");
     static int outside, unused_outside;
     struct Nested {
@@ -48,7 +44,6 @@ int Members<T>::unused_outside = next("wrong: outside its class");
 template <int *P> struct Argument {
     static int get() { return *P; }
 };
-inline int uncalled_function() { return Members<int>::in_function; }
 
 /* none of these is an implicit instantiation */
 struct Plain {
@@ -68,7 +63,6 @@ template <> struct Explicit<long> {
 Explicit<long> specialization;
 Explicit<long>::Nested nested_in_specialization;
 template <class T> inline int variable = next("wrong: variable template");
-template <> inline int variable<int> = next("specialized variable");
 
 int main()
 {

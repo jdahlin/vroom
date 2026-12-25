@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.abstract]/2, [class.base.init]: a braced mem-initializer of an
    abstract base whose arguments a template's specialization makes */
 struct Interface {

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [ext:clang_vla] clang's warning and its notes, and its errors
    where a variable length array may not be */
 int n = 3;

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.virtual], [dcl.fct.spec], [class.pre]/5: virtual, override and
    final where they cannot be, an override of a final function or of
    another return type, a base marked final */

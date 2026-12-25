@@ -106,7 +106,7 @@ uint32_t Analysis::finish(Optional<cc::Context &> unit, const char *main_path)
     Lowering lowering(s.context, back_end);
     lowering.translation_unit(main_path);
     if (s.statistics)
-        dprintf(s.errfd, "sema2-statistics: constant-visits\t%llu\n",
+        dprintf(s.errfd, "analysis-statistics: constant-visits\t%llu\n",
                 static_cast<unsigned long long>(lowering.constant_visits()));
     return s.context.errors();
 }
