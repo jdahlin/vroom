@@ -180,6 +180,11 @@ void ConstantExpressionRules::note(const EvaluationResult &result,
     case Violation::InitializerNotConstant:
         note_read(result, "initializer of '{}' is not a constant expression");
         return;
+    case Violation::DestroyedBefore:
+        note_at(result,
+                "destroying object '{}' whose lifetime has already ended",
+                result.variable->name());
+        return;
     case Violation::Modification:
         note_at(result,
                 "a constant expression cannot modify an object "

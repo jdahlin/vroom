@@ -1275,7 +1275,8 @@ ExpressionRules::unary_values(Location at, UnaryOperator op, Expression operand)
     /* [ext:gnu_complex]: + - and ~, the conjugate, of a complex value */
     if (type.as_complex())
         return new (context) UnaryExpression(at, op, *value, type);
-    Expression operand_value = conversions.promote_enumeration(*value);
+    Expression operand_value =
+        conversions.promote_half(conversions.promote_enumeration(*value));
     type = operand_value.type().unqualified();
     /* /8: "The operand of the unary - operator shall have arithmetic or
        unscoped enumeration type"; /10: "The operand of ~ shall have

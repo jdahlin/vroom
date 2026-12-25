@@ -152,6 +152,7 @@ static bool is_unconditional(const EvaluationResult &result)
     case Violation::StatedOfType:
     case Violation::MutableMember:
     case Violation::InactiveMember:
+    case Violation::DestroyedBefore:
     case Violation::Modification:
     case Violation::NonConstexprCall:
     case Violation::EnumerationRange:
@@ -225,7 +226,7 @@ EvaluationResult Evaluator::outermost(bool two_words, Run run)
         Restore<bool> another(defining, false);
         steps = 0;
         result = run();
-        if (auto made = memory.leaked(allocated); result && made)
+        if (auto made = memory.leaked(allocated); result && made && !may_leak)
             result = stated(context.expression(*made),
                             "allocation performed here was not deallocated");
     }

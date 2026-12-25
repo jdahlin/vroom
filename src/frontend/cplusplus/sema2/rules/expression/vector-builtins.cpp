@@ -269,8 +269,8 @@ ExpressionRules::lane_builtin(const BuiltinDescriptor &builtin, Location place,
                                builtin.spelling);
     /* (of half lanes the back end has code for the operations clang's
        headers use) */
-    if (is_half(element.representation()) && element.is_floating_point() &&
-        !has_half_code(op))
+    if (is_half_format(element.representation()) &&
+        element.is_floating_point() && !has_half_code(op))
         return context.not_yet(place, "ext:clang_builtin_functions",
                                "a vector builtin of _Float16 or __bf16");
     if (vector)

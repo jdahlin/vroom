@@ -706,10 +706,82 @@ bool Evaluator::end_full_expression(uint32_t mark, Expression at)
     return true;
 }
 
+/* whether a part of the object of `type` at `offset` that is destroyed with
+   it has been: an element of an array, a subobject of a class whose
+   destructor is not trivial */
+bool Evaluator::part_destroyed(uint32_t object, Type type,
+                               uint32_t offset) const
+{
+    if (auto array = type.as_array()) {
+        auto layout = context.layout(array->element());
+        for (uint32_t i = 0; layout && i < array->bound(); i++)
+            if (part_destroyed(object, array->element(),
+                               offset +
+                                   i * static_cast<uint32_t>(layout->size)))
+                return true;
+        return false;
+    }
+    auto c = type.as_class();
+    auto layout = context.layout(type);
+    if (layout && memory.subobject_ended(object, offset,
+                                         static_cast<uint32_t>(layout->size),
+                                         static_cast<bool>(c)))
+        return true;
+    if (!c || !may_need_destruction(type) || c->key() == ClassKey::Union)
+        return false;
+    bool ended = false;
+    for (BaseClass base : c->bases())
+        ended = ended ||
+                part_destroyed(object, Type::of_class(base.base),
+                               offset + static_cast<uint32_t>(base.offset));
+    for (Declaration d : c->members())
+        if (auto member = d.as_data_member(); member && !member->bit_width())
+            ended = ended || part_destroyed(object, member->type(),
+                                            offset + static_cast<uint32_t>(
+                                                         member->offset()));
+    return ended;
+}
+
+/* [basic.life]/9: "If a program ends the lifetime of an object of type T with
+   static ..., thread ..., or automatic ... storage duration and if T has a
+   non-trivial destructor, and another object of the original type does not
+   occupy that same storage location when the implicit destructor call takes
+   place, the behavior of the program is undefined" ([impl.clang]: whatever
+   T is) */
+bool Evaluator::still_there(uint32_t place)
+{
+    const ConstantMemory::Object &object = memory[place];
+    auto name = memory.named_by(place);
+    if (!name || object.temporary || object.alias)
+        return true;
+    Type type = context.bound_type(object.block.type);
+    /* ([impl.clang]: a definition's evaluation knows no destructor's object,
+       and ends with the first statement that has no value) */
+    if (defining && depth == 1 &&
+        (overlooked_count || innermost_element(type).as_class()))
+        return true;
+    if (memory.find(object.serial) &&
+        (!memory.any_part_ended() || !part_destroyed(object.serial, type, 0)))
+        return true;
+    auto variable = context.declaration(*name).as_variable();
+    if (!variable)
+        return true;
+    failure = {.status = EvaluationStatus::NotConstant,
+               .violation = Violation::DestroyedBefore,
+               .at = frame.call,
+               .place = variable->where(),
+               .variable = variable};
+    return false;
+}
+
 /* [stmt.jump]/2: the objects a scope declared end with it, in reverse */
 Evaluator::Flow Evaluator::leave(uint32_t mark, Flow flow)
 {
     for (uint32_t i = memory.top(); flow.jump != Jump::Failed && i-- > mark;) {
+        if (!still_there(i)) {
+            flow = failed();
+            break;
+        }
         if (!memory[i].destroyed)
             continue;
         memory[i].destroyed = false;

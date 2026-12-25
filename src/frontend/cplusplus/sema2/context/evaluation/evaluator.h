@@ -79,8 +79,10 @@ enum class Violation : uint8_t {
     /* `what`, whose {} is the expression's type: of a const or volatile
        object */
     StatedOfType,
-    Uninitialized,  /* [dcl.init]/12, of `variable` when it is one's */
-    MutableMember,  /* [expr.const]/5.9: `member` */
+    Uninitialized, /* [dcl.init]/12, of `variable` when it is one's */
+    MutableMember, /* [expr.const]/5.9: `member` */
+    /* [basic.life]/9: `variable`, or a part of it, where its scope ends */
+    DestroyedBefore,
     InactiveMember, /* [expr.const]/5.10: `member`; `active` is, or none */
 };
 
@@ -162,6 +164,9 @@ class Evaluator
     /* ... of a new-expression's bound or a value converted in a list, as
        constant as in a constant expression otherwise */
     EvaluationResult evaluate_operand(Expression prvalue);
+    /* [impl.clang]: the integer clang folds what is no constant expression
+       to, as static data's, and whatever it allocated */
+    EvaluationResult fold_integer(Expression prvalue);
     /* ... that a read of the variable `name` names is */
     EvaluationResult evaluate_read(Expression name);
     /* [impl.clang]: does __builtin_constant_p's operand have a value, the
@@ -372,6 +377,8 @@ class Evaluator
                           int64_t elements);
     Evaluated pointer_difference(Expression at, Type pointer,
                                  ConstantAddress left, ConstantAddress right);
+    Designated designated(ConstantAddress at, Type type) const;
+    Checked ordered(Expression at, ConstantAddress left, ConstantAddress right);
     Evaluated pointer_comparison(Expression at, BinaryOperator op,
                                  ConstantAddress left, ConstantAddress right);
     /* the array an element of type `element` is in */
@@ -482,6 +489,10 @@ class Evaluator
     void set_virtual_tables(ConstantAddress place, Class c, Class most_derived,
                             uint32_t offset);
     bool destroy(ConstantAddress place, Type type, Expression at);
+    /* no part of the object at `place` of the stack that ends with it has
+       ended before */
+    bool still_there(uint32_t place);
+    bool part_destroyed(uint32_t object, Type type, uint32_t offset) const;
     void destroyed_later(ConstantAddress object, Type type);
     /* the temporaries made since `mark` end with their full-expression */
     bool end_full_expression(uint32_t mark, Expression at);
@@ -674,6 +685,9 @@ class Evaluator
     /* inside a variable's initializer, where a failed read may depend on
        which variable is being evaluated ([expr.const]/5.8): no marks */
     bool in_initializer = false;
+    /* [expr.const]/5.18: what a new-expression allocated need not be
+       deallocated (fold_integer) */
+    bool may_leak = false;
     uint64_t visit_count = 0;
     uint32_t temporary_count = 0;
     EvaluationResult failure;

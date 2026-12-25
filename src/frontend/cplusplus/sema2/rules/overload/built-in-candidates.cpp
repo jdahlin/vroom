@@ -144,7 +144,7 @@ void BuiltInCandidates::add_types(Expression value, Operand &types)
         add_once(types.vectors, type);
     /* [impl.clang]: _Float16 and __bf16 are no candidate's types; an operand
        of one takes the promoted types */
-    if (is_half(type.fundamental_type()))
+    if (is_half_format(type.fundamental_type()))
         types.any_arithmetic = true;
     else if (type.is_floating_point())
         add_once(types.arithmetic, type);

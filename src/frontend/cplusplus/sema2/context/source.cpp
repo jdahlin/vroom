@@ -619,6 +619,7 @@ SourceReader::fundamental_layout(FundamentalType type) const
         break;
     case FundamentalType::Float16:
     case FundamentalType::Bfloat16:
+    case FundamentalType::Fp16:
         bytes = 2;
         break;
     case FundamentalType::Float:

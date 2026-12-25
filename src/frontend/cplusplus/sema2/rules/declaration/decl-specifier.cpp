@@ -39,7 +39,7 @@ static bool complex_part(FundamentalType part)
 {
     Type type = Type::fundamental(part);
     if (part == FundamentalType::Bool || part == FundamentalType::Bfloat16 ||
-        part == FundamentalType::Int128 ||
+        part == FundamentalType::Fp16 || part == FundamentalType::Int128 ||
         part == FundamentalType::UnsignedInt128 || is_bit_int(part))
         return false;
     return type.is_integral() || type.is_floating_point();
@@ -1624,6 +1624,11 @@ bool SimpleTypeKeywords::add(ExtensionKeyword keyword)
         return true;
     case ExtensionKeyword::Bfloat16:
         alone = FundamentalType::Bfloat16;
+        alone_count++;
+        return true;
+    /* [ext:clang_float16] */
+    case ExtensionKeyword::Fp16:
+        alone = FundamentalType::Fp16;
         alone_count++;
         return true;
     /* [ext:gnu_float128] */

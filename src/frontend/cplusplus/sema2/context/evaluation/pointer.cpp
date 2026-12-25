@@ -106,12 +106,24 @@ Evaluated Evaluator::pointer_difference(Expression at, Type pointer,
                                         ConstantAddress left,
                                         ConstantAddress right)
 {
-    if (left.same_place(right))
-        return value(0);
     bool numbered = numbers() && number_of(left) && number_of(right);
-    if (!numbered && !left.same_object(right))
+    bool same = left.same_place(right);
+    if (!numbered && !same && !left.same_object(right))
         return stated(at, "subtracted pointers are not elements of the same "
                           "array");
+    /* ([impl.clang]: what is folded takes the bytes between) */
+    if (!numbered && !folding() && !left.is_null()) {
+        FoundSubobject of_left, of_right;
+        Type element = pointer.as_pointer()->pointee();
+        if (array_of(left, element, of_left) &&
+            array_of(right, element, of_right) &&
+            (of_left.first != of_right.first ||
+             of_left.count != of_right.count))
+            return stated(at, "subtracted pointers are not elements of the "
+                              "same array");
+    }
+    if (same)
+        return value(0);
     auto layout = context.layout(pointer.as_pointer()->pointee());
     if (!layout || !layout->size)
         return unsupported(at, "a difference of these pointers");
@@ -140,6 +152,63 @@ bool Evaluator::of_weak(ConstantAddress address) const
     return context.declaration(address.declaration()).symbol_attributes().weak;
 }
 
+/* a pointer to `type` and where the subobject it designates, or is past the
+   end of, begins */
+Designated Evaluator::designated(ConstantAddress at, Type type) const
+{
+    Designated made{.offset = at.offset(), .type = type};
+    if (auto layout = context.layout(type); layout && at.is_past_end())
+        made.offset -= static_cast<uint32_t>(layout->size);
+    return made;
+}
+
+/* the type of what a pointer designates, of one to void what it was converted
+   from, when that is written */
+static Optional<Type> pointed_to(Expression e)
+{
+    auto pointer = e.type().as_pointer();
+    if (pointer && pointer->pointee().is_void())
+        pointer = e.without_conversions().type().as_pointer();
+    if (!pointer || pointer->pointee().is_void())
+        return none_value;
+    return pointer->pointee();
+}
+
+/* [expr.rel]/4: "if two pointers point to different non-static data members
+   of the same object ... the pointer to the later declared member is required
+   to compare greater ... provided neither member is a subobject of zero size
+   and their class is not a union", "Otherwise, neither pointer is required to
+   compare greater than the other": of a base class subobject and another;
+   [impl.clang]: of members with different access too, as before P1847R4 */
+Checked Evaluator::ordered(Expression at, ConstantAddress left,
+                           ConstantAddress right)
+{
+    auto root = root_type(left);
+    auto l = pointed_to(at.left());
+    auto r = pointed_to(at.right());
+    if (folding() || !root || !l || !r)
+        return done;
+    Divergence apart =
+        divergence(context, *root, designated(left, *l), designated(right, *r));
+    switch (apart) {
+    case Divergence::None:
+        return done;
+    case Divergence::Bases:
+        (void)stated(at, "comparison of addresses of subobjects of different "
+                         "base classes has unspecified value");
+        break;
+    case Divergence::BaseAndMember:
+        (void)stated(at, "comparison of address of base class subobject to "
+                         "field has unspecified value");
+        break;
+    case Divergence::Access:
+        (void)stated(at, "comparison of address of fields with differing "
+                         "access specifiers has unspecified value");
+        break;
+    }
+    return Failed{Failure::Diagnosed};
+}
+
 /* [expr.eq]/3, [expr.rel]/4 */
 Evaluated Evaluator::pointer_comparison(Expression at, BinaryOperator op,
                                         ConstantAddress left,
@@ -151,6 +220,8 @@ Evaluated Evaluator::pointer_comparison(Expression at, BinaryOperator op,
         uint32_t l = left.offset();
         uint32_t r = right.offset();
         bool holds = false;
+        if (!equality && l != r && !ordered(at, left, right))
+            return {};
         switch (op) {
         case BinaryOperator::Equal:
             holds = l == r;

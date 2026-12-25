@@ -221,7 +221,7 @@ Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
     if (which == FundamentalType::LongDouble ||
         which == FundamentalType::Float128)
         return valued(context.read_floating(from.bytes + offset, which));
-    if (which == FundamentalType::Float16 || which == FundamentalType::Bfloat16)
+    if (is_half_format(which))
         return value(context.half_kept(static_cast<uint16_t>(raw), which));
     if (which == FundamentalType::Float)
         return value(common::kept_of_float(static_cast<uint32_t>(raw)));
@@ -519,9 +519,7 @@ bool Evaluator::store(Expression at, ConstantAddress to, Type type,
     }
     if (FundamentalType which = type.representation();
         which == FundamentalType::LongDouble ||
-        which == FundamentalType::Float128 ||
-        which == FundamentalType::Float16 ||
-        which == FundamentalType::Bfloat16) {
+        which == FundamentalType::Float128 || is_half_format(which)) {
         context.write_floating(stored, which, bytes);
         memset(mask, 0xff, size);
         return true;
@@ -663,8 +661,12 @@ Evaluated Evaluator::locate_name(Expression name)
         return known;
     }
     if (auto layout = context.layout(variable->type());
-        layout && layout->size > ConstantAddress::size_limit)
-        return unsupported(name, "an object of this size");
+        layout && layout->size > ConstantAddress::size_limit) {
+        if (layout->size > UINT32_MAX ||
+            union_objects(variable->type()) != Optional<uint32_t>(0U))
+            return unsupported(name, "an object of this size");
+        return value(ConstantAddress::of_large_variable(variable->index()));
+    }
     return value(ConstantAddress::of_variable(variable->index()));
 }
 
@@ -708,6 +710,9 @@ Evaluated Evaluator::base_to_derived(Expression at, ConstantAddress object,
     auto to = derived.as_class();
     if (!from || !to)
         return unsupported(at, "this conversion to a derived class");
+    if (object.is_past_end())
+        return stated(at, "cannot access derived class of pointer past the "
+                          "end of object");
     uint64_t offset = to->find_base(*from).first_offset;
     if (unknown_reference(object))
         return stated(at, "cannot cast an object of unknown dynamic type to a "

@@ -160,6 +160,7 @@ PRODUCTION(gnu_float128, "simple-type-specifier", "__float128")
 
 PRODUCTION(clang_float16, "simple-type-specifier", "_Float16")
 PRODUCTION(clang_float16, "simple-type-specifier", "__bf16")
+PRODUCTION(clang_float16, "simple-type-specifier", "__fp16")
 
 /* ---- GCC manual 6.7, Referring to a Type with typeof ---- */
 

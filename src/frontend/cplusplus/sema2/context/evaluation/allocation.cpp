@@ -408,7 +408,8 @@ Evaluated Evaluator::end_lifetime(Expression e)
         memory.lifetime(place, *element) = 0;
     else
         memory.end_part(at.number(), at.offset(),
-                        static_cast<uint32_t>(layout->size));
+                        static_cast<uint32_t>(layout->size),
+                        static_cast<bool>(type.as_class()));
     /* (a whole object's, not a member's at its start) */
     Type held = context.bound_type(memory[place].block.type);
     if (!at.offset() && !held.as_array() &&

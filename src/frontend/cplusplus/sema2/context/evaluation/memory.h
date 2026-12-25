@@ -78,10 +78,13 @@ class ConstantMemory
     /* the variable the object is, when it is one */
     /* [basic.life]: the subobject in `size` bytes of `object` from `offset`
        on is destroyed, or begins again */
-    void end_part(uint32_t object, uint32_t offset, uint32_t size)
+    void end_part(uint32_t object, uint32_t offset, uint32_t size,
+                  bool of_class)
     {
-        ended_parts.append(
-            {.object = object, .offset = offset, .end = offset + size});
+        ended_parts.append({.object = object,
+                            .offset = offset,
+                            .end = offset + size,
+                            .of_class = of_class});
     }
     void begin_part(uint32_t object, uint32_t offset, uint32_t size)
     {
@@ -91,6 +94,22 @@ class ConstantMemory
                 part.end > offset + size)
                 ended_parts[kept++] = part;
         ended_parts.resize(kept);
+    }
+    /* whether a subobject of `size` bytes there, a class's or not, is
+       destroyed */
+    bool subobject_ended(uint32_t object, uint32_t offset, uint32_t size,
+                         bool of_class) const
+    {
+        bool ended = false;
+        for (const EndedPart &part : ended_parts)
+            ended = ended ||
+                    (part.object == object && part.offset == offset &&
+                     part.end == offset + size && part.of_class == of_class);
+        return ended;
+    }
+    bool any_part_ended() const
+    {
+        return !ended_parts.empty();
     }
     /* whether those bytes are of a destroyed subobject */
     bool part_ended(uint32_t object, uint32_t offset, uint32_t size) const
@@ -321,6 +340,7 @@ class ConstantMemory
     }
     struct EndedPart {
         uint32_t object = 0, offset = 0, end = 0;
+        bool of_class = false;
     };
     OwnedArray<EndedPart> ended_parts;
     /* (in step: names apart, so that looking for one reads nothing else) */

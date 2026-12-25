@@ -129,7 +129,7 @@ CXX/drs/cwg9xx.cpp	agree
 CXX/except/except.spec/p11-2a.cpp	agree
 CXX/except/except.spec/p11-2a.cpp#2	agree
 CXX/expr/expr.arith.conv/p2.cpp	agree
-CXX/expr/expr.const/p2-0x.cpp	not-yet	stmt.pre
+CXX/expr/expr.const/p2-0x.cpp	agree
 CXX/expr/expr.const/p6-2a.cpp	agree
 CXX/expr/expr.const/p8-2a.cpp	agree
 CXX/expr/expr.post/expr.type.conv/p1-2b.cpp	agree
@@ -750,7 +750,7 @@ src/test/cxx/sema/gram/dcl.enum-refused-initializer-continues.cpp	agree
 src/test/cxx/sema/gram/dcl.fct.def.coroutine.cpp	agree
 src/test/cxx/sema/gram/dcl.fct.def.default-assign-nonconst.cpp	agree
 src/test/cxx/sema/gram/dcl.fct.def.default-would-delete.cpp	agree
-src/test/cxx/sema/gram/dcl.fct.def.unparsed-body.cpp	not-yet	stmt.pre
+src/test/cxx/sema/gram/dcl.fct.def.unparsed-body.cpp	agree
 src/test/cxx/sema/gram/dcl.fct.default-scope-and-lambdas.cpp	agree
 src/test/cxx/sema/gram/dcl.fct.default.source-location-object.cpp	agree
 src/test/cxx/sema/gram/dcl.fct.function-type-qualifiers.cpp	agree

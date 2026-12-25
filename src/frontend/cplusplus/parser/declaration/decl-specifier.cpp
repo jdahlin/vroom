@@ -772,7 +772,8 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
             facts.has_defining_type_specifier = true;
         } else if (at(ExtensionKeyword::Float128) ||
                    at(ExtensionKeyword::Float16) ||
-                   at(ExtensionKeyword::Bfloat16)) {
+                   at(ExtensionKeyword::Bfloat16) ||
+                   at(ExtensionKeyword::Fp16)) {
             /* [ext:gnu_float128], [ext:clang_float16] a simple-type-specifier */
             add_token();
             facts.has_defining_type_specifier = true;

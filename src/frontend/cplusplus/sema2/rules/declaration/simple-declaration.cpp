@@ -1598,8 +1598,12 @@ Checked DeclarationRules::constexpr_variable(SyntaxElement id, Type type,
                                   "a consteval variable");
     }
     /* [dcl.constexpr]/10: "Such an object shall have literal type and
-       shall be initialized" (every type of the model but void, refused
-       before, is a literal type) */
+       shall be initialized" */
+    if (constexpr_.kind == ConstexprKind::Constexpr)
+        if (Checked literal = InitializationRules(context).literal_type(
+                context.location(id), type);
+            !literal)
+            return literal;
     /* (an object of class type is initialized by its default constructor,
        [dcl.init]/7) */
     Type element = type.element_type();

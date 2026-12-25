@@ -2241,6 +2241,9 @@ static itanium::Builtin builtin(FundamentalType which)
         return itanium::Builtin::Float16;
     case FundamentalType::Bfloat16:
         return itanium::Builtin::Bfloat16;
+    /* [ext:clang_float16] */
+    case FundamentalType::Fp16:
+        return itanium::Builtin::Fp16;
     /* [ext:gnu_float128] */
     case FundamentalType::Float128:
         return itanium::Builtin::Float128;

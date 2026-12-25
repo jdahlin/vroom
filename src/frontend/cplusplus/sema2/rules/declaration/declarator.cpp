@@ -51,6 +51,14 @@ static Analysed<Type> variable_length_array(Context &context,
                                             Expression prvalue, Type element,
                                             SyntaxElement declared);
 
+/* [ext:clang_float16]: "__fp16 ... cannot be used as function argument or
+   return types" but on arm64 ([impl.clang]) */
+static bool half_by_value(const Context &context, Type type)
+{
+    return type.fundamental_type() == FundamentalType::Fp16 &&
+           context.is_x86_64();
+}
+
 /* the name `written` declares: an identifier, a destructor's class-name, or
    an operator-function-id or a conversion-function-id ({}: none);
    `template_ids`: a template-id's too */
@@ -546,6 +554,11 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
             if (specified.as_function_type())
                 return context.ill_formed(d1, "dcl.fct",
                                           "a function returning a function");
+            if (half_by_value(context, specified))
+                return context.ill_formed(
+                    d1, "ext:clang_float16",
+                    "function return value cannot have __fp16 type; did you "
+                    "forget * ?");
             if (Checked checked = result_defines_no_type(specified); !checked)
                 return checked.failure();
             if (Checked checked =
@@ -1579,6 +1592,13 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
         return context.ill_formed(written.trailing_return_type(), "dcl.fct",
                                   "a function returning a function");
     }
+    if (half_by_value(context, *returns)) {
+        context.drop_parameters(*parameters);
+        return context.ill_formed(written.trailing_return_type(),
+                                  "ext:clang_float16",
+                                  "function return value cannot have __fp16 "
+                                  "type; did you forget * ?");
+    }
     FunctionParameters with_return = *parameters;
     with_return.trailing_return = true;
     auto meaning =
@@ -2201,6 +2221,14 @@ Checked DeclarationRules::parameter_adjusted(WrittenParameter &p,
         return context.ill_formed(object, "dcl.fct",
                                   "the explicit object parameter cannot be a "
                                   "function parameter pack");
+    if (half_by_value(context, p.made.type)) {
+        SyntaxElement where = p.written;
+        if (p.id)
+            where = p.id;
+        return context.ill_formed(
+            where, "ext:clang_float16",
+            "parameters cannot have __fp16 type; did you forget * ?");
+    }
     if (p.pack)
         p.made.type = context.pack_expansion(p.made.type);
     return done;

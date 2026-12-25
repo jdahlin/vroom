@@ -405,6 +405,8 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
         for (uint32_t i = memory.top(); i-- > first;) {
             if (memory[i].temporary)
                 continue;
+            if (!still_there(i))
+                return {};
             if (memory[i].destroyed) {
                 memory[i].destroyed = false;
                 if (!destroy(memory.address(i),

@@ -28,6 +28,7 @@
  *                    ::= Dn
  *                    ::= DF <number> _
  *                    ::= DF16b
+ *                    ::= Dh
  *
  * In the order of the section's table: void, wchar_t, bool, char, signed
  * char, unsigned char, short, unsigned short, int, unsigned int, long,
@@ -65,3 +66,4 @@ ITANIUM_BUILTIN_TYPE(Char8T, "Du")
 ITANIUM_BUILTIN_TYPE(StdNullptrT, "Dn")
 ITANIUM_BUILTIN_TYPE(Float16, "DF16_")
 ITANIUM_BUILTIN_TYPE(Bfloat16, "DF16b")
+ITANIUM_BUILTIN_TYPE(Fp16, "Dh")

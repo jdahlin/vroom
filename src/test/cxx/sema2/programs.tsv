@@ -1298,6 +1298,7 @@ ext.clang-cpp-relocatable-defaulted	compiles
 ext.clang-enable-if-parameters	compiles
 ext.clang-enable-if-template-parameter	compiles
 ext.clang-ext-vector-swizzle-several-elements	compiles
+ext.clang-float16.fp16	compiles
 ext.clang-internal-linkage	compiles
 ext.clang-pack-dynamic-class	compiles
 ext.clang-pack-index-conversion	compiles

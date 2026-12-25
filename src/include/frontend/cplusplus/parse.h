@@ -1016,6 +1016,7 @@ enum class ExtensionKeyword : uint8_t {
     Float128,
     Float16,
     Bfloat16,
+    Fp16,
     Complex,
     Nullability,
     Offsetof,
@@ -1302,7 +1303,6 @@ class Parser
         counters = base.counters;
         keyword_kinds.clone_from(base.keyword_kinds);
         extension_kinds.clone_from(base.extension_kinds);
-        fp16_keyword = base.fp16_keyword;
     }
 
     /* [basic.link]: translation-unit; the tree's root */
@@ -1383,13 +1383,17 @@ class Parser
         if (t.kind != TokenKind::Keyword || t.keyword < 0 ||
             static_cast<size_t>(t.keyword) >= extension_kinds.size())
             return ExtensionKeyword::None;
-        /* __fp16 is a type of its own that promotes to float, which is not
-           analysed: <f16cintrin.h> only casts bits to it, where _Float16
-           gives the same value, so only a system header has it */
-        if (t.keyword == fp16_keyword &&
-            !tokens.files.in_system_header(t.location)) [[unlikely]]
-            return ExtensionKeyword::None;
-        return extension_kinds[static_cast<size_t>(t.keyword)];
+        ExtensionKeyword k = extension_kinds[static_cast<size_t>(t.keyword)];
+        /* (the old analysis has no __fp16: <f16cintrin.h> only casts bits
+           to it, where _Float16 gives the same value, so only a system
+           header has it) */
+        if (k == ExtensionKeyword::Fp16 && !tokens.files.behavior.sema2)
+            [[unlikely]] {
+            if (!tokens.files.in_system_header(t.location))
+                return ExtensionKeyword::None;
+            return ExtensionKeyword::Float16;
+        }
+        return k;
     }
     bool at(ExtensionKeyword k, unsigned ahead = 0)
     {
@@ -2183,7 +2187,6 @@ class Parser
     ParserStatistics counters;
     OwnedArray<StandardKeyword> keyword_kinds;
     OwnedArray<ExtensionKeyword> extension_kinds;
-    int fp16_keyword = -1; /* __fp16's index in the keyword table */
 };
 
 } // namespace cplusplus

@@ -126,7 +126,13 @@ Evaluated Evaluator::conversion(Expression e)
         return prvalue(e.operand());
     /* [conv.array]/1: "a pointer to the first element of the array";
        [conv.func]/1 */
-    case ConversionKind::ArrayToPointer:
+    case ConversionKind::ArrayToPointer: {
+        Evaluated array = locate(e.operand());
+        if (array && array.address().is_past_end() && !folding())
+            return stated(e, "cannot access array element of pointer past the "
+                             "end of object");
+        return array;
+    }
     case ConversionKind::BackingArray:
     case ConversionKind::FunctionToPointer:
         return locate(e.operand());

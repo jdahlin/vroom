@@ -111,6 +111,15 @@ EvaluationResult Evaluator::fold_leaf(Expression e)
     return evaluate_condition(e);
 }
 
+EvaluationResult Evaluator::fold_integer(Expression prvalue)
+{
+    memory.forget_numbers();
+    Restore<EvaluationPurpose> as(purpose, EvaluationPurpose::StaticData);
+    Restore<bool> reads(reads_floating, true);
+    Restore<bool> leaks(may_leak, true);
+    return evaluate(prvalue);
+}
+
 /* [impl.clang]: a scalar of one word */
 bool Evaluator::fold_value(Expression e, Type type, uint64_t offset,
                            StaticBytes &made)
@@ -148,8 +157,7 @@ bool Evaluator::fold_value(Expression e, Type type, uint64_t offset,
                                    .where = leaf.where()});
             return true;
         }
-    } else if (type.representation() == FundamentalType::Float16 ||
-               type.representation() == FundamentalType::Bfloat16) {
+    } else if (is_half_format(type.representation())) {
         held = context.half_storage(held, type.representation());
     } else if (type.representation() == FundamentalType::Float) {
         /* (a float's value is kept as the double it is) */

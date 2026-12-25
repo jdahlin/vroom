@@ -135,8 +135,8 @@ NodeIndex Parser::postfix_expression()
            explicit type conversion: __float128(x) */
         bool extension_type =
             (at(ExtensionKeyword::Float128) || at(ExtensionKeyword::Float16) ||
-             at(ExtensionKeyword::Bfloat16) || at(ExtensionKeyword::Int128) ||
-             at(ExtensionKeyword::Int64)) &&
+             at(ExtensionKeyword::Bfloat16) || at(ExtensionKeyword::Fp16) ||
+             at(ExtensionKeyword::Int128) || at(ExtensionKeyword::Int64)) &&
             (at(PreprocessingOpOrPunc::LeftParenthesis, 1) ||
              at(PreprocessingOpOrPunc::LeftBrace, 1));
         if (is_simple_type_keyword(k) || extension_type) {

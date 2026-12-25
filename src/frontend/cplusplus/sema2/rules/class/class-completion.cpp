@@ -195,7 +195,7 @@ static bool has_constexpr_constructor(Class c, bool default_)
    constructor" */
 static bool constexpr_constructible(Class c, bool default_)
 {
-    if (c.is_aggregate())
+    if (c.is_closure() || c.is_aggregate())
         return true;
     if (!c.has_constructors())
         return default_;

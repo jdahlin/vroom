@@ -2048,12 +2048,25 @@ Analysed<Optional<int64_t>> DeclarationRules::width_value(Location at,
     auto constant = initialization.constant_value(prvalue);
     if (!constant)
         return constant.failure();
-    if (!*constant)
-        return context.ill_formed(at, "expr.const",
+    Optional<ConstantValue> value = *constant;
+    /* [impl.clang]: one that folds is taken, with a warning */
+    if (!value) {
+        EvaluationResult folded =
+            Evaluator(context, EvaluationPurpose::StaticData)
+                .fold_integer(prvalue);
+        if (folded.status != EvaluationStatus::Value)
+            return context.ill_formed(at, "expr.const",
+                                      "expression is not an integral constant "
+                                      "expression");
+        context.extension_warning(at, "gnu-folding-constant",
                                   "expression is not an integral constant "
-                                  "expression");
+                                  "expression; folding it to a constant is a "
+                                  "GNU extension");
+        initialization.explain_not_constant(prvalue, prvalue.type());
+        value = folded.value;
+    }
     common::Int128 requested =
-        context.integer_of(**constant, prvalue.type().representation());
+        context.integer_of(*value, prvalue.type().representation());
     bool negative =
         context.is_signed(prvalue.type().representation()) && requested < 0;
     if (!negative && (requested < 0 || requested > INT64_MAX))

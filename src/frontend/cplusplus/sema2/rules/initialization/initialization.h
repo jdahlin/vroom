@@ -147,6 +147,8 @@ class InitializationRules
        constexpr, with `initializer`, whose value it then has; an error at
        `at` when that is no constant expression.  A dependent one is
        checked in each instantiation ([temp.res]/8) */
+    /* [dcl.constexpr]/10: the type a constexpr variable has, once known */
+    Checked literal_type(Location at, Type type);
     Checked check_constexpr(Location at, Variable variable,
                             Expression initializer);
     /* [dcl.constinit]/2: the same of a constinit one, whose specifier (or

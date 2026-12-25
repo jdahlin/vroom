@@ -116,7 +116,6 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
         if (alternate_entries[k] >= 0 && behavior.has(alternates[k].from))
             keyword_kinds[static_cast<size_t>(alternate_entries[k])] =
                 alternates[k].keyword;
-    fp16_keyword = keyword_entry("__fp16");
     for (size_t k = 0; k < owns.size(); k++)
         if (own_entries[k] >= 0 && behavior.has(owns[k].from))
             extension_kinds[static_cast<size_t>(own_entries[k])] =

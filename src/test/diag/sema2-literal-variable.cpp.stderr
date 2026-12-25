@@ -1,0 +1,49 @@
+sema2-literal-variable.cpp:4:13: error: constexpr variable cannot have non-literal type 'const V' [dcl.constexpr]
+    4 | constexpr V v;
+      |             ^
+sema2-literal-variable.cpp:5:45: error: constexpr variable cannot have non-literal type 'const V2' [dcl.constexpr]
+    5 | struct V2 { volatile int v; }; constexpr V2 v2{1};
+      |                                             ^
+sema2-literal-variable.cpp:6:42: error: constexpr variable cannot have non-literal type 'const V3' [dcl.constexpr]
+    6 | struct V3 { V3(); int v; }; constexpr V3 v3{};
+      |                                          ^
+sema2-literal-variable.cpp:7:36: error: constexpr variable cannot have non-literal type 'const V4' [dcl.constexpr]
+    7 | struct V4 { ~V4(); }; constexpr V4 v4{};
+      |                                    ^
+sema2-literal-variable.cpp:8:39: error: constexpr variable cannot have non-literal type 'const V[2]' [dcl.constexpr]
+    8 | constexpr V *p = nullptr; constexpr V arr[2] = {};
+      |                                       ^
+sema2-literal-variable.cpp:9:31: error: constexpr variable cannot have non-literal type 'const V' [dcl.constexpr]
+    9 | struct S { static constexpr V v{}; static constexpr V3 w; };
+      |                               ^
+sema2-literal-variable.cpp:9:56: error: constexpr variable cannot have non-literal type 'const V3' [dcl.constexpr]
+    9 | struct S { static constexpr V v{}; static constexpr V3 w; };
+      |                                                        ^
+sema2-literal-variable.cpp:10:42: error: constexpr variable cannot have non-literal type 'const V' [dcl.constexpr]
+   10 | template<class T> void f() { constexpr T t{}; static constexpr T u{}; } template void f<V>(); template void f<int>();
+      |                                          ^                                            - in instantiation of function template specialization 'f' requested here
+sema2-literal-variable.cpp:10:87: note: in instantiation of function template specialization 'f' requested here
+sema2-literal-variable.cpp:11:45: error: constexpr variable cannot have non-literal type 'const V' [dcl.constexpr]
+   11 | template<class T> constexpr T vt{}; int x = vt<V>.v;
+      |                                             ^ in instantiation of variable template specialization 'vt' requested here
+sema2-literal-variable.cpp:11:45: note: in instantiation of variable template specialization 'vt' requested here
+sema2-literal-variable.cpp:12:27: error: variable has incomplete type 'Inc' [basic.def]
+   12 | struct Inc; constexpr Inc inc; extern constexpr Inc einc;
+      |                           ^
+sema2-literal-variable.cpp:13:16: error: variable has incomplete type 'void' [basic.def]
+   13 | constexpr void vv = 1;
+      |                ^
+sema2-literal-variable.cpp:14:15: error: constexpr variable 'r' must be initialized by a constant expression [dcl.constexpr]
+   14 | constexpr V3 &r = *(V3*)0;
+      |               ^   - dereferencing a null pointer is not allowed in a constant expression
+sema2-literal-variable.cpp:14:19: note: dereferencing a null pointer is not allowed in a constant expression
+sema2-literal-variable.cpp:16:25: error: constexpr variable cannot have non-literal type 'const V3' [dcl.constexpr]
+   16 | void g() { constexpr V3 a; }
+      |                         ^
+sema2-literal-variable.cpp:17:14: error: constexpr variable cannot have non-literal type 'const V3' [dcl.constexpr]
+   17 | constexpr V3 un = nosuch;
+      |              ^
+sema2-literal-variable.cpp:18:16: error: constexpr variable cannot have non-literal type 'const V' [dcl.constexpr]
+   18 | constexpr auto au = V{};
+      |                ^
+15 errors generated.

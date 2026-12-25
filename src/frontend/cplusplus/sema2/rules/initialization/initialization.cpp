@@ -13,6 +13,7 @@
 #include "../conversion/composite-types.h"
 #include "../expression/constant-expression.h"
 #include "../expression/expressions.h"
+#include "../expression/literal-type.h"
 #include "../../context/restore.h"
 #include "../overload/user-conversion.h"
 #include "../overload/implicit-conversion-sequence.h"
@@ -539,7 +540,7 @@ Checked InitializationRules::check_narrowing(Type destination,
             (f == FundamentalType::Float128 &&
              t == FundamentalType::LongDouble) ||
             (f == FundamentalType::Double && t == FundamentalType::Float) ||
-            (is_half(t) && !is_half(f));
+            (is_half_format(t) && !is_half_format(f));
     } else if (to_type.is_floating_point()) {
         may_narrow = true;
     } else {
@@ -1869,6 +1870,22 @@ InitializationRules::converted_constant(Type destination, Expression value,
     return constant_value(*converted);
 }
 
+Checked InitializationRules::literal_type(Location at, Type type)
+{
+    /* (an incomplete class is the definition's to say) */
+    if (type.is_dependent() || type.has_placeholder() ||
+        type.as_deduced_class())
+        return done;
+    if (!type.element_type().as_class() || !type.element_type().is_complete())
+        return done;
+    if (is_literal(type))
+        return done;
+    return context.ill_formed(
+        at, "dcl.constexpr",
+        "constexpr variable cannot have non-literal type '{}'",
+        context.qualified(type, {.const_ = true}));
+}
+
 /* (the message is clang's, and so are the notes of why) */
 Checked InitializationRules::check_constexpr(Location at, Variable variable,
                                              Expression initializer)
@@ -1879,6 +1896,8 @@ Checked InitializationRules::check_constexpr(Location at, Variable variable,
     constants.initializes(variable, initializer);
     if (!variable.is_constexpr())
         return done;
+    if (Checked literal = literal_type(at, variable.type()); !literal)
+        return literal;
     auto constant = constants.variable(variable, initializer);
     if (!constant)
         return constant.failure();

@@ -1145,6 +1145,7 @@ constexpr bool Type::is_floating_point() const
     /* [basic.extended.fp]: the extended ones ([ext:clang_float16]) */
     case FundamentalType::Float16:
     case FundamentalType::Bfloat16:
+    case FundamentalType::Fp16:
     case FundamentalType::Float128:
         return true;
     default:

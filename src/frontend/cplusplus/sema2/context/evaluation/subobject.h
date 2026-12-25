@@ -67,6 +67,19 @@ bool find_subobject(const Context &context, Type root, uint32_t offset,
                     FoundSubobject &found,
                     Optional<uint32_t> through = none_value);
 
+/* what a pointer designates of an object: a subobject of `type` at
+   `offset` */
+struct Designated {
+    uint32_t offset = 0;
+    Type type;
+};
+/* where the ways to two subobjects of one object part: at two elements of an
+   array or two members of one access, or one is in the other (None); at two
+   base classes, a base class and a member, or members of different access */
+enum class Divergence : uint8_t { None, Bases, BaseAndMember, Access };
+Divergence divergence(const Context &context, Type root, Designated a,
+                      Designated b);
+
 /* [expr.const]/5.8: "a non-volatile object ... that is usable in constant
    expressions" (/4: "a non-mutable subobject"): the subobject of type
    `target` at `offset` of a `root` is, or has, a mutable one */
