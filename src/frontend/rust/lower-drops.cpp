@@ -404,20 +404,20 @@ void FunctionLowering::own_local(Local *local, bool is_there)
     schedule(place);
 }
 
-/* p's variables, once it has matched */
-void FunctionLowering::own_bindings(const Pattern *p)
+/* p's variables, once it has matched; is_there: they have their values */
+void FunctionLowering::own_bindings(const Pattern *p, bool is_there)
 {
     if (!moves(p))
         return;
     if (p->kind == Pattern::Kind::Binding) {
-        own_local(p->local, true);
+        own_local(p->local, is_there);
         return;
     }
     /* (each alternative has the same ones) */
     if (p->kind == Pattern::Kind::Or)
-        own_bindings(p->alternatives[0]);
+        own_bindings(p->alternatives[0], is_there);
     for (const FieldPattern &f : p->fields)
-        own_bindings(f.pattern);
+        own_bindings(f.pattern, is_there);
 }
 
 /* p, which matches every t, is given the one at address */

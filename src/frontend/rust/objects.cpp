@@ -336,7 +336,9 @@ Symbol CrateLowering::table_symbol(Type *of, Type *as)
     for (uint32_t i = 0; i < functions.size(); i++) {
         Type *own = program.implementation_of(functions[i]);
         Symbol symbol = 0;
-        if (own && !program.takes_value(*functions[i]->function))
+        if (own && functions[i]->function->is_tracked)
+            symbol = called_symbol(own);
+        else if (own && !program.takes_value(*functions[i]->function))
             symbol = function_symbol(own);
         else
             symbol = callable_symbol(functions[i]);
@@ -596,6 +598,11 @@ Value FunctionLowering::call_dispatched(Type *definition,
     }
     parameters[0] = types.pointer(types.unit_type, false);
     given[0] = object_address;
+    /* (each impl's asks for it, as the trait's does: is_tracked) */
+    if (definition->function->is_tracked) {
+        parameters.append(types.pointer(types.unit_type, false));
+        given.append(location());
+    }
     const Value callee = table_word(Scalar::Ptr, table, first_function + slot);
     return call(callee,
                 {.items = parameters.data(), .count = parameters.size()},

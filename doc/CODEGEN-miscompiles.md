@@ -1518,3 +1518,22 @@ Template:
 - **Fix and test**: `Checker::shadowed` has what no variable may be called.  Each line of the test was accepted before.
 - **Class**: invalid code accepted with another meaning.
 - **Structure**: none asked for.
+
+### 2026-12-25 `let (u, b);`, given values later, drops what was never there (Rust)
+- **Symptom**: a crash in the destructor of the old `u` at `u = make();`, at every level.
+- **Reduced**: `late` of `test/rust/run/late-and-unsized-patterns.rs`; found by rustc's own `tests/ui/issues/issue-27240.rs`.
+- **Root cause**: a `let` without a value made only a variable that is its whole pattern one that has no value yet
+  (`FunctionLowering::evaluate_block`).  One inside a tuple pattern was taken to have one.
+- **Why nothing caught it**: the tests declared one variable at a time.
+- **Fix and test**: `own_bindings` takes whether the variables have their values, and is asked for any pattern.  The test crashed without it.
+- **Class**: a case that only the simplest form of a pattern had.
+- **Structure**: one function schedules the variables of a pattern, whichever statement they come from.
+
+### 2026-12-25 A pattern on a struct whose last field has no size reads another address (Rust)
+- **Symptom**: `let &Foo { a: _, b: ref bar } = f;`, with `f: &Foo<dyn Bar>`, crashed: `bar` was the address of the reference.
+- **Reduced**: `main` of the same test; found by rustc's own `tests/ui/dst/dst-field-align.rs`.
+- **Root cause**: `match_pattern` added a field's offset to the address it was given, which for a type without a size is where a
+  reference to it is; the last field's offset depends on the alignment the table says besides.
+- **Fix and test**: the fields of such a type are found by `field_of`, as an expression's are.  The test crashed without it.
+- **Class**: an address of two meanings, of which a function knew one.
+- **Structure**: none asked for: `Reached` in place of the address would keep the two apart.

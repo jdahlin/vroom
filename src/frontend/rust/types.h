@@ -238,6 +238,9 @@ struct Type {
     /* a definition's symbol in the object, and the instance whose lowering
        asked for it first (lower.cpp) */
     uint32_t symbol = 0;
+    /* the function that is called with where the call is behind its arguments:
+       #[track_caller] */
+    uint32_t tracked_symbol = 0;
     uint32_t drop_symbol = 0; /* of the function that drops one */
     /* an associated constant's value, once it is run (0: it has no bytes) */
     uint32_t value_symbol = 0;

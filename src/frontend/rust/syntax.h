@@ -762,6 +762,7 @@ struct TestCase {
 struct Function {
     Name name;
     Location at;
+    Location starts; /* its first word, behind the attributes */
     Generics generics;
     List<Parameter> parameters;
     TypeSyntax *result = nullptr; /* null: () */
@@ -782,6 +783,9 @@ struct Function {
     }
     /* its symbol, where that is not made of its path: #[no_mangle] */
     Name link_name;
+    /* #[track_caller], its own or that of the trait's function it is for
+       (Program::is_tracked) */
+    bool is_tracked = false;
     /* #[target_feature], with what those imply */
     Features features = 0;
     /* #[rustc_legacy_const_generics(1)] of this library's: its last generic is

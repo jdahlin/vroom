@@ -110,9 +110,16 @@ Value FunctionLowering::call_function(Type *definition, const Value *arguments,
                     own.parameters, own.result, given.data(), into, nullptr);
     }
     SignatureTypes signature = program.lowered_signature(definition);
-    return call(b.symbol_address(crate.function_symbol(definition)),
-                signature.parameters, signature.result, arguments, into,
-                nullptr);
+    const Value callee = b.symbol_address(crate.called_symbol(definition));
+    if (!program.is_tracked(definition))
+        return call(callee, signature.parameters, signature.result, arguments,
+                    into, nullptr);
+    OwnedArray<Value> given;
+    for (uint32_t i = 0; i < signature.parameters.count; i++)
+        given.append(arguments[i]);
+    given.append(location());
+    return call(callee, with_location(program, signature.parameters),
+                signature.result, given.data(), into, nullptr);
 }
 
 Value FunctionLowering::call_prelude(const char *name, const Value *arguments,
@@ -702,10 +709,10 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
                                   nullptr);
     case Intrinsic::ShiftLeft:
         return shift(Operator::ShiftLeft, t, arguments[0], arguments[1],
-                     signature_types.parameters[1], definition->function->at);
+                     signature_types.parameters[1]);
     case Intrinsic::ShiftRight:
         return shift(Operator::ShiftRight, t, arguments[0], arguments[1],
-                     signature_types.parameters[1], definition->function->at);
+                     signature_types.parameters[1]);
     case Intrinsic::Convert:
         return convert_number(arguments[0], t, definition->arguments[1]);
     case Intrinsic::SwapBytes:
@@ -839,9 +846,7 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         return load(ordering, into);
     }
     case Intrinsic::CallerLocation:
-        return call_function(
-            types.definition(program.prelude_function("__no_location"), {}),
-            nullptr, into);
+        return location();
     case Intrinsic::ChecksOn:
         return b.integer(vir::Type::I32,
                          static_cast<int64_t>(unit.has_debug_assertions));

@@ -90,7 +90,7 @@ bool run_finish(void *context, const vir::RunMemory &memory)
    const_eval_select */
 void CrateLowering::has_other_in_constant(Type *f, Type *in_constant)
 {
-    const Symbol symbol = function_symbol(f);
+    const Symbol symbol = called_symbol(f);
     in_constant = TypeTable::known(in_constant);
     if (!in_constant->is(Type::Kind::Definition))
         return;
@@ -102,7 +102,7 @@ void CrateLowering::has_other_in_constant(Type *f, Type *in_constant)
 Symbol CrateLowering::symbol_in_constant(Symbol symbol)
 {
     if (symbol < others_in_constant.size() && others_in_constant[symbol])
-        return function_symbol(others_in_constant[symbol]);
+        return called_symbol(others_in_constant[symbol]);
     return symbol;
 }
 
@@ -122,7 +122,7 @@ void CrateLowering::make_now(Symbol symbol)
     for (OwnedArray<Type *> *waiting : {&pending, &pending_closures})
         for (size_t i = 0; i < waiting->size(); i++) {
             Type *found = (*waiting)[i];
-            if (found->symbol != symbol)
+            if (body_symbol(*found) != symbol)
                 continue;
             for (size_t k = i + 1; k < waiting->size(); k++)
                 (*waiting)[k - 1] = (*waiting)[k];

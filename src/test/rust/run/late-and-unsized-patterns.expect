@@ -1,0 +1,9 @@
+vtest-expect exit=0
+u t
+drop x
+drop u
+drop t
+drop s
+17
+11
+[1, 2, 3, 4]

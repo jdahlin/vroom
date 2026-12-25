@@ -331,7 +331,7 @@ static void append(OwnedArray<char> &out, const char *text)
         out.append(*c);
 }
 
-static void resize_to_zeros(StaticData &data, uint64_t size)
+void resize_to_zeros(StaticData &data, uint64_t size)
 {
     data.bytes.resize(size);
     for (uint8_t &b : data.bytes)

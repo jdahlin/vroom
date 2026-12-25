@@ -69,8 +69,7 @@ Value FunctionLowering::evaluate_block(const Block *block, Value into)
         if (s.defines)
             continue;
         if (s.pattern && !s.value) {
-            if (s.pattern->kind == Pattern::Kind::Binding)
-                own_local(s.pattern->local, false);
+            own_bindings(s.pattern, false);
             continue;
         }
         if (b.is_terminated())
@@ -455,11 +454,11 @@ void FunctionLowering::lower_for_range(Expression *e)
     const bool is_character = t->is(Type::Kind::Character);
     if (is_character && !range.right)
         panic_if(compare_numbers(Compare::Eq, t, at, number(t, 0x10FFFF)),
-                 range.at, "overflow in `Step::forward`");
+                 "overflow in `Step::forward`");
     if (range.right || is_character)
         store(t, counter, integer_arithmetic(Binary::Add, t, at, one, nullptr));
     else
-        store(t, counter, arithmetic(Operator::Add, t, at, one, t, range.at));
+        store(t, counter, arithmetic(Operator::Add, t, at, one, t));
     if (is_character) {
         /* (char has no value between these) */
         Label skips = b.label();

@@ -45,6 +45,7 @@ static constexpr auto intrinsic_names = std::to_array<IntrinsicRow>({
     {.name = "__order_parts", .is = Intrinsic::OrderParts},
     {.name = "__clone_parts", .is = Intrinsic::CloneParts},
     {.name = "__format_parts", .is = Intrinsic::FormatParts},
+    {.name = "__location", .is = Intrinsic::CallerLocation},
     {.name = "__splat", .is = Intrinsic::Splat},
     {.name = "__load_unaligned", .is = Intrinsic::LoadUnaligned},
     {.name = "__store_unaligned", .is = Intrinsic::StoreUnaligned},
@@ -222,7 +223,6 @@ static constexpr auto hints =
                                  "expect",
                                  "must_use",
                                  "doc",
-                                 "track_caller",
                                  "rustfmt",
                                  "clippy",
                                  "deprecated",
@@ -495,6 +495,8 @@ void Parser::attribute(Attributes &given)
         skip_attribute_arguments();
         if (is_group)
             expect(TokenKind::CloseGroup);
+    } else if (unit.is_named(name, "track_caller")) {
+        given.is_tracked = true;
     } else if (unit.is_named(name, "no_mangle")) {
         given.keeps_name = true;
     } else if (unit.is_named(name, "link_name") ||
@@ -2133,6 +2135,7 @@ void Parser::trait_members(Trait *t, Members &out)
             continue;
         }
         const ItemStart start = begin_item();
+        const Location starts = current.at;
         if (at_macro_call()) {
             ItemMacro call;
             if (enter_item_macro(call)) {
@@ -2166,6 +2169,8 @@ void Parser::trait_members(Trait *t, Members &out)
         f->is_constant = qualified.is_constant;
         f->is_c = qualified.is_c;
         f->features = given.features;
+        f->is_tracked = given.is_tracked;
+        f->starts = starts;
         f->trait = t;
         if (given.names_features && !f->body)
             unit.error(given.features_at, nullptr,
@@ -2232,6 +2237,7 @@ void Parser::implementation_members(Impl *i, Members &out)
             continue;
         }
         const ItemStart start = begin_item();
+        const Location starts = current.at;
         if (at_macro_call()) {
             ItemMacro call;
             if (enter_item_macro(call)) {
@@ -2281,6 +2287,8 @@ void Parser::implementation_members(Impl *i, Members &out)
         f->link_name = given.symbol_of(f->name);
         f->is_promotable = given.is_promotable;
         f->features = given.features;
+        f->is_tracked = given.is_tracked;
+        f->starts = starts;
         f->impl = i;
         if (end_item(start))
             continue;
@@ -2397,6 +2405,7 @@ void Parser::known_item(const Attributes &given)
         leave_item_macro(call);
         return;
     }
+    const Location starts = current.at;
     Visibility visible = visibility();
     const TokenKind after = ahead(1).kind;
     const bool is_constant =
@@ -2449,6 +2458,8 @@ void Parser::known_item(const Attributes &given)
         }
         f->is_promotable = given.is_promotable;
         f->features = given.features;
+        f->is_tracked = given.is_tracked;
+        f->starts = starts;
         f->constant_argument = given.constant_argument;
         f->immediate_bits = given.immediate_bits;
         if (f->constant_argument >= 0)

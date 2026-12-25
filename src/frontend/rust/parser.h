@@ -49,6 +49,7 @@ struct Attributes {
     /* #[rustc_layout_scalar_valid_range_start(1)] */
     bool is_never_null = false;
     bool is_promotable = false;
+    bool is_tracked = false; /* #[track_caller] */
     Features features = 0;
     int constant_argument = -1;
     bool is_test = false;

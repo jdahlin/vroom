@@ -16,23 +16,12 @@ using codegen::gen::scalar_is_signed;
 using codegen::gen::scalar_size;
 using codegen::gen::scalar_type;
 
-/* "file:line:column", what a panic says of where it is */
-Value FunctionLowering::place_text(Location at)
-{
-    Place place = unit.place_of(unit.outermost_call(at));
-    std::array<char, 1024> made{};
-    snprintf(made.data(), made.size(), "%s:%u:%u", place.source->path,
-             place.line, place.column);
-    return text(made.data());
-}
-
-void FunctionLowering::panic_if(Value condition, Location at,
-                                const char *message)
+void FunctionLowering::panic_if(Value condition, const char *message)
 {
     Label bad = b.label(), good = b.label();
     b.branch_if(condition, bad, good);
     b.place(bad);
-    std::array<Value, 2> arguments = {text(message), place_text(at)};
+    std::array<Value, 2> arguments = {text(message), location()};
     call_prelude("__panic_text", arguments.data());
     b.place(good);
 }
@@ -97,8 +86,7 @@ Value FunctionLowering::integer_arithmetic(Binary op, Type *t, Value x, Value y,
     return stored;
 }
 
-Value FunctionLowering::divide(Operator op, Type *t, Value x, Value y,
-                               Location at)
+Value FunctionLowering::divide(Operator op, Type *t, Value x, Value y)
 {
     const char *by_zero = "attempt to divide by zero";
     const char *too_large = "attempt to divide with overflow";
@@ -108,20 +96,20 @@ Value FunctionLowering::divide(Operator op, Type *t, Value x, Value y,
         by_zero = "attempt to calculate the remainder with a divisor of zero";
         too_large = "attempt to calculate the remainder with overflow";
     }
-    panic_if(compare_numbers(Compare::Eq, t, y, number(t, 0)), at, by_zero);
+    panic_if(compare_numbers(Compare::Eq, t, y, number(t, 0)), by_zero);
     if (t->is_signed) {
         Value is_least =
             compare_numbers(Compare::Eq, t, x, number(t, integer_least(*t)));
         Value is_minus_one =
             compare_numbers(Compare::Eq, t, y, number(t, ~Bits{0}));
         panic_if(b.binary(Binary::And, is_least, is_minus_one, false, false),
-                 at, too_large);
+                 too_large);
     }
     return integer_arithmetic(how, t, x, y, nullptr);
 }
 
 Value FunctionLowering::shift(Operator op, Type *t, Value x, Value y,
-                              Type *amount, Location at)
+                              Type *amount)
 {
     const char *message = "attempt to shift left with overflow";
     if (op == Operator::ShiftRight)
@@ -136,7 +124,7 @@ Value FunctionLowering::shift(Operator op, Type *t, Value x, Value y,
                                 integer_wrapped(~Bits{t->bits - 1u}, *amount)),
                          nullptr),
                      number(amount, 0)),
-                 at, message);
+                 message);
     /* (only as many bits of the amount count as say how far) */
     if (amount->is_wide()) {
         y = wide_word(y, 0);
@@ -163,14 +151,14 @@ Value FunctionLowering::shift(Operator op, Type *t, Value x, Value y,
 }
 
 Value FunctionLowering::arithmetic(Operator op, Type *t, Value x, Value y,
-                                   Type *amount, Location at)
+                                   Type *amount)
 {
     if (operator_shifts(op))
-        return shift(op, t, x, y, amount, at);
+        return shift(op, t, x, y, amount);
     bool is_float = t->is(Type::Kind::Float);
     if (op == Operator::Divide || op == Operator::Remainder) {
         if (!is_float)
-            return divide(op, t, x, y, at);
+            return divide(op, t, x, y);
         if (op == Operator::Divide)
             return b.binary(Binary::Div, x, y, true, false);
         Scalar s = scalar_of(*t);
@@ -206,7 +194,7 @@ Value FunctionLowering::arithmetic(Operator op, Type *t, Value x, Value y,
         return integer_arithmetic(how, t, x, y, nullptr);
     Value overflows;
     Value v = integer_arithmetic(how, t, x, y, &overflows);
-    panic_if(overflows, at, message);
+    panic_if(overflows, message);
     return v;
 }
 

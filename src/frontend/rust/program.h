@@ -170,6 +170,8 @@ class Program
     /* signature_of() with the types behind the opaque ones, for the
        lowering */
     SignatureTypes lowered_signature(Type *definition);
+    /* reference.attributes.codegen.track_caller */
+    bool is_tracked(Type *definition);
     /* a closure's function: a reference to the closure, if it has captures,
        and its parameters */
     SignatureTypes closure_signature(Type *closure);

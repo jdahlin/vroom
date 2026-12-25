@@ -64,7 +64,7 @@ Reached FunctionLowering::reach_index(Expression *e)
                     bad);
         b.place(bad);
         std::array<Value, 3> arguments = {index, whole.length,
-                                          place_text(e->at)};
+                                          location()};
         call_prelude("__index_out_of_bounds", arguments.data());
         b.place(good);
         Value bytes =
@@ -84,7 +84,7 @@ Reached FunctionLowering::reach_index(Expression *e)
             b.compare(Compare::Ne, to, size_constant(UINT64_MAX), false), fits,
             wraps);
         b.place(wraps);
-        std::array<Value, 4> past = {from, to, whole.length, place_text(e->at)};
+        std::array<Value, 4> past = {from, to, whole.length, location()};
         call_prelude("__range_out_of_bounds", past.data());
         b.place(fits);
         to = b.binary(Binary::Add, to, size_constant(1), false, false);
@@ -95,7 +95,7 @@ Reached FunctionLowering::reach_index(Expression *e)
     b.branch_if(b.compare(Compare::Le, to, whole.length, false), good, bad);
     b.place(bad);
     std::array<Value, 4> arguments = {from, to, whole.length,
-                                      place_text(e->at)};
+                                      location()};
     call_prelude("__range_out_of_bounds", arguments.data());
     b.place(good);
     Value bytes =
@@ -196,7 +196,10 @@ Reached FunctionLowering::reach(Expression *e)
     if (e == shared_base)
         return {.address = b.symbol_address(shared_data)};
     if (e->adjustment == Adjustment::None) {
-        Reached at = reach_place(e);
+        const Location outer = current;
+        current = e->at;
+        const Reached at = reach_place(e);
+        current = outer;
         if (at.address.id)
             return at;
     }
@@ -623,7 +626,7 @@ Value FunctionLowering::evaluate_compound(Expression *e)
     Value address = reach(e->left).address;
     Value left = load(t, address);
     store(t, address,
-          arithmetic(e->op, t, left, right, used_type(e->right), e->at));
+          arithmetic(e->op, t, left, right, used_type(e->right)));
     return {};
 }
 
@@ -650,7 +653,7 @@ Value FunctionLowering::evaluate_binary(Expression *e, Value into)
         Value right = evaluate(e->right);
         if (b.is_terminated())
             return anything(e->type, into);
-        return arithmetic(e->op, t, left, right, used_type(e->right), e->at);
+        return arithmetic(e->op, t, left, right, used_type(e->right));
     }
     /* (what == is given it borrows) */
     Value left, right;
@@ -703,7 +706,7 @@ Value FunctionLowering::evaluate_unary(Expression *e, Value into)
     if (checks_overflow)
         panic_if(
             compare_numbers(Compare::Eq, t, v, number(t, integer_least(*t))),
-            e->at, "attempt to negate with overflow");
+            "attempt to negate with overflow");
     return integer_arithmetic(Binary::Sub, t, number(t, 0), v, nullptr);
 }
 
@@ -734,6 +737,15 @@ Value FunctionLowering::evaluate(Expression *e, Value into)
        the form its user expects */
     if (b.is_terminated())
         return anything(used_type(e), into);
+    const Location outer = current;
+    current = e->at;
+    const Value made = evaluate_adjusted(e, into);
+    current = outer;
+    return made;
+}
+
+Value FunctionLowering::evaluate_adjusted(Expression *e, Value into)
+{
     switch (e->adjustment) {
     case Adjustment::None:
         return evaluate_kind(e, into);

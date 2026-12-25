@@ -61,6 +61,11 @@ class CrateLowering
     Symbol closure_symbol(Type *closure);
     /* the symbol of an instance, which is made if it is not yet */
     Symbol function_symbol(Type *definition);
+    /* ... that a call by its name calls: with where that is, if the function
+       asks (Program::is_tracked) */
+    Symbol called_symbol(Type *definition);
+    /* the memory of core's Location for a place of the program */
+    Symbol location_symbol(Location at);
     /* of the C library */
     Symbol c_function(const char *name);
     Symbol static_symbol(Constant &c);
@@ -151,6 +156,10 @@ class CrateLowering
     Symbol panic_symbol = 0; /* what every panic calls */
 
   private:
+    /* of the function with definition's own body */
+    static Symbol body_symbol(const Type &definition);
+    void ask_for(Type *definition);
+    void name_function(Type *definition, OwnedArray<char> &out);
     void scalar_fields(Type *t, uint64_t at,
                        OwnedArray<codegen::gen::Field> &out);
     bool keep_address(const vir::RunMemory &memory, const Type &t, uint64_t at,
@@ -189,8 +198,9 @@ class CrateLowering
     void make_closures(Checker &with);
     void make_closure(Type *closure);
     /* an instance's function, a closure's, one of the Fn traits' for what has
-       no impl (callable_symbol), or one that drops a value */
-    enum class Role : uint8_t { Function, Closure, Callable, Drop };
+       no impl (callable_symbol), one that drops a value, or one that calls
+       an instance that is told where from (function_symbol) */
+    enum class Role : uint8_t { Function, Closure, Callable, Drop, Untracked };
     void lower_body(Type *of, Symbol symbol, Role role,
                     const SignatureTypes &types, Location at);
 
@@ -209,6 +219,11 @@ class CrateLowering
         Symbol symbol = 0;
     };
     OwnedArray<Table> tables;
+    struct Written {
+        uint32_t at = 0;
+        Symbol symbol = 0;
+    };
+    OwnedArray<Written> locations; /* in the order of `at` */
     OwnedArray<const Constant *> open_statics; /* being written */
     /* what a run's references are to, once it is data */
     struct Kept {
@@ -221,6 +236,9 @@ class CrateLowering
     uint32_t run_depth = 0; /* of constants that use others */
     uint32_t promoted_count = 0, run_count = 0, private_count = 0;
 };
+
+void resize_to_zeros(StaticData &data, uint64_t size);
+List<Type *> with_location(Program &program, List<Type *> parameters);
 
 /* a place that owns a value with a destructor: a variable, a temporary, or a
    part of one that something moves out of (lower-drops.cpp) */
@@ -298,6 +316,8 @@ class FunctionLowering
        of the tuple that is the second */
     void run_callable(Type *definition, const SignatureTypes &signature);
     void run_drop(Type *of);
+    /* calls definition from where it is */
+    void run_untracked(Type *definition, const SignatureTypes &signature);
     /* writes e's value, or what `called` returns, to its parameter */
     void refuse_drop(Type *t, Location at);
     void run_constant(Expression *e, Type *called, Type *t, bool may_fail);
@@ -311,6 +331,11 @@ class FunctionLowering
         return !definition || !definition->function ||
                definition->function->constant;
     }
+    /* where the code being made is, for a panic: a Location */
+    Value location();
+    /* the place of the expression being made; the function's own caller's */
+    Location current;
+    Value caller;
     /* the parameters' values, each in memory of its own */
     void receive(const SignatureTypes &signature, OwnedArray<Value> &out);
 
@@ -342,6 +367,7 @@ class FunctionLowering
     /* e's value, its coercion done.  into: where a value of Form::Memory
        is to be made; it is returned then */
     Value evaluate(Expression *e, Value into = {});
+    Value evaluate_adjusted(Expression *e, Value into);
     Value evaluate_kind(Expression *e, Value into);
     Reached reach(Expression *e);
     Reached reach_place(Expression *e);
@@ -382,13 +408,11 @@ class FunctionLowering
     /* an integer, a bool or a character */
     Value number(Type *t, Bits bits);
     Value compare_numbers(Compare how, Type *t, Value x, Value y);
-    Value arithmetic(Operator op, Type *t, Value x, Value y, Type *amount,
-                     Location at);
+    Value arithmetic(Operator op, Type *t, Value x, Value y, Type *amount);
     Value integer_arithmetic(Binary op, Type *t, Value x, Value y,
                              Value *overflows);
-    Value divide(Operator op, Type *t, Value x, Value y, Location at);
-    Value shift(Operator op, Type *t, Value x, Value y, Type *amount,
-                Location at);
+    Value divide(Operator op, Type *t, Value x, Value y);
+    Value shift(Operator op, Type *t, Value x, Value y, Type *amount);
     Value convert_number(Value v, Type *from, Type *to);
     Value float_to_integer(Value v, Type *from, Type *to);
     /* is_negated: != */
@@ -396,8 +420,7 @@ class FunctionLowering
     Value compare_wide(Compare how, Value x, Value y);
     Value equals(Type *t, Value x, Value y, bool is_negated = false);
     Value compares(Operator op, Type *t, Value x, Value y);
-    void panic_if(Value condition, Location at, const char *message);
-    Value place_text(Location at);
+    void panic_if(Value condition, const char *message);
 
     /* ---- 128-bit integers, by address (lower-wide.cpp) ---- */
     Value wide_word(Value x, uint32_t i);
@@ -504,7 +527,7 @@ class FunctionLowering
     void hold(const Expression &of, Type *t, Value v);
     void consume(size_t first);
     void own_local(Local *local, bool is_there);
-    void own_bindings(const Pattern *p);
+    void own_bindings(const Pattern *p, bool is_there = true);
     void bind_owned(Pattern *p, Type *t, Value address);
     bool has_scheduled(size_t first) const;
     void schedule(Owned *value)

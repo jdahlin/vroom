@@ -265,8 +265,18 @@ void FunctionLowering::match_pattern(Pattern *p, Type *t, Value address,
         }
         const Layout &layout = program.layout_of(t);
         const List<FieldLayout> &fields = layout.variants[v.index];
+        const bool is_unsized = program.unsized_tail(t) != nullptr;
         for (const FieldPattern &f : p->fields) {
             const FieldLayout &field = fields[f.position];
+            if (is_unsized) {
+                const Reached part =
+                    field_of(t, open_fat(address), f.position);
+                Value at = part.address;
+                if (program.unsized_tail(field.type))
+                    at = reference_to(part, {});
+                match_pattern(f.pattern, field.type, at, no);
+                continue;
+            }
             if (layout.packed)
                 require_aligned(*f.pattern, field.type, layout.packed);
             match_pattern(f.pattern, field.type,

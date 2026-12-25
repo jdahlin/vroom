@@ -699,6 +699,23 @@ Type *Program::opened_result(const Function &f, Environment &in)
     return convert(*f.result, in);
 }
 
+bool Program::is_tracked(Type *definition)
+{
+    const Function *f = definition->function;
+    if (f->trait)
+        if (const Type *own = implementation_of(definition))
+            f = own->function;
+    /* (one of C's, or another crate's, is told nothing) */
+    if (!f->body)
+        return false;
+    if (f->is_tracked || !f->impl || !f->impl->trait)
+        return f->is_tracked;
+    for (const Function *declared : f->impl->trait->functions)
+        if (declared->name == f->name)
+            return declared->is_tracked;
+    return false;
+}
+
 SignatureTypes Program::lowered_signature(Type *definition)
 {
     SignatureTypes signature = signature_of(definition);
