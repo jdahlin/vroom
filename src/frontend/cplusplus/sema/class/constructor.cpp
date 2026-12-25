@@ -4314,16 +4314,9 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
                   .before = defining_defaulted_member};
     defining_defaulted_member = true;
     /* defaulted on its first declaration: defined only when odr-used */
-    struct DeferringScope {
-        Optional<sema::Function> &by;
-        Optional<sema::Function> before;
-        ~DeferringScope()
-        {
-            by = before;
-        }
-    } deferring = {.by = needs_deferred_by, .before = needs_deferred_by};
+    ScopedValue deferring(needs_deferred_by);
     if (!after_declaration)
-        needs_deferred_by = f;
+        needs_deferred_by = sema::FunctionOrVariable(f);
     SynthesizedFunction sf;
     begin_synthesized(
         sf, f,
@@ -4429,7 +4422,7 @@ AnalysisResult SemanticAnalysis::implicit_definitions(sema::Class c,
     for (sema::Function f : implicit) {
         ScopedValue deferred(needs_deferred_by);
         if (!entity_table[f].member_definition_needed)
-            needs_deferred_by = f;
+            needs_deferred_by = sema::FunctionOrVariable(f);
         AnalysisResult r = define_defaulted_special_member(c, f, n);
         if (r != AnalysisResult::WellFormed)
             return r;
@@ -4697,8 +4690,8 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
                                       FunctionBody body)
 {
     SyntaxElement init = body.any_ctor_initializer();
-    ScopedValue<Optional<sema::Function>> deferring(needs_deferred_by,
-                                                    needs_deferred_by);
+    ScopedValue<Optional<sema::FunctionOrVariable>> deferring(
+        needs_deferred_by, needs_deferred_by);
     defer_needs_of_instantiated_body(last_declared_function());
     if (body.defaulted()) {
         /* [dcl.fct.def.default]/1: out-of-class = default for a constructor

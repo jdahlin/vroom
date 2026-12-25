@@ -140,10 +140,14 @@ by its effect, whoever found it and however sure it is.
   `cxx/run/static-local-of-uncalled-function-template.cpp` with `-fsema2`, `vtest --msvc-root`.
 - [ ] **R24-129 [R] sema2: `<chrono>` costs 3.71 G instructions against the first analysis's 2.03** (`vpp -fsyntax-only`,
   libstdc++; peak memory is 14-35 % lower on every header).  *Validate:* `perf stat -e instructions:u`.
-- [ ] **R24-134 [R] C++, first analysis: a static data member nothing uses is initialized.**  With `template <class T> struct Q {
-  static inline int unused = f(); static int g(); };`, using `Q<int>::g` calls `f`; clang and `-fsema2` do not ([temp.inst]/3).
-  The emitter defines each inline member of an instantiated class, and learns of some uses only after the unit's
-  initialization is built.  *Validate:* a `cxx/run` program with `-fno-sema2` that prints from the initializers.
+- [ ] **R24-135 [R] C++, first analysis: static members of an explicit specialization nothing uses are not emitted.**
+  `template <> struct Y<long> { static inline int v = f(); };` never calls `f` when nothing uses `Y<long>`; clang and `-fsema2`
+  do, it is an ordinary class.  The analysis makes such a class only at its first use.  *Validate:* a case in
+  `cxx/run/temp.inst-unneeded-static-members.cpp`.
+- [ ] **R24-136 [R] sema2: initializations that do not run.**  A static data member of a class template that only a function
+  nothing calls uses, `inline int g() { return C<int>::v; }`: its definition is required ([temp.inst]/4), and clang runs its
+  initialization.  And `template <> inline int v<int> = f();`, which is no implicit instantiation, when nothing uses it.  *Validate:*
+  `cxx/run/temp.inst-unneeded-static-members.cpp` without its `-fno-sema2`.
 - [ ] **R24-125 [R] C++: an ABI tag of a variable is missing from the name of a closure in its initializer**:
   `[[gnu::abi_tag("t3")]] inline int iv = ret([] { return 1; });` names the closure `2ivM...`; clang has `2ivB2t3M...`.
   *Validate:* `cxx/mangle/closure-member-initializer.cpp`.

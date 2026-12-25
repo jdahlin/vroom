@@ -397,7 +397,7 @@ SemanticAnalysis::instantiate(SyntaxRef at, sema::TemplateName template_entity,
        until it is odr-used; defer instantiating specializations it calls
        until pass_deferred_needs marks them needed */
     if (!deducing && needs_deferred_by &&
-        entity_table[needs_deferred_by].implicit) {
+        entity_table[needs_deferred_by.value()].implicit) {
         mark_needed(function_or_variable_of(index_of(specialization)));
         return AnalysisResult::WellFormed;
     }
@@ -439,7 +439,7 @@ SemanticAnalysis::need_specialization_definition(SyntaxRef at, sema::Function f)
     }
     if (rec.defined || rec.defining || rec.pending)
         return AnalysisResult::WellFormed;
-    if (needs_deferred_by && entity_table[needs_deferred_by].implicit) {
+    if (needs_deferred_by && entity_table[needs_deferred_by.value()].implicit) {
         mark_needed(f);
         return AnalysisResult::WellFormed;
     }
@@ -581,8 +581,8 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
     quiet_member_bodies += quiet;
     /* [temp.inst]/4: a specialization nobody uses is not instantiated, so
        what a quiet definition needs is needed once the specialization is */
-    ScopedValue<Optional<sema::Function>> deferring(needs_deferred_by,
-                                                    needs_deferred_by);
+    ScopedValue<Optional<sema::FunctionOrVariable>> deferring(
+        needs_deferred_by, needs_deferred_by);
     defer_next_body_needs = quiet;
     /* (leave_instantiation drops the claims of the template's expressions:
        they are about one specialization, which clang makes none of) */
