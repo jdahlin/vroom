@@ -157,7 +157,7 @@ struct FloatPairs {
         return is_own_load(x) && is_own_load(y) && loads_pair(x, y);
     }
     int saved(uint32_t x, uint32_t y, uint32_t depth) const;
-    bool is_worth(uint32_t x, uint32_t y) const;
+    bool is_worth(uint32_t x, uint32_t y, bool joined) const;
     void note(uint32_t x, uint32_t y, uint32_t depth);
 };
 
@@ -302,12 +302,14 @@ uint32_t PairBuilder::build(uint32_t x, uint32_t y, uint32_t depth) const
     return make.insn(p.op, vir::Type::F32x4, a, b, 0, p.flags);
 }
 
-/* the pair is computed: constants and copies are left to merge-stores, which joins more than two */
-bool FloatPairs::is_worth(uint32_t x, uint32_t y) const
+/* the pair is computed: stores of constants and copies are left to merge-stores, which joins more
+   than two; two floats that something joined may be loaded as one */
+bool FloatPairs::is_worth(uint32_t x, uint32_t y, bool joined) const
 {
     const PairKind is = kind(x, y, 0);
 
-    return (is == PairKind::Operation || is == PairKind::Lanes) &&
+    return ((joined && is == PairKind::Load) || is == PairKind::Operation ||
+            is == PairKind::Lanes) &&
            1 + saved(x, y, 0) > 0;
 }
 
@@ -394,7 +396,7 @@ uint32_t block_pairs(FloatPairs &pairs, const vir::Block &k, bool is_strict,
         if (is_joined(pairs, i, &halves)) {
             pairs.earlier = pairs.at = i;
             /* (the unpcklps goes) */
-            if (pairs.is_worth(halves[0], halves[1])) {
+            if (pairs.is_worth(halves[0], halves[1], true)) {
                 pairs.note(halves[0], halves[1], 0);
                 mark[i] = VALUE;
                 joined++;
@@ -430,7 +432,7 @@ uint32_t block_pairs(FloatPairs &pairs, const vir::Block &k, bool is_strict,
                 /* (and one store for two) */
                 pair =
                     (!is_strict || VIR_INSN_FLAG_ALIGN_LOG2(low.flags) >= 3) &&
-                    pairs.is_worth(low.b, high.b);
+                    pairs.is_worth(low.b, high.b, false);
                 if (pair)
                     pairs.note(low.b, high.b, 0);
             }

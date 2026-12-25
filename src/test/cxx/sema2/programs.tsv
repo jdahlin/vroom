@@ -1345,6 +1345,7 @@ float-conversion-quiets-snan	compiles
 float-equality	compiles
 float128-literal-and-cast	compiles
 float16-constant-folding	compiles
+floats-carried-in-pairs	compiles
 floats-computed-in-pairs	compiles
 fold-lookahead-template-arguments	compiles
 fold-many-temporaries	compiles

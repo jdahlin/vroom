@@ -3165,8 +3165,13 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
 		 * it, as the movsd of an 8-byte load did already */
         if (x64::vir_clears_upper_lane(context->function, *i)) {
             const vir::Insn &low = context->function->insns[i->a];
-            if (low.op == vir::Op::Vsplat && i->a + 1 == v &&
-                context->uses[i->a] == 1 &&
+            /* (a splat of them, or the movq that x86-operators made of it) */
+            const bool spread =
+                low.op == vir::Op::Vsplat ||
+                (low.op == vir::Op::X86 &&
+                 low.c == x64_x86_operator_code("movq") &&
+                 !vir::type_is_vector(context->function->insns[low.a].type));
+            if (spread && i->a + 1 == v && context->uses[i->a] == 1 &&
                 context->function->insns[low.a].op == vir::Op::Load) {
                 x64_mov(e, d, a);
                 return;
