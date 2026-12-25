@@ -292,6 +292,8 @@ TemplateRules::converted_argument(TemplateArgument argument, Type type,
                                   Location at)
 {
     using Result = Optional<TemplateArgument>;
+    /* [temp.param]/10: an array or function type the instantiation gave */
+    type = context.adjusted_parameter(type);
     /* (an argument's own type is the one decltype(auto) had deduced) */
     if (argument.kind == TemplateArgumentKind::Value &&
         (type.unqualified() == context.bound_type(argument.type) ||

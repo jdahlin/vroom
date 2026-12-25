@@ -3470,17 +3470,6 @@ bool Class::primary_base_is_virtual() const
     return record().primary_virtual;
 }
 
-Optional<Class> Class::primary_virtual_base() const
-{
-    Class of = *this;
-    while (auto primary = of.primary_base()) {
-        if (of.primary_base_is_virtual())
-            return primary;
-        of = *primary;
-    }
-    return none_value;
-}
-
 uint64_t Class::nonvirtual_size() const
 {
     return record().nonvirtual_size;
@@ -3509,6 +3498,12 @@ bool Class::has_default_member_initializer() const
 bool Class::has_trivial_default_constructor() const
 {
     return !record().nontrivial_default_constructor;
+}
+
+bool Class::has_trivial_default() const
+{
+    return has_trivial_default_constructor() &&
+           (default_constructor() || default_constructor_is_implicit());
 }
 
 uint64_t Class::size() const

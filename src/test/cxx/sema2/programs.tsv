@@ -529,6 +529,7 @@ class.default.ctor-none-beside-defaulted-move	compiles
 class.default.ctor-trivial-beside-template	compiles
 class.default.ctor.union-default-arg	compiles
 class.derived-decltype-base	compiles
+class.derived-empty-base-of-shared-virtual-base	compiles
 class.derived-large-array-of-empty-bases	compiles
 class.derived-qualified-argument-base	compiles
 class.derived.base-naming-derived-class	compiles
@@ -626,6 +627,7 @@ class.temporary-subscript-extends-whole	compiles
 class.temporary-unevaluated-at-namespace-scope	compiles
 class.temporary.cast-to-reference-extended	compiles
 class.temporary.self-pointing-built-in-place	compiles
+class.union-assignment-begins-lifetime	compiles
 class.union-nested-class-initializers	compiles
 class.virtual-functions-of-complete-variant-table	compiles
 class_template_requires	compiles
@@ -3391,6 +3393,7 @@ temp.arg.explicit-in-function-type-argument	compiles
 temp.arg.explicit-member-template-id-uncalled	compiles
 temp.arg.explicit-of-more-than-64-templates	compiles
 temp.arg.explicit-pack-not-last	compiles
+temp.arg.explicit-refused-template-dependent-call	compiles
 temp.arg.explicit-templates-of-two-namespaces	compiles
 temp.arg.explicit.first-pack	compiles
 temp.arg.nontype-address-converted	compiles
@@ -3642,6 +3645,7 @@ temp.over.link-type-dependent-expressions-differ	compiles
 temp.over.link.friend-nontype-parameter-names	compiles
 temp.over.link.partial-constraint-parameter-position	compiles
 temp.over.link.sfinae-return	compiles
+temp.param-array-parameter-of-instance	compiles
 temp.param-function-type-of-an-instantiation	compiles
 temp.param-function-type-substituted	compiles
 temp.param.ctad-nttp	compiles

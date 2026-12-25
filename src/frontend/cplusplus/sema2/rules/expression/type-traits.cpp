@@ -250,7 +250,7 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
             /* (clang: a constructor template callable without arguments, its
                constraints not asked, is a default constructor that is not
                trivial; not so of __is_pod) */
-            return object && has_trivial_default(*k) &&
+            return object && k->has_trivial_default() &&
                    !k->has_default_constructor_template() &&
                    SpecialMemberRules(context).is_trivially_copyable(*k);
         return object && !atomic;
@@ -317,7 +317,7 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
        array of one, and a class whose default constructor is trivial */
     case TypeTraitKind::HasTrivialConstructor:
         if (auto element = e.as_class())
-            return has_trivial_default(*element);
+            return element->has_trivial_default();
         return !function && !is_void && !reference;
     /* __has_trivial_destructor: also a reference, and a deleted one */
     case TypeTraitKind::HasTrivialDestructor:

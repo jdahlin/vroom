@@ -1395,3 +1395,15 @@ Template:
 - **Fix and test**: rax is the temporary while they are loaded.  The checker now also reports such an operand in a register
   (`vir-alloc/call-rest-in-memory.vir`).
 - **Class**: a scratch register of the lowering that holds a value.
+
+### 2026-12-25 Empty subobjects of a virtual base that shares its place (sema2)
+- **Symptom**: found in review: `sizeof` 8 where clang and GCC have 16, and two `E`s at one address; another class 32, not 24.
+- **Reduced**: `cxx/run/class.derived-empty-base-of-shared-virtual-base.cpp`.
+- **Root cause**: a virtual base that is the primary base of a non-virtual one comes with it, but its empty subobjects were known
+  only once the members were placed.  Separately, "an indirect primary base" was asked of each base's chain of primary bases, not
+  of every base class subobject.
+- **Why nothing caught it**: the layout suites had no `[[no_unique_address]]` member or empty base beside such a base.
+- **Fix and test**: `ClassLayout::place_sharing`, `holds_primary`.  300 random hierarchies of 60 classes each have clang's sizes and
+  offsets.
+- **Class**: ABI layout.
+- **Structure**: none known; random class layouts compared with clang's by hand found the second one.

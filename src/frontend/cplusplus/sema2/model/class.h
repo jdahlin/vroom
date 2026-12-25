@@ -234,6 +234,10 @@ class Class : public Declaration
     /* [class.default.ctor]/3: its default constructor is trivial: no
        default member initializer, in it or in a member of class type */
     bool has_trivial_default_constructor() const;
+    /* [class.prop]/2: a trivial class "has one or more eligible default
+       constructors ..., all of which are trivial" ([ext:clang_type_traits] a
+       deleted one too) */
+    bool has_trivial_default() const;
     /* [class.derived]/2: its direct base classes */
     BaseList bases() const;
     /* [temp.dep.type]: a class template pattern's bases of dependent
@@ -400,8 +404,6 @@ class Class : public Declaration
        empty virtual one */
     Optional<Class> primary_base() const;
     bool primary_base_is_virtual() const;
-    /* ... the virtual base class its chain of primary bases ends in */
-    Optional<Class> primary_virtual_base() const;
     /* [class.temporary]/3 ([abi:non-trivial-parameters]): not trivial for the
        purposes of calls: passed and returned through memory; none: its
        copy and move members were not looked at */

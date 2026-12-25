@@ -61,10 +61,12 @@ class ClassLayout
     /* [abi:class-types] III: a virtual base class that is the primary
        base of a base class subobject (an indirect primary base) lies at
        the start of that subobject: `offset` within `c`'s non-virtual part
-       or, when given, within the virtual base `anchor` */
+       or, when given, within the virtual base `anchor`; `direct` is the
+       direct base class of `c` it comes with (none: `c`'s own) */
     struct IndirectPrimary {
         Class of;
         Optional<Class> anchor;
+        Optional<Class> direct;
         uint64_t offset = 0;
     };
     void place_vptr();
@@ -72,9 +74,10 @@ class ClassLayout
     /* a base class subobject, placed: `base` its record, direct or one of
        the class's virtual bases */
     bool place_base(BaseClass base);
+    bool place_sharing(BaseClass base);
     bool place_virtual_bases();
     void find_indirect_primaries(Class of, Optional<Class> anchor,
-                                 uint64_t offset);
+                                 Optional<Class> direct, uint64_t offset);
     /* the virtual base `v` is at `at`: so are the indirect primary bases
        in it */
     void place_with(Class v, uint64_t at);
@@ -155,7 +158,7 @@ class ClassLayout
     uint32_t nonvirtual_alignment = 1;
     OwnedArray<IndirectPrimary> primaries;
     OwnedArray<Class> visited, placed_bases;
-    /* the indirect primary bases placed with the virtual base being
+    /* the indirect primary bases placed with the base class being
        placed, at their offsets in it: [impl.clang] their empty subobjects
        count as its own */
     struct Shared {
