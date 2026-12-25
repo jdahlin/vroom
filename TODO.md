@@ -151,6 +151,14 @@ by its effect, whoever found it and however sure it is.
   `cxx/run/temp.inst-unneeded-static-members.cpp` without its `-fno-sema2`.
 - [ ] **R24-139 [P, reviewer] C++, first analysis: the virtual table of `W<int>::N::D<char>`**, of a member template of a member
   class, is left undefined after `extern template struct W<int>;`.  *Validate:* `cxx/abi/extern_template_first`.
+- [ ] **R24-151 [R] vlink: version scripts, from the review of #1650.**  A name in a version script that no symbol has is
+  silent (lld: "symbol not defined"), with `--no-undefined-version` too, which hides a misspelled quoted C++ name.
+  `.symver f@V1` and `f@@V2` with `local: *` give an empty `.dynsym` and status 0.  An `extern "C++"` pattern does not
+  match a symbol the demangler gives up on: expressions, `decltype`, `requires`, floating literals, `Tt`, templates of
+  conversion functions.  Each with a `vlink-names` test.
+- [ ] **R24-152 [R] An allocation that fails is used unchecked** in about fifty places left: `malloc`, `calloc` or
+  `realloc` without `common::allocated` (`frontend/c/replay.cpp`, `frontend/pp/macro-dump.cpp`, `driver/`, `diag/`,
+  `arch/*/codegen`).  The stress case `cxx-address-space-every` meets those of an ordinary compile only.
 - [ ] **R24-140 [P, read only] C++, first analysis: `unit_local` answers "no" for an entity while it is asking about it**, to end a
   cycle; another entity of the cycle may keep an answer that rests on that.  *Validate:* a program whose symbols show it.
 - [ ] **R24-141 [R] C++, first analysis: which static members a program needs is not always found.**  `-fsema2` has all three right.

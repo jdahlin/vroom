@@ -128,12 +128,19 @@ static const struct { const char *symbol, *name; } cases[] = {
 	 "f(void (*)() noexcept)"},
 	{"_Z1fIXadL_Z1gvEEEvv",
 	 "void f<&g()>()"},
+	{"_ZTC1D0_1A", "construction vtable for A-in-D"},
+	{"_ZNSdC1Ev", "std::basic_iostream<char, std::char_traits<char>>::basic_iostream()"},
+	{"_ZNSiD1Ev", "std::basic_istream<char, std::char_traits<char>>::~basic_istream()"},
+	{"_ZTv0_n24_NSoD0Ev",
+	 "virtual thunk to std::basic_ostream<char, std::char_traits<char>>::~basic_ostream()"},
 };
 
 /* no C++ names, incomplete, out of range, or a form that is not known */
 static const char *const refused[] = {
 	"", "_", "_Z", "main", "Z3foov", "_Z5foov", "_Z3foovv", "_ZN3fooE1", "_Z1fS_", "_Z1fS9_", "_Z1fT_", "_ZN1AC1",
 	"_Z99999999999999999999f", "_Z1fDv4_", "_Z1fIXsZT_EEvv",
+	/* (a pack of one element where another has fewer) */
+	"_Z3getILm0EJiiiiiiiiiiiiiiiiiiiiiiiiiliER5utpleIJDuT0_Ea9tupleIJDpT0_E",
 };
 
 static uint64_t rng = 0x9e3779b97f4a7c15ull;
@@ -165,6 +172,28 @@ int main(void)
 	strcpy(deep + 99994, "i");
 	out.n = 0;
 	CHECK(!common::itanium_demangle(demangler, deep, &out));
+	/* a local entity's function that is itself local, and so on */
+	size_t at = 2;
+	memcpy(deep, "_Z", 2);
+	for (int i = 0; i < 2500; i++, at += 4)
+		memcpy(deep + at, "Z1aE", 4);
+	strcpy(deep + at, "1bv");
+	CHECK(!common::itanium_demangle(demangler, deep, &out));
+	/* a pack of the pack before it, twice, sixty times */
+	strcpy(deep, "_Z1fIJEJT_T_E");
+	for (int i = 0; i < 59; i++)
+		sprintf(deep + strlen(deep), "JT%d_T%d_E", i, i);
+	strcat(deep, "Evv");
+	CHECK(!common::itanium_demangle(demangler, deep, &out));
+	CHECK(!out.n);
+	/* long lists */
+	strcpy(deep, "_Z1f");
+	for (int i = 0; i < 100; i++)
+		sprintf(deep + strlen(deep), "50%050d", i);
+	for (char *digit = strstr(deep, "500000"); digit; digit = strstr(digit + 52, "500000"))
+		digit[2] = 'x';
+	CHECK(common::itanium_demangle(demangler, deep, &out));
+	CHECK(out.n == strlen("f()") + 100 * 50 + 99 * 2);
 	free(deep);
 	/* each case cut short, and with bytes changed: in storage of its size, for ASan */
 	for (int round = 0; round < 400; round++)

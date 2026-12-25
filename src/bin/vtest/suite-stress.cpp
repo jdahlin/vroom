@@ -42,9 +42,14 @@ struct StressCase {
     const char *pattern;
     int budget_seconds;
     bool closed_stdout;
-    long address_space;
+    long address_space; /* bytes, or every_address_space */
     const char *main_file;
 };
+
+/* the case runs under each limit, a megabyte apart, from the least v++ starts
+   under to 64 MB: it compiles or fails as the case expects */
+constexpr long every_address_space = -1;
+constexpr long megabyte = 1L << 20;
 
 constexpr int internal_error_status = 70;
 /* a sanitizer build (src-asan, src-tsan) is 2-20x slower */
@@ -444,14 +449,13 @@ constexpr std::array<StressCase, 53> table = {{
      .closed_stdout = false,
      .address_space = 64L << 20,
      .main_file = "a.c"},
-    /* (enough for v++ and libc to be mapped, too little for a job) */
-    {.name = "cxx-address-space-30M",
+    {.name = "cxx-address-space-every",
      .expect = Expect::Error,
      .args = "-x c++",
      .pattern = "out of (memory|address space)|Cannot allocate memory",
      .budget_seconds = 0,
      .closed_stdout = false,
-     .address_space = 30L << 20,
+     .address_space = every_address_space,
      .main_file = "a.cpp"},
     {.name = "cxx-asm-clobber-x99-only",
      .expect = Expect::Error,
@@ -884,6 +888,23 @@ RunResult process_run(char **argv, const char *cwd,
     return result;
 }
 
+/* the least address space, in megabytes, `program` starts in: less, and the
+   kernel or the loader ends it before main */
+long starting_megabytes(char *program, const char *dir)
+{
+    std::array<char *, 3> argv = {program, const_cast<char *>("--version"),
+                                  nullptr};
+    long megabytes = 1;
+    for (int status = -1; status != 0 && megabytes < 64;) {
+        megabytes++;
+        RunResult r = process_run(argv.data(), dir, nullptr, nullptr, false,
+                                  megabytes * megabyte);
+        status = r.status;
+        free(r.output);
+    }
+    return megabytes;
+}
+
 bool crashed(int status, const char *err)
 {
     return status < 0 || status >= 128 || status == internal_error_status ||
@@ -1034,11 +1055,24 @@ char *judge_stress(void *, const Instance &instance)
                idents-7M, which fills the identifier table every job shares, and 5000 arguments; VTEST_ISOLATE=1: every case does,
                so a crash is one failed case, not the run) */
             argv.add() = nullptr;
-            RunResult r = process_run(argv.v, dir, nullptr, nullptr,
-                                      c.closed_stdout, c.address_space);
-            status = r.status;
-            err = r.output;
-            seconds = r.seconds;
+            long limit = c.address_space, last = limit;
+            if (c.address_space == every_address_space) {
+                limit = starting_megabytes(vxx, dir) * megabyte;
+                last = 64 * megabyte;
+            }
+            for (; limit <= last && (!err || status <= 1); limit += megabyte) {
+                RunResult r = process_run(argv.v, dir, nullptr, nullptr,
+                                          c.closed_stdout, limit);
+                /* (a failure is what is judged, not the success under a higher limit) */
+                if (r.status == 0 && err) {
+                    free(r.output);
+                    continue;
+                }
+                free(err);
+                status = r.status;
+                err = r.output;
+                seconds = r.seconds;
+            }
         } else {
             /* in this process, on the pool: a crash is a failure of the whole run */
             double started = now();

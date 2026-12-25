@@ -20,6 +20,14 @@ namespace
 
 using Text = std::string_view;
 
+/* the first `n` bytes of `t`, which has them (substr would call the C++
+   library to throw) */
+constexpr Text first_of(Text t, size_t n)
+{
+    t.remove_suffix(t.size() - n);
+    return t;
+}
+
 enum class Shape : uint8_t {
     Plain,
     Array,
@@ -148,6 +156,31 @@ constexpr std::array special_names{
     Code{.code = "GV", .text = "guard variable for "},
 };
 
+/* [abi:mangling-type]: the abbreviations that are specializations, and what
+   their constructors and destructors are members of */
+struct Abbreviation {
+    Text code, text, class_, base;
+};
+constexpr std::array abbreviations{
+    Abbreviation{.code = "Ss",
+                 .text = "std::string",
+                 .class_ = "std::basic_string<char, std::char_traits<char>, "
+                           "std::allocator<char>>",
+                 .base = "basic_string"},
+    Abbreviation{.code = "Si",
+                 .text = "std::istream",
+                 .class_ = "std::basic_istream<char, std::char_traits<char>>",
+                 .base = "basic_istream"},
+    Abbreviation{.code = "So",
+                 .text = "std::ostream",
+                 .class_ = "std::basic_ostream<char, std::char_traits<char>>",
+                 .base = "basic_ostream"},
+    Abbreviation{.code = "Sd",
+                 .text = "std::iostream",
+                 .class_ = "std::basic_iostream<char, std::char_traits<char>>",
+                 .base = "basic_iostream"},
+};
+
 class Demangler
 {
   public:
@@ -156,8 +189,11 @@ class Demangler
     Text run(Text mangled);
 
   private:
-    static constexpr size_t arena_size = 1U << 16;
-    static constexpr uint32_t depth_limit = 128;
+    static constexpr size_t arena_size = 1U << 18;
+    static constexpr uint32_t depth_limit = 256;
+    /* pieces written out, empty packs of packs among them: a name of a
+       hundred bytes can ask for more than there is time for */
+    static constexpr uint32_t step_limit = 1U << 16;
 
     /* what the name of a function says of the rest of its encoding */
     struct NameState {
@@ -195,6 +231,10 @@ class Demangler
     {
         size_t begins = used;
         (put(parts), ...);
+        return since(begins);
+    }
+    Text since(size_t begins) const
+    {
         return {arena.data() + begins, used - begins};
     }
     void put(Text part)
@@ -219,25 +259,40 @@ class Demangler
     }
     Text whole(const Piece &piece)
     {
-        if (piece.shape == Shape::Pack) {
-            Text all;
-            for (uint32_t i = 0; i < piece.count; i++)
-                all = listed(all, packed[piece.first + i]);
-            return all;
-        }
-        if (piece.right.empty())
+        if (piece.shape != Shape::Pack && piece.right.empty())
             return piece.left;
-        return join(piece.left, piece.right);
+        size_t begins = used;
+        put_listed(piece, begins);
+        return since(begins);
     }
-    /* `all, piece`; an empty pack adds nothing */
-    Text listed(Text all, const Piece &piece)
+    /* `piece`, behind a comma where something was written since `begins`; an
+       empty pack adds nothing */
+    void put_listed(const Piece &piece, size_t begins)
     {
-        Text each = whole(piece);
-        if (each.empty())
-            return all;
-        if (all.empty())
-            return each;
-        return join(all, Text(", "), each);
+        if (failed || steps++ == step_limit) {
+            fail();
+            return;
+        }
+        if (piece.shape == Shape::Pack) {
+            for (uint32_t i = 0; i < piece.count && !failed; i++)
+                put_listed(packed[piece.first + i], begins);
+            return;
+        }
+        if (piece.left.empty() && piece.right.empty())
+            return;
+        if (used != begins)
+            put(", ");
+        put(piece.left);
+        put(piece.right);
+    }
+    /* a piece of a list whose length is not known yet; whoever adds the first
+       takes them all off */
+    void collect(const Piece &piece)
+    {
+        if (collected_count == collected.size())
+            fail();
+        else
+            collected[collected_count++] = piece;
     }
     void substitutable(const Piece &piece)
     {
@@ -271,6 +326,7 @@ class Demangler
     Piece name(NameState &state, bool of_encoding);
     Piece nested_name(NameState &state, bool of_encoding);
     Piece local_name(NameState &state);
+    Piece unscoped_name(NameState &state, bool of_encoding);
     Piece unqualified_name(NameState &state, Text scope);
     Piece source_name();
     Piece within(const Piece &prefix, NameState &state);
@@ -291,12 +347,15 @@ class Demangler
     /* a template parameter is a generic lambda's auto */
     bool lambda = false;
     uint32_t depth = 0;
-    uint32_t known = 0, packed_count = 0, argument_count = 0;
+    uint32_t steps = 0;
+    uint32_t known = 0, packed_count = 0, argument_count = 0,
+             collected_count = 0;
     size_t used = 0;
     std::array<Piece, 256> substitutions;
-    std::array<Piece, 512> packed;
+    std::array<Piece, 2048> packed;
+    std::array<Piece, 2048> collected;
     /* what T_, T0_, ... are */
-    std::array<Piece, 64> arguments;
+    std::array<Piece, 256> arguments;
     std::array<char, arena_size> arena;
 };
 
@@ -363,7 +422,7 @@ Piece Demangler::source_name()
         fail();
         return {};
     }
-    Text identifier = rest.substr(0, length);
+    Text identifier = first_of(rest, length);
     rest.remove_prefix(length);
     if (identifier.starts_with("_GLOBAL__N"))
         identifier = "(anonymous namespace)";
@@ -408,7 +467,7 @@ Piece Demangler::unqualified_name(NameState &state, Text scope)
         if (!take("_")) {
             Text digits = rest;
             (void)number();
-            count = digits.substr(0, digits.size() - rest.size());
+            count = first_of(digits, digits.size() - rest.size());
             expect("_");
         }
         Text unnamed = join(Text("'unnamed"), count, Text("'"));
@@ -423,7 +482,7 @@ Piece Demangler::unqualified_name(NameState &state, Text scope)
         if (!take("_")) {
             Text digits = rest;
             (void)number();
-            count = digits.substr(0, digits.size() - rest.size());
+            count = first_of(digits, digits.size() - rest.size());
             expect("_");
         }
         Text closure =
@@ -499,7 +558,7 @@ Piece Demangler::template_argument()
 Piece Demangler::with_arguments(const Piece &prefix, bool of_encoding)
 {
     expect("I");
-    std::array<Piece, 64> read;
+    uint32_t read = collected_count;
     uint32_t count = 0;
     uint32_t expanded = 0;
     bool unexpanded = false;
@@ -518,24 +577,16 @@ Piece Demangler::with_arguments(const Piece &prefix, bool of_encoding)
         }
         if (take("J")) {
             whole_pack = true;
-            std::array<Piece, 64> elements;
-            uint32_t given = 0;
-            while (!failed && !take("E")) {
-                if (given == elements.size())
-                    fail();
-                else
-                    elements[given++] = template_argument();
-            }
-            argument = pack_of(given);
+            uint32_t elements = collected_count;
+            while (!failed && !take("E"))
+                collect(template_argument());
+            argument = pack_of(collected_count - elements);
             for (uint32_t i = 0; i < argument.count; i++)
-                packed[argument.first + i] = elements[i];
+                packed[argument.first + i] = collected[elements + i];
+            collected_count = elements;
         } else {
             whole_pack = rest.starts_with("Dp");
             argument = template_argument();
-        }
-        if (count == read.size()) {
-            fail();
-            break;
         }
         if (argument.shape == Shape::Pack && !whole_pack) {
             if (unexpanded && expanded != argument.count)
@@ -543,17 +594,20 @@ Piece Demangler::with_arguments(const Piece &prefix, bool of_encoding)
             unexpanded = true;
             expanded = argument.count;
         }
-        read[count++] = argument;
+        collect(argument);
+        count++;
         /* (the ones after may name it) */
-        if (of_encoding) {
+        if (of_encoding && count > arguments.size()) {
+            fail();
+        } else if (of_encoding) {
             arguments[count - 1] = argument;
             argument_count = count;
         }
     }
-    if (of_encoding)
-        argument_count = count;
     if (failed)
         return {};
+    if (of_encoding)
+        argument_count = count;
     uint32_t names = 1;
     Piece pack;
     if (prefix.shape == Shape::Pack) {
@@ -566,23 +620,30 @@ Piece Demangler::with_arguments(const Piece &prefix, bool of_encoding)
     }
     Piece made;
     for (uint32_t n = 0; n < names && !failed; n++) {
-        Text all;
+        Piece of = prefix;
+        if (prefix.shape == Shape::Pack)
+            of = packed[prefix.first + n];
+        size_t begins = used;
+        put(of.left);
+        put("<");
+        size_t list = used;
         for (uint32_t i = 0; i < count; i++) {
-            Piece argument = read[i];
+            Piece argument = collected[read + i];
             /* (a J or Dp argument keeps its shape: its elements are all
                listed.  A pack else is one the names are a pack by) */
             if (argument.shape == Shape::Pack && unexpanded &&
                 argument.count == expanded)
                 argument = packed[argument.first + n];
-            all = listed(all, argument);
+            put_listed(argument, list);
         }
-        Piece of = prefix;
-        if (prefix.shape == Shape::Pack)
-            of = packed[prefix.first + n];
-        made = named(join(of.left, Text("<"), all, Text(">")), of.base);
+        put(">");
+        made = named(since(begins), of.base);
         if (unexpanded)
             packed[pack.first + n] = made;
     }
+    collected_count = read;
+    if (failed)
+        return {};
     if (unexpanded)
         return pack;
     return made;
@@ -595,14 +656,9 @@ Piece Demangler::substitution()
         return named("std::allocator", "allocator");
     if (take("Sb"))
         return named("std::basic_string", "basic_string");
-    if (take("Ss"))
-        return named("std::string", "string");
-    if (take("Si"))
-        return named("std::istream", "istream");
-    if (take("So"))
-        return named("std::ostream", "ostream");
-    if (take("Sd"))
-        return named("std::iostream", "iostream");
+    for (const Abbreviation &each : abbreviations)
+        if (take(each.code))
+            return named(each.text, each.text);
     expect("S");
     uint32_t which = sequence();
     if (which >= known) {
@@ -660,10 +716,9 @@ Piece Demangler::nested_name(NameState &state, bool of_encoding)
         } else {
             /* (a constructor of std::string is basic_string's) */
             char c = next();
-            if (prefix.left == "std::string" && (c == 'C' || c == 'D'))
-                prefix = named("std::basic_string<char, std::char_traits<char>"
-                               ", std::allocator<char>>",
-                               "basic_string");
+            for (const Abbreviation &each : abbreviations)
+                if (prefix.left == each.text && (c == 'C' || c == 'D'))
+                    prefix = named(each.class_, each.base);
             prefix = within(prefix, state);
         }
         if (next() == 'M') /* (a data member's initializer) */
@@ -682,8 +737,11 @@ Piece Demangler::nested_name(NameState &state, bool of_encoding)
 Piece Demangler::local_name(NameState &state)
 {
     expect("Z");
-    std::array<Piece, 64> outer = arguments;
+    /* (the function's own take the place of the ones around it) */
+    uint32_t outer = collected_count;
     uint32_t outer_count = argument_count;
+    for (uint32_t i = 0; i < outer_count; i++)
+        collect(arguments[i]);
     Text function = encoding();
     expect("E");
     Piece made;
@@ -694,9 +752,11 @@ Piece Demangler::local_name(NameState &state)
     else
         made = name(state, true);
     if (!state.ends_with_arguments) {
-        arguments = outer;
+        for (uint32_t i = 0; i < outer_count && !failed; i++)
+            arguments[i] = collected[outer + i];
         argument_count = outer_count;
     }
+    collected_count = outer;
     /* <discriminator> ::= _ <digit> | __ <number> _ */
     if (take("__")) {
         (void)number();
@@ -713,10 +773,26 @@ Piece Demangler::local_name(NameState &state)
 Piece Demangler::name(NameState &state, bool of_encoding)
 {
     state = {};
+    if (failed || depth == depth_limit) {
+        fail();
+        return {};
+    }
+    depth++;
+    Piece made;
     if (next() == 'N')
-        return nested_name(state, of_encoding);
-    if (next() == 'Z')
-        return local_name(state);
+        made = nested_name(state, of_encoding);
+    else if (next() == 'Z')
+        made = local_name(state);
+    else
+        made = unscoped_name(state, of_encoding);
+    depth--;
+    return made;
+}
+
+/* <unscoped-name> | <unscoped-template-name> <template-args> |
+   <substitution> [<template-args>] */
+Piece Demangler::unscoped_name(NameState &state, bool of_encoding)
+{
     Piece made;
     bool substituted = false;
     if (take("St")) {
@@ -774,7 +850,7 @@ Text Demangler::literal()
         digits++;
     if (!digits)
         return fail();
-    Text value = rest.substr(0, digits);
+    Text value = first_of(rest, digits);
     rest.remove_prefix(digits);
     expect("E");
     return join(cast, sign, value, suffix);
@@ -783,6 +859,8 @@ Text Demangler::literal()
 Piece Demangler::qualified(const Piece &of, Text qualifiers)
 {
     Piece made = of;
+    if (failed)
+        return {};
     if (of.shape == Shape::Pack) {
         made = pack_of(of.count);
         for (uint32_t i = 0; i < made.count; i++)
@@ -801,6 +879,8 @@ Piece Demangler::qualified(const Piece &of, Text qualifiers)
 Piece Demangler::pointer(const Piece &to, Text sign, Shape shape)
 {
     Piece made = to;
+    if (failed)
+        return {};
     if (to.shape == Shape::Pack) {
         made = pack_of(to.count);
         for (uint32_t i = 0; i < made.count; i++)
@@ -812,7 +892,7 @@ Piece Demangler::pointer(const Piece &to, Text sign, Shape shape)
     if (referred && shape != Shape::Plain) {
         if (shape == Shape::LvalueReference &&
             to.shape == Shape::RvalueReference) {
-            made.left = to.left.substr(0, to.left.size() - 1);
+            made.left = first_of(to.left, to.left.size() - 1);
             made.shape = shape;
         }
         return made;
@@ -865,7 +945,7 @@ Piece Demangler::array_type()
     } else if (next() != '_') {
         Text digits = rest;
         (void)number();
-        bound = digits.substr(0, digits.size() - rest.size());
+        bound = first_of(digits, digits.size() - rest.size());
     }
     expect("_");
     Piece element = type();
@@ -922,14 +1002,14 @@ Piece Demangler::type()
         uint64_t before = rest.size();
         Text digits = rest;
         (void)number();
-        Text lanes = digits.substr(0, before - rest.size());
+        Text lanes = first_of(digits, before - rest.size());
         expect("_");
         Text element = whole(type());
         made.left = join(element, Text(" vector["), lanes, Text("]"));
     } else if (take("DB") || take("DU")) {
         Text digits = rest;
         (void)number();
-        Text width = digits.substr(0, digits.size() - rest.size());
+        Text width = first_of(digits, digits.size() - rest.size());
         expect("_");
         Text sign;
         if (rest_before[1] == 'U')
@@ -976,14 +1056,18 @@ Text Demangler::parameters()
         rest.remove_prefix(1);
         return {};
     }
-    Text all;
+    uint32_t first = collected_count;
     while (!failed && !rest.empty() && next() != 'E' && next() != '.') {
         if ((next() == 'R' || next() == 'O') && rest.size() > 1 &&
             rest[1] == 'E')
             break; /* (a function type's ref-qualifier) */
-        all = listed(all, type());
+        collect(type());
     }
-    return all;
+    size_t begins = used;
+    for (uint32_t i = first; i < collected_count; i++)
+        put_listed(collected[i], begins);
+    collected_count = first;
+    return since(begins);
 }
 
 /* <call-offset> ::= h <nv-offset> _ | v <offset> _ <vcall offset> _ */
@@ -1015,11 +1099,12 @@ Text Demangler::special_name()
         return join(Text("covariant return thunk to "), encoding());
     }
     if (take("TC")) {
-        Text base = whole(type());
+        Text derived = whole(type());
         (void)number();
         expect("_");
+        Text base = whole(type());
         return join(Text("construction vtable for "), base, Text("-in-"),
-                    whole(type()));
+                    derived);
     }
     if (take("GR")) {
         NameState state;
@@ -1072,7 +1157,8 @@ Text Demangler::run(Text mangled)
 {
     rest = mangled;
     failed = ahead = lambda = false;
-    depth = known = packed_count = argument_count = 0;
+    depth = steps = 0;
+    known = packed_count = argument_count = collected_count = 0;
     used = 0;
     if (!take("_Z"))
         return {};

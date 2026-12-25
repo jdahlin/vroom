@@ -459,16 +459,22 @@ static const char *script_extern_name_parse(ld::Context *ctx)
 static bool script_version_name_parse(ld::Context *ctx, ld::VersionNode *node,
                                       bool local, bool external, bool cxx)
 {
-    bool exact = external && ld::script_character_peek(ctx, '"');
-    ld::NamePattern pattern = {.text = nullptr, .exact = exact, .cxx = cxx};
-    if (external && !exact)
+    bool quoted = external && ld::script_character_peek(ctx, '"');
+    ld::NamePattern pattern = {
+        .text = nullptr, .kind = ld::NameKind::Exact, .cxx = cxx};
+    if (external && !quoted)
         pattern.text = script_extern_name_parse(ctx);
     else
         pattern.text = ld::script_name_parse(ctx);
     if (!*pattern.text)
         return script_version_error(ctx, "unexpected token in VERSION");
+    /* (a quoted name in an extern block is no glob) */
+    if (!quoted && !strcmp(pattern.text, "*"))
+        pattern.kind = ld::NameKind::Everything;
+    else if (!quoted && strpbrk(pattern.text, "?*["))
+        pattern.kind = ld::NameKind::Glob;
     if (local)
-        VVEC_PUSH(ctx->script.version_locals, pattern, ld::region_alloc);
+        VVEC_PUSH(node->locals, pattern, ld::region_alloc);
     else
         VVEC_PUSH(node->patterns, pattern, ld::region_alloc);
     /* (the last one needs no ;) */
@@ -498,7 +504,7 @@ static bool script_version_extern_parse(ld::Context *ctx, ld::VersionNode *node,
 /* one node, "NAME { global: ...; local: ...; } DEPS;"; false after an error */
 static bool script_version_node_parse(ld::Context *ctx)
 {
-    ld::VersionNode v = {.name = ""};
+    ld::VersionNode v = {.name = "", .index = 1};
     if (!ld::script_character_peek(ctx, '{'))
         v.name = ld::script_name_parse(ctx);
     ld::script_character_expect(ctx, '{');
@@ -531,7 +537,8 @@ static bool script_version_node_parse(ld::Context *ctx)
             return script_version_error(ctx, "unexpected token in VERSION");
     ld::script_character_expect(ctx, ';');
     if (*v.name)
-        ctx->script.version_definition_count++;
+        v.index =
+            static_cast<uint16_t>(++ctx->script.version_definition_count + 1);
     VVEC_PUSH(ctx->script.version_nodes, v, ld::region_alloc);
     return true;
 }

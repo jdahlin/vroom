@@ -100,7 +100,7 @@ VPRIV bool name_pattern_match(const ld::NamePattern &pattern,
         }
         name = subject->cxx_name.p;
     }
-    if (pattern.exact)
+    if (pattern.kind == ld::NameKind::Exact)
         return !strcmp(pattern.text, name);
     return ld::glob_match(pattern.text, name);
 }

@@ -404,11 +404,14 @@ struct ScriptSegment {
     bool file_header, program_headers;
 };
 
-/* a name of a version script or dynamic list, which is a glob unless exact */
+/* how much a name of a version script or dynamic list says: the more exact one
+   wins ("*" is weaker than any other glob) */
+enum class NameKind : uint8_t { Exact, Glob, Everything };
+
 struct NamePattern {
     const char *text;
-    bool exact; /* a quoted name in an extern block */
-    bool cxx;   /* in extern "C++" { ... }: of the demangled name */
+    ld::NameKind kind;
+    bool cxx; /* in extern "C++" { ... }: of the demangled name */
 };
 
 /* what the patterns are matched against: a symbol's name and, once a pattern
@@ -423,7 +426,9 @@ struct PatternSubject {
 /* VERSION: named nodes get version indices 2.. in order (1 is the file) */
 struct VersionNode {
     const char *name; /* "" for an anonymous node */
+    uint16_t index;   /* of the version its patterns' symbols have */
     VVEC(ld::NamePattern) patterns;
+    VVEC(ld::NamePattern) locals;
 };
 
 /* names referenced by expressions, in parse order (lld referencedSymbols) */
@@ -682,7 +687,6 @@ struct Script {
     VVEC(ld::ScriptSegment) segments; /* PHDRS */
     bool has_phdrs;
     VVEC(ld::VersionNode) version_nodes;
-    VVEC(ld::NamePattern) version_locals;
     uint32_t dynamic_list_first; /* version nodes from here: --dynamic-list's */
     uint32_t version_definition_count; /* named nodes */
     VVEC(uint32_t)

@@ -9,5 +9,6 @@
     };
     extern "C" { c_star };
   local:
+    extern "C++" { "engine::helper_fallback()"; };
     *;
 };
