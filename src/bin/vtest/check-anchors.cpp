@@ -179,9 +179,9 @@ bool continues_comment(const Line &l)
 }
 
 /* each function defined at the start of a line, with its leading comment */
-void functions_of(Array<Line> &lines, Array<Function> *out)
+void functions_of(common::vector<Line> &lines, common::vector<Function> *out)
 {
-    int count = lines.n;
+    int count = static_cast<int>(lines.size());
     int i = 0;
     while (i < count) {
         const Line &line = lines[i];
@@ -218,7 +218,7 @@ void functions_of(Array<Line> &lines, Array<Function> *out)
             start--;
         int next = end + 1;
         if (!parser_scope) {
-            Function &f = out->add();
+            Function &f = out->emplace_back();
             f.name = static_cast<char *>(malloc(length + 1));
             memcpy(f.name, line.p + name, length);
             f.name[length] = 0;
@@ -353,14 +353,14 @@ bool analysed_file(const char *path, const char **relative)
     return found;
 }
 
-void split_lines(const SourceFile &f, Array<Line> *lines)
+void split_lines(const SourceFile &f, common::vector<Line> *lines)
 {
     const char *p = f.text;
     const char *end = f.text + f.size;
     for (;;) {
         const char *newline = static_cast<const char *>(
             memchr(p, '\n', static_cast<size_t>(end - p)));
-        Line &l = lines->add();
+        Line &l = lines->emplace_back();
         l.p = p;
         if (!newline) {
             l.n = static_cast<size_t>(end - p);
@@ -380,35 +380,36 @@ bool string_less(char *a, char *b)
 
 int run_anchors(Context &c)
 {
-    Array<Finding> found;
+    common::vector<Finding> found;
     int minimum_lines = default_minimum_lines;
     if (c.lines > 0)
         minimum_lines = c.lines;
-    for (int fi = 0; fi < c.tree.n; fi++) {
+    for (int fi = 0; fi < std::ssize(c.tree); fi++) {
         const SourceFile &f = c.tree[fi];
         const char *rel = nullptr;
         if (!analysed_file(f.path, &rel))
             continue;
-        Array<Line> lines;
+        common::vector<Line> lines;
         split_lines(f, &lines);
-        Array<Function> functions;
+        common::vector<Function> functions;
         functions_of(lines, &functions);
         /* owner of each line (1-based), for the comments' findings */
-        char **owner = static_cast<char **>(
-            calloc(static_cast<size_t>(lines.n) + 3, sizeof(char *)));
-        for (int k = 0; k < functions.n; k++) {
+        char **owner =
+            static_cast<char **>(calloc(lines.size() + 3, sizeof(char *)));
+        for (int k = 0; k < std::ssize(functions); k++) {
             const Function &fn = functions[k];
-            for (int row = fn.start; row <= fn.end && row + 1 < lines.n + 3;
-                 row++)
+            for (int row = fn.start;
+                 row <= fn.end && row + 1 < std::ssize(lines) + 3; row++)
                 owner[row + 1] = fn.name;
             if (fn.end - fn.first + 1 < minimum_lines)
                 continue;
             bool cited = false;
-            for (int row = fn.start; row <= fn.end && row < lines.n; row++)
+            for (int row = fn.start; row <= fn.end && row < std::ssize(lines);
+                 row++)
                 cited = cited || has_citation(lines[row]);
             if (cited)
                 continue;
-            Finding &x = found.add();
+            Finding &x = found.emplace_back();
             x.kind = "uncited";
             x.file = rel;
             x.function = fn.name;
@@ -431,7 +432,7 @@ int run_anchors(Context &c)
             auto length = static_cast<size_t>(q + 2 - p);
             if (says_what_clang_does(p, length) && !has_marker(p, length)) {
                 int line = counter.at(static_cast<size_t>(p - f.text));
-                Finding &x = found.add();
+                Finding &x = found.emplace_back();
                 x.kind = "clang";
                 x.file = rel;
                 x.function = owner[line];
@@ -443,23 +444,23 @@ int run_anchors(Context &c)
         }
         free(owner);
     }
-    Array<char *> keys;
+    common::vector<char *> keys;
     int uncited = 0, clang = 0;
-    for (int k = 0; k < found.n; k++) {
+    for (int k = 0; k < std::ssize(found); k++) {
         const Finding &x = found[k];
-        keys.add() =
-            vtest_suite::text_format("%s %s %s", x.kind, x.file, x.function);
+        keys.push_back(
+            vtest_suite::text_format("%s %s %s", x.kind, x.file, x.function));
         if (!strcmp(x.kind, "uncited"))
             uncited++;
         else
             clang++;
     }
-    std::sort(keys.v, keys.v + keys.n, string_less);
+    std::sort(keys.begin(), keys.end(), string_less);
     int distinct = 0;
-    for (int k = 0; k < keys.n; k++)
+    for (int k = 0; k < std::ssize(keys); k++)
         if (k == 0 || strcmp(keys[k - 1], keys[k]))
             keys[distinct++] = keys[k];
-    keys.n = distinct;
+    keys.resize(static_cast<size_t>(distinct));
     if (c.bless) {
         char *path = c.path("src/scripts/cxx-spec-anchors.baseline");
         FILE *out = fopen(path, "w");
@@ -475,16 +476,16 @@ int run_anchors(Context &c)
         c.print("cxx-spec-anchors: %d findings written", distinct);
         return 0;
     }
-    Array<char *> listed;
+    common::vector<char *> listed;
     baseline_read(c, "cxx-spec-anchors", &listed);
-    std::sort(listed.v, listed.v + listed.n, string_less);
+    std::sort(listed.begin(), listed.end(), string_less);
     int fresh = 0;
-    for (int k = 0; k < found.n; k++) {
+    for (int k = 0; k < std::ssize(found); k++) {
         const Finding &x = found[k];
         char *key =
             vtest_suite::text_format("%s %s %s", x.kind, x.file, x.function);
         bool known = false;
-        for (int m = 0; m < listed.n && !known; m++)
+        for (int m = 0; m < std::ssize(listed) && !known; m++)
             known = !strcmp(listed[m], key);
         free(key);
         if (known)
@@ -499,9 +500,9 @@ int run_anchors(Context &c)
         fresh++;
     }
     int stale = 0;
-    for (int m = 0; m < listed.n; m++) {
+    for (int m = 0; m < std::ssize(listed); m++) {
         bool present = false;
-        for (int k = 0; k < keys.n && !present; k++)
+        for (int k = 0; k < std::ssize(keys) && !present; k++)
             present = !strcmp(listed[m], keys[k]);
         if (present)
             continue;

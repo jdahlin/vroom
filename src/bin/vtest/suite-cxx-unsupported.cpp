@@ -30,16 +30,16 @@ void collect_unsupported(const Host &h, const Options &o, Collected *out)
         size_t length = 0;
         char *source = file_text(path, &length);
         Test &test = collector.test(names[i]).source(path).directory(dir);
-        Array<char *> flags;
+        common::vector<char *> flags;
         for (const char *f : std::array<const char *, 8>{
                  "v++", "--target=aarch64-linux-gnu", "-nostdinc", "-x", "c++",
                  "-std=c++20", "-fno-sema2", "-fno-color-diagnostics"})
-            flags.add() = text_dup(f);
+            flags.push_back(text_dup(f));
         if (char *extra = directive_text(source, "diag-vxx-flags")) {
             char *rest = extra;
             for (char *w = nullptr; (w = strsep(&rest, " \t\n"));)
                 if (*w)
-                    flags.add() = text_dup(w);
+                    flags.push_back(text_dup(w));
         }
         bool dump = strstr(source, "cxx-unsupported: dump");
         bool lowering = strstr(source, "cxx-unsupported: lowering");
@@ -50,17 +50,17 @@ void collect_unsupported(const Host &h, const Options &o, Collected *out)
                 break;
             if (lowering && m == 0)
                 continue;
-            Array<char *> argv;
-            for (int k = 0; k < flags.n; k++)
-                argv.add() = flags.v[k];
-            argv.add() = text_dup(modes[m]);
+            common::vector<char *> argv;
+            for (int k = 0; k < std::ssize(flags); k++)
+                argv.push_back(flags[k]);
+            argv.push_back(text_dup(modes[m]));
             if (dump)
-                argv.add() = text_dup("-fcxx-dump=unsupported");
+                argv.push_back(text_dup("-fcxx-dump=unsupported"));
             if (m == 1) {
-                argv.add() = text_dup("-o");
-                argv.add() = text_dup(port::NULL_DEVICE);
+                argv.push_back(text_dup("-o"));
+                argv.push_back(text_dup(port::NULL_DEVICE));
             }
-            argv.add() = text_dup(names[i]);
+            argv.push_back(text_dup(names[i]));
             ProbeFormat format = ProbeFormat::Refusal;
             if (dump)
                 format = ProbeFormat::RefusalDump;

@@ -29,17 +29,17 @@ struct Object {
     char *file = nullptr;
     size_t length = 0;
     Elf64_Ehdr header = {};
-    Array<Elf64_Shdr> sections;
-    Array<Elf64_Sym> symbols;
+    common::vector<Elf64_Shdr> sections;
+    common::vector<Elf64_Sym> symbols;
     const Elf64_Shdr *names = nullptr;
 
     const char *section_name(int i) const
     {
-        return file + names->sh_offset + sections.v[i].sh_name;
+        return file + names->sh_offset + sections[i].sh_name;
     }
     int find(const char *name) const
     {
-        for (int i = 0; i < sections.n; i++)
+        for (int i = 0; i < std::ssize(sections); i++)
             if (!strcmp(section_name(i), name))
                 return i;
         return -1;
@@ -74,15 +74,15 @@ bool object_open(const char *path, Object *o, char **detail)
             *detail = text_format("section %d is outside the file", i);
             return false;
         }
-        o->sections.add() = s;
+        o->sections.push_back(s);
     }
-    o->names = &o->sections.v[o->header.e_shstrndx];
-    for (int i = 0; i < o->sections.n; i++) {
+    o->names = &o->sections[o->header.e_shstrndx];
+    for (int i = 0; i < std::ssize(o->sections); i++) {
         if (o->sections[i].sh_type != SHT_SYMTAB)
             continue;
         for (uint64_t k = 0; k < o->sections[i].sh_size / sizeof(Elf64_Sym);
              k++)
-            memcpy(&o->symbols.add(),
+            memcpy(&o->symbols.emplace_back(),
                    o->file + o->sections[i].sh_offset + k * sizeof(Elf64_Sym),
                    sizeof(Elf64_Sym));
     }
@@ -95,7 +95,7 @@ uint8_t *section_relocated(const Object &o, int index, char **detail)
     const Elf64_Shdr &s = o.sections[index];
     auto *bytes = static_cast<uint8_t *>(malloc(s.sh_size + 8));
     memcpy(bytes, o.file + s.sh_offset, s.sh_size);
-    for (int r = 0; r < o.sections.n; r++) {
+    for (int r = 0; r < std::ssize(o.sections); r++) {
         const Elf64_Shdr &rs = o.sections[r];
         if (rs.sh_type != SHT_RELA ||
             rs.sh_info != static_cast<uint32_t>(index))
@@ -105,7 +105,8 @@ uint8_t *section_relocated(const Object &o, int index, char **detail)
             memcpy(&rel, o.file + rs.sh_offset + k * sizeof rel, sizeof rel);
             uint32_t type = ELF64_R_TYPE(rel.r_info);
             uint64_t sym = rel.r_info >> 32;
-            if (sym >= static_cast<uint64_t>(o.symbols.n)) {
+            if (sym >=
+                static_cast<uint64_t>(static_cast<int>(o.symbols.size()))) {
                 *detail = text_format("%s: relocation %llu names symbol %llu",
                                       o.section_name(index),
                                       static_cast<unsigned long long>(k),
@@ -294,7 +295,7 @@ struct Abbreviation {
     uint64_t code{};
     uint32_t tag{};
     bool children{};
-    Array<Attribute> attributes;
+    common::vector<Attribute> attributes;
 };
 
 struct DwarfSections {
@@ -308,7 +309,7 @@ struct DwarfSections {
 
 /* the abbreviations of the table at offset */
 bool abbreviations_read(const DwarfSections &d, uint64_t offset,
-                        Array<Abbreviation> *out, char **detail)
+                        common::vector<Abbreviation> *out, char **detail)
 {
     if (offset >= d.abbrev_size) {
         *detail =
@@ -325,7 +326,7 @@ bool abbreviations_read(const DwarfSections &d, uint64_t offset,
         }
         if (!code)
             return true;
-        Abbreviation &a = out->add();
+        Abbreviation &a = out->emplace_back();
         a.code = code;
         a.tag = static_cast<uint32_t>(r.uleb());
         uint64_t children = r.u8();
@@ -355,10 +356,10 @@ bool abbreviations_read(const DwarfSections &d, uint64_t offset,
                 dwarf_feature_hook(
                     2ULL << 56 | static_cast<uint64_t>(a.tag) << 32 |
                     static_cast<uint64_t>(at.name) << 16 | at.form);
-            a.attributes.add() = at;
+            a.attributes.push_back(at);
         }
-        for (int i = 0; i + 1 < out->n; i++)
-            if (out->v[i].code == code) {
+        for (int i = 0; i + 1 < std::ssize(*out); i++)
+            if ((*out)[i].code == code) {
                 *detail = text_format("abbreviation code %llu is defined twice",
                                       static_cast<unsigned long long>(code));
                 return false;
@@ -517,10 +518,10 @@ bool info_verify(const DwarfSections &d, char **detail)
                             static_cast<unsigned long long>(address_size));
             return false;
         }
-        Array<Abbreviation> abbreviations;
+        common::vector<Abbreviation> abbreviations;
         if (!abbreviations_read(d, abbrev_offset, &abbreviations, detail))
             return false;
-        Array<uint64_t> die_offsets, references;
+        common::vector<uint64_t> die_offsets, references;
         uint64_t unit_start = unit, depth = 0;
         uint64_t low_pc = 0;
         bool have_low = false;
@@ -544,9 +545,9 @@ bool info_verify(const DwarfSections &d, char **detail)
                     break;
                 continue;
             }
-            die_offsets.add() = die;
+            die_offsets.push_back(die);
             const Abbreviation *a = nullptr;
-            for (int i = 0; i < abbreviations.n; i++)
+            for (int i = 0; i < std::ssize(abbreviations); i++)
                 if (abbreviations[i].code == code)
                     a = &abbreviations[i];
             if (!a) {
@@ -556,7 +557,7 @@ bool info_verify(const DwarfSections &d, char **detail)
                     static_cast<unsigned long long>(code));
                 return false;
             }
-            for (int k = 0; k < a->attributes.n; k++) {
+            for (int k = 0; k < std::ssize(a->attributes); k++) {
                 const Attribute &at = a->attributes[k];
                 uint32_t form = at.form;
                 uint64_t value = 0;
@@ -575,10 +576,10 @@ bool info_verify(const DwarfSections &d, char **detail)
                 if (reference) {
                     if (form != FormRefAddr)
                         value += unit_start;
-                    references.add() = value;
+                    references.push_back(value);
                 }
                 if (form == FormRefAddr)
-                    references.add() = value;
+                    references.push_back(value);
                 if ((form == FormStrp && value >= d.str_size) ||
                     (form == FormLineStrp && value >= d.line_str_size)) {
                     *detail =
@@ -623,9 +624,9 @@ bool info_verify(const DwarfSections &d, char **detail)
                                   static_cast<unsigned long long>(unit));
             return false;
         }
-        for (int i = 0; i < references.n; i++) {
+        for (int i = 0; i < std::ssize(references); i++) {
             bool found = false;
-            for (int k = 0; k < die_offsets.n && !found; k++)
+            for (int k = 0; k < std::ssize(die_offsets) && !found; k++)
                 found = die_offsets[k] == references[i];
             if (!found) {
                 *detail =
@@ -643,14 +644,14 @@ bool info_verify(const DwarfSections &d, char **detail)
 bool line_entries_skip(Reader *h, const DwarfSections &d, uint64_t *count_out)
 {
     uint64_t format_count = h->u8();
-    Array<uint64_t> forms;
+    common::vector<uint64_t> forms;
     for (uint64_t i = 0; i < format_count; i++) {
         h->uleb();
-        forms.add() = h->uleb();
+        forms.push_back(h->uleb());
     }
     uint64_t count = h->uleb();
     for (uint64_t e = 0; e < count && !h->bad; e++)
-        for (int i = 0; i < forms.n; i++) {
+        for (int i = 0; i < std::ssize(forms); i++) {
             uint64_t value = 0;
             bool reference = false;
             if (!form_read(h, static_cast<uint32_t>(forms[i]), 8, 5, 0, &value,
@@ -894,7 +895,7 @@ bool dwarf_object_check(const char *path, char **detail)
         *wanted[i].bytes = copies[i];
         *wanted[i].size = o.sections[s].sh_size;
     }
-    for (int i = 0; i < o.sections.n; i++)
+    for (int i = 0; i < std::ssize(o.sections); i++)
         if ((o.sections[i].sh_flags & ShfExecinstr) &&
             o.sections[i].sh_size > d.text_size)
             d.text_size = o.sections[i].sh_size;
@@ -933,7 +934,7 @@ bool cfa_run(const uint8_t *p, const uint8_t *end, const Cie &cie,
              const Frame &initial, Frame *frame, int *rows, char **detail)
 {
     Reader r(p, end);
-    Array<Frame> stack;
+    common::vector<Frame> stack;
     while (r.p < r.end) {
         auto op = static_cast<uint8_t>(r.u8());
         uint64_t reg = 0;
@@ -1003,18 +1004,16 @@ bool cfa_run(const uint8_t *p, const uint8_t *end, const Cie &cie,
             r.uleb();
             break;
         case 0x0a:
-            stack.add() = *frame;
+            stack.push_back(*frame);
             break;
         case 0x0b:
-            if (!stack.n) {
+            if (stack.empty()) {
                 *detail =
                     text_dup("DW_CFA_restore_state with nothing remembered");
                 return false;
             }
-            {
-                Frame back = stack.v[--stack.n];
-                *frame = back;
-            }
+            *frame = stack.back();
+            stack.pop_back();
             break;
         case 0x0c:
             frame->cfa_register = r.uleb();
@@ -1099,29 +1098,29 @@ bool cfi_object_check(const char *path, char **detail)
         uint64_t address, size;
         bool seen;
     };
-    Array<Function> functions;
-    for (int i = 0; i < o.symbols.n; i++) {
+    common::vector<Function> functions;
+    for (int i = 0; i < std::ssize(o.symbols); i++) {
         const Elf64_Sym &s = o.symbols[i];
         uint8_t type = ELF64_ST_TYPE(s.st_info);
         if (!s.st_size || type == STT_SECTION || type == STT_FILE ||
-            !s.st_shndx || s.st_shndx >= o.sections.n ||
+            !s.st_shndx || s.st_shndx >= std::ssize(o.sections) ||
             !(o.sections[s.st_shndx].sh_flags & ShfExecinstr))
             continue;
         bool alias = false;
-        for (int k = 0; k < functions.n; k++)
+        for (int k = 0; k < std::ssize(functions); k++)
             if (functions[k].address == s.st_value) {
                 alias = true;
-                functions.v[k].size = s.st_size;
+                functions[k].size = s.st_size;
             }
         if (!alias)
-            functions.add() = Function{
-                .address = s.st_value, .size = s.st_size, .seen = false};
+            functions.push_back(Function{
+                .address = s.st_value, .size = s.st_size, .seen = false});
     }
     const Elf64_Shdr &section = o.sections[eh];
     const uint8_t *bytes =
         static_cast<const uint8_t *>(static_cast<const void *>(o.file)) +
         section.sh_offset;
-    Array<Cie> cies;
+    common::vector<Cie> cies;
     int fdes = 0;
     for (uint64_t offset = 0; offset + 4 <= section.sh_size;) {
         Reader r(bytes + offset, bytes + section.sh_size);
@@ -1183,7 +1182,7 @@ bool cfi_object_check(const char *path, char **detail)
                                 static_cast<unsigned long long>(offset));
                 return false;
             }
-            cies.add() = c;
+            cies.push_back(c);
         } else {
             if (id > id_at) {
                 *detail = text_format("FDE at %#llx: CIE pointer %#llx",
@@ -1193,7 +1192,7 @@ bool cfi_object_check(const char *path, char **detail)
             }
             uint64_t cie_offset = id_at - id;
             const Cie *c = nullptr;
-            for (int i = 0; i < cies.n; i++)
+            for (int i = 0; i < std::ssize(cies); i++)
                 if (cies[i].offset == cie_offset)
                     c = &cies[i];
             if (!c) {
@@ -1207,7 +1206,7 @@ bool cfi_object_check(const char *path, char **detail)
             auto field = static_cast<uint64_t>(r.p - bytes);
             bool found = false;
             uint64_t address = 0;
-            for (int s = 0; s < o.sections.n && !found; s++) {
+            for (int s = 0; s < std::ssize(o.sections) && !found; s++) {
                 const Elf64_Shdr &rs = o.sections[s];
                 if (rs.sh_type != SHT_RELA ||
                     rs.sh_info != static_cast<uint32_t>(eh))
@@ -1218,7 +1217,8 @@ bool cfi_object_check(const char *path, char **detail)
                            sizeof rel);
                     uint64_t sym = rel.r_info >> 32;
                     if (rel.r_offset != field ||
-                        sym >= static_cast<uint64_t>(o.symbols.n))
+                        sym >= static_cast<uint64_t>(
+                                   static_cast<int>(o.symbols.size())))
                         continue;
                     address = o.symbols[static_cast<int>(sym)].st_value +
                               static_cast<uint64_t>(rel.r_addend);
@@ -1240,9 +1240,9 @@ bool cfi_object_check(const char *path, char **detail)
             r.skip(augmentation_size);
             fdes++;
             Function *f = nullptr;
-            for (int i = 0; i < functions.n; i++)
+            for (int i = 0; i < std::ssize(functions); i++)
                 if (functions[i].address == address)
-                    f = &functions.v[i];
+                    f = &functions[i];
             if (!f) {
                 *detail = text_format("an FDE at %#llx is no function",
                                       static_cast<unsigned long long>(address));
@@ -1279,8 +1279,9 @@ bool cfi_object_check(const char *path, char **detail)
         }
         offset += 4 + length;
     }
-    if (fdes != functions.n) {
-        *detail = text_format("%d FDEs for %d functions", fdes, functions.n);
+    if (fdes != std::ssize(functions)) {
+        *detail = text_format("%d FDEs for %d functions", fdes,
+                              static_cast<int>(functions.size()));
         return false;
     }
     return true;

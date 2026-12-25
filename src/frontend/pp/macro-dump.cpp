@@ -1,5 +1,6 @@
 /* vcc preprocessor: printing macros: -dM (all defined), -dD (as #define/#undef appear), predefined ones */
 #include <algorithm>
+#include "common/buffer.h"
 #include "pp-internal.h"
 
 namespace pp
@@ -19,18 +20,7 @@ static bool macro_name_before(uint32_t x, uint32_t y)
     return a.len < b.len;
 }
 
-static void macro_dump_append(char **b, size_t *n, size_t *cap, const char *s,
-                              size_t l)
-{
-    if (*n + l + 1 > *cap) {
-        *cap = (*n + l + 1) * 2;
-        *b = static_cast<char *>(realloc(*b, *cap));
-    }
-    memcpy(*b + *n, s, l);
-    *n += l;
-}
-
-static void macro_dump_token(char **b, size_t *n, size_t *cap, const char *src,
+static void macro_dump_token(common::Buffer *b, const char *src,
                              const lex::Token *t)
 {
     char tmp[256];
@@ -41,20 +31,19 @@ static void macro_dump_token(char **b, size_t *n, size_t *cap, const char *src,
             t->len <= sizeof(tmp) ? tmp : malloc(t->len + 16));
         size_t l = lex::token_spell(src, t, w);
 
-        pp::macro_dump_append(b, n, cap, w, l);
+        common::buffer_append(b, w, l);
         if (w != tmp)
             free(w);
     } else {
-        pp::macro_dump_append(b, n, cap, src + t->off, t->len);
+        common::buffer_append(b, src + t->off, t->len);
     }
 }
 
 /* one macro as "#define NAME[(params)] body\n" (-dM, -dD) */
-static void macro_dump_one(char **bp, size_t *np, size_t *capp, uint32_t id,
-                           const pp::Macro *m)
+static void macro_dump_one(common::Buffer *b, uint32_t id, const pp::Macro *m)
 {
-    pp::macro_dump_append(bp, np, capp, "#define ", 8);
-    pp::macro_dump_append(bp, np, capp, common::intern_ents[id].s,
+    common::buffer_append(b, "#define ", 8);
+    common::buffer_append(b, common::intern_ents[id].s,
                           common::intern_ents[id].len);
     if (m->kind == pp::PpMacroFunctionLike) {
         /* spelled from kinds and ids: a canonical copy's src is its body's text only */
@@ -62,11 +51,10 @@ static void macro_dump_one(char **bp, size_t *np, size_t *capp, uint32_t id,
             const lex::Token *q = &m->parameter_list[j];
 
             if (q->kind == lex::LexTokenIdentifier)
-                pp::macro_dump_append(bp, np, capp,
-                                      common::intern_ents[q->id].s,
+                common::buffer_append(b, common::intern_ents[q->id].s,
                                       common::intern_ents[q->id].len);
             else
-                pp::macro_dump_append(bp, np, capp,
+                common::buffer_append(b,
                                       q->kind == lex::LexTokenLeftParen    ? "("
                                       : q->kind == lex::LexTokenRightParen ? ")"
                                       : q->kind == lex::LexTokenComma ? ","
@@ -74,35 +62,34 @@ static void macro_dump_one(char **bp, size_t *np, size_t *capp, uint32_t id,
                                       q->kind == lex::LexTokenEllipsis ? 3 : 1);
         }
     }
-    pp::macro_dump_append(bp, np, capp, " ", 1);
+    common::buffer_append(b, " ", 1);
     for (uint32_t j = 0; j < m->body_count; j++) {
         if (j && (m->body[j].flags & lex::LexTokenFlagSpaceBefore))
-            pp::macro_dump_append(bp, np, capp, " ", 1);
-        pp::macro_dump_token(bp, np, capp, m->source, &m->body[j]);
+            common::buffer_append(b, " ", 1);
+        pp::macro_dump_token(b, m->source, &m->body[j]);
     }
-    pp::macro_dump_append(bp, np, capp, "\n", 1);
+    common::buffer_append(b, "\n", 1);
 }
 
 /* -dD: the directive in the output, where it is (clang's spelling) */
 static void macro_define_event_print(pp::Context *p, uint32_t id,
                                      const pp::Macro *m)
 {
-    char *b = nullptr;
-    size_t n = 0, cap = 0;
+    common::Buffer b = {};
 
     if (m) {
-        pp::macro_dump_one(&b, &n, &cap, id, m);
+        pp::macro_dump_one(&b, id, m);
     } else {
-        pp::macro_dump_append(&b, &n, &cap, "#undef ", 7);
-        pp::macro_dump_append(&b, &n, &cap, common::intern_ents[id].s,
+        common::buffer_append(&b, "#undef ", 7);
+        common::buffer_append(&b, common::intern_ents[id].s,
                               common::intern_ents[id].len);
-        pp::macro_dump_append(&b, &n, &cap, "\n", 1);
+        common::buffer_append(&b, "\n", 1);
     }
     if (p->output_column)
         pp::output_append_character(p, '\n');
-    pp::output_append(p, b, n);
+    pp::output_append(p, b.p, b.n);
     p->output_column = 0;
-    free(b);
+    free(b.p);
 }
 
 /* the predefined macros, as clang prints them: those clang predefines in its
@@ -151,8 +138,7 @@ VPRIV void macro_define_event_record(pp::Context *p, uint32_t id,
 int macros_dump(pp::Context *p, char **out, size_t *len)
 {
     common::vector<uint32_t> ids;
-    char *b = nullptr;
-    size_t n = 0, cap = 0;
+    common::Buffer b = {};
 
     for (uint32_t d = 0; d < PP_MACRO_DIRECTORY_SIZE; d++) {
         const pp::MacroEntry *pg = p->macro_directory[d];
@@ -170,11 +156,12 @@ int macros_dump(pp::Context *p, char **out, size_t *len)
     std::sort(ids.begin(), ids.end(), pp::macro_name_before);
     for (uint32_t id : ids) {
         const auto *m = pp::macro_table_get(p, id).macro();
-        pp::macro_dump_one(&b, &n, &cap, id, m);
+        pp::macro_dump_one(&b, id, m);
     }
     ids.release();
-    *out = static_cast<char *>(b ? b : calloc(1, 1));
-    *len = n;
+    common::buffer_append(&b, "", 0); /* (no macro: an empty text) */
+    *out = b.p;
+    *len = b.n;
     return 0;
 }
 

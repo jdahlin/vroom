@@ -85,21 +85,22 @@ char *judge_apple(void *, const Instance &instance)
     if (!text)
         return text_format("cannot read %s", path);
     for (const char *level : std::array<const char *, 2>{"-O0", "-O2"}) {
-        Array<char *> args;
+        common::vector<char *> args;
         for (const char *f : std::array<const char *, 12>{
                  "--target=arm64-apple-macos", "-x", "c++", "-std=c++20", level,
                  "-w", "-nostdinc", "-fvir-cxx=only", "-fvir-verify",
                  "-fvir-check", "-fvir-report", "-S"})
-            args.add() = text_dup(f);
-        args.add() = text_dup("-o");
-        args.add() = text_dup("-");
-        args.add() = path;
+            args.push_back(text_dup(f));
+        args.push_back(text_dup("-o"));
+        args.push_back(text_dup("-"));
+        args.push_back(path);
         char *err = nullptr, *assembly = nullptr;
         /* -fvir-report writes its `vir: ` lines to the process's standard error, not the job's */
         Capture streams;
         capture_begin(&streams);
         int status =
-            compile_capture(apple.directory, args.v, args.n, &err, &assembly);
+            compile_capture(apple.directory, args.data(),
+                            static_cast<int>(args.size()), &err, &assembly);
         char *report = nullptr;
         char *unused_out = nullptr;
         size_t report_length = 0, unused_length = 0;
@@ -188,9 +189,9 @@ int run_apple(const Host &h, const Options &o)
         "workspace", FixtureSuite);
     char *directory = text_format("%s/src/test/cxx/apple", h.source_root);
     const std::array<const char *, 1> suffixes = {".cpp"};
-    Array<char *> files;
+    common::vector<char *> files;
     files_below(directory, suffixes.data(), 1, &files);
-    if (!files.n) {
+    if (files.empty()) {
         fprintf(stderr, "cxx-apple: no tests found\n");
         return 1;
     }

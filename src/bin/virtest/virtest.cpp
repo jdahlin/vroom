@@ -1216,8 +1216,7 @@ struct Chain {
     Runs runs = {};
     /* its symbols' names, by their numbers (vir::RunOptions): the units after two rows may list them
        otherwise */
-    char **symbols = nullptr;
-    uint32_t symbol_count = 0, symbol_capacity = 0;
+    common::vector<char *> symbols;
     Chain *next = nullptr;
 };
 
@@ -1226,9 +1225,9 @@ void chain_reset(Chain *c)
     if (c->have_runs)
         runs_free(&c->runs);
     c->have_runs = false;
-    for (uint32_t i = 0; i < c->symbol_count; i++)
-        free(c->symbols[i]);
-    c->symbol_count = 0;
+    for (char *symbol : c->symbols)
+        free(symbol);
+    c->symbols.clear();
     c->text = nullptr;
 }
 
@@ -1247,13 +1246,11 @@ uint32_t *chain_symbols_number(Chain *c, const vir::Unit &u)
     uint32_t *numbers = numbers_make(u.symbols.size());
     for (uint32_t i = 0; i < u.symbols.size(); i++) {
         uint32_t k = 0;
-        while (k < c->symbol_count && strcmp(c->symbols[k], u.symbols[i].name))
+        while (k < c->symbols.size() &&
+               strcmp(c->symbols[k], u.symbols[i].name))
             k++;
-        if (k == c->symbol_count) {
-            c->symbols = static_cast<char **>(common::vector_reserve(
-                c->symbols, &c->symbol_capacity, k + 1, sizeof *c->symbols));
-            c->symbols[c->symbol_count++] = strdup(u.symbols[i].name);
-        }
+        if (k == c->symbols.size())
+            c->symbols.push_back(strdup(u.symbols[i].name));
         numbers[i] = k;
     }
     return numbers;
@@ -1637,7 +1634,7 @@ void equiv_dump(const char *text, size_t size, uint32_t seeds,
     while (chains) {
         Chain *next = chains->next;
         chain_reset(chains);
-        free(chains->symbols);
+        chains->symbols.release();
         free(chains);
         chains = next;
     }

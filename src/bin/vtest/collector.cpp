@@ -17,7 +17,8 @@ namespace
     exit(2);
 }
 
-bool matches(const Array<Binding> &have, const Array<Binding> &pattern)
+bool matches(const common::vector<Binding> &have,
+             const common::vector<Binding> &pattern)
 {
     bool all = true;
     for (const Binding &p : pattern) {
@@ -62,10 +63,10 @@ Test &Test::parametrize(const char *axis, const char *const *values, int count)
                              text_format("axis %s is declared twice", axis));
     if (count <= 0)
         collection_error(name_, text_format("axis %s has no values", axis));
-    Axis &a = axes_.add();
+    Axis &a = axes_.emplace_back();
     a.name = axis;
     for (int i = 0; i < count; i++)
-        a.values.add() = values[i];
+        a.values.push_back(values[i]);
     return *this;
 }
 
@@ -78,17 +79,17 @@ Test &Test::parametrize(const char *axis,
                              text_format("axis %s is declared twice", axis));
     if (values.size() == 0)
         collection_error(name_, text_format("axis %s has no values", axis));
-    Axis &a = axes_.add();
+    Axis &a = axes_.emplace_back();
     a.name = axis;
     for (const char *v : values)
-        a.values.add() = v;
+        a.values.push_back(v);
     return *this;
 }
 
 Test &Test::uses(std::initializer_list<FixtureAny> fixtures)
 {
     for (FixtureAny f : fixtures)
-        uses_.add() = f.slot;
+        uses_.push_back(f.slot);
     return *this;
 }
 
@@ -106,9 +107,9 @@ Test &Test::expectation(const char *path)
 
 Test &Test::probe(const ProbeSpec &spec)
 {
-    OwnedProbe &p = recipe_.probes.add();
+    OwnedProbe &p = recipe_.probes.emplace_back();
     for (const char *a : spec.argv)
-        p.argv.add() = text_dup(a);
+        p.argv.push_back(text_dup(a));
     p.format = spec.format;
     p.output_file = spec.output_file;
     p.mask_x87_padding = spec.mask_x87_padding;
@@ -129,13 +130,13 @@ Test &Test::probe(const ProbeSpec &spec)
 
 Test &Test::alternative_argument(const char *argument)
 {
-    recipe_.probes[recipe_.probes.n - 1].alternative.add() = text_dup(argument);
+    recipe_.probes.back().alternative.push_back(text_dup(argument));
     return *this;
 }
 
 Test &Test::probe_argument(const char *argument)
 {
-    recipe_.probes[recipe_.probes.n - 1].argv.add() = text_dup(argument);
+    recipe_.probes.back().argv.push_back(text_dup(argument));
     return *this;
 }
 
@@ -144,22 +145,22 @@ Test &Test::native(std::initializer_list<const char *> flags, bool plain_ok)
     recipe_.native = true;
     recipe_.plain_ok = plain_ok;
     for (const char *f : flags)
-        recipe_.native_flags.add() = f;
+        recipe_.native_flags.push_back(f);
     return *this;
 }
 
 Test &Test::native_flag(const char *flag)
 {
-    recipe_.native_flags.add() = flag;
+    recipe_.native_flags.push_back(flag);
     return *this;
 }
 
-Test &Test::compile(const Array<char *> &argv)
+Test &Test::compile(const common::vector<char *> &argv)
 {
     recipe_.has_raw = true;
-    Recipe::RawCompile &k = recipe_.raw_compiles.add();
+    Recipe::RawCompile &k = recipe_.raw_compiles.emplace_back();
     for (char *a : argv)
-        k.argv.add() = a;
+        k.argv.push_back(a);
     return *this;
 }
 
@@ -181,11 +182,11 @@ Test &Test::symbols(const char *path)
     return *this;
 }
 
-Test &Test::native_source(const Array<char *> &flags, const char *path)
+Test &Test::native_source(const common::vector<char *> &flags, const char *path)
 {
-    ExtraSource &e = recipe_.extras.add();
+    ExtraSource &e = recipe_.extras.emplace_back();
     for (char *f : flags)
-        e.flags.add() = f;
+        e.flags.push_back(f);
     e.path = path;
     return *this;
 }
@@ -204,7 +205,7 @@ Test &Test::native_hosted()
 
 Test &Test::native_companion(const char *path)
 {
-    recipe_.companions.add() = text_dup(path);
+    recipe_.companions.push_back(text_dup(path));
     return *this;
 }
 
@@ -271,24 +272,24 @@ Test &Test::stdin_text(const char *text)
 Test &Test::arguments(std::initializer_list<const char *> argv)
 {
     for (const char *a : argv)
-        recipe_.arguments.add() = a;
+        recipe_.arguments.push_back(a);
     return *this;
 }
 
 Test &Test::row(const char *name, std::initializer_list<Binding> bindings)
 {
-    Row &r = rows_.add();
+    Row &r = rows_.emplace_back();
     r.name = name;
     for (const Binding &b : bindings)
-        r.bindings.add() = b;
+        r.bindings.push_back(b);
     return *this;
 }
 
 Test &Test::exclude(std::initializer_list<Binding> bindings, const char *why)
 {
-    Exclusion &e = exclusions_.add();
+    Exclusion &e = exclusions_.emplace_back();
     for (const Binding &b : bindings)
-        e.bindings.add() = b;
+        e.bindings.push_back(b);
     e.why = why;
     return *this;
 }
@@ -300,20 +301,21 @@ Test &Collector::test(const char *name)
             collection_error(name, "declared twice");
     Test *t = static_cast<Test *>(calloc(1, sizeof(Test))); // (never freed)
     *t = Test(name);
-    tests_.add() = t;
+    tests_.push_back(t);
     return *t;
 }
 
-void Collector::expand(Array<Instance> *instances, Array<char *> *dropped)
+void Collector::expand(common::vector<Instance> *instances,
+                       common::vector<char *> *dropped)
 {
     for (char *why : suite_drops_)
-        dropped->add() = why;
+        dropped->push_back(why);
     for (Test *t : tests_) {
         IdSet seen_ids;
         size_t product = 1; /* one id per product case, plus one per row */
         for (const Test::Axis &a : t->axes_)
-            product *= static_cast<size_t>(a.values.n);
-        size_t id_count = product + static_cast<size_t>(t->rows_.n);
+            product *= a.values.size();
+        size_t id_count = product + t->rows_.size();
         seen_ids.reserve(static_cast<uint32_t>(id_count));
         /* a row binds every axis, each to a declared value */
         for (const Test::Row &r : t->rows_) {
@@ -354,7 +356,7 @@ void Collector::expand(Array<Instance> *instances, Array<char *> *dropped)
                                     b.axis));
             }
         }
-        if (t->axes_.n == 0 && t->rows_.n == 0) {
+        if (t->axes_.empty() && t->rows_.empty()) {
             /* a test with no parameters is one case, named as the test */
             Instance inst;
             inst.test = t->name_;
@@ -364,18 +366,18 @@ void Collector::expand(Array<Instance> *instances, Array<char *> *dropped)
                 if (matches(inst.bindings, e.bindings))
                     plain_why = e.why;
             if (plain_why)
-                dropped->add() = text_format("%s: %s", t->name_, plain_why);
+                dropped->push_back(text_format("%s: %s", t->name_, plain_why));
             else
-                instances->add() = inst;
+                instances->push_back(inst);
             continue;
         }
         /* the product: an odometer over the axes, the last one fastest */
-        auto n = static_cast<size_t>(t->axes_.n);
-        Array<int> position;
+        auto n = t->axes_.size();
+        common::vector<int> position;
         for (size_t i = 0; i < n; i++)
-            position.add() = 0;
-        bool more = n > 0 || t->rows_.n == 0;
-        if (n == 0 && t->rows_.n == 0)
+            position.push_back(0);
+        bool more = n > 0 || t->rows_.empty();
+        if (n == 0 && t->rows_.empty())
             more = false;
         while (more) {
             Instance inst;
@@ -384,7 +386,7 @@ void Collector::expand(Array<Instance> *instances, Array<char *> *dropped)
             for (size_t i = 0; i < n; i++) {
                 const Test::Axis &a = t->axes_[static_cast<int>(i)];
                 const char *v = a.values[position[static_cast<int>(i)]];
-                inst.bindings.add() = {.axis = a.name, .value = v};
+                inst.bindings.push_back({.axis = a.name, .value = v});
                 if (i)
                     id = text_format("%s,", id);
                 id = text_format("%s%s=%s", id, a.name, v);
@@ -397,15 +399,15 @@ void Collector::expand(Array<Instance> *instances, Array<char *> *dropped)
                 if (matches(inst.bindings, e.bindings))
                     why = e.why;
             if (why)
-                dropped->add() = text_format("%s: %s", id, why);
+                dropped->push_back(text_format("%s: %s", id, why));
             else
-                instances->add() = inst;
+                instances->push_back(inst);
             size_t k = n;
             more = false;
             while (k > 0) {
                 k--;
                 int &p = position[static_cast<int>(k)];
-                if (++p < t->axes_[static_cast<int>(k)].values.n) {
+                if (++p < std::ssize(t->axes_[static_cast<int>(k)].values)) {
                     more = true;
                     break;
                 }
@@ -418,15 +420,15 @@ void Collector::expand(Array<Instance> *instances, Array<char *> *dropped)
             inst.id = text_format("%s[%s]", t->name_, r.name);
             id_claim(t->name_, &seen_ids, inst.id);
             for (const Binding &b : r.bindings)
-                inst.bindings.add() = b;
+                inst.bindings.push_back(b);
             const char *why = nullptr;
             for (const Test::Exclusion &e : t->exclusions_)
                 if (matches(inst.bindings, e.bindings))
                     why = e.why;
             if (why)
-                dropped->add() = text_format("%s: %s", inst.id, why);
+                dropped->push_back(text_format("%s: %s", inst.id, why));
             else
-                instances->add() = inst;
+                instances->push_back(inst);
         }
     }
 }
@@ -436,28 +438,31 @@ void Collector::describe(FILE *out)
     for (Test *t : tests_) {
         int product = 1;
         char *shape = text_dup("");
-        for (int i = 0; i < t->axes_.n; i++) {
-            product *= t->axes_[i].values.n;
+        for (int i = 0; i < std::ssize(t->axes_); i++) {
+            product *= static_cast<int>(t->axes_[i].values.size());
             if (i)
                 shape = text_format("%s x ", shape);
-            shape = text_format("%s%d", shape, t->axes_[i].values.n);
+            shape = text_format("%s%d", shape,
+                                static_cast<int>(t->axes_[i].values.size()));
         }
-        if (!t->axes_.n) {
+        if (t->axes_.empty()) {
             product = 0;
             shape = text_dup("0");
-            if (!t->rows_.n) {
+            if (t->rows_.empty()) {
                 product = 1;
                 shape = text_dup("1");
             }
         }
         fprintf(out, "%s: %s", t->name_, shape);
-        if (t->rows_.n)
-            fprintf(out, " + %d row%s", t->rows_.n,
-                    choose_text(t->rows_.n == 1, "", "s"));
-        fprintf(out, " = %d cases", product + t->rows_.n);
-        if (t->exclusions_.n)
-            fprintf(out, ", %d exclusion%s", t->exclusions_.n,
-                    choose_text(t->exclusions_.n == 1, "", "s"));
+        if (!t->rows_.empty())
+            fprintf(out, " + %d row%s", static_cast<int>(t->rows_.size()),
+                    choose_text(std::ssize(t->rows_) == 1, "", "s"));
+        fprintf(out, " = %d cases",
+                product + static_cast<int>(t->rows_.size()));
+        if (!t->exclusions_.empty())
+            fprintf(out, ", %d exclusion%s",
+                    static_cast<int>(t->exclusions_.size()),
+                    choose_text(std::ssize(t->exclusions_) == 1, "", "s"));
         fputc('\n', out);
     }
 }
@@ -466,11 +471,11 @@ namespace
 {
 
 struct Run {
-    Array<Instance> instances;
+    common::vector<Instance> instances;
     InstanceJudge judge = nullptr;
     void *context = nullptr;
     FixtureRun *fixtures = nullptr;
-    Array<bool *>
+    common::vector<bool *>
         needed; /* per instance: the fixtures its test needs, with theirs (null: none) */
 };
 
@@ -503,7 +508,7 @@ struct IndexedRun {
     CheckCases *cases = nullptr;
 };
 
-const Array<char *> *carried_skips =
+const common::vector<char *> *carried_skips =
     nullptr; /* the dropped cases of the suite being run through collector_run_cases */
 
 char *judge_by_position(void *context, const Instance &instance)
@@ -531,7 +536,7 @@ int collector_run_cases(CheckCases *list, const Options &o)
 int collector_run(const char *suite, Collector &collector, InstanceJudge judge,
                   void *context, const Options &o, bool forked)
 {
-    Array<char *> dropped;
+    common::vector<char *> dropped;
     collector.expand(&run.instances, &dropped);
     if (o.list && o.why &&
         !carried_skips) /* (a list of names has nothing to expand; pytest lists ids only: --why adds the shape) */
@@ -539,21 +544,21 @@ int collector_run(const char *suite, Collector &collector, InstanceJudge judge,
     run.judge = judge;
     run.context = context;
     cases.suite = suite;
-    for (int k = 0; k < run.instances.n; k++) {
+    for (int k = 0; k < std::ssize(run.instances); k++) {
         run.instances[k].index = k;
-        cases.names.add() = text_dup(run.instances[k].id);
+        cases.names.push_back(text_dup(run.instances[k].id));
     }
     for (char *d : dropped)
-        cases.skipped.add() = d;
+        cases.skipped.push_back(d);
     if (carried_skips)
         for (char *d : *carried_skips)
-            cases.skipped.add() = d;
+            cases.skipped.push_back(d);
     cases.judge = judge_index;
     cases.context = &run;
     cases.forked = forked;
     int slots = collector.fixtures_.count();
     /* a replay file picks the cases check_run dispatches, whatever -k says: the fixtures follow the same cases */
-    Array<char *> replay_ids;
+    common::vector<char *> replay_ids;
     if (o.replay) {
         size_t replay_length = 0;
         if (char *replay_text = file_text(o.replay, &replay_length))
@@ -563,19 +568,19 @@ int collector_run(const char *suite, Collector &collector, InstanceJudge judge,
                 while (n && (line[n - 1] == '\r' || line[n - 1] == ' '))
                     line[--n] = 0;
                 if (*line)
-                    replay_ids.add() = line;
+                    replay_ids.push_back(line);
             }
     }
     auto *wanted = static_cast<bool *>(
         calloc(static_cast<size_t>(slots) + 1, sizeof(bool)));
-    for (int k = 0; k < run.instances.n; k++) {
+    for (int k = 0; k < std::ssize(run.instances); k++) {
         bool *needed = nullptr;
         for (const Test *t : collector.tests_) {
             if (strcmp(t->name_, run.instances[k].test))
                 continue;
             if (forked)
-                cases.timeouts.add() = t->recipe_.timeout_milliseconds;
-            if (!t->uses_.n)
+                cases.timeouts.push_back(t->recipe_.timeout_milliseconds);
+            if (t->uses_.empty())
                 break;
             needed = static_cast<bool *>(
                 calloc(static_cast<size_t>(slots) + 1, sizeof(bool)));
@@ -597,7 +602,7 @@ int collector_run(const char *suite, Collector &collector, InstanceJudge judge,
                 for (int i = 0; i < slots; i++)
                     wanted[i] = wanted[i] || needed[i];
         }
-        run.needed.add() = needed;
+        run.needed.push_back(needed);
     }
     FixtureRun fixtures(collector.fixtures_);
     run.fixtures = &fixtures;
@@ -616,7 +621,7 @@ namespace vtest_suite
 static char *axis_substitute(const char *text, const Instance &instance)
 {
     /* one pass over the original: a value that contains "{axis}" is not scanned again */
-    Array<char> out;
+    common::vector<char> out;
     for (const char *at = text; *at;) {
         const Binding *found = nullptr;
         size_t name_length = 0;
@@ -632,21 +637,21 @@ static char *axis_substitute(const char *text, const Instance &instance)
         }
         if (found) {
             for (const char *v = found->value; *v; v++)
-                out.add() = *v;
+                out.push_back(*v);
             at += name_length + 2;
         } else {
-            out.add() = *at++;
+            out.push_back(*at++);
         }
     }
-    out.add() = 0;
-    return text_dup(out.v);
+    out.push_back(0);
+    return text_dup(out.data());
 }
 
 int collector_cases(const char *suite, Collector &collector, const Host &host,
                     const Options &o, Collected *out)
 {
-    Array<Instance> instances;
-    Array<char *> dropped;
+    common::vector<Instance> instances;
+    common::vector<char *> dropped;
     collector.expand(&instances, &dropped);
     for (char *why : dropped) {
         char *colon = strstr(why, ": ");
@@ -673,7 +678,8 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
         if (r.has_raw) {
             made = &case_add(out, suite, instance.id, source, o);
             for (const Test::Recipe::RawCompile &k : r.raw_compiles)
-                compile_add(made, k.argv.v, k.argv.n);
+                compile_add(made, k.argv.data(),
+                            static_cast<int>(k.argv.size()));
             if (r.runtime)
                 runtime_source_add(host, made);
             if (r.cxx_runtime)
@@ -690,9 +696,9 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
                 free(text);
             }
         } else if (r.native) {
-            Array<char *> flags;
+            common::vector<char *> flags;
             for (const char *f : r.native_flags)
-                flags.add() = axis_substitute(f, instance);
+                flags.push_back(axis_substitute(f, instance));
             if (collector.skips_)
                 made = table_case_add(host, o, out, *collector.skips_, suite,
                                       instance.id, source, flags, r.plain_ok);
@@ -703,14 +709,14 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
             if (!made)
                 continue;
             for (const Test::ExtraSource &e : r.extras) {
-                Array<char *> all;
+                common::vector<char *> all;
                 c_native_flags(host, o, &all, false);
                 for (char *f : e.flags)
-                    all.add() = f;
-                for (int k = 0; k < o.vflags.n; k++)
-                    all.add() = text_dup(o.vflags.v[k]);
-                all.add() = text_dup(e.path);
-                compile_add(made, all.v, all.n);
+                    all.push_back(f);
+                for (int k = 0; k < std::ssize(o.vflags); k++)
+                    all.push_back(text_dup(o.vflags[k]));
+                all.push_back(text_dup(e.path));
+                compile_add(made, all.data(), static_cast<int>(all.size()));
             }
             if (r.settings) {
                 size_t length = 0;
@@ -728,7 +734,7 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
             }
         } else {
             /* probes that each name their own expectation need no native NAME.expect parsed */
-            bool own_expectations = r.probes.n > 0;
+            bool own_expectations = !r.probes.empty();
             for (const Test::OwnedProbe &spec : r.probes)
                 if (!spec.expectation)
                     own_expectations = false;
@@ -739,16 +745,17 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
         }
         Case &c = *made;
         for (const Test::OwnedProbe &spec : r.probes) {
-            Array<char *> argv;
+            common::vector<char *> argv;
             for (const char *a : spec.argv)
-                argv.add() = axis_substitute(a, instance);
+                argv.push_back(axis_substitute(a, instance));
             const char *expect = c.expect_path;
             if (spec.expectation)
                 expect = axis_substitute(spec.expectation, instance);
             if (spec.expectation && !*spec.expectation)
                 expect =
                     nullptr; /* "": a probe with no snapshot (it has checks or a verifier) */
-            Probe &p = probe_add(&c, argv.v, argv.n, expect);
+            Probe &p = probe_add(&c, argv.data(), static_cast<int>(argv.size()),
+                                 expect);
             if (spec.copy_directory)
                 p.copy_directory =
                     axis_substitute(spec.copy_directory, instance);
@@ -764,14 +771,13 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
             p.compare_as_elf = spec.compare_as_elf;
             p.verify_reads_streams = spec.verify_reads_streams;
             p.render = spec.render;
-            if (spec.alternative.n) {
+            if (!spec.alternative.empty()) {
                 char **alt = static_cast<char **>(
-                    calloc(static_cast<size_t>(spec.alternative.n) + 1,
-                           sizeof(char *)));
-                for (int k = 0; k < spec.alternative.n; k++)
+                    calloc(spec.alternative.size() + 1, sizeof(char *)));
+                for (int k = 0; k < std::ssize(spec.alternative); k++)
                     alt[k] = axis_substitute(spec.alternative[k], instance);
                 p.alternative.argv = alt;
-                p.alternative.argc = spec.alternative.n;
+                p.alternative.argc = static_cast<int>(spec.alternative.size());
             }
             if (spec.error_contains)
                 p.error_contains = text_dup(spec.error_contains);
@@ -798,7 +804,7 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
         if (r.stdin_text)
             c.stdin_text = text_dup(r.stdin_text);
         for (const char *a : r.arguments)
-            c.args.add() = text_dup(a);
+            c.args.push_back(text_dup(a));
     }
     return 0;
 }

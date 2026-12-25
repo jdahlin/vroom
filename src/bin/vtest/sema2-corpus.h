@@ -12,11 +12,12 @@ struct CorpusFile {
     char *name = nullptr;
     char *directory = nullptr; /* where it is compiled */
     char *path = nullptr;
-    Array<char *> args; /* its options, without the file or an output */
+    common::vector<char *>
+        args; /* its options, without the file or an output */
 };
 
 struct Corpus {
-    Array<CorpusFile> files;
+    common::vector<CorpusFile> files;
 };
 
 /* the C++20 runs of clang's tests that clang's oracle has; false (and a line on stderr) when they are not here */

@@ -346,7 +346,7 @@ bool path_inside(const char *inner, const char *outer)
 
 /* the suites whose `covers` has a directory that contains PATH or lies inside it: added to `suites` (no suite twice);
    how many suites matched */
-int paths_select(const char *path, char **suites, int *suite_count)
+int paths_select(const char *path, common::vector<char *> *suites)
 {
     int matched = 0;
     /* the programs a suite built are in OUT/vtest-out/NAME[-O<level>]/: that path selects NAME */
@@ -361,7 +361,7 @@ int paths_select(const char *path, char **suites, int *suite_count)
         if (level && level[2] >= '0' && level[2] <= '9' && level[3] == 0)
             *level = 0;
         if (suite_named(base.data(), strlen(base.data()))) {
-            suites[(*suite_count)++] = text_dup(base.data());
+            suites->push_back(text_dup(base.data()));
             return 1;
         }
     }
@@ -376,18 +376,18 @@ int paths_select(const char *path, char **suites, int *suite_count)
             continue;
         matched++;
         bool known = false;
-        for (int i = 0; i < *suite_count; i++)
-            if (!strcmp(suites[i], s->name))
+        for (const char *suite : *suites)
+            if (!strcmp(suite, s->name))
                 known = true;
         if (!known)
-            suites[(*suite_count)++] = text_dup(s->name);
+            suites->push_back(text_dup(s->name));
     }
     return matched;
 }
 
 /* the case names a test input PATH stands for: a file's stem, or every source's stem below a directory (pytest's
    `path`); nothing for a path outside src/test (a source directory selects the suites that cover it, whole) */
-void path_nodes(const char *path, Array<char *> *nodes)
+void path_nodes(const char *path, common::vector<char *> *nodes)
 {
     if (strncmp(path, "src/test/", 9))
         return;
@@ -398,15 +398,15 @@ void path_nodes(const char *path, Array<char *> *nodes)
     }
     static constexpr std::array<const char *, 5> suffixes = {
         ".c", ".cpp", ".vir", ".s", ".S"};
-    Array<char *> files;
+    common::vector<char *> files;
     if (S_ISDIR(st.st_mode))
         files_below(path, suffixes.data(), static_cast<int>(suffixes.size()),
                     &files);
     else
-        files.add() = text_dup(path);
+        files.push_back(text_dup(path));
     if (S_ISDIR(st.st_mode)) { /* (a case may be a directory: abi) */
         const char *last = strrchr(path, '/');
-        nodes->add() = text_dup(last + 1);
+        nodes->push_back(text_dup(last + 1));
     }
     for (char *file : files) {
         const char *base = strrchr(file, '/');
@@ -415,12 +415,12 @@ void path_nodes(const char *path, Array<char *> *nodes)
         else
             base = file;
         char *stem = text_dup(base);
-        nodes->add() =
-            text_dup(stem); /* (some suites name a case by its file name) */
+        nodes->push_back(
+            text_dup(stem)); /* (some suites name a case by its file name) */
         char *dot = strrchr(stem, '.');
         if (dot)
             *dot = 0;
-        nodes->add() = stem;
+        nodes->push_back(stem);
     }
 }
 
@@ -475,10 +475,12 @@ void usage_print(FILE *out)
         fprintf(out, "  %-24s %s (default %s)\n", o->key, o->about, o->initial);
 }
 
-char **vector_make(int capacity)
+/* the vector's storage, a null pointer after its *new_argc arguments */
+char **vector_end(common::vector<char *> &arguments, int *new_argc)
 {
-    return static_cast<char **>(
-        calloc(static_cast<size_t>(capacity) + 2, sizeof(char *)));
+    *new_argc = static_cast<int>(arguments.size());
+    arguments.push_back(nullptr);
+    return arguments.data();
 }
 
 } // namespace
@@ -493,12 +495,11 @@ char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
     *exit_code = 0;
     if (argc > 1 && !strcmp(argv[1], "--internal")) {
         /* a part of vtest started by vtest: the vector without the marker */
-        char **result = vector_make(argc);
-        result[0] = argv[0];
+        common::vector<char *> result;
+        result.push_back(argv[0]);
         for (int i = 2; i < argc; i++)
-            result[i - 1] = argv[i];
-        *new_argc = argc - 1;
-        return result;
+            result.push_back(argv[i]);
+        return vector_end(result, new_argc);
     }
     if (argc > 1 &&
         (!strcmp(argv[1], "--run") || !strcmp(argv[1], "--list-runs") ||
@@ -506,15 +507,11 @@ char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
         *new_argc = argc;
         return argv;
     }
-    int registered = 0;
-    for (const Suite *s = suite_first(); s; s = s->next)
-        registered++;
     /* every suite named or selected by a path is `--only NAME` in the vector of `all` */
-    char **result = vector_make(3 * argc + 2 * (argc + registered) + 16);
-    char **suites = vector_make(argc + registered);
-    char **rest = vector_make(2 * argc); /* (--verify-each is two entries) */
-    int suite_count = 0, rest_count = 0;
-    Array<char *> nodes; /* PATH, PATH::ID and SUITE::ID: pytest node ids */
+    common::vector<char *> result, suites, rest;
+    result.push_back(argv[0]);
+    common::vector<char *>
+        nodes; /* PATH, PATH::ID and SUITE::ID: pytest node ids */
     bool collect_only = false;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -524,7 +521,7 @@ char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
             return nullptr;
         }
         for (const Tool &tool : tools) {
-            if (suite_count ||
+            if (!suites.empty() ||
                 strcmp(
                     a,
                     tool.option)) /* (`NAME --check` is the suite's own option) */
@@ -535,7 +532,7 @@ char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
                 *exit_code = 4;
                 return nullptr;
             }
-            if (rest_count || collect_only) {
+            if (!rest.empty() || collect_only) {
                 fprintf(stderr,
                         "vtest: options before %s are not used by it: put "
                         "them after it (vtest --help)\n",
@@ -543,35 +540,32 @@ char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
                 *exit_code = 4;
                 return nullptr;
             }
-            result[0] = argv[0];
-            result[1] = const_cast<char *>(tool.part);
-            int n = 2;
+            result.push_back(const_cast<char *>(tool.part));
             for (int k = i + 1; k < argc;
                  k++) /* the rest of the line is the tool's */
-                result[n++] = argv[k];
-            *new_argc = n;
-            return result;
+                result.push_back(argv[k]);
+            return vector_end(result, new_argc);
         }
         if (!strcmp(a, "--collect-only") || !strcmp(a, "--co")) {
             collect_only = true;
         } else if (!strcmp(a, "--verify-each")) {
             /* the checks policy: VIR's verifier and the allocation check around every pass (CI's `checks` job) */
-            rest[rest_count++] = const_cast<char *>("--vflags");
-            rest[rest_count++] = const_cast<char *>("-fvir-verify -fvir-check");
+            rest.push_back(const_cast<char *>("--vflags"));
+            rest.push_back(const_cast<char *>("-fvir-verify -fvir-check"));
         } else if (!strcmp(a, "--lf")) {
-            rest[rest_count++] = const_cast<char *>("--failed");
+            rest.push_back(const_cast<char *>("--failed"));
         } else if (!strcmp(a, "-n") && i + 1 < argc) {
-            rest[rest_count++] = const_cast<char *>("-j");
-            rest[rest_count++] = argv[++i];
+            rest.push_back(const_cast<char *>("-j"));
+            rest.push_back(argv[++i]);
         } else if (const char *equals = long_option_equals(a)) {
             /* --name=VALUE is --name VALUE: everything after this sees the one form */
-            rest[rest_count++] =
-                text_format("%.*s", static_cast<int>(equals - a), a);
-            rest[rest_count++] = const_cast<char *>(equals + 1);
+            rest.push_back(
+                text_format("%.*s", static_cast<int>(equals - a), a));
+            rest.push_back(const_cast<char *>(equals + 1));
         } else if (a[0] == '-') {
-            rest[rest_count++] = argv[i];
+            rest.push_back(argv[i]);
             if (takes_value(a) && i + 1 < argc)
-                rest[rest_count++] = argv[++i];
+                rest.push_back(argv[++i]);
         } else {
             const char *colons = strstr(a, "::");
             size_t length = strlen(a);
@@ -584,16 +578,16 @@ char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
                 if (colons)
                     path_text[length] = 0;
                 char *path = path_normalize(path_text);
-                int matched = paths_select(path, suites, &suite_count);
-                Array<char *> found;
+                int matched = paths_select(path, &suites);
+                common::vector<char *> found;
                 path_nodes(
                     path,
                     &found); /* (a missing test input is refused here, also for PATH::ID) */
                 if (colons)
-                    nodes.add() = text_dup(colons + 2);
+                    nodes.push_back(text_dup(colons + 2));
                 else
                     for (char *node : found)
-                        nodes.add() = node;
+                        nodes.push_back(node);
                 if (matched == 0) {
                     fprintf(stderr, "vtest: no suite covers '%s'\n", a);
                     *exit_code = 4;
@@ -620,47 +614,37 @@ char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
                 return nullptr;
             }
             if (colons) /* (bound to its suite: the suite process keeps only its own) */
-                nodes.add() = text_dup(a);
-            suites[suite_count] = argv[i];
-            suites[suite_count][length] =
+                nodes.push_back(text_dup(a));
+            argv[i][length] =
                 0; /* (the argument is ours: SUITE::TEXT is cut at the colons) */
-            suite_count++;
+            suites.push_back(argv[i]);
         }
     }
-    result[0] = argv[0];
-    int n = 1;
-    if (collect_only && suite_count != 1) {
+    if (collect_only && suites.size() != 1) {
         fprintf(stderr, "vtest: --collect-only lists one SUITE\n");
         *exit_code = 4;
         return nullptr;
     }
-    /* (a directory of test inputs names thousands of cases) */
-    result = static_cast<char **>(
-        realloc(result, (static_cast<size_t>(2 * (suite_count + nodes.n) +
-                                             rest_count + 32 + n) *
-                         sizeof(char *))));
-    if (suite_count == 0) {
-        result[n++] = const_cast<char *>("all");
-    } else if (suite_count == 1) {
-        result[n++] = const_cast<char *>("suite");
+    if (suites.empty()) {
+        result.push_back(const_cast<char *>("all"));
+    } else if (suites.size() == 1) {
+        result.push_back(const_cast<char *>("suite"));
         if (collect_only)
-            result[n - 1] = const_cast<char *>("collect");
-        result[n++] = suites[0];
+            result.back() = const_cast<char *>("collect");
+        result.push_back(suites[0]);
     } else {
-        result[n++] = const_cast<char *>("all");
-        for (int i = 0; i < suite_count; i++) {
-            result[n++] = const_cast<char *>("--only");
-            result[n++] = suites[i];
+        result.push_back(const_cast<char *>("all"));
+        for (char *suite : suites) {
+            result.push_back(const_cast<char *>("--only"));
+            result.push_back(suite);
         }
     }
     for (const char *node : nodes) {
-        result[n++] = const_cast<char *>("--node");
-        result[n++] = const_cast<char *>(node);
+        result.push_back(const_cast<char *>("--node"));
+        result.push_back(const_cast<char *>(node));
     }
-    for (int i = 0; i < rest_count; i++)
-        result[n++] = rest[i];
-    *new_argc = n;
-    return result;
+    result.append_range(rest);
+    return vector_end(result, new_argc);
 }
 
 } // namespace vtest_suite

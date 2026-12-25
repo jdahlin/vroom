@@ -35,36 +35,36 @@ namespace
 
 /* the flags every program has; a program's own come after (of a C unit, none: `c` true) */
 void common_flags(const Host &h, const Options &o, bool hosted,
-                  Array<char *> *flags, bool c = false)
+                  common::vector<char *> *flags, bool c = false)
 {
-    flags->add() = text_format("--target=%s", h.native_triple);
-    flags->add() = text_dup("-nostdinc");
-    flags->add() = text_dup("-I");
-    flags->add() = text_format("%s/src/test/rt/include", h.source_root);
-    flags->add() = text_dup("-isystem");
-    flags->add() = text_format("%s/freestanding", h.headers);
+    flags->push_back(text_format("--target=%s", h.native_triple));
+    flags->push_back(text_dup("-nostdinc"));
+    flags->push_back(text_dup("-I"));
+    flags->push_back(text_format("%s/src/test/rt/include", h.source_root));
+    flags->push_back(text_dup("-isystem"));
+    flags->push_back(text_format("%s/freestanding", h.headers));
     if (h.intrinsics_include) { /* ext.clang.intrinsic-headers: a system's <immintrin.h> */
-        flags->add() = text_dup("-isystem");
-        flags->add() = text_dup(h.intrinsics_include);
+        flags->push_back(text_dup("-isystem"));
+        flags->push_back(text_dup(h.intrinsics_include));
     }
-    flags->add() = text_dup("-fno-PIE");
+    flags->push_back(text_dup("-fno-PIE"));
     /* (an exception unwinds through the frame tables; Windows' longjmp and exceptions through .pdata, which are not optional) */
     if (!hosted && strcmp(h.os, "windows"))
-        flags->add() = text_dup("-fno-asynchronous-unwind-tables");
-    flags->add() = text_dup("-fno-stack-protector");
-    flags->add() = text_dup("-x");
+        flags->push_back(text_dup("-fno-asynchronous-unwind-tables"));
+    flags->push_back(text_dup("-fno-stack-protector"));
+    flags->push_back(text_dup("-x"));
     if (c) {
-        flags->add() = text_dup("c");
+        flags->push_back(text_dup("c"));
     } else {
-        flags->add() = text_dup("c++");
-        flags->add() = text_dup("-std=c++20");
+        flags->push_back(text_dup("c++"));
+        flags->push_back(text_dup("-std=c++20"));
     }
     if (!hosted) {
-        flags->add() = text_dup("-fno-exceptions");
-        flags->add() = text_dup("-fno-rtti");
+        flags->push_back(text_dup("-fno-exceptions"));
+        flags->push_back(text_dup("-fno-rtti"));
     }
-    flags->add() = text_dup("-w");
-    flags->add() = text_dup(o.level);
+    flags->push_back(text_dup("-w"));
+    flags->push_back(text_dup(o.level));
 }
 
 /* [cpp.replace]: a function-like macro with 70,000 parameters whose replacement list names parameters
@@ -143,20 +143,20 @@ void cxx_runtime_add(const Host &h, Case *c)
         text_format("%s/src/test/rt/include", h.source_root);
     char *headers = text_format("%s/freestanding", h.headers);
     char *target = text_format("--target=%s", h.native_triple);
-    Array<const char *> argv;
-    argv.add() = target;
+    common::vector<const char *> argv;
+    argv.push_back(target);
     if (strcmp(
             h.os,
             "windows")) { /* (Windows: the SDK's headers, found through the registry) */
-        argv.add() = "-nostdinc";
-        argv.add() = "-I";
-        argv.add() = runtime_headers;
+        argv.push_back("-nostdinc");
+        argv.push_back("-I");
+        argv.push_back(runtime_headers);
     }
-    argv.add() = "-isystem";
-    argv.add() = headers;
-    argv.add() = "-O2";
-    argv.add() = source;
-    compile_add(c, argv.v, argv.n);
+    argv.push_back("-isystem");
+    argv.push_back(headers);
+    argv.push_back("-O2");
+    argv.push_back(source);
+    compile_add(c, argv.data(), static_cast<int>(argv.size()));
     free(headers);
     free(runtime_headers);
     free(source);
@@ -170,7 +170,7 @@ const char *cxx_library_find(const Host &h)
 }
 
 /* whether sema2 analyses a compile with `flags` (driver/job.cpp, uses_sema2) */
-bool flags_use_sema2(const Host &h, const Array<char *> &flags)
+bool flags_use_sema2(const Host &h, const common::vector<char *> &flags)
 {
     bool edition = true;
     /* (Windows and macOS targets are the old analysis' still) */
@@ -214,40 +214,40 @@ void run_declare(Test &test, const RunContext *ctx)
     char *source = ctx->source;
     const bool hosted = ctx->hosted;
     const char *cxx_library = ctx->cxx_library;
-    Array<char *> own;
+    common::vector<char *> own;
     directive_words(source, "cxx-run-flags", &own);
     directive_words(source, "cxx-run-vflags", &own);
     directive_row_flags(*ctx->spec, ctx->row, &own);
-    Array<char *> flags;
+    common::vector<char *> flags;
     common_flags(h, o, hosted, &flags);
-    for (int i = 0; i < own.n; i++)
-        flags.add() = own[i];
-    for (int k = 0; k < o.vflags.n; k++)
-        flags.add() = text_dup(o.vflags.v[k]);
-    Array<char *> compile;
-    for (int i = 0; i < flags.n; i++)
-        compile.add() = flags[i];
+    for (int i = 0; i < std::ssize(own); i++)
+        flags.push_back(own[i]);
+    for (int k = 0; k < std::ssize(o.vflags); k++)
+        flags.push_back(text_dup(o.vflags[k]));
+    common::vector<char *> compile;
+    for (int i = 0; i < std::ssize(flags); i++)
+        compile.push_back(flags[i]);
     if (hosted) {
-        compile.add() = text_dup("--vtest-native");
-        compile.add() = text_dup("--vtest-link");
-        compile.add() = text_dup(cxx_library);
+        compile.push_back(text_dup("--vtest-native"));
+        compile.push_back(text_dup("--vtest-link"));
+        compile.push_back(text_dup(cxx_library));
     }
-    compile.add() = text_dup(path);
+    compile.push_back(text_dup(path));
     test.compile(compile);
-    Array<char *> units;
+    common::vector<char *> units;
     directive_words(source, "cxx-run-units", &units);
     for (char *u : ctx->spec->units)
-        units.add() = u;
-    for (int u = 0; u < units.n; u++) {
-        Array<char *> unit;
+        units.push_back(u);
+    for (int u = 0; u < std::ssize(units); u++) {
+        common::vector<char *> unit;
         size_t length = strlen(units[u]);
         if (length > 2 && !strcmp(units[u] + length - 2, ".c"))
             common_flags(h, o, hosted, &unit, true);
         else
-            for (int i = 0; i < flags.n; i++)
-                unit.add() = flags[i];
-        unit.add() = text_format("%s/src/test/cxx/run/units/%s", h.source_root,
-                                 units[u]);
+            for (int i = 0; i < std::ssize(flags); i++)
+                unit.push_back(flags[i]);
+        unit.push_back(text_format("%s/src/test/cxx/run/units/%s",
+                                   h.source_root, units[u]));
         test.compile(unit);
     }
     test.with_runtime().with_cxx_runtime();
@@ -257,7 +257,7 @@ void run_declare(Test &test, const RunContext *ctx)
             xfail = text_dup(bug);
     if (xfail &&
         expect_arch) { /* an x86-64 gap that arm64 does not have: xfail-aarch64.tsv, NAME TAB pass TAB why */
-        static Array<SkipEntry> passes;
+        static common::vector<SkipEntry> passes;
         static bool read = false;
         if (!read) {
             read = true;
@@ -310,7 +310,7 @@ void add_program(const Host &h, const Options &o, Collector &collector,
     char *source = file_text(path, &length);
     if (!source)
         return;
-    Array<char *> own;
+    common::vector<char *> own;
     directive_words(source, "cxx-run-flags", &own);
     directive_words(source, "cxx-run-vflags", &own);
     DirectiveSpec spec;
@@ -320,21 +320,21 @@ void add_program(const Host &h, const Options &o, Collector &collector,
         exit(2);
     }
     for (char *f : spec.flags)
-        own.add() = f;
+        own.push_back(f);
     /* hosted (exceptions) is decided after each row's flags are expanded: "flags ${eh}" may be -fexceptions */
     bool hosted = false;
-    Array<bool> row_hosted;
+    common::vector<bool> row_hosted;
     for (int row = 0; row < std::max(spec.rows(), 1); row++) {
-        Array<char *> expanded;
+        common::vector<char *> expanded;
         directive_row_flags(spec, row, &expanded);
         bool this_row = false;
-        for (int i = 0; i < own.n; i++)
+        for (int i = 0; i < std::ssize(own); i++)
             this_row = !strcmp(own[i], "-fexceptions") ||
                        (this_row && strcmp(own[i], "-fno-exceptions"));
         for (char *f : expanded)
             this_row = !strcmp(f, "-fexceptions") ||
                        (this_row && strcmp(f, "-fno-exceptions"));
-        row_hosted.add() = this_row;
+        row_hosted.push_back(this_row);
         hosted |= this_row;
     }
     if (char *unmet = directive_unmet(spec, h, o)) {
@@ -345,8 +345,8 @@ void add_program(const Host &h, const Options &o, Collector &collector,
     /* --vflags -fno-sema2: the previous analysis runs its own programs, not
        those written for what only sema2 takes */
     bool previous_analysis = false;
-    for (int k = 0; k < o.vflags.n; k++)
-        previous_analysis |= !strcmp(o.vflags.v[k], "-fno-sema2");
+    for (int k = 0; k < std::ssize(o.vflags); k++)
+        previous_analysis |= !strcmp(o.vflags[k], "-fno-sema2");
     for (char *f : own)
         if (previous_analysis && !strcmp(f, "-fsema2")) {
             collector.drop(text_format("%s: a sema2 program", name));
@@ -358,7 +358,7 @@ void add_program(const Host &h, const Options &o, Collector &collector,
         cxx_library = cxx_library_find(h);
         if (!cxx_library) { /* only the rows that need it are dropped */
             bool any_left = false;
-            for (int row = 0; row < row_hosted.n; row++) {
+            for (int row = 0; row < std::ssize(row_hosted); row++) {
                 if (row_hosted[row])
                     collector.drop(
                         text_format("%s%s: needs libstdc++.so.6 (exceptions)",
@@ -505,7 +505,8 @@ Suite cxx_run_suite = {
 SuiteRegistration cxx_run_registration(&cxx_run_suite);
 
 /* the words after `// NAME:` of every line of a source that has one */
-void line_words(const char *source, const char *name, Array<char *> *flags)
+void line_words(const char *source, const char *name,
+                common::vector<char *> *flags)
 {
     char *prefix = text_format("// %s:", name);
     for (const char *at = source; at && *at;) {
@@ -519,7 +520,7 @@ void line_words(const char *source, const char *name, Array<char *> *flags)
             char *rest = text;
             for (char *w = nullptr; (w = strsep(&rest, " \t"));)
                 if (*w)
-                    flags->add() = text_dup(w);
+                    flags->push_back(text_dup(w));
             free(text);
         }
         if (!end)
@@ -552,40 +553,40 @@ void eh_declare(Test &test, const EhContext *ctx)
     const char *cxx_library = ctx->cxx_library;
     test.directory(h.source_root);
     if (is_cxx) {
-        Array<char *> flags;
+        common::vector<char *> flags;
         common_flags(h, o, true, &flags);
-        flags.add() = text_dup("-fexceptions");
+        flags.push_back(text_dup("-fexceptions"));
         line_words(source, "eh-std", &flags);
         line_words(source, "eh-vflags", &flags);
-        for (int v = 0; v < o.vflags.n; v++)
-            flags.add() = text_dup(o.vflags.v[v]);
-        flags.add() = text_dup("--vtest-native");
-        flags.add() = text_dup("--vtest-link");
-        flags.add() = text_dup(cxx_library);
-        flags.add() = text_dup(path);
+        for (int v = 0; v < std::ssize(o.vflags); v++)
+            flags.push_back(text_dup(o.vflags[v]));
+        flags.push_back(text_dup("--vtest-native"));
+        flags.push_back(text_dup("--vtest-link"));
+        flags.push_back(text_dup(cxx_library));
+        flags.push_back(text_dup(path));
         test.compile(flags);
     } else {
         char *cpp_path = text_format("%s/%s.cpp", dir, stem);
         bool has_cpp = file_exists(cpp_path);
-        Array<char *> cflags;
+        common::vector<char *> cflags;
         c_native_flags(h, o, &cflags, true);
-        cflags.add() = text_dup("-fexceptions");
-        for (int v = 0; v < o.vflags.n; v++)
-            cflags.add() = text_dup(o.vflags.v[v]);
+        cflags.push_back(text_dup("-fexceptions"));
+        for (int v = 0; v < std::ssize(o.vflags); v++)
+            cflags.push_back(text_dup(o.vflags[v]));
         if (!has_cpp) {
-            cflags.add() = text_dup("--vtest-native");
-            cflags.add() = text_dup("--vtest-link");
-            cflags.add() = text_dup(cxx_library);
+            cflags.push_back(text_dup("--vtest-native"));
+            cflags.push_back(text_dup("--vtest-link"));
+            cflags.push_back(text_dup(cxx_library));
         }
-        cflags.add() = text_dup(path);
+        cflags.push_back(text_dup(path));
         if (has_cpp) {
-            Array<char *> flags;
+            common::vector<char *> flags;
             common_flags(h, o, true, &flags);
-            flags.add() = text_dup("-fexceptions");
-            flags.add() = text_dup("--vtest-native");
-            flags.add() = text_dup("--vtest-link");
-            flags.add() = text_dup(cxx_library);
-            flags.add() = text_dup(cpp_path);
+            flags.push_back(text_dup("-fexceptions"));
+            flags.push_back(text_dup("--vtest-native"));
+            flags.push_back(text_dup("--vtest-link"));
+            flags.push_back(text_dup(cxx_library));
+            flags.push_back(text_dup(cpp_path));
             test.compile(flags);
         }
         test.compile(cflags);
@@ -672,14 +673,14 @@ void abi_declare(Test &test, const AbiContext *ctx)
     const std::array<const char *, 2> sources = {caller, callee};
     const std::array<char *, 2> texts = {caller_source, callee_source};
     for (size_t k = 0; k < 2; k++) {
-        Array<char *> flags;
+        common::vector<char *> flags;
         common_flags(h, o, false, &flags);
-        flags.add() = text_dup("-I");
-        flags.add() = text_format("%s/%s", dir, name);
+        flags.push_back(text_dup("-I"));
+        flags.push_back(text_format("%s/%s", dir, name));
         directive_words(texts[k], "abi-vflags", &flags);
-        for (int v = 0; v < o.vflags.n; v++)
-            flags.add() = text_dup(o.vflags.v[v]);
-        flags.add() = text_dup(sources[k]);
+        for (int v = 0; v < std::ssize(o.vflags); v++)
+            flags.push_back(text_dup(o.vflags[v]));
+        flags.push_back(text_dup(sources[k]));
         test.compile(flags);
     }
     test.with_runtime().with_cxx_runtime();
@@ -752,7 +753,7 @@ void cxx_runtime_add_to(const Host &h, Case *c)
 }
 
 void cxx_run_flags(const Host &h, const Options &o, bool hosted,
-                   Array<char *> *flags)
+                   common::vector<char *> *flags)
 {
     common_flags(h, o, hosted, flags);
 }

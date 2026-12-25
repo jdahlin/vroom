@@ -9,6 +9,7 @@
  * bin/vasm. */
 #include <array>
 #include "as/as.h"
+#include "common/buffer.h"
 #include <ctype.h>
 #include <stdbool.h>
 #include <stdlib.h>
@@ -16,25 +17,6 @@
 
 namespace as
 {
-
-struct DBuf {
-    char *p;
-    size_t n, cap;
-};
-
-static void db_put(DBuf *b, const char *s, size_t n)
-{
-    if (b->n + n + 64 > b->cap) {
-        b->cap = (b->n + n + 64) * 2;
-        b->p = static_cast<char *>(realloc(b->p, b->cap));
-    }
-    memcpy(b->p + b->n, s, n);
-    b->n += n;
-}
-static void db_s(DBuf *b, const char *s)
-{
-    db_put(b, s, strlen(s));
-}
 
 static bool dt_id(char c)
 {
@@ -51,7 +33,7 @@ static bool dt_word(const char *p, const char *e, const char *w)
 }
 
 /* __SEG,__sect -> the ELF section the Mach-O writer maps back to it */
-static void dt_section(DBuf *b, const char *p, const char *e)
+static void dt_section(common::Buffer *b, const char *p, const char *e)
 {
     static const struct {
         const char *m, *elf;
@@ -82,7 +64,7 @@ static void dt_section(DBuf *b, const char *p, const char *e)
     for (auto entry : t)
         if (static_cast<size_t>(q - p) == strlen(entry.m) &&
             !memcmp(p, entry.m, static_cast<size_t>(q - p))) {
-            db_s(b, entry.elf);
+            common::buffer_string_append(b, entry.elf);
             return;
         }
     /* section("seg,sect") as the attribute gave it; flags from the segment and type
@@ -102,8 +84,8 @@ static void dt_section(DBuf *b, const char *p, const char *e)
         const char *se = te;
         while (se > p && (se[-1] == ' ' || se[-1] == '\t' || se[-1] == '\r'))
             se--;
-        db_s(b, "\t.section\t\"");
-        db_put(b, p, static_cast<size_t>(se - p));
+        common::buffer_string_append(b, "\t.section\t\"");
+        common::buffer_append(b, p, static_cast<size_t>(se - p));
         const char *selected;
         if (code) {
             selected = "\",\"ax\",@progbits\n";
@@ -114,12 +96,12 @@ static void dt_section(DBuf *b, const char *p, const char *e)
         } else {
             selected = "\",\"aw\",@progbits\n";
         }
-        db_s(b, selected);
+        common::buffer_string_append(b, selected);
     }
 }
 
 /* one operand line: Lname -> .Lname, x@SPEC+k -> :mod:x+k */
-static void dt_operands(DBuf *b, const char *p, const char *e)
+static void dt_operands(common::Buffer *b, const char *p, const char *e)
 {
     static const struct {
         const char *spec, *mod;
@@ -138,14 +120,14 @@ static void dt_operands(DBuf *b, const char *p, const char *e)
     while (p < e) {
         if (*p == '"') {
             quote = !quote;
-            db_put(b, p++, 1);
+            common::buffer_append(b, p++, 1);
             continue;
         }
         if (quote || !dt_id(*p) || *p == '.' ||
             isdigit(static_cast<unsigned char>(*p))) {
             if (*p == '\\' && quote && p + 1 < e)
-                db_put(b, p++, 1);
-            db_put(b, p++, 1);
+                common::buffer_append(b, p++, 1);
+            common::buffer_append(b, p++, 1);
             continue;
         }
         const char *s = p;
@@ -163,11 +145,12 @@ static void dt_operands(DBuf *b, const char *p, const char *e)
                     break;
                 }
         if (mod)
-            db_s(b, mod);
+            common::buffer_string_append(b, mod);
         if (s[0] == 'L' && !(static_cast<size_t>(p - s) == 2 && s[1] == 'R') &&
             !(s > p0 && s[-1] == '.'))
-            db_s(b, "."); /* Mach-O's assembler-local Lname is ELF's .Lname */
-        db_put(b, s, static_cast<size_t>(p - s));
+            common::buffer_string_append(
+                b, "."); /* Mach-O's assembler-local Lname is ELF's .Lname */
+        common::buffer_append(b, s, static_cast<size_t>(p - s));
         p = after;
     }
 }
@@ -209,18 +192,18 @@ static long dt_num(const char *a, const char *e)
 }
 
 /* sym size in sec, aligned 1 << al: as a .pushsection block */
-static void dt_zero(DBuf *b, const char *sec, const char *y, const char *ye,
-                    long size, long al)
+static void dt_zero(common::Buffer *b, const char *sec, const char *y,
+                    const char *ye, long size, long al)
 {
     std::array<char, 96> t;
 
-    db_s(b, "\t.pushsection\t");
-    db_s(b, sec);
+    common::buffer_string_append(b, "\t.pushsection\t");
+    common::buffer_string_append(b, sec);
     snprintf(t.data(), sizeof t, "\n\t.p2align\t%ld\n", al);
-    db_s(b, t.data());
+    common::buffer_string_append(b, t.data());
     if (y) {
         dt_operands(b, y, ye);
-        db_s(b, ":");
+        common::buffer_string_append(b, ":");
     }
     long selected;
     if (size) {
@@ -229,11 +212,11 @@ static void dt_zero(DBuf *b, const char *sec, const char *y, const char *ye,
         selected = 1;
     }
     snprintf(t.data(), sizeof t, "\n\t.zero\t%ld\n\t.popsection", selected);
-    db_s(b, t.data());
+    common::buffer_string_append(b, t.data());
 }
 
 /* Apple's NEON spelling "op.T vA, vB" -> "op vA.T, vB.T" (and vA[i] -> vA.T[i]) */
-static bool dt_neon(DBuf *b, const char *s, const char *c)
+static bool dt_neon(common::Buffer *b, const char *s, const char *c)
 {
     const char *m = s, *d;
 
@@ -263,12 +246,13 @@ static bool dt_neon(DBuf *b, const char *s, const char *c)
             v--;
         if (v == lb || v == r || (v[-1] != 'v' && v[-1] != 'V'))
             return false;
-        DBuf t = {.p = nullptr};
+        common::Buffer t = {.p = nullptr};
 
-        db_put(&t, "\t", 1);
-        db_put(&t, s, static_cast<size_t>(lb - s));
-        db_s(&t, lane[static_cast<size_t>(strchr("bhsd", *r) - "bhsd")]);
-        db_put(&t, lb, static_cast<size_t>(c - lb));
+        common::buffer_append(&t, "\t", 1);
+        common::buffer_append(&t, s, static_cast<size_t>(lb - s));
+        common::buffer_string_append(
+            &t, lane[static_cast<size_t>(strchr("bhsd", *r) - "bhsd")]);
+        common::buffer_append(&t, lb, static_cast<size_t>(c - lb));
         dt_operands(b, t.p, t.p + t.n);
         free(t.p);
         return true;
@@ -277,7 +261,7 @@ static bool dt_neon(DBuf *b, const char *s, const char *c)
         (!(d[1] >= '0' && d[1] <= '9') &&
          !(m - d == 2 && strchr("bhsdq", d[1]))))
         return false;
-    DBuf t = {.p = nullptr};
+    common::Buffer t = {.p = nullptr};
     /* operands after the first: widening and narrowing ops name the destination's arrangement */
     static const struct {
         const char *op, *t, *src;
@@ -340,10 +324,10 @@ static bool dt_neon(DBuf *b, const char *s, const char *c)
             strlen(entry.t) == static_cast<size_t>(m - d) &&
             !memcmp(entry.t, d, static_cast<size_t>(m - d)))
             src = entry.src;
-    db_put(&t, "\t", 1);
-    db_put(&t, s, static_cast<size_t>(d - s));
+    common::buffer_append(&t, "\t", 1);
+    common::buffer_append(&t, s, static_cast<size_t>(d - s));
     for (const char *q = m; q < c; q++) {
-        db_put(&t, q, 1);
+        common::buffer_append(&t, q, 1);
         if ((*q == 'v' || *q == 'V') &&
             (q == m ||
              (!isalnum(static_cast<unsigned char>(q[-1])) && q[-1] != '_')) &&
@@ -355,11 +339,11 @@ static bool dt_neon(DBuf *b, const char *s, const char *c)
             if (r < c && (isalnum(static_cast<unsigned char>(*r)) ||
                           *r == '_' || *r == '.'))
                 continue;
-            db_put(&t, q + 1, static_cast<size_t>(r - q - 1));
+            common::buffer_append(&t, q + 1, static_cast<size_t>(r - q - 1));
             if (src && nv++)
-                db_s(&t, src);
+                common::buffer_string_append(&t, src);
             else
-                db_put(&t, d, static_cast<size_t>(m - d));
+                common::buffer_append(&t, d, static_cast<size_t>(m - d));
             q = r - 1;
         }
     }
@@ -370,7 +354,7 @@ static bool dt_neon(DBuf *b, const char *s, const char *c)
 
 char *macho_dialect_translate(const char *t, size_t n, size_t *outn)
 {
-    DBuf b = {.p = nullptr};
+    common::Buffer b = {};
     static const auto drop = std::to_array<const char *const>({
         ".build_version",
         ".macosx_version_min",
@@ -423,7 +407,8 @@ char *macho_dialect_translate(const char *t, size_t n, size_t *outn)
                 }
             }
             if (!done && !strncmp(s, ".cfi_", 5)) {
-                db_s(&b, "\n"); /* no unwind info in vcc's Mach-O yet */
+                common::buffer_string_append(
+                    &b, "\n"); /* no unwind info in vcc's Mach-O yet */
                 done = true;
             }
             if (!done &&
@@ -444,7 +429,7 @@ char *macho_dialect_translate(const char *t, size_t n, size_t *outn)
                                 : ".bss",
                             f[2], fe[2], dt_num(f[3], fe[3]),
                             k > 4 ? dt_num(f[4], fe[4]) : 0);
-                db_s(&b, "\n");
+                common::buffer_string_append(&b, "\n");
                 done = true;
             }
             if (!done && dt_word(s, c, ".comm")) {
@@ -452,42 +437,42 @@ char *macho_dialect_translate(const char *t, size_t n, size_t *outn)
                 int k = dt_fields(s + 5, c, f, fe);
                 std::array<char, 48> t2;
 
-                db_s(&b, "\t.comm\t");
+                common::buffer_string_append(&b, "\t.comm\t");
                 dt_operands(&b, f[0], fe[0]);
                 snprintf(t2.data(), sizeof t2, ", %ld, %ld\n",
                          k > 1 ? dt_num(f[1], fe[1]) : 0,
                          1L << (k > 2 ? dt_num(f[2], fe[2]) : 0));
-                db_s(&b, t2.data());
+                common::buffer_string_append(&b, t2.data());
                 done = true;
             }
             if (!done && dt_word(s, c, ".private_extern")) {
-                db_s(&b, "\t.hidden");
+                common::buffer_string_append(&b, "\t.hidden");
                 dt_operands(&b, s + 15, c);
-                db_s(&b, "\n");
+                common::buffer_string_append(&b, "\n");
                 done = true;
             }
             if (!done && (dt_word(s, c, ".weak_definition") ||
                           dt_word(s, c, ".weak_reference"))) {
-                db_s(&b, "\t.weak");
+                common::buffer_string_append(&b, "\t.weak");
                 dt_operands(&b, s + (s[6] == 'd' ? 16 : 15), c);
-                db_s(&b, "\n");
+                common::buffer_string_append(&b, "\n");
                 done = true;
             }
             if (dropped)
-                db_s(&b, "\n"); /* a dropped directive: keep the line count */
+                common::buffer_string_append(
+                    &b, "\n"); /* a dropped directive: keep the line count */
         }
         if (!done && s < c && *s != '.' && dt_neon(&b, s, c)) {
-            db_s(&b, "\n");
+            common::buffer_string_append(&b, "\n");
             done = true;
         }
         if (!done) {
             dt_operands(&b, p, c);
-            db_s(&b, "\n");
+            common::buffer_string_append(&b, "\n");
         }
         p = le + 1;
     }
-    if (!b.p)
-        db_put(&b, "", 0);
+    common::buffer_reserve(&b, 64);
     *outn = b.n;
     memset(b.p + b.n, 0, 64);
     return b.p;

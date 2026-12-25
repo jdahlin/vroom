@@ -59,12 +59,12 @@ struct SourceFile {
     const CorpusFile *file = nullptr;
     Tally tally;
     /* --observations: the observations only one analysis has, at places both do */
-    Array<char> missing;
+    common::vector<char> missing;
 };
 
 struct Claims {
     Corpus corpus;
-    Array<SourceFile> files;
+    common::vector<SourceFile> files;
     bool list_observations = false;
     char *intended = nullptr;
     /* the checkout and its slash, which intended's places leave out */
@@ -131,7 +131,7 @@ void characters_decoded(char *text)
 }
 
 /* the rows of a dump as claims, a class's subobjects joined to its record */
-void claims_read(char *text, std::array<Array<Claim>, part_count> &out)
+void claims_read(char *text, std::array<common::vector<Claim>, part_count> &out)
 {
     Part part = Part::None;
     if (text)
@@ -153,10 +153,10 @@ void claims_read(char *text, std::array<Array<Claim>, part_count> &out)
             line = next;
             continue;
         }
-        Array<Claim> &rows = out[static_cast<size_t>(part)];
+        common::vector<Claim> &rows = out[static_cast<size_t>(part)];
         if (part == Part::Layouts && strncmp(line, "record\t", 7) != 0) {
-            if (rows.n) {
-                Claim &record = rows[rows.n - 1];
+            if (!rows.empty()) {
+                Claim &record = rows.back();
                 char *joined = text_format("%s; %s", record.says, line);
                 free(record.says);
                 record.says = joined;
@@ -170,44 +170,44 @@ void claims_read(char *text, std::array<Array<Claim>, part_count> &out)
             /* (an array of unknown bound: the old rows mark the kind) */
             f[3][strcspn(f[3], "[")] = 0;
             char *says = text_format("%s %s: %s", f[3], f[4], f[5]);
-            rows.add() = {.place = text_format("%s:%s", f[0], f[6]),
-                          .says = says};
+            rows.push_back(
+                {.place = text_format("%s:%s", f[0], f[6]), .says = says});
         } else if (part == Part::Lookups && n >= 5) {
-            rows.add() = {.place = text_format("%s:%s %s", f[0], f[1], f[2]),
-                          .says = text_dup(f[4])};
+            rows.push_back({.place = text_format("%s:%s %s", f[0], f[1], f[2]),
+                            .says = text_dup(f[4])});
         } else if (part == Part::Layouts && n >= 6) {
             /* (the old analysis places a class at its class-key, sema2 at
                its name: the line and the name) */
             if (char *column = strrchr(f[1], ':'))
                 *column = 0;
-            rows.add() = {.place = text_format("%s %s", f[1], f[2]),
-                          .says = text_format("size %s dsize %s align %s", f[3],
-                                              f[4], f[5])};
+            rows.push_back({.place = text_format("%s %s", f[1], f[2]),
+                            .says = text_format("size %s dsize %s align %s",
+                                                f[3], f[4], f[5])});
         } else if (part == Part::Places) {
-            rows.add() = {.place = text_dup(f[0]), .says = text_dup("")};
+            rows.push_back({.place = text_dup(f[0]), .says = text_dup("")});
         }
         line = next;
     }
-    for (Array<Claim> &rows : out)
+    for (common::vector<Claim> &rows : out)
         std::sort(rows.begin(), rows.end(), observation_less);
 }
 
-void claims_free(std::array<Array<Claim>, part_count> &all)
+void claims_free(std::array<common::vector<Claim>, part_count> &all)
 {
-    for (Array<Claim> &rows : all) {
+    for (common::vector<Claim> &rows : all) {
         for (Claim &c : rows) {
             free(c.place);
             free(c.says);
         }
-        free(rows.v);
+        free(rows.data());
     }
 }
 
 /* the end of the run of rows with row `i`'s place */
-int run_end(const Array<Claim> &rows, int i)
+int run_end(const common::vector<Claim> &rows, int i)
 {
     int end = i + 1;
-    while (end < rows.n && !strcmp(rows[end].place, rows[i].place))
+    while (end < std::ssize(rows) && !strcmp(rows[end].place, rows[i].place))
         end++;
     return end;
 }
@@ -229,8 +229,8 @@ bool is_intended(const Claim &c)
 }
 
 /* one of the declarations rows a0..a1 of the old analysis's lookups name is there for sema2 */
-bool any_declared(const Array<Claim> &lookups, int a0, int a1,
-                  const Array<Claim> &places)
+bool any_declared(const common::vector<Claim> &lookups, int a0, int a1,
+                  const common::vector<Claim> &places)
 {
     for (int i = a0; i < a1; i++) {
         const Claim wanted = {.place = lookups[i].says, .says = nullptr};
@@ -242,7 +242,7 @@ bool any_declared(const Array<Claim> &lookups, int a0, int a1,
 }
 
 /* whether `rows` has a row of this place */
-bool has_place(const Array<Claim> &rows, const char *place)
+bool has_place(const common::vector<Claim> &rows, const char *place)
 {
     const Claim wanted = {.place = const_cast<char *>(place), .says = nullptr};
     return std::binary_search(rows.begin(), rows.end(), wanted, claim_less);
@@ -250,14 +250,14 @@ bool has_place(const Array<Claim> &rows, const char *place)
 
 /* the two analyses place a qualified name at different columns: a lookup's
    row whose place the other side has none at is joined by line and name */
-void join_by_line(Array<Claim> &a, Array<Claim> &b)
+void join_by_line(common::vector<Claim> &a, common::vector<Claim> &b)
 {
-    std::array<Array<Claim> *, 2> sides = {&a, &b};
-    std::array<Array<int>, 2> unmatched;
+    std::array<common::vector<Claim> *, 2> sides = {&a, &b};
+    std::array<common::vector<int>, 2> unmatched;
     for (size_t side = 0; side < 2; side++)
-        for (int i = 0; i < sides[side]->n; i++)
+        for (int i = 0; i < std::ssize(*sides[side]); i++)
             if (!has_place(*sides[1 - side], (*sides[side])[i].place))
-                unmatched[side].add() = i;
+                unmatched[side].push_back(i);
     for (size_t side = 0; side < 2; side++) {
         for (int i : unmatched[side]) {
             char *place = (*sides[side])[i].place;
@@ -271,7 +271,7 @@ void join_by_line(Array<Claim> &a, Array<Claim> &b)
                 memmove(column - 1, name, strlen(name) + 1);
         }
         std::sort(sides[side]->begin(), sides[side]->end(), observation_less);
-        free(unmatched[side].v);
+        free(unmatched[side].data());
     }
 }
 
@@ -281,14 +281,14 @@ struct Observations {
     int shared = 0, sema1_only = 0, sema2_only = 0;
 };
 
-void append(Array<char> &text, const char *more)
+void append(common::vector<char> &text, const char *more)
 {
     for (; *more; more++)
-        text.add() = *more;
+        text.push_back(*more);
 }
 
 /* the first row after i (before `end`) that says something else */
-int next_says(const Array<Claim> &rows, int i, int end)
+int next_says(const common::vector<Claim> &rows, int i, int end)
 {
     int n = i + 1;
     while (n < end && !strcmp(rows[n].says, rows[i].says))
@@ -296,9 +296,9 @@ int next_says(const Array<Claim> &rows, int i, int end)
     return n;
 }
 
-Observations observed(const Array<Claim> &a, int a0, int a1,
-                      const Array<Claim> &b, int b0, int b1,
-                      Array<char> *missing)
+Observations observed(const common::vector<Claim> &a, int a0, int a1,
+                      const common::vector<Claim> &b, int b0, int b1,
+                      common::vector<char> *missing)
 {
     Observations found;
     int i = a0, j = b0;
@@ -339,20 +339,22 @@ Observations observed(const Array<Claim> &a, int a0, int a1,
 }
 
 /* the rows of a part joined by place: *why gets the first few differences */
-void compare(const Array<Claim> &old_rows, const Array<Claim> &new_rows,
-             const Array<Claim> &places, int part, SourceFile &file, char **why)
+void compare(const common::vector<Claim> &old_rows,
+             const common::vector<Claim> &new_rows,
+             const common::vector<Claim> &places, int part, SourceFile &file,
+             char **why)
 {
     const auto p = static_cast<size_t>(part);
     Tally &tally = file.tally;
-    Array<char> *missing = nullptr;
+    common::vector<char> *missing = nullptr;
     if (claims.list_observations)
         missing = &file.missing;
     int i = 0, j = 0;
-    while (i < old_rows.n || j < new_rows.n) {
+    while (i < std::ssize(old_rows) || j < std::ssize(new_rows)) {
         int order = 0;
-        if (i == old_rows.n)
+        if (i == std::ssize(old_rows))
             order = 1;
-        else if (j == new_rows.n)
+        else if (j == std::ssize(new_rows))
             order = -1;
         else
             order = strcmp(old_rows[i].place, new_rows[j].place);
@@ -402,29 +404,30 @@ void compare(const Array<Claim> &old_rows, const Array<Claim> &new_rows,
 
 char *judge_file(void *, const Instance &instance)
 {
-    SourceFile &s = claims.files.v[instance.index];
-    std::array<std::array<Array<Claim>, part_count>, 2> rows;
+    SourceFile &s = claims.files[instance.index];
+    std::array<std::array<common::vector<Claim>, part_count>, 2> rows;
     char *why = nullptr;
     for (size_t side = 0; side < 2; side++) {
-        Array<char *> args;
+        common::vector<char *> args;
         for (char *a : s.file->args)
-            args.add() = a;
+            args.push_back(a);
         for (const char *option :
              {"-fsyntax-only", "-fcxx-dump-sections", "-ferror-limit=0",
               "-fcxx-dump=declaration-claims,lookup-claims,layout-claims"})
-            args.add() = const_cast<char *>(option);
+            args.push_back(const_cast<char *>(option));
         if (side)
-            args.add() = const_cast<char *>("-fsema2");
-        args.add() = s.file->path;
+            args.push_back(const_cast<char *>("-fsema2"));
+        args.push_back(s.file->path);
         char *diagnostics = nullptr, *out = nullptr;
-        compile_capture(s.file->directory, args.v, args.n, &diagnostics, &out);
+        compile_capture(s.file->directory, args.data(),
+                        static_cast<int>(args.size()), &diagnostics, &out);
         claims_read(out, rows[side]);
         /* (its claims are lost, which is no agreement) */
         if (side && strstr(diagnostics, "internal error"))
             why = text_dup("internal error with -fsema2: no claims compared\n");
         free(diagnostics);
         free(out);
-        free(args.v);
+        free(args.data());
     }
     join_by_line(rows[0][static_cast<size_t>(Part::Lookups)],
                  rows[1][static_cast<size_t>(Part::Lookups)]);
@@ -452,7 +455,7 @@ int run_sema2_claims(const Host &h, const Options &o)
         return 1;
     Collector collector;
     for (const CorpusFile &f : claims.corpus.files) {
-        claims.files.add().file = &f;
+        claims.files.emplace_back().file = &f;
         collector.test(f.name);
     }
     int status =
@@ -484,8 +487,9 @@ int run_sema2_claims(const Host &h, const Options &o)
                names[p], all.sema1_only[p], all.sema2_only[p]);
     }
     for (const SourceFile &s : claims.files)
-        if (s.missing.n)
-            printf("%s\n%.*s", s.file->name, s.missing.n, s.missing.v);
+        if (!s.missing.empty())
+            printf("%s\n%.*s", s.file->name, static_cast<int>(s.missing.size()),
+                   s.missing.data());
     return status;
 }
 

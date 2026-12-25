@@ -35,7 +35,7 @@ char *describe(const DirectiveSpec &spec)
     const Options at2 = {.level = "-O2"};
     const Options at0 = {.level = "-O0"};
     char *text = text_format("kind=%s\ntags=", or_text(spec.kind, ""));
-    for (int i = 0; i < spec.tags.n; i++) {
+    for (int i = 0; i < std::ssize(spec.tags); i++) {
         const char *comma = ",";
         if (!i)
             comma = "";
@@ -43,7 +43,7 @@ char *describe(const DirectiveSpec &spec)
     }
     text = text_format("%s\nrows=%d\n", text, spec.rows());
     for (int r = 0; r < spec.rows() || r == 0; r++) {
-        Array<char *> flags;
+        common::vector<char *> flags;
         directive_row_flags(spec, r, &flags);
         text = text_format("%scase%s:", text, directive_row_suffix(spec, r));
         for (char *f : flags)

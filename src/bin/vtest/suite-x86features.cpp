@@ -21,15 +21,15 @@ namespace
 {
 
 struct Case {
-    char *flags = nullptr; /* "-march=haswell -msse -mno-avx" */
-    Array<char *> delta;   /* "+K V" or "-K" */
+    char *flags = nullptr;        /* "-march=haswell -msse -mno-avx" */
+    common::vector<char *> delta; /* "+K V" or "-K" */
 };
 
 /* the fixture: the baseline and the table of flag sets with their deltas, read from src/test/x86features */
 struct Context {
     char *root = nullptr;
-    Array<char *> baseline; /* "K V" */
-    Array<Case> table;
+    common::vector<char *> baseline; /* "K V" */
+    common::vector<Case> table;
 };
 
 Host suite_host;
@@ -52,11 +52,11 @@ bool less_text(char *a, char *b)
     return strcmp(a, b) < 0;
 }
 
-void split_lines(char *text, Array<char *> *out)
+void split_lines(char *text, common::vector<char *> *out)
 {
     while (char *line = strsep(&text, "\n"))
         if (*line)
-            out->add() = line;
+            out->push_back(line);
 }
 
 void load(Context *c)
@@ -67,18 +67,18 @@ void load(Context *c)
     split_lines(text, &c->baseline);
     text = file_text(
         text_format("%s/src/test/x86features/expected.txt", c->root), &n);
-    Array<char *> lines;
+    common::vector<char *> lines;
     split_lines(text, &lines);
-    for (int i = 0; i < lines.n; i++) {
+    for (int i = 0; i < std::ssize(lines); i++) {
         if (lines[i][0] == '#')
             continue;
         if (lines[i][0] == '@') {
-            Case &k = c->table.add();
+            Case &k = c->table.emplace_back();
             k.flags = lines[i] + 2;
             continue;
         }
-        if (c->table.n)
-            c->table[c->table.n - 1].delta.add() = lines[i];
+        if (!c->table.empty())
+            c->table.back().delta.push_back(lines[i]);
     }
 }
 
@@ -87,53 +87,56 @@ char *judge(void *, const Instance &instance)
     Context *c = &instance.get(workspace);
     Case &k = c->table[instance.index];
     /* the expected set */
-    Array<char *> expected;
-    for (int i = 0; i < c->baseline.n; i++)
-        expected.add() = c->baseline[i];
-    for (int d = 0; d < k.delta.n; d++) {
+    common::vector<char *> expected;
+    for (int i = 0; i < std::ssize(c->baseline); i++)
+        expected.push_back(c->baseline[i]);
+    for (int d = 0; d < std::ssize(k.delta); d++) {
         const char *line = k.delta[d];
         const char *space = strchr(line + 1, ' ');
         size_t n = strlen(line + 1);
         if (space)
             n = static_cast<size_t>(space - (line + 1));
-        for (int i = 0; i < expected.n; i++)
+        for (int i = 0; i < std::ssize(expected); i++)
             if (key_is(expected[i], line + 1, n)) {
-                expected[i] = expected[expected.n - 1];
-                expected.n--;
+                expected[i] = expected.back();
+                expected.pop_back();
                 break;
             }
         if (line[0] == '+')
-            expected.add() = text_dup(line + 1);
+            expected.push_back(text_dup(line + 1));
     }
     /* v++'s */
-    Array<char *> a;
-    a.add() = text_dup("--target=x86_64-unknown-linux-gnu");
+    common::vector<char *> a;
+    a.push_back(text_dup("--target=x86_64-unknown-linux-gnu"));
     char *flags = text_dup(k.flags);
     while (char *f = strsep(&flags, " "))
-        a.add() = text_dup(f);
-    a.add() = text_dup("-dM");
-    a.add() = text_dup("-E");
-    a.add() = text_dup("-x");
-    a.add() = text_dup("c");
-    a.add() = text_dup(port::NULL_DEVICE);
+        a.push_back(text_dup(f));
+    a.push_back(text_dup("-dM"));
+    a.push_back(text_dup("-E"));
+    a.push_back(text_dup("-x"));
+    a.push_back(text_dup("c"));
+    a.push_back(text_dup(port::NULL_DEVICE));
     char *err = nullptr, *out = nullptr;
-    if (compile_capture(c->root, a.v, a.n, &err, &out))
+    if (compile_capture(c->root, a.data(), static_cast<int>(a.size()), &err,
+                        &out))
         return text_format("%s: %.300s", k.flags, text_or_empty(err));
-    Array<char *> actual;
-    Array<char *> lines;
+    common::vector<char *> actual;
+    common::vector<char *> lines;
     split_lines(out, &lines);
-    for (int i = 0; i < lines.n; i++)
+    for (int i = 0; i < std::ssize(lines); i++)
         if (!strncmp(lines[i], "#define ", 8) && !identity_macro(lines[i] + 8))
-            actual.add() = lines[i] + 8;
-    std::sort(&expected[0], &expected[0] + expected.n, less_text);
-    std::sort(&actual[0], &actual[0] + actual.n, less_text);
-    Array<char *> problems;
+            actual.push_back(lines[i] + 8);
+    std::sort(&expected[0], &expected[0] + static_cast<int>(expected.size()),
+              less_text);
+    std::sort(&actual[0], &actual[0] + static_cast<int>(actual.size()),
+              less_text);
+    common::vector<char *> problems;
     int x = 0, y = 0;
-    while (x < expected.n || y < actual.n) {
+    while (x < std::ssize(expected) || y < std::ssize(actual)) {
         int order = 0;
-        if (x == expected.n)
+        if (x == std::ssize(expected))
             order = 1;
-        else if (y == actual.n)
+        else if (y == std::ssize(actual))
             order = -1;
         else
             order = strcmp(expected[x], actual[y]);
@@ -141,14 +144,15 @@ char *judge(void *, const Instance &instance)
             x++;
             y++;
         } else if (order < 0)
-            problems.add() = text_format("missing: %s", expected[x++]);
+            problems.push_back(text_format("missing: %s", expected[x++]));
         else
-            problems.add() = text_format("extra: %s", actual[y++]);
+            problems.push_back(text_format("extra: %s", actual[y++]));
     }
-    if (!problems.n)
+    if (problems.empty())
         return nullptr;
-    char *why = text_format("%s: %d differences", k.flags, problems.n);
-    for (int i = 0; i < problems.n && i < 6; i++)
+    char *why = text_format("%s: %d differences", k.flags,
+                            static_cast<int>(problems.size()));
+    for (int i = 0; i < std::ssize(problems) && i < 6; i++)
         why = text_format("%s\n  %s", why, problems[i]);
     return why;
 }
@@ -170,7 +174,7 @@ int run_suite(const Host &h, const Options &o)
         names; /* (the names of the cases are the table's rows: read here, and again by the fixture) */
     names.root = text_dup(h.source_root);
     load(&names);
-    for (int i = 0; i < names.table.n; i++)
+    for (int i = 0; i < std::ssize(names.table); i++)
         collector.test(names.table[i].flags).uses({workspace});
     return collector_run("x86features", collector, judge, nullptr, o, false);
 }

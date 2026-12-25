@@ -139,7 +139,7 @@ void test_cases(Context &out, const Row &r, int width)
 }
 
 /* INTEGER_BUILTIN("__builtin_NAME", CcBuiltinX, 0|1, "SIG", Family) rows */
-bool registry_rows(const char *path, Array<Row> *rows)
+bool registry_rows(const char *path, common::vector<Row> *rows)
 {
     size_t length = 0;
     char *text = vtest_suite::file_text(path, &length);
@@ -176,7 +176,7 @@ bool registry_rows(const char *path, Array<Row> *rows)
             fprintf(stderr, "invalid builtin registry row: %s\n", line);
             return false;
         }
-        Row &r = rows->add();
+        Row &r = rows->emplace_back();
         r.name = vtest_suite::text_dup(name);
         r.signature = vtest_suite::text_dup(sig);
         /* CamelCase to snake_case */
@@ -201,10 +201,11 @@ int run_gen(Context &c)
 {
     const char *registry_arg = nullptr;
     bool invalid_arity = false;
-    for (int i = 0; i < c.files.n; i++) {
+    for (int i = 0; i < std::ssize(c.files); i++) {
         if (!strcmp(c.files[i], "--invalid-arity"))
             invalid_arity = true;
-        else if (!strcmp(c.files[i], "--registry") && i + 1 < c.files.n)
+        else if (!strcmp(c.files[i], "--registry") &&
+                 i + 1 < std::ssize(c.files))
             registry_arg = c.files[++i];
     }
     char *registry = nullptr;
@@ -213,13 +214,13 @@ int run_gen(Context &c)
     else
         registry = c.path(
             "build/linux/src/generated/include/frontend/integer-builtins.inc");
-    Array<Row> rows;
+    common::vector<Row> rows;
     if (!registry_rows(registry, &rows)) {
         c.print("gen builtin-tests: cannot read %s", registry);
         return 1;
     }
     if (invalid_arity) {
-        for (int i = 0; i < rows.n; i++) {
+        for (int i = 0; i < std::ssize(rows); i++) {
             size_t sig = strlen(rows[i].signature);
             std::array<size_t, 2> arities = {sig - 2, sig};
             for (size_t count : arities) {
@@ -252,7 +253,7 @@ int run_gen(Context &c)
     out.print("#endif");
     out.print("#endif");
     out.print("");
-    for (int i = 0; i < rows.n; i++) {
+    for (int i = 0; i < std::ssize(rows); i++) {
         const Row &r = rows[i];
         out.print("static int test_%s(void)", r.name);
         out.print("{");
@@ -274,7 +275,7 @@ int run_gen(Context &c)
     out.print("");
     out.print("int main(void)");
     out.print("{");
-    for (int i = 0; i < rows.n; i++)
+    for (int i = 0; i < std::ssize(rows); i++)
         out.print("    if (test_%s()) return %d;", rows[i].name, i + 1);
     out.print("    return 0;");
     out.print("}");
@@ -282,8 +283,8 @@ int run_gen(Context &c)
     if (c.check) {
         size_t length = 0;
         char *current = vtest_suite::file_text(target, &length);
-        if (!current || length != out.out_size ||
-            memcmp(current, out.out, length)) {
+        if (!current || length != out.out.n ||
+            memcmp(current, out.out.p, length)) {
             c.print("Run vtest --gen builtin-tests to refresh builtin tests");
             return 1;
         }
@@ -292,7 +293,7 @@ int run_gen(Context &c)
     FILE *f = fopen(target, "w");
     if (!f)
         return 2;
-    fwrite(out.out, 1, out.out_size, f);
+    fwrite(out.out.p, 1, out.out.n, f);
     fclose(f);
     return 0;
 }

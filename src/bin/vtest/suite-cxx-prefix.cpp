@@ -20,7 +20,7 @@ namespace
 {
 
 /* the two compiles of a case: -include PREFIX and -fcxx-prefix=PREFIX, whose objects must be the same */
-void pair_add(Test &test, const Array<char *> &flags, const char *path,
+void pair_add(Test &test, const common::vector<char *> &flags, const char *path,
               const char *prefix, unsigned extra_checks)
 {
     test.probe(
@@ -64,13 +64,13 @@ void collect_cxx_prefix(const Host &h, const Options &o, Collected *out)
         }
         /* a case per parametrize row, each compiled with that row's flags */
         for (int row = 0; row < std::max(spec.rows(), 1); row++) {
-            Array<char *> own;
+            common::vector<char *> own;
             directive_words(source, "cxx-run-flags", &own);
             directive_words(source, "cxx-run-vflags", &own);
             directive_row_flags(spec, row, &own);
             bool hosted = false;
             bool sema2 = false;
-            for (int k = 0; k < own.n; k++) {
+            for (int k = 0; k < std::ssize(own); k++) {
                 hosted |= !strcmp(own[k], "-fexceptions");
                 sema2 |= !strcmp(own[k], "-fsema2");
             }
@@ -86,17 +86,17 @@ void collect_cxx_prefix(const Host &h, const Options &o, Collected *out)
                                                directive_row_suffix(spec, row)))
                              .source(path)
                              .directory(h.source_root);
-            Array<char *> flags;
-            flags.add() = text_dup("v++");
-            Array<char *> common;
+            common::vector<char *> flags;
+            flags.push_back(text_dup("v++"));
+            common::vector<char *> common;
             cxx_run_flags(h, o, hosted, &common);
-            for (int k = 0; k < common.n; k++)
-                flags.add() = common[k];
-            flags.add() = text_dup("-O1");
+            for (int k = 0; k < std::ssize(common); k++)
+                flags.push_back(common[k]);
+            flags.push_back(text_dup("-O1"));
             /* (the analysis that has prefixes, on both sides) */
-            flags.add() = text_dup("-fno-sema2");
-            for (int k = 0; k < own.n; k++)
-                flags.add() = own[k];
+            flags.push_back(text_dup("-fno-sema2"));
+            for (int k = 0; k < std::ssize(own); k++)
+                flags.push_back(own[k]);
             pair_add(test, flags, path, prefix, 0);
         }
         free(source);
@@ -110,12 +110,12 @@ void collect_cxx_prefix(const Host &h, const Options &o, Collected *out)
         Test &test = collector.test(text_format("case-%s", names[i]))
                          .source(path)
                          .directory(h.source_root);
-        Array<char *> flags;
-        flags.add() = text_dup("v++");
-        Array<char *> common;
+        common::vector<char *> flags;
+        flags.push_back(text_dup("v++"));
+        common::vector<char *> common;
         cxx_run_flags(h, o, false, &common);
-        for (int k = 0; k < common.n; k++)
-            flags.add() = common[k];
+        for (int k = 0; k < std::ssize(common); k++)
+            flags.push_back(common[k]);
         pair_add(test, flags, path, header, check_exit_matches_errors);
     }
     collector_cases("cxx-prefix", collector, h, o, out);

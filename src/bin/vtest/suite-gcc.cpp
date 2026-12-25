@@ -19,7 +19,7 @@ namespace
 
 /* every .c of DIR (case name PREFIX plus the stem) */
 void collect_directory(const Host &h, const Options &o, Collected *out,
-                       Array<SkipEntry> &table, const char *suite,
+                       common::vector<SkipEntry> &table, const char *suite,
                        const char *dir, const char *prefix, bool filter)
 {
     char **names = nullptr;
@@ -33,11 +33,11 @@ void collect_directory(const Host &h, const Options &o, Collected *out,
         char *path = text_format("%s/%s", dir, names[i]);
         size_t length = 0;
         char *source = file_text(path, &length);
-        Array<char *> all, flags;
+        common::vector<char *> all, flags;
         dg_flags_add(source, &all);
-        for (int k = 0; k < all.n; k++)
-            if (!filter || inline_flag_wanted(all.v[k]))
-                flags.add() = all.v[k];
+        for (int k = 0; k < std::ssize(all); k++)
+            if (!filter || inline_flag_wanted(all[k]))
+                flags.push_back(all[k]);
         Test &test = collector.test(name)
                          .source(path)
                          .native({}, false)
@@ -52,7 +52,7 @@ void collect_directory(const Host &h, const Options &o, Collected *out,
 
 void collect_gcc(const Host &h, const Options &o, Collected *out)
 {
-    Array<SkipEntry> table;
+    common::vector<SkipEntry> table;
     char *base = text_format("%s/src/test/gcc-torture", h.source_root);
     char *skip = text_format("%s/skip.tsv", base);
     skip_table_read(skip, &table);
@@ -62,7 +62,7 @@ void collect_gcc(const Host &h, const Options &o, Collected *out)
 
 void collect_inline(const Host &h, const Options &o, Collected *out)
 {
-    Array<SkipEntry> table;
+    common::vector<SkipEntry> table;
     char *base = text_format("%s/src/test/inline", h.source_root);
     char *skip = text_format("%s/skip.tsv", base);
     skip_table_read(skip, &table);
@@ -74,7 +74,7 @@ void collect_inline(const Host &h, const Options &o, Collected *out)
 
 void collect_alias(const Host &h, const Options &o, Collected *out)
 {
-    Array<SkipEntry> table;
+    common::vector<SkipEntry> table;
     char *base = text_format("%s/src/test/alias", h.source_root);
     char *skip = text_format("%s/skip.tsv", base);
     skip_table_read(skip, &table);

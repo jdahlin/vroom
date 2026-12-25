@@ -33,10 +33,10 @@ using JudgeFunction = char *(*)(void *context, int index);
 
 struct CheckCases {
     const char *suite = nullptr;
-    Array<char *> names;
-    Array<int>
+    common::vector<char *> names;
+    common::vector<int>
         timeouts; /* Test::timeout in ms by collected index, 0 inherits */
-    Array<char *> skipped; /* "name: reason", dropped at collection */
+    common::vector<char *> skipped; /* "name: reason", dropped at collection */
     JudgeFunction judge = nullptr;
     void *context = nullptr;
     bool forked =
@@ -75,7 +75,7 @@ char *asm_function_body(const char *assembly, const char *name);
 /* the cases whose file under DIR contains NEEDLE are dropped (listed as skipped): what they need is not on this host */
 void cases_drop_needing(CheckCases *cases, const char *dir, const char *needle);
 void files_below(const char *dir, const char *const *suffixes, int suffix_count,
-                 Array<char *> *out);
+                 common::vector<char *> *out);
 
 } // namespace vtest_suite
 

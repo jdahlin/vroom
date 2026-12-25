@@ -34,7 +34,7 @@ struct Piece {
 
 struct Entry {
     char *file = nullptr;
-    Array<int> accept, reject,
+    common::vector<int> accept, reject,
         marked; /* marked: accept, reject, ifndr and ub lines */
 };
 
@@ -44,7 +44,7 @@ struct Outcome {
 };
 
 struct Verdicts {
-    Array<Outcome> lines;
+    common::vector<Outcome> lines;
     char *why = nullptr;
 };
 
@@ -59,8 +59,9 @@ struct SpecContext {
     char *library = nullptr;
     char *work = nullptr;
     char *expectation_text = nullptr;
-    Array<Entry> entries;
-    Array<Verdicts> results; /* by index; filled by an unforked run (--bless) */
+    common::vector<Entry> entries;
+    common::vector<Verdicts>
+        results; /* by index; filled by an unforked run (--bless) */
 };
 
 SpecContext spec;
@@ -75,12 +76,12 @@ bool is_refusal(const char *m)
     return at && strstr(at + 16, " yet");
 }
 
-void numbers_read(const char *field, Array<int> *out)
+void numbers_read(const char *field, common::vector<int> *out)
 {
     if (!strcmp(field, "-"))
         return;
     for (const char *p = field; *p;) {
-        out->add() = atoi(p);
+        out->push_back(atoi(p));
         const char *comma = strchr(p, ',');
         if (!comma)
             break;
@@ -88,21 +89,21 @@ void numbers_read(const char *field, Array<int> *out)
     }
 }
 
-bool has(const Array<int> &a, int v)
+bool has(const common::vector<int> &a, int v)
 {
-    for (int i = 0; i < a.n; i++)
-        if (a.v[i] == v)
+    for (int i = 0; i < std::ssize(a); i++)
+        if (a[i] == v)
             return true;
     return false;
 }
 
 /* the source split at '\n' (the pieces keep nothing of it) */
-void split_lines(const char *text, Array<Piece> *out)
+void split_lines(const char *text, common::vector<Piece> *out)
 {
     const char *start = text;
     for (const char *p = text;; p++) {
         if (*p == '\n' || !*p) {
-            Piece &l = out->add();
+            Piece &l = out->emplace_back();
             l.p = start;
             l.n = static_cast<size_t>(p - start);
             start = p + 1;
@@ -145,15 +146,16 @@ struct Span {
     int last = 0; /* 0: not blankable */
 };
 
-void spans_find(const Array<Piece> &src, const Entry &e, Array<Span> *out)
+void spans_find(const common::vector<Piece> &src, const Entry &e,
+                common::vector<Span> *out)
 {
-    for (int k = 0; k < e.reject.n; k++) {
-        int l = e.reject.v[k];
-        Span &s = out->add();
+    for (int k = 0; k < std::ssize(e.reject); k++) {
+        int l = e.reject[k];
+        Span &s = out->emplace_back();
         s.line = l;
         Piece prev;
         for (int i = l - 2; i >= 0; i--) {
-            Piece c = code_of(src.v[i]);
+            Piece c = code_of(src[i]);
             if (c.n) {
                 prev = c;
                 break;
@@ -161,7 +163,7 @@ void spans_find(const Array<Piece> &src, const Entry &e, Array<Span> *out)
         }
         if (prev.n && !strchr(";{}:", prev.p[prev.n - 1]) && prev.p[0] != '#')
             continue;
-        Piece c = code_of(src.v[l - 1]);
+        Piece c = code_of(src[l - 1]);
         int depth = count_of(c, '(') - count_of(c, ')') + count_of(c, '[') -
                     count_of(c, ']') + count_of(c, '{') - count_of(c, '}');
         if (depth == 0) {
@@ -173,9 +175,9 @@ void spans_find(const Array<Piece> &src, const Entry &e, Array<Span> *out)
         int d = count_of(c, '{') - count_of(c, '}');
         int i = l;
         bool clash = false;
-        while (d > 0 && i < src.n) {
+        while (d > 0 && i < std::ssize(src)) {
             i++;
-            Piece x = code_of(src.v[i - 1]);
+            Piece x = code_of(src[i - 1]);
             d += count_of(x, '{') - count_of(x, '}');
             if (has(e.accept, i) || has(e.reject, i))
                 clash = true;
@@ -186,25 +188,26 @@ void spans_find(const Array<Piece> &src, const Entry &e, Array<Span> *out)
 }
 
 /* the example with the error lines but KEEP blanked (keep 0: all of them) */
-char *variant_make(const Array<Piece> &src, const Array<Span> &spans, int keep)
+char *variant_make(const common::vector<Piece> &src,
+                   const common::vector<Span> &spans, int keep)
 {
     size_t total = 1;
-    for (int i = 0; i < src.n; i++)
-        total += src.v[i].n + 1;
+    for (int i = 0; i < std::ssize(src); i++)
+        total += src[i].n + 1;
     char *out = static_cast<char *>(malloc(total));
     size_t at = 0;
-    for (int i = 0; i < src.n; i++) {
+    for (int i = 0; i < std::ssize(src); i++) {
         bool gone = false;
-        for (int k = 0; k < spans.n; k++) {
-            const Span &s = spans.v[k];
+        for (int k = 0; k < std::ssize(spans); k++) {
+            const Span &s = spans[k];
             if (s.last && s.line != keep && i + 1 >= s.line && i + 1 <= s.last)
                 gone = true;
         }
         if (!gone) {
-            memcpy(out + at, src.v[i].p, src.v[i].n);
-            at += src.v[i].n;
+            memcpy(out + at, src[i].p, src[i].n);
+            at += src[i].n;
         }
-        if (i + 1 < src.n)
+        if (i + 1 < std::ssize(src))
             out[at++] = '\n';
     }
     out[at] = 0;
@@ -213,7 +216,8 @@ char *variant_make(const Array<Piece> &src, const Array<Span> &spans, int keep)
 
 /* vcc's errors on one variant of the example: line (0: a crash) and message */
 bool variant_compile(const char *standard, const char *directory,
-                     const char *name, const char *text, Array<Error> *errors)
+                     const char *name, const char *text,
+                     common::vector<Error> *errors)
 {
     char *path = text_format("%s/%s", directory, name);
     FILE *f = fopen(path, "wb");
@@ -222,18 +226,19 @@ bool variant_compile(const char *standard, const char *directory,
     fputs(text, f);
     fclose(f);
     free(path);
-    Array<char *> args;
-    args.add() = text_dup("-x");
-    args.add() = text_dup("c++");
-    args.add() = text_format("-std=%s", standard);
-    args.add() = text_dup("-nostdinc++");
-    args.add() = text_dup("-isystem");
-    args.add() = spec.library;
-    args.add() = text_dup("-fsyntax-only");
-    args.add() = const_cast<char *>(name);
+    common::vector<char *> args;
+    args.push_back(text_dup("-x"));
+    args.push_back(text_dup("c++"));
+    args.push_back(text_format("-std=%s", standard));
+    args.push_back(text_dup("-nostdinc++"));
+    args.push_back(text_dup("-isystem"));
+    args.push_back(spec.library);
+    args.push_back(text_dup("-fsyntax-only"));
+    args.push_back(const_cast<char *>(name));
     char *diagnostics = nullptr;
     int status =
-        compile_capture(directory, args.v, args.n, &diagnostics, nullptr);
+        compile_capture(directory, args.data(), static_cast<int>(args.size()),
+                        &diagnostics, nullptr);
     bool crashed = status != 0 && status != 1;
     size_t name_length = strlen(name);
     for (char *line = diagnostics; line && *line;) {
@@ -259,7 +264,7 @@ bool variant_compile(const char *standard, const char *directory,
                         const char *m = p + 7;
                         if (col == 1 && strstr(m, "expected"))
                             ln--;
-                        Error &er = errors->add();
+                        Error &er = errors->emplace_back();
                         er.line = static_cast<int>(ln);
                         er.message = text_dup(m);
                     }
@@ -270,9 +275,9 @@ bool variant_compile(const char *standard, const char *directory,
             break;
         line = next + 1;
     }
-    if (crashed && !errors->n) {
+    if (crashed && errors->empty()) {
         size_t n = strlen(diagnostics);
-        Error &er = errors->add();
+        Error &er = errors->emplace_back();
         er.line = 0;
         const char *tail = diagnostics;
         if (n > 200)
@@ -286,23 +291,22 @@ bool variant_compile(const char *standard, const char *directory,
 
 void outcome_set(Verdicts *v, int line, int kind)
 {
-    Outcome &o = v->lines.add();
+    Outcome &o = v->lines.emplace_back();
     o.line = line;
     o.kind = kind;
 }
 
-bool in_errors(const Array<Error> &e, int line, bool refusals_too)
+bool in_errors(const common::vector<Error> &e, int line, bool refusals_too)
 {
-    for (int i = 0; i < e.n; i++)
-        if (e.v[i].line == line &&
-            (refusals_too || !is_refusal(e.v[i].message)))
+    for (int i = 0; i < std::ssize(e); i++)
+        if (e[i].line == line && (refusals_too || !is_refusal(e[i].message)))
             return true;
     return false;
 }
 
 void example_run(int index, Verdicts *v)
 {
-    const Entry &e = spec.entries.v[index];
+    const Entry &e = spec.entries[index];
     char *path = text_format("%s/%s", spec.examples, e.file);
     size_t length = 0;
     char *text = file_text(path, &length);
@@ -318,9 +322,9 @@ void example_run(int index, Verdicts *v)
             standard[k++] = *p++;
         standard[k] = 0;
     }
-    Array<Piece> src;
+    common::vector<Piece> src;
     split_lines(text, &src);
-    Array<Span> spans;
+    common::vector<Span> spans;
     spans_find(src, e, &spans);
     char *directory = text_format("%s/example-%d", spec.work, index);
     mkdir(directory, 0777);
@@ -330,7 +334,7 @@ void example_run(int index, Verdicts *v)
     else
         name = e.file;
 
-    Array<Error> full, errs;
+    common::vector<Error> full, errs;
     bool full_crash =
         variant_compile(standard.data(), directory, name, text, &full);
     char *blank = variant_make(src, spans, 0);
@@ -341,75 +345,74 @@ void example_run(int index, Verdicts *v)
     int ex = 0;
     bool stray = crashed;
     char *why = nullptr;
-    for (int k = 0; k < e.accept.n; k++) {
+    for (int k = 0; k < std::ssize(e.accept); k++) {
         /* an accept line fails only when the error is there as written and with the error lines gone */
-        int l = e.accept.v[k];
+        int l = e.accept[k];
         int kind = 0;
         if (crashed || (in_errors(errs, l, false) &&
                         (in_errors(full, l, false) || l == 0)))
             kind = 2;
-        for (int i = 0; i < errs.n; i++)
-            if (errs.v[i].line == l && is_refusal(errs.v[i].message))
+        for (int i = 0; i < std::ssize(errs); i++)
+            if (errs[i].line == l && is_refusal(errs[i].message))
                 kind = 1;
         outcome_set(v, l, kind);
     }
     /* stray: a real error on an unmarked line */
-    for (int i = 0; i < errs.n; i++) {
-        int l = errs.v[i].line;
-        if (is_refusal(errs.v[i].message) || has(e.marked, l))
+    for (int i = 0; i < std::ssize(errs); i++) {
+        int l = errs[i].line;
+        if (is_refusal(errs[i].message) || has(e.marked, l))
             continue;
         if (l == 0 || in_errors(full, l, false)) {
             stray = true;
             if (!why)
-                why = errs.v[i].message;
+                why = errs[i].message;
         }
     }
     if (stray)
         ex = 2;
     else {
-        for (int i = 0; i < errs.n; i++)
-            if (is_refusal(errs.v[i].message) &&
-                !has(e.marked, errs.v[i].line)) {
+        for (int i = 0; i < std::ssize(errs); i++)
+            if (is_refusal(errs[i].message) && !has(e.marked, errs[i].line)) {
                 ex = 1;
-                why = errs.v[i].message;
+                why = errs[i].message;
                 break;
             }
     }
     int whole = ex;
-    for (int k = 0; k < e.reject.n; k++) {
-        int l = e.reject.v[k];
+    for (int k = 0; k < std::ssize(e.reject); k++) {
+        int l = e.reject[k];
         char *one = variant_make(src, spans, l);
-        Array<Error> er;
+        common::vector<Error> er;
         variant_compile(standard.data(), directory, name, one, &er);
         free(one);
         bool hit = false;
-        for (int i = 0; i < er.n && !hit; i++)
-            if (er.v[i].line == l && !is_refusal(er.v[i].message))
+        for (int i = 0; i < std::ssize(er) && !hit; i++)
+            if (er[i].line == l && !is_refusal(er[i].message))
                 hit = true;
-        for (int i = 0; i < full.n && !hit; i++)
-            if (full.v[i].line == l && !is_refusal(full.v[i].message))
+        for (int i = 0; i < std::ssize(full) && !hit; i++)
+            if (full[i].line == l && !is_refusal(full[i].message))
                 hit = true;
-        for (int i = 0; i < er.n && !hit; i++) {
-            int line = er.v[i].line;
+        for (int i = 0; i < std::ssize(er) && !hit; i++) {
+            int line = er[i].line;
             bool in_base = in_errors(errs, line, true);
             bool other_marked = has(e.marked, line) && line != l;
-            if (!in_base && !other_marked && !is_refusal(er.v[i].message))
+            if (!in_base && !other_marked && !is_refusal(er[i].message))
                 hit = true;
         }
         int kind = 2;
         if (hit)
             kind = 0;
-        else if (er.n) {
+        else if (!er.empty()) {
             bool all = true;
-            for (int i = 0; i < er.n; i++)
-                if (!is_refusal(er.v[i].message))
+            for (int i = 0; i < std::ssize(er); i++)
+                if (!is_refusal(er[i].message))
                     all = false;
             if (all)
                 kind = 1;
         }
         outcome_set(v, l, kind);
     }
-    if (!e.accept.n && !e.reject.n)
+    if (e.accept.empty() && e.reject.empty())
         outcome_set(v, 0, whole);
     free(text);
     free(directory);
@@ -437,24 +440,24 @@ char *judge_example(void *, const Instance &instance)
     int index = instance.index;
     Verdicts local;
     Verdicts *v = &local;
-    if (spec.results.v)
-        v = &spec.results.v[index];
+    if (spec.results.data())
+        v = &spec.results[index];
     example_run(index, v);
-    const Entry &e = spec.entries.v[index];
-    if (v->why && !v->lines.n)
+    const Entry &e = spec.entries[index];
+    if (v->why && v->lines.empty())
         return text_dup(v->why);
     char *problem = nullptr;
-    for (int i = 0; i < v->lines.n; i++) {
-        int now = v->lines.v[i].kind;
-        int before = expected_kind(e.file, v->lines.v[i].line);
+    for (int i = 0; i < std::ssize(v->lines); i++) {
+        int now = v->lines[i].kind;
+        int before = expected_kind(e.file, v->lines[i].line);
         /* an unlisted line counts as passing, as in the Python's check */
         char *piece = nullptr;
         if (before == 0 && now != 0)
-            piece = text_format("LOST %s:%d: %s", e.file, v->lines.v[i].line,
+            piece = text_format("LOST %s:%d: %s", e.file, v->lines[i].line,
                                 kind_names[static_cast<size_t>(now)]);
         else if (before > 0 && now == 0)
             piece = text_format("GAINED %s:%d: passes now, rerun with --bless",
-                                e.file, v->lines.v[i].line);
+                                e.file, v->lines[i].line);
         if (!piece)
             continue;
         if (problem)
@@ -522,14 +525,14 @@ int run_spec(const Host &h, const Options &o)
                     rest = tab + 1;
             }
             if (k == 9) {
-                Entry &e = spec.entries.add();
+                Entry &e = spec.entries.emplace_back();
                 e.file = text_dup(f[0]);
                 numbers_read(f[5], &e.accept);
                 numbers_read(f[6], &e.reject);
-                for (int i = 0; i < e.accept.n; i++)
-                    e.marked.add() = e.accept.v[i];
-                for (int i = 0; i < e.reject.n; i++)
-                    e.marked.add() = e.reject.v[i];
+                for (int i = 0; i < std::ssize(e.accept); i++)
+                    e.marked.push_back(e.accept[i]);
+                for (int i = 0; i < std::ssize(e.reject); i++)
+                    e.marked.push_back(e.reject[i]);
                 numbers_read(f[7], &e.marked);
                 numbers_read(f[8], &e.marked);
             }
@@ -545,10 +548,10 @@ int run_spec(const Host &h, const Options &o)
     if (!port::tree_make(spec.work))
         return 1;
     Collector collector;
-    for (int i = 0; i < spec.entries.n; i++)
-        collector.test(spec.entries.v[i].file);
-    for (int i = 0; i < spec.entries.n && o.bless; i++)
-        spec.results.add();
+    for (int i = 0; i < std::ssize(spec.entries); i++)
+        collector.test(spec.entries[i].file);
+    for (int i = 0; i < std::ssize(spec.entries) && o.bless; i++)
+        spec.results.emplace_back();
     int status = collector_run("cxx-spec", collector, judge_example, nullptr, o,
                                !o.bless);
     if (o.bless && !o.list) {
@@ -559,23 +562,22 @@ int run_spec(const Host &h, const Options &o)
               "cxx-spec --bless\n",
               f);
         /* the manifest order is the file order; lines sorted as text, as the Python did */
-        Array<char *> rows;
-        for (int i = 0; i < spec.results.n; i++)
-            for (int k = 0; k < spec.results.v[i].lines.n; k++)
-                rows.add() =
-                    text_format("%s:%d\t%s\n", spec.entries.v[i].file,
-                                spec.results.v[i].lines.v[k].line,
+        common::vector<char *> rows;
+        for (int i = 0; i < std::ssize(spec.results); i++)
+            for (int k = 0; k < std::ssize(spec.results[i].lines); k++)
+                rows.push_back(
+                    text_format("%s:%d\t%s\n", spec.entries[i].file,
+                                spec.results[i].lines[k].line,
                                 kind_names[static_cast<size_t>(
-                                    spec.results.v[i].lines.v[k].kind)]);
-        for (int a = 1; a < rows.n; a++)
-            for (int b = a; b > 0 && strcmp(rows.v[b - 1], rows.v[b]) > 0;
-                 b--) {
-                char *t = rows.v[b];
-                rows.v[b] = rows.v[b - 1];
-                rows.v[b - 1] = t;
+                                    spec.results[i].lines[k].kind)]));
+        for (int a = 1; a < std::ssize(rows); a++)
+            for (int b = a; b > 0 && strcmp(rows[b - 1], rows[b]) > 0; b--) {
+                char *t = rows[b];
+                rows[b] = rows[b - 1];
+                rows[b - 1] = t;
             }
-        for (int i = 0; i < rows.n; i++)
-            fputs(rows.v[i], f);
+        for (int i = 0; i < std::ssize(rows); i++)
+            fputs(rows[i], f);
         fclose(f);
         return 0;
     }

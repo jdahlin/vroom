@@ -30,13 +30,13 @@ struct InventoryUnit {
     const char *name = nullptr;    /* the translation unit */
     const char *program = nullptr; /* the program or test it is of */
     UnitStatus status = UnitStatus::NotRun;
-    Array<Refusal> refusals;
+    common::vector<Refusal> refusals;
 };
 
 /* every refusal in a compile's diagnostics, in their order; `directory` is where it was compiled, `root` the
    checkout */
 void refusals_read(const char *diagnostics, const char *directory,
-                   const char *root, Array<Refusal> *out);
+                   const char *root, common::vector<Refusal> *out);
 
 /* a compile's status from its exit status and diagnostics */
 UnitStatus unit_status(int status, const char *diagnostics, bool refused);
@@ -44,14 +44,15 @@ UnitStatus unit_status(int status, const char *diagnostics, bool refused);
 /* writes DIRECTORY/SUITE.tsv from `units` and DIRECTORY/report.txt from the SUITE.tsv files there, and prints the
    top of the report; `partial`: a selection of the suite ran.  0, or 1 with a message */
 int inventory_write(const char *directory, const char *suite,
-                    const Array<const InventoryUnit *> &units, bool partial);
+                    const common::vector<const InventoryUnit *> &units,
+                    bool partial);
 
 /* the report of the TSV texts (several suites' rows one after another); malloc'ed */
 char *inventory_report(const char *tsv, int top);
 
 /* the rows of `units` as the TSV has them; malloc'ed */
 char *inventory_rows(const char *suite,
-                     const Array<const InventoryUnit *> &units);
+                     const common::vector<const InventoryUnit *> &units);
 
 } // namespace vtest_suite
 

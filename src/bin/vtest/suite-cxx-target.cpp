@@ -29,9 +29,9 @@ namespace
 struct TargetContext {
     char *root = nullptr;
     char *scratch = nullptr;
-    Array<char *> fixtures;        /* layout-ms file names */
-    Array<char *> ms_fixtures;     /* mangle-ms file names */
-    Array<char *> random_fixtures; /* layout-ms-random file names */
+    common::vector<char *> fixtures;        /* layout-ms file names */
+    common::vector<char *> ms_fixtures;     /* mangle-ms file names */
+    common::vector<char *> random_fixtures; /* layout-ms-random file names */
 };
 
 TargetContext target;
@@ -45,16 +45,17 @@ struct Run {
 Run vxx_run(std::initializer_list<const char *> flags, const char *source,
             const char *extra = nullptr, const char *extra2 = nullptr)
 {
-    Array<char *> args;
+    common::vector<char *> args;
     for (const char *f : flags)
-        args.add() = text_dup(f);
+        args.push_back(text_dup(f));
     if (extra)
-        args.add() = text_dup(extra);
+        args.push_back(text_dup(extra));
     if (extra2)
-        args.add() = text_dup(extra2);
-    args.add() = text_format("%s/%s", target.root, source);
+        args.push_back(text_dup(extra2));
+    args.push_back(text_format("%s/%s", target.root, source));
     Run r;
-    r.status = compile_capture(target.root, args.v, args.n, &r.err, &r.out);
+    r.status = compile_capture(target.root, args.data(),
+                               static_cast<int>(args.size()), &r.err, &r.out);
     return r;
 }
 
@@ -230,19 +231,20 @@ char *c_model_judge(int index)
         if (r.status || *r.err)
             return text_format("MSVC C model rejected: %s", r.err);
         char *obj = object_path(index);
-        Array<char *> args;
+        common::vector<char *> args;
         for (const char *f : std::array<const char *, 6>{"-x", "c", "-std=c17",
                                                          "-c", a, nullptr})
             if (f)
-                args.add() = text_dup(f);
+                args.push_back(text_dup(f));
         if (b)
-            args.add() = text_dup(b);
-        args.add() = text_format("%s/%s", target.root, source);
-        args.add() = text_dup("-o");
-        args.add() = obj;
+            args.push_back(text_dup(b));
+        args.push_back(text_format("%s/%s", target.root, source));
+        args.push_back(text_dup("-o"));
+        args.push_back(obj);
         char *err = nullptr;
         int status =
-            compile_capture(target.root, args.v, args.n, &err, nullptr);
+            compile_capture(target.root, args.data(),
+                            static_cast<int>(args.size()), &err, nullptr);
         bool made = access(obj, F_OK) == 0;
         unlink(obj);
         if (status || !made)
@@ -281,14 +283,15 @@ char *win64_judge(int index)
     FILE *f = fopen(empty, "wb");
     if (f)
         fclose(f);
-    Array<char *> args;
+    common::vector<char *> args;
     for (const char *a :
          std::array<const char *, 8>{"--target=x86_64-w64-mingw32", "-x", "c++",
                                      "-std=c++20", "-dM", "-E", empty, nullptr})
         if (a)
-            args.add() = text_dup(a);
+            args.push_back(text_dup(a));
     char *err = nullptr, *defs = nullptr;
-    compile_capture(target.root, args.v, args.n, &err, &defs);
+    compile_capture(target.root, args.data(), static_cast<int>(args.size()),
+                    &err, &defs);
     const std::array<const char *, 6> wanted = {
         "#define __SIZE_TYPE__ long long unsigned int\n",
         "#define __PTRDIFF_TYPE__ long long int\n",
@@ -308,28 +311,30 @@ char *win64_judge(int index)
             mode[0] = "--target=x86_64-pc-windows-msvc";
         if (k == 2)
             mode[0] = "-target";
-        Array<char *> a;
-        a.add() = text_dup(mode[0]);
+        common::vector<char *> a;
+        a.push_back(text_dup(mode[0]));
         if (k == 2)
-            a.add() = text_dup("x86_64-pc-windows-msvc");
+            a.push_back(text_dup("x86_64-pc-windows-msvc"));
         for (const char *x : {"-x", "c++", "-std=c++20"})
-            a.add() = text_dup(x);
-        int base = a.n;
-        a.add() = text_dup("-fsyntax-only");
-        a.add() = text_dup("-fcxx-dump=analysis");
-        a.add() = text_format("%s/%s", target.root, source);
+            a.push_back(text_dup(x));
+        int base = static_cast<int>(a.size());
+        a.push_back(text_dup("-fsyntax-only"));
+        a.push_back(text_dup("-fcxx-dump=analysis"));
+        a.push_back(text_format("%s/%s", target.root, source));
         char *e = nullptr, *o = nullptr;
-        int status = compile_capture(target.root, a.v, a.n, &e, &o);
+        int status = compile_capture(target.root, a.data(),
+                                     static_cast<int>(a.size()), &e, &o);
         if (k > 0 && (status || *e || !all_well_formed(o)))
             return text_format("MSVC x64 analysis failed: %s\n%s", o, e);
         /* -c: the object is written (the MinGW one and both MSVC spellings) */
-        a.n = base;
-        a.add() = text_dup("-c");
-        a.add() = text_format("%s/%s", target.root, source);
-        a.add() = text_dup("-o");
+        a.resize(static_cast<size_t>(base));
+        a.push_back(text_dup("-c"));
+        a.push_back(text_format("%s/%s", target.root, source));
+        a.push_back(text_dup("-o"));
         char *obj = object_path(index * 4 + k);
-        a.add() = obj;
-        status = compile_capture(target.root, a.v, a.n, &e, nullptr);
+        a.push_back(obj);
+        status = compile_capture(target.root, a.data(),
+                                 static_cast<int>(a.size()), &e, nullptr);
         bool made = access(obj, F_OK) == 0;
         unlink(obj);
         if (status || !made)
@@ -379,7 +384,7 @@ char *layout_expected(const char *text, char **problem)
 
 char *layout_judge(int index)
 {
-    const char *name = target.fixtures.v[index];
+    const char *name = target.fixtures[index];
     char *relative = text_format("src/test/cxx/layout-ms/%s", name);
     char *path = text_format("%s/%s", target.root, relative);
     size_t length = 0;
@@ -481,7 +486,7 @@ char *dump_names(const char *out, int *refusals)
 
 char *mangle_ms_judge(int index)
 {
-    const char *name = target.ms_fixtures.v[index];
+    const char *name = target.ms_fixtures[index];
     char *relative = text_format("src/test/cxx/mangle-ms/%s", name);
     size_t length = 0;
     char *text =
@@ -513,12 +518,11 @@ char *mangle_ms_judge(int index)
 char *mangle_ms_model_judge()
 {
     char *all = text_dup("\n");
-    for (int i = 0; i < target.ms_fixtures.n; i++) {
+    for (int i = 0; i < std::ssize(target.ms_fixtures); i++) {
         size_t length = 0;
-        char *text =
-            file_text(text_format("%s/src/test/cxx/mangle-ms/%s", target.root,
-                                  target.ms_fixtures.v[i]),
-                      &length);
+        char *text = file_text(text_format("%s/src/test/cxx/mangle-ms/%s",
+                                           target.root, target.ms_fixtures[i]),
+                               &length);
         if (text)
             all = text_format("%s%s", all, msvc_expected(text) + 1);
     }
@@ -622,7 +626,7 @@ char *mangle_ms_model_judge()
    v++ refuses ([impl.msvc.layout]) are counted in the file's `// REFUSALS: N` line */
 char *random_layout_judge(int index)
 {
-    const char *name = target.random_fixtures.v[index];
+    const char *name = target.random_fixtures[index];
     char *relative = text_format("src/test/cxx/layout-ms-random/%s", name);
     size_t length = 0;
     char *text =
@@ -680,12 +684,15 @@ char *judge_target(void *, const Instance &instance)
     case 5:
         return coff_weak_judge();
     default:
-        if (index - fixed_cases < target.fixtures.n)
+        if (index - fixed_cases < std::ssize(target.fixtures))
             return layout_judge(index - fixed_cases);
-        if (index - fixed_cases - target.fixtures.n < target.ms_fixtures.n)
-            return mangle_ms_judge(index - fixed_cases - target.fixtures.n);
-        return random_layout_judge(index - fixed_cases - target.fixtures.n -
-                                   target.ms_fixtures.n);
+        if (index - fixed_cases - std::ssize(target.fixtures) <
+            std::ssize(target.ms_fixtures))
+            return mangle_ms_judge(index - fixed_cases -
+                                   static_cast<int>(target.fixtures.size()));
+        return random_layout_judge(index - fixed_cases -
+                                   static_cast<int>(target.fixtures.size()) -
+                                   static_cast<int>(target.ms_fixtures.size()));
     }
 }
 
@@ -713,13 +720,13 @@ int run_target(const Host &h, const Options &o)
     char *random_dir =
         text_format("%s/src/test/cxx/layout-ms-random", h.source_root);
     files_below(random_dir, suffixes.data(), 1, &target.random_fixtures);
-    for (int i = 0; i < target.fixtures.n; i++)
-        collector.test(text_format("layout-ms/%s", target.fixtures.v[i]));
-    for (int i = 0; i < target.ms_fixtures.n; i++)
-        collector.test(text_format("mangle-ms/%s", target.ms_fixtures.v[i]));
-    for (int i = 0; i < target.random_fixtures.n; i++)
+    for (int i = 0; i < std::ssize(target.fixtures); i++)
+        collector.test(text_format("layout-ms/%s", target.fixtures[i]));
+    for (int i = 0; i < std::ssize(target.ms_fixtures); i++)
+        collector.test(text_format("mangle-ms/%s", target.ms_fixtures[i]));
+    for (int i = 0; i < std::ssize(target.random_fixtures); i++)
         collector.test(
-            text_format("layout-ms-random/%s", target.random_fixtures.v[i]));
+            text_format("layout-ms-random/%s", target.random_fixtures[i]));
     return collector_run("cxx-target", collector, judge_target, nullptr, o,
                          true);
 }

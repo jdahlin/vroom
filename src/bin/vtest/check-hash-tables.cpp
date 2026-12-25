@@ -153,33 +153,33 @@ int run_hash_tables(Context &c)
                 .skip_count = skipped.size()};
     int found = 0;
     bool outdated = false;
-    for (int i = 0; i < c.tree.n; i++) {
+    for (int i = 0; i < std::ssize(c.tree); i++) {
         const SourceFile &f = c.tree[i];
         if (!selected(s, f.path))
             continue;
-        Array<size_t> places;
+        common::vector<size_t> places;
         char *code = mask_code(f.text, f.size, ' ', 1, false);
         const char *end = code + f.size;
         for (const char *p = code; p < end; p++)
             if ((*p == '=' && is_probe_step(code, p, end)) ||
                 (*p == '[' && is_slot_of_hash(p, end)))
-                places.add() = static_cast<size_t>(p - code);
+                places.push_back(static_cast<size_t>(p - code));
         free(code);
         int allowed = 0;
         if (const Exception *e = exception_of(f.path))
             allowed = e->places;
-        if (places.n == allowed)
+        if (std::ssize(places) == allowed)
             continue;
-        if (places.n < allowed) {
+        if (std::ssize(places) < allowed) {
             c.print("%s: %d places, its row in check-hash-tables.cpp says %d",
-                    f.path, places.n, allowed);
+                    f.path, static_cast<int>(places.size()), allowed);
             outdated = true;
             continue;
         }
         LineCounter lines = {.text = f.text};
-        for (int k = 0; k < places.n; k++)
+        for (int k = 0; k < std::ssize(places); k++)
             print_line(c, f, places[k], lines.at(places[k]));
-        found += places.n - allowed;
+        found += static_cast<int>(places.size()) - allowed;
     }
     const char *instead = "";
     if (found)

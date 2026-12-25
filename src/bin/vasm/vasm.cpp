@@ -10,6 +10,7 @@
 #include "port/fd.h"
 #include "as/as.h"
 #include "common/cmdlib.h"
+#include "common/vector.h"
 #include "obj/obj.h"
 #include "port/performance-counters.h"
 #include <stdio.h>
@@ -104,8 +105,7 @@ static int vasm_run_benchmark(int repetitions, int file_count, char **files)
     size_t *ns = static_cast<size_t *>(
                calloc(static_cast<size_t>(file_count), sizeof *ns)),
            tin = 0, tout = 0;
-    static uint8_t *buf;
-    static size_t cap;
+    common::vector<uint8_t> buf;
     volatile unsigned sink = 0;
     for (int i = 0; i < file_count; i++) {
         ps[i] = vasm_file_map(files[i], &ns[i]);
@@ -125,11 +125,8 @@ static int vasm_run_benchmark(int repetitions, int file_count, char **files)
                 return 1;
             }
             size_t k = obj::elf_finish(o);
-            if (k > cap) {
-                cap = k * 2;
-                buf = static_cast<uint8_t *>(realloc(buf, cap));
-            }
-            obj::elf_emit(o, buf);
+            buf.resize_for_overwrite(k);
+            obj::elf_emit(o, buf.data());
             if (!r) {
                 tin += ns[i];
                 tout += k;

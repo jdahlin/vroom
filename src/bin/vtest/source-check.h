@@ -24,8 +24,6 @@
 namespace vtest_check
 {
 
-using vtest_suite::Array;
-
 struct SourceFile {
     char *path = nullptr; /* relative to the root: src/frontend/x.cpp */
     char *text = nullptr; /* NUL after its size bytes */
@@ -39,10 +37,10 @@ struct Context {
     int jobs = 0;
     const char *checks = nullptr; /* --checks A,B: only these (lint) */
     int lines = 0; /* --lines N: a check's own threshold; 0: its default */
-    Array<char *> files; /* the FILE arguments, relative to the root */
-    Array<SourceFile> tree;
-    char *out = nullptr; /* what the check printed: print() ends each line */
-    size_t out_size = 0, out_capacity = 0;
+    common::vector<char *> files; /* the FILE arguments, relative to the root */
+    common::vector<SourceFile> tree;
+    common::Buffer out =
+        {}; /* what the check printed: print() ends each line */
     VFORMAT(2, 3) void print(const char *format, ...);
     char *path(const char *relative) const; /* malloc'ed root/relative */
 };
@@ -73,7 +71,8 @@ bool selected(const Selection &s, const char *path);
 bool starts_with(const char *text, const char *prefix);
 bool ends_with(const char *text, const char *suffix);
 /* the baseline: lines (without '\n'), '#' lines and empty ones left out; null when absent */
-bool baseline_read(const Context &c, const char *name, Array<char *> *lines);
+bool baseline_read(const Context &c, const char *name,
+                   common::vector<char *> *lines);
 
 /* the exit status of a check that failed or not */
 inline int verdict(bool failed)

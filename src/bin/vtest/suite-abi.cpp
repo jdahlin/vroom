@@ -25,7 +25,7 @@ bool cpu_has(const char *feature)
     return host_cpu_has_features(feature);
 }
 
-void flags_of(const char *source, Array<char *> *flags)
+void flags_of(const char *source, common::vector<char *> *flags)
 {
     for (const char *at = source; (at = strstr(at, "vcc-flags:"));) {
         at += strlen("vcc-flags:");
@@ -36,7 +36,7 @@ void flags_of(const char *source, Array<char *> *flags)
         char *rest = text;
         for (char *w = nullptr; (w = strsep(&rest, " \t\n"));)
             if (*w)
-                flags->add() = text_dup(w);
+                flags->push_back(text_dup(w));
         free(text);
     }
 }
@@ -87,9 +87,9 @@ void collect_abi(const Host &h, const Options &o, Collected *out)
             collector.drop(text_format("%s: %s", name, unmet));
             continue;
         }
-        Array<char *> flags;
-        flags.add() = text_dup("-I");
-        flags.add() = text_format("%s/%s", dir, name);
+        common::vector<char *> flags;
+        flags.push_back(text_dup("-I"));
+        flags.push_back(text_format("%s/%s", dir, name));
         flags_of(caller_source, &flags);
         directive_row_flags(caller_spec, 0, &flags);
         Test &test = collector.test(name).source(caller).native({});
@@ -97,9 +97,9 @@ void collect_abi(const Host &h, const Options &o, Collected *out)
             test.tag(tag);
         for (char *f : flags)
             test.native_flag(f);
-        Array<char *> second;
-        second.add() = text_dup("-I");
-        second.add() = text_format("%s/%s", dir, name);
+        common::vector<char *> second;
+        second.push_back(text_dup("-I"));
+        second.push_back(text_format("%s/%s", dir, name));
         flags_of(callee_source, &second);
         directive_row_flags(callee_spec, 0, &second);
         test.native_source(second, "callee.c");

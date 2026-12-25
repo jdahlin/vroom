@@ -60,7 +60,7 @@ struct SemaRun {
     char *rel = nullptr;
     char *opts = nullptr;
     char *skip = nullptr;
-    Array<int> errors, syntax, instantiation;
+    common::vector<int> errors, syntax, instantiation;
     int fatal = 0, crash = 0;
     int layout_first = 0,
         layout_count = 0; /* clang's records in SemaContext::layouts */
@@ -68,7 +68,7 @@ struct SemaRun {
     bool symbols_known = false;
     bool refs_known = false, refs_none = false;
     int refs_first = 0, refs_count = 0; /* uses in SemaContext::uses */
-    Array<char *>
+    common::vector<char *>
         symbols; /* what clang -O0's object defines, from clang-symbols.tsv */
 };
 
@@ -76,12 +76,12 @@ struct SemaRun {
 struct LayoutRecord {
     char *name = nullptr;
     char *sizes = nullptr;
-    Array<char *> components;
+    common::vector<char *> components;
 };
 
 /* what a run produced now: its failure lines and its we-accept lines */
 struct Slot {
-    Array<char *> failed, accepted;
+    common::vector<char *> failed, accepted;
     bool ran = false; /* --by-std: judged (not an edition vcc lacks) */
     int executed =
         0; /* --by-std: how often (a replay file may repeat a case) */
@@ -92,7 +92,8 @@ struct Slot {
 /* a use of a name in the test file, with the declaration chains of what clang says it refers to */
 struct Use {
     int row = 0, column = 0;
-    Array<char *> chains; /* FILE:ROW:COLUMN;... first declaration first */
+    common::vector<char *>
+        chains; /* FILE:ROW:COLUMN;... first declaration first */
 };
 
 struct SemaContext {
@@ -100,25 +101,27 @@ struct SemaContext {
     char *tests = nullptr;
     char *resource = nullptr;
     char *scratch = nullptr; /* the objects of the lowering check */
-    Array<SemaRun> runs;
+    common::vector<SemaRun> runs;
     bool bless = false;
     bool by_std = false; /* --by-std: count verdicts per -std */
-    Array<Slot> slots;   /* --bless, --by-std: what each run produced now */
-    Array<LayoutRecord> layouts;
-    Array<Use> uses;
-    Array<char *> failures;    /* known lines of kind verdict, tree, crash */
-    Array<char *> accepted;    /* known lines TEST:LINE OPTS */
-    Array<char *> differences; /* TEST:LINE of known-differences.txt */
+    common::vector<Slot>
+        slots; /* --bless, --by-std: what each run produced now */
+    common::vector<LayoutRecord> layouts;
+    common::vector<Use> uses;
+    common::vector<char *>
+        failures; /* known lines of kind verdict, tree, crash */
+    common::vector<char *> accepted;    /* known lines TEST:LINE OPTS */
+    common::vector<char *> differences; /* TEST:LINE of known-differences.txt */
 };
 
 SemaContext sema;
 
 const char *const canonical_resource = "/usr/lib/llvm-23/lib/clang/23/include";
 
-void numbers_parse(const char *text, Array<int> *out)
+void numbers_parse(const char *text, common::vector<int> *out)
 {
     for (const char *p = text; *p;) {
-        out->add() = atoi(p);
+        out->push_back(atoi(p));
         const char *comma = strchr(p, ',');
         if (!comma)
             break;
@@ -126,10 +129,10 @@ void numbers_parse(const char *text, Array<int> *out)
     }
 }
 
-bool has(const Array<int> &a, int v)
+bool has(const common::vector<int> &a, int v)
 {
-    for (int i = 0; i < a.n; i++)
-        if (a.v[i] == v)
+    for (int i = 0; i < std::ssize(a); i++)
+        if (a[i] == v)
             return true;
     return false;
 }
@@ -150,8 +153,8 @@ char *replace_text(const char *text, const char *from, const char *to)
     return out;
 }
 
-void failure_add(Array<char *> *failed, const SemaRun &r, const char *kind,
-                 const char *why);
+void failure_add(common::vector<char *> *failed, const SemaRun &r,
+                 const char *kind, const char *why);
 
 bool symbols_read(const char *path)
 {
@@ -181,16 +184,16 @@ bool symbols_read(const char *path)
                 rest = tab + 1;
             }
             int run = -1;
-            for (int i = next_run; i < sema.runs.n; i++)
-                if (!strcmp(sema.runs.v[i].rel, rel) &&
-                    !strcmp(sema.runs.v[i].opts, opts)) {
+            for (int i = next_run; i < std::ssize(sema.runs); i++)
+                if (!strcmp(sema.runs[i].rel, rel) &&
+                    !strcmp(sema.runs[i].opts, opts)) {
                     run = i;
                     break;
                 }
             if (run < 0)
                 return false;
             next_run = run + 1;
-            SemaRun &r = sema.runs.v[run];
+            SemaRun &r = sema.runs[run];
             r.symbols_known = true;
             while (rest) {
                 tab = strchr(rest, '\t');
@@ -201,7 +204,7 @@ bool symbols_read(const char *path)
                     rest = tab + 1;
                 }
                 if (strcmp(symbol, "!none"))
-                    r.symbols.add() = symbol;
+                    r.symbols.push_back(symbol);
                 else
                     r.symbols_known = false;
             }
@@ -213,7 +216,8 @@ bool symbols_read(const char *path)
 
 /* -fcxx-dump=symbols against the symbols clang -O0's object defines (a symbol of internal linkage clang
    did not emit is not a failure) */
-void symbols_check(const SemaRun &r, const char *said, Array<char *> *failed)
+void symbols_check(const SemaRun &r, const char *said,
+                   common::vector<char *> *failed)
 {
     for (const char *line = said; line && *line;) {
         const char *eol = strchr(line, '\n');
@@ -239,8 +243,8 @@ void symbols_check(const SemaRun &r, const char *said, Array<char *> *failed)
         if (k != 3 || strcmp(f[1], "defined"))
             continue;
         bool found = false;
-        for (int i = 0; i < r.symbols.n && !found; i++)
-            found = !strcmp(r.symbols.v[i], f[0]);
+        for (int i = 0; i < std::ssize(r.symbols) && !found; i++)
+            found = !strcmp(r.symbols[i], f[0]);
         if (!found && !strcmp(f[2], "external"))
             failure_add(
                 failed, r, "symbols",
@@ -273,21 +277,21 @@ bool references_read(const char *path)
                 return false;
             *tab = 0;
             run = -1;
-            for (int i = next_run; i < sema.runs.n; i++)
-                if (!strcmp(sema.runs.v[i].rel, rel) &&
-                    !strcmp(sema.runs.v[i].opts, tab + 1)) {
+            for (int i = next_run; i < std::ssize(sema.runs); i++)
+                if (!strcmp(sema.runs[i].rel, rel) &&
+                    !strcmp(sema.runs[i].opts, tab + 1)) {
                     run = i;
                     break;
                 }
             if (run < 0)
                 return false;
             next_run = run + 1;
-            sema.runs.v[run].refs_known = true;
-            sema.runs.v[run].refs_first = sema.uses.n;
+            sema.runs[run].refs_known = true;
+            sema.runs[run].refs_first = static_cast<int>(sema.uses.size());
         } else if (run >= 0 && !strcmp(line, "!none")) {
-            sema.runs.v[run].refs_none = true;
+            sema.runs[run].refs_none = true;
         } else if (run >= 0) {
-            Use &u = sema.uses.add();
+            Use &u = sema.uses.emplace_back();
             char *rest = line;
             char *tab = strchr(rest, '\t');
             if (tab) {
@@ -301,7 +305,7 @@ bool references_read(const char *path)
             if (colon)
                 u.column = atoi(colon + 1);
             while (rest) {
-                u.chains.add() = rest;
+                u.chains.push_back(rest);
                 tab = strchr(rest, '\t');
                 rest = nullptr;
                 if (tab) {
@@ -309,7 +313,7 @@ bool references_read(const char *path)
                     rest = tab + 1;
                 }
             }
-            sema.runs.v[run].refs_count++;
+            sema.runs[run].refs_count++;
         }
         line = next;
     }
@@ -343,21 +347,21 @@ bool layouts_read(const char *path)
             *tab = 0;
             char *opts = tab + 1;
             run = -1;
-            for (int i = next_run; i < sema.runs.n; i++)
-                if (!strcmp(sema.runs.v[i].rel, rel) &&
-                    !strcmp(sema.runs.v[i].opts, opts)) {
+            for (int i = next_run; i < std::ssize(sema.runs); i++)
+                if (!strcmp(sema.runs[i].rel, rel) &&
+                    !strcmp(sema.runs[i].opts, opts)) {
                     run = i;
                     break;
                 }
             if (run < 0)
                 return false;
             next_run = run + 1;
-            sema.runs.v[run].layout_known = true;
-            sema.runs.v[run].layout_first = sema.layouts.n;
+            sema.runs[run].layout_known = true;
+            sema.runs[run].layout_first = static_cast<int>(sema.layouts.size());
         } else if (run >= 0 && !strcmp(line, "!timeout")) {
-            sema.runs.v[run].layout_timeout = true;
+            sema.runs[run].layout_timeout = true;
         } else if (run >= 0) {
-            LayoutRecord &rec = sema.layouts.add();
+            LayoutRecord &rec = sema.layouts.emplace_back();
             char *rest = line;
             rec.name = rest;
             char *tab = strchr(rest, '\t');
@@ -372,7 +376,7 @@ bool layouts_read(const char *path)
                     rest = tab + 1;
                 }
                 while (rest) {
-                    rec.components.add() = rest;
+                    rec.components.push_back(rest);
                     tab = strchr(rest, '\t');
                     rest = nullptr;
                     if (tab) {
@@ -381,7 +385,7 @@ bool layouts_read(const char *path)
                     }
                 }
             }
-            sema.runs.v[run].layout_count++;
+            sema.runs[run].layout_count++;
         }
         line = next;
     }
@@ -417,7 +421,7 @@ bool oracle_read(const char *path)
                 }
             }
             if (k == 3) {
-                SemaRun &r = sema.runs.add();
+                SemaRun &r = sema.runs.emplace_back();
                 r.rel = f[0];
                 r.opts = f[1];
                 char *data = f[2];
@@ -452,7 +456,8 @@ bool oracle_read(const char *path)
 }
 
 /* the lines of a file that do not start with # */
-void lines_read(const char *path, Array<char *> *out, const char *kinds)
+void lines_read(const char *path, common::vector<char *> *out,
+                const char *kinds)
 {
     size_t length = 0;
     char *text = file_text(path, &length);
@@ -477,7 +482,7 @@ void lines_read(const char *path, Array<char *> *out, const char *kinds)
                 }
             }
             if (keep)
-                out->add() = line;
+                out->push_back(line);
         }
         line = next;
     }
@@ -583,15 +588,15 @@ bool analysis_parse(const char *line, const char *name, int *first, int *last,
     return true;
 }
 
-void failure_add(Array<char *> *failed, const SemaRun &r, const char *kind,
-                 const char *why)
+void failure_add(common::vector<char *> *failed, const SemaRun &r,
+                 const char *kind, const char *why)
 {
     char *opts = replace_text(r.opts, "@RESOURCE@", canonical_resource);
     char *key = text_format("%s %s %s: %s", kind, r.rel, opts, why);
     for (char *p = key; *p; p++)
         if (*p == '\n')
             *p = ' ';
-    failed->add() = key;
+    failed->push_back(key);
 }
 
 int compare_text(const void *a, const void *b)
@@ -601,11 +606,11 @@ int compare_text(const void *a, const void *b)
 }
 
 /* (an empty array's pointer is null: qsort must not get it) */
-void sort_texts(Array<char *> &texts,
+void sort_texts(common::vector<char *> &texts,
                 int (*compare)(const void *, const void *))
 {
-    if (texts.n > 1)
-        qsort(texts.v, static_cast<size_t>(texts.n), sizeof(char *), compare);
+    if (std::ssize(texts) > 1)
+        qsort(texts.data(), texts.size(), sizeof(char *), compare);
 }
 
 /* "1,1,4" as the Python printed the tuple: "(1, 1, 4)" */
@@ -652,7 +657,8 @@ char *component_words(const char *component)
 /* -fcxx-dump=layout-claims against clang's records of the run (a class at a line clang rejects, or whose name
    clang laid out other than once, is not checked) */
 void layout_check(const SemaRun &r, const char *name, const char *claims,
-                  const Array<int> &rejected_lines, Array<char *> *failed)
+                  const common::vector<int> &rejected_lines,
+                  common::vector<char *> *failed)
 {
     if (r.layout_timeout)
         return;
@@ -661,9 +667,9 @@ void layout_check(const SemaRun &r, const char *name, const char *claims,
         int row = 0;
         char *name = nullptr;
         char *sizes = nullptr;
-        Array<char *> components;
+        common::vector<char *> components;
     };
-    Array<Claim> found;
+    common::vector<Claim> found;
     for (const char *line = claims; line && *line;) {
         const char *eol = strchr(line, '\n');
         size_t n = strlen(line);
@@ -695,41 +701,42 @@ void layout_check(const SemaRun &r, const char *name, const char *claims,
             if (!l)
                 continue;
             *l = 0;
-            Claim &cl = found.add();
+            Claim &cl = found.emplace_back();
             cl.file = f[1];
             cl.row = atoi(l + 1);
             cl.name = f[2];
             cl.sizes = text_format("%s,%s,%s", f[3], f[4], f[5]);
-        } else if (found.n == 0) {
+        } else if (found.empty()) {
             continue;
         } else if (!strcmp(f[0], "vptr") && k == 2) {
-            found.v[found.n - 1].components.add() =
-                component_text("vptr", f[1], nullptr, nullptr);
+            found.back().components.push_back(
+                component_text("vptr", f[1], nullptr, nullptr));
         } else if ((!strcmp(f[0], "base") || !strcmp(f[0], "field")) &&
                    k == 3) {
-            found.v[found.n - 1].components.add() =
-                component_text(f[0], f[1], f[2], nullptr);
+            found.back().components.push_back(
+                component_text(f[0], f[1], f[2], nullptr));
         } else if (!strcmp(f[0], "bits") && k == 4) {
-            found.v[found.n - 1].components.add() =
-                component_text("bits", f[1], f[2], f[3]);
+            found.back().components.push_back(
+                component_text("bits", f[1], f[2], f[3]));
         }
     }
-    for (int i = 0; i < found.n; i++) {
-        const Claim &cl = found.v[i];
+    for (int i = 0; i < std::ssize(found); i++) {
+        const Claim &cl = found[i];
         const LayoutRecord *theirs = nullptr;
         int same = 0;
         for (int j = 0; j < r.layout_count; j++)
-            if (!strcmp(sema.layouts.v[r.layout_first + j].name, cl.name)) {
-                theirs = &sema.layouts.v[r.layout_first + j];
+            if (!strcmp(sema.layouts[r.layout_first + j].name, cl.name)) {
+                theirs = &sema.layouts[r.layout_first + j];
                 same++;
             }
         if (same != 1 ||
             (!strcmp(cl.file, name) && has(rejected_lines, cl.row)))
             continue;
-        bool equal = !strcmp(cl.sizes, theirs->sizes) &&
-                     cl.components.n == theirs->components.n;
-        for (int k = 0; equal && k < cl.components.n; k++)
-            if (strcmp(cl.components.v[k], theirs->components.v[k]))
+        bool equal =
+            !strcmp(cl.sizes, theirs->sizes) &&
+            std::ssize(cl.components) == std::ssize(theirs->components);
+        for (int k = 0; equal && k < std::ssize(cl.components); k++)
+            if (strcmp(cl.components[k], theirs->components[k]))
                 equal = false;
         if (equal)
             continue;
@@ -739,16 +746,18 @@ void layout_check(const SemaRun &r, const char *name, const char *claims,
                 text_format("sizeof, dsize, align %s, clang %s",
                             sizes_tuple(cl.sizes), sizes_tuple(theirs->sizes));
         } else {
-            int common = cl.components.n;
-            common = std::min(theirs->components.n, common);
+            int common = static_cast<int>(cl.components.size());
+            common =
+                std::min(static_cast<int>(theirs->components.size()), common);
             for (int k = 0; k < common && !why; k++)
-                if (strcmp(cl.components.v[k], theirs->components.v[k]))
+                if (strcmp(cl.components[k], theirs->components[k]))
                     why = text_format("%s, clang %s",
-                                      component_words(cl.components.v[k]),
-                                      component_words(theirs->components.v[k]));
+                                      component_words(cl.components[k]),
+                                      component_words(theirs->components[k]));
             if (!why)
                 why = text_format("%d bases and members, clang %d",
-                                  cl.components.n, theirs->components.n);
+                                  static_cast<int>(cl.components.size()),
+                                  static_cast<int>(theirs->components.size()));
         }
         failure_add(
             failed, r, "layout",
@@ -757,11 +766,11 @@ void layout_check(const SemaRun &r, const char *name, const char *claims,
 }
 
 /* the elements of a chain "A;B;C" */
-void chain_split(char *chain, Array<char *> *out)
+void chain_split(char *chain, common::vector<char *> *out)
 {
     for (char *rest = chain; rest;) {
         char *semi = strchr(rest, ';');
-        out->add() = rest;
+        out->push_back(rest);
         rest = nullptr;
         if (semi) {
             *semi = 0;
@@ -809,7 +818,7 @@ const Use *use_find(const SemaRun &r, int row, int column)
     int lo = 0, hi = r.refs_count - 1;
     while (lo <= hi) {
         int mid = (lo + hi) / 2;
-        const Use &u = sema.uses.v[r.refs_first + mid];
+        const Use &u = sema.uses[r.refs_first + mid];
         if (u.row == row && u.column == column)
             return &u;
         if (u.row < row || (u.row == row && u.column < column))
@@ -883,8 +892,9 @@ bool ends_with_operator(const char *prefix)
 
 /* -fcxx-dump=lookup-claims against the declarations clang's AST says each name use refers to */
 void lookup_check(const SemaRun &r, const char *name, const char *source,
-                  const char *claims, const Array<int> &error_lines,
-                  const Array<int> &unanalysed, Array<char *> *failed)
+                  const char *claims, const common::vector<int> &error_lines,
+                  const common::vector<int> &unanalysed,
+                  common::vector<char *> *failed)
 {
     if (r.refs_none || line_directive(source))
         return;
@@ -926,31 +936,30 @@ void lookup_check(const SemaRun &r, const char *name, const char *source,
         char *prefix = line_prefix(source, row, column);
         if (ends_with_operator(prefix) || !use || has(error_lines, row))
             continue;
-        Array<char *> firsts;
+        common::vector<char *> firsts;
         bool verified = false, skip = false;
-        for (int i = 0; i < use->chains.n; i++) {
-            Array<char *> chain;
-            chain_split(text_dup(use->chains.v[i]), &chain);
-            firsts.add() = chain.v[0];
-            if (!strcmp(chain.v[0], declared))
+        for (int i = 0; i < std::ssize(use->chains); i++) {
+            common::vector<char *> chain;
+            chain_split(text_dup(use->chains[i]), &chain);
+            firsts.push_back(chain[0]);
+            if (!strcmp(chain[0], declared))
                 verified = true;
         }
         if (verified)
             continue;
-        for (int i = 0; i < use->chains.n && !skip; i++) {
-            Array<char *> chain;
-            chain_split(text_dup(use->chains.v[i]), &chain);
+        for (int i = 0; i < std::ssize(use->chains) && !skip; i++) {
+            common::vector<char *> chain;
+            chain_split(text_dup(use->chains[i]), &chain);
             int at = -1;
-            for (int j = 1; j < chain.n; j++)
-                if (!strcmp(chain.v[j], declared))
+            for (int j = 1; j < std::ssize(chain); j++)
+                if (!strcmp(chain[j], declared))
                     at = j;
             if (at < 0)
                 continue;
             /* the earlier declarations all in lines we did not analyse */
             bool all = true;
             for (int j = 0; j < at; j++)
-                if (!in_main_file(chain.v[j]) ||
-                    !has(unanalysed, atoi(chain.v[j])))
+                if (!in_main_file(chain[j]) || !has(unanalysed, atoi(chain[j])))
                     all = false;
             if (all)
                 skip = true;
@@ -958,8 +967,8 @@ void lookup_check(const SemaRun &r, const char *name, const char *source,
         if (skip)
             continue;
         char *found_text = text_dup("");
-        for (int i = 0; i < firsts.n && i < 2; i++) {
-            const char *p = last_two(firsts.v[i]);
+        for (int i = 0; i < std::ssize(firsts) && i < 2; i++) {
+            const char *p = last_two(firsts[i]);
             if (i)
                 found_text = text_format("%s, %s", found_text, p);
             else
@@ -974,13 +983,13 @@ void lookup_check(const SemaRun &r, const char *name, const char *source,
 }
 
 /* "['a', 'b']": the first three of a sorted list, as the old Python check printed them */
-char *names_list(const Array<char *> &names)
+char *names_list(const common::vector<char *> &names)
 {
     char *out = text_dup("[");
-    for (int i = 0; i < names.n && i < 3; i++) {
+    for (int i = 0; i < std::ssize(names) && i < 3; i++) {
         if (i)
             out = text_format("%s, ", out);
-        out = text_format("%s'%s'", out, names.v[i]);
+        out = text_format("%s'%s'", out, names[i]);
     }
     return text_format("%s]", out);
 }
@@ -1004,26 +1013,26 @@ bool dynamic_initializer_symbol(const char *s)
 }
 
 /* the names of `from` left when no more of `made` are dynamic initializers' than of `expected` */
-Array<char *> compared_names(const Array<char *> &from,
-                             const Array<char *> &made,
-                             const Array<char *> &expected)
+common::vector<char *> compared_names(const common::vector<char *> &from,
+                                      const common::vector<char *> &made,
+                                      const common::vector<char *> &expected)
 {
     int more = 0;
-    for (int i = 0; i < made.n; i++)
-        more += dynamic_initializer_symbol(made.v[i]);
-    for (int i = 0; i < expected.n; i++)
-        more -= dynamic_initializer_symbol(expected.v[i]);
-    Array<char *> names;
-    for (int i = 0; i < from.n; i++)
-        if (more > 0 || !dynamic_initializer_symbol(from.v[i]))
-            names.add() = from.v[i];
+    for (int i = 0; i < std::ssize(made); i++)
+        more += dynamic_initializer_symbol(made[i]);
+    for (int i = 0; i < std::ssize(expected); i++)
+        more -= dynamic_initializer_symbol(expected[i]);
+    common::vector<char *> names;
+    for (int i = 0; i < std::ssize(from); i++)
+        if (more > 0 || !dynamic_initializer_symbol(from[i]))
+            names.push_back(from[i]);
     return names;
 }
 
-bool in_list(const Array<char *> &names, const char *s)
+bool in_list(const common::vector<char *> &names, const char *s)
 {
-    for (int i = 0; i < names.n; i++)
-        if (!strcmp(names.v[i], s))
+    for (int i = 0; i < std::ssize(names); i++)
+        if (!strcmp(names[i], s))
             return true;
     return false;
 }
@@ -1039,21 +1048,22 @@ int compare_names_text(const void *a, const void *b)
    is not a failure: what is missing is the front end's list (cxx-unsupported). */
 void lowering_check(const SemaRun &r, int index, const char *dir,
                     const char *name, const char *options,
-                    Array<char *> *failed)
+                    common::vector<char *> *failed)
 {
     char *object = text_format("%s/lower-%d.o", sema.scratch, index);
-    Array<char *> args;
+    common::vector<char *> args;
     for (const char *a : std::array<const char *, 8>{
              "-x", "c++", "-nostdinc", "--target=aarch64-unknown-linux-gnu",
              "-c", "-O0", "-o", object})
-        args.add() = text_dup(a);
+        args.push_back(text_dup(a));
     char *rest = text_dup(options);
     for (char *w = nullptr; (w = strsep(&rest, " "));)
         if (*w)
-            args.add() = w;
-    args.add() = text_dup(name);
+            args.push_back(w);
+    args.push_back(text_dup(name));
     char *err = nullptr;
-    int status = compile_capture(dir, args.v, args.n, &err);
+    int status =
+        compile_capture(dir, args.data(), static_cast<int>(args.size()), &err);
     if (status == 1)
         return;
     if (status != 0) {
@@ -1065,7 +1075,7 @@ void lowering_check(const SemaRun &r, int index, const char *dir,
     unlink(object);
     if (!text)
         return;
-    Array<char *> made, expected;
+    common::vector<char *> made, expected;
     for (char *line = text; line && *line;) {
         char *eol = strchr(line, '\n');
         char *next = nullptr;
@@ -1074,47 +1084,47 @@ void lowering_check(const SemaRun &r, int index, const char *dir,
             next = eol + 1;
         }
         if (line[0] != '$' && strncmp(line, ".L", 2) && !in_list(made, line))
-            made.add() = line;
+            made.push_back(line);
         line = next;
     }
-    for (int i = 0; i < r.symbols.n; i++) {
-        const char *s = r.symbols.v[i];
+    for (int i = 0; i < std::ssize(r.symbols); i++) {
+        const char *s = r.symbols[i];
         if (s[0] == '$' || !strncmp(s, ".L", 2))
             continue;
-        expected.add() = text_dup(s);
+        expected.push_back(text_dup(s));
     }
-    Array<char *> all_made = made;
-    Array<char *> all_expected = expected;
+    common::vector<char *> all_made = made;
+    common::vector<char *> all_expected = expected;
     made = compared_names(all_made, all_made, all_expected);
     expected = compared_names(all_expected, all_made, all_expected);
     /* a landing pad's symbols are no difference of what lowering does */
-    Array<char *> without_handling;
-    for (int i = 0; i < expected.n; i++)
-        if (!exception_handling_symbol(expected.v[i]))
-            without_handling.add() = expected.v[i];
-    bool same = made.n == expected.n;
-    for (int i = 0; same && i < made.n; i++)
-        same = in_list(expected, made.v[i]);
+    common::vector<char *> without_handling;
+    for (int i = 0; i < std::ssize(expected); i++)
+        if (!exception_handling_symbol(expected[i]))
+            without_handling.push_back(expected[i]);
+    bool same = std::ssize(made) == std::ssize(expected);
+    for (int i = 0; same && i < std::ssize(made); i++)
+        same = in_list(expected, made[i]);
     if (same)
         return;
-    bool same_without = made.n == without_handling.n;
-    for (int i = 0; same_without && i < made.n; i++)
-        same_without = in_list(without_handling, made.v[i]);
+    bool same_without = std::ssize(made) == std::ssize(without_handling);
+    for (int i = 0; same_without && i < std::ssize(made); i++)
+        same_without = in_list(without_handling, made[i]);
     if (same_without)
         return;
-    Array<char *> kept;
-    for (int i = 0; i < expected.n; i++)
-        if (in_list(made, expected.v[i]) ||
-            !exception_handling_symbol(expected.v[i]))
-            kept.add() = expected.v[i];
-    Array<char *> extra, missing;
-    for (int i = 0; i < made.n; i++)
-        if (!in_list(kept, made.v[i]))
-            extra.add() = made.v[i];
-    for (int i = 0; i < kept.n; i++)
-        if (!in_list(made, kept.v[i]))
-            missing.add() = kept.v[i];
-    if (!extra.n && !missing.n)
+    common::vector<char *> kept;
+    for (int i = 0; i < std::ssize(expected); i++)
+        if (in_list(made, expected[i]) ||
+            !exception_handling_symbol(expected[i]))
+            kept.push_back(expected[i]);
+    common::vector<char *> extra, missing;
+    for (int i = 0; i < std::ssize(made); i++)
+        if (!in_list(kept, made[i]))
+            extra.push_back(made[i]);
+    for (int i = 0; i < std::ssize(kept); i++)
+        if (!in_list(made, kept[i]))
+            missing.push_back(kept[i]);
+    if (extra.empty() && missing.empty())
         return;
     sort_texts(extra, compare_names_text);
     sort_texts(missing, compare_names_text);
@@ -1126,7 +1136,7 @@ void lowering_check(const SemaRun &r, int index, const char *dir,
 char *judge_sema(void *, const Instance &instance)
 {
     int index = instance.index;
-    const SemaRun &r = sema.runs.v[index];
+    const SemaRun &r = sema.runs[index];
     if (r.skip)
         return nullptr;
     char *path = nullptr;
@@ -1137,31 +1147,32 @@ char *judge_sema(void *, const Instance &instance)
     const char *slash = strrchr(path, '/');
     char *dir = text_format("%.*s", static_cast<int>(slash - path), path);
     const char *name = slash + 1;
-    Array<char *> args;
+    common::vector<char *> args;
     for (const char *a : std::array<const char *, 7>{
              "-x", "c++", "-fsyntax-only", "-nostdinc",
              "--target=aarch64-unknown-linux-gnu",
              "-fcxx-dump=analysis,check-tree,declaration-claims,type-claims,"
              "lookup-claims,layout-claims,symbols",
              "-fcxx-dump-sections"})
-        args.add() = text_dup(a);
+        args.push_back(text_dup(a));
     char *opts = replace_text(r.opts, "@RESOURCE@", sema.resource);
     char *rest = opts;
     for (char *w = nullptr; (w = strsep(&rest, " "));)
         if (*w)
-            args.add() = w;
-    args.add() = text_dup(name);
+            args.push_back(w);
+    args.push_back(text_dup(name));
     char *err = nullptr, *out = nullptr;
-    int status = compile_capture(dir, args.v, args.n, &err, &out);
+    int status = compile_capture(dir, args.data(),
+                                 static_cast<int>(args.size()), &err, &out);
     if (status != 0 && strstr(err, "invalid value '") && strstr(err, "-std="))
         return nullptr; /* an edition vcc does not have */
     Slot *tally = nullptr;
     if (sema.by_std) {
-        tally = &sema.slots.v[index];
+        tally = &sema.slots[index];
         tally->ran = true;
         tally->executed++;
     }
-    Array<char *> failed;
+    common::vector<char *> failed;
     if (status != 0 && status != 1) {
         failure_add(&failed, r, "crash", text_format("status %d", status));
         out = text_dup("");
@@ -1169,13 +1180,13 @@ char *judge_sema(void *, const Instance &instance)
     char *analysis = section_of(out, "analysis");
     char *tree = section_of(out, "check-tree");
     char *all = text_format("%s%s", analysis, tree);
-    Array<int> rejected, accepted, clang_error_lines, clang_all_error_lines,
-        unanalysed;
-    for (int i = 0; i < r.errors.n; i++)
-        if (!has(r.instantiation, r.errors.v[i]))
-            clang_all_error_lines.add() = r.errors.v[i];
-    for (int i = 0; i < r.syntax.n; i++)
-        clang_all_error_lines.add() = r.syntax.v[i];
+    common::vector<int> rejected, accepted, clang_error_lines,
+        clang_all_error_lines, unanalysed;
+    for (int i = 0; i < std::ssize(r.errors); i++)
+        if (!has(r.instantiation, r.errors[i]))
+            clang_all_error_lines.push_back(r.errors[i]);
+    for (int i = 0; i < std::ssize(r.syntax); i++)
+        clang_all_error_lines.push_back(r.syntax[i]);
     for (const char *line = all; line && *line;) {
         const char *eol = strchr(line, '\n');
         size_t n = strlen(line);
@@ -1206,7 +1217,7 @@ char *judge_sema(void *, const Instance &instance)
         bool declaration_rejected = false;
         if (strcmp(result.data(), "well-formed"))
             for (int l = first; l <= last; l++)
-                unanalysed.add() = l;
+                unanalysed.push_back(l);
         for (int l = first; l <= last; l++) {
             if (has(r.syntax, l))
                 any_syntax = true;
@@ -1215,15 +1226,15 @@ char *judge_sema(void *, const Instance &instance)
             if (has(r.errors, l) || has(r.syntax, l))
                 declaration_rejected = true;
             char *needle = text_format("%s:%d", r.rel, l);
-            for (int k = 0; k < sema.differences.n; k++)
-                if (!strcmp(sema.differences.v[k], needle))
+            for (int k = 0; k < std::ssize(sema.differences); k++)
+                if (!strcmp(sema.differences[k], needle))
                     known_difference = true;
             free(needle);
         }
         /* every line of a declaration clang has an error in */
         for (int l = first; declaration_rejected && l <= last; l++)
             if (!has(clang_error_lines, l))
-                clang_error_lines.add() = l;
+                clang_error_lines.push_back(l);
         if (r.fatal && first > r.fatal)
             continue;
         if (r.crash && last >= r.crash)
@@ -1258,9 +1269,9 @@ char *judge_sema(void *, const Instance &instance)
             continue;
         if (ill) {
             if (!known_difference)
-                rejected.add() = first;
+                rejected.push_back(first);
         } else
-            accepted.add() = first;
+            accepted.push_back(first);
     }
     if (!r.crash && r.refs_known) {
         size_t length = 0;
@@ -1282,45 +1293,46 @@ char *judge_sema(void *, const Instance &instance)
         layout_check(r, name, section_of(out, "layout-claims"),
                      clang_error_lines, &failed);
     if (!r.crash) {
-        Array<ClaimFailure> broken;
+        common::vector<ClaimFailure> broken;
         ClaimCounts counts;
         claims_check(r.rel, r.opts, name, section_of(out, "declaration-claims"),
                      section_of(out, "type-claims"), clang_all_error_lines,
                      &broken, &counts);
-        for (int i = 0; i < broken.n; i++)
-            failure_add(&failed, r, broken.v[i].kind, broken.v[i].text);
+        for (int i = 0; i < std::ssize(broken); i++)
+            failure_add(&failed, r, broken[i].kind, broken[i].text);
     }
-    if (rejected.n)
+    if (!rejected.empty())
         failure_add(&failed, r, "verdict",
                     text_format("ill-formed for us, accepted by clang: line %d "
                                 "(%d declarations)",
-                                rejected.v[0], rejected.n));
+                                rejected[0],
+                                static_cast<int>(rejected.size())));
     /* the failures against clang-failures.txt, kinds verdict, tree and crash */
     char *problems = nullptr;
     char *prefix = text_format(
         "%s %s", r.rel, replace_text(r.opts, "@RESOURCE@", canonical_resource));
-    for (int i = 0; i < failed.n; i++) {
+    for (int i = 0; i < std::ssize(failed); i++) {
         bool listed = false;
-        for (int k = 0; k < sema.failures.n; k++)
-            if (!strcmp(sema.failures.v[k], failed.v[i]))
+        for (int k = 0; k < std::ssize(sema.failures); k++)
+            if (!strcmp(sema.failures[k], failed[i]))
                 listed = true;
         if (!listed) {
-            char *piece = text_format("NEW %s", failed.v[i]);
+            char *piece = text_format("NEW %s", failed[i]);
             if (problems)
                 problems = text_format("%s; %s", problems, piece);
             else
                 problems = piece;
         }
     }
-    for (int k = 0; k < sema.failures.n; k++) {
-        const char *line = sema.failures.v[k];
+    for (int k = 0; k < std::ssize(sema.failures); k++) {
+        const char *line = sema.failures[k];
         const char *space = strchr(line, ' ');
         if (!space || strncmp(space + 1, prefix, strlen(prefix)) ||
             space[1 + strlen(prefix)] != ':')
             continue;
         bool now = false;
-        for (int i = 0; i < failed.n; i++)
-            if (!strcmp(failed.v[i], line))
+        for (int i = 0; i < std::ssize(failed); i++)
+            if (!strcmp(failed[i], line))
                 now = true;
         if (!now) {
             char *piece = text_format("STALE %s", line);
@@ -1331,22 +1343,22 @@ char *judge_sema(void *, const Instance &instance)
         }
     }
     /* the declarations we accept and clang rejects, as a multiset of `TEST:LINE OPTS` */
-    Array<char *> now_accepted;
-    for (int i = 0; i < accepted.n; i++)
-        now_accepted.add() =
-            text_format("%s:%d %s", r.rel, accepted.v[i],
-                        replace_text(r.opts, "@RESOURCE@", canonical_resource));
+    common::vector<char *> now_accepted;
+    for (int i = 0; i < std::ssize(accepted); i++)
+        now_accepted.push_back(text_format(
+            "%s:%d %s", r.rel, accepted[i],
+            replace_text(r.opts, "@RESOURCE@", canonical_resource)));
     if (sema.bless) {
-        Slot &slot = sema.slots.v[index];
-        for (int i = 0; i < failed.n; i++)
-            slot.failed.add() = failed.v[i];
-        for (int i = 0; i < now_accepted.n; i++)
-            slot.accepted.add() = now_accepted.v[i];
+        Slot &slot = sema.slots[index];
+        for (int i = 0; i < std::ssize(failed); i++)
+            slot.failed.push_back(failed[i]);
+        for (int i = 0; i < std::ssize(now_accepted); i++)
+            slot.accepted.push_back(now_accepted[i]);
         return nullptr;
     }
-    Array<char *> listed_accepted;
-    for (int k = 0; k < sema.accepted.n; k++) {
-        const char *line = sema.accepted.v[k];
+    common::vector<char *> listed_accepted;
+    for (int k = 0; k < std::ssize(sema.accepted); k++) {
+        const char *line = sema.accepted[k];
         /* TEST:LINE OPTS: the test path has no ':' */
         const char *colon = strchr(line, ':');
         const char *space = strchr(line, ' ');
@@ -1358,26 +1370,26 @@ char *judge_sema(void *, const Instance &instance)
         if (strcmp(space + 1,
                    replace_text(r.opts, "@RESOURCE@", canonical_resource)))
             continue;
-        listed_accepted.add() = const_cast<char *>(line);
+        listed_accepted.push_back(const_cast<char *>(line));
     }
     sort_texts(now_accepted, compare_text);
     sort_texts(listed_accepted, compare_text);
     int a = 0, b = 0;
-    while (a < now_accepted.n || b < listed_accepted.n) {
+    while (a < std::ssize(now_accepted) || b < std::ssize(listed_accepted)) {
         int order = 0;
-        if (a >= now_accepted.n)
+        if (a >= std::ssize(now_accepted))
             order = 1;
-        else if (b >= listed_accepted.n)
+        else if (b >= std::ssize(listed_accepted))
             order = -1;
         else
-            order = strcmp(now_accepted.v[a], listed_accepted.v[b]);
+            order = strcmp(now_accepted[a], listed_accepted[b]);
         char *piece = nullptr;
         if (order < 0)
-            piece = text_format("NEW ACCEPT %s", now_accepted.v[a++]);
+            piece = text_format("NEW ACCEPT %s", now_accepted[a++]);
         else if (order > 0) {
             /* a stale line of a run where clang crashed is not stale: it stopped before the place */
             if (!r.crash)
-                piece = text_format("STALE ACCEPT %s", listed_accepted.v[b]);
+                piece = text_format("STALE ACCEPT %s", listed_accepted[b]);
             b++;
         } else {
             a++;
@@ -1438,24 +1450,24 @@ int mode_rank(const char *mode)
 /* --by-std: one row per language mode, a test run in several modes counted in each */
 void by_std_print()
 {
-    Array<char *> modes;
-    Array<Slot> totals;
-    Array<int> runs;
-    for (int i = 0; i < sema.runs.n; i++) {
-        const Slot &s = sema.slots.v[i];
+    common::vector<char *> modes;
+    common::vector<Slot> totals;
+    common::vector<int> runs;
+    for (int i = 0; i < std::ssize(sema.runs); i++) {
+        const Slot &s = sema.slots[i];
         if (!s.ran)
             continue;
-        char *mode = std_mode(sema.runs.v[i].opts);
+        char *mode = std_mode(sema.runs[i].opts);
         int k = 0;
-        while (k < modes.n && strcmp(modes.v[k], mode))
+        while (k < std::ssize(modes) && strcmp(modes[k], mode))
             k++;
-        if (k == modes.n) {
-            modes.add() = mode;
-            totals.add();
-            runs.add() = 0;
+        if (k == std::ssize(modes)) {
+            modes.push_back(mode);
+            totals.emplace_back();
+            runs.push_back(0);
         }
-        Slot &t = totals.v[k];
-        runs.v[k] += s.executed;
+        Slot &t = totals[k];
+        runs[k] += s.executed;
         t.agree += s.agree;
         t.unsupported += s.unsupported;
         t.we_reject += s.we_reject;
@@ -1466,17 +1478,17 @@ void by_std_print()
            "parsed |\n|---|--:|--:|--:|--:|--:|--:|\n");
     Slot all;
     int all_runs = 0;
-    for (int printed = 0; printed < modes.n; printed++) {
+    for (int printed = 0; printed < std::ssize(modes); printed++) {
         int k = -1; /* the smallest mode not printed yet */
-        for (int j = 0; j < modes.n; j++)
-            if (runs.v[j] >= 0 &&
-                (k < 0 || mode_rank(modes.v[j]) < mode_rank(modes.v[k])))
+        for (int j = 0; j < std::ssize(modes); j++)
+            if (runs[j] >= 0 &&
+                (k < 0 || mode_rank(modes[j]) < mode_rank(modes[k])))
                 k = j;
-        const Slot &t = totals.v[k];
-        printf("| %s | %d | %d | %d | %d | %d | %d |\n", modes.v[k], runs.v[k],
+        const Slot &t = totals[k];
+        printf("| %s | %d | %d | %d | %d | %d | %d |\n", modes[k], runs[k],
                t.agree, t.unsupported, t.we_reject, t.we_accept, t.not_parsed);
-        all_runs += runs.v[k];
-        runs.v[k] = -1;
+        all_runs += runs[k];
+        runs[k] = -1;
         all.agree += t.agree;
         all.unsupported += t.unsupported;
         all.we_reject += t.we_reject;
@@ -1491,7 +1503,7 @@ void by_std_print()
    clang-accepted.txt from what the runs produced */
 void lists_bless(const char *base)
 {
-    Array<char *> failures, accepted;
+    common::vector<char *> failures, accepted;
     char *failures_path = text_format("%s/clang-failures.txt", base);
     size_t length = 0;
     char *old = file_text(failures_path, &length);
@@ -1513,16 +1525,16 @@ void lists_bless(const char *base)
             if (!strstr(" verdict tree crash layout symbols lookup claims "
                         "types lower ",
                         needle))
-                failures.add() = line;
+                failures.push_back(line);
         }
         line = next;
     }
-    for (int i = 0; i < sema.slots.n; i++) {
-        for (int k = 0; k < sema.slots.v[i].failed.n; k++)
-            if (!starts_with(sema.slots.v[i].failed.v[k], "unrecorded "))
-                failures.add() = sema.slots.v[i].failed.v[k];
-        for (int k = 0; k < sema.slots.v[i].accepted.n; k++)
-            accepted.add() = sema.slots.v[i].accepted.v[k];
+    for (int i = 0; i < std::ssize(sema.slots); i++) {
+        for (int k = 0; k < std::ssize(sema.slots[i].failed); k++)
+            if (!starts_with(sema.slots[i].failed[k], "unrecorded "))
+                failures.push_back(sema.slots[i].failed[k]);
+        for (int k = 0; k < std::ssize(sema.slots[i].accepted); k++)
+            accepted.push_back(sema.slots[i].accepted[k]);
     }
     sort_texts(failures, compare_text);
     sort_texts(accepted, compare_text);
@@ -1545,19 +1557,20 @@ void lists_bless(const char *base)
     if (!f)
         return;
     fputs(header, f);
-    for (int i = 0; i < failures.n; i++)
-        if (i == 0 || strcmp(failures.v[i], failures.v[i - 1]))
-            fprintf(f, "%s\n", failures.v[i]);
+    for (int i = 0; i < std::ssize(failures); i++)
+        if (i == 0 || strcmp(failures[i], failures[i - 1]))
+            fprintf(f, "%s\n", failures[i]);
     fclose(f);
     f = fopen(accepted_path, "w");
     if (!f)
         return;
     fputs(accepted_header, f);
-    for (int i = 0; i < accepted.n; i++)
-        fprintf(f, "%s\n", accepted.v[i]);
+    for (int i = 0; i < std::ssize(accepted); i++)
+        fprintf(f, "%s\n", accepted[i]);
     fclose(f);
     fprintf(stderr, "cxx-sema: (up to) %d failures and %d accepts written\n",
-            failures.n, accepted.n);
+            static_cast<int>(failures.size()),
+            static_cast<int>(accepted.size()));
 }
 
 int run_sema(const Host &h, const Options &o)
@@ -1602,25 +1615,25 @@ int run_sema(const Host &h, const Options &o)
                " verdict tree crash layout symbols lookup claims types lower ");
     lines_read(text_format("%s/clang-accepted.txt", base), &sema.accepted,
                nullptr);
-    Array<char *> diff_lines;
+    common::vector<char *> diff_lines;
     lines_read(text_format("%s/known-differences.txt", base), &diff_lines,
                nullptr);
-    for (int i = 0; i < diff_lines.n; i++) {
-        char *space = strchr(diff_lines.v[i], ' ');
+    for (int i = 0; i < std::ssize(diff_lines); i++) {
+        char *space = strchr(diff_lines[i], ' ');
         if (space) {
             *space = 0;
-            sema.differences.add() = diff_lines.v[i];
+            sema.differences.push_back(diff_lines[i]);
         }
     }
     Collector collector;
-    for (int i = 0; i < sema.runs.n; i++)
+    for (int i = 0; i < std::ssize(sema.runs); i++)
         collector.test(
-            text_format("%s %s", sema.runs.v[i].rel, sema.runs.v[i].opts));
+            text_format("%s %s", sema.runs[i].rel, sema.runs[i].opts));
     sema.bless = o.bless;
     sema.by_std = o.by_std;
     if (o.bless || o.by_std) {
-        for (int i = 0; i < sema.runs.n; i++)
-            sema.slots.add();
+        for (int i = 0; i < std::ssize(sema.runs); i++)
+            sema.slots.emplace_back();
     }
     /* the slots are read here: a child process's would be lost with it */
     bool isolated = !o.bless && !o.by_std;

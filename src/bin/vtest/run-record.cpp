@@ -576,7 +576,8 @@ bool run_record_end(RunRecord *r, bool complete)
 }
 
 /* the strings of the JSON array that follows KEY in the line; a string without its closing quote ends the array */
-static void read_strings(const char *line, const char *key, Array<char *> *out)
+static void read_strings(const char *line, const char *key,
+                         common::vector<char *> *out)
 {
     const char *a = strstr(line, key);
     if (!a)
@@ -592,7 +593,7 @@ static void read_strings(const char *line, const char *key, Array<char *> *out)
         if (*q != '"')
             return;
         char *raw = text_format("%.*s", static_cast<int>(q - a - 1), a + 1);
-        out->add() = unescape(raw);
+        out->push_back(unescape(raw));
         a = q + 1;
         if (*a == ',')
             a++;
@@ -609,8 +610,8 @@ bool run_record_read(const char *directory, RunSummary *s)
         return false;
     int expected = 0, line_number = 0;
     bool ended = false, ended_complete = false;
-    Array<char *> ids;
-    Array<bool> judged;
+    common::vector<char *> ids;
+    common::vector<bool> judged;
     size_t offset = 0;
     while (offset < length && !s->problem) {
         const char *line = text + offset;
@@ -649,14 +650,14 @@ bool run_record_read(const char *directory, RunSummary *s)
                 s->problem = text_format("line %d: unknown format version %d",
                                          line_number, version);
         } else if (!strcmp(kind, "case")) {
-            ids.add() = field_string(copy, "id");
-            judged.add() = false;
+            ids.push_back(field_string(copy, "id"));
+            judged.push_back(false);
             s->cases++;
         } else if (!strcmp(kind, "result")) {
             char *id = field_string(copy, "id");
             char *outcome = field_string(copy, "outcome");
             int at = -1;
-            for (int i = 0; id && i < ids.n; i++)
+            for (int i = 0; id && i < std::ssize(ids); i++)
                 if (ids[i] && !strcmp(ids[i], id))
                     at = i;
             if (at < 0)
@@ -675,7 +676,7 @@ bool run_record_read(const char *directory, RunSummary *s)
                 s->xfail += !strcmp(outcome, "XFAIL");
                 s->xpass += !strcmp(outcome, "XPASS");
                 s->not_run += !strcmp(outcome, "NOT-RUN");
-                RunResult &rr = s->results_list.add();
+                RunResult &rr = s->results_list.emplace_back();
                 rr.id = unescape(id);
                 rr.outcome = outcome;
                 rr.stage = unescape(field_string(copy, "stage"));
@@ -693,9 +694,9 @@ bool run_record_read(const char *directory, RunSummary *s)
                     !strcmp(outcome, "XPASS")) {
                     char *stage = field_string(copy, "stage");
                     char *detail = field_string(copy, "detail");
-                    s->failures.add() =
-                        text_format("%s [%s] %s", id, text_or_empty(stage),
-                                    text_or_empty(detail));
+                    s->failures.push_back(text_format("%s [%s] %s", id,
+                                                      text_or_empty(stage),
+                                                      text_or_empty(detail)));
                 }
                 s->fail +=
                     !strcmp(outcome, "FAIL") || !strcmp(outcome, "ERROR") ||
@@ -835,7 +836,7 @@ int run_record_report(int argc, char **argv)
             fprintf(m, "**The run is incomplete:** %s\n\n",
                     text_or_empty(s.problem));
         int listed = 0;
-        for (int i = 0; i < s.results_list.n && listed < 1000; i++) {
+        for (int i = 0; i < std::ssize(s.results_list) && listed < 1000; i++) {
             const RunResult &r = s.results_list[i];
             if (!strcmp(r.outcome, "PASS") || !strcmp(r.outcome, "XFAIL") ||
                 !strcmp(r.outcome, "SKIP") || !strcmp(r.outcome, "UNSUPPORTED"))
@@ -861,7 +862,7 @@ int run_record_report(int argc, char **argv)
         return 2;
     }
     int failures = 0, errors = 0, skipped = 0;
-    for (int i = 0; i < s.results_list.n; i++) {
+    for (int i = 0; i < std::ssize(s.results_list); i++) {
         const char *o = s.results_list[i].outcome;
         failures += !strcmp(o, "FAIL") || !strcmp(o, "XPASS");
         errors +=
@@ -878,9 +879,9 @@ int run_record_report(int argc, char **argv)
     fprintf(f,
             R"j(" tests="%d" failures="%d" errors="%d" skipped="%d">)j"
             "\n",
-            s.results_list.n + incomplete, failures, errors + incomplete,
-            skipped);
-    for (int i = 0; i < s.results_list.n; i++) {
+            static_cast<int>(s.results_list.size()) + incomplete, failures,
+            errors + incomplete, skipped);
+    for (int i = 0; i < std::ssize(s.results_list); i++) {
         const RunResult &r = s.results_list[i];
         fprintf(f, R"j(<testcase name=")j");
         xml_text(f, r.id);
@@ -929,23 +930,23 @@ namespace
 /* the word in single quotes for a shell */
 char *shell_quote(const char *w)
 {
-    Array<char> out;
-    out.add() = '\'';
+    common::vector<char> out;
+    out.push_back('\'');
     for (; *w; w++) {
         if (*w == '\'') {
             for (const char *e = "'\\''"; *e; e++)
-                out.add() = *e;
+                out.push_back(*e);
         } else
-            out.add() = *w;
+            out.push_back(*w);
     }
-    out.add() = '\'';
-    out.add() = 0;
-    return text_dup(out.v);
+    out.push_back('\'');
+    out.push_back(0);
+    return text_dup(out.data());
 }
 
 const RunResult *result_of(const RunSummary &s, const char *id)
 {
-    for (int i = 0; i < s.results_list.n; i++)
+    for (int i = 0; i < std::ssize(s.results_list); i++)
         if (!strcmp(s.results_list[i].id, id))
             return &s.results_list[i];
     return nullptr;
@@ -977,7 +978,7 @@ int run_record_rerun(int argc, char **argv)
         return 2;
     }
     RunSummary s;
-    if (!run_record_read(directory, &s) || !s.command.n) {
+    if (!run_record_read(directory, &s) || s.command.empty()) {
         fprintf(stderr, "vtest rerun: no usable archive in %s\n", directory);
         return 2;
     }
@@ -989,7 +990,7 @@ int run_record_rerun(int argc, char **argv)
     /* --root: the checkout moved; the recorded working directory is the logical root, and the command's paths below it follow */
     if (new_root && s.cwd) {
         size_t n = strlen(s.cwd);
-        for (int i = 0; i < s.command.n; i++)
+        for (int i = 0; i < std::ssize(s.command); i++)
             if (!strncmp(s.command[i], s.cwd, n))
                 s.command[i] = text_format("%s%s", new_root, s.command[i] + n);
         s.cwd = text_dup(new_root);
@@ -1011,7 +1012,7 @@ int run_record_rerun(int argc, char **argv)
             return 2;
         }
     }
-    if (s.command.n < 2 || strcmp(s.command[1], "suite")) {
+    if (std::ssize(s.command) < 2 || strcmp(s.command[1], "suite")) {
         /* (a recorded command is `vtest suite NAME ...`: the part the rerun reaches) */
         printf("rerun: the recorded command is not a suite run\n");
         return 2;
@@ -1040,9 +1041,9 @@ int run_record_rerun(int argc, char **argv)
         else
             environment = text_format("%s %s", environment, shell_quote(entry));
     }
-    if (s.environment.n)
+    if (!s.environment.empty())
         line = text_format("env%s %s", environment, line);
-    for (int i = 1; i < s.command.n; i++) {
+    for (int i = 1; i < std::ssize(s.command); i++) {
         const char *w = s.command[i];
         if (!strcmp(w, "--record") || !strcmp(w, "-k") ||
             !strcmp(w, "--node") || !strcmp(w, "-d") || !strcmp(w, "--junit") ||
@@ -1114,14 +1115,14 @@ int run_record_prune(int argc, char **argv)
         return 2;
     }
     static constexpr std::array<const char *, 1> suffixes = {".jsonl"};
-    Array<char *> files;
+    common::vector<char *> files;
     files_below(parent, suffixes.data(), 1, &files);
     struct Run {
         char *directory = nullptr;
         double modified = 0;
     };
-    Array<Run> runs;
-    for (int i = 0; i < files.n; i++) {
+    common::vector<Run> runs;
+    for (int i = 0; i < std::ssize(files); i++) {
         size_t n = strlen(files[i]);
         if (n < 10 || strcmp(files[i] + n - 10, "/run.jsonl") ||
             strchr(files[i], '/') != files[i] + n - 10)
@@ -1130,16 +1131,16 @@ int run_record_prune(int argc, char **argv)
         struct stat st = {};
         if (stat(path, &st))
             continue;
-        Run &r = runs.add();
+        Run &r = runs.emplace_back();
         r.directory = text_format("%.*s/%.*s", static_cast<int>(strlen(parent)),
                                   parent, static_cast<int>(n - 10), files[i]);
         r.modified = static_cast<double>(st.st_mtime);
     }
-    std::sort(runs.v, runs.v + runs.n, [](const Run &a, const Run &b) {
+    std::sort(runs.begin(), runs.end(), [](const Run &a, const Run &b) {
         return a.modified > b.modified;
     });
     int kept = 0, removed = 0;
-    for (int i = 0; i < runs.n; i++) {
+    for (int i = 0; i < std::ssize(runs); i++) {
         RunSummary s;
         /* only an archive that read whole and ended is removable: a truncated or malformed record may be a writer between
            flushes, a run still going */
@@ -1156,7 +1157,8 @@ int run_record_prune(int argc, char **argv)
             removed++;
         }
     }
-    printf("prune: %d runs, %d removed\n", runs.n, removed);
+    printf("prune: %d runs, %d removed\n", static_cast<int>(runs.size()),
+           removed);
     return 0;
 }
 
@@ -1271,25 +1273,26 @@ int run_record_show(int argc, char **argv)
     if (!run_record_read(directory, &s)) {
         /* a session's archive: one directory per suite below it */
         static constexpr std::array<const char *, 1> suffixes = {".jsonl"};
-        Array<char *> files;
+        common::vector<char *> files;
         files_below(directory, suffixes.data(), 1, &files);
         int status = 0, found = 0;
-        for (int i = 0; i < files.n; i++) {
+        for (int i = 0; i < std::ssize(files); i++) {
             size_t n = strlen(files[i]);
             if (n < 10 || strcmp(files[i] + n - 10, "/run.jsonl") ||
                 strchr(files[i], '/') != files[i] + n - 10)
                 continue;
             found++;
-            Array<char *> sub_arguments;
+            common::vector<char *> sub_arguments;
             char *child = text_format("%s/%.*s", directory,
                                       static_cast<int>(n - 10), files[i]);
-            sub_arguments.add() = child;
+            sub_arguments.push_back(child);
             if (failed_only)
-                sub_arguments.add() = const_cast<char *>("--failed");
+                sub_arguments.push_back(const_cast<char *>("--failed"));
             if (host_requested)
-                sub_arguments.add() = const_cast<char *>("--host");
+                sub_arguments.push_back(const_cast<char *>("--host"));
             status = std::max(
-                status, run_record_show(sub_arguments.n, sub_arguments.v));
+                status, run_record_show(static_cast<int>(sub_arguments.size()),
+                                        sub_arguments.data()));
         }
         if (found)
             return status;
@@ -1309,7 +1312,7 @@ int run_record_show(int argc, char **argv)
             show_incident(directory, r->incident);
         return 0;
     }
-    for (int i = 0; i < s.failures.n; i++)
+    for (int i = 0; i < std::ssize(s.failures); i++)
         printf(
             "FAIL %s\n",
             s.failures

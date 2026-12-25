@@ -7,6 +7,7 @@
  * the header first, as -include would (the front end analyses it again).  A clang-made .pch is "not a PCH".
  */
 #include "port/path.h"
+#include "port/file.h"
 #include <array>
 #include "port/fd.h"
 #include "driver-internal.h"
@@ -137,28 +138,6 @@ VPRIV size_t defines_delta(const char *prefix, size_t prefix_length,
     return n;
 }
 
-/* The file's text up to its end, or nullptr */
-static char *file_read(const char *path, size_t *length)
-{
-    FILE *f = fopen(path, "rb");
-    if (!f)
-        return nullptr;
-    size_t cap = 1 << 16, n = 0;
-    char *s = static_cast<char *>(malloc(cap + 1));
-    size_t r;
-    while ((r = fread(s + n, 1, cap - n, f)) > 0) {
-        n += r;
-        if (n == cap) {
-            cap *= 2;
-            s = static_cast<char *>(realloc(s, cap + 1));
-        }
-    }
-    fclose(f);
-    s[n] = 0;
-    *length = n;
-    return s;
-}
-
 /* the build's options a worker analyses the prefix with: not the files, the
    output and dependency options, the PCH options (one `arg` line each, an
    option's separate value one of its own) */
@@ -281,7 +260,8 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
         unsigned long long hash = 0;
         if (job->pch_content) {
             size_t fl;
-            char *c = file_read(path.data(), &fl);
+            char *c = static_cast<char *>(
+                port::file_read(port::CURRENT_DIR, path.data(), &fl));
             if (c) {
                 hash = common::digest_xxh3(c, fl);
                 free(c);
@@ -318,7 +298,8 @@ VPRIV int pch_use(Job *job)
     if (!port::path_real(path, abs.data()))
         snprintf(abs.data(), abs.size(), "%s", path);
     size_t length;
-    char *s = file_read(path, &length);
+    char *s =
+        static_cast<char *>(port::file_read(port::CURRENT_DIR, path, &length));
     int fd = job->errfd;
 
     if (!s) {
@@ -541,7 +522,8 @@ VPRIV int pch_use(Job *job)
                                     st.st_mtim.tv_sec == mtime || mtime == 0);
         if (exists && !same_time && hash && st.st_size == size) {
             size_t fl2;
-            char *c = file_read(file.data(), &fl2);
+            char *c = static_cast<char *>(
+                port::file_read(port::CURRENT_DIR, file.data(), &fl2));
             if (c) { /* built with -fpch-validate-input-files-content: the bytes decide */
                 same_time = common::digest_xxh3(c, fl2) == hash;
                 free(c);

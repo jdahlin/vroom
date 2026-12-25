@@ -45,17 +45,17 @@ namespace
 {
 
 /* line, a text_format's or text_dup's, appended to text and freed */
-void append(Array<char> &text, char *line)
+void append(common::vector<char> &text, char *line)
 {
     for (const char *p = line; *p; p++)
-        text.add() = *p;
+        text.push_back(*p);
     free(line);
 }
 
 /* the program of `shape` at size n, its text */
 char *workload(const char *shape, int n)
 {
-    Array<char> text;
+    common::vector<char> text;
     if (!strcmp(shape, "declarations")) {
         for (int i = 0; i < n; i++)
             append(text, text_format("int v%d;\n", i));
@@ -131,8 +131,8 @@ char *workload(const char *shape, int n)
         }
         append(text, text_dup("  return 0;\n}\n"));
     }
-    text.add() = 0;
-    return text.v;
+    text.push_back(0);
+    return text.data();
 }
 
 struct Measured {
@@ -300,7 +300,7 @@ int run_sema2_model(const Host &, const Options &o)
     bool first = true;
     for (const char *shape : shapes) {
         /* -k WORD: the workloads whose name has it */
-        if (o.filters.n && !strstr(shape, o.filters.v[0]))
+        if (!o.filters.empty() && !strstr(shape, o.filters[0]))
             continue;
         /* the smallest size's temporary allocations, which no larger one
            may exceed */
@@ -376,11 +376,11 @@ int run_sema2_model(const Host &, const Options &o)
             free(diagnostics);
         }
     }
-    if (!o.filters.n || strstr("depth", o.filters.v[0]))
+    if (o.filters.empty() || strstr("depth", o.filters[0]))
         for (int depth : {32, 128})
             if (!check_lowering_depth(depth))
                 failures++;
-    if (!o.filters.n || strstr("chain", o.filters.v[0]))
+    if (o.filters.empty() || strstr("chain", o.filters[0]))
         for (int depth : {8, 64})
             if (!check_call_chain(depth))
                 failures++;

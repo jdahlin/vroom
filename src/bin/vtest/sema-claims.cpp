@@ -38,14 +38,14 @@ struct TypeNode {
     const char *name = nullptr; /* Basic */
     int child = -1;             /* the operand, the element, the return type */
     long long bound = -1;       /* Array: -1 for an unknown bound */
-    Array<int> params;
+    common::vector<int> params;
     bool variadic = false;
     const char *qualifiers = ""; /* Function: " const", " &", " noexcept"... */
     int cv = 0;
 };
 
 struct ParsedType {
-    Array<TypeNode> nodes;
+    common::vector<TypeNode> nodes;
     int root = -1;
     const char *p = nullptr;
     bool ok = true;
@@ -71,9 +71,9 @@ bool accept(ParsedType *t, const char *text)
 
 int node_add(ParsedType *t, TypeNode::Kind kind)
 {
-    TypeNode &n = t->nodes.add();
+    TypeNode &n = t->nodes.emplace_back();
     n.kind = kind;
-    return t->nodes.n - 1;
+    return static_cast<int>(t->nodes.size()) - 1;
 }
 
 int parse_type(ParsedType *t);
@@ -81,9 +81,9 @@ int parse_type(ParsedType *t);
 /* const, volatile, restrict on an array are on its elements */
 void cv_apply(ParsedType *t, int i, int cv)
 {
-    while (t->nodes.v[i].kind == TypeNode::Kind::Array)
-        i = t->nodes.v[i].child;
-    t->nodes.v[i].cv |= cv;
+    while (t->nodes[i].kind == TypeNode::Kind::Array)
+        i = t->nodes[i].child;
+    t->nodes[i].cv |= cv;
 }
 
 int parse_wrapper(ParsedType *t, TypeNode::Kind kind)
@@ -94,7 +94,7 @@ int parse_wrapper(ParsedType *t, TypeNode::Kind kind)
         return -1;
     }
     int i = node_add(t, kind);
-    t->nodes.v[i].child = operand;
+    t->nodes[i].child = operand;
     return i;
 }
 
@@ -106,15 +106,15 @@ int parse_function(ParsedType *t)
         return -1;
     }
     int i = node_add(t, TypeNode::Kind::Function);
-    t->nodes.v[i].child = result;
+    t->nodes[i].child = result;
     skip_spaces(t);
     while (t->ok && *t->p != ')') {
         if (accept(t, "...")) {
-            t->nodes.v[i].variadic = true;
+            t->nodes[i].variadic = true;
             break;
         }
         int parameter = parse_type(t);
-        t->nodes.v[i].params.add() = parameter;
+        t->nodes[i].params.push_back(parameter);
         if (!accept(t, ","))
             break;
     }
@@ -125,7 +125,7 @@ int parse_function(ParsedType *t)
     const char *begin = t->p;
     while (*t->p && *t->p != '>')
         t->p++;
-    t->nodes.v[i].qualifiers =
+    t->nodes[i].qualifiers =
         text_format("%.*s", static_cast<int>(t->p - begin), begin);
     if (!accept(t, ">")) {
         t->ok = false;
@@ -174,8 +174,8 @@ int parse_type(ParsedType *t)
                 return -1;
             }
             int i = node_add(t, TypeNode::Kind::Array);
-            t->nodes.v[i].child = element;
-            t->nodes.v[i].bound = bound;
+            t->nodes[i].child = element;
+            t->nodes[i].bound = bound;
             return i;
         }
         int cv = 0;
@@ -212,7 +212,7 @@ int parse_type(ParsedType *t)
         return -1;
     }
     int i = node_add(t, TypeNode::Kind::Basic);
-    t->nodes.v[i].name = text_format("%.*s", static_cast<int>(n), begin);
+    t->nodes[i].name = text_format("%.*s", static_cast<int>(n), begin);
     return i;
 }
 
@@ -256,7 +256,7 @@ char *cv_words(int cv, const char *separator_before,
 
 char *render(const ParsedType &t, int i, const char *inner)
 {
-    const TypeNode &n = t.nodes.v[i];
+    const TypeNode &n = t.nodes[i];
     switch (n.kind) {
     case TypeNode::Kind::Basic: {
         char *prefix = cv_words(n.cv, "", " ");
@@ -279,15 +279,15 @@ char *render(const ParsedType &t, int i, const char *inner)
     }
     case TypeNode::Kind::Function: {
         char *params = text_dup("");
-        for (int k = 0; k < n.params.n; k++) {
-            char *one = render(t, n.params.v[k], "");
+        for (int k = 0; k < std::ssize(n.params); k++) {
+            char *one = render(t, n.params[k], "");
             if (k)
                 params = text_format("%s, %s", params, one);
             else
                 params = one;
         }
         if (n.variadic) {
-            if (n.params.n)
+            if (!n.params.empty())
                 params = text_format("%s, ...", params);
             else
                 params = text_dup("...");
@@ -351,8 +351,8 @@ struct Block {
     bool failed = false; /* !libclang or !json */
 };
 
-Array<Record> records;
-Array<Block> blocks;
+common::vector<Record> records;
+common::vector<Block> blocks;
 
 int compare_names(const void *a, const void *b)
 {
@@ -375,20 +375,20 @@ bool file_read(const char *path)
         }
         if (*line != '#' && *line) {
             if (line[0] == '@' && line[1] == '\t') {
-                Block &b = blocks.add();
+                Block &b = blocks.emplace_back();
                 b.rel = line + 2;
                 char *tab = strchr(b.rel, '\t');
                 if (!tab)
                     return false;
                 *tab = 0;
                 b.opts = tab + 1;
-                b.first = records.n;
-            } else if (!blocks.n) {
+                b.first = static_cast<int>(records.size());
+            } else if (blocks.empty()) {
                 return false;
             } else if (line[0] == '!') {
-                blocks.v[blocks.n - 1].failed = true;
+                blocks.back().failed = true;
             } else {
-                Record &r = records.add();
+                Record &r = records.emplace_back();
                 r.kind = line[0];
                 char *rest = strchr(line, '\t');
                 if (!rest)
@@ -407,7 +407,7 @@ bool file_read(const char *path)
                         break;
                     field = tab + 1;
                 }
-                blocks.v[blocks.n - 1].count++;
+                blocks.back().count++;
             }
         }
         line = next;
@@ -417,17 +417,17 @@ bool file_read(const char *path)
 
 const Block *block_find(const char *rel, const char *opts)
 {
-    for (int i = 0; i < blocks.n; i++)
-        if (!strcmp(blocks.v[i].rel, rel) && !strcmp(blocks.v[i].opts, opts))
-            return &blocks.v[i];
+    for (int i = 0; i < std::ssize(blocks); i++)
+        if (!strcmp(blocks[i].rel, rel) && !strcmp(blocks[i].opts, opts))
+            return &blocks[i];
     return nullptr;
 }
 
 const Record *record_find(const Block &b, char kind, const char *key)
 {
     for (int i = b.first; i < b.first + b.count; i++)
-        if (records.v[i].kind == kind && !strcmp(records.v[i].key, key))
-            return &records.v[i];
+        if (records[i].kind == kind && !strcmp(records[i].key, key))
+            return &records[i];
     return nullptr;
 }
 
@@ -458,10 +458,10 @@ void lines_of(const char *place, int *first, int *last)
         *last = atoi(dash + 1);
 }
 
-bool has_line(const Array<int> &lines, int first, int last)
+bool has_line(const common::vector<int> &lines, int first, int last)
 {
-    for (int i = 0; i < lines.n; i++)
-        if (lines.v[i] >= first && lines.v[i] <= last)
+    for (int i = 0; i < std::ssize(lines); i++)
+        if (lines[i] >= first && lines[i] <= last)
             return true;
     return false;
 }
@@ -476,9 +476,10 @@ bool depends(const char *type)
            strstr(type, "(unnamed") || strstr(type, "(anonymous");
 }
 
-void failure_push(Array<ClaimFailure> *out, const char *kind, char *text)
+void failure_push(common::vector<ClaimFailure> *out, const char *kind,
+                  char *text)
 {
-    ClaimFailure &f = out->add();
+    ClaimFailure &f = out->emplace_back();
     f.kind = kind;
     f.text = text;
 }
@@ -523,21 +524,22 @@ bool claims_load(const char *dir)
     port::DirList entries(dir);
     if (!entries)
         return false;
-    Array<char *> names;
+    common::vector<char *> names;
     while (const char *name = entries.next())
         if (!strncmp(name, "clang-types-", 12))
-            names.add() = text_dup(name);
-    qsort(names.v, static_cast<size_t>(names.n), sizeof(char *), compare_names);
-    for (int i = 0; i < names.n; i++)
-        if (!file_read(text_format("%s/%s", dir, names.v[i])))
+            names.push_back(text_dup(name));
+    qsort(names.data(), names.size(), sizeof(char *), compare_names);
+    for (int i = 0; i < std::ssize(names); i++)
+        if (!file_read(text_format("%s/%s", dir, names[i])))
             return false;
-    return blocks.n > 0;
+    return !blocks.empty();
 }
 
 static void declarations_check(const Block &b, const char *name,
                                const char *declarations,
-                               const Array<int> &error_lines,
-                               Array<ClaimFailure> *out, ClaimCounts *counts)
+                               const common::vector<int> &error_lines,
+                               common::vector<ClaimFailure> *out,
+                               ClaimCounts *counts)
 {
     for (const char *line = declarations; line && *line;) {
         const char *eol = strchr(line, '\n');
@@ -626,8 +628,10 @@ static void declarations_check(const Block &b, const char *name,
 }
 
 static void expressions_check(const Block &b, const char *name,
-                              const char *types, const Array<int> &error_lines,
-                              Array<ClaimFailure> *out, ClaimCounts *counts)
+                              const char *types,
+                              const common::vector<int> &error_lines,
+                              common::vector<ClaimFailure> *out,
+                              ClaimCounts *counts)
 {
     for (const char *line = types; line && *line;) {
         const char *eol = strchr(line, '\n');
@@ -680,12 +684,12 @@ static void expressions_check(const Block &b, const char *name,
         /* decltype((E)) is T& for an lvalue and T&& for an xvalue */
         const char *category = "prvalue";
         int type_root = t.root;
-        if (t.nodes.v[t.root].kind == TypeNode::Kind::Lvalue) {
+        if (t.nodes[t.root].kind == TypeNode::Kind::Lvalue) {
             category = "lvalue";
-            type_root = t.nodes.v[t.root].child;
-        } else if (t.nodes.v[t.root].kind == TypeNode::Kind::Rvalue) {
+            type_root = t.nodes[t.root].child;
+        } else if (t.nodes[t.root].kind == TypeNode::Kind::Rvalue) {
             category = "xvalue";
-            type_root = t.nodes.v[t.root].child;
+            type_root = t.nodes[t.root].child;
         }
         char *ours = render(t, type_root, "");
         char *a = squash(ours), *c = squash(r->f[1]);
@@ -741,18 +745,18 @@ static void expressions_check(const Block &b, const char *name,
 
 void claims_check(const char *rel, const char *opts, const char *name,
                   const char *declarations, const char *types,
-                  const Array<int> &error_lines, Array<ClaimFailure> *out,
-                  ClaimCounts *counts)
+                  const common::vector<int> &error_lines,
+                  common::vector<ClaimFailure> *out, ClaimCounts *counts)
 {
     const Block *b = block_find(rel, opts);
     if (!b) {
         /* claims about the test file itself (the others are a header's) and no record of the run */
         Block none;
-        int before = out->n;
+        int before = static_cast<int>(out->size());
         ClaimCounts seen;
         declarations_check(none, name, declarations, error_lines, out, &seen);
         expressions_check(none, name, types, error_lines, out, &seen);
-        out->n = before;
+        out->resize(static_cast<size_t>(before));
         if (seen.unrecorded) {
             counts->unrecorded++;
             failure_push(out, "unrecorded",

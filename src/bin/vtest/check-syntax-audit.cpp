@@ -57,15 +57,15 @@ int unexplained_casts(Context &c, const SourceFile &f)
     char *code = mask_code(f.text, f.size, ' ', 0, false);
     int found = 0;
     /* line starts of both texts */
-    Array<size_t> starts;
-    starts.add() = 0;
+    common::vector<size_t> starts;
+    starts.push_back(0);
     for (size_t i = 0; i < f.size; i++)
         if (f.text[i] == '\n')
-            starts.add() = i + 1;
-    for (int row = 0; row < starts.n; row++) {
+            starts.push_back(i + 1);
+    for (int row = 0; row < std::ssize(starts); row++) {
         size_t from = starts[row];
         size_t to = f.size;
-        if (row + 1 < starts.n)
+        if (row + 1 < std::ssize(starts))
             to = starts[row + 1] - 1;
         for (size_t i = from; i < to; i++) {
             if (i > from && is_word(code[i - 1]))
@@ -101,14 +101,14 @@ int unexplained_casts(Context &c, const SourceFile &f)
 
 struct Job {
     char *path = nullptr;
-    Array<Finding> found;
+    common::vector<Finding> found;
 };
 
 struct Settings {
     char *tidy = nullptr;
     char *config = nullptr;
     const char *flags = nullptr;
-    Array<Job> *jobs = nullptr;
+    common::vector<Job> *jobs = nullptr;
 };
 
 Settings settings;
@@ -120,22 +120,10 @@ void audit(void *, size_t index)
         "%s --experimental-custom-checks --quiet --config-file='%s' '%s' -- %s "
         "2>&1",
         settings.tidy, settings.config, job.path, settings.flags);
-    FILE *p = popen(command, "r");
+    char *out = vtest_suite::command_output(command);
     free(command);
-    if (!p)
+    if (!out)
         return;
-    size_t n = 0, cap = 1 << 14;
-    char *out = static_cast<char *>(malloc(cap));
-    size_t got = 0;
-    while ((got = fread(out + n, 1, cap - n - 1, p)) > 0) {
-        n += got;
-        if (cap - n < 2) {
-            cap *= 2;
-            out = static_cast<char *>(realloc(out, cap));
-        }
-    }
-    out[n] = 0;
-    pclose(p);
     for (char *rest = out, *line = nullptr; (line = strsep(&rest, "\n"));) {
         char *w = strstr(line, ": warning: ");
         size_t skip = 11;
@@ -155,7 +143,7 @@ void audit(void *, size_t index)
         if (!row)
             continue;
         *row = 0;
-        Finding &f = job.found.add();
+        Finding &f = job.found.emplace_back();
         f.path = vtest_suite::text_dup(line);
         f.line = atoi(row + 1);
         f.message = vtest_suite::text_dup(message);
@@ -202,20 +190,20 @@ int run_audit(Context &c)
 {
     char *root = realpath(c.root, nullptr);
     bool casts_only = false;
-    Array<char *> named;
-    for (int i = 0; i < c.files.n; i++) {
+    common::vector<char *> named;
+    for (int i = 0; i < std::ssize(c.files); i++) {
         if (!strcmp(c.files[i], "--casts"))
             casts_only = true;
         else
-            named.add() = c.files[i];
+            named.push_back(c.files[i]);
     }
     /* the casts: every .cpp, .h, .inc of the front end, or the named files */
     int cast_files = 0, unexplained = 0;
-    for (int i = 0; i < c.tree.n; i++) {
+    for (int i = 0; i < std::ssize(c.tree); i++) {
         const SourceFile &f = c.tree[i];
         bool wanted = false;
-        if (named.n) {
-            for (int k = 0; k < named.n; k++)
+        if (!named.empty()) {
+            for (int k = 0; k < std::ssize(named); k++)
                 wanted = wanted || !strcmp(named[k], f.path);
         } else {
             wanted = (starts_with(f.path, "src/frontend/cplusplus/") ||
@@ -253,25 +241,25 @@ int run_audit(Context &c)
     }
     settings.flags = flags;
     /* the files: not the parser's infrastructure (its own .cpp files) */
-    Array<char *> paths;
-    if (named.n) {
-        for (int i = 0; i < named.n; i++)
-            paths.add() = named[i];
+    common::vector<char *> paths;
+    if (!named.empty()) {
+        for (int i = 0; i < std::ssize(named); i++)
+            paths.push_back(named[i]);
     } else {
-        for (int i = 0; i < c.tree.n; i++) {
+        for (int i = 0; i < std::ssize(c.tree); i++) {
             const char *p = c.tree[i].path;
             if (!starts_with(p, front) || !ends_with(p, ".cpp"))
                 continue;
             const char *rel = p + strlen(front);
             if (starts_with(rel, "parser/") && !strchr(rel + 7, '/'))
                 continue;
-            paths.add() = c.tree[i].path;
+            paths.push_back(c.tree[i].path);
         }
-        std::sort(paths.v, paths.v + paths.n, string_less);
+        std::sort(paths.begin(), paths.end(), string_less);
     }
-    Array<Job> jobs;
-    for (int i = 0; i < paths.n; i++) {
-        Job &j = jobs.add();
+    common::vector<Job> jobs;
+    for (int i = 0; i < std::ssize(paths); i++) {
+        Job &j = jobs.emplace_back();
         j.path = vtest_suite::text_format("%s/%s", root, paths[i]);
         if (paths[i][0] == '/')
             j.path = vtest_suite::text_dup(paths[i]);
@@ -281,15 +269,14 @@ int run_audit(Context &c)
     if (width <= 0)
         width = static_cast<int>(port::online_cpus());
     port::task_budget_set(width);
-    port::task_parallel_for(static_cast<size_t>(jobs.n), width, audit, nullptr,
-                            0);
+    port::task_parallel_for(jobs.size(), width, audit, nullptr, 0);
     int bad = 0;
-    Array<Held> held;
-    Array<char *> seen_lines; /* "file line": a line counts once */
+    common::vector<Held> held;
+    common::vector<char *> seen_lines; /* "file line": a line counts once */
     size_t root_length = strlen(root);
     size_t front_length = strlen(front);
-    for (int i = 0; i < jobs.n; i++) {
-        for (int k = 0; k < jobs[i].found.n; k++) {
+    for (int i = 0; i < std::ssize(jobs); i++) {
+        for (int k = 0; k < std::ssize(jobs[i].found); k++) {
             Finding &f = jobs[i].found[k];
             const char *shown = f.path;
             if (!strncmp(shown, root, root_length) && shown[root_length] == '/')
@@ -301,20 +288,20 @@ int run_audit(Context &c)
                 strstr(f.message, positional)) {
                 char *key = vtest_suite::text_format("%s %d", rel, f.line);
                 bool dup = false;
-                for (int m = 0; m < seen_lines.n && !dup; m++)
+                for (int m = 0; m < std::ssize(seen_lines) && !dup; m++)
                     dup = !strcmp(seen_lines[m], key);
                 if (dup)
                     continue;
-                seen_lines.add() = key;
+                seen_lines.push_back(key);
                 bool have = false;
-                for (int m = 0; m < held.n && !have; m++) {
+                for (int m = 0; m < std::ssize(held) && !have; m++) {
                     if (!strcmp(held[m].file, rel)) {
                         held[m].lines++;
                         have = true;
                     }
                 }
                 if (!have) {
-                    Held &h = held.add();
+                    Held &h = held.emplace_back();
                     h.file = vtest_suite::text_dup(rel);
                     h.lines = 1;
                 }
@@ -325,11 +312,11 @@ int run_audit(Context &c)
         }
     }
     int total = 0;
-    for (int i = 0; i < held.n; i++)
+    for (int i = 0; i < std::ssize(held); i++)
         total += held[i].lines;
     char *baseline_path = c.path("src/scripts/cxx-syntax-audit.baseline");
     if (c.bless) {
-        std::sort(held.v, held.v + held.n, held_less);
+        std::sort(held.begin(), held.end(), held_less);
         FILE *out = fopen(baseline_path, "w");
         if (!out)
             return 2;
@@ -339,26 +326,26 @@ int run_audit(Context &c)
             "# (vtest --check syntax-audit --bless); a file may go down, never "
             "up\n",
             out);
-        for (int i = 0; i < held.n; i++)
+        for (int i = 0; i < std::ssize(held); i++)
             fprintf(out, "%d %s\n", held[i].lines, held[i].file);
         fclose(out);
-        c.print("cxx-syntax-audit: baseline: %d files, %d lines", held.n,
-                total);
+        c.print("cxx-syntax-audit: baseline: %d files, %d lines",
+                static_cast<int>(held.size()), total);
     } else {
-        Array<char *> base;
+        common::vector<char *> base;
         baseline_read(c, "cxx-syntax-audit", &base);
         int base_total = 0;
-        Array<char *> checked;
-        for (int i = 0; i < paths.n; i++)
+        common::vector<char *> checked;
+        for (int i = 0; i < std::ssize(paths); i++)
             if (starts_with(paths[i], front))
-                checked.add() = paths[i] + strlen(front);
-        std::sort(checked.v, checked.v + checked.n, string_less);
-        for (int i = 0; i < checked.n; i++) {
+                checked.push_back(paths[i] + strlen(front));
+        std::sort(checked.begin(), checked.end(), string_less);
+        for (int i = 0; i < std::ssize(checked); i++) {
             int now = 0, was = 0;
-            for (int m = 0; m < held.n; m++)
+            for (int m = 0; m < std::ssize(held); m++)
                 if (!strcmp(held[m].file, checked[i]))
                     now = held[m].lines;
-            for (int m = 0; m < base.n; m++) {
+            for (int m = 0; m < std::ssize(base); m++) {
                 char *space = strchr(base[m], ' ');
                 if (space && !strcmp(space + 1, checked[i]))
                     was = atoi(base[m]);
@@ -382,7 +369,8 @@ int run_audit(Context &c)
             "cxx-syntax-audit: sema/ positional reads: %d lines (baseline %d)",
             total, base_total);
     }
-    c.print("cxx-syntax-audit: %d files, %d finding(s)", paths.n, bad);
+    c.print("cxx-syntax-audit: %d files, %d finding(s)",
+            static_cast<int>(paths.size()), bad);
     return verdict(bad + unexplained > 0);
 }
 

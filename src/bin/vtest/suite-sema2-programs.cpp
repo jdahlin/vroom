@@ -39,11 +39,11 @@ struct Program {
     const char *name = nullptr; /* without the suite */
     Fate fate = Fate::Compiles;
     char *detail = nullptr;
-    Array<InventoryUnit *> units; /* its C++20 sources' compiles */
+    common::vector<InventoryUnit *> units; /* its C++20 sources' compiles */
 };
 
 struct Programs {
-    Array<Program> list;
+    common::vector<Program> list;
     char *expectation = nullptr; /* the file's text, "\n" first */
     char *sources = nullptr;     /* the checkout's src/, "/" last */
     const char *root = nullptr;  /* the checkout */
@@ -112,9 +112,9 @@ char *from_sources(char *line)
 }
 
 /* the arguments of a compile the driver reads: not vtest's own */
-Array<char *> driver_arguments(const Compile &c)
+common::vector<char *> driver_arguments(const Compile &c)
 {
-    Array<char *> args;
+    common::vector<char *> args;
     for (int i = 0; i < c.argc; i++) {
         if (!strcmp(c.argv[i], "--vtest-native"))
             continue;
@@ -122,7 +122,7 @@ Array<char *> driver_arguments(const Compile &c)
             i++;
             continue;
         }
-        args.add() = c.argv[i];
+        args.push_back(c.argv[i]);
     }
     return args;
 }
@@ -130,21 +130,22 @@ Array<char *> driver_arguments(const Compile &c)
 /* compiles source `at` of `p`; its fate is the first one that fails */
 void compile_one(Program &p, const Compile &c, int at)
 {
-    Array<char *> args = driver_arguments(c);
+    common::vector<char *> args = driver_arguments(c);
     for (const char *option :
          {"-fsema2", "-fno-color-diagnostics", "-fno-caret-diagnostics", "-c",
           "-o", "/dev/null"})
-        args.add() = text_dup(option);
+        args.push_back(text_dup(option));
     char *diagnostics = nullptr;
-    int status = compile_capture(p.built->cwd, args.v, args.n, &diagnostics);
+    int status = compile_capture(p.built->cwd, args.data(),
+                                 static_cast<int>(args.size()), &diagnostics);
     auto *unit = static_cast<InventoryUnit *>(calloc(1, sizeof(InventoryUnit)));
     unit->program = p.name;
     unit->name = p.name;
     if (at)
         unit->name = text_format("%s#%d", p.name, at + 1);
     refusals_read(diagnostics, p.built->cwd, programs.root, &unit->refusals);
-    unit->status = unit_status(status, diagnostics, unit->refusals.n != 0);
-    p.units.add() = unit;
+    unit->status = unit_status(status, diagnostics, !unit->refusals.empty());
+    p.units.push_back(unit);
     if (!status || p.fate != Fate::Compiles)
         return;
     char *internal = from_sources(line_with(diagnostics, "(compiling "));
@@ -155,9 +156,9 @@ void compile_one(Program &p, const Compile &c, int at)
             p.detail = text_format("status %d", status);
         return;
     }
-    if (unit->refusals.n) {
+    if (!unit->refusals.empty()) {
         p.fate = Fate::NotYet;
-        p.detail = unit->refusals.v[0].subclause;
+        p.detail = unit->refusals[0].subclause;
         return;
     }
     if (status != 1) {
@@ -173,11 +174,11 @@ void compile_one(Program &p, const Compile &c, int at)
 
 char *judge_program(void *, const Instance &instance)
 {
-    Program &p = programs.list.v[instance.index];
-    for (int i = 0; i < p.built->sources.n; i++)
+    Program &p = programs.list[instance.index];
+    for (int i = 0; i < std::ssize(p.built->sources); i++)
         if ((p.fate == Fate::Compiles || programs.inventory) &&
-            is_cxx20(p.built->sources.v[i]))
-            compile_one(p, p.built->sources.v[i], i);
+            is_cxx20(p.built->sources[i]))
+            compile_one(p, p.built->sources[i], i);
     if (expected(p.name, p.fate))
         return nullptr;
     switch (p.fate) {
@@ -244,12 +245,12 @@ int run_sema2_programs(const Host &h, const Options &o)
     Collector collector;
     for (Case &c : all.cases) {
         const char *name = strchr(c.name, '/') + 1;
-        if (!is_cxx20(c.sources.v[0])) {
+        if (!is_cxx20(c.sources[0])) {
             collector.drop(text_format("%s: another edition", name));
             continue;
         }
         /* (cxx-run-xfail marks a bug of the old analysis: judged here as any other) */
-        Program &p = programs.list.add();
+        Program &p = programs.list.emplace_back();
         p.built = &c;
         p.name = name;
         collector.test(name);
@@ -261,23 +262,24 @@ int run_sema2_programs(const Host &h, const Options &o)
     std::array<int, 4> counts = {};
     for (const Program &p : programs.list)
         counts[static_cast<size_t>(p.fate)]++;
-    if (!o.filters.n)
+    if (o.filters.empty())
         printf("sema2-programs: %d C++20 programs: %d compile, %d not yet, %d "
                "rejected, %d crash\n",
-               programs.list.n, counts[0], counts[1], counts[2], counts[3]);
+               static_cast<int>(programs.list.size()), counts[0], counts[1],
+               counts[2], counts[3]);
     if (o.inventory) {
-        Array<const InventoryUnit *> units;
+        common::vector<const InventoryUnit *> units;
         for (const Program &p : programs.list)
             for (const InventoryUnit *u : p.units)
-                units.add() = u;
-        bool partial =
-            o.filters.n || o.nodes.n || o.markers || o.failed_only || o.replay;
+                units.push_back(u);
+        bool partial = static_cast<int>(o.filters.size()) || !o.nodes.empty() ||
+                       o.markers || o.failed_only || o.replay;
         if (inventory_write(o.inventory, "sema2-programs", units, partial))
             return 1;
     }
     if (!o.bless)
         return status;
-    if (o.filters.n) {
+    if (!o.filters.empty()) {
         fprintf(stderr, "sema2-programs: --bless needs every program\n");
         return 1;
     }
@@ -313,8 +315,8 @@ void collect_sema2_run(const Host &h, const Options &o, Collected *out)
     Options with = o;
     with.vflags = {};
     for (char *flag : o.vflags)
-        with.vflags.add() = flag;
-    with.vflags.add() = text_dup("-fsema2");
+        with.vflags.push_back(flag);
+    with.vflags.push_back(text_dup("-fsema2"));
     /* (the names clang's object defines are not sema2's to bless) */
     with.bless = false;
     Collected all;
@@ -322,11 +324,11 @@ void collect_sema2_run(const Host &h, const Options &o, Collected *out)
     out->tests = all.tests;
     out->dropped = all.dropped;
     for (const Case &c : all.cases) {
-        if (!is_cxx20(c.sources.v[0]))
+        if (!is_cxx20(c.sources[0]))
             continue;
         /* (cxx-run-xfail marks a bug of the old analysis: here the program
            passes or fails on its own) */
-        Case &own = out->cases.add();
+        Case &own = out->cases.emplace_back();
         own = c;
         own.xfail = nullptr;
         own.xfail_stage = nullptr;
@@ -348,17 +350,18 @@ void corpus_add_programs(const Host &h, const Options &o, Corpus *corpus)
     Collected all;
     cxx_run_collect("sema2-claims", h, o, nullptr, &all);
     for (const Case &c : all.cases)
-        for (int i = 0; i < c.sources.n; i++) {
-            if (!is_cxx20(c.sources.v[i]))
+        for (int i = 0; i < std::ssize(c.sources); i++) {
+            if (!is_cxx20(c.sources[i]))
                 continue;
-            CorpusFile &f = corpus->files.add();
+            CorpusFile &f = corpus->files.emplace_back();
             f.name = text_dup(strchr(c.name, '/') + 1);
             if (i)
                 f.name = text_format("%s#%d", f.name, i + 1);
             f.directory = c.cwd;
-            f.args = driver_arguments(c.sources.v[i]);
+            f.args = driver_arguments(c.sources[i]);
             /* the source is last */
-            f.path = f.args.v[--f.args.n];
+            f.path = f.args.back();
+            f.args.pop_back();
         }
 }
 

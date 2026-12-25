@@ -188,8 +188,9 @@ char *link_render(const char *base, const char *argument)
 }
 
 /* a probe with the program and its arguments (a command line of vlink, vobjcopy or vnm, run in process) */
-void tool_add(Test &test, const char *program, const Array<char *> &arguments,
-              ProbeFormat format, const char *expect)
+void tool_add(Test &test, const char *program,
+              const common::vector<char *> &arguments, ProbeFormat format,
+              const char *expect)
 {
     test.probe(
         {.argv = {}, .format = format, .expectation = expect, .link = true});
@@ -202,27 +203,27 @@ void link_add(Test &test, const char *arguments, bool script,
               const char *output, ProbeFormat format = ProbeFormat::Stderr,
               const char *expect = "")
 {
-    Array<char *> argv;
+    common::vector<char *> argv;
     if (script) {
-        argv.add() = text_dup("-T");
-        argv.add() = text_dup("../rt/link.ld");
+        argv.push_back(text_dup("-T"));
+        argv.push_back(text_dup("../rt/link.ld"));
     }
     char *copy = text_dup(arguments);
     for (char *rest = copy, *word = nullptr; (word = strsep(&rest, " "));)
         if (*word)
-            argv.add() = word;
-    argv.add() = text_dup("-o");
-    argv.add() = text_dup(output);
+            argv.push_back(word);
+    argv.push_back(text_dup("-o"));
+    argv.push_back(text_dup(output));
     tool_add(test, "vlink", argv, format, expect);
 }
 
 void objcopy_add(Test &test, const char *from)
 {
-    Array<char *> argv;
+    common::vector<char *> argv;
     for (const char *a : {"-O", "binary"})
-        argv.add() = text_dup(a);
-    argv.add() = text_dup(from);
-    argv.add() = text_dup("@THIRD_OBJECT@");
+        argv.push_back(text_dup(a));
+    argv.push_back(text_dup(from));
+    argv.push_back(text_dup("@THIRD_OBJECT@"));
     tool_add(test, "vobjcopy", argv, ProbeFormat::Stderr, "");
 }
 
@@ -270,16 +271,16 @@ void collect_vlink_opts(const Host &h, const Options &o, Collected *out)
                              ProbeFormat::Stdout, expect);
                 } else if (!strcmp(kind, "nm")) {
                     link_add(test, arguments, false, "@OBJECT@");
-                    Array<char *> nm;
-                    nm.add() = text_dup("@OBJECT@");
+                    common::vector<char *> nm;
+                    nm.push_back(text_dup("@OBJECT@"));
                     tool_add(test, "vnm", nm, ProbeFormat::Stdout, expect);
                 } else if (!strcmp(kind, "rgrp")) {
                     link_add(test, text_format("-r %s", arguments), false,
                              "@OBJECT@");
-                    Array<char *> second;
+                    common::vector<char *> second;
                     for (const char *a : {"-T", "../rt/link.ld", "@OBJECT@",
                                           "-o", "@ALT_OBJECT@"})
-                        second.add() = text_dup(a);
+                        second.push_back(text_dup(a));
                     tool_add(test, "vlink", second, ProbeFormat::Stderr, "");
                     objcopy_add(test, "@ALT_OBJECT@");
                     rendered_add(test, "rgrp", expect);
@@ -287,8 +288,8 @@ void collect_vlink_opts(const Host &h, const Options &o, Collected *out)
                     link_add(test, arguments, false, "@OBJECT@",
                              ProbeFormat::Stderr, expect);
                 } else if (!strcmp(kind, "ver")) {
-                    Array<char *> v;
-                    v.add() = text_dup("--version");
+                    common::vector<char *> v;
+                    v.push_back(text_dup("--version"));
                     tool_add(test, "vlink", v, ProbeFormat::Stdout, expect);
                 }
             }

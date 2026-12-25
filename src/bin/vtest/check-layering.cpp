@@ -351,7 +351,7 @@ int run_layering(Context &c)
     int parser_files = 0, sema_includes = 0, apart_files = 0, lowered = 0;
     for (const char *top : keep_apart) {
         bool exists = false;
-        for (int i = 0; i < c.tree.n && !exists; i++)
+        for (int i = 0; i < std::ssize(c.tree) && !exists; i++)
             exists = in_directory(c.tree[i].path, top);
         if (!exists) {
             c.print("cxx-layering: %s%s is not a directory: the check would "
@@ -361,7 +361,7 @@ int run_layering(Context &c)
         }
     }
     for (const char *top : parser_directories) {
-        for (int i = 0; i < c.tree.n; i++) {
+        for (int i = 0; i < std::ssize(c.tree); i++) {
             const SourceFile &f = c.tree[i];
             if (!source_suffix(f.path) || !in_directory(f.path, top))
                 continue;
@@ -380,7 +380,7 @@ int run_layering(Context &c)
         }
     }
     for (const char *top : keep_apart) {
-        for (int i = 0; i < c.tree.n; i++) {
+        for (int i = 0; i < std::ssize(c.tree); i++) {
             const SourceFile &f = c.tree[i];
             if (!source_suffix(f.path) || !in_directory(f.path, top))
                 continue;
@@ -398,7 +398,7 @@ int run_layering(Context &c)
         }
     }
     int sema2_files = 0, sema2_includes = 0;
-    for (int i = 0; i < c.tree.n; i++) {
+    for (int i = 0; i < std::ssize(c.tree); i++) {
         const SourceFile &f = c.tree[i];
         if (!source_suffix(f.path) || !in_directory(f.path, "sema2"))
             continue;
@@ -415,7 +415,7 @@ int run_layering(Context &c)
         }
     }
     int across = 0;
-    for (int i = 0; i < c.tree.n; i++) {
+    for (int i = 0; i < std::ssize(c.tree); i++) {
         const SourceFile &f = c.tree[i];
         Layer layer{};
         if (!source_suffix(f.path) || !sema2_layer_of_file(f.path, layer))
@@ -439,7 +439,7 @@ int run_layering(Context &c)
     }
     int written = 0;
     size_t root = strlen(sema2_root);
-    for (int i = 0; i < c.tree.n; i++) {
+    for (int i = 0; i < std::ssize(c.tree); i++) {
         const SourceFile &f = c.tree[i];
         if (!source_suffix(f.path) || strncmp(f.path, sema2_root, root))
             continue;

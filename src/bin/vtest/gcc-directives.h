@@ -15,19 +15,19 @@ namespace vtest_suite
 struct Word {
     char *text = nullptr;
     bool is_list = false;
-    Array<Word> kids;
+    common::vector<Word> kids;
 };
 
 enum class Tri { No, Yes, Unknown };
 
 /* the dg- directives of SOURCE, one per line, each a list of words; false: multiline or several on a line */
-bool dg_directives(const char *source, Array<Word> *out);
+bool dg_directives(const char *source, common::vector<Word> *out);
 
 struct DgConfiguration {
     const char *action =
         nullptr; /* compile, assemble, link, run; null: not supported */
-    Array<char *> flags;
-    Array<char *> companions;
+    common::vector<char *> flags;
+    common::vector<char *> companions;
     const char *reason = nullptr; /* why not (static text) */
     char *reason_text = nullptr;
 };
@@ -38,7 +38,7 @@ void dg_configure(const char *source, bool torture, DgConfiguration *out,
 
 /* directives of a legacy NAME.x script (the builtins'): its flags; null if it uses anything else */
 const char *dg_legacy_options(const char *path, const char *opt,
-                              Array<char *> *flags, bool *present);
+                              common::vector<char *> *flags, bool *present);
 
 /* whether an applicable dg-options replaces the suite's default options */
 bool dg_replaces_default_options(const char *source);
