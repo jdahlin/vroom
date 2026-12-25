@@ -982,8 +982,9 @@ static Optional<uint32_t> default_argument_place(Expression call,
         call.kind() != ExpressionKind::MemberCall &&
         call.kind() != ExpressionKind::Construct)
         return none_value;
+    const Function called = call.called();
     uint32_t place = 0;
-    for (Parameter parameter : call.called().parameters()) {
+    for (Parameter parameter : called.parameters()) {
         if (parameter.default_argument &&
             parameter.default_argument->where() == argument.where())
             return place;
