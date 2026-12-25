@@ -1590,6 +1590,6 @@ Also not covered by anyone: `src/diag/` bodies, `src/headers/`,
 `src/test/`.
 
 The reviewers' working notes (file:line detail for every item, and the
-low-severity items left out here) are in `build/review/` of the worktree
-this was written in (files 01 to 07 and 13 to 17); that directory is
-git-ignored.
+low-severity items left out here) are in
+[review-repo-2026-12-25/](review-repo-2026-12-25/) (files 01 to 07 and
+13 to 17).
