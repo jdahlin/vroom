@@ -160,7 +160,8 @@ static char *file_read(const char *path, size_t *length)
 }
 
 /* the build's options a worker analyses the prefix with: not the files, the
-   output and dependency options, the PCH options (one `arg` line each) */
+   output and dependency options, the PCH options (one `arg` line each, an
+   option's separate value one of its own) */
 static void pch_arguments(Buffer *b, int argc, char **argv)
 {
     static constexpr auto with_value =
@@ -189,8 +190,20 @@ static void pch_arguments(Buffer *b, int argc, char **argv)
             !strcmp(a, "-Winvalid-pch") || strchr(a, 0x0a) ||
             !strncmp(a, "-include", 8) || !strncmp(a, "-imacros", 8))
             continue;
+        const char *value = nullptr;
+        if (option_value_follows(a)) {
+            if (i + 1 < argc && !strcmp(argv[i + 1], "-Xclang"))
+                i++;
+            if (i + 1 >= argc || strchr(argv[i + 1], 0x0a))
+                continue;
+            value = argv[++i];
+        }
         driver::buffer_append_string(b, "arg ");
         driver::buffer_append_string(b, a);
+        if (value) {
+            driver::buffer_append_string(b, "\narg ");
+            driver::buffer_append_string(b, value);
+        }
         driver::buffer_append_string(b, "\n");
     }
 }

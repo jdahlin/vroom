@@ -144,6 +144,17 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-125 [R] C++: an ABI tag of a variable is missing from the name of a closure in its initializer**:
   `[[gnu::abi_tag("t3")]] inline int iv = ret([] { return 1; });` names the closure `2ivM...`; clang has `2ivB2t3M...`.
   *Validate:* `cxx/mangle/closure-member-initializer.cpp`.
+- [ ] **R24-124 [R] C++: temporaries bound to a member of an extended aggregate are destroyed too early.**  With
+  `struct R { const D &r; };`, first analysis: `const R &l = R{D(9)};` and
+  `static const std::initializer_list<R> &m = {{D(3)}, {D(4)}};`; `static const R (&z)[2] = {{D(8)}, {D(9)}};` crashes the
+  program.  Both analyses: `static R s = c ? R{D(3)} : R{D(4)};`.  *Validate:* `cxx/run/class.temporary-subobject-extends-whole`.
+- [ ] **R24-128 [R] sema2: a trailing-return-type does not see the closure's copies**: `[x]() -> decltype((x))` returns
+  `int &` for `const int &` ([expr.prim.id.unqual]/2).  The first analysis is right.  *Validate:* a `cxx/run` program under `-fsema2`.
+- [ ] **R24-127 [R] C++, first analysis: an unnamed pack of a variadic class template in a lambda is C's ellipsis**:
+  `[]<class... T>(P<T>...) {}` with `template <class... T> struct P;` takes one argument and `...`, so two are refused.
+  With `P<T>... p`, with a one-parameter `P` and in a function template it is right.  *Validate:* a `cxx/run` program.
+- [ ] **R24-126 [R] sema2: internal error in `storage/model.cpp:4613`** for a function template whose lambdas capture a local
+  array by copy.  *Validate:* a `cxx/run` program under `-fsema2`.
 - [ ] **R24-112 [R] C++, first analysis: refused or not emitted, clang accepts.**
   `struct S { template <class T> static inline D a; };` without an initializer is never emitted (link error);
   `template int s<int>;` of a variable template declared static is refused; so is a friend defined in its class with a
@@ -200,6 +211,15 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-119 [P, reviewer] sema2 refuses a `static_cast` to a base's pointer to member that adds const to an array**:
   `static_cast<const int (B::*)[3]>(p)` of an `int (M::*p)[3]`; clang and GCC accept it ([expr.static.cast]/12; the
   `!as_array()` conditions of `member_pointer_cast`, `rules/expression/pointer-to-member.cpp`).
+- [ ] **R24-133 [P] sema2: what the previous analysis already does (#1587).**  Wrong code: a reference bound to an element of a
+  temporary's array, `W(g, 5).ar[1]`, does not extend the temporary (`class.temporary-subobject-extends-whole`);
+  an inherited destroying `operator delete` gets the base's size, not the object's (`destroying-delete-inherited`).
+  `__PRETTY_FUNCTION__` prints the enclosing template's parameters as written, clang what they are in the instantiation
+  (`generic-lambda-pretty-function`, `pretty-function-*`).  With `-mcx16` atomics of 16 bytes call `__atomic_load_16`,
+  clang `__atomic_load` (`atomic-sixteen-bytes`; without the flag clang calls `__atomic_load_16`, the previous analysis
+  does not).  Not analysed: `__builtin_bit_cast` of a pointer to member function
+  (`bit-cast-member-pointer`), `sizeof(Z::x)` of an alias the parser cannot look into (`sizeof-member-of-opaque-alias`).
+  Validated by: these tests without their `-fno-sema2`.
 - [ ] **R24-84 [P, reviewer] `struct C::m y;` is not checked for access**, in either analysis.
 - [ ] **R24-85 [P] C: a wrong `-Wreturn-type`** where a call that does not return is inside an expression:
   `int z = ({ die(); 1; });`.
@@ -1423,9 +1443,6 @@ has the out-of-line definition and the calls (git history has the full test).
 Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering before
 `-fvir-cxx=only` plus skip-body became the default.
 - (Done 2026-12-09 for the complete-object destructor with virtual bases and a throwing member or base destructor (vir-direct-throwing-subobject-destructor).  Still refused: a throwing destructor in other positions, `destroying_subobjects` (`vir-build/cleanup.cpp`), array elements.)
-- (Declined as the C lowering did, since 2026-12-09) `static const int &r = S{get()}.x;` in a function: the temporary S is bound
-  to the static; the C initializer refused it, the VIR initializer takes a
-  frame slot (wrong lifetime).
 - `src/test/builtins/consistency-failures.txt`: ~110 builtins (long double
   functions, `__sync_swap`, `__sync_fetch_and_min/max`, `__c11_atomic_fetch_min/max`,
   `__builtin_setjmp`, ...) are not compiled for C++ by the direct builder;
@@ -1824,3 +1841,80 @@ Each is validated by a test in `src/test/cxx/run` or `src/test/diag` against cla
 - `ConstantExpressionRules::immediate_subobject()` walks a class's subobjects at each default
   construction; an answer kept per class would do.
 
+## C++ front end: gaps found bringing up WebKit (#1587, 2026-12-24)
+
+Each is accepted by clang unless it says otherwise, and is validated by a test
+in `src/test/cxx/run` (or the suite named) that compiles and passes.
+
+- An abbreviated member template with a trailing requires-clause defined
+  outside its class: `int F::call(auto x) requires(...) {}`.
+- A default argument that calls a consteval function with a source location:
+  `consteval int line(int l = __builtin_LINE())`.
+- A generic lambda captures `this` for a non-dependent call it need not, and
+  not for a qualified name `S::s1(v)`.
+- `struct { int x; k{(int)c...} }`: a scalar's braced list with a pack.
+- `__builtin_reduce_max` and `_min` on float vectors; reading a lane of a
+  `_Float16` vector; a `long long` vector times a runtime scalar.
+- `[x = 1] noexcept(... x ...) {}`: an init-capture named in the
+  noexcept-specifier.
+- A constrained friend loses its requires-clause.
+- `int f(auto x);` defined as `int f(auto &&x)` is accepted until it is used;
+  so is an out-of-class definition whose trailing requires-clause differs.
+- noescape as a part of function types; GNU `__attribute__((noescape))`.
+- `__attribute__((suppress))` before a statement; `vector_size` on a qualified
+  name is refused.
+- Unions with a 32-byte vector, and a struct of one with an empty
+  `[[no_unique_address]]` member, are passed unlike clang under `-mavx2`
+  (`src/test/abi`, `src/test/cxx/abi`).
+- C: `struct { V8 a; int : 5; }` and a union of a 16-byte vector with a leading
+  unnamed bit-field are passed unlike clang (`src/test/abi`).
+- An alias template given a pack expansion before arguments of its own:
+  `A<P..., char>` of `template <class X, class... T> using A`.
+- 16-byte atomics: an implicit read or an assignment of an `_Atomic` object
+  (refused; the builtins that move one call libatomic, those that compute on
+  an `__int128` are refused).
+- `[&j] { up(j); }`, a lambda without `this` in a non-static member function
+  that calls a static overload of a set with non-static ones.
+- `Z::V` of an opaque alias's member type in a cast or a local declaration is
+  kept as tokens.
+- `T *t[1]` with `T` an unexpanded pack in a data member is accepted; clang
+  rejects it ([temp.variadic]/7).
+- `std::views::common` over `take_while` with libstdc++ 15: a noexcept operand
+  at `bits/stl_iterator.h:2212` is refused.
+- `decltype(o)::I{}`: a braced functional cast after a decltype's
+  nested-name-specifier is kept as tokens ([expr.type.conv]).
+- Accepted, clang refuses: a private using-declaration's name used from a class
+  derived from that one without the base's name: `g()`, `D::f(1)`, `D::v`,
+  `this->pf(1)` ([class.access.base]/5).
+- Accepted, clang refuses: a temporary bound to a reference member of a member
+  aggregate by a mem-initializer, `C() : a{5}` with `struct A { const int &r; }`
+  ([class.base.init]/8; not `a{A{1}}`, which clang accepts).
+- Accepted, clang and gcc refuse: a capture-default in a lambda of a template's
+  requires-clause, concept, variable template initializer or trailing return
+  type at namespace scope ([expr.prim.lambda.capture]/3; clang accepts it in
+  a class member's).  Validated by `SemaCXX/lambda-unevaluated.cpp:230`
+  leaving clang-accepted.txt.
+- Accepted, clang refuses: `return "a"` in a function whose trailing return
+  type is a lambda's call, `decltype([&] { return value; }())`, instantiated
+  as double.  Validated by `SemaCXX/lambda-unevaluated.cpp:259` leaving
+  clang-accepted.txt.
+- Refused, clang accepts: `d.B::f(1)` where the class of `d` itself has a
+  private `using B::f` ([class.access.base]/5: named in B, it is public).
+- An element of an array temporary, `I3{1, 2, 3}[0]`, is refused by code
+  generation ("initializer_list").
+- `A b{}` with a defaulted default constructor and an initializer_list one calls
+  the latter ([dcl.init.list]/3.5), silently.
+- A static inline data member of an explicit specialization that nothing names
+  is not initialized.
+- `B p({1}, 2)` of an aggregate: a braced list in a parenthesized
+  expression-list is refused.
+- `std::vector v{1, 2, 3}` with libstdc++ is refused.
+- `__PRETTY_FUNCTION__`: an enumerator prints as its number; `&id`, `nullptr`,
+  vector types, member function pointer types and operator new differ from
+  clang's.
+- With `-mavx` a union of a `__m256` and an array or a scalar is returned in
+  memory, by clang in ymm0 (`src/test/abi`).
+- `-latomic` is needed where clang inlines 16-byte atomics: `-mcx16`, arm64.
+- The x86-64 assembler encodes AVX instructions whose register operands differ
+  in size (`vaddpd %xmm1, %xmm2, %ymm3`, `vmovddup %xmm1, %ymm2`) instead of
+  refusing them (`src/test/vas-obj`).

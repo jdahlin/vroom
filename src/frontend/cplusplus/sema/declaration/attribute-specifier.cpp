@@ -31,6 +31,8 @@ constexpr auto gnu_without_effect = std::to_array<const char *>(
      /* x86-32 calling conventions: clang ignores them on a target without
         them, "calling convention is not supported for this target" */
      "fastcall", "stdcall", "thiscall", "cdecl", "pascal", "regparm",
+     /* silences clang's static analyzer */
+     "suppress",
      /* [ext:microsoft_declspec] "__declspec attribute 'dllexport' is not
         supported" on clang's target: ignored */
      "dllimport", "dllexport"});
@@ -47,7 +49,8 @@ constexpr auto gnu_without_effect = std::to_array<const char *>(
  * gnu::NAME: nodebug, unused, deprecated, returns_nonnull, alloc_size,
  * alloc_align, nonnull, pure, const; clang's, as clang::NAME (also _Clang::NAME):
  * preferred_name, no_specializations, lifetimebound, availability,
- * require_explicit_initialization, annotate (the names clang 23
+ * require_explicit_initialization, suppress, noescape,
+ * preferred_type, swift_attr, annotate (the names clang 23
  * knows in each namespace; another is an unknown attribute to clang).
  */
 bool attribute_without_effect(const char *ns, size_t ns_length,
@@ -76,6 +79,13 @@ bool attribute_without_effect(const char *ns, size_t ns_length,
             (absl's ABSL_REQUIRE_EXPLICIT_INIT); a valid program gives it a
             value, so nothing is generated for the attribute */
          "require_explicit_initialization",
+         /* silences clang's static analyzer (WebKit's BCRASH) */
+         "suppress",
+         /* a promise about a pointer or callable parameter, and the type a
+            debugger shows a bit-field's bits as */
+         "noescape", "preferred_type",
+         /* an annotation for Swift's importer */
+         "swift_attr",
          /* a string for a tool to read in the object file's metadata
             (googletest's GTEST_INTERNAL_DEPRECATE_AND_INLINE) */
          "annotate"});

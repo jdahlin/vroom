@@ -256,6 +256,9 @@ VPRIV int cmdline_parse(driver::Job *job, int argc, char **argv);
 /* the target as written, or the default one's triple */
 VPRIV const char *selected_triple(const driver::Job &job);
 VPRIV int cmdline_check(driver::Job *job, int outfd);
+/* whether option a, written so, has its value in the next argument
+   (-isystem DIR, not -isystemDIR) */
+VPRIV bool option_value_follows(const char *a);
 /* optimization.c */
 VPRIV int optimization_level(const char *s);
 VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,

@@ -1633,6 +1633,11 @@ class Context : public Diagnostics
         bool constexpr_ = false;
         /* its lambda-declarator has mutable */
         bool mutable_ = false;
+        /* the noexcept-specifier of a lambda-declarator without parameters is
+           being analysed: [impl.clang] what it captures by copy is const in
+           decltype((x)) alone (parenthesized_decltype), any other operand
+           names the variable */
+        bool in_specifiers = false;
         /* [expr.prim.lambda.capture]/7.3: the depth of the parameters of
            the outermost generic lambda it is, or is in (none: of none) */
         Optional<uint32_t> generic_depth;
@@ -1653,6 +1658,7 @@ class Context : public Diagnostics
        is being analysed, past its parameters: its captures are named there as
        in the body */
     Optional<LambdaBody &> lambda_declarator;
+    bool parenthesized_decltype = false;
     /* [temp.variadic]/5: the closure type of the innermost lambda-expression
        being analysed, past its captures */
     Optional<Class> lambda_closure;

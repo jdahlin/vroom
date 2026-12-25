@@ -100,6 +100,11 @@ vcc_add_test(NAME driver-cxx-stdin COMMAND sh -c "${OUT}/v++ -g -x c++ - -o ${OU
 vcc_add_test(NAME driver-cxx-stdin-run COMMAND ${OUT}/cxx-stdin)
 vcc_test_properties(driver-cxx-stdin PROPERTIES LABELS "x86;fast" FIXTURES_SETUP cxx-stdin)
 vcc_test_properties(driver-cxx-stdin-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED cxx-stdin)
+# (-isystem DIR as two arguments: the PCH once kept only the option, and its use found no header)
+vcc_add_test(NAME driver-pch-separate-value COMMAND ${OUT}/v++ -std=c++20 -x c++-header -isystem ${SRC}/test/driver/pch-system ${SRC}/test/driver/pch-separate-value.hh -o ${OUT}/pch-separate-value.pch)
+vcc_add_test(NAME driver-pch-separate-value-use COMMAND ${OUT}/v++ -std=c++20 -include-pch ${OUT}/pch-separate-value.pch -isystem ${SRC}/test/driver/pch-system -fsyntax-only ${SRC}/test/driver/pch-separate-value.cpp)
+vcc_test_properties(driver-pch-separate-value PROPERTIES LABELS "x86;fast" FIXTURES_SETUP pch-separate-value)
+vcc_test_properties(driver-pch-separate-value-use PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED pch-separate-value)
 # a named pipe keeps its name, so a quoted include is looked for beside it
 vcc_add_test(NAME driver-cxx-fifo COMMAND sh -c
   [=[rm -rf "$2" && mkdir -p "$2" && echo 'int beside;' > "$2/beside.h" && mkfifo "$2/main.cpp" || exit 1
