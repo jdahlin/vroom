@@ -2293,7 +2293,7 @@ void DeclarationRules::member_function_definition(
             return;
         }
         auto befriended = friend_function(
-            *meaning, *context.scope().owner()->as_class(), specifiers);
+            *meaning, *context.scope().owner()->as_class(), specifiers, true);
         if (!befriended)
             return;
         Function(*befriended)

@@ -549,7 +549,7 @@ void Lowering::try_statement(Statement s, FunctionBuilder &b,
             break;
         TryHandler made{.type = none_value, .at = b.label()};
         if (auto type = one.caught_type())
-            made.type = type_info(type->unqualified());
+            made.type = type_info(*type);
         try_handlers.append(made);
         region.count++;
     }

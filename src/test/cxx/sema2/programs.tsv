@@ -2505,9 +2505,12 @@ sema2-array-alignment	compiles
 sema2-array-bound-deduction	compiles
 sema2-array-bound-ordering	compiles
 sema2-array-captures	compiles
+sema2-array-filler	compiles
 sema2-array-new-bounds	compiles
+sema2-array-of-const-handler	compiles
 sema2-arrow-to-dependent-class	compiles
 sema2-assignment	compiles
+sema2-atomic-class-list	compiles
 sema2-atomic-expected-kept	compiles
 sema2-atomic-known-alignment	compiles
 sema2-attributes	compiles
@@ -2570,6 +2573,7 @@ sema2-class-template-deduction	compiles
 sema2-class-template-member-templates	compiles
 sema2-class-templates	compiles
 sema2-cleanup-pointer	compiles
+sema2-closure-pointer-in-template	compiles
 sema2-closures-of-default-arguments	compiles
 sema2-comma-temporary	compiles
 sema2-comparison-first-use	compiles
@@ -2628,6 +2632,7 @@ sema2-constructor-template	compiles
 sema2-constructors	compiles
 sema2-conversion-choice	compiles
 sema2-conversion-class-results	compiles
+sema2-conversion-function-ranking	compiles
 sema2-conversion-functions	compiles
 sema2-conversion-operands	compiles
 sema2-conversion-to-type-of-a-dependent-base	compiles
@@ -2706,6 +2711,7 @@ sema2-destructors	compiles
 sema2-diagnose-if-warning-group	compiles
 sema2-discarded-uses-nothing	compiles
 sema2-dump-struct	compiles
+sema2-dynamic-cast-rvalue-base	compiles
 sema2-elementwise-builtins-of-long-double	compiles
 sema2-elementwise-math	compiles
 sema2-ellipsis-constructors	compiles
@@ -2751,6 +2757,8 @@ sema2-friend-constrained-declaration	compiles
 sema2-friend-declared-template	compiles
 sema2-friend-deduced-return	compiles
 sema2-friend-default-arguments	compiles
+sema2-friend-defined-after-use	compiles
+sema2-friend-defines-declared-function	compiles
 sema2-friend-dependent	compiles
 sema2-friend-instance	compiles
 sema2-friend-lookup	compiles
@@ -2822,6 +2830,7 @@ sema2-lambda-in-rebuilt-expression	compiles
 sema2-lambda-target-pragma	compiles
 sema2-late-immediate	compiles
 sema2-list-initialization	compiles
+sema2-list-of-current-instantiation	compiles
 sema2-list-of-two-pointers	compiles
 sema2-literal-by-inherited-constructor	compiles
 sema2-literal-suffix-macro	compiles
@@ -2870,6 +2879,7 @@ sema2-member-template-defaults-pack	compiles
 sema2-member-template-head-names-class	compiles
 sema2-member-template-overload	compiles
 sema2-member-template-requires	compiles
+sema2-member-template-specialization-members	compiles
 sema2-member-templates-by-head	compiles
 sema2-member-templates-defined-outside	compiles
 sema2-member-templates	compiles
@@ -2928,8 +2938,11 @@ sema2-partial-own-arguments	compiles
 sema2-partial-specialization-const-reference	compiles
 sema2-partial-specialization-inline-namespace	compiles
 sema2-partial-specialization	compiles
+sema2-partial-specialization-converted-value	compiles
+sema2-partial-specialization-enclosing-type	compiles
 sema2-passed-by-target-rules	compiles
 sema2-placeholder-parameter-declarators	compiles
+sema2-placeholder-partial-specialization	compiles
 sema2-pointer-arithmetic	compiles
 sema2-pointers-to-members-held	compiles
 sema2-pointers-to-virtual-members	compiles
@@ -2954,6 +2967,7 @@ sema2-range-for-dependent-base	compiles
 sema2-range-for-dependent-bound	compiles
 sema2-range-for-of-current-instantiation	compiles
 sema2-range-for-over-member-class	compiles
+sema2-ranking-derived-before-references	compiles
 sema2-recorded-choices	compiles
 sema2-redeclared-expressions	compiles
 sema2-redeclared-functions	compiles
@@ -2985,8 +2999,10 @@ sema2-statement-forms	compiles
 sema2-static-assert-waits-for-instantiation	compiles
 sema2-static-cast-reference-conversion	compiles
 sema2-static-local-main	compiles
+sema2-static-member-definitions	compiles
 sema2-static-member-initialized-in-parentheses	compiles
 sema2-static-member-odr-use	compiles
+sema2-static-member-specialized-value	compiles
 sema2-static-member-type-access	compiles
 sema2-static-members-where-needed	compiles
 sema2-static-members	compiles
@@ -3050,6 +3066,7 @@ sema2-void-function	compiles
 sema2-void-t-function	compiles
 sema2-void-t	compiles
 sema2-void-value-initialization	compiles
+sema2-weak-import	compiles
 sema2-wide-assigned-once	compiles
 sema2-x86-header-signature	compiles
 sema2-x86-vector-builtins	compiles
@@ -3560,6 +3577,8 @@ temp.variadic.own-pack-before-pack	compiles
 template-aliases	compiles
 template-arg-mixin-members	compiles
 template-argument-greater-equal	compiles
+template-argument-list-closed-by-shift-token	compiles
+template-argument-list-closed-by-shift-token-first-analysis	compiles
 template-argument-local-static-inline-function	compiles
 template-argument-local-static-specialization	compiles
 template-argument-member-pointer-qualification	compiles

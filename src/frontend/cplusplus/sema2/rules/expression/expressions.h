@@ -437,12 +437,16 @@ class ExpressionRules
        left-operand op right-operand */
     struct BinaryOperands {
         SyntaxElement left, op, right;
+        SyntaxKind kind{};
     };
     template <class Operation>
     static BinaryOperands operands_of(Operation written)
     {
         auto parts = written.binary();
-        return {parts.left(), parts.op(), parts.right()};
+        return {.left = parts.left(),
+                .op = parts.op(),
+                .right = parts.right(),
+                .kind = written.kind()};
     }
     static Optional<BinaryOperands> binary_operands(SyntaxElement written);
     Analysed<Expression> binary_operation(BinaryOperands parts);

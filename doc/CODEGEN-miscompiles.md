@@ -128,6 +128,40 @@ Template:
 - **Class**: a scope that begins too early.
 - **Structure**: `open_loop` takes its mark when it is called; what is evaluated once comes first.
 
+### 2026-12-25 sema2 called `f(A &&)` for a C where `f(const B &)` is better
+- **Symptom**: found in review: another overload is called, silently; also `f(int &&)` for an enumeration whose underlying type is
+  `short` where `f(const short &)` is better.
+- **Reduced**: `struct A {}; struct B : A {}; struct C : B {}; int f(A &&); int f(const B &); int r = f(C());`
+- **Root cause**: `compare_standard` asked whether a reference binds an rvalue ([over.ics.rank]/3.2.3) before the rules of
+  paragraph 4, which /3.2.2 puts first.
+- **Why nothing caught it**: the ranking tests had one rule decide each call, never two that disagree.
+- **Fix and test**: paragraph 4's rules follow the ranks.  `cxx/run/sema2-ranking-derived-before-references.cpp`: a program without
+  the fix returns 1.
+- **Structure**: none: the order is the standard's text, now also the order of the code.
+
+### 2026-12-25 sema2 took a member template's partial specialization for a value of another type
+- **Symptom**: found in review: `M<long>::I<i2>` was the specialization for `auto (*P)(T, U)`, with `int i2(int, long)`.
+- **Reduced**: `template<class T> struct M { template<auto> struct I { static const int v = 0; }; template<class U, auto (*P)(T, U)>
+  struct I<P> { static const int v = 1; }; }; int i2(int, long); int r = M<long>::I<i2>::v;` was 1, clang's is 0.
+- **Root cause**: a value's type was matched against the parameter's declared type with the enclosing `T` still open.
+- **Why nothing caught it**: the tests had the partial specializations of namespace-scope templates, or values that fit.
+- **Fix and test**: the declared type with every argument in it must be the value's.
+  `cxx/run/sema2-partial-specialization-enclosing-type.cpp`: a program without the fix returns 2.
+- **Structure**: none.
+
+### 2026-12-25 `vm<int>>1` shifted (both C++ analyses)
+- **Symptom**: found in review: `vm<int>>1`, `vm` a variable template, was `vm<int> >> 1`; at every level and target, also in constant
+  expressions.
+- **Reduced**: `template<class T> int vm = 701; int f() { return vm<int>>1; }` returned 350; clang's 1 is `vm<int> > 1`.
+- **Root cause**: the parser ends the template-argument-list with the first `>` and makes a relational-expression of the second
+  ([temp.names]/3), but the tree's child is the whole token `>>`, which the analyses read the operator from.
+- **Why nothing caught it**: the tests of the split ended two lists with it; the tree's dump writes the second half as `>`.
+- **Fix and test**: `syntax_operator` tells the operator from the node's kind, for the mangler too (`rs` was in the names of
+  functions constrained by such an expression).
+  `cxx/run/template-argument-list-closed-by-shift-token.cpp`: a program without the fix returns the wrong value.
+- **Structure**: a tree child that stands for a part of a token and says so.  (`>=` and `>>=` no longer end a list: they are whole
+  tokens, and `vm<L<int>>=8` had become a shift.)
+
 ### 2026-12-25 Rust: a reference to a value made from parts of constants
 - **Symptom**: a reference that a function returns is to its own frame, at every level.  The
   first needs no destructor at all.  Found by review.

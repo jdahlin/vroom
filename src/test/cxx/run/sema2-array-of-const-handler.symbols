@@ -1,0 +1,14 @@
+_ZN5case13runEv global
+_ZN5case23runEv global
+_ZN5case33runEv global
+_ZN5case41fIiEEiv weak comdat
+_ZN5case43runEv global
+_ZTIA2_i weak comdat
+_ZTIA4_c weak comdat
+_ZTIPA4_Kc weak comdat
+_ZTIPA4_c weak comdat
+_ZTSA2_i weak comdat
+_ZTSA4_c weak comdat
+_ZTSPA4_Kc weak comdat
+_ZTSPA4_c weak comdat
+main global
