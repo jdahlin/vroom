@@ -134,7 +134,7 @@ constexpr auto shapes = std::to_array<Shape>({
     {.name = "shift-chain",
      .body = "v8:$T = $0 $x, $1;v9:$T = $2 v8, $3;$r v9",
      .pools = {"shl|lshr|ashr", "$S", "shl|lshr|ashr", "$S"},
-     .rewritten = {259, 229}},
+     .rewritten = {263, 236}},
     {.name = "shift-chain-flags",
      .body = "v8:$T = $0 $x, $1$3;v9:$T = $0 v8, $2$4;$r v9",
      .pools = {"shl", "1|8|31", "1|8|31", NO_WRAP, NO_WRAP},
