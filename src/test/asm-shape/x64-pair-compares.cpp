@@ -13,6 +13,11 @@
  * NO-MATCH: overlap: ucomiss|unpcklpd|movq\t%xmm\d+, %xmm|xmm14|\tj
  * MATCH: apart: \tcmpps \$2, %xmm\d+, %xmm\d+
  * NO-MATCH: apart: ucomiss
+ *
+ * One rectangle against many: it is loaded in front of the loop, as pairs too.
+ *
+ * MATCH: overlapping: \tcmpps \$1, %xmm\d+, %xmm\d+
+ * NO-MATCH: overlapping: ucomiss|movss|unpcklpd|unpcklps
  */
 struct Rect {
     float l, t, r, b;
@@ -43,4 +48,12 @@ extern "C" void apart(const Rect &x, const Rect &y)
     if (r <= l || b <= t)
         return;
     meet();
+}
+
+extern "C" int overlapping(const Rect *all)
+{
+    int count = 0;
+    for (int i = 0; i < 2048; i++)
+        count += overlap(all[0], all[i]);
+    return count;
 }

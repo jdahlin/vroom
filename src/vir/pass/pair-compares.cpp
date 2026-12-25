@@ -22,6 +22,9 @@
  * A chain that is a value (`return a && b;`) has `br J(v15)` in b1, and b3 is `br J(0)`: the one
  * compare is passed instead.
  *
+ * A number from in front of the loop that the test is in is paired there, once: the rectangle that
+ * all the others are held against.  Constants are a constant.
+ *
  * Everything but the second compare is computed in front of the first already; only what is
  * computed for these compares alone is taken, and only through an fmin, an fmax or arithmetic:
  * two compares of numbers from memory are as short as they are.  The lanes above the two are
@@ -29,12 +32,14 @@
  *
  * As LLVM's SLP vectorizer on a reduction of compares.
  */
+#include <algorithm>
 #include <array>
 #include <utility>
 
 #include "../vir-internal.h"
 #include "vir/alias.h"
 #include "vir/edit.h"
+#include "vir/loops.h"
 #include "vir/pass.h"
 #include "halves.h"
 
@@ -44,7 +49,15 @@ namespace vir
 namespace
 {
 
-constexpr uint32_t PAIRS_MAX = 64, PAIR_DEPTH_MAX = 4, PAIR_ARGUMENTS_MAX = 16;
+constexpr uint32_t PAIRS_MAX = 64, PAIR_DEPTH_MAX = 4, PAIR_ARGUMENTS_MAX = 16,
+                   OUTSIDE_MAX = 64;
+
+/* two values made in front of a loop, joined at the end of the block that makes the later one */
+struct Outside {
+    uint32_t x = 0, y = 0, block = 0;
+    bool loaded = false; /* two loads: one of 8 bytes gives both */
+    uint32_t made = 0;
+};
 
 struct PairCompare {
     uint32_t block = 0;
@@ -98,6 +111,65 @@ struct PairFinder {
     uint32_t first_quiet =
         0; /* nothing from here to the end of the block writes memory */
     uint32_t end = 0;
+    uint32_t block = 0;
+    vir::Loops loops = {};
+    std::array<Outside, OUTSIDE_MAX> outside = {};
+    uint32_t outside_count = 0;
+
+    uint32_t block_of(uint32_t v) const
+    {
+        uint32_t b = 0;
+
+        while (v >= f->blocks[b].first + f->blocks[b].insn_count)
+            b++;
+        return b;
+    }
+    uint32_t depth_of(uint32_t b) const
+    {
+        if (loops.inner[b] == VIR_BLOCK_NONE)
+            return 0;
+        return loops.loops[loops.inner[b]].depth;
+    }
+    /* where nothing to the end of block b writes memory */
+    uint32_t quiet_from(uint32_t b) const
+    {
+        const vir::Block &k = f->blocks[b];
+        uint32_t v = k.first + k.insn_count;
+
+        while (v > k.first + k.parameter_count &&
+               !vir::alias::may_write(f->insns[v - 1].op))
+            v--;
+        return v;
+    }
+    /* x and y, of any use, are made where the test's block is not repeated with them */
+    bool is_outside(uint32_t x, uint32_t y)
+    {
+        if (x < f->constant_count || y < f->constant_count)
+            return false;
+        for (uint32_t i = 0; i < outside_count; i++)
+            if (outside[i].x == x && outside[i].y == y)
+                return depth_of(outside[i].block) < depth_of(block);
+        const uint32_t b = std::max(block_of(x), block_of(y));
+        if (b >= block || depth_of(b) >= depth_of(block) ||
+            outside_count == OUTSIDE_MAX)
+            return false;
+        const vir::Insn &p = f->insns[x], &q = f->insns[y];
+        const uint32_t quiet = quiet_from(b);
+        outside[outside_count++] = Outside{
+            .x = x,
+            .y = y,
+            .block = b,
+            .loaded = p.op == vir::Op::Load && q.op == p.op && x >= quiet &&
+                      y >= quiet && loads_side_by_side(p, q)};
+        return true;
+    }
+    uint32_t outside_made(uint32_t x, uint32_t y) const
+    {
+        for (uint32_t i = 0; i < outside_count; i++)
+            if (outside[i].x == x && outside[i].y == y)
+                return outside[i].made;
+        return 0;
+    }
 
     bool same_base(uint32_t x, uint32_t y) const
     {
@@ -118,12 +190,15 @@ struct PairFinder {
                y_offset - x_offset == 4 && same_base(x_base, y_base);
     }
     /* x and y are the two lanes of a value that can be computed at the end of the block */
-    bool is_pair(uint32_t x, uint32_t y, uint32_t depth) const
+    bool is_pair(uint32_t x, uint32_t y, uint32_t depth)
     {
         const vir::Insn &p = f->insns[x], &q = f->insns[y];
 
-        if (x == y || p.op != q.op || p.type != vir::Type::F32 ||
-            q.type != vir::Type::F32 || x < first_quiet || y < first_quiet ||
+        if (p.type != vir::Type::F32 || q.type != vir::Type::F32)
+            return false;
+        if ((is_constant(p) && is_constant(q)) || is_outside(x, y))
+            return true;
+        if (x == y || p.op != q.op || x < first_quiet || y < first_quiet ||
             x >= end || y >= end || uses[x] != 1 || uses[y] != 1)
             return false;
         if (p.op == vir::Op::Load)
@@ -150,30 +225,47 @@ uint32_t address_make(const HalfBuilder &make, uint32_t v)
                      in.flags);
 }
 
+/* 8 bytes as the lanes 0 and 1, zeros above them */
+uint32_t lanes_make(const HalfBuilder &make, uint32_t both)
+{
+    const uint32_t twice =
+        make.insn(vir::Op::Vsplat, vir::Type::F64x2, both, 0, 0);
+    const uint32_t zero = make.insn(vir::Op::Fconst, vir::Type::F64, 0, 0, 0);
+
+    return make.as(
+        make.insn(vir::Op::Vinsert, vir::Type::F64x2, twice, zero, 1),
+        vir::Type::F32x4);
+}
+
+/* the 8 bytes at which load v reads the lower 4, as aligned as those are */
+uint32_t both_loaded(const HalfBuilder &make, uint32_t v)
+{
+    const vir::Insn from = make.ed->f->insns[v];
+    uint32_t alignment = VIR_INSN_FLAG_ALIGN_LOG2(from.flags);
+
+    if (!alignment)
+        alignment = 2;
+    return lanes_make(make,
+                      make.insn(vir::Op::Load, vir::Type::F64,
+                                address_make(make, from.a), 0, 0,
+                                static_cast<uint16_t>(3u | alignment << 4)));
+}
+
 /* the values x and y as lanes 0 and 1 */
-uint32_t pair_make(const HalfBuilder &make, uint32_t x, uint32_t y)
+uint32_t pair_make(const HalfBuilder &make, const PairFinder &finder,
+                   uint32_t x, uint32_t y)
 {
     const vir::Insn from = make.ed->f->insns[x];
-
-    if (from.op == vir::Op::Load) {
-        /* (8 bytes, as aligned as the lower 4 are) */
-        uint32_t alignment = VIR_INSN_FLAG_ALIGN_LOG2(from.flags);
-        if (!alignment)
-            alignment = 2;
-        const uint32_t both =
-            make.insn(vir::Op::Load, vir::Type::F64, address_make(make, from.a),
-                      0, 0, static_cast<uint16_t>(3u | alignment << 4));
-        const uint32_t twice =
-            make.insn(vir::Op::Vsplat, vir::Type::F64x2, both, 0, 0);
-        const uint32_t zero =
-            make.insn(vir::Op::Fconst, vir::Type::F64, 0, 0, 0);
-        return make.as(
-            make.insn(vir::Op::Vinsert, vir::Type::F64x2, twice, zero, 1),
-            vir::Type::F32x4);
-    }
     const vir::Insn second = make.ed->f->insns[y];
-    const uint32_t a = pair_make(make, from.a, second.a);
-    const uint32_t b = pair_make(make, from.b, second.b);
+
+    if (is_constant(from) && is_constant(second))
+        return lanes_make(make, make.pair(x, y, vir::Type::F64));
+    if (const uint32_t made = finder.outside_made(x, y))
+        return made;
+    if (from.op == vir::Op::Load)
+        return both_loaded(make, x);
+    const uint32_t a = pair_make(make, finder, from.a, second.a);
+    const uint32_t b = pair_make(make, finder, from.b, second.b);
     return make.insn(from.op, vir::Type::F32x4, a, b, 0, from.flags);
 }
 
@@ -222,20 +314,21 @@ bool pair_find(PairFinder &finder, uint32_t b, PairCompare *pair)
             continue;
         }
         finder.end = k.first + k.insn_count;
-        finder.first_quiet = finder.end;
-        while (finder.first_quiet > k.first + k.parameter_count &&
-               !vir::alias::may_write(f->insns[finder.first_quiet - 1].op))
-            finder.first_quiet--;
+        finder.first_quiet = finder.quiet_from(b);
+        finder.block = b;
         /* (which of them is the lower in memory) */
         const std::array<uint32_t, 2> in_order = {out.a, n.first};
         for (uint32_t low = 0; low < 2; low++) {
             const uint32_t c0 = in_order[low], c1 = in_order[1 - low];
             const vir::Insn &x = f->insns[c0], &y = f->insns[c1];
 
+            const uint32_t known = finder.outside_count;
             if (!PairFinder::is_operation(f->insns[x.a].op) ||
                 !PairFinder::is_operation(f->insns[x.b].op) ||
-                !finder.is_pair(x.a, y.a, 0) || !finder.is_pair(x.b, y.b, 0))
+                !finder.is_pair(x.a, y.a, 0) || !finder.is_pair(x.b, y.b, 0)) {
+                finder.outside_count = known;
                 continue;
+            }
             *pair = PairCompare{.block = b,
                                 .compare = {c0, c1},
                                 .to = to,
@@ -248,20 +341,15 @@ bool pair_find(PairFinder &finder, uint32_t b, PairCompare *pair)
     return false;
 }
 
-void pair_compare_make(vir::Editor &ed, const PairCompare &pair)
+/* the compare of both in place of block pair.block's terminator t */
+void pair_compare_make(const HalfBuilder &make, const PairFinder &finder,
+                       const PairCompare &pair)
 {
-    vir::Function *f = ed.f;
-    const vir::Block k = f->blocks[pair.block];
-    const uint32_t t = k.first + k.insn_count - 1;
+    vir::Function *f = make.ed->f;
     const vir::Insn x = f->insns[pair.compare[0]],
                     y = f->insns[pair.compare[1]];
-
-    ed.block_restart(pair.block);
-    for (uint32_t v = k.first; v < t; v++)
-        ed.copy(v);
-    const HalfBuilder make = {.ed = &ed, .at = t};
-    const uint32_t a = pair_make(make, x.a, y.a);
-    const uint32_t b = pair_make(make, x.b, y.b);
+    const uint32_t a = pair_make(make, finder, x.a, y.a);
+    const uint32_t b = pair_make(make, finder, x.b, y.b);
     const uint32_t lanes =
         make.as(make.insn(vir::Op::Vfcmp, vir::Type::I32x4, a, b, 0, x.flags),
                 vir::Type::I64x2);
@@ -296,6 +384,37 @@ void pair_compare_make(vir::Editor &ed, const PairCompare &pair)
               vir::extra_add(f, passed.data(), count));
 }
 
+/* writes block b again when it holds a pair or makes values for one */
+void block_make(vir::Editor &ed, PairFinder &finder, uint32_t b,
+                const PairCompare *pair)
+{
+    bool joins = false;
+
+    for (uint32_t i = 0; i < finder.outside_count; i++)
+        joins |= finder.outside[i].block == b;
+    if (!pair && !joins)
+        return;
+    const vir::Block k = ed.f->blocks[b];
+    const uint32_t t = k.first + k.insn_count - 1;
+    ed.block_restart(b);
+    for (uint32_t v = k.first; v < t; v++)
+        ed.copy(v);
+    const HalfBuilder make = {.ed = &ed, .at = t};
+    for (uint32_t i = 0; i < finder.outside_count; i++) {
+        Outside &o = finder.outside[i];
+        if (o.block != b)
+            continue;
+        if (o.loaded)
+            o.made = both_loaded(make, o.x);
+        else
+            o.made = lanes_make(make, make.pair(o.x, o.y, vir::Type::F64));
+    }
+    if (pair)
+        pair_compare_make(make, finder, *pair);
+    else
+        ed.copy(t);
+}
+
 } // namespace
 
 bool pair_compares_run(vir::Function *f, vir::PassContext *ctx)
@@ -303,7 +422,10 @@ bool pair_compares_run(vir::Function *f, vir::PassContext *ctx)
     std::array<PairCompare, PAIRS_MAX> pairs;
     uint32_t count = 0;
 
-    if ((f->flags & vir::VirFunctionFlagFenv) || !vir::cfg_build(f))
+    PairFinder finder = {.f = f, .uses = f->scratch};
+
+    if ((f->flags & vir::VirFunctionFlagFenv) ||
+        !vir::loops_build(f, &finder.loops))
         return false;
     for (uint32_t v = 0; v < f->insn_count; v++)
         f->scratch[v] = 0;
@@ -315,15 +437,19 @@ bool pair_compares_run(vir::Function *f, vir::PassContext *ctx)
             f->scratch[*o]++;
     }
     /* (two pairs share no block: the second compare's holds nothing that is a pair) */
-    PairFinder finder = {.f = f, .uses = f->scratch};
     for (uint32_t b = 0; b < f->block_count && count < PAIRS_MAX; b++)
         if (pair_find(finder, b, &pairs[count]))
             count++;
     if (!count)
         return false;
     vir::Editor ed(f);
-    for (uint32_t i = 0; i < count; i++)
-        pair_compare_make(ed, pairs[i]);
+    uint32_t next = 0;
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const PairCompare *pair = nullptr;
+        if (next < count && pairs[next].block == b)
+            pair = &pairs[next++];
+        block_make(ed, finder, b, pair);
+    }
     ctx->changes += ed.changes;
     if (!ed.finish())
         return false;
