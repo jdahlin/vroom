@@ -49,12 +49,24 @@ CC_PRIVATE void *heap_allocate(cc::Context *c, size_t n)
     return r;
 }
 
+void *HeapTableAllocator::allocate(size_t bytes) const
+{
+    return cc::heap_allocate(context, bytes);
+}
+
+void *HeapTableAllocator::allocate_zeroed(size_t bytes) const
+{
+    void *p = cc::heap_allocate(context, bytes);
+    memset(p, 0, bytes);
+    return p;
+}
+
 /* ---------------- driver ---------------- */
 
 CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
                                       const cc::Options *o)
 {
-    memset(c, 0, sizeof(*c));
+    memset(static_cast<void *>(c), 0, sizeof(*c));
     c->ptr_lo = 1;
     c->p = p;
     c->ext_off = -1; /* (cc_extension_is_enabled: computed at its first use) */
@@ -97,7 +109,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
     c->tlasm = static_cast<uint32_t *>(port::job_region_acquire(
         &cc::regions[14], static_cast<size_t>(1) << 24, "cc.tlasm"));
     c->heap = c->hp = static_cast<char *>(port::job_region_acquire(
-        &cc::regions[15], static_cast<size_t>(1) << 32, "cc.heap"));
+        &cc::regions[15], static_cast<size_t>(1) << 31, "cc.heap"));
     c->ptrc = static_cast<uint32_t *>(port::job_region_acquire(
         &cc::regions[16], static_cast<size_t>(1) << 30, "cc.ptrc"));
     c->span = static_cast<pp::DiagSpan *>(port::job_region_acquire(
@@ -110,7 +122,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
         &cc::regions[20], static_cast<size_t>(1) << 31, "cc.lzs"));
     c->paren = static_cast<cc::NodeParentheses *>(port::job_region_acquire(
         &cc::regions[21], static_cast<size_t>(1) << 30, "cc.paren"));
-    c->hend = c->heap + (static_cast<size_t>(1) << 32);
+    c->hend = c->heap + (static_cast<size_t>(1) << 31);
 #if VCC_ASAN
     c->heap_poisoned = c->heap;
 #endif
@@ -120,14 +132,14 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
         cc::heap_allocate(c, c->capdops * sizeof(cc::DeclaratorOperation)));
     c->ndops = 0;
     cc::record_scratch_thread.n = 0;
-    c->tyhcap = 1 << 16;
-    c->tyhash = static_cast<uint32_t *>(
-        cc::heap_allocate(c, c->tyhcap * sizeof(uint32_t)));
-    memset(c->tyhash, 0, c->tyhcap * sizeof(uint32_t));
-    c->fnhcap = 1 << 14;
-    c->fnhash = static_cast<uint32_t *>(
-        cc::heap_allocate(c, c->fnhcap * sizeof(uint32_t)));
-    memset(c->fnhash, 0, c->fnhcap * sizeof(uint32_t));
+    const cc::HeapTableAllocator heap{c};
+    c->string_index = cc::HeapIndex(heap);
+    c->psabi_calls = decltype(c->psabi_calls)(heap);
+    c->prototype_tags = decltype(c->prototype_tags)(heap);
+    c->type_index = cc::HeapIndex(heap);
+    c->type_index.reserve(1 << 13);
+    c->function_type_index = cc::HeapIndex(heap);
+    c->function_type_index.reserve(1 << 11);
     /* index 0 of every table is "none" */
     c->nsym = c->nnode = c->types.ntag = c->nlabel = c->nattr = c->nstr = 1;
     memset(c->cplx, 0, sizeof(c->cplx));
@@ -150,15 +162,9 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
         c->types.ty[k].canon = static_cast<uint32_t>(k);
         c->types.nty++;
     }
-    for (int k = 0; k < cc::AstTypePointer;
-         k++) { /* make them findable by cc_type_intern */
-        uint32_t h = cc::type_hash(&c->types.ty[k]), m = c->tyhcap - 1, i = 0;
-
-        for (i = h & m; c->tyhash[i]; i = (i + 1) & m)
-            ;
-        if (k)
-            c->tyhash[i] = static_cast<uint32_t>(k);
-    }
+    for (uint32_t k = 1; k < cc::AstTypePointer;
+         k++) /* make them findable by cc_type_intern */
+        c->type_index.insert(cc::type_hash(&c->types.ty[k]), k);
     int selected = 0;
     if (o->target == pp::PpWin64) {
         selected = cc::AstTypeUnsignedLongLong;
@@ -381,10 +387,10 @@ CC_PRIVATE void translation_unit_free(cc::Context *c)
     port::job_region_release(&cc::regions[21],
                              CC_TRANSLATION_UNIT_USED_BYTES(
                                  c->nnode, c->paren)); /* indexed by node */
-    free(c->cases);
-    free(c->pweak);
+    c->cases.release();
+    c->pweak.release();
     free(c->utd);
-    free(c->rtq);
+    c->rtq.release();
 #undef CC_TRANSLATION_UNIT_USED_BYTES
     port::job_region_pool_give(&cc::region_pool, cc::regions);
     cc::regions = nullptr;
@@ -449,9 +455,9 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
     if (getenv("VCC_TEST_VBUG") != nullptr)
         [[unlikely]] /* test hook: vcc-driver.py, an internal error in a job */
         VBUG("VCC_TEST_VBUG");
-    c->drb = nullptr, c->ndrb = c->cdrb = 0;
+    c->drb = {};
     if (cc::replay_coverage_is_active())
-        cc::replay_coverage_boundary(c), c->ndrb = 0; /* (allocates) */
+        c->drb.reserve(4096); /* (its memory: the coverage is on) */
     cc::replay_region_begin(c);
     if (!setjmp(c->bail)) {
         driver::declaration_cache_begin(c);
@@ -459,7 +465,7 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
         c->ntk = 1;
         cc::translation_unit_parse(c);
         cc::lazy_body_closure(c);
-        if (c->npweak) [[unlikely]]
+        if (!c->pweak.empty()) [[unlikely]]
             cc::pragma_weak_finish(c);
         /* clang: a tentative definition of a never completed struct/union/enum */
         for (uint32_t i = 1; i < c->nsym; i++) {
@@ -493,7 +499,7 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
     if (o->emit && !c->errors && !pp::error_count(p))
         c->errors += codegen_unit_emit(c, o);
     errors = c->errors;
-    if (c->drb)
+    if (c->drb.data())
         cc::replay_coverage_finish(c);
     cc::replay_region_end(c);
     driver::declaration_cache_end(c);
@@ -507,7 +513,7 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
 
 CC_PRIVATE void translation_unit_parse(cc::Context *c)
 {
-    cc::RecoveryPoint r;
+    cc::RecoveryPoint r{};
 
     if (CC_RECOVERY_ARM(c, &r))
         cc::recovery_restore(
@@ -518,7 +524,7 @@ CC_PRIVATE void translation_unit_parse(cc::Context *c)
             cc::replay_region_close(
                 c); /* (a recording open; before a snapshot can be taken) */
         driver::declaration_cache_boundary(c);
-        if (c->drb) [[unlikely]]
+        if (c->drb.data()) [[unlikely]]
             cc::replay_coverage_boundary(c);
         if (c->dr && cc::replay_boundary(c)) [[unlikely]]
             continue; /* replayed: at a boundary again */

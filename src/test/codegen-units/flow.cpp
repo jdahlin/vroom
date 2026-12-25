@@ -79,7 +79,7 @@ uint32_t random_word(uint32_t *state)
 int test_main()
 {
     EmFlowGraph graph = {.blocks=0};
-    EmFlowLive live = {.in=nullptr};
+    EmFlowLive live = {};
     /* Diamond with a loop, duplicate edge, disconnected self-loop and exit. */
     const std::array<EmFlowEdge, 7> edges = {{{.from=0,.to=1},{.from=0,.to=2},{.from=1,.to=3},{.from=2,.to=3},{.from=3,.to=1},{.from=4,.to=4},{.from=0,.to=1}}};
     const std::array<EmFlowTransfer, 6> transfers = {{
@@ -141,8 +141,8 @@ int test_main()
     }
     em_flow_graph_free(&graph);
     em_flow_live_free(&live);
-    assert(!graph.valid && !graph.storage && !graph.capacity);
-    assert(!live.valid && !live.in && !live.out && !live.queue && !live.queued && !live.capacity);
+    assert(!graph.valid && !graph.storage.data() && !graph.storage.capacity());
+    assert(!live.valid && !live.in.data() && !live.out.data() && !live.queue.data() && !live.queued.data());
     return 0;
 }
 } // namespace codegen

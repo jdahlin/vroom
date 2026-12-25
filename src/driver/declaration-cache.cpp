@@ -24,6 +24,7 @@
  */
 #include <type_traits>
 #include <array>
+#include "common/hash.h"
 #include "port/memory.h"
 #include "port/sync.h"
 #include <atomic>
@@ -75,7 +76,8 @@ struct SnapshotArray {
 
 struct Snapshot {
     cc::Context state; /* the scalar state; pointers into the heap as offsets */
-    std::array<driver::SnapshotArray, driver::DriverSnapshotArrayCount> arrays;
+    std::array<driver::SnapshotArray, driver::DriverSnapshotArrayCount>
+        arrays{};
 };
 
 struct SnapshotNode {
@@ -306,9 +308,17 @@ static void snapshot_state_translate(driver::SnapshotCoder *k, cc::Context *s,
     ((x) = (std::remove_reference_t<                                           \
             decltype(x)>)(enc ? driver::snapshot_pointer_encode(k, (x))        \
                               : driver::snapshot_pointer_decode(k, (x))))
-    P(s->ptag);
-    P(s->tyhash);
-    P(s->fnhash); /* (dops: the TU keeps its own, see driver_snapshot_restore) */
+    cc::HeapTableAllocator heap{nullptr};
+    if (!enc)
+        heap.context = s;
+    auto translated = [&]<typename Slot>(Slot *slots) {
+        P(slots);
+        return slots;
+    };
+    s->type_index.relocate(translated, heap);
+    s->function_type_index.relocate(
+        translated,
+        heap); /* (dops: the TU keeps its own, see driver_snapshot_restore) */
     for (uint32_t i = 0; i < CC_DIRECTORY_COUNT; i++) {
         P(s->odir[i]);
         P(s->tdir[i]);
@@ -362,7 +372,7 @@ static driver::Snapshot *snapshot_take(const cc::Context *c,
     const driver::Snapshot *par = driver::snapshot_ancestor_find(n);
     size_t sz[driver::DriverSnapshotArrayCount],
         tot = 0, off[driver::DriverSnapshotArrayCount];
-    std::array<char *, driver::DriverSnapshotArrayCount> img;
+    std::array<char *, driver::DriverSnapshotArrayCount> img{};
     driver::SnapshotCoder k = {.heap = c->heap,
                                .heap_size =
                                    static_cast<size_t>(c->hp - c->heap),
@@ -391,6 +401,8 @@ static driver::Snapshot *snapshot_take(const cc::Context *c,
             return nullptr;
         }
     }
+    /* (ASan: the heap is copied whole, with what was released in it) */
+    common::asan_unpoison(c->heap, sz[driver::DriverSnapshotArrayHeap]);
     for (int a = 0; a < driver::DriverSnapshotArrayCount; a++) {
         size_t m = 0;
 
@@ -467,7 +479,7 @@ static void snapshot_restore(cc::Context *c, const driver::Snapshot *s,
                                .target_heap = c->heap,
                                .location_base = base,
                                .failed = false};
-    std::array<char *, driver::DriverSnapshotArrayCount> img;
+    std::array<char *, driver::DriverSnapshotArrayCount> img{};
 
     /* ASan: the heap past this TU's first allocations is poisoned */
     common::asan_unpoison(c->heap,
@@ -515,8 +527,7 @@ static void snapshot_restore(cc::Context *c, const driver::Snapshot *s,
     c->span = keep.span, c->paren = keep.paren;
     c->lzt = keep.lzt, c->lzf = keep.lzf, c->lzs = keep.lzs;
     /* malloc'd and per TU: the snapshot's would be shared (and realloc'ed) by every TU restoring it */
-    c->cases = keep.cases, c->ncase = keep.ncase, c->capcase = keep.capcase,
-    c->case_base = keep.case_base;
+    c->cases = keep.cases, c->case_base = keep.case_base;
     c->heap = keep.heap, c->hend = keep.hend, c->ptrc = keep.ptrc;
     c->hp = c->heap + s->arrays[driver::DriverSnapshotArrayHeap].bytes;
 #if VCC_ASAN
@@ -528,14 +539,15 @@ static void snapshot_restore(cc::Context *c, const driver::Snapshot *s,
     common::asan_poison(c->hp, (size_t)(c->heap_poisoned - c->hp));
 #endif
     c->dc = keep.dc;
-    c->drb = keep.drb, c->ndrb = keep.ndrb,
-    c->cdrb = keep.cdrb; /* (VCC_DRCOV: this TU's) */
+    c->drb = keep.drb; /* (VCC_DRCOV: this TU's) */
     c->dr = keep.dr, c->dr_on = keep.dr_on;
     /* (a list in the recording TU's heap, not translated: -Wpsabi reports a
        prefix definition's result at its name) */
     c->psabi_sites = keep.psabi_sites;
-    c->psabi_table = nullptr, c->psabi_table_size = 0, c->psabi_table_count = 0,
-    c->psabi_table_seen = nullptr;
+    const cc::HeapTableAllocator heap{c};
+    c->psabi_calls = decltype(c->psabi_calls)(heap);
+    c->prototype_tags = decltype(c->prototype_tags)(heap);
+    c->psabi_calls_seen = nullptr;
     c->dops = keep.dops,
     c->ndops = keep.ndops; /* (scratch in this TU's heap) */
     c->next_n = 0,
@@ -556,12 +568,9 @@ static void snapshot_restore(cc::Context *c, const driver::Snapshot *s,
    of them key the trie, plus emit (code generation keeps more per decl) */
 static uint64_t snapshot_options_signature(const cc::Options *o)
 {
-    const auto *p = reinterpret_cast<const unsigned char *>(o);
-    uint64_t h = 1469598103934665603ull;
-
-    for (size_t i = 0; i < offsetof(cc::Options, outfd); i++)
-        h = (h ^ p[i]) * 1099511628211ull;
-    return (h ^ static_cast<uint64_t>(o->emit)) * 1099511628211ull;
+    return common::hash_combine(
+        common::hash_fnv1a(o, offsetof(cc::Options, outfd)),
+        static_cast<uint64_t>(o->emit));
 }
 
 static driver::SnapshotNode *snapshot_root_get(uint64_t sig)

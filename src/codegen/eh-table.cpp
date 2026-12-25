@@ -171,7 +171,7 @@ VPRIV uint32_t codegen_eh_action_record(CodegenContext *e, CodegenEhLsda *l,
 
 /* the LSDA's header: the LPStart encoding, the ttype_encoding and (with a type table) TType's
    offset, the call_site_encoding and the call-site table's length */
-VPRIV void codegen_lsda_header_append(common::Tbuf *b, const CodegenEhLsda *l,
+VPRIV void codegen_lsda_header_append(common::Buffer *b, const CodegenEhLsda *l,
                                       uint32_t id)
 {
     constexpr unsigned lpstart_encoding = dwarf::DW_EH_PE_omit;
@@ -182,7 +182,7 @@ VPRIV void codegen_lsda_header_append(common::Tbuf *b, const CodegenEhLsda *l,
 
     common::vtext_string_append(b, "\t.p2align\t2\n");
     if (l->ttype_count || l->exception_specs_size)
-        common::vtext_format_append(
+        common::buffer_format_append(
             b,
             ".Lvcclsda%u:\n\t.byte\t%u\n\t.byte\t%u\n\t.uleb128 "
             ".Lvccttb%u-.Lvccttr%u\n.Lvccttr%u:\n\t.byte\t%u\n\t.uleb128 "
@@ -190,7 +190,7 @@ VPRIV void codegen_lsda_header_append(common::Tbuf *b, const CodegenEhLsda *l,
             id, lpstart_encoding, ttype_encoding, id, id, id,
             call_site_encoding, id, id, id);
     else
-        common::vtext_format_append(
+        common::buffer_format_append(
             b,
             ".Lvcclsda%u:\n\t.byte\t%u\n\t.byte\t%u\n\t.byte\t%u\n"
             "\t.uleb128 .Lvcccse%u-.Lvcccsb%u\n.Lvcccsb%u:\n",
@@ -200,26 +200,26 @@ VPRIV void codegen_lsda_header_append(common::Tbuf *b, const CodegenEhLsda *l,
 
 /* the action table, the type table (its entries last first) and the exception
    specification table (HP 7.6, 7.7) */
-VPRIV void codegen_lsda_tables_append(common::Tbuf *b, cc::Context *c,
+VPRIV void codegen_lsda_tables_append(common::Buffer *b, cc::Context *c,
                                       const CodegenEhLsda *l, uint32_t id)
 {
-    common::vtext_format_append(b, ".Lvcccse%u:\n", id);
+    common::buffer_format_append(b, ".Lvcccse%u:\n", id);
     if (!l->ttype_count && !l->exception_specs_size)
         return;
     for (auto action : common::vspan(l->action_table, l->action_table_size))
-        common::vtext_format_append(b, "\t.byte\t%u\n", action);
+        common::buffer_format_append(b, "\t.byte\t%u\n", action);
     common::vtext_string_append(b, "\t.p2align\t2\n");
     /* entry i (1-based) is i words in front of the table's base: the last first */
     for (uint32_t i = l->ttype_count; i > 0; i--) {
         if (!l->ttype_entries[i - 1])
             common::vtext_string_append(b, "\t.long\t0\n");
         else
-            common::vtext_format_append(b, "\t.long\t.Lvccty%u_%u-.\n", id, i);
+            common::buffer_format_append(b, "\t.long\t.Lvccty%u_%u-.\n", id, i);
     }
-    common::vtext_format_append(b, ".Lvccttb%u:\n", id);
+    common::buffer_format_append(b, ".Lvccttb%u:\n", id);
     /* the exception specifications follow the base */
     for (auto spec : common::vspan(l->exception_specs, l->exception_specs_size))
-        common::vtext_format_append(b, "\t.byte\t%u\n", spec);
+        common::buffer_format_append(b, "\t.byte\t%u\n", spec);
     /* the indirect cells: the type_info's address, a data relocation */
     for (uint32_t i = 1; i <= l->ttype_count; i++) {
         if (!l->ttype_entries[i - 1])
@@ -228,7 +228,7 @@ VPRIV void codegen_lsda_tables_append(common::Tbuf *b, cc::Context *c,
         if (!CODEGEN_IS_WIN64(c))
             common::vtext_string_append(
                 b, "\t.pushsection\t.data.rel.ro,\"aw\",@progbits\n");
-        common::vtext_format_append(
+        common::buffer_format_append(
             b, "\t.p2align\t3\n.Lvccty%u_%u:\n\t.quad\t", id, i);
         codegen_symbol_name_append(c, b, l->ttype_entries[i - 1]);
         common::vtext_char_append(b, '\n');

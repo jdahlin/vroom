@@ -18,7 +18,7 @@ VPRIV bool walk_type_is_in_memory(
     cc::AstQualifiedType
         t); /* values of t are held by address (records, arrays, x87 long double) */
 VPRIV void codegen_constructor_entry_append(
-    cc::Context *c, common::Tbuf *b, uint32_t s,
+    cc::Context *c, common::Buffer *b, uint32_t s,
     bool fini); /* arch/a64/codegen/func.cpp (shared) */
 VPRIV bool walk_type_is_signed(cc::Context *c, cc::AstQualifiedType t);
 

@@ -29,7 +29,7 @@ namespace vtest_suite
 Probe &probe_add(Case *c, const char *const *argv, int argc,
                  const char *expect_path)
 {
-    Probe &p = c->probes.add();
+    Probe &p = c->probes.emplace_back();
     p.compile.argv = static_cast<char **>(
         calloc(static_cast<size_t>(argc) + 2, sizeof(char *)));
     for (int i = 0; i < argc; i++)
@@ -52,8 +52,8 @@ struct Result {
 
 struct Run {
     const Options *options = nullptr;
-    Array<Case> *cases = nullptr;
-    Array<Result> *results = nullptr;
+    common::vector<Case> *cases = nullptr;
+    common::vector<Result> *results = nullptr;
     const char *directory = nullptr;
 };
 Run run_state;
@@ -82,7 +82,7 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
     /* reuse per-thread scratch files for stdout/stderr when p.verify doesn't need named files on disk */
     static thread_local int scratch_out = -1, scratch_err = -1;
     bool keep_files = false;
-    for (int k = 0; k < c.probes.n; k++)
+    for (int k = 0; k < std::ssize(c.probes); k++)
         keep_files |= c.probes[k].verify_reads_streams;
     char *out_path = nullptr;
     char *err_path = nullptr;
@@ -107,33 +107,33 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
                 port::file_seek(fd, 0, SEEK_SET);
         }
     }
-    Array<char *> argv;
-    argv.add() = p.compile.argv[0];
+    common::vector<char *> argv;
+    argv.push_back(p.compile.argv[0]);
     if (extra_flag)
-        argv.add() = const_cast<char *>(extra_flag);
+        argv.push_back(const_cast<char *>(extra_flag));
     for (int i = 1; i < p.compile.argc; i++) {
         if (!strcmp(p.compile.argv[i], "@OBJECT@"))
-            argv.add() = text_format("%s/%s.obj", run_state.directory, c.id);
+            argv.push_back(text_format("%s/%s.obj", run_state.directory, c.id));
         else if (!strcmp(p.compile.argv[i], "@ASSEMBLY@"))
-            argv.add() = text_format("%s/%s.s", run_state.directory, c.id);
+            argv.push_back(text_format("%s/%s.s", run_state.directory, c.id));
         else if (!strcmp(p.compile.argv[i], "@THIRD_OBJECT@"))
-            argv.add() =
-                text_format("%s/%s.third.obj", run_state.directory, c.id);
+            argv.push_back(
+                text_format("%s/%s.third.obj", run_state.directory, c.id));
         else if (!strcmp(p.compile.argv[i], "@ALT_OBJECT@"))
-            argv.add() =
-                text_format("%s/%s.alt.obj", run_state.directory, c.id);
+            argv.push_back(
+                text_format("%s/%s.alt.obj", run_state.directory, c.id));
         else
-            argv.add() = p.compile.argv[i];
+            argv.push_back(p.compile.argv[i]);
     }
-    argv.add() = nullptr;
-    Array<char *> env;
-    for (int i = 0; i < p.environment.n; i++)
-        env.add() = p.environment.v[i];
-    env.add() = nullptr;
+    argv.push_back(nullptr);
+    common::vector<char *> env;
+    for (int i = 0; i < std::ssize(p.environment); i++)
+        env.push_back(p.environment[i]);
+    env.push_back(nullptr);
     driver::Environment e = {
         .cwd = cwd, .outfd = out_fd, .errfd = err_fd, .direct_output = true};
-    if (p.environment.n)
-        e.envp = env.v;
+    if (!p.environment.empty())
+        e.envp = env.data();
     Captured r;
     if (p.link) {
         /* vlink in this process, as vtest build does: the arguments are vlink's, relative to cwd */
@@ -148,16 +148,19 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
             FILE *out = fdopen(dup(out_fd), "a");
             /* (objcopy and nm keep their state in globals: one at a time) */
             static port::Mutex tools = PORT_MUTEX_INIT;
-            if (!strcmp(argv.v[0], "vobjcopy")) {
+            if (!strcmp(argv[0], "vobjcopy")) {
                 port::mutex_lock(&tools);
-                r.status = ld::objcopy_main(argv.n - 1, argv.v, dir.dir(), err);
+                r.status = ld::objcopy_main(static_cast<int>(argv.size()) - 1,
+                                            argv.data(), dir.dir(), err);
                 port::mutex_unlock(&tools);
-            } else if (!strcmp(argv.v[0], "vnm")) {
+            } else if (!strcmp(argv[0], "vnm")) {
                 port::mutex_lock(&tools);
-                r.status = ld::nm_main(argv.n - 1, argv.v, dir.dir(), out, err);
+                r.status = ld::nm_main(static_cast<int>(argv.size()) - 1,
+                                       argv.data(), dir.dir(), out, err);
                 port::mutex_unlock(&tools);
             } else
-                r.status = ld::ld_main(argv.n - 1, argv.v, dir.dir(), err, out);
+                r.status = ld::ld_main(static_cast<int>(argv.size()) - 1,
+                                       argv.data(), dir.dir(), err, out);
             if (out)
                 fclose(out);
         }
@@ -168,7 +171,8 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
         if (keep_files)
             err_fd = -1;
     } else {
-        r.status = driver::job_run(argv.n - 1, argv.v, &e);
+        r.status =
+            driver::job_run(static_cast<int>(argv.size()) - 1, argv.data(), &e);
         if (keep_files)
             close(err_fd);
     }
@@ -573,7 +577,7 @@ void judge_case_body(size_t k)
     double started = port::clock_seconds();
     char *combined = text_dup("");
     const char *combined_path = nullptr;
-    for (int i = 0; i < c.probes.n && r.ok; i++) {
+    for (int i = 0; i < std::ssize(c.probes) && r.ok; i++) {
         Probe &p = c.probes[i];
         char *detail = nullptr;
         if (p.checks & check_fix_converges) {
@@ -791,20 +795,21 @@ void judge_case(void *, size_t k)
     (*run_state.results)[static_cast<int>(k)].judged = true;
 }
 
-void junit_write(const Options &o, const char *suite, Array<Case> &cases,
-                 Array<Result> &results, double seconds)
+void junit_write(const Options &o, const char *suite,
+                 common::vector<Case> &cases, common::vector<Result> &results,
+                 double seconds)
 {
     FILE *f = fopen(o.junit, "w");
     if (!f)
         return;
     int failures = 0;
-    for (int i = 0; i < results.n; i++)
+    for (int i = 0; i < std::ssize(results); i++)
         failures += !results[i].ok;
     fprintf(f, R"(<?xml version="1.0"?>
 <testsuite name="%s" tests="%d" failures="%d" time="%.3f">
 )",
-            suite, cases.n, failures, seconds);
-    for (int i = 0; i < cases.n; i++) {
+            suite, static_cast<int>(cases.size()), failures, seconds);
+    for (int i = 0; i < std::ssize(cases); i++) {
         fprintf(f, R"(<testcase name="%s" time="%.3f")", cases[i].name,
                 results[i].milliseconds / 1000);
         if (results[i].ok) {
@@ -827,14 +832,14 @@ void junit_write(const Options &o, const char *suite, Array<Case> &cases,
 
 } // namespace
 
-int snapshot_run(const Suite &suite, const Options &o, Array<Case> &cases,
-                 int dropped, double started)
+int snapshot_run(const Suite &suite, const Options &o,
+                 common::vector<Case> &cases, int dropped, double started)
 {
     /* suite_main made the directory (empty) before collecting: a suite's generated inputs are in it */
     const char *directory = o.out_directory;
-    Array<Result> results;
-    for (int i = 0; i < cases.n; i++)
-        results.add();
+    common::vector<Result> results;
+    for (int i = 0; i < std::ssize(cases); i++)
+        results.emplace_back();
     run_state = {.options = &o,
                  .cases = &cases,
                  .results = &results,
@@ -846,17 +851,16 @@ int snapshot_run(const Suite &suite, const Options &o, Array<Case> &cases,
                     o.record);
             return 2;
         }
-        for (int i = 0; i < cases.n; i++)
+        for (int i = 0; i < std::ssize(cases); i++)
             run_record_case(&record, cases[i].name);
         fflush(record.file);
     }
     port::task_budget_set(o.jobs);
     double ran0 = port::clock_seconds();
-    port::task_parallel_for(static_cast<size_t>(cases.n), o.jobs, judge_case,
-                            nullptr, 0);
+    port::task_parallel_for(cases.size(), o.jobs, judge_case, nullptr, 0);
     double ran = port::clock_seconds();
     int pass = 0, fail = 0, xfail = 0, xpass = 0, not_run = 0;
-    for (int i = 0; i < cases.n; i++) {
+    for (int i = 0; i < std::ssize(cases); i++) {
         Case &c = cases[i];
         if (results[i].skipped) {
             dropped++;

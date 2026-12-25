@@ -4,11 +4,6 @@
 #include "codegen/rec/slots.cpp"
 namespace codegen
 {
-/* the file alone: the job's failure path is not linked */
-} // namespace codegen
-namespace common { void out_of_memory() { abort(); } }
-namespace codegen
-{
 namespace
 {
 struct TestAccess {
@@ -49,7 +44,7 @@ void check(RecordSlotCells *s, TestAccess *a, unsigned n, unsigned escaped)
 } // namespace
 int test_main()
 {
-    RecordSlotCells s={.allocations=nullptr};
+    RecordSlotCells s={};
     /* Offset reuse is not allocation identity. Adjacent cells do not overlap.
      * Width changes and containment invalidate all intersecting exact cells.
      * An observable (ID 0) TestAccess poisons even a cell with no surviving load.
@@ -72,7 +67,7 @@ int test_main()
     std::array<TestAccess, 8> poison = {{ {.id=1,.off=4,.size=4},{.id=2,.off=8,.size=4},{.id=0,.off=0,.size=1},{.id=0,.off=0,.size=1},
                            {.id=0,.off=0,.size=8},{.id=0,.off=0,.size=8},{.id=0,.off=8,.size=1},{.id=0,.off=8,.size=1} }};
     check(&s,poison.data(),poison.size(),0);
-    assert(s.write_count == 3);
+    assert(s.writes.size() == 3);
     check(&s,written.data(),written.size(),(1u<<7)|(1u<<8));
     assert(record_slot_find(&s,3,16,8)==0);
     assert(record_slot_find(&s,2,-16,4)==0);
@@ -128,7 +123,7 @@ int test_main()
     record_slot_collect(&s,1,-8,8); /* first range repeated after transition */
     assert(record_slot_finish(&s));
     assert(record_slot_find(&s,1,-8,8) && record_slot_find(&s,1,0,8));
-    free(s.allocations); free(s.cells); free(s.writes); free(s.write_ends); free(s.flags);
+    s.allocations.release(); s.cells.release(); s.writes.release(); s.write_ends.release(); s.flags.release();
     return 0;
 }
 } // namespace codegen

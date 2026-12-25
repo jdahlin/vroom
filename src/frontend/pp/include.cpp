@@ -1,4 +1,5 @@
 /* vcc preprocessor: include search, entering files, #include */
+#include "common/hash.h"
 #include "port/path.h"
 #include <atomic>
 #include "port/fd.h"
@@ -46,7 +47,7 @@ static inline const char *include_answer_key(const struct pp::IncludeAnswer *p)
 VPRIV char *string_copy(pp::Context *p, const char *s, size_t n)
 {
     char *d =
-        static_cast<char *>(common::arena_alloc(&p->permanent_region, n + 1));
+        static_cast<char *>(common::region_alloc(&p->permanent_region, n + 1));
 
     memcpy(d, s, n);
     d[n] = 0;
@@ -414,13 +415,13 @@ include_find_at(pp::Context *p, const pp::PpContext *from, const char *name,
     kp = (kl + 8) & ~static_cast<size_t>(7);
     memset(kb + kl, 0, 8);
     fsig = p->search_path_signatures[p->options->ndirs];
-    h = (static_cast<uint64_t>(sig) << 32 ^
-         (static_cast<uint64_t>(static_cast<uint32_t>(mode)) << 17) ^ kl) +
-        static_cast<uint64_t>(fsig) * 0xD6E8FEB86659FD93ull;
+    h = common::hash_combine(
+        fsig, static_cast<uint64_t>(sig) << 32 ^
+                  (static_cast<uint64_t>(static_cast<uint32_t>(mode)) << 17) ^
+                  kl);
     for (size_t j = 0; j < kp; j += 8) {
         memcpy(&w, kb + j, 8);
-        h = (h ^ w) * 0x9E3779B97F4A7C15ull;
-        h ^= h >> 29;
+        h = common::hash_combine(h, w);
     }
     ep = lex::vcache_epoch();
     for (i = static_cast<uint32_t>(h >> (64 - PP_INCLUDE_ANSWER_TABLE_BITS));;
@@ -513,7 +514,7 @@ static void file_entry_add(pp::Context *p, pp::PpContext *c, const lex::File *f,
         }
         size_t fl = strlen(from), tl = strlen(to);
         char *d = static_cast<char *>(
-            common::arena_alloc(&p->permanent_region, tl + nl - fl + 1));
+            common::region_alloc(&p->permanent_region, tl + nl - fl + 1));
 
         memcpy(d, to, tl);
         memcpy(d + tl, name + fl, nl - fl + 1);
@@ -810,7 +811,7 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
             pp::dependency_add(p, path, sys);
         /* (clang runs the #ifndef, which uses the macro, until it has learnt
            the guard: -Wunused-macros) */
-        if (p->unused_macro_count && !pp::include_guard_is_known(p, f))
+        if (!p->unused_macros.empty() && !pp::include_guard_is_known(p, f))
             [[unlikely]]
             pp::unused_macro_used(p, fi->guard_macro);
         return;

@@ -145,17 +145,17 @@ char *shuffled_passes(long long unit)
     Random random = {.state = static_cast<unsigned long long>(unit)};
     uint32_t count = 0;
     const vir::PassInfo *passes = vir::pass_list(&count);
-    Array<const char *> names;
+    common::vector<const char *> names;
     for (uint32_t k = 0; k < 2 * count; k++)
-        names.add() = passes[k % count].name;
-    for (auto k = static_cast<size_t>(names.n); k > 1; k--)
-        std::swap(names.v[k - 1], names.v[random.below(k)]);
+        names.push_back(passes[k % count].name);
+    for (auto k = size_t{names.size()}; k > 1; k--)
+        std::swap(names[k - 1], names[random.below(k)]);
     char *list = nullptr;
     size_t size = 0;
     FILE *out = open_memstream(&list, &size);
     fputs("canon", out);
-    for (int k = 0; k < names.n; k++)
-        fprintf(out, ",%s", names.v[k]);
+    for (const char *name : names)
+        fprintf(out, ",%s", name);
     fclose(out);
     return list;
 }
@@ -214,19 +214,20 @@ int run_random(const Host &, const Options &o)
     if (o.full)
         units = 100;
     Collector collector;
-    Array<const char *> numbers, names;
+    common::vector<const char *> numbers, names;
     uint32_t count = 0;
     const vir::PassInfo *passes = vir::pass_list(&count);
     for (int i = 0; i < units; i++)
-        numbers.add() = text_format("%lld", first_unit() + i);
+        numbers.push_back(text_format("%lld", first_unit() + i));
     for (uint32_t k = 0; k < count; k++)
         if (!is_unreached(passes[k].name))
-            names.add() = passes[k].name;
+            names.push_back(passes[k].name);
     constexpr std::array<const char *, 2> orders = {"O2", "shuffled"};
     collector.test("random")
         .parametrize("order", orders.data(), static_cast<int>(orders.size()))
-        .parametrize("unit", numbers.v, numbers.n);
-    collector.test("alone").parametrize("pass", names.v, names.n);
+        .parametrize("unit", numbers.data(), static_cast<int>(numbers.size()));
+    collector.test("alone").parametrize("pass", names.data(),
+                                        static_cast<int>(names.size()));
     return collector_run("vir-random", collector, judge_random, nullptr, o,
                          true);
 }

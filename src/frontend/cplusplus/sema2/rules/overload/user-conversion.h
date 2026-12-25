@@ -9,7 +9,7 @@
 
 #include "implicit-conversion-sequence.h"
 #include "../../model/index-set.h"
-#include "../../model/index-map.h"
+#include "frontend/cplusplus/hash-table.h"
 
 namespace cplusplus::sema2
 {
@@ -102,7 +102,7 @@ class UserConversionRules
             uint32_t count = 0;
         };
         IndexSet<DeclarationIndex> without;
-        IndexMap<Run> runs;
+        unordered_map<DeclarationIndex, Run> runs;
         OwnedArray<Declaration> declared;
     };
     Checked visible(Class c, OwnedArray<Declaration> &out,

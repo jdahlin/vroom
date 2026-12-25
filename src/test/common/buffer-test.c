@@ -51,5 +51,29 @@ int main(void)
 	/* an empty append gives storage and a NUL without leaving the caller's bytes */
 	common::buffer_inline(&b, bytes, sizeof bytes);
 	CHECK(common::buffer_append(&b, "", 0) && b.p == bytes && b.n == 0 && b.p[0] == 0);
+
+	/* a value's bytes, then zeros up to a multiple */
+	common::Buffer v = {};
+	uint32_t word = 0x01020304;
+	CHECK(common::buffer_value_append<uint32_t>(&v, word) && v.n == 4 && !memcmp(v.p, &word, 4));
+	CHECK(common::buffer_align(&v, 4) && v.n == 4);
+	CHECK(common::buffer_append(&v, "x", 1) && common::buffer_align(&v, 8) && v.n == 8);
+	CHECK(!memcmp(v.p + 4, "x\0\0\0", 5));
+	common::buffer_release(&v);
+	CHECK(!v.p && !v.n && !v.cap);
+	CHECK(common::buffer_align(&v, 16) && v.n == 0);
+	common::buffer_release(&v);
+
+	/* releasing one in the caller's bytes leaves them */
+	common::buffer_inline(&v, bytes, sizeof bytes);
+	common::buffer_append(&v, "hello", 5);
+	common::buffer_release(&v);
+	CHECK(!v.p && !v.flags && !strcmp(bytes, "hello"));
+
+	/* what a released one does when it cannot grow stays as it was asked for */
+	common::Buffer sticky = VBUFFER_STICKY_INIT;
+	CHECK(common::buffer_append(&sticky, "x", 1));
+	common::buffer_release(&sticky);
+	CHECK(!sticky.p && sticky.flags == common::VbufferSticky);
 	return check_failures;
 }

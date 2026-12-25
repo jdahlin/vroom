@@ -93,7 +93,7 @@ Checked UserConversionRules::visible(Class c, OwnedArray<Declaration> &out,
         DeclarationIndex index = base.base.index();
         if (known.without.contains(index))
             continue;
-        auto run = known.runs.find(index);
+        auto run = kept_in(known.runs, index);
         if (!run) {
             OwnedArray<Declaration> inherited;
             if (Checked found = visible(base.base, inherited, known); !found)
@@ -106,7 +106,7 @@ Checked UserConversionRules::visible(Class c, OwnedArray<Declaration> &out,
                                        .count = inherited.size()};
             for (Declaration d : inherited)
                 known.declared.append(d);
-            known.runs.replace(index, *run);
+            known.runs.try_emplace(index, *run);
         }
         for (uint32_t i = 0; i < run->count; i++)
             if (Declaration d = known.declared[run->first + i];

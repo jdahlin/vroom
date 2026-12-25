@@ -100,7 +100,7 @@ VPRIV bool a64_eh_wanted(const CodegenContext *e)
    Each call-site record is cs_start and cs_len (from the function's start), cs_lp (the
    landing pad, 0: none) and cs_action (1 + the action record's offset, 0: a cleanup only);
    the layout and names: codegen/eh-table.cpp */
-VPRIV void a64_lsda_append(CodegenContext *e, common::Tbuf *b, uint32_t s)
+VPRIV void a64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s)
 {
     cc::Context *c = e->compile_context;
     uint8_t *seen = a64_eh_labels_present(e);
@@ -159,7 +159,7 @@ VPRIV void a64_lsda_append(CodegenContext *e, common::Tbuf *b, uint32_t s)
         if (until)
             a64_print_label(b, s, until);
         else
-            common::vtext_format_append(b, ".Lfe%u", s);
+            common::buffer_format_append(b, ".Lfe%u", s);
         common::vtext_char_append(b, '-');
         if (after)
             a64_print_label(b, s, after);
@@ -191,7 +191,7 @@ VPRIV void a64_lsda_append(CodegenContext *e, common::Tbuf *b, uint32_t s)
             common::vtext_char_append(b, '\n');
         } else
             common::vtext_string_append(b, "\t.byte\t0\n");
-        common::vtext_format_append(b, "\t.uleb128 %u\n", cs_action[k]);
+        common::buffer_format_append(b, "\t.uleb128 %u\n", cs_action[k]);
     }
     gap(0);
     codegen_lsda_tables_append(b, c, &e->eh_lsda, s);

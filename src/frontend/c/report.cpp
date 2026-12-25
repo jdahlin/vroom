@@ -212,24 +212,15 @@ CC_PRIVATE void report_runtime(cc::Context *c, pp::DiagRecord *d)
         pp::diag_record_emit(c->p, d);
         return;
     }
-    if (c->nrtq == c->rtqcap) {
-        if (c->rtqcap) {
-            c->rtqcap = c->rtqcap * 2;
-        } else {
-            c->rtqcap = 8;
-        }
-        c->rtq = static_cast<pp::DiagRecord **>(
-            realloc(c->rtq, c->rtqcap * sizeof(pp::DiagRecord *)));
-    }
-    c->rtq[c->nrtq++] = d;
+    c->rtq.push_back(d);
 }
 
 /* the function's body is done */
 CC_PRIVATE void report_runtime_flush(cc::Context *c)
 {
-    for (auto *entry : common::vspan(c->rtq, c->nrtq))
+    for (auto *entry : c->rtq)
         pp::diag_record_emit(c->p, entry);
-    c->nrtq = 0;
+    c->rtq.clear();
 }
 
 /* a warning of clang's flag (on: on by default); false if it is off */

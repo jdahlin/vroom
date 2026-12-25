@@ -5,7 +5,7 @@ namespace codegen
 
 /* ---------------- register names ---------------- */
 
-static inline void a64_register_name_append(common::Tbuf *b, int r, int x)
+static inline void a64_register_name_append(common::Buffer *b, int r, int x)
 {
     char *p = nullptr;
 

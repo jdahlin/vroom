@@ -300,7 +300,7 @@ if(vtest_dep)
     endif()
   endforeach()
   # the source checks (vtest check): one process each, no Python
-  foreach(check std-headers type-names conditional-operator cxx-nullptr cxx-layering cxx-spec-anchors host-portability)
+  foreach(check std-headers type-names conditional-operator arenas arrays buffers bytes hash-tables hashes cxx-nullptr cxx-layering cxx-spec-anchors host-portability)
     vcc_add_test(NAME check-${check} COMMAND ${OUT}/vtest --check ${check} --check WORKING_DIRECTORY "${SRC}/..")
     vcc_test_properties(check-${check} PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
   endforeach()
@@ -475,7 +475,7 @@ foreach(source ${vir_compile_fail})
     foreach(dir ${CMAKE_CXX_STANDARD_INCLUDE_DIRECTORIES})
       list(APPEND system_includes /I${dir})
     endforeach()
-    set(compile ${CMAKE_CXX_COMPILER} /nologo ${cxx_dialect} /Zs /FIhost/posix.h ${system_includes}
+    set(compile ${CMAKE_CXX_COMPILER} /nologo ${cxx_dialect} /Zs ${msvc_host_flags} ${system_includes}
         -I${SRC}/include -I${SRC}/include/host-${host_layer} ${source})
     set(wrong /DWRONG)
   else()

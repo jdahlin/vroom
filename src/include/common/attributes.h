@@ -17,7 +17,7 @@
 #ifndef VCC_COMMON_ATTRIBUTES_H
 #define VCC_COMMON_ATTRIBUTES_H
 
-#include <host/attributes.h> /* VNOINLINE, VALWAYS_INLINE, VCOLD, VNORETURN, VUNUSED, VFORMAT(fmt, args), VUSE, VNONNULL, VNONNULL_ALL, VRETNONNULL */
+#include <host/attributes.h> /* VNOINLINE, VNO_UNIQUE_ADDRESS, VALWAYS_INLINE, VCOLD, VNORETURN, VUNUSED, VFORMAT(fmt, args), VUSE, VNONNULL, VNONNULL_ALL, VRETNONNULL */
 #include "common/attributes.h"
 #include <stdint.h>
 #define VUNCONST(T, p) ((T)(uintptr_t)(const volatile void *)(p))

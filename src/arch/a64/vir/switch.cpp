@@ -19,7 +19,7 @@ VPRIV void a64_vir_switch_lower(A64VirContext *context, uint32_t b,
     uint32_t first = 0;
     if (vir::switch_is_dense(f, in, &lo, &span, &first) &&
         !e->unit->cleanups_disabled) {
-        uint32_t tab = a64_label_new(e), off = e->jump_table_label_count;
+        uint32_t tab = a64_label_new(e), off = e->jump_table_labels.size();
         int ix = r;
 
         /* the index: the selector itself from 0 (a word through uxtw), else x17; never x16,
@@ -32,14 +32,7 @@ VPRIV void a64_vir_switch_lower(A64VirContext *context, uint32_t b,
         a64_record_emit_immediate(e, A64OpSubsi, x, Zr, ix,
                                   static_cast<int64_t>(span));
         a64_branch_condition_emit(e, A64ConditionHi, dl);
-        e->jump_table_labels = static_cast<uint32_t *>(common::vector_reserve(
-            e->jump_table_labels, &e->jump_table_label_capacity,
-            static_cast<size_t>(e->jump_table_label_count) + span + 1,
-            sizeof *e->jump_table_labels));
-        e->jump_tables = static_cast<CodegenJumpTable *>(
-            common::vector_reserve(e->jump_tables, &e->jump_table_capacity,
-                                   static_cast<size_t>(e->jump_table_count) + 1,
-                                   sizeof *e->jump_tables));
+        e->jump_table_labels.reserve(e->jump_table_labels.size() + span + 1);
         uint32_t cursor = 0, l = 0;
         int32_t labelled = -1;
 
@@ -60,14 +53,14 @@ VPRIV void a64_vir_switch_lower(A64VirContext *context, uint32_t b,
                 }
                 t = l;
             }
-            e->jump_table_labels[e->jump_table_label_count++] = t;
+            e->jump_table_labels.push_back(t);
             if (!(e->label_reference_counts[t] & CODEGEN_LABEL_EXTERNAL)) {
                 e->label_reference_counts[t]++;
                 e->label_reference_counts[t] |= CODEGEN_LABEL_EXTERNAL;
             }
         }
-        e->jump_tables[e->jump_table_count++] =
-            VCC_LITERAL(struct CodegenJumpTable, tab, off, (uint32_t)span + 1);
+        e->jump_tables.push_back(
+            VCC_LITERAL(struct CodegenJumpTable, tab, off, (uint32_t)span + 1));
         A64Record *i = a64_record_emit(e, A64OpJt);
         i->rd = static_cast<uint8_t>(ix);
         if (ix != RX17 && !x) {

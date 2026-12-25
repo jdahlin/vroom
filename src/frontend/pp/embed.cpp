@@ -32,27 +32,6 @@ static void embed_digits_init()
         snprintf(pp::embed_digit_spellings.data() + 4 * i, 4, "%d", i);
 }
 
-/* an array in the temporary region that grows as it is read */
-template <class T> struct EmbedList {
-    T *items = nullptr;
-    uint32_t count = 0, capacity = 0;
-
-    void append(pp::Context *p, const T &item)
-    {
-        if (count == capacity) {
-            uint32_t larger = std::max(capacity * 2, 16U);
-            auto *grown = static_cast<T *>(
-                common::arena_alloc(&p->temporary_region, larger * sizeof(T)));
-
-            if (count)
-                memcpy(grown, items, count * sizeof(T));
-            items = grown;
-            capacity = larger;
-        }
-        items[count++] = item;
-    }
-};
-
 /* a bracket not closed yet, and the one that closes it */
 struct EmbedBracket {
     uint8_t closing;
@@ -101,10 +80,10 @@ static uint32_t embed_error_location(const pp::EmbedParameters *m,
 static bool embed_tokens_read(pp::Context *p, const pp::EmbedParameters *m,
                               const pp::Ptok **out, uint32_t *n)
 {
-    EmbedList<pp::Ptok> tokens;
-    EmbedList<EmbedBracket> open;
+    common::Owned<common::vector<pp::Ptok>> tokens;
+    common::Owned<common::vector<EmbedBracket>> open;
     uint32_t parentheses = 0;
-    pp::Ptok t;
+    pp::Ptok t{};
 
     for (;;) {
         pp::token_raw_next(p, &t);
@@ -113,7 +92,7 @@ static bool embed_tokens_read(pp::Context *p, const pp::EmbedParameters *m,
             return false;
         }
         if (uint8_t closing = pp::bracket_closing(t.kind)) {
-            open.append(p, {.closing = closing, .loc = t.loc});
+            open.push_back({.closing = closing, .loc = t.loc});
             if (t.kind == lex::LexTokenLeftParen)
                 parentheses++;
         } else if (t.kind == lex::LexTokenRightParen && !parentheses) {
@@ -121,11 +100,12 @@ static bool embed_tokens_read(pp::Context *p, const pp::EmbedParameters *m,
         } else if (t.kind == lex::LexTokenRightParen ||
                    t.kind == lex::LexTokenRightSquare ||
                    t.kind == lex::LexTokenRightBrace) {
-            if (!open.count) {
+            if (open.empty()) {
                 PP_ERROR(p, pp::embed_error_location(m, &t), "expected ')'");
                 return false;
             }
-            EmbedBracket last = open.items[--open.count];
+            EmbedBracket last = open.back();
+            open.pop_back();
             if (last.closing != t.kind) {
                 PP_ERROR(p, pp::embed_error_location(m, &t), "expected '%s'",
                          pp::bracket_spelling(last.closing));
@@ -134,10 +114,13 @@ static bool embed_tokens_read(pp::Context *p, const pp::EmbedParameters *m,
             if (t.kind == lex::LexTokenRightParen)
                 parentheses--;
         }
-        tokens.append(p, t);
+        tokens.push_back(t);
     }
-    *out = tokens.items;
-    *n = tokens.count;
+    auto *kept = static_cast<pp::Ptok *>(common::region_alloc(
+        &p->temporary_region, (tokens.size() + 1) * sizeof(pp::Ptok)));
+    std::copy(tokens.begin(), tokens.end(), kept);
+    *out = kept;
+    *n = tokens.size();
     return true;
 }
 
@@ -145,9 +128,9 @@ static bool embed_tokens_read(pp::Context *p, const pp::EmbedParameters *m,
 static bool embed_integer_read(pp::Context *p, const pp::EmbedParameters *m,
                                uint64_t *v)
 {
-    EmbedList<pp::Ptok> tokens;
+    common::Owned<common::vector<pp::Ptok>> tokens;
     uint32_t depth = 0;
-    pp::Ptok t;
+    pp::Ptok t{};
     bool negative = false;
 
     for (;;) {
@@ -162,9 +145,9 @@ static bool embed_integer_read(pp::Context *p, const pp::EmbedParameters *m,
             PP_ERROR(p, t.loc, "'defined' cannot appear within this context");
             return false;
         }
-        tokens.append(p, t);
+        tokens.push_back(t);
     }
-    if (!tokens.count) {
+    if (tokens.empty()) {
         PP_ERROR(p, pp::embed_error_location(m, &t),
                  "expected value in expression");
         return false;
@@ -173,7 +156,7 @@ static bool embed_integer_read(pp::Context *p, const pp::EmbedParameters *m,
         PP_ERROR(p, pp::embed_error_location(m, &t), "expected ')'");
         return false;
     }
-    if (!pp::if_tokens_evaluate(p, tokens.items, tokens.count, v, &negative))
+    if (!pp::if_tokens_evaluate(p, tokens.data(), tokens.size(), v, &negative))
         return false;
     if (negative) {
         PP_ERROR(p, pp::embed_error_location(m, &t),
@@ -209,9 +192,9 @@ static void embed_parameters_read(pp::Context *p, pp::EmbedParameters *m,
                                   bool paren)
 {
     struct TokenParameter {
-        const char *name;
-        const pp::Ptok **tokens;
-        uint32_t *count;
+        const char *name{};
+        const pp::Ptok **tokens{};
+        uint32_t *count{};
         bool seen = false;
     };
     std::array lists = {
@@ -319,7 +302,7 @@ static const lex::File *embed_file_find(pp::Context *p,
                                         const char *name, size_t nlen,
                                         bool angled, const char **path)
 {
-    std::array<char, 4096> buf;
+    std::array<char, 4096> buf{};
     const lex::File *f;
     const char *fp;
     const char *sl;
@@ -399,8 +382,8 @@ static bool embed_path_is_main(const pp::Context *p, const char *path)
 static bool embed_file_map(const pp::Context *p, const char *path,
                            port::FileMapping *m)
 {
-    std::array<char, 8192> abs;
-    port::FileStat st;
+    std::array<char, 8192> abs{};
+    port::FileStat st{};
     size_t cl, l = strlen(path);
 
     if (p->options->cwd && !port::path_is_absolute(path)) {
@@ -434,17 +417,17 @@ static void embed_range_compute(uint64_t sz, const pp::EmbedParameters *m,
 VPRIV void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
                      uint32_t loc, uint32_t nloc)
 {
-    std::array<char, 4096> buf;
+    std::array<char, 4096> buf{};
     size_t n = 0;
     bool angled = false, ok;
     const char *path;
     const lex::File *f;
     int d = p->context_depth;
-    pp::Ptok t;
+    pp::Ptok t{};
     uint32_t floc;
     pp::EmbedParameters m = {.limit = 0};
     uint64_t ob, on;
-    port::FileMapping raw_;
+    port::FileMapping raw_{};
 
     port::once(&pp::embed_digits_once, pp::embed_digits_init);
     if (!p->options->c23) {
@@ -538,7 +521,7 @@ VPRIV void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
             return;
         }
         o = w = static_cast<pp::Ptok *>(
-            common::arena_alloc(&p->temporary_region, nt * sizeof(pp::Ptok)));
+            common::region_alloc(&p->temporary_region, nt * sizeof(pp::Ptok)));
         if (on) {
             if (m.prefix_count) /* no prefix: m.pre is NULL, and memcpy's arguments are nonnull */
                 memcpy(w, m.prefix, m.prefix_count * sizeof(pp::Ptok)),
@@ -587,12 +570,12 @@ VPRIV void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
 /* __has_embed( name params ): 0 not found (or an unknown parameter), 1 found, 2 empty */
 VPRIV int embed_has_query(pp::Context *p, const pp::PpContext *fc, uint32_t loc)
 {
-    std::array<char, 4096> buf;
+    std::array<char, 4096> buf{};
     size_t n;
     bool angled;
     const char *path;
     const lex::File *f;
-    pp::Ptok r;
+    pp::Ptok r{};
     pp::EmbedParameters m = {.limit = 0};
     uint64_t ob, on;
 
@@ -614,7 +597,7 @@ VPRIV int embed_has_query(pp::Context *p, const pp::PpContext *fc, uint32_t loc)
         return 0;
     if (p->options->deps && !pp::embed_path_is_main(p, path))
         pp::dependency_add(p, path, false);
-    port::FileMapping raw_;
+    port::FileMapping raw_{};
 
     if (!pp::embed_file_map(p, path, &raw_))
         return 0;

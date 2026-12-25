@@ -10,17 +10,6 @@
 namespace codegen
 {
 
-static void *record_slot_grow(void *p, uint32_t *cap, uint32_t n, size_t size)
-{
-    if (n <= *cap)
-        return p;
-    *cap = n * 2;
-    p = realloc(p, static_cast<size_t>(*cap) * size);
-    if (!p)
-        common::out_of_memory();
-    return p;
-}
-
 /* whether x sorts before y: by slot, offset, then size */
 static bool record_slot_before(const RecordSlotRange &x,
                                const RecordSlotRange &y)
@@ -36,7 +25,7 @@ static bool record_slot_hits(const RecordSlotCells *s, int64_t off,
                              uint32_t size)
 {
     int64_t end = off + size;
-    uint32_t lo = 0, hi = s->write_count;
+    uint32_t lo = 0, hi = s->writes.size();
 
     while (lo < hi) {
         uint32_t mid = (lo + hi) / 2;
@@ -51,17 +40,15 @@ static bool record_slot_hits(const RecordSlotCells *s, int64_t off,
 
 VPRIV bool record_slot_begin(RecordSlotCells *s, uint32_t allocations)
 {
-    s->allocation_count = allocations;
-    s->cell_count = s->write_count = s->count = 0;
+    s->allocations.clear();
+    s->cells.clear();
+    s->writes.clear();
+    s->count = 0;
     s->has_multi_range = false;
     s->valid = allocations > 0 && allocations <= 0x10000;
     if (!s->valid)
         return false;
-    s->allocations = static_cast<RecordSlotAllocation *>(
-        record_slot_grow(s->allocations, &s->allocation_capacity, allocations,
-                         sizeof(*s->allocations)));
-    memset(s->allocations, 0,
-           static_cast<size_t>(allocations) * sizeof(*s->allocations));
+    s->allocations.resize(allocations);
     return true;
 }
 
@@ -70,20 +57,18 @@ VPRIV void record_slot_access(RecordSlotCells *s, uint32_t id, int64_t off,
 {
     if (!s->valid)
         return;
-    if (id >= s->allocation_count || !size || off > INT64_MAX - size) {
+    if (id >= s->allocations.size() || !size || off > INT64_MAX - size) {
         s->valid = false;
         return;
     }
     if (!id) {
         /* Poison classification needs the range union, not multiplicity. */
-        if (s->write_count && s->writes[s->write_count - 1].offset == off &&
-            s->writes[s->write_count - 1].size == size)
+        if (!s->writes.empty() &&
+            s->writes[s->writes.size() - 1].offset == off &&
+            s->writes[s->writes.size() - 1].size == size)
             return;
-        s->writes = static_cast<RecordSlotRange *>(
-            record_slot_grow(s->writes, &s->write_capacity, s->write_count + 1,
-                             sizeof(*s->writes)));
-        s->writes[s->write_count++] =
-            VCC_LITERAL(RecordSlotRange, 0, off, size, false, false);
+        s->writes.push_back(
+            VCC_LITERAL(RecordSlotRange, 0, off, size, false, false));
     } else {
         RecordSlotAllocation *a = &s->allocations[id];
 
@@ -98,7 +83,7 @@ VPRIV void record_slot_escape(RecordSlotCells *s, uint32_t id)
 {
     if (!s->valid)
         return;
-    if (id >= s->allocation_count)
+    if (id >= s->allocations.size())
         s->valid = false;
     else
         s->allocations[id].escaped = true;
@@ -109,16 +94,14 @@ VPRIV void record_slot_detail(RecordSlotCells *s, uint32_t id, int64_t off,
 {
     if (!s->valid)
         return;
-    if (id >= s->allocation_count || !size || off > INT64_MAX - size) {
+    if (id >= s->allocations.size() || !size || off > INT64_MAX - size) {
         s->valid = false;
         return;
     }
     if (!id || s->allocations[id].state != 2)
         return;
-    s->cells = static_cast<RecordSlotRange *>(record_slot_grow(
-        s->cells, &s->cell_capacity, s->cell_count + 1, sizeof(*s->cells)));
-    s->cells[s->cell_count++] =
-        VCC_LITERAL(RecordSlotRange, id, off, size, false, false);
+    s->cells.push_back(
+        VCC_LITERAL(RecordSlotRange, id, off, size, false, false));
 }
 
 /* Retain the first exact range only when a distinct second range appears.
@@ -133,7 +116,7 @@ VPRIV void record_slot_collect(RecordSlotCells *s, uint32_t id, int64_t off,
     }
     if (!s->valid)
         return;
-    if (id >= s->allocation_count || !size || off > INT64_MAX - size) {
+    if (id >= s->allocations.size() || !size || off > INT64_MAX - size) {
         s->valid = false;
         return;
     }
@@ -154,7 +137,7 @@ VPRIV void record_slot_collect(RecordSlotCells *s, uint32_t id, int64_t off,
 
 VPRIV bool record_slot_finish(RecordSlotCells *s)
 {
-    uint32_t na = s->allocation_count, nm = s->cell_count;
+    uint32_t na = s->allocations.size(), nm = s->cells.size();
     bool any = false;
 
     if (!s->valid)
@@ -166,11 +149,12 @@ VPRIV bool record_slot_finish(RecordSlotCells *s)
     if (nm) {
         uint32_t u = 0;
 
-        std::sort(s->cells, s->cells + nm, record_slot_before);
-        for (auto &cell : common::vspan(s->cells, nm))
+        std::sort(s->cells.begin(), s->cells.end(), record_slot_before);
+        for (auto &cell : s->cells)
             if (!u || record_slot_before(s->cells[u - 1], cell))
                 s->cells[u++] = cell;
-        s->cell_count = nm = u;
+        nm = u;
+        s->cells.resize(nm);
         for (uint32_t k = 0, g = 0; k < nm; k = g) {
             int64_t maxend = INT64_MIN;
 
@@ -187,12 +171,10 @@ VPRIV bool record_slot_finish(RecordSlotCells *s)
             }
         }
     }
-    if (s->write_count) {
-        std::sort(s->writes, s->writes + s->write_count, record_slot_before);
-        s->write_ends = static_cast<int64_t *>(
-            record_slot_grow(s->write_ends, &s->write_end_capacity,
-                             s->write_count, sizeof(*s->write_ends)));
-        for (uint32_t k = 0; k < s->write_count; k++) {
+    if (!s->writes.empty()) {
+        std::sort(s->writes.begin(), s->writes.end(), record_slot_before);
+        s->write_ends.resize_for_overwrite(s->writes.size());
+        for (uint32_t k = 0; k < s->writes.size(); k++) {
             int64_t end = s->writes[k].offset + s->writes[k].size;
 
             if (k && s->write_ends[k - 1] > end) {
@@ -203,16 +185,16 @@ VPRIV bool record_slot_finish(RecordSlotCells *s)
         }
     }
     s->count = na + nm;
-    s->flags = static_cast<uint8_t *>(
-        record_slot_grow(s->flags, &s->flag_capacity, s->count, 1));
+    s->flags.resize_for_overwrite(s->count);
     s->flags[0] = RecordSlotBad;
     for (uint32_t id = 1; id < na; id++) {
         const RecordSlotAllocation *a = &s->allocations[id];
 
         if (a->state == 1) {
-            s->flags[id] = static_cast<uint8_t>(
-                (s->write_count && record_slot_hits(s, a->offset, a->size)) |
-                a->escaped << 1);
+            s->flags[id] =
+                static_cast<uint8_t>((!s->writes.empty() &&
+                                      record_slot_hits(s, a->offset, a->size)) |
+                                     a->escaped << 1);
         } else {
             s->flags[id] = RecordSlotBad;
         }
@@ -220,7 +202,7 @@ VPRIV bool record_slot_finish(RecordSlotCells *s)
     for (uint32_t q = 0; q < nm; q++)
         s->flags[na + q] = static_cast<uint8_t>(
             (s->cells[q].bad ||
-             (s->write_count &&
+             (!s->writes.empty() &&
               record_slot_hits(s, s->cells[q].offset, s->cells[q].size))) |
             s->allocations[s->cells[q].id].escaped << 1);
     return true;
@@ -229,7 +211,7 @@ VPRIV bool record_slot_finish(RecordSlotCells *s)
 VPRIV uint32_t record_slot_find(const RecordSlotCells *s, uint32_t id,
                                 int64_t off, uint32_t size)
 {
-    if (!id || id >= s->allocation_count)
+    if (!id || id >= s->allocations.size())
         return 0;
     const RecordSlotAllocation *a = &s->allocations[id];
     if (a->state == 1) {
@@ -240,12 +222,13 @@ VPRIV uint32_t record_slot_find(const RecordSlotCells *s, uint32_t id,
     }
     RecordSlotRange key = {
         .id = id, .offset = off, .size = size, .bad = false, .escaped = false};
-    const RecordSlotRange *first = s->cells + a->multi_begin,
+    const RecordSlotRange *first = s->cells.data() + a->multi_begin,
                           *last = first + a->multi_count,
                           *at = std::lower_bound(first, last, key,
                                                  record_slot_before);
     if (at != last && !record_slot_before(key, *at))
-        return s->allocation_count + static_cast<uint32_t>(at - s->cells);
+        return s->allocations.size() +
+               static_cast<uint32_t>(at - s->cells.data());
     return 0;
 }
 } // namespace codegen

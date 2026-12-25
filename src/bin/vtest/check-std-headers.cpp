@@ -190,7 +190,7 @@ int run_std_headers(Context &c)
                 .skips = exempt.data(),
                 .skip_count = exempt.size()};
     int bad = 0;
-    for (int i = 0; i < c.tree.n; i++) {
+    for (int i = 0; i < std::ssize(c.tree); i++) {
         const SourceFile &f = c.tree[i];
         if (!selected(s, f.path))
             continue;

@@ -410,12 +410,12 @@ int run_slots(const Host &, const Options &o)
     if (o.full)
         units = 100;
     Collector collector;
-    Array<const char *> numbers;
+    common::vector<const char *> numbers;
     for (int i = 0; i < units; i++)
-        numbers.add() = text_format("%d", i);
+        numbers.push_back(text_format("%d", i));
     collector.test("slots")
         .parametrize("passes", passes.data(), static_cast<int>(passes.size()))
-        .parametrize("unit", numbers.v, numbers.n);
+        .parametrize("unit", numbers.data(), static_cast<int>(numbers.size()));
     return collector_run("vir-slots", collector, judge_slots, nullptr, o, true);
 }
 

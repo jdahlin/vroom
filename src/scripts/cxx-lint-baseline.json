@@ -1241,8 +1241,7 @@
   "src/arch/a64/as/enc.cpp": 1,
   "src/arch/a64/as/sve.inc": 1,
   "src/codegen/codegen-internal.h": 1,
-  "src/include/codegen/gen.h": 1,
-  "src/include/common/string-index.h": 1
+  "src/include/codegen/gen.h": 1
  },
  "readability-redundant-casting": {
   "src/arch/x64/as/asm.cpp": 1,

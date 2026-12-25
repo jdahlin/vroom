@@ -1,5 +1,6 @@
 /* vcc preprocessor: the -E printer: spacing, line markers, comments and the output buffer */
 #include <array>
+#include "common/format.h"
 #include "port/memory.h"
 #include "common/attributes.h"
 #include "common/literal.h"
@@ -68,15 +69,8 @@ static VNOINLINE VCOLD size_t identifier_ucn_to_utf8(char *s, size_t n)
             continue;
         }
         for (unsigned k = 0; k < d; k++) {
-            char h = s[i + 2 + k];
-
-            uint32_t selected;
-            if (h <= '9') {
-                selected = static_cast<uint32_t>(h - '0');
-            } else {
-                selected = static_cast<uint32_t>((h | 32) - 'a' + 10);
-            }
-            c = c << 4 | static_cast<uint32_t>(selected);
+            c = c << 4 |
+                static_cast<uint32_t>(common::hex_digit_value(s[i + 2 + k]));
         }
         i += 2 + d;
         if (c < 0x80) {
@@ -640,11 +634,8 @@ static VNOINLINE VCOLD size_t pragma_message_render(const char *s, size_t n,
 
                     while (s + 1 < e &&
                            isxdigit(static_cast<unsigned char>(s[1])))
-                        s++, v = v * 16 +
-                                 static_cast<unsigned>(
-                                     isdigit(static_cast<unsigned char>(*s))
-                                         ? *s - '0'
-                                         : (*s | 32) - 'a' + 10);
+                        s++, v = v * 16 + static_cast<unsigned>(
+                                              common::hex_digit_value(*s));
                     ch = v & 255;
                     break;
                 }
@@ -667,15 +658,8 @@ static VNOINLINE VCOLD size_t pragma_message_render(const char *s, size_t n,
                             if (s + 1 >= e ||
                                 !isxdigit(static_cast<unsigned char>(s[1])))
                                 return 0;
-                            unsigned int selected;
-                            if (isdigit(static_cast<unsigned char>(s[1]))) {
-                                selected =
-                                    static_cast<unsigned int>(s[1] - '0');
-                            } else {
-                                selected = static_cast<unsigned int>(
-                                    (s[1] | 32) - 'a' + 10);
-                            }
-                            v = v * 16 + static_cast<unsigned>(selected);
+                            v = v * 16 + static_cast<unsigned>(
+                                             common::hex_digit_value(s[1]));
                         }
                         if (v < 0x80) {
                             nu = 1;

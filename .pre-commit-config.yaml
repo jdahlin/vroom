@@ -45,6 +45,15 @@ repos:
         entry: build/linux/src/vtest --check syntax-audit
         files: ^src/frontend/cplusplus/.*\.cpp$
         require_serial: true
+      # One implementation of each data structure, in common/: arenas, arrays, buffers, hash
+      # tables, hash functions, and the byte and LEB128 helpers (CI's steps of the same names).
+      - id: shared-containers
+        name: no data structure but common/'s
+        language: system
+        entry: .github/ci/pre-commit-vtest-check.sh arenas,arrays,buffers,bytes,hashes,hash-tables
+        files: ^src/.*\.(cpp|h|inc)$
+        exclude: ^src/(test|headers|runtime)/
+        pass_filenames: false
       # Types and enumerators are CamelCase (vtest --check type-names, CI's
       # type-names step): no name beyond src/scripts/type-names.baseline.
       - id: type-names

@@ -37,7 +37,7 @@ struct Instance {
     const char *test = nullptr; /* the declared test */
     int index =
         0; /* its position among the collected cases (unique: a name for scratch files) */
-    Array<Binding> bindings;
+    common::vector<Binding> bindings;
     /* the fixtures of the test, set up for this case (null when it uses none) */
     FixtureFrame *fixtures = nullptr;
     template <class T> T &get(FixtureRef<T> ref) const
@@ -122,7 +122,7 @@ class Test
             *flag); /* one more flag of a native test (a computed list) */
     Test &settings_from_source();
     /* one more native compile of the case (its own flags, the shared ones and the vflags first, then PATH): a program of two files */
-    Test &native_source(const Array<char *> &flags, const char *path);
+    Test &native_source(const common::vector<char *> &flags, const char *path);
     Test &native_hosted();
     Test &native_strict();
     /* the shared flags without the lenient diagnostics options (code that must compile cleanly) */ /* compiled for the system's headers and libc */
@@ -131,7 +131,7 @@ class Test
             path); /* one more source of the program (by name, in the source's directory) */
     /* a raw compile (the whole v++ command line after argv[0], source last) built by the suite, and the runtime linked in:
        for the suites whose flags are not the shared native ones (`vcc`) */
-    Test &compile(const Array<char *> &argv);
+    Test &compile(const common::vector<char *> &argv);
     Test &
     with_runtime(); /* the C runtime source (src/test/rt) is compiled in */
     Test &
@@ -163,19 +163,19 @@ class Test
                              const Options &, bool);
     struct Axis {
         const char *name = nullptr;
-        Array<const char *> values = {};
+        common::vector<const char *> values;
     };
     struct Row {
         const char *name = nullptr;
-        Array<Binding> bindings = {};
+        common::vector<Binding> bindings;
     };
     struct Exclusion {
-        Array<Binding> bindings = {};
+        common::vector<Binding> bindings;
         const char *why = nullptr;
     };
     struct
         OwnedProbe { /* a ProbeSpec whose argv is copied (an initializer_list dies with its statement) */
-        Array<const char *> argv;
+        common::vector<const char *> argv;
         ProbeFormat format = ProbeFormat::Stderr;
         const char *output_file = nullptr;
         bool mask_x87_padding = false;
@@ -194,39 +194,39 @@ class Test
         const char *error_contains = nullptr; /* Probe::error_contains */
         bool compare_as_elf =
             false; /* check_same_as_alternative: equal as elf_canonical_text says */
-        Array<const char *> alternative;
+        common::vector<const char *> alternative;
         bool verify_reads_streams =
             false; /* the verifier reads ID.pK.{out,err,status} on disk */
         char *(*render)(const char *base, const char *argument) =
             nullptr; /* ProbeFormat::Rendered */
     };
     struct ExtraSource {
-        Array<char *> flags;
+        common::vector<char *> flags;
         const char *path = nullptr;
     };
     struct Recipe {
-        Array<ExtraSource> extras;
+        common::vector<ExtraSource> extras;
         bool strict = false;
         bool hosted = false;
-        Array<char *> companions;
+        common::vector<char *> companions;
         struct RawCompile {
-            Array<char *> argv;
+            common::vector<char *> argv;
         };
-        Array<RawCompile> raw_compiles;
+        common::vector<RawCompile> raw_compiles;
         bool has_raw = false, runtime = false, cxx_runtime = false;
         const char *symbols = nullptr;
         const char *cwd = nullptr;
         bool native = false, plain_ok = false, settings = false;
-        Array<const char *> native_flags;
+        common::vector<const char *> native_flags;
         const char *source = nullptr;
         const char *expectation = nullptr;
-        Array<OwnedProbe> probes;
+        common::vector<OwnedProbe> probes;
         const char *xfail = nullptr;
         int timeout_milliseconds = 0;
         bool output_free = false, needs_process = false;
         int build = 0; /* 0 run, 1 link only, 2 compile only */
         const char *stdin_text = nullptr;
-        Array<const char *> arguments;
+        common::vector<const char *> arguments;
     };
     Recipe &recipe()
     {
@@ -236,10 +236,10 @@ class Test
                                const Options &, Collected *);
     Recipe recipe_;
     const char *name_ = nullptr;
-    Array<Axis> axes_ = {};
-    Array<Row> rows_ = {};
-    Array<Exclusion> exclusions_ = {};
-    Array<int> uses_ = {};
+    common::vector<Axis> axes_;
+    common::vector<Row> rows_;
+    common::vector<Exclusion> exclusions_;
+    common::vector<int> uses_;
 };
 
 class Collector
@@ -249,10 +249,10 @@ class Collector
     /* a case the suite does not collect, with why ("name: reason"): listed as dropped */
     void drop(const char *why)
     {
-        suite_drops_.add() = text_dup(why);
+        suite_drops_.push_back(text_dup(why));
     }
     /* the suite's skip table (skip.tsv): a recipe test it names is dropped or marked xfail by collector_cases */
-    void skip_table(Array<SkipEntry> *table)
+    void skip_table(common::vector<SkipEntry> *table)
     {
         skips_ = table;
     }
@@ -262,16 +262,17 @@ class Collector
     }
     /* the instances of every test, in declaration order, the product's last axis varying fastest; excluded ones go to
        `dropped` as "id: why"; exits with 2 and a message on a collection error */
-    void expand(Array<Instance> *instances, Array<char *> *dropped);
+    void expand(common::vector<Instance> *instances,
+                common::vector<char *> *dropped);
     /* one line per test: "name: 2 x 2 + 1 row = 5 cases, 1 excluded" */
     void describe(FILE *out);
 
   private:
     friend int collector_cases(const char *, Collector &, const Host &,
                                const Options &, Collected *);
-    Array<Test *> tests_ = {};
-    Array<char *> suite_drops_ = {};
-    Array<SkipEntry> *skips_ = nullptr;
+    common::vector<Test *> tests_;
+    common::vector<char *> suite_drops_;
+    common::vector<SkipEntry> *skips_ = nullptr;
     FixtureSet fixtures_ = {};
     friend int collector_run(const char *, Collector &, InstanceJudge, void *,
                              const Options &, bool);
