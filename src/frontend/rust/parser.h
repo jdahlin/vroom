@@ -305,7 +305,7 @@ class Parser
     bool at_bang(uint32_t n) const;
     Stream here() const;
     void go_back(const Stream &to);
-    bool expand(const MacroRules &m, const Path &name, Stream &outside);
+    bool expand(const MacroRules &called, const Path &name, Stream &outside);
     void leave(const Stream &outside);
     const MacroRules *called_macro(const Path &name);
     Expression *macro_expression(Path *name);
