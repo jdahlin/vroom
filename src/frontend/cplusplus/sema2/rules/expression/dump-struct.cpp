@@ -7,7 +7,9 @@
 #include "../../context/expression-printer.h"
 #include "../../context/statement-nodes.h"
 #include "../initialization/initialization.h"
+#include "../overload/overload-resolution.h"
 #include "../template/templates.h"
+#include "constant-expression.h"
 #include "source-location.h"
 
 namespace cplusplus::sema2
@@ -186,6 +188,15 @@ StructDump::called(const ScratchFrame<Expression> &arguments)
     if (printer.kind() == ExpressionKind::OverloadSet)
         return rules.overload_set_call(SyntaxElement(), place, printer,
                                        arguments, unwritten);
+    /* [over.call.func]: a function's name, resolved to one */
+    if (printer.kind() == ExpressionKind::Name)
+        if (auto named = printer.named().as_function()) {
+            OverloadResolution resolution(context, place, named->name(),
+                                          arguments);
+            resolution.consider(*named);
+            return rules.resolved_call(resolution, SyntaxElement(), place,
+                                       arguments, unwritten);
+        }
     return rules.called_value(
         {.callee = {}, .at = place, .parenthesis = place, .closing = place},
         printer, arguments, unwritten);
@@ -349,9 +360,20 @@ Analysed<Expression> StructDump::made()
             "'__builtin_dump_struct', found '{}'",
             given[1].type());
     BlockScope block(context);
-    Variable object = context.declare_variable(
-        at, context.name_of("p"), pointer->type(),
-        {.duration = StorageDuration::Automatic, .defined = true});
+    /* (a constant pointer's value is one where an immediate printing function
+       takes what it points to) */
+    auto constant = ConstantExpressionRules(context).evaluate_operand(
+        *pointer, ConstantExpressionRules::Report::Nothing);
+    if (!constant)
+        return constant.failure();
+    Type type = pointer->type();
+    if (*constant)
+        type = type.qualified({.const_ = true});
+    Variable object =
+        context.declare_variable(at, context.name_of("p"), type,
+                                 {.duration = StorageDuration::Automatic,
+                                  .defined = true,
+                                  .constexpr_ = static_cast<bool>(*constant)});
     context.initialize_variable(object, *pointer);
     {
         ScratchFrame<Variable> variables(context.scratch);

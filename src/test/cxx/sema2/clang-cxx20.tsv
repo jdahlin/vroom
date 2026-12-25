@@ -370,7 +370,7 @@ SemaCXX/cxx23-assume.cpp	agree
 SemaCXX/cxx2a-adl-only-template-id.cpp	agree
 SemaCXX/cxx2a-compat.cpp	agree
 SemaCXX/cxx2a-consteval-default-params.cpp	agree
-SemaCXX/cxx2a-consteval.cpp	not-yet	expr.const
+SemaCXX/cxx2a-consteval.cpp	agree
 SemaCXX/cxx2a-constexpr-dynalloc-limits.cpp	agree
 SemaCXX/cxx2a-constexpr-dynalloc.cpp	agree
 SemaCXX/cxx2a-constexpr-dynalloc.cpp#2	agree

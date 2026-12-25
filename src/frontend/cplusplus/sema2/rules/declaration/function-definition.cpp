@@ -960,7 +960,7 @@ Analysed<Statement> DeclarationRules::function_body_statement(
             !checked)
             return checked.failure();
         f.define(context, *body, parameters, parameter_scope);
-        if (returns && f.constexpr_kind() == ConstexprKind::Constexpr &&
+        if (returns && f.constexpr_kind() != ConstexprKind::None &&
             !f.specialization())
             if (Checked checked =
                     ConstantExpressionRules(context).definition(f, *body);

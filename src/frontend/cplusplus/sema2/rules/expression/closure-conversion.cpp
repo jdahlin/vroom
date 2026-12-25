@@ -9,6 +9,7 @@
  * The pointer is ([impl.clang]) to a static member function __invoke of the
  * closure type, which calls the operator on an object of its own.
  */
+#include "constant-expression.h"
 #include "lambda.h"
 #include "../../context/expression-nodes.h"
 #include "../initialization/initialization.h"
@@ -56,6 +57,8 @@ Analysed<Function> LambdaRules::invoker(Closure closure, Function call)
         context.declare_function(at, name, call.return_type(), list, false,
                                  ConstexprKind::Constexpr, false);
     context.closure_invoker(made, call);
+    if (call.constexpr_kind() == ConstexprKind::Consteval)
+        made.mark_immediate(context);
     made.mark_static_member(context);
     made.mark_inline(context);
     Restore<bool> instantiating(context.instantiating, true);
@@ -208,6 +211,14 @@ Checked LambdaRules::define_conversion(Function made)
     if (auto specialization = made.specialization())
         call = specialization->declaration().as_function();
     Location at = call->where();
+    /* [expr.prim.id]/4: the conversion's body names an immediate function,
+       outside what is one */
+    if (call->constexpr_kind() == ConstexprKind::Consteval &&
+        !ConstantExpressionRules(context).in_immediate_context())
+        context.ill_formed(at, "expr.prim.id",
+                           "cannot take address of immediate call operator of "
+                           "'{}' outside of an immediate invocation",
+                           Type::of_class(closure.type()));
     /* (a static lambda's operator() needs no invoker) */
     Analysed<Function> function = *call;
     if (!call->is_static_member()) {

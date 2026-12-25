@@ -1464,6 +1464,18 @@ Evaluated Evaluator::constant_address(uint64_t bits, Expression at,
     return {};
 }
 
+/* [expr.const]/11: nor is "a pointer-to-member value ... that designates an
+   immediate function" one */
+Evaluated Evaluator::constant_member(uint64_t bits, Expression at)
+{
+    if (bits)
+        if (auto f = context.member_of_value(bits).as_function();
+            f && f->constexpr_kind() == ConstexprKind::Consteval)
+            return stated(at, "pointer to a consteval declaration is not a "
+                              "constant expression");
+    return value(bits);
+}
+
 /* the object at `place` kept, once each of its values is a constant
    ([expr.const]/11); its kept block's number */
 Evaluated Evaluator::kept_value(ConstantAddress place, Type type, Expression at,
@@ -1508,6 +1520,10 @@ Evaluated Evaluator::kept_value(ConstantAddress place, Type type, Expression at,
             memcpy(memory.kept(block).bytes + found.offset, &address.value,
                    size);
         }
+        if (found.kind == ValuePlace::Kind::Scalar &&
+            found.type.as_member_pointer() &&
+            !constant_member(raw_bytes(from.bytes + found.offset, size), at))
+            return false;
         if (found.is_mutable && place.base() == Base::Object && self)
             memset(memory.kept(block).mask + found.offset, 0, size);
         return true;

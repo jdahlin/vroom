@@ -89,7 +89,7 @@ Analysed<Statement> StatementRules::guarded(Location at, Statement body,
     }
     bool of_function = context.scope().kind() == ScopeKind::FunctionParameters;
     if (of_function)
-        ConstantExpressionRules(context).check_addressed(
+        (void)ConstantExpressionRules(context).check_addressed(
             context.enclosing_function());
     if (failed)
         return failed.failed();

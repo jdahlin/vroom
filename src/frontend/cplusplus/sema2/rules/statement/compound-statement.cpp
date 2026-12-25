@@ -63,6 +63,8 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
         ImpliedChecks checks(context, context.saved_checks);
         uint32_t asserted = context.statement_assertions.size();
         auto analysed = statement(s);
+        (void)ConstantExpressionRules(context).check_invocations(
+            context.enclosing_function());
         for (uint32_t i = asserted; i < context.statement_assertions.size();
              i++) {
             const Context::StatementAssertion &kept =
@@ -103,7 +105,7 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
     bool of_function =
         context.scope().enclosing()->kind() == ScopeKind::FunctionParameters;
     if (of_function)
-        ConstantExpressionRules(context).check_addressed(
+        (void)ConstantExpressionRules(context).check_addressed(
             context.enclosing_function());
     if (failed) {
         /* (a statement expression's value, for its own refusals) */

@@ -2651,6 +2651,11 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
         declared.constexpr_kind() == ConstexprKind::Consteval)
         context.ill_formed(id, "dcl.constexpr",
                            "destructor cannot be declared consteval");
+    /* ... nor "an allocation function, or a deallocation function" */
+    if (name.is_allocation() &&
+        declared.constexpr_kind() == ConstexprKind::Consteval)
+        context.ill_formed(id, "dcl.constexpr",
+                           "'{}' cannot be declared consteval", name);
     if (ConversionFunctionId conversion = syntax::conversion_declarator_id(id);
         conversion && of.is_pattern()) {
         ScratchFrame<SyntaxElement> operators(context.scratch);

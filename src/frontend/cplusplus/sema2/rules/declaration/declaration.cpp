@@ -20,6 +20,7 @@
  * alternatives themselves)
  */
 #include "declarations.h"
+#include "../expression/constant-expression.h"
 #include "symbol-pragmas.h"
 #include "../basic/qualified-lookup.h"
 #include "../template/unexpanded-packs.h"
@@ -60,6 +61,8 @@ void DeclarationRules::declaration(syntax::Declaration written)
     PackNames own(context);
     SymbolPragmaRules(context).before(written);
     analyse_declaration(written);
+    (void)ConstantExpressionRules(context).check_invocations(
+        context.enclosing_function());
     if (holds)
         return;
     /* (an ill-formed one that declared nothing: its name is not reported

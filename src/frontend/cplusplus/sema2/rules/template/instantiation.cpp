@@ -281,6 +281,10 @@ void TemplateRules::note_requested(Declaration used, Location at)
     auto f = used.as_function();
     if (!f)
         return;
+    /* (a closure's conversion function is no template's) */
+    if (auto of = f->object_class();
+        of && of->is_closure() && f->name().is_conversion())
+        return;
     if (f->specialization())
         context.note(at,
                      "in instantiation of function template specialization "
@@ -1213,6 +1217,10 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
                 !done_)
                 failed.add(done_.failure());
         }
+        if (Checked checked =
+                ConstantExpressionRules(context).check_invocations(used);
+            !checked)
+            failed.add(checked.failure());
         ScratchFrame<Expression> values(context.scratch);
         for (Expression value : substituted_values)
             values.append(value);
@@ -1254,6 +1262,10 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
                 return bound;
         }
     }
+    if (Checked checked =
+            ConstantExpressionRules(context).check_invocations(used);
+        !checked)
+        failed.add(checked.failure());
     auto made = substitution.statement(*body);
     failed.add(made);
     if (failed)

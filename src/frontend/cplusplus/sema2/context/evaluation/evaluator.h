@@ -199,6 +199,9 @@ class Evaluator
     /* ... that object, of `type`, kept: its block */
     EvaluationResult static_object(Location at, Type type,
                                    CheckedSpan<const MemberValue> values);
+    /* [ext:gnu_compound_literals]: the object of static storage duration
+       `initializer`, a prvalue, initializes: its kept block */
+    EvaluationResult static_object(Expression initializer);
     /* [ext:gnu_attributes]: the value of an enable_if's `condition`, a
        prvalue of type bool, with the variables of `scope` the parameters
        initialized with `arguments`, one each (none: not known), which are
@@ -454,6 +457,7 @@ class Evaluator
     Evaluated variable_value(Expression name, Variable variable);
     Evaluated kept_value(ConstantAddress place, Type type, Expression at,
                          Optional<DeclarationIndex> self);
+    Evaluated constant_member(uint64_t bits, Expression at);
     Evaluated constant_address(uint64_t bits, Expression at,
                                Optional<DeclarationIndex> self,
                                ConstantAddress object, bool reference);

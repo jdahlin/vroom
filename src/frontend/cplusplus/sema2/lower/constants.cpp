@@ -85,7 +85,11 @@ Optional<Symbol> Lowering::temporary_symbol(uint32_t block, Location at)
     bool location = false;
     for (uint32_t made : context.source_location_blocks)
         location = location || made == block;
-    if (!naming && !location) {
+    /* [ext:gnu_compound_literals]: ... and an array of namespace scope */
+    bool literal = false;
+    for (uint32_t made : context.compound_literal_blocks)
+        literal = literal || made == block;
+    if (!naming && !location && !literal) {
         refuse(at, "class.temporary", "lowering this temporary's address");
         return none_value;
     }
@@ -95,8 +99,12 @@ Optional<Symbol> Lowering::temporary_symbol(uint32_t block, Location at)
         print(unnamed.get(), ".L__srcloc.", block);
         linkage = ObjectLinkage::Internal;
     }
+    if (literal) {
+        print(unnamed.get(), ".compoundliteral.", block);
+        linkage = ObjectLinkage::Internal;
+    }
     const OwnedBuffer *chosen = &unnamed;
-    if (!location)
+    if (!location && !literal)
         chosen = &temporary_name();
     const OwnedBuffer &name = *chosen;
     ConstantView kept = context.constants.kept(block);

@@ -327,6 +327,13 @@ class ExpressionRules
        derived from it */
     bool implies_object(Declaration member);
 
+    /* [over.match.best]/3: the call of the function `resolution` chooses */
+    Analysed<Expression>
+    resolved_call(OverloadResolution &resolution, SyntaxElement callee,
+                  Location place, const ScratchFrame<Expression> &arguments,
+                  const ScratchFrame<SyntaxElement> &written,
+                  Optional<Class> naming = none_value);
+
   private:
     Checked builtin_name(BuiltinId id, Location at, Expression text);
     /* [temp.inst]: substitution rebuilds a dependent node by its rule */
@@ -514,6 +521,8 @@ class ExpressionRules
                                      WrittenCast kinds);
     /* [ext:gnu_compound_literals] */
     Analysed<Expression> compound_literal(GnuCompoundLiteral written);
+    Analysed<Expression> static_literal(Expression made);
+    bool of_namespace_scope() const;
     Analysed<Expression> convert_vector(ClangConvertvectorExpression written);
     Analysed<Type> controlling_type(Expression control);
     Analysed<Expression> generic_selection(ClangGenericSelection written);
@@ -1182,12 +1191,6 @@ class ExpressionRules
     overload_set_call(SyntaxElement callee, Location place, Expression set,
                       const ScratchFrame<Expression> &arguments,
                       const ScratchFrame<SyntaxElement> &written);
-    /* [over.match.best]/3: the call of the function `resolution` chooses */
-    Analysed<Expression>
-    resolved_call(OverloadResolution &resolution, SyntaxElement callee,
-                  Location place, const ScratchFrame<Expression> &arguments,
-                  const ScratchFrame<SyntaxElement> &written,
-                  Optional<Class> naming = none_value);
     /* [expr.call]/1: a call of a function lvalue or through a prvalue of
        function pointer type */
     /* (`analysed`: the callee, when the call's rule analysed it already:

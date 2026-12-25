@@ -76,10 +76,6 @@ Analysed<Expression> OverloadedAddress::named(Expression set, Function f)
     if (Checked defined = TemplateRules(context).use(f, set.where());
         !defined && defined.failure().why != Failure::Diagnosed)
         return defined.failure();
-    /* [expr.const]/13: an immediate function's address waits */
-    if (f.object_class() && f.constexpr_kind() == ConstexprKind::Consteval)
-        return context.not_yet(set.where(), "expr.const",
-                               "a pointer to a consteval member function");
     /* (what names it reads its type) */
     if (auto type = ExpressionRules(context).needed_type(set.where(), f); !type)
         return type.failure();

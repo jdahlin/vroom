@@ -298,6 +298,8 @@ EvaluationResult Evaluator::evaluate(Expression e)
         if (pointer && result.value && !folding())
             result = constant_address(result.value, e, none_value, {},
                                       !e.is_prvalue());
+        if (e.is_prvalue() && e.type().as_member_pointer() && !folding())
+            result = constant_member(result.value, e);
         if (!result || !end_full_expression(mark, e))
             return Evaluated{};
         if (!probing && !pointer &&
@@ -460,6 +462,17 @@ EvaluationResult Evaluator::static_object(Location at, Type type,
     });
 }
 
+EvaluationResult Evaluator::static_object(Expression initializer)
+{
+    return outermost(false, [&] {
+        Evaluated object = locate(new (context) Materialize(initializer), true);
+        if (!object)
+            return Evaluated{};
+        return kept_value(object.address(), initializer.type(), initializer,
+                          none_value);
+    });
+}
+
 /* [impl.clang]: (as clang: an argument without a value is an error only where
    the condition reads it) */
 EvaluationResult
@@ -552,6 +565,8 @@ EvaluationResult Evaluator::initialize_variable(Variable variable,
                 if (scalar && type.atomic_value().as_pointer() && scalar.value)
                     scalar = constant_address(scalar.value, init, none_value,
                                               {}, false);
+                if (scalar && type.atomic_value().as_member_pointer())
+                    scalar = constant_member(scalar.value, init);
                 if (!scalar || !end_full_expression(mark, init))
                     return Evaluated{};
                 return scalar;

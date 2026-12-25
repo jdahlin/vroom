@@ -108,6 +108,7 @@ Checked DeclarationRules::ctor_initializer(Function constructor,
                 !used)
                 return used;
         }
+    (void)ConstantExpressionRules(context).check_invocations(constructor);
     constructor.set_member_initializers(
         context,
         CheckedSpan<const Declaration>(initialized.data(), initialized.size()),

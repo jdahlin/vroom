@@ -252,6 +252,21 @@ static Checked overrides(Context &context, Function f, Class of, bool deleted)
             overridden_here(context, each);
             return failed;
         }
+        /* /18: "A consteval virtual function shall not override a virtual
+           function that is not consteval.  A consteval virtual function shall
+           not be overridden by a virtual function that is not consteval" */
+        bool immediate = f.constexpr_kind() == ConstexprKind::Consteval;
+        if (immediate != (each.constexpr_kind() == ConstexprKind::Consteval)) {
+            const char *message = "non-consteval function '{}' cannot override "
+                                  "a consteval function";
+            if (immediate)
+                message = "consteval function '{}' cannot override a "
+                          "non-consteval function";
+            Failed failed = context.ill_formed(f.where(), "class.virtual",
+                                               message, f.name());
+            overridden_here(context, each);
+            return failed;
+        }
         if (Checked same = return_type_overrides(context, f, of, each); !same)
             return same;
         /* [ext:gnu_attributes]: the calling convention is the type's */

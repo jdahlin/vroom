@@ -189,10 +189,6 @@ ExpressionRules::member_address(Location at, Location name,
     if (Checked checked = EnableIfRules(context).addressable(at, *function);
         !checked)
         return checked.failure();
-    /* [expr.const]/13: an immediate function's address waits */
-    if (function->constexpr_kind() == ConstexprKind::Consteval)
-        return context.not_yet(at, "expr.const",
-                               "a pointer to a consteval member function");
     if (Checked known = templates.exception_needed(*function); !known)
         return known.failure();
     if (!exception_state_usable(function->parameters().exception_state()))
@@ -219,8 +215,10 @@ Expression ExpressionRules::pointer_to(Location at, Declaration member)
         (void)SpecialMemberRules(context).define_addressed(
             *member.as_function());
     }
-    return new (context) MemberAddress(
+    Expression made = new (context) MemberAddress(
         at, member, context.member_pointer_to(Type::of_class(c), *type));
+    ConstantExpressionRules(context).addressed(made);
+    return made;
 }
 
 Analysed<Expression>

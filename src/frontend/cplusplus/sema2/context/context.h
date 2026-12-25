@@ -562,6 +562,9 @@ class Context : public Diagnostics
        objects, which lowering names itself */
     OwnedArray<SourceLocationUse> source_location_uses;
     OwnedArray<uint32_t> source_location_blocks;
+    /* [ext:gnu_compound_literals]: ... and those of the array objects of
+       namespace scope */
+    OwnedArray<uint32_t> compound_literal_blocks;
     /* [ext:gnu_statement_expressions]: jumps may not enter this scope */
     void restrict_entry(ScopeEntry entry);
     /* [stmt.dcl]/3: the jumps of the function's body so far, checked when
@@ -1940,7 +1943,9 @@ class Context : public Diagnostics
     OwnedArray<AwaitedImmediate> awaited_immediates;
     /* [expr.prim.id]/3: names of immediate functions, their address taken,
        that no immediate invocation or constant expression around them has
-       taken yet: until the end of the function's body */
+       taken yet: until the end of the function's body; and [expr.const]/13:
+       immediate invocations without a value, until the end of the statement
+       or declaration */
     OwnedArray<AwaitedImmediate> addressed_immediates;
     /* those from `first` on are of the default argument `value` */
     void invocations_of_argument(uint32_t first, Expression value);

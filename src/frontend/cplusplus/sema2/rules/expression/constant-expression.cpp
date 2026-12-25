@@ -403,9 +403,12 @@ Checked ConstantExpressionRules::definition(Function f, Statement body)
     const char *kind = "function";
     if (f.is_constructor())
         kind = "constructor";
+    const char *declared = "constexpr";
+    if (f.constexpr_kind() == ConstexprKind::Consteval)
+        declared = "consteval";
     Failed never = context.ill_formed(
         f.where(), "dcl.constexpr",
-        "constexpr {} never produces a constant expression", kind);
+        "{} {} never produces a constant expression", declared, kind);
     note(result, none_value);
     return never;
 }
@@ -488,12 +491,22 @@ ConstantExpressionRules::invoked(Location place, Expression call, Function f)
                                result.subclause, result.what);
     if (diagnosed_function(result))
         return Failed{Failure::Diagnosed};
-    if (escalates(context.enclosing_function()))
+    /* (once the statement or declaration around it is analysed: an immediate
+       invocation or a constant expression may contain it) */
+    auto enclosing = context.enclosing_function();
+    bool used_later = context.enclosing_initializer_class() ||
+                      context.within.in_default_argument;
+    if (!used_later && !context.is_trapping() &&
+        (enclosing || !context.instantiation_depth)) {
+        context.addressed_immediates.append(
+            {.use = call, .called = f, .enclosing = enclosing});
+        return call;
+    }
+    if (escalates(enclosing))
         return call;
     /* (in a default member initializer or a default argument: where it is
        used) */
-    if (context.enclosing_initializer_class() ||
-        context.within.in_default_argument) {
+    if (used_later) {
         context.pending_invocations.append(
             {.call = call.index(), .member = {}});
         return call;
@@ -518,6 +531,16 @@ Failed ConstantExpressionRules::not_constant(Location place, Function f,
     return never;
 }
 
+/* the function `e` names, or designates as a pointer to member */
+static Optional<Function> function_named(Expression e)
+{
+    if (e.kind() == ExpressionKind::Name)
+        return e.named().as_function();
+    if (e.kind() == ExpressionKind::MemberAddress)
+        return e.declaration()->as_function();
+    return none_value;
+}
+
 /* [class.base.init]/9, [dcl.init.aggr]/5: `member`'s default member
    initializer used in `in`: its immediate invocations are that function's */
 Checked ConstantExpressionRules::default_initialized(DataMember member,
@@ -534,7 +557,7 @@ Checked ConstantExpressionRules::default_initialized(DataMember member,
             continue;
         pending.reported = true;
         Expression call = context.expression(pending.call);
-        if (call.kind() == ExpressionKind::Name) {
+        if (function_named(call)) {
             address_not_taken(call);
             continue;
         }
@@ -624,7 +647,7 @@ bool ConstantExpressionRules::check_awaited(Context::AwaitedImmediate awaited)
     auto in = awaited.enclosing;
     if (in && in->constexpr_kind() == ConstexprKind::Consteval)
         return false;
-    if (awaited.use.kind() == ExpressionKind::Name) {
+    if (function_named(awaited.use)) {
         if (escalates(in))
             return true;
         context.ill_formed(awaited.use.where(), "expr.const",
@@ -661,7 +684,7 @@ ConstantExpressionRules::default_argument_used(Expression value)
         if (!pending.argument || *pending.argument != value.index())
             continue;
         Expression call = context.expression(pending.call);
-        if (call.kind() == ExpressionKind::Name) {
+        if (function_named(call)) {
             addressed(call);
             continue;
         }
@@ -817,13 +840,11 @@ Checked ConstantExpressionRules::immediate_default(Location place, Class c)
 
 void ConstantExpressionRules::addressed(Expression named)
 {
-    if (named.kind() != ExpressionKind::Name || context.within.unevaluated ||
-        context.within.constant_condition)
+    auto f = function_named(named);
+    if (!f || context.within.unevaluated || context.within.constant_condition)
         return;
-    auto f = named.named().as_function();
-    if (f)
-        await_definition(named, *f);
-    if (!f || f->constexpr_kind() != ConstexprKind::Consteval)
+    await_definition(named, *f);
+    if (f->constexpr_kind() != ConstexprKind::Consteval)
         return;
     auto enclosing = context.enclosing_function();
     if (context.nesting.immediate || context.is_trapping() ||
@@ -845,13 +866,28 @@ void ConstantExpressionRules::constant_evaluated(Expression e)
     if (context.addressed_immediates.empty() &&
         !context.invocations_in_progress())
         return;
-    if (e.kind() == ExpressionKind::Name) {
-        for (Context::AwaitedImmediate &named : context.addressed_immediates)
-            named.checked = named.checked || named.use.index() == e.index();
-        context.invocation_taken(e);
+    taken(e, false);
+}
+
+/* `e` is in an immediate invocation or a constant expression; `object`: in
+   the object argument of an invocation, whose own invocations [impl.clang]
+   asks for a value of (an implicit object is no argument of its call) */
+void ConstantExpressionRules::taken(Expression e, bool object)
+{
+    if (!object || function_named(e)) {
+        for (Context::AwaitedImmediate &use : context.addressed_immediates)
+            use.checked = use.checked || use.use.index() == e.index();
+        if (context.invocations_in_progress())
+            context.invocation_taken(e);
+    }
+    if (e.kind() == ExpressionKind::MemberCall) {
+        taken(e.object_pointer(), true);
+        for (Expression argument : e.arguments())
+            taken(argument, false);
+        return;
     }
     for (Expression operand : e.operands())
-        constant_evaluated(operand);
+        taken(operand, object);
 }
 
 /* P2564R3: an immediate function context is also "a subexpression of a
@@ -876,27 +912,64 @@ void ConstantExpressionRules::address_not_taken(Expression named)
     context.ill_formed(named.where(), "expr.prim.id",
                        "cannot take address of consteval function '{}' "
                        "outside of an immediate invocation",
-                       Declaration(named.named()).name());
+                       Declaration(*function_named(named)).name());
 }
 
-void ConstantExpressionRules::check_addressed(Optional<Function> in)
+bool ConstantExpressionRules::in_immediate_context() const
 {
-    uint32_t kept = 0;
-    uint32_t count = context.addressed_immediates.size();
-    for (uint32_t i = 0; i < count; i++) {
-        Context::AwaitedImmediate named = context.addressed_immediates[i];
-        if (named.checked)
-            continue;
-        if (!(named.enclosing == in)) {
-            context.addressed_immediates[kept++] = named;
+    auto enclosing = context.enclosing_function();
+    return context.nesting.immediate || context.within.unevaluated ||
+           context.within.constant_condition ||
+           (enclosing &&
+            enclosing->constexpr_kind() == ConstexprKind::Consteval);
+}
+
+Checked ConstantExpressionRules::check_addressed(Optional<Function> in)
+{
+    return check_uses(in, true);
+}
+
+Checked ConstantExpressionRules::check_invocations(Optional<Function> in)
+{
+    if (context.addressed_immediates.empty())
+        return done;
+    return check_uses(in, false);
+}
+
+Checked ConstantExpressionRules::check_uses(Optional<Function> in, bool names)
+{
+    Failures failures;
+    uint32_t next = 0;
+    while (next < context.addressed_immediates.size()) {
+        Context::AwaitedImmediate use = context.addressed_immediates[next];
+        bool named = function_named(use.use).has_value();
+        if (!use.checked && (!(use.enclosing == in) || (named && !names))) {
+            next++;
             continue;
         }
+        /* (taken out first: evaluating it may instantiate a function, whose
+           uses are added and checked) */
+        uint32_t left = context.addressed_immediates.size() - 1;
+        for (uint32_t i = next; i < left; i++)
+            context.addressed_immediates[i] =
+                context.addressed_immediates[i + 1];
+        context.addressed_immediates.truncate(left);
         /* (the one before may have made it an immediate function) */
         bool immediate = in && in->constexpr_kind() == ConstexprKind::Consteval;
-        if (!immediate && !escalates(in))
-            address_not_taken(named.use);
+        if (use.checked || immediate || escalates(in))
+            continue;
+        if (named) {
+            address_not_taken(use.use);
+            continue;
+        }
+        failed = none_value;
+        EvaluationResult result = evaluator.evaluate_result(use.use);
+        if (result.status != EvaluationStatus::Value)
+            failures.add(not_constant(use.use.where(), use.called, result));
     }
-    context.addressed_immediates.truncate(kept);
+    if (failures)
+        return failures.failed();
+    return done;
 }
 
 } // namespace cplusplus::sema2

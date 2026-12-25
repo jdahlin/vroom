@@ -255,6 +255,11 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         for (Statement s : pattern.statements()) {
             only_initializers = false;
             auto one = statement(s);
+            if (Checked checked =
+                    ConstantExpressionRules(context).check_invocations(
+                        context.enclosing_function());
+                !checked)
+                failed.add(checked.failure());
             if (!one) {
                 failed.add(one.failure());
                 /* (what a declaration's implied check found invalid is
@@ -276,8 +281,11 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         bool of_function = context.scope().enclosing()->kind() ==
                            ScopeKind::FunctionParameters;
         if (of_function)
-            ConstantExpressionRules(context).check_addressed(
-                context.enclosing_function());
+            if (Checked checked =
+                    ConstantExpressionRules(context).check_addressed(
+                        context.enclosing_function());
+                !checked)
+                failed.add(checked.failure());
         if (failed)
             return failed.failed();
         Statement compound = new (context) CompoundNode(at, made);
@@ -457,8 +465,11 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         bool of_function =
             context.scope().kind() == ScopeKind::FunctionParameters;
         if (of_function)
-            ConstantExpressionRules(context).check_addressed(
-                context.enclosing_function());
+            if (Checked checked =
+                    ConstantExpressionRules(context).check_addressed(
+                        context.enclosing_function());
+                !checked)
+                failed.add(checked.failure());
         if (failed)
             return failed.failed();
         if (of_function)

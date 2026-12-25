@@ -15,6 +15,7 @@
 #include "lambda.h"
 #include "../overload/overloaded-address.h"
 #include "../template/templates.h"
+#include "../../context/evaluation/evaluator.h"
 #include "../../context/expression-nodes.h"
 #include "../conversion/standard-conversions.h"
 #include "../declaration/declarations.h"
@@ -767,20 +768,52 @@ ExpressionRules::compound_literal(GnuCompoundLiteral written)
         bounds.take(context.location(parts.type));
     if (Checked made = TemplateRules(context).complete(*to); !made)
         return made.failure();
-    /* (an array's is an lvalue of static storage at namespace scope) */
-    if ((to->as_array() && !context.enclosing_function()) ||
-        to->as_reference() || to->is_void() || to->as_function_type() ||
+    if (to->as_reference() || to->is_void() || to->as_function_type() ||
         (to->as_class() && !to->is_complete()))
         return context.not_yet(written, "ext:gnu_compound_literals",
                                "a compound literal of this type");
     InitializationRules initialization(
         context,
         {.kind = InitializedEntity::Kind::Temporary, .written = written});
-    return with_bounds(
-        written_bounds,
-        initialization.of_type(initialization.list_initialize(
-                                   *to, BracedInitList(parts.list), true),
-                               *to));
+    auto made = initialization.of_type(
+        initialization.list_initialize(*to, BracedInitList(parts.list), true),
+        *to);
+    if (made && to->as_array() && of_namespace_scope())
+        return static_literal(*made);
+    return with_bounds(written_bounds, made);
+}
+
+/* whether what is analysed now is in no function, class or template */
+bool ExpressionRules::of_namespace_scope() const
+{
+    return !context.enclosing_function() && !context.within.unevaluated &&
+           !context.within.in_default_argument &&
+           context.scope().kind() == ScopeKind::Namespace;
+}
+
+/* ... "If the compound literal occurs outside the body of a function" ([impl.
+   clang]: of an array, in C++): `made` initializes an object of static storage
+   duration, the literal an lvalue */
+Analysed<Expression> ExpressionRules::static_literal(Expression made)
+{
+    Evaluator evaluator(context, EvaluationPurpose::Language);
+    EvaluationResult result = evaluator.static_object(made);
+    if (result.status == EvaluationStatus::Unsupported)
+        return context.not_yet(made.where(), "ext:gnu_compound_literals",
+                               "a compound literal of this type");
+    if (result.status != EvaluationStatus::Value) {
+        Location at = made.where();
+        if (result.at)
+            at = result.at->where();
+        return context.ill_formed(at, "ext:gnu_compound_literals",
+                                  "initializer element is not a compile-time "
+                                  "constant");
+    }
+    auto block = static_cast<uint32_t>(result.value.low);
+    context.compound_literal_blocks.append(block);
+    return Expression(new (context) ConstantResult(
+        made, made.type(), ValueCategory::Lvalue,
+        ConstantValue::of(ConstantAddress::of_temporary(block).value())));
 }
 
 /* [expr.type.conv]/2: "If the initializer is a parenthesized single
