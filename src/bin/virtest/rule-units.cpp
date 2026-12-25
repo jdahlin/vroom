@@ -757,6 +757,17 @@ uint32_t pool_size(const char *pool)
     return count;
 }
 
+/* the fragment that text begins with the name of, or null */
+const Fragment *fragment_at(const char *text)
+{
+    if (*text != '{')
+        return nullptr;
+    for (const Fragment &part : loop_fragments)
+        if (!strncmp(text, part.name, strlen(part.name)))
+            return &part;
+    return nullptr;
+}
+
 /* body (length bytes, or to its NUL) with each letter replaced; a choice may hold letters itself */
 void body_append(common::Buffer *out, const char *body, size_t length,
                  const Shape &shape, const Choices &choices, const Width &width)
@@ -783,6 +794,12 @@ void body_append(common::Buffer *out, const char *body, size_t length,
         if (*body == ';') {
             common::buffer_string_append(out, "\n");
             body++;
+            continue;
+        }
+        if (const Fragment *part = fragment_at(body)) {
+            body_append(out, part->text, strlen(part->text), shape, choices,
+                        width);
+            body += strlen(part->name);
             continue;
         }
         if (*body != '$') {
@@ -834,9 +851,20 @@ void body_append(common::Buffer *out, const char *body, size_t length,
 }
 
 /* whether a letter is in the shape's text or its pools */
+bool text_names(const char *text, const char *letter)
+{
+    if (strstr(text, letter))
+        return true;
+    for (; *text; text++)
+        if (const Fragment *part = fragment_at(text))
+            if (text_names(part->text, letter))
+                return true;
+    return false;
+}
+
 bool names_letter(const Shape &shape, const char *letter)
 {
-    bool found = strstr(shape.body, letter);
+    bool found = text_names(shape.body, letter);
     for (const char *pool : shape.pools)
         found = found || (pool && strstr(pool, letter));
     return found;

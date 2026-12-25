@@ -111,7 +111,8 @@ struct Interface {
     static uint32_t id_of(const std::vector<uint32_t> &ids, uint32_t slot);
     bool is_shared(uint32_t id) const;
     bool has_shared_slots() const;
-    /* the pass took the round trips away: those before it are the pointer they began with */
+    /* Only one of the functions has round trips, which are the pointer they began with (6.7): those the pass took away, as
+       an assumption, and those it made, which may reach no more than that. */
     bool round_trips_fold() const;
     /* reach makes a difference */
     bool is_held() const;

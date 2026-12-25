@@ -139,6 +139,9 @@ bool has_loop(const IR::BasicBlock &block,
     return false;
 }
 
+/* in the message of a vacuous pair */
+constexpr const char *HAS_LOOPS = "in the rounds unrolled\n";
+
 /* loops unrolled that many times */
 Outcome check_unrolled(const Pair &pair, const Options &options,
                        unsigned unroll, Reach reach)
@@ -211,8 +214,11 @@ Outcome check_unrolled(const Pair &pair, const Options &options,
                                text.str()};
         return {.verdict = Verdict::Refuted, .message = text.str()};
     }
-    if (errors.hasWarnings())
+    if (errors.hasWarnings()) {
+        if (loops)
+            text << HAS_LOOPS;
         return {.verdict = Verdict::Vacuous, .message = text.str()};
+    }
     std::vector<std::string_view> rests = interface.assumptions();
     if (!rests.empty()) {
         if (loops)
@@ -237,9 +243,16 @@ Outcome check(const Pair &pair, const Options &options, Reach reach)
     try {
         while (true) {
             Outcome outcome = check_unrolled(pair, options, unroll, reach);
-            if (outcome.verdict != Verdict::Unknown || unroll >= 64 ||
-                outcome.message.find("doesn't reach a return") ==
-                    std::string::npos)
+            const bool never_returns =
+                outcome.verdict == Verdict::Unknown &&
+                outcome.message.find("doesn't reach a return") !=
+                    std::string::npos;
+            /* (undefined for every input, or for those that leave the loop so soon) */
+            const bool may_return_later =
+                outcome.verdict == Verdict::Vacuous &&
+                outcome.message.find(HAS_LOOPS) != std::string::npos &&
+                unroll < 16;
+            if ((!never_returns || unroll >= 64) && !may_return_later)
                 return outcome;
             unroll *= 2;
         }

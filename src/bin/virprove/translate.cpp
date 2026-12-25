@@ -2235,13 +2235,13 @@ bool Interface::is_held() const
 
 bool Interface::round_trips_fold() const
 {
-    return source_round_trips && !target_round_trips;
+    return !source_round_trips != !target_round_trips;
 }
 
 std::vector<std::string_view> Interface::assumptions() const
 {
     std::vector<std::string_view> all;
-    if (round_trips_fold())
+    if (round_trips_fold() && source_round_trips)
         all.push_back("an address made a number and a pointer again reaches "
                       "what it did");
     if (reach != Reach::Everything && has_outside_pointer)

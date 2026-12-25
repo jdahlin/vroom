@@ -3,6 +3,7 @@
 
 /* what virtest --rules and --loops make their functions of */
 #include <array>
+#include <span>
 #include <stdint.h>
 
 namespace virtest
@@ -15,6 +16,7 @@ namespace virtest
      $r        returns the T or i32 that follows
      $o        v5, 128 bits that no rule looks into
      $s0       the slot's address, in a function that names it
+     {NAME}    a fragment of loop_fragments
    Block 0 begins with the arguments. */
 struct Shape {
     const char *name;
@@ -33,6 +35,10 @@ struct Shape {
 constexpr const char *CONDITIONS = "eq|ne|slt|sle|sgt|sge|ult|ule|ugt|uge";
 
 /* the loops of --loops (loop-shapes.cpp) */
+struct Fragment {
+    const char *name, *text;
+};
+extern const std::span<const Fragment> loop_fragments;
 extern const Shape *const loop_shapes;
 extern const uint32_t loop_shape_count;
 } // namespace virtest

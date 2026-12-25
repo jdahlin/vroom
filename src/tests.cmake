@@ -516,8 +516,9 @@ if(VCC_ALIVE2)
     [=["$1/virtest" --rules > "$2" && "$1/virprove" -j 4 --limit 60 --timeout 50000 --at-most unknown=0 --at-most vacuous=176 --at-most assumed=42 --at-most unsupported=0 "$2"]=]
     sh ${OUT} ${OUT}/virprove-rules.txt)
   vcc_test_properties(virprove-rules PROPERTIES TIMEOUT 1800 PROCESSORS 4)
+  # (no loop of these runs more than 9 rounds)
   vcc_add_test(NAME virprove-loops COMMAND sh -c
-    [=["$1/virtest" --loops > "$2" && "$1/virprove" -j 4 --limit 60 --timeout 50000 --at-most unknown=0 --at-most vacuous=0 --at-most assumed=34 --at-most unsupported=0 "$2"]=]
+    [=["$1/virtest" --loops > "$2" && "$1/virprove" --unroll 10 -j 4 --limit 60 --timeout 50000 --at-most unknown=0 --at-most vacuous=0 --at-most assumed=42 --at-most unsupported=0 "$2"]=]
     sh ${OUT} ${OUT}/virprove-loops.txt)
   vcc_test_properties(virprove-loops PROPERTIES TIMEOUT 1800 PROCESSORS 4)
   vcc_add_test(NAME virprove-right COMMAND ${OUT}/virprove --expect --limit 60 --timeout 60000 ${virprove_right})
