@@ -167,6 +167,27 @@ bool Program::needs_drop(Type *t)
     return *t->needs_drop;
 }
 
+bool Program::always_drops(Type *t)
+{
+    if (!needs_drop(t))
+        return false;
+    bool found = has_destructor(t);
+    if (t->is(Type::Kind::Tuple))
+        for (Type *element : t->arguments)
+            found = found || always_drops(element);
+    if (t->is(Type::Kind::Array))
+        found = t->length && always_drops(t->element);
+    if (t->is(Type::Kind::Closure))
+        for (const Capture &c : t->closure->captures)
+            found = found || always_drops(c.type);
+    if (t->is(Type::Kind::Adt) && !t->adt->is_enum && !t->adt->is_union) {
+        const Variant &v = t->adt->variants[0];
+        for (uint32_t i = 0; i < v.fields.count && !found; i++)
+            found = always_drops(field_type(t, v, i));
+    }
+    return found;
+}
+
 bool Program::parts_need_drop(Type *t)
 {
     bool found = false;

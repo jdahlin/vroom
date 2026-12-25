@@ -1,0 +1,6 @@
+const-destructors.rs:9:9: error: destructor of `D` cannot be evaluated at compile-time [E0493]
+    9 |     let _d = D(1);
+      |         ^
+const-destructors.rs:17:9: error: destructor of `[D; 1]` cannot be evaluated at compile-time [E0493]
+   17 |         [D(4)];
+      |         ^

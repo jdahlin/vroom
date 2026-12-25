@@ -395,6 +395,10 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
         done = evaluate(*e.left, types.boolean, in, bits);
         if (done != Evaluation::Done)
             break;
+        if (e.has_constant_block) {
+            done = Evaluation::NotConstant;
+            break;
+        }
         if (const Expression *next = next_of(e, bits != 0))
             done = evaluate(*next, type, in, bits);
         else if (e.kind == Expression::Kind::If)

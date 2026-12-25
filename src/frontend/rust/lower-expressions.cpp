@@ -205,6 +205,7 @@ Reached FunctionLowering::reach(Expression *e)
     if (at.owned) {
         scheduled[scheduled.size() - 1].is_extended = is_extended;
         at.owned->temporary = e;
+        at.owned->at = e->at;
     }
     return at;
 }
@@ -583,10 +584,12 @@ Value FunctionLowering::evaluate_assign(Expression *e)
         return {};
     }
     Owned *place = owned_place(e->left);
-    if (place)
+    if (place) {
         drop_owned(*place);
-    else
+    } else {
+        refuse_drop(t, e->left->at);
         drop_at(t, address);
+    }
     store(t, address, v);
     if (place)
         set_flags(*place, true);

@@ -44,6 +44,7 @@ struct OpenLoop {
     Expression *loop = nullptr;
     Join *join = nullptr;
     OpenLoop *outer = nullptr;
+    bool is_in_condition = false; /* a while's */
 };
 
 /* what a function moves values with destructors out of (check-closures.cpp) */
