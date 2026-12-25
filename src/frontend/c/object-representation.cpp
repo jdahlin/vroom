@@ -341,7 +341,7 @@ static bool bit_cast_source_is_ok(cc::Context *c, uint32_t n, unsigned depth)
 /* Per-read validation memo: nested casts reuse the proof for each intermediate
  * representation. It is local to this invocation, never shared by emitters. */
 struct BitCastState {
-    common::OwnedTable<common::HashSet<uint32_t>> valid;
+    common::OwnedTable<common::unordered_set<uint32_t>> valid;
 };
 
 static bool bit_cast_read(cc::BitCastState *, cc::Context *, uint32_t,

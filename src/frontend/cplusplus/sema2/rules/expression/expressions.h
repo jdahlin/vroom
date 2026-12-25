@@ -971,7 +971,7 @@ class ExpressionRules
     Analysed<bool> relocatable(Location at, Type type, bool cpp26,
                                PassedClasses &passed);
     /* the bits of the classes with unique representations */
-    using UniqueBits = HashMap<DeclarationIndex, uint64_t>;
+    using UniqueBits = unordered_map<DeclarationIndex, uint64_t>;
     Analysed<bool> unique_representation(Location at, Type type,
                                          bool check_copyable);
     Analysed<bool> unique_representation(Location at, Type type,
@@ -1002,7 +1002,7 @@ class ExpressionRules
                                                  Type to);
     /* of two classes compared: whether they are layout-compatible */
     using ComparedClasses =
-        HashMap<IndexPair<DeclarationIndex, DeclarationIndex>, bool>;
+        unordered_map<IndexPair<DeclarationIndex, DeclarationIndex>, bool>;
     Analysed<bool> layout_compatible(Location at, Type a, Type b);
     Analysed<bool> layout_compatible(Location at, Type a, Type b,
                                      ComparedClasses &compared);

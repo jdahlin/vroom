@@ -188,12 +188,13 @@ struct Context {
     common::Region expansion_text;   /* expansion text stack */
     common::Region definitions;      /* macro definitions etc. (per run) */
     common::Region statement_buffer; /* current statement */
-    common::HashMap<common::StringKey, as::Macro *,
-                    common::Hash<common::StringKey>, as::RegionAllocator>
+    common::unordered_map<
+        common::StringKey, as::Macro *, common::hash<common::StringKey>,
+        common::equal_to<common::StringKey>, as::RegionAllocator>
         macros;
     /* by its number */
-    common::HashMap<uint32_t, as::NumericLabel, common::Hash<uint32_t>,
-                    as::RegionAllocator>
+    common::unordered_map<uint32_t, as::NumericLabel, common::hash<uint32_t>,
+                          common::equal_to<uint32_t>, as::RegionAllocator>
         numeric_labels;
     as::RegisterAlias *aliases;
     uint32_t alias_count, alias_capacity;

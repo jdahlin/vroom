@@ -477,7 +477,7 @@ namespace
 struct BorrowAnswer {
     bool borrows, returned;
 };
-thread_local common::HashMap<uint64_t, BorrowAnswer> em_borrow_answers;
+thread_local common::unordered_map<uint64_t, BorrowAnswer> em_borrow_answers;
 thread_local uint64_t em_borrow_answer_serial;
 
 uint64_t em_borrow_answer_key(uint32_t fn, uint32_t i, int depth,

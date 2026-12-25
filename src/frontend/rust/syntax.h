@@ -26,9 +26,9 @@ namespace rust
 using Bits = common::UInt128;
 using SignedBits = common::Int128;
 
-using cplusplus::HashMap;
-using cplusplus::HashSet;
 using cplusplus::OwnedArray;
+using cplusplus::unordered_map;
+using cplusplus::unordered_set;
 
 /* an interned identifier; 0: none */
 struct Name {

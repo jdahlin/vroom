@@ -62,7 +62,7 @@ template <typename Map> static void map_test(uint32_t keys, int rounds)
 			n += !there[key];
 			there[key] = true;
 			value[key] = v;
-			CHECK(map.size() == n && (uint64_t)n * 4 <= (uint64_t)map.capacity() * 3);
+			CHECK(map.size() == n && (uint64_t)n * 4 <= (uint64_t)map.bucket_count() * 3);
 		}
 		uint32_t met = 0;
 		for (const auto &entry : constant) {
@@ -84,7 +84,7 @@ template <typename Map> static void map_test(uint32_t keys, int rounds)
 }
 
 /* a table whose generation is about to run out */
-struct Late : common::HashMap<uint32_t, uint32_t> {
+struct Late : common::unordered_map<uint32_t, uint32_t> {
 	void age(uint32_t to)
 	{
 		for (uint32_t i = 0; i < allocated; i++)
@@ -100,7 +100,7 @@ static void generations_test(void)
 	for (uint32_t i = 0; i < 5000; i++) map[i] = i;
 	map.clear();
 	for (uint32_t i = 0; i < 150; i++) map[i] = i + 1;
-	CHECK(map.capacity() == 256);
+	CHECK(map.bucket_count() == 256);
 	map.age(UINT32_MAX);
 	for (uint32_t i = 150; i < 3000; i++) map[i] = i + 1;	/* spreads over the memory it has */
 	CHECK(map.size() == 3000);
@@ -180,7 +180,7 @@ static void relocate_test(void)
 	void *old = nullptr;
 	index.relocate([&](auto *slots) {
 		old = slots;
-		size_t bytes = index.capacity() * sizeof *slots;
+		size_t bytes = index.bucket_count() * sizeof *slots;
 		auto *moved = static_cast<decltype(slots)>(malloc(bytes));
 		memcpy(static_cast<void *>(moved), slots, bytes);
 		return moved;
@@ -236,8 +236,8 @@ static void atomic_test(void)
 
 int main(void)
 {
-	map_test<common::HashMap<uint32_t, uint32_t>>(KEYS, 40);
-	map_test<common::HashMap<uint32_t, uint32_t, Colliding>>(200, 40);
+	map_test<common::unordered_map<uint32_t, uint32_t>>(KEYS, 40);
+	map_test<common::unordered_map<uint32_t, uint32_t, Colliding>>(200, 40);
 	generations_test();
 	index_test<common::HashIndex>();
 	index_test<common::ClearableHashIndex>();
@@ -246,19 +246,19 @@ int main(void)
 	relocate_test();
 	atomic_test();
 
-	common::OwnedTable<common::HashSet<const char *>> set;
+	common::OwnedTable<common::unordered_set<const char *>> set;
 	CHECK(set.insert(words[0]).second && !set.insert(words[0]).second && set.contains(words[0]) && !set.contains(words[1]));
-	common::OwnedTable<common::HashSet<const char *>> moved = std::move(set);
+	common::OwnedTable<common::unordered_set<const char *>> moved = std::move(set);
 	CHECK(moved.contains(words[0]) && set.empty() && !set.contains(words[0]));
 	set = std::move(moved);
 	CHECK(set.contains(words[0]) && moved.empty());
 
-	common::HashMap<uint32_t, uint32_t> zero;	/* as in a structure cleared by memset */
+	common::unordered_map<uint32_t, uint32_t> zero;	/* as in a structure cleared by memset */
 	memset(static_cast<void *>(&zero), 0, sizeof zero);
 	zero.reserve(1000);
-	uint32_t room = zero.capacity();
+	uint32_t room = zero.bucket_count();
 	for (uint32_t i = 0; i < 1000; i++) zero[i] = i;
-	CHECK(zero.capacity() == room && zero.size() == 1000);
+	CHECK(zero.bucket_count() == room && zero.size() == 1000);
 	zero.try_emplace(5000, zero.find(7)->second);
 	CHECK(zero[5000] == 7);
 	zero.release();

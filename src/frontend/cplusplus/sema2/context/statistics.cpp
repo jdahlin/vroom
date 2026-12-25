@@ -42,7 +42,7 @@ void table(int fd, const char *name, const Table<I, R> &t)
 static void name_index(int fd, const char *name,
                        const Storage::NameIndex &names)
 {
-    uint32_t room = names.capacity();
+    uint32_t room = names.bucket_count();
     uint32_t growths = 0;
     if (room)
         growths = static_cast<uint32_t>(std::bit_width(room / 16));

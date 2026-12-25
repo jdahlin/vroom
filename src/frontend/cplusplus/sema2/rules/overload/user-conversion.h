@@ -102,7 +102,7 @@ class UserConversionRules
             uint32_t count = 0;
         };
         IndexSet<DeclarationIndex> without;
-        HashMap<DeclarationIndex, Run> runs;
+        unordered_map<DeclarationIndex, Run> runs;
         OwnedArray<Declaration> declared;
     };
     Checked visible(Class c, OwnedArray<Declaration> &out,

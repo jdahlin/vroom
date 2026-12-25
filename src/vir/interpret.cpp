@@ -280,7 +280,7 @@ class Machine
     /* the slot of each number (slot_number's inverse); slot_count: none */
     uint32_t *slot_of_number_ = nullptr;
     uint32_t slot_number_count_ = 0;
-    common::HashMap<uint64_t, Page *> pages_; /* by their first address */
+    common::unordered_map<uint64_t, Page *> pages_; /* by their first address */
     uint32_t block_ = 0, at_ = 0; /* the instruction being run, for reports */
     uint64_t calls_ = 0;
     /* where pointers were stored: a load of those bytes as anything else reads an address as

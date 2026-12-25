@@ -260,7 +260,7 @@ class Unit
     };
     OwnedArray<Reported> reported;
     OwnedArray<NameEntry> names;
-    HashMap<common::StringKey, uint32_t> index; /* of names */
+    unordered_map<common::StringKey, uint32_t> index; /* of names */
     struct NameInModule {
         const Module *module = nullptr;
         Name name;
@@ -270,7 +270,7 @@ class Unit
             return std::bit_cast<uintptr_t>(module) + name.id;
         }
     };
-    HashMap<NameInModule, Definitions *> definitions_by_name;
+    unordered_map<NameInModule, Definitions *> definitions_by_name;
 };
 
 /* whether code in `from` may name what is visible so */

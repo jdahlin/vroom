@@ -88,7 +88,7 @@ struct VirbuildContext {
     uint32_t *debug_memory_records;
     uint32_t debug_memory_record_count, debug_memory_record_capacity;
     /* (virbuild_variable_key) -> current definition */
-    common::HashMap<uint64_t, uint32_t> variable_definitions;
+    common::unordered_map<uint64_t, uint32_t> variable_definitions;
     common::ClearableHashIndex
         location_index; /* of locations, by (symbol, inlining instance) */
     uint32_t *labels;

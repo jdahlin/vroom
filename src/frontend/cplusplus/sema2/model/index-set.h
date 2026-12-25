@@ -49,7 +49,7 @@ template <typename I> class IndexSet
     std::array<Optional<I>, 8> few;
     /* (of `few`; all are in the table when it has any) */
     uint32_t count = 0;
-    HashSet<uint32_t> table;
+    unordered_set<uint32_t> table;
 };
 
 } // namespace cplusplus::sema2

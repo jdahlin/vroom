@@ -63,7 +63,8 @@ struct RegionAllocator {
 };
 template <typename Key, typename Value>
 using RegionMap =
-    common::HashMap<Key, Value, common::Hash<Key>, ld::RegionAllocator>;
+    common::unordered_map<Key, Value, common::hash<Key>, common::equal_to<Key>,
+                          ld::RegionAllocator>;
 using RegionIndex =
     common::BasicHashIndex<common::IndexSlot, ld::RegionAllocator>;
 
@@ -628,7 +629,7 @@ struct Inputs {
     ld::PendingMemberVector pending; /* archive members and objects to load */
     bool quiet; /* the sequential lazy-archive pass: no messages */
     /* the lazy-archive pass (its vectors are in the arena; the table is malloc'ed) */
-    common::HashMap<common::StringKey, ld::LazySymbol> lazy_symbols;
+    common::unordered_map<common::StringKey, ld::LazySymbol> lazy_symbols;
     ld::PendingMemberVector lazy_candidates, lazy_order;
     VVEC(uint8_t) lazy_taken;
 };

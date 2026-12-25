@@ -33,7 +33,7 @@ bool matches(const Array<Binding> &have, const Array<Binding> &pattern)
 
 /* ids must be unique across the product and the rows of a test: replay addresses a case by its id
    (a hash set: the noop suite has 20000 values) */
-using IdSet = common::OwnedTable<common::HashSet<common::StringKey>>;
+using IdSet = common::OwnedTable<common::unordered_set<common::StringKey>>;
 
 void id_claim(const char *test, IdSet *set, const char *id)
 {

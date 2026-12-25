@@ -188,8 +188,9 @@ struct Context {
     cc::PsabiSite *psabi_sites;
     /* the direct calls among psabi_sites, and the list's first site they
        include (a restore of the list empties them) */
-    common::HashSet<cc::PsabiCall, common::Hash<cc::PsabiCall>,
-                    cc::HeapTableAllocator>
+    common::unordered_set<cc::PsabiCall, common::hash<cc::PsabiCall>,
+                          common::equal_to<cc::PsabiCall>,
+                          cc::HeapTableAllocator>
         psabi_calls;
     const cc::PsabiSite *psabi_calls_seen;
     bool built; /* made by ast_builder_open (C++'s lowering): no source

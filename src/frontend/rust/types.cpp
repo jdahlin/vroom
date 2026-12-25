@@ -138,7 +138,7 @@ Type *TypeTable::make(const Type &given)
     }
     if (!has_unknown)
         if (auto known = interned.find({&from}); known != interned.end())
-            return known->first.type;
+            return known->type;
     Type *made = unit.pool.make<Type>();
     *made = from;
     /* (the caller's list may be its own, short-lived one) */

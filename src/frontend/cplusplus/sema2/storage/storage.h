@@ -1336,7 +1336,8 @@ struct Storage {
        DeclarationRecord::same_name, in declaration order.  A lookup in one
        scope costs a hash and a probe, not a walk of its members, and a
        small block scope costs no table of its own */
-    using NameIndex = HashMap<IndexPair<ScopeIndex, Name>, DeclarationIndex>;
+    using NameIndex =
+        unordered_map<IndexPair<ScopeIndex, Name>, DeclarationIndex>;
     NameIndex names;
     /* ... the newest hidden declaration of a name in a scope, for those
        that ever had one (ScopeRecord::hidden has them all) */
@@ -1345,7 +1346,7 @@ struct Storage {
     Table<AssemblyIndex, AssemblyRecord> assemblies;
     Table<AssemblyPartIndex, AssemblyPartRecord> assembly_parts;
     /* [stmt.label]/1: "Labels have their own name space" */
-    HashMap<IndexPair<ScopeIndex, Name>, LabelIndex> label_names;
+    unordered_map<IndexPair<ScopeIndex, Name>, LabelIndex> label_names;
     Table<FunctionRecordIndex, FunctionRecord> functions;
     Table<ParameterIndex, ParameterRecord> parameters;
     Table<VariableRecordIndex, VariableRecord> variables;
@@ -1415,23 +1416,26 @@ struct Storage {
     /* [class.base.init]/9: a default member initializer that names its
        constructor's place, as the constructor uses it, by the member and
        the constructor (DeclarationIndex(): the implicit default one) */
-    HashMap<IndexPair<DeclarationIndex, DeclarationIndex>, ExpressionIndex>
+    unordered_map<IndexPair<DeclarationIndex, DeclarationIndex>,
+                  ExpressionIndex>
         bound_initializers;
     /* [temp.names]/7: what an initializer, default argument or
        noexcept-specifier's constrained aliases require, to be true where
        it is instantiated */
-    HashMap<ExpressionIndex, ExpressionIndex> initializer_checks;
+    unordered_map<ExpressionIndex, ExpressionIndex> initializer_checks;
     /* [temp.inst], [expr.prim.lambda.capture]/7: the variable a function's
        body has for a pattern's, by the pattern's and the function's
        declarations */
-    HashMap<IndexPair<DeclarationIndex, DeclarationIndex>, DeclarationIndex>
+    unordered_map<IndexPair<DeclarationIndex, DeclarationIndex>,
+                  DeclarationIndex>
         local_instances;
     /* Class::selected_default_constructor */
-    HashMap<DeclarationIndex, DeclarationIndex> selected_default_constructors;
+    unordered_map<DeclarationIndex, DeclarationIndex>
+        selected_default_constructors;
     /* a default argument with lambda-expressions (the pattern's), of a
        function it was instantiated for: [temp.inst] once, so that each call
        has the same closure types */
-    HashMap<IndexPair<ExpressionIndex, DeclarationIndex>, ExpressionIndex>
+    unordered_map<IndexPair<ExpressionIndex, DeclarationIndex>, ExpressionIndex>
         closure_arguments;
     /* [impl.clang]: the expression a concept-id's argument for a non-type
        parameter was written as, by the concept-id and the parameter: its
@@ -1444,11 +1448,12 @@ struct Storage {
             return number;
         }
     };
-    HashMap<IndexPair<ExpressionIndex, ArgumentPosition>, ExpressionIndex>
+    unordered_map<IndexPair<ExpressionIndex, ArgumentPosition>, ExpressionIndex>
         written_values;
     /* ... by the template-id's arguments, as first written: a constrained
        placeholder type keeps those alone */
-    HashMap<IndexPair<SpecializationIndex, ArgumentPosition>, ExpressionIndex>
+    unordered_map<IndexPair<SpecializationIndex, ArgumentPosition>,
+                  ExpressionIndex>
         first_written_values;
     /* [ext:clang_vla] the bounds a variable's declarator wrote, and those
        of a definition's parameters (by their scope), evaluated where the

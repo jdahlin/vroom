@@ -194,7 +194,7 @@ struct PeArchive {
     size_t size{};
     const char *longnames{};
     size_t longnames_size{};
-    common::HashSet<uint32_t> seen; /* member offsets loaded */
+    common::unordered_set<uint32_t> seen; /* member offsets loaded */
     struct {
         const char *name;
         uint32_t offset;

@@ -27,6 +27,11 @@ constexpr std::array<const char *, 2> type_suffixes = {".cpp", ".h"};
 constexpr std::array<const char *, 5> protocol = {
     "difference_type", "iterator_concept", "value_type", "native_handle_type",
     "type_"};
+/* the standard library's, which a type of common/ that stands in for one of its has (doc/STYLE.md) */
+constexpr std::array<const char *, 12> standard = {
+    "unordered_map", "unordered_set",  "hash",     "equal_to",
+    "iterator",      "const_iterator", "key_type", "mapped_type",
+    "size_type",     "allocator_type", "hasher",   "key_equal"};
 
 struct ProtocolOf {
     const char *path;
@@ -83,6 +88,11 @@ struct Names {
         for (const char *p : protocol)
             if (word_is(name, length, p))
                 return;
+        if (starts_with(file, "src/include/common/") ||
+            ends_with(file, "/hash-table.h"))
+            for (const char *p : standard)
+                if (word_is(name, length, p))
+                    return;
         for (const ProtocolOf &p : protocol_of)
             if (!strcmp(p.path, file) && word_is(name, length, p.name))
                 return;

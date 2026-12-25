@@ -26,18 +26,20 @@ struct TableAllocator {
     }
 };
 
-template <typename Key, typename Value, typename Hasher = common::Hash<Key>>
-using HashMap =
-    common::OwnedTable<common::HashMap<Key, Value, Hasher, TableAllocator>>;
-template <typename Key, typename Hasher = common::Hash<Key>>
-using HashSet =
-    common::OwnedTable<common::HashSet<Key, Hasher, TableAllocator>>;
+template <typename Key, typename Value, typename Hasher = common::hash<Key>,
+          typename KeyEqual = common::equal_to<Key>>
+using unordered_map = common::OwnedTable<
+    common::unordered_map<Key, Value, Hasher, KeyEqual, TableAllocator>>;
+template <typename Key, typename Hasher = common::hash<Key>,
+          typename KeyEqual = common::equal_to<Key>>
+using unordered_set = common::OwnedTable<
+    common::unordered_set<Key, Hasher, KeyEqual, TableAllocator>>;
 using HashIndex = common::OwnedTable<
     common::BasicHashIndex<common::IndexSlot, TableAllocator>>;
 
-/* the value a HashMap has of the key, if any */
+/* the value a unordered_map has of the key, if any */
 template <typename Key, typename Value, typename Hasher>
-Optional<Value> kept_in(const HashMap<Key, Value, Hasher> &map,
+Optional<Value> kept_in(const unordered_map<Key, Value, Hasher> &map,
                         const std::type_identity_t<Key> &key)
 {
     auto kept = map.find(key);

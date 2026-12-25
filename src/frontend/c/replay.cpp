@@ -547,7 +547,8 @@ struct Drent {
     Drread *rd;
     uint32_t nrd;
     /* W, per kind: A index -> position, and the records by position */
-    std::array<common::HashMap<uint32_t, uint32_t>, cc::WnCount> positions;
+    std::array<common::unordered_map<uint32_t, uint32_t>, cc::WnCount>
+        positions;
     uint32_t nw[cc::WnCount];
     Wsym *ws;
     Wtag *wt;
@@ -777,10 +778,11 @@ struct Drrec {
     uint32_t fail{}; /* F_* bits */
     size_t heap0{};  /* heap used at the start */
     /* reads */
-    common::HashSet<uint64_t> names; /* (name space << 31 | identifier) */
+    common::unordered_set<uint64_t> names; /* (name space << 31 | identifier) */
     VEC(Drread) rds {};
     /* W */
-    common::HashMap<uint64_t, uint32_t> world; /* (world_key) -> position */
+    common::unordered_map<uint64_t, uint32_t>
+        world; /* (world_key) -> position */
     VEC(Wsym) ws {};
     VEC(Wtag) wt {};
     VEC(Wty) wy {};
@@ -2707,7 +2709,7 @@ static void rec_close(cc::Context *c, uint64_t endpos)
     for (int k = 0; k < cc::RaN; k++)
         e->bytes += e->nrel[k] * sizeof(Drrel) + e->dn[k][cc::RoDa + 1] * 4;
     for (const auto &positions : e->positions)
-        e->bytes += positions.capacity() * positions.slot_size();
+        e->bytes += positions.bucket_count() * positions.slot_size();
     if (!fail) {
         uint64_t m = std::atomic_fetch_add_explicit(&dr_mem, e->bytes,
                                                     std::memory_order_relaxed);

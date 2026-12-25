@@ -3,11 +3,13 @@
  * (a probe loop, buckets, a growth) is refused by `vtest --check hash-tables`,
  * whose list of exceptions says why each is one.
  *
- *   HashMap<K, V>     std::unordered_map's interface where we use it: find,
- *                     contains, try_emplace, insert_or_assign, operator[],
- *                     size, empty, clear, reserve, begin and end; an entry
- *                     is `first` and `second`
- *   HashSet<K>        the same for a set: contains, insert
+ *   unordered_map<K, V>, unordered_set<K>
+ *                     std's names and interface, as far as we use it, so that
+ *                     code may move from one to the other: find, contains,
+ *                     try_emplace, insert_or_assign, operator[], insert,
+ *                     erase, size, empty, clear, reserve, bucket_count, begin
+ *                     and end, and the parameters <K, V, hash, equal_to,
+ *                     allocator>
  *   HashIndex         from a hash to the index of an entry in an array the
  *                     caller keeps, for entries that are their own keys (an
  *                     interner's records).  The caller compares:
@@ -26,10 +28,12 @@
  * they are.
  *
  * What differs from the standard library's: the entries are in one array, open
- * addressing with linear probing, doubled at 3/4 full, so inserting moves them
- * (an iterator or a reference lives until the next insertion); keys and values
- * are trivially copyable; an allocation that fails ends the job (fail.h).  The iteration order depends on the hashes: nothing the user
- * sees may depend on it.
+ * addressing with linear probing, doubled at 3/4 full, so inserting or erasing
+ * moves them (an iterator or a reference lives until then); keys and values are
+ * trivially copyable; copying a table copies the handle, clone_from() the
+ * entries; a map's entry has `first` and `second` but is no std::pair (no
+ * structured binding); an allocation that fails ends the job (fail.h).  The
+ * iteration order depends on the hashes: nothing the user sees may depend on it.
  *
  * A zero table is empty and ready, so one may be in a structure that is
  * cleared with memset, and it has no destructor: release() gives the memory
@@ -78,7 +82,7 @@ struct HeapAllocator {
 
 /* an integer's, an enumerator's or a pointer's hash, or that of a class that
    says what to hash (`hashed()`, equal for equal keys) */
-template <typename Key> struct Hash {
+template <typename Key> struct hash {
     uint32_t operator()(const Key &key) const
     {
         if constexpr (std::is_pointer_v<Key>)
@@ -87,6 +91,14 @@ template <typename Key> struct Hash {
             return common::hash_u64(key.hashed());
         else
             return common::hash_u64(static_cast<uint64_t>(key));
+    }
+};
+
+/* std::equal_to, whose header has std::function too */
+template <typename Key> struct equal_to {
+    constexpr bool operator()(const Key &a, const Key &b) const
+    {
+        return a == b;
     }
 };
 
@@ -101,7 +113,7 @@ struct StringKey {
                !memcmp(a.text, b.text, a.length);
     }
 };
-template <> struct Hash<StringKey> {
+template <> struct hash<StringKey> {
     uint32_t operator()(const StringKey &key) const
     {
         return key.hash;
@@ -125,6 +137,9 @@ template <typename Slot, typename Allocator> class ProbeTable
     static_assert(std::is_trivially_copyable_v<Slot>);
 
   public:
+    using size_type = uint32_t;
+    using allocator_type = Allocator;
+
     ProbeTable() = default;
     explicit ProbeTable(Allocator from) : memory(from)
     {
@@ -137,8 +152,8 @@ template <typename Slot, typename Allocator> class ProbeTable
     {
         return !used;
     }
-    /* the slots there is room for */
-    uint32_t capacity() const
+    /* the slots there are */
+    uint32_t bucket_count() const
     {
         return slot_count;
     }
@@ -330,6 +345,7 @@ template <typename Slot, typename Allocator> class ProbeTable
 
 /* ---- maps and sets ---- */
 
+/* (`value()`: what an iterator gives of the slot) */
 template <typename Key, typename Value, typename Hasher> struct MapSlot {
     static constexpr bool has_generation = true;
     Key first;
@@ -350,6 +366,14 @@ template <typename Key, typename Value, typename Hasher> struct MapSlot {
     uint32_t hashed() const
     {
         return Hasher()(first);
+    }
+    MapSlot &value()
+    {
+        return *this;
+    }
+    const MapSlot &value() const
+    {
+        return *this;
     }
 };
 
@@ -373,6 +397,10 @@ template <typename Key, typename Hasher> struct SetSlot {
     {
         return Hasher()(first);
     }
+    const Key &value() const
+    {
+        return first;
+    }
 };
 
 /* over the taken slots */
@@ -383,13 +411,13 @@ template <typename Slot> class TableIterator
         : at(first), end(last), generation(current)
     {
     }
-    Slot &operator*() const
+    auto &operator*() const
     {
-        return *at;
+        return at->value();
     }
-    Slot *operator->() const
+    auto *operator->() const
     {
-        return at;
+        return &at->value();
     }
     TableIterator &operator++()
     {
@@ -412,46 +440,50 @@ template <typename Slot> class TableIterator
     uint32_t generation;
 };
 
-template <typename Slot, typename Key, typename Hasher, typename Allocator>
+template <typename Slot, typename Key, typename Hasher, typename KeyEqual,
+          typename Allocator>
 class KeyedTable : public ProbeTable<Slot, Allocator>
 {
     using Base = ProbeTable<Slot, Allocator>;
 
   public:
     using Base::Base;
-    using Iterator = TableIterator<Slot>;
-    using ConstIterator = TableIterator<const Slot>;
+    using key_type = Key;
+    using hasher = Hasher;
+    using key_equal = KeyEqual;
+    using iterator = TableIterator<Slot>;
+    using const_iterator = TableIterator<const Slot>;
 
-    ConstIterator begin() const
+    const_iterator begin() const
     {
-        ConstIterator i = at(this->slots);
+        const_iterator i = iterator_at(this->slots);
         i.skip();
         return i;
     }
-    ConstIterator end() const
+    const_iterator end() const
     {
-        return at(this->slots + this->slot_count);
+        return iterator_at(this->slots + this->slot_count);
     }
-    Iterator begin()
+    iterator begin()
     {
-        Iterator i = at(this->slots);
+        iterator i = iterator_at(this->slots);
         i.skip();
         return i;
     }
-    Iterator end()
+    iterator end()
     {
-        return at(this->slots + this->slot_count);
+        return iterator_at(this->slots + this->slot_count);
     }
-    Iterator find(const Key &key)
+    iterator find(const Key &key)
     {
         if (Slot *slot = slot_of(key))
-            return at(slot);
+            return iterator_at(slot);
         return end();
     }
-    ConstIterator find(const Key &key) const
+    const_iterator find(const Key &key) const
     {
         if (const Slot *slot = slot_of(key))
-            return at(slot);
+            return iterator_at(slot);
         return end();
     }
     bool contains(const Key &key) const
@@ -471,14 +503,16 @@ class KeyedTable : public ProbeTable<Slot, Allocator>
   protected:
     Slot *slot_of(const Key &key) const
     {
-        return this->lookup(Hasher()(key),
-                            [&](const Slot &s) { return s.first == key; });
+        return this->lookup(Hasher()(key), [&](const Slot &s) {
+            return KeyEqual()(s.first, key);
+        });
     }
     /* the key's slot, and whether it is new (its value not set) */
     std::pair<Slot *, bool> slot_made(const Key &key)
     {
-        Slot *slot = this->place(Hasher()(key),
-                                 [&](const Slot &s) { return s.first == key; });
+        Slot *slot = this->place(Hasher()(key), [&](const Slot &s) {
+            return KeyEqual()(s.first, key);
+        });
         if (slot->taken(this->generation))
             return {slot, false};
         slot->first = key;
@@ -486,45 +520,45 @@ class KeyedTable : public ProbeTable<Slot, Allocator>
         this->used++;
         return {slot, true};
     }
-    Iterator at(Slot *slot)
+    iterator iterator_at(Slot *slot)
     {
         return {slot, this->slots + this->slot_count, this->generation};
     }
-    ConstIterator at(const Slot *slot) const
+    const_iterator iterator_at(const Slot *slot) const
     {
         return {slot, this->slots + this->slot_count, this->generation};
     }
 };
 
-template <typename Key, typename Value, typename Hasher = Hash<Key>,
-          typename Allocator = HeapAllocator>
-struct HashMap
-    : public KeyedTable<MapSlot<Key, Value, Hasher>, Key, Hasher, Allocator> {
-    using Slot = MapSlot<Key, Value, Hasher>;
-    using Base = KeyedTable<Slot, Key, Hasher, Allocator>;
-
-  public:
+template <typename Key, typename Value, typename Hasher = hash<Key>,
+          typename KeyEqual = equal_to<Key>, typename Allocator = HeapAllocator>
+struct unordered_map : public KeyedTable<MapSlot<Key, Value, Hasher>, Key,
+                                         Hasher, KeyEqual, Allocator> {
+    using Base = KeyedTable<MapSlot<Key, Value, Hasher>, Key, Hasher, KeyEqual,
+                            Allocator>;
     using Base::Base;
-    using typename Base::Iterator;
+    using typename Base::iterator;
+    using mapped_type = Value;
+    using value_type = MapSlot<Key, Value, Hasher>;
 
     /* the key's entry, made with the value when there is none; whether it
        was made */
-    std::pair<Iterator, bool> try_emplace(const Key &key,
+    std::pair<iterator, bool> try_emplace(const Key &key,
                                           const Value &value = Value())
     {
         Value kept = value; /* (it may be in this table, which moves) */
         auto [slot, added] = this->slot_made(key);
         if (added)
             slot->second = kept;
-        return {this->at(slot), added};
+        return {this->iterator_at(slot), added};
     }
-    std::pair<Iterator, bool> insert_or_assign(const Key &key,
+    std::pair<iterator, bool> insert_or_assign(const Key &key,
                                                const Value &value)
     {
         Value kept = value;
         auto [slot, added] = this->slot_made(key);
         slot->second = kept;
-        return {this->at(slot), added};
+        return {this->iterator_at(slot), added};
     }
     /* the key's value, Value() when it is new */
     Value &operator[](const Key &key)
@@ -533,21 +567,21 @@ struct HashMap
     }
 };
 
-template <typename Key, typename Hasher = Hash<Key>,
-          typename Allocator = HeapAllocator>
-struct HashSet
-    : public KeyedTable<SetSlot<Key, Hasher>, Key, Hasher, Allocator> {
-    using Base = KeyedTable<SetSlot<Key, Hasher>, Key, Hasher, Allocator>;
-
-  public:
+template <typename Key, typename Hasher = hash<Key>,
+          typename KeyEqual = equal_to<Key>, typename Allocator = HeapAllocator>
+struct unordered_set : public KeyedTable<SetSlot<Key, Hasher>, Key, Hasher,
+                                         KeyEqual, Allocator> {
+    using Base =
+        KeyedTable<SetSlot<Key, Hasher>, Key, Hasher, KeyEqual, Allocator>;
     using Base::Base;
-    using typename Base::Iterator;
+    using typename Base::iterator;
+    using value_type = Key;
 
     /* the key's entry; whether it was not there before */
-    std::pair<Iterator, bool> insert(const Key &key)
+    std::pair<iterator, bool> insert(const Key &key)
     {
         auto [slot, added] = this->slot_made(key);
-        return {this->at(slot), added};
+        return {this->iterator_at(slot), added};
     }
 };
 

@@ -1775,7 +1775,7 @@ class Entities
         }
     };
     /* the names bound in scopes */
-    using Bindings = HashMap<BoundName, Binding>;
+    using Bindings = unordered_map<BoundName, Binding>;
     Bindings bindings;
     /* a prefix's table, never written */
     Optional<const Bindings &> inherited;
@@ -9280,14 +9280,14 @@ class SemanticAnalysis
        (name UINT32_MAX: the member is indexed); how often
        each member was asked, by node */
     bool member_writes_name(SyntaxElement member, uint32_t name);
-    HashSet<uint64_t> member_name_pairs;
+    unordered_set<uint64_t> member_name_pairs;
     OwnedArray<uint8_t> member_name_asks;
     /* noexcept_names_later_member's count, per name, of the identifiers of
        defining_members_first..end that are no use (names_template_or_scope)
        there: made once per region */
     struct MemberNameCounts {
         TokenIndex first, end;
-        HashMap<uint32_t, uint32_t> counts;
+        unordered_map<uint32_t, uint32_t> counts;
     };
     MemberNameCounts member_name_counts;
     uint32_t member_names_declaring(uint32_t name);
@@ -10659,7 +10659,8 @@ class SemanticAnalysis
         bool well_formed = false;
         TemplateParameterParts parts;
     };
-    mutable HashMap<uint32_t, TemplateParameterForm> template_parameter_forms;
+    mutable unordered_map<uint32_t, TemplateParameterForm>
+        template_parameter_forms;
     uint32_t parameter_position_named(TokenIndex at, uint32_t first,
                                       uint32_t count) const;
     bool same_dependent_parameter_type(SyntaxRef a, SyntaxRef b, uint32_t first,

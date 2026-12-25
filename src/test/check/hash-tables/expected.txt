@@ -6,4 +6,4 @@ src/ld/a.cpp:8: for (unsigned at_2 = 0; t[at_2]; at_2 = (at_2 + 1) &
 src/ld/a.cpp:16: return chains[name_hash & mask] + chains[ h >> 4 ] + digits[h & 15] +
 src/ld/a.cpp:16: return chains[name_hash & mask] + chains[ h >> 4 ] + digits[h & 15] +
 src/ld/global-symbols.cpp: 1 places, its row in check-hash-tables.cpp says 2
-hash-tables: 5 written by hand: use common/hash-table.h (HashMap, HashSet, HashIndex)
+hash-tables: 5 written by hand: use common/hash-table.h (unordered_map, unordered_set, HashIndex)

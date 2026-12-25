@@ -857,7 +857,7 @@ class DeclaredNames
     /* a large region's declarations by name: the latest of each (index plus
        one), and the one before each */
     struct ByName {
-        HashMap<uint32_t, uint32_t> latest;
+        unordered_map<uint32_t, uint32_t> latest;
         OwnedArray<uint32_t> previous;
         /* the entries of the declarations added since the last call */
         void index(const OwnedArray<Declaration> &declarations);

@@ -838,7 +838,8 @@ uint32_t ast_builder_list(cc::Context *c, const uint32_t *items, uint32_t count)
 /* the builtin table's rows by name, the first of each name that is not a
    library builtin: the C++ parser asks for every name it classifies, and a
    scan of the table (strlen of each row) was 3% of a V8 TU */
-static common::HashMap<common::StringKey, uint32_t> ast_builder_builtin_names;
+static common::unordered_map<common::StringKey, uint32_t>
+    ast_builder_builtin_names;
 static port::Once ast_builder_builtin_names_once = PORT_ONCE_INIT;
 
 static void ast_builder_builtin_names_init()

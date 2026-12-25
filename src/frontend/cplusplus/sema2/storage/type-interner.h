@@ -61,7 +61,7 @@ class TypeInterner
     /* the slots there is room for (-fcxx-sema2-statistics) */
     uint32_t room() const
     {
-        return slots.capacity();
+        return slots.bucket_count();
     }
     const Table<CompoundTypeIndex, CompoundTypeRecord> &table() const
     {

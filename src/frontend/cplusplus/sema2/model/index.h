@@ -147,7 +147,7 @@ template <typename Element> struct Run {
     uint32_t count = 0;
 };
 
-/* two records together, as a HashMap's key */
+/* two records together, as a unordered_map's key */
 template <typename A, typename B> struct IndexPair {
     A first;
     B second;

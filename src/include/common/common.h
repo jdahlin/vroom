@@ -11,7 +11,7 @@
  *                   text-buffer.h   the emitter's fixed reservation (separate: its appends have no bounds
  *                                   check per byte and take no flag)
  *   arrays          vector.h        growable arrays over three lvalues, on the heap or in a region
- *   tables          hash-table.h    HashMap, HashSet, HashIndex and what threads share: the only hash tables
+ *   tables          hash-table.h    unordered_map, unordered_set, HashIndex and what threads share: the only hash tables
  *                   hash.h          the hashes of those tables (no output byte depends on them)
  *                   intern.h        the identifier table, shared by all threads (intern.c)
  *   bytes and text  bytes.h         unaligned, byte-order and alignment helpers

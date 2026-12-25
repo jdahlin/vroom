@@ -187,7 +187,7 @@ struct MachoContext {
         got_section; /* output sections, or MACHO_NONE */
     MachoGlobalSymbol *globals;
     uint32_t global_count, global_capacity;
-    common::HashMap<common::StringKey, uint32_t> global_ids; /* by name */
+    common::unordered_map<common::StringKey, uint32_t> global_ids; /* by name */
     MachoFixup *fixups;
     uint32_t fixup_count, fixup_capacity;
     uint32_t *imports; /* global ids */
@@ -342,7 +342,7 @@ static const char *macho_sdk_root_find()
 
 static char *macho_libsystem_text; /* libSystem.B.tbd, NUL-terminated */
 /* the exported names, in that text */
-static common::HashSet<common::StringKey> macho_exports;
+static common::unordered_set<common::StringKey> macho_exports;
 static uint32_t macho_sdk_version; /* SDKSettings "Version", xxxx.yy.zz */
 
 static char *macho_file_read(MachoContext *ctx, const char *path, size_t *n)

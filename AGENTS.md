@@ -191,7 +191,7 @@ argument in the thread.
   banned; `std::sort` gets a comparator (libc++ keeps the plain one in its
   dylib); `std::atomic` only of lock-free sizes.  Reasons and measurements:
   `doc/RESEARCH-std-freestanding.md`; CI runs the check.
-- **One hash table: `common/hash-table.h`** (`HashMap`, `HashSet`, `HashIndex`,
+- **One hash table: `common/hash-table.h`** (`unordered_map`, `unordered_set`, `HashIndex`,
   `FixedHashIndex`, and `atomic_table_get` for what threads share).  Write no probe
   loop, bucket array or growth of your own, and no class around it that only
   forwards; what it cannot do is added to it.  `vtest --check hash-tables` (CI, and

@@ -35,7 +35,7 @@ static void group_members_link(ld::Context *ctx, const ld::Object *o,
  * against it fail as lld's "refers to a symbol in a discarded section" */
 VPRIV void comdat_groups_deduplicate(ld::Context *ctx)
 {
-    common::OwnedTable<common::HashSet<common::StringKey>> signatures;
+    common::OwnedTable<common::unordered_set<common::StringKey>> signatures;
 
     for (uint32_t i = 0; i < ctx->inputs.objects.n; i++) {
         ld::Object *o = ctx->inputs.objects.v[i];
