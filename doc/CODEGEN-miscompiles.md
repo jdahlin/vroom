@@ -47,12 +47,38 @@ Template:
 | The interpreter runs the target's operations, so that `vir-equiv` covers the target's own rows | 2026-12-24 (masks of a blend) | open |
 | Whether a class's default-initialization calls a constructor is one question with one answer, asked by every form that makes an object | 2026-12-24 (new without an initializer) | sema2 has it (`InitializationRules::default_initialize`); the old analysis not |
 | The virtual table is laid out of all the class's members, the implicitly declared among them | 2026-12-24 (implicit assignment) | open; refused meanwhile |
+| What stands between two blocks is part of the block order that branches are lowered from: nothing is emitted between blocks that the order does not have | 2026-12-24 (return instead of a throw) | open |
 | The shape of the frame is decided once, from the final records and the final slots; giving out a slot after that is an internal error | 2026-12-24 (saves in the caller's frame) | open |
 | Every record that can leave a block ends it, in the record's own description, so that no pass has to know which text jumps | 2026-12-24 (store in front of an asm goto) | open: the arm64 lowering marks the place with a label |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
 
 ## Entries
+
+### 2026-12-24 A function returns instead of throwing behind a loop
+- **Symptom**: a loop followed by a block that does not return (`throw`, `abort()`): when the
+  loop ends the function returns, with whatever is in the result register.  x86-64, `-O1` to
+  `-O3`, on main since edff3c6208 of the same day.  Found when `rotate-loops` was made to turn
+  more loops round: `cxx/run/except.ctor-unwinding-order` lost two lines of its output.
+- **Reduced**: with a frame made at the entry, an earlier return and the loop's test last:
+  ```
+  int counted(int k, int n)
+  { note(0); if (k) return k; int s = 0;
+    for (int i = 0; i < n; i++) { note(i); s += i; }  throw s; }
+  ```
+- **Root cause**: cold blocks go behind the others, and the epilogue in front of the first of
+  them, so that the last block that returns falls into it.  A branch is lowered from the block
+  order: its other way needs no jump when that block is next.  The epilogue is in no order, so
+  the loop's `jne` fell into it instead of into the cold block.
+- **Why nothing caught it**: VIR was right after every pass, and its verifier, `-fvir-check` and
+  the interpreter stop there.  The suites had loops in front of a throw only where
+  shrink-wrapping puts the return elsewhere, or with a block of the loop's exit between.
+- **Fix and test**: `vx_target_before_cold` jumps to the cold block when what is in front of the
+  epilogue can fall through; `cxx/run/loop-before-cold-block.cpp` (without the fix: exit status 3
+  at `-O1`, `-O2` and `-O3`).
+- **Class**: A (that a block falls through is recorded nowhere, and what was put between did not ask).
+- **Structure**: the epilogue as a block of the layout, so that whoever asks for the next block
+  gets it.
 
 ### 2026-12-24 A store in front of an asm goto is lost when the fall-through stores again
 - **Symptom**: arm64, `-O1` and up, both analyses: a local kept in its stack slot has its old

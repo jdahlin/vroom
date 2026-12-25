@@ -112,6 +112,11 @@ static bool vx_target_before_cold(void *ctx, uint32_t b)
                               x->records[k].label == l->ret);
     if (!returns)
         return true;
+    /* (the last block may end in a branch whose other way is b, the next one in the order) */
+    if (x->record_count &&
+        x64_flow_table()[x->records[x->record_count - 1].opcode] !=
+            RecordFlowStop)
+        x64_jump(l->context, x64_vir_block_label(l, b));
     x64_label(l->context, l->ret);
     l->return_record = x->record_count;
     /* (where the hidden result pointer goes to rax: known when all is lowered) */
