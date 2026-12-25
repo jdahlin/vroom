@@ -933,16 +933,38 @@ struct SyntaxPatternItem {
     bool (&accepts)(SyntaxKind) = syntax_accepts_nothing;
 };
 
+/* the operator of a binary expression or assignment of kind `of`, whose token
+   is `op`: [temp.names]/4, "the first non-nested >> is treated as two
+   consecutive but distinct > tokens, the first of which is taken as the end of
+   the template-argument-list": the token is whole, and what is left of it
+   behind that > is told by what the parser made of it */
+inline PreprocessingOpOrPunc syntax_operator(SyntaxKind of, SyntaxElement op)
+{
+    PreprocessingOpOrPunc whole = preprocessing_op_or_punc_primary(
+        syntax_ambient->tokens[op.token()].op_or_punc);
+    bool relational = of == SyntaxKind::RelationalExpression;
+    if (relational && whole == PreprocessingOpOrPunc::GreaterGreater)
+        return PreprocessingOpOrPunc::Greater;
+    if (relational && whole == PreprocessingOpOrPunc::GreaterGreaterEqual)
+        return PreprocessingOpOrPunc::GreaterEqual;
+    if (of == SyntaxKind::AssignmentExpression &&
+        whole == PreprocessingOpOrPunc::GreaterEqual)
+        return PreprocessingOpOrPunc::Equal;
+    return whole;
+}
+
 inline bool syntax_pattern_item_matches(const SyntaxPatternItem &p,
                                         SyntaxElement c)
 {
     switch (p.what) {
     case SyntaxPatternItem::What::Punctuator:
-        /* the > that closes a template-argument-list may be half of a >>
-           ([temp.names]/4) */
+        /* the > that closes a template-argument-list may be the first of a
+           >>, >= or >>= ([temp.names]/4) */
         if (static_cast<PreprocessingOpOrPunc>(p.value) ==
                 PreprocessingOpOrPunc::Greater &&
-            c.is(PreprocessingOpOrPunc::GreaterGreater))
+            c.is(PreprocessingOpOrPunc::GreaterGreater,
+                 PreprocessingOpOrPunc::GreaterEqual,
+                 PreprocessingOpOrPunc::GreaterGreaterEqual))
             return true;
         return c.is(static_cast<PreprocessingOpOrPunc>(p.value));
     case SyntaxPatternItem::What::Keyword:
