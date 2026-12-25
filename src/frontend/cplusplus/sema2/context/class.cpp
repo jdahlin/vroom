@@ -244,10 +244,11 @@ void Class::record_layout(Context &context, const LaidOutClass &laid_out)
         static_cast<uint8_t>(std::countr_zero(laid_out.natural_alignment));
     record.data_size = laid_out.data_size;
     record.pod_for_layout = laid_out.pod_for_layout;
-    record.holds_empty = laid_out.holds_empty;
+    record.largest_empty = laid_out.largest_empty;
     record.nonvirtual_size = laid_out.nonvirtual_size;
     record.nonvirtual_alignment = laid_out.nonvirtual_alignment;
-    record.required_alignment = laid_out.required_alignment;
+    record.required_alignment =
+        static_cast<uint8_t>(std::countr_zero(laid_out.required_alignment));
     record.ends_with_empty = laid_out.ends_with_empty;
     record.leads_with_empty = laid_out.leads_with_empty;
 }

@@ -1,0 +1,9 @@
+/* cxx-run-flags: -std=c++20 */
+// a call of more arguments than the register allocator places one by one: one of the last still has a register
+__attribute__((noinline)) double f(int a0, int a1, int a2, int a3, int a4, int a5, int a6, int a7, int a8, int a9, int a10, int a11, int a12, int a13, int a14, int a15, int a16, int a17, int a18, int a19, int a20, int a21, int a22, int a23, int a24, int a25, int a26, int a27, int a28, int a29, int a30, int a31, int a32, int a33, double d, float e) { return d * 2 + e + a0 + a33; }
+struct S { const char* p; unsigned long n; }; struct St { long a, b, c; };
+__attribute__((noinline)) St g(S s0, S s1, S s2, S s3, S s4, S s5, S s6, S s7, S s8, S s9, S s10, S s11, S s12, S s13, S s14, S s15, S s16, char c, char d) { return St{ (long)s0.n + (long)s16.n, c, d}; }
+__attribute__((noinline)) St g1(S s0, S s1, S s2, S s3, S s4, S s5, S s6, S s7, S s8, S s9, S s10, S s11, S s12, S s13, S s14, S s15, S s16, char c, char d) { asm volatile(""); St r = g(s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, c, d); return r; }
+typedef double (*F)(int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, double, float); volatile F fp = f;
+__attribute__((noinline)) double k(int x, double y) { return fp(x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, y, 1.0f); }
+int main() { int x = 3; double y = 1.5; S s{"", 7}; double a = f(x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, y, 1.0f); St r = g1(s, s, s, s, s, s, s, s, s, s, s, s, s, s, s, s, s, 5, 6); return (a != 10) + (k(3, 1.5) != 10) * 2 + (r.a != 14 || r.b != 5 || r.c != 6) * 4; }

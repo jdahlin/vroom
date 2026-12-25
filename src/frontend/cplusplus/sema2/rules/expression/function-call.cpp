@@ -710,10 +710,14 @@ Analysed<Expression> ExpressionRules::template_id_call(
         dependent = dependent || context.is_dependent(argument);
     for (Declaration d : found)
         dependent = dependent || instantiation_decides(d.as_template());
-    /* /2.3: of no template found, the arguments are kept as they are
-       written, for the ones argument-dependent lookup finds */
+    /* /2.3: of no template found, or of one that does not take them, the
+       arguments are kept as they are written, for the ones
+       argument-dependent lookup finds */
+    bool refused = !first;
+    for (uint32_t end : ends)
+        refused = refused || (end & invalid_arguments);
     Optional<Type> unfound;
-    if (!first) {
+    if (!first || (!dependent && refused)) {
         auto written_name = DeclarationRules(context).written_member_name(
             Type::placeholder(), syntax::unqualified_name(template_id));
         if (!written_name)

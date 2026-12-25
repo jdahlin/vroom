@@ -1890,6 +1890,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         bool callms = vir::signature_is_ms(context->function->extra[i->b]);
         int total = 0, nf = 0;
         bool stacked = false; /* (an argument on the stack) */
+        bool late = false;    /* (one in memory whose place is a register) */
         X64Arguments counted(context->function, i->b, callms);
         for (uint32_t k = 0; k < ng; k++) {
             X64Argument argument = counted.next();
@@ -1908,8 +1909,11 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                             ->insns[context->function->extra[i->c + 1 + k]]
                             .type));
                 total = argument.stack - 16 + word_bytes;
-            } else if (VIR_REGISTER_CLASS(argument.reg))
-                nf++;
+            } else {
+                late = late || k + 1 >= VIR_REGISTER_CONSTRAINT_MAX;
+                if (VIR_REGISTER_CLASS(argument.reg))
+                    nf++;
+            }
         }
         if (callms && total < 32)
             total = 32; /* the shadow space */
@@ -1946,9 +1950,22 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             uint8_t r = p[k + 1];
             uint32_t bytes = argument.object_size;
             if (bytes) {
+                /* (past the constraint's operands: the record's address is in
+                   memory, read again before each part of the copy, which may
+                   take the one free register) */
+                bool reload =
+                    r == vir::VirRegisterNone &&
+                    context->function->insns[value].op != vir::Op::Slotaddr;
+                if (reload)
+                    r = static_cast<uint8_t>(context->general_temporary);
                 for (uint32_t pos = 0; pos < bytes;) {
                     uint32_t left = bytes - pos;
                     int width = 0;
+                    if (reload && value < context->function->constant_count)
+                        x64_vir_constant_materialize(context, r, value);
+                    else if (reload)
+                        x64_vir_slot_access(context, true, r,
+                                            context->allocation->slot[value]);
                     /* (-mgeneral-regs-only, -mno-sse: no vector register) */
                     if (left >= 16 && !x64_target_has_no_simd(e)) {
                         width = 16;
@@ -2053,11 +2070,11 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         /* the callee's own register, as clang's callq *%rax; r11 when al is set for a variadic
            call (the callee may be in rax) or for a tail call */
         int callee_register = R11;
-        if (indirect &&
+        if (indirect && !late &&
             !VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b]) &&
             !musttail && !sibling)
             callee_register = a;
-        else if (indirect &&
+        else if (indirect && !late &&
                  !VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b]) &&
                  !callms) {
             /* (a tail call: a register that the epilogue leaves alone; Windows' unwinder knows
@@ -2068,6 +2085,20 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_mov(e, callee_register, a);
         } else if (indirect)
             x64_mov(e, R11, a);
+        /* (last: nothing else is read from an argument's register now) */
+        X64Arguments loaded(context->function, i->b, callms);
+        for (uint32_t k = 0; late && k < ng; k++) {
+            uint8_t r = loaded.next().reg;
+            if (k + 1 < VIR_REGISTER_CONSTRAINT_MAX ||
+                r == vir::VirRegisterNone)
+                continue;
+            uint32_t value = context->function->extra[i->c + 1 + k];
+            if (value < context->function->constant_count)
+                x64_vir_constant_materialize(context, r, value);
+            else
+                x64_vir_slot_access(context, true, r,
+                                    context->allocation->slot[value]);
+        }
         if (callms &&
             VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b])) {
             X64Arguments arguments(context->function, i->b, true);

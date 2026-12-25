@@ -280,15 +280,16 @@ void MicrosoftClassLayout::finalize(uint64_t shift)
         ends_with_empty = true;
         leads_with_empty = true;
     }
-    c.record_layout(context, {.size = total,
-                              .alignment = alignment,
-                              .data_size = total,
-                              .holds_empty = c.is_empty(),
-                              .nonvirtual_size = taken,
-                              .nonvirtual_alignment = alignment,
-                              .required_alignment = required,
-                              .ends_with_empty = ends_with_empty,
-                              .leads_with_empty = leads_with_empty});
+    c.record_layout(context,
+                    {.size = total,
+                     .alignment = alignment,
+                     .data_size = total,
+                     .largest_empty = static_cast<uint32_t>(c.is_empty()),
+                     .nonvirtual_size = taken,
+                     .nonvirtual_alignment = alignment,
+                     .required_alignment = required,
+                     .ends_with_empty = ends_with_empty,
+                     .leads_with_empty = leads_with_empty});
 }
 
 } // namespace cplusplus::sema2

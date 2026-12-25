@@ -351,6 +351,8 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
     if (list_arguments && arguments.size() == 1 &&
         arguments[0].kind() == ExpressionKind::BracedList)
         resolution.nested_list_for(c);
+    if (entity.copied_subobject)
+        resolution.no_user_conversions();
     if (Checked found = consider_constructors(resolution, at, c, arguments);
         !found)
         return found.failure();

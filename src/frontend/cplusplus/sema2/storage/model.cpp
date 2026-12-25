@@ -2495,7 +2495,7 @@ Optional<FriendIndex> Class::first_friend() const
 
 uint32_t Class::required_alignment() const
 {
-    return record().required_alignment;
+    return uint32_t{1} << record().required_alignment;
 }
 
 bool Class::ends_with_empty() const
@@ -3086,9 +3086,9 @@ uint32_t Class::union_objects() const
     return record().union_objects;
 }
 
-bool Class::holds_empty() const
+uint32_t Class::largest_empty() const
 {
-    return record().holds_empty;
+    return record().largest_empty;
 }
 
 bool Class::is_pod_for_layout() const

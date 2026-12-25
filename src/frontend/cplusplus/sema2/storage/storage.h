@@ -879,7 +879,8 @@ struct Storage {
         /* [class.bit]/2: the last of its unnamed bit-fields, a ring in
            declaration order through UnnamedBitFieldRecord::next */
         Optional<UnnamedBitFieldIndex> last_unnamed_bit_field;
-        uint32_t required_alignment = 1;
+        /* LaidOutClass's */
+        uint32_t largest_empty = 0;
         /* [temp.inst]/2: its definition, instantiated (a specialization's) */
         Instantiation instantiation{};
         Explicitly explicitly{};
@@ -937,6 +938,8 @@ struct Storage {
         UsualParameters deallocation_parameters;
         /* [intro.object]/7: a data member of it is potentially-overlapping */
         bool overlapping_members : 1 = false;
+        /* log2 of Class::required_alignment */
+        uint8_t required_alignment = 0;
         /* [class.ctor]: how many constructors it declares, and its default
            constructor among them ([class.default.ctor]/1: "a constructor
            for which each parameter that is not a function parameter pack
@@ -969,7 +972,6 @@ struct Storage {
         /* [abi:class-types]: "POD for the purpose of layout" (C++03's
            POD); its data size, dsize (its size when a POD) */
         bool pod_for_layout : 1 = false;
-        bool holds_empty : 1 = false;
         /* LaidOutClass's, of Microsoft's layout */
         bool ends_with_empty : 1 = false;
         bool leads_with_empty : 1 = false;

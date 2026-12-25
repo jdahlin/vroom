@@ -57,7 +57,7 @@ enum {
     VirConstraintFlagCommutative =
         2, /* the first two operands may be swapped */
     VirConstraintFlagRestMemory =
-        4 /* operands past nopnd need no register (stack-passed call arguments) */
+        4 /* operands past nopnd are constants or in their spill slots (call arguments) */
 };
 struct RegisterConstraint {
     uint8_t

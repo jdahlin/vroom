@@ -45,8 +45,9 @@ struct LaidOutClass {
     uint32_t natural_alignment = 1;
     uint64_t data_size = 0;
     bool pod_for_layout = false;
-    /* an empty class subobject in it (itself included) */
-    bool holds_empty = false;
+    /* the size of the largest empty class subobject in it (itself included),
+       0 of none */
+    uint32_t largest_empty = 0;
     /* nvsize(C), nvalign(C): without its virtual bases */
     uint64_t nonvirtual_size = 0;
     uint32_t nonvirtual_alignment = 0;
@@ -441,9 +442,13 @@ class Class : public Declaration
        subobject, its virtual bases being the most derived class's */
     uint64_t nonvirtual_size() const;
     uint32_t nonvirtual_alignment() const;
-    /* [abi:class-types]: an empty class subobject in it, itself included
-       (once laid out) */
-    bool holds_empty() const;
+    /* [abi:class-types]: the size of the largest empty class subobject in it,
+       itself included (once laid out), 0 of none */
+    uint32_t largest_empty() const;
+    bool holds_empty() const
+    {
+        return largest_empty() != 0;
+    }
     /* [abi:class-types]: its layout recorded once ClassLayout has placed
        its subobjects (context/class.cpp) */
     void record_layout(Context &context, const LaidOutClass &laid_out);

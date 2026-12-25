@@ -120,8 +120,12 @@ class ClassLayout
     /* `placed`, or one of its repetitions, is at `at` */
     static bool is_at(const EmptySubobject &placed, uint64_t at);
     bool conflicts(Class type, uint64_t at, bool complete) const;
-    void record_empty(Class type, uint64_t at, bool complete,
+    /* ([impl.clang]: past the size of the largest empty subobject of `c`, only
+       those of an empty base or of a potentially-overlapping member,
+       `anywhere`) */
+    void record_empty(Class type, uint64_t at, bool complete, bool anywhere,
                       Repeated repeated = {});
+    uint32_t largest_empty_subobject() const;
     uint64_t data_bytes() const
     {
         return (data_bits + 7) / 8;
@@ -166,8 +170,8 @@ class ClassLayout
     bool too_many = false;
     /* the largest offset of an empty subobject recorded */
     uint64_t last = 0;
-    /* an empty class subobject placed in `c` */
-    bool holds = false;
+    /* the size of the largest empty class subobject of `c`, 0 of none */
+    uint32_t largest = 0;
     OwnedArray<EmptySubobject> empty;
 };
 

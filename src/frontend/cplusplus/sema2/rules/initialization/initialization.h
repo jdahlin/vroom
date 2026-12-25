@@ -42,6 +42,9 @@ struct InitializedEntity {
        (when `written` is empty) */
     Optional<Location> place;
     Optional<Class> constructed;
+    /* [class.copy.ctor]: a subobject its class's copy or move constructor
+       copies */
+    bool copied_subobject = false;
     /* [dcl.init.list]/3.7: a constructor's argument from a list's
        element, whose narrowing is the list's error */
     bool from_list = false;

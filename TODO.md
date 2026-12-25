@@ -250,9 +250,6 @@ by its effect, whoever found it and however sure it is.
   template Q is refused.  A member's template constructor with an invalid body that nothing instantiates is an error.
 - [ ] **R24-146 [R] `-include-pch` with a macro the header defines too (review of #1644)**: the redefinition warning points at
   `<built-in>:748:9`, clang's at `<command line>:1:9`, and its note on the previous definition is missing.
-- [ ] **R24-147 [R] sema2: the offset of an empty member beside a virtual empty base (review of #1644).**  `struct E1 {}; struct A :
-  virtual E1 { [[no_unique_address]] E1 m; }; struct B : virtual A {}; struct C { [[no_unique_address]] B b; }; struct D : C {
-  E1 e; };`: `e` is at 8 by clang and at 9 here ([abi:class-types]).
 - [ ] **R24-148 [R] sema2, `-fms-compatibility` and Windows: a name only a dependent base has.**  `template <class T> struct D :
   B<T> { Item item; };` with `B<T>::Item`: clang examines the base with a warning, sema2 says the name is not declared.
 - [ ] **R24-135 [R] sema2: accepted or worded otherwise than clang (reviews of #1587).**  `[x] noexcept([](int &) {}(x))`

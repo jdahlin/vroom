@@ -902,7 +902,8 @@ OverloadResolution::to_parameter(Expression argument, Type parameter,
                                  bool first)
 {
     Restore<bool> considered(ranking.user_defined,
-                             !(first && takes_listed(parameter)));
+                             converts_by_user &&
+                                 !(first && takes_listed(parameter)));
     return ranking.implicit(argument, parameter);
 }
 

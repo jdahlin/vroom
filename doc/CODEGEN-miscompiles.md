@@ -62,6 +62,18 @@ Template:
 
 ## Entries
 
+### 2026-12-25 An empty member one byte too far behind a base's virtual empty base (sema2)
+- **Symptom**: found in review: `offsetof(D, e)` was 9, clang's 8: another layout than an object file of clang's has.
+- **Reduced**: `struct E1 {}; struct A : virtual E1 { [[no_unique_address]] E1 m; }; struct B : virtual A {}; struct C {
+  [[no_unique_address]] B b; }; struct D : C { E1 e; };`
+- **Root cause**: every empty subobject of a component was recorded as taken.  clang records those of a component that is not
+  itself empty or potentially overlapping only below the size of the class's largest empty subobject.
+- **Why nothing caught it**: no layout test has an empty subobject past the first byte of a base and a member of its type after it.
+- **Fix and test**: `ClassLayout::record_empty`, `Class::largest_empty`.
+  `cxx/run/class.mem-empty-subobject-past-the-largest.cpp` fails without it.
+- **Class**: a layout rule of clang's that the ABI's text does not have.
+- **Structure**: none known; random class layouts compared with clang's by hand would have found it.
+
 ### 2026-12-25 Too few rounds of a loop that steps its counter as a byte on one way and an int on another
 - **Symptom**: a loop ends too early, `-O1` and up, x86-64 and arm64.  Found by review.
 - **Reduced**: with `s` all 0 but `s[2] = 'a'` this is 259 rounds, and was 3:

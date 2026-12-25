@@ -109,6 +109,12 @@ class OverloadResolution
     {
         listed = c;
     }
+    /* [impl.clang]: the constructor that copies a subobject for its class's
+       is found without user-defined conversions of the argument */
+    void no_user_conversions()
+    {
+        converts_by_user = false;
+    }
     /* [over.match.oper]/7: "The argument list contains all of the
        operands of the operator": a member candidate's implicit object
        parameter is matched by the first ([over.match.funcs]/2) */
@@ -300,6 +306,7 @@ class OverloadResolution
     /* `parameter` is `listed` or a reference to it */
     bool takes_listed(Type parameter) const;
     Optional<Class> listed;
+    bool converts_by_user = true;
     Optional<Expression> object;
     Optional<Location> closing;
     const ScratchFrame<SyntaxElement> *written_arguments = {};

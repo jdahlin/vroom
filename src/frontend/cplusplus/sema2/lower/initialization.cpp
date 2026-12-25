@@ -362,6 +362,10 @@ void Lowering::default_initialize(Type type, Value at, FunctionBuilder &b)
         return;
     }
     ArrayType array = *type.as_array();
+    /* ([ext:gnu_zero_length_array]: no element, whose class need not have a
+       default constructor) */
+    if (array.bound() == 0)
+        return;
     uint64_t size = context.layout(array.element())->size;
     uint32_t mark = live.size();
     Optional<Value> made = guard_elements(array.element(), at, b);

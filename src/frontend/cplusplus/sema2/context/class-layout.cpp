@@ -101,6 +101,7 @@ ClassLayout::ClassLayout(Context &context, Class c)
  */
 void ClassLayout::run()
 {
+    largest = largest_empty_subobject();
     place_vptr();
     bool placed = place_bases() && place_members();
     nonvirtual_size = std::max(size, data_bytes());
@@ -239,7 +240,7 @@ bool ClassLayout::place_virtual_bases()
                 continue;
             base.place(context, at);
             if (!own)
-                record_empty(base.base, at, false);
+                record_empty(base.base, at, false, false);
             place_with(base.base, at);
         }
     }
@@ -309,10 +310,9 @@ bool ClassLayout::place_base(BaseClass base)
             with = shared_primaries[0];
         }
     }
-    record_empty(type, offset, false);
+    record_empty(type, offset, false, type.is_empty());
     for (const Shared &with : shared_primaries)
-        record_empty(with.type, offset + with.offset, false);
-    holds = holds || type.holds_empty();
+        record_empty(with.type, offset + with.offset, false, false);
     /* [impl.clang]: #pragma pack does not lower what an empty base at
        offset zero aligns the class to */
     if (at_start && offset == 0)
@@ -435,9 +435,8 @@ bool ClassLayout::place_member(DataMember member)
        an offset with them alone: each other one begins past its end) */
     if (elements && c.has_overlapping_members())
         record_empty(
-            elements->type, offset, true,
+            elements->type, offset, true, false,
             {.count = elements->count, .stride = elements->type.size()});
-    holds = holds || (elements && elements->type.holds_empty());
     member.place(context, offset);
     data_bits = std::max(data_bits, (offset + layout.size) * 8);
     size = std::max(size, offset + layout.size);
@@ -458,8 +457,7 @@ void ClassLayout::place_overlapping(DataMember member, ObjectLayout layout)
             offset = 0;
         offset = free_offset(type, offset, layout.alignment, 1, 0, true);
     }
-    record_empty(type, offset, true);
-    holds = holds || type.holds_empty();
+    record_empty(type, offset, true, true);
     member.place(context, offset);
     if (type.is_empty()) {
         size = std::max(size, offset + layout.size);
@@ -553,6 +551,8 @@ void ClassLayout::finalize()
     if (!total && c.is_empty())
         total = alignment;
     uint64_t data_size = data_bytes();
+    if (c.is_empty())
+        largest = static_cast<uint32_t>(total);
     if (pod) {
         data_size = total;
         covered = total;
@@ -564,7 +564,7 @@ void ClassLayout::finalize()
                               .natural_alignment = natural_alignment,
                               .data_size = data_size,
                               .pod_for_layout = pod,
-                              .holds_empty = holds || c.is_empty(),
+                              .largest_empty = largest,
                               .nonvirtual_size = nonvirtual_size,
                               .nonvirtual_alignment = nonvirtual_alignment});
 }
@@ -643,13 +643,29 @@ bool ClassLayout::conflicts(Class type, uint64_t at, bool complete) const
     return false;
 }
 
+uint32_t ClassLayout::largest_empty_subobject() const
+{
+    uint32_t found = 0;
+    for (BaseClass base : c.bases())
+        found = std::max(found, base.base.largest_empty());
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            if (auto elements = class_elements(member->type()))
+                found = std::max(found, elements->type.largest_empty());
+    return found;
+}
+
 /* the empty subobjects of a component of class `type` at `at`, or of each of
    those `repeated` from there on */
 void ClassLayout::record_empty(Class type, uint64_t at, bool complete,
-                               Repeated repeated)
+                               bool anywhere, Repeated repeated)
 {
-    if (!type.holds_empty() || !repeated.count || too_many)
+    if (!type.holds_empty() || !repeated.count || too_many ||
+        (!anywhere && at >= largest))
         return;
+    if (!anywhere && repeated.stride)
+        repeated.count =
+            std::min(repeated.count, (largest - at - 1) / repeated.stride + 1);
     if (type.is_empty()) {
         if (empty.size() >= empty_limit) {
             too_many = true;
@@ -663,11 +679,13 @@ void ClassLayout::record_empty(Class type, uint64_t at, bool complete,
     }
     for (BaseClass base : type.bases())
         if (!base.virtual_ && base.base.holds_empty())
-            record_empty(base.base, at + base.offset, false, repeated);
+            record_empty(base.base, at + base.offset, false, anywhere,
+                         repeated);
     if (complete)
         for (BaseClass base : type.virtual_bases())
             if (base.base.holds_empty())
-                record_empty(base.base, at + base.offset, false, repeated);
+                record_empty(base.base, at + base.offset, false, anywhere,
+                             repeated);
     for (Declaration d : type.members()) {
         auto member = d.as_data_member();
         if (!member)
@@ -679,7 +697,7 @@ void ClassLayout::record_empty(Class type, uint64_t at, bool complete,
                           .stride = elements->type.size()};
         uint64_t begin = at + member->offset();
         if (repeated.count == 1) {
-            record_empty(elements->type, begin, true, inner);
+            record_empty(elements->type, begin, true, anywhere, inner);
             continue;
         }
         /* (an array in an array's elements: the shorter one written out) */
@@ -687,7 +705,8 @@ void ClassLayout::record_empty(Class type, uint64_t at, bool complete,
         if (outer.count < inner.count)
             std::swap(outer, inner);
         for (uint64_t i = 0; i < inner.count && !too_many; i++)
-            record_empty(elements->type, begin + i * inner.stride, true, outer);
+            record_empty(elements->type, begin + i * inner.stride, true,
+                         anywhere, outer);
     }
 }
 

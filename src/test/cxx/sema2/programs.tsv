@@ -504,6 +504,7 @@ class.copy.ctor-move-with-default-argument	compiles
 class.copy.ctor-moved-by-template	compiles
 class.copy.ctor-multidimensional-array-member	compiles
 class.copy.ctor-protected-base	compiles
+class.copy.ctor-subobject-without-user-conversions	compiles
 class.copy.ctor-union-member-default-initializer	compiles
 class.copy.ctor-union-variant-defaulted-copy-beside-move	compiles
 class.copy.ctor.defaulted-deleted-base	compiles
@@ -561,6 +562,7 @@ class.inhctor.init-virtual-base	compiles
 class.local-decltype-member	compiles
 class.local-in-class-functions	compiles
 class.mem-default-initializer-parameter-name	compiles
+class.mem-empty-subobject-past-the-largest	compiles
 class.mem-empty-subobjects-of-long-arrays	compiles
 class.mem-flexible-array-only-size-zero	compiles
 class.mem-friend-default-argument	compiles
@@ -1238,6 +1240,7 @@ expr.ass-overloaded-right-operand-first	compiles
 expr.ass-pointer-by-conversion-function	compiles
 expr.call-ellipsis-class-argument-unevaluated	compiles
 expr.call-ellipsis-class	compiles
+expr.call-late-register-arguments	compiles
 expr.call-narrowed-result	compiles
 expr.comma-class-prvalue	compiles
 expr.comma-unevaluated-temporary	compiles
@@ -1409,6 +1412,7 @@ ext.gnu-offsetof-base	compiles
 ext.gnu-used-member-function	compiles
 ext.gnu-vector-lax-integer-conversion-overload	compiles
 ext.gnu-visibility-after-another-specifier	compiles
+ext.gnu-zero-length-array-of-class-without-default	compiles
 ext.gnu.builtin-va-list-signature	compiles
 ext.gnu.builtin-vprintf-chk	compiles
 ext.gnu.cleanup-order	compiles
@@ -3421,6 +3425,7 @@ temp.class.spec.match-partial-declared-after-alias	compiles
 temp.class.spec.mfunc-explicit-member	compiles
 temp.class.spec.qualified-namespace	compiles
 temp.closure-in-variable-template	compiles
+temp.constr.atomic-argument-violates-constraint	compiles
 temp.constr.decl-head-and-trailing	compiles
 temp.constr.mangled-alias-grows-entities	compiles
 temp.constr.order-abbreviated	compiles
@@ -3477,6 +3482,7 @@ temp.dep-instantiation-in-specialized-member	compiles
 temp.dep-member-alias-of-alias-template	compiles
 temp.dep-members-of-known-objects	compiles
 temp.dep.candidate-adl-only-statement-call	compiles
+temp.dep.candidate-argument-visible-template-refuses	compiles
 temp.dep.candidate-late-associated-body-in-header	compiles
 temp.dep.candidate-late-associated-call	compiles
 temp.dep.candidate-late-operator	compiles

@@ -459,13 +459,17 @@ Substitution::partly_invalid_concept(Expression constraint)
             concept_.parameter(i).pack)
             return Optional<Satisfaction>();
         used_invalid = false;
+        Diagnostics::Trap trap(context);
         auto argument = substituted_argument(given, ArgumentMatching::Matched);
-        if (!argument)
-            return argument.failure();
-        if (*argument && !used_invalid) {
+        if (argument && *argument && !used_invalid) {
             made.append(**argument);
             continue;
         }
+        if (!argument &&
+            (argument.failure().why != Failure::Diagnosed || !trap.sprung()))
+            return argument.failure();
+        if (!argument)
+            trap.answered();
         invalid_here |= uint64_t{1} << i;
         made.append(TemplateArgument::of_type(
             Type::fundamental(FundamentalType::Void)));
