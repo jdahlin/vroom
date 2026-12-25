@@ -867,7 +867,8 @@ Checked InitializationRules::one_argument_constructors(
         if (!candidate || candidate->parameters().required() > 1 ||
             takes_itself_by_value(*candidate, c))
             continue;
-        if (which == OneArgument::Converting && candidate->is_explicit())
+        if ((which == OneArgument::Converting || converting) &&
+            candidate->is_explicit())
             continue;
         /* [over.match.viable]/3 */
         auto satisfied = templates.satisfies(*candidate, argument.where());
@@ -1107,7 +1108,9 @@ InitializationRules::class_list_initialize(Class c, Expression list, bool copy)
         return made;
     /* /1: "In copy-list-initialization, if an explicit constructor is
        chosen, the initialization is ill-formed." */
-    if (copy && made->called().is_explicit()) {
+    bool elided =
+        !from_list->function && arguments.size() == 1 && *made == arguments[0];
+    if (copy && !elided && made->called().is_explicit()) {
         Failed failed = context.ill_formed(at, "over.match.list",
                                            "chosen constructor is explicit in "
                                            "copy-initialization");

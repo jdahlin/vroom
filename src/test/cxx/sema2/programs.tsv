@@ -466,6 +466,7 @@ class.conv.fct-named-in-member-function	compiles
 class.conv.fct-qualified-base-conversion	compiles
 class.conv.fct-template-hides-base-template	compiles
 class.conv.fct-virtual	compiles
+class.copy.assign-converted-operand-in-constant-expression	compiles
 class.copy.assign-converting-constructor-beside-move	compiles
 class.copy.assign-defaulted-copy-beside-user-move	compiles
 class.copy.assign-defaulted-move-beside-deleted-copy	compiles
@@ -1348,6 +1349,7 @@ expr.type.conv-aggregate-braced	compiles
 expr.type.conv-array	compiles
 expr.type.conv-decltype-specifier	compiles
 expr.type.conv-incomplete-requirement	compiles
+expr.type.conv-member-of-an-instantiation	compiles
 expr.type.conv.parenthesized-aggregate	compiles
 expr.typeid-static-type-and-constant-address	compiles
 expr.typeid-types-of-one-unit-first-analysis	compiles
@@ -1370,6 +1372,7 @@ ext.clang-atomic-class	compiles
 ext.clang-builtin-invoke-reference-wrapper	compiles
 ext.clang-builtin-invoke-smart-pointer	compiles
 ext.clang-class-nullable	compiles
+ext.clang-clear-padding-of-union-member	compiles
 ext.clang-cpp-relocatable-defaulted	compiles
 ext.clang-diagnose-if-constant-p	compiles
 ext.clang-enable-if-parameters	compiles
@@ -1381,6 +1384,7 @@ ext.clang-pack-indexing	compiles
 ext.clang-pragma-attribute-target	compiles
 ext.clang-pretty-function-partial-specialization	compiles
 ext.clang-pretty-function-unnamed-parameters	compiles
+ext.clang-swift-name	compiles
 ext.clang-trivially-equality-comparable-captureless-lambda-member	compiles
 ext.clang-trivially-equality-comparable-class	compiles
 ext.clang-using-declarator-attributes	compiles
@@ -2272,6 +2276,7 @@ over.call.object-forwarding-operator-beats-surrogate	compiles
 over.call.object-static-operator-and-surrogate	compiles
 over.call.object-surrogate-call-function	compiles
 over.ics-explicit-conversion-template	compiles
+over.ics.list-array-elements-by-conversion-function	compiles
 over.ics.list-braced-lvalue-prefers-const-reference	compiles
 over.ics.list-element-rank	compiles
 over.ics.list-initializer-list-no-brace-elision	compiles
@@ -2332,6 +2337,7 @@ over.match.ctor-braced-argument	compiles
 over.match.funcs-member-template-by-using	compiles
 over.match.funcs.static-with-this	compiles
 over.match.list-deduction-pack-constructors	compiles
+over.match.list-explicit-constructor-of-an-argument	compiles
 over.match.list-initializer-list-constructor-template	compiles
 over.match.list-initializer-list-template	compiles
 over.match.list-nested-braces-copy	compiles
@@ -3246,6 +3252,7 @@ stmt.pre-condition-declaration-instantiates-class	compiles
 stmt.pre-condition-variable-destroyed	compiles
 stmt.ranged-attributed-structured-binding	compiles
 stmt.ranged-braced-list	compiles
+stmt.ranged-deduced-class-in-template	compiles
 stmt.ranged-extended-and-bound	compiles
 stmt.ranged-pack-expansion	compiles
 stmt.ranged.auto-begin	compiles
@@ -3561,6 +3568,7 @@ temp.inst-ill-formed-leading-default-argument	compiles
 temp.inst-implicit-move-forwarding-ctor	compiles
 temp.inst-inherited-constructors-and-naming-class	compiles
 temp.inst-lambda-from-default-argument	compiles
+temp.inst-local-of-decltype-in-lambda	compiles
 temp.inst-member-class-as-base	compiles
 temp.inst-member-class-incomplete-dep	compiles
 temp.inst-member-class-incomplete	compiles
@@ -3609,6 +3617,7 @@ temp.mem.func.trailing-requires	compiles
 temp.mem.nested-class-member-template	compiles
 temp.mem.nested-class-operator-assign	compiles
 temp.names-adl-only-function-template-with-explicit-arguments	compiles
+temp.names-function-template-argument-of-dependent-member	compiles
 temp.names-less-than-in-argument	compiles
 temp.names-member-of-partial-specialization	compiles
 temp.names-member-template-of-partial-specialization	compiles
@@ -3627,6 +3636,7 @@ temp.over.link-type-dependent-expressions-differ	compiles
 temp.over.link.friend-nontype-parameter-names	compiles
 temp.over.link.partial-constraint-parameter-position	compiles
 temp.over.link.sfinae-return	compiles
+temp.param-function-type-of-an-instantiation	compiles
 temp.param-function-type-substituted	compiles
 temp.param.ctad-nttp	compiles
 temp.param.declarator-forms-dependent	compiles

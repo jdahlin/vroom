@@ -1266,7 +1266,7 @@ class Context : public Diagnostics
                             .redundant = local.is_defined()});
     }
     /* [temp.inst], [expr.prim.lambda.capture]/7: a variable of a pattern's
-       body that a lambda may name without capturing it, and the variable
+       body, which a lambda may name without capturing it, and the variable
        an instantiation's body has for it; the first of a function counts */
     void record_local_instance(Variable pattern, Variable instance);
     Optional<Variable> local_instance(Variable pattern,

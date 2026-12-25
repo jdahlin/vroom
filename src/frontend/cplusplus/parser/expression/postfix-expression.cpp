@@ -155,6 +155,13 @@ NodeIndex Parser::postfix_expression()
                     simple_type_specifier_with_name();
                     type = true;
                 }
+            } else if ((c == NameClass::Dependent || c == NameClass::Unknown) &&
+                       length > 1 &&
+                       at(PreprocessingOpOrPunc::LeftBrace, length)) {
+                /* (no { follows an id-expression: a member of a class whose
+                   members the parser does not know, A<int>::type::B{x}) */
+                simple_type_specifier_with_name();
+                type = true;
             }
         }
         break;

@@ -13,19 +13,27 @@
 namespace cplusplus::sema2
 {
 
-/* (those alone that are named without a capture: of static storage
-   duration, or a constant) */
+/* whether a lambda names `pattern` without a capture: of static storage
+   duration, or a constant */
+static bool named_uncaptured(Variable pattern)
+{
+    return pattern.storage_duration() != StorageDuration::Automatic ||
+           pattern.is_constexpr() || pattern.type().qualifiers().const_;
+}
+
 void Substitution::record_local(Variable pattern, Variable instance)
 {
-    if (pattern.storage_duration() != StorageDuration::Automatic ||
-        pattern.is_constexpr() || pattern.type().qualifiers().const_)
-        context.record_local_instance(pattern, instance);
+    context.record_local_instance(pattern, instance);
 }
 
 /* the variable that the body around the lambda-expressions being
    instantiated has for the pattern's */
 Optional<Variable> Substitution::enclosing_instance(Variable pattern) const
 {
+    /* ([expr.prim.lambda.capture]/7: an unevaluated operand captures
+       nothing) */
+    if (!named_uncaptured(pattern) && context.within.unevaluated == 0)
+        return none_value;
     Optional<Function> function = context.scope().function();
     while (function) {
         if (auto instance = context.local_instance(pattern, *function))

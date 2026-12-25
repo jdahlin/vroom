@@ -117,6 +117,9 @@ Analysed<Sequence> ConversionSequenceRules::list_object(Expression list,
         context,
         {.kind = InitializedEntity::Kind::Parameter, .place = list.where()});
     initialization.tried = true;
+    /* [impl.clang]: an explicit constructor is no candidate here
+       ([over.match.list]/1 has it chosen, then ill-formed) */
+    initialization.converting = true;
     /* (nothing it finds is used: [basic.def.odr]/8 is of the chosen
        function's own conversions) */
     Deeper unused(context.within.unevaluated);

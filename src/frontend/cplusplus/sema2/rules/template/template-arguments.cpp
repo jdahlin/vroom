@@ -49,6 +49,14 @@ void template_argument_items(SyntaxElement list,
         written->append(list);
 }
 
+/* (a function template's name is an expression, a set of overloads) */
+static bool names_class_template(Declaration d)
+{
+    auto template_ = d.as_template();
+    return template_ &&
+           !(template_->pattern() && template_->pattern()->as_function());
+}
+
 /* [temp.arg.template]/1: whether the type-id `argument` is the name of a
    class or alias template alone (its injected-class-name is a type's) */
 static Analysed<bool> names_template(Context &context, SyntaxElement argument)
@@ -63,7 +71,7 @@ static Analysed<bool> names_template(Context &context, SyntaxElement argument)
             return false;
         if (auto parameter = first->as_template_parameter())
             return *parameter == TemplateParameterKind::Template;
-        return first->as_template().has_value();
+        return names_class_template(*first);
     }
     if (!name || name.is_token() || SimpleTemplateId::accepts(name.kind()))
         return false;
@@ -153,7 +161,7 @@ static Analysed<TemplateParameterKind> written_form(Context &context,
         return TemplateParameterKind::NonType;
     if (auto parameter = first->as_template_parameter())
         return *parameter;
-    if (first->as_template())
+    if (names_class_template(*first))
         return TemplateParameterKind::Template;
     if (first->as_class() || first->as_enumeration() || first->as_type_alias())
         return TemplateParameterKind::Type;

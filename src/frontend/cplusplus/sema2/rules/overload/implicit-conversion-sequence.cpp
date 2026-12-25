@@ -345,8 +345,9 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
         if (s.form == Sequence::Form::Bad)
             return s;
         /* /5.4.1: the result of the conversion function initializes the
-           reference: an rvalue reference no lvalue */
-        if (rvalue_reference && s.by && yields_lvalue(*s.by))
+           reference: an rvalue reference no lvalue (a list's elements are
+           converted, not it) */
+        if (rvalue_reference && !from_list && s.by && yields_lvalue(*s.by))
             return bad();
         s.temporary = true;
         lvalue = false;
