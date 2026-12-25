@@ -1306,6 +1306,8 @@ expr.type.conv-decltype-specifier	compiles
 expr.type.conv-incomplete-requirement	compiles
 expr.type.conv.parenthesized-aggregate	compiles
 expr.typeid-static-type-and-constant-address	compiles
+expr.typeid-types-of-one-unit-first-analysis	compiles
+expr.typeid-types-of-one-unit	compiles
 expr.unary-not-float-comparison	compiles
 expr.unary.noexcept-temporary-destructor	compiles
 expr.unary.noexcept.member-pointer	compiles
@@ -3310,6 +3312,7 @@ temp.class.spec.match-defaulted-enumerator-argument	compiles
 temp.class.spec.match-partial-declared-after-alias	compiles
 temp.class.spec.mfunc-explicit-member	compiles
 temp.class.spec.qualified-namespace	compiles
+temp.closure-in-variable-template	compiles
 temp.constr.mangled-alias-grows-entities	compiles
 temp.constr.order-abbreviated	compiles
 temp.deduct-abstract-parameter	compiles
@@ -3390,6 +3393,7 @@ temp.expl.spec-virtual-member-ill-formed-primary	compiles
 temp.expl.spec.const-member	compiles
 temp.expl.spec.deleted-member	compiles
 temp.explicit-after-specialization	compiles
+temp.explicit-after-use	compiles
 temp.explicit-class-static-members	compiles
 temp.explicit-conversion-template	compiles
 temp.explicit-extern-class-members-wait-for-complete-type	compiles

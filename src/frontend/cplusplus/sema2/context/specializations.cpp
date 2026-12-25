@@ -240,6 +240,10 @@ void Specializations::instantiated_elsewhere(Declaration member)
     auto v = member.as_variable();
     if (v && from && v->explicitly() == Explicitly::No)
         explicitly(*v, Explicitly::InstantiatedElsewhere);
+    /* (a member class's own, when it is instantiated) */
+    auto c = member.as_class();
+    if (c && from && from->as_class() && c->explicitly() == Explicitly::No)
+        explicitly(*c, Explicitly::InstantiatedElsewhere);
 }
 
 void Specializations::declare_explicitly(Declaration of, Explicitly &kind,

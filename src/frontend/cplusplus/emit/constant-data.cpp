@@ -193,7 +193,7 @@ bool ConstantData::needs_thread_wrapper(EntityIndex e)
         return false;
     QualifiedType object;
     bool destroyed = analysis.emitted_destructor(x.type, object).has_value();
-    if (!x.defined)
+    if (defined_elsewhere(analysis.declared_of(e)))
         /* another translation unit's: [dcl.constinit]/1 says it needs no
            code, unless it is destroyed */
         return destroyed || !x.constinit_;
@@ -203,8 +203,8 @@ bool ConstantData::needs_thread_wrapper(EntityIndex e)
 bool ConstantData::exports_thread_wrapper(EntityIndex e, bool darwin)
 {
     const Entity &x = analysis.entity_table[e];
-    if (x.kind != Entity::Kind::Variable || !x.cxx_thread_local || !x.defined ||
-        x.automatic ||
+    if (x.kind != Entity::Kind::Variable || !x.cxx_thread_local ||
+        defined_elsewhere(analysis.declared_of(e)) || x.automatic ||
         cplusplus::enclosing_function(analysis.entity_table, e) || darwin ||
         needs_thread_wrapper(e))
         return false;

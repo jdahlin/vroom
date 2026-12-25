@@ -141,6 +141,14 @@ by its effect, whoever found it and however sure it is.
   `cxx/run/static-local-of-uncalled-function-template.cpp` with `-fsema2`, `vtest --msvc-root`.
 - [ ] **R24-129 [R] sema2: `<chrono>` costs 3.71 G instructions against the first analysis's 2.03** (`vpp -fsyntax-only`,
   libstdc++; peak memory is 14-35 % lower on every header).  *Validate:* `perf stat -e instructions:u`.
+- [ ] **R24-134 [R] C++, first analysis: a static data member nothing uses is initialized.**  With `template <class T> struct Q {
+  static inline int unused = f(); static int g(); };`, using `Q<int>::g` calls `f`; clang and `-fsema2` do not ([temp.inst]/3).
+  The emitter defines each inline member of an instantiated class, and learns of some uses only after the unit's
+  initialization is built.  *Validate:* a `cxx/run` program with `-fno-sema2` that prints from the initializers.
+- [ ] **R24-139 [P, reviewer] C++, first analysis: the virtual table of `W<int>::N::D<char>`**, of a member template of a member
+  class, is left undefined after `extern template struct W<int>;`.  *Validate:* `cxx/abi/extern_template_first`.
+- [ ] **R24-140 [P, read only] C++, first analysis: `unit_local` answers "no" for an entity while it is asking about it**, to end a
+  cycle; another entity of the cycle may keep an answer that rests on that.  *Validate:* a program whose symbols show it.
 - [ ] **R24-125 [R] C++: an ABI tag of a variable is missing from the name of a closure in its initializer**:
   `[[gnu::abi_tag("t3")]] inline int iv = ret([] { return 1; });` names the closure `2ivM...`; clang has `2ivB2t3M...`.
   *Validate:* `cxx/mangle/closure-member-initializer.cpp`.
@@ -158,17 +166,8 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-112 [R] C++, first analysis: refused or not emitted, clang accepts.**
   `struct S { template <class T> static inline D a; };` without an initializer is never emitted (link error);
   `template int s<int>;` of a variable template declared static is refused; so is a friend defined in its class with a
-  function-try-block.
-- [ ] **R24-113 [R] C++: more names that belong to one unit are shared or global.**  First analysis: a static data member, and a
-  member function defined outside its class, whose type holds a type of an unnamed namespace are global, an inline or
-  virtual one weak (clang: local), so two units can get one unit's function: `struct H { It<NC> f() { ... } };`.  The type
-  information of a pointer to an unnamed enumeration is weak (`typeid(&e)`); `-fsema2` has that for an enumeration local to a
-  function that is not inline.  *Validate:* `cxx/abi/shared_entities`.
-- [ ] **R24-114 [R] C++: `extern template struct W<T>;` does not hold for everything in `W`.**  The first analysis still emits
-  its static inline member, with the initialization.  In both, a use of a nested class's virtual table differs from clang's:
-  clang refers to `W<T>::N::v`, ours does not; a reviewer saw the table left undefined.
-- [ ] **R24-115 [P, reviewer] sema2: "invalid symbol redefinition"** of `_ZZ4mainENK3$_2clEi` in one program of two units at
-  `-O0`; not reduced.
+  function-try-block; and a closure in the initializer of a static data member defined outside its class template, of a
+  static member variable template, or of a member class's constexpr static member (`-fsema2` has all three).
 - [ ] **R24-82 [R] `sdiv` of the minimum by -1 is the minimum in SPEC-vir.md, but x86-64's `idiv` traps.**  No C program shows
   it, since it is undefined there; a pass that trusts the specification would.  Guard it, or make it undefined.
 
