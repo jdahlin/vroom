@@ -274,6 +274,11 @@ void CaptureWalk::capture(Local *local, const PlaceStep *steps, uint32_t count,
         }
         if (!is_dereference && t->is(Type::Kind::Adt) && t->adt->is_union)
             break;
+        /* (a reference to a packed type's field may not be) */
+        if (!is_dereference && t->is(Type::Kind::Adt) &&
+            t->adt->representation.packed && !c.expression->is_move &&
+            use != Use::Move)
+            break;
         if (is_dereference)
             first_pointer = std::min(first_pointer, length);
         if (is_dereference && t->is(Type::Kind::Reference)) {

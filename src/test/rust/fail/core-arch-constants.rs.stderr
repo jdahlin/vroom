@@ -1,0 +1,21 @@
+core-arch-constants.rs:9:9: error: the constant is not one that the instruction has [E0080]
+    9 |         _mm_extract_epi8::<16>(a);
+      |         ^
+core-arch-constants.rs:10:9: error: the constant is not one that the instruction has [E0080]
+   10 |         _mm_extract_epi8::<-1>(a);
+      |         ^
+core-arch-constants.rs:11:9: error: the constant is not one that the instruction has [E0080]
+   11 |         _mm_insert_epi32::<4>(a, 1);
+      |         ^
+core-arch-constants.rs:12:9: error: the constant is not one that the instruction has [E0080]
+   12 |         _mm_insert_epi16(a, 1, 8);
+      |         ^
+core-arch-constants.rs:13:9: error: the constant is not one that the instruction has [E0080]
+   13 |         _mm256_extracti128_si256::<2>(b);
+      |         ^
+core-arch-constants.rs:15:9: error: the constant is not one that the instruction has [E0080]
+   15 |         _mm_slli_epi16::<256>(a);
+      |         ^
+core-arch-constants.rs:4:51: error: the constant is not one that the instruction has [E0080]
+    4 | fn shifted<const N: i32>(a: __m128i) -> __m128i { _mm_slli_epi16::<N>(a) }
+      |                                                   ^

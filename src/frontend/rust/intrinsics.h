@@ -82,6 +82,12 @@ enum class Intrinsic : uint8_t {
     OrderParts,   /* Ord */
     CloneParts,
     FormatParts,
+    /* an x86 instruction on vectors, which the function is named after
+       (extern "x86", arch.cpp) */
+    Instruction,
+    Splat, /* 64 bits in each lane of a vector */
+    LoadUnaligned,
+    StoreUnaligned,
 };
 
 } // namespace rust

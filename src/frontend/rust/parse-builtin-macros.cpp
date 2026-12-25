@@ -13,9 +13,9 @@ namespace rust
 
 /* reference.macros of the standard library that are not there yet */
 static constexpr auto missing_macros = std::to_array<const char *>(
-    {"addr_of", "addr_of_mut", "asm", "env", "format", "global_asm", "include",
-     "include_bytes", "include_str", "module_path", "option_env", "ready",
-     "thread_local", "try", "vec"});
+    {"asm", "env", "format", "global_asm", "include", "include_bytes",
+     "include_str", "module_path", "option_env", "ready", "thread_local", "try",
+     "vec"});
 
 void Parser::unknown_macro(const Path &name)
 {

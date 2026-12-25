@@ -15,3 +15,5 @@ struct T {
     int m(int);
     int m(int);             /* [class.mem]/5 */
 };
+int thrice(int p, int p, int p); /* each reported once */
+int tagged(struct s *p, int s);  /* a class of the name is no parameter */

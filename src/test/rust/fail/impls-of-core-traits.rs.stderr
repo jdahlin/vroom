@@ -1,0 +1,21 @@
+impls-of-core-traits.rs:11:15: error: the trait `Copy` cannot be implemented for a type with a destructor [E0184]
+   11 | impl Copy for D {}
+      |               ^
+impls-of-core-traits.rs:9:14: error: `S` cannot be `Copy`: this field is not [E0204]
+    9 | struct S(u8, E);
+      |              ^
+impls-of-core-traits.rs:13:15: error: the trait `Copy` cannot be implemented for this type [E0206]
+   13 | impl Copy for dyn A {}
+      |               ^
+impls-of-core-traits.rs:13:6: error: the trait bound `dyn A: Clone` is not satisfied [E0277]
+   13 | impl Copy for dyn A {}
+      |      ^
+impls-of-core-traits.rs:14:15: error: the `Drop` trait may only be implemented for local structs, enums, and unions [E0120]
+   14 | impl Drop for dyn A { fn drop(&mut self) {} }
+      |               ^
+impls-of-core-traits.rs:15:13: error: `Send` can only be implemented for a struct, enum or union of this crate [E0321]
+   15 | unsafe impl Send for dyn A {}
+      |             ^
+impls-of-core-traits.rs:16:13: error: `Sync` can only be implemented for a struct, enum or union of this crate [E0321]
+   16 | unsafe impl Sync for &L {}
+      |             ^

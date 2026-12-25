@@ -473,7 +473,7 @@ void Lowering::number_closures(Function f)
         if (within != f && !SourceReader::precedes(early.at, f.where()))
             return;
         if (!Context::closure_numbered(closure))
-            (void)unit_local_number(context, closure.type());
+            (void)context.unit_number(closure.type());
     }
 }
 

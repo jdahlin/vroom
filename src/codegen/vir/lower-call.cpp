@@ -2040,6 +2040,7 @@ VPRIV void virbuild_begin(CodegenContext *e, uint32_t s)
     context->indirect_dispatch = VIRBUILD_BLOCK_NONE;
     context->indirect_count = 0;
     virbuild_function_start(e);
+    context->pad_slot = 0;
     context->slot_count = context->active_slot_count = context->location_count =
         0;
     context->debug_memory_record_count = 0;
