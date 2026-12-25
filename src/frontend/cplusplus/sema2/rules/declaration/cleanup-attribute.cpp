@@ -11,6 +11,7 @@
 #include "../expression/expressions.h"
 #include "../overload/overloaded-address.h"
 #include "../template/templates.h"
+#include "cleanup-attribute.h"
 
 namespace cplusplus::sema2
 {
@@ -33,7 +34,7 @@ bool takes(Type parameter, Type variable)
 } // namespace
 
 /* the cleanup function `written` names for `variable`, checked and used */
-Checked DeclarationRules::cleanup_of(Variable variable, SyntaxElement written)
+Checked CleanupRules::cleanup_of(Variable variable, SyntaxElement written)
 {
     ExpressionRules expressions(context);
     auto named = expressions.expression(written);
@@ -105,8 +106,8 @@ Checked DeclarationRules::cleanup_of(Variable variable, SyntaxElement written)
 }
 
 /* (a dependent variable's: at instantiation) */
-Checked DeclarationRules::cleanup_compatible(Variable variable, Function f,
-                                             Location at)
+Checked CleanupRules::cleanup_compatible(Variable variable, Function f,
+                                         Location at)
 {
     Type type = variable.type();
     Type parameter = (*f.parameters().begin()).type.unqualified();
@@ -134,7 +135,7 @@ Checked DeclarationRules::cleanup_compatible(Variable variable, Function f,
 }
 
 /* [temp.inst]: the pattern's cleanup, of its instance `made` */
-Checked DeclarationRules::cleanup_instantiated(Variable pattern, Variable made)
+Checked CleanupRules::cleanup_instantiated(Variable pattern, Variable made)
 {
     auto asked = pattern.symbol_attributes().cleanup;
     if (!asked)

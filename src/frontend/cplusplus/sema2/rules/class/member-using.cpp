@@ -12,7 +12,9 @@
 #include "../declaration/declarations.h"
 #include "../template/templates.h"
 #include "access.h"
+#include "conversion-functions.h"
 #include "member-lookup.h"
+#include "../declaration/using-declaration.h"
 
 namespace cplusplus::sema2
 {
@@ -68,8 +70,8 @@ static Checked is_direct_base(Context &context, Location at, Class of,
                               Declaration(base), Declaration(of));
 }
 
-Checked DeclarationRules::member_using_declaration(UsingDeclaration written,
-                                                   MemberAccessGiven access)
+Checked UsingRules::member_using_declaration(UsingDeclaration written,
+                                             MemberAccessGiven access)
 {
     if (Checked checked =
             attributes(context, syntax::using_leading_attributes(written),
@@ -97,9 +99,8 @@ Checked DeclarationRules::member_using_declaration(UsingDeclaration written,
     return result;
 }
 
-Checked DeclarationRules::member_using_declarator(UsingDeclarator written,
-                                                  MemberAccessGiven access,
-                                                  bool pack)
+Checked UsingRules::member_using_declarator(UsingDeclarator written,
+                                            MemberAccessGiven access, bool pack)
 {
     SyntaxElement id = written.identifier();
     if (!id)
@@ -111,7 +112,9 @@ Checked DeclarationRules::member_using_declarator(UsingDeclarator written,
         return template_id_named(written);
     Optional<Type> converts_to;
     if (conversion) {
-        auto type = conversion_type(conversion);
+        DeclarationRules declarations(context);
+        auto type =
+            ConversionFunctionRules(declarations).conversion_type(conversion);
         if (!type)
             return type.failure();
         converts_to = *type;
@@ -265,7 +268,7 @@ Checked DeclarationRules::member_using_declarator(UsingDeclarator written,
     return done;
 }
 
-bool DeclarationRules::names_enumerator(Class base, Name name, Location at)
+bool UsingRules::names_enumerator(Class base, Name name, Location at)
 {
     auto found = MemberLookupRules(context).lookup(base, name, at);
     if (!found)
@@ -276,9 +279,10 @@ bool DeclarationRules::names_enumerator(Class base, Name name, Location at)
 
 /* [namespace.udecl]/19: the class's member is the enumerator, with this
    declaration's access */
-Checked DeclarationRules::member_enumerator_declarator(
-    Location at, Enumerator e, Optional<DeclarationIndex> qualifier,
-    MemberAccessGiven access)
+Checked
+UsingRules::member_enumerator_declarator(Location at, Enumerator e,
+                                         Optional<DeclarationIndex> qualifier,
+                                         MemberAccessGiven access)
 {
     Declaration of = *context.scope().owner();
     /* (a specialization's is another enumerator: not mapped to it) */
@@ -299,7 +303,7 @@ Checked DeclarationRules::member_enumerator_declarator(
 
 /* a using-declarator of a conversion function kept for instantiation:
    `qualifier`::operator `to` as a DependentName type */
-Type DeclarationRules::converting_qualifier(Type qualifier, Name name, Type to)
+Type UsingRules::converting_qualifier(Type qualifier, Name name, Type to)
 {
     std::array converted{TemplateArgument::of_type(to)};
     TemplateArgument list =
@@ -308,9 +312,9 @@ Type DeclarationRules::converting_qualifier(Type qualifier, Name name, Type to)
                                        context.elements(list).index());
 }
 
-Checked DeclarationRules::instantiated_using(Class made, Declaration member,
-                                             Type qualifier,
-                                             Optional<Type> converts_to)
+Checked UsingRules::instantiated_using(Class made, Declaration member,
+                                       Type qualifier,
+                                       Optional<Type> converts_to)
 {
     BaseUsing using_ = *member.as_base_using();
     Location at = member.where();
@@ -375,10 +379,9 @@ Checked DeclarationRules::instantiated_using(Class made, Declaration member,
     return done;
 }
 
-Checked DeclarationRules::introduce_members(Location at, Class base, Name name,
-                                            bool typename_,
-                                            MemberAccessGiven access,
-                                            Optional<Type> conversion)
+Checked UsingRules::introduce_members(Location at, Class base, Name name,
+                                      bool typename_, MemberAccessGiven access,
+                                      Optional<Type> conversion)
 {
     LookupResult found;
     Optional<Declaration> hidden_type;
@@ -486,7 +489,7 @@ Checked DeclarationRules::introduce_members(Location at, Class base, Name name,
     return done;
 }
 
-Checked DeclarationRules::hide_equivalent_templates(Location at, Template t)
+Checked UsingRules::hide_equivalent_templates(Location at, Template t)
 {
     if (t.templated() != DeclarationKind::Function)
         return done;

@@ -1,11 +1,9 @@
 # PLAN-sema2-declarations: split DeclarationRules by ownership
 
-Status: D0 and D1 done (2026-12-22, "D0 results" and "D1 results" below).
-On 2026-12-25 D3's deferred work and D4's overriding rules moved out ("D3 and
-D4 so far"); the rest of both, and D2 and D5-D7, are not started.
-`declarations.h`: 1,435 lines before D1, 1,187 after it, 1,793 on 2026-12-25
-and 1,713 with these two steps: new rules still go into the class faster
-than the steps take them out.
+Status (2026-12-25): D0, D1, D3 and D4 done.  D2 and D6: the methods have
+moved, their state has not.  D5 and D7 are not started; "What is left" below
+lists the fields.  `declarations.h`: 1,435 lines before D1, 1,187 after it,
+1,793 on 2026-12-25 before D3, 700 now.
 
 ## Problem
 
@@ -188,9 +186,53 @@ Left in the class:
 - Objects and diagnostics of the 5,996 C++ tests are byte for byte as
   before, at `-O0` and `-O2`.
 
-Left of D3: the attributes that belong to the class, and anonymous unions
-(open pull requests change them).  Left of D4: friends, abstractness,
-conversion functions and constructor initializers.
+## The owners
+
+A rule that needs only the context has an owner holding `Context &`:
+`PlaceholderRules`, `StructuredBindingRules`, `StaticAssertRules`,
+`CleanupRules`, `OperatorFunctionRules`, `UsingRules`, `EnumeratorRules`
+(`rules/declaration/`), `AnonymousUnionRules`, `BaseClassRules`,
+`BitFieldRules` (`rules/class/`).
+
+An owner that still shares a declaration's state holds `DeclarationRules &`
+and is its friend:
+
+| directory | owners |
+|---|---|
+| `declaration/` | `VariableRules`, `FunctionRules`, `FunctionDefinitionRules`, `EnumerationRules` |
+| `class/` | `ClassRules`, `MemberRules`, `FriendRules`, `ConstructorInitializerRules`, `ConversionFunctionRules` |
+| `template/` | `TemplateDeclarationRules`, `TemplateParameterRules`, `TemplateArgumentRules`, `SpecializationRules`, `VariableTemplateRules`, `ConstraintRules` |
+
+- Each has a header of its name's topic.  `variables.cpp`, `functions.cpp` and
+  `members.cpp` are new: `simple-declaration.cpp` went from 2,466 lines to
+  under 600, `class-specifier.cpp` from 2,782 to under 1,400.
+- `DeclarationRules` keeps the sequence of declarations, specifiers,
+  declarators, parameters, namespaces and modules.
+- Six fields are gone: `definition_at`, `class_among`,
+  `imported_declaration`, `destruction_omitted` and `copies_elements` became
+  arguments; `guide_access` was a copy of `Context::specified_access`.
+- `UsingRules` and `AnonymousUnionRules` make a `DeclarationRules` of their
+  own for a conversion-type-id and for a union's destructor: neither is part
+  of the declaration around it, whose fields it must not inherit.
+- Objects and diagnostics of 5,994 C++ tests are byte for byte as before, at
+  `-O0` and `-O2`.
+- The tree grew by 1,100 lines: 25 headers, their includes, and calls
+  that name the owner.
+
+## What is left
+
+The 15 owners in the table, `LambdaRules` and `DeferredMembers` are friends
+of `DeclarationRules` because they read or set these fields.  Each is a change of lifetime, to be reviewed alone.
+
+| step | fields |
+|---|---|
+| D2 | `heads`, `abbreviated_head`, `invented`, `instantiating`, `specialization_heads`, `specialization_head`, `specializing_member_template`, `first_member_head`, `member_head` |
+| D5 | `declarator_of`, `qualified_declarator`, `pack_declarator`, `parameter_effects`, `prototype_scope`, `static_member_declaration`, `immediate_arguments` |
+| D6 | `deduces_class`, `needs_typename`, `placeholder_place`, `trailing_placeholder`, `specifiers_written`, `specifiers_type` |
+| D7 | `deferred_members` (the reference to the outermost class's work), `module_missing`, and the layering check |
+
+D3's "no references to deferred work" is not met to the letter: one reference
+stays, since a nested class defers to the outermost one.
 
 ## D1 — Narrow the interface
 
