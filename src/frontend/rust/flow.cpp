@@ -949,6 +949,9 @@ void FlowBuilder::bind(const Pattern *p, uint32_t place, Location at,
         uint32_t field = 0;
         if (place) {
             Type *t = TypeTable::known(flow.places[place].type);
+            /* (what an opaque type stands for: the pattern says it) */
+            if (!t->is(Type::Kind::Tuple) && !t->is(Type::Kind::Adt))
+                t = TypeTable::known(p->type);
             const Variant *variant = nullptr;
             Type *of = nullptr;
             if (t->is(Type::Kind::Tuple)) {

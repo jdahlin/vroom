@@ -412,6 +412,7 @@ class Collector
                       Visibility visibility);
     void adt(Adt *a);
     void impl(Impl *i);
+    void refusal(Impl *i);
     void missing(const Impl &i, Name name);
     void check_items(const Impl *i);
     void undeclared(const Impl &i, const char *code, const char *what,
@@ -588,6 +589,21 @@ void Collector::impl(Impl *i)
             declared = declared || wanted->name == c->name;
         if (!declared)
             undeclared(*i, "E0438", "const", c->at, c->name);
+    }
+}
+
+/* impl !A for B: no method or type of it is ever looked for */
+void Collector::refusal(Impl *i)
+{
+    if (i->trait_path)
+        i->trait = unit.trait_of_path(*i->trait_path);
+    if (i->trait) {
+        i->next_of_trait = i->trait->first_refusal;
+        i->trait->first_refusal = i;
+    } else if (i->trait_path && !i->module->in_core) {
+        const PathSegment &named = i->trait_path->last();
+        unit.error(named.at, "E0405", "cannot find trait `%.*s`",
+                   unit.length_of(named.name), unit.text_of(named.name));
     }
 }
 
@@ -952,6 +968,8 @@ void Collector::run()
         check_supertraits(t, 0);
     for (Impl *i : unit.impls)
         impl(i);
+    for (Impl *i : unit.refusals)
+        refusal(i);
     kept = 0;
     for (Impl *i : unit.impls)
         if (i->trait || !i->trait_path || i->module->in_core)

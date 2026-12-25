@@ -188,6 +188,9 @@ class Program
                           const Environment &in);
     /* the trait that s, Self or a bounded generic, takes ::name from; none: it
        may be any */
+    bool may_declare(const Path &bound, Name name);
+    /* how many predicates' types are being converted, one for another */
+    uint32_t predicate_depth = 0;
     void ambiguous_type(const PathSegment &s, Name name);
     TraitRef trait_declaring(const PathSegment &s, Name name,
                              const Environment &in);
@@ -520,7 +523,7 @@ class Program
           *index_trait = nullptr, *index_mutable_trait = nullptr,
           *future_trait = nullptr, *into_future_trait = nullptr,
           *async_iterator_trait = nullptr, *coroutine_trait = nullptr,
-          *unpin_trait = nullptr;
+          *unpin_trait = nullptr, *sync_trait = nullptr;
     /* AsyncFn, AsyncFnMut and AsyncFnOnce, by Use */
     std::array<Trait *, 3> async_calls{};
     /* the coroutine that a call which takes the async closure makes: it has
@@ -544,6 +547,20 @@ class Program
     Match project_itself(const TraitRef &from, const Associated &named,
                          Type *&result);
     Match satisfies_itself(const TraitRef &wanted, bool commits);
+    /* ---- auto traits (auto-traits.cpp) ---- */
+    Match satisfies_auto(const TraitRef &wanted, bool commits);
+    Match search_auto(const TraitRef &wanted, Type *t, bool commits);
+    bool is_header_of(Impl &i, const TraitRef &wanted);
+    Type *written_field_type(Type *t, const Variant &v, uint32_t i);
+    bool made_of(const TraitRef &wanted, Type *t);
+    Type *seen_through(Type *t);
+    /* the questions whose answers are being looked for, and those that are
+       true if they are */
+    struct Asking {
+        const Trait *trait = nullptr;
+        const Type *type = nullptr;
+    };
+    OwnedArray<Asking> asking;
     Match match_object(const TraitRef &wanted, Type *self, bool commits,
                        const Bound *&by);
     Match match_concrete(const TraitRef &wanted, bool commits,
@@ -657,7 +674,9 @@ class Program
     Match search_impls(const TraitRef &wanted, bool commits, FoundImpl &out);
     uint32_t revealing = 0; /* the checks hidden_type is in the middle of */
     static constexpr uint32_t deepest_constant = 200;
-    uint32_t depth = 0, layout_depth = 0;
+    uint32_t depth = 0, layout_depth = 0, tail_depth = 0;
+    /* ... of satisfies() and projected() */
+    uint32_t question_depth = 0, projection_depth = 0;
     /* the coroutines whose bodies are being made, one for another's */
     struct OpenCoroutine {
         const Type *type = nullptr;

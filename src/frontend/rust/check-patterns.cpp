@@ -179,6 +179,10 @@ void Checker::check_dereferenced(Pattern *p, Type *type, Binding mode)
     }
     const bool is_mutable =
         mode == Binding::MutableReference || borrows_mutable(p->element);
+    if (dereference_depth > environment.module->root()->recursion_limit) {
+        endless_dereference(p->at);
+        return;
+    }
     Type *target = dereferenced(type, is_mutable, p->callee);
     if (!target) {
         Spelled spelled(types, type);
@@ -186,7 +190,9 @@ void Checker::check_dereferenced(Pattern *p, Type *type, Binding mode)
                    spelled.c_str());
         target = types.unknown();
     }
+    dereference_depth++;
     check_pattern(p->element, target, mode);
+    dereference_depth--;
 }
 
 /* whether p, which looks through references, asks for something else than a

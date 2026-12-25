@@ -794,12 +794,28 @@ void CrateLowering::make_later(Function &f)
         called_symbol(definition);
 }
 
+/* each has a value, used or not */
+void CrateLowering::evaluate_constants()
+{
+    const Unit &unit = program.unit;
+    for (Constant *c : unit.constants)
+        if (!c->module->in_core && !c->function && !c->is_refused)
+            evaluate(*c);
+    for (const Impl *i : unit.impls)
+        for (Constant *c : i->constants)
+            if (!i->module->in_core && i->generics.empty() &&
+                c->function->generics.empty() && !c->is_refused)
+                evaluate(*c);
+}
+
 bool CrateLowering::run()
 {
     Unit &unit = program.unit;
     for (Impl *i : unit.impls)
-        if (!i->module->in_core)
+        if (!i->module->in_core) {
+            checker.check_header(*i);
             checker.check_impl(*i);
+        }
     for (Adt *a : unit.adts)
         if (!a->module->in_core && a->generics.empty()) {
             Type *t = program.types.adt(a, {});
@@ -815,14 +831,24 @@ bool CrateLowering::run()
                 checker.check_union(*a);
         }
     for (const Impl *i : unit.impls)
-        for (const Function *f : i->functions)
-            if (!i->module->in_core)
+        for (Function *f : i->functions)
+            if (!i->module->in_core) {
                 checker.check_generics(f->generics, *f->module);
-    for (const Function *f : unit.functions)
-        if (!f->module->in_core)
+                checker.check_signature(*f);
+            }
+    for (Function *f : unit.functions)
+        if (!f->module->in_core) {
             checker.check_generics(f->generics, *f->module);
+            checker.check_signature(*f);
+        }
+    for (const Trait *t : unit.traits)
+        for (Function *f : t->functions)
+            if (!t->module->in_core)
+                checker.check_signature(*f);
+    is_sound = !unit.errors;
     for (Constant *c : unit.constants)
         if (!c->module->in_core && !c->function) {
+            checker.check_static(*c);
             program.layout_of(program.constant_type(*c));
             checker.check_constant(*c);
         }
@@ -833,14 +859,9 @@ bool CrateLowering::run()
                 program.layout_of(program.constant_type(*c));
                 checker.check_constant(*c);
             }
-    for (Constant *c : unit.constants)
-        if (!c->module->in_core && !c->function && !c->is_refused)
-            evaluate(*c);
-    for (const Impl *i : unit.impls)
-        for (Constant *c : i->constants)
-            if (!i->module->in_core && i->generics.empty() &&
-                c->function->generics.empty() && !c->is_refused)
-                evaluate(*c);
+    is_sound = !unit.errors;
+    if (is_sound)
+        evaluate_constants();
     /* (the last is made first: errors come in the source's order) */
     for (size_t n = unit.impls.size(); n-- > 0;) {
         const Impl &i = *unit.impls[n];
@@ -855,7 +876,7 @@ bool CrateLowering::run()
     }
     lower_main();
     for (Constant *c : unit.constants)
-        if (!c->module->in_core && c->is_static && !c->is_external)
+        if (is_sound && !c->module->in_core && c->is_static && !c->is_external)
             static_symbol(*c);
     /* (a function made adds those it calls, the next ones made: a chain of
        instances without an end is found before all its branches are) */
@@ -964,13 +985,23 @@ List<Type *> with_location(Program &program, List<Type *> parameters)
     return program.unit.pool.list(all);
 }
 
+/* the constants that it uses have values, or may have: one that has none is
+   reported */
+bool CrateLowering::has_constants(const Checker &with)
+{
+    bool all = true;
+    for (Constant *c : with.named_constants())
+        all = ready(*c) && all;
+    return all;
+}
+
 void CrateLowering::make(Type *definition, Checker &with)
 {
     Function &f = *definition->function;
     const Type *outer = instance;
     instance = definition;
     f.is_being_made = true;
-    if (with.check_function(definition)) {
+    if (with.check_function(definition) && is_sound && has_constants(with)) {
         SignatureTypes types = program.lowered_signature(definition);
         if (definition->tracked_symbol)
             types.parameters = with_location(program, types.parameters);

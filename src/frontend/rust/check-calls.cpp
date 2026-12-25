@@ -301,7 +301,7 @@ Type *Checker::check_associated(Expression *e, Type *expected)
     const Path &path = *e->path;
     const PathSegment &last = path.last();
     if (path.as_trait && path.segments.count == 1) {
-        Type *self = program.convert(*path.of, environment);
+        Type *self = written_type(*path.of);
         TraitRef from =
             program.convert_trait(*path.as_trait, self, environment, true);
         if (!from)
@@ -581,6 +581,7 @@ Type *Checker::check_variant_call(Expression *e, Type *expected)
     OwnedArray<Type *> fields;
     for (uint32_t i = 0; i < v.fields.count; i++)
         fields.append(program.field_type(of, v, i));
+    bounds_decide(of);
     open_values.append(of);
     check_arguments(e, unit.pool.list(fields), 0, false);
     open_values.resize(open_values.size() - 1);

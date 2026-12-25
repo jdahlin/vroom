@@ -162,7 +162,7 @@ void Checker::check_statement(Statement &s)
     if (!s.value) {
         t = types.unknown();
         if (s.annotation)
-            t = program.convert(*s.annotation, environment);
+            t = written_type(*s.annotation);
         irrefutable.append(s.pattern);
         pattern_scope = scope.size();
         check_pattern(s.pattern, t, Binding::Value);
@@ -171,7 +171,7 @@ void Checker::check_statement(Statement &s)
         return;
     }
     if (s.annotation) {
-        t = program.convert(*s.annotation, environment);
+        t = written_type(*s.annotation);
         demand(s.value, t);
     } else {
         t = check(s.value, nullptr);

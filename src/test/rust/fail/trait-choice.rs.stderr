@@ -1,12 +1,9 @@
-trait-choice.rs:41:8: error: multiple applicable items in scope [E0034]
-   41 |     T::N
-      |        ^
-trait-choice.rs:53:23: error: ambiguous associated type `O` in bounds of `T` [E0221]
-   53 | fn named<T: P + Q>(_: T::O) {}
-      |                       ^
 trait-choice.rs:52:40: error: ambiguous associated type `O` in bounds of `T` [E0221]
    52 | fn typed<T: Typed<u8> + Typed<u16>>(_: T::O) {}
       |                                        ^
+trait-choice.rs:53:23: error: ambiguous associated type `O` in bounds of `T` [E0221]
+   53 | fn named<T: P + Q>(_: T::O) {}
+      |                       ^
 trait-choice.rs:62:23: error: multiple applicable items in scope [E0034]
    62 |     println!("{}", A::N);
       |                       ^
@@ -22,3 +19,6 @@ trait-choice.rs:65:32: error: type annotations needed: several impls have the co
 trait-choice.rs:66:29: error: type annotations needed: several impls have the constant [E0283]
    66 |     let z = [0u8; <_ as P>::N];
       |                             ^
+trait-choice.rs:41:8: error: multiple applicable items in scope [E0034]
+   41 |     T::N
+      |        ^

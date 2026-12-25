@@ -643,7 +643,7 @@ Type *Checker::check_compound(Expression *e)
 
 Type *Checker::check_cast(Expression *e, Type *wanted)
 {
-    Type *to = TypeTable::known(program.convert(*e->annotation, environment));
+    Type *to = TypeTable::known(written_type(*e->annotation));
     /* (f(p as *const _): f says what it points to, or another argument of f,
        not p) */
     if (wanted)
@@ -1024,6 +1024,7 @@ Type *Checker::check_struct(Expression *e, Type *expected)
     for (bool &g : given)
         g = false;
     bool has_unknown = false;
+    bounds_decide(t);
     open_values.append(t);
     for (const FieldValue &f : e->fields) {
         uint32_t at = 0;

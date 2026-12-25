@@ -1456,7 +1456,8 @@ void Parser::where_clause(Generics &of)
             continue;
         }
         Generic *named = nullptr;
-        if (at(TokenKind::Identifier) && ahead(1).kind == TokenKind::Colon)
+        if (!has_binder && at(TokenKind::Identifier) &&
+            ahead(1).kind == TokenKind::Colon)
             for (Generic &g : of)
                 if (g.name == current.name)
                     named = &g;
@@ -1919,9 +1920,10 @@ void Parser::structure(Visibility visible, const Attributes &given,
     a->name = identifier();
     const uint32_t from = position;
     a->generics = generics();
-    const List<Token> generics_written{.items = tokens.items + from,
-                                       .count = position - from};
+    HeaderText written{.generics = written_since(from)};
+    const uint32_t conditions_from = position;
     where_clause(a->generics);
+    written.conditions = written_since(conditions_from);
     Variant v{.name = a->name, .at = a->at};
     v.adt = a;
     bool braces = at(TokenKind::LeftBrace);
@@ -1931,14 +1933,23 @@ void Parser::structure(Visibility visible, const Attributes &given,
     a->is_never_null = a->is_never_null || has_nonzero;
     a->values = field_values;
     if (!braces) {
+        const uint32_t later_from = position;
         where_clause(a->generics);
+        if (position > later_from)
+            written.conditions = written_since(later_from);
         expect(TokenKind::Semicolon);
     }
     a->variants = unit.pool.list(&v, 1);
     unit.adts.append(a);
     if (given.lang && !scope->root()->has_own_core)
         unit.lang_items.append({.name = given.lang, .adt = a});
-    written_derives(*a, given.derives, generics_written);
+    written_derives(*a, given.derives, written);
+}
+
+/* the tokens from the position `from` to the current one */
+List<Token> Parser::written_since(uint32_t from) const
+{
+    return {.items = tokens.items + from, .count = position - from};
 }
 
 void Parser::enumeration(Visibility visible, const Attributes &given)
@@ -1956,9 +1967,10 @@ void Parser::enumeration(Visibility visible, const Attributes &given)
     a->name = identifier();
     const uint32_t from = position;
     a->generics = generics();
-    const List<Token> generics_written{.items = tokens.items + from,
-                                       .count = position - from};
+    HeaderText written{.generics = written_since(from)};
+    const uint32_t conditions_from = position;
     where_clause(a->generics);
+    written.conditions = written_since(conditions_from);
     expect(TokenKind::LeftBrace);
     OwnedArray<Variant> variants;
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
@@ -1982,7 +1994,7 @@ void Parser::enumeration(Visibility visible, const Attributes &given)
     unit.adts.append(a);
     if (given.lang && !scope->root()->has_own_core)
         unit.lang_items.append({.name = given.lang, .adt = a});
-    written_derives(*a, given.derives, generics_written);
+    written_derives(*a, given.derives, written);
 }
 
 /* ---- the others ---- */
@@ -2723,12 +2735,9 @@ void Parser::implementation(bool is_partial)
     i->at = current.at;
     i->module = scope;
     i->generics = generics();
-    /* impl !Send for T {}: the compiler does not look for the impls of an
-       auto trait */
-    bool is_negative = false;
     if (at(TokenKind::Not) && ahead(1).kind != TokenKind::LeftBrace &&
         ahead(1).kind != TokenKind::For)
-        is_negative = take(TokenKind::Not);
+        i->is_negative = take(TokenKind::Not);
     are_constant = are_constant || at(TokenKind::Const);
     constant_bound();
     i->self_type = type();
@@ -2742,7 +2751,7 @@ void Parser::implementation(bool is_partial)
         i->self_type = type();
     }
     /* (of `pattern_type!(T is !null)`, which is T here: not of every T) */
-    bool is_left_out = is_negative;
+    bool is_left_out = false;
     for (const Generic &g : i->generics)
         is_left_out = is_left_out ||
                       (is_any && i->self_type->kind == TypeSyntax::Kind::Path &&
@@ -2757,7 +2766,9 @@ void Parser::implementation(bool is_partial)
     i->functions = unit.pool.list(members.functions);
     i->types = unit.pool.list(members.types);
     i->constants = unit.pool.list(members.constants);
-    if (!is_left_out)
+    if (!is_left_out && i->is_negative)
+        unit.refusals.append(i);
+    else if (!is_left_out)
         unit.impls.append(i);
     if (!is_left_out && !i->trait_path && !i->types.empty())
         unit.typed_impls.append(i);
@@ -2921,6 +2932,7 @@ Parser::ItemStart Parser::begin_item()
                     .adts = unit.adts.size(),
                     .traits = unit.traits.size(),
                     .impls = unit.impls.size(),
+                    .refusals = unit.refusals.size(),
                     .constants = unit.constants.size(),
                     .aliases = unit.aliases.size(),
                     .lang_items = unit.lang_items.size(),
@@ -2946,6 +2958,7 @@ bool Parser::end_item(const ItemStart &start)
     unit.adts.resize(start.adts);
     unit.traits.resize(start.traits);
     unit.impls.resize(start.impls);
+    unit.refusals.resize(start.refusals);
     unit.constants.resize(start.constants);
     unit.aliases.resize(start.aliases);
     unit.lang_items.resize(start.lang_items);
@@ -3144,8 +3157,11 @@ void Parser::known_item(const Attributes &given)
     case TokenKind::Trait:
         advance();
         trait(visible, given);
-        if (is_auto)
-            unit.traits[unit.traits.size() - 1]->marker = Marker::Always;
+        if (is_auto) {
+            Trait &made = *unit.traits[unit.traits.size() - 1];
+            made.marker = Marker::Always;
+            made.is_auto = true;
+        }
         return;
     case TokenKind::Impl:
         advance();

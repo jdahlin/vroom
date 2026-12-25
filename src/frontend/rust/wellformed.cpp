@@ -1,0 +1,267 @@
+/*
+ * wellformed.cpp: whether the types that are written in the crate's items are ones there may
+ * be: the bounds of each type and trait hold for the arguments given to it
+ * (reference.items.generics, reference.trait-bounds.satisfaction).  What
+ * their parameters stand for is not looked at: only what is known of any type.
+ *
+ * What a body writes is not looked at here, nor the target of a `type`, whose
+ * bounds count where it is used.
+ */
+#include "checker.h"
+
+namespace rust
+{
+
+/* the types that `dyn A<B = C>` gives have what A asks of its B */
+bool Checker::check_object(Location at, Type *t)
+{
+    const List<ObjectType> names = program.object_types(*t->trait);
+    const TraitRef principal = program.principal_of(*t, t);
+    for (uint32_t i = 0; i < names.count; i++) {
+        Type *given = t->arguments[t->trait->generics.count + i];
+        const TraitRef owner = program.owner_of(principal, names[i]);
+        const Environment of{.outer = owner.trait->generics,
+                             .arguments = {.items = owner.arguments.items + 1,
+                                           .count = owner.arguments.count - 1},
+                             .self = t,
+                             .trait = owner,
+                             .module = owner.trait->module};
+        /* (`type A: B<Self> where Self: Sized` is not the object's) */
+        for (const Alias *declared : owner.trait->types)
+            if (declared->name == names[i].name &&
+                !unit.asks_size(declared->generics, unit.intern("Self")))
+                for (const Path *bound : declared->bounds) {
+                    Unmet missing;
+                    if (program.bound_holds(*bound, given, of, missing))
+                        continue;
+                    unsatisfied(at, missing);
+                    return false;
+                }
+    }
+    return true;
+}
+
+/* t's parts, and that t may be; false: it may not, which is reported */
+bool Checker::check_written(Location at, Type *t)
+{
+    t = TypeTable::known(t);
+    if (!t->has_parameter && t->arguments.empty() && !t->element)
+        return true;
+    if (t->element && !check_written(at, t->element))
+        return false;
+    /* (what an opaque type or a closure is of is not written where it is) */
+    if (t->is(Type::Kind::Opaque) || t->is(Type::Kind::Closure) ||
+        t->is(Type::Kind::Definition) || t->is(Type::Kind::Parameter) ||
+        t->is(Type::Kind::Constant))
+        return true;
+    for (Type *argument : t->arguments)
+        if (!check_written(at, argument))
+            return false;
+    if (t->is(Type::Kind::Object) && t->trait)
+        return check_object(at, t);
+    if (!t->is(Type::Kind::Adt))
+        return true;
+    Unmet missing;
+    if (!program.fails(t->adt->generics, 0, Program::environment_of_adt(t),
+                       missing))
+        return true;
+    unsatisfied(at, missing);
+    return false;
+}
+
+Type *Checker::written_type(const TypeSyntax &syntax)
+{
+    Type *t = program.convert(syntax, environment);
+    if (!environment.module->in_core)
+        written_types.append({.at = syntax.at, .type = t});
+    return t;
+}
+
+/* those of the body, and what it makes by a struct's or a variant's name */
+void Checker::check_written()
+{
+    if (environment.module->in_core || program.is_checking_apart() ||
+        (checked && checked->function->is_flow_checked))
+        return;
+    for (const WrittenType &w : written_types)
+        check_written(w.at, revealed(w.type));
+    for (const Expression *e : expressions) {
+        if (e->kind == Expression::Kind::Struct || e->variant)
+            check_written(e->at, e->type);
+        const Type *named = e->callee;
+        if (!named && e->type->is(Type::Kind::Definition))
+            named = e->type;
+        if (named)
+            for (Type *argument : named->arguments)
+                check_written(e->at, argument);
+    }
+}
+
+void Checker::check_written(const TypeSyntax &syntax, const Environment &in)
+{
+    check_written(syntax.at, program.convert(syntax, in));
+}
+
+/* what a bound or an impl says a type has: the arguments may be, and the
+   trait is one for them */
+bool Checker::check_written(Location at, const TraitRef &trait)
+{
+    /* (what an alias asks for comes with it) */
+    if (trait.trait->is_alias)
+        return true;
+    for (uint32_t i = 1; i < trait.arguments.count; i++)
+        if (!check_written(at, trait.arguments[i]))
+            return false;
+    const Environment of{.outer = trait.trait->generics,
+                         .arguments = {.items = trait.arguments.items + 1,
+                                       .count = trait.arguments.count - 1},
+                         .self = trait.self(),
+                         .trait = trait,
+                         .module = trait.trait->module};
+    Unmet missing;
+    if (!program.fails(trait.trait->generics, 0, of, missing))
+        return true;
+    unsatisfied(at, missing);
+    return false;
+}
+
+void Checker::check_written(const Generics &generics, uint32_t first,
+                            const Environment &in)
+{
+    for (uint32_t i = 0; i < generics.count; i++)
+        for (const Path *bound : generics[i].bounds)
+            if (const TraitRef trait = program.convert_trait(
+                    *bound, in.arguments[first + i], in, false))
+                check_written(bound->at, trait);
+    for (const Predicate &p : generics.predicates) {
+        /* (for<'a> A<'a>: B: what A<'a> asks for is not known to hold for each
+           'a, and rustc does not say so) */
+        if (p.has_binder)
+            continue;
+        Type *of = program.convert(*p.type, in);
+        check_written(p.type->at, of);
+        for (const Path *bound : p.bounds)
+            if (const TraitRef trait =
+                    program.convert_trait(*bound, of, in, false))
+                check_written(bound->at, trait);
+    }
+}
+
+/* f's signature, as any type its parameters stand for has it */
+void Checker::check_signature(Function &f)
+{
+    program.is_for_any = true;
+    const Environment in = program.environment_of(
+        program.with_parameters(program.any_instance(f)));
+    check_written(f.generics, in.outer.count, in);
+    for (const Parameter &p : f.parameters)
+        check_written(*p.type, in);
+    if (f.result && !f.opaques.count)
+        check_written(*f.result, in);
+    program.is_for_any = false;
+    program.scope = nullptr;
+}
+
+/* a static's type: all threads see it */
+void Checker::check_static(Constant &c)
+{
+    if (c.function && c.annotation)
+        check_signature(*c.function);
+    else if (c.annotation)
+        check_written(*c.annotation, {.module = c.module});
+    if (!c.is_static || c.is_mutable || c.is_external ||
+        c.placement.is_thread || !program.sync_trait)
+        return;
+    Unmet missing{.trait = program.standard_ref(*program.sync_trait,
+                                                program.constant_type(c))};
+    if (program.satisfies(missing.trait, false) == Match::None)
+        unsatisfied(c.annotation->at, missing);
+}
+
+/* a type that an impl gives, against what its trait asks of it */
+void Checker::check_given(const Alias &given, const Environment &in)
+{
+    if (!given.type || !given.generics.empty())
+        return;
+    Type *t = program.convert(*given.type, in);
+    if (!check_written(given.type->at, t))
+        return;
+    const Environment of{.outer = in.trait.trait->generics,
+                         .arguments = {.items = in.trait.arguments.items + 1,
+                                       .count = in.trait.arguments.count - 1},
+                         .self = in.self,
+                         .trait = in.trait,
+                         .module = in.trait.trait->module};
+    for (const Alias *declared : in.trait.trait->types)
+        if (declared->name == given.name)
+            for (const Path *bound : declared->bounds) {
+                Unmet missing;
+                if (program.bound_holds(*bound, t, of, missing))
+                    continue;
+                unsatisfied(given.type->at, missing);
+                return;
+            }
+}
+
+/* ... and what the trait asks of what has it.  A trait of a crate's own core
+   may ask for less than the library's */
+void Checker::check_supertraits(const Impl &i, const Environment &in)
+{
+    if (i.module->root()->has_own_core)
+        return;
+    const Environment of{.outer = i.trait->generics,
+                         .arguments = {.items = in.trait.arguments.items + 1,
+                                       .count = in.trait.arguments.count - 1},
+                         .self = in.self,
+                         .trait = in.trait,
+                         .module = i.trait->module};
+    Unmet missing;
+    for (const Path *super : i.trait->supertraits)
+        if (!program.bound_holds(*super, in.self, of, missing))
+            unsatisfied(i.self_type->at, missing);
+}
+
+/* whether syntax names Self */
+static bool names_self(const Unit &unit, const TypeSyntax &syntax)
+{
+    bool names = false;
+    if (const Path *path = syntax.path) {
+        names = !path->of && unit.is_named(path->segments[0].name, "Self");
+        for (const PathSegment &s : path->segments)
+            for (const TypeSyntax *argument : s.arguments)
+                names = names || names_self(unit, *argument);
+    }
+    if (syntax.element)
+        names = names || names_self(unit, *syntax.element);
+    for (const TypeSyntax *element : syntax.elements)
+        names = names || names_self(unit, *element);
+    return names;
+}
+
+/* what i is for, its trait, and the types that it gives */
+void Checker::check_header(Impl &i)
+{
+    if (names_self(unit, *i.self_type)) {
+        unit.error(i.self_type->at, nullptr,
+                   "`Self` is not valid in the self type of an impl block");
+        return;
+    }
+    const uint32_t errors = unit.errors;
+    Environment in{.module = i.module};
+    program.open_generics(i.generics, in);
+    in.self = program.self_of(i, in);
+    program.scope->in.self = in.self;
+    check_written(i.generics, 0, in);
+    check_written(i.self_type->at, in.self);
+    if (i.trait && unit.errors == errors)
+        in.trait = program.convert_trait(*i.trait_path, in.self, in, false);
+    if (in.trait && check_written(i.trait_path->at, in.trait)) {
+        program.scope->in.trait = in.trait;
+        check_supertraits(i, in);
+        for (const Alias *given : i.types)
+            check_given(*given, in);
+    }
+    program.scope = nullptr;
+}
+
+} // namespace rust

@@ -17,10 +17,11 @@ bool CrateLowering::ready(Constant &c)
 {
     /* (a checker of its own: the crate's is in use by the function being
        lowered, whose annotations it does not touch) */
-    if (c.state == Constant::State::Checked)
-        return true;
-    Checker other(program);
-    return other.check_constant(c);
+    if (c.state != Constant::State::Checked) {
+        Checker other(program);
+        other.check_constant(c);
+    }
+    return !c.is_refused;
 }
 
 void CrateLowering::report_cycle(const Constant &c)

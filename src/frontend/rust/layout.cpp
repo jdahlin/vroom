@@ -548,7 +548,13 @@ Type *Program::unsized_tail(Type *t)
     const Variant &v = t->adt->variants[0];
     /* (what is in itself has been reported, or will be) */
     t->tail = nullptr;
+    /* (... which it may be with ever more arguments) */
+    constexpr uint32_t deepest = 200;
+    if (tail_depth > deepest)
+        return nullptr;
+    tail_depth++;
     Type *tail = unsized_tail(field_type(t, v, v.fields.count - 1));
+    tail_depth--;
     if (t->has_unknown)
         t->tail.reset();
     else
@@ -723,6 +729,12 @@ const Layout &Program::layout_of(Type *t)
     }
     if (t->is_coroutine() && t->is_laying_out)
         return assumed_layout(*t);
+    /* (... or through what an opaque type stands for, which is reported) */
+    static const Layout none;
+    if (layout_depth > 2 * deepest) {
+        has_infinite_type = true;
+        return none;
+    }
     t->is_laying_out = true;
     layout_depth++;
     Layout *made = nullptr;

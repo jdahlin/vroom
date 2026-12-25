@@ -189,6 +189,7 @@ class Unit
     OwnedArray<Adt *> adts;
     OwnedArray<Constant *> constants;
     OwnedArray<Impl *> impls;
+    OwnedArray<Impl *> refusals;    /* impl !A for B */
     OwnedArray<Impl *> typed_impls; /* without a trait, with types */
     OwnedArray<Trait *> traits;
     OwnedArray<Alias *> aliases;

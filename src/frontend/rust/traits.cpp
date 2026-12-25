@@ -471,8 +471,10 @@ Match Program::match_bounds(const TraitRef &wanted, bool commits,
         for (const Predicate &p : generics->predicates) {
             if (n == scope->known_subjects && !scope->is_converting) {
                 scope->is_converting = true;
+                predicate_depth++;
                 scope->subjects[n] =
                     types.resolve(convert(*p.type, scope->in), false);
+                predicate_depth--;
                 scope->is_converting = false;
                 scope->known_subjects++;
             }
@@ -589,6 +591,10 @@ Type *Program::bounded_type(const Bound &by, const Associated &named)
 
 Type *Program::projected(const TypeParameter &p)
 {
+    constexpr uint32_t deepest = 100;
+    if (projection_depth > deepest)
+        return types.unit_type;
+    projection_depth++;
     OwnedArray<Type *> arguments;
     for (Type *argument : p.from.arguments)
         arguments.append(types.erase(types.resolve(argument, false)));
@@ -604,9 +610,11 @@ Type *Program::projected(const TypeParameter &p)
     Match match = project(
         erased, {.name = p.name, .arguments = unit.pool.list(own)}, found);
     scope = asker;
+    Type *result = types.unit_type;
     if (match == Match::One && found)
-        return types.erase(found);
-    return types.unit_type;
+        result = types.erase(found);
+    projection_depth--;
+    return result;
 }
 
 /* ---- associated types ---- */
@@ -634,6 +642,19 @@ void Program::ambiguous_type(const PathSegment &s, Name name)
                unit.text_of(s.name));
 }
 
+/* whether the trait or a supertrait of it has a type of the name: only such a
+   one's arguments are looked at, which may name the type (T: A, T: B<T::X>) */
+bool Program::may_declare(const Path &bound, Name name)
+{
+    const Trait *of = unit.trait_of_path(bound);
+    if (!of)
+        return true;
+    bool may = declares_type(*of, name);
+    for (const Path *super : of->supertraits)
+        may = may || may_declare(*super, name);
+    return may;
+}
+
 TraitRef Program::trait_declaring(const PathSegment &s, Name name,
                                   const Environment &in)
 {
@@ -659,10 +680,11 @@ TraitRef Program::trait_declaring(const PathSegment &s, Name name,
                 continue;
             is_here = true;
             for (const Path *bound : g.bounds)
-                add_declaring(
-                    found,
-                    declaring(convert_trait(*bound, of, in, false), name),
-                    is_ambiguous);
+                if (may_declare(*bound, name))
+                    add_declaring(
+                        found,
+                        declaring(convert_trait(*bound, of, in, false), name),
+                        is_ambiguous);
         }
         if (is_here)
             break;
@@ -674,10 +696,11 @@ TraitRef Program::trait_declaring(const PathSegment &s, Name name,
                 path->segments.count != 1 || path->segments[0].name != s.name)
                 continue;
             for (const Path *bound : p.bounds)
-                add_declaring(
-                    found,
-                    declaring(convert_trait(*bound, of, in, false), name),
-                    is_ambiguous);
+                if (may_declare(*bound, name))
+                    add_declaring(
+                        found,
+                        declaring(convert_trait(*bound, of, in, false), name),
+                        is_ambiguous);
         }
     if (is_ambiguous)
         ambiguous_type(s, name);
@@ -1041,8 +1064,10 @@ bool Program::match_header(Impl &i, const TraitRef &wanted, Environment &in)
     bool matches = types.unify(in.self, wanted.self());
     if (!matches || wanted.arguments.count < 2)
         return matches;
-    in.trait = {.trait = i.trait, .arguments = i.trait_arguments};
-    if (i.trait_arguments.empty())
+    in.trait = {};
+    if (!i.trait_arguments.empty())
+        in.trait = {.trait = i.trait, .arguments = i.trait_arguments};
+    else
         in.trait = convert_trait(*i.trait_path, in.self, in, false);
     if (i.generics.empty())
         i.trait_arguments = in.trait.arguments;
@@ -1599,7 +1624,15 @@ Match Program::match_concrete(const TraitRef &wanted, bool commits,
 
 Match Program::satisfies(const TraitRef &wanted, bool commits)
 {
+    /* (what is asked of a type without an end is taken to hold) */
+    constexpr uint32_t deepest = 400;
+    if (question_depth > deepest) {
+        matches_cut++;
+        return Match::One;
+    }
+    question_depth++;
     const Match found = satisfies_itself(wanted, commits);
+    question_depth--;
     const Bound *by = nullptr;
     if (found != Match::None)
         return found;
@@ -1621,11 +1654,7 @@ Match Program::satisfies_itself(const TraitRef &wanted, bool commits)
         return match_resumed(wanted, commits);
     switch (trait.marker) {
     case Marker::Always:
-        if (t->is_coroutine() && &trait == unpin_trait)
-            return match_if(t->closure->coroutine != Coroutine::Async &&
-                            t->closure->coroutine != Coroutine::AsyncGen &&
-                            !t->closure->expression->is_static);
-        return Match::One;
+        return satisfies_auto(wanted, commits);
     case Marker::Sized:
         return match_if(!unsized_tail(t));
     case Marker::Copy:

@@ -20,9 +20,17 @@ namespace
 class ImplText
 {
   public:
-    ImplText(const Unit &crate_unit, const Adt &type)
-        : unit(crate_unit), adt(type)
+    /* conditions: the type's `where`, with the word */
+    ImplText(const Unit &crate_unit, const Adt &type, List<Token> where)
+        : unit(crate_unit), adt(type), conditions(where)
     {
+        if (conditions.empty())
+            return;
+        conditions.items++;
+        conditions.count--;
+        if (!conditions.empty() &&
+            conditions[conditions.count - 1].kind == TokenKind::Comma)
+            conditions.count--;
     }
 
     void add(std::string_view text)
@@ -64,6 +72,8 @@ class ImplText
         append_text(unit, tokens.items, tokens.count, out);
         add(" ");
     }
+    void add_replacing(List<Token> given, Name replaced);
+    void add_bounds(List<Token> generics, Name parameter, Name replaced);
     void add_self(Name replaced);
     void add_from(List<Token> generics);
     void add_coercion(std::string_view trait, Name pointee,
@@ -78,7 +88,79 @@ class ImplText
 
     const Unit &unit;
     const Adt &adt;
+    List<Token> conditions; /* without a comma at the end */
 };
+
+/* tokens with __S for the parameter replaced */
+void ImplText::add_replacing(List<Token> given, Name replaced)
+{
+    uint32_t from = 0;
+    for (uint32_t i = 0; i < given.count; i++) {
+        if (given[i].kind != TokenKind::Identifier || given[i].name != replaced)
+            continue;
+        add(List<Token>{.items = given.items + from, .count = i - from});
+        add("__S ");
+        from = i + 1;
+    }
+    add(List<Token>{.items = given.items + from, .count = given.count - from});
+}
+
+/* the levels of brackets that t opens or closes, < and > too */
+static int levels_of(const Token &t)
+{
+    switch (t.kind) {
+    case TokenKind::Less:
+    case TokenKind::LeftParenthesis:
+    case TokenKind::LeftBracket:
+        return 1;
+    case TokenKind::Greater:
+    case TokenKind::RightParenthesis:
+    case TokenKind::RightBracket:
+        return -1;
+    case TokenKind::ShiftRight:
+        return -2;
+    default:
+        return 0;
+    }
+}
+
+/* what `generics`, which are written with the `<`, say of the parameter:
+   `: A<T> + ?Sized` or nothing */
+static List<Token> bounds_written(List<Token> generics, Name parameter)
+{
+    int depth = 0;
+    uint32_t from = 0;
+    for (uint32_t i = 0; i < generics.count; i++) {
+        const Token &t = generics[i];
+        if (from && depth == 1 &&
+            (t.kind == TokenKind::Comma || t.kind == TokenKind::Equal))
+            return {.items = generics.items + from, .count = i - from};
+        depth += levels_of(t);
+        if (from && depth <= 0)
+            return {.items = generics.items + from, .count = i - from};
+        if (depth == 1 && t.kind == TokenKind::Identifier &&
+            t.name == parameter && i + 1 < generics.count &&
+            generics[i + 1].kind == TokenKind::Colon)
+            from = i + 1;
+    }
+    return {};
+}
+
+/* `parameter: ` what its bounds in `generics` say, with __S for `replaced` */
+void ImplText::add_bounds(List<Token> generics, Name parameter, Name replaced)
+{
+    const List<Token> bounds = bounds_written(generics, parameter);
+    if (bounds.empty())
+        return;
+    if (parameter == replaced)
+        add("__S");
+    else
+        add_raw(parameter);
+    add_replacing(bounds, replaced);
+    if (bounds.items[bounds.count].kind == TokenKind::ShiftRight)
+        add(">");
+    add(", ");
+}
 
 /* A<T>, with __S for the parameter replaced */
 void ImplText::add_self(Name replaced)
@@ -107,6 +189,8 @@ void ImplText::add_from(List<Token> generics)
     add(v.fields[0].written);
     add("> for ");
     add_self({});
+    add(" where ");
+    add(conditions);
     add("{ fn from(value: ");
     add(v.fields[0].written);
     if (v.shape == Variant::Shape::Tuple) {
@@ -127,6 +211,8 @@ void ImplText::add_coercion(std::string_view trait, Name pointee,
         count--;
     add("impl ");
     add(List<Token>{.items = generics.items, .count = count});
+    if (generics[generics.count - 1].kind == TokenKind::ShiftRight)
+        add(">");
     add(", __S: ?Sized> ");
     add(trait);
     add("<");
@@ -135,7 +221,16 @@ void ImplText::add_coercion(std::string_view trait, Name pointee,
     add_self({});
     add(" where ");
     add_raw(pointee);
-    add(": ::core::marker::Unsize<__S> { }");
+    add(": ::core::marker::Unsize<__S>, ");
+    for (const Generic &g : adt.generics)
+        if (!g.constant)
+            add_bounds(generics, g.name, pointee);
+    if (!conditions.empty()) {
+        add(conditions);
+        add(", ");
+        add_replacing(conditions, pointee);
+    }
+    add("{ }");
 }
 
 /* impl<T> trait for A<T> where T: trait { */
@@ -163,6 +258,7 @@ void ImplText::begin(std::string_view trait, List<Token> generics)
             add(trait);
             add(",");
         }
+    add(conditions);
     add("{");
 }
 
@@ -273,9 +369,8 @@ void Parser::written_items(const OwnedArray<uint8_t> &text, Location at)
     leave(outside);
 }
 
-/* generics: a's, as they are written */
 void Parser::written_derives(const Adt &a, uint32_t derived,
-                             List<Token> generics_written)
+                             const HeaderText &written)
 {
     if (derived & derive::Default) {
         const Variant *chosen = nullptr;
@@ -287,20 +382,20 @@ void Parser::written_derives(const Adt &a, uint32_t derived,
                        "`#[derive(Default)]` on enum with no `#[default]`");
             return;
         }
-        ImplText text(unit, a);
-        text.begin("::core::default::Default", generics_written);
+        ImplText text(unit, a, written.conditions);
+        text.begin("::core::default::Default", written.generics);
         text.add_default(*chosen);
         written_items(text.out, a.at);
     }
     if (derived & derive::Hash) {
-        ImplText text(unit, a);
-        text.begin("::core::hash::Hash", generics_written);
+        ImplText text(unit, a, written.conditions);
+        text.begin("::core::hash::Hash", written.generics);
         text.add_hash();
         written_items(text.out, a.at);
     }
     if (derived & derive::ConstParamTy) {
-        ImplText text(unit, a);
-        text.begin("::core::marker::ConstParamTy_", generics_written);
+        ImplText text(unit, a, written.conditions);
+        text.begin("::core::marker::ConstParamTy_", written.generics);
         text.add("}");
         written_items(text.out, a.at);
     }
@@ -311,8 +406,8 @@ void Parser::written_derives(const Adt &a, uint32_t derived,
                        "exactly one field");
             return;
         }
-        ImplText text(unit, a);
-        text.add_from(generics_written);
+        ImplText text(unit, a, written.conditions);
+        text.add_from(written.generics);
         written_items(text.out, a.at);
     }
     if (derived & derive::CoercePointee) {
@@ -328,8 +423,8 @@ void Parser::written_derives(const Adt &a, uint32_t derived,
         }
         for (const char *trait :
              {"::core::ops::CoerceUnsized", "::core::ops::DispatchFromDyn"}) {
-            ImplText text(unit, a);
-            text.add_coercion(trait, pointee->name, generics_written);
+            ImplText text(unit, a, written.conditions);
+            text.add_coercion(trait, pointee->name, written.generics);
             written_items(text.out, a.at);
         }
     }

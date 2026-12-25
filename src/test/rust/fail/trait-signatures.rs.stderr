@@ -7,6 +7,6 @@ trait-signatures.rs:24:6: error: `Convert` takes 1 generic arguments but 0 were 
 trait-signatures.rs:30:11: error: const `NAME` has an incompatible type for trait `Named` [E0326]
    30 |     const NAME: u32 = 3;
       |           ^
-trait-signatures.rs:32:6: error: the trait bound `A: Convert<i64>` is not satisfied [E0277]
+trait-signatures.rs:32:15: error: the trait bound `A: Convert<i64>` is not satisfied [E0277]
    32 | impl Loud for A {}
-      |      ^
+      |               ^

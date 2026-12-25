@@ -225,6 +225,10 @@ class CrateLowering
     void make(Type *definition, Checker &with);
     void make_later(Function &f);
     [[nodiscard]] bool check_unused();
+    void evaluate_constants();
+    bool has_constants(const Checker &with);
+    /* no type or impl is wrong: bodies are not only checked */
+    bool is_sound = true;
     void check_unused(Function &f);
     Type *next_pending();
     void make_closures(Checker &with);

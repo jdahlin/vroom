@@ -199,6 +199,7 @@ Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit, *this)
     async_iterator_trait = lang_trait("async_iterator");
     coroutine_trait = lang_trait("coroutine");
     unpin_trait = lang_trait("unpin");
+    sync_trait = lang_trait("sync");
     async_calls = {lang_trait("async_fn"), lang_trait("async_fn_mut"),
                    lang_trait("async_fn_once")};
     equal_trait = lang_trait("eq");
@@ -389,13 +390,22 @@ Type *Program::type_of_segment(const PathSegment &s, const Environment &in)
         return in.self;
     }
     /* (a function's generic hides its impl's) */
-    for (uint32_t i = 0; i < in.inner.count; i++)
-        if (in.inner[i].name == s.name)
-            return in.arguments[in.outer.count + i];
-    for (uint32_t i = 0; i < in.outer.count; i++)
+    uint32_t which = in.arguments.count;
+    for (uint32_t i = in.outer.count; i-- > 0;)
         if (in.outer[i].name == s.name)
-            return in.arguments[i];
-    return nullptr;
+            which = i;
+    bool is_generic = which < in.arguments.count;
+    for (uint32_t i = in.inner.count; i-- > 0;)
+        if (in.inner[i].name == s.name) {
+            which = in.outer.count + i;
+            is_generic = true;
+        }
+    if (!is_generic)
+        return nullptr;
+    /* (one that is not given has been reported) */
+    if (which >= in.arguments.count)
+        return types.unknown();
+    return in.arguments[which];
 }
 
 /* the struct, enum or alias d names, with the arguments s gives it, or null */
@@ -407,7 +417,8 @@ Type *Program::type_of_item(const Definitions &d, const PathSegment &s,
     if (!d.alias)
         return nullptr;
     Alias &a = *d.alias;
-    if (a.converting) {
+    /* (a predicate may name it that is looked at to know its type) */
+    if (a.converting == predicate_depth + 1) {
         unit.error(a.at, "E0391", "cycle when expanding type alias");
         return types.unknown();
     }
@@ -415,9 +426,10 @@ Type *Program::type_of_item(const Definitions &d, const PathSegment &s,
     Environment of{.inner = a.generics,
                    .arguments = arguments_of(s, a.generics, in),
                    .module = a.module};
-    a.converting = true;
+    const uint32_t outer = a.converting;
+    a.converting = predicate_depth + 1;
     Type *t = convert(*a.type, of);
-    a.converting = false;
+    a.converting = outer;
     return t;
 }
 

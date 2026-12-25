@@ -263,6 +263,11 @@ checked: a program rustc rejects for one (E0499, E0502, E0505, E0506, E0597, E07
 for a lifetime compiles here.  An item of an inner block does not hide a variable of the
 same name outside it, as it does in Rust.
 
+**What a type is written with.**  A type in a signature, a field, an impl or a body
+has what its own bounds ask for (`wellformed.cpp`), and an auto trait holds for a
+type if it holds for all it is made of, unless an impl says so or `impl !A` denies it
+(`auto-traits.cpp`).  Neither is asked of the library's own bodies.
+
 What only a nightly rustc has, as rustc's own tests use it (a feature gate is
 not asked for): `macro` items, trait aliases, `auto trait` and negative impls,
 `const trait`, `extern type`, `super let` and `pin!`, `try` blocks, `do yeet`,
@@ -317,9 +322,10 @@ Found by a review of the first version, not fixed yet:
   panic hooks, and nothing is dropped as a panic leaves a function.  With it a
   backtrace has the functions' names (`backtrace_rs` in `standard.cpp` reads the
   program's symbols), not their files and lines: those take debug information.
-- Auto traits: a bound on `Send` or `Sync` always holds, so sending an `Rc` to
-  a thread is accepted, and impls for `Box<dyn A>` and `Box<dyn A + Send>`
-  conflict.  `dyn A` and `dyn A + Send` have one `TypeId` and one name.
+- `dyn A` and `dyn A + Send` are one type: a `dyn` has every auto trait, so
+  sending a `Box<dyn A>` to a thread is accepted, impls for `Box<dyn A>` and
+  `Box<dyn A + Send>` conflict, and the two have one `TypeId` and one name.
+  The stand-in library's `Send` and `Sync` hold for every type.
 - An associated type with type parameters, `type Of<T>;`, is refused.
 - `dyn` of a trait whose associated type has a lifetime is accepted if the type
   is given (E0038).  An `impl A` result of an impl may have more than the

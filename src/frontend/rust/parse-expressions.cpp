@@ -787,6 +787,17 @@ Expression *Parser::loop_expression(const Token &label)
     e->name = label.name;
     e->name_at = label.at;
     e->block = block();
+    if (at(TokenKind::Else)) {
+        const char *word = "loop";
+        if (e->kind == Expression::Kind::While)
+            word = "while";
+        else if (e->kind == Expression::Kind::For)
+            word = "for";
+        unit.error(current.at, nullptr, "`%s...else` loops are not supported",
+                   word);
+        advance();
+        block();
+    }
     return e;
 }
 
@@ -1160,8 +1171,14 @@ void Parser::let_statement(OwnedArray<Statement> &out)
     }
     if (take(TokenKind::Equal))
         s.value = expression();
-    if (s.value && take(TokenKind::Else))
+    if (s.value && at(TokenKind::Else)) {
+        if (position && tokens[position - 1].kind == TokenKind::RightBrace)
+            unit.error(tokens[position - 1].at, nullptr,
+                       "right curly brace `}` before `else` in a `let...else` "
+                       "statement not allowed");
+        advance();
         s.otherwise = block();
+    }
     s.has_semicolon = true;
     expect(TokenKind::Semicolon);
     out.append(s);

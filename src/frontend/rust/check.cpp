@@ -32,6 +32,7 @@ void Checker::enter(const Environment &in)
     patterns.resize(0);
     locals.resize(0);
     open_instances.resize(0);
+    open_adts.resize(0);
     program.projections.resize(0);
     program.open_constants.resize(0);
     contradictions.resize(0);
@@ -172,6 +173,15 @@ void Checker::used_constants(OwnedArray<Type *> &out) const
     for (const Expression *e : expressions)
         if (e->kind == Expression::Kind::Path && e->constant && e->callee)
             out.append(e->callee);
+}
+
+OwnedArray<Constant *> Checker::named_constants() const
+{
+    OwnedArray<Constant *> found;
+    for (const Expression *e : expressions)
+        if (e->kind == Expression::Kind::Path && e->constant && !e->callee)
+            found.append(e->constant);
+    return found;
 }
 
 bool Checker::check_constant(Constant &c)
@@ -378,7 +388,7 @@ void Checker::check_coherence(Impl &i)
             const Module *home = nullptr;
             if (t->is(Type::Kind::Adt))
                 home = t->adt->module;
-            else if (t->is(Type::Kind::Object))
+            else if (t->is(Type::Kind::Object) && t->trait)
                 home = t->trait->module;
             is_own = is_own || (home && !is_open && !home->in_core);
         }
@@ -401,6 +411,24 @@ void Checker::check_coherence(Impl &i)
                        "conflicting implementations of trait `Copy`");
             return;
         }
+    }
+    const Type *self = nullptr;
+    if (i.generics.empty())
+        self = TypeTable::known(program.self_of(i, {.module = i.module}));
+    if (self && self->is(Type::Kind::Object) && self->trait &&
+        program.extends(*self->trait, *i.trait)) {
+        unit.error(i.at, "E0371",
+                   "the object type automatically implements the trait `%.*s`",
+                   unit.length_of(i.trait->name), unit.text_of(i.trait->name));
+        return;
+    }
+    if (self && self->is(Type::Kind::Object) &&
+        i.trait->marker == Marker::Always) {
+        unit.error(i.at, "E0321",
+                   "traits with a default impl, like `%.*s`, cannot be "
+                   "implemented for trait object",
+                   unit.length_of(i.trait->name), unit.text_of(i.trait->name));
+        return;
     }
     /* (an impl is in the list before those that come before it) */
     for (Impl *other = i.next_of_trait; other && !i.trait->may_overlap;
@@ -560,7 +588,9 @@ void Checker::check_fields(Adt &a)
                 require_size(field.type->at, t);
             else
                 require_parts(field.type->at, t);
+            check_written(field.type->at, t);
         }
+    check_written(a.generics, 0, in);
     program.scope = nullptr;
 }
 
@@ -676,18 +706,6 @@ void Checker::check_impl(Impl &i)
     program.scope = nullptr;
     if (unit.errors == before)
         check_coherence(i);
-    /* (a trait of a crate's own core may ask for less than the library's) */
-    if (!i.generics.empty() || i.module->root()->has_own_core)
-        return;
-    const Environment of{.outer = i.trait->generics,
-                         .arguments = {.items = in.trait.arguments.items + 1,
-                                       .count = in.trait.arguments.count - 1},
-                         .self = in.self,
-                         .trait = in.trait};
-    Unmet missing;
-    for (const Path *super : i.trait->supertraits)
-        if (!program.bound_holds(*super, in.self, of, missing))
-            unsatisfied(i.at, missing);
 }
 
 /* ---- once the types are known ---- */
@@ -1504,6 +1522,18 @@ void Checker::reveal_aliases()
     }
 }
 
+void Checker::bounds_decide(Type *of)
+{
+    of = types.resolve(of, false);
+    if (!of->is(Type::Kind::Adt) || !of->has_unknown)
+        return;
+    bool has_bounds = !of->adt->generics.predicates.empty();
+    for (const Generic &g : of->adt->generics)
+        has_bounds = has_bounds || !g.bounds.empty();
+    if (has_bounds)
+        open_adts.append(of);
+}
+
 /* false: nothing new was found */
 bool Checker::settle_once()
 {
@@ -1526,6 +1556,16 @@ bool Checker::settle_once()
             open_instances[kept++] = instance;
     }
     open_instances.resize(kept);
+    kept = 0;
+    for (Type *of : open_adts) {
+        Type *t = types.resolve(of, false);
+        Unmet missing;
+        program.fails(t->adt->generics, 0, Program::environment_of_adt(t),
+                      missing);
+        if (types.resolve(of, false)->has_unknown)
+            open_adts[kept++] = of;
+    }
+    open_adts.resize(kept);
     Unmet unmet;
     Location where;
     settle_hidden(unmet, where);
@@ -1592,7 +1632,8 @@ void Checker::settle()
 {
     /* (impls that make a type of the one they are asked for would go on) */
     constexpr uint32_t most_rounds = 100;
-    bool goes_on = !open_instances.empty() || !program.projections.empty() ||
+    bool goes_on = !open_instances.empty() || !open_adts.empty() ||
+                   !program.projections.empty() ||
                    !program.open_constants.empty() || !hidden.empty();
     for (uint32_t i = 0; goes_on && i < most_rounds; i++)
         goes_on = settle_once();
@@ -1889,6 +1930,7 @@ bool Checker::finish(uint32_t errors_before)
         return false;
     for (Expression *e : expressions)
         finish_expression(e);
+    check_written();
     Unmet unmet;
     Location where;
     if (!settle_hidden(unmet, where))

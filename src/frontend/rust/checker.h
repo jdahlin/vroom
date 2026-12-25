@@ -97,6 +97,12 @@ struct OpenCast {
     Type *to = nullptr;
 };
 
+/* a type that a body names */
+struct WrittenType {
+    Location at;
+    Type *type = nullptr;
+};
+
 class Checker
 {
   public:
@@ -119,6 +125,15 @@ class Checker
     {
         return !hidden.empty();
     }
+    /* the body that is checked is f's */
+    bool checks(const Function &f) const
+    {
+        return checked && checked->function == &f;
+    }
+    bool is_in_library() const
+    {
+        return environment.module && environment.module->in_core;
+    }
     /* the closures in what was checked, one in another after it */
     const OwnedArray<Type *> &own_closures() const
     {
@@ -126,12 +141,17 @@ class Checker
     }
     /* the associated constants in it that are generic */
     void used_constants(OwnedArray<Type *> &out) const;
+    /* ... and the others, once each time they are named */
+    OwnedArray<Constant *> named_constants() const;
     /* what an impl of a trait declares against the trait */
     void check_impl(Impl &i);
     void check_derives(Adt &a);
     void check_union(Adt &a);
     void check_generics(const Generics &of, const Module &in);
     void check_fields(Adt &a);
+    void check_signature(Function &f);
+    void check_header(Impl &i);
+    void check_static(Constant &c);
     bool may_be_in_union(Type *t) const;
 
   private:
@@ -156,6 +176,18 @@ class Checker
     void finish_call(Expression *e);
     void check_bounds(Location at, Type *definition);
     void unsatisfied(Location at, const Unmet &missing);
+    /* ---- the types that items write (wellformed.cpp) ---- */
+    bool check_written(Location at, Type *t);
+    /* ... of a body, whose types are known at its end */
+    Type *written_type(const TypeSyntax &syntax);
+    void check_written();
+    bool check_written(Location at, const TraitRef &trait);
+    void check_written(const TypeSyntax &syntax, const Environment &in);
+    void check_written(const Generics &generics, uint32_t first,
+                       const Environment &in);
+    void check_given(const Alias &given, const Environment &in);
+    bool check_object(Location at, Type *t);
+    void check_supertraits(const Impl &i, const Environment &in);
     void check_parameters_used(Impl &i);
     void check_sized_items(const Impl &i, Type *self);
     void check_impl_function(const Impl &i, Function *own, Function *declared);
@@ -219,6 +251,7 @@ class Checker
     void check_matched(Expression *e, Pattern *p, Type *t);
     Type *dereferenced(Type *t, bool is_mutable, Type *&callee);
     void endless_dereference(Location at);
+    uint32_t dereference_depth = 0; /* of patterns that stand for `*` */
     Type *index_by_trait(Expression *e, Type *t);
     bool index_mutable(Expression *e);
     bool dereference(Expression *&e, uint32_t &peeled, Type *&t);
@@ -355,8 +388,13 @@ class Checker
     OwnedArray<Expression *> expressions;
     /* instances whose arguments are not all known yet */
     OwnedArray<Type *> open_instances;
+    /* the types of values that are made, whose bounds may say what an argument
+       is: struct A<T: B>, only i64 has B, A { x: 1 } */
+    OwnedArray<Type *> open_adts;
+    void bounds_decide(Type *of);
     OwnedArray<OpenCast> open_casts;
     OwnedArray<Pattern *> patterns;
+    OwnedArray<WrittenType> written_types;
     OwnedArray<Local *> locals;
     /* a let's, parameter's or for's: they must match every value */
     OwnedArray<Pattern *> irrefutable;

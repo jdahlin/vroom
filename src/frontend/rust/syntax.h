@@ -1034,7 +1034,8 @@ struct Alias {
     TypeSyntax *type = nullptr;
     List<Path *> bounds;        /* of a trait's: type Name: A + B */
     Function *opaque = nullptr; /* what has the `impl A`s of its type */
-    bool converting = false;
+    /* 1 and Program::predicate_depth while it is; else 0 */
+    uint32_t converting = 0;
 };
 
 /* a trait of core the compiler itself says who implements (program.cpp) */
@@ -1078,6 +1079,8 @@ struct Trait {
     bool may_overlap = false;    /* #[marker]: a type may have several impls */
     /* one of its impls is general (Impl::is_default) */
     bool is_specialized = false;
+    bool is_auto = false;          /* `auto trait` */
+    Impl *first_refusal = nullptr; /* impl !A for ... */
     Marker marker = Marker::None;
     enum class State : uint8_t { Unchecked, Checking, Checked };
     State state = State::Unchecked; /* no supertrait of itself */
@@ -1098,6 +1101,7 @@ struct Impl {
     bool is_default = false;
     /* `default impl`: only items for the more special ones */
     bool is_partial = false;
+    bool is_negative = false; /* impl !A for B: in Unit::refusals */
     /* it names a type of a file of core that is not there yet */
     bool names_missing = false;
     /* the type and the trait's arguments, once converted, if there are no

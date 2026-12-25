@@ -169,8 +169,8 @@ class Parser
         Stream at;
         uint32_t depth = 0, inner_depth = 0;
         Module *scope = nullptr;
-        size_t functions = 0, adts = 0, traits = 0, impls = 0, constants = 0,
-               aliases = 0, lang_items = 0;
+        size_t functions = 0, adts = 0, traits = 0, impls = 0, refusals = 0,
+               constants = 0, aliases = 0, lang_items = 0;
         /* of the item around it */
         bool may_be_refused = false;
     };
@@ -207,8 +207,13 @@ class Parser
     List<uint8_t> test_text(const char *name);
     void linkage(Attributes &given);
     void written_items(const OwnedArray<uint8_t> &text, Location at);
+    /* a type's <T: A> and `where T: B`, as they are written */
+    struct HeaderText {
+        List<Token> generics, conditions;
+    };
+    List<Token> written_since(uint32_t from) const;
     void written_derives(const Adt &a, uint32_t derived,
-                         List<Token> generics_written);
+                         const HeaderText &written);
     void attribute(Attributes &given);
     void skip_library_path();
     void read_later(UnreadBody made);
@@ -310,6 +315,7 @@ class Parser
     Pattern *pattern_literal();
     void range_end(Pattern *p);
     bool at_pattern_literal() const;
+    bool at_other_expression() const;
     bool at_range_to() const;
     uint32_t behind_arguments() const;
     void predicate_of(TypeSyntax *t, OwnedArray<Predicate> &out);
@@ -420,7 +426,7 @@ class Parser
     bool traces(const Path &name) const;
     bool is_inclusion(const Path &name) const;
     bool included_file(uint32_t &file, bool is_raw);
-    bool enter_file(const Path &name, Stream &outside);
+    bool enter_file(const Path &name, bool are_items, Stream &outside);
     bool enter_selection(const Path &name, Stream &outside);
     bool enter_call(const Path &name, Stream &outside);
     Expression *macro_expression(Path *name);

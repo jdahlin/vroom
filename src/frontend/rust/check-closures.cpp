@@ -204,7 +204,7 @@ Type *Checker::check_closure(Expression *e, Type *expected)
         const Parameter &p = e->parameters[i];
         Type *t = nullptr;
         if (p.type)
-            t = program.convert(*p.type, environment);
+            t = written_type(*p.type);
         /* (one that disagrees is reported by the bound) */
         if (t && wanted.parameters.count)
             static_cast<void>(types.unify(t, wanted.parameters[i]));
@@ -228,7 +228,7 @@ Type *Checker::check_closure(Expression *e, Type *expected)
     if (c.coroutine == Coroutine::Async)
         result = expected_output(expected);
     if (e->annotation) {
-        result = program.convert(*e->annotation, environment);
+        result = written_type(*e->annotation);
         /* (what the bound says of it may be open: fold's (0, a)) */
         const size_t mark = types.mark();
         if (wanted.result && !types.unify(wanted.result, result))

@@ -653,9 +653,37 @@ bool Parser::at_range_to() const
     return at(TokenKind::DotDot) && (begins_literal(next) || begins_path(next));
 }
 
+/* what a macro was given as an expression is a pattern only if it is a literal
+   or a constant block */
+bool Parser::at_other_expression() const
+{
+    uint32_t next = 0;
+    while (ahead(next).kind == TokenKind::OpenGroup &&
+           (ahead(next).fragment == Fragment::Expression ||
+            ahead(next).fragment == Fragment::Literal))
+        next++;
+    if (!next)
+        return false;
+    if (ahead(next).kind == TokenKind::Const)
+        return false;
+    if (ahead(next).kind == TokenKind::Minus)
+        next++;
+    return !begins_literal(ahead(next)) ||
+           ahead(next + 1).kind != TokenKind::CloseGroup;
+}
+
 /* a literal or a range from one */
 Pattern *Parser::pattern_literal()
 {
+    if (at_other_expression()) {
+        auto *any = unit.pool.make<Pattern>();
+        any->kind = Pattern::Kind::Wildcard;
+        any->at = current.at;
+        unit.error(current.at, nullptr,
+                   "arbitrary expressions aren't allowed in patterns");
+        skip_tree();
+        return any;
+    }
     auto *p = unit.pool.make<Pattern>();
     p->kind = Pattern::Kind::Literal;
     p->at = current.at;

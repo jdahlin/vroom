@@ -1003,7 +1003,7 @@ bool Parser::included_file(uint32_t &file, bool is_raw)
 }
 
 /* at the delimiter of include!("file"): at the file's first token */
-bool Parser::enter_file(const Path &name, Stream &outside)
+bool Parser::enter_file(const Path &name, bool are_items, Stream &outside)
 {
     if (expansions >= scope->root()->recursion_limit) {
         unit.error(name.at, nullptr,
@@ -1016,7 +1016,8 @@ bool Parser::enter_file(const Path &name, Stream &outside)
         return false;
     outside = here();
     tokens = tokens_of(
-        unit, file, {.edition = scope->edition, .may_have_frontmatter = false});
+        unit, file,
+        {.edition = scope->edition, .may_have_frontmatter = are_items});
     go_to(0);
     expansions++;
     return true;
@@ -1029,7 +1030,7 @@ bool Parser::enter_call(const Path &name, Stream &outside)
     if (!m && is_selection(name))
         return enter_selection(name, outside);
     if (!m && is_inclusion(name))
-        return enter_file(name, outside);
+        return enter_file(name, false, outside);
     if (!m)
         m = called_macro(name);
     return m && expand(*m, name, outside);
@@ -1319,6 +1320,8 @@ bool Parser::enter_item_macro(ItemMacro &call)
             expect(TokenKind::Semicolon);
         return false;
     }
+    if (!find_macro(unit, *name, textual) && is_inclusion(*name))
+        return enter_file(*name, true, call.outside);
     return enter_call(*name, call.outside);
 }
 
