@@ -57,8 +57,7 @@ DependentBaseLookup::type_in_bases(Class derived, Name name, uint32_t depth)
         if (auto pattern = pattern_of(derived.dependent_base(i).type, derived))
             bases.append(*pattern);
     Found found = Found::Nothing;
-    for (uint32_t i = 0; i < bases.size(); i++) {
-        Class base = bases[i];
+    for (Class base : bases) {
         if (!base.is_defined())
             continue;
         Found here = Found::Nothing;
