@@ -237,6 +237,12 @@ bool InitializationRules::is_initializer_list(Template of) const
     return false;
 }
 
+void InitializationRules::written_object(Expression made)
+{
+    if (!initializer_list_element(made.type()))
+        context.mark_written_object(made);
+}
+
 /* [temp.dep.expr]: a list-initialization made at instantiation; the current
    instantiation's too where it cannot be made yet, incomplete, a default
    member initializer of its still to be written or of a dependent base, whose
@@ -299,7 +305,11 @@ Analysed<Expression> InitializationRules::aggregate_list_initialize(
             Restore<bool> directly(direct, true);
             return construct(entity.written, list.where(), c, one);
         }
-        return copy_initialize(destination, *single);
+        auto made = copy_initialize(destination, *single);
+        /* ([impl.clang]: {b ? T{x} : T{y}} is as T{b ? T{x} : T{y}}) */
+        if (made && made->kind() == ExpressionKind::Conditional)
+            context.mark_written_object(*made);
+        return made;
     }
     /* (a library's initializer_list that is an aggregate: [impl.clang]
        /3.6 all the same) */
