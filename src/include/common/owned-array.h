@@ -52,7 +52,7 @@ inline constexpr void check_element(bool there)
 }
 
 /* A run of count elements that belong to someone else.  A subscript is
-   checked in an ASan build, and the pointer is had only by asking (data()),
+   checked in every build, and the pointer is had only by asking (data()),
    so a run does not lose its length on the way. */
 template <typename T> class CheckedSpan
 {
@@ -198,9 +198,9 @@ int snapshot_published(int &snapshot, const void *p, size_t bytes)
 /* the ASan build's exact growth (OwnedArray::grow) */
 inline constexpr size_t asan_exact_growth_below = 1024;
 
-/* Index: the type operator[] takes.  In an ASan build every subscript is
-   checked, and the room past the last element is poisoned, so a pointer
-   from data() that runs past the end is reported too. */
+/* Index: the type operator[] takes.  Every subscript is checked, in every
+   build; an ASan build also poisons the room past the last element, so a
+   pointer from data() that runs past the end is reported too. */
 template <typename T, typename Index = size_t, typename Memory = HeapAllocator>
 class OwnedArray
 {
@@ -213,16 +213,16 @@ class OwnedArray
     ~OwnedArray()
     {
         release();
-        if constexpr (has_snapshots<Memory>)
-            if (snapshot >= 0)
-                Memory::snapshot_close(snapshot);
+        drop_snapshot();
     }
     OwnedArray(const OwnedArray &) = delete;
     OwnedArray &operator=(const OwnedArray &) = delete;
     OwnedArray(OwnedArray &&other) noexcept
         : elements(other.elements), count(other.count),
-          capacity(other.capacity), mapped(other.mapped)
+          capacity(other.capacity), mapped(other.mapped),
+          snapshot(other.snapshot)
     {
+        other.snapshot = -1;
         other.elements = nullptr;
         other.count = other.capacity = other.mapped = 0;
     }
@@ -230,6 +230,10 @@ class OwnedArray
     {
         if (this != &other) {
             release();
+            /* (the published pages are those of the elements, and go along) */
+            drop_snapshot();
+            snapshot = other.snapshot;
+            other.snapshot = -1;
             elements = other.elements;
             count = other.count;
             capacity = other.capacity;
@@ -265,8 +269,8 @@ class OwnedArray
     T &append(const T &value) VLIFETIMEBOUND
     {
         T copy = value;
-        reserve(count + 1);
-        unpoison(count, count + 1);
+        reserve(size_t{count} + 1);
+        unpoison(count, size_t{count} + 1);
         elements[count] = copy;
         return elements[count++];
     }
@@ -306,6 +310,8 @@ class OwnedArray
        other must not change from the first clone on */
     void clone_from(const OwnedArray &other)
     {
+        if (this == &other)
+            return;
         if constexpr (has_snapshots<Memory>)
             if (other.count * sizeof(T) >= snapshot_from && map_from(other))
                 return;
@@ -453,9 +459,7 @@ class OwnedArray
         /* in the ASan build a small array grows by what it needs, so every
            append moves it (ASan's realloc never grows in place) and a
            reference kept across one reads freed memory, which ASan reports;
-           a large one doubles, so that a test does not copy quadratically.
-           (Not under -fpch-image: the image allocator keeps a block in place
-           while it fits its size class.) */
+           a large one doubles, so that a test does not copy quadratically */
         if constexpr (VCC_ASAN)
             if (n < asan_exact_growth_below)
                 grown = n;
@@ -510,6 +514,13 @@ class OwnedArray
             }
         Memory::release(elements);
         elements = nullptr;
+    }
+    void drop_snapshot()
+    {
+        if constexpr (has_snapshots<Memory>)
+            if (snapshot >= 0)
+                Memory::snapshot_close(snapshot);
+        snapshot = -1;
     }
     bool map_from(const OwnedArray &other)
     {

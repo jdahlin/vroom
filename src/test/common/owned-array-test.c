@@ -171,6 +171,31 @@ static void clone_check()
 	CHECK(unmapped == 1 && first[4] == 4 && first.back() == 2);
 }
 
+/* the published pages go with the elements they are, and an array cloned from itself stays */
+static void moved_check()
+{
+	common::OwnedArray<int, size_t, TestMemory> array, clone;
+
+	array.append(9);
+	array.clone_from(array);
+	CHECK(array.size() == 1 && array[0] == 9);
+	array.resize_zeroed(100000);
+	clone.clone_from(array);
+	int before = made, shut = closed;
+	common::OwnedArray<int, size_t, TestMemory> next;
+	next.resize_zeroed(100000);
+	next[0] = 8;
+	array = static_cast<decltype(next) &&>(next);
+	CHECK(closed == shut + 1); /* the old elements' pages */
+	clone.clone_from(array);
+	CHECK(made == before + 1 && clone[0] == 8);
+	auto taken = static_cast<decltype(array) &&>(array);
+	array.resize_zeroed(100000);
+	array[0] = 6;
+	clone.clone_from(taken);
+	CHECK(made == before + 1 && clone[0] == 8); /* published already */
+}
+
 /* the default memory has no snapshots: a copy, whatever the size */
 static void heap_check()
 {
@@ -198,7 +223,9 @@ static void stable_check()
 		clone.append(5);
 		CHECK(clone.size() == 20001 && clone[size_t{19999}] == 20000 && clone.back() == 5);
 		const auto &constant = array;
-		CHECK(fails_at(constant, 20000));
+		CHECK(fails_at(constant, 20000) && fails_at(array, 20000) && !fails_at(array, 19999));
+		array.clone_from(array);
+		CHECK(array.size() == 20000);
 		array.truncate(2);
 	}
 	CHECK(TestSpace::released_bytes == 2 * sizeof(int));
@@ -208,6 +235,7 @@ int main(void)
 {
 	growth_check();
 	clone_check();
+	moved_check();
 	heap_check();
 	stable_check();
 	CHECK(allocated == released);

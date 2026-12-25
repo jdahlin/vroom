@@ -338,13 +338,8 @@ class OwnedBuffer
     char first_bytes[128];
 };
 
-/* objects of any type T, each made in place at an address that does not
-   change, all destroyed with the owner (the source files of a translation
-   unit and their lexers, which refer to each other) */
-/* one object on the front end's heap (the image zone while it is on) rather
-   than on the stack: what a precompiled header's image holds is reachable
-   from such objects, and the stack is not in the image.  Built in place,
-   destroyed with the owner; the reference it hands out replaces the local. */
+/* one object on the front end's heap rather than on the stack, built in place
+   and destroyed with the owner; the reference it hands out replaces the local */
 template <typename T> class OwnedObject
 {
   public:
@@ -382,6 +377,9 @@ template <typename T> class OwnedObject
    to be torn down (vbuild --prefix-server) */
 inline bool process_ends_after_job = false;
 
+/* objects of any type T, each made in place at an address that does not
+   change, all destroyed with the owner (the source files of a translation
+   unit and their lexers, which refer to each other) */
 template <typename T, typename Index = size_t> class OwnedObjects
 {
   public:

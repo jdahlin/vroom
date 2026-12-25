@@ -3,9 +3,8 @@
  *
  * It has its address space from the start (Memory::bytes of it) and appends
  * into it: a reference or pointer to an element, and a pointer into a run of
- * them, is good for as long as the array is.  Indexing costs what a plain
- * array's does.  Under ASan the bytes past the last element are poisoned
- * (region.h).
+ * them, is good for as long as the array is.  A subscript is checked in every
+ * build; under ASan the bytes past the last element are poisoned (region.h).
  *
  * Memory is one array's address space, port/stable-memory.h's:
  *   static constexpr size_t bytes;         how much
@@ -94,6 +93,8 @@ template <typename T, typename Index, typename Memory> class StableArray
        must not change while this array lives */
     void clone_from(const StableArray &other)
     {
+        if (this == &other)
+            return;
         clear();
         if (!other.count)
             return;
@@ -115,6 +116,7 @@ template <typename T, typename Index, typename Memory> class StableArray
     T &operator[](Index i)
     {
         size_t s = table_slot(i);
+        check_element(s < count);
         return elements[s];
     }
     const T &operator[](Index i) const
