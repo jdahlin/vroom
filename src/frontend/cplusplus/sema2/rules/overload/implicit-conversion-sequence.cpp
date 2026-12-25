@@ -193,9 +193,17 @@ Analysed<Sequence> ConversionSequenceRules::implicit(Expression argument,
         referred && referred->is_lvalue() && referred->referred().as_class() &&
         !referred->referred().is_const() && !argument.type().as_class())
         return bad();
-    if (Checked made =
-            complete_inspected(argument.type(), parameter, argument.where());
-        !made)
+    /* [over.best.ics]/4: "user-defined conversion sequences are not
+       considered": what the parameter's class has is not asked, only whether
+       it is the argument's or a base of it */
+    Checked made = done;
+    if (!user_defined && argument.kind() != ExpressionKind::BracedList &&
+        !parameter.as_pointer())
+        made =
+            TemplateRules(context).complete(argument.type(), argument.where());
+    else
+        made = complete_inspected(argument.type(), parameter, argument.where());
+    if (!made)
         return made.failure();
     if (auto referred = parameter.as_reference())
         return reference(argument, *referred);

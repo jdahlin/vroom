@@ -100,35 +100,65 @@ void Context::mark_initializers_name_place(Class c)
     get_record(c).initializers_name_place = true;
 }
 
-void Context::mark_constructed(Class c, Location at, bool destroyed)
+void Context::mark_constructed(Class c, Location at, ObjectUse use)
 {
     /* ([temp.inst]/4: a templated entity's own definition makes no object:
        each instantiation of it does) */
     if (!c.is_defined() || scope().is_templated())
         return;
-    bool constructed = get_record(c).constructed;
-    if (constructed && (get_record(c).destroyed || !destroyed))
+    bool made = use != ObjectUse::Destroyed && !get_record(c).constructed;
+    bool destroyed = use != ObjectUse::Made && !get_record(c).destroyed;
+    if (!made && !destroyed)
         return;
-    get_record(c).constructed = true;
-    get_record(c).destroyed = destroyed;
-    constructed_classes.append({.class_ = c, .at = at, .destroyed = destroyed});
+    if (within.in_default_argument) {
+        argument_objects.append({.class_ = c, .at = at, .use = use});
+        return;
+    }
+    if (made)
+        get_record(c).constructed = true;
+    if (destroyed)
+        get_record(c).destroyed = true;
+    constructed_classes.append({.class_ = c, .at = at, .use = use});
     /* (the subobjects with the first; a constructor or destructor defined
        later marks them itself) */
-    if (!constructed &&
-        !(c.is_destroyed_elsewhere() && c.is_constructed_elsewhere()))
-        mark_subobjects(c);
+    if (made && !(c.is_destroyed_elsewhere() && c.is_constructed_elsewhere()))
+        mark_subobjects(c, ObjectUse::MadeAndDestroyed);
+    else if (use == ObjectUse::Destroyed && !c.is_destroyed_elsewhere())
+        mark_subobjects(c, use);
 }
 
-void Context::mark_subobjects(Class c)
+void Context::default_argument_objects(Expression argument, uint32_t first)
+{
+    uint32_t count = argument_objects.size() - first;
+    if (count)
+        objects_of_argument.replace(
+            argument.index(),
+            argument_object_runs.append({.first = first, .count = count}));
+}
+
+void Context::default_argument_used(Expression argument)
+{
+    auto known = objects_of_argument.find(argument.index());
+    if (!known)
+        return;
+    ObjectRun run = argument_object_runs[*known];
+    for (uint32_t i = run.first; i < run.first + run.count; i++) {
+        /* (a copy: another default argument's adds to them) */
+        ConstructedClass made = argument_objects[i];
+        mark_constructed(made.class_, made.at, made.use);
+    }
+}
+
+void Context::mark_subobjects(Class c, ObjectUse use)
 {
     for (BaseClass base : c.bases())
-        mark_constructed(base.base, Declaration(c).where());
+        mark_constructed(base.base, Declaration(c).where(), use);
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
         if (!member)
             continue;
         if (auto inner = member->type().element_type().as_class())
-            mark_constructed(*inner, Declaration(c).where());
+            mark_constructed(*inner, Declaration(c).where(), use);
     }
 }
 

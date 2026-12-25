@@ -282,8 +282,11 @@ Checked SpecialMemberRules::define_inherited(Function f)
         return done;
     }
     ScratchFrame<ConversionSequence> unranked(context.scratch);
-    if (Checked defined = initialization.use_constructor(constructor); !defined)
+    if (Checked defined = initialization.use_constructor(constructor, at);
+        !defined)
         return defined;
+    /* ([namespace.udecl]/19: its access was checked where it is called) */
+    initialization.access_checked = true;
     auto value = initialization.constructor_call(
         SyntaxElement(), at, base, constructor, arguments, unranked, false);
     if (!value)

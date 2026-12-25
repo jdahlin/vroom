@@ -75,11 +75,15 @@ class EnumerationCompletion
 };
 
 /* a class the program makes objects of, and where first */
+/* what is done here with an object of a class: a new-expression makes one, a
+   delete-expression or a destructor destroys one, a variable or a temporary
+   is both */
+enum class ObjectUse : uint8_t { Made, Destroyed, MadeAndDestroyed };
+
 struct ConstructedClass {
     Class class_;
     Location at;
-    /* (false: only by new-expressions so far) */
-    bool destroyed = true;
+    ObjectUse use = ObjectUse::MadeAndDestroyed;
 };
 
 /* [temp.mem]/1: the template-heads around a declaration, innermost first */
@@ -1199,11 +1203,22 @@ class Context : public Diagnostics
     void set_plain(Class c, bool plain);
     void set_default_constructible(Class c, bool constructible);
     void mark_initializers_name_place(Class c);
-    void mark_constructed(Class c, Location at, bool destroyed = true);
+    void mark_constructed(Class c, Location at,
+                          ObjectUse use = ObjectUse::MadeAndDestroyed);
+    /* [dcl.fct.default]/9: "A default argument is evaluated each time the
+       function is called with no argument for the corresponding parameter":
+       the objects `argument` makes, those from `first` of
+       argument_objects on, are used by each call that uses it alone */
+    void default_argument_objects(Expression argument, uint32_t first);
+    void default_argument_used(Expression argument);
+    uint32_t argument_object_count() const
+    {
+        return argument_objects.size();
+    }
     /* the subobjects of `c`, which a constructor or destructor of `c`
        defined here potentially destroys ([class.base.init]/12,
        [class.dtor]/13) */
-    void mark_subobjects(Class c);
+    void mark_subobjects(Class c, ObjectUse use);
     uint32_t constructed_count() const;
     /* its default constructor is called for a subobject; false: known */
     bool mark_default_constructed(Class c);
@@ -1949,6 +1964,14 @@ class Context : public Diagnostics
     Table<Index<struct ExplicitTag>, DeclarationIndex> explicit_instantiations;
     bool visibility_asked = false;
     OwnedArray<ConstructedClass> constructed_classes;
+    /* ... those of default arguments, and each argument's run of them */
+    struct ObjectRun {
+        uint32_t first = 0;
+        uint32_t count = 0;
+    };
+    OwnedArray<ConstructedClass> argument_objects;
+    Table<Index<struct ObjectRunTag>, ObjectRun> argument_object_runs;
+    IndexMap<Index<struct ObjectRunTag>> objects_of_argument;
     Scope current;
     /* [basic.scope.namespace]/4: the first region made */
     Scope global;

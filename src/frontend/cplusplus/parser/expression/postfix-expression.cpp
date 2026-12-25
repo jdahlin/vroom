@@ -144,7 +144,7 @@ NodeIndex Parser::postfix_expression()
             type = true;
         } else if (at_identifier() || at(PreprocessingOpOrPunc::ColonColon)) {
             unsigned length = 0;
-            const NameClass c = classify_name(0, &length, false);
+            const NameClass c = classify_name(0, &length, false, true);
             no_type = c == NameClass::NotAType && length == 1;
             if (c == NameClass::Type &&
                 !at(PreprocessingOpOrPunc::ColonColon, length)) {

@@ -1658,13 +1658,17 @@ void Context::redeclare_template(
     check_element(parameters.size() == t.count);
     /* (the two lists in step) */
     for (auto [stored, parameter] : std::views::zip(
-             storage.template_parameters.run(t.first, t.count), parameters))
+             storage.template_parameters.run(t.first, t.count), parameters)) {
+        /* (the definition's names are the ones clang prints) */
+        if (definition)
+            stored.name = parameter.name;
         if (parameter.default_argument) {
             stored.default_argument = parameter.default_argument;
             stored.default_type = parameter.default_type;
             stored.default_template = parameter.default_template;
             stored.default_value = parameter.default_value;
         }
+    }
     if (definition)
         d.defined = true;
 }

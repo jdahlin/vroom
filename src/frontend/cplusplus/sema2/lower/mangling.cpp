@@ -1779,6 +1779,9 @@ void Mangler::find_derived_tags(Declaration entity, Optional<Function> local_to)
     }
     if (!of || of->is_void())
         return;
+    /* (a template's own variable of a type to deduce has none yet) */
+    if (!of->as_array() && of->unqualified().is_undeduced())
+        return;
     Restore<bool> finding(finding_tags, true);
     Restore<bool> unit(names_unit_local);
     size_t bytes = out->n;

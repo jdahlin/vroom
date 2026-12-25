@@ -1126,9 +1126,10 @@ struct DependentScopeNameNode : ExpressionNode {
                                      .written = written,
                                      .alias = alias.name}})
     {
+        record.payload.scoped.alias_members = alias.members;
         if (alias.template_id) {
             record.payload.scoped.alias_id = *alias.template_id;
-            record.payload.scoped.alias_members = alias.members;
+            record.payload.scoped.alias_template = true;
         }
         typed(made_in().dependent_type());
     }

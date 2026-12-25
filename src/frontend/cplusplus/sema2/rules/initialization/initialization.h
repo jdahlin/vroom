@@ -352,7 +352,7 @@ class InitializationRules
     Analysed<Expression> of_type(Analysed<Expression> made, Type type);
 
     /* [basic.def.odr]/7: `constructor` is called: its definition */
-    Checked use_constructor(Function constructor);
+    Checked use_constructor(Function constructor, Location at);
     /* `constructor` called for `arguments`, converted by `sequences` when
        there are some */
     Analysed<Expression> constructor_call(

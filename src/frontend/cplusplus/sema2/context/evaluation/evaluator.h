@@ -202,6 +202,11 @@ class Evaluator
     condition(Expression condition, Optional<Scope> scope,
               ParameterList parameters,
               CheckedSpan<const Optional<Expression>> arguments);
+    /* ... a diagnose_if's, not manifestly constant-evaluated ([impl.clang]) */
+    EvaluationResult
+    diagnosed(Expression condition, Optional<Scope> scope,
+              ParameterList parameters,
+              CheckedSpan<const Optional<Expression>> arguments);
     /* [ext:gnu_attributes]: __builtin_object_size(pointer, kind)
        where the expression tells the object */
     EvaluationResult object_bytes(Expression pointer, uint64_t kind);

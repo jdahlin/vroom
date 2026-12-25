@@ -178,17 +178,19 @@ void Lowering::goto_label(Label label, FunctionBuilder &b)
 }
 
 /* [stmt.dcl]/3: the variables of a declaration no control reaches, which a
-   jump may pass when they are not initialized: their objects alone */
+   jump may pass when they are not initialized, and which statements behind a
+   label that nothing reaches either may name: their objects alone */
 void Lowering::unreached_variables(Statement s, FunctionBuilder &b)
 {
     for (Variable v : s.variables()) {
         if (v.storage_duration() == StorageDuration::Static && !v.binding() &&
             back_end.is_unoptimized())
             static_local(v, b);
-        if (v.storage_duration() == StorageDuration::Static ||
-            v.initializer() || v.type().as_reference())
+        if (v.storage_duration() == StorageDuration::Static || v.binding())
             continue;
-        if (context.layout(v.type()))
+        if (v.type().as_reference())
+            local_slot(v, Scalar::Ptr, b);
+        else if (context.layout(v.type()))
             place_local(v, temporary(v.type(), b));
     }
 }

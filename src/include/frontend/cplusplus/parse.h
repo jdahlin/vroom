@@ -700,6 +700,17 @@ class DeclaredNames
     /* [basic.scope.pdecl]/7: "the smallest namespace or block scope that
        contains the declaration" */
     ScopeIndex nearest_namespace_or_block() const;
+    /* [temp.param]: which parameter name is of the template-heads around
+       region: the head, counted from the outermost, and its position there */
+    struct ParameterPosition {
+        uint32_t head = 0, index = 0;
+    };
+    Optional<ParameterPosition> template_parameter(ScopeIndex region,
+                                                   uint32_t name) const;
+    ScopeIndex enclosing_region(ScopeIndex region) const
+    {
+        return scopes[region].enclosing;
+    }
     /* [temp.pre]/1: the current region is inside a template-declaration's
        (a template-parameter scope encloses it) */
     bool within_template() const;
@@ -713,7 +724,8 @@ class DeclaredNames
     }
     /* [class.derived]/2, [class.member.lookup]: the members of a base class
        are found by lookup in the derived class's region, after its own */
-    void add_base(ScopeIndex derived, ScopeIndex base, bool concrete = false);
+    void add_base(ScopeIndex derived, ScopeIndex base, bool concrete = false,
+                  bool dependent = false);
     /* a class template that derives from a dependent base the parser does
        not know (its parameter, template <class B> struct M : B): a
        specialization's members may be its arguments' */
@@ -728,6 +740,11 @@ class DeclaredNames
     void set_unknown_base(ScopeIndex region)
     {
         scopes[region].unknown_base = true;
+    }
+    /* (a class only declared so far does not) */
+    bool declares_anything(ScopeIndex region) const
+    {
+        return !scopes[region].declarations.empty();
     }
     /* whether region has a base that is, or derives from, a class template's
        dependent base: the specialization's own arguments may name where its
@@ -875,6 +892,8 @@ class DeclaredNames
         struct Searched {
             ScopeIndex region;
             bool concrete = false;
+            /* a dependent base class: not examined by unqualified lookup */
+            bool dependent = false;
         };
         /* inline and unnamed namespaces of this one, and the namespaces
            using-directives nominated in it: searched with it */
@@ -946,11 +965,15 @@ class DeclaredNames
     struct MissedRegion {
         uint32_t lookup = 0;
         uint32_t depth = 0;
+        bool ignoring_bases = false;
     };
     mutable OwnedArray<MissedRegion> missed;
     mutable uint32_t missed_lookup = 0;
     /* find skips the names of no type (lookup_elaborated) */
     bool ignoring_non_types = false;
+    /* [temp.dep]/4: "the scope of a dependent base class is not examined
+       during unqualified name lookup" */
+    mutable bool ignoring_dependent_bases = false;
     /* lookup_unqualified_nested: also keeps namespace-names */
     bool ignoring_non_scopes = false;
 };
@@ -1733,9 +1756,12 @@ class Parser
                                  bool type_specifiers_only);
     /* the name at tokens[ahead ...]: ::_opt (identifier ::)* identifier,
        looked up; *length is how many tokens it has.  With template_ids, a
-       name followed by < is unknown (a template-id is P7's) */
+       name followed by < is unknown (a template-id is P7's);
+       in_expression: a member of a dependent specialization is no type
+       ([temp.res]/6) */
     NameClass classify_name(unsigned ahead, unsigned *length,
-                            bool template_ids = true);
+                            bool template_ids = true,
+                            bool in_expression = false);
     NodeIndex simple_type_specifier_with_name();
     ScopeIndex last_type_region = 0;
     NodeIndex elaborated_or_class_specifier(DeclSpecifierFacts &facts);
@@ -2102,8 +2128,10 @@ class Parser
         TokenIndex end;
     };
     OwnedArray<SpecializationRegion> specialization_regions;
-    bool same_template_id(TokenIndex a, TokenIndex b, uint32_t length);
-    bool same_unqualified_template_id(TokenIndex a, uint32_t length_a,
+    bool same_template_id_token(const SpecializationRegion &r, TokenIndex a,
+                                TokenIndex b);
+    bool same_template_id(const SpecializationRegion &r, TokenIndex b);
+    bool same_unqualified_template_id(const SpecializationRegion &r,
                                       TokenIndex b, uint32_t length_b);
     /* a name in a class template, else in one of its explicit or partial
        specializations: what C<args>::name may name before the parser knows

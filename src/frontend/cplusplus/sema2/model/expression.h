@@ -44,7 +44,7 @@ struct WrittenQualifier {
 struct WrittenAlias {
     Name name{0};
     Optional<SpecializationIndex> template_id;
-    /* how many names are written after the template-id */
+    /* how many names are written after it */
     uint8_t members = 0;
     explicit operator bool() const
     {

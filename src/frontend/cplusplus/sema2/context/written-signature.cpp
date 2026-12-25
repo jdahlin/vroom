@@ -78,8 +78,29 @@ static void join_element(Context &context, SyntaxElement e, DiagnosticText &out)
         join_token(context, t, out);
 }
 
+/* [impl.clang] a template-parameter without a name, by its place:
+   "type-parameter-0-1" */
+static void append_place(DiagnosticText &out, const TemplateParameter &of)
+{
+    switch (of.kind) {
+    case TemplateParameterKind::Type:
+        out.append("type");
+        break;
+    case TemplateParameterKind::NonType:
+        out.append("value");
+        break;
+    case TemplateParameterKind::Template:
+        out.append("template");
+        break;
+    }
+    out.append("-parameter-");
+    out.append_integer(of.position.depth, false);
+    out.append("-");
+    out.append_integer(of.position.index, false);
+}
+
 /* "<T, U...>" of the class template whose specialization `injected` is */
-static bool append_injected_arguments(Context &context, Class injected,
+static void append_injected_arguments(Context &context, Class injected,
                                       DiagnosticText &out)
 {
     Template of = injected.instantiation_arguments().of();
@@ -88,14 +109,14 @@ static bool append_injected_arguments(Context &context, Class injected,
         if (k)
             out.append(", ");
         TemplateParameter parameter = of.parameter(k);
-        if (!parameter.name)
-            return false;
-        context.append_name(out, *parameter.name);
+        if (parameter.name)
+            context.append_name(out, *parameter.name);
+        else
+            append_place(out, parameter);
         if (parameter.pack)
             out.append("...");
     }
     out.append(">");
-    return true;
 }
 
 /* a decl-specifier-seq as a type: the specifiers that are no type's left
@@ -153,15 +174,23 @@ static bool written_base(Context &context, SyntaxElement seq,
             continue;
         }
         join_token(context, first, text);
-        /* C alone in a member of C<T>: C<T> */
-        if (!injected || !c.is_identifier() ||
-            !(context.name(c) == injected->name()))
+        /* C alone in a member of C<T>, or of a class in it: C<T> */
+        Optional<Class> named;
+        if (c.is_identifier())
+            named = injected;
+        while (named &&
+               !(named->specialization() && context.name(c) == named->name())) {
+            auto owner = named->scope().owner();
+            named = none_value;
+            if (owner)
+                named = owner->as_class();
+        }
+        if (!named)
             continue;
         if (i + 1 < specifiers.size() && specifiers[i + 1].is_token() &&
             token_is(context, specifiers[i + 1].token(), "<"))
             continue;
-        if (!append_injected_arguments(context, *injected, text))
-            return false;
+        append_injected_arguments(context, *named, text);
     }
     if (text.empty())
         return false;
@@ -564,8 +593,9 @@ static bool declared_syntax(Context &context, Function f, DeclaredSyntax &out)
     for (SyntaxElement c : declarator.elements()) {
         if (c.is(SyntaxKind::TrailingReturnType))
             out.trailing = c;
-        /* a function returning a pointer to function, (*f(int))(char) */
-        if (c.is_token() && token_is(context, c.token(), "("))
+        /* a function returning a pointer to function, (*f(int))(char); not
+           (f)(int) */
+        if (c.is(SyntaxKind::PtrDeclarator))
             return false;
         if (c.is(SyntaxKind::ParametersAndQualifiers)) {
             for (SyntaxElement part : c.elements())

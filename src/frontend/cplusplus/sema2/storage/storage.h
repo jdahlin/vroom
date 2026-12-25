@@ -516,10 +516,10 @@ struct Storage {
                what comes before the dependent type) */
             WrittenQualifier written;
             /* DependentScopeName: the alias that names the qualifier
-               (WrittenAlias), a name, or a template-id with so many names
-               written after it */
-            static constexpr uint8_t NoTemplateId = 0xff;
-            uint8_t alias_members = NoTemplateId;
+               (WrittenAlias), a name or a template-id, and how many names
+               are written after it */
+            uint8_t alias_members : 7 = 0;
+            uint8_t alias_template : 1 = 0;
             union {
                 Name alias{0};
                 SpecializationIndex alias_id;

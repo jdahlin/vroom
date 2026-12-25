@@ -287,6 +287,13 @@ Optional<Declaration> Substitution::declaration(Declaration from)
     }
     if (auto member = member_instance(context, members, from))
         return member;
+    /* [temp.inst]/2: a member class named for its member: instantiated (a
+       failure is reported there) */
+    if (auto c = instance->as_class(); c && !Type::of_class(*c).is_complete()) {
+        (void)TemplateRules(context).complete(Type::of_class(*c), from.where());
+        if (auto member = member_instance(context, c->members(), from))
+            return member;
+    }
     return from;
 }
 

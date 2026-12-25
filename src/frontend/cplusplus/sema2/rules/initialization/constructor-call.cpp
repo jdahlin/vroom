@@ -78,8 +78,11 @@ Checked InitializationRules::object_made(Location at, Class c)
        the class is, as one named in no T()) */
     bool member = entity.default_member ||
                   (entity.destination && entity.destination->as_class() == c);
+    ObjectUse use = ObjectUse::MadeAndDestroyed;
+    if (allocated)
+        use = ObjectUse::Made;
     if (!context.within.unevaluated && !elsewhere && !member)
-        context.mark_constructed(c, at, !allocated);
+        context.mark_constructed(c, at, use);
     /* [class.dtor]/15: a temporary's destructor is accessible and not
        deleted, of one that the member is too; that one's is not used here */
     if (entity.kind == InitializedEntity::Kind::Temporary) {
@@ -495,10 +498,23 @@ Analysed<Expression> InitializationRules::constructor_call(
         at, construction, constructor);
 }
 
-Checked InitializationRules::use_constructor(Function constructor)
+Checked InitializationRules::use_constructor(Function constructor, Location at)
 {
+    /* ([temp.inst]/8: an unevaluated operand needs no definition) */
+    if (context.within.unevaluated && !constructor.inherited_from())
+        return TemplateRules(context).exception_needed(constructor);
     if (constructor.inherited_from())
         return SpecialMemberRules(context).define_inherited(constructor);
+    /* [temp.point]/7: at the end of the unit, but one a constant expression
+       may evaluate */
+    if (constructor.constexpr_kind() == ConstexprKind::None) {
+        if (!context.scope().is_templated())
+            return TemplateRules(context).use(constructor, at);
+        /* (a subobject's, which is used once for every object of its class:
+           a template's body may hold the first) */
+        TemplateRules(context).define_later(constructor, at);
+        return done;
+    }
     return TemplateRules(context).define(constructor);
 }
 
@@ -579,7 +595,7 @@ Checked InitializationRules::define_default_constructor(Class c, Location at)
         SpecialMemberRules(context).selected_default_constructor(c);
     if (!constructor)
         return done;
-    if (Checked defined = use_constructor(*constructor); !defined)
+    if (Checked defined = use_constructor(*constructor, at); !defined)
         return defined;
     if (constructor->is_defaulted()) {
         if (Checked made = default_initialize_subobjects(
@@ -935,7 +951,8 @@ Analysed<Expression> InitializationRules::user_converted(Class c,
     }
     if (Checked checked = object_made(initializer.where(), c); !checked)
         return checked.failure();
-    if (Checked defined = use_constructor(constructor); !defined)
+    if (Checked defined = use_constructor(constructor, initializer.where());
+        !defined)
         return defined.failure();
     ScratchFrame<Expression> arguments(context.scratch);
     arguments.append(initializer);
@@ -1074,7 +1091,8 @@ InitializationRules::class_list_initialize(Class c, Expression list, bool copy)
                                       Declaration(c));
         if (Checked checked = object_made(at, c); !checked)
             return checked.failure();
-        if (Checked defined = use_constructor(*from_list->function); !defined)
+        if (Checked defined = use_constructor(*from_list->function, at);
+            !defined)
             return defined.failure();
         arguments.append(list);
         ScratchFrame<ConversionSequence> unranked(context.scratch);

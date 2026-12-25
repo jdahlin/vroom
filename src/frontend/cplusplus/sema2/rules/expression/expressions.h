@@ -258,6 +258,7 @@ class ExpressionRules
        dependent, by its place in its template's parameters */
     static bool of_template_block(Type type);
     static bool of_current_instantiation(Type type);
+    static bool associates_current_instantiation(Type type);
     bool inside_dependent_bases();
     bool in_class_of_function() const;
     /* `*this` is of a class derived from `base` */
@@ -942,7 +943,7 @@ class ExpressionRules
         Optional<SyntaxElement> specified = none_value,
         Optional<CheckedSpan<const TemplateArgument>> substituted = none_value,
         bool qualified = false, Optional<Class> through = none_value);
-    using ExplicitEnds = std::array<uint32_t, 64>;
+    using ExplicitEnds = OwnedArray<uint32_t>;
     /* (in an end: the arguments are none of this template's,
        [temp.deduct]/2) */
     static constexpr uint32_t invalid_arguments = 1u << 31;
@@ -1084,7 +1085,7 @@ class ExpressionRules
     struct ExplicitArguments {
         /* (the frame, not its span: the scratch may move) */
         Optional<const ScratchFrame<TemplateArgument> &> given;
-        ExplicitEnds ends;
+        Optional<const ExplicitEnds &> ends;
         /* the template-id, read again for a template of
            argument-dependent lookup */
         SyntaxElement written;

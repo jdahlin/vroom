@@ -209,11 +209,10 @@ class OverloadResolution
     Failed unexplained(Failed failed);
     Analysed<Optional<Function>> choose(Attempt &attempt);
     Checked rank(Attempt &attempt);
-    /* [over.match.best]/2: the built-in candidate against the best of
-       those considered, whose sequences are `sequences`' first row */
-    Analysed<bool>
-    built_in_is_better(Function best,
-                       const ScratchFrame<ConversionSequence> &sequences);
+    /* [over.match.best]/2: the built-in candidate against the viable one of
+       `row` */
+    enum class BuiltIn : uint8_t { Worse, Better, Ambiguous };
+    Analysed<BuiltIn> built_in_against(const Attempt &attempt, uint32_t row);
     bool viable_by_count(Function f) const;
     /* each argument, and the implied object, is of the type the unconstrained
        `f` takes: a value, or bound by a reference of its value category */

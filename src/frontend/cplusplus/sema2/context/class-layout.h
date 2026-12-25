@@ -148,8 +148,8 @@ class ClassLayout
     };
     OwnedArray<Shared> shared_primaries;
     bool pod;
-    /* (an array of more elements holding empty subobjects than this is
-       not laid out yet) */
+    /* (the elements of an array in a base whose empty subobjects are
+       recorded) */
     static constexpr uint64_t element_limit = 1024;
     /* (more empty subobjects of the bases than this: not laid out yet) */
     static constexpr uint32_t empty_limit = 4096;

@@ -157,9 +157,11 @@ void Lexer::convert_floating_point_literal(const PpNumberAnalysis &a,
                                            Token &out)
 {
     out.literal = LiteralKind::FloatingPointLiteral;
-    if (a.float_suffix)
+    /* ([lex.ext]/4: "the literal L is treated as a call of the form
+       operator "" X(fL)") */
+    if (a.float_suffix && !a.ud_suffix)
         out.set_type(FundamentalType::Float);
-    else if (a.long_suffix)
+    else if (a.long_suffix || a.ud_suffix)
         out.set_type(FundamentalType::LongDouble);
     else if (a.float16_suffix)
         out.set_type(FundamentalType::Float16);

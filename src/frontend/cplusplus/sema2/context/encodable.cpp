@@ -224,6 +224,7 @@ bool encodable(const Context &context, Expression e)
     case ExpressionKind::VariableBound:
     case ExpressionKind::Comma:
     case ExpressionKind::Conditional:
+    case ExpressionKind::ConstantProbe:
         return encodable_operands(context, e);
     case ExpressionKind::ValueInitialize:
         return encodable(context, e.type());

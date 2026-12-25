@@ -158,6 +158,12 @@ InitializationRules::direct_initialize(Type destination, Location at,
                                   "cannot initialize non-class type '{}' with "
                                   "a parenthesized initializer list",
                                   destination);
+    /* [temp.dep.expr]: direct-initialized at instantiation too, where an
+       explicit conversion function is a candidate ([over.match.conv]/1) */
+    if (values[0].is_type_dependent())
+        return ExpressionRules(context).made_dependent(
+            values[0].where(), DependentForm::Construct,
+            static_cast<uint8_t>(form), values.span(), destination);
     Restore<bool> directly(direct, true);
     return copy_initialize(destination, values[0]);
 }
@@ -862,8 +868,10 @@ Analysed<Expression> InitializationRules::returned_value(Type returns,
                                                          Expression operand)
 {
     auto of = returns.as_class();
+    auto named = operand.type().as_class();
+    /* (a reference to the current instantiation is bound when it is made) */
     if (returns.is_dependent() || operand.is_type_dependent() ||
-        (of && of->is_pattern()))
+        (of && of->is_pattern()) || (named && named->is_pattern()))
         return copy_initialize(returns, operand);
     /* [temp.inst]/2: its constructors are asked about below */
     if (Checked made = complete(returns); !made)

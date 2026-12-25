@@ -974,6 +974,25 @@ static bool job_run_several(int argc, char **argv,
     return true;
 }
 
+/* whether sema2 analyses the unit of this command line: it has no prefix, so
+   it reads the header of an -include-pch as an -include (doc/PLAN-pch.md) */
+static bool unit_for_sema2(int argc, char **argv,
+                           const driver::Environment *env)
+{
+    port::JobRegion *regions = driver::buffer_region =
+        port::job_region_pool_take(&driver::buffer_pool);
+    driver::Environment quiet = *env;
+    driver::Job job;
+
+    quiet.errfd = -1; /* the job itself says what is wrong */
+    driver::job_init(&job, regions, &quiet);
+    driver::searchpath_alloc(&job, argc, &quiet);
+    bool sema2 = !driver::cmdline_parse(&job, argc, argv) &&
+                 driver::uses_sema2(&job, job.debug);
+    driver::job_cleanup(&job, regions);
+    return sema2;
+}
+
 int job_run(int argc, char **argv, const driver::Environment *env)
 {
     int x = driver::explain_run(argc, argv, env);
@@ -988,7 +1007,13 @@ int job_run(int argc, char **argv, const driver::Environment *env)
 
         if (!cwd && port::path_current_directory(here.data(), here.size()))
             cwd = here.data();
-        if (cwd && driver::pch_prefix_open(cwd, argc, argv, &prefix)) {
+        bool opened = cwd && driver::pch_prefix_open(cwd, argc, argv, &prefix);
+
+        if (opened && driver::unit_for_sema2(argc, argv, env)) {
+            driver::pch_prefix_close(&prefix);
+            opened = false;
+        }
+        if (opened) {
             driver::Environment e = *env;
             driver::Files unit = {.delta_argc = argc, .delta_argv = argv};
 

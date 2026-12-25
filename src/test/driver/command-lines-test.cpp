@@ -343,6 +343,18 @@ void rust_sysroot()
 
 } // namespace
 
+/* a unit with a precompiled header goes to the analysis it has without one: sema2 from C++20, whose
+   messages end in the rule */
+static void precompiled_header()
+{
+    write_text("p.h", "int in_header();\n");
+    write_text("p.cpp", "int a = in_header() + nowhere;\n");
+    CHECK(run({"-std=c++20", "-x", "c++-header", "p.h", "-o", "p.pch"}) == 0);
+    CHECK(run({"-std=c++20", "-Xclang", "-include-pch", "-Xclang", "p.pch", "-c", "p.cpp", "-o", "x.o"}) != 0);
+    CHECK(contains("messages", "use of undeclared identifier 'nowhere' [basic.lookup.unqual]"));
+    CHECK(!contains("messages", "undeclared identifier 'in_header'"));
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 2) {
@@ -364,5 +376,6 @@ int main(int argc, char **argv)
     failure_in_walk();
     header_made_later();
     rust_sysroot();
+    precompiled_header();
     return check_failures != 0;
 }

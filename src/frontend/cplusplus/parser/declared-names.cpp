@@ -61,13 +61,17 @@ DeclaredNames::find(ScopeIndex in, uint32_t name, unsigned depth,
     while (missed.size() <= at)
         missed.append({});
     /* (a region known to hold none of the names searched: no result) */
-    if (missed[at].lookup == missed_lookup && missed[at].depth <= depth)
+    if (missed[at].lookup == missed_lookup && missed[at].depth <= depth &&
+        missed[at].ignoring_bases == ignoring_dependent_bases)
         return none_value;
     Optional<const Declaration &> d = find_uncached(in, name, depth, concrete);
     if (!d) {
         MissedRegion &m = missed[at];
-        if (m.lookup != missed_lookup || depth < m.depth)
-            m = {.lookup = missed_lookup, .depth = depth};
+        if (m.lookup != missed_lookup || depth < m.depth ||
+            m.ignoring_bases != ignoring_dependent_bases)
+            m = {.lookup = missed_lookup,
+                 .depth = depth,
+                 .ignoring_bases = ignoring_dependent_bases};
     }
     return d;
 }
@@ -100,6 +104,8 @@ DeclaredNames::find_uncached(ScopeIndex in, uint32_t name, unsigned depth,
            in namespace llvm, beside Core.cpp's global unwrap(ref)) */
         if (d.kind == NameKind::Function && depth <= 16)
             for (const Scope::Searched &other : s.searched_with) {
+                if (other.dependent && ignoring_dependent_bases)
+                    continue;
                 Optional<const Declaration &> t =
                     find(other.region, name, depth + 1, concrete);
                 if (t && t->kind == NameKind::FunctionTemplate)
@@ -123,6 +129,15 @@ DeclaredNames::find_uncached(ScopeIndex in, uint32_t name, unsigned depth,
     if (depth > 16)
         return none_value;
     for (const Scope::Searched &other : s.searched_with) {
+        if (other.dependent && ignoring_dependent_bases)
+            continue;
+        /* (the bases of a base that is not dependent, a specialization
+           struct B : A<int>, are not either) */
+        ScopedValue<bool> ignoring(
+            ignoring_dependent_bases,
+            ignoring_dependent_bases &&
+                (scopes[other.region].kind != ScopeKind::Class ||
+                 encloses_current(other.region)));
         Optional<const Declaration &> d =
             find(other.region, name, depth + 1, concrete);
         /* a base that is a nested class read in its enclosing class's
@@ -382,6 +397,25 @@ bool DeclaredNames::in_template() const
     }
 }
 
+Optional<DeclaredNames::ParameterPosition>
+DeclaredNames::template_parameter(ScopeIndex region, uint32_t name) const
+{
+    ParameterPosition found;
+    bool declared = false;
+    for (ScopeIndex s = region; scopes[s].kind == ScopeKind::TemplateParameter;
+         s = scopes[s].enclosing) {
+        found.head += declared;
+        const OwnedArray<Declaration> &parameters = scopes[s].declarations;
+        for (uint32_t i = 0; i < parameters.size() && !declared; i++) {
+            declared = parameters[i].name == name;
+            found.index = i;
+        }
+    }
+    if (!declared)
+        return {};
+    return found;
+}
+
 ScopeIndex DeclaredNames::declaring_scope() const
 {
     ScopeIndex s = current_scope;
@@ -432,14 +466,15 @@ ScopeIndex DeclaredNames::nearest_namespace_or_block() const
     return s;
 }
 
-void DeclaredNames::add_base(ScopeIndex derived, ScopeIndex base, bool concrete)
+void DeclaredNames::add_base(ScopeIndex derived, ScopeIndex base, bool concrete,
+                             bool dependent)
 {
     /* a class is not its own base ([class.derived]/2: "shall not be an
        incompletely defined class"): no cycle */
     if (derived == base)
         return;
     scopes[derived].searched_with.append(
-        {.region = base, .concrete = concrete});
+        {.region = base, .concrete = concrete, .dependent = dependent});
     journal.append(derived.index() | 0x80000000u);
 }
 
@@ -574,6 +609,7 @@ NameKind DeclaredNames::lookup_unqualified(uint32_t name,
         Optional<const Declaration &> d;
         bool concrete = false;
         bool parameters_searched = false;
+        ScopedValue<bool> bases(ignoring_dependent_bases, true);
         ScopeIndex granting = befriended.after;
         for (ScopeIndex s = current_scope;; s = scopes[s].enclosing) {
             /* [temp.local]/8: in the definition of a member of a class

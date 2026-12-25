@@ -133,7 +133,8 @@ Analysed<bool> TemplateRules::satisfies(Function f, Location at)
     EnteredScope member(context, made->members());
     uint32_t errors = context.errors();
     uint32_t diagnosed = context.constraint_failures.on_diagnosed;
-    auto result = substitution.satisfied(*constraint);
+    Diagnostics::Question satisfaction(context);
+    auto result = satisfaction.settled(substitution.satisfied(*constraint));
     if (!result && context.errors() != errors)
         context.note(at,
                      "while checking constraint satisfaction for function "
@@ -422,7 +423,8 @@ Analysed<Satisfaction> TemplateRules::constraint_satisfied(
         enclosed = *within;
     (void)enclose(enclosed, substitution);
     uint32_t diagnosed = context.constraint_failures.on_diagnosed;
-    auto result = substitution.satisfied(constraint);
+    Diagnostics::Question satisfaction(context);
+    auto result = satisfaction.settled(substitution.satisfied(constraint));
     context.active_constraints.truncate(context.active_constraints.size() - 1);
     /* (nor an answer an error before gave) */
     if (result && !member &&

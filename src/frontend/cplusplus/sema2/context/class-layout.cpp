@@ -572,15 +572,13 @@ uint64_t ClassLayout::free_offset(Class type, uint64_t start, uint64_t step,
 {
     if (!type.holds_empty() || empty.empty())
         return start;
-    /* (each element of an array is a component too) */
-    if (count > element_limit) {
-        too_many = true;
-        return start;
-    }
+    /* (each element of an array is a component too; past `last`, none
+       conflicts) */
     uint64_t offset = start;
     for (;;) {
         bool clash = false;
-        for (uint64_t i = 0; i < count && !clash; i++)
+        for (uint64_t i = 0;
+             i < count && offset + i * stride <= last && !clash; i++)
             clash = conflicts(type, offset + i * stride, complete);
         if (!clash)
             return offset;
@@ -621,7 +619,7 @@ bool ClassLayout::conflicts(Class type, uint64_t at, bool complete) const
             continue;
         /* (past `last`, no element conflicts) */
         for (uint64_t i = 0;
-             i < elements->count && i < element_limit &&
+             i < elements->count &&
              at + member->offset() + i * elements->type.size() <= last;
              i++)
             if (conflicts(elements->type,
@@ -658,6 +656,10 @@ void ClassLayout::record_empty(Class type, uint64_t at, bool complete)
         auto elements = class_elements(member->type());
         if (!elements || !elements->type.holds_empty())
             continue;
+        /* (those of the first elements, which a base placed later may meet:
+           the others only a potentially-overlapping member can) */
+        if (elements->count > element_limit && c.has_overlapping_members())
+            too_many = true;
         for (uint64_t i = 0; i < elements->count && i < element_limit; i++)
             record_empty(elements->type,
                          at + member->offset() + i * elements->type.size(),

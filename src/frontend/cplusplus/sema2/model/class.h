@@ -349,6 +349,16 @@ class Class : public Declaration
     /* (after an error) a base or a data member of it, or of one of them, is
        of an incomplete type: what initializes it is not known */
     bool lacks_subobject() const;
+    /* [temp.inst]: made from a template: a specialization, or a class
+       within one; `how`: what an explicit instantiation says of it, its own
+       ([temp.explicit]/4 can name a member class) or else that of the class
+       around it */
+    bool is_instantiated(Explicitly &how) const;
+    /* [abi:vague-vtable]: the key function, "the first non-pure virtual
+       function that is not inline at the point of class definition" (Apple's
+       arm64, `later_counts`: nor declared inline after it); an
+       instantiation has none */
+    Optional<Function> key_function(bool later_counts = false) const;
     void mark_lacking(Context &context);
     /* [dcl.constexpr]/5, [class.dtor]/9: its destructor is constexpr:
        declared so, or defaulted or implicit where those it calls are; and

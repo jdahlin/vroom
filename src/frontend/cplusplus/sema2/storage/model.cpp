@@ -345,10 +345,10 @@ WrittenAlias Expression::scoped_alias() const
 {
     const auto &scoped =
         home->expressions[slot].of(ExpressionKind::DependentScopeName).scoped;
-    if (scoped.alias_members != scoped.NoTemplateId)
+    if (scoped.alias_template)
         return {.template_id = scoped.alias_id,
                 .members = scoped.alias_members};
-    return {.name = scoped.alias};
+    return {.name = scoped.alias, .members = scoped.alias_members};
 }
 
 Type Expression::written_variable_type() const
@@ -3359,6 +3359,40 @@ bool Class::has_nontrivial_destructor() const
 bool Class::lacks_subobject() const
 {
     return record().lacks_subobject;
+}
+
+bool Class::is_instantiated(Explicitly &how) const
+{
+    how = Explicitly::No;
+    for (Optional<Declaration> d = *this; d;) {
+        auto of = d->as_class();
+        /* (a member class may be specialized, of a class that is not) */
+        if (of && of->explicitly() == Explicitly::Specialized)
+            return false;
+        if (of && how == Explicitly::No)
+            how = of->explicitly();
+        if (of && of->specialization())
+            return true;
+        Optional<Scope> around = d->scope();
+        d = around->owner();
+    }
+    return false;
+}
+
+Optional<Function> Class::key_function(bool later_counts) const
+{
+    Explicitly how = Explicitly::No;
+    if (!is_polymorphic() || is_instantiated(how))
+        return none_value;
+    for (Declaration d : members()) {
+        auto f = d.as_function();
+        if (!f || !f->is_virtual() || f->is_pure() ||
+            f->constexpr_kind() != ConstexprKind::None)
+            continue;
+        if (!f->is_inline() || (f->is_inline_out_of_class() && !later_counts))
+            return f;
+    }
+    return none_value;
 }
 
 bool Class::is_destroyed_elsewhere() const
