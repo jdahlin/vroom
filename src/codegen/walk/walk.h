@@ -59,7 +59,7 @@ struct WalkArgument {
 
 struct WalkLoop {
     uint32_t break_label, continue_label;
-    int cleanup_depth;
+    uint32_t cleanup_depth;
 }; /* cdepth: the cleanups live at its entry */
 #define WALK_CLEANUP_MAX 4096
 struct WalkCase {
@@ -81,8 +81,8 @@ struct WalkInlineCall {
     int64_t
         return_slot; /* the result's slot (a value held by address: its object) */
     uint32_t return_slot_align;
-    int cleanup_base; /* the cleanups live at the call */
-    int vla_base;     /* caller VLA saves must outlive callee alloca */
+    uint32_t cleanup_base; /* the cleanups live at the call */
+    int vla_base;          /* caller VLA saves must outlive callee alloca */
     /* the label count while the copy is still in its entry block */
     uint32_t entry_labels;
     bool any_return,
@@ -145,34 +145,33 @@ struct WalkState {
     cc::AstQualifiedType return_type;
     WalkArgument return_record; /* a record result: as the ABI returns it */
     uint32_t function_symbol;
-    uint32_t *
-        cleanups; /* variables with __attribute__((cleanup)) in scope, innermost last; grown (no limit: a fold's temporaries) */
-    uint32_t cleanup_capacity;
-    int cleanup_count;
-    int eh_cleanup_limit; /* while cleanup k runs on the normal path: k (its calls are covered by those below) */
+    common::vector<uint32_t>
+        cleanups; /* variables with __attribute__((cleanup)) in scope, innermost last (no limit: a fold's temporaries) */
+    uint32_t
+        eh_cleanup_limit; /* while cleanup k runs on the normal path: k (its calls are covered by those below) */
     uint32_t vla
         [WALK_CLEANUP_MAX]; /* active VLA restore points, lowered by explicit alloca */
     int vla_count;
     /* the cleanup scopes as a tree (wk_scan): node k (1..) is a cleanup variable and the one
 	   enclosing it; per sym its node, per user label the innermost node in scope there */
-    struct {
+    struct CleanupNode {
         uint32_t symbol, parent;
-    } *cleanup_nodes; /* grown by the scan (one per declaration: no limit) */
-    uint32_t cleanup_node_count, cleanup_node_capacity;
+    };
+    common::vector<CleanupNode>
+        cleanup_nodes; /* node k at k - 1, by the scan (one per declaration: no limit) */
     /* C++ exceptions (options->eh, x86-64): each call's bounds and the innermost cleanup node live there (0: none),
 	   marks .Lvcceh<fn>_<n> (X64_OP_EHMARK); the landing pads' marks per node; eh_fn: this function has a table */
     struct WalkEhSite {
         uint32_t cs_start, cs_end,
             node; /* the call-site record's range, as labels */
-    } *eh_sites; /* grown by walk_eh_site_new: every call of a function with a table has one */
-    uint32_t eh_site_capacity;
-    uint32_t eh_nsites, eh_marks, eh_term,
-        *eh_pad; /* per node (VIR: per block) */
-    uint32_t eh_pad_capacity;
+    };
+    common::vector<WalkEhSite>
+        eh_sites; /* every call of a function with a table has one */
+    uint32_t eh_marks, eh_term;
+    common::vector<uint32_t> eh_pad; /* per node (VIR: per block) */
     uint8_t eh_fn, eh_in_pads;
-    uint32_t *
+    common::vector<uint32_t>
         eh_action; /* VIR's lowering: per landing pad node (per block, as eh_pad), its call site action (eh_vir) */
-    uint32_t eh_action_capacity;
     uint8_t eh_vir;
     CodegenEhLsda
         eh_lsda; /* the catch types and actions (codegen/eh-table.cpp) */

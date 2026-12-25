@@ -924,7 +924,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         }
         codegen_string_quote_append(&hdr, selected_2);
         common::vtext_char_append(&hdr, '\n');
-        for (uint32_t i = 0; i < unit.debug_file_count; i++) {
+        for (uint32_t i = 0; i < unit.debug_files.size(); i++) {
             const char *f = unit.debug_files[i];
 
             common::vtext_format_append(&hdr, "\t.file\t%u ", i + 1 + !v5);
@@ -941,7 +941,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
             common::vtext_char_append(&hdr, '\n');
             free(unit.debug_files[i]);
         }
-        free(unit.debug_files);
+        unit.debug_files.release();
     }
     for (uint32_t i = 0; i < c->ntlasm; i++) {
         const AstAsmStatement *a = &c->asms[N(c->tlasm[i])->a];

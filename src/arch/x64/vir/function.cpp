@@ -575,10 +575,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
         *why = VIRBUILD_FAILURE(x64_frame_size);
         return false;
     }
-    x64_vir_context.uses = context->lowering_uses =
-        static_cast<uint8_t *>(common::vector_reserve(
-            context->lowering_uses, &context->lowering_uses_capacity,
-            f->insn_count + 1, 1));
+    context->lowering_uses.resize_for_overwrite(f->insn_count + 1);
+    x64_vir_context.uses = context->lowering_uses.data();
     vir::uses_count(f, x64_vir_context.uses);
     x64_vir_context.scratch_register10 = r10;
     if (r10)
@@ -716,26 +714,16 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
         return false;
     }
     /* No partial function is published before x64_finish; a failed lowering retries the walker. */
-    x64_vir_context.edge_labels = context->lowering_edge_labels =
-        static_cast<uint32_t *>(common::vector_reserve(
-            context->lowering_edge_labels,
-            &context->lowering_edge_label_capacity,
-            context->allocation.edge_count + 1, sizeof(uint32_t)));
-    memset(x64_vir_context.edge_labels, 0,
-           context->allocation.edge_count * sizeof(uint32_t));
-    x64_vir_context.slot = context->lowering_slots =
-        static_cast<int64_t *>(common::vector_reserve(
-            context->lowering_slots, &context->lowering_slot_capacity,
-            f->slot_count + 1, sizeof *x64_vir_context.slot));
-    x64_vir_context.spill = context->lowering_spills =
-        static_cast<int64_t *>(common::vector_reserve(
-            context->lowering_spills, &context->lowering_spill_capacity,
-            context->allocation.spill_count + 1,
-            sizeof *x64_vir_context.spill));
-    x64_vir_context.label = context->lowering_labels =
-        static_cast<uint32_t *>(common::vector_reserve(
-            context->lowering_labels, &context->lowering_label_capacity,
-            f->block_count + 1, sizeof *x64_vir_context.label));
+    context->lowering_edge_labels.assign(
+        size_t{context->allocation.edge_count} + 1, 0);
+    x64_vir_context.edge_labels = context->lowering_edge_labels.data();
+    context->lowering_slots.resize_for_overwrite(f->slot_count + 1);
+    x64_vir_context.slot = context->lowering_slots.data();
+    context->lowering_spills.resize_for_overwrite(
+        context->allocation.spill_count + 1);
+    x64_vir_context.spill = context->lowering_spills.data();
+    context->lowering_labels.resize_for_overwrite(f->block_count + 1);
+    x64_vir_context.label = context->lowering_labels.data();
     e->vir_try = true;
     e->vir_failure_reason = nullptr;
     if (VSETJMP(e->bail_jump)) {
@@ -780,23 +768,16 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     {
         WalkState *state = e->walk_state;
 
-        state->eh_nsites = state->eh_marks = state->eh_term = 0;
+        state->eh_sites.clear();
+        state->eh_marks = state->eh_term = 0;
         state->eh_vir = 1;
         memset(&state->eh_lsda, 0, sizeof state->eh_lsda);
         state->eh_in_pads = 0;
         state->eh_fn = (f->flags & vir::VirFunctionFlagEh) != 0;
         /* (per block, no limit: a function of thousands of invokes) */
         if (state->eh_fn) {
-            state->eh_pad = static_cast<uint32_t *>(common::vector_reserve(
-                state->eh_pad, &state->eh_pad_capacity, f->block_count + 1,
-                sizeof *state->eh_pad));
-            memset(state->eh_pad, 0,
-                   (f->block_count + 1) * sizeof *state->eh_pad);
-            state->eh_action = static_cast<uint32_t *>(common::vector_reserve(
-                state->eh_action, &state->eh_action_capacity,
-                f->block_count + 1, sizeof *state->eh_action));
-            memset(state->eh_action, 0,
-                   (f->block_count + 1) * sizeof *state->eh_action);
+            state->eh_pad.assign(size_t{f->block_count} + 1, 0);
+            state->eh_action.assign(size_t{f->block_count} + 1, 0);
         }
     }
     if (ms && VIR_SIGNATURE_IS_VARIADIC(f->extra[f->signature]))
@@ -850,10 +831,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     x64_vir_context.ret = virbuild_walk_label_new(e);
     e->x64_context->return_label = x64_vir_context.ret;
     e->x64_context->returns_in_body = false;
-    uint32_t *layout = context->lowering_layout =
-        static_cast<uint32_t *>(common::vector_reserve(
-            context->lowering_layout, &context->lowering_layout_capacity,
-            6 * f->block_count, sizeof(uint32_t)));
+    context->lowering_layout.resize_for_overwrite(6 * f->block_count);
+    uint32_t *layout = context->lowering_layout.data();
     x64_vir_context.copy_labels = layout + 5 * f->block_count;
     memset(x64_vir_context.copy_labels, 0,
            f->block_count * sizeof *x64_vir_context.copy_labels);
@@ -919,7 +898,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     /* labels whose address is taken with no goto * in the function: nothing jumps to them, so
        each name is a ud2 behind the blocks, apart from the others */
     if (context->indirect_dispatch == VIRBUILD_BLOCK_NONE)
-        for (uint32_t k = 0; k < context->indirect_count; k++) {
+        for (uint32_t k = 0; k < context->indirect_targets.size(); k++) {
             x64_named(e, context->indirect_targets[k].reference);
             x64_record_emit(e, X64OpUd2);
         }

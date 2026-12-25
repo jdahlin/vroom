@@ -189,8 +189,8 @@ template <class Target> static void walk_context_free_t(CodegenContext *e)
                                sizeof(int64_t));
     }
     port::memory_unmap(state->cases, WALK_CASE_MAX * sizeof(WalkCase));
-    free(state->cleanups);
-    free(state->cleanup_nodes);
+    state->cleanups.release();
+    state->cleanup_nodes.release();
     free(state);
     e->walk_state = nullptr;
 }
@@ -525,12 +525,12 @@ static void walk_cleanup_call_t(CodegenContext *e, uint32_t s)
 }
 
 /* cleanup(f) variables: f(&var), innermost first, down to depth `to` (the stack stays) */
-template <class Target> void walk_cleanups_run_t(CodegenContext *e, int to)
+template <class Target> void walk_cleanups_run_t(CodegenContext *e, uint32_t to)
 {
     WalkState *state = e->walk_state;
 
-    for (int i = state->cleanup_count; i-- > to;) {
-        int old = state->eh_cleanup_limit;
+    for (uint32_t i = state->cleanups.size(); i-- > to;) {
+        uint32_t old = state->eh_cleanup_limit;
 
         state->eh_cleanup_limit = i;
         walk_cleanup_call_t<Target>(e, state->cleanups[i]);
@@ -544,7 +544,7 @@ template <class Target> void walk_cleanups_run_t(CodegenContext *e, int to)
 template <class Target> static uint32_t walk_eh_call_node_t(CodegenContext *e)
 {
     WalkState *state = e->walk_state;
-    int live = state->cleanup_count;
+    uint32_t live = state->cleanups.size();
 
     if (!state->eh_fn)
         return 0;
@@ -565,12 +565,8 @@ static void walk_cleanup_node_add_t(CodegenContext *e, uint32_t s,
 {
     WalkState *state = e->walk_state;
 
-    VVECTOR_NEED(state->cleanup_nodes, state->cleanup_node_count,
-                 state->cleanup_node_capacity, 2);
-    state->cleanup_node_count++;
-    state->cleanup_nodes[state->cleanup_node_count].symbol = s;
-    state->cleanup_nodes[state->cleanup_node_count].parent = parent;
-    state->cleanup_symbol_nodes[s] = state->cleanup_node_count;
+    state->cleanup_nodes.push_back({.symbol = s, .parent = parent});
+    state->cleanup_symbol_nodes[s] = state->cleanup_nodes.size();
     state->cleanup_symbol_generations[s] = state->generation;
 }
 
@@ -819,14 +815,12 @@ static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
                the innermost cleanup live here) */
             uint32_t parent = 0;
 
-            if (state->cleanup_count)
+            if (state->cleanups.size())
                 parent = state->cleanup_symbol_nodes
-                             [state->cleanups[state->cleanup_count - 1]];
+                             [state->cleanups[state->cleanups.size() - 1]];
             codegen::walk_cleanup_node_add_t<Target>(e, s, parent);
         }
-        VVECTOR_NEED(state->cleanups, state->cleanup_count,
-                     state->cleanup_capacity, 1);
-        state->cleanups[state->cleanup_count++] = s;
+        state->cleanups.push_back(s);
     }
 }
 
@@ -870,9 +864,8 @@ static void walk_vla_scan_t(CodegenContext *e, uint32_t n, uint32_t *top)
             /* (every one: one left out would not be run by a goto or
                an unwind) */
             codegen::walk_cleanup_node_add_t<Target>(e, x->a, *top);
-            *top =
-                state
-                    ->cleanup_node_count; /* in scope for the rest of the block */
+            *top = state->cleanup_nodes
+                       .size(); /* in scope for the rest of the block */
         }
         return;
     }
@@ -1169,7 +1162,7 @@ static void walk_switch_emit_t(CodegenContext *e, uint32_t n)
             if (state->loop_count == WALK_LOOP_MAX)
                 codegen_fatal_report(e, x->loc, "statements nested too deeply");
             state->loop[state->loop_count++] =
-                VCC_LITERAL(WalkLoop, lbrk, 0, state->cleanup_count);
+                VCC_LITERAL(WalkLoop, lbrk, 0, state->cleanups.size());
             state->switch_is_constant = true, state->switch_selected_case = sel;
             Target::op_jump(
                 e,
@@ -1355,7 +1348,7 @@ static void walk_switch_emit_t(CodegenContext *e, uint32_t n)
     if (state->loop_count == WALK_LOOP_MAX)
         codegen_fatal_report(e, x->loc, "statements nested too deeply");
     state->loop[state->loop_count++] =
-        VCC_LITERAL(WalkLoop, lbrk, 0, state->cleanup_count);
+        VCC_LITERAL(WalkLoop, lbrk, 0, state->cleanups.size());
     {
         bool on0 = state->switch_is_constant;
 
@@ -1390,7 +1383,7 @@ static void walk_loop_push_t(CodegenContext *e, uint32_t brk, uint32_t cont)
         codegen_fatal_report(e, e->current_location,
                              "statements nested too deeply");
     state->loop[state->loop_count++] =
-        VCC_LITERAL(WalkLoop, brk, cont, state->cleanup_count);
+        VCC_LITERAL(WalkLoop, brk, cont, state->cleanups.size());
 }
 
 template <class Target>
@@ -1398,7 +1391,7 @@ static void walk_goto_emit_t(CodegenContext *e, uint32_t label)
 {
     WalkState *state = e->walk_state;
 
-    if (state->cleanup_count) {
+    if (state->cleanups.size()) {
         /* the cleanups of the scopes left: those not around the target label */
         uint32_t t = 0;
         if (state->label_cleanup_generations[label] == state->generation) {
@@ -1406,7 +1399,7 @@ static void walk_goto_emit_t(CodegenContext *e, uint32_t label)
         } else {
             t = 0;
         }
-        int k = state->cleanup_count;
+        uint32_t k = state->cleanups.size();
 
         for (; k > 0; k--) {
             uint32_t s2 = state->cleanups[k - 1],
@@ -1417,7 +1410,7 @@ static void walk_goto_emit_t(CodegenContext *e, uint32_t label)
                      a = t;
 
             while (a && a != id)
-                a = state->cleanup_nodes[a].parent;
+                a = state->cleanup_nodes[a - 1].parent;
             if (id && a == id)
                 break;
         }
@@ -1595,7 +1588,8 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
     case cc::AstNodeBlock: {
         uint32_t vs =
             0; /* the block's first VLA: its saved sp is restored at the end */
-        int cmark = state->cleanup_count, vmark = state->vla_count;
+        uint32_t cmark = state->cleanups.size();
+        int vmark = state->vla_count;
 
         for (uint32_t i = 0; i < x->c; i++) {
             const cc::Node *d = N(c->lists[x->b + i]);
@@ -1631,9 +1625,9 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
             }
         }
         state->vla_count = vmark;
-        if (state->cleanup_count > cmark) {
+        if (state->cleanups.size() > cmark) {
             walk_cleanups_run_t<Target>(e, cmark);
-            state->cleanup_count = cmark;
+            state->cleanups.resize(cmark);
         }
         if (vs) {
             CodegenLvalue l = {.kind = CodegenLvalueFrame,
@@ -1795,9 +1789,9 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
                  lcont = walk_label_new_t<Target>(e),
                  lbrk = walk_label_new_t<Target>(e);
         uint32_t step = c->lists[x->c], body = c->lists[x->c + 1];
-        int cmark =
-            state
-                ->cleanup_count; /* a cleanup variable declared in the first clause: the loop's scope */
+        uint32_t cmark =
+            state->cleanups
+                .size(); /* a cleanup variable declared in the first clause: the loop's scope */
 
         if (x->a &&
             N(x->a)->op ==
@@ -1816,9 +1810,9 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
                 /* a condition false whatever its operands: neither the body nor the step runs */
                 e->walk_state->condition_jumped = false;
                 walk_label_place_t<Target>(e, lbrk);
-                if (state->cleanup_count > cmark) {
+                if (state->cleanups.size() > cmark) {
                     walk_cleanups_run_t<Target>(e, cmark);
-                    state->cleanup_count = cmark;
+                    state->cleanups.resize(cmark);
                 }
                 return;
             }
@@ -1834,9 +1828,9 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
         }
         walk_loop_back_jump_t<Target>(e, x->b, lhead);
         walk_label_place_t<Target>(e, lbrk);
-        if (state->cleanup_count > cmark) {
+        if (state->cleanups.size() > cmark) {
             walk_cleanups_run_t<Target>(e, cmark);
-            state->cleanup_count = cmark;
+            state->cleanups.resize(cmark);
         }
         return;
     }
@@ -1921,7 +1915,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
                        call itself (clang returns the local in place) */
                     if (walk_type_is_in_memory_t<Target>(e,
                                                          call->return_type) &&
-                        state->cleanup_count > call->cleanup_base &&
+                        state->cleanups.size() > call->cleanup_base &&
                         result->op == cc::AstNodeVariable &&
                         codegen_symbol_is_local_variable(c, result->a)) {
                         int r = walk_value_to_register_t<Target>(e, &v);
@@ -1980,7 +1974,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
             CodegenValue v = walk_value_emit_t<Target>(e, x->a);
             int r = walk_value_to_register_t<Target>(e, &v);
 
-            if (state->cleanup_count) {
+            if (state->cleanups.size()) {
                 /* the cleanups run after the value is taken: a copy, except of a local
 				   itself (clang returns it in place: the cleanups' changes are seen) */
                 if (!(N(x->a)->op == cc::AstNodeVariable &&
@@ -2019,7 +2013,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
         } else if (x->a && KIND(c, state->return_type) != cc::AstTypeVoid) {
             CodegenValue v = walk_value_emit_t<Target>(e, x->a);
 
-            if (state->cleanup_count) {
+            if (state->cleanups.size()) {
                 /* the value parked while the cleanups run */
                 CodegenLvalue t = {.kind = CodegenLvalueFrame,
                                    .align = 8,
@@ -2344,7 +2338,7 @@ CodegenValue walk_call_inline_t(CodegenContext *e, uint32_t n, uint32_t s)
                            .end_label = walk_label_new_t<Target>(e),
                            .call = n,
                            .return_type = T(c, c->syms[s].ty)->base,
-                           .cleanup_base = state->cleanup_count,
+                           .cleanup_base = state->cleanups.size(),
                            .vla_base = state->vla_count,
                            .constant_is_ok = true};
     uint32_t inst0 = state->instance;
@@ -2495,8 +2489,8 @@ CodegenValue walk_call_inline_t(CodegenContext *e, uint32_t n, uint32_t s)
         /* the body's cleanup scopes and VLAs, under the caller's innermost cleanup */
         uint32_t top = 0;
 
-        if (state->cleanup_count) {
-            uint32_t cs = state->cleanups[state->cleanup_count - 1];
+        if (state->cleanups.size()) {
+            uint32_t cs = state->cleanups[state->cleanups.size() - 1];
 
             if (state->cleanup_symbol_generations[cs] == state->generation) {
                 top = state->cleanup_symbol_nodes[cs];
@@ -2633,7 +2627,8 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
     state->return_type = ft->base;
     state->function_symbol = s;
     state->return_record = VCC_LITERAL(WalkArgument, 0);
-    state->cleanup_count = state->vla_count = 0;
+    state->cleanups.clear();
+    state->vla_count = 0;
     state->instance = 0;
     state->inline_call = nullptr;
     state->depth = 0;
@@ -2745,7 +2740,7 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
         if (codegen_type_is_variably_modified(c, pt)) [[unlikely]]
             walk_vla_sizes_evaluate_t<Target>(e, pt, true);
     }
-    state->cleanup_node_count = 0;
+    state->cleanup_nodes.clear();
     {
         uint32_t top = 0;
 
@@ -2754,7 +2749,8 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
     /* exceptions: a function with cleanup variables gets an exception table (every call's bounds, the
 	   landing pads that run the cleanups live there): x86-64's direct emitter, and VIR's invokes and
 	   landing pads (codegen/vir/exceptions.cpp) */
-    state->eh_nsites = state->eh_marks = 0, state->eh_in_pads = 0;
+    state->eh_sites.clear();
+    state->eh_marks = 0, state->eh_in_pads = 0;
     memset(&state->eh_lsda, 0, sizeof state->eh_lsda);
     state->eh_vir = 0;
     state->eh_cleanup_limit = INT32_MAX;
@@ -2790,7 +2786,7 @@ template CodegenValue walk_call_inline_t<VirbuildWalkTarget>(CodegenContext *e,
                                                              uint32_t n,
                                                              uint32_t s);
 template void walk_cleanups_run_t<VirbuildWalkTarget>(CodegenContext *e,
-                                                      int to);
+                                                      uint32_t to);
 template void walk_initializer_emit_t<VirbuildWalkTarget>(
     CodegenContext *e, const CodegenLvalue *d, cc::AstQualifiedType t,
     uint32_t init);

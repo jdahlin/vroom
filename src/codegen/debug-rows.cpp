@@ -31,23 +31,13 @@ static uint32_t codegen_debug_file_find(CodegenContext *e, const char *name,
     if (mf && strlen(mf) == len && !memcmp(mf, name, len))
         return 0; /* the main file is file 0 (as clang; MC maps a .file N of it to 0) */
     port::mutex_lock(&unit->debug_mutex);
-    for (uint32_t i = 0; i < unit->debug_file_count && !f; i++)
+    for (uint32_t i = 0; i < unit->debug_files.size() && !f; i++)
         if (strlen(unit->debug_files[i]) == len &&
             !memcmp(unit->debug_files[i], name, len))
             f = i + 1;
     if (!f) {
-        if (unit->debug_file_count == unit->debug_file_capacity) {
-            if (unit->debug_file_capacity) {
-                unit->debug_file_capacity = 2 * unit->debug_file_capacity;
-            } else {
-                unit->debug_file_capacity = 16;
-            }
-            unit->debug_files = static_cast<char **>(
-                realloc(unit->debug_files,
-                        unit->debug_file_capacity * sizeof *unit->debug_files));
-        }
-        unit->debug_files[unit->debug_file_count] = strndup(name, len);
-        f = ++unit->debug_file_count;
+        unit->debug_files.push_back(strndup(name, len));
+        f = unit->debug_files.size();
     }
     port::mutex_unlock(&unit->debug_mutex);
     e->debug_last_file_name = name, e->debug_last_file_name_length = len,
@@ -88,47 +78,29 @@ VPRIV void codegen_debug_row_add(CodegenContext *e, uint32_t loc)
     if (!e->is_reachable ||
         !codegen_debug_location_get(e, loc, &file, &line, &col))
         return;
-    if (e->debug_row_count && !e->debug_rows[e->debug_row_count - 1].mark &&
-        e->debug_rows[e->debug_row_count - 1].record_index >= e->record_count)
-        e->debug_row_count--; /* nothing emitted for the previous one */
-    if (e->debug_row_count == e->debug_row_capacity) {
-        if (e->debug_row_capacity) {
-            e->debug_row_capacity = 2 * e->debug_row_capacity;
-        } else {
-            e->debug_row_capacity = 256;
-        }
-        e->debug_rows = static_cast<CodegenDebugRow *>(realloc(
-            e->debug_rows, e->debug_row_capacity * sizeof *e->debug_rows));
-    }
-    e->debug_rows[e->debug_row_count++] =
-        VCC_LITERAL(struct CodegenDebugRow, e->record_count, file, line, col,
-                    inline_call, 0);
+    if (e->debug_rows.size() && !e->debug_rows[e->debug_rows.size() - 1].mark &&
+        e->debug_rows[e->debug_rows.size() - 1].record_index >= e->record_count)
+        e->debug_rows.pop_back(); /* nothing emitted for the previous one */
+    e->debug_rows.push_back(VCC_LITERAL(struct CodegenDebugRow, e->record_count,
+                                        file, line, col, inline_call, 0));
 }
 
 VPRIV void codegen_debug_rows_remap(CodegenContext *e, uint32_t *j, uint32_t k,
                                     uint32_t n)
 {
     /* compaction: record k (kept or dropped) is followed by new index n; rows at it move there */
-    while (*j < e->debug_row_count && e->debug_rows[*j].record_index <= k)
+    while (*j < e->debug_rows.size() && e->debug_rows[*j].record_index <= k)
         e->debug_rows[(*j)++].record_index = n;
 }
 
 VPRIV void debug_mark_add(CodegenContext *e, uint32_t record_index, uint32_t id)
 {
-    if (e->debug_row_count == e->debug_row_capacity) {
-        e->debug_row_capacity = 2 * e->debug_row_capacity + 256;
-        e->debug_rows = static_cast<CodegenDebugRow *>(realloc(
-            e->debug_rows, e->debug_row_capacity * sizeof *e->debug_rows));
-        if (!e->debug_rows)
-            common::out_of_memory();
-    }
-    e->debug_rows[e->debug_row_count++] =
-        CodegenDebugRow{.record_index = record_index,
-                        .file = 0,
-                        .line = 0,
-                        .column = 0,
-                        .inline_call = 0,
-                        .mark = id + 1};
+    e->debug_rows.push_back(CodegenDebugRow{.record_index = record_index,
+                                            .file = 0,
+                                            .line = 0,
+                                            .column = 0,
+                                            .inline_call = 0,
+                                            .mark = id + 1});
 }
 
 VPRIV bool debug_row_is_printed(const CodegenContext *e, uint32_t r)
@@ -136,7 +108,7 @@ VPRIV bool debug_row_is_printed(const CodegenContext *e, uint32_t r)
     if (e->debug_rows[r].mark)
         return false;
     for (uint32_t j = r + 1;
-         j < e->debug_row_count &&
+         j < e->debug_rows.size() &&
          e->debug_rows[j].record_index == e->debug_rows[r].record_index;
          j++)
         if (!e->debug_rows[j].mark)
@@ -147,7 +119,7 @@ VPRIV bool debug_row_is_printed(const CodegenContext *e, uint32_t r)
 VPRIV void debug_rows_append(CodegenContext *e, common::Tbuf *b,
                              uint32_t function, uint32_t *row, uint32_t k)
 {
-    for (; *row < e->debug_row_count &&
+    for (; *row < e->debug_rows.size() &&
            (k == UINT32_MAX || e->debug_rows[*row].record_index == k);
          ++*row)
         if (e->debug_rows[*row].mark)
@@ -160,7 +132,7 @@ VPRIV void debug_rows_append(CodegenContext *e, common::Tbuf *b,
 VPRIV void debug_rows_record_delete(CodegenContext *e, uint32_t k)
 {
     /* rows at k keep it (they now start the record that took its place), later rows follow */
-    for (uint32_t j = e->debug_row_count; j-- > 0;) {
+    for (uint32_t j = e->debug_rows.size(); j-- > 0;) {
         if (e->debug_rows[j].record_index <= k)
             break;
         e->debug_rows[j].record_index--;

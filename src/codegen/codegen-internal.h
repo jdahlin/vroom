@@ -73,6 +73,7 @@
 #include "driver/driver.h"
 #include "port/job-regions.h"
 #include "common/text-buffer.h"
+#include "common/vector.h"
 
 #include "identifier-equal.h"
 
@@ -473,10 +474,9 @@ struct CodegenUnit {
     std::atomic<uint64_t> record_pass_counts[CODEGEN_RECORD_PASS_MAX][4];
     bool
         object_text; /* VCC_OBJ_TEXT: objects through the printer and as_run (checks the object backend) */
-    port::Mutex debug_mutex; /* -g: the file table */
-    char **debug_files;      /* .file N (1-based) names */
-    uint32_t debug_file_count, debug_file_capacity;
-    port::Mutex diagnostic_mutex; /* diagnostics */
+    port::Mutex debug_mutex;            /* -g: the file table */
+    common::vector<char *> debug_files; /* .file N (1-based) names */
+    port::Mutex diagnostic_mutex;       /* diagnostics */
     CodegenDebugFrame *
         *debug_frames; /* per function symbol; NULL: not described */
     codegen::DebugInlineTree *
@@ -631,24 +631,21 @@ struct CodegenContext {
         current_location; /* innermost statement being generated (diagnostics) */
     uint32_t reuse_from,
         reuse_to; /* temporary substitution within one pure expression */
-    CodegenDebugRow *debug_rows; /* -g: a row at record k */
-    uint32_t debug_row_count, debug_row_capacity;
-    CodegenDebugLocal *debug_locals; /* -g -O0: the function's so far */
-    uint32_t debug_local_count, debug_local_capacity;
+    common::vector<CodegenDebugRow> debug_rows; /* -g: a row at record k */
+    common::vector<CodegenDebugLocal>
+        debug_locals; /* -g -O0: the function's so far */
     /* -g -O1 and up: the lowering's runs as ranges (offsets before the frame's delta) */
-    codegen::DebugRange *debug_ranges;
-    uint32_t debug_range_count, debug_range_capacity;
+    common::vector<codegen::DebugRange> debug_ranges;
     /* the target's: record k emits no bytes (a label), so marks on both sides of it are one
        address (codegen_debug_frame_store joins ranges across it); NULL: none is */
     bool (*debug_record_is_empty)(const CodegenContext *e, uint32_t k);
-    CodegenDebugScope *debug_scopes; /* [debug_scope_count + 1] */
-    uint32_t debug_scope_count, debug_scope_capacity, debug_scope_current;
-    CodegenDebugPosition *debug_positions;
-    uint32_t debug_position_count, debug_position_capacity;
-    codegen::DebugInline *debug_inlines; /* -g: [debug_inline_count + 1] */
-    uint32_t debug_inline_count, debug_inline_capacity, debug_inline_current;
-    codegen::DebugInlineLocation *debug_inline_locations;
-    uint32_t debug_inline_location_count, debug_inline_location_capacity;
+    common::vector<CodegenDebugScope> debug_scopes; /* scope k at k - 1 */
+    uint32_t debug_scope_current;
+    common::vector<CodegenDebugPosition> debug_positions;
+    common::vector<codegen::DebugInline>
+        debug_inlines; /* -g: call k at k - 1 */
+    uint32_t debug_inline_current;
+    common::vector<codegen::DebugInlineLocation> debug_inline_locations;
     const char
         *debug_last_file_name; /* the last file looked up, and its number */
     uint32_t debug_last_file_name_length, debug_last_file_number;
@@ -717,11 +714,10 @@ struct CodegenContext {
                              attribute, this thread referenced first */
     uint32_t weak_reference_count;
     uint32_t case_count;
-    uint32_t *jump_table_labels, jump_table_label_count,
-        jump_table_label_capacity; /* jump tables of the function: case labels, table after table */
-    CodegenJumpTable
-        *jump_tables; /* table label, first entry in jtl, entries */
-    uint32_t jump_table_count, jump_table_capacity;
+    common::vector<uint32_t>
+        jump_table_labels; /* jump tables of the function: case labels, table after table */
+    common::vector<CodegenJumpTable>
+        jump_tables;     /* table label, first entry in jtl, entries */
     uint32_t *round_log; /* this round's item logs: (RL_*, value) pairs */
     size_t round_log_count,
         round_log_item_start; /* ... and where the current item's starts */

@@ -137,8 +137,8 @@ static inline void *vector_reserve(void *p, uint32_t *cap, size_t need,
  * copyable, moved by realloc or memcpy and never destroyed; there are fewer
  * than 2^32; an index may be any integer; copying a vector copies the handle; reserve() leaves room to grow
  * as push_back() does (doubling from 8); an allocation that fails ends the job
- * (fail.h).  Of its own it has extend(), new elements whose bytes the caller
- * sets, and release().
+ * (fail.h).  Of its own it has extend() and resize_for_overwrite(), whose new
+ * elements the caller sets, and release().
  *
  * Zero bytes are an empty vector, so one may be in a structure that is cleared
  * with memset, and it has no destructor: release() gives the memory back.  One
@@ -147,8 +147,6 @@ static inline void *vector_reserve(void *p, uint32_t *cap, size_t need,
  */
 template <typename T, typename Allocator = HeapAllocator> class vector
 {
-    static_assert(std::is_trivially_copyable_v<T>);
-
   public:
     using value_type = T;
     using size_type = uint32_t;
@@ -268,6 +266,12 @@ template <typename T, typename Allocator = HeapAllocator> class vector
             elements[i] = copy;
         count = static_cast<uint32_t>(n);
     }
+    /* n elements: the first ones kept, the bytes of new ones not set */
+    void resize_for_overwrite(size_t n)
+    {
+        reserve(n);
+        count = static_cast<uint32_t>(n);
+    }
     void assign(size_t n, const T &value)
     {
         T copy = value;
@@ -300,6 +304,7 @@ template <typename T, typename Allocator = HeapAllocator> class vector
     }
     [[gnu::noinline]] void grow(size_t n)
     {
+        static_assert(std::is_trivially_copyable_v<T>);
         size_t wanted = common::vector_capacity(room, n, sizeof(T));
         if (!wanted || wanted > UINT32_MAX)
             common::out_of_memory();

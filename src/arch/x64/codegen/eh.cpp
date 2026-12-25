@@ -16,8 +16,8 @@ namespace codegen
    exception pass its handlers and destructors, [except.ctor]) */
 VPRIV uint32_t x64_eh_call_site_new(WalkState *state)
 {
-    VVECTOR_NEED(state->eh_sites, state->eh_nsites, state->eh_site_capacity, 1);
-    return state->eh_nsites++;
+    state->eh_sites.push_back({});
+    return state->eh_sites.size() - 1;
 }
 
 /* the function's exception table, after its code: .cfi_lsda named it (print.c, with .cfi_personality) */
@@ -27,8 +27,7 @@ VPRIV bool x64_eh_wanted(CodegenContext *e)
 
     if (!state || !state->eh_fn)
         return false;
-    for (const auto &eh_site :
-         common::vspan(state->eh_sites, state->eh_nsites)) {
+    for (const auto &eh_site : state->eh_sites) {
         uint32_t m = eh_site.node;
 
         if (m ==
@@ -58,8 +57,8 @@ static uint32_t x64_eh_call_site_action(CodegenContext *e, uint32_t node)
         k.types[k.count++] = 0;
         k.closed = true;
     } else
-        for (uint32_t m = node; m; m = state->cleanup_nodes[m].parent)
-            codegen_eh_chain_node(&k, c, state->cleanup_nodes[m].symbol);
+        for (uint32_t m = node; m; m = state->cleanup_nodes[m - 1].parent)
+            codegen_eh_chain_node(&k, c, state->cleanup_nodes[m - 1].symbol);
     return codegen_eh_action_record(e, &state->eh_lsda, &k);
 }
 
@@ -69,10 +68,10 @@ VPRIV void x64_lsda_append(CodegenContext *e, common::Tbuf *b, uint32_t s)
     cc::Context *c = e->compile_context;
     uint32_t f = state->function_symbol;
     auto *cs_action = static_cast<uint32_t *>(calloc(
-        2 * static_cast<size_t>(state->eh_nsites) + 1, sizeof(uint32_t)));
+        2 * static_cast<size_t>(state->eh_sites.size()) + 1, sizeof(uint32_t)));
     uint32_t *landing_pads = nullptr;
     if (cs_action) {
-        landing_pads = cs_action + state->eh_nsites;
+        landing_pads = cs_action + state->eh_sites.size();
     } else {
         landing_pads = nullptr;
     }
@@ -82,7 +81,7 @@ VPRIV void x64_lsda_append(CodegenContext *e, common::Tbuf *b, uint32_t s)
     if (!cs_action)
         common::out_of_memory();
 
-    for (uint32_t k = 0; k < state->eh_nsites; k++) {
+    for (uint32_t k = 0; k < state->eh_sites.size(); k++) {
         uint32_t m = state->eh_sites[k].node,
                  pad = m == UINT32_MAX ? (term ? state->eh_term : 0)
                        : m             ? state->eh_pad[m]
@@ -127,7 +126,7 @@ VPRIV void x64_lsda_append(CodegenContext *e, common::Tbuf *b, uint32_t s)
             codegen_symbol_name_append(c, b, s);
         common::vtext_string_append(b, "\n\t.byte\t0\n\t.uleb128 0\n");
     };
-    for (uint32_t k = 0; k < state->eh_nsites; k++) {
+    for (uint32_t k = 0; k < state->eh_sites.size(); k++) {
         /* (a call a later pass removed: not a call site) */
         if (!state->eh_seen || !state->eh_seen[state->eh_sites[k].cs_start] ||
             !state->eh_seen[state->eh_sites[k].cs_end])

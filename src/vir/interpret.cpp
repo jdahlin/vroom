@@ -245,8 +245,7 @@ class Machine
   private:
     /* ---- a program's run ---- */
     const RunHost *host_ = nullptr;
-    Object *objects_ = nullptr;
-    uint32_t object_count_ = 0, object_capacity_ = 0;
+    common::vector<Object> objects_;
     uint8_t *result_ = nullptr;
     uint64_t result_size_ = 0;
     uint64_t stack_ = SLOT_BASE; /* the end of the frames' slots */
@@ -275,8 +274,7 @@ class Machine
     vir::RunReport report_ = {};
     bool stopped_ = false;
     Value *values_ = nullptr;
-    Value *pool_ = nullptr; /* the pieces of multi results */
-    uint32_t pool_count_ = 0, pool_capacity_ = 0;
+    common::vector<Value> pool_; /* the pieces of multi results */
     /* the slot of each number (slot_number's inverse); slot_count: none */
     uint32_t *slot_of_number_ = nullptr;
     uint32_t slot_number_count_ = 0;
@@ -361,9 +359,9 @@ Machine::~Machine()
         free(page.second);
     pages_.release();
     free(values_);
-    free(pool_);
+    pool_.release();
     free(slot_of_number_);
-    free(objects_);
+    objects_.release();
 }
 
 void Machine::fail(vir::RunStatus s, const char *fmt, ...)
@@ -601,10 +599,8 @@ bool Machine::write(uint64_t addr, uint64_t n, const uint8_t *in)
 
 uint64_t Machine::pool_add(uint32_t n)
 {
-    pool_ = static_cast<Value *>(common::vector_reserve(
-        pool_, &pool_capacity_, pool_count_ + n, sizeof *pool_));
-    uint64_t at = pool_count_;
-    pool_count_ += n;
+    uint64_t at = pool_.size();
+    pool_.extend(n);
     return at;
 }
 
@@ -1493,7 +1489,7 @@ bool Machine::jump(uint32_t to, const uint32_t *args)
         pool_[at + k] = values_[args[k]];
     for (uint32_t k = 0; k < n; k++)
         values_[b->first + k] = pool_[at + k];
-    pool_count_ = static_cast<uint32_t>(at);
+    pool_.resize(at);
     return true;
 }
 
@@ -2143,13 +2139,11 @@ void Machine::run_blocks()
 /* the number of symbol's object, which is made if it has none */
 uint32_t Machine::object_of(uint32_t symbol)
 {
-    for (uint32_t k = 0; k < object_count_; k++)
+    for (uint32_t k = 0; k < objects_.size(); k++)
         if (objects_[k].symbol == symbol)
             return k;
-    objects_ = static_cast<Object *>(common::vector_reserve(
-        objects_, &object_capacity_, object_count_ + 1, sizeof *objects_));
-    objects_[object_count_] = {.symbol = symbol, .is_loaded = false, .size = 0};
-    return object_count_++;
+    objects_.push_back({.symbol = symbol, .is_loaded = false, .size = 0});
+    return objects_.size() - 1;
 }
 
 void Machine::load_object(uint32_t k)
@@ -2178,7 +2172,7 @@ bool Machine::check_program(uint64_t addr, uint64_t n)
     if (addr >= RESULT_BASE && addr - RESULT_BASE < result_size_ &&
         n <= result_size_ - (addr - RESULT_BASE))
         return true;
-    if (addr >= SYMBOL_BASE && (addr - SYMBOL_BASE) >> 28 < object_count_) {
+    if (addr >= SYMBOL_BASE && (addr - SYMBOL_BASE) >> 28 < objects_.size()) {
         const auto k = static_cast<uint32_t>((addr - SYMBOL_BASE) >> 28);
         const uint64_t offset = addr & 0xfffffff;
         if (!objects_[k].is_loaded)
@@ -2243,7 +2237,7 @@ bool Machine::call_function(const vir::Function *called, const vir::Insn *in,
     Value *values = values_;
     uint64_t *slot_addresses = slot_addresses_;
     const uint64_t stack = stack_;
-    const uint32_t block = block_, at = at_, pool_count = pool_count_;
+    const uint32_t block = block_, at = at_, pool_count = pool_.size();
     const Value *outer_arguments = arguments_;
 
     depth_++;
@@ -2272,7 +2266,7 @@ bool Machine::call_function(const vir::Function *called, const vir::Insn *in,
     if (stopped_)
         return false;
     if (!in || in->type == vir::Type::Void || !piece_count) {
-        pool_count_ = pool_count;
+        pool_.resize(pool_count);
         return true;
     }
     if (in->type == vir::Type::Multi) {
@@ -2283,7 +2277,7 @@ bool Machine::call_function(const vir::Function *called, const vir::Insn *in,
     values_[id] = pool_[returned];
     if (!vir::type_is_vector(in->type))
         values_[id].lo = truncate(values_[id].lo, in->type);
-    pool_count_ = pool_count;
+    pool_.resize(pool_count);
     return true;
 }
 
@@ -2364,7 +2358,7 @@ bool Machine::call_program(const vir::Insn *in, uint32_t id)
     const uint64_t address = values_[in->a].lo;
     const uint32_t n = f_->extra[in->c];
     const uint64_t number = (address - SYMBOL_BASE) >> 28;
-    if (address < SYMBOL_BASE || number >= object_count_ ||
+    if (address < SYMBOL_BASE || number >= objects_.size() ||
         (address & 0xfffffff)) {
         fail(vir::RunStatus::Ub, "call of no function");
         return false;
@@ -2387,7 +2381,7 @@ bool Machine::call_program(const vir::Insn *in, uint32_t id)
 vir::RunPlace Machine::place(uint64_t address)
 {
     if (address >= SYMBOL_BASE &&
-        (address - SYMBOL_BASE) >> symbol_bits < object_count_)
+        (address - SYMBOL_BASE) >> symbol_bits < objects_.size())
         return {.kind = vir::RunPlace::Kind::Symbol,
                 .symbol =
                     objects_[(address - SYMBOL_BASE) >> symbol_bits].symbol,
@@ -2423,7 +2417,7 @@ bool Machine::copy_out(uint64_t address, uint64_t size, uint8_t *bytes)
 bool Machine::has_large_object()
 {
     bool found = false;
-    for (uint32_t k = 0; k < object_count_; k++)
+    for (uint32_t k = 0; k < objects_.size(); k++)
         found = found || host_->size(host_->context, objects_[k].symbol) >=
                              most_symbol_bytes;
     return found;

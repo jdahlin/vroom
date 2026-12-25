@@ -85,36 +85,34 @@ struct DebugWriter {
     std::array<DebugDie, DebugShapes> shapes;
     uint32_t shape_count;
     int version;
-    DebugType *types; /* label i + 1's */
-    uint32_t type_count, type_capacity;
-    uint32_t writing; /* the queued type being written */
+    common::vector<DebugType> types; /* label i + 1's */
+    uint32_t writing;                /* the queued type being written */
     uint32_t *type_labels,
         *typedef_labels;        /* by qualified type, by sym; 0: none yet */
     uint32_t *reference_labels; /* by qualified type, two per: & and && */
-    DebugMember *members; /* the member functions and static members defined
+    common::vector<DebugMember>
+        members;          /* the member functions and static members defined
                           here, declared in their classes */
-    uint32_t member_count, member_capacity;
     DebugMember *statics; /* the static locals here, by their function */
     uint32_t static_count;
     const char *offset; /* a section offset's directive */
     /* the functions inlined here, whose abstract entries follow */
     uint8_t *abstract_wanted; /* per symbol */
-    uint32_t *abstracts;
-    uint32_t abstract_count, abstract_capacity;
+    common::vector<uint32_t> abstracts;
     /* the inlined calls of more than one range: their lists, in order */
     struct InlineList {
         uint32_t function;
         const codegen::DebugInlineTree *tree;
         uint32_t node;
-    } *inline_lists;
-    uint32_t inline_list_count, inline_list_capacity;
+    };
+    common::vector<InlineList> inline_lists;
     /* the variables' location lists (D5d): a variable's ranges in its function's frame */
     struct LocationList {
         uint32_t function;
         const CodegenDebugFrame *frame;
         uint32_t first, count;
-    } *location_lists;
-    uint32_t location_list_count, location_list_capacity;
+    };
+    common::vector<LocationList> location_lists;
 };
 
 static bool debug_chunk_is_function(const cc::Context *c,
@@ -457,15 +455,8 @@ static uint32_t debug_type_queue(DebugWriter *w, uint32_t *slot, DebugType t)
 {
     if (*slot)
         return *slot;
-    if (w->type_count == w->type_capacity) {
-        w->type_capacity = 2 * w->type_capacity + 64;
-        w->types = static_cast<DebugType *>(
-            realloc(w->types, w->type_capacity * sizeof *w->types));
-        if (!w->types)
-            common::out_of_memory();
-    }
-    w->types[w->type_count++] = t;
-    *slot = w->type_count;
+    w->types.push_back(t);
+    *slot = w->types.size();
     return *slot;
 }
 
@@ -674,15 +665,8 @@ static void debug_member_write(DebugWriter *w, uint32_t s)
 static void debug_member_note(DebugWriter *w, uint32_t s,
                               cc::AstQualifiedType debug_class)
 {
-    if (w->member_count == w->member_capacity) {
-        w->member_capacity = 2 * w->member_capacity + 32;
-        w->members = static_cast<DebugMember *>(
-            realloc(w->members, w->member_capacity * sizeof *w->members));
-        if (!w->members)
-            common::out_of_memory();
-    }
-    w->members[w->member_count++] =
-        VCC_LITERAL(DebugMember, AST_QUALIFIED_TYPE_INDEX(debug_class), s);
+    w->members.push_back(
+        VCC_LITERAL(DebugMember, AST_QUALIFIED_TYPE_INDEX(debug_class), s));
     debug_type_label(w, debug_class, 0);
 }
 
@@ -760,7 +744,8 @@ static void debug_structure_or_union_type_write(DebugWriter *w,
     }
     /* (members are sorted by class: this one's start where the search
        says) */
-    uint32_t of = AST_QUALIFIED_TYPE_INDEX(t), low = 0, high = w->member_count;
+    uint32_t of = AST_QUALIFIED_TYPE_INDEX(t), low = 0,
+             high = w->members.size();
 
     while (low < high) {
         uint32_t middle = low + (high - low) / 2;
@@ -770,7 +755,7 @@ static void debug_structure_or_union_type_write(DebugWriter *w,
         else
             high = middle;
     }
-    while (low < w->member_count && w->members[low].type == of)
+    while (low < w->members.size() && w->members[low].type == of)
         debug_member_write(w, w->members[low++].symbol);
     debug_children_end(w);
 }
@@ -989,7 +974,7 @@ static void debug_global_write(DebugWriter *w, uint32_t s, bool coff)
 /* the entries of every type referred to, those they refer to too */
 static void debug_types_write(DebugWriter *w)
 {
-    for (uint32_t i = 0; i < w->type_count; i++) {
+    for (uint32_t i = 0; i < w->types.size(); i++) {
         DebugType t = w->types[i];
 
         const cc::Ctype *y = T(w->c, t.type);
@@ -1072,20 +1057,11 @@ uint32_t debug_loclist_add(DebugWriter *w, uint32_t function,
         end++;
     if (first == end)
         return UINT32_MAX;
-    if (w->location_list_count == w->location_list_capacity) {
-        w->location_list_capacity = 2 * w->location_list_capacity + 16;
-        w->location_lists = static_cast<DebugWriter::LocationList *>(
-            realloc(w->location_lists,
-                    w->location_list_capacity * sizeof *w->location_lists));
-        if (!w->location_lists)
-            common::out_of_memory();
-    }
-    w->location_lists[w->location_list_count] = {
-        .function = function,
-        .frame = frame,
-        .first = static_cast<uint32_t>(first - ranges),
-        .count = static_cast<uint32_t>(end - first)};
-    return w->location_list_count++;
+    w->location_lists.push_back({.function = function,
+                                 .frame = frame,
+                                 .first = static_cast<uint32_t>(first - ranges),
+                                 .count = static_cast<uint32_t>(end - first)});
+    return w->location_lists.size() - 1;
 }
 } // namespace
 
@@ -1367,14 +1343,7 @@ static void debug_inlined_subroutines_write(DebugWriter *w, uint32_t function,
 
         if (!w->abstract_wanted[call->function]) {
             w->abstract_wanted[call->function] = 1;
-            if (w->abstract_count == w->abstract_capacity) {
-                w->abstract_capacity = 2 * w->abstract_capacity + 16;
-                w->abstracts = static_cast<uint32_t *>(realloc(
-                    w->abstracts, w->abstract_capacity * sizeof *w->abstracts));
-                if (!w->abstracts)
-                    common::out_of_memory();
-            }
-            w->abstracts[w->abstract_count++] = call->function;
+            w->abstracts.push_back(call->function);
         }
         debug_die_number(&d, dwarf::DW_AT_abstract_origin, DebugFormAbstract,
                          call->function);
@@ -1384,18 +1353,10 @@ static void debug_inlined_subroutines_write(DebugWriter *w, uint32_t function,
             debug_die_number(&d, dwarf::DW_AT_high_pc, DebugFormRow,
                              static_cast<uint64_t>(function) << 32 | range[1]);
         } else {
-            if (w->inline_list_count == w->inline_list_capacity) {
-                w->inline_list_capacity = 2 * w->inline_list_capacity + 16;
-                w->inline_lists = static_cast<DebugWriter::InlineList *>(
-                    realloc(w->inline_lists,
-                            w->inline_list_capacity * sizeof *w->inline_lists));
-                if (!w->inline_lists)
-                    common::out_of_memory();
-            }
-            w->inline_lists[w->inline_list_count] = {
-                .function = function, .tree = t, .node = k};
             debug_die_number(&d, dwarf::DW_AT_ranges, DebugFormRanges,
-                             w->inline_list_count++);
+                             w->inline_lists.size());
+            w->inline_lists.push_back(
+                {.function = function, .tree = t, .node = k});
         }
         if (call->call_line) {
             debug_die_number(&d, dwarf::DW_AT_call_file, dwarf::DW_FORM_udata,
@@ -1508,7 +1469,7 @@ static void debug_loclists_write(const DebugWriter *w, common::Tbuf *b,
 {
     const char *flags = "\"\",@progbits";
 
-    if (!w->location_list_count)
+    if (!w->location_lists.size())
         return;
     if (coff)
         flags = "\"dr\"";
@@ -1521,7 +1482,7 @@ static void debug_loclists_write(const DebugWriter *w, common::Tbuf *b,
             flags);
     else
         common::vtext_format_append(b, "\t.section\t.debug_loc,%s\n", flags);
-    for (uint32_t i = 0; i < w->location_list_count; i++) {
+    for (uint32_t i = 0; i < w->location_lists.size(); i++) {
         const DebugWriter::LocationList &l = w->location_lists[i];
 
         common::vtext_format_append(b, ".Ldbg_ll%u:\n", i);
@@ -1555,7 +1516,7 @@ static void debug_loclists_write(const DebugWriter *w, common::Tbuf *b,
 /* DWARF5 2.17.3, 7.28: the range lists of the inlined calls written with DW_AT_ranges */
 static void debug_rnglists_write(const DebugWriter *w, common::Tbuf *b)
 {
-    for (uint32_t i = 0; i < w->inline_list_count; i++) {
+    for (uint32_t i = 0; i < w->inline_lists.size(); i++) {
         const DebugWriter::InlineList *l = &w->inline_lists[i];
         const codegen::DebugInlineNode *call = &l->tree->nodes[l->node];
         const uint32_t *range = &l->tree->ranges[2 * call->first_range];
@@ -1896,19 +1857,18 @@ VPRIV void codegen_debug_compile_unit_append(
             debug_subprogram_write(&writer, function, v, frame, tree);
         }
     }
-    for (uint32_t i = 0; i < writer.abstract_count; i++)
+    for (uint32_t i = 0; i < writer.abstracts.size(); i++)
         codegen::debug_abstract_instance_write(&writer, writer.abstracts[i]);
-    free(writer.abstracts);
+    writer.abstracts.release();
     free(writer.abstract_wanted);
-    if (writer.member_count)
-        std::sort(writer.members, writer.members + writer.member_count,
-                  debug_member_before);
+    std::sort(writer.members.begin(), writer.members.end(),
+              debug_member_before);
     debug_types_write(&writer);
-    free(writer.types);
+    writer.types.release();
     free(writer.type_labels);
     free(writer.typedef_labels);
     free(writer.reference_labels);
-    free(writer.members);
+    writer.members.release();
     free(writer.statics);
     common::vtext_string_append(tail, "\t.byte\t0\n.Ldbg_cu_end:\n");
     const char *selected_8 = nullptr;
@@ -1920,7 +1880,7 @@ VPRIV void codegen_debug_compile_unit_append(
     common::vtext_format_append(tail, "\t.section\t.debug_abbrev,%s\n",
                                 selected_8);
     debug_abbrev_section_write(&writer, tail);
-    if (ranges || writer.inline_list_count) {
+    if (ranges || writer.inline_lists.size()) {
         const char *name = ".debug_ranges", *flags = "\"\",@progbits";
 
         if (v >= 5)
@@ -1966,9 +1926,9 @@ VPRIV void codegen_debug_compile_unit_append(
         if (v >= 5)
             common::vtext_string_append(tail, ".Ldbg_rnglists_end:\n");
     }
-    free(writer.inline_lists);
+    writer.inline_lists.release();
     codegen::debug_loclists_write(&writer, tail, w);
-    free(writer.location_lists);
+    writer.location_lists.release();
     const char *selected_11 = nullptr;
     if (w) {
         selected_11 = "\t.section\t.debug_line,\"dr\"\n.Lline_table_start0:\n";

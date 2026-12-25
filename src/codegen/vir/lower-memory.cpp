@@ -20,14 +20,14 @@ VPRIV void virbuild_debug_locals_place(CodegenContext *e,
 {
     const VirbuildContext *context = e->vir_builder;
 
-    if (!e->debug_local_count || e->unit->options->opt)
+    if (!e->debug_locals.size() || e->unit->options->opt)
         return; /* above -O0 no slot is pinned: the locals are D5's debug values */
     /* a function the front end built: its records name their slots */
     for (const auto &d :
          common::vspan(context->f.debug_values, context->f.debug_value_count))
         if (d.constant.op == vir::Op::Slotaddr &&
             (d.constant.flags & vir::VIR_DEBUG_VALUE_MEMORY))
-            for (auto &l : common::vspan(e->debug_locals, e->debug_local_count))
+            for (auto &l : e->debug_locals)
                 if (l.symbol == d.variable && !l.is_placed) {
                     l.offset = offsets[d.constant.a];
                     /* (a class passed by invisible reference is a pointer
@@ -41,15 +41,16 @@ VPRIV void virbuild_debug_locals_place(CodegenContext *e,
                 }
     codegen::SlotAtOffset *index = codegen::slots_by_offset(context);
 
-    for (auto &l : common::vspan(e->debug_locals, e->debug_local_count)) {
-        uint32_t limit = context->slot_count;
+    for (auto &l : e->debug_locals) {
+        uint32_t limit = context->slots.size();
 
         if (l.is_placed || l.is_variable)
             continue;
         if (l.slot_limit && l.slot_limit < limit)
             limit = l.slot_limit;
         uint32_t k = codegen::slot_at_offset_find(
-            index, context->slot_count, l.offset, limit, [context](uint32_t q) {
+            index, context->slots.size(), l.offset, limit,
+            [context](uint32_t q) {
                 const VirbuildSlot &s = context->slots[q];
 
                 return s.is_pinned && s.final_slot != VIRBUILD_BLOCK_NONE &&
@@ -67,13 +68,13 @@ VPRIV void virbuild_debug_locals_place(CodegenContext *e,
 VPRIV SlotAtOffset *slots_by_offset(const VirbuildContext *context)
 {
     auto *index = static_cast<SlotAtOffset *>(
-        malloc((context->slot_count + 1) * sizeof(SlotAtOffset)));
+        malloc((context->slots.size() + 1) * sizeof(SlotAtOffset)));
 
     if (!index)
         common::out_of_memory();
-    for (uint32_t k = 0; k < context->slot_count; k++)
+    for (uint32_t k = 0; k < context->slots.size(); k++)
         index[k] = SlotAtOffset{.off = context->slots[k].off, .slot = k};
-    std::sort(index, index + context->slot_count,
+    std::sort(index, index + context->slots.size(),
               [](const SlotAtOffset &a, const SlotAtOffset &b) {
                   if (a.off != b.off)
                       return a.off < b.off;
@@ -99,7 +100,7 @@ VPRIV SlotAtOffset *slots_by_offset(const VirbuildContext *context)
 /* the VIR slots made so far (a -g local's slot_limit) */
 VPRIV uint32_t virbuild_slot_count(const CodegenContext *e)
 {
-    return e->vir_builder->slot_count;
+    return e->vir_builder->slots.size();
 }
 
 void virbuild_slots_place(CodegenContext *e, vir::Function *f, int64_t *offsets,
@@ -139,7 +140,7 @@ void virbuild_slots_place(CodegenContext *e, vir::Function *f, int64_t *offsets,
 
         /* -O0's named locals stay where the source put them, with or without -g
          * (the debugger's view, and -g must not change the code) */
-        for (uint32_t k = 0; k < context->slot_count; k++)
+        for (uint32_t k = 0; k < context->slots.size(); k++)
             if (context->slots[k].is_pinned && context->slots[k].final_slot < n)
                 apart[context->slots[k].final_slot] = 1;
         /* (a function the front end built has its pinned flags alone) */
@@ -210,20 +211,18 @@ static uint32_t virbuild_slot_new(CodegenContext *e, int64_t off, uint64_t size,
 {
     VirbuildContext *context = e->vir_builder;
 
-    VIRBUILD_ARRAY_GROW(context->slots, context->slot_count,
-                        context->slot_capacity, 1);
     if (!align)
         align = 1;
-    context->slots[context->slot_count] = VCC_LITERAL(
-        VirbuildSlot, off, size, align, 0, VIRBUILD_BLOCK_NONE, 0, 0);
-    return context->slot_count++;
+    context->slots.push_back(VCC_LITERAL(VirbuildSlot, off, size, align, 0,
+                                         VIRBUILD_BLOCK_NONE, 0, 0));
+    return context->slots.size() - 1;
 }
 
 /* a slot the walker does not see, at an offset of its own far below the walker's: its index */
 VPRIV uint32_t virbuild_slot_private(CodegenContext *e, uint32_t bytes)
 {
     int64_t off =
-        INT64_MIN / 2 + 64 * static_cast<int64_t>(e->vir_builder->slot_count);
+        INT64_MIN / 2 + 64 * static_cast<int64_t>(e->vir_builder->slots.size());
 
     return virbuild_slot_new(e, off, bytes, bytes);
 }
@@ -237,8 +236,7 @@ VPRIV void virbuild_slot(CodegenContext *e, int64_t off, uint64_t size,
     if (!size)
         size = 1;
     /* the new slot owns [off, off+size): earlier owners of an overlapping range are no longer current */
-    for (auto active_slot :
-         common::vspan(context->active_slots, context->active_slot_count)) {
+    for (auto active_slot : context->active_slots) {
         VirbuildSlot *s = &context->slots[active_slot];
 
         if (s->off < off + static_cast<int64_t>(size) &&
@@ -246,7 +244,7 @@ VPRIV void virbuild_slot(CodegenContext *e, int64_t off, uint64_t size,
             continue;
         context->active_slots[n++] = active_slot;
     }
-    context->active_slot_count = n;
+    context->active_slots.resize(n);
     uint32_t made = virbuild_slot_new(e, off, size, align);
     /* -O0: a local's or parameter's value is where a debugger looks for it, so its slot is
        never promoted, forwarded from or written less than the source does */
@@ -254,9 +252,7 @@ VPRIV void virbuild_slot(CodegenContext *e, int64_t off, uint64_t size,
         (!e->unit->options->opt ||
          codegen::virbuild_function_has_builtin_setjmp(e)) &&
         (kind == WalkSlotLocal || kind == WalkSlotParameter);
-    VIRBUILD_ARRAY_GROW(context->active_slots, context->active_slot_count,
-                        context->active_slot_capacity, 1);
-    context->active_slots[context->active_slot_count++] = made;
+    context->active_slots.push_back(made);
 }
 
 /* the slot that owns frame offset off now, and off's offset in it */
@@ -265,7 +261,7 @@ VPRIV uint32_t virbuild_slot_find(CodegenContext *e, int64_t off, uint64_t size,
 {
     VirbuildContext *context = e->vir_builder;
 
-    for (uint32_t i = context->active_slot_count; i-- > 0;) {
+    for (uint32_t i = context->active_slots.size(); i-- > 0;) {
         VirbuildSlot *s = &context->slots[context->active_slots[i]];
 
         if (s->off <= off && off < s->off + static_cast<int64_t>(s->size)) {
@@ -1079,22 +1075,15 @@ VPRIV bool virbuild_local(CodegenContext *e, uint32_t s, CodegenLvalue *l)
         return true;
     }
     /* (past the limit a new local stays in its slot) */
-    if (context->location_count >= codegen::virbuild_local_variable_max(e))
+    if (context->locations.size() >= codegen::virbuild_local_variable_max(e))
         return false;
-    context->location_index.insert(hash, context->location_count);
-    VIRBUILD_ARRAY_GROW(context->locations, context->location_count,
-                        context->location_capacity, 1);
-    VIRBUILD_ARRAY_GROW(context->variable_types, context->location_count,
-                        context->variable_type_capacity, 1);
-    VIRBUILD_ARRAY_GROW(context->variable_is_signed, context->location_count,
-                        context->variable_is_signed_capacity, 1);
+    context->location_index.insert(hash, context->locations.size());
     uint32_t slot = virbuild_slot_private(e, virbuild_type_bytes(ty));
-    context->locations[context->location_count] =
-        VCC_LITERAL(VirbuildLocation, s, inst, slot);
+    context->locations.push_back(VCC_LITERAL(VirbuildLocation, s, inst, slot));
     /* -g: the function's own local is described where it is first given its variable (its
        declaration, or a parameter's first use) */
     if (!inst && e->unit->options->debug) {
-        uint32_t before = e->debug_local_count;
+        uint32_t before = e->debug_locals.size();
 
         /* (a constant local has its entry already, in its declaration's scope) */
         uint32_t found = before;
@@ -1106,22 +1095,20 @@ VPRIV bool virbuild_local(CodegenContext *e, uint32_t s, CodegenLvalue *l)
         if (found == before)
             codegen_debug_local_add(e, s, 0, false, false);
         before = found;
-        if (e->debug_local_count > before) {
+        if (e->debug_locals.size() > before) {
             /* a slot local to -g: `promote` turns its records into values */
             e->debug_locals[before].is_variable = false;
             e->debug_locals[before].offset =
-                context->slots[context->locations[context->location_count].slot]
-                    .off;
+                context->slots[context->locations.back().slot].off;
         }
     }
-    context->variable_types[context->location_count] = ty;
-    context->variable_is_signed[context->location_count] =
-        codegen_type_is_integer(c, t) && codegen_type_is_signed(c, t);
+    context->variable_types.push_back(ty);
+    context->variable_is_signed.push_back(codegen_type_is_integer(c, t) &&
+                                          codegen_type_is_signed(c, t));
     *l = VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueVariable,
                      .align = codegen_symbol_alignment(c, s),
                      .reference = VIRBUILD_LOCAL_VARIABLE_FIRST +
-                                  context->location_count);
-    context->location_count++;
+                                  context->locations.size() - 1);
     return true;
 }
 

@@ -103,15 +103,10 @@ struct A64VirContext {
 };
 
 struct A64VirThreadState {
-    int64_t *slot_offsets, *spill_offsets;
-    uint32_t *labels, *chases, *path, *order, *order_positions, *head_labels,
-        *epilogue_labels;
-    uint8_t *needs_fallthrough;
-    uint32_t order_capacity, order_position_capacity, head_label_capacity,
-        fallthrough_capacity, epilogue_label_capacity;
-    uint8_t *uses, *low32;
-    uint32_t slot_offset_capacity, spill_offset_capacity, label_capacity,
-        chase_capacity, path_capacity, uses_capacity, low32_capacity;
+    common::vector<int64_t> slot_offsets, spill_offsets;
+    common::vector<uint32_t> labels, chases, path, order, order_positions,
+        head_labels, epilogue_labels;
+    common::vector<uint8_t> needs_fallthrough, uses, low32;
 };
 
 static inline bool a64_vir_value_is_constant(const vir::Function *f, uint32_t v)

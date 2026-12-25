@@ -2698,12 +2698,12 @@ VPRIV void opt_function(CodegenContext *e)
     uint32_t dj = 0;
 
     for (uint32_t k = 0; k < e->record_count; k++) {
-        if (e->debug_row_count)
+        if (e->debug_rows.size())
             codegen_debug_rows_remap(e, &dj, k, n);
         if (in[k].opcode != DELETED)
             in[n++] = in[k];
     }
-    if (e->debug_row_count)
+    if (e->debug_rows.size())
         codegen_debug_rows_remap(e, &dj, UINT32_MAX, n);
     e->record_count = n;
 }

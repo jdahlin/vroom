@@ -104,13 +104,9 @@ VPRIV void x64_vir_parameters_place(VirbuildContext *builder,
                                     X64VirContext *context)
 {
     const vir::Function *f = context->function;
-    builder->lowering_parameters =
-        static_cast<X64ArgumentPosition *>(common::vector_reserve(
-            builder->lowering_parameters,
-            &builder->lowering_parameters_capacity,
-            VIR_SIGNATURE_GROUP_COUNT(f->extra[f->signature]) + 1,
-            sizeof(X64ArgumentPosition)));
-    context->parameters = builder->lowering_parameters;
+    builder->lowering_parameters.resize_for_overwrite(
+        VIR_SIGNATURE_GROUP_COUNT(f->extra[f->signature]) + 1);
+    context->parameters = builder->lowering_parameters.data();
     X64Arguments arguments(f, f->signature, context->ms);
     while (arguments.more()) {
         if (arguments.begins_group())

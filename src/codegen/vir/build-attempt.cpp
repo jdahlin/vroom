@@ -356,7 +356,7 @@ static bool virbuild_prebuilt_load(CodegenContext *e, uint32_t s)
     e->is_reachable = true;
     e->has_calls = false;
     e->current_location = SymbolInfo::of(c, s, false).location;
-    e->debug_row_count = 0;
+    e->debug_rows.clear();
     codegen::debug_prebuilt_locals(e, s);
     /* (location 0: the function's own, the prologue's) */
     for (auto &l :
@@ -365,7 +365,7 @@ static bool virbuild_prebuilt_load(CodegenContext *e, uint32_t s)
             l.source_location = SymbolInfo::of(c, s, false).location;
     context->failure_reason = nullptr;
     context->failure_detail[0] = 0;
-    context->slot_count = 0;
+    context->slots.clear();
     context->is_walked = false;
     context->editor = nullptr;
     /* the labels the function names, which the lowerings define (the block
@@ -373,7 +373,7 @@ static bool virbuild_prebuilt_load(CodegenContext *e, uint32_t s)
     context->indirect_dispatch = VIRBUILD_BLOCK_NONE;
     if (c->prebuilt_functions->dispatches(s))
         context->indirect_dispatch = 0;
-    context->indirect_count = 0;
+    context->indirect_targets.clear();
     for (uint32_t k = 0; k < c->prebuilt_functions->label_count(s); k++)
         indirect_target_add(e, c->prebuilt_functions->label_reference(s, k), 0);
     return true;

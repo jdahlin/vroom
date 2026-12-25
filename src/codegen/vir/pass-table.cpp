@@ -99,7 +99,7 @@ static bool virbuild_pass_slots_drop_unused(CodegenContext *e)
                 d.constant = vir::Insn{};
             }
         }
-    for (uint32_t s = 0; s < context->slot_count; s++)
+    for (uint32_t s = 0; s < context->slots.size(); s++)
         if (context->slots[s].final_slot != VIRBUILD_BLOCK_NONE)
             context->slots[s].final_slot = to[context->slots[s].final_slot];
     /* the constant table hashes slotaddr's slot; the renumbering is one to one, so the

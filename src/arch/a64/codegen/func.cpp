@@ -207,7 +207,7 @@ static void a64_fallthrough_drop(CodegenContext *e)
     A64FallthroughDebug d = {.context = e, .cursor = 0};
 
     void (*remap)(void *, uint32_t, uint32_t) = nullptr;
-    if (e->debug_row_count) {
+    if (e->debug_rows.size()) {
         remap = a64_fallthrough_remap;
     } else {
         remap = nullptr;
@@ -219,8 +219,7 @@ static void a64_fallthrough_drop(CodegenContext *e)
 static const struct CodegenJumpTable *
 a64_jump_table_find(const CodegenContext *e, uint32_t tab)
 {
-    for (const auto &jump_table :
-         common::vspan(e->jump_tables, e->jump_table_count))
+    for (const auto &jump_table : e->jump_tables)
         if (jump_table.table_label == tab)
             return &jump_table;
     VBUG("jump table label not found");
@@ -237,7 +236,7 @@ static void a64_jump_tables_expand(CodegenContext *e, uint32_t fid)
     uint64_t total = e->record_count;
     bool raw = false;
 
-    if (!e->jump_table_count)
+    if (!e->jump_tables.size())
         return;
     for (uint32_t k = 0; k < e->record_count; k++) {
         raw |= e->records[k].opcode == A64OpRaw;
@@ -248,7 +247,7 @@ static void a64_jump_tables_expand(CodegenContext *e, uint32_t fid)
     raw &= codegen_context_is_direct(e);
     if (total > e->record_capacity)
         codegen_fatal_report(e, 0, "function too large");
-    for (uint32_t r = 0, j = 0, extra = 0; r < e->debug_row_count; r++) {
+    for (uint32_t r = 0, j = 0, extra = 0; r < e->debug_rows.size(); r++) {
         for (; j < e->debug_rows[r].record_index && j < e->record_count; j++)
             if (e->records[j].opcode == A64OpJt)
                 extra +=
@@ -353,10 +352,8 @@ static void a64_test_branch_relax(CodegenContext *e)
         }
         uint32_t l = a64_label_new(e);
 
-        for (
-            auto &debug_row : common::vspan(
-                e->debug_rows,
-                e->debug_row_count)) /* (-g rows after it move by the two records) */
+        for (auto &debug_row :
+             e->debug_rows) /* (-g rows after it move by the two records) */
             if (debug_row.record_index > k)
                 debug_row.record_index += 2;
         e->records[--w] =

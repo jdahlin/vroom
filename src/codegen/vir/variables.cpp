@@ -105,11 +105,8 @@ VPRIV uint32_t virbuild_variable_read(CodegenContext *e, uint32_t var,
     uint32_t slot = virbuild_slot_private(e, bytes);
     uint32_t v = virbuild_slot_load(e, b, slot, type);
 
-    context->joins = static_cast<VirbuildJoin *>(common::vector_reserve(
-        context->joins, &context->join_capacity, context->join_count + 1,
-        sizeof *context->joins));
-    context->joins[context->join_count++] = {
-        .block = b, .var = var, .slot = slot, .type = type};
+    context->joins.push_back(
+        {.block = b, .var = var, .slot = slot, .type = type});
     virbuild_variable_write(e, var, b, v);
     return v;
 }
@@ -127,8 +124,8 @@ static void virbuild_joins_find(CodegenContext *e)
     uint32_t *work = visited + blocks;
 
     memset(visited, 0, 4 * blocks);
-    context->store_count = 0;
-    for (uint32_t i = 0; i < context->join_count; i++) {
+    context->stores.clear();
+    for (uint32_t i = 0; i < context->joins.size(); i++) {
         VirbuildJoin join = context->joins[i];
         uint32_t n = 0, b = join.block;
 
@@ -153,14 +150,10 @@ static void virbuild_joins_find(CodegenContext *e)
                     b = q;
                     continue;
                 }
-                context->stores =
-                    static_cast<VirbuildStore *>(common::vector_reserve(
-                        context->stores, &context->store_capacity,
-                        context->store_count + 1, sizeof *context->stores));
-                context->stores[context->store_count++] = {.block = q,
-                                                           .value = *d,
-                                                           .slot = join.slot,
-                                                           .type = join.type};
+                context->stores.push_back({.block = q,
+                                           .value = *d,
+                                           .slot = join.slot,
+                                           .type = join.type});
             }
             if (b == VIRBUILD_BLOCK_NONE)
                 break;
@@ -176,9 +169,9 @@ VPRIV bool virbuild_joins_store(CodegenContext *e)
     vir::Function *f = &context->f;
 
     virbuild_joins_find(e);
-    if (!context->store_count)
+    if (context->stores.empty())
         return true;
-    std::sort(context->stores, context->stores + context->store_count,
+    std::sort(context->stores.begin(), context->stores.end(),
               [](const VirbuildStore &x, const VirbuildStore &y) {
                   if (x.block != y.block)
                       return x.block < y.block;
@@ -187,7 +180,7 @@ VPRIV bool virbuild_joins_store(CodegenContext *e)
     vir::Editor editor(f);
 
     context->editor = &editor;
-    for (uint32_t i = 0; i < context->store_count;) {
+    for (uint32_t i = 0; i < context->stores.size();) {
         uint32_t q = context->stores[i].block;
         uint32_t first = f->blocks[q].first,
                  last = first + f->blocks[q].insn_count - 1;
@@ -197,7 +190,8 @@ VPRIV bool virbuild_joins_store(CodegenContext *e)
             if (!vir::opcode_is_constant(f->insns[v].op))
                 editor.copy(v);
         context->edit_at = last;
-        for (; i < context->store_count && context->stores[i].block == q; i++) {
+        for (; i < context->stores.size() && context->stores[i].block == q;
+             i++) {
             const VirbuildStore &s = context->stores[i];
 
             virbuild_slot_store(

@@ -194,12 +194,12 @@ VPRIV void x64_dead_budget(CodegenContext *e, uint32_t budget)
         return;
     uint32_t out = 0, cursor = 0;
     for (uint32_t k = 0; k < n; k++) {
-        if (e->debug_row_count)
+        if (e->debug_rows.size())
             codegen_debug_rows_remap(e, &cursor, k, out);
         if (x->records[k].opcode != X_DEAD_DELETED)
             x->records[out++] = x->records[k];
     }
-    if (e->debug_row_count)
+    if (e->debug_rows.size())
         codegen_debug_rows_remap(e, &cursor, UINT32_MAX, out);
     x->record_count = out;
 }
