@@ -993,10 +993,13 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
     Optional<Class> qualifying;
     if (region->kind() == QualifiedRegion::Kind::Class)
         qualifying = *region->owner()->as_class();
-    if (Checked checked = qualified_member_access(context.location(identifier),
-                                                  *found, qualifying);
-        !checked)
-        return checked.failure();
+    /* [class.access.base]/5: E::e of an enumeration that is a member is named
+       in no class */
+    if (region->kind() != QualifiedRegion::Kind::Enumeration)
+        if (Checked checked = qualified_member_access(
+                context.location(identifier), *found, qualifying);
+            !checked)
+            return checked.failure();
     /* [class.static]/1: a static member is named X::s; a class's other
        members named so wait */
     if (region->kind() == QualifiedRegion::Kind::Class &&
@@ -1066,7 +1069,8 @@ ExpressionRules::made_dependent(Location at, DependentForm form, uint8_t op,
                                 CheckedSpan<const Expression> operands,
                                 Optional<Type> type)
 {
-    return new (context) DependentOperationNode(at, form, op, operands, type);
+    return new (context)
+        DependentOperationNode(at, form, op, operands, type, template_wrote);
 }
 
 /* the punctuator of a unary operator */

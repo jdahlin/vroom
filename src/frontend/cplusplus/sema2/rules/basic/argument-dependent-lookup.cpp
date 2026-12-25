@@ -113,6 +113,16 @@ void ArgumentDependentLookup::associate(Type type)
         associate(array->element());
         return;
     }
+    /* "If T is a pointer to a member function of a class X, its associated
+       namespaces and entities are those associated with the function
+       parameter types and return type, together with those associated with
+       X."; of a data member, "those associated with the member type together
+       with those associated with X" */
+    if (auto member = type.as_member_pointer()) {
+        associate(member->member_type());
+        associate(member->class_type());
+        return;
+    }
     if (auto function = type.as_function_type()) {
         if (!function_types.insert(*type.stored().compound_record()))
             return;

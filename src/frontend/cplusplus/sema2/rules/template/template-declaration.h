@@ -178,11 +178,12 @@ class TemplateDeclarationRules
         const ScratchFrame<TemplateParameter> &parameters,
         TemplateConstraints constraints);
     /* one whose template-head is the function template's own, in the scope
-       of its parameters */
+       of its parameters; `declared_in`: that of its declarator, a
+       member's within its class */
     void function_template_definition(
         syntax::FunctionDefinition written,
         const ScratchFrame<TemplateParameter> &parameters,
-        TemplateConstraints constraints, bool qualified);
+        TemplateConstraints constraints, Scope declared_in, bool qualified);
     /* [temp.class] */
     void class_template(syntax::DeclSpecifierSeq specifiers,
                         const ScratchFrame<TemplateParameter> &parameters,

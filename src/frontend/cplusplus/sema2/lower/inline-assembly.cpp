@@ -147,6 +147,12 @@ bool AssemblyLowering::clobber(const AssemblyPart &part)
     return true;
 }
 
+bool AssemblyLowering::in_one_register(const Operand &operand)
+{
+    auto layout = lowering.context.layout(operand.expression.type());
+    return layout && layout->size <= 8;
+}
+
 /* the letters of `constraint`, after an output's = or + */
 bool AssemblyLowering::constraint_classes(const char *constraint, Operand &made,
                                           Classes &classes)
@@ -184,6 +190,11 @@ bool AssemblyLowering::constraint_classes(const char *constraint, Operand &made,
         } else if (x64 && one_of(register_letters, *c)) {
             classes.fixed = register_numbers[static_cast<size_t>(
                 strchr(register_letters, *c) - register_letters)];
+            classes.in_register = true;
+        } else if (x64 && *c == 'A' && in_one_register(made)) {
+            /* [impl.clang]: rdx:rax for a value of two registers, of one
+               rax alone */
+            classes.fixed = register_numbers[0];
             classes.in_register = true;
         } else if (x64 && made.output && !strncmp(c, "@cc", 3) &&
                    flag_condition(c + 3)) {
@@ -620,6 +631,13 @@ bool AssemblyLowering::evaluate(Operand &made)
         made.value = lowering.address(made.expression, b);
         if (lowering.failed)
             return false;
+        if (x64)
+            made.value = b.constant_address(made.value);
+        if (x64 && lowering.back_end.asm_address_is_direct(
+                       b, made.value, (used >> 12 & 1) != 0)) {
+            made.reg = no_register;
+            return true;
+        }
         break;
     default:
         if (!register_operand(made))

@@ -227,8 +227,12 @@ class SubobjectSearch
             Type type = member->type();
             auto at = static_cast<uint32_t>(member->offset());
             auto layout = context.layout(type);
-            if (layout && offset >= at &&
-                (offset - at < layout->size || !layout->size)) {
+            /* (a flexible array member's is the rest of the storage) */
+            auto array = type.as_array();
+            bool rest = array && !array->has_bound();
+            if (offset >= at &&
+                (rest ||
+                 (layout && (offset - at < layout->size || !layout->size)))) {
                 uint32_t own = found.union_;
                 uint32_t before_member = taken;
                 if (c.key() == ClassKey::Union)

@@ -386,9 +386,19 @@ VPRIV void x64_asm_template_append(CodegenContext *e, common::Buffer *rb,
                     }
                     break;
                 }
-                case X64AsmOperandMemory:
-                    x64_asm_memory_append(c, rb, &o->lvalue, true);
+                case X64AsmOperandMemory: {
+                    CodegenLvalue place = o->lvalue;
+                    /* %H: the eight bytes after; %P: a symbol alone, as a
+                       call names it */
+                    if (mod == 'H')
+                        place.offset += 8;
+                    if (mod == 'P' && place.kind == CodegenLvalueSymbol)
+                        codegen_reference_offset_append(c, rb, place.reference,
+                                                        place.offset);
+                    else
+                        x64_asm_memory_append(c, rb, &place, true);
                     break;
+                }
                 case X64AsmOperandX87: {
                     const char *selected_6 = nullptr;
                     if (o->register_number) {

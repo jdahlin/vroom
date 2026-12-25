@@ -12,6 +12,7 @@
 #include "dump-struct.h"
 #include "constant-expression.h"
 #include "../class/special-members.h"
+#include "../overload/candidate-functions.h"
 #include "../template/templates.h"
 #include "../initialization/initialization.h"
 #include "../conversion/standard-conversions.h"
@@ -848,14 +849,13 @@ Analysed<Expression> ExpressionRules::replaceable_allocation(
     if (!found)
         return found.failure();
     OverloadResolution resolution(context, place, name, arguments);
-    for (Declaration declared : found->functions) {
-        if (auto function = declared.as_function())
-            resolution.consider(*function);
-        else
-            return context.not_yet(place, "expr.call",
-                                   "a builtin allocation beside a template "
-                                   "of the operator");
-    }
+    CandidateFunctions candidates(context, arguments, none_value, place);
+    for (Declaration declared : found->functions)
+        resolution.foresee(declared);
+    for (Declaration declared : found->functions)
+        if (Checked considered = candidates.consider(resolution, declared);
+            !considered)
+            return considered.failure();
     OverloadResolution::Attempt attempt(resolution);
     auto best = resolution.best_viable_function(attempt);
     if (!best)

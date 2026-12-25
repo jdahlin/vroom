@@ -63,6 +63,40 @@ static bool arguments_dependent(Parser &p, unsigned first, unsigned end)
     return false;
 }
 
+/* whether the qualified name from ahead up to after stands where no
+   expression could have it: a cv-qualifier before or after it, a
+   declarator-id after it, or ptr-operators that no operand follows */
+bool only_type_stands(Parser &p, unsigned ahead, unsigned after)
+{
+    TokenIndex first = p.position + ahead;
+    if (first > 0) {
+        StandardKeyword before = p.keyword_of(p.tokens[first - 1]);
+        if (before == StandardKeyword::Const ||
+            before == StandardKeyword::Volatile)
+            return true;
+    }
+    if (p.at_identifier(after))
+        return true;
+    unsigned end = after;
+    while (p.at(PreprocessingOpOrPunc::Star, end) ||
+           p.at(PreprocessingOpOrPunc::Ampersand, end) ||
+           p.at(PreprocessingOpOrPunc::AmpersandAmpersand, end))
+        end++;
+    if (p.at(StandardKeyword::Const, end) ||
+        p.at(StandardKeyword::Volatile, end))
+        return true;
+    /* (a name declared nowhere is no operand: the declarator-id) */
+    if (end > after && p.at_identifier(end) &&
+        !p.at(PreprocessingOpOrPunc::ColonColon, end + 1) &&
+        p.names.lookup_unqualified(p.tokens.identifier(p.position + end)) ==
+            NameKind::NotDeclared)
+        return true;
+    return end > after && (p.at(PreprocessingOpOrPunc::Greater, end) ||
+                           p.at(PreprocessingOpOrPunc::GreaterGreater, end) ||
+                           p.at(PreprocessingOpOrPunc::Comma, end) ||
+                           p.at(PreprocessingOpOrPunc::RightParenthesis, end));
+}
+
 NameClass classify(Parser &p, unsigned ahead, unsigned *length,
                    bool template_ids, bool in_expression)
 {
@@ -113,8 +147,11 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
                 bool own_dependent = false;
                 NameKind k = p.lookup_qualified_or_specialization(
                     scope, name, own, own_dependent);
-                injected = k == NameKind::TypeName && own == scope &&
-                           p.names.injected_class_name(scope, name);
+                /* (a class template's too, [temp.local]/1: CH::PH( after
+                   using CH = PH<int>) */
+                injected =
+                    (k == NameKind::TypeName || k == NameKind::TemplateName) &&
+                    own == scope && p.names.injected_class_name(scope, name);
             }
             if (injected &&
                 (p.at(PreprocessingOpOrPunc::LeftParenthesis, i + 1) ||
@@ -314,11 +351,13 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
                not a declaration */
             if (class_name && class_known &&
                 p.names.has_dependent_base(scope)) {
-                /* outside a template nothing is dependent, and a name with
-                   a declarator-id after it (S::iterator it;) can only be a
-                   type: the argument's base member, for analysis to find */
-                if (!p.names.within_template() && p.at_identifier(after))
-                    return NameClass::Unknown;
+                /* outside a template nothing is dependent, and a name where
+                   only a type can stand (S::iterator it;, S::iterator *>,
+                   const S::value_type) is one: the argument's base member,
+                   for analysis to find */
+                if (!p.names.within_template() &&
+                    only_type_stands(p, ahead, after))
+                    return NameClass::Type;
                 return NameClass::Dependent;
             }
             return NameClass::Unknown;
@@ -1167,6 +1206,8 @@ NodeIndex Parser::simple_type_specifier_with_name()
                              SyntaxKind::SimpleTemplateId);
             if (failed())
                 return 0;
+            if (kind == NameKind::TemplateName && region)
+                region = specialization_region(region, name_first);
         }
     } else if (template_keyword) {
         return expected("a simple-template-id after template",
@@ -1442,11 +1483,7 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
        type-id's 'new class P;' is no declaration */
     bool alone = !facts.type_specifier_seq && facts.count == 0 &&
                  at(PreprocessingOpOrPunc::Semicolon);
-    /* (a template-declaration's in a scope with a using-directive too:
-       harfbuzz's AAT::Lookup beside OT::Lookup) */
-    bool hides = alone && !names.declares_itself(name) &&
-                 (names.declaring_scope() == names.current() ||
-                  names.searches_other_scopes() || !facts.friend_);
+    bool hides = alone && !names.declares_itself(name);
     /* [ext.microsoft] friend class X; of no declared X declares it, visible,
        in the innermost enclosing namespace (not a friend class template's:
        its own template-head makes it no class) */

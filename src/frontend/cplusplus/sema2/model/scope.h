@@ -148,4 +148,11 @@ class Scope : public Handle<ScopeIndex>
     Optional<Declaration> last() const;
 };
 
+/* where an unqualified name was written: its scope, and the first
+   declaration made after it */
+struct LookupPoint {
+    Scope scope;
+    DeclarationIndex before;
+};
+
 } // namespace cplusplus::sema2

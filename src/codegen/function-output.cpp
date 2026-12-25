@@ -190,6 +190,13 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
     SymbolInfo y = SymbolInfo::of(c, s, false);
     const Attrs *a = codegen_symbol_attributes(c, s);
     bool global = y.storage != cc::AstStorageStatic && !y.local && y.name_id;
+    /* [ext:gnu_attributes] aligned(N) of a function, less than the default
+       too (an A64 instruction is 4 bytes) */
+    if (fn && y.align) {
+        align = y.align;
+        if (!CODEGEN_IS_X64(c))
+            align = std::max(align, uint32_t{4});
+    }
     size_t h = codegen_item_open(e, CodegenItemText);
     /* (a local symbol's: the one it is given alone) */
     bool grouped =

@@ -163,7 +163,9 @@ InitializationRules::direct_initialize(Type destination, Location at,
                                   destination);
     /* [temp.dep.expr]: direct-initialized at instantiation too, where an
        explicit conversion function is a candidate ([over.match.conv]/1) */
-    if (values[0].is_type_dependent())
+    if (values[0].is_type_dependent() ||
+        ExpressionRules(context).converts_at_instantiation(values[0].type(),
+                                                           destination))
         return ExpressionRules(context).made_dependent(
             values[0].where(), DependentForm::Construct,
             static_cast<uint8_t>(form), values.span(), destination);
@@ -1670,7 +1672,8 @@ InitializationRules::bind_reference(ReferenceType reference,
        cv-qualification than, cv2" */
     if (related && cv1.space != cv2.space)
         return unbound_reference(t1, initializer, related);
-    if (related && !compatible)
+    if (related &&
+        ((cv2.const_ && !cv1.const_) || (cv2.volatile_ && !cv1.volatile_)))
         return context.ill_formed(initializer.where(), "dcl.init.ref",
                                   "binding reference of type '{}' to value "
                                   "of type '{}' drops qualifiers",

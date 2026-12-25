@@ -326,6 +326,7 @@ SEMA2_FAMILIES = {
     'RotateLeft': ('RotateLeft',), 'RotateRight': ('RotateRight',),
     'Trap': ('Trap',), 'Unreachable': ('Trap',), 'VerboseTrap': ('Trap',),
     'Debugtrap': ('Debugtrap',), 'Assume': ('Assume',),
+    'ClearCache': ('ClearCache',),
     'AssumeSeparateStorage': ('Discard',),
     'BuiltinAssumeDereferenceable': ('Discard',), 'Prefetch': ('Discard',),
     'ExpectWithProbability': ('Expect',), 'Unpredictable': ('Expect',),

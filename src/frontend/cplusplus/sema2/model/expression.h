@@ -22,6 +22,7 @@ class ExpressionNode;
 class Label;
 class Statement;
 class Scope;
+struct LookupPoint;
 struct FunctionParameters;
 
 /* [expr.prim.id.qual]/1: a nested-name-specifier as written: how many
@@ -865,6 +866,10 @@ class Expression : public Handle<ExpressionIndex>
        operands */
     inline DependentForm dependent_form() const;
     uint8_t dependent_operator() const;
+    /* [temp.dep.candidate]/1: where a Dependent was written: "For the part of
+       the lookup using unqualified name lookup, only function declarations
+       from the template definition context are found." */
+    LookupPoint operator_lookup_point() const;
     /* a DependentMember's or DependentScopeName's name as written, a
        DependentName type */
     Type dependent_named() const;

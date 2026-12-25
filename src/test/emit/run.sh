@@ -6,7 +6,7 @@ CL=/opt/homebrew/opt/llvm/bin/clang
 D=$(cd "$(dirname "$0")" && pwd)
 VXX=${2:-$D/../../../../build/src/vxx}
 T=$1; B=$(basename "$T" .c)
-O=${TMPDIR:-/tmp}/vcc-emit-$B; mkdir -p "$O"
+O=${TMPDIR:-/tmp}/vcc-emit-$B; rm -rf "$O"; mkdir -p "$O"; trap 'rm -rf "$O"' EXIT
 FL="--target=aarch64-linux-gnu -ffreestanding -fno-builtin -nostdinc -fno-PIE -fno-common -mgeneral-regs-only -fno-asynchronous-unwind-tables -fno-stack-protector"
 $CL $FL -O1 -c "$D/rt.c" -o "$O/rt.o"
 $CL $FL -c "$D/start.S" -o "$O/start.o"

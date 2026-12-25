@@ -1,0 +1,14 @@
+vtest-expect exit=0
+N::A::A() 37:8
+N::A::A(const A &) 37:8
+N::B<int>::B() [T = int] 40:27
+N::B<int>::B(const B<int> &) [T = int] 40:27
+N::(anonymous namespace)::C::C() 46:8
+N::(anonymous namespace)::C::C(const C &) 46:8
+Written::Written() 56:10
+56
+Defaulted::Defaulted() 62:12
+62
+Heir::Heir(int) 66:7
+int main() 87:5
+int main() 87:5

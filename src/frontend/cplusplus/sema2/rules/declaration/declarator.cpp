@@ -431,9 +431,10 @@ entity_attributes(Context &context, SyntaxElement leading,
         return context.ill_formed(effects.at, "dcl.align",
                                   "'alignas' attribute only applies to "
                                   "variables, data members and tag types");
-    if (meaning.function && effects.symbol.asks_alignment())
+    if (meaning.function && effects.symbol.dependent_alignment)
         return context.not_yet(effects.at, "ext:gnu_attributes",
-                               "an aligned function");
+                               "a function's alignment that depends on a "
+                               "template's arguments");
     if (AttributeEffects::VectorSize vector = meaning.effects.take_vector();
         vector.at) {
         if (meaning.function)

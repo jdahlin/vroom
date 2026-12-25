@@ -142,6 +142,15 @@ if(NOT MSVC) # (the command is sh's)
     sh ${OUT}/v++ ${SRC}/test/driver/lowering-refusal.cpp ${OUT}/lowering-refusal.o)
   vcc_test_properties(lowering-refusal PROPERTIES LABELS "checks;fast")
 endif()
+# the assembler refuses each instruction of a file, one a run (it stops after some errors)
+if(NOT MSVC) # (the command is sh's)
+  vcc_add_test(NAME vasm-refused COMMAND sh -c
+    [=[grep -v '^#' "$2" | { bad=0; while read -r line; do printf '%s\n' "$line" > "$3.s"
+      if "$1" --target=x86_64-linux-gnu "$3.s" -o "$3.o" 2> "$3.err" || ! grep -q 'error: ' "$3.err"; then echo "accepted: $line"; bad=1; fi
+      done; exit $bad; }]=]
+    sh ${OUT}/vasm ${SRC}/test/vas/x86-refused.s ${OUT}/vasm-refused)
+  vcc_test_properties(vasm-refused PROPERTIES LABELS "x86;fast")
+endif()
 # virtest --equiv-dump on the dumps of two made-up pipelines (src/test/vir-equiv): one that drops a slot and keeps what
 # the function does, and one whose `simplify` adds 2 for 1, which it must name
 vcc_add_test(NAME equiv-dump-right COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/right.txt)
@@ -180,6 +189,12 @@ if(NOT MSVC) # (the list's commands are sh, true, false and sleep)
     --out ${OUT}/vtest-tests-selftest -j 4)
   vcc_test_properties(vtest-tests-selftest PROPERTIES LABELS "x86;fast" TIMEOUT 60 PASS_REGULAR_EXPRESSION
     "user +\\*\\*\\*Not run.*slow +\\*\\*\\*Failed.*\n4 passed, 4 failed, 1 skipped or disabled, of 9 tests")
+  # a run leaves nothing: a test's TMPDIR goes when it ends, killed or not, and a file among the sources fails the run
+  vcc_add_test(NAME vtest-tests-leftovers COMMAND sh -c
+    [=[rm -rf "$2" && mkdir -p "$2" && cd "$2" && "$1/vtest" --tests --list "$3" --out build/out -j 3 > log; test $? = 8 &&
+      grep -q "^2 passed, 1 failed" log && grep -q "^left behind: ./sub/left-behind" log && test -d build/out && test ! -e build/out/tmp]=]
+    sh ${OUT} ${OUT}/vtest-tests-leftovers ${SRC}/test/test-list/leftovers.list)
+  vcc_test_properties(vtest-tests-leftovers PROPERTIES LABELS "x86;fast" TIMEOUT 60)
 endif()
 set(BENCH "${SRC}/scripts")
 cmake_host_system_information(RESULT vcc_cores QUERY NUMBER_OF_LOGICAL_CORES)

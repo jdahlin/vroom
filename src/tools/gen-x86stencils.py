@@ -124,6 +124,9 @@ class Builtin:
             raise Skip('variadic')
         self.constants = [i for i, p in enumerate(parameters)
                           if '_Constant' in p]
+        # (clang's table does not say it of the one tile's number: its sema)
+        if self.name == '__builtin_ia32_tilezero':
+            self.constants = [0]
         self.result = Type(match[1].replace('_Constant ', ''))
         self.parameters = [Type(p.replace('_Constant ', ''))
                            for p in parameters]
@@ -325,12 +328,21 @@ def variants_with(builtin, work):
         codes, error = compile_values(builtin, bases, work)
         if not codes:
             raise Skip(error)
-        base = next(iter(codes))
+        around = [next(iter(codes))]
+        # constants that restrict each other (AMX's three tiles are distinct):
+        # the values around each valid base
+        alone = [{key[k] for key in codes} for k in range(count)]
+        if len(codes) != len(list(itertools.product(*alone))):
+            around = list(codes)
         choices = []
         for k in range(count):
-            probe = [base[:k] + (v,) + base[k + 1:] for v in range(256)]
-            codes, _ = compile_values(builtin, probe, work)
-            choices.append([key[k] for key in codes])
+            valid = set()
+            for base in around:
+                probe = [base[:k] + (v,) + base[k + 1:] for v in range(256)
+                         if v not in valid]
+                accepted, _ = compile_values(builtin, probe, work)
+                valid |= {key[k] for key in accepted}
+            choices.append(sorted(valid))
         # a last constant that takes every value (an exception or rounding
         # operand clang does not check: cmpph512_mask's): the values that
         # mean something, _MM_FROUND_CUR_DIRECTION and _MM_FROUND_NO_EXC

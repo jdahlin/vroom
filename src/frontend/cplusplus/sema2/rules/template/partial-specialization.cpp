@@ -553,9 +553,16 @@ Analysed<Template> SpecializationRules::partial_specialization(
     {
         Restore<bool> collecting(context.collecting_obligations, true);
         context.obligations.clear();
-        if (Checked checked = TemplateArgumentRules(rules).template_arguments(
-                of, items, id, &arguments);
-            !checked)
+        /* [temp.class.spec]/10: "The usual access checking rules do not apply
+           to non-dependent names used to specify template arguments of the
+           simple-template-id of the partial specialization." ([impl.clang]:
+           of a variable template's they do) */
+        DeferredAccessCheck access(context);
+        Checked checked = TemplateArgumentRules(rules).template_arguments(
+            of, items, id, &arguments);
+        if (of.templated() == DeclarationKind::Class)
+            access.waived();
+        if (!checked)
             return checked.failure();
     }
     for (TemplateArgument argument : arguments)
@@ -651,6 +658,25 @@ bool TemplateRules::names_undeduced(Type p,
         undeduced = undeduced || (used[i] && !known);
     }
     return undeduced;
+}
+
+/* `const T &` of T = int & is no int's: such a parameter is not deduced
+   from */
+bool TemplateRules::names_specified_alone(
+    const TemplateArgument &parameter,
+    const ScratchFrame<Deduced> &deduced) const
+{
+    if (parameter.kind != TemplateArgumentKind::Type)
+        return false;
+    OwnedArray<bool> used;
+    for (uint32_t i = 0; i < deduced.size(); i++)
+        used.append(false);
+    Type type = context.bound_type(parameter.type);
+    deducible(context, type, depth, used);
+    bool specified = false;
+    for (uint32_t i = 0; i < used.size(); i++)
+        specified = specified || (used[i] && deduced[i].explicit_);
+    return specified && !names_undeduced(type, deduced);
 }
 
 /* the type of `named`, an argument of the partial specialization whose order

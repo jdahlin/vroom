@@ -14,6 +14,7 @@
 #include "../model/class.h"
 #include "../model/enumeration.h"
 #include "../model/function.h"
+#include "../model/index-set.h"
 #include "../model/namespace.h"
 #include "../model/lookup.h"
 #include "../model/scope.h"
@@ -990,6 +991,9 @@ class Context : public Diagnostics
         Location at;
     };
     OwnedArray<StatementAssertion> statement_assertions;
+    /* ... of the class-head being analysed, the class's once it is declared
+       (DeclarationRules::class_body) */
+    OwnedArray<StatementAssertion> class_head_assertions;
     /* ... those of an initializer, default argument or noexcept-specifier,
        which is instantiated apart from the declaration it is in: `held` is
        to be true where `initializer` is instantiated */
@@ -2285,6 +2289,20 @@ class Context : public Diagnostics
     mutable BlockEntities<DeclarationIndex> local_unit_numbers;
     /* [class.local], [dcl.enum]: the classes and enumerations of blocks */
     BlockEntities<BlockType> local_types;
+    /* [abi:vtable-components]: the polymorphic classes nested in one that is
+       being defined, as they were defined: an overrider whose covariant
+       return type is the enclosing class has a slot of its own when the base
+       it converts to is not at offset 0, known once that class has a layout */
+    OwnedArray<DeclarationIndex> awaiting_enclosing_layout;
+    /* ... of each, the class being defined whose layout it awaits (none: it
+       has its slots), and those classes */
+    unordered_map<DeclarationIndex, Optional<DeclarationIndex>> slots_await;
+    IndexSet<DeclarationIndex> slots_awaited;
+    Optional<DeclarationIndex> slots_awaiting(Class c);
+    /* true: provisional, to be assigned again */
+    bool assign_slots(Class c);
+    /* ... and those derived from one, which start with its slots */
+    void settle_vtable_slots(Class laid_out);
     /* [stmt.dcl]/3: the static and thread variables of blocks, in the order
        of their declarations */
     struct LocalStatic {

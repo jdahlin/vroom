@@ -485,19 +485,16 @@ Analysed<Expression> SourceLocationRules::object(Location written,
    implicit default constructor, whose place is `implicit`'s or the
    class's) */
 Checked SourceLocationRules::bind(DataMember member, Class of,
-                                  Optional<Function> constructor,
+                                  Optional<Function> constructor, Location at,
                                   Optional<Function> implicit)
 {
     Optional<DeclarationIndex> in = of.index();
-    Location at = of.where();
     Optional<DeclarationIndex> key;
     if (constructor) {
         in = constructor->index();
-        at = constructor->where();
         key = in;
     } else if (implicit) {
         in = implicit->index();
-        at = implicit->where();
     }
     auto made = rebound(*member.default_initializer(), at, in);
     if (!made)
@@ -524,18 +521,19 @@ Checked SourceLocationRules::bind_initializer(DataMember member)
     Restore<Optional<Class>> no_initializer(context.within.initializer_class,
                                             Optional<Class>());
     if (c.default_constructor_is_implicit())
-        if (Checked bound = bind(member, c, none_value); !bound)
+        if (Checked bound = bind(member, c, none_value, c.where()); !bound)
             return bound;
     for (Declaration d : c.members()) {
         auto f = d.as_function();
         if (!f || !f->is_constructor())
             continue;
-        if (Checked bound = bind(member, c, *f); !bound)
+        if (Checked bound = bind(member, c, *f, f->where()); !bound)
             return bound;
         /* (a default constructor defaulted on its first declaration is
            made as the implicit one is) */
         if (f->is_defaulted() && f->parameters().empty())
-            if (Checked bound = bind(member, c, none_value, *f); !bound)
+            if (Checked bound = bind(member, c, none_value, f->where(), *f);
+                !bound)
                 return bound;
     }
     return done;
@@ -543,7 +541,8 @@ Checked SourceLocationRules::bind_initializer(DataMember member)
 
 /* the members of `inner`, the constructor's class or an anonymous union or
    struct in it */
-Checked SourceLocationRules::bind_members(Class inner, Function constructor)
+Checked SourceLocationRules::bind_members(Class inner, Function constructor,
+                                          Location at)
 {
     for (Declaration d : inner.members()) {
         auto member = d.as_data_member();
@@ -551,22 +550,63 @@ Checked SourceLocationRules::bind_members(Class inner, Function constructor)
             continue;
         Checked bound = done;
         if (auto anonymous = member->anonymous_class())
-            bound = bind_members(*anonymous, constructor);
+            bound = bind_members(*anonymous, constructor, at);
         else if (auto value = member->default_initializer();
                  value && names_place(*value))
-            bound = bind(*member, *constructor.member_of(), constructor);
+            bound = bind(*member, *constructor.member_of(), constructor, at);
         if (!bound)
             return bound;
     }
     return done;
 }
 
-Checked SourceLocationRules::bind_constructor(Function constructor)
+Checked SourceLocationRules::bind_construction(Declaration subobject,
+                                               Class made, Class of,
+                                               Optional<Function> constructor,
+                                               bool implicit, Location at)
+{
+    auto construction = made.default_construction();
+    if (!construction || of.is_pattern() || !names_place(*construction))
+        return done;
+    /* ([class.union.anon]/1: its members are the class's) */
+    while (auto object = of.anonymous_object()) {
+        if (!object->as_data_member())
+            break;
+        of = *object->scope().owner()->as_class();
+    }
+    Optional<DeclarationIndex> in = of.index();
+    if (constructor)
+        in = constructor->index();
+    auto call = rebound(*construction, at, in);
+    if (!call)
+        return call.failure();
+    if (auto base = subobject.as_class()) {
+        if (constructor)
+            of.bind_base_construction(context, *base, constructor, *call);
+        if (implicit)
+            of.bind_base_construction(context, *base, none_value, *call);
+        return done;
+    }
+    DataMember member = *subobject.as_data_member();
+    Expression value = *call;
+    if (member.type().as_array()) {
+        ScratchFrame<Expression> elements(context.scratch);
+        elements.append(value);
+        value = new (context) ArrayInitialization(at, member.type(), elements);
+    }
+    if (constructor)
+        member.bind_initializer(context, constructor->index(), value);
+    if (implicit)
+        member.bind_initializer(context, none_value, value);
+    return done;
+}
+
+Checked SourceLocationRules::bind_constructor(Function constructor, Location at)
 {
     Class c = *constructor.member_of();
     if (!c.initializers_name_place())
         return done;
-    return bind_members(c, constructor);
+    return bind_members(c, constructor, at);
 }
 
 } // namespace cplusplus::sema2

@@ -841,7 +841,7 @@ VariableRules::redeclared_variable(const ObjectDeclaration &object, Type type,
         return again;
     if (object.is_constexpr())
         context.declare_constexpr(*again);
-    if (object.class_member && !object.inline_ && again->is_constexpr())
+    if (object.class_member && !object.inline_)
         context.define_outside(*again, static_cast<bool>(object.initializer));
     return again;
 }

@@ -623,11 +623,6 @@ class DeclaredNames
     {
         return latest_named(scopes[declaring_scope()], name) != 0;
     }
-    /* whether lookup in the declaring scope searches namespaces beside it */
-    bool searches_other_scopes() const
-    {
-        return !scopes[declaring_scope()].searched_with.empty();
-    }
     /* [basic.scope.declarative]/1: the name is introduced into the current
        declarative region; a class-name with the region of its
        member-specification ([class.pre]/1), when it has one */
@@ -1817,6 +1812,8 @@ class Parser
     /* whether the declarator-id of `facts` is a member its class declares as
        an object */
     bool names_data_member(const DeclaratorFacts &facts);
+    bool declared_for_member(const DeclaratorFacts &facts, uint32_t name);
+    bool parameter_types_implied(const DeclaratorFacts &facts);
     NodeIndex parameter_declaration_clause(Optional<bool &> placeholder = {});
     NodeIndex parameter_declaration(Optional<bool &> placeholder = {});
     NodeIndex trailing_return_type();
@@ -2151,6 +2148,7 @@ class Parser
     bool same_template_id_token(const SpecializationRegion &r, TokenIndex a,
                                 TokenIndex b);
     bool same_template_id(const SpecializationRegion &r, TokenIndex b);
+    ScopeIndex specialization_region(ScopeIndex primary, TokenIndex id_first);
     bool same_unqualified_template_id(const SpecializationRegion &r,
                                       TokenIndex b, uint32_t length_b);
     /* a name in a class template, else in one of its explicit or partial

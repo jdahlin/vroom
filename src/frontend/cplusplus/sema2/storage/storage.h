@@ -485,6 +485,9 @@ struct Storage {
             Run<ExpressionIndex> operands;
             DependentForm form;
             uint8_t op;
+            /* Expression::operator_lookup_point */
+            ScopeIndex scope;
+            DeclarationIndex before;
         };
         /* UnresolvedName: the name and the scope it was written in */
         struct Unresolved {
@@ -1183,8 +1186,6 @@ struct Storage {
         Optional<StoredType> declared_return;
         FunctionParameters parameters, definition_parameters;
         Optional<ScopeIndex> parameter_scope;
-        /* the first declaration after its definition */
-        Optional<DeclarationIndex> defined_before;
         Optional<StatementIndex> body;
         /* ... /4: explicit ( constant-expression ), value-dependent */
         Optional<ExpressionIndex> explicit_condition;
@@ -1464,7 +1465,9 @@ struct Storage {
     HashIndex specialization_keys;
     /* [class.base.init]/9: a default member initializer that names its
        constructor's place, as the constructor uses it, by the member and
-       the constructor (DeclarationIndex(): the implicit default one) */
+       the constructor (DeclarationIndex(): the implicit default one); the
+       construction of a base that does, by the base and the constructor (the
+       class: its implicit default one) */
     unordered_map<IndexPair<DeclarationIndex, DeclarationIndex>,
                   ExpressionIndex>
         bound_initializers;

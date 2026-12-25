@@ -1039,6 +1039,9 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
     }
     case ExpressionKind::TypeId:
         return locate_type_info(glvalue);
+    /* [declval]: a type trait's operand is no object */
+    case ExpressionKind::Assigned:
+        return violated(Violation::None, glvalue);
     default:
         break;
     }

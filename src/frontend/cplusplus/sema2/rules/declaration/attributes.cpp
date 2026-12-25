@@ -222,6 +222,7 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("speculative_load_hardening"),
     hint("no_speculative_load_hardening"),
     hint("cfi_canonical_jump_table"),
+    hint("cfi_unchecked_callee"),
     hint("lto_visibility_public"),
     rule("nodebug", AttributeMeaning::NoDebug, vendor, anything, "",
          "ext:gnu_attributes", false),
@@ -533,7 +534,8 @@ Checked annotation_argument(Context &context, SyntaxElement name, uint32_t i,
    that vcc has none of; the string is required, and each further argument
    shall be a constant expression, one that depends on a template's
    parameters where that is instantiated */
-Checked annotation(Context &context, const syntax::SyntaxAttribute &a)
+Checked annotation(Context &context, const syntax::SyntaxAttribute &a,
+                   AttributeSubject subject)
 {
     const char *written = context.annotation_name(a.name);
     ScratchFrame<SyntaxElement> items(context.scratch);
@@ -571,12 +573,14 @@ Checked annotation(Context &context, const syntax::SyntaxAttribute &a)
         }
         MemberAssertion kept{.condition = *analysed,
                              .written = SyntaxRef(a.arguments).index().index()};
-        if (context.scope().kind() == ScopeKind::Class)
+        Context::StatementAssertion waits{
+            .condition = kept.condition, .written = kept.written, .at = at};
+        if (subject == AttributeSubject::Class)
+            context.class_head_assertions.append(waits);
+        else if (context.scope().kind() == ScopeKind::Class)
             context.keep_static_assert(at, kept);
         else if (context.scope().is_block())
-            context.statement_assertions.append({.condition = kept.condition,
-                                                 .written = kept.written,
-                                                 .at = at});
+            context.statement_assertions.append(waits);
         else
             failed.add(context.not_yet(items[i], "ext:gnu_attributes",
                                        "a dependent argument of this "
@@ -1330,7 +1334,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
             effects->symbol.no_debug.asked = true;
         return done;
     case AttributeMeaning::Annotate:
-        return annotation(context, a);
+        return annotation(context, a, subject);
     case AttributeMeaning::InternalLinkage:
         if (a.arguments && syntax::attribute_only_argument(a.arguments))
             return context.ill_formed(a.name, r.subclause,

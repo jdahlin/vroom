@@ -161,7 +161,7 @@ ExpressionRules::direct_initialization(Location at,
         arguments[0].type().fundamental_type() == FundamentalType::StdNullptrT)
         return Optional<Expression>(arguments[0]);
     return unrelated(context, [&] {
-        return initialization.copy_initialize(destination, arguments[0]);
+        return initialization.direct_initialize(destination, at, arguments);
     });
 }
 

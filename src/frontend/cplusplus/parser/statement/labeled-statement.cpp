@@ -8,7 +8,7 @@
  *
  * [stmt.label]/1: "The optional attribute-specifier-seq appertains to the
  * label."  P2324R2 (C++23) lets a label end a compound-statement; before
- * it that is [ext.clang] clang's extension, P9's.
+ * it that is clang's extension, of which analysis warns.
  */
 #include "ambiguity-resolution.h"
 
@@ -37,10 +37,7 @@ NodeIndex Parser::labeled_statement()
     }
     if (!accept(PreprocessingOpOrPunc::Colon))
         return expected("':' after the label", "stmt.label");
-    if (at(PreprocessingOpOrPunc::RightBrace)) {
-        if (!tokens.files.behavior.has(LanguageFeature::LabelsAnywhere))
-            return beyond_this_step();
-    } else {
+    if (!at(PreprocessingOpOrPunc::RightBrace)) {
         /* [implimits]: a run of case labels (case A: case B: ... s;, a
            thousand in clang's generated arm_sme_streaming_attrs.inc) nests
            in the grammar only: the next label's statement takes no level of

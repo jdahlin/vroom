@@ -563,24 +563,23 @@ bool ExpressionRules::converts_at_instantiation(Type source, Type destination)
         made && !made->is_pattern() && !source.as_class() &&
         associates_current_instantiation(source))
         return true;
-    /* (a pointer to it too, whose dependent bases may hold the other
-       class) */
-    if (auto pointer = source.as_pointer()) {
-        auto from = pointer->pointee().as_class();
-        auto to = destination.without_reference().as_pointer();
-        if (!from || !to || !from->is_pattern() ||
-            !from->dependent_base_count())
-            return false;
-        auto other = to->pointee().as_class();
-        return other && !(*other == *from) && !from->derives_from(*other);
-    }
     /* (and to the current instantiation, whose constructors may take what is
        known only there: `iterator end() const { return 0; }`) */
     auto c = source.as_class();
     auto target = destination.without_reference().as_class();
-    if (!(c && c->is_pattern()) && !(target && target->is_pattern()))
+    if ((target && target->is_pattern()) || (c && c->is_pattern()))
+        return !target || !c || (!(*target == *c) && !c->derives_from(*target));
+    /* (a pointer to it too, whose dependent bases may hold the other
+       class) */
+    auto pointer = source.as_pointer();
+    auto to = destination.without_reference().as_pointer();
+    if (!pointer || !to)
         return false;
-    return !target || !c || (!(*target == *c) && !c->derives_from(*target));
+    auto from = pointer->pointee().as_class();
+    auto other = to->pointee().as_class();
+    return from && other && from->is_pattern() &&
+           from->dependent_base_count() != 0 && !(*other == *from) &&
+           !from->derives_from(*other);
 }
 
 Analysed<Expression> ExpressionRules::implicit_conversion_call(
@@ -655,6 +654,14 @@ bool names_static_member(LookupResult found)
     return static_;
 }
 
+LookupResult template_candidates(LookupResult found)
+{
+    for (Declaration d : found)
+        if (!d.as_function())
+            return found;
+    return {};
+}
+
 bool names_non_static_member(LookupResult found)
 {
     bool non_static = false;
@@ -709,12 +716,14 @@ Analysed<Expression> ExpressionRules::template_id_call(
     uint32_t templates = 0;
     for (Declaration d : found)
         templates += static_cast<uint32_t>(d.as_template().has_value());
-    /* (what a dependent argument's type has is known at instantiation) */
+    /* ([temp.dep]/1: the function a dependent call names is known at its
+       instantiation; explicit arguments no template takes are its error) */
     bool others =
-        argument_dependent && templates == 1 &&
-        (dependent || ArgumentDependentLookup(context, name, found, arguments)
-                          .next()
-                          .has_value());
+        templates == 1 &&
+        (dependent || (argument_dependent &&
+                       ArgumentDependentLookup(context, name, found, arguments)
+                           .next()
+                           .has_value()));
     if (Checked checked = explicit_arguments(context.location(id), template_id,
                                              found, items, given, ends, others);
         !checked)
@@ -913,9 +922,11 @@ ExpressionRules::template_name_call(const WrittenCall &call)
                                call.written.arguments());
     if (names_variable_template(*looked_up))
         return call_through(call);
-    return template_id_call(call.written, call.name, *looked_up,
-                            !call.parenthesized, context.scope(),
-                            call.arguments, call.items);
+    LookupResult found = *looked_up;
+    if (!call.parenthesized)
+        found = template_candidates(found);
+    return template_id_call(call.written, call.name, found, !call.parenthesized,
+                            context.scope(), call.arguments, call.items);
 }
 
 /* a call of the unqualified name `name` that waits for the instantiation

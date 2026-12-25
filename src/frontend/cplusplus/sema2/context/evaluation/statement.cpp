@@ -169,6 +169,10 @@ Evaluator::Flow Evaluator::switched(Statement s)
 Evaluator::Flow Evaluator::declare(Variable variable, Location at,
                                    bool initialized)
 {
+    /* [dcl.struct.bind]/1: a structured binding is a name of what it is bound
+       to, no object of its own */
+    if (variable.binding())
+        return {};
     Type type = variable.type();
     if (variable.storage_duration() != StorageDuration::Automatic) {
         /* [expr.const]/5: a variable of static storage duration that is

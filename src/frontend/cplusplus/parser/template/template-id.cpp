@@ -319,6 +319,18 @@ NodeIndex Parser::template_argument()
                 "not ':'",
                 "expr.prim.id.qual", position + 1);
     }
+    /* decltype(e)::T::x, a value or a type by what e is: an id-expression,
+       which analysis takes for the type it names (member_type_named) */
+    if (at(StandardKeyword::Decltype) &&
+        at(PreprocessingOpOrPunc::ColonColon, group_end(1))) {
+        TentativeParse attempt(*this);
+        NodeIndex n = constant_expression();
+        if (!failed() && n && tree[n].kind == SyntaxKind::QualifiedId &&
+            tokens[position - 1].kind == TokenKind::Identifier) {
+            attempt.commit();
+            return n;
+        }
+    }
     FailureState as_type;
     {
         TentativeParse attempt(*this);

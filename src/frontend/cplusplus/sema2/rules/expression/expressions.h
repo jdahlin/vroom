@@ -81,6 +81,13 @@ struct NewParts {
 
 /* a non-static member function, or a template of one, among `found` */
 bool names_non_static_member(LookupResult found);
+
+/* [temp.names]/2.3: of what unqualified lookup `found` for the name of a
+   template-id that is called, what is called.  Functions, none of them a
+   template, make the name that of a template argument-dependent lookup finds:
+   that lookup's alone ([impl.clang]: a class member or a block's declaration
+   too, for all of [basic.lookup.argdep]/3) */
+LookupResult template_candidates(LookupResult found);
 /* ... a static one (or a non-member) */
 bool names_static_member(LookupResult found);
 /* the state of an exception specification whose analysis failed */
@@ -644,9 +651,10 @@ class ExpressionRules
                                       OperatorForm form,
                                       const OperandOrder &operands);
     Analysed<Expression> as_operator(Analysed<Expression> call);
-    Analysed<Expression> operator_call(
-        Location at, Function f, const ScratchFrame<Expression> &operands,
-        const ScratchFrame<ConversionSequence> &sequences, bool rewritten);
+    Analysed<Expression>
+    operator_call(Location at, const Candidate &chosen,
+                  const ScratchFrame<Expression> &operands,
+                  const ScratchFrame<ConversionSequence> &sequences);
     Analysed<Expression> rewritten_comparison(Location at,
                                               PreprocessingOpOrPunc op,
                                               Candidate chosen,
@@ -691,6 +699,8 @@ class ExpressionRules
         return type.as_class() || type.is_enumeration();
     }
     Analysed<LookupResult> operator_lookup(Location at, Name name);
+    Analysed<LookupResult> operator_lookup(Location at, Name name, Scope from,
+                                           Optional<DeclarationIndex> before);
     Checked consider_operators(OverloadResolution &resolution,
                                OperatorForm form, bool reversed,
                                const ScratchFrame<Declaration> &functions,
@@ -1343,10 +1353,10 @@ class ExpressionRules
 
     Context &context;
     bool in_constraint = false;
-    /* [temp.dep.candidate]/1: in an instantiation, the declaration the
-       template's definition precedes: unqualified lookup finds the operator
-       functions declared before it */
-    Optional<DeclarationIndex> definition;
+    /* [temp.dep.candidate]/1: in an instantiation, where the template wrote
+       the operation: unqualified lookup finds the operator functions
+       declared there */
+    Optional<LookupPoint> template_wrote;
 };
 
 } // namespace cplusplus::sema2

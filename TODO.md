@@ -1084,6 +1084,10 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `vtest vas-obj` (`vas-enc.py` and `vas-corpus.py` are gone).
 - [ ] **SVE/SVE2/SME in the assembler** [P].  What clang generates assembles (`src/test/vas/sve.s`).  Left: SVE2
   non-temporal gathers, widening and narrowing, histogram, crypto; SME.
+- [ ] **x86-64 forms that clang takes and `vasm` refuses** (review of PR 1673): `vpmovsxbq` and `vpmovsxwq` in VEX form,
+  `vblendmpd`, the AMX instructions, `vcvt*`, `vsqrt*`, `vpabsd` and `vpopcnt*` with a `{1toN}` operand, `vpermq` and
+  `vpermpd` by an immediate with a writemask.
+  *Validate:* `vtest vas-obj`.
 - [ ] **Assembler directives**: `.arch` and `.cpu` do not gate instructions.  *Validate:* `vtest vas-obj`.
 - [~] **Mach-O syntax** `@PAGE`/`@PAGEOFF`/`@GOTPAGE…`/`@TLVPPAGE…`: `v++ -c x.s`
   for a Darwin target reads Apple's dialect (`macho_dialect_translate`, the inverse of
@@ -1305,6 +1309,10 @@ Refused with an error, not miscompiled; clang and gcc compile them.  The generat
 - [ ] **x86-64: a symbol plus an addend of 2^53 or more as a stack argument** is "function too large":
   `x64_vir_addend_add` (`arch/x64/vir/moves.cpp`) adds it 2^31 at a time when it has no second register.
   *Validate:* `f(1, 2, 3, 4, 5, 6, (unsigned long)&x + 0x4000000000000000UL)` compiles and runs.
+
+- [ ] **x86-64: the `Yk` constraint** (a mask register other than `k0`).
+- [ ] **`-falign-functions=N` has no effect** (`driver/cmdline.cpp`): functions stay aligned to 16.
+  *Validate:* the `.p2align` before a function in `vtest asm-shape`.
 
 ## g++ as the host compiler and as the reference for headers (2026-12-14)
 
@@ -1560,6 +1568,9 @@ in `src/test/cxx/run` (or the suite named) that compiles and passes.
   outside its class: `int F::call(auto x) requires(...) {}`.
 - A default argument that calls a consteval function with a source location:
   `consteval int line(int l = __builtin_LINE())`.
+- `__builtin_LINE()` in a default argument that a nested `{}` uses is the line of what the outer list initializes:
+  `new In{` with the `{}` on the next line; clang gives the inner list's line.
+- `[] __attribute__((aligned(64))) {}`: `aligned` on a lambda.
 - A generic lambda captures `this` for a non-dependent call it need not, and
   not for a qualified name `S::s1(v)`.
 - `struct { int x; k{(int)c...} }`: a scalar's braced list with a pack.

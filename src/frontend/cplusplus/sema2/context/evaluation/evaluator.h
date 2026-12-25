@@ -410,6 +410,9 @@ class Evaluator
     Evaluated pointer_binary(Expression e, uint64_t left, uint64_t right);
     Evaluated member_pointers_equal(Expression comparison, uint64_t left,
                                     uint64_t right);
+    /* `bytes` further on in the storage of the object `from` is into */
+    Evaluated displaced(Expression at, ConstantAddress from,
+                        common::Int128 bytes);
     Evaluated pointer_sum(Expression at, Type pointer, ConstantAddress from,
                           common::Int128 elements);
     Evaluated pointer_difference(Expression at, Type pointer,

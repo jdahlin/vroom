@@ -60,6 +60,8 @@ struct InitializedEntity {
        a default member initializer, the member's type: a T() of that class
        makes the member itself */
     Optional<Type> destination;
+    /* [stmt.return]/2: of a Return, the class of the returned object */
+    Optional<Class> returned;
     /* of a Temporary a cast makes: the cast, as clang's errors name it */
     const char *cast = "";
     /* an aggregate's element made from a parenthesized list's */
@@ -264,7 +266,7 @@ class InitializationRules
        subobjects, but those `initialized` names, used at `at` */
     Checked default_initialize_subobjects(
         Class of, CheckedSpan<const Declaration> initialized, Location at,
-        SubobjectsOf constructor = SubobjectsOf::Written);
+        SubobjectsOf subobjects, Optional<Function> constructor);
     /* [conv.array], [conv.func], [conv.lval]: `e` as a prvalue, an array
        or a function as a pointer */
     Analysed<Expression> pointer_value(Expression e);
@@ -418,6 +420,7 @@ class InitializationRules
     Checked reordered(Declaration before, Declaration member,
                       Expression earlier, Expression clause);
     Analysed<Expression> omitted_element(Declaration element, Location at);
+    Analysed<Expression> omitted_value(Type type, Location at);
     Analysed<Expression> empty_list_initialize(Type type, Location at);
     Analysed<Expression> aggregate_class(Class c, ListCursor &cursor,
                                          bool elided);
