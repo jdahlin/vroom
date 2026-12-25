@@ -61,16 +61,6 @@ struct MemberFunctionBody {
     Optional<Scope> lexical;
 };
 
-/* whose declarator is analysed: a member's own, in its class, or a friend's;
-   Other a typedef-name's too */
-enum class DeclaratorOf : uint8_t {
-    Other,
-    Typedef,
-    Friend,
-    NonStaticMember,
-    StaticMember,
-};
-
 /* [temp.param]: the position of the next parameter of the template-head
    being read in the scope `current`, after `parameters` */
 TemplateParameterPosition
@@ -254,17 +244,19 @@ class DeclarationRules
     /* [ext:clang_atomic]: _Atomic(`value`), or its error at `written` */
     Analysed<Type> atomic_type(SyntaxElement written, Type value);
     Analysed<FunctionParameters> parameter_clause(SyntaxRef written,
-                                                  FunctionParameters list);
+                                                  FunctionParameters list,
+                                                  bool immediate = false);
     /* [expr.prim.req.type]/1: the type a type-requirement names */
     Analysed<Type> type_requirement(TypeRequirement written);
 
     Analysed<DeclaratorMeaning>
     declared_function(SyntaxElement whole, SyntaxElement d1,
                       syntax::ParametersAndQualifiers written_parameters,
-                      Type specified, FunctionParameters parameters);
+                      Type specified, FunctionParameters parameters,
+                      DeclaratorPlace place);
     Analysed<DeclaratorMeaning>
     trailing_return_declarator(TrailingReturnDeclarator written, Type specified,
-                               bool composed);
+                               bool composed, DeclaratorPlace place);
     Checked return_placeholder(const DeclSpecifiers &specifiers,
                                const DeclaratorMeaning &meaning);
     Checked placeholder_of_virtual(const DeclSpecifiers &specifiers,
@@ -328,13 +320,16 @@ class DeclarationRules
     Analysed<Type>
     decl_specifier_seq(SyntaxRef written, bool declarators = true,
                        Optional<DeclSpecifiers &> specifiers = none_value,
-                       Optional<AliasAlignment &> alias = none_value);
+                       Optional<AliasAlignment &> alias = none_value,
+                       Optional<AttributeEffects &> parameter = none_value);
     /* [dcl.spec]: what the decl-specifiers of one sequence read so far
        say */
     struct SpecifiersSoFar {
         SyntaxRef written;
         bool declarators = false;
         Optional<DeclSpecifiers &> specifiers;
+        /* a parameter's: what GNU's attributes among them ask */
+        Optional<AttributeEffects &> parameter;
         Nullability nullability;
         /* a typedef-name's alignment, where another than its type's */
         AliasAlignment alias;
@@ -410,25 +405,33 @@ class DeclarationRules
     /* [dcl.decl], [dcl.meaning] (`composed`: `specified` is no longer the decl-specifier-seq's type
        but one an enclosing declarator made of it ([dcl.ref]/6 collapses
        only a reference a typedef-name denotes)) */
-    Analysed<DeclaratorMeaning>
-    composed_declarator(SyntaxElement written, Type specified, bool composed);
+    Analysed<DeclaratorMeaning> composed_declarator(SyntaxElement written,
+                                                    Type specified,
+                                                    bool composed,
+                                                    DeclaratorPlace place = {});
     /* ... of a declaration that is no pack's: its type names none
        unexpanded, [temp.variadic]/7 */
     Analysed<DeclaratorMeaning> declarator(SyntaxElement written,
-                                           Type specified);
-    Analysed<DeclaratorMeaning> parameter_declarator(SyntaxElement written,
-                                                     Type specified);
+                                           Type specified,
+                                           DeclaratorPlace place = {});
+    Analysed<DeclaratorMeaning>
+    parameter_declarator(SyntaxElement written, Type specified,
+                         bool immediate = false,
+                         Optional<AttributeEffects &> parameter = none_value);
     /* `declared`: takes what an attribute of the ptr-operator asks of the
        function declared */
     Analysed<Type>
     ptr_operator(syntax::PtrOperator written, Type operand, bool composed,
-                 Optional<AttributeEffects &> declared = none_value);
+                 Optional<AttributeEffects &> declared = none_value,
+                 Optional<AttributeEffects &> parameter = none_value);
     Analysed<Type>
     array_suffixes(const ScratchFrame<syntax::DeclaratorSuffix> &suffixes,
                    SyntaxElement declared, Type element);
     /* [dcl.name]: the type an abstract-declarator makes of `specified` */
-    Analysed<Type> abstract_declarator(SyntaxElement written, Type specified,
-                                       bool composed = false);
+    Analysed<Type>
+    abstract_declarator(SyntaxElement written, Type specified,
+                        bool composed = false,
+                        Optional<AttributeEffects &> parameter = none_value);
     Checked array_element(SyntaxElement bracket, Type element);
     Analysed<Type> array_suffix(SyntaxElement bracket, SyntaxElement bound,
                                 Type element, SyntaxElement declared);
@@ -438,26 +441,29 @@ class DeclarationRules
     /* [dcl.fct]/4: parameters-and-qualifiers */
     Analysed<FunctionParameters> parameters_and_qualifiers(
         syntax::ParametersAndQualifiers written, bool declares,
+        DeclaratorPlace place = {},
         Optional<AttributeEffects &> effects = none_value);
     /* [except.spec]/2: the exception specification of `list`, whose scope
        and implicit object's qualifiers are known; `declares`: of a
        function being declared */
     Checked noexcept_specifier(SyntaxElement written, FunctionParameters &list,
-                               bool declares);
+                               bool declares, DeclaratorPlace place);
     Analysed<ExceptionSpecification>
     exception_specification(SyntaxElement argument);
     [[gnu::cold]] Failed qualified_member(QualifiedId written);
     SyntaxElement extra_qualification(QualifiedId written);
     /* whether d1 of `d1 ( parameter-declaration-clause )` is the
        declarator-id, so that a function is declared */
-    bool declares_function(SyntaxElement d1);
+    bool declares_function(SyntaxElement d1, bool qualified);
     /* [expr.prim.this]/2: the type of `*this` in a declarator of
        parameters `list` */
-    Optional<Type> declarator_object(const FunctionParameters &list);
+    Optional<Type> declarator_object(const FunctionParameters &list,
+                                     DeclaratorPlace place);
     Analysed<Type> trailing_type_id(SyntaxRef written,
                                     TrailingAbstractDeclarator abstract);
-    Analysed<Type> trailing_type(Type specified,
-                                 TrailingAbstractDeclarator abstract);
+    Analysed<Type>
+    trailing_type(Type specified, TrailingAbstractDeclarator abstract,
+                  Optional<AttributeEffects &> parameter = none_value);
     Failed placeholder_misplaced(SyntaxElement at, const char *word);
     /* [dcl.spec.auto]/6: what is analysed, where a placeholder is not
        allowed, in clang's words */
@@ -474,9 +480,9 @@ class DeclarationRules
                                  FunctionParameters parameters);
     /* [dcl.type]/1, [stmt.pre]/4: `written` defines no type in `where`, "a
        condition" */
-    Checked defines_no_type(SyntaxElement written, const char *where);
-    /* ... in a function's prototype */
-    bool prototype_scope = false;
+    /* (`prototype`: in a function's) */
+    Checked defines_no_type(SyntaxElement written, const char *where,
+                            bool prototype = false);
     /* the decl-specifier-seq analysed last, and its type: that of the
        declarators whose types are made of it */
     SyntaxElement specifiers_written;
@@ -497,7 +503,7 @@ class DeclarationRules
                                     Location where);
     Analysed<bool> parameter_declaration(syntax::ParameterDeclaration written,
                                          FunctionParameters &list,
-                                         bool adjoining);
+                                         bool adjoining, bool immediate);
     /* ... its steps */
     struct WrittenParameter;
     Checked declared_parameter(WrittenParameter &p,
@@ -514,8 +520,6 @@ class DeclarationRules
     /* [dcl.spec.auto]/2: the invented template parameter the next parameter
        with auto declares (none: auto is refused) */
     Optional<TemplateParameterPosition> invented;
-    /* a parameter's: what GNU's attributes among its specifiers ask */
-    Optional<AttributeEffects &> parameter_effects;
     /* [dcl.decl]/3: one init-declarator of a declaration whose
        decl-specifiers specify `type` */
     Checked init_declarator(Type type, SyntaxElement written,
@@ -627,12 +631,6 @@ class DeclarationRules
     /* [temp.mem]/1: the template-heads around the declaration being
        analysed */
     Optional<const TemplateHeads &> heads;
-    /* the declaration being analysed has a qualified declarator-id, whose
-       namespace analysis is in ([dcl.meaning]/1) */
-    bool qualified_declarator = false;
-    /* [dcl.fct]/21: a parameter's declarator is read, which may declare a
-       pack */
-    bool pack_declarator = false;
     /* [temp.explicit]/4: an explicit instantiation's declaration, whose
        elaborated-type-specifier or declarator-id may be a
        simple-template-id */
@@ -678,13 +676,10 @@ class DeclarationRules
     /* [class.mem]/6: what waits for the outermost class being defined to be
        complete (none: no class is) */
     Optional<DeferredMembers &> deferred_members;
-    /* [expr.const]/13: the default arguments are of an immediate function,
-       whose parameter scope is an immediate function context */
-    bool immediate_arguments = false;
-    DeclaratorOf declarator_of = DeclaratorOf::Other;
     static DeclaratorOf declarator_of_member(const DeclSpecifiers &specifiers);
     friend class DeferredMembers;
-    Analysed<Expression> default_argument(SyntaxElement written, Type type);
+    Analysed<Expression> default_argument(SyntaxElement written, Type type,
+                                          bool immediate);
 };
 
 /* [ext:clang_using_declarator_attributes]: an attribute-specifier-seq of a

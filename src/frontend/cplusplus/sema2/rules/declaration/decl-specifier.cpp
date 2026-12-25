@@ -166,14 +166,14 @@ static void declaration_specifier(Context &context, SyntaxElement specifier,
 
 /* [dcl.spec]/1; [ext:gnu_vector_size]: a vector attribute among the
    specifiers is of the type they name (the cv-qualifiers the vector's) */
-Analysed<Type>
-DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
-                                     Optional<DeclSpecifiers &> specifiers,
-                                     Optional<AliasAlignment &> alias)
+Analysed<Type> DeclarationRules::decl_specifier_seq(
+    SyntaxRef written, bool declarators, Optional<DeclSpecifiers &> specifiers,
+    Optional<AliasAlignment &> alias, Optional<AttributeEffects &> parameter)
 {
     SpecifiersSoFar seq{.written = written,
                         .declarators = declarators,
                         .specifiers = specifiers,
+                        .parameter = parameter,
                         .nullability = Nullability(context),
                         .befriends = specifiers && specifiers->friend_};
     /* [class.friend]/3: a friend's elaborated-type-specifier names a class
@@ -304,8 +304,8 @@ Checked DeclarationRules::gnu_attributes(SyntaxElement specifier,
     AttributeEffects on_type;
     if (seq.specifiers)
         effects = seq.specifiers->effects;
-    else if (parameter_effects)
-        effects = parameter_effects;
+    else if (seq.parameter)
+        effects = seq.parameter;
     else if (has_vector_size(context, specifier))
         effects = on_type;
     if (Checked checked =
@@ -887,7 +887,8 @@ DeclarationRules::trailing_type_id(SyntaxRef written,
 /* ... of the type `specified` of the specifiers */
 Analysed<Type>
 DeclarationRules::trailing_type(Type specified,
-                                TrailingAbstractDeclarator abstract)
+                                TrailingAbstractDeclarator abstract,
+                                Optional<AttributeEffects &> parameter)
 {
     if (!specified.is_placeholder() || specified.qualifiers().any())
         return context.ill_formed(abstract.trailing_return_type(), "dcl.fct",
@@ -941,7 +942,7 @@ DeclarationRules::trailing_type(Type specified,
         made = *function;
     }
     if (inner)
-        return abstract_declarator(inner, made);
+        return abstract_declarator(inner, made, false, parameter);
     return made;
 }
 

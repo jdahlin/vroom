@@ -130,19 +130,17 @@ Analysed<Function> FunctionDefinitionRules::function_defined(
                 return counted.failure();
     }
     EnteredScope entered(context, target);
-    Restore<bool> qualified(rules.qualified_declarator,
-                            static_cast<bool>(qualified_id));
     /* [temp.mem.func]/1: the template-head's names are the definition's */
     Scope named = target;
     if (head)
         named = TemplateDeclarationRules(rules).head_scope(target);
     Analysed<DeclaratorMeaning> meaning = [&] {
         EnteredScope in_head(context, named);
-        Restore<bool> consteval_(rules.immediate_arguments,
-                                 specifiers.constexpr_.kind ==
-                                     ConstexprKind::Consteval);
         auto declared =
-            rules.declarator(syntax::function_declarator(written), return_type);
+            rules.declarator(syntax::function_declarator(written), return_type,
+                             {.qualified = static_cast<bool>(qualified_id),
+                              .immediate = specifiers.constexpr_.kind ==
+                                           ConstexprKind::Consteval});
         if (declared)
             declared = ConstraintRules(rules).constrained(
                 written.requires_clause(), *declared);

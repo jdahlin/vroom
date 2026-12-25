@@ -434,13 +434,19 @@ static Failed pack_not_allowed(Context &context, SyntaxElement at)
    [dcl.fct]/1, D of the form D1 ( parameter-declaration-clause ) ...:
    "function of (parameter-type-list) ... returning T" */
 Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
-                                                         Type specified)
+                                                         Type specified,
+                                                         DeclaratorPlace place)
 {
-    auto meaning = composed_declarator(written, specified, false);
-    if (!meaning || !context.pack_named)
+    auto meaning = composed_declarator(written, specified, false, place);
+    if (!meaning)
+        return meaning;
+    DeclaratorMeaning placed = *meaning;
+    placed.place = place;
+    meaning = placed;
+    if (!context.pack_named)
         return meaning;
     const char *what = "declaration type";
-    if (declarator_of == DeclaratorOf::NonStaticMember && !meaning->function)
+    if (place.of == DeclaratorOf::NonStaticMember && !meaning->function)
         what = "data member type";
     SyntaxElement at = meaning->id;
     if (!at)
@@ -465,7 +471,7 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
 
 Analysed<DeclaratorMeaning>
 DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
-                                      bool composed)
+                                      bool composed, DeclaratorPlace place)
 {
     if (written.is_identifier())
         return DeclaratorMeaning{.id = written,
@@ -480,8 +486,8 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
         },
         [&](SuffixedDeclarator d) -> Analysed<DeclaratorMeaning> {
             if (SyntaxElement inner = syntax::parenthesized_declarator(d))
-                return composed_declarator(inner, specified, composed);
-            if (syntax::declares_pack(d) && !pack_declarator)
+                return composed_declarator(inner, specified, composed, place);
+            if (syntax::declares_pack(d) && !place.pack)
                 return pack_not_allowed(context, d);
             ScratchFrame<syntax::DeclaratorSuffix> suffixes(context.scratch);
             syntax::declarator_suffixes(d, &suffixes);
@@ -510,8 +516,9 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
                     specified);
                 if (!array)
                     return array.failure();
-                auto meaning = composed_declarator(
-                    syntax::declarator_before_parameters(d), *array, true);
+                auto meaning =
+                    composed_declarator(syntax::declarator_before_parameters(d),
+                                        *array, true, place);
                 if (!meaning)
                     return meaning;
                 DeclaratorMeaning with = *meaning;
@@ -538,11 +545,13 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
                 !checked)
                 return checked.failure();
             auto parameters = parameters_and_qualifiers(
-                d.parameters_and_qualifiers(), declares_function(d1), effects);
+                d.parameters_and_qualifiers(),
+                declares_function(d1, place.qualified), place, effects);
             if (!parameters)
                 return parameters.failure();
-            auto meaning = declared_function(
-                d, d1, d.parameters_and_qualifiers(), specified, *parameters);
+            auto meaning =
+                declared_function(d, d1, d.parameters_and_qualifiers(),
+                                  specified, *parameters, place);
             if (!meaning)
                 return meaning;
             DeclaratorMeaning with = *meaning;
@@ -552,19 +561,19 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
             return with;
         },
         [&](TrailingReturnDeclarator d) -> Analysed<DeclaratorMeaning> {
-            return trailing_return_declarator(d, specified, composed);
+            return trailing_return_declarator(d, specified, composed, place);
         },
         [&](PointerDeclarator d) -> Analysed<DeclaratorMeaning> {
             AttributeEffects passed;
-            auto made =
-                ptr_operator(d.ptr_operator(), specified, composed, passed);
+            auto made = ptr_operator(d.ptr_operator(), specified, composed,
+                                     passed, place.parameter);
             if (!made)
                 return made.failure();
             /* (the inner declarator, or the declarator-id as a token) */
             SyntaxElement inner = d.ptr_declarator();
             if (!inner)
                 inner = d.identifier();
-            auto meaning = composed_declarator(inner, *made, true);
+            auto meaning = composed_declarator(inner, *made, true, place);
             if (!meaning)
                 return meaning;
             DeclaratorMeaning with = *meaning;
@@ -572,7 +581,7 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
             return with;
         },
         [&](PackDeclaratorId d) -> Analysed<DeclaratorMeaning> {
-            if (!pack_declarator)
+            if (!place.pack)
                 return pack_not_allowed(context, d);
             SyntaxElement id = syntax::pack_declarator_id(d);
             return DeclaratorMeaning{.id = id,
@@ -584,14 +593,14 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
         [&](QualifiedId d) -> Analysed<DeclaratorMeaning> {
             /* (its nested-name-specifier is declarator_qualifier's, read
                before the declarator) */
-            if (!qualified_declarator) {
+            if (!place.qualified) {
                 if (SyntaxElement own = extra_qualification(d))
-                    return composed_declarator(own, specified, composed);
+                    return composed_declarator(own, specified, composed, place);
                 /* [dcl.meaning]/1 (clang's words) */
                 if (context.scope().outside_template_parameters().kind() ==
                     ScopeKind::Class)
                     return qualified_member(d);
-                if (declarator_of == DeclaratorOf::Typedef)
+                if (place.of == DeclaratorOf::Typedef)
                     return context.ill_formed(d.nested_name_specifier(),
                                               "dcl.typedef",
                                               "typedef declarator cannot be "
@@ -753,28 +762,31 @@ Analysed<Type> DeclarationRules::array_suffixes(
  * construction were a declarator in a declaration": the type is the one
  * that declarator would give it, composed the same way ([dcl.meaning])
  */
-Analysed<Type> DeclarationRules::abstract_declarator(SyntaxElement written,
-                                                     Type specified,
-                                                     bool composed)
+Analysed<Type>
+DeclarationRules::abstract_declarator(SyntaxElement written, Type specified,
+                                      bool composed,
+                                      Optional<AttributeEffects &> parameter)
 {
     return syntax::PtrAbstractDeclarator(written).visit(Overloaded{
         [&](syntax::PtrAbstractDeclarator d) -> Analysed<Type> {
             /* [dcl.name]/1: an abstract-pack-declarator, `&...`; that it is
                a pack is the parameter-declaration's to know */
             if (SyntaxElement packed = syntax::abstract_pack_operator(d))
-                return abstract_declarator(packed, specified, composed);
+                return abstract_declarator(packed, specified, composed,
+                                           parameter);
             return context.not_yet(d, "dcl.name", "this abstract-declarator");
         },
         [&](syntax::PtrOperator op) -> Analysed<Type> {
-            return ptr_operator(op, specified, composed);
+            return ptr_operator(op, specified, composed, none_value, parameter);
         },
         [&](syntax::PointerAbstractDeclarator d) -> Analysed<Type> {
-            auto made = ptr_operator(syntax::abstract_ptr_operator(d),
-                                     specified, composed);
+            auto made =
+                ptr_operator(syntax::abstract_ptr_operator(d), specified,
+                             composed, none_value, parameter);
             if (!made)
                 return made.failure();
             if (SyntaxElement inner = syntax::abstract_inner(d))
-                return abstract_declarator(inner, *made, true);
+                return abstract_declarator(inner, *made, true, parameter);
             return *made;
         },
         [&](syntax::NoptrAbstractDeclarator d) -> Analysed<Type> {
@@ -814,7 +826,8 @@ Analysed<Type> DeclarationRules::abstract_declarator(SyntaxElement written,
                 context.drop_parameters(*parameters);
                 /* `int (*)(int)`: the inner one's type made of it */
                 if (function && inner)
-                    return abstract_declarator(inner, *function, true);
+                    return abstract_declarator(inner, *function, true,
+                                               parameter);
                 return function;
             }
             auto array = array_suffixes(
@@ -822,7 +835,7 @@ Analysed<Type> DeclarationRules::abstract_declarator(SyntaxElement written,
             if (!array)
                 return array.failure();
             if (inner)
-                return abstract_declarator(inner, *array, true);
+                return abstract_declarator(inner, *array, true, parameter);
             return *array;
         },
     });
@@ -970,7 +983,8 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
 Analysed<Type>
 DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
                                bool composed,
-                               Optional<AttributeEffects &> declared)
+                               Optional<AttributeEffects &> declared,
+                               Optional<AttributeEffects &> parameter)
 {
     /* [dcl.ptr]/1, [dcl.ref]/1: "The optional attribute-specifier-seq
        appertains to the pointer and not to the object pointed to" */
@@ -978,14 +992,14 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
     of_pointer.sizes_only = true;
     of_pointer.passes_target = declared.has_value();
     Optional<AttributeEffects &> taking;
-    if (parameter_effects || declared)
+    if (parameter || declared)
         taking = of_pointer;
     if (Checked checked = attributes(context, written.attribute_specifier_seq(),
                                      AttributeSubject::Type, taking);
         !checked)
         return checked.failure();
-    if (of_pointer.object_size && parameter_effects)
-        parameter_effects->merge(of_pointer);
+    if (of_pointer.object_size && parameter)
+        parameter->merge(of_pointer);
     /* [ext:gnu_attributes]: `void *__attribute__((target("x"))) f()` asks
        it of f, as clang */
     if (declared && of_pointer.symbol.target)
@@ -1268,14 +1282,12 @@ Failed DeclarationRules::qualified_member(QualifiedId written)
                               tilde, context.name(name));
 }
 
-bool DeclarationRules::declares_function(SyntaxElement d1)
+bool DeclarationRules::declares_function(SyntaxElement d1, bool qualified)
 {
-    if (!qualified_declarator && !d1.is_token() &&
-        QualifiedId::accepts(d1.kind()))
+    if (!qualified && !d1.is_token() && QualifiedId::accepts(d1.kind()))
         if (SyntaxElement own = extra_qualification(QualifiedId(d1)))
             d1 = own;
-    if (qualified_declarator && !d1.is_token() &&
-        QualifiedId::accepts(d1.kind())) {
+    if (qualified && !d1.is_token() && QualifiedId::accepts(d1.kind())) {
         if (SyntaxElement id = syntax::template_declarator_id(d1);
             id && reads_template_id())
             return true;
@@ -1311,12 +1323,13 @@ Analysed<Type> DeclarationRules::function_type(SyntaxElement at, Type returns,
 }
 
 Optional<Type>
-DeclarationRules::declarator_object(const FunctionParameters &list)
+DeclarationRules::declarator_object(const FunctionParameters &list,
+                                    DeclaratorPlace place)
 {
-    if (declarator_of != DeclaratorOf::NonStaticMember && !qualified_declarator)
+    if (place.of != DeclaratorOf::NonStaticMember && !place.qualified)
         return none_value;
     /* (a friend's is a member of another class, if of any) */
-    if (context.friend_declarator)
+    if (context.friend_declarator || place.of == DeclaratorOf::Friend)
         return none_value;
     Optional<Scope> around = context.scope();
     while (around && around->is_template_parameters())
@@ -1395,7 +1408,7 @@ Analysed<bool> calling_convention(Context &context, SyntaxElement keyword)
 Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
     SyntaxElement whole, SyntaxElement d1,
     syntax::ParametersAndQualifiers written_parameters, Type specified,
-    FunctionParameters parameters)
+    FunctionParameters parameters, DeclaratorPlace place)
 {
     /* [dcl.fct]/1: D1 another declarator, `(*p)(int)`: its type is
        "function of (parameter-type-list) returning T", the names
@@ -1404,8 +1417,7 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
     SyntaxElement id = d1;
     /* (a qualified declarator-id names the function too: its
        nested-name-specifier is declarator_qualifier's) */
-    if (qualified_declarator && !d1.is_token() &&
-        QualifiedId::accepts(d1.kind())) {
+    if (place.qualified && !d1.is_token() && QualifiedId::accepts(d1.kind())) {
         id = QualifiedId(d1).identifier();
         if (reads_template_id() && !id)
             id = syntax::template_declarator_id(d1);
@@ -1441,7 +1453,7 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
         auto type = ConversionFunctionRules(*this).conversion_type(conversion);
         if (type)
             type = ConversionFunctionRules(*this).conversion_function(
-                conversion, *type, parameters);
+                conversion, *type, parameters, place.qualified);
         if (!type) {
             context.drop_parameters(parameters);
             return type.failure();
@@ -1452,7 +1464,7 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
     /* [impl.clang]: S<T>(...) in the class template's definition declares a
        constructor, as before C++20 ([class.ctor]/1 now has the
        injected-class-name alone) */
-    if (id && !qualified_declarator && !reads_template_id() &&
+    if (id && !place.qualified && !reads_template_id() &&
         SyntaxRef(whole).has(SyntaxFact::Constructor) &&
         syntax::is_template_id(id))
         id = syntax::unqualified_name(id).name;
@@ -1465,7 +1477,7 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
         context.drop_parameters(parameters);
         if (!function)
             return function.failure();
-        return composed_declarator(d1, *function, true);
+        return composed_declarator(d1, *function, true, place);
     }
     return DeclaratorMeaning{.id = id,
                              .type = specified,
@@ -1481,7 +1493,8 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
    returns the trailing-return-type's type */
 Analysed<DeclaratorMeaning>
 DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
-                                             Type specified, bool composed)
+                                             Type specified, bool composed,
+                                             DeclaratorPlace place)
 {
     if (composed || specified.qualifiers().any())
         return context.ill_formed(written, "dcl.fct",
@@ -1521,7 +1534,8 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
                            "declaration of a conversion function; put the "
                            "complete type after 'operator'");
     auto parameters = parameters_and_qualifiers(
-        function.parameters_and_qualifiers(), declares_function(d1), effects);
+        function.parameters_and_qualifiers(),
+        declares_function(d1, place.qualified), place, effects);
     if (!parameters)
         return parameters.failure();
     /* [basic.scope.param]/1, [expr.prim.this]/2: the type may name a
@@ -1529,8 +1543,7 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
     auto returns = [&] {
         DeclaratorScope in(
             context, *context.parameter_list(*parameters).declarator_scope(),
-            declarator_object(*parameters));
-        Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Other);
+            declarator_object(*parameters, place));
         Restore<bool> implied(context.typename_implied, true);
         AliasAlignment alias;
         auto named =
@@ -1556,7 +1569,7 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
     with_return.trailing_return = true;
     auto meaning =
         declared_function(written, d1, function.parameters_and_qualifiers(),
-                          *returns, with_return);
+                          *returns, with_return, place);
     if (!meaning)
         return meaning;
     DeclaratorMeaning trailing = *meaning;
@@ -1615,7 +1628,7 @@ DeclarationRules::placeholder_of_virtual(const DeclSpecifiers &specifiers,
  */
 Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
     syntax::ParametersAndQualifiers written, bool declares,
-    Optional<AttributeEffects &> effects)
+    DeclaratorPlace place, Optional<AttributeEffects &> effects)
 {
     /* [basic.scope.param]/1: the names "from [their] point of declaration
        ... to the end of the" declarator, or of the function's definition
@@ -1624,9 +1637,8 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
     FunctionParameters list = context.parameters_start();
     {
         EnteredScope in(context, region);
-        Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Other);
-        Restore<bool> qualified(qualified_declarator, false);
-        auto clause = parameter_clause(SyntaxRef(written), list);
+        auto clause =
+            parameter_clause(SyntaxRef(written), list, place.immediate);
         if (!clause)
             return clause.failure();
         list = *clause;
@@ -1683,7 +1695,7 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
         dynamic_exceptions(removed, list);
     if (written.noexcept_specifier())
         if (Checked specified = noexcept_specifier(written.noexcept_specifier(),
-                                                   list, declares);
+                                                   list, declares, place);
             !specified)
             return specified.failure();
     return list;
@@ -1693,7 +1705,8 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
    parameters-and-qualifiers or a requirement-parameter-list), its
    parameters appended to `list` */
 Analysed<FunctionParameters>
-DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
+DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list,
+                                   bool immediate)
 {
     ScratchFrame<syntax::ParameterDeclaration> declarations(context.scratch);
     bool variadic = syntax::parameter_declarations(written, &declarations);
@@ -1713,7 +1726,8 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
             pack = static_cast<bool>(adjoining);
         /* [ext:clang_vla]: a parameter's bounds, evaluated on entry */
         BoundsCollector bounds(context);
-        auto declared = parameter_declaration(declaration, list, pack);
+        auto declared =
+            parameter_declaration(declaration, list, pack, immediate);
         if (context.in_template()) {
             if (declared && bounds.any_variable()) {
                 refused_one.add(context.not_yet(
@@ -1796,10 +1810,11 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
    analysed where it is written, checked here and converted by each call
    that uses it */
 Analysed<Expression> DeclarationRules::default_argument(SyntaxElement written,
-                                                        Type type)
+                                                        Type type,
+                                                        bool immediate)
 {
-    Restore<bool> immediate(context.nesting.immediate,
-                            context.nesting.immediate || immediate_arguments);
+    Restore<bool> in_immediate(context.nesting.immediate,
+                               context.nesting.immediate || immediate);
     Restore<Optional<Scope>> of(context.within.default_argument_of,
                                 context.scope());
     Restore<bool> analysing(context.within.in_default_argument, true);
@@ -1874,7 +1889,7 @@ static void append_written(Context &context, DiagnosticText &out,
 }
 
 Checked DeclarationRules::defines_no_type(SyntaxElement written,
-                                          const char *where)
+                                          const char *where, bool prototype)
 {
     SyntaxElement defined;
     if (written)
@@ -1901,7 +1916,7 @@ Checked DeclarationRules::defines_no_type(SyntaxElement written,
                                   where);
     }
     auto owner = context.scope().outside_template_parameters().owner();
-    if (owner && !prototype_scope)
+    if (owner && !prototype)
         if (owner->as_class() || !(owner->name() == Name(0)))
             context.format(shown, "{}::", *owner);
     append_written(context, shown, name);
@@ -1915,18 +1930,21 @@ Checked DeclarationRules::defines_no_type(SyntaxElement written,
    declarator's), its declarator-id if it has one and whether it declares a
    pack */
 Analysed<DeclaratorMeaning>
-DeclarationRules::parameter_declarator(SyntaxElement written, Type specified)
+DeclarationRules::parameter_declarator(SyntaxElement written, Type specified,
+                                       bool immediate,
+                                       Optional<AttributeEffects &> parameter)
 {
     if (TrailingAbstractDeclarator::accepts(written.kind())) {
-        auto abstract =
-            trailing_type(specified, TrailingAbstractDeclarator(written));
+        auto abstract = trailing_type(
+            specified, TrailingAbstractDeclarator(written), parameter);
         if (!abstract)
             return abstract.failure();
         return DeclaratorMeaning{
             .type = *abstract, .parameters = {}, .trailing_return = true};
     }
     if (syntax::PtrAbstractDeclarator::accepts(written.kind())) {
-        auto abstract = abstract_declarator(written, specified);
+        auto abstract =
+            abstract_declarator(written, specified, false, parameter);
         if (!abstract)
             return abstract.failure();
         return DeclaratorMeaning{.type = *abstract, .parameters = {}};
@@ -1934,16 +1952,17 @@ DeclarationRules::parameter_declarator(SyntaxElement written, Type specified)
     if (!syntax::Declarator::accepts(written.kind()))
         return context.not_yet(written, syntax_kind_subclause(written.kind()),
                                syntax_kind_name(written.kind()));
-    Restore<bool> packs(pack_declarator, true);
-    auto meaning = composed_declarator(written, specified, false);
+    auto meaning = composed_declarator(
+        written, specified, false,
+        {.pack = true, .immediate = immediate, .parameter = parameter});
     if (!meaning)
         return meaning;
     if (Checked checked = attributes(context, meaning->attributes,
                                      AttributeSubject::Parameter);
         !checked)
         return checked.failure();
-    if (parameter_effects)
-        parameter_effects->merge(meaning->effects);
+    if (parameter)
+        parameter->merge(meaning->effects);
     else if (Checked checked = no_effects(context, meaning->effects); !checked)
         return checked.failure();
     if (!meaning->function)
@@ -2075,6 +2094,8 @@ struct DeclarationRules::WrittenParameter {
     /* its declarator-id, and whether it declares a parameter pack */
     SyntaxElement id;
     bool pack = false;
+    /* DeclaratorPlace::immediate, of the function's */
+    bool immediate = false;
     Parameter made;
 };
 
@@ -2086,7 +2107,8 @@ Checked DeclarationRules::declared_parameter(WrittenParameter &p,
     /* (a nested declarator's parameters invent none) */
     auto meaning = [&] {
         Restore<Optional<TemplateParameterPosition>> own(invented, none_value);
-        return parameter_declarator(p.parts.declarator, p.specified);
+        return parameter_declarator(p.parts.declarator, p.specified,
+                                    p.immediate, p.taken);
     }();
     if (!meaning)
         return meaning.failure();
@@ -2258,7 +2280,8 @@ Checked DeclarationRules::parameter_default(WrittenParameter &p,
                                  .function = none_value,
                                  .around = none_value});
     else {
-        auto value = default_argument(p.parts.default_argument, p.made.type);
+        auto value = default_argument(p.parts.default_argument, p.made.type,
+                                      p.immediate);
         if (!value)
             return value.failure();
         p.made.default_argument = *value;
@@ -2269,14 +2292,12 @@ Checked DeclarationRules::parameter_default(WrittenParameter &p,
 Analysed<bool>
 DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
                                         FunctionParameters &list,
-                                        bool adjoining)
+                                        bool adjoining, bool immediate)
 {
     /* [dcl.fct]/3: "The optional attribute-specifier-seq in a
        parameter-declaration appertains to the parameter" */
     /* (GNU's among the specifiers and after a ptr-operator too) */
     AttributeEffects taken;
-    Restore<Optional<AttributeEffects &>> of_parameter(parameter_effects,
-                                                       taken);
     if (Checked checked = attributes(context, written.attribute_specifier_seq(),
                                      AttributeSubject::Parameter, taken);
         !checked)
@@ -2298,13 +2319,10 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
     if (invented)
         generic = syntax::placeholder_parameter(written);
     /* [dcl.fct]/13 (clang's words) */
-    {
-        Restore<bool> prototype(prototype_scope, true);
-        if (Checked checked = defines_no_type(written.decl_specifier_seq(),
-                                              "a parameter type");
-            !checked)
-            return checked.failure();
-    }
+    if (Checked checked = defines_no_type(written.decl_specifier_seq(),
+                                          "a parameter type", true);
+        !checked)
+        return checked.failure();
     if (Checked named = names_parameter_type(written); !named)
         return named.failure();
     DeclSpecifiers specifiers{.placeholder_allowed = true};
@@ -2314,10 +2332,10 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
     Restore<const char *> place(placeholder_place, "in function prototype");
     if (generic || syntax::has_trailing_return(written))
         type = decl_specifier_seq(written.decl_specifier_seq(), true,
-                                  specifiers, alias);
+                                  specifiers, alias, taken);
     else
         type = decl_specifier_seq(written.decl_specifier_seq(), true,
-                                  none_value, alias);
+                                  none_value, alias, taken);
     if (generic)
         taken.merge(specifiers.effects);
     if (!type)
@@ -2328,6 +2346,7 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
                        .alias = alias,
                        .taken = taken,
                        .id = {},
+                       .immediate = immediate,
                        /* (an unnamed parameter is where its omitted declarator
                           would be) */
                        .made = {.type = *type,
@@ -2371,11 +2390,13 @@ bool DeclarationRules::keep_aliases(syntax::ParameterDeclaration written,
     Diagnostics::Trap trap(context);
     Restore<bool> kept(context.keeps_aliases, true);
     uint32_t obliged = context.obligations.size();
-    auto type = decl_specifier_seq(written.decl_specifier_seq(), true);
+    AttributeEffects again;
+    auto type = decl_specifier_seq(written.decl_specifier_seq(), true,
+                                   none_value, none_value, again);
     SyntaxElement around =
         syntax::parameter_declaration_parts(written).declarator;
     if (type && around) {
-        auto meaning = parameter_declarator(around, *type);
+        auto meaning = parameter_declarator(around, *type, false, again);
         if (meaning)
             type = meaning->type;
         else

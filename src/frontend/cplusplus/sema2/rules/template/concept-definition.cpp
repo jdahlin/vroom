@@ -347,8 +347,9 @@ Checked ConstraintRules::trailing_constraint(SyntaxElement written,
         if (auto declared =
                 context.parameter_list(meaning.parameters).declarator_scope())
             region = *declared;
-        DeclaratorScope in(context, region,
-                           rules.declarator_object(meaning.parameters));
+        DeclaratorScope in(
+            context, region,
+            rules.declarator_object(meaning.parameters, meaning.place));
         if (Checked checked =
                 TemplateParameterRules(rules).invented_constraints(
                     head->placeholders, head->parameters, constraints);
@@ -372,8 +373,9 @@ Checked ConstraintRules::trailing_constraint(SyntaxElement written,
         if (auto declared =
                 context.parameter_list(meaning.parameters).declarator_scope())
             region = *declared;
-        DeclaratorScope in(context, region,
-                           rules.declarator_object(meaning.parameters));
+        DeclaratorScope in(
+            context, region,
+            rules.declarator_object(meaning.parameters, meaning.place));
         return clause_expression(syntax::requires_clause_expression(clause));
     }();
     if (!analysed) {

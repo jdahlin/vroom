@@ -147,7 +147,8 @@ class TemplateDeclarationRules
     Failures
     no_member_defaults(const ScratchFrame<TemplateParameter> &parameters);
     Analysed<bool> own_head(QualifiedRegion region, SyntaxElement at);
-    Checked function_template_storage(const DeclSpecifiers &specifiers);
+    Checked function_template_storage(const DeclSpecifiers &specifiers,
+                                      bool qualified);
     void
     qualified_class_template(syntax::ClassSpecifier written, ClassHeadName name,
                              syntax::DeclSpecifierSeq specifiers,
@@ -167,7 +168,7 @@ class TemplateDeclarationRules
     void function_template_definition(
         syntax::FunctionDefinition written,
         const ScratchFrame<TemplateParameter> &parameters,
-        TemplateConstraints constraints);
+        TemplateConstraints constraints, bool qualified);
     /* [temp.class] */
     void class_template(syntax::DeclSpecifierSeq specifiers,
                         const ScratchFrame<TemplateParameter> &parameters,

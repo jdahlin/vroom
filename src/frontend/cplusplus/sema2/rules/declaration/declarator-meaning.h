@@ -10,6 +10,34 @@
 namespace cplusplus::sema2
 {
 
+/* whose declarator is analysed: a member's own, in its class, or a friend's;
+   Other a typedef-name's too */
+enum class DeclaratorOf : uint8_t {
+    Other,
+    Typedef,
+    Friend,
+    NonStaticMember,
+    StaticMember,
+};
+
+/* [dcl.meaning]: what a declaration knows of its declarator before it is
+   read.  A parameter's declarator, a type-id and a trailing return type are
+   declarators of their own: each starts from the defaults */
+struct DeclaratorPlace {
+    DeclaratorOf of = DeclaratorOf::Other;
+    /* /1: its declarator-id is qualified, and analysis is in the scope that
+       its nested-name-specifier nominates */
+    bool qualified = false;
+    /* [dcl.fct]/21: a parameter's, which may declare a pack */
+    bool pack = false;
+    /* [expr.const]/13: of an immediate function, whose parameter scope is an
+       immediate function context: its default arguments are in it */
+    bool immediate = false;
+    /* a parameter's: what its attributes, those of its ptr-operators too,
+       ask */
+    Optional<AttributeEffects &> parameter;
+};
+
 /* [dcl.meaning]: what a declarator declares, so far a name or "D1 ( )", a
    function of no parameters */
 struct DeclaratorMeaning {
@@ -53,6 +81,8 @@ struct DeclaratorMeaning {
     bool pack = false;
     /* [dcl.decl]/4: a function's trailing requires-clause */
     Optional<Expression> trailing_requires_clause;
+    /* what was known of it before it was read */
+    DeclaratorPlace place;
 };
 
 /* [dcl.attr.grammar]/5: the attributes of the entity a declarator

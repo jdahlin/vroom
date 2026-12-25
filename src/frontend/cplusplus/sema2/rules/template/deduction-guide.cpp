@@ -114,8 +114,7 @@ void TemplateDeclarationRules::deduction_guide(
     } else {
         specifiers.explicit_ = parts.explicit_;
     }
-    auto list =
-        rules.parameters_and_qualifiers(parts.parameters, false, none_value);
+    auto list = rules.parameters_and_qualifiers(parts.parameters, false);
     if (!list)
         return;
     /* [ext:clang_later_edition_features] CWG2707 */

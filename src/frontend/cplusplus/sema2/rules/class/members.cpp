@@ -510,9 +510,8 @@ void MemberRules::member_declarator(SyntaxElement member,
         (void)rules.typedef_name(parts.declarator, type, flags);
         return;
     }
-    Restore<DeclaratorOf> of(rules.declarator_of,
-                             rules.declarator_of_member(flags));
-    auto meaning = rules.declarator(parts.declarator, type);
+    auto meaning = rules.declarator(parts.declarator, type,
+                                    {.of = rules.declarator_of_member(flags)});
     if (!meaning)
         return;
     meaning = FunctionRules(rules).through_function_type(*meaning);
@@ -852,10 +851,9 @@ void MemberRules::member_function_definition(
                                                true, specifiers);
     if (!return_type)
         return;
-    Restore<DeclaratorOf> of(rules.declarator_of,
-                             rules.declarator_of_member(specifiers));
     auto meaning =
-        rules.declarator(syntax::function_declarator(written), *return_type);
+        rules.declarator(syntax::function_declarator(written), *return_type,
+                         {.of = rules.declarator_of_member(specifiers)});
     if (!meaning)
         return;
     /* [class.spaceship]/2: a defaulted <=> may return auto, deduced once
@@ -1249,8 +1247,6 @@ void MemberRules::constructor_declaration(
                 syntax::list_items(many, &declarators);
             },
         });
-    Restore<DeclaratorOf> of(rules.declarator_of,
-                             DeclaratorOf::NonStaticMember);
     for (SyntaxElement member : declarators) {
         SyntaxElement requires_clause = syntax::member_requires_clause(written);
         /* (a destructor's virt-specifiers: ~C() override) */
@@ -1279,7 +1275,8 @@ void MemberRules::constructor_declaration(
             written_declarator = parts.declarator;
         }
         auto meaning = rules.declarator(
-            written_declarator, Type::fundamental(FundamentalType::Void));
+            written_declarator, Type::fundamental(FundamentalType::Void),
+            {.of = DeclaratorOf::NonStaticMember});
         if (!meaning)
             continue;
         if (!rules.names_typeless(true, *meaning)) {

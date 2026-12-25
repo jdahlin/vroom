@@ -224,9 +224,8 @@ void FriendRules::friend_declaration(
             continue;
         }
         SyntaxElement gnu = syntax::gnu_declarator(member);
-        Restore<DeclaratorOf> of(rules.declarator_of, DeclaratorOf::Friend);
-        auto meaning =
-            rules.declarator(syntax::declarator_of_gnu(member), type);
+        auto meaning = rules.declarator(syntax::declarator_of_gnu(member), type,
+                                        {.of = DeclaratorOf::Friend});
         if (!meaning)
             continue;
         meaning = entity_attributes(context, {}, flags.effects, gnu, *meaning,
@@ -348,7 +347,6 @@ void FriendRules::friend_member(SyntaxElement written, SyntaxElement id,
     if (auto owner = region->owner(); of_region && !dependent_class && owner)
         if (auto of = owner->as_class(); of && of->is_pattern())
             dependent_class = Type::of_class(*of);
-    Restore<bool> qualified(rules.qualified_declarator, of_region);
     SyntaxElement gnu = syntax::gnu_declarator(written);
     auto meaning = [&] {
         /* (an unqualified one's names are those of the class) */
@@ -358,7 +356,8 @@ void FriendRules::friend_member(SyntaxElement written, SyntaxElement id,
             names.region = *region;
         Restore<Optional<Context::FriendDeclarator>> friend_(
             context.friend_declarator, names);
-        return rules.declarator(syntax::declarator_of_gnu(written), type);
+        return rules.declarator(syntax::declarator_of_gnu(written), type,
+                                {.qualified = of_region});
     }();
     access.collected();
     if (meaning)
@@ -788,8 +787,8 @@ Checked FriendRules::instantiated_friend(Substitution &substitution, Class made,
                               .function = true,
                               .names_constructor =
                                   pattern.name().is_constructor(),
-                              .parameters = **parameters};
-    Restore<bool> qualified(rules.qualified_declarator, kept.qualified);
+                              .parameters = **parameters,
+                              .place = {.qualified = kept.qualified}};
     Optional<CheckedSpan<const TemplateArgument>> explicit_;
     if (kept.arguments != 0)
         explicit_ = given.span();

@@ -26,8 +26,6 @@ namespace cplusplus::sema2
 Analysed<Type>
 ConversionFunctionRules::conversion_type(ConversionFunctionId written)
 {
-    Restore<DeclaratorOf> of(rules.declarator_of, DeclaratorOf::Other);
-    Restore<bool> qualified(rules.qualified_declarator, false);
     /* [impl.clang]: `operator T::R` takes T::R as a type wherever it is
        written */
     Restore<bool> implied(context.typename_implied, true);
@@ -55,7 +53,8 @@ ConversionFunctionRules::conversion_type(ConversionFunctionId written)
    the form conversion-function-id"; /3: "The conversion-type-id shall not
    represent a function type nor an array type."  clang's words */
 Analysed<Type> ConversionFunctionRules::conversion_function(
-    ConversionFunctionId written, Type type, FunctionParameters parameters)
+    ConversionFunctionId written, Type type, FunctionParameters parameters,
+    bool qualified)
 {
     Scope around = context.scope().outside_template_parameters();
     auto owner = around.owner();
@@ -81,7 +80,7 @@ Analysed<Type> ConversionFunctionRules::conversion_function(
     /* /6: "A conversion function template shall not have a deduced return
        type ([dcl.spec.auto])." */
     if (type.has_placeholder() && context.scope().is_template_parameters() &&
-        !rules.qualified_declarator)
+        !qualified)
         return context.ill_formed(written, "class.conv.fct",
                                   "'auto' not allowed in declaration of "
                                   "conversion function template");

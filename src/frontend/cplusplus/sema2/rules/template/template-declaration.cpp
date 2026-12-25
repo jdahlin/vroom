@@ -558,8 +558,6 @@ TemplateDeclarationRules::member_function_template_declared(
     SyntaxElement gnu = syntax::gnu_declarator(declarator_written);
     declarator_written = syntax::declarator_of_gnu(declarator_written);
     Restore<bool> template_ids(rules.instantiating, true);
-    Restore<DeclaratorOf> of(rules.declarator_of,
-                             rules.declarator_of_member(specifiers));
     /* [dcl.meaning]/1: a friend member of a class or namespace */
     Optional<Scope> region;
     if (QualifiedId id = syntax::qualified_declarator_id(declarator_written);
@@ -594,18 +592,17 @@ TemplateDeclarationRules::member_function_template_declared(
         return none_value;
     }
     auto meaning = [&] {
-        Restore<bool> qualified(rules.qualified_declarator,
-                                static_cast<bool>(region));
         Optional<Context::FriendDeclarator> names;
         if (region)
             names = Context::FriendDeclarator{
                 .granting = *context.scope().enclosing(), .region = *region};
         Restore<Optional<Context::FriendDeclarator>> friend_(
             context.friend_declarator, names);
-        Restore<bool> consteval_(rules.immediate_arguments,
-                                 specifiers.constexpr_.kind ==
-                                     ConstexprKind::Consteval);
-        return rules.declarator(declarator_written, *return_type);
+        return rules.declarator(declarator_written, *return_type,
+                                {.of = rules.declarator_of_member(specifiers),
+                                 .qualified = static_cast<bool>(region),
+                                 .immediate = specifiers.constexpr_.kind ==
+                                              ConstexprKind::Consteval});
     }();
     if (!meaning || !rules.return_placeholder(specifiers, *meaning))
         return none_value;
@@ -1099,9 +1096,9 @@ Checked TemplateDeclarationRules::explicitly_instantiated_function(
         target = *nominated;
     }
     EnteredScope entered(context, target);
-    Restore<bool> qualified(rules.qualified_declarator,
-                            static_cast<bool>(qualified_id));
-    auto meaning = rules.declarator(declarator_written, returns);
+    auto meaning =
+        rules.declarator(declarator_written, returns,
+                         {.qualified = static_cast<bool>(qualified_id)});
     access.waived();
     if (!meaning)
         return meaning.failure();
@@ -1717,8 +1714,8 @@ void TemplateDeclarationRules::templated_simple_declaration(
         around = head_scope(*nominated);
     }
     EnteredScope in_head(context, around);
-    Restore<bool> qualified(rules.qualified_declarator, static_cast<bool>(id));
-    auto meaning = rules.declarator(parts.declarator, *type);
+    auto meaning = rules.declarator(parts.declarator, *type,
+                                    {.qualified = static_cast<bool>(id)});
     access.collected();
     if (!meaning || !rules.return_placeholder(specifiers, *meaning))
         return;
@@ -1747,7 +1744,7 @@ void TemplateDeclarationRules::templated_simple_declaration(
                             "an initializer of a function declarator");
             return;
         }
-        if (!function_template_storage(specifiers))
+        if (!function_template_storage(specifiers, meaning->place.qualified))
             return;
         /* (the templated declarations are recovery points, as
            declaration()'s: a failure is reported, the next one analysed) */
@@ -1804,11 +1801,10 @@ Checked TemplateDeclarationRules::static_member_definition(
         return nominated.failure();
     context.used_by.region = *nominated;
     EnteredScope entered(context, *nominated);
-    Restore<bool> qualified(rules.qualified_declarator, true);
     Scope head = head_scope(*nominated);
     Analysed<DeclaratorMeaning> meaning = [&] {
         EnteredScope in_head(context, head);
-        return rules.declarator(parts.declarator, *type);
+        return rules.declarator(parts.declarator, *type, {.qualified = true});
     }();
     access.collected();
     if (!meaning)
@@ -1885,7 +1881,7 @@ void TemplateDeclarationRules::storage_of_specialization(
    function's; /5: "static" on a member is for its declaration in the class
    ([impl.clang]'s messages) */
 Checked TemplateDeclarationRules::function_template_storage(
-    const DeclSpecifiers &specifiers)
+    const DeclSpecifiers &specifiers, bool qualified)
 {
     if (Checked checked = rules.not_thread_local(specifiers); !checked)
         return checked;
@@ -1900,7 +1896,7 @@ Checked TemplateDeclarationRules::function_template_storage(
     if (rules.specializing_member_template)
         storage_of_specialization(specifiers);
     if (auto owner = context.scope().enclosing()->owner();
-        owner && owner->as_class() && rules.qualified_declarator)
+        owner && owner->as_class() && qualified)
         storage_outside_class(specifiers, *owner->as_class(),
                               DeclarationKind::Function);
     return done;
@@ -2336,9 +2332,9 @@ void TemplateDeclarationRules::templated_function_definition(
                     context.name(syntax::unqualified_name(named).name), *owner);
                 return;
             }
-            Restore<bool> qualified(rules.qualified_declarator, true);
             EnteredScope in_head(context, head_scope(*nominated));
-            function_template_definition(written, parameters, constraints);
+            function_template_definition(written, parameters, constraints,
+                                         true);
             return;
         }
         /* (a class template's member is no function template: its types
@@ -2349,16 +2345,16 @@ void TemplateDeclarationRules::templated_function_definition(
     }
     DeferredAccessCheck access(context);
     access.collected();
-    function_template_definition(written, parameters, constraints);
+    function_template_definition(written, parameters, constraints, false);
 }
 
 void TemplateDeclarationRules::function_template_definition(
     syntax::FunctionDefinition written,
     const ScratchFrame<TemplateParameter> &parameters,
-    TemplateConstraints constraints)
+    TemplateConstraints constraints, bool qualified)
 {
     if (written.virt_specifier_seq() ||
-        (!written.decl_specifier_seq() && !rules.qualified_declarator)) {
+        (!written.decl_specifier_seq() && !qualified)) {
         context.not_yet(written, "temp.pre",
                         "this function template definition");
         return;
@@ -2376,8 +2372,8 @@ void TemplateDeclarationRules::function_template_definition(
         specifiers.typeless = true;
     if (!return_type)
         return;
-    auto meaning =
-        rules.declarator(syntax::function_declarator(written), *return_type);
+    auto meaning = rules.declarator(syntax::function_declarator(written),
+                                    *return_type, {.qualified = qualified});
     context.defer_access = false;
     if (!meaning || !rules.return_placeholder(specifiers, *meaning))
         return;
@@ -2404,7 +2400,7 @@ void TemplateDeclarationRules::function_template_definition(
                            "typedef in a function definition");
         return;
     }
-    if (!function_template_storage(specifiers))
+    if (!function_template_storage(specifiers, meaning->place.qualified))
         return;
     if (!meaning->function) {
         context.not_yet(written.declarator(), "dcl.fct.def.general",
@@ -2414,7 +2410,7 @@ void TemplateDeclarationRules::function_template_definition(
     }
     auto declared =
         function_template_named(*meaning, parameters, constraints, true);
-    if (!declared && rules.qualified_declarator &&
+    if (!declared && qualified &&
         declared.failure().why == Failure::Diagnosed) {
         /* (its body analysed all the same) */
         Function alone = context.declare_hidden_function(
@@ -2823,7 +2819,7 @@ Analysed<Template> TemplateDeclarationRules::function_template_named(
     if (earlier && earlier->is_hidden() && !befriended_in)
         context.reveal(*earlier);
     /* [dcl.meaning]/1 */
-    if (!earlier && rules.qualified_declarator) {
+    if (!earlier && meaning.place.qualified) {
         EnteredScope named(context, around);
         return rules.no_previous_declaration(meaning, true, definition);
     }

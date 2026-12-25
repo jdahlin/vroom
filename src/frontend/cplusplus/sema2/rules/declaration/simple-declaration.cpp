@@ -180,8 +180,8 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
                                "requires-clause");
     }
     Type specified = type;
-    Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Typedef);
-    auto meaning = declarator(parts.declarator, type);
+    auto meaning =
+        declarator(parts.declarator, type, {.of = DeclaratorOf::Typedef});
     if (!meaning)
         return meaning.failure();
     meaning =
@@ -432,14 +432,13 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
                 return counted;
     }
     EnteredScope entered(context, target);
-    Restore<bool> qualified(qualified_declarator,
-                            static_cast<bool>(qualified_id));
     /* [ext:clang_vla] what the declarator writes is evaluated where a
        variable is declared */
-    Restore<bool> consteval_(immediate_arguments, specifiers.constexpr_.kind ==
-                                                      ConstexprKind::Consteval);
     BoundsCollector bounds(context);
-    auto meaning = declarator(parts.declarator, type);
+    auto meaning = declarator(
+        parts.declarator, type,
+        {.qualified = static_cast<bool>(qualified_id),
+         .immediate = specifiers.constexpr_.kind == ConstexprKind::Consteval});
     /* (not what it was before: in a lambda's body the declaration around the
        lambda-expression defers its own names, none of the body's) */
     context.defer_access = false;

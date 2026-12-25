@@ -60,7 +60,7 @@ FunctionRules::function_declarator(const DeclaratorMeaning &meaning,
     if (!declared)
         return declared.failure();
     context.used_by.entity = *declared;
-    if (rules.qualified_declarator &&
+    if (meaning.place.qualified &&
         declared->where() == context.location(meaning.id))
         return rules.no_previous_declaration(meaning, true, false);
     /* (its first declaration: where it was declared) */

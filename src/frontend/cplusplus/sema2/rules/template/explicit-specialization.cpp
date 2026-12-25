@@ -555,10 +555,10 @@ Checked SpecializationRules::explicit_function_specialization(
     if (!target)
         return target.failure();
     EnteredScope entered(context, *target);
-    Restore<bool> qualified(
-        rules.qualified_declarator,
-        static_cast<bool>(syntax::qualified_declarator_id(declarator_written)));
-    auto meaning = rules.declarator(declarator_written, *returns);
+    auto meaning = rules.declarator(
+        declarator_written, *returns,
+        {.qualified = static_cast<bool>(
+             syntax::qualified_declarator_id(declarator_written))});
     access.waived();
     if (meaning)
         meaning = ConstraintRules(rules).constrained(written.requires_clause(),
@@ -676,7 +676,7 @@ SpecializationRules::specialized_function(const DeclaratorMeaning &meaning,
                                "specifiers");
     TemplateDeclarationRules(rules).storage_of_specialization(specifiers);
     if (auto owner = context.scope().owner();
-        owner && owner->as_class() && rules.qualified_declarator)
+        owner && owner->as_class() && meaning.place.qualified)
         TemplateDeclarationRules(rules).storage_outside_class(
             specifiers, *owner->as_class(), DeclarationKind::Function);
     if (!meaning.function)
@@ -833,10 +833,10 @@ Checked SpecializationRules::specialization_declarator(
     if (!target)
         return target.failure();
     EnteredScope entered(context, *target);
-    Restore<bool> qualified(
-        rules.qualified_declarator,
-        static_cast<bool>(syntax::qualified_declarator_id(parts.declarator)));
-    auto meaning = rules.declarator(parts.declarator, *type);
+    auto meaning = rules.declarator(
+        parts.declarator, *type,
+        {.qualified = static_cast<bool>(
+             syntax::qualified_declarator_id(parts.declarator))});
     access.waived();
     if (!meaning)
         return meaning.failure();

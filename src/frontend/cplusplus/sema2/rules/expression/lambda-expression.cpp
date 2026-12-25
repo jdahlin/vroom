@@ -544,7 +544,6 @@ DeclarationRules::lambda_parameters(LambdaDeclarator written,
     /* [basic.scope.param]/1 */
     Scope region = context.parameter_region();
     EnteredScope in(context, region);
-    Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Other);
     /* [temp.res]/5.2.4: "parameter-declaration in a lambda-declarator" */
     Restore<bool> implied(context.typename_implied, true);
     auto parameters = parameter_clause(SyntaxRef(written), list);

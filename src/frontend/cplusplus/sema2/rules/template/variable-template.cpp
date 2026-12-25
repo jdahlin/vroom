@@ -92,7 +92,7 @@ Checked VariableTemplateRules::variable_template(
     if (rules.specializing_member_template)
         TemplateDeclarationRules(rules).storage_of_specialization(specifiers);
     if (auto owner = context.scope().enclosing()->owner();
-        owner && owner->as_class() && rules.qualified_declarator) {
+        owner && owner->as_class() && meaning.place.qualified) {
         TemplateDeclarationRules(rules).storage_outside_class(
             specifiers, *owner->as_class(), DeclarationKind::Variable);
         static_ = false;
@@ -115,7 +115,7 @@ Checked VariableTemplateRules::variable_template(
     /* [depr.static.constexpr]/1: "a constexpr static data member may be
        redundantly redeclared outside the class with no initializer" */
     Optional<Variable> in_class;
-    if (!member && !initializer && rules.qualified_declarator)
+    if (!member && !initializer && meaning.place.qualified)
         in_class = initialized_member(*context.scope().enclosing(), name);
     bool redundant = in_class && in_class->is_constexpr();
     defines = defines && !redundant;
@@ -318,7 +318,7 @@ Checked VariableTemplateRules::explicit_variable_specialization(
         return checked;
     TemplateDeclarationRules(rules).storage_of_specialization(specifiers);
     if (auto owner = of->scope().owner();
-        owner && owner->as_class() && rules.qualified_declarator)
+        owner && owner->as_class() && meaning.place.qualified)
         TemplateDeclarationRules(rules).storage_outside_class(
             specifiers, *owner->as_class(), DeclarationKind::Variable);
     if (SpecializationRules(rules).kept_by_class_template(*of)) {
@@ -512,8 +512,7 @@ Checked VariableTemplateRules::explicitly_instantiated_variable(
     if (definition)
         wanted = Explicitly::Instantiated;
     if (Checked may = TemplateDeclarationRules(rules).may_instantiate(
-            id, *made, made->explicitly(), rules.qualified_declarator,
-            definition);
+            id, *made, made->explicitly(), meaning.place.qualified, definition);
         !may)
         return may;
     if (made->explicitly() == Explicitly::Specialized)

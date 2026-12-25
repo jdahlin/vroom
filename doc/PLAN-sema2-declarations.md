@@ -1,8 +1,8 @@
 # PLAN-sema2-declarations: split DeclarationRules by ownership
 
 Status (2026-12-25): D0, D1, D3 and D4 done.  D2 and D6: the methods have
-moved, their state has not.  D5 and D7 are not started; "What is left" below
-lists the fields.  `declarations.h`: 1,435 lines before D1, 1,187 after it,
+moved, their state has not.  D5 done but for one field that is a variable's
+("D5 results").  D7 is not started; "What is left" below lists the fields.  `declarations.h`: 1,435 lines before D1, 1,187 after it,
 1,793 on 2026-12-25 before D3, 700 now.
 
 ## Problem
@@ -219,6 +219,28 @@ and is its friend:
 - The tree grew by 1,100 lines: 25 headers, their includes, and calls
   that name the owner.
 
+## D5 results
+
+- `DeclaratorPlace` (`declarator-meaning.h`) is what a declaration knows of
+  its declarator before it is read: whose it is, whether its declarator-id
+  is qualified, whether it may declare a pack, whether it is an immediate
+  function's, and what takes a parameter's attributes.  It is an argument of
+  `declarator`; six fields are gone, and the 31 guards that set them.
+- A nested declarator starts from the defaults.  Nothing has to be reset for
+  a parameter's, a trailing return type's or a conversion-type-id.
+- `DeclaratorMeaning::place` keeps it for what is read after the declarator:
+  the trailing requires-clause, and the checks of qualified declarations.
+- One rule had depended on when a field was restored: a friend has no `this`
+  in its trailing requires-clause.  It is written out now
+  (`sema2-friend-template-qualified`).
+- One message changed: an attribute in a template argument of a parameter's
+  type is refused as in any type; it had been taken for the parameter's.
+- Objects and diagnostics of 5,994 C++ tests are byte for byte as before, at
+  `-O0` and `-O2`.
+- Front end, the 20 largest programs of `test/cxx/run` that compile: 1,448.9 M
+  instructions before, 1,449.2 M after (+0.02 %).  Allocations, stack and the
+  rebuild were not measured.
+
 ## What is left
 
 The 15 owners in the table, `LambdaRules` and `DeferredMembers` are friends
@@ -227,9 +249,8 @@ of `DeclarationRules` because they read or set these fields.  Each is a change o
 | step | fields |
 |---|---|
 | D2 | `heads`, `abbreviated_head`, `invented`, `instantiating`, `specialization_heads`, `specialization_head`, `specializing_member_template`, `first_member_head`, `member_head` |
-| D5 | `declarator_of`, `qualified_declarator`, `pack_declarator`, `parameter_effects`, `prototype_scope`, `static_member_declaration`, `immediate_arguments` |
 | D6 | `deduces_class`, `needs_typename`, `placeholder_place`, `trailing_placeholder`, `specifiers_written`, `specifiers_type` |
-| D7 | `deferred_members` (the reference to the outermost class's work), `module_missing`, and the layering check |
+| D7 | `static_member_declaration` (an argument of `variable_definition`), `deferred_members` (the reference to the outermost class's work), `module_missing`, and the layering check |
 
 D3's "no references to deferred work" is not met to the letter: one reference
 stays, since a nested class defers to the outermost one.
