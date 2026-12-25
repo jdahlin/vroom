@@ -287,9 +287,7 @@ bool CrateLowering::write_static_value(Expression &e, Type *t, uint64_t at,
         }
         return write_constant(e, t, at, out);
     case Expression::Kind::Constant:
-        if (e.is_evaluated && e.evaluated_for == instance)
-            return copy_constant(e.evaluated, out, at);
-        return write_evaluated(*e.left, t, at, out);
+        return copy_constant(block_symbol(e), out, at);
     case Expression::Kind::Call:
         if (!e.variant)
             return false;
@@ -451,6 +449,26 @@ bool CrateLowering::known_data(Expression &e, cc::RawData &data, uint64_t &at)
     return true;
 }
 
+/* whether what a struct expression takes from its base has such a part */
+bool CrateLowering::base_has(Expression &e, Part part)
+{
+    cc::RawData data{};
+    uint64_t at = 0;
+    if (!known_data(*e.left, data, at))
+        return value_has(*e.left, part);
+    const List<FieldLayout> &fields = program.layout_of(e.type).variants[0];
+    bool found = false;
+    for (uint32_t i = 0; i < fields.count; i++) {
+        bool is_given = false;
+        for (const FieldValue &f : e.fields)
+            is_given = is_given || f.name == e.variant->fields[i].name;
+        found = found ||
+                (!is_given &&
+                 data_has(fields[i].type, at + fields[i].offset, data, part));
+    }
+    return found;
+}
+
 /* whether e's value has such a part, for all that is known */
 bool CrateLowering::value_has(Expression &e, Part part)
 {
@@ -478,7 +496,7 @@ bool CrateLowering::value_has(Expression &e, Part part)
     case Expression::Kind::Struct:
         for (const FieldValue &f : e.fields)
             found = found || value_has(*f.value, part);
-        return found || (e.left && value_has(*e.left, part));
+        return found || (e.left && base_has(e, part));
     case Expression::Kind::Block:
         return !e.block->statements.empty() || !e.block->tail ||
                value_has(*e.block->tail, part);

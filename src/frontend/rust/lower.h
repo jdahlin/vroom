@@ -78,6 +78,7 @@ class CrateLowering
     bool value_has(Expression &e, Part part);
     bool is_shareable(Expression &e);
     Symbol block_symbol(Expression &e);
+    bool base_has(Expression &e, Part part);
     bool known_data(Expression &e, cc::RawData &data, uint64_t &at);
     Symbol symbol_named(Expression &e);
     uint32_t variant_in(Type *t, uint64_t at, const cc::RawData &data);

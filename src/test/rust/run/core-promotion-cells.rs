@@ -24,7 +24,18 @@ const OWNED: (Option<Box<D>>, Option<&'static u8>, u8) = {
 };
 const FULL: (Cell<u32>, u32) = (Cell::new(1), 4);
 const HALF: [Option<Cell<u32>>; 2] = [None, Some(Cell::new(3))];
+struct C {
+    c: Option<Cell<u32>>,
+    n: u32,
+}
+const CF: C = C {
+    c: Some(Cell::new(1)),
+    n: 2,
+};
 
+fn base() -> &'static C {
+    &C { c: None, ..CF }
+}
 fn none() -> &'static Option<Cell<u32>> {
     &None
 }
@@ -59,13 +70,17 @@ fn bump(c: &Cell<u32>) -> u32 {
 fn main() {
     let a = (none(), both(), pair(), list(), one());
     let b = (shared(), owned(), twice());
+    let d = base();
     println!("{}", stomp());
     println!("{} {} {}", a.0.is_none(), a.1.0.is_none(), a.1.1);
     println!("{} {}", a.2.0.is_none(), a.2.1);
     println!("{} {}", a.3[0].is_none(), a.4.is_none());
     println!("{} {}", b.0.is_none(), b.1.0.is_none());
     println!("{:?} {} {}", b.1.1, b.1.2, b.2.is_none());
+    println!("{} {}", d.c.is_none(), d.n);
     for _ in 0..2 {
+        println!("{}", bump(C { n: 5, ..CF }.c.as_ref().unwrap()));
+        println!("{}", bump((&C { n: 5, ..CF }).c.as_ref().unwrap()));
         let (r, s, t, u) = (&FULL, &&FULL, &&(FULL, 1), &HALF);
         println!("{} {}", bump(&r.0), bump(&s.0));
         println!("{} {}", bump(&t.0.0), bump(u[1].as_ref().unwrap()));

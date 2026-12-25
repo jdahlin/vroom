@@ -1,3 +1,6 @@
 constant-block-once.rs:7:12: error: constant evaluation is taking a long time
     7 |     &const {
       |            ^
+constant-block-once.rs:21:15: error: constant evaluation is taking a long time
+   21 |         const {
+      |               ^

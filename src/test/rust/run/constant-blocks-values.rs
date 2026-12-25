@@ -34,12 +34,32 @@ fn both<T: Number>() -> u32 {
     };
     y * 100 + r.0 * 10 + r.1
 }
+fn in_closure<T: Number>() -> u32 {
+    let c = |n: u32| {
+        let r = &const {
+            let x = T::V * 10;
+            x
+        };
+        *r + n
+            + const {
+                let y = T::V;
+                y
+            }
+    };
+    c(1)
+}
+fn three() -> u32 {
+    3
+}
 const fn empty(n: u32) -> (Option<D>, u32) {
     (None, n)
 }
 fn main() {
     println!("{} {}", borrowed::<A>(), borrowed::<B>());
     println!("{} {} {}", both::<A>(), both::<B>(), both::<A>());
+    println!("{} {} {}", in_closure::<A>(), in_closure::<B>(), in_closure::<A>());
+    let r = &(const { empty(7) }, three());
+    println!("{} {}", r.0.1, r.1);
     for _ in 0..2 {
         let d = const {
             let x = D(3);
