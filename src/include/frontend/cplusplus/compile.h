@@ -35,8 +35,6 @@ struct CplusplusCompileOptions {
     /* the unit is analysed by sema2 (doc/PLAN-sema2.md), else by the old
        analysis: driver/job.cpp's uses_sema2 decides */
     bool sema2;
-    /* ... the old one, because of -g alone */
-    bool old_for_debug_info;
     /* clang's predefined macros and the command line's -D/-U/-include, as
        #define/#undef/#include lines (the driver's predefine text) */
     const char *predefines;

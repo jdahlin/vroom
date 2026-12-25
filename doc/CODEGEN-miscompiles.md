@@ -1428,3 +1428,32 @@ Template:
   `Substitution::default_argument` takes the called instance's.  `cxx/run/sema2-lambda-default-in-template.cpp` counts and compares
   the symbols.
 - **Class**: a pattern's expression used for the instance's own.
+### 2026-12-25 A store through an address computed as an integer is not seen (vectorizer)
+- **Symptom**: found by reading SPEC-vir 6.7 against the passes: at `-O2` and `-O3` a load behind a vectorized loop's stores
+  gave what was there before them.
+- **Reduced**: `loop` of `vcc/integer_address_sums.c`: `*(int *)(A + 4 * i)` with `A` the address of `a` as an integer, running
+  on into `b`, and a load of `b[3]` around it.
+- **Root cause**: the vectorizer advanced every address with `ptradd`, also `i2p(p2i $a + 4i)`.  A `ptradd` stays in the
+  object of its base, a sum of integers does not.  When `i2p(p2i $a)` was folded to `$a`, the stores were `$a`'s alone, and the load of
+  `b` left the loop.
+- **Why nothing caught it**: the fold runs behind the vectorizer only when factoring changed something; virprove's rules had no loops
+  (doc/PLAN-vir-alive2.md, step A2); no run test reached one object from another's address.
+- **Fix and test**: `address_advance` adds to the number and makes a pointer of the sum.  `vcc/integer_address_sums.c` fails without the
+  fix at `-O2` and `-O3`.
+- **Class**: new: provenance made narrower than the source's.
+- **Structure**: a proof of each loop pass (A2).
+
+### 2026-12-25 `(long)a + d` is `a`'s address plus d (C)
+- **Symptom**: as above, at `-O1`: a store through `(int *)((long)a + d)` that reaches `b` was not seen by the load of `b`.
+- **Reduced**: `local` and `global` of `vcc/integer_address_sums.c`.
+- **Root cause**: the walker's cast of a pointer to an integer emitted nothing, so the value kept the type `ptr`, and
+  `virbuild_bin` takes an addition with a `ptr` for pointer arithmetic.  The C++ builder makes a `p2i`.
+- **Why nothing caught it**: at `-O2` other passes happened to run in an order that hid it; the C++ tests take the other builder.
+- **Fix and test**: the cast makes the number (`virbuild_number`), and so does arithmetic on a symbol's address.  The same test fails
+  without the fix at `-O1`.
+- **Class**: new: provenance made narrower than the source's.
+- **Structure**: the value's type comes from the source's type, not from how the value was made (PLAN-cxx-vir.md: the walker goes).
+- **The review of the fix** found two ways past it: a symbol's address as the *index* of a pointer's sum
+  (`(char *)d + (unsigned long)a`), which the builder swapped into `ptradd @a, d`, and one that was in a register already
+  (`(u = (unsigned long)a) + d`).  Sums of integers now make both operands numbers, whatever they are, and a pointer's own sums
+  have a function of their own (`walk_pointer_offset_t`), where only the index is made one.

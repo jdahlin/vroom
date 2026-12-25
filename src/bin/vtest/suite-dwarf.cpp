@@ -108,10 +108,11 @@ bool dwarf_verify(const char *base, const char *name, char **detail)
 
 void collect_directory(const Host &h, const Options &o, Collector &collector,
                        const char *target, const char *label,
-                       const char *directory)
+                       const char *directory, const char *suffix,
+                       const char *level)
 {
     char **names = nullptr;
-    int n = directory_names(directory, ".c", &names);
+    int n = directory_names(directory, suffix, &names);
     for (int i = 0; i < n; i++) {
         char *path = text_format("%s/%s", directory, names[i]);
         const char *key = text_format("%s/%s/%s", target, label, names[i]);
@@ -121,27 +122,34 @@ void collect_directory(const Host &h, const Options &o, Collector &collector,
         if (!wanted)
             continue;
         Test &test =
-            collector.test(text_format("%s/%s/%s", target, label, names[i]))
+            collector
+                .test(text_format("%s/%s/%s%s", target, label, names[i], level))
                 .source(path)
                 .directory(directory);
         const char *include =
             text_format("%s/src/test/rt/include", h.source_root);
+        /* (C, as before, at the driver's default level: -O0) */
+        const char *level_option = "-O0";
+        if (*level)
+            level_option = level + 1;
         const char *triple = text_format("--target=%s", target);
         /* the four compiles; @OBJECT@ without -g, @ALT_OBJECT@ with it, @ASSEMBLY@ its -S text, @THIRD_OBJECT@ that assembled */
-        test.probe({.argv = {"v++", "-w", "-ffreestanding", triple, "-I",
-                             include, "-c", names[i], "-o", "@OBJECT@"},
-                    .expectation = "",
-                    .skip_if_fails = true});
         test.probe(
-            {.argv = {"v++", "-w", "-ffreestanding", triple, "-I", include,
-                      "-g", "-c", names[i], "-o", "@ALT_OBJECT@"},
+            {.argv = {"v++", "-w", "-ffreestanding", level_option, triple, "-I",
+                      include, "-c", names[i], "-o", "@OBJECT@"},
+             .expectation = "",
+             .skip_if_fails = true});
+        test.probe(
+            {.argv = {"v++", "-w", "-ffreestanding", level_option, triple, "-I",
+                      include, "-g", "-c", names[i], "-o", "@ALT_OBJECT@"},
              .expectation = ""});
-        test.probe({.argv = {"v++", "-w", "-ffreestanding", triple, "-I",
-                             include, "-g", "-S", names[i], "-o", "@ASSEMBLY@"},
-                    .expectation = ""});
         test.probe(
-            {.argv = {"v++", "-w", "-ffreestanding", triple, "-I", include,
-                      "-c", "@ASSEMBLY@", "-o", "@THIRD_OBJECT@"},
+            {.argv = {"v++", "-w", "-ffreestanding", level_option, triple, "-I",
+                      include, "-g", "-S", names[i], "-o", "@ASSEMBLY@"},
+             .expectation = ""});
+        test.probe(
+            {.argv = {"v++", "-w", "-ffreestanding", level_option, triple, "-I",
+                      include, "-c", "@ASSEMBLY@", "-o", "@THIRD_OBJECT@"},
              .expectation = "",
              .render_argument = key,
              .verify = dwarf_verify});
@@ -153,10 +161,16 @@ void collect_dwarf(const Host &h, const Options &o, Collected *out)
     Collector collector;
     for (const char *target : {"aarch64-linux-gnu", "x86_64-linux-gnu"}) {
         collect_directory(h, o, collector, target, "vcc",
-                          text_format("%s/src/test/vcc", h.source_root));
+                          text_format("%s/src/test/vcc", h.source_root), ".c",
+                          "");
         collect_directory(
             h, o, collector, target, "gcc-torture",
-            text_format("%s/src/test/gcc-torture/execute", h.source_root));
+            text_format("%s/src/test/gcc-torture/execute", h.source_root), ".c",
+            "");
+        for (const char *level : {" -O0", " -O1", " -O2"})
+            collect_directory(h, o, collector, target, "cxx",
+                              text_format("%s/src/test/cxx/run", h.source_root),
+                              ".cpp", level);
     }
     collector_cases("dwarf", collector, h, o, out);
     coverage_file = o.coverage;
@@ -169,8 +183,8 @@ void collect_dwarf(const Host &h, const Options &o, Collected *out)
 
 Suite dwarf_suite = {
     .name = "dwarf",
-    .covers = "src/arch/a64 src/codegen src/test/gcc-torture/execute "
-              "src/test/rt/include src/test/vcc",
+    .covers = "src/arch/a64 src/codegen src/test/cxx/run "
+              "src/test/gcc-torture/execute src/test/rt/include src/test/vcc",
     .about = "-g line tables: the in-process DWARF check, .text unchanged, "
              "-c = assembling -S",
     .collect = collect_dwarf,

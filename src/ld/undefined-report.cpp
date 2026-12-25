@@ -134,6 +134,10 @@ static void undefined_references_report(ld::Context *ctx, uint32_t gid,
                 h->sh_info >= o->section_header_count ||
                 !(o->section_headers[h->sh_info].sh_flags & ld::ShfAlloc))
                 continue;
+            if (ctx->options.garbage_collect_sections &&
+                ctx->inputs.sections.v[o->first_input_section + h->sh_info]
+                        .kind == ld::LdSectionKindNone)
+                continue;
             const auto *r = reinterpret_cast<const ld::ElfRela *>(
                 o->file_bytes + h->sh_offset);
             for (uint64_t j = 0; j < h->sh_size / sizeof(ld::ElfRela); j++) {
@@ -179,7 +183,7 @@ VPRIV void undefined_symbols_report(ld::Context *ctx)
     for (uint32_t i = 0; i < ctx->symbols.order.n; i++) {
         ld::GlobalSymbol *s = &ctx->symbols.globals[ctx->symbols.order.v[i]];
         if (s->state != ld::LdSymbolStateUndefined ||
-            s->binding == ld::StbWeak || s->dso1)
+            s->binding == ld::StbWeak || s->dso1 || s->reference_dropped)
             continue;
         if ((ld::key_load(&s->first_occurrence) >> 32) >=
             ctx->inputs.objects.n) /* referenced only by the script */

@@ -17,6 +17,7 @@
 #include "frontend/rust/compile.h"
 #include "driver/options-help.h"
 #include "driver-internal.h"
+#include "ld/usage.h"
 
 namespace driver
 {
@@ -951,6 +952,8 @@ constexpr auto option_defs = std::to_array<OptionDef>({
              1),
     opt_flag(OptionGroup::Modes, "-Wl,--version", nullptr, &Job::linker_version,
              1, true),
+    opt_flag(OptionGroup::Modes, "-Wl,--help", nullptr, &Job::linker_version, 2,
+             true),
     opt_help(OptionGroup::Modes, "--explain", "ID",
              "Show a detailed explanation of diagnostic ID."),
     opt_fn(OptionGroup::Modes, "--fix", nullptr,
@@ -2140,8 +2143,10 @@ VPRIV int cmdline_check(driver::Job *job, int outfd)
         return 1;
     }
     if (!job->main_file && job->linker_version) {
-        dprintf(outfd, "vld (vroom) LLD 23.1.4 (compatible with GNU "
-                       "linkers)\n");
+        const char *text = ld::version_text;
+        if (job->linker_version == 2)
+            text = ld::help_text;
+        dprintf(outfd, "%s", text);
         job->status = 0;
         return 1;
     }
