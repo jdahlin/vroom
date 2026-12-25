@@ -33,6 +33,9 @@ struct Attributes {
     bool is_left_out = false;
     /* #[macro_export], #[macro_use] */
     bool is_exported = false, keeps_macros = false;
+    /* #[macro_use(a, b)] */
+    bool names_macros = false;
+    List<Name> macros;
     /* #[path = "..."] */
     List<uint8_t> path;
     Representation representation;
@@ -155,6 +158,8 @@ class Parser
     void module(Visibility visible, const Attributes &given);
     void file_module(Module *m, const Attributes &given);
     void external_crate(Visibility visible, const Attributes &given);
+    void macro_crate(const Attributes &given, Name name, Location where);
+    void find_macro_crates();
     Function *function(bool in_block);
     void function_parameters(Function *f);
     void self_parameter(OwnedArray<Parameter> &out);

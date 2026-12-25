@@ -1176,11 +1176,7 @@ static bool macho_member_needed(MachoContext *ctx, const MachoObject *m)
 static void macho_archive_load(MachoContext *ctx, const char *path,
                                const uint8_t *bytes, size_t size)
 {
-    auto *member = static_cast<MachoObject *>(
-        macho_alloc(ctx, MachoArchiveMembersMax * sizeof(MachoObject)));
-    bool *taken = static_cast<bool *>(
-        macho_alloc(ctx, MachoArchiveMembersMax * sizeof(bool)));
-    uint32_t count = 0;
+    uint32_t count = 0, files = 0;
     common::ArchiveCursor cursor{};
     if (ctx->archive_count < 8)
         ctx->archive_bytes[ctx->archive_count++] = const_cast<uint8_t *>(bytes);
@@ -1190,8 +1186,18 @@ static void macho_archive_load(MachoContext *ctx, const char *path,
     cursor.offset = common::VarchiveMagicSize;
     while (common::archive_member_next(&cursor, &m)) {
         common::archive_cursor_advance(&cursor, &m);
-        if (m.kind != common::VarchiveMemberFile || !m.data_fits ||
-            count == MachoArchiveMembersMax)
+        files++;
+    }
+    auto *member = static_cast<MachoObject *>(
+        macho_alloc(ctx, (files + size_t{1}) * sizeof(MachoObject)));
+    bool *taken = static_cast<bool *>(
+        macho_alloc(ctx, (files + size_t{1}) * sizeof(bool)));
+
+    common::archive_cursor_init(&cursor, bytes, size);
+    cursor.offset = common::VarchiveMagicSize;
+    while (common::archive_member_next(&cursor, &m)) {
+        common::archive_cursor_advance(&cursor, &m);
+        if (m.kind != common::VarchiveMemberFile || !m.data_fits)
             continue;
         MachoObject *o = &member[count];
         o->path = path;

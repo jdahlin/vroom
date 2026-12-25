@@ -181,6 +181,8 @@ class Unit
     Module *root = nullptr, *core = nullptr, *alloc = nullptr,
            *standard = nullptr, *library = nullptr, *std_prelude = nullptr,
            *externs = nullptr, *library_externs = nullptr;
+    /* the crate called so where scope is, or null */
+    const Definitions *crate_named(const Module *scope, Name name) const;
     const Module *externs_of(const Module *scope) const
     {
         if (scope->in_core)
@@ -191,7 +193,6 @@ class Unit
     /* the first is no expansion */
     OwnedArray<Expansion> expansions;
     uint32_t tokens_expanded = 0;
-    uint32_t recursion_limit = 128; /* #![recursion_limit = "128"] */
     /* #![no_main] */
     bool no_main = false;
     bool is_library = false;

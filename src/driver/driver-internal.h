@@ -70,7 +70,7 @@ struct Job {
     const char *embed_directories[64]; /* --embed-dir */
     const char *cpath_value,
         *c_include_path_value; /* CPATH, C_INCLUDE_PATH of the job's environment */
-    const char *compare_file, *output_file, *main_file, *depfile,
+    const char *compare_file, *fail_walk, *output_file, *main_file, *depfile,
         *dependency_target;
     /* the output's temporary while the compile writes it (job_compile):
        removed by job_run when the job is left through its jump buffer */

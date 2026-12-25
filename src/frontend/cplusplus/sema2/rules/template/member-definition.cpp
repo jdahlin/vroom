@@ -118,6 +118,33 @@ Failures DeclarationRules::no_member_defaults(
     return defaulted;
 }
 
+/* [temp.mem]/1, [temp.expl.spec]/16: the template-heads with parameters that a
+   definition outside `members` is written with for the classes around it: none
+   for a specialization's class (`template<>`), whose member templates are as
+   deep as its template's all the same */
+uint32_t TemplateRules::heads_around(Scope members)
+{
+    uint32_t levels = members.template_levels();
+    /* (a member template first declared in the specialization's own definition
+       has its parameters around its class, as deep as they are written) */
+    bool own = false;
+    Optional<Declaration> around = members.owner();
+    while (around && around->as_class()) {
+        auto of = around->as_class()->specialization();
+        if (of && !around->as_class()->is_pattern()) {
+            if (own)
+                return levels;
+            return levels - std::min<uint32_t>(levels, of->of().depth() + 1);
+        }
+        Scope declared = around->scope();
+        own = declared.is_template_parameters();
+        if (own)
+            declared = *declared.enclosing();
+        around = declared.owner();
+    }
+    return levels;
+}
+
 /* [temp.mem]/1: "A member template that is defined outside of its class
    template definition shall be specified with the template-parameters of
    the class template followed by the template-parameters of the member
@@ -126,7 +153,7 @@ Failures DeclarationRules::no_member_defaults(
 Analysed<bool> DeclarationRules::own_head(QualifiedRegion region,
                                           SyntaxElement at)
 {
-    uint32_t levels = region.members().template_levels();
+    uint32_t levels = TemplateRules::heads_around(region.members());
     uint32_t written = 0;
     for (auto head = heads; head; head = head->outer)
         written++;
@@ -224,7 +251,7 @@ Scope DeclarationRules::head_scope(Scope target)
     uint16_t levels = 0;
     for (auto head = heads; head; head = head->outer)
         levels++;
-    own = levels > target.template_levels();
+    own = levels > TemplateRules::heads_around(target);
     for (auto head = heads; head; head = head->outer) {
         for (TemplateParameter parameter : head->parameters) {
             if (!own && parameter.name &&

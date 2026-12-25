@@ -1280,7 +1280,8 @@ ItaniumMangler::operator_of_written(SyntaxElement expression)
     if (expression.is(SyntaxKind::AssignmentExpression) &&
         SyntaxRef(expression).size() == 3) {
         SyntaxRef n = expression;
-        ItaniumOperator op = operator_written(first_element(n.elements(1)), 2);
+        ItaniumOperator op = operator_written(
+            syntax_operator(n.kind(), first_element(n.elements(1))), 2);
         if (op == ItaniumOperator::None)
             return written_form(false);
         enc.write(op);
@@ -1302,7 +1303,8 @@ ItaniumMangler::operator_of_written(SyntaxElement expression)
                    expression.kind() == SyntaxKind::InclusiveOrExpression ||
                    expression.kind() == SyntaxKind::LogicalAndExpression ||
                    expression.kind() == SyntaxKind::LogicalOrExpression)) {
-        ItaniumOperator op = operator_written(binary.op, 2);
+        ItaniumOperator op =
+            operator_written(syntax_operator(expression.kind(), binary.op), 2);
         if (op == ItaniumOperator::None)
             return written_form(false);
         enc.write(op);

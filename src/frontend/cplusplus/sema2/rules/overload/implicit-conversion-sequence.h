@@ -62,6 +62,9 @@ struct ConversionSequence {
     /* the type converted to: the parameter's, cv-unqualified, or the
        type a reference refers to */
     Type target = Type::fundamental(FundamentalType::Void);
+    /* of the second standard conversion after a conversion function: the
+       type it yields (otherwise two sequences convert one argument) */
+    Optional<Type> source;
 
     /* the identity conversion: none but lvalue transformations
        ([over.ics.rank]/3.2.1) */
@@ -95,6 +98,9 @@ class ConversionSequenceRules
     /* [over.ics.rank]: -1 when `a` is the better conversion sequence, 1
        when `b` is, 0 when they are indistinguishable */
     int compare(const ConversionSequence &a, const ConversionSequence &b);
+    /* [conv.fctptr]/1: `from` is a pointer to a noexcept function and
+       `to` the pointer to the potentially-throwing one */
+    bool function_pointer_convertible(Type from, Type to);
     /* [over.best.ics]/4: user-defined conversion sequences are considered */
     bool user_defined = true;
 
@@ -114,11 +120,10 @@ class ConversionSequenceRules
     Analysed<ConversionSequence> standard(Expression argument, Type to);
     Analysed<ConversionSequence> reference(Expression argument,
                                            ReferenceType reference);
+    static int compare_sources(const ConversionSequence &a,
+                               const ConversionSequence &b);
     int compare_standard(const ConversionSequence &a,
                          const ConversionSequence &b);
-    /* [conv.fctptr]/1: `from` is a pointer to a noexcept function and
-       `to` the pointer to the potentially-throwing one */
-    bool function_pointer_convertible(Type from, Type to);
     Context &context;
     /* [over.best.ics]/4: inside a user-defined conversion, where another
        is not considered */

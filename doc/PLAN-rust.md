@@ -453,8 +453,16 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      need memchr too, indexmap hashbrown, and crc32fast `target_feature`: steps
      2 and 4.  Known gaps: every crate sees the names of all the others, not
      only of those it depends on, so two versions of one crate cannot be in one
-     program; an `impl` of another crate's trait for another crate's type is
-     accepted.
+     program.  Accepted, where rustc refuses it: an `impl` of another crate's
+     trait for another crate's type; an inherent `impl` for another crate's type
+     (E0116); what `#[non_exhaustive]` forbids outside its crate (E0004, E0638,
+     E0639); a call, by its path, of a macro that its crate keeps with
+     `pub(crate) use`.  An older edition is not followed in: `[1, 2].into_iter()`,
+     which gives references until 2021 (a wrong value here); `panic!("{}")` with
+     no argument, a plain text until 2021; `TryFrom`, `TryInto` and
+     `FromIterator`, in the prelude only from 2021; `async`, `await`, `dyn` and
+     `try` as names in 2015.  `module_path!()` is an error in
+     every crate.
   2. The library of a newer Rust than 1.49 (regex-syntax, semver and
      unicode-width wait for this alone: `u8::try_from(char)`, `retain_mut`,
      `NonZeroU64::leading_zeros`, `wrapping_add_signed`).

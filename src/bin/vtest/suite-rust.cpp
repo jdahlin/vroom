@@ -17,8 +17,8 @@
  * diagnostics of NAME.rs.stderr, with the words of a comment
  * `rust-fail-flags: ...`.
  *
- * rust-depfile: -MD of the run program that has modules in files of their own
- * writes src/test/rust/modules.d.
+ * rust-depfile: -MD of the run programs that have modules, and other crates,
+ * in files of their own writes src/test/rust/NAME.d.
  */
 #include <array>
 #include <stdlib.h>
@@ -128,18 +128,26 @@ void collect_rust_fail(const Host &h, const Options &o, Collected *out)
 void collect_rust_depfile(const Host &h, const Options &o, Collected *out)
 {
     char *dir = text_format("%s/src/test/rust", h.source_root);
-    char *path = text_format("%s/run/modules.rs", dir);
     Collector collector;
     collector.test("modules.rs")
-        .source(path)
+        .source(text_format("%s/run/modules.rs", dir))
         .probe({.argv = {"v++", "-c", "modules.rs", "-o", "x.o", "-MD", "-MF",
                          "x.d"},
                 .format = ProbeFormat::OutputFile,
                 .output_file = "x.d",
                 .expectation = text_format("%s/modules.d", dir),
                 .copy_directory = text_format("%s/run", dir)});
+    collector.test("several-crates.rs")
+        .source(text_format("%s/run/several-crates.rs", dir))
+        .probe({.argv = {"v++", "-c", "several-crates.rs", "-o", "x.o",
+                         "--edition=2021", "--extern", "text=crates/text.rs",
+                         "--extern-edition", "text=2015", "--extern",
+                         "shapes=crates/shapes/lib.rs", "-MD", "-MF", "x.d"},
+                .format = ProbeFormat::OutputFile,
+                .output_file = "x.d",
+                .expectation = text_format("%s/several-crates.d", dir),
+                .copy_directory = text_format("%s/run", dir)});
     collector_cases("rust-depfile", collector, h, o, out);
-    free(path);
     free(dir);
 }
 
@@ -161,7 +169,7 @@ SuiteRegistration fail_registration(&fail_suite);
 Suite depfile_suite = {.name = "rust-depfile",
                        .covers = "src/frontend/rust src/test/rust",
                        .about = "the files of a Rust crate's modules in -MD "
-                                "(src/test/rust/modules.d)",
+                                "(src/test/rust/*.d)",
                        .collect = collect_rust_depfile,
                        .snapshot = true};
 SuiteRegistration depfile_registration(&depfile_suite);

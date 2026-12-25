@@ -18,14 +18,6 @@ using codegen::gen::Place;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
 
-static Type without_qualifiers(Type type)
-{
-    /* (an array's are its elements': typeid keeps them, clang too) */
-    if (type.as_array())
-        return type;
-    return type.unqualified();
-}
-
 /* [abi:rtti-emission]: the run-time library has the objects of the
    fundamental types, and of the pointers to them and to them const */
 static bool in_the_runtime_library(Type type)
@@ -61,7 +53,7 @@ static bool names_incomplete_class(Type type)
 
 Symbol Lowering::type_info(Type type)
 {
-    type = without_qualifiers(type);
+    type = context.unqualified(type);
     if (auto c = type.as_class(); c && type.is_complete())
         return typeinfo_symbol(*c);
     for (const TypeInfoSymbol &made : type_infos)
@@ -79,7 +71,7 @@ Symbol Lowering::type_info(Type type)
             pointee = member->member_type();
         else
             pointee = type.as_pointer()->pointee();
-        Type described = without_qualifiers(pointee);
+        Type described = context.unqualified(pointee);
         /* __pbase_type_info's masks: 1 const, 2 volatile, 4 restrict, 8 a
            pointer to an incomplete class (through any depth), 16 a member of
            an incomplete class, 64 noexcept */

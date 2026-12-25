@@ -276,16 +276,22 @@ TemplateRules::matched_argument(Template of, uint32_t i,
         return type.failure();
     if (!*type)
         return Result();
-    if (argument.kind == TemplateArgumentKind::Value &&
-        (*type)->unqualified() == context.bound_type(argument.type))
-        return Result(argument);
+    return converted_argument(argument, **type, at);
+}
+
+Substituted<TemplateArgument>
+TemplateRules::converted_argument(TemplateArgument argument, Type type,
+                                  Location at)
+{
+    using Result = Optional<TemplateArgument>;
     /* (an argument's own type is the one decltype(auto) had deduced) */
     if (argument.kind == TemplateArgumentKind::Value &&
-        (*type)->is_decltype_auto())
+        (type.unqualified() == context.bound_type(argument.type) ||
+         type.is_decltype_auto()))
         return Result(argument);
     Diagnostics::Trap trap(context);
     auto converted =
-        non_type_argument(**type, argument_expression(argument, at), at);
+        non_type_argument(type, argument_expression(argument, at), at);
     if (!converted && converted.failure().why == Failure::Diagnosed &&
         trap.sprung())
         return Result();
