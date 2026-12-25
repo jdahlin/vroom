@@ -766,7 +766,10 @@ Checked thread_model(Context &context, const syntax::SyntaxAttribute &a,
 Checked effect(Context &context, const syntax::SyntaxAttribute &a,
                const AttributeRule &r, AttributeEffects &effects)
 {
-    effects.at = a.name;
+    /* (nodebug: what has no debug information of its own takes it too) */
+    if (r.meaning != AttributeMeaning::Request ||
+        r.request != SymbolRequest::Nodebug)
+        effects.at = a.name;
     switch (r.meaning) {
     case AttributeMeaning::Request:
         effects.symbol.requests |= static_cast<uint32_t>(r.request);

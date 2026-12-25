@@ -690,6 +690,9 @@ Value FunctionBuilder::from_piece(Value v, Scalar s)
 
 void FunctionBuilder::location(uint32_t at)
 {
+    /* (what came before the first is the function's own, which 0 says) */
+    if (!f->location_count && at)
+        f->locations[f->location_count++] = {.first = 0, .source_location = 0};
     vir::location_add(f, at);
 }
 

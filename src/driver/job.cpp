@@ -140,14 +140,14 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
 
 /* whether sema2 analyses this C++ unit, or the old analysis: the last of
    -fsema2 and -fno-sema2, else sema2, but the old one for what sema2 does not
-   have (doc/PLAN-sema2-migration.md, "Switching"): editions before C++20,
-   debug information, a prefix, the claims and trees of -fcxx-dump=, and the
-   Windows and Apple targets.  `debug`: with debug information */
-static bool uses_sema2(const driver::Job *job, bool debug)
+   have (doc/PLAN-sema2-migration.md, "Switching"): editions before C++20, a
+   prefix, the claims and trees of -fcxx-dump=, and the Windows and Apple
+   targets */
+static bool uses_sema2(const driver::Job *job)
 {
     /* (98 and 3 are the oldest editions) */
-    bool chosen = job->cxx >= 20 && job->cxx < 98 && !debug &&
-                  !job->target_msvc && !job->target_win64 && !job->darwin;
+    bool chosen = job->cxx >= 20 && job->cxx < 98 && !job->target_msvc &&
+                  !job->target_win64 && !job->darwin;
     const auto arguments =
         common::vspan(job->cxx_arguments, job->cxx_argument_count);
 
@@ -239,8 +239,8 @@ static void job_pp_options_finish(driver::Job *job,
         c_preprocessor && !job->preprocess_explicit;
     if (c_preprocessor) {
         cplusplus_feature_checks(&job->pp_options, !job->strict_standard,
-                                 uses_sema2(job, job->debug),
-                                 job->cxx_arguments, job->cxx_argument_count);
+                                 uses_sema2(job), job->cxx_arguments,
+                                 job->cxx_argument_count);
         if (job->no_exceptions)
             job->pp_options.cxx_dialect |= pp::CxxDialectNoExceptions;
         if (job->no_rtti)
@@ -489,8 +489,7 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
     o.directory = env->cwd;
     o.edition = job->cxx;
     o.gnu = !job->strict_standard;
-    o.sema2 = uses_sema2(job, job->debug);
-    o.old_for_debug_info = !o.sema2 && uses_sema2(job, false);
+    o.sema2 = uses_sema2(job);
     o.predefines = job->predefines.data;
     o.predefines_length = job->predefines.length - 1; /* (its '\0') */
     o.search = &job->pp_options;

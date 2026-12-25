@@ -260,7 +260,7 @@ if(vtest_dep)
       # (one at a time: they share one wineserver, which hung under several)
       vcc_test_properties(cxx-run-windows-O${level} PROPERTIES RESOURCE_LOCK wine)
     endif()
-    # ... and by the previous C++ analysis, which still compiles the editions before C++20, -g and the
+    # ... and by the previous C++ analysis, which still compiles the editions before C++20 and the
     # Windows and Apple targets (doc/PLAN-sema2-migration.md): one level, until it is deleted; not -O0,
     # whose symbol lists are sema2's
     if(NOT MSVC AND level EQUAL 2)
