@@ -145,31 +145,38 @@ By pass, both corpora, passes with at least 10 changes (checked is proved + boun
 
 `virtest --rules` (`src/bin/virtest/rule-units.cpp`) prints functions of a few
 instructions that the rules of `simplify/rules.cpp` and `lanes.cpp` rewrite:
-95 shapes, each with every choice of constant, condition, width and flag from
-its pools, 44207 functions, of which the pass rewrites 31886.  They reach every
-rule (line coverage, 2026-12-25) but those on the target's own operators
-(`X86`), which only the compiler has.
+117 shapes, each with every choice of constant, condition, width and flag from
+its pools, 49246 functions, of which the pass rewrites 33316.  They reach every
+rule (line coverage, 2026-12-25; what is left are refusals and full arrays) but
+those on the target's own operators (`X86`), which only the compiler has.
 
 | Functions | Proved | Bounded | Assumed | Vacuous | Refuted | Unknown |
 |---|---|---|---|---|---|---|
-| 31886 | 31351 | 12 | 371 | 144 | 0 | 8 |
+| 33316 | 33114 | 12 | 6 | 176 | 0 | 8 |
 
-Assumed: outside memory below 2^63.  Vacuous: two constants whose sum overflows
-under `nsw`.  Unknown: `x / 3 cc y / 3` of `i64`, exact; of `i32` it is proved.
+Assumed: `i2p(p2i(p))` of a slot's or symbol's address (finding 2 below), without
+that assumption refuted.  Vacuous: chains whose `nsw` and `nuw` no
+argument keeps, both at once in most.  Unknown: `x / 3 cc y / 3` of `i64`,
+exact; of `i32` it is proved.
 
 A rule looks at its constants, so what is proved is the constants tried, not all
 of them: the ends of each range and both sides of a rule's own limits.
 
-Whether a wrong rule would be seen: 17 mistakes made in the rules one at a time
-(a flag kept, a bound off by one, a guard left out).  14 were refuted.  The
-other three changed nothing a program can see: two left the pass's output as it
-was, and the third was a guard stricter than it has to be
+Whether a wrong rule would be seen: 27 mistakes made in the rules one at a time
+(a flag kept, a bound off by one, a guard left out).  21 were refuted, and one
+made invalid VIR.  The other five change nothing a program can see: two left the
+pass's output as it was, one was a guard stricter than it has to be
 (`sign_extended_compare` refuses an unsigned compare with a negative constant,
-which is right too).  The interpreter saw 10 of the 14 on the same functions.
+which is right too), and two rewrote a value that something else still reads
+(right, but no shorter); these two change the number of functions rewritten.
 
-Tests: `simplify-rules` runs them in the interpreter, in CI, and fails when a
-shape is no longer rewritten; `virprove-rules` proves them, where `VCC_ALIVE2` is
-set (4 minutes).  A new rule gets a shape.
+Tests: `simplify-rules`, in CI, runs them in the interpreter on 64 seeds.  It
+fails when a shape is rewritten another number of times than it says
+(`rewritten`: a rule that stopped or began to fire), and when more than the 444
+known have undefined behaviour before the pass on every seed, so that nothing is
+compared.  `virprove-rules` proves them, where `VCC_ALIVE2` is set (4 minutes),
+and fails when more are unknown, vacuous, assumed or unsupported than above.  A new rule
+gets a shape.
 
 ## Found
 

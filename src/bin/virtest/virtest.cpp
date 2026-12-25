@@ -25,7 +25,7 @@
  * --bless rewrites the part after `; ---` with what was printed.
  *
  *   virtest --equiv [--passes A,B,...] [--seeds N] FILE...
- *   virtest --equiv-dump [--seeds N] FILE...
+ *   virtest --equiv-dump [--seeds N] [--uncompared N] FILE...
  *   virtest --rules
  *   virtest --run [--seed N] [--steps N] [--args X,Y,...] FILE
  *
@@ -35,7 +35,9 @@
  * difference), or cannot be run (an instruction the interpreter lacks, too many steps).
  * --rules prints such a dump of made-up functions, for each rule of the simplifier (rule-units.cpp).
  * --equiv-dump reads what `v++ -fvir-dump-after=all` printed: each function's runs after
- * a row of the compiler's pass table are compared with those after the row before it.
+ * a row of the compiler's pass table are compared with those after the row before it.  A changed
+ * function whose every run before was undefined or cannot be told is `not compared`; more than
+ * --uncompared N of those fail.
  * --run prints each function's log, `; status` first; --args gives the argument pieces.
  */
 #include "vir/diff-form.h"
@@ -659,7 +661,8 @@ static constexpr common::CmdlibOption virtest_options[] = {
      .spelling = "--equiv-dump",
      .metavar = nullptr,
      .description = "The same from row to row of v++ -fvir-dump-after=all's "
-                    "output (FILE...; --seeds N).",
+                    "output (FILE...; --seeds N; --uncompared N: at most "
+                    "N changed functions that no seed compares).",
      .attached = false},
     {.id = OptRules,
      .spelling = "--rules",
@@ -1418,6 +1421,7 @@ int virtest_interpret(int argc, char **argv, int i)
     virtest::PassResults results = {};
     const char *passes = "compact";
     uint32_t seeds = 4;
+    uint32_t uncompared_most = UINT32_MAX;
     uint64_t seed = 1;
     std::array<uint64_t, 64> args{}, args_hi{};
     uint32_t arg_count = 0;
@@ -1432,6 +1436,9 @@ int virtest_interpret(int argc, char **argv, int i)
             seeds = static_cast<uint32_t>(strtoul(argv[++i], nullptr, 0));
             seeds = std::max<uint32_t>(seeds, 1);
             seeds = std::min(seeds, RUNS_MAX);
+        } else if (!strcmp(argv[i], "--uncompared") && i + 1 < argc) {
+            uncompared_most =
+                static_cast<uint32_t>(strtoul(argv[++i], nullptr, 0));
         } else if (!strcmp(argv[i], "--steps") && i + 1 < argc) {
             virtest_steps = strtoull(argv[++i], nullptr, 0);
         } else if (!strcmp(argv[i], "--seed") && i + 1 < argc) {
@@ -1538,14 +1545,24 @@ int virtest_interpret(int argc, char **argv, int i)
     }
     if (equiv_dump) {
         bool failed = false;
+        uint32_t uncompared = 0;
         for (const auto &pass :
              common::vspan(results.pass.data(), results.count)) {
             fprintf(virtest_out,
                     "equiv: %s: %u functions, %u changed, %u equal, %u "
-                    "failed\n",
+                    "not compared, %u failed\n",
                     pass.name.data(), pass.functions, pass.changed, pass.equal,
+                    pass.changed -
+                        std::min(pass.changed, pass.equal + pass.failed),
                     pass.failed);
+            uncompared +=
+                pass.changed - std::min(pass.changed, pass.equal + pass.failed);
             failed = failed || pass.failed;
+        }
+        if (uncompared > uncompared_most) {
+            fprintf(virtest_out, "equiv: %u not compared, more than %u\n",
+                    uncompared, uncompared_most);
+            failed = true;
         }
         if (failed || !results.count)
             return 1;

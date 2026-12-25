@@ -7,8 +7,8 @@
 namespace virtest
 {
 
-/* the functions it changed, before and after, on out; a shape none of whose functions it changed, or whose text is
-   no VIR, on err.  The number of those. */
+/* the functions it changed, before and after, on out; a shape of which it changed another number than the shape says,
+   or whose text is no VIR, on err.  The number of those. */
 int rule_units_write(FILE *out, FILE *err);
 
 } // namespace virtest
