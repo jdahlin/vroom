@@ -1684,6 +1684,15 @@ static CodegenValue walk_cast_emit_t(CodegenContext *e, uint32_t n)
                 x->a); /* one representation (vectors of one size, records) */
         walk_scalar_check_t<Target>(e, n, x->ty);
         walk_scalar_check_t<Target>(e, x->a, from);
+        if (x->aux == cc::AstCastPointerToInteger) {
+            CodegenValue address = walk_value_emit_t<Target>(e, x->a);
+
+            /* (a symbol's address plus a constant stays a constant) */
+            if (address.kind == CodegenValueRegister)
+                Target::op_number(e, &address);
+            return walk_value_convert_t<Target>(
+                e, address, e->compile_context->t_size, x->ty);
+        }
         return walk_value_convert_t<Target>(
             e, walk_value_emit_t<Target>(e, x->a),
             codegen_type_is_pointer(c, from) ? e->compile_context->t_size
@@ -1800,6 +1809,11 @@ static CodegenValue walk_arithmetic_emit_t(CodegenContext *e, int op,
             CodegenValue, .kind = CodegenValueAddress, .reference = a.reference,
             .integer = op == lex::LexTokenPlus ? a.integer + b.integer
                                                : a.integer - b.integer);
+    /* (a pointer's sums are walk_pointer_add_t's: here a symbol's address is a number) */
+    if (a.kind == CodegenValueAddress)
+        Target::op_number(e, &a);
+    if (b.kind == CodegenValueAddress)
+        Target::op_number(e, &b);
     {
         CodegenValue v =
             Target::op_bin(e, op, walk_operation_width_t<Target>(c, t),
