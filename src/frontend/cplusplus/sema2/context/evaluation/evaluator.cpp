@@ -464,10 +464,12 @@ EvaluationResult Evaluator::static_object(Location at, Type type,
 EvaluationResult
 Evaluator::condition(Expression condition, Optional<Scope> scope,
                      ParameterList parameters,
-                     CheckedSpan<const Optional<Expression>> arguments)
+                     CheckedSpan<const Optional<Expression>> arguments,
+                     Optional<Expression> object)
 {
     Optional<EvaluationResult> refused;
     Restore<bool> reads(reads_const, true);
+    Restore<bool> binds(of_call, true);
     EvaluationResult result = outermost(false, [&]() -> Evaluated {
         ScratchFrame<DeclarationIndex> variables(context.scratch);
         if (scope)
@@ -498,7 +500,18 @@ Evaluator::condition(Expression condition, Optional<Scope> scope,
                 refused = failure;
             failure = {};
         }
-        return prvalue(condition);
+        if (object) {
+            if (Evaluated on = locate(*object))
+                frame.object = on.address();
+            else if (failure.status == EvaluationStatus::Unsupported)
+                refused = failure;
+            failure = {};
+        }
+        uint32_t mark = memory.top();
+        Evaluated met = prvalue(condition);
+        if (met && !end_full_expression(mark, condition))
+            return {};
+        return met;
     });
     if (result.status == EvaluationStatus::NotConstant && refused)
         return *refused;

@@ -381,12 +381,21 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
     if (!type.is_complete() && !context.in_definition_of(*class_) &&
         type.is_instantiation_dependent())
         return dependent;
-    if (!type.is_complete() && !context.in_definition_of(*class_)) {
+    bool in_class = context.in_definition_of(*class_);
+    /* (clang: not in the class's own declarations either, but in a member's
+       declarator after its parameters, and of a concept asked there) */
+    bool early = in_class && !context.in_member_declarator &&
+                 !context.declarator_object() && !context.concept_asked &&
+                 !Declaration(*class_).scope().is_templated() &&
+                 !class_->is_pattern();
+    if (!type.is_complete() && (!in_class || early)) {
         Failed failed = context.ill_formed(
             op, "expr.ref", "member access into incomplete type '{}'",
             type.unqualified());
-        context.note(class_->where(), "forward declaration of '{}'",
-                     Declaration(*class_));
+        const char *where = "forward declaration of '{}'";
+        if (in_class)
+            where = "definition of '{}' is not complete until the closing '}'";
+        context.note(class_->where(), where, Declaration(*class_));
         return failed;
     }
     /* [expr.ref]/7, [class.access.base]/5: the object as one of the class

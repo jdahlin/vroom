@@ -1817,6 +1817,10 @@ Analysed<Expression> ExpressionRules::member_function_call(
             !checked)
             return checked.failure();
     object = to_member_class(object, *best);
+    if (Checked checked =
+            EnableIfRules(context).diagnose(place, *best, converted, object);
+        !checked)
+        return checked.failure();
     /* [class.copy.assign]/9: a trivial one named copies the bytes */
     if (best->is_defaulted() && best->is_trivial() && !best->is_virtual() &&
         SpecialMemberRules::is_copy_member(*best))
@@ -2086,7 +2090,8 @@ Analysed<bool> ExpressionRules::pass_arguments(
     }
     if (failures)
         return failures.failed();
-    if (called)
+    /* (a member's, with its object: by who has that) */
+    if (called && !called->is_called_on_object())
         if (Checked checked =
                 EnableIfRules(context).diagnose(place, *called, *converted);
             !checked)

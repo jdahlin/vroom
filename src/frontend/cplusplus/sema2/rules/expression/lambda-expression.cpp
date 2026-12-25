@@ -26,6 +26,7 @@
 #include "../../context/unexpanded.h"
 #include "../class/special-members.h"
 #include "../declaration/attributes.h"
+#include "../overload/enable-if.h"
 #include "../initialization/initialization.h"
 #include "../statement/statements.h"
 #include "../template/templates.h"
@@ -302,18 +303,20 @@ Checked LambdaRules::declarator_specifiers(LambdaDeclarator declared,
                 static_lambda(specifiers, closure.has_lambda_capture());
             !checked)
             return checked;
-    if (Checked checked =
-            attributes(context, declared.attribute_specifier_seq(),
-                       AttributeSubject::Type);
-        !checked)
-        return checked;
     ScratchFrame<SyntaxElement> gnu(context.scratch);
     syntax::gnu_attribute_specifiers(SyntaxRef(declared), &gnu);
-    for (SyntaxElement e : gnu)
+    /* (a seq of GNU's alone is one of those) */
+    bool standard = true;
+    for (SyntaxElement e : gnu) {
+        standard = standard && !(e == declared.attribute_specifier_seq());
         if (Checked checked =
                 attributes(context, e, AttributeSubject::Function, effects);
             !checked)
             return checked;
+    }
+    if (standard)
+        return attributes(context, declared.attribute_specifier_seq(),
+                          AttributeSubject::Type);
     return done;
 }
 
@@ -470,6 +473,10 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     if (Checked checked = object_parameter(written, closure, specifiers, list);
         !checked)
         return checked.failure();
+    if (effects.diagnose_count)
+        if (Checked checked = EnableIfRules(context).diagnoses(effects, list);
+            !checked)
+            return checked.failure();
     TemplateConstraints constraints;
     if (Checked checked = operator_constraints(written, lambda, auto_,
                                                parameters, list, constraints);

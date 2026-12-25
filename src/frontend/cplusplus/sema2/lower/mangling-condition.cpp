@@ -209,6 +209,23 @@ void Mangler::condition(Expression converted)
             condition(argument);
         writer.write(itanium::Terminal::EEnd);
         return;
+    /* [abi:expressions]: T(), "cv <type> _ <expression>* E" of none */
+    case ExpressionKind::ValueInitialize:
+        writer.write(itanium::Terminal::CvCast);
+        type(e.type());
+        writer.write(itanium::Terminal::Underscore);
+        writer.write(itanium::Terminal::EEnd);
+        return;
+    /* (a call of a built-in function as another) */
+    case ExpressionKind::ConstantProbe:
+        writer.write(itanium::OperatorName::ClCall);
+        writer.write(itanium::Terminal::LExprPrimary);
+        writer.write(itanium::Terminal::UnderscoreZMangledName);
+        writer.source_name("__builtin_constant_p");
+        writer.write(itanium::Terminal::EEnd);
+        condition(e.operand());
+        writer.write(itanium::Terminal::EEnd);
+        return;
     default:
         break;
     }

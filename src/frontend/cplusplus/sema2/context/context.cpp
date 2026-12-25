@@ -2337,6 +2337,11 @@ EnableIfIndex Context::enable_if(EnableIf made, bool first_of_its_kind)
     return storage.enable_ifs.append(made);
 }
 
+void Context::replace_enable_if(EnableIfIndex at, const EnableIf &made)
+{
+    storage.enable_ifs[at] = made;
+}
+
 void Context::set_conditions(Function function, EnableIfIndex first)
 {
     Storage::FunctionRecord &record = get_record(function);

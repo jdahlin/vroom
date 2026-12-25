@@ -4,6 +4,7 @@
  * analysis's assignment-expression.cpp, its rules on sema2's model;
  * a class's assignment operator is overload resolution's, not yet here).
  */
+#include "../overload/enable-if.h"
 #include "constant-expression.h"
 #include "expressions.h"
 #include "lambda.h"
@@ -389,6 +390,10 @@ Analysed<Expression> ExpressionRules::class_assignment(Location at,
     if (!passed)
         return passed.failure();
     Expression object = to_member_class(left, *best);
+    if (Checked checked =
+            EnableIfRules(context).diagnose(at, *best, converted, object);
+        !checked)
+        return checked.failure();
     Expression pointer = new (context) AddressOf(object.where(), object);
     Expression call = new (context)
         MemberCall(at, *best, pointer, converted, qualified, true);

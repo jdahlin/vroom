@@ -32,10 +32,21 @@ class EnableIfRules
     Analysed<Optional<EnableIf>>
     unsatisfied(Location at, Function f,
                 const ScratchFrame<Expression> &arguments);
-    /* [ext:clang_diagnose_if]: a call of `f` with `arguments`, converted to
-       its parameters' */
+    /* [ext:clang_diagnose_if]: the conditions `effects` gathered, of the
+       function with the parameters `list`; in a class, analysed once it is
+       complete, as [class.mem]/6 does the other parts of a declarator that
+       name members */
+    Checked diagnoses(const AttributeEffects &effects,
+                      FunctionParameters &list);
+    void
+    deferred_diagnoses(const OwnedArray<Context::DeferredDiagnosis> &deferred);
+    /* ... a call of `f` with `arguments`, converted to its parameters', on
+       `object`, a glvalue */
     Checked diagnose(Location at, Function f,
-                     const ScratchFrame<Expression> &arguments);
+                     const ScratchFrame<Expression> &arguments,
+                     Optional<Expression> object = none_value);
+    /* ... `f` named, not called: those conditions that say so of any call */
+    Checked diagnose_named(Location at, Function f);
     /* the conditions hold whatever the arguments: its address may be
        taken */
     Analysed<bool> always_enabled(Function f);
@@ -49,11 +60,18 @@ class EnableIfRules
   private:
     Analysed<EnableIf> condition(SyntaxElement arguments, bool diagnosing);
     Analysed<EnableIf> parsed(SyntaxElement arguments, bool sees_parameters,
-                              Optional<Scope> parameters, bool diagnosing);
+                              Optional<Scope> parameters, bool diagnosing,
+                              Optional<Type> object = none_value);
+    Checked judged(Location at, Function f,
+                   CheckedSpan<const Optional<Expression>> arguments,
+                   Optional<Expression> object, bool called);
     /* a specialization's, substituted when first needed */
     Checked instantiated(Function f);
     Analysed<Optional<EnableIf>>
     first_false(Function f, CheckedSpan<const Optional<Expression>> arguments);
+    /* ... of `f` whose conditions are known */
+    Analysed<Optional<EnableIf>>
+    first_unmet(Function f, CheckedSpan<const Optional<Expression>> arguments);
     /* [expr.call]/7: the argument given to the parameter (none: it has no
        implicit conversion) */
     Analysed<Optional<Expression>> converted(Location at, Type parameter,

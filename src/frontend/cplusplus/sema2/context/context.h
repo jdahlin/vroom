@@ -972,6 +972,17 @@ class Context : public Diagnostics
     /* [ext:gnu_attributes]: an enable_if, in no list yet (its `same`: of
        none earlier, itself) */
     EnableIfIndex enable_if(EnableIf made, bool first_of_its_kind);
+    void replace_enable_if(EnableIfIndex at, const EnableIf &made);
+    /* [ext:clang_diagnose_if]: a condition written in a class, analysed once
+       it is complete, in its declarator's function parameter scope, `object`
+       the type of `*this` there */
+    struct DeferredDiagnosis {
+        EnableIfIndex condition;
+        SyntaxElement arguments;
+        Scope parameters;
+        Type object;
+    };
+    Optional<OwnedArray<DeferredDiagnosis> &> pending_diagnoses;
     const EnableIf &enable_if(EnableIfIndex at) const
     {
         return storage.enable_ifs[at];

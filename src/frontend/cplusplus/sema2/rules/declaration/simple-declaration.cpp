@@ -1212,6 +1212,13 @@ DeclarationRules::first_declared_function(const WrittenFunction &written,
                                           bool is_main)
 {
     SyntaxElement id = written.meaning.id;
+    /* [dcl.meaning]/3: a qualified one that redeclares none is in error (the
+       caller says so): no overload beside those there are */
+    if (qualified_declarator && context.declarations_here(written.name).first())
+        return context.declare_hidden_function(
+            context.scope(), context.location(id), written.name,
+            written.returns, written.meaning.parameters,
+            written.specifiers.constexpr_.kind);
     if (!written.static_)
         if (Checked checked =
                 LinkageRules(context).c_conflict(id, written.name, true);

@@ -369,6 +369,10 @@ Analysed<Expression> UserConversionRules::converted(Expression a, Function f)
         !checked)
         return checked.failure();
     Expression object = ExpressionRules(context).to_member_class(a, f);
+    if (Checked checked =
+            EnableIfRules(context).diagnose(a.where(), f, none, object);
+        !checked)
+        return checked.failure();
     Expression pointer = new (context) AddressOf(a.where(), object);
     Expression call = new (context) MemberCall(a.where(), f, pointer, none);
     if (f.constexpr_kind() != ConstexprKind::Consteval)

@@ -132,6 +132,11 @@ struct EnableIf {
     Optional<ScopeIndex> parameters;
     /* a template's, substituted when a call needs it */
     bool dependent = false;
+    /* a diagnose_if's that names a parameter or `this`: judged at a call
+       alone, not wherever the function is named */
+    bool of_call = false;
+    /* ... one in a class that is not complete yet */
+    bool unparsed = false;
     Optional<EnableIfIndex> next;
 };
 

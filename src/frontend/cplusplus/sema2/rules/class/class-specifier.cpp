@@ -22,6 +22,7 @@
 #include "access.h"
 #include "defaulted-comparison.h"
 #include "local-class.h"
+#include "../overload/enable-if.h"
 #include "../declaration/declarations.h"
 #include "../basic/allocation-functions.h"
 #include "../template/templates.h"
@@ -650,6 +651,7 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     OwnedArray<DeferredInitializer> initializers;
     OwnedArray<DeferredDefault> defaults;
     OwnedArray<DeferredException> exceptions;
+    OwnedArray<Context::DeferredDiagnosis> diagnoses;
     OwnedArray<MemberFunctionBody> nested_bodies;
     /* [class.mem]/6: the default arguments and bodies of a nested class
        are complete-class contexts of the enclosing class too: they wait for
@@ -659,7 +661,10 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
         Optional<OwnedArray<DeferredDefault> &> outer_defaults = defaults;
         Optional<OwnedArray<MemberFunctionBody> &> outer_bodies = nested_bodies;
         Optional<OwnedArray<DeferredException> &> outer_exceptions = exceptions;
+        Optional<OwnedArray<Context::DeferredDiagnosis> &> outer_diagnoses =
+            diagnoses;
         if (nested) {
+            outer_diagnoses = context.pending_diagnoses;
             outer_exceptions = pending_exceptions;
             outer_defaults = deferred_defaults;
             outer_bodies = deferred_bodies;
@@ -668,6 +673,8 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
             deferred_defaults, *outer_defaults);
         Restore<Optional<OwnedArray<DeferredException> &>> specified(
             pending_exceptions, *outer_exceptions);
+        Restore<Optional<OwnedArray<Context::DeferredDiagnosis> &>> diagnosed(
+            context.pending_diagnoses, outer_diagnoses);
         Restore<Optional<OwnedArray<MemberFunctionBody> &>> later(
             deferred_bodies, *outer_bodies);
         Restore<Optional<OwnedArray<DeferredInitializer> &>> deferred(
@@ -718,6 +725,7 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     if (!nested) {
         deferred_default_arguments(defaults);
         deferred_exceptions(exceptions);
+        EnableIfRules(context).deferred_diagnoses(diagnoses);
         overriders_no_laxer(defined);
     }
     for (DeferredInitializer deferred : initializers)

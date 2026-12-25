@@ -116,9 +116,23 @@ Analysed<Expression> ExpressionRules::overloaded_operand(Location at, Type to,
         if (!only || only->kind() != ExpressionKind::OverloadSet)
             return only;
     }
+    /* [impl.clang]: the notation's reinterpret_cast too takes the one function
+       that has an address, of whatever type */
+    if (kinds == WrittenCast::Notation && function) {
+        auto matching = addresses.chosen(set, to);
+        if (!matching)
+            return matching.failure();
+        if (*matching)
+            return **matching;
+        auto only = addresses.only_addressable(set);
+        if (!only || only->kind() != ExpressionKind::OverloadSet)
+            return only;
+    }
     if (kinds != WrittenCast::Reinterpret)
         return addresses.resolved(set, to);
     auto alone = addresses.alone(set);
+    if (alone && alone->kind() == ExpressionKind::OverloadSet)
+        alone = addresses.only_addressable(set);
     if (!alone || alone->kind() != ExpressionKind::OverloadSet)
         return alone;
     Failed failed = context.ill_formed(at, "over.over",

@@ -77,8 +77,8 @@ judges them, by `-std=`:
 
 "We accept" is the column to read: programs clang rejects and vcc does not.
 
-**C++, `sema2`.**  Of clang's 1,017 C++20 runs 987 agree, 25 meet something not
-written yet and 5 are not parsed; none is wrong.  Our 3,884 C++20 programs all
+**C++, `sema2`.**  Of clang's 1,017 C++20 runs 990 agree, 22 meet something not
+written yet and 5 are not parsed; none is wrong.  Our 3,885 C++20 programs all
 compile and run.  It does not stand alone yet: no debug information, no edition below
 C++20.  The list is in
 [PLAN-sema2-migration.md](PLAN-sema2-migration.md), "Switching".

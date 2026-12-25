@@ -197,11 +197,13 @@ class Evaluator
     /* [ext:gnu_attributes]: the value of an enable_if's `condition`, a
        prvalue of type bool, with the variables of `scope` the parameters
        initialized with `arguments`, one each (none: not known), which are
-       of the types `parameters` */
+       of the types `parameters`; `this` is `object`'s address (none: not
+       known) */
     EvaluationResult
     condition(Expression condition, Optional<Scope> scope,
               ParameterList parameters,
-              CheckedSpan<const Optional<Expression>> arguments);
+              CheckedSpan<const Optional<Expression>> arguments,
+              Optional<Expression> object = none_value);
     /* [ext:gnu_attributes]: __builtin_object_size(pointer, kind)
        where the expression tells the object */
     EvaluationResult object_bytes(Expression pointer, uint64_t kind);
@@ -701,6 +703,9 @@ class Evaluator
     /* [ext:gnu_attributes] [impl.clang]: ... of any type, in an enable_if's
        condition */
     bool reads_const = false;
+    /* a condition whose parameters are bound to a call's arguments: a
+       __builtin_constant_p in it asks of those */
+    bool of_call = false;
     /* a definition's evaluation, and the first violation in it that does
        not depend on what is not known */
     bool defining = false;

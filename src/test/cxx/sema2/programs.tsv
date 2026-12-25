@@ -1312,6 +1312,7 @@ ext.clang.intrinsic-headers	compiles
 ext.clang.relocatable-constructor-template	compiles
 ext.clang.source-location-constructor-template	compiles
 ext.clang.source-location-object	compiles
+ext.enable-if.address	compiles
 ext.flexible-array-of-class	compiles
 ext.gnu-attribute-uninitialized	compiles
 ext.gnu-computed-goto-with-live-destructors	compiles

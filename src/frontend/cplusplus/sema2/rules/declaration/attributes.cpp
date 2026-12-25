@@ -1146,12 +1146,14 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         return context.not_yet(a.name, "dcl.attr.grammar", what.text());
     }
     const AttributeRule &r = *found;
-    /* (a ptr-operator's: a parameter's pass_object_size alone) */
+    /* (a ptr-operator's: a parameter's pass_object_size alone; those a
+       lambda-expression's operator() takes) */
     bool taken =
         effects &&
         (!effects->sizes_only ||
          r.meaning == AttributeMeaning::PassObjectSize ||
          r.meaning == AttributeMeaning::Cleanup ||
+         r.meaning == AttributeMeaning::DiagnoseIf ||
          (r.meaning == AttributeMeaning::Target && effects->passes_target));
     /* [dcl.attr.grammar]/5: "If an attribute-specifier-seq that
        appertains to some entity or statement contains an attribute ...
