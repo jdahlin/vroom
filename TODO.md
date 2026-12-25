@@ -114,6 +114,11 @@ by its effect, whoever found it and however sure it is.
   template-parameter in an alias template that is named in a template; in an alias's requires-expression, a lambda's constraint that
   names the requires-parameter; `constexpr int k = sizeof(U)` of a body as an alias's argument; `[c](this auto self, int n)`.  *Validate:*
   `cxx/run/sema2-requires-with-pack-known-in-part.cpp`.
+- [ ] **R24-173 [R] sema2: a function of an inline namespace defined through the enclosing one is refused where that one declares
+  the name too** ([namespace.def]/7: `S &lib::put(S &, const char *) {...}`, `put` declared by `lib::v1` and, with other parameters, by `lib`);
+  a friend declaration and a function template likewise.  The declaration that matches the type decides, so the choice of the
+  region has to wait for the declarator (`declarator_qualifier`, `decided_in_inline_set`).  *Validate:* `diag/sema2-definition-in-inline-namespace.cpp`
+  compiles and moves to `cxx/run/qualified-definition-in-inline-set.cpp`.
 - [ ] **R24-131 [R] sema2: private access leaks through variable templates and partial specializations**, as it did through
   concepts: `template<class T> constexpr bool v2 = requires(T t) { t.x; };` first asked in a member of R, whose `x` is private, is
   true, and is then so everywhere; the constraint of a partial specialization likewise.  *Validate:*

@@ -1596,6 +1596,11 @@ class DeclarationRules
     befriend_named(Class befriending, Scope region, bool of_region,
                    const DeclaratorMeaning &meaning, SyntaxElement id,
                    Optional<CheckedSpan<const TemplateArgument>> given);
+    /* [namespace.def]/7: `name`, which no function of the namespace
+       `context.scope()` matches, is declared by an inline one of its set
+       too, where one may */
+    [[gnu::cold, gnu::noinline]] Checked decided_in_inline_set(SyntaxElement id,
+                                                               Name name);
     /* [dcl.meaning]/1: "When the declarator-id is qualified, the
        declaration shall refer to a previously declared member of the
        class or namespace to which the qualifier refers": clang's errors

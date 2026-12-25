@@ -1,0 +1,10 @@
+sema2-definition-in-inline-namespace.cpp:13:31: error: vcc does not analyse a function of an inline namespace whose name the enclosing namespace of the set declares too yet [dcl.meaning]
+   13 | struct Other { friend lib::S &lib::put(lib::S &, const char *); };
+      |                               ^
+sema2-definition-in-inline-namespace.cpp:14:14: error: vcc does not analyse a function of an inline namespace whose name the enclosing namespace of the set declares too yet [dcl.meaning]
+   14 | lib::S &lib::put(S &s, const char *) { return s; }
+      |              ^
+sema2-definition-in-inline-namespace.cpp:16:29: error: vcc does not analyse a function of an inline namespace whose name the enclosing namespace of the set declares too yet [dcl.meaning]
+   16 | template <class T> int lib::count(T *) { return 3; }
+      |                             ^
+3 errors generated.

@@ -288,6 +288,8 @@ Checked DeclarationRules::only_friend_declaration(SyntaxElement id,
 /* [dcl.meaning]/1, in clang's words (`context.scope()`: the region named) */
 Failed DeclarationRules::unmatched_friend(SyntaxElement id, Name name)
 {
+    if (Checked decided = decided_in_inline_set(id, name); !decided)
+        return decided.failure();
     DiagnosticText written;
     context.format(written, "{}", name);
     if (ConversionFunctionId conversion = syntax::conversion_declarator_id(id))
