@@ -33,8 +33,42 @@ Tree &Tree::Children::operator*() const
 {
     return *at;
 }
+/* the functions after the covariant one, a class derived from it in the enclosing class, and one two classes deep */
+template <class T> struct Forest : Other, Node {
+    struct Walk : Iterator {
+        Forest *at = nullptr;
+        Forest *get() const override { return at; }
+        Forest &operator*() const override { return *at; }
+        virtual int after() const { return 10; }
+        struct Inner : Iterator {
+            Forest *at = nullptr;
+            Forest *get() const override { return at; }
+            Walk *walk = nullptr;
+            Forest &operator*() const override { return *at; }
+            virtual int last() const { return 30; }
+        };
+    };
+    struct Backwards : Walk {
+        int after() const override { return 20; }
+        virtual int more() const { return 21; }
+    };
+    T payload = 9;
+};
+int through(const Iterator &i, Node *expected)
+{
+    return i.get() == expected && &*i == expected;
+}
 int main()
 {
+    Forest<short> forest;
+    Forest<short>::Backwards backwards;
+    Forest<short>::Walk::Inner inner;
+    backwards.at = inner.at = &forest;
+    if (!through(backwards, &forest) || !through(inner, &forest))
+        return 5;
+    const Forest<short>::Walk &walk = backwards;
+    if (walk.after() != 20 || backwards.more() != 21 || inner.last() != 30 || walk.get()->payload != 9)
+        return 6;
     Tree tree;
     tree.id = 42;
     Tree::Children children(&tree);

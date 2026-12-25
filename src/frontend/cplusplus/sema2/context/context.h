@@ -2064,6 +2064,14 @@ class Context : public Diagnostics
     mutable BlockEntities<DeclarationIndex> local_unit_numbers;
     /* [class.local], [dcl.enum]: the classes and enumerations of blocks */
     BlockEntities<BlockType> local_types;
+    /* [abi:vtable-components]: the polymorphic classes nested in one that is
+       being defined, as they were defined: an overrider whose covariant
+       return type is the enclosing class has a slot of its own when the base
+       it converts to is not at offset 0, known once that class has a layout */
+    OwnedArray<DeclarationIndex> awaiting_enclosing_layout;
+    /* ... given their slots, those whose enclosing classes are defined for
+       good */
+    void settle_vtable_slots();
     /* [stmt.dcl]/3: the static and thread variables of blocks, in the order
        of their declarations */
     BlockEntities<DeclarationIndex> local_statics;

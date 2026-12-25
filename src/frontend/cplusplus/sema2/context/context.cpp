@@ -2286,6 +2286,32 @@ static bool holds_nothing(Class c)
     return empty;
 }
 
+/* `c` is nested in a class that is being defined */
+static bool nested_in_undefined(Class c)
+{
+    for (Optional<Scope> at = c.members().enclosing(); at; at = at->enclosing())
+        if (auto owner = at->owner();
+            owner && owner->as_class() && !owner->is_defined())
+            return true;
+    return false;
+}
+
+void Context::settle_vtable_slots()
+{
+    OwnedArray<DeclarationIndex> still;
+    /* (a base class was defined, so appended, before its derived ones) */
+    for (DeclarationIndex each : awaiting_enclosing_layout) {
+        Class c = *Declaration(storage, each).as_class();
+        VtableSlots slots = assign_vtable_slots(*this, c);
+        Storage::ClassRecord &record = get_record(c);
+        record.vtable_functions = slots.functions;
+        record.destructor_slot = slots.destructor;
+        if (nested_in_undefined(c))
+            still.append(each);
+    }
+    awaiting_enclosing_layout = std::move(still);
+}
+
 void Context::define_class(Class defined)
 {
     storage.declarations[defined.index()].defined = true;
@@ -2299,13 +2325,11 @@ void Context::define_class(Class defined)
         else
             ClassLayout(*this, defined).run();
     }
-    VtableSlots slots;
     if (defined.is_polymorphic())
-        slots = assign_vtable_slots(*this, defined);
+        awaiting_enclosing_layout.append(defined.index());
+    settle_vtable_slots();
     uint32_t unions = count_union_objects(defined);
     Storage::ClassRecord &record = get_record(defined);
-    record.vtable_functions = slots.functions;
-    record.destructor_slot = slots.destructor;
     record.union_objects = unions;
     record.fundamental_type_info =
         Declaration(defined).name() == library_names().fundamental_type_info;
