@@ -854,7 +854,7 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
         ld::GlobalSymbol *s = &ctx->symbols.globals[g];
 
         if ((s->dso1 || (ctx->dyn.shlib && s->visibility == ld::StvDefault)) &&
-            s->state == ld::LdSymbolStateUndefined &&
+            s->state == ld::LdSymbolStateUndefined && !s->reference_dropped &&
             ld::global_symbol_is_referenced(ctx, g))
             VVEC_PUSH(ctx->dyn.xdsyms, g, ld::region_alloc);
     }

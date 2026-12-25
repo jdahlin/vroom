@@ -275,6 +275,8 @@ struct GlobalSymbol {
         visibility_rank; /* min visibility (rank, see ld_visibility_rank()) */
     uint8_t state, type, binding, visibility, hidden_by_script;
     uint8_t demoted, provide_is_live, defined_by_script, duplicate, common;
+    /* undefined, and only what --gc-sections dropped refers to it */
+    uint8_t reference_dropped;
     std::atomic<uint8_t>
         strong_reference; /* some non-weak undefined reference */
     uint32_t object;      /* defining object, LD_NONE for script */

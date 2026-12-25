@@ -507,6 +507,13 @@ static bool script_version_node_parse(ld::Context *ctx)
     ld::VersionNode v = {.name = "", .index = 1};
     if (!ld::script_character_peek(ctx, '{'))
         v.name = ld::script_name_parse(ctx);
+    /* (the anonymous nodes of several version scripts are one) */
+    uint32_t same = ctx->script.dynamic_list_first;
+    while (same < ctx->script.version_nodes.n &&
+           (*v.name || *ctx->script.version_nodes.v[same].name))
+        same++;
+    if (same < ctx->script.version_nodes.n)
+        v = ctx->script.version_nodes.v[same];
     ld::script_character_expect(ctx, '{');
     bool local = false;
     while (!ld::script_is_at_end(ctx) && !ld::script_character_peek(ctx, '}')) {
@@ -539,6 +546,10 @@ static bool script_version_node_parse(ld::Context *ctx)
     if (*v.name)
         v.index =
             static_cast<uint16_t>(++ctx->script.version_definition_count + 1);
+    if (same < ctx->script.version_nodes.n) {
+        ctx->script.version_nodes.v[same] = v;
+        return true;
+    }
     VVEC_PUSH(ctx->script.version_nodes, v, ld::region_alloc);
     return true;
 }

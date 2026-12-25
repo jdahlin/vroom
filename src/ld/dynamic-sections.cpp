@@ -54,9 +54,9 @@ version_names_match(common::VspanRange<const ld::NamePattern> patterns,
 }
 
 /* the version the script gives the symbol, 0 for a local one, as lld's
-   scanVersionScript: exact names, then globs, the last node's first, then
-   "*".  An anonymous node's local names come before its global ones, but for
-   globs; a named node's global ones do always */
+   scanVersionScript: exact names, the first node's first, then globs, the
+   last node's first, then "*" in the same order.  A node's global names come
+   before its local ones, but for an anonymous node's exact ones */
 static uint16_t symbol_version(ld::Context *ctx, ld::PatternSubject *subject)
 {
     uint32_t count = ctx->script.dynamic_list_first;
@@ -64,14 +64,14 @@ static uint16_t symbol_version(ld::Context *ctx, ld::PatternSubject *subject)
                                         ld::NameKind::Everything})
         for (uint32_t i = 0; i < count; i++) {
             uint32_t which = i;
-            if (kind == ld::NameKind::Glob)
+            if (kind != ld::NameKind::Exact)
                 which = count - 1 - i;
             const ld::VersionNode &node = ctx->script.version_nodes.v[which];
             bool local = version_names_match(
                 common::vspan(node.locals.v, node.locals.n), kind, subject);
             bool global = version_names_match(
                 common::vspan(node.patterns.v, node.patterns.n), kind, subject);
-            bool local_first = !*node.name && kind != ld::NameKind::Glob;
+            bool local_first = !*node.name && kind == ld::NameKind::Exact;
             if (local && (local_first || !global))
                 return 0;
             if (global)

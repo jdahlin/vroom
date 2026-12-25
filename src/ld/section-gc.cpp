@@ -18,6 +18,10 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
     uint32_t *work = static_cast<uint32_t *>(
                  malloc(ctx->inputs.sections.n * sizeof(uint32_t))),
              nw = 0;
+    /* the undefined symbols that something kept refers to */
+    uint32_t symbol_count = std::atomic_load(&ctx->symbols.count);
+    auto *referenced = static_cast<uint8_t *>(
+        common::allocated(calloc(size_t{symbol_count} + 1, 1)));
 #define LD_SECTION_GARBAGE_MARK(x)                                             \
     do {                                                                       \
         uint32_t m_ = (x);                                                     \
@@ -46,8 +50,11 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
             for (uint32_t r = 0; rec && r < nrec; r++)
                 for (uint32_t k = rec[r].first_relocation;
                      k < rec[r].end_relocation; k++) {
-                    uint32_t t = ld::relocation_symbol_input_section(
-                        ctx, o, ctx->inputs.sections.v[i].rela[k].r_info >> 32);
+                    uint32_t y = ctx->inputs.sections.v[i].rela[k].r_info >> 32;
+                    if (y >= o->first_global_index)
+                        referenced[o->global_slots[y - o->first_global_index]] =
+                            1;
+                    uint32_t t = ld::relocation_symbol_input_section(ctx, o, y);
 
                     if (t == LD_NONE)
                         continue;
@@ -118,9 +125,9 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
                 if (!y)
                     continue;
                 if (y >= o->first_global_index) {
-                    ld::GlobalSymbol *gs =
-                        &ctx->symbols.globals
-                             [o->global_slots[y - o->first_global_index]];
+                    uint32_t g = o->global_slots[y - o->first_global_index];
+                    ld::GlobalSymbol *gs = &ctx->symbols.globals[g];
+                    referenced[g] = 1;
 
                     if (gs->state == ld::LdSymbolStateObject)
                         LD_SECTION_GARBAGE_MARK(gs->input_section);
@@ -162,7 +169,15 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
                     is->name); /* lld: stdout */
         is->kind = ld::LdSectionKindNone;
     }
+    for (uint32_t g = 0; g < symbol_count; g++) {
+        ld::GlobalSymbol *s = &ctx->symbols.globals[g];
+        s->reference_dropped =
+            !referenced[g] && s->state == ld::LdSymbolStateUndefined &&
+            ld::global_symbol_is_referenced(ctx, g) &&
+            (ld::key_load(&s->first_occurrence) >> 32) < ctx->inputs.objects.n;
+    }
 #undef LD_SECTION_GARBAGE_MARK
+    free(referenced);
     free(live);
     free(work);
 }

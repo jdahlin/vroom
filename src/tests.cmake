@@ -225,6 +225,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
   vcc_test_properties(vlink-names-program PROPERTIES FIXTURES_SETUP vlink-names)
   vcc_test(vlink-names-run "x86;fast" ${OUT}/vlink-names-program ${OUT}/libvlink-names.so)
   vcc_test_properties(vlink-names-run PROPERTIES FIXTURES_REQUIRED vlink-names)
+  vcc_test(vlink-order-library "x86;fast" ${OUT}/v++ -O1 -fPIC -ffunction-sections -shared ${shared_dir}/names.cpp
+    -o ${OUT}/libvlink-order.so -Wl,--version-script=${shared_dir}/order-first.version
+    -Wl,--version-script=${shared_dir}/order-second.version)
+  vcc_test_properties(vlink-order-library PROPERTIES FIXTURES_SETUP vlink-order)
+  vcc_test(vlink-order-program "x86;fast" ${OUT}/v++ -O1 ${shared_dir}/order-app.cpp -o ${OUT}/vlink-order-program)
+  vcc_test_properties(vlink-order-program PROPERTIES FIXTURES_SETUP vlink-order)
+  vcc_test(vlink-order-run "x86;fast" ${OUT}/vlink-order-program ${OUT}/libvlink-order.so)
+  vcc_test_properties(vlink-order-run PROPERTIES FIXTURES_REQUIRED vlink-order)
 endif()
 
 # A suite of `vtest NAME`: collected, built, run and judged by one tool, no Python, no other
