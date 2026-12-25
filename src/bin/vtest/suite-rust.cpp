@@ -9,15 +9,18 @@
  * own sources are compiled (src/scripts/fetch-testsuites.sh rust-src); a
  * program with `rust-run-needs: core` runs only then, and one with
  * `rust-run-needs: std` only if the crates that std uses are there as well.
+ * `rust-run-target: x86_64` keeps a program to one target's CPU.
  * `rust-run-edition: 2021` is passed as --edition, and the words of
- * `rust-run-flags: ...` as they are.
+ * `rust-run-flags: ...` as they are, and `rust-run-with: PATH` is a C file of
+ * the program.
  *
  * rust-fail: src/test/rust/fail/NAME.rs is refused by -fsyntax-only with the
  * diagnostics of NAME.rs.stderr, with the words of a comment
  * `rust-fail-flags: ...`.
  *
  * rust-depfile: -MD of the run programs that have modules, and other crates,
- * in files of their own writes src/test/rust/NAME.d.
+ * in files of their own writes src/test/rust/NAME.d.  And two objects that each
+ * have the same --extern crate link.
  */
 #include <array>
 #include <stdlib.h>
@@ -48,7 +51,9 @@ void collect_rust_run(const Host &h, const Options &o, Collected *out)
         const char *only = directive_text(source, "rust-run-level");
         const char *needs = directive_text(source, "rust-run-needs");
         const char *edition = directive_text(source, "rust-run-edition");
+        const char *target = directive_text(source, "rust-run-target");
         char *flags = directive_text(source, "rust-run-flags");
+        const char *with = directive_text(source, "rust-run-with");
         const bool needs_std = needs && strstr(needs, "std");
         free(source);
         const char *sysroot = nullptr;
@@ -65,6 +70,10 @@ void collect_rust_run(const Host &h, const Options &o, Collected *out)
                                sysroot),
                    R_OK)) {
             collector.drop(text_format("%s: needs std's crates", stem));
+            continue;
+        }
+        if (target && strcmp(target, h.cpu) != 0) {
+            collector.drop(text_format("%s: another target's", stem));
             continue;
         }
         if (only && !strchr(only, o.level[strlen(o.level) - 1])) {
@@ -84,11 +93,18 @@ void collect_rust_run(const Host &h, const Options &o, Collected *out)
                 argv.add() = text_dup(word);
         free(flags);
         argv.add() = path;
-        collector.test(stem)
-            .source(path)
-            .needs_process()
-            .compile(argv)
-            .expectation(text_format("%s/%s.expect", dir, stem));
+        Test &test = collector.test(stem)
+                         .source(path)
+                         .needs_process()
+                         .compile(argv)
+                         .expectation(text_format("%s/%s.expect", dir, stem));
+        if (with) {
+            Array<char *> second;
+            second.add() = text_dup("v++");
+            second.add() = text_dup(o.level);
+            second.add() = text_format("%s/%s", dir, with);
+            test.compile(second);
+        }
     }
     collector_cases("rust-run", collector, h, o, out);
 }
@@ -141,6 +157,23 @@ void collect_rust_depfile(const Host &h, const Options &o, Collected *out)
                 .output_file = "x.d",
                 .expectation = text_format("%s/several-crates.d", dir),
                 .copy_directory = text_format("%s/run", dir)});
+    /* (vlink refuses two definitions of a global symbol) */
+    Test &two = collector.test("two-objects")
+                    .source(text_format("%s/run/crates/two-objects.rs", dir))
+                    .directory(text_format("%s/run/crates", dir));
+    two.probe({.argv = {"v++", "-c", "two-objects.rs", "-o", "@OBJECT@",
+                        "--extern", "counted=counted.rs"},
+               .expectation = "",
+               .checks = check_silent});
+    two.probe({.argv = {"v++", "-c", "second-object.rs", "-o", "@ALT_OBJECT@",
+                        "--extern", "counted=counted.rs"},
+               .expectation = "",
+               .checks = check_silent});
+    two.probe({.argv = {"vlink", "-r", "@OBJECT@", "@ALT_OBJECT@", "-o",
+                        "@THIRD_OBJECT@"},
+               .expectation = "",
+               .checks = check_silent,
+               .link = true});
     collector_cases("rust-depfile", collector, h, o, out);
     free(dir);
 }

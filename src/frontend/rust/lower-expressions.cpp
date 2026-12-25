@@ -248,6 +248,13 @@ Reached FunctionLowering::reach_shared(Expression *e, uint32_t peeled, Type *&t)
 /* &e, or &mut e */
 Value FunctionLowering::borrow(Expression *e, bool is_mutable, Value into)
 {
+    require_aligned(*e);
+    return borrow_raw(e, is_mutable, into);
+}
+
+/* &raw const e: it may be anywhere */
+Value FunctionLowering::borrow_raw(Expression *e, bool is_mutable, Value into)
+{
     Type *t = nullptr;
     Reached at;
     if (is_mutable)
@@ -427,9 +434,13 @@ Value FunctionLowering::evaluate_parts(Expression *e, Value into)
         set_tag(t, *e->variant, into);
     }
     const size_t first = scheduled.size();
+    const bool is_packed = program.layout_of(t).packed != 0;
     for (uint32_t i = 0; i < e->items.count; i++) {
         Value at = b.offset(into, offset_in(t, variant, i));
-        store(used_type(e->items[i]), at, evaluate(e->items[i], at));
+        Value made_at = at;
+        if (is_packed)
+            made_at = {};
+        store(used_type(e->items[i]), at, evaluate(e->items[i], made_at));
         hold(*e, used_type(e->items[i]), at);
     }
     consume(first);
@@ -445,12 +456,17 @@ Value FunctionLowering::evaluate_struct(Expression *e, Value into)
     set_tag(t, v, into);
     const List<FieldLayout> &fields = program.layout_of(t).variants[v.index];
     const size_t first = scheduled.size();
+    const bool is_packed = program.layout_of(t).packed != 0;
     for (const FieldValue &f : e->fields)
         for (uint32_t i = 0; i < v.fields.count; i++) {
             if (v.fields[i].name != f.name)
                 continue;
             Value at = b.offset(into, static_cast<int64_t>(fields[i].offset));
-            store(used_type(f.value), at, evaluate(f.value, at));
+            /* (what makes a value in a place takes it to be aligned) */
+            Value made_at = at;
+            if (is_packed)
+                made_at = {};
+            store(used_type(f.value), at, evaluate(f.value, made_at));
             hold(*e, used_type(f.value), at);
         }
     if (!e->left) {
@@ -577,7 +593,7 @@ Value FunctionLowering::evaluate_assign(Expression *e)
         drop_owned(*place);
     } else {
         refuse_drop(t, e->left->at);
-        drop_at(t, address);
+        drop_at(t, aligned(t, address, packed_around(*e->left)));
     }
     store(t, address, v);
     if (place)
@@ -637,6 +653,8 @@ Value FunctionLowering::evaluate_binary(Expression *e, Value into)
         right = borrow(e->right, false, {});
     } else if (form_of(t) == Form::Memory && !t->is(Type::Kind::Reference) &&
                !t->is_wide()) {
+        require_aligned(*e->left);
+        require_aligned(*e->right);
         left = reach(e->left).address;
         right = reach(e->right).address;
     } else {
@@ -787,6 +805,8 @@ Value FunctionLowering::evaluate_kind(Expression *e, Value into)
     case Expression::Kind::Box:
         return evaluate_box(e, into);
     case Expression::Kind::Borrow:
+        if (e->is_raw)
+            return borrow_raw(e->left, e->is_mutable, into);
         return borrow(e->left, e->is_mutable, into);
     case Expression::Kind::Binary:
         return evaluate_binary(e, into);

@@ -19,7 +19,7 @@ trait-coherence.rs:54:5: error: a type parameter must be used as an argument of 
 trait-coherence.rs:66:6: error: conflicting implementations of trait `Copy` [E0119]
    66 | impl Copy for Twice {}
       |      ^
-trait-coherence.rs:62:15: error: `Copy` cannot be derived for `Copied`, whose field is not [E0204]
+trait-coherence.rs:62:15: error: `Copied` cannot be `Copy`: this field is not [E0204]
    62 | struct Copied(A);
       |               ^
 trait-coherence.rs:62:15: error: the trait bound `A: Clone`, which a derive needs, is not satisfied [E0277]

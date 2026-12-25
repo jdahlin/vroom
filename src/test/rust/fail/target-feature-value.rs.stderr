@@ -1,0 +1,12 @@
+target-feature-value.rs:27:19: error: mismatched types: expected `fn()`, found `fn item wide` [E0308]
+   27 |     let f: fn() = wide;
+      |                   ^
+target-feature-value.rs:30:5: error: the trait bound `fn item wide: Fn<()>` is not satisfied [E0277]
+   30 |     call(wide);
+      |     ^
+target-feature-value.rs:33:18: error: non-primitive cast: `fn item wide` as `fn()` [E0605]
+   33 |     let g = wide as fn();
+      |                  ^
+target-feature-value.rs:37:5: error: call to unsafe function is unsafe and requires unsafe block [E0133]
+   37 |     h[0]();
+      |     ^
