@@ -1089,15 +1089,19 @@ InitializationRules::class_list_initialize(Class c, Expression list, bool copy)
     ScratchFrame<Expression> arguments(context.scratch);
     /* (one that inherits constructors has its own default constructor,
        [class.default.ctor]/1) */
-    if (list.argument_count() == 0 &&
-        (c.default_constructor() || c.default_constructor_is_implicit())) {
+    if (list.argument_count() == 0) {
+        /* (a specialization of a constructor template, or one of several) */
+        auto constructor =
+            SpecialMemberRules(context).selected_default_constructor(c);
+        if (!constructor && !c.has_several_default_constructors())
+            constructor = c.default_constructor();
         /* [over.match.list]/1, as below */
-        if (auto constructor = c.default_constructor();
-            copy && constructor && constructor->is_explicit())
+        if (copy && constructor && constructor->is_explicit())
             return context.ill_formed(at, "over.match.list",
                                       "chosen constructor is explicit in "
                                       "copy-initialization");
-        return value_initialize(Type::of_class(c), at);
+        if (constructor || c.default_constructor_is_implicit())
+            return value_initialize(Type::of_class(c), at);
     }
     /* [over.match.list]/1: "overload resolution selects the constructor in
        two phases" */

@@ -1654,3 +1654,42 @@ Template:
 - **Fix and test**: `Checker::shadowed` has what no variable may be called.  Each line of the test was accepted before.
 - **Class**: invalid code accepted with another meaning.
 - **Structure**: none asked for.
+
+### 2026-12-25 Virtual functions numbered before a base class's were settled
+- **Symptom**: `template <class T> struct W : T { virtual int h(); }`, used in `Outer` for a class nested in `Outer` whose covariant
+  return type is `Outer`, gave `h` the slot of another function: a call through the base ran `h`.
+- **Reduced**: `cxx/run/covariant-return-of-class-around-base.cpp`; found by the review of PR 1673, which introduced it.
+- **Root cause**: slots of a class nested in one that is being defined are assigned again when that class has its layout; a class derived
+  from it and not nested itself was assigned slots once.
+- **Why nothing caught it**: the test had only nested classes.
+- **Fix and test**: `Context::slots_awaiting` asks the base classes too.  Without it the test ends in an internal error.
+- **Class**: a provisional answer copied as a final one.
+- **Structure**: a class awaits one named class, so that each is numbered again only when that one is complete.
+
+### 2026-12-25 `T{}` calls the initializer-list constructor
+- **Symptom**: `V v{}` with `template <class... T> V(T...)` or `template <class T = int> V()` and `V(std::initializer_list<int>)` called the
+  latter.
+- **Reduced**: `cxx/run/empty-list-default-constructor-template.cpp`; found by the review of PR 1673.
+- **Root cause**: [dcl.init.list]/3.5 asks for a default constructor; only declared ones were asked for, not a template's specialization.
+- **Why nothing caught it**: no test had such a template beside an initializer-list constructor.
+- **Fix and test**: `selected_default_constructor`, what overload resolution finds.  The test exits with 1 without it.
+- **Class**: a second, narrower answer to a question that has an owner.
+
+### 2026-12-25 An inline asm operand's address is wrong
+- **Symptom**: `"m"(t[(g(), 0xfffffff0u)])` was `t-16`; `%H0` of a memory operand was the operand itself, not eight bytes further; `call %P0` of
+  a function was `call fn(%rip)`, a call of the address in its code.
+- **Reduced**: `cxx/run/asm-memory-constant-offset.cpp`, `asm-shape/x64-asm-symbol-modifiers.cpp`; found by the review of PR 1673.
+- **Root cause**: `FunctionBuilder::constant_offset` read an extension's operand as signed; the x86-64 template printer knew neither letter
+  for memory.
+- **Why nothing caught it**: the subscripts in the tests were signed; letters were tested on registers.
+- **Fix and test**: the extension's width and sign; the letters.  Both tests fail without the fix.
+- **Class**: a letter that is not known was printed as if it were absent.
+
+### 2026-12-25 `movd %rax, %xmm0` moves 32 bits
+- **Symptom**: `movd` and `vmovd` of a 64-bit register dropped the upper half; `vmovd %xmm1, %xmm2` and undefined EVEX forms (a broadcast byte, a
+  masked AES round) were encoded.
+- **Reduced**: `vas-obj/x86-movd-wide.s`, `vas/x86-refused.s`; found by the review of PR 1673 and by comparing 36,448 forms with llvm-mc.
+- **Root cause**: W came from the mnemonic alone; the EVEX table did not say what may decorate an instruction.
+- **Why nothing caught it**: the assembler's tests had what is valid, and clang writes `movq`.
+- **Fix and test**: MC's rule; `decorations` and `least` in the table.  98 of the 113 lines of `vasm-refused` were accepted before.
+- **Class**: operands that are ignored instead of refused.

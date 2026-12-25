@@ -14,6 +14,7 @@
 #include "../model/class.h"
 #include "../model/enumeration.h"
 #include "../model/function.h"
+#include "../model/index-set.h"
 #include "../model/namespace.h"
 #include "../model/lookup.h"
 #include "../model/scope.h"
@@ -2119,9 +2120,15 @@ class Context : public Diagnostics
        return type is the enclosing class has a slot of its own when the base
        it converts to is not at offset 0, known once that class has a layout */
     OwnedArray<DeclarationIndex> awaiting_enclosing_layout;
-    /* ... given their slots, those whose enclosing classes are defined for
-       good */
-    void settle_vtable_slots();
+    /* ... of each, the class being defined whose layout it awaits (none: it
+       has its slots), and those classes */
+    unordered_map<DeclarationIndex, Optional<DeclarationIndex>> slots_await;
+    IndexSet<DeclarationIndex> slots_awaited;
+    Optional<DeclarationIndex> slots_awaiting(Class c);
+    /* true: provisional, to be assigned again */
+    bool assign_slots(Class c);
+    /* ... and those derived from one, which start with its slots */
+    void settle_vtable_slots(Class laid_out);
     /* [stmt.dcl]/3: the static and thread variables of blocks, in the order
        of their declarations */
     struct LocalStatic {

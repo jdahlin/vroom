@@ -1286,8 +1286,18 @@ Value FunctionBuilder::offset(Value p, int64_t bytes)
 bool FunctionBuilder::constant_offset(Value v, uint64_t &bytes) const
 {
     const vir::Insn &in = f->insns[v.id];
-    if (in.op == vir::Op::Ext)
-        return constant_bits({in.a, f->insns[in.a].type}, bytes);
+    if (in.op == vir::Op::Ext) {
+        if (!constant_bits({in.a, f->insns[in.a].type}, bytes))
+            return false;
+        uint32_t unused = 64 - (8u << (in.flags & 3));
+        bytes <<= unused;
+        if (in.flags & vir::VirInsnFlagMs)
+            bytes =
+                static_cast<uint64_t>(static_cast<int64_t>(bytes) >> unused);
+        else
+            bytes >>= unused;
+        return true;
+    }
     if (in.op != vir::Op::Mul)
         return constant_bits(v, bytes);
     uint64_t index = 0, size = 0;

@@ -2434,27 +2434,43 @@ static bool holds_nothing(Class c)
     return empty;
 }
 
-/* `c` is nested in a class that is being defined */
-static bool nested_in_undefined(Class c)
+/* the class being defined whose layout the virtual table slots of `c` await:
+   the innermost one `c` is nested in, or a base class's */
+Optional<DeclarationIndex> Context::slots_awaiting(Class c)
 {
     for (Optional<Scope> at = c.members().enclosing(); at; at = at->enclosing())
         if (auto owner = at->owner();
             owner && owner->as_class() && !owner->is_defined())
-            return true;
-    return false;
+            return owner->index();
+    for (BaseClass direct : c.bases())
+        if (auto known = slots_await.find(direct.base.index());
+            known != slots_await.end() && known->second)
+            return known->second;
+    return none_value;
 }
 
-void Context::settle_vtable_slots()
+bool Context::assign_slots(Class c)
+{
+    VtableSlots slots = assign_vtable_slots(*this, c);
+    auto awaited = slots_awaiting(c);
+    Storage::ClassRecord &record = get_record(c);
+    record.vtable_functions = slots.functions;
+    record.destructor_slot = slots.destructor;
+    if (awaited)
+        slots_awaited.insert(*awaited);
+    if (awaited || slots_await.contains(c.index()))
+        slots_await.insert_or_assign(c.index(), awaited);
+    return awaited.has_value();
+}
+
+void Context::settle_vtable_slots(Class laid_out)
 {
     OwnedArray<DeclarationIndex> still;
     /* (a base class was defined, so appended, before its derived ones) */
     for (DeclarationIndex each : awaiting_enclosing_layout) {
         Class c = *Declaration(storage, each).as_class();
-        VtableSlots slots = assign_vtable_slots(*this, c);
-        Storage::ClassRecord &record = get_record(c);
-        record.vtable_functions = slots.functions;
-        record.destructor_slot = slots.destructor;
-        if (nested_in_undefined(c))
+        bool awaits_other = *slots_await.find(each)->second != laid_out.index();
+        if (awaits_other || assign_slots(c))
             still.append(each);
     }
     awaiting_enclosing_layout = std::move(still);
@@ -2473,9 +2489,10 @@ void Context::define_class(Class defined)
         else
             ClassLayout(*this, defined).run();
     }
-    if (defined.is_polymorphic())
+    if (defined.is_polymorphic() && assign_slots(defined))
         awaiting_enclosing_layout.append(defined.index());
-    settle_vtable_slots();
+    if (slots_awaited.contains(defined.index()))
+        settle_vtable_slots(defined);
     uint32_t unions = count_union_objects(defined);
     Storage::ClassRecord &record = get_record(defined);
     record.union_objects = unions;
