@@ -1205,6 +1205,7 @@ expr.ass-pointer-by-conversion-function	compiles
 expr.call-ellipsis-class-argument-unevaluated	compiles
 expr.call-ellipsis-class	compiles
 expr.call-narrowed-result	compiles
+expr.cast-reference-of-converting-class	compiles
 expr.comma-class-prvalue	compiles
 expr.comma-unevaluated-temporary	compiles
 expr.compound-temporaries-of-inlined-arguments	compiles
