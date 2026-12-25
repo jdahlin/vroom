@@ -94,6 +94,11 @@ const vir::Function *ObjectUnit::function(Symbol symbol) const
     return cc::ast_builder_prebuilt_functions(&unit, target())->find(symbol);
 }
 
+void ObjectUnit::personality(Symbol function)
+{
+    cc::ast_builder_exceptions_ready_with(&unit, function);
+}
+
 bool ObjectUnit::data(Symbol symbol, cc::RawData &out) const
 {
     return cc::ast_builder_data(&unit, symbol, &out);

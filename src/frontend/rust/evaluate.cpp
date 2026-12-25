@@ -32,7 +32,8 @@ struct Run {
 const vir::Function *run_function(void *context, uint32_t symbol)
 {
     Run &run = *static_cast<Run *>(context);
-    if (symbol == run.crate.panic_symbol) {
+    if (symbol == run.crate.panic_symbols[0] ||
+        symbol == run.crate.panic_symbols[1]) {
         run.has_panicked = true;
         return nullptr;
     }

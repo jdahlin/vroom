@@ -1,0 +1,32 @@
+vtest-expect exit=0
+locals: b[16]ca (fail)
+arguments: [16]21 (fail)
+moved: a[16]b (fail)
+conditional: a[16]b (fail)
+conditional: [16]ba (fail)
+partly: [16]bac (fail)
+array: [16]21 (fail)
+struct: [16]1 (fail)
+boxed: [16]12 (fail)
+fields: 12![14]3 (in drop of 2)
+own drop: outer [33]xy (outer)
+own drop: outer wy (returned)
+elements: 3![14]12 (in drop of 3)
+vec: w1![14] (in drop of 1)
+box: 1![14]2 (in drop of 1)
+assigned: old![14]znewer (in drop of old)
+held: 2![14]1other (in drop of 2)
+choice: [16]12 (fail)
+returned: own![14] (in drop of own)
+nested: [61]a[54]xcaught panicking  (outside)
+match: [91]im (assertion `left == right` failed
+  left: "m"
+ right: "n")
+loop: i[16]i (fail)
+closure: [16]a (fail)
+once: [16]a (fail)
+resumed: a (again)
+cloned: [66] (clone)
+103
+None
+Some(5)

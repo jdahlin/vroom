@@ -46,6 +46,7 @@ enum class Intrinsic : uint8_t {
     ChecksOn,
     Absolute, /* of a float */
     CallerLocation,
+    CatchUnwind,
     NeedsDrop,
     TypeNumber,
     TypeName,

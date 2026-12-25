@@ -16,7 +16,8 @@ namespace rust
 /* unnamed: the arguments for a variadic function's ... */
 Value FunctionLowering::call(Value callee, List<Type *> parameters,
                              Type *returned, const Value *arguments, Value into,
-                             const OwnedArray<Expression *> *unnamed)
+                             const OwnedArray<Expression *> *unnamed,
+                             bool may_panic)
 {
     Signature signature;
     OwnedArray<Value> pieces;
@@ -65,10 +66,13 @@ Value FunctionLowering::call(Value callee, List<Type *> parameters,
     if (crate.object.is_windows())
         signature.microsoft();
     auto count = pieces.size();
+    if (may_panic)
+        b.unwind_to(unwinds_to());
     if (returned_form == Form::Memory) {
         std::array<Value, 4> results;
         b.call(callee, signature, pieces.data(), count, &result_passing,
                results.data());
+        b.unwind_to({});
         if (result_passing.kind == Passing::Kind::Registers)
             b.store_pieces(result_passing, into,
                            program.layout_of(returned).align, results.data());
@@ -76,10 +80,13 @@ Value FunctionLowering::call(Value callee, List<Type *> parameters,
     }
     if (returned_form == Form::Scalar) {
         Scalar s = scalar_of(*returned);
-        return b.from_piece(
-            b.call(callee, signature, pieces.data(), count, s, true), s);
+        const Value made =
+            b.call(callee, signature, pieces.data(), count, s, true);
+        b.unwind_to({});
+        return b.from_piece(made, s);
     }
     b.call(callee, signature, pieces.data(), count, Scalar::I32, false);
+    b.unwind_to({});
     if (returned->is(Type::Kind::Never))
         b.trap();
     return {};
@@ -113,13 +120,14 @@ Value FunctionLowering::call_function(Type *definition, const Value *arguments,
     const Value callee = b.symbol_address(crate.called_symbol(definition));
     if (!program.is_tracked(definition))
         return call(callee, signature.parameters, signature.result, arguments,
-                    into, nullptr);
+                    into, nullptr, definition->function->may_unwind());
     OwnedArray<Value> given;
     for (uint32_t i = 0; i < signature.parameters.count; i++)
         given.append(arguments[i]);
     given.append(location());
     return call(callee, with_location(program, signature.parameters),
-                signature.result, given.data(), into, nullptr);
+                signature.result, given.data(), into, nullptr,
+                definition->function->may_unwind());
 }
 
 Value FunctionLowering::call_prelude(const char *name, const Value *arguments,
@@ -157,11 +165,14 @@ Value FunctionLowering::call_closure(Expression *e, Value into)
         hold(*e, t, at.address);
     evaluate_arguments(*e, e->items, arguments);
     consume(first);
-    Value made =
+    /* (one that is called once drops itself) */
+    const size_t callee = scheduled.size();
+    if (is_moved && t->closure->use != Use::Move)
+        own(t, at.address);
+    const Value made =
         call(b.symbol_address(crate.closure_symbol(t)), signature.parameters,
              signature.result, arguments.data(), into, nullptr);
-    if (is_moved && t->closure->use != Use::Move)
-        drop_at(t, at.address);
+    end_scope(callee);
     return made;
 }
 
@@ -394,7 +405,7 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
         if (t->convention.is_variadic)
             rest = &unnamed;
         return call(callee, t->arguments, t->element, arguments.data(), into,
-                    rest);
+                    rest, !t->convention.is_c || t->convention.is_unwinding);
     }
     const Function &f = *e->callee->function;
     if (!crate.has_good_immediate(*e->callee)) {
@@ -413,7 +424,7 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
     SignatureTypes signature = program.lowered_signature(e->callee);
     return call(b.symbol_address(crate.function_symbol(e->callee)),
                 signature.parameters, signature.result, arguments.data(), into,
-                &unnamed);
+                &unnamed, false);
 }
 
 Value FunctionLowering::evaluate_method_call(Expression *e, Value into)
@@ -845,6 +856,8 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         store_scalar(Scalar::I8, into, combine(Binary::Sub, above, below));
         return load(ordering, into);
     }
+    case Intrinsic::CatchUnwind:
+        return catch_unwind(definition, arguments);
     case Intrinsic::CallerLocation:
         return location();
     case Intrinsic::ChecksOn:

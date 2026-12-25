@@ -45,6 +45,8 @@ class ObjectUnit
                        const codegen::gen::NamedBlocks &named);
     /* a function's body, or null; until the next is added */
     const vir::Function *function(Symbol symbol) const;
+    /* what reads the functions' exception tables */
+    void personality(Symbol function);
     bool data(Symbol symbol, cc::RawData &out) const;
     std::string_view name(Symbol symbol) const;
     /* a string literal's bytes */

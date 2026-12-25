@@ -426,10 +426,11 @@ void FunctionLowering::run_callable(Type *definition,
         arguments.append(
             load(field.type,
                  b.offset(received[1], static_cast<int64_t>(field.offset))));
+    if (dropped)
+        own(dropped, self_address);
     const Value made = call(callee, parameters, signature.result,
                             arguments.data(), result_address, nullptr);
-    if (dropped)
-        drop_at(dropped, self_address);
+    end_scope(0);
     if (!b.is_terminated())
         return_value(made);
 }

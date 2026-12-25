@@ -238,7 +238,8 @@ static Function *left_to_standard(const Program &program, const Function &f)
         return nullptr;
     for (Function *own : unit.functions)
         if (own->body && own->name == f.name &&
-            (own->module == unit.standard || own->module == unit.library))
+            (own->module == unit.standard || own->module == unit.library ||
+             own->is_internal))
             return own;
     return nullptr;
 }
@@ -307,7 +308,9 @@ Symbol CrateLowering::function_symbol(Type *definition)
         return definition->symbol;
     }
     if (f.module->in_core && program.unit.is_named(f.name, "__open_panic"))
-        panic_symbol = definition->symbol;
+        panic_symbols[0] = definition->symbol;
+    if (f.module->in_core && program.unit.is_named(f.name, "panic_impl"))
+        panic_symbols[1] = definition->symbol;
     ask_for(definition);
     return definition->symbol;
 }
@@ -338,6 +341,7 @@ void CrateLowering::ask_for(Type *definition)
 /* core's Location { file, line, column } */
 Symbol CrateLowering::location_symbol(Location at)
 {
+    at = program.unit.outermost_call(at);
     size_t first = 0, last = locations.size();
     while (first < last) {
         const size_t middle = first + (last - first) / 2;
@@ -348,18 +352,17 @@ Symbol CrateLowering::location_symbol(Location at)
     }
     if (first < locations.size() && locations[first].at == at.at)
         return locations[first].symbol;
-    const Place place = program.unit.place_of(program.unit.outermost_call(at));
+    const Place place = program.unit.place_of(at);
     OwnedArray<uint8_t> path;
     for (const char *c = place.source->path; *c; c++)
         path.append(static_cast<uint8_t>(*c));
     const uint64_t length = path.size();
     /* (Location::file_as_c_str) */
     path.append(0);
-    Type *location =
-        program
-            .lowered_signature(program.types.definition(
-                program.prelude_function("__location"), {}))
-            .result->element;
+    Type *location = program
+                         .lowered_signature(program.types.definition(
+                             program.prelude_function("__location"), {}))
+                         .result->element;
     const Layout &layout = program.layout_of(location);
     const List<FieldLayout> &fields = layout.variants[0];
     StaticData data;
@@ -920,6 +923,7 @@ void CrateLowering::lower_body(Type *of, Symbol symbol, Role role,
         lowering.run_untracked(of, types);
         break;
     }
+    lowering.finish_unwinding();
     program.meets_packed = outer;
     if (!b.finish()) {
         program.unit.unsupported(at, "a function this large");
@@ -1216,6 +1220,7 @@ void FunctionLowering::run(const SignatureTypes &signature)
 {
     const Function &f = *instance->function;
     is_in_constant = f.is_constant && !f.module->in_core;
+    aborts = !f.may_unwind();
     OwnedArray<Value> received;
     receive(signature, received);
     if (instance->tracked_symbol)
@@ -1234,6 +1239,7 @@ void FunctionLowering::run_constant(Expression *e, Type *called, Type *t,
                                     bool may_fail)
 {
     is_in_constant = !may_fail;
+    unwinds = false;
     Value into = b.from_piece(b.parameter(0, Scalar::Ptr), Scalar::Ptr);
     Value v;
     if (e) {

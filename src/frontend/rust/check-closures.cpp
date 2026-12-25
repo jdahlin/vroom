@@ -165,14 +165,24 @@ Type *Checker::check_closure(Expression *e, Type *expected)
     return made;
 }
 
-/* `|| panic!()`: nothing says what it returns */
+/* what nothing says the type of, but that it would be what never is: that is
+   (), and from 2024 on the never type
+   (edition-guide.rust-2024.never-type-fallback) */
 void Checker::settle_results()
 {
+    Type *otherwise = types.unit_type;
+    if (environment.module->root()->edition >= 2024)
+        otherwise = types.never;
+    for (const Expression *e : expressions)
+        if (e->adjustment == Adjustment::Diverges &&
+            TypeTable::known(e->adjusted)->is_open())
+            static_cast<void>(types.unify(e->adjusted, otherwise));
+    /* (`|| panic!()`) */
     for (const Type *t : closures) {
         const ClosureType &c = *t->closure;
         if (TypeTable::known(c.result)->is_open() &&
             TypeTable::known(c.expression->left->type)->is(Type::Kind::Never))
-            static_cast<void>(types.unify(c.result, types.unit_type));
+            static_cast<void>(types.unify(c.result, otherwise));
     }
 }
 

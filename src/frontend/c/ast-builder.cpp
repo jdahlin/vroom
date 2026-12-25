@@ -737,6 +737,21 @@ void ast_builder_exceptions_ready(cc::Context *c, bool cxx)
     }
 }
 
+void ast_builder_exceptions_ready_with(cc::Context *c, uint32_t personality)
+{
+    const std::string_view name = ast_builder_symbol_name(c, personality);
+    auto *kept = static_cast<char *>(cc::heap_allocate(c, name.size() + 1));
+    memcpy(kept, name.data(), name.size());
+    kept[name.size()] = 0;
+    c->eh_personality = kept;
+    c->eh_personality_sym = personality;
+    /* (only the tail of the unit's text names it) */
+    ast_builder_symbol_keep(c, personality);
+    if (!c->eh_resume_sym)
+        c->eh_resume_sym =
+            ast_builder_runtime_function(c, "_Unwind_Resume", true);
+}
+
 void ast_builder_symbol_flags_add(cc::Context *c, uint32_t s, uint32_t flags)
 {
     c->syms[s].flags |= flags;

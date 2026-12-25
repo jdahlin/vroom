@@ -31,6 +31,8 @@ struct Join {
     OwnedArray<Expression *> endless;
     /* functions and closures of j.type, for one that differs */
     OwnedArray<Expression *> callables;
+    /* references of j.type */
+    OwnedArray<Expression *> references;
 };
 
 /* a function's own `impl A` result while its body is checked: unknown until
@@ -210,6 +212,7 @@ class Checker
     Type *check_jump(Expression *e);
     Type *pointer_to(Type *callable);
     void join(Join &j, Expression *e, Type *expected);
+    bool join_references(Join &j, Expression *e);
     Type *joined(Join &j);
 
     /* ---- paths and calls (check-calls.cpp) ---- */

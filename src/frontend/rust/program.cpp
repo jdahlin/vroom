@@ -102,6 +102,16 @@ Trait *Program::lang_trait(const char *name) const
     return found;
 }
 
+Function *Program::lang_function(const char *name) const
+{
+    Function *found = nullptr;
+    for (const LangItem &item : unit.lang_items)
+        if (is_item_called(unit, item, name) && item.function)
+            found = item.function;
+    VCHECK(found);
+    return found;
+}
+
 /* t is a struct that CoerceUnsized has an impl for: around one pointer, in its
    first type argument */
 bool Program::is_coercible(const Type &t) const

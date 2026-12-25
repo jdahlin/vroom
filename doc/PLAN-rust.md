@@ -128,9 +128,19 @@ dropped before it is freed.  A destructor's glue is a function for each type
 (`Role::Drop`), which a vtable names too.
 
 Atomics are VIR's own instructions, thread-locals are std's own for a system
-without them in the linker, on `pthread_key_create`.  A panic does not unwind:
-`panic!` prints std's message, writes what is buffered and ends the process
-with 101, in any thread.  `catch_unwind` only calls the function.
+without them in the linker, on `pthread_key_create`.
+
+With 1.97's std a panic is std's own, `panicking.rs`: its hook, its payload, and
+`_Unwind_RaiseException` in `panic_unwind`.  Each call that may panic while the
+function has something to drop is an invoke (`FunctionLowering::unwinds_to`,
+`lower-unwind.cpp`); the pads and what they drop, one chain for all that have the
+same values, are made at the function's end.  What a half-done destructor or
+assignment has left is a `Rest`.  std's `rust_eh_personality` reads the tables,
+which have C++'s form.  `catch_unwind` is one invoke with a catch-all pad; a
+panic in a pad, or out of an `extern "C"` function, ends the process.
+`#[track_caller]` is a hidden last parameter (`CrateLowering::called_symbol`).
+Without a library, and with 1.49's or only `core`, `panic!` prints std's message
+and ends the process with 101, in any thread.
 
 The compiler knows core's items by their `#[lang]` or
 `#[rustc_diagnostic_item]` name.  A function body of core that uses what is
@@ -156,8 +166,8 @@ call by path a macro defined further down.
 - A generic function that instantiates itself ends in an error after 128, a type or
   expression nested past a fixed depth in "not supported yet".
 - Overflow panics at `-O0` and wraps from `-O1`, as rustc's debug and release
-  builds.  Bounds and division are always checked.  A panic writes its message
-  to stderr and exits with 101, without unwinding.
+  builds.  Bounds and division are always checked.  Without 1.97's std a
+  panic writes its message to stderr and exits with 101, without unwinding.
 - Symbols are mangled by the v0 scheme, without back references or a crate
   hash.
 
@@ -264,8 +274,10 @@ Found by a review of the first version, not fixed yet:
   to its field, are to separate copies, and so are those in `[&f(4); 3]`.
 - std's own files are read for Linux alone.  For Windows an error in its
   `sys/windows` ends the compile, and macOS was not tried.
-- A panic in a thread ends the whole process.  There are no panic hooks and no
-  backtraces, and nothing is dropped as a panic leaves a function.
+- Without 1.97's std a panic in a thread ends the whole process, there are no
+  panic hooks, and nothing is dropped as a panic leaves a function.  With it a
+  backtrace has the addresses, not the functions' names (`backtrace_rs` in
+  `standard.cpp`): those take a reader of debug information.
 - Auto traits: a bound on `Send` or `Sync` always holds, so sending an `Rc` to
   a thread is accepted, and impls for `Box<dyn A>` and `Box<dyn A + Send>`
   conflict.
@@ -324,8 +336,6 @@ Found by a review of the first version, not fixed yet:
   `"it\'s\u{0}"` (now `"it's\0"`), and of `'"'` it is `'\"'` (now `'"'`).
 - Without `--sysroot`, `{:?}` of a float such as 0.00001 is `0.00001`, rustc's
   `1e-5`.
-- A panic in `unwrap`, `expect` and the like names the library's line, not the
-  caller's: there is no `#[track_caller]`.
 - Of a supertrait that a trait has twice (`trait X: C<u8> + C<u16>`), a trait
   object has only the first: `<dyn X as C<u16>>::c(x)` and the upcast to
   `&dyn C<u16>` are refused.
@@ -497,7 +507,7 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      but for a variant that can not be (`Result<u8, !>`), and a struct's fields
      are not reordered.  `std` is read too, with its `libc`, `hashbrown`
      and `backtrace` (`std_detect` is ours, in `arch.cpp`; its root is `newer_full_modules` in
-     `standard.cpp`; a panic ends the process there as with 1.49's): the
+     `standard.cpp`): the
      suite's 23 programs that need it run, files, processes and the test harness
      among them (by hand, at `-O0`).  The own
      tests of 20 crates end with it as with 1.49's, and so does a program with
@@ -505,16 +515,15 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      1.49's stays until every test and crate here passes
      with it, and then goes, with `newer_sources`.
      Left out so far: `core::arch` and `core::simd` of the library's own (it is
-     read as for Miri, which has no assembler), `f16` and `f128`, an async
-     function, `#[track_caller]`: a panic in the library does not say where it
-     was called, and `Location::caller` is refused.
+     read as for Miri, which has no assembler), `f16` and `f128`, and an async
+     function.
   3. `#[test]` and its harness (done: `--test`, `testing.cpp`).  Of rustc's
      options there are `--list`, `--exact`, `--skip`, `--ignored`,
      `--include-ignored`, `--show-output`, `--test-threads` and `-q`.  With them
      the output is rustc's but for the time, the thread's number in a panic, the
      name of a thread that a test starts, and `-q`, which does not begin a new
      line after so many tests; `--ignored` with `--include-ignored` is no error.
-     A panic ends the process, so each test runs in one of its own.
+     Each test runs in a process of its own.
      Tests that return a value need the library.  Not there: `#[bench]` (left
      out), `--nocapture` as the test runs (it is printed when it ends), Windows.
      By hand, the crates' own tests with `-O0`, against rustc's results.  The same:
@@ -559,6 +568,6 @@ exit status, at every level with VIR's verifier on.  `vtest rust-fail`
 (`src/test/rust/fail`): diagnostics.  `vtest rust-depfile`: `-MD`.  Where
 `work/rust-src` exists, `rust-core-O0` and `-O2` run the same programs with
 core's own files, and those marked `rust-run-needs: std` if `vendor/` is
-there; CI does not fetch them.  The expected output of every
+there (`newer std`: 1.97's); CI does not fetch them.  The expected output of every
 program was compared once, by hand, with rustc 1.101 nightly's; the tests run
 no other compiler.

@@ -76,6 +76,8 @@ class FormatParser
     }
     /* false: an error was reported */
     bool run();
+    /* the literals that are written as they are become a part of the text */
+    void inline_literals();
 
     OwnedArray<FormatPiece> pieces;
     /* behind the last argument */
@@ -329,6 +331,71 @@ bool FormatParser::run()
             failed = true;
         }
     return !failed;
+}
+
+/* e is a literal that Display writes as out */
+static bool is_written_as(const Unit &unit, const Expression *e,
+                          OwnedArray<uint8_t> &out)
+{
+    while (e->kind == Expression::Kind::Borrow && !e->is_mutable)
+        e = e->left;
+    if (e->kind == Expression::Kind::String) {
+        for (const uint8_t c : e->text)
+            out.append(c);
+        return true;
+    }
+    if (e->kind != Expression::Kind::Integer || e->offset ||
+        unit.is_named(e->suffix, "f32") || unit.is_named(e->suffix, "f64"))
+        return false;
+    append_number(out, e->value);
+    return true;
+}
+
+void FormatParser::inline_literals()
+{
+    OwnedArray<FormatPiece> kept;
+    OwnedArray<uint8_t> before;
+    OwnedArray<uint32_t> places; /* the arguments' new numbers + 1 */
+    places.resize(arguments.size());
+    for (uint32_t &place : places)
+        place = 0;
+    for (FormatPiece &p : pieces) {
+        for (const uint8_t c : p.text)
+            before.append(c);
+        if (p.is_plain() && std::string_view(p.trait) == "Display" &&
+            is_written_as(unit, arguments[p.argument], before))
+            continue;
+        p.text = unit.pool.list(before);
+        before.resize(0);
+        kept.append(p);
+        places[p.argument] = 1;
+        for (const FormatCount &n : {p.width, p.precision})
+            if (n.kind == FormatCount::Kind::Argument)
+                places[n.value] = 1;
+    }
+    if (kept.size() == pieces.size())
+        return;
+    for (const uint8_t c : text)
+        before.append(c);
+    text.resize(0);
+    for (const uint8_t c : before)
+        text.append(c);
+    uint32_t count = 0;
+    for (uint32_t i = 0; i < arguments.size(); i++) {
+        if (!places[i])
+            continue;
+        arguments[count++] = arguments[i];
+        places[i] = count;
+    }
+    arguments.resize(count);
+    pieces.resize(0);
+    for (FormatPiece &p : kept) {
+        p.argument = places[p.argument] - 1;
+        for (FormatCount *n : {&p.width, &p.precision})
+            if (n->kind == FormatCount::Kind::Argument)
+                n->value = places[n->value] - 1;
+        pieces.append(p);
+    }
 }
 
 /* ---- the expression ---- */
@@ -627,6 +694,7 @@ Expression *Parser::format_arguments(Location call, bool ends_line)
     FormatParser format(*this, string, names, arguments);
     if (!format.run())
         return failure;
+    format.inline_literals();
     if (ends_line)
         format.text.append('\n');
 

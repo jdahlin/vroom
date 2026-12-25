@@ -101,7 +101,8 @@ static uint64_t hash_of(const Type &t)
                   (uint64_t{t.is_size} << 9) + (uint64_t{t.is_mutable} << 10) +
                   (uint64_t{t.convention.is_unsafe} << 11) +
                   (uint64_t{t.convention.is_c} << 12) +
-                  (uint64_t{t.convention.is_variadic} << 13));
+                  (uint64_t{t.convention.is_variadic} << 13) +
+                  (uint64_t{t.convention.is_unwinding} << 14));
     hash = mixed(hash, t.length);
     hash = mixed(hash, address_of(t.element));
     hash = mixed(hash, address_of(t.adt));
@@ -687,7 +688,9 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
     case Type::Kind::Function:
         if (t->convention.is_unsafe)
             write(out, "unsafe ");
-        if (t->convention.is_c)
+        if (t->convention.is_unwinding)
+            write(out, "extern \"C-unwind\" ");
+        else if (t->convention.is_c)
             write(out, "extern \"C\" ");
         write(out, "fn(");
         write_list(t->arguments, out);

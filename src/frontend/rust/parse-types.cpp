@@ -187,9 +187,10 @@ TypeSyntax *Parser::type()
     } else if (at(TokenKind::Fn) || at(TokenKind::Unsafe) ||
                at(TokenKind::Extern)) {
         t->kind = TypeSyntax::Kind::Function;
-        t->convention.is_unsafe = take(TokenKind::Unsafe);
+        const bool is_unsafe = take(TokenKind::Unsafe);
         if (take(TokenKind::Extern))
-            t->convention.is_c = calling_convention();
+            t->convention = calling_convention();
+        t->convention.is_unsafe = is_unsafe;
         expect(TokenKind::Fn);
         expect(TokenKind::LeftParenthesis);
         OwnedArray<TypeSyntax *> parameters;

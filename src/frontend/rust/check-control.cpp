@@ -25,6 +25,19 @@ Type *Checker::pointer_to(Type *callable)
     return types.function(signature.parameters, signature.result, convention);
 }
 
+/* `&&str`, then `&str`: the earlier ones become what e, the later, is */
+bool Checker::join_references(Join &j, Expression *e)
+{
+    Type *later = TypeTable::known(e->type);
+    if (j.references.empty() || !later->is(Type::Kind::Reference))
+        return false;
+    for (Expression *earlier : j.references)
+        if (!coerce(earlier, later))
+            return false;
+    j.type = later;
+    return true;
+}
+
 /* e is one of j's: a value of j's type, or it does not end */
 void Checker::join(Join &j, Expression *e, Type *expected)
 {
@@ -62,8 +75,10 @@ void Checker::join(Join &j, Expression *e, Type *expected)
         j.endless.append(e);
     else if (!j.type)
         j.type = TypeTable::known(e->type);
-    else if (!coerce(e, j.type))
+    else if (!coerce(e, j.type) && !join_references(j, e))
         mismatch(e->at, j.type, e->type);
+    if (later->is(Type::Kind::Reference))
+        j.references.append(e);
     if (pointer && j.type == TypeTable::known(e->type))
         j.callables.append(e);
 }

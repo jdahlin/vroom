@@ -130,7 +130,7 @@ void FunctionLowering::condition(Expression *e, Label yes, Label no)
             condition(e->right, yes, fails);
             if (has_scheduled(first)) {
                 b.place(fails);
-                drop_scheduled(first, end);
+                drop_failed(first, end);
                 b.branch(no);
             }
             return;
@@ -150,7 +150,7 @@ void FunctionLowering::condition(Expression *e, Label yes, Label no)
             b.branch(yes);
             if (has_scheduled(first) && end > first) {
                 b.place(fails);
-                drop_scheduled(first, end);
+                drop_failed(first, end);
                 b.branch(no);
             }
             return;

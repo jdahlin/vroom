@@ -328,6 +328,7 @@ struct Module {
    (reference.types.fn-pointer) */
 struct Convention {
     bool is_unsafe = false, is_c = false, is_variadic = false;
+    bool is_unwinding = false; /* C's, and a panic may leave it: "C-unwind" */
     bool operator==(const Convention &) const = default;
 };
 
@@ -775,11 +776,21 @@ struct Function {
     bool is_promotable = false; /* &f() may live as long as the program */
     bool is_being_made = false; /* an instance of it is being lowered */
     bool is_c = false;          /* extern "C" */
+    bool is_unwinding = false;  /* extern "C-unwind" */
     bool is_variadic = false;
+    bool is_internal = false;  /* of the library: known by its name alone */
+    bool never_panics = false; /* #[rustc_nounwind]: a panic ends the process */
+    /* a panic goes from it to its caller */
+    bool may_unwind() const
+    {
+        return (!is_c || is_unwinding) && !never_panics;
+    }
     Convention convention() const
     {
-        return {
-            .is_unsafe = is_unsafe, .is_c = is_c, .is_variadic = is_variadic};
+        return {.is_unsafe = is_unsafe,
+                .is_c = is_c,
+                .is_variadic = is_variadic,
+                .is_unwinding = is_unwinding};
     }
     /* its symbol, where that is not made of its path: #[no_mangle] */
     Name link_name;

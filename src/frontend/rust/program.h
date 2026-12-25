@@ -153,6 +153,7 @@ class Program
     const Definitions &library_item(const char *name) const;
     /* core's item by its #[lang] or #[rustc_diagnostic_item], or null */
     Trait *lang_trait(const char *name) const;
+    Function *lang_function(const char *name) const;
     Type *metadata_of(Type *t);
     /* the library's trait of the name, or null */
     Trait *core_trait(const char *name) const;

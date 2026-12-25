@@ -269,8 +269,7 @@ void FunctionLowering::match_pattern(Pattern *p, Type *t, Value address,
         for (const FieldPattern &f : p->fields) {
             const FieldLayout &field = fields[f.position];
             if (is_unsized) {
-                const Reached part =
-                    field_of(t, open_fat(address), f.position);
+                const Reached part = field_of(t, open_fat(address), f.position);
                 Value at = part.address;
                 if (program.unsized_tail(field.type))
                     at = reference_to(part, {});

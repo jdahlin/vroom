@@ -66,6 +66,7 @@ static constexpr auto intrinsic_names = std::to_array<IntrinsicRow>({
     {.name = "compare_bytes", .is = Intrinsic::CompareBytes},
     {.name = "raw_eq", .is = Intrinsic::BytesEqual},
     {.name = "three_way_compare", .is = Intrinsic::ThreeWay},
+    {.name = "catch_unwind", .is = Intrinsic::CatchUnwind},
     {.name = "caller_location", .is = Intrinsic::CallerLocation},
     {.name = "ub_checks", .is = Intrinsic::ChecksOn},
     {.name = "overflow_checks", .is = Intrinsic::ChecksOn},
@@ -211,27 +212,14 @@ static Intrinsic intrinsic_named(const Unit &unit, Name name)
 /* ---- attributes ---- */
 
 /* what is said of code that this compiler does the same without */
-static constexpr auto hints =
-    std::to_array<const char *>({"inline",
-                                 "cold",
-                                 "crate_name",
-                                 "crate_type",
-                                 "allow",
-                                 "warn",
-                                 "deny",
-                                 "forbid",
-                                 "expect",
-                                 "must_use",
-                                 "doc",
-                                 "rustfmt",
-                                 "clippy",
-                                 "deprecated",
-                                 "non_exhaustive",
-                                 "should_panic",
-                                 "ignore",
-                                 "automatically_derived",
-                                 "no_std",
-                                 "feature"});
+static constexpr auto hints = std::to_array<const char *>(
+    {"inline",       "cold",       "crate_name",
+     "crate_type",   "allow",      "warn",
+     "deny",         "forbid",     "expect",
+     "must_use",     "doc",        "rustfmt",
+     "clippy",       "deprecated", "non_exhaustive",
+     "should_panic", "ignore",     "automatically_derived",
+     "no_std",       "feature"});
 
 /* ... and of core's, by its beginning */
 static constexpr auto core_hints =
@@ -241,6 +229,8 @@ static constexpr auto core_hints =
                                  "fundamental",
                                  "allow_internal_un",
                                  "alloc_error_handler",
+                                 "panic_runtime",
+                                 "panic_handler",
                                  "may_dangle",
                                  "prelude_import",
                                  "no_core",
@@ -497,6 +487,11 @@ void Parser::attribute(Attributes &given)
             expect(TokenKind::CloseGroup);
     } else if (unit.is_named(name, "track_caller")) {
         given.is_tracked = true;
+    } else if (unit.is_named(name, "rustc_std_internal_symbol")) {
+        given.is_internal = scope->in_core;
+        given.keeps_name = !scope->in_core;
+    } else if (unit.is_named(name, "rustc_nounwind")) {
+        given.never_panics = true;
     } else if (unit.is_named(name, "no_mangle")) {
         given.keeps_name = true;
     } else if (unit.is_named(name, "link_name") ||
@@ -714,13 +709,13 @@ void Parser::inner_attributes(Attributes &given)
 
 /* ---- conditional compilation ---- */
 
-/* cfg(name = "value") of the target.  There is no unwinding: a panic ends the
-   process */
+/* cfg(name = "value") of the target */
 static bool target_has(const Unit &unit, Name name, std::string_view value,
                        bool in_core)
 {
     if (unit.is_named(name, "panic"))
-        return value == "abort";
+        return (value == "unwind") == unit.unwinds &&
+               (value == "unwind" || value == "abort");
     if (unit.is_named(name, "target_endian"))
         return value == "little";
     if (unit.is_named(name, "target_pointer_width"))
@@ -782,8 +777,13 @@ static bool is_given(const Module &crate, Name name, std::string_view value,
 /* what the library's own files are read as: what a crate's Cargo.toml or
    build.rs asks for when it is a part of std.  Miri is an interpreter: it has
    no vector instructions, no assembler and none of C's constructors */
-static bool library_has(const Unit &unit, Name name, std::string_view value)
+static bool library_has(const Unit &unit, const Module &scope, Name name,
+                        std::string_view value)
 {
+    /* (std has little of what miri has not, and says more to it) */
+    if (unit.has_newer_library && unit.is_named(name, "miri") &&
+        scope.root() == unit.standard)
+        return false;
     if (unit.is_named(name, "feature"))
         return value == "rustc-internal-api" ||
                (unit.has_newer_library &&
@@ -820,7 +820,7 @@ bool Parser::configuration()
             (target_has(unit, name, {text, current.text.count},
                         scope->in_core) ||
              (scope->in_core &&
-              library_has(unit, name, {text, current.text.count})) ||
+              library_has(unit, *scope, name, {text, current.text.count})) ||
              (!scope->in_core && is_given(*scope->root(), name,
                                           {text, current.text.count}, true)));
         expect(TokenKind::String);
@@ -842,7 +842,7 @@ bool Parser::configuration()
             unit.is_named(name, "target_has_atomic_load_store"))
             return true;
         if (scope->in_core)
-            return library_has(unit, name, {});
+            return library_has(unit, *scope, name, {});
         return is_given(*scope->root(), name, {}, false);
     }
     depth++;
@@ -1247,23 +1247,28 @@ void Parser::function_qualifiers(Function *f)
     f->is_unsafe = take(TokenKind::Unsafe);
     if (!take(TokenKind::Extern))
         return;
-    f->is_c = calling_convention();
+    const Convention convention = calling_convention();
+    f->is_c = convention.is_c;
+    f->is_unwinding = convention.is_unwinding;
 }
 
-/* the "..." behind `extern`: whether it is C's */
-bool Parser::calling_convention()
+/* the "..." behind `extern` */
+Convention Parser::calling_convention()
 {
     if (!at(TokenKind::String))
-        return true;
-    const std::string_view name = unit.string_of(current);
+        return {.is_c = true};
+    std::string_view name = unit.string_of(current);
+    const bool is_unwinding = name.ends_with("-unwind");
+    if (is_unwinding)
+        name.remove_suffix(strlen("-unwind"));
     /* (the Fn traits' own, "rust-call": their calls are not made by it) */
-    const bool is_rust =
-        name == "Rust" || (scope->in_core && name == "rust-call");
+    const bool is_rust = (name == "Rust" && !is_unwinding) ||
+                         (scope->in_core && name == "rust-call");
     if (!is_rust && name != "C" &&
         (name != "system" || unit.target == pp::PpWin64))
         unsupported("this calling convention");
     advance();
-    return !is_rust;
+    return {.is_c = !is_rust, .is_unwinding = is_unwinding};
 }
 
 /* from `fn` on */
@@ -1385,20 +1390,18 @@ void Parser::make_intrinsic(Function &f)
 /* extern "C" { fn f(...); static X: T; } */
 void Parser::external_block()
 {
-    bool intrinsics = false, instructions = false, is_rust = false;
+    bool intrinsics = false, instructions = false;
+    Convention convention{.is_c = true};
     if (at(TokenKind::String)) {
-        List<uint8_t> abi = current.text;
-        /* ("intrinsic", "rust-intrinsic") */
-        intrinsics = scope->in_core && (abi.count == 9 || abi.count == 14);
-        /* ("x86": instructions by their names, X86Operation) */
-        instructions = scope->in_core && abi.count == 3;
-        /* ("Rust": alloc's own, which std has) */
-        is_rust = scope->in_core && abi.count == 4;
-        if (!intrinsics && !instructions && !is_rust &&
-            (abi.count != 1 || abi[0] != 'C'))
-            unsupported("this calling convention");
-        else
+        const std::string_view name = unit.string_of(current);
+        intrinsics =
+            scope->in_core && (name == "intrinsic" || name == "rust-intrinsic");
+        /* (by their names, X86Operation) */
+        instructions = scope->in_core && name == "x86";
+        if (intrinsics || instructions)
             advance();
+        else
+            convention = calling_convention();
     }
     expect(TokenKind::LeftBrace);
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
@@ -1450,7 +1453,8 @@ void Parser::external_block()
         } else if (intrinsics) {
             make_intrinsic(*f);
         } else {
-            f->is_c = !is_rust;
+            f->is_c = convention.is_c;
+            f->is_unwinding = convention.is_unwinding;
             f->link_name = given.symbol_of(f->name);
             if (!f->link_name)
                 f->link_name = f->name;
@@ -2170,6 +2174,8 @@ void Parser::trait_members(Trait *t, Members &out)
         f->is_c = qualified.is_c;
         f->features = given.features;
         f->is_tracked = given.is_tracked;
+        f->never_panics = given.never_panics;
+        f->is_internal = given.is_internal;
         f->starts = starts;
         f->trait = t;
         if (given.names_features && !f->body)
@@ -2288,6 +2294,8 @@ void Parser::implementation_members(Impl *i, Members &out)
         f->is_promotable = given.is_promotable;
         f->features = given.features;
         f->is_tracked = given.is_tracked;
+        f->never_panics = given.never_panics;
+        f->is_internal = given.is_internal;
         f->starts = starts;
         f->impl = i;
         if (end_item(start))
@@ -2432,7 +2440,7 @@ void Parser::known_item(const Attributes &given)
     bool is_auto = scope->in_core && at_word("auto");
     if (is_auto)
         advance();
-    bool is_c = false;
+    Convention convention;
     if (take(TokenKind::Extern)) {
         if (at(TokenKind::Crate)) {
             external_crate(visible, given);
@@ -2442,7 +2450,7 @@ void Parser::known_item(const Attributes &given)
             external_block();
             return;
         }
-        is_c = calling_convention();
+        convention = calling_convention();
     }
     if (at(TokenKind::Fn)) {
         Function *f = function(given.is_intrinsic);
@@ -2453,12 +2461,15 @@ void Parser::known_item(const Attributes &given)
         f->is_constant = is_constant;
         /* (an intrinsic may be C's) */
         if (!given.is_intrinsic) {
-            f->is_c = is_c;
+            f->is_c = convention.is_c;
+            f->is_unwinding = convention.is_unwinding;
             f->link_name = given.symbol_of(f->name);
         }
         f->is_promotable = given.is_promotable;
         f->features = given.features;
         f->is_tracked = given.is_tracked;
+        f->never_panics = given.never_panics;
+        f->is_internal = given.is_internal;
         f->starts = starts;
         f->constant_argument = given.constant_argument;
         f->immediate_bits = given.immediate_bits;

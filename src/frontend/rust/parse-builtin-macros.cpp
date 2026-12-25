@@ -43,7 +43,7 @@ static const char *spelled(bool value)
     return "false";
 }
 
-static void append_number(OwnedArray<uint8_t> &out, Bits value)
+void append_number(OwnedArray<uint8_t> &out, Bits value)
 {
     constexpr uint32_t base = 10;
     if (value >= base)

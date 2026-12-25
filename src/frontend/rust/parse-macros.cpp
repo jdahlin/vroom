@@ -884,6 +884,17 @@ bool Parser::enter_call(const Path &name, Stream &outside)
     return m && expand(*m, name, outside);
 }
 
+static const MacroRules *panic_before_2021(Unit &unit)
+{
+    const Name name = unit.intern("__panic_2015");
+    const Definitions *d = nullptr;
+    if (unit.standard)
+        d = unit.definitions(unit.standard, name);
+    if (!d || !d->macro)
+        d = unit.definitions(unit.core, name);
+    return d->macro;
+}
+
 /* at the delimiter of a call of m: at the first token it becomes.  outside:
    what follows the call.  false: it cannot be expanded, which is reported */
 bool Parser::expand(const MacroRules &called, const Path &name, Stream &outside)
@@ -892,7 +903,7 @@ bool Parser::expand(const MacroRules &called, const Path &name, Stream &outside)
     const MacroRules *used = &called;
     if (scope->edition < 2021 && called.scope == unit.core &&
         unit.is_named(called.name, "panic"))
-        used = unit.definitions(unit.core, unit.intern("__panic_2015"))->macro;
+        used = panic_before_2021(unit);
     const MacroRules &m = *used;
     if (expansions >= scope->root()->recursion_limit) {
         unit.error(name.at, nullptr,

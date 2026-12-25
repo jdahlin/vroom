@@ -1954,6 +1954,11 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
             return false;
         }
         return true;
+    case vir::Op::Invoke: /* (what is run here has no exceptions) */
+        if (!host_ || !call(in, id))
+            return false;
+        *next_block = f_->extra[in->c + 1 + f_->extra[in->c]];
+        return true;
     case vir::Op::Vjoin:
         r = {.lo = a.lo, .hi = a.hi, .top = {b.lo, b.hi}};
         break;

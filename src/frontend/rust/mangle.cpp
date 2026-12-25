@@ -245,7 +245,11 @@ void Mangler::type(Type *t)
             out.append('U');
         if (t->convention.is_c) {
             out.append('K');
-            out.append('C');
+            if (t->convention.is_unwinding)
+                for (const char c : std::string_view("8C_unwind"))
+                    out.append(c);
+            else
+                out.append('C');
         }
         for (Type *parameter : t->arguments)
             type(parameter);

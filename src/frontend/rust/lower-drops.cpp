@@ -455,9 +455,11 @@ void FunctionLowering::drop_scheduled(size_t first, size_t last)
     for (size_t i = first + 1; i < last; i++)
         is_in_order =
             is_in_order && scheduled[i - 1].scope <= scheduled[i].scope;
-    for (size_t i = last; is_in_order && i-- > first && !b.is_terminated();)
+    for (size_t i = last; is_in_order && i-- > first && !b.is_terminated();) {
+        scheduled[i].is_gone = true;
         if (scheduled[i].value)
             drop_owned(*scheduled[i].value);
+    }
     is_left = is_left && !is_in_order;
     while (is_left) {
         uint32_t innermost = 0;
@@ -467,11 +469,25 @@ void FunctionLowering::drop_scheduled(size_t first, size_t last)
         is_left = false;
         for (size_t i = last; i-- > first && !b.is_terminated();) {
             is_left = is_left || scheduled[i].scope < innermost;
-            if (scheduled[i].value && scheduled[i].scope == innermost)
+            if (scheduled[i].scope != innermost)
+                continue;
+            scheduled[i].is_gone = true;
+            if (scheduled[i].value)
                 drop_owned(*scheduled[i].value);
         }
         dropped = innermost;
     }
+    for (size_t i = first; i < last; i++)
+        scheduled[i].is_gone = false;
+}
+
+void FunctionLowering::drop_failed(size_t first, size_t last)
+{
+    for (size_t i = last; i < scheduled.size(); i++)
+        scheduled[i].is_gone = true;
+    drop_scheduled(first, last);
+    for (size_t i = last; i < scheduled.size(); i++)
+        scheduled[i].is_gone = false;
 }
 
 /* ... and forgotten, but for the temporaries that live as long as the variable
@@ -480,8 +496,10 @@ void FunctionLowering::end_scope(size_t first)
 {
     size_t kept = first;
     for (size_t i = scheduled.size(); i-- > first;)
-        if (scheduled[i].value && !scheduled[i].is_extended)
+        if (scheduled[i].value && !scheduled[i].is_extended) {
             drop_scheduled(i, i + 1);
+            scheduled[i].value = nullptr;
+        }
     for (size_t i = first; i < scheduled.size(); i++)
         if (scheduled[i].value && scheduled[i].is_extended)
             scheduled[kept++] = scheduled[i];
@@ -582,7 +600,7 @@ void CrateLowering::refuse_destructor(Type *t, Location at)
                        spelled.c_str());
 }
 
-void FunctionLowering::drop_owned(const Owned &place)
+void FunctionLowering::drop_owned(Owned &place)
 {
     if (b.is_terminated())
         return;
@@ -651,16 +669,22 @@ void FunctionLowering::drop_elements(Type *element, Value address, Value at,
     test(b.compare(Compare::Lt, at, end, false), done);
     store_scalar(Scalar::U64, counter,
                  combine(Binary::Add, at, size_constant(1)));
+    const size_t rest = leave({.kind = Rest::Kind::Elements,
+                               .type = element,
+                               .address = address,
+                               .counter = counter,
+                               .end = end});
     drop_at(element,
             b.offset(address,
                      combine(Binary::Mul, at,
                              size_constant(program.layout_of(element).size))));
+    scheduled.resize(rest);
     b.branch(again);
     b.place(done);
 }
 
 /* the parts of the t at address, but for those that place says are gone */
-void FunctionLowering::drop_parts(Type *t, Value address, const Owned *place)
+void FunctionLowering::drop_parts(Type *t, Value address, Owned *place)
 {
     if (program.is_box(*t)) {
         drop_box(t, address, place);
@@ -671,8 +695,19 @@ void FunctionLowering::drop_parts(Type *t, Value address, const Owned *place)
         return;
     if (t->is(Type::Kind::Array)) {
         /* (one that something was moved out of) */
-        for (uint32_t i = 0; i < t->length; i++)
+        const size_t rest = scheduled.size();
+        for (auto i = static_cast<uint32_t>(t->length); i-- > 0;)
+            leave({.kind = Rest::Kind::Part,
+                   .type = t,
+                   .address = address,
+                   .part = t->element,
+                   .index = i,
+                   .place = place});
+        for (uint32_t i = 0; i < t->length; i++) {
+            if (scheduled.size() > rest)
+                scheduled.resize(scheduled.size() - 1);
             drop_part(t, t->element, address, place, 0, i);
+        }
         return;
     }
     const Layout &layout = program.layout_of(t);
@@ -694,8 +729,23 @@ void FunctionLowering::drop_parts(Type *t, Value address, const Owned *place)
                            b.integer(tag.type, t->adt->variants[n].value),
                            false),
                  next);
-        for (uint32_t i = 0; i < fields.count; i++)
+        const size_t rest = scheduled.size();
+        for (uint32_t i = fields.count; i-- > 0;)
+            if (program.needs_drop(fields[i].type))
+                leave({.kind = Rest::Kind::Part,
+                       .type = t,
+                       .address = address,
+                       .part = fields[i].type,
+                       .variant = n,
+                       .index = i,
+                       .place = place});
+        for (uint32_t i = 0; i < fields.count; i++) {
+            if (!program.needs_drop(fields[i].type))
+                continue;
+            if (scheduled.size() > rest)
+                scheduled.resize(scheduled.size() - 1);
             drop_part(t, fields[i].type, address, place, n, i);
+        }
         b.branch(end);
         b.place(next);
         if (!tag.id)
@@ -706,12 +756,11 @@ void FunctionLowering::drop_parts(Type *t, Value address, const Owned *place)
 }
 
 void FunctionLowering::drop_part(Type *whole, Type *t, Value address,
-                                 const Owned *place, uint32_t variant,
-                                 uint32_t index)
+                                 Owned *place, uint32_t variant, uint32_t index)
 {
     if (!program.needs_drop(t))
         return;
-    const Owned *part = nullptr;
+    Owned *part = nullptr;
     if (place)
         part = find_part(*place, Owned::Kind::Field, variant, index);
     if (part) {
@@ -732,14 +781,17 @@ void FunctionLowering::drop_part(Type *whole, Type *t, Value address,
 }
 
 /* a Box, whose destructor is the compiler's: what it has, then its memory */
-void FunctionLowering::drop_box(Type *t, Value address, const Owned *place)
+void FunctionLowering::drop_box(Type *t, Value address, Owned *place)
 {
     Type *content = t->arguments[0];
     const Value pointer = box_pointer(t, address);
+    const size_t rest =
+        leave({.kind = Rest::Kind::Box, .type = t, .address = address});
     if (place)
         drop_owned(*place->first);
     else
         drop_at(content, pointer);
+    scheduled.resize(rest);
     free_box(t, address);
 }
 
@@ -774,9 +826,12 @@ void FunctionLowering::run_drop(Type *of)
              .result = types.unit_type},
             received);
     const Value address = load(parameter, received[0]);
-    if (program.has_destructor(of) && !program.is_box(*of))
+    if (program.has_destructor(of) && !program.is_box(*of)) {
+        leave({.type = of, .address = address});
         call_function(program.method_named(*program.drop_trait, "drop", of),
                       &address, {});
+        scheduled.resize(0);
+    }
     drop_parts(of, address, nullptr);
     if (!b.is_terminated())
         b.return_void();

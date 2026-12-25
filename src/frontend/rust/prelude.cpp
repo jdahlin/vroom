@@ -1346,8 +1346,16 @@ pub fn __print(stream: i32, args: Arguments, place: &'static Location<'static>) 
     }
 }
 
+)rust";
+
+/* a panic ends the process */
+static constexpr std::string_view ending_panics = R"rust(
 /* the test that this process runs (testing.cpp), or empty */
 pub static mut __TEST: &str = "";
+pub fn __run_test(name: &'static str, call: fn(fn()) -> i32, function: fn()) -> i32 {
+    unsafe { __TEST = name; }
+    call(function)
+}
 /* (what a panic at compile time is known by) */
 pub fn __open_panic(place: &'static Location<'static>) -> __Stream {
     let mut to = __Stream(2);
@@ -1376,6 +1384,24 @@ pub fn __panic(message: Arguments, place: &'static Location<'static>) -> ! {
     let _ = to.write_str("\n");
     exit(101)
 }
+)rust";
+
+/* ... or is std's, or that of the program */
+static constexpr std::string_view newer_panics = R"rust(
+pub use crate::__values::*;
+extern "Rust" {
+    fn panic_impl(info: &crate::panic::PanicInfo<'_>) -> !;
+    fn __run_test(name: &'static str, call: fn(fn()) -> i32, function: fn()) -> i32;
+}
+pub fn __panic(message: Arguments, place: &'static Location<'static>) -> ! {
+    unsafe { panic_impl(&crate::panic::PanicInfo::new(&message, place, true, false)) }
+}
+pub fn __panic_text(message: &'static str, place: &'static Location<'static>) -> ! {
+    __panic(Arguments::from_str(message), place)
+}
+)rust";
+
+static constexpr std::string_view assertions = R"rust(
 pub fn __assert_failed(operator: &str, a: &dyn Debug, b: &dyn Debug, message: Option<Arguments>, place: &'static Location<'static>) -> ! {
     match message {
         None => __panic(format_args!("assertion `left {} right` failed\n  left: {:?}\n right: {:?}", operator, a, b), place),
@@ -2024,13 +2050,6 @@ use crate::panic::Location;
 pub const fn __format<'a, T>(template: &'a [u8], args: &'a [T]) -> Arguments<'a> {
     unsafe { Arguments::new::<0, 0>(&*(template.as_ptr() as *const _), &*(args.as_ptr() as *const _)) }
 }
-/* what core's panics call */
-unsafe fn panic_impl(info: &crate::panic::PanicInfo<'_>) -> ! {
-    let mut to = __open_panic(info.location().unwrap());
-    let _ = Display::fmt(&info.message(), &mut Formatter::new(&mut to, crate::fmt::FormattingOptions::new()));
-    let _ = to.write_str("\n");
-    exit(101)
-}
 /* (cfg(miri) is what leaves out the assembler) */
 unsafe fn miri_promise_symbolic_alignment(_: *const (), _: usize) {}
 fn miri_spin_loop() {}
@@ -2124,6 +2143,14 @@ mod __values {
 }
 )rust";
 
+/* (std's macro has the others) */
+static constexpr std::string_view newer_values = R"rust(
+mod __values {
+    use crate::panic::Location;
+    pub fn __panic_value(message: &'static str, place: &'static Location<'static>) -> ! { crate::__library::__panic_text(message, place) }
+}
+)rust";
+
 static constexpr std::string_view own_facade = R"rust(
 mod __values { pub fn __panic_value(message: &str, place: &'static crate::__library::Location<'static>) -> ! { crate::__library::__panic_text(message, place) } }
 pub mod slice { pub use crate::__library::{Iter, IterMut, Windows, Chunks}; }
@@ -2150,7 +2177,7 @@ pub mod process { pub use crate::__library::exit; }
 )rust";
 
 /* (a string literal has a limit of its own) */
-using Parts = std::array<std::string_view, 12>;
+using Parts = std::array<std::string_view, 14>;
 
 template <size_t Size>
 static consteval std::array<char, Size> joined(const Parts &parts)
@@ -2172,12 +2199,21 @@ static consteval size_t size_of(const Parts &parts)
 }
 
 static constexpr Parts own_parts = {
-    macros,    basis,    numbers,     replaced,   values, traits,
-    sequences, printing, own_modules, formatting, facade, own_facade};
-static constexpr Parts core_parts = {macros,       basis,      traits, printing,
-                                     core_modules, any_values, facade};
-static constexpr Parts newer_core_parts = {
-    macros, basis, traits, printing, newer_core_modules, any_values, facade};
+    macros,      basis,      numbers,  replaced,      values,
+    traits,      sequences,  printing, ending_panics, assertions,
+    own_modules, formatting, facade,   own_facade};
+static constexpr Parts core_parts = {macros,       basis,         traits,
+                                     printing,     ending_panics, assertions,
+                                     core_modules, any_values,    facade};
+static constexpr Parts newer_core_parts = {macros,
+                                           basis,
+                                           traits,
+                                           printing,
+                                           newer_panics,
+                                           assertions,
+                                           newer_core_modules,
+                                           newer_values,
+                                           facade};
 static constexpr auto own_source = joined<size_of(own_parts)>(own_parts);
 static constexpr auto core_source = joined<size_of(core_parts)>(core_parts);
 static constexpr auto newer_core_source =

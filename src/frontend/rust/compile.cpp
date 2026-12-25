@@ -44,6 +44,10 @@ static constexpr auto newer_vendored = std::to_array<Vendored>({
     {.name = "hashbrown",
      .path = "library/vendor/hashbrown-0.17.1/src/lib.rs",
      .edition = 2024},
+    {.name = "unwind", .path = "library/unwind/src/lib.rs", .edition = 2021},
+    {.name = "panic_unwind",
+     .path = "library/panic_unwind/src/lib.rs",
+     .edition = 2021},
 });
 
 static common::VspanRange<const Vendored> crates_of(const Sources &sources)
@@ -361,6 +365,7 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
         define_crate(unit, among, "std", standard);
     }
     unit.has_newer_library = sources.is_newer;
+    unit.unwinds = sources.is_newer && sources.has_standard;
     const std::string_view text =
         prelude_source(sources.has_core, sources.is_newer);
     parse_crate(unit, unit.add_source(path, text.data(), text.size()),

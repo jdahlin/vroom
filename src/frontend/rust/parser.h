@@ -49,7 +49,9 @@ struct Attributes {
     /* #[rustc_layout_scalar_valid_range_start(1)] */
     bool is_never_null = false;
     bool is_promotable = false;
-    bool is_tracked = false; /* #[track_caller] */
+    bool is_tracked = false;   /* #[track_caller] */
+    bool is_internal = false;  /* #[rustc_std_internal_symbol] */
+    bool never_panics = false; /* #[rustc_nounwind] */
     Features features = 0;
     int constant_argument = -1;
     bool is_test = false;
@@ -218,7 +220,7 @@ class Parser
     void trait_members(Trait *t, Members &out);
     Constant *associated_constant(Function *f);
     void function_qualifiers(Function *f);
-    bool calling_convention();
+    Convention calling_convention();
     void external_block();
     Generics generics();
     /* may_be_unsized: a ?Sized among them */
@@ -395,6 +397,9 @@ class Parser
     /* what is read is in an allow(overflowing_literals) */
     bool allows_overflow = false;
 };
+
+/* in decimal */
+void append_number(OwnedArray<uint8_t> &out, Bits value);
 
 } // namespace rust
 #endif

@@ -236,8 +236,7 @@ fn __start_test(test: &mut __Test) {
             dup2(fileno(file), 2);
             /* (_IONBF: what goes to stdout and stderr stays in its order) */
             setvbuf(stdout, 0 as *mut u8, 2, 0);
-            __TEST = test.name;
-            exit((test.call)(test.function));
+            exit(__run_test(test.name, test.call, test.function));
         }
     }
 }
@@ -259,13 +258,22 @@ fn __output(test: &__Test) -> &'static str {
         __slice(text, done)
     }
 }
+fn __is_at(text: &[u8], at: usize, what: &str) -> bool {
+    at + what.len() <= text.len() && __same(&text[at..at + what.len()], what.as_bytes())
+}
 /* whether text has the line that says where the test panicked at i */
-fn __is_heading(text: &[u8], i: usize, name: &[u8]) -> bool {
-    let (before, after) = ("\nthread '".as_bytes(), "' panicked at ".as_bytes());
-    let named = i + before.len();
-    let ended = named + name.len();
-    ended + after.len() <= text.len() && __same(&text[i..named], before)
-        && __same(&text[named..ended], name) && __same(&text[ended..ended + after.len()], after)
+fn __is_heading(text: &[u8], i: usize, name: &str) -> bool {
+    let start = "\nthread '";
+    if !__is_at(text, i, start) || !__is_at(text, i + start.len(), name) { return false; }
+    let mut at = i + start.len() + name.len();
+    if !__is_at(text, at, "' ") { return false; }
+    at += 2;
+    /* (its number, in later versions) */
+    if at < text.len() && text[at] == b'(' {
+        while at < text.len() && text[at] != b' ' { at += 1; }
+        at += 1;
+    }
+    __is_at(text, at, "panicked at ")
 }
 /* the message of the panic that ended the test, the last: it is after the line
    that says where */
@@ -274,7 +282,7 @@ fn __message(test: &__Test) -> &'static str {
     let bytes = output.as_bytes();
     let mut at = bytes.len();
     for i in 0..bytes.len() {
-        if __is_heading(bytes, i, test.name.as_bytes()) { at = i + 1; }
+        if __is_heading(bytes, i, test.name) { at = i + 1; }
     }
     while at < bytes.len() && bytes[at] != b'\n' { at += 1; }
     if at < bytes.len() { at += 1; }

@@ -63,8 +63,7 @@ Reached FunctionLowering::reach_index(Expression *e)
         b.branch_if(b.compare(Compare::Lt, index, whole.length, false), good,
                     bad);
         b.place(bad);
-        std::array<Value, 3> arguments = {index, whole.length,
-                                          location()};
+        std::array<Value, 3> arguments = {index, whole.length, location()};
         call_prelude("__index_out_of_bounds", arguments.data());
         b.place(good);
         Value bytes =
@@ -94,8 +93,7 @@ Reached FunctionLowering::reach_index(Expression *e)
     b.place(ordered);
     b.branch_if(b.compare(Compare::Le, to, whole.length, false), good, bad);
     b.place(bad);
-    std::array<Value, 4> arguments = {from, to, whole.length,
-                                      location()};
+    std::array<Value, 4> arguments = {from, to, whole.length, location()};
     call_prelude("__range_out_of_bounds", arguments.data());
     b.place(good);
     Value bytes =
@@ -599,12 +597,18 @@ Value FunctionLowering::evaluate_assign(Expression *e)
         return {};
     }
     Owned *place = owned_place(e->left);
+    const size_t rest = leave({.kind = Rest::Kind::Assigned,
+                               .type = t,
+                               .address = address,
+                               .place = place,
+                               .from = spill(t, v)});
     if (place) {
         drop_owned(*place);
     } else {
         refuse_drop(t, e->left->at);
         drop_at(t, aligned(t, address, packed_around(*e->left)));
     }
+    scheduled.resize(rest);
     store(t, address, v);
     if (place)
         set_flags(*place, true);
@@ -625,8 +629,7 @@ Value FunctionLowering::evaluate_compound(Expression *e)
     Type *t = e->left->type;
     Value address = reach(e->left).address;
     Value left = load(t, address);
-    store(t, address,
-          arithmetic(e->op, t, left, right, used_type(e->right)));
+    store(t, address, arithmetic(e->op, t, left, right, used_type(e->right)));
     return {};
 }
 

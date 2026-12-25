@@ -153,7 +153,9 @@ class CrateLowering
 
     Program &program;
     ObjectUnit &object;
-    Symbol panic_symbol = 0; /* what every panic calls */
+    /* what every panic calls, core's or std's */
+    std::array<Symbol, 2> panic_symbols{};
+    Symbol personality();
 
   private:
     /* of the function with definition's own body */
@@ -223,7 +225,7 @@ class CrateLowering
         uint32_t at = 0;
         Symbol symbol = 0;
     };
-    OwnedArray<Written> locations; /* in the order of `at` */
+    OwnedArray<Written> locations;             /* in the order of `at` */
     OwnedArray<const Constant *> open_statics; /* being written */
     /* what a run's references are to, once it is data */
     struct Kept {
@@ -233,6 +235,7 @@ class CrateLowering
         Symbol symbol = 0;
     };
     OwnedArray<Kept> interned;
+    Symbol personality_symbol = 0;
     uint32_t run_depth = 0; /* of constants that use others */
     uint32_t promoted_count = 0, run_count = 0, private_count = 0;
 };
@@ -268,11 +271,47 @@ struct Owned {
 Owned *find_part(const Owned &whole, Owned::Kind kind, uint32_t variant,
                  uint32_t index);
 
+/* the rest of a destructor or an assignment, if a part of it panics
+   (lower-unwind.cpp) */
+struct Rest {
+    enum class Kind : uint8_t {
+        Parts,    /* the type's own destructor runs: its parts' are left */
+        Part,     /* a part, `part`, of the type */
+        Elements, /* those from the number at counter to end */
+        Box,      /* its memory */
+        Assigned, /* what is at `from` was to go to address */
+    };
+    Kind kind = Kind::Parts;
+    Type *type = nullptr;
+    Value address;
+    Type *part = nullptr;
+    uint32_t variant = 0, index = 0;
+    Owned *place = nullptr;
+    Value counter, end;
+    Value from;
+};
+
 struct Scheduled {
     Owned *value = nullptr; /* null: it has another owner now */
+    const Rest *rest = nullptr;
     bool is_operand = false;
     bool is_extended = false;
-    uint32_t scope = 0; /* the later one begins inside the others */
+    bool is_gone = false; /* the code being made has dropped it */
+    uint32_t scope = 0;   /* the later one begins inside the others */
+    /* where a call that panics lands, if this is the last value there is, and
+       what then drops it; that is its pads' number `pad`, right as long as the
+       next one and what is known of the value are */
+    Label lands, cleans;
+    uint32_t next = 0, shape = 0;
+    size_t pad = 0;
+};
+
+/* what is made at the function's end for one that was scheduled */
+struct Pad {
+    Label lands, cleans;
+    Owned *value = nullptr;
+    const Rest *rest = nullptr;
+    uint32_t next = 0; /* the label behind it; 0: the panic goes on */
 };
 
 /* memory: where it is, how many elements a slice or str there has, and, of a
@@ -309,6 +348,7 @@ class FunctionLowering
           b(builder), checks_overflow(of.object.is_unoptimized() ||
                                       is_of_constant(definition))
     {
+        unwinds = unit.unwinds;
     }
     void run(const SignatureTypes &signature);
     void run_closure(const SignatureTypes &signature);
@@ -316,6 +356,8 @@ class FunctionLowering
        of the tuple that is the second */
     void run_callable(Type *definition, const SignatureTypes &signature);
     void run_drop(Type *of);
+    /* the code for a call that panics, behind the function's own */
+    void finish_unwinding();
     /* calls definition from where it is */
     void run_untracked(Type *definition, const SignatureTypes &signature);
     /* writes e's value, or what `called` returns, to its parameter */
@@ -543,24 +585,39 @@ class FunctionLowering
         return outer;
     }
     void drop_scheduled(size_t first, size_t last);
+    /* ... where those behind them are not there yet */
+    void drop_failed(size_t first, size_t last);
     void end_scope(size_t first);
     void end_branch(size_t first, Location at);
     static void extend(Expression *e);
     static bool extends(const Pattern *p);
-    void drop_owned(const Owned &place);
+    void drop_owned(Owned &place);
     void drop_at(Type *t, Value address);
     void call_drop(Value function, Type *of, Value address);
     void drop_elements(Type *element, Value address, Value at, Value end);
-    void drop_parts(Type *t, Value address, const Owned *place);
-    void drop_part(Type *whole, Type *t, Value address, const Owned *place,
+    void drop_parts(Type *t, Value address, Owned *place);
+    void drop_part(Type *whole, Type *t, Value address, Owned *place,
                    uint32_t variant, uint32_t index);
-    void drop_box(Type *t, Value address, const Owned *place);
+    void drop_box(Type *t, Value address, Owned *place);
     void free_box(Type *t, Value address);
+
+    /* ---- panics (lower-unwind.cpp) ---- */
+    Label unwinds_to();
+    Label ends_unwinding();
+    size_t leave(const Rest &rest);
+    void finish_rest(const Rest &rest);
+    Value catch_unwind(Type *definition, const Value *arguments);
+    bool unwinds = false;     /* one runs what is scheduled */
+    bool aborts = false;      /* no panic leaves the function */
+    bool is_cleaning = false; /* the code being made is a pad's */
+    Label catches;            /* where the call being made lands */
+    Label terminates;
+    OwnedArray<Pad> pads;
 
     /* ---- calls (lower-calls.cpp) ---- */
     Value call(Value callee, List<Type *> parameters, Type *returned,
                const Value *arguments, Value into,
-               const OwnedArray<Expression *> *unnamed);
+               const OwnedArray<Expression *> *unnamed, bool may_panic = true);
     /* an instance by its definition, arguments as its parameters' values */
     Value call_function(Type *definition, const Value *arguments, Value into);
     Value call_prelude(const char *name, const Value *arguments,
