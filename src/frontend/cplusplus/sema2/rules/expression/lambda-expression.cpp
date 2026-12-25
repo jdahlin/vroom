@@ -57,6 +57,7 @@ Checked LambdaRules::body(syntax::CompoundStatement written, LambdaBody &lambda,
     FunctionScope scope(context, returns, context.parameter_list(parameters),
                         lambda.call);
     context.nesting.member_defined = member_defined;
+    context.coroutine.definition = lambda.call->where();
     Scope parameter_scope = context.scope();
     lambda.constants = context.constant_names.size();
     ExpressionIndex start = context.next_expression();

@@ -612,8 +612,11 @@ NodeIndex Parser::id_expression(bool member)
                        !dependent_qualifier &&
                        (!member || member_name_may_be_template(
                                        name, qualifier != 0, known, scope))) {
+                /* (of a type the parser does not know, a decltype's, too:
+                   decltype(x)::v<int> && y) */
                 bool maybe_var =
-                    member && names.declared_as_member_variable_template(name);
+                    (member || (qualifier && !known)) &&
+                    names.declared_as_member_variable_template(name);
                 /* [temp.names]/3: a member function template named without
                    a call (g.f<3>, as an argument or an initializer) is
                    followed by a token that ends the expression, which no
@@ -636,16 +639,25 @@ NodeIndex Parser::id_expression(bool member)
                        member variable template) an operator/punctuator follows.
                        The token scan first: a speculative parse per '<' of
                        r.a < r.b && r.a < r.b && ... is exponential */
-                    TentativeParse attempt(*this);
-                    template_id_rest(id_mark, id_first,
-                                     SyntaxKind::SimpleTemplateId);
-                    if (!failed() &&
-                        (at(PreprocessingOpOrPunc::LeftParenthesis) ||
-                         at(PreprocessingOpOrPunc::ColonColon) ||
-                         (maybe_var &&
-                          peek().kind == TokenKind::OperatorOrPunctuator) ||
-                         (ends_expression && ends_expression_at(0)))) {
-                        attempt.commit();
+                    bool template_id = false;
+                    {
+                        TentativeParse attempt(*this);
+                        template_id_rest(id_mark, id_first,
+                                         SyntaxKind::SimpleTemplateId);
+                        if (!failed() &&
+                            (at(PreprocessingOpOrPunc::LeftParenthesis) ||
+                             at(PreprocessingOpOrPunc::ColonColon) ||
+                             (maybe_var &&
+                              peek().kind == TokenKind::OperatorOrPunctuator) ||
+                             (ends_expression && ends_expression_at(0)))) {
+                            attempt.commit();
+                            template_id = true;
+                        }
+                    }
+                    /* (its node took the name's place) */
+                    if (!template_id) {
+                        pending.resize(id_mark);
+                        pending.append(SyntaxChild::token(id_first));
                     }
                 }
             }

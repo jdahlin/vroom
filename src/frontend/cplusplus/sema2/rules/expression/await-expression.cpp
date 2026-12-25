@@ -273,14 +273,15 @@ Analysed<Expression> CoroutineRules::suspend(CoroutineKeyword which,
     if (operand)
         operands.append(*operand);
     Optional<Type> type;
-    if (context.coroutine.promise && which != CoroutineKeyword::Return &&
-        !operand->is_type_dependent()) {
+    if (context.coroutine.promise &&
+        !(operand && operand->is_type_dependent())) {
         Restore<bool> as_defined(context.coroutine.templated, false);
         auto made = resolved(which, operand);
         if (!made)
             return made.failure();
-        type = made->type();
-        if (!made->is_prvalue())
+        if (which != CoroutineKeyword::Return)
+            type = made->type();
+        if (type && !made->is_prvalue())
             type = context.reference_to(*type, made->category() ==
                                                    ValueCategory::Lvalue);
     }

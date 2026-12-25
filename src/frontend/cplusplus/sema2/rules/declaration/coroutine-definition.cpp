@@ -47,7 +47,7 @@ Checked CoroutineRules::start()
         return made;
     }
     /* ([impl.clang]: the body is analysed whatever these lack) */
-    if (!coroutine.templated)
+    if (coroutine.promise)
         if (Checked suspended = CoroutineRules(context, definition(function))
                                     .suspend_points(function);
             !suspended)
@@ -91,8 +91,10 @@ Checked CoroutineRules::allowed(Function function)
         /* [dcl.constexpr]/3.2 */
         forbidden = Forbidden{.subclause = "dcl.constexpr",
                               .what = "a constexpr function"};
-    else if (function.declared_return_type().has_placeholder())
-        /* [dcl.spec.auto]/15 */
+    else if (function.declared_return_type().has_placeholder() &&
+             !function.is_templated())
+        /* [dcl.spec.auto]/15 ([impl.clang]: of a template, once
+           instantiated) */
         forbidden = Forbidden{.subclause = "dcl.spec.auto",
                               .what = "a function with a deduced return type"};
     else if (function.parameters().variadic())
@@ -301,6 +303,11 @@ Analysed<Expression> CoroutineRules::promise_constructed(Function function,
         context, {.kind = InitializedEntity::Kind::Temporary,
                   .written = {},
                   .place = where});
+    /* ([impl.clang]: the copies are made at the keyword, an instantiation's
+       at the function) */
+    Location copied = where;
+    if (context.coroutine.definition)
+        copied = at;
     uint32_t number = 0;
     Failures failed;
     for (Parameter parameter : function.parameters()) {
@@ -314,9 +321,12 @@ Analysed<Expression> CoroutineRules::promise_constructed(Function function,
         if (Checked complete = TemplateRules(context).complete(*c); !complete)
             return complete.failure();
         ScratchFrame<Expression> moved(context.scratch);
-        moved.append(new (context) DeclaredValue(
-            at, parameter.type.unqualified(), ValueCategory::Xvalue, which));
-        auto copy = initialization.construct(SyntaxElement(), where, *c, moved);
+        moved.append(new (context) DeclaredValue(at, parameter.type,
+                                                 ValueCategory::Xvalue, which));
+        /* ([impl.clang]: an xvalue of the parameter's own type, const and
+           all, which is what the copy has) */
+        auto copy =
+            initialization.construct(SyntaxElement(), copied, *c, moved);
         failed.add(copy);
         if (copy)
             context.coroutine_copies[context.coroutine_copies.size() - 1] =
@@ -630,7 +640,8 @@ bool CoroutineRules::has_dependent_promise(Function function)
     for (Parameter parameter : function.parameters())
         if (parameter.type.is_dependent())
             return true;
-    return function.return_type().is_dependent();
+    return function.return_type().is_dependent() ||
+           function.declared_return_type().has_placeholder();
 }
 
 Checked CoroutineRules::make(Function function)
@@ -644,13 +655,11 @@ Checked CoroutineRules::make(Function function)
         auto promise = promise_type(function);
         if (!promise)
             return promise.failure();
-        if (!templated) {
-            coroutine.first_copy = context.coroutine_copies.size();
-            auto constructed = promise_constructed(function, *promise);
-            if (!constructed)
-                return constructed.failure();
-            coroutine.constructed = *constructed;
-        }
+        coroutine.first_copy = context.coroutine_copies.size();
+        auto constructed = promise_constructed(function, *promise);
+        if (!constructed)
+            return constructed.failure();
+        coroutine.constructed = *constructed;
         coroutine.promise = *promise;
     }
     coroutine.templated = templated;
@@ -771,6 +780,8 @@ Checked CoroutineRules::parts(Function function)
     Allocation storage;
     if (Checked allocated = allocation(promise, &storage); !allocated)
         return allocated;
+    if (coroutine.templated)
+        return done;
     context.coroutines.append({.of = function,
                                .promise = promise,
                                .constructed = *coroutine.constructed,
@@ -857,13 +868,15 @@ Checked CoroutineRules::finish(Context &context, Function function,
                                       "are not supported"));
     if (coroutine.failed)
         failed.add(*coroutine.failed);
-    else if (!coroutine.templated) {
+    else if (coroutine.promise) {
         Restore<bool> discarded(context.nesting.discarded, false);
         Restore<uint32_t> unevaluated(context.within.unevaluated, 0);
         failed.add(rules.parts(function));
     }
-    if (failed)
+    if (failed) {
+        function.mark_failed_coroutine(context);
         return failed.failed();
+    }
     return done;
 }
 

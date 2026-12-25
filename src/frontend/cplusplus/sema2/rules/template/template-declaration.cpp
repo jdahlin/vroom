@@ -672,8 +672,11 @@ TemplateDeclarationRules::member_function_template_declared(
         !ConversionFunctionRules(rules).conversion_specifiers(specifiers,
                                                               meaning->id))
         return none_value;
-    /* [class.static.mfct]: static, of its specializations */
-    bool static_ = specifiers.storage.kind == StorageClass::Static;
+    /* [class.static.mfct]: static, of its specializations; [class.free]/1,
+       /5: an allocation or deallocation function always */
+    bool static_ =
+        specifiers.storage.kind == StorageClass::Static ||
+        (meaning->function && context.name(meaning->id).is_allocation());
     if (specifiers.friend_ && !specifiers.typedef_ &&
         specifiers.storage.kind == StorageClass::None && meaning->function)
         return FriendRules(rules, place)

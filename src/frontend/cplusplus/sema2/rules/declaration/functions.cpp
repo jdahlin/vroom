@@ -297,6 +297,7 @@ FunctionRules::same_function(const WrittenFunction &written,
             !written.meaning.effects.symbol.overloadable &&
             !Declaration(*function).symbol_attributes().overloadable &&
             function->has_c_language_linkage() &&
+            !function->is_failed_coroutine() &&
             !Declaration(*function).has_internal_linkage()) {
             Failed failed = context.ill_formed(
                 id, "dcl.link", "conflicting types for '{}'", written.name);
