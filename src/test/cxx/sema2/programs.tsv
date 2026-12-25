@@ -3559,6 +3559,7 @@ template-aliases	compiles
 template-arg-mixin-members	compiles
 template-argument-greater-equal	compiles
 template-argument-list-closed-by-shift-token	compiles
+template-argument-list-closed-by-shift-token-first-analysis	compiles
 template-argument-local-static-inline-function	compiles
 template-argument-local-static-specialization	compiles
 template-argument-member-pointer-qualification	compiles
