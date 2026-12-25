@@ -230,6 +230,7 @@ basic.lookup.argdep-friend-declared-later	compiles
 basic.lookup.argdep-ignores-class-template	compiles
 basic.lookup.argdep-initializer-list-template	compiles
 basic.lookup.argdep-overloads-beside-template	compiles
+basic.lookup.argdep-template-id-argument	compiles
 basic.lookup.argdep.sfinae-not-found	compiles
 basic.lookup.classref-qualifier-found-in-object-class	compiles
 basic.lookup.elab-mem-initializer	compiles
@@ -481,7 +482,6 @@ class.copy.ctor.union-defaulted-move	compiles
 class.copy.ctor.unused-implicit-deferred	compiles
 class.copy.elision-base-conversion	compiles
 class.copy.elision-conditional-result	compiles
-class.copy.elision-deduced-return	compiles
 class.copy.elision-implicit-move-converts-to-non-class	compiles
 class.copy.elision-member-prvalue-in-place	compiles
 class.copy.elision-retarget-declared-temporary	compiles
@@ -3684,7 +3684,6 @@ vector-minmax-choice	compiles
 vector-mixed-kinds	compiles
 vector-select-by-sign-bit	compiles
 vector-select	compiles
-vector-select-by-sign-bit	compiles
 vector-shift-count	compiles
 vector-shift-of-scalar	compiles
 vector-shuffle-registers	compiles

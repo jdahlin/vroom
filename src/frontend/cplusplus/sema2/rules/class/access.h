@@ -127,6 +127,10 @@ class AccessRules
     enum class Destroyed : uint8_t { Variable, Temporary, Field, Base };
     Checked destructor_accessible(SyntaxElement at, Class c, Destroyed what);
     Checked destructor_accessible(Location at, Class c, Destroyed what);
+    /* CWG7: a destructor of `c` names the virtual base classes, those its
+       bases inherit too, as base classes of `c`: each is an accessible one
+       ([class.access.base]/4).  Asked once of a class */
+    Checked virtual_bases_accessible(Class c);
     /* [class.default.ctor]/2.8, [class.base.init]/9: a subobject's special
        member `member` (of the subobject's class) usable by the implicit or
        a written constructor of `of`: from a member of `of`, a base's

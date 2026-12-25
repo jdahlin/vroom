@@ -139,6 +139,13 @@ bool Context::mark_default_constructed(Class c)
     return !known;
 }
 
+bool Context::mark_virtual_bases_asked(Class c)
+{
+    bool known = get_record(c).virtual_bases_asked;
+    get_record(c).virtual_bases_asked = true;
+    return !known;
+}
+
 void Context::set_default_construction(Class c, Expression call)
 {
     get_record(c).default_construction = call.index();

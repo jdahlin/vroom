@@ -109,3 +109,4 @@ SemaCXX/aggregate-default-member-initializers.cpp:46 a temporary a default membe
 SemaCXX/aggregate-default-member-initializers.cpp:47 a temporary a default member initializer binds is destroyed in a constant expression; the test expects no error, clang 23 has it wrong
 SemaCXX/aggregate-default-member-initializers.cpp:48 a temporary a default member initializer binds is destroyed in a constant expression; the test expects no error, clang 23 has it wrong
 SemaCXX/gh196469-default-member-init-lambda-capture.cpp:17 the immediate invocation in the init-capture has no value; the test expects the error, clang 23 reports none
+CXX/drs/cwg0xx.cpp:1103 [dcl.fct.default]/9 "If the function is redeclared thereafter in the namespace with additional default arguments, the additional arguments are also known at any point following the redeclaration where the using-declaration is in scope" (CWG66); the test says the call should be accepted, clang 23 refuses it

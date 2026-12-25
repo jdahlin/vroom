@@ -936,6 +936,8 @@ struct Storage {
         UsualParameters deallocation_parameters;
         /* [intro.object]/7: a data member of it is potentially-overlapping */
         bool overlapping_members : 1 = false;
+        /* Context::mark_virtual_bases_asked */
+        bool virtual_bases_asked : 1 = false;
         /* [class.ctor]: how many constructors it declares, and its default
            constructor among them ([class.default.ctor]/1: "a constructor
            for which each parameter that is not a function parameter pack

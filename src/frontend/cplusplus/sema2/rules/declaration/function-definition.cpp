@@ -523,7 +523,7 @@ static Checked subobject_destructors(Context &context, Class c)
             !checked)
             return checked;
     }
-    return done;
+    return access.virtual_bases_accessible(c);
 }
 
 /* [dcl.fct.def.delete]/4: "The deleted definition of a function shall be

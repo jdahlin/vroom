@@ -47,7 +47,7 @@ CXX/dcl.decl/dcl.meaning/dcl.fct/p23.cpp	agree
 CXX/dcl/dcl.decl/p3.cpp	agree
 CXX/dcl/dcl.fct/p17.cpp	agree
 CXX/dcl/dcl.spec/dcl.type/dcl.spec.auto/p6.cpp	agree
-CXX/drs/cwg0xx.cpp	not-parsed
+CXX/drs/cwg0xx.cpp	agree
 CXX/drs/cwg10xx.cpp	agree
 CXX/drs/cwg118.cpp	agree
 CXX/drs/cwg11xx.cpp	agree
@@ -99,7 +99,7 @@ CXX/drs/cwg31xx.cpp	agree
 CXX/drs/cwg329.cpp	agree
 CXX/drs/cwg390.cpp	agree
 CXX/drs/cwg392.cpp	agree
-CXX/drs/cwg3xx.cpp	not-yet	temp.expl.spec
+CXX/drs/cwg3xx.cpp	not-parsed
 CXX/drs/cwg412.cpp	agree
 CXX/drs/cwg438.cpp	agree
 CXX/drs/cwg439.cpp	agree

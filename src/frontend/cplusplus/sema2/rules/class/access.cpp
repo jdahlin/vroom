@@ -769,12 +769,43 @@ bool AccessRules::subobject_member_usable(Class of, Declaration member,
         owner, object);
 }
 
+Checked AccessRules::virtual_bases_accessible(Class c)
+{
+    /* ([special]/7: those of an abstract class are not potentially
+       constructed; [temp.inst]/4: a template's own definition makes no
+       object) */
+    if (!c.has_virtual_bases() || c.is_abstract() ||
+        c.members().is_templated() || !context.mark_virtual_bases_asked(c))
+        return done;
+    Site inside{.scope = c.members(), .instance = none_value, .function = {}};
+    Checked checked = done;
+    for (BaseClass base : c.virtual_bases()) {
+        if (is_base_accessible(inside, c, base.base))
+            continue;
+        MemberAccess effective = MemberAccess::Private;
+        if (auto invented = as_member_of(c, base.base, MemberAccess::Public))
+            effective = *invented;
+        /* (clang's words) */
+        checked = context.ill_formed(
+            Declaration(c).where(), "class.access.base",
+            "inherited virtual base class '{}' has {} destructor",
+            Declaration(base.base), spelled(effective));
+        constrained_here(c, base.base);
+    }
+    return checked;
+}
+
 template <typename At>
 Checked AccessRules::destructor_access(At at, Class c, Destroyed what)
 {
     if (!context.within.unevaluated &&
         (what == Destroyed::Variable || what == Destroyed::Temporary))
         context.mark_constructed(c, context.location(at));
+    /* [class.dtor]/14: an implicitly-defined destructor calls those of the
+       virtual base classes too */
+    if (!context.within.unevaluated && !c.destructor())
+        if (Checked checked = virtual_bases_accessible(c); !checked)
+            return checked;
     if (!c.has_restricted_destructor())
         return done;
     if (destruction(c).subobject_deleted) {
