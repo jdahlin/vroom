@@ -426,11 +426,10 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
             return nominated.failure();
         target = *nominated;
         context.used_by.region = target;
-        if (specialization_heads == 0)
-            if (Checked counted = SpecializationRules(*this).template_headers(
-                    target, false, qualified_id);
-                !counted)
-                return counted;
+        if (Checked counted = SpecializationRules(*this).template_headers(
+                target, false, qualified_id);
+            !counted)
+            return counted;
     }
     EnteredScope entered(context, target);
     /* [ext:clang_vla] what the declarator writes is evaluated where a

@@ -45,8 +45,7 @@ static Analysed<Function> defaulted_comparison(Context &context,
                                                Function function, Location at);
 
 Analysed<Function>
-FunctionDefinitionRules::function_definition(syntax::FunctionDefinition written,
-                                             bool head)
+FunctionDefinitionRules::function_definition(syntax::FunctionDefinition written)
 {
     if (written.virt_specifier_seq())
         return context.not_yet(written.virt_specifier_seq(), "class.mem",
@@ -68,7 +67,7 @@ FunctionDefinitionRules::function_definition(syntax::FunctionDefinition written,
     /* (the declaration analysed without a misplaced specifier) */
     Optional<Failed> misplaced =
         misplaced_specifiers(specifiers, static_cast<bool>(qualified_id));
-    auto defined = function_defined(written, head, qualified_id, specifiers,
+    auto defined = function_defined(written, qualified_id, specifiers,
                                     *return_type, access);
     if (misplaced && (defined || defined.failure().why == Failure::Diagnosed))
         return *misplaced;
@@ -110,7 +109,7 @@ FunctionDefinitionRules::misplaced_specifiers(DeclSpecifiers &specifiers,
 }
 
 Analysed<Function> FunctionDefinitionRules::function_defined(
-    syntax::FunctionDefinition written, bool head, QualifiedId qualified_id,
+    syntax::FunctionDefinition written, QualifiedId qualified_id,
     DeclSpecifiers &specifiers, Type return_type, DeferredAccessCheck &access)
 {
     /* [dcl.meaning]/1: a qualified declarator-id's definition is analysed
@@ -123,7 +122,7 @@ Analysed<Function> FunctionDefinitionRules::function_defined(
         target = *nominated;
         context.used_by.region = target;
         /* (a specialization's own is counted once its function is chosen) */
-        if (!head && rules.specialization_heads == 0)
+        if (!place.heads)
             if (Checked counted = SpecializationRules(rules).template_headers(
                     target, false, qualified_id);
                 !counted)
@@ -132,8 +131,8 @@ Analysed<Function> FunctionDefinitionRules::function_defined(
     EnteredScope entered(context, target);
     /* [temp.mem.func]/1: the template-head's names are the definition's */
     Scope named = target;
-    if (head)
-        named = TemplateDeclarationRules(rules).head_scope(target);
+    if (place.heads)
+        named = TemplateDeclarationRules(rules, place).head_scope(target);
     Analysed<DeclaratorMeaning> meaning = [&] {
         EnteredScope in_head(context, named);
         auto declared =
@@ -188,7 +187,7 @@ Analysed<Function> FunctionDefinitionRules::function_defined(
     /* [temp.mem]/1: "A template can be declared within a class or class
        template; such a template is called a member template", defined
        outside it with a head of its own */
-    if (head) {
+    if (place.heads) {
         bool templated = false, plain = false;
         for (Declaration d : context.lookup_in(context.scope(),
                                                rules.declared_name(*meaning))) {
@@ -251,7 +250,7 @@ Analysed<Function> FunctionDefinitionRules::function_defined(
         return deleted_definition(written.function_body(), *function,
                                   redeclared);
     /* (a pattern's parameters are dependent: its specializations') */
-    if (!head)
+    if (!place.heads)
         if (Checked checked = parameters_complete(*function); !checked)
             return checked.failure();
     EnteredScope in_head(context, named);
@@ -829,13 +828,13 @@ Analysed<Statement> FunctionDefinitionRules::function_body(
     FunctionParameters parameters, Optional<Function> defined,
     Optional<Location> at)
 {
-    Location place = context.location(written);
+    Location where = context.location(written);
     if (at)
-        place = *at;
+        where = *at;
     else if (defined)
-        place = defined->where();
+        where = defined->where();
     auto body = function_body_statement(written, return_type, parameters,
-                                        defined, place);
+                                        defined, where);
     if (!body && defined)
         Function(*defined).body_failed(context);
     return body;

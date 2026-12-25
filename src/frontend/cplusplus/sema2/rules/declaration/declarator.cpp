@@ -206,7 +206,8 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
 {
     bool befriends = declared == QualifiedOf::Friend;
     SyntaxElement identifier =
-        declarator_name(written, befriends || reads_template_id());
+        declarator_name(written, declared != QualifiedOf::Declaration ||
+                                     context.friend_declarator);
     if (SyntaxElement id = syntax::template_declarator_id(written);
         !identifier && id)
         if (Checked named = template_id_declared(written, id); !named)
@@ -225,7 +226,9 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
             declarator_region(written, identifier, *region, befriends);
         !checked)
         return checked.failure();
-    if (declared == QualifiedOf::Declaration)
+    if (declared == QualifiedOf::Declaration ||
+        declared == QualifiedOf::Templated ||
+        declared == QualifiedOf::Specialization)
         qualified_in_own_namespace(identifier, region->members());
     Scope nominated = region->members();
     /* [dcl.meaning]/1: a friend's may be a member of any class or
@@ -241,10 +244,12 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
         return nominated;
     }
     /* [impl.clang] */
-    if (region->kind() == QualifiedRegion::Kind::Class && instantiating &&
+    bool specialized = declared == QualifiedOf::Specialization;
+    if (region->kind() == QualifiedRegion::Kind::Class &&
+        (specialized || declared == QualifiedOf::Instantiation) &&
         region->members().owner()->as_class()->is_closure()) {
         const char *how = "instantiated";
-        if (specialization_heads != 0)
+        if (specialized)
             how = "specialized";
         return context.ill_formed(identifier, "temp.expl.spec",
                                   "a member of a lambda should not be "
@@ -549,8 +554,8 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
                 !checked)
                 return checked.failure();
             auto parameters = parameters_and_qualifiers(
-                d.parameters_and_qualifiers(),
-                declares_function(d1, place.qualified), place, effects);
+                d.parameters_and_qualifiers(), declares_function(d1, place),
+                place, effects);
             if (!parameters)
                 return parameters.failure();
             auto meaning =
@@ -612,7 +617,7 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
                 return context.not_yet(d, "dcl.meaning", "a qualified name");
             }
             SyntaxElement id = d.identifier();
-            if (reads_template_id() && !id)
+            if (reads_template_id(place) && !id)
                 id = syntax::template_declarator_id(d);
             return DeclaratorMeaning{.id = id,
                                      .type = specified,
@@ -633,7 +638,7 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
                                    "a conversion function");
         },
         [&](SimpleTemplateId d) -> Analysed<DeclaratorMeaning> {
-            if (reads_template_id())
+            if (reads_template_id(place))
                 return DeclaratorMeaning{.id = d,
                                          .type = specified,
                                          .function = false,
@@ -641,7 +646,7 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
             return unspecialized(d, d.template_id().name());
         },
         [&](OperatorTemplateId d) -> Analysed<DeclaratorMeaning> {
-            if (reads_template_id())
+            if (reads_template_id(place))
                 return DeclaratorMeaning{.id = d,
                                          .type = specified,
                                          .function = false,
@@ -1286,14 +1291,15 @@ Failed DeclarationRules::qualified_member(QualifiedId written)
                               tilde, context.name(name));
 }
 
-bool DeclarationRules::declares_function(SyntaxElement d1, bool qualified)
+bool DeclarationRules::declares_function(SyntaxElement d1,
+                                         DeclaratorPlace place)
 {
-    if (!qualified && !d1.is_token() && QualifiedId::accepts(d1.kind()))
+    if (!place.qualified && !d1.is_token() && QualifiedId::accepts(d1.kind()))
         if (SyntaxElement own = extra_qualification(QualifiedId(d1)))
             d1 = own;
-    if (qualified && !d1.is_token() && QualifiedId::accepts(d1.kind())) {
+    if (place.qualified && !d1.is_token() && QualifiedId::accepts(d1.kind())) {
         if (SyntaxElement id = syntax::template_declarator_id(d1);
-            id && reads_template_id())
+            id && reads_template_id(place))
             return true;
         if (QualifiedId(d1).identifier())
             d1 = QualifiedId(d1).identifier();
@@ -1301,7 +1307,7 @@ bool DeclarationRules::declares_function(SyntaxElement d1, bool qualified)
     return d1.is_identifier() || syntax::destructor_declarator_id(d1) ||
            syntax::operator_declarator_id(d1) ||
            syntax::conversion_declarator_id(d1) ||
-           (reads_template_id() && syntax::is_template_id(d1));
+           (reads_template_id(place) && syntax::is_template_id(d1));
 }
 
 Analysed<Type> DeclarationRules::function_type(SyntaxElement at, Type returns,
@@ -1423,7 +1429,7 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
        nested-name-specifier is declarator_qualifier's) */
     if (place.qualified && !d1.is_token() && QualifiedId::accepts(d1.kind())) {
         id = QualifiedId(d1).identifier();
-        if (reads_template_id() && !id)
+        if (reads_template_id(place) && !id)
             id = syntax::template_declarator_id(d1);
     } else if (!d1.is_token() && QualifiedId::accepts(d1.kind())) {
         if (SyntaxElement own = extra_qualification(QualifiedId(d1))) {
@@ -1468,11 +1474,12 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
     /* [impl.clang]: S<T>(...) in the class template's definition declares a
        constructor, as before C++20 ([class.ctor]/1 now has the
        injected-class-name alone) */
-    if (id && !place.qualified && !reads_template_id() &&
+    if (id && !place.qualified && !reads_template_id(place) &&
         SyntaxRef(whole).has(SyntaxFact::Constructor) &&
         syntax::is_template_id(id))
         id = syntax::unqualified_name(id).name;
-    bool template_id = reads_template_id() && id && syntax::is_template_id(id);
+    bool template_id =
+        reads_template_id(place) && id && syntax::is_template_id(id);
     if (!id || (!id.is_identifier() && !syntax::destructor_declarator_id(id) &&
                 !syntax::operator_declarator_id(id) &&
                 !syntax::conversion_declarator_id(id) &&
@@ -1537,9 +1544,9 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
                            "cannot specify any part of a return type in the "
                            "declaration of a conversion function; put the "
                            "complete type after 'operator'");
-    auto parameters = parameters_and_qualifiers(
-        function.parameters_and_qualifiers(),
-        declares_function(d1, place.qualified), place, effects);
+    auto parameters =
+        parameters_and_qualifiers(function.parameters_and_qualifiers(),
+                                  declares_function(d1, place), place, effects);
     if (!parameters)
         return parameters.failure();
     /* [basic.scope.param]/1, [expr.prim.this]/2: the type may name a
@@ -1641,8 +1648,7 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
     FunctionParameters list = context.parameters_start();
     {
         EnteredScope in(context, region);
-        auto clause =
-            parameter_clause(SyntaxRef(written), list, place.immediate);
+        auto clause = parameter_clause(SyntaxRef(written), list, place);
         if (!clause)
             return clause.failure();
         list = *clause;
@@ -1710,8 +1716,17 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
    parameters appended to `list` */
 Analysed<FunctionParameters>
 DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list,
-                                   bool immediate)
+                                   DeclaratorPlace place)
 {
+    /* [dcl.spec.auto]/2: the invented template parameter the next parameter
+       with auto declares (none: auto is refused) */
+    Optional<TemplateParameterPosition> invented;
+    if (place.abbreviated) {
+        const AbbreviatedHead &head = *place.abbreviated;
+        invented =
+            head.parameters[head.parameters.size() - head.placeholders.size()]
+                .position;
+    }
     ScratchFrame<syntax::ParameterDeclaration> declarations(context.scratch);
     bool variadic = syntax::parameter_declarations(written, &declarations);
     list.variadic = variadic;
@@ -1730,8 +1745,8 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list,
             pack = static_cast<bool>(adjoining);
         /* [ext:clang_vla]: a parameter's bounds, evaluated on entry */
         BoundsCollector bounds(context);
-        auto declared =
-            parameter_declaration(declaration, list, pack, immediate);
+        auto declared = parameter_declaration(declaration, list, pack,
+                                              place.immediate, invented);
         if (context.in_template()) {
             if (declared && bounds.any_variable()) {
                 refused_one.add(context.not_yet(
@@ -1762,8 +1777,7 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list,
         context.drop_parameters(list);
         return refused_one.failed();
     }
-    /* (the function's own clause alone invents template parameters) */
-    invented = none_value;
+
     /* [dcl.fct]/4: "A parameter list consisting of a single unnamed
        parameter of non-dependent type void is equivalent to an empty
        parameter list.  Except for this special case, a parameter shall
@@ -2084,12 +2098,9 @@ Checked DeclarationRules::declared_parameter(WrittenParameter &p,
                                              const DeclSpecifiers &specifiers)
 {
     /* (a nested declarator's parameters invent none) */
-    auto meaning = [&] {
-        Restore<Optional<TemplateParameterPosition>> own(invented, none_value);
-        return parameter_declarator(
-            p.parts.declarator, p.specified,
-            {.immediate = p.immediate, .parameter = p.taken});
-    }();
+    auto meaning =
+        parameter_declarator(p.parts.declarator, p.specified,
+                             {.immediate = p.immediate, .parameter = p.taken});
     if (!meaning)
         return meaning.failure();
     if (Checked checked = attributes(context, meaning->attributes,
@@ -2124,9 +2135,9 @@ Checked DeclarationRules::declared_parameter(WrittenParameter &p,
 
 /* [dcl.fct]/18: the template parameter that the placeholder `generic`
    invents is the parameter's type */
-Checked DeclarationRules::invented_parameter(WrittenParameter &p,
-                                             SyntaxElement generic,
-                                             bool adjoining)
+Checked DeclarationRules::invented_parameter(
+    WrittenParameter &p, SyntaxElement generic, bool adjoining,
+    Optional<TemplateParameterPosition> &invented)
 {
     carry_alias(p.made.type, p.alias);
     if (!p.made.type.has_placeholder())
@@ -2269,10 +2280,10 @@ Checked DeclarationRules::parameter_default(WrittenParameter &p,
     return done;
 }
 
-Analysed<bool>
-DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
-                                        FunctionParameters &list,
-                                        bool adjoining, bool immediate)
+Analysed<bool> DeclarationRules::parameter_declaration(
+    syntax::ParameterDeclaration written, FunctionParameters &list,
+    bool adjoining, bool immediate,
+    Optional<TemplateParameterPosition> &invented)
 {
     /* [dcl.fct]/3: "The optional attribute-specifier-seq in a
        parameter-declaration appertains to the parameter" */
@@ -2345,7 +2356,8 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
         !context.keeps_aliases && !generic && !p.made.type.is_dependent();
     context.alias_folded = context.alias_folded || folded_before;
     if (generic)
-        if (Checked checked = invented_parameter(p, generic, adjoining);
+        if (Checked checked =
+                invented_parameter(p, generic, adjoining, invented);
             !checked)
             return checked.failure();
     if (Checked checked = parameter_adjusted(p, object, adjoining); !checked)

@@ -149,19 +149,6 @@ struct BoundName {
     bool pack = false;
 };
 
-/* [dcl.spec.auto]/2: a function parameter's placeholder */
-struct PlaceholderParameter {
-    SyntaxElement placeholder;
-    bool pack = false;
-};
-
-/* [dcl.fct]/18: the placeholders of the function template whose declarator is
-   analysed, and its template parameters */
-struct AbbreviatedHead {
-    const ScratchFrame<PlaceholderParameter> &placeholders;
-    ScratchFrame<TemplateParameter> &parameters;
-};
-
 /* the class template `name` of namespace std (none: it has none) */
 Optional<Template> std_class_template(Context &context, const char *name);
 
@@ -247,7 +234,7 @@ class DeclarationRules
     Analysed<Type> atomic_type(SyntaxElement written, Type value);
     Analysed<FunctionParameters> parameter_clause(SyntaxRef written,
                                                   FunctionParameters list,
-                                                  bool immediate = false);
+                                                  DeclaratorPlace place = {});
     /* [expr.prim.req.type]/1: the type a type-requirement names */
     Analysed<Type> type_requirement(TypeRequirement written);
 
@@ -292,8 +279,9 @@ class DeclarationRules
     Analysed<Type> new_deduced_type(SyntaxElement at, Type declared,
                                     Expression initial);
 
-    Analysed<FunctionParameters> lambda_parameters(LambdaDeclarator written,
-                                                   FunctionParameters list);
+    Analysed<FunctionParameters>
+    lambda_parameters(LambdaDeclarator written, FunctionParameters list,
+                      const AbbreviatedHead &generic);
 
   private:
     /* the operations that share a declaration's state (below) */
@@ -453,7 +441,7 @@ class DeclarationRules
     SyntaxElement extra_qualification(QualifiedId written);
     /* whether d1 of `d1 ( parameter-declaration-clause )` is the
        declarator-id, so that a function is declared */
-    bool declares_function(SyntaxElement d1, bool qualified);
+    bool declares_function(SyntaxElement d1, DeclaratorPlace place);
     /* [expr.prim.this]/2: the type of `*this` in a declarator of
        parameters `list` */
     Optional<Type> declarator_object(const FunctionParameters &list,
@@ -488,25 +476,24 @@ class DeclarationRules
        declares a pack) */
     [[nodiscard]] bool keep_aliases(syntax::ParameterDeclaration written,
                                     Location where);
-    Analysed<bool> parameter_declaration(syntax::ParameterDeclaration written,
-                                         FunctionParameters &list,
-                                         bool adjoining, bool immediate);
+    Analysed<bool>
+    parameter_declaration(syntax::ParameterDeclaration written,
+                          FunctionParameters &list, bool adjoining,
+                          bool immediate,
+                          Optional<TemplateParameterPosition> &invented);
     /* ... its steps */
     struct WrittenParameter;
     Checked declared_parameter(WrittenParameter &p,
                                const DeclSpecifiers &specifiers);
     Checked invented_parameter(WrittenParameter &p, SyntaxElement generic,
-                               bool adjoining);
+                               bool adjoining,
+                               Optional<TemplateParameterPosition> &invented);
     Checked parameter_adjusted(WrittenParameter &p, SyntaxElement object,
                                bool adjoining);
     Checked parameter_attributes(WrittenParameter &p);
     void name_parameter(WrittenParameter &p);
     Checked parameter_default(WrittenParameter &p, uint32_t position);
-    /* until its trailing_constraint adds their type-constraints */
-    Optional<const AbbreviatedHead &> abbreviated_head;
-    /* [dcl.spec.auto]/2: the invented template parameter the next parameter
-       with auto declares (none: auto is refused) */
-    Optional<TemplateParameterPosition> invented;
+
     /* [dcl.decl]/3: one init-declarator of a declaration whose
        decl-specifiers specify `type` */
     Checked init_declarator(Type type, SyntaxElement written,
@@ -593,13 +580,19 @@ class DeclarationRules
   public:
     /* [temp.expl.spec], [temp.explicit], [temp.friend]/1: a declarator-id
        may be a template-id */
-    bool reads_template_id() const
+    bool reads_template_id(DeclaratorPlace place) const
     {
-        return instantiating || context.friend_declarator;
+        return place.template_id || context.friend_declarator;
     }
     void qualified_in_own_namespace(SyntaxElement name, Scope named);
-    /* what the declarator-id is of */
-    enum class QualifiedOf : uint8_t { Declaration, Friend, Instantiation };
+    /* what the declarator-id is of: all but the first may be a template-id */
+    enum class QualifiedOf : uint8_t {
+        Declaration,
+        Templated,
+        Friend,
+        Instantiation,
+        Specialization
+    };
     /* [dcl.meaning]/1, [namespace.memdef]/2: the scope of the namespace a
        qualified declarator-id's nested-name-specifier nominates, which
        the declaration is analysed in */
@@ -620,25 +613,7 @@ class DeclarationRules
                             bool definition);
 
     Context &context;
-    /* [temp.mem]/1: the template-heads around the declaration being
-       analysed */
-    Optional<const TemplateHeads &> heads;
-    /* [temp.explicit]/4: an explicit instantiation's declaration, whose
-       elaborated-type-specifier or declarator-id may be a
-       simple-template-id */
-    bool instantiating = false;
-    /* [temp.expl.spec]/17: the "template <>" of the explicit specialization
-       being analysed (none: an explicit instantiation) */
-    uint32_t specialization_heads = 0;
-    /* ... the outermost of them */
-    SyntaxElement specialization_head;
-    /* ... and a member template of a class template's specialization is
-       being declared by it */
-    bool specializing_member_template = false;
 
-    /* [temp.friend]/5: the first of the template-heads before the one of the
-       member template being analysed (none: it is the only one) */
-    SyntaxElement first_member_head;
     /* the name a declarator declares (a constructor's, [class.ctor]/1);
        `id`: the name in its declarator-id, without template arguments */
     Name declared_name(const DeclaratorMeaning &meaning, SyntaxElement id);
@@ -656,13 +631,7 @@ class DeclarationRules
     [[gnu::cold]] Failed unspecialized(SyntaxElement id, SyntaxElement name);
     void unused_register(SyntaxElement specifier);
     Checked names_parameter_type(syntax::ParameterDeclaration written);
-    /* the variable being analysed is a static data member declared in its
-       class ([class.static.data]/3) */
-    bool static_member_declaration = false;
-    /* [temp.static]/1: where the names of a static data member's definition
-       outside its class template are looked up: the template-head's
-       parameters, then the class */
-    Optional<Scope> member_head;
+
     /* [class.mem]/6: what waits for the outermost class being defined to be
        complete (none: no class is) */
     Optional<DeferredMembers &> deferred_members;

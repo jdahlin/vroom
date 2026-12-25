@@ -340,9 +340,9 @@ Checked ConstraintRules::trailing_constraint(SyntaxElement written,
 {
     Restore<bool> observable(context.constraint_observable, true);
     Restore<bool> collecting(context.collecting_obligations, true);
-    if (auto head = rules.abbreviated_head) {
+    if (auto head = meaning.place.abbreviated) {
         /* (a type-constraint may name the parameters before it) */
-        rules.abbreviated_head = none_value;
+
         Scope region = context.scope();
         if (auto declared =
                 context.parameter_list(meaning.parameters).declarator_scope())

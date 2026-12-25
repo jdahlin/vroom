@@ -12,8 +12,9 @@ namespace cplusplus::sema2
 class TemplateDeclarationRules
 {
   public:
-    explicit TemplateDeclarationRules(DeclarationRules &rules)
-        : rules(rules), context(rules.context)
+    explicit TemplateDeclarationRules(DeclarationRules &rules,
+                                      const DeclarationPlace &place = {})
+        : rules(rules), context(rules.context), place(place)
     {
     }
     /* [dcl.fct]/18: the function or member function template that a
@@ -48,7 +49,8 @@ class TemplateDeclarationRules
     sole_class_specifier(syntax::DeclSpecifierSeq specifiers);
     Checked may_instantiate(SyntaxElement at, Declaration named,
                             Explicitly before, bool qualified, bool definition);
-    Failed extraneous_member_head();
+    /* [temp.mem]/1: one template-head too many, `head` the first */
+    Failed extraneous_member_head(SyntaxElement head);
     /* (member-definition.cpp) */
     Analysed<QualifiedRegion>
     member_region(syntax::NestedNameSpecifier written);
@@ -175,6 +177,7 @@ class TemplateDeclarationRules
                         const TemplateConstraints &constraints);
     DeclarationRules &rules;
     Context &context;
+    const DeclarationPlace place;
 };
 
 } // namespace cplusplus::sema2

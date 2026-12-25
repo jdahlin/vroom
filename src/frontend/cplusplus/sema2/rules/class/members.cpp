@@ -162,7 +162,7 @@ void MemberRules::member_specification(syntax::MemberSpecification written,
             /* [temp.expl.spec]/3: in the class that declares the template */
             [&](ExplicitSpecialization d) {
                 Optional<MemberFunctionBody> body;
-                Restore<uint32_t> own(rules.specialization_heads, 0);
+
                 (void)SpecializationRules(rules).explicit_specialization(d,
                                                                          body);
                 if (body)
@@ -368,9 +368,9 @@ void MemberRules::static_member_declarator(
             context.location(meaning.id), rules.declared_name(meaning), in,
             class_key_spelling(in.key())))
         return;
-    Restore<bool> in_class(rules.static_member_declaration, true);
-    auto variable = VariableRules(rules).variable_definition(
-        meaning.id, type, flags, parts.initializer);
+    auto variable =
+        VariableRules(rules, {.in_class = true})
+            .variable_definition(meaning.id, type, flags, parts.initializer);
     if (variable)
         (void)VariableRules(rules).variable_effects(*variable, meaning.effects);
 }

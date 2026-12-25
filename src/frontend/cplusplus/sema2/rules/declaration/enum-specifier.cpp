@@ -232,8 +232,8 @@ EnumerationRules::member_enumeration_definition(EnumSpecifier written)
     Name name = context.name(qualified.identifier());
     Restore<Optional<Declaration>> member(context.nesting.member_defined,
                                           context.nesting.member_defined);
-    auto region = TemplateDeclarationRules(rules).member_region(
-        qualified.nested_name_specifier());
+    auto region = TemplateDeclarationRules(rules, place)
+                      .member_region(qualified.nested_name_specifier());
     if (!region)
         return region.failure();
     Scope members = region->members();
@@ -277,7 +277,8 @@ EnumerationRules::member_enumeration_definition(EnumSpecifier written)
     Optional<Type> dependent;
     Analysed<FundamentalType> fixed = [&] {
         EnteredScope in_head(
-            context, TemplateDeclarationRules(rules).head_scope(members));
+            context,
+            TemplateDeclarationRules(rules, place).head_scope(members));
         return enum_base(head.base, head.scoped, dependent);
     }();
     if (!fixed)
@@ -297,7 +298,8 @@ EnumerationRules::member_enumeration_definition(EnumSpecifier written)
     {
         EnteredScope list(context, listed);
         EnumerationDefinition definition(
-            context, e, TemplateDeclarationRules(rules).head_scope(listed));
+            context, e,
+            TemplateDeclarationRules(rules, place).head_scope(listed));
         if (Checked declared = definition.declare_all(definitions); !declared)
             return declared.failure();
         definition.finish();

@@ -454,7 +454,8 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
         lambda.in_specifiers = !specifiers.parameters;
         if (lambda.in_specifiers)
             context.lambda_declarator = lambda;
-        auto clause = declarations.lambda_parameters(declared, list);
+        auto clause = declarations.lambda_parameters(
+            declared, list, {.placeholders = auto_, .parameters = parameters});
         lambda.in_specifiers = false;
         if (!clause)
             return clause.failure();
@@ -539,14 +540,18 @@ Checked TemplateParameterRules::lambda_template_parameters(
 
 Analysed<FunctionParameters>
 DeclarationRules::lambda_parameters(LambdaDeclarator written,
-                                    FunctionParameters list)
+                                    FunctionParameters list,
+                                    const AbbreviatedHead &generic)
 {
     /* [basic.scope.param]/1 */
     Scope region = context.parameter_region();
     EnteredScope in(context, region);
     /* [temp.res]/5.2.4: "parameter-declaration in a lambda-declarator" */
     Restore<bool> implied(context.typename_implied, true);
-    auto parameters = parameter_clause(SyntaxRef(written), list);
+    DeclaratorPlace place;
+    if (!generic.placeholders.empty())
+        place.abbreviated = generic;
+    auto parameters = parameter_clause(SyntaxRef(written), list, place);
     if (!parameters)
         return parameters;
     list = *parameters;

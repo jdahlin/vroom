@@ -6,6 +6,7 @@
 #include "../../context/context.h"
 #include "../../syntax/syntax.h"
 #include "attributes.h"
+#include "declaration-place.h"
 
 namespace cplusplus::sema2
 {
@@ -42,6 +43,11 @@ struct DeclaratorPlace {
     /* [temp.param]/6.4: a template-parameter's, whose trailing return types
        may contain a placeholder too */
     bool trailing_placeholder = false;
+    /* [temp.expl.spec], [temp.explicit]: its declarator-id may be a
+       template-id (a friend's always may) */
+    bool template_id = false;
+    /* [dcl.fct]/18: of an abbreviated function template */
+    Optional<const AbbreviatedHead &> abbreviated;
 };
 
 /* [dcl.meaning]: what a declarator declares, so far a name or "D1 ( )", a

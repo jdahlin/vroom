@@ -12,8 +12,9 @@ namespace cplusplus::sema2
 class VariableTemplateRules
 {
   public:
-    explicit VariableTemplateRules(DeclarationRules &rules)
-        : rules(rules), context(rules.context)
+    explicit VariableTemplateRules(DeclarationRules &rules,
+                                   const DeclarationPlace &place = {})
+        : rules(rules), context(rules.context), place(place)
     {
     }
     Checked initialized_in_class(Template of,
@@ -22,12 +23,14 @@ class VariableTemplateRules
     /* variable-template.cpp: [temp.pre]/3 a variable template or static
        data member template, a partial specialization of one ([temp.class.
        spec]), an explicit specialization ([temp.expl.spec]) and an
-       explicit instantiation ([temp.explicit]) */
+       explicit instantiation ([temp.explicit]) (`member`: a static data
+       member's, in its class) */
     Checked variable_template(const DeclaratorMeaning &meaning,
                               const DeclSpecifiers &specifiers,
                               SyntaxElement initializer,
                               const ScratchFrame<TemplateParameter> &parameters,
-                              const TemplateConstraints &constraints);
+                              const TemplateConstraints &constraints,
+                              bool member = false);
     Checked template_variable_type(const DeclaratorMeaning &meaning,
                                    const DeclSpecifiers &specifiers,
                                    bool initialized, bool defines, Type &type);
@@ -45,6 +48,7 @@ class VariableTemplateRules
                               SyntaxElement initializer);
     DeclarationRules &rules;
     Context &context;
+    const DeclarationPlace place;
 };
 
 } // namespace cplusplus::sema2

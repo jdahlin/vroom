@@ -2970,6 +2970,7 @@ sema2-member-templates-defined-outside	compiles
 sema2-member-templates	compiles
 sema2-member-type-of-base-argument	compiles
 sema2-member-variable-template-ids	compiles
+sema2-members-of-several-heads	compiles
 sema2-microsoft-names	compiles
 sema2-names	compiles
 sema2-namespace-scope	compiles

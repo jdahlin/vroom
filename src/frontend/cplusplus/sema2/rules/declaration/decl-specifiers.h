@@ -38,6 +38,8 @@ struct SpecifiersPlace {
     /* [temp.res]/5: in no context where a dependent qualified name is taken
        for a type */
     bool needs_typename = false;
+    /* [temp.explicit]/4: of an explicit instantiation */
+    bool explicit_instantiation = false;
 };
 
 /* [dcl.spec]: the decl-specifiers that are no type-specifier and that

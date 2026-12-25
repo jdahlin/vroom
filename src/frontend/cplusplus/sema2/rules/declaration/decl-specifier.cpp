@@ -385,8 +385,9 @@ Analysed<Type> DeclarationRules::named_type_specifier(SyntaxElement specifier,
             /* (friend class X *f(); befriends f alone) */
             if (seq.befriends && !seq.declarators)
                 return FriendRules(*this).friend_class(s);
-            return ClassRules(*this).elaborated_class(s, !seq.declarators &&
-                                                             seq.specifiers);
+            return ClassRules(*this, {.explicit_instantiation =
+                                          seq.place.explicit_instantiation})
+                .elaborated_class(s, !seq.declarators && seq.specifiers);
         },
         [&](EnumSpecifier s) -> Analysed<Type> {
             return EnumerationRules(*this).enum_specifier(s);
@@ -436,8 +437,9 @@ Analysed<Type> DeclarationRules::class_among_specifiers(ClassSpecifier written,
     if (anonymous)
         seq.specifiers->anonymous = written;
     seq.class_defined = true;
-    auto c =
-        ClassRules(*this).class_specifier(written, none_value, seq.written);
+    auto c = ClassRules(*this, {.explicit_instantiation =
+                                    seq.place.explicit_instantiation})
+                 .class_specifier(written, none_value, seq.written);
     if (!c)
         return c.failure();
     return Type::of_class(*c);

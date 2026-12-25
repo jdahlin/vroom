@@ -55,7 +55,7 @@ Checked TemplateParameterRules::invented_parameters(
     const ScratchFrame<PlaceholderParameter> &placeholders,
     ScratchFrame<TemplateParameter> *parameters)
 {
-    uint32_t first = parameters->size();
+
     for (PlaceholderParameter one : placeholders) {
         if (!one.placeholder.is_token() &&
             syntax::is_decltype_auto(PlaceholderTypeSpecifier(one.placeholder)))
@@ -73,8 +73,7 @@ Checked TemplateParameterRules::invented_parameters(
                             .pack = one.pack,
                             .default_argument = none_value});
     }
-    if (parameters->size() > first)
-        rules.invented = (*parameters)[first].position;
+
     return done;
 }
 
@@ -184,17 +183,17 @@ Analysed<bool> TemplateDeclarationRules::heads_of_classes(
         return false;
     TemplateConstraints none;
     TemplateHeads own{
-        .outer = rules.heads, .parameters = parameters, .constraints = none};
-    Restore<Optional<const TemplateHeads &>> written_heads(rules.heads, own);
+        .outer = place.heads, .parameters = parameters, .constraints = none};
+    TemplateDeclarationRules inside(rules, {.heads = own});
     EnteredScope in_parameters(context,
                                context.template_parameter_scope(parameters));
     Restore<Optional<Declaration>> member(context.nesting.member_defined,
                                           context.nesting.member_defined);
-    auto region = member_region(id.nested_name_specifier());
+    auto region = inside.member_region(id.nested_name_specifier());
     if (!region)
         return region.failure();
-    uint32_t written = 0;
-    for (auto head = rules.heads; head; head = head->outer)
+    uint32_t written = 1;
+    for (auto head = place.heads; head; head = head->outer)
         written++;
     return written <= TemplateRules::heads_around(region->members());
 }
@@ -238,8 +237,7 @@ bool TemplateDeclarationRules::extraneous_head(
             syntax::names_class_qualified(*only))
             return false;
     }
-    Restore<SyntaxElement> first(rules.first_member_head, outer);
-    (void)extraneous_member_head();
+    (void)extraneous_member_head(outer);
     return true;
 }
 
@@ -273,16 +271,18 @@ Optional<MemberFunctionBody> TemplateDeclarationRules::abbreviated_template(
     TemplateConstraints constraints;
     AbbreviatedHead invents{.placeholders = placeholders,
                             .parameters = parameters};
-    Restore<Optional<const AbbreviatedHead &>> with_placeholders(
-        rules.abbreviated_head, invents);
+    DeclarationPlace inside = place;
+    inside.abbreviated = invents;
     Optional<Declaration> owner = context.scope().enclosing()->owner();
     if (owner && owner->as_class())
-        return templated_member(declaration, parameters, constraints);
-    TemplateHeads own{.outer = rules.heads,
+        return TemplateDeclarationRules(rules, inside)
+            .templated_member(declaration, parameters, constraints);
+    TemplateHeads own{.outer = place.heads,
                       .parameters = parameters,
                       .constraints = constraints};
-    Restore<Optional<const TemplateHeads &>> written_heads(rules.heads, own);
-    templated_declaration(declaration, parameters, constraints);
+    inside.heads = own;
+    TemplateDeclarationRules(rules, inside)
+        .templated_declaration(declaration, parameters, constraints);
     return none_value;
 }
 
@@ -308,16 +308,18 @@ SpecializationRules::abbreviated_specialization(ExplicitSpecialization written,
             needed++;
         around = c.scope();
     }
-    if (rules.specialization_heads > needed)
+    if (place.specialization_heads > needed)
         return context.ill_formed(written, "temp.expl.spec",
                                   "extraneous template parameter list in "
                                   "template specialization");
     ScratchFrame<TemplateParameter> none(context.scratch);
     EnteredScope specialized(context, context.template_parameter_scope(
                                           none, static_cast<uint16_t>(needed)));
-    Restore<bool> member(rules.specializing_member_template, true);
+    DeclarationPlace member = place;
+    member.specializes_member_template = true;
     uint32_t errors = context.errors();
-    (void)TemplateDeclarationRules(rules).abbreviated_template(declared);
+    (void)TemplateDeclarationRules(rules, member)
+        .abbreviated_template(declared);
     if (context.errors() != errors)
         return Failed{Failure::Diagnosed};
     return done;
