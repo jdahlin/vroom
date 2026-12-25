@@ -1,6 +1,7 @@
 /*
  * object.cpp: ObjectUnit (object.h) over the code generator's unit.
  */
+#include "codegen/emit.h"
 #include "object.h"
 
 #include "frontend/lex/lex.h"
@@ -81,13 +82,13 @@ Symbol ObjectUnit::declare_function(const OwnedArray<char> &name)
 void ObjectUnit::function_body(Symbol function, const vir::Function &body,
                                const codegen::gen::NamedBlocks &named)
 {
-    cc::ast_builder_prebuilt_functions(&unit, target())
+    codegen::codegen_prebuilt_functions(&unit, target())
         ->add(function, &body, named);
 }
 
 const vir::Function *ObjectUnit::function(Symbol symbol) const
 {
-    return cc::ast_builder_prebuilt_functions(&unit, target())->find(symbol);
+    return codegen::codegen_prebuilt_functions(&unit, target())->find(symbol);
 }
 
 bool ObjectUnit::data(Symbol symbol, cc::RawData &out) const

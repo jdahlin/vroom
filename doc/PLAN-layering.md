@@ -49,11 +49,11 @@ directory.  No code changes.
 |---|---|---|
 | `pp` -> `frontend/c` (gone, LY1) | `pp-internal.h` | `keywords.h`: identifier ids, directive names included |
 | `codegen` -> `driver` (gone, LY2) | `codegen-internal.h` | the phase timers, two lines at the end of `unit-emit.cpp` |
-| `frontend/c` -> `driver` | `cc-internal.h:36` | the declaration cache, which works on the C parser's state and nothing of the driver's |
-| `frontend/c` -> `codegen` | `cc-internal.h:35`, `ast-builder.cpp:7`, `translation-unit.cpp:3`, `ast-builder.h:32` | `codegen_unit_emit`, `PrebuiltFunctions`, `codegen_label_reference` |
+| `frontend/c` -> `driver` (gone, LY3) | `cc-internal.h:36` | the declaration cache, which works on the C parser's state and nothing of the driver's |
+| `frontend/c` -> `codegen` (gone, LY4) | `cc-internal.h:35`, `ast-builder.cpp:7`, `translation-unit.cpp:3`, `ast-builder.h:32` | `codegen_unit_emit`, `PrebuiltFunctions`, `codegen_label_reference` |
 
-Checked on the include graph: with the first three gone and the last inverted,
-no include cycle is left.  `diag` and `pp` remain (LY5).
+With the first three gone and the last inverted, no include cycle is left
+(`vtest --check layering`).  `diag` and `pp` remain (LY5).
 
 ## The layers
 
@@ -129,20 +129,16 @@ With it, Rust's arrays: `common/vector.h`, not `OwnedArray` of the C++ front end
 Done.
 
 **LY4. C no longer calls code generation.**
-- `translation_unit_run` takes the generator as a function argument, passed by
-  `driver/job.cpp`.  The call stays at the same point, between the last check
-  and the end of the replay region, so no state changes lifetime.  Splitting the
-  function into open, parse and close is cleaner but moves the `setjmp` and the
-  replay regions; not here.
-- `ast_builder_emit` goes: its caller, the C++ front end, is above `codegen` and
-  calls it directly.
-- `PrebuiltFunctions`: `ast-builder.h` forward declares it; the C++ side makes
-  and destroys it.
-- `codegen_label_reference`: `ast_builder_label_*` only mark the label, and their
-  C++ callers ask `codegen` for the reference.
+- `translation_unit_run` takes the generator as a function argument, which
+  `driver/job.cpp` passes.  The call stays at the same point, between the last
+  check and the end of the replay region, so no state changes lifetime.
+- What the C++ and the Rust front end asked of code generation through the AST
+  builder (emit, the prebuilt functions, close) is `codegen/built-unit.cpp`, once
+  for both.
+- `ast_builder_label_address_taken` only marks the label; its caller asks `codegen`
+  for the reference.
 
-*Done when* no `above` line but `common`'s is left, objects over the C and C++ suites
-are byte-identical to before, and compile time is unchanged.
+Done.
 
 **LY5. `diag` below `pp`**, as decided (`DECISIONS.md`, "Diagnostics"; TODO.md,
 R24-64).  Until then they count as one module.  `diag/` needs a small source-map
@@ -201,10 +197,11 @@ apart already.
 
 Made (2026-12-25): `common` and `port` are separate modules, `port` may use `common`,
 and all I/O is in `port`.
+LY4's generator is a function argument, not a split of `translation_unit_run` into open,
+parse and close, which would move the `setjmp` and the replay regions.
 
 Needed:
-1. LY4's function argument (proposed), or the split of `translation_unit_run`.
-2. LY8: where locks, memory reservation and CRC go.
+1. LY8: where locks, memory reservation and CRC go.
 
 ## Status
 
@@ -224,3 +221,5 @@ baseline: 34, of which `buffer.h`'s use of `port/` is `file.h` where it was `fd.
 
 LY3 done 2026-12-25.  29 lines left.  Rust's `resize` now fills new elements, where
 `OwnedArray`'s left them unset.
+
+LY4 done 2026-12-25.  25 lines left; no front end is on a line of `above`.

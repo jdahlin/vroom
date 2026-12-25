@@ -30,7 +30,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "codegen/gen.h"
 #include "frontend/ast.h"
 
 namespace cc
@@ -44,9 +43,11 @@ cc::Context *ast_builder_open(pp::Context *p, const cc::Options *o);
 void ast_builder_floating_environment(cc::Context *c);
 /* the AST to read (the first member of cc) */
 Ast *ast_builder_ast(cc::Context *c);
-/* generate code for the symbols added with ast_builder_toplevel (as
-   o->emit says); the number of errors */
-int ast_builder_emit(cc::Context *c);
+/* the unit symbol table, built from the symbols the front end made, when it
+   has made them all: the back end reads them there (SymbolInfo::of) and not in
+   the parser's.  codegen_built_unit_emit (codegen/emit.h) calls it */
+void ast_builder_unit_symbols_build(cc::Context *c);
+/* codegen_built_unit_close (codegen/emit.h) calls it */
 void ast_builder_close(cc::Context *c);
 
 /* -Wpsabi (codegen/psabi-warnings.cpp).  The AST has no source locations, so
@@ -269,14 +270,9 @@ void ast_builder_exceptions_ready(cc::Context *c, bool cxx);
    __cxa_begin_catch and std::terminate */
 void ast_builder_exception_symbols(const cc::Context *c, uint32_t *personality,
                                    uint32_t *begin_catch, uint32_t *terminate);
-/* the functions built as VIR in place of their symbols' bodies, made at the first call */
-/* the code generator's reference to label l's address, 0 if it is not
-   taken */
-uint32_t ast_builder_label_reference(cc::Context *c, uint32_t l);
-/* the same, for a label whose address is taken now (&&label): marked so */
-uint32_t ast_builder_label_address_taken(cc::Context *c, uint32_t l);
-codegen::gen::PrebuiltFunctions *
-ast_builder_prebuilt_functions(cc::Context *c, vir::Target target);
+/* label l has its address taken (&&label), which is
+   codegen_label_reference(l) (codegen/emit.h) */
+void ast_builder_label_address_taken(cc::Context *c, uint32_t l);
 const cc::Options *ast_builder_options(const cc::Context *c);
 /* whether the x86 feature NAME is enabled in the function SYMBOL (its target
    attribute and the command line) */

@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "codegen/emit.h"
 #include "lower.h"
 
 namespace rust
@@ -399,10 +400,10 @@ int compile(const CompileOptions &options, pp::Context *p,
     if (is_lowered) {
         failed = 0;
         /* (-fsyntax-only: checked as it was lowered) */
-        if (code->emit && cc::ast_builder_emit(c))
+        if (code->emit && codegen::codegen_built_unit_emit(c))
             failed = 1;
     }
-    cc::ast_builder_close(c);
+    codegen::codegen_built_unit_close(c);
     return failed;
 }
 

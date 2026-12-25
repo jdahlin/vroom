@@ -2,15 +2,31 @@
 #define VCC_EMIT_H
 /*
  * vcc code generator: arm64 code straight from frontend/c/'s AST (no IR).
- * See codegen/codegen-internal.h.  Called by cc_translation_unit_run() when cc_options.emit is set.
+ * See codegen/codegen-internal.h.  cc::translation_unit_run() is given
+ * codegen_unit_emit and calls it when cc::Options::emit is set; a front end that builds the AST itself
+ * (frontend/c/ast-builder.h) calls the codegen_built_unit functions (codegen/built-unit.cpp).
  */
 #include "frontend/c/cc.h"
+#include "vir/vir.h"
 
 /* generate the TU; returns the number of errors */
 int codegen_unit_emit(cc::Context *c, const cc::Options *o);
 
 namespace codegen
 {
+namespace gen
+{
+class PrebuiltFunctions;
+} // namespace gen
+
+/* generate code for a unit opened with ast_builder_open, whose symbols are all made (as its options' emit
+   says); returns the number of errors */
+int codegen_built_unit_emit(cc::Context *c);
+/* the unit and its prebuilt functions freed */
+void codegen_built_unit_close(cc::Context *c);
+/* the functions built as VIR in place of their symbols' bodies, made at the first call */
+gen::PrebuiltFunctions *codegen_prebuilt_functions(cc::Context *c,
+                                                   vir::Target target);
 /* the reference to the address of label l (&&label) */
 uint32_t codegen_label_reference(uint32_t l);
 } // namespace codegen

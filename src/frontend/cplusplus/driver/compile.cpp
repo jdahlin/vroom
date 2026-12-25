@@ -17,6 +17,7 @@
 #include "common/format.h"
 #include "../cplusplus-internal.h"
 #include "../dump/dump.h"
+#include "codegen/emit.h"
 #include "frontend/cplusplus/compile.h"
 #include "../sema2/sema2.h"
 #include "common/span.h"
@@ -273,8 +274,8 @@ static bool pass_codegen_and_emit(Optional<cc::Context &> lowered)
 {
     if (!lowered)
         return true;
-    bool emitted = !cc::ast_builder_emit(&*lowered);
-    cc::ast_builder_close(&*lowered);
+    bool emitted = !codegen::codegen_built_unit_emit(&*lowered);
+    codegen::codegen_built_unit_close(&*lowered);
     return emitted;
 }
 
@@ -369,7 +370,7 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
         cc::Context &unit = open_unit(p, co, tokens.files);
         analysis.lower(unit, o->path);
         if (analysis.errors())
-            cc::ast_builder_close(&unit);
+            codegen::codegen_built_unit_close(&unit);
         else
             lowered = unit;
     }

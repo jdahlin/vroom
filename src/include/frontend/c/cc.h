@@ -354,7 +354,7 @@ struct Sym {
 
 /*
  * A symbol as the back end reads it, for a unit another front end built
- * (ast_builder_emit): the unit symbol table, one
+ * (ast_builder_unit_symbols_build): the unit symbol table, one
  * entry per symbol of the unit, same numbering as c->syms.  The back end
  * reads a C++ unit's symbols here and never in c->syms, which stays the C
  * front end's.  The fields are what SymbolInfo (codegen-internal.h) reports.
@@ -728,8 +728,13 @@ void builtin_disable(uint64_t *bits, const char *name);
 
 struct Context;
 
-/* parse and analyse the whole TU; returns the number of errors */
-int translation_unit_run(pp::Context *p, const cc::Options *o);
+/* generates code for an analysed TU; returns the number of errors (codegen_unit_emit) */
+using UnitEmit = int(cc::Context *c, const cc::Options *o);
+
+/* parse and analyse the whole TU and, when o->emit is set and it has no error, call emit;
+   returns the number of errors */
+int translation_unit_run(pp::Context *p, const cc::Options *o,
+                         cc::UnitEmit *emit);
 /* the declaration cache's counters (all TUs of the process) */
 void declaration_cache_statistics_format(char *buf, size_t n);
 /* lazy bodies kept and parsed so far (all TUs of the process) */

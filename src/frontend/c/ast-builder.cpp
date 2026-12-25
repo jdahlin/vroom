@@ -4,7 +4,6 @@
 #include "common/keep-extremum.h"
 #include <array>
 #include "cc-internal.h"
-#include "codegen/emit.h"
 #include "frontend/c/ast-builder.h"
 #include "common/span.h"
 #include "common/hash.h"
@@ -40,9 +39,7 @@ Ast *ast_builder_ast(cc::Context *c)
     return c;
 }
 
-/* the unit symbol table, built from the symbols the front end made: the
-   back end reads them there (SymbolInfo::of) and not in c->syms */
-static void unit_symbols_build(cc::Context *c)
+void ast_builder_unit_symbols_build(cc::Context *c)
 {
     auto *table = static_cast<cc::UnitSymbol *>(heap_allocate(
         c, static_cast<size_t>(c->nsym) * sizeof(cc::UnitSymbol)));
@@ -69,17 +66,6 @@ static void unit_symbols_build(cc::Context *c)
     }
     c->usyms = table;
     c->nusym = c->nsym;
-}
-
-int ast_builder_emit(cc::Context *c)
-{
-    if (setjmp(c->bail))
-        return c->errors + 1;
-    if (c->o->emit && !c->errors)
-        unit_symbols_build(c);
-    if (c->o->emit && !c->errors)
-        c->errors += codegen_unit_emit(c, c->o);
-    return c->errors;
 }
 
 bool ast_builder_psabi_wanted(cc::Context *c, cc::AstQualifiedType t)
@@ -632,14 +618,6 @@ static uint32_t ast_builder_runtime_function(cc::Context *c, const char *name,
         cc::AstSymbolFlagReferenced | cc::AstSymbolFlagUsed, 0);
 
     return s;
-}
-
-codegen::gen::PrebuiltFunctions *
-ast_builder_prebuilt_functions(cc::Context *c, vir::Target target)
-{
-    if (!c->prebuilt_functions)
-        c->prebuilt_functions = codegen::gen::PrebuiltFunctions::create(target);
-    return c->prebuilt_functions;
 }
 
 const cc::Options *ast_builder_options(const cc::Context *c)
@@ -1202,17 +1180,9 @@ uint32_t ast_builder_label(cc::Context *c, const char *name, size_t length)
     return l;
 }
 
-uint32_t ast_builder_label_reference(cc::Context *c, uint32_t l)
-{
-    if (!c->labels[l].addr_taken)
-        return 0;
-    return codegen::codegen_label_reference(l);
-}
-
-uint32_t ast_builder_label_address_taken(cc::Context *c, uint32_t l)
+void ast_builder_label_address_taken(cc::Context *c, uint32_t l)
 {
     c->labels[l].addr_taken = 1;
-    return codegen::codegen_label_reference(l);
 }
 
 /* a string of c->strs for text, its index + 1 (as the C parser's asm

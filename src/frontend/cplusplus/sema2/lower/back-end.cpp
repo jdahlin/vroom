@@ -13,6 +13,7 @@
 
 #include "common/bytes.h"
 
+#include "codegen/emit.h"
 #include "frontend/c/ast-builder.h"
 #include "frontend/c/cc.h"
 #include "frontend/cplusplus/print.h"
@@ -301,7 +302,8 @@ uint32_t BackEnd::label(const char *name, size_t length)
 
 Symbol BackEnd::label_address(uint32_t label)
 {
-    return Symbol(cc::ast_builder_label_address_taken(&unit, label));
+    cc::ast_builder_label_address_taken(&unit, label);
+    return Symbol(codegen::codegen_label_reference(label));
 }
 
 static cc::AstBuilderAsmText assembly_text(CheckedSpan<const char> text)
@@ -351,7 +353,7 @@ void BackEnd::file_assembly(CheckedSpan<const char> text)
 void BackEnd::function_body(Symbol function, const vir::Function &body,
                             const codegen::gen::NamedBlocks &named)
 {
-    cc::ast_builder_prebuilt_functions(&unit, target())
+    codegen::codegen_prebuilt_functions(&unit, target())
         ->add(function.reference(), &body, named);
 }
 
@@ -519,7 +521,7 @@ void BackEnd::always_inline(Symbol function)
 {
     cc::ast_builder_symbol_flags_add(&unit, function.reference(),
                                      cc::AstSymbolFlagAlwaysInline);
-    cc::ast_builder_prebuilt_functions(&unit, target())->always_inline_note();
+    codegen::codegen_prebuilt_functions(&unit, target())->always_inline_note();
 }
 
 void BackEnd::preserve(Symbol function, CallingConvention convention)

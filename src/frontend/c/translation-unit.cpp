@@ -1,6 +1,5 @@
 /* vcc front end: the per-TU tables and the entry points (cc_translation_unit_init, cc_translation_unit_run, cc_translation_unit_free), the translation unit */
 #include "port/sync.h"
-#include "codegen/gen.h"
 #include <array>
 #include <atomic>
 
@@ -429,13 +428,13 @@ CC_PRIVATE cc::Context *translation_unit_open(pp::Context *p,
 
 CC_PRIVATE void translation_unit_close(cc::Context *c)
 {
-    codegen::gen::PrebuiltFunctions::destroy(c->prebuilt_functions);
     cc::translation_unit_free(c);
     free(c->tyb);
     free(c);
 }
 
-int translation_unit_run(pp::Context *p, const cc::Options *o)
+int translation_unit_run(pp::Context *p, const cc::Options *o,
+                         cc::UnitEmit *emit)
 {
     auto *c = static_cast<cc::Context *>(malloc(sizeof(cc::Context)));
     int errors = 0;
@@ -497,7 +496,7 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
     if (o->dump_layouts && !c->errors)
         cc::layout_check(c);
     if (o->emit && !c->errors && !pp::error_count(p))
-        c->errors += codegen_unit_emit(c, o);
+        c->errors += emit(c, o);
     errors = c->errors;
     if (c->drb.data())
         cc::replay_coverage_finish(c);

@@ -32,7 +32,6 @@
 #include <string.h>
 
 #include "frontend/c/ccint.h"
-#include "codegen/emit.h"
 #include "declaration-cache.h"
 #include "port/job-regions.h"
 #include "common/softfloat.h"
