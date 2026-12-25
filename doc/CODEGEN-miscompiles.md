@@ -79,6 +79,25 @@ Template:
 - **Structure**: one entry for each rule of the reference's names chapter, with a test that has the name
   in every place that the rule orders.
 
+### 2026-12-25 A loop that adds an int from memory to 16-bit elements adds its two halves in turn
+- **Symptom**: every second element is wrong, `-O2` and `-O3`, seen on x86-64; the pass is arm64's too.  Found
+  by random VIR functions run in the interpreter before and after each pass.
+- **Reduced**: with `*p` 0x12345 this adds 0x2345 and 1 in turn:
+  ```
+  void f(unsigned short *restrict a, const int *restrict p) { for (long i = 0; i < 16; i++) a[i] += *p; }
+  ```
+- **Root cause**: `vsplat` to `i16x8` takes the low half of an `i32`, as there is no 16-bit scalar.
+  `vector-scalars` loads a number into a vector register when only vectors of lanes of its size read
+  it, and asked for the size of `type_element`, which is that `i32`'s: it splat all 32 bits.
+- **Why nothing caught it**: the loops of the vectorizer's tests add constants or parameters, or keep a
+  loop for the rest that reads the number too, which stops the pass.  `vir-equiv` and `vir-slots` had
+  no such function.
+- **Fix and test**: `type_lane_size`.  `vcc/loop-vector-narrow-splat.c` fails without the fix at `-O2` and `-O3`, and
+  `vir/pass/vector-scalars/keep-never-splat-half.vir` does.
+- **Class**: A.
+- **Structure**: random programs of every type through every pass; `type_element` answers two questions (the type
+  of an operand, the size of a lane) that differ for this one type.
+
 ### 2026-12-25 Too few rounds of a loop that steps its counter as a byte on one way and an int on another
 - **Symptom**: a loop ends too early, `-O1` and up, x86-64 and arm64.  Found by review.
 - **Reduced**: with `s` all 0 but `s[2] = 'a'` this is 259 rounds, and was 3:
