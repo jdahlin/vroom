@@ -91,6 +91,11 @@ class SourceReader
         return severities->severity_at_token(d, 0);
     }
     bool in_system_header(Location at) const;
+    /* in the order of the translation unit's tokens */
+    static bool is_before(Location a, Location b)
+    {
+        return a.token < b.token;
+    }
     /* [cfenv.syn], [impl.clang]: the rounding mode the pragmas leave at
        `at`; none seen: the default */
     SourceFiles::FloatingRoundingMode rounding_at(Location at) const;

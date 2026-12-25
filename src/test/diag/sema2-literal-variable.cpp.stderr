@@ -30,6 +30,9 @@ sema2-literal-variable.cpp:11:45: note: in instantiation of variable template sp
 sema2-literal-variable.cpp:12:27: error: variable has incomplete type 'Inc' [basic.def]
    12 | struct Inc; constexpr Inc inc; extern constexpr Inc einc;
       |                           ^
+sema2-literal-variable.cpp:12:53: error: constexpr variable declaration must be a definition [dcl.constexpr]
+   12 | struct Inc; constexpr Inc inc; extern constexpr Inc einc;
+      |                                                     ^
 sema2-literal-variable.cpp:13:16: error: variable has incomplete type 'void' [basic.def]
    13 | constexpr void vv = 1;
       |                ^
@@ -46,4 +49,4 @@ sema2-literal-variable.cpp:17:14: error: constexpr variable cannot have non-lite
 sema2-literal-variable.cpp:18:16: error: constexpr variable cannot have non-literal type 'const V' [dcl.constexpr]
    18 | constexpr auto au = V{};
       |                ^
-15 errors generated.
+16 errors generated.

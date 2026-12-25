@@ -86,6 +86,15 @@ class ConstantExpressionRules
     {
         return refused;
     }
+    /* [impl.clang]: where the variable last asked about is not constant, when
+       that alone is what clang says: a variably sized type's size */
+    Optional<Location> variable_size() const
+    {
+        if (!failed || failure.violation != Violation::None || !failure.at ||
+            failure.at->kind() != ExpressionKind::VariableSize)
+            return none_value;
+        return failure.at->where();
+    }
     /* whether the variable last asked about is not constant for its
        destruction alone ([expr.const]/11) */
     bool not_destroyed() const

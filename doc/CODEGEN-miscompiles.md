@@ -62,6 +62,19 @@ Template:
 
 ## Entries
 
+### 2026-12-25 A constant object's _Atomic member reads as unsigned, or as another format (sema2)
+- **Symptom**: a constant made from an `_Atomic(int)` member of value -1 was 4294967295 where a wider type was asked for, and an
+  `_Atomic(float)` one was no number near its own; every level and target.  Read at run time they were right.  Found by clang's
+  `SemaCXX/constant-expression-cxx11.cpp` (PR16056).
+- **Reduced**: `struct T { _Atomic(int) v; constexpr T(int x) : v(x) {} }; constexpr T t{-1}; constexpr long r = t.v;`.
+- **Root cause**: the evaluator's loads and stores asked `Type::representation()` of the `_Atomic` type itself, which has none, and took
+  that for "the bits as they are".  A whole `_Atomic` variable is read by another way, which asked the type inside.
+- **Why nothing caught it**: the tests of `_Atomic` in constants had variables, and values that are not negative.
+- **Fix and test**: `load_bytes` and `store` take the type inside.  `cxx/run/sema2-constexpr-atomic-members.cpp`, whose static assertion
+  fails without the fix.
+- **Class**: a type asked about where the type inside it was meant.
+- **Structure**: a load of a type without a representation is an internal error, not a copy of the bits.
+
 ### 2026-12-25 A new array given a string literal is zeros in a constant expression (sema2)
 - **Symptom**: a constant made through `new char[5]{"fox"}` was 0 at every level and target; the same function called at run time was
   right.  Found by clang's `SemaCXX/constant-expression-cxx2a.cpp`, whose static assertions of it failed.

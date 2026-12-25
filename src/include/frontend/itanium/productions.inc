@@ -146,6 +146,12 @@ ITANIUM_TERMINAL(GRReferenceTemporary, "GR")
  * (cv the cast in an <expression> too)
  */
 ITANIUM_TERMINAL(CvCast, "cv")
+/*
+ * [impl.clang] (the ABI's issue 47, not in its text): an expression for a
+ * pointer to member converted to one of another class: mc, the parameter's
+ * type, the expression, the offset between the classes unless it is 0, E
+ */
+ITANIUM_TERMINAL(McMemberConversion, "mc")
 ITANIUM_TERMINAL(LiLiteralOperator, "li")
 /*
  * [abi:mangling-type]:

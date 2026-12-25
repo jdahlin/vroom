@@ -1,0 +1,27 @@
+_GLOBAL__sub_I_sema2_constant_repeated_bases.cpp local
+_Z4readIXmcM7DerivediadL_ZN4Base1nEE8EEEiRKS0_ weak comdat
+_Z4readIXmcM7DerivediadL_ZN4Base1nEEEEEiRKS0_ weak comdat
+_ZL4last local
+_ZN1DC1Ev weak comdat
+_ZN1DC2Ev weak comdat
+_ZN1EC1Ev weak comdat
+_ZN1LC2Ev weak comdat
+_ZN1RC2Ev weak comdat
+_ZNK4Base3getEv weak comdat
+_ZTC1D0_1L weak comdat
+_ZTC1D16_1R weak comdat
+_ZTC1E0_1D weak comdat
+_ZTC1E0_1L weak comdat
+_ZTC1E16_1R weak comdat
+_ZTT1D weak comdat
+_ZTT1E weak comdat
+_ZTV1D weak comdat
+_ZTV1E weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+d global
+e global
+main global
+part global
+stored global
+stored_call global

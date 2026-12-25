@@ -1008,6 +1008,7 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
 /* clang: "use of undeclared identifier 'x'" */
 Failed ExpressionRules::undeclared(SyntaxElement identifier, Name name)
 {
+    context.undeclared = context.location(identifier);
     return context.ill_formed(identifier, "basic.lookup.unqual",
                               "use of undeclared identifier '{}'", name);
 }

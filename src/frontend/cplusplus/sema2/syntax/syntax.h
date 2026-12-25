@@ -2668,6 +2668,12 @@ inline void nested_namespaces(SyntaxRef written, Out *out)
     }
 }
 
+/* whether `e` is written as one token */
+inline bool is_one_token(SyntaxElement e)
+{
+    return e.is_token() || e.first_token() + 1 == e.end_token();
+}
+
 /* [expr.prim.paren]/1: the expression inside every pair of parentheses
  * written around `e` (`e` itself when there are none) */
 inline SyntaxElement without_parentheses(SyntaxElement e)

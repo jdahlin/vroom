@@ -272,7 +272,7 @@ SemaCXX/compare-function-pointer.cpp	agree
 SemaCXX/concept-crash-on-diagnostic.cpp	agree
 SemaCXX/concept-fatal-error.cpp	agree
 SemaCXX/concepts-subsumption.cpp	agree
-SemaCXX/constant-expression-cxx11.cpp	not-yet	expr.const
+SemaCXX/constant-expression-cxx11.cpp	agree
 SemaCXX/constant-expression-cxx14.cpp	agree
 SemaCXX/constant-expression-cxx2a.cpp	agree
 SemaCXX/constant-expression-cxx2b.cpp	agree

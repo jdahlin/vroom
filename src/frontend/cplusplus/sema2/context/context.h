@@ -368,6 +368,13 @@ class Context : public Diagnostics
     {
         return MemberPointerValue::member(storage, value);
     }
+    /* where its class is in the class of the pointer's type, when the two
+       alone do not say it */
+    static Optional<int64_t> member_offset_of_value(uint64_t value)
+    {
+        return MemberPointerValue::offset(value);
+    }
+    int64_t member_adjustment(Type pointer, uint64_t value, Class owner) const;
     /* [ext:clang_vla] an array of `element` whose bound is `bound`'s
        value */
     Type variable_array_of(Type element, Expression bound)
@@ -443,6 +450,10 @@ class Context : public Diagnostics
     /* one of its return statements was refused: [impl.clang], its return
        type is deduced without it */
     bool return_refused = false;
+    /* ... and one was not */
+    bool return_accepted = false;
+    /* where the last use of an undeclared name was */
+    Optional<Location> undeclared;
     /* the case labels whose constant-expression was ill-formed, so far: a
        switch with one checks its other labels all the same, then fails */
     uint32_t ill_formed_cases = 0;
@@ -1145,6 +1156,7 @@ class Context : public Diagnostics
        the evaluator and lowering alike.  begin_constant: false when its
        initializer is already being evaluated (a cycle), else marks it so;
        end_constant: the answer found, or none to leave it unknown */
+    void refuse_constant(Variable variable);
     bool begin_constant(Variable variable);
     void end_constant(Variable variable, Optional<Optional<uint64_t>> found);
     /* [dcl.array]/7 ([basic.link]/11): a later declaration's array bound
@@ -2276,6 +2288,7 @@ class FunctionScope
           current(context.current), nesting(context.nesting, {}),
           jumps_reported(context.jumps_reported, false),
           return_refused(context.return_refused, false),
+          return_accepted(context.return_accepted, false),
           coroutine(context.coroutine,
                     {.first_label_address = context.label_addresses.size()}),
           jumps(context.first_jump, context.pending_jumps.size()),
@@ -2302,7 +2315,7 @@ class FunctionScope
     Restore<Scope> current;
     /* (a function's body is in no loop nor switch) */
     Restore<Context::Nesting> nesting;
-    Restore<bool> jumps_reported, return_refused;
+    Restore<bool> jumps_reported, return_refused, return_accepted;
     Restore<Context::Coroutine> coroutine;
     Restore<uint32_t> jumps, labels;
     Context &entered;

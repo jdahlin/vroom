@@ -191,6 +191,8 @@ Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
                                 ConstantAddress place, Type type,
                                 Optional<DataMember> bit_field)
 {
+    /* [ext:clang_atomic]: an _Atomic object is read as its T */
+    type = type.atomic_value();
     uint32_t size = scalar_size(context, type);
     uint32_t offset = place.offset();
     if (!size)
@@ -501,6 +503,7 @@ Evaluated Evaluator::assigned_value(Expression e, ConstantValue right,
 bool Evaluator::store(Expression at, ConstantAddress to, Type type,
                       ConstantValue stored, Optional<DataMember> bit_field)
 {
+    type = type.atomic_value();
     uint32_t size = 0;
     if (type.as_reference())
         size = static_cast<uint32_t>(context.pointer_layout().size);
@@ -601,8 +604,19 @@ Evaluated Evaluator::variable_value(Expression name, Variable variable)
             return violated(Violation::OutsideLifetime, name, variable);
         return violated(Violation::UnknownInitializer, name, variable);
     }
+    /* [expr.const]/5.8: a variable "whose initialization ... is reachable":
+       not one initialized after the variable that reads it is */
+    if (as_of && !variable.instantiated_from() &&
+        context.is_before(*as_of, initializer->where()))
+        return violated(Violation::UnknownInitializer, name, variable);
     EvaluationResult result;
     {
+        Restore<Optional<Location>> then(as_of);
+        if (purpose == EvaluationPurpose::Language &&
+            !variable.instantiated_from())
+            as_of = initializer->where();
+        else
+            as_of = none_value;
         /* (a constexpr variable has no object to read: its initializer is
            a constant expression, which lowering's fold evaluates as one) */
         Restore<EvaluationPurpose> as(purpose);
@@ -653,8 +667,12 @@ Evaluated Evaluator::locate_name(Expression name)
     if (initializing && initializing->variable == variable->index() &&
         !reference && !initializing->object.is_null())
         return value(initializing->object);
-    if (defining && variable->scope().kind() == ScopeKind::FunctionParameters)
-        return violated(Violation::None, name);
+    if (defining && variable->scope().kind() == ScopeKind::FunctionParameters) {
+        if (frame.function && frame.function->parameter_scope() ==
+                                  Optional<Scope>(variable->scope()))
+            return violated(Violation::None, name);
+        return violated(Violation::NonConstantVariable, name, *variable);
+    }
     if (reference) {
         Evaluated known = variable_value(name, *variable);
         /* [expr.const]/8 (P2280R4): a reference of unknown binding refers to
@@ -683,6 +701,32 @@ Evaluated Evaluator::locate_name(Expression name)
 
 /* ---- glvalues ---- */
 
+/* the type of the whole object that `object` is in */
+Optional<Type> Evaluator::whole_type(ConstantAddress object)
+{
+    if (auto in = view(object))
+        return context.bound_type(in->type);
+    if (object.base() == Base::Variable)
+        return context.declaration(object.declaration()).as_variable()->type();
+    return none_value;
+}
+
+/* whether `c` is `base`, or has it as a base class subobject, at `offset`
+   (`whole`: of a most derived object, whose virtual bases are its) */
+static bool base_at(Class c, Class base, uint64_t offset, bool whole = true)
+{
+    bool found = c == base && !offset;
+    for (BaseClass direct : c.bases())
+        if (!found && !direct.virtual_ && offset >= direct.offset)
+            found = base_at(direct.base, base, offset - direct.offset, false);
+    if (whole)
+        for (BaseClass shared : c.virtual_bases())
+            if (!found && offset >= shared.offset)
+                found =
+                    base_at(shared.base, base, offset - shared.offset, false);
+    return found;
+}
+
 /* [conv.ptr], [class.derived] */
 Evaluated Evaluator::derived_to_base(Expression at, ConstantAddress object,
                                      Type derived, Type base)
@@ -699,15 +743,15 @@ Evaluated Evaluator::derived_to_base(Expression at, ConstantAddress object,
     /* [class.mi]/4: where a virtual base class is, the most derived object
        says: a variable of the class itself is one */
     if (found.virtual_base) {
-        Optional<Variable> whole;
-        if (object.base() == ConstantAddress::Base::Variable &&
-            !object.offset())
-            whole = context.declaration(object.declaration()).as_variable();
-        if (!whole || !(whole->type().unqualified() == derived.unqualified()))
+        Optional<Class> most;
+        if (auto whole = whole_type(object))
+            most = whole->as_class();
+        if (!most || !base_at(*most, *from, object.offset()))
             return unsupported(at, "a conversion to a virtual base class");
-        for (BaseClass shared : from->virtual_bases())
+        for (BaseClass shared : most->virtual_bases())
             if (shared.base.index() == *found.virtual_base)
                 offset += shared.offset;
+        return value(object.at_offset(static_cast<uint32_t>(offset), false));
     }
     return value(object.moved(static_cast<uint32_t>(offset)));
 }
@@ -728,11 +772,7 @@ Evaluated Evaluator::base_to_derived(Expression at, ConstantAddress object,
     if (unknown_reference(object))
         return stated(at, "cannot cast an object of unknown dynamic type to a "
                           "derived class");
-    Optional<Type> whole;
-    if (auto in = view(object))
-        whole = context.bound_type(in->type);
-    else if (object.base() == Base::Variable)
-        whole = context.declaration(object.declaration()).as_variable()->type();
+    Optional<Type> whole = whole_type(object);
     Optional<Class> c;
     /* (an array's element, a new-expression's too) */
     if (whole)
@@ -741,14 +781,16 @@ Evaluated Evaluator::base_to_derived(Expression at, ConstantAddress object,
         return unsupported(at, "this conversion to a derived class");
     /* (the object is the class's or a base of it, or a member or element
        in it is of the class) */
-    if (*c != *to && c->find_base(*to).count != 1) {
-        auto layout = context.layout(Type::of_class(*c));
+    auto layout = context.layout(Type::of_class(*c));
+    uint64_t begin = object.offset() - offset;
+    if (layout && layout->size)
+        begin %= layout->size;
+    if (!base_at(*c, *to, begin)) {
         FoundSubobject found;
         if (!layout || !layout->size ||
             !find_subobject(context, Type::of_class(*c),
-                            static_cast<uint32_t>((object.offset() - offset) %
-                                                  layout->size),
-                            derived.unqualified(), none_value, found))
+                            static_cast<uint32_t>(begin), derived.unqualified(),
+                            none_value, found))
             return stated(at, "cannot cast object to the derived class it is "
                               "no base of");
     }
@@ -870,6 +912,12 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
         auto in = view(at);
         if (!in)
             return violated(Violation::None, glvalue);
+        if (at.base() == Base::Temporary &&
+            !context.bound_type(in->type).is_const())
+            return stated(glvalue,
+                          "read of temporary is not allowed in a constant "
+                          "expression outside the expression that created "
+                          "the temporary");
         ConstantView whole = *in;
         /* (found by its own type, not the pointer's) */
         whole.unions = 0;
@@ -1032,7 +1080,8 @@ Evaluated Evaluator::locate_through_pointer(Expression access, bool extend)
     DataMember member =
         *context.member_of_value(pointer.value).as_data_member();
     Class of = *member.scope().owner()->as_class();
-    object = related_object(access, object.address(), of.enclosing_named());
+    object = related_object(access, object.address(), pointer.value,
+                            of.enclosing_named());
     if (!object)
         return object;
     ConstantAddress named =
@@ -1059,13 +1108,26 @@ static bool reaches_one(Class of, Class owner)
    `access`: a base of it, or, where "the dynamic type of E1 ... contains the
    member", a class derived from it */
 Evaluated Evaluator::related_object(Expression access, ConstantAddress object,
-                                    Class owner)
+                                    uint64_t pointer, Class owner)
 {
     if (object.is_null() || object.is_past_end())
         return stated(access, "cannot access field of null pointer or of one "
                               "past the end of an object");
     Type left = access.left().type();
     auto c = left.as_class();
+    if (auto offset = Context::member_offset_of_value(pointer)) {
+        /* (the left operand's class is the pointer's, or derived from it) */
+        Class of =
+            *access.right().type().as_member_pointer()->class_type().as_class();
+        if (*c != of) {
+            Evaluated base =
+                derived_to_base(access, object, left, Type::of_class(of));
+            if (!base)
+                return base;
+            object = base.address();
+        }
+        return value(object.moved(static_cast<uint32_t>(*offset)));
+    }
     if (c && Declaration(*c) == Declaration(owner))
         return value(object);
     if (!c || !reaches_one(*c, owner))
@@ -1077,27 +1139,51 @@ Evaluated Evaluator::related_object(Expression access, ConstantAddress object,
                            Type::of_class(owner));
 }
 
-/* [conv.mem]/2, [expr.static.cast]/12: whether the member the pointer value
-   designates is reached through the class `e`, a pointer to member, is of */
-bool Evaluator::member_of_type(Expression e, uint64_t pointer)
+/* where `owner` is in `of`, or less where `of` is in `owner`; the first of
+   more */
+static int64_t offset_between(Class of, Class owner)
+{
+    if (auto up = of.find_base(owner); up.count)
+        return static_cast<int64_t>(up.first_offset);
+    return -static_cast<int64_t>(owner.find_base(of).first_offset);
+}
+
+/* [conv.mem]/2, [expr.static.cast]/12: the pointer to member value converted
+   to the type of `e`, another class's, which the member it designates has to
+   be reached through */
+Evaluated Evaluator::converted_member(Expression e, uint64_t pointer)
 {
     if (!pointer)
-        return true;
+        return value(pointer);
     Declaration member = context.member_of_value(pointer);
     Class owner = member.scope().owner()->as_class()->enclosing_named();
     auto to = e.type().as_member_pointer()->class_type().as_class();
-    if (to && reaches_one(*to, owner))
-        return true;
+    auto from = e.operand().type().as_member_pointer()->class_type().as_class();
+    auto offset = Context::member_offset_of_value(pointer);
+    if (to && !offset && reaches_one(*to, owner))
+        return value(pointer);
+    /* (which of more: known of the class converted from) */
+    if (to && from && !context.microsoft_layout() &&
+        (*to == *from || reaches_one(*to, *from)) &&
+        (offset || reaches_one(*from, owner))) {
+        int64_t there = offset.value_or(offset_between(*from, owner)) +
+                        offset_between(*to, *from);
+        if (there >= 0 && *to != owner && to->find_base(owner).count > 1)
+            return value(MemberPointerValue::through(pointer, there));
+        if (reaches_one(*to, owner) && offset_between(*to, owner) == there)
+            return value(static_cast<uint32_t>(pointer));
+        return stated(e, "the class of this pointer to member neither contains "
+                         "the original member nor is a base or derived class "
+                         "of the class containing it");
+    }
     /* [conv.mem]/2 (CWG170): of neither a base of the class nor a class
        derived from it */
     if (to && !to->find_base(owner).count && !owner.find_base(*to).count)
-        return static_cast<bool>(
-            stated(e, "the class of this pointer to member neither contains "
-                      "the original member nor is a base or derived class of "
-                      "the class containing it"));
-    (void)unsupported(e.where(), "expr.const",
-                      "a pointer to a member of this class");
-    return false;
+        return stated(e, "the class of this pointer to member neither contains "
+                         "the original member nor is a base or derived class "
+                         "of the class containing it");
+    return unsupported(e.where(), "expr.const",
+                       "a pointer to a member of this class");
 }
 
 /* [expr.ref] */
@@ -1427,6 +1513,12 @@ bool Evaluator::in_active_member(Expression glvalue, ConstantAddress at,
                                  ObjectAccess access)
 {
     auto in = view(at);
+    if (at.base() == Base::Variable)
+        if (auto of = context.declaration(at.declaration()).as_variable();
+            of->is_constexpr() &&
+            of->constant_state() == ConstantState::Constant &&
+            !is_scalar_value(of->type()))
+            in = memory.kept(static_cast<uint32_t>(of->constant_value()));
     if (!in || !in->unions || !glvalue.type().as_class() ||
         (defining && at.base() == Base::Object && is_unknown(at)) ||
         active(*in, at, glvalue.type()))
@@ -1501,7 +1593,9 @@ Evaluated Evaluator::constant_address(uint64_t bits, Expression at,
         Optional<Variable> own;
         if (initializing)
             own = context.declaration(initializing->variable).as_variable();
-        bool per_thread = own && own->is_thread_local();
+        bool per_thread =
+            own && (own->is_thread_local() ||
+                    own->storage_duration() != StorageDuration::Static);
         if (per_thread && a.same_object(object))
             return violated(Violation::PointerToVariable, at, *own);
         if (self && a.same_object(object))

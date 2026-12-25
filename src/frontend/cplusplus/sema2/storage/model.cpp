@@ -1930,9 +1930,9 @@ bool Function::is_ill_formed_comparison() const
     return record().ill_formed_comparison;
 }
 
-bool Function::has_non_literal_variable() const
+bool Function::has_diagnosed_body() const
 {
-    return record().non_literal_variable;
+    return record().diagnosed_body;
 }
 
 bool Function::has_failed_body() const

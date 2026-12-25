@@ -84,7 +84,7 @@ StatementRules::declaration_statement(syntax::SimpleDeclaration written)
             continue;
         if (auto function = constexpr_function();
             function && !function->is_templated()) {
-            Function(*function).mark_non_literal_variable(context);
+            Function(*function).mark_diagnosed_body(context);
             return context.ill_formed(
                 variable.where(), "dcl.constexpr",
                 "variable of non-literal type '{}' cannot be defined in "

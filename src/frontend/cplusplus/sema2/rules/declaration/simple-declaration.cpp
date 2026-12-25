@@ -1883,6 +1883,12 @@ DeclarationRules::object_declaration(SyntaxElement id,
 Checked DeclarationRules::object_specifiers(const ObjectDeclaration &object)
 {
     const DeclSpecifiers &specifiers = object.specifiers;
+    /* [dcl.constexpr]/1: "The constexpr specifier shall be applied only to
+       the definition of a variable or variable template" */
+    if (object.has_constexpr() && !object.defines)
+        return context.ill_formed(object.id, "dcl.constexpr",
+                                  "constexpr variable declaration must be a "
+                                  "definition");
     if (!object.block)
         return done;
     /* [dcl.inline]/4: "The inline specifier shall not appear on a block
@@ -2304,6 +2310,9 @@ Checked DeclarationRules::initialized_variable(const ObjectDeclaration &object,
         /* (uses of an array left without a bound are no errors) */
         if (type.as_array() && !type.is_complete())
             context.declarator_refused(object.id);
+        if (value.diagnosed() && !type.as_reference() &&
+            initialization.refused_conversion())
+            context.refuse_constant(variable);
         return value.failure();
     }
     if (Checked checked =

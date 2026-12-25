@@ -364,14 +364,17 @@ Divergence divergence(const Context &context, Type root, Designated a,
     }
 }
 
-/* an object of `type` has a value to read: no empty class or union, nor one
-   of only such members ([expr.const]/5.9: a copy of it reads nothing) */
-static bool holds_value(Type type)
+/* an object of `type` has a value to read: no empty class or union, nor a
+   class of only such members ([expr.const]/5.9: a copy of it reads nothing;
+   [class.copy.ctor]/15: a union's copies its object representation) */
+bool holds_value(Type type)
 {
     type = type.element_type();
     auto c = type.as_class();
     if (!c || c->is_polymorphic())
         return true;
+    if (c->key() == ClassKey::Union)
+        return !c->is_empty();
     for (BaseClass base : c->bases())
         if (holds_value(Type::of_class(base.base)))
             return true;
@@ -396,7 +399,8 @@ bool has_mutable(Type type)
     for (Declaration d : c->members())
         if (auto member = d.as_data_member())
             found = found ||
-                    (member->is_mutable() && holds_value(member->type())) ||
+                    (member->is_mutable() && (c->key() == ClassKey::Union ||
+                                              holds_value(member->type()))) ||
                     has_mutable(member->type());
     return found;
 }
@@ -434,7 +438,8 @@ bool reads_mutable(const Context &context, Type root, uint32_t offset,
         if (!layout || offset < member->offset() ||
             offset >= member->offset() + layout->size)
             continue;
-        reads = (member->is_mutable() && holds_value(member->type())) ||
+        reads = (member->is_mutable() &&
+                 (c.key() == ClassKey::Union || holds_value(member->type()))) ||
                 reads_mutable(context, member->type(),
                               offset - static_cast<uint32_t>(member->offset()),
                               target);

@@ -27,6 +27,15 @@
 namespace cplusplus::sema2
 {
 
+bool names_reference(const Context &context, Expression object)
+{
+    if (object.kind() != ExpressionKind::Name ||
+        context.has(LanguageFeature::UnknownReferencesInConstantExpressions))
+        return false;
+    auto variable = object.named().as_variable();
+    return variable && variable->type().as_reference();
+}
+
 /* [impl.sema2]: `name` was refused as a member of `c` or of a base */
 static Optional<uint32_t> refused_member(const Context &context, Class c,
                                          Name name)
@@ -679,8 +688,17 @@ ExpressionRules::member_expression(const MemberLookup &member)
        E2 is “function of parameter-type-list returning T”, then E1.E2 is an
        lvalue"; /6.3.2: of a non-static one, "The expression can be used only
        as the left-hand operand of a member function call" */
+    uint32_t declarations = 0;
+    for (Declaration d : member.found) {
+        (void)d;
+        declarations++;
+    }
+    auto one = Optional<Function>();
+    if (declarations == 1)
+        one = member.found.first()->as_function();
+    bool non_static = one && one->object_class();
     if (auto f = member.found.first()->as_function();
-        f && member.member && !named) {
+        f && member.member && !named && !non_static) {
         auto function = named_entity(member.member, member.found);
         if (!function)
             return function.failure();
@@ -688,14 +706,8 @@ ExpressionRules::member_expression(const MemberLookup &member)
             named = *function;
     }
     /* (one static member function named by an instantiation) */
-    uint32_t declarations = 0;
-    for (Declaration d : member.found) {
-        (void)d;
-        declarations++;
-    }
-    if (auto f = member.found.first()->as_function();
-        f && !named && declarations == 1 && !f->object_class()) {
-        auto function = function_value(member.place, *f);
+    if (one && !named && !non_static) {
+        auto function = function_value(member.place, *one);
         if (!function)
             return function.failure();
         named = *function;
@@ -710,17 +722,32 @@ ExpressionRules::member_expression(const MemberLookup &member)
         while (object.kind() == ExpressionKind::Member &&
                !object.type().is_volatile())
             object = object.object();
-        if (object.kind() == ExpressionKind::Name ||
+        /* (but a reference's name, which a constant expression may not have,
+           [expr.const]/5.12) */
+        if ((object.kind() == ExpressionKind::Name &&
+             !names_reference(context, object)) ||
             (object.kind() == ExpressionKind::Indirection &&
              object.operand().kind() == ExpressionKind::This))
             return *named;
         return new (context) CommaResult(member.place, member.object, *named);
     }
     /* (the call's operand is taken where the call is) */
-    if (!data_member && member.found.all_functions())
-        return context.ill_formed(member.place, "expr.ref",
-                                  "reference to non-static member function "
-                                  "must be called");
+    if (!data_member && member.found.all_functions()) {
+        Failed failed = context.ill_formed(
+            member.place, "expr.ref",
+            "reference to non-static member function must be called");
+        /* (a recovery point, clang's: the call without arguments, where the
+           one function needs none) */
+        if (context.is_trapping() || !non_static ||
+            one->parameters().required())
+            return failed;
+        ScratchFrame<Expression> none(context.scratch);
+        ScratchFrame<SyntaxElement> unwritten(context.scratch);
+        return member_function_call(
+            member.member, member.place, member.name, member.object,
+            member.found, none, unwritten, member.place, none_value, none_value,
+            member.qualified, member.through);
+    }
     if (!data_member)
         return context.not_yet(member.place, "expr.ref",
                                "a member other than a non-static data "

@@ -382,7 +382,7 @@ class Evaluator
     Evaluated member_pointers_equal(Expression comparison, uint64_t left,
                                     uint64_t right);
     Evaluated pointer_sum(Expression at, Type pointer, ConstantAddress from,
-                          int64_t elements);
+                          common::Int128 elements);
     Evaluated pointer_difference(Expression at, Type pointer,
                                  ConstantAddress left, ConstantAddress right);
     Designated designated(ConstantAddress at, Type type) const;
@@ -404,8 +404,8 @@ class Evaluator
     Evaluated locate_through_pointer(Expression access, bool extend);
     Evaluated locate_type_info(Expression e);
     Evaluated related_object(Expression access, ConstantAddress object,
-                             Class owner);
-    bool member_of_type(Expression e, uint64_t pointer);
+                             uint64_t pointer, Class owner);
+    Evaluated converted_member(Expression e, uint64_t pointer);
     Evaluated temporary(Expression materialize, bool extend);
     Evaluated base_to_derived(Expression at, ConstantAddress object, Type base,
                               Type derived);
@@ -426,6 +426,8 @@ class Evaluator
                       Expression at);
     Optional<uint16_t *> active_member(ConstantAddress union_, Class c);
     bool callable(Expression call, ConstantAddress object);
+    Optional<Type> whole_type(ConstantAddress object);
+    bool not_begun(Expression glvalue, ConstantAddress at) const;
     bool in_active_member(Expression glvalue, ConstantAddress at,
                           ObjectAccess access);
     Evaluated load(Expression glvalue, ConstantAddress from);
@@ -767,6 +769,19 @@ class Evaluator
         Class of;
     };
     OwnedArray<UnderConstruction> constructing;
+    /* the member whose initializer is evaluated, of the object made
+       innermost */
+    struct Beginning {
+        ConstantAddress object;
+        Class of;
+        DeclarationIndex member;
+    };
+    Optional<Beginning> beginning;
+    /* where the variable is initialized whose initializer is asked for only
+       now: what is initialized after it was not known there */
+    Optional<Location> as_of;
+    /* [impl.clang]: an address is folded to an integer, and back */
+    bool folds_addresses = false;
     /* the unions a member of which is being initialized */
     OwnedArray<ConstantAddress> filling;
     /* [impl.clang]: what __builtin_constant_p speculates on is evaluated */

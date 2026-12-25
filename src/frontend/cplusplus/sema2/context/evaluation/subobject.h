@@ -85,6 +85,7 @@ Divergence divergence(const Context &context, Type root, Designated a,
    `target` at `offset` of a `root` is, or has, a mutable one */
 /* whether an object of the type has a mutable subobject */
 bool has_mutable(Type type);
+bool holds_value(Type type);
 bool reads_mutable(const Context &context, Type root, uint32_t offset,
                    Type target);
 

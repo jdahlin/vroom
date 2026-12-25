@@ -143,8 +143,9 @@ static bool is_unconditional(const EvaluationResult &result)
         return result.at->kind() == ExpressionKind::BitCast &&
                !(result.variable && result.variable->scope().kind() ==
                                         ScopeKind::FunctionParameters);
+    /* (its own parameters have no violation: another function's do) */
     case Violation::NonConstantVariable:
-        return result.variable->scope().kind() != ScopeKind::FunctionParameters;
+        return true;
     case Violation::Stated:
         return !result.at || result.at->kind() != ExpressionKind::This;
     case Violation::ReinterpretCast:
@@ -305,10 +306,7 @@ EvaluationResult Evaluator::evaluate(Expression e)
             return Evaluated{};
         if (!probing && !pointer &&
             is_address_number(result.constant(), e.type().representation())) {
-            if (folding())
-                return violated(Violation::None, e);
-            return unsupported(e.where(), "expr.const",
-                               "an address as the value of an integer");
+            return violated(Violation::None, e);
         }
         /* (an address is a relocation, which lowering's code makes) */
         if (folding() && pointer && result.value) {

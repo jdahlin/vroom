@@ -1773,7 +1773,11 @@ Analysed<Expression> ExpressionRules::member_function_call(
        member access: "the object expression is evaluated" ([expr.ref]/2;
        a name's or *this does nothing), the call of no object */
     if (best->is_static_member()) {
-        bool plain = object.kind() == ExpressionKind::Name ||
+        /* (a reference's name is one that a constant expression may not
+           have, [expr.const]/5.12) */
+        bool reference = best->constexpr_kind() != ConstexprKind::None &&
+                         names_reference(context, object);
+        bool plain = (object.kind() == ExpressionKind::Name && !reference) ||
                      (object.kind() == ExpressionKind::Indirection &&
                       object.operand().kind() == ExpressionKind::This);
         Expression call =

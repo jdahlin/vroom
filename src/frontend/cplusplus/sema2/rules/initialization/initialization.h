@@ -277,6 +277,12 @@ class InitializationRules
        a variable of type `declared`, found not to be a constant
        expression, is not one */
     void explain_not_constant(Expression prvalue, Type declared);
+    /* whether the initializer `initialize` was given is well-formed, and its
+       conversion is not */
+    bool refused_conversion() const
+    {
+        return conversion_refused;
+    }
     /* [intro.execution]/5: the warnings of clang's on the operations of a
        full-expression whose operands are known: a division by zero, a
        shift count out of range, an overflow ([expr.pre]/4) */
@@ -528,6 +534,7 @@ class InitializationRules
     warn_fault(Expression binary, const OperationValue &value, bool known_left);
     Context &context;
     ConstantExpressionRules constants;
+    bool conversion_refused = false;
     /* `value` gives the flexible array member of type `member` elements */
     static bool fills_flexible(Type member, Expression value);
     /* a constant's narrowing was diagnosed ([dcl.init.list]/7) */

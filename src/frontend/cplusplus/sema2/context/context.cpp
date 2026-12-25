@@ -1298,6 +1298,30 @@ void Context::remember_constant(Variable variable, Optional<uint64_t> value)
     }
 }
 
+/* what a pointer to `member` as a member of its type's class adds to an
+   offset in the class that declares it: [conv.mem]/2 a base's offset in a
+   derived class, [expr.static.cast]/12 the reverse */
+int64_t Context::member_adjustment(Type pointer, uint64_t value,
+                                   Class owner) const
+{
+    if (auto offset = member_offset_of_value(value))
+        return *offset;
+    Class c = *pointer.as_member_pointer()->class_type().as_class();
+    if (Declaration(c) == Declaration(owner))
+        return 0;
+    if (auto up = c.find_base(owner); up.count)
+        return static_cast<int64_t>(up.first_offset);
+    return -static_cast<int64_t>(owner.find_base(c).first_offset);
+}
+
+void Context::refuse_constant(Variable variable)
+{
+    storage
+        .variables[storage.declarations[variable.index()]
+                       .detail.variable_record()]
+        .constant = ConstantState::Refused;
+}
+
 bool Context::begin_constant(Variable variable)
 {
     Storage::VariableRecord &record =

@@ -67,7 +67,8 @@ Checked LambdaRules::body(syntax::CompoundStatement written, LambdaBody &lambda,
     if (lambda.constexpr_)
         has_result =
             static_cast<bool>(DeclarationRules(context).constexpr_result(
-                *lambda.call, static_cast<bool>(analysed)));
+                *lambda.call, static_cast<bool>(analysed),
+                !analysed && !analysed.unsupported()));
     if (!analysed)
         return analysed.failure();
     if (Checked deduced =

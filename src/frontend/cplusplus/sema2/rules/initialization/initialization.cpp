@@ -59,7 +59,9 @@ InitializationRules::initialize(Type destination, const SyntaxElement &written)
             auto value = expressions.operand_of_target(clause);
             if (!value)
                 return value.failure();
-            return copy_initialize(destination, *value);
+            auto converted = copy_initialize(destination, *value);
+            conversion_refused = !converted;
+            return converted;
         },
         [&](ParenthesizedInitializer list) -> Result {
             return direct_initialize(destination, list);
@@ -1919,7 +1921,7 @@ Checked InitializationRules::check_constexpr(Location at, Variable variable,
         return failed;
     }
     Failed failed = context.ill_formed(
-        at, "dcl.constexpr",
+        constants.variable_size().value_or(at), "dcl.constexpr",
         "constexpr variable '{}' must be initialized by a constant expression",
         variable.name());
     explain_not_constant(initializer, variable.type());

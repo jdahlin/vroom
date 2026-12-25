@@ -53,9 +53,13 @@ ConstantExpressionRules::lost_initializer(const EvaluationResult &result) const
 
 bool ConstantExpressionRules::diagnosed_function(const EvaluationResult &result)
 {
-    return result.status == EvaluationStatus::NotConstant &&
-           result.violation == Violation::UndefinedFunction &&
-           result.function && result.function->has_non_literal_variable();
+    if (result.status != EvaluationStatus::NotConstant)
+        return false;
+    if (result.variable &&
+        result.variable->constant_state() == ConstantState::Refused)
+        return true;
+    return result.violation == Violation::UndefinedFunction &&
+           result.function && result.function->has_diagnosed_body();
 }
 
 Analysed<Optional<ConstantValue>>
@@ -298,7 +302,7 @@ void ConstantExpressionRules::note(const EvaluationResult &result,
         note_at(result,
                 "cannot refer to element {} of array of {} element{} in "
                 "a constant expression",
-                ModelInteger{.value = result.value.low, .is_signed = true},
+                WideInteger{.value = result.value.bits(), .is_signed = true},
                 ModelInteger{.value = result.high, .is_signed = false}, plural);
         return;
     }

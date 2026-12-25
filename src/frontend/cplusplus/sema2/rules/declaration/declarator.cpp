@@ -2567,10 +2567,10 @@ static Analysed<Type> variable_length_array(Context &context,
    expression folds to, if it does */
 Optional<uint32_t> DeclarationRules::folded_bound(Expression bound)
 {
-    Evaluator folding(context, EvaluationPurpose::Folding);
-    EvaluationResult folded = folding.evaluate(bound);
+    EvaluationResult folded =
+        Evaluator(context, EvaluationPurpose::StaticData).fold_integer(bound);
     uint64_t n = folded.value.low;
-    if (folded.status != EvaluationStatus::Value || n == 0 || n > INT32_MAX)
+    if (folded.status != EvaluationStatus::Value || n > INT32_MAX)
         return none_value;
     return static_cast<uint32_t>(n);
 }

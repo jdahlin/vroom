@@ -110,6 +110,9 @@ bool casts_away_constness(Type from, Type to);
 
 /* [impl.clang]: whether `name` is one of the builtin functions' */
 bool is_builtin_function(const Context &context, Name name);
+/* whether `object` is a reference's name, which is evaluated and which only a
+   later edition's constant expression may have ([expr.const]/5.12) */
+bool names_reference(const Context &context, Expression object);
 /* [ext:gnu_library_builtins]: whether a function of C of this name is one of
    the library's the compiler knows (sin: there is a __builtin_sin) */
 bool is_library_function(const Context &context, Name name);

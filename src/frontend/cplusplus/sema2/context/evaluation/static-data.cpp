@@ -145,6 +145,8 @@ EvaluationResult Evaluator::fold_integer(Expression prvalue)
     memory.forget_numbers();
     Restore<EvaluationPurpose> as(purpose, EvaluationPurpose::StaticData);
     Restore<bool> reads(reads_floating, true);
+    Restore<bool> reads_all(reads_const, true);
+    Restore<bool> addresses(folds_addresses, true);
     Restore<bool> leaks(may_leak, true);
     return evaluate(prvalue);
 }

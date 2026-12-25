@@ -447,6 +447,10 @@ void DeclarationRules::friend_member(SyntaxElement written, SyntaxElement id,
         return;
     }
     Function befriended = **chosen;
+    if (Checked same =
+            same_constexpr(context, id, befriended, flags.constexpr_.kind);
+        !same)
+        return;
     if (!AccessRules(context).befriended(context.location(meaning->id),
                                          befriended))
         return;
@@ -488,6 +492,14 @@ bool DeclarationRules::befriends_implicit_member(
         context.ill_formed(id, "dcl.constexpr",
                            "non-constexpr declaration of '{}' follows "
                            "constexpr declaration",
+                           owner->name());
+        return true;
+    }
+    if (written == ConstexprKind::Constexpr &&
+        !of.has_constexpr_default_constructor()) {
+        context.ill_formed(id, "dcl.constexpr",
+                           "constexpr declaration of '{}' follows "
+                           "non-constexpr declaration",
                            owner->name());
         return true;
     }

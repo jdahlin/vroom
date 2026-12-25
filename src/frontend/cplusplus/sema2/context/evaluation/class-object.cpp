@@ -513,6 +513,9 @@ bool Evaluator::initialize_members(ConstantAddress place, Class c,
         /* [class.base.init]/7: "The initialization performed by each
            mem-initializer constitutes a full-expression" */
         uint32_t temporaries = memory.top();
+        Restore<Optional<Beginning>> begins(
+            beginning,
+            Beginning{.object = place, .of = c, .member = member.index()});
         bool made = false;
         if (found->initializer)
             made =
@@ -544,8 +547,8 @@ bool Evaluator::copy(ConstantAddress to, ConstantAddress from, Type type,
 {
     /* (nothing is read of an object without members, whatever is known of
        it, but a union's object representation) */
-    if (auto c = type.as_class();
-        c && c->is_empty() && c->key() != ClassKey::Union)
+    if (type.as_class() && !holds_value(type) &&
+        type.as_class()->key() != ClassKey::Union)
         return true;
     if (!ready(from, at))
         return false;

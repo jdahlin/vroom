@@ -938,11 +938,12 @@ Analysed<Statement> DeclarationRules::function_body_statement(
         body = *uninitialized;
     /* (one without a return statement is defined all the same) */
     bool returns = true;
+    bool parsed = !context.after_syntax_errors ||
+                  syntax::statements_parsed(context.scratch, written);
     if (defined)
         returns = static_cast<bool>(constexpr_result(
-            Function(*defined),
-            body && (!context.after_syntax_errors ||
-                     syntax::statements_parsed(context.scratch, written))));
+            Function(*defined), body && parsed,
+            !body && !body.unsupported() && !uninitialized && parsed));
     /* [dcl.fct.def.general]: the definition gives the function its body,
        and its parameters' names */
     if (body && defined) {
@@ -980,18 +981,25 @@ Analysed<Statement> DeclarationRules::function_body_statement(
    the function ... could be an evaluated subexpression of a core constant
    expression", no diagnostic required: flowing off the end of a function
    that returns a value ([stmt.return]/2), which clang diagnoses where no
-   return statement is written.  Of a body with errors only a coroutine's
-   says so: the others' may be in the return statement */
-Checked DeclarationRules::constexpr_result(Function f, bool complete)
+   return statement is written.  A body with errors (`diagnosed`, or a
+   coroutine's) says so when it has none that is well-formed */
+Checked DeclarationRules::constexpr_result(Function f, bool complete,
+                                           bool diagnosed)
 {
     if (f.constexpr_kind() == ConstexprKind::None || f.is_constructor() ||
         Declaration(f).name().is_destructor() || f.return_type().is_void() ||
         f.return_type().is_dependent() ||
-        f.declared_return_type().has_placeholder() || context.coroutine.returns)
+        f.declared_return_type().has_placeholder() || f.has_diagnosed_body())
         return done;
     auto coroutine = context.coroutine.failed;
-    if (!complete && !(coroutine && coroutine->why == Failure::Diagnosed))
+    diagnosed = diagnosed && !context.return_accepted;
+    if (context.coroutine.returns && !diagnosed)
         return done;
+    if (!complete && !diagnosed &&
+        !(coroutine && coroutine->why == Failure::Diagnosed))
+        return done;
+    if (diagnosed)
+        f.mark_diagnosed_body(context);
     const char *kind = "constexpr";
     if (f.constexpr_kind() == ConstexprKind::Consteval)
         kind = "consteval";

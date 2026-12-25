@@ -54,6 +54,9 @@ enum class ConstantState : uint8_t {
     /* [temp.dep.constexpr]/2.6: "initialized with an expression that is
        value-dependent": its value is each instantiation's */
     Dependent,
+    /* [impl.clang]: its initializer, well-formed itself, was refused: what
+       reads the variable is not diagnosed */
+    Refused,
 };
 
 class Variable : public Declaration
