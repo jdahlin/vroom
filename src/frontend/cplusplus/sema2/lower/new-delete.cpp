@@ -57,7 +57,8 @@ static Elements elements_of(Type type)
 }
 
 /* [abi:array-cookies]: the bytes before the elements: the count, and room
-   to align them; Apple's arm64: the element's size, then the count */
+   to align them; Apple's arm64: the element's size, then the count, then
+   the room */
 uint64_t Lowering::cookie_bytes(Type element) const
 {
     uint64_t least = 8;
@@ -66,8 +67,11 @@ uint64_t Lowering::cookie_bytes(Type element) const
     return std::max<uint64_t>(least, context.layout(element)->alignment);
 }
 
-Value Lowering::cookie_count(Value elements, FunctionBuilder &b)
+Value Lowering::cookie_count(Value elements, uint64_t cookie,
+                             FunctionBuilder &b)
 {
+    if (back_end.target() == vir::Target::A64Darwin)
+        return b.offset(elements, 8 - static_cast<int64_t>(cookie));
     return b.offset(elements, int64_t{-8});
 }
 
@@ -386,9 +390,9 @@ Value Lowering::new_expression(Expression e, FunctionBuilder &b)
     if (cookie) {
         first = b.offset(storage, static_cast<int64_t>(cookie));
         if (back_end.target() == vir::Target::A64Darwin)
-            b.store(word_at(b.offset(first, int64_t{-16})),
+            b.store(word_at(b.offset(first, -static_cast<int64_t>(cookie))),
                     word(layout.size, b));
-        b.store(word_at(cookie_count(first, b)), *count);
+        b.store(word_at(cookie_count(first, cookie, b)), *count);
         b.store(result, first);
     }
     auto initializer = e.object_initializer();
@@ -514,7 +518,7 @@ void Lowering::delete_expression(Expression e, FunctionBuilder &b)
         if (form.cookie) {
             uint64_t cookie = cookie_bytes(elements.of);
             freed.storage = b.offset(object, -static_cast<int64_t>(cookie));
-            Value count = b.load(word_at(cookie_count(object, b)));
+            Value count = b.load(word_at(cookie_count(object, cookie, b)));
             Value bytes = b.binary(Binary::Mul, count, word(layout.size, b),
                                    false, false);
             freed.size =

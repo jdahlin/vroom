@@ -1584,8 +1584,9 @@ class Lowering
                                     uint64_t cookie, uint64_t least,
                                     codegen::gen::FunctionBuilder &b);
     uint64_t cookie_bytes(Type element) const;
-    /* where the count is, before the `elements` */
+    /* where the count is, in the `cookie` bytes before the `elements` */
     codegen::gen::Value cookie_count(codegen::gen::Value elements,
+                                     uint64_t cookie,
                                      codegen::gen::FunctionBuilder &b);
     void destroy_virtually(Class c, bool deleting, codegen::gen::Value at,
                            codegen::gen::FunctionBuilder &b);
