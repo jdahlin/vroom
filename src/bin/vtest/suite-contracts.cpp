@@ -192,8 +192,10 @@ char *judge_replay(ContractsContext *c, const char *target)
         return text_dup("cannot make a temporary directory");
     char *header = text_format("%s/common.h", directory);
     FILE *f = fopen(header, "wb");
-    if (!f)
+    if (!f) {
+        directory_remove(directory);
         return text_dup("cannot write common.h");
+    }
     for (int i = 0; i < 180; i++)
         fprintf(f,
                 "constexpr unsigned _BitInt(310) item%d=((unsigned "
