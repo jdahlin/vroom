@@ -776,6 +776,20 @@ class PrebuiltFunctions
             return UINT32_MAX;
         return optimized_costs[by_symbol[s] - 1];
     }
+    /* the functions are to be optimized before they are inlined, each after
+       those it calls (virbuild_functions_reduce), so that a caller takes in
+       what is left of them.  For a front end whose functions are many, small
+       and full of calls: Rust's */
+    void reduce_note()
+    {
+        are_reduced = true;
+    }
+    bool reduces() const
+    {
+        return are_reduced;
+    }
+    /* f, s's function reduced, in its place, and its cost */
+    void reduced_set(uint32_t s, const vir::Function *f, uint32_t cost);
     void optimized_cost_set(uint32_t s, uint32_t cost)
     {
         optimized_costs[by_symbol[s] - 1] = cost;
@@ -836,6 +850,7 @@ class PrebuiltFunctions
   private:
     vir::Unit unit{};
     bool always_inline;              /* always_inline_note */
+    bool are_reduced;                /* reduce_note */
     Array<uint8_t> stack_objects;    /* by symbol: 1 an object, 2
                                      no_stack_protector */
     Array<uint32_t> by_symbol;       /* symbol -> function + 1 */

@@ -83,8 +83,10 @@ Symbol ObjectUnit::declare_function(const OwnedArray<char> &name, bool is_weak)
 void ObjectUnit::function_body(Symbol function, const vir::Function &body,
                                const codegen::gen::NamedBlocks &named)
 {
-    cc::ast_builder_prebuilt_functions(&unit, target())
-        ->add(function, &body, named);
+    codegen::gen::PrebuiltFunctions *functions =
+        cc::ast_builder_prebuilt_functions(&unit, target());
+    functions->reduce_note();
+    functions->add(function, &body, named);
 }
 
 const vir::Function *ObjectUnit::function(Symbol symbol) const

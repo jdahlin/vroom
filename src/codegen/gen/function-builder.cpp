@@ -2161,6 +2161,16 @@ void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
         vir::inline_cost(&unit.functions[unit.function_count - 1]));
 }
 
+void PrebuiltFunctions::reduced_set(uint32_t s, const vir::Function *f,
+                                    uint32_t cost)
+{
+    const uint32_t at = by_symbol[s] - 1;
+    vir::function_store(&unit, at, f);
+    returns_twice[at] = 0;
+    optimized_costs[at] = cost;
+    inline_costs[at] = vir::inline_cost(&unit.functions[at]);
+}
+
 bool PrebuiltFunctions::stack_object(uint32_t s) const
 {
     return s < stack_objects.size() && (stack_objects[s] & 1);

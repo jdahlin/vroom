@@ -893,6 +893,13 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
 	 * a function nests as deep, and compiles the same, on any of them; their
 	 * thread-local scratch (optimizer, VIR) lives as long as they do instead of
 	 * being leaked by a thread per round. */
+    if (c->prebuilt_functions && c->prebuilt_functions->reduces() &&
+        o->opt >= 1 && !o->debug && !o->sprot) {
+        codegen::virbuild_functions_reduce(&ctx[0]);
+        /* (a function called once may be called from the copies of its caller) */
+        free(unit.once);
+        unit.once = codegen_function_once_flags(c);
+    }
     if (c->prebuilt_functions && o->opt >= 1) {
         CodegenMeasures measures = {.contexts = ctx, .next = 0};
         port::task_parallel_for(static_cast<size_t>(nthr), nthr,

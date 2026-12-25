@@ -288,11 +288,22 @@ Found by a review of the first version, not fixed yet:
   the code and the compile time of a function are quadratic in its variables
   with destructors, each followed by an exit: 800 take 1.3 s and 600 MB at
   `-O0`.
-- Compile time, 2026-12-25, 1.97's library, 4 cores, against rustc 1.97 (which has
-  the library compiled already): a `println!` 0.67 s and 0.06 s at `-O0`, 1.7 s
-  and 0.06 s at `-O1`; `regex` with its crates 7.4 s and 5.2 s at `-O0`, 31 s and
-  11.3 s at `-O1`.  Two thirds of `-O1` is `virbuild_inline_cost_measure`.  A sieve
-  and a `HashMap` run in 5.6 s and 1.7 s at `-O0`, 0.7 s and 0.2 s from `-O1`.
+- Compile time, 2026-12-25, 1.97's library, 4 cores, the best of three, against
+  rustc 1.97 (its crates one after the other; it has the library compiled
+  already, and compiles all of a crate, not what is used):
+
+  | program | level | ours | rustc | rustc's CPU time |
+  |---|---|---|---|---|
+  | `println!` | `-O0` | 0.64 s | 0.06 s | |
+  | `println!` | `-O1` | 0.74 s | 0.06 s | |
+  | `regex` and its crates | `-O0` | 6.0 s | 4.7 s | 6.1 s |
+  | `regex` and its crates | `-O1` | 8.3 s | 10.8 s | 24 s |
+  | `regex` and its crates | `-O2` | 8.3 s | 12.5 s | 28 s |
+
+  The library is parsed and lowered for each program, and one thread generates
+  the code.  What is made is slower than rustc's: a sieve and a `HashMap` take
+  0.6 s and 0.2 s from `-O1`, a few searches with `regex` 53 ms and 19 ms.
+  `#[inline]` is not looked at.
 - Derives on a struct whose last field has no size, and patterns that take it
   apart, are not supported.
 - A destructor that a constant would run is refused (E0493) where it runs, or
