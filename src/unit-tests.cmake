@@ -160,6 +160,23 @@ vcc_add_test(NAME unit-thread-test COMMAND unit-thread-test)
 vcc_test_properties(unit-thread-test PROPERTIES LABELS "unit;fast;arm64;generic;x86" FIXTURES_REQUIRED unit-tests TIMEOUT 60)
 set(unit_targets ${unit_targets} unit-thread-test)
 
+# port/stable-memory.h, a StableArray's address space
+add_executable(unit-stable-memory-test EXCLUDE_FROM_ALL ${SRC}/test/port/stable-memory-test.cpp ${SRC}/common/fail.cpp ${SRC}/port/failure.cpp ${SRC}/port/reserve.cpp
+               ${SRC}/port/page-snapshot.cpp ${SRC}/port/job-regions.cpp ${unit_port_files})
+target_include_directories(unit-stable-memory-test PRIVATE ${SRC}/include ${SRC}/include/host-${host_layer})
+if(MSVC)
+  target_compile_options(unit-stable-memory-test PRIVATE ${cxx_dialect} ${vcc_fast})
+  target_link_options(unit-stable-memory-test PRIVATE ${vcc_ldflags})
+  target_link_libraries(unit-stable-memory-test PRIVATE ${host_libs})
+else()
+  target_compile_options(unit-stable-memory-test PRIVATE -std=gnu++23 -fno-exceptions -fno-rtti -O1 -g -pthread)
+  target_link_options(unit-stable-memory-test PRIVATE -pthread)
+endif()
+set_target_properties(unit-stable-memory-test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${UNIT_OUT}")
+vcc_add_test(NAME unit-stable-memory-test COMMAND unit-stable-memory-test)
+vcc_test_properties(unit-stable-memory-test PROPERTIES LABELS "unit;fast;arm64;generic;x86" FIXTURES_REQUIRED unit-tests TIMEOUT 60)
+set(unit_targets ${unit_targets} unit-stable-memory-test)
+
 add_custom_target(unit-tests DEPENDS ${unit_targets})
 vcc_add_test(NAME unit-tests-build COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target unit-tests)
 vcc_test_properties(unit-tests-build PROPERTIES FIXTURES_SETUP unit-tests LABELS "unit;arm64;generic" TIMEOUT 1800)

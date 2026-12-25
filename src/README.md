@@ -47,7 +47,8 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   `vjob_fail`, `vout_of_memory`, `VBUG`); regions over reserved
   address space (`region.h`), arenas (`block-arena.h`), the byte buffer
   `vbuffer` (`buffer.h`) and the emitter's text buffer
-  (`text-buffer.h`), growable arrays (`vector.h`), tail-merged string tables
+  (`text-buffer.h`), growable arrays (`vector.h`; `owned-array.h`, checked and by typed indexes; `stable-array.h`, whose
+  elements never move), tail-merged string tables
   (`string-table.h`: ELF, COFF and PE), the hash tables
   (`hash-table.h`, the only ones) and the hashes (`hash.h`), `bytes.h`,
   `leb128.h`, `format.h`, the operations of constant folding

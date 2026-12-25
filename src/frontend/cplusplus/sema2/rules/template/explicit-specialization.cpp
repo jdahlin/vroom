@@ -653,7 +653,8 @@ Checked SpecializationRules::explicit_function_specialization(
     }
 
     auto body = FunctionDefinitionRules(rules).function_body(
-        written.function_body(), meaning->type, meaning->parameters, *chosen);
+        written.function_body(), meaning->type, meaning->parameters, *chosen,
+        context.location(meaning->id));
     if (!body)
         return body.failure();
     return done;

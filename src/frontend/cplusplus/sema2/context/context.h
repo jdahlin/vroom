@@ -211,6 +211,10 @@ class Context : public Diagnostics
        trait's question kept */
     void *node_slot();
     Expression append(const Storage::ExpressionRecord &record);
+    /* an expression made to be read and kept by nothing (a candidate's
+       call, for its type and value category): its record given back,
+       when it is still the last one made */
+    void give_back(Expression read);
     Run<ExpressionIndex> listed(CheckedSpan<const Expression> expressions);
     /* for statement nodes (statement-nodes.h): the same */
     Statement append(const Storage::StatementRecord &record);
@@ -499,7 +503,17 @@ class Context : public Diagnostics
         Optional<Class> promise, handle;
         /* a template's coroutine: its promise is each instantiation's */
         bool templated = false;
-        /* why it can be no coroutine: reported once */
+        /* where the function's definition is */
+        Optional<Location> definition;
+        /* its first keyword, and where */
+        const char *keyword = "";
+        Optional<Location> at;
+        /* the promise object's initializer, the first of the parameters'
+           copies' and the suspend points (CoroutineParts') */
+        Optional<Expression> constructed, initial, final;
+        uint32_t first_copy = 0;
+        /* why it can be no coroutine: reported once (with a promise: what
+           its suspend points lack) */
         Optional<Failed> failed;
         /* its first return statement and variable length array, which a
            coroutine shall not have */

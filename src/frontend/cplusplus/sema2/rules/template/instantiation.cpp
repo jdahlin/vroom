@@ -1308,6 +1308,7 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
         failed.add(checked.failure());
     auto made = substitution.statement(*body);
     failed.add(made);
+    failed.add(CoroutineRules::finish(context, used, !failed));
     if (failed)
         return failed.failed();
     /* [dcl.fct.def.general]/2: the definition's parameter types are
@@ -1317,9 +1318,6 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
             return completed;
     /* (its parameters as the definition names them, the variables of
        `parameter_scope`, which lowering reads by name) */
-    if (!used.is_coroutine())
-        if (Checked checked = CoroutineRules::wrapper(context, used); !checked)
-            return checked;
     SpecialMemberRules(context).prepare_calls(used);
     if (Checked checked =
             SpecialMemberRules(context).parameters_destroyed(used);

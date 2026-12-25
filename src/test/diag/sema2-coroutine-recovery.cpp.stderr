@@ -1,0 +1,109 @@
+sema2-coroutine-recovery.cpp:40:18: error: no member named 'initial_suspend' in 'no_initial' [dcl.fct.def.coroutine]
+   40 | made<no_initial> no_suspend_point()
+      |                  ^
+sema2-coroutine-recovery.cpp:42:5: error: no member named 'yield_value' in 'no_initial' [expr.yield]
+   42 |     co_yield 0;
+      |     ^
+sema2-coroutine-recovery.cpp:50:16: error: no viable conversion from 'int' to 'made<plain>' [dcl.init]
+   50 |         return 0;
+      |                ^
+sema2-coroutine-recovery.cpp:51:5: error: no matching function for call [over.match.viable]
+   51 |     co_return "";
+      |     ^
+sema2-coroutine-recovery.cpp:50:9: error: return statement not allowed in coroutine; did you mean 'co_return'? [stmt.return.coroutine]
+   50 |         return 0;
+      |         ^
+   51 |     co_return "";
+      |     - function is a coroutine due to use of 'co_return' here
+sema2-coroutine-recovery.cpp:51:5: note: function is a coroutine due to use of 'co_return' here
+sema2-coroutine-recovery.cpp:55:14: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]
+   55 |     co_yield undeclared;
+      |              ^
+sema2-coroutine-recovery.cpp:61:5: error: return statement not allowed in coroutine; did you mean 'co_return'? [stmt.return.coroutine]
+   60 |     co_await v;
+      |     - function is a coroutine due to use of 'co_await' here
+   61 |     return {};
+      |     ^
+sema2-coroutine-recovery.cpp:60:5: note: function is a coroutine due to use of 'co_await' here
+sema2-coroutine-recovery.cpp:60:5: error: member reference base type 'long' is not a structure or union [expr.await]
+   60 |     co_await v;
+      |     ^
+  ...
+   63 | template task return_in_template(long);
+      |               - in instantiation of function template specialization 'return_in_template' requested here
+sema2-coroutine-recovery.cpp:63:15: note: in instantiation of function template specialization 'return_in_template' requested here
+sema2-coroutine-recovery.cpp:76:18: error: 'unhandled_exception' is unavailable [ext:gnu_attributes]
+   74 |     void unhandled_exception() __attribute__((unavailable));
+      |          - 'unhandled_exception' has been explicitly marked unavailable here
+   75 | };
+   76 | made<two_errors> calls_both()
+      |                  ^
+sema2-coroutine-recovery.cpp:74:10: note: 'unhandled_exception' has been explicitly marked unavailable here
+sema2-coroutine-recovery.cpp:76:18: error: 'return_void' is a private member of 'hidden' [class.access]
+   76 | made<two_errors> calls_both()
+      |                  ^
+sema2-coroutine-recovery.cpp:68:10: note: declared private here
+   68 |     void return_void();
+      |          ^
+sema2-coroutine-recovery.cpp:87:5: error: called object type 'int' is not a function or function pointer [expr.call]
+   87 |     co_await always{};
+      |     ^
+sema2-coroutine-recovery.cpp:91:22: error: 'not_static': 'get_return_object_on_allocation_failure()' must be a static member function [dcl.fct.def.coroutine]
+   91 |     made<not_static> get_return_object_on_allocation_failure();
+      |                      ^
+  ...
+   95 |     co_return 1;
+      |     - function is a coroutine due to use of 'co_return' here
+sema2-coroutine-recovery.cpp:95:5: note: function is a coroutine due to use of 'co_return' here
+sema2-coroutine-recovery.cpp:99:10: error: return type of 'await_suspend' is required to be 'void' or 'bool' (have 'char') [expr.await]
+   99 |     char await_suspend(std::coroutine_handle<>);
+      |          ^
+sema2-coroutine-recovery.cpp:106:5: note: call to 'await_suspend' implicitly required by coroutine function here
+  106 |     co_await bad_suspend{};
+      |     ^
+sema2-coroutine-recovery.cpp:102:7: error: return type of 'await_suspend' is required to be 'void' or 'bool' (have 'bool &') [expr.await]
+  102 |     T await_suspend(std::coroutine_handle<>);
+      |       ^
+  ...
+  107 |     co_await suspends<bool &>{};
+      |     - call to 'await_suspend' implicitly required by coroutine function here
+sema2-coroutine-recovery.cpp:107:5: note: call to 'await_suspend' implicitly required by coroutine function here
+sema2-coroutine-recovery.cpp:115:34: error: call to deleted constructor of 'uncopied' [dcl.fct.def.delete]
+  113 |     uncopied(const uncopied &) = delete;
+      |     - 'uncopied' has been explicitly marked deleted here
+  114 | };
+  115 | template <class T, class U> task copies(T, U)
+      |                                  ^
+sema2-coroutine-recovery.cpp:113:5: note: 'uncopied' has been explicitly marked deleted here
+sema2-coroutine-recovery.cpp:115:34: error: call to deleted constructor of 'uncopied' [dcl.fct.def.delete]
+  113 |     uncopied(const uncopied &) = delete;
+      |     - 'uncopied' has been explicitly marked deleted here
+  114 | };
+  115 | template <class T, class U> task copies(T, U)
+      |                                  ^
+  ...
+  119 | template task copies(uncopied<0>, uncopied<1>);
+      |               - in instantiation of function template specialization 'copies' requested here
+sema2-coroutine-recovery.cpp:113:5: note: 'uncopied' has been explicitly marked deleted here
+sema2-coroutine-recovery.cpp:119:15: note: in instantiation of function template specialization 'copies' requested here
+sema2-coroutine-recovery.cpp:128:9: error: call to function 'operator co_await' that is neither visible in the template definition nor found by argument-dependent lookup [temp.dep.candidate]
+  128 |         co_await typename T::type{};
+      |         ^
+sema2-coroutine-recovery.cpp:137:10: note: in instantiation of member function 'late::s::m' requested here
+  137 | template struct late::s<names_a>;
+      |          ^
+sema2-coroutine-recovery.cpp:141:27: error: 'co_await' cannot be used outside a function [expr.await]
+  141 |     void declared(int x = co_await always{});
+      |                           ^
+sema2-coroutine-recovery.cpp:142:33: error: 'co_yield' cannot be used outside a function [expr.await]
+  142 |     auto closure = [](int x = ((co_yield 0), 1)) {};
+      |                                 ^
+sema2-coroutine-recovery.cpp:149:23: error: static assertion failed due to requirement 'sizeof(int) == 1' [dcl.pre]
+  149 |         static_assert(sizeof(T) == 1);
+      |                       ^         - expression evaluates to '4 == 1'
+  ...
+  152 | template struct asserts<int>;
+      |          - in instantiation of member function 'asserts::f' requested here
+sema2-coroutine-recovery.cpp:149:33: note: expression evaluates to '4 == 1'
+sema2-coroutine-recovery.cpp:152:10: note: in instantiation of member function 'asserts::f' requested here
+20 errors generated.

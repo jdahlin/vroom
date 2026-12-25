@@ -57,6 +57,7 @@ Checked LambdaRules::body(syntax::CompoundStatement written, LambdaBody &lambda,
     FunctionScope scope(context, returns, context.parameter_list(parameters),
                         lambda.call);
     context.nesting.member_defined = member_defined;
+    context.coroutine.definition = lambda.call->where();
     Scope parameter_scope = context.scope();
     lambda.constants = context.constant_names.size();
     ExpressionIndex start = context.next_expression();
@@ -74,8 +75,11 @@ Checked LambdaRules::body(syntax::CompoundStatement written, LambdaBody &lambda,
             FunctionDefinitionRules(declarations)
                 .constexpr_result(*lambda.call, static_cast<bool>(analysed),
                                   !analysed && !analysed.unsupported()));
-    if (!analysed)
+    if (!analysed) {
+        if (!analysed.unsupported())
+            (void)CoroutineRules::finish(context, *lambda.call, false);
         return analysed.failure();
+    }
     if (Checked deduced =
             PlaceholderRules(context).finish_return_deduction(*lambda.call);
         !deduced)
@@ -83,7 +87,7 @@ Checked LambdaRules::body(syntax::CompoundStatement written, LambdaBody &lambda,
     if (Checked checked = constant_names_captured(lambda, start); !checked)
         return checked.failure();
     Function call = *lambda.call;
-    if (Checked checked = CoroutineRules::finish(context, call); !checked)
+    if (Checked checked = CoroutineRules::finish(context, call, true); !checked)
         return checked.failure();
     SpecialMemberRules special(context);
     special.prepare_calls(call);

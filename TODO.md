@@ -268,6 +268,10 @@ by its effect, whoever found it and however sure it is.
   objects times suspension points (800 objects: 4.2 MB, clang 1.4 MB).  `(co_yield a, ...)`, a fold expression over a
   yield, is refused by the parser.  `alloca` in a coroutine is refused with a message about variable length arrays.
   Each with a run test.
+- [ ] **R24-177 [R] Parser: `T::m<` where `T` is a decltype's alias, and `b.m<` (review of #1682).**  The parser does not
+  know the class, so it decides by the tokens, and refuses valid code in three forms: `T::m<c || c>(d)` with a data
+  member `m`; `T::v<c || c> - d` and `T::v<1, 2> + d` with a variable template `v`, read as comparisons; and
+  `b.m<c || c> - d` with a data member `m` where another class declares a variable template `m`.
 - [ ] **R24-149 [R] sema2: from the review of #1648.**  `__builtin_clear_padding` leaves the padding of `_BitInt(9)`, `_BitInt(65)`,
   `_Complex long double` and a three-lane vector's fourth lane.  In a generic lambda, `decltype` of a structured binding of the
   template around it is refused.  An assignment through a base of a union's inactive member is no constant expression
@@ -1278,11 +1282,9 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `regress/`.
 - [ ] **PostgreSQL completeness**: TAP tests (`-Dtap_tests=enabled`) not
   run.  *Validate:* the `postgresql` port in `packages/ports` with them on.
-- [ ] **What is left of the shared data structures** (`doc/REVIEW-repo-2026-12-25.md`: A23, M1).
+- [ ] **What is left of the shared data structures** (`doc/REVIEW-repo-2026-12-25.md`: M1).
   The tree has one hash table, growable array, byte buffer and pair of arenas, and
-  `vtest --check` refuses others.  Left: the C++ front end's `OwnedArray` and `StableArray`
-  (`include/frontend/cplusplus/owned.h`, `stable-array.h`), which Rust includes from there
-  and `common/` should hold; VIR's per-thread arrays, whose pages stay resident after a very
+  `vtest --check` refuses others.  Left: VIR's per-thread arrays, whose pages stay resident after a very
   large function; the C++ front end's `IdentifierTable`, a second one beside the
   preprocessor's.  *Validate:* outputs byte-identical (objects, `-S`), the C++ and Rust
   suites, and CPU and peak memory before and after.

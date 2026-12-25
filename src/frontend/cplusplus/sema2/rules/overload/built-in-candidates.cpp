@@ -197,6 +197,7 @@ Checked BuiltInCandidates::types_of(Expression operand, Operand &types)
         auto value = conversions.result(operand, *f);
         if (!value)
             return value.failure();
+        UserConversionRules::Read read(context, *value);
         add_types(*value, types);
         if (value->type().is_arithmetic() || value->type().is_enumeration())
             arithmetic++;

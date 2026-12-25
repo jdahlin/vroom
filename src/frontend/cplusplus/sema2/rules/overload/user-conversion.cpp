@@ -184,6 +184,7 @@ Checked UserConversionRules::functions(Expression a, Type to, Yields yields,
         if (!yielded)
             return yielded.failure();
         Expression result = *yielded;
+        Read read(context, result);
         ConversionSequence first = ranking.implicit_object(a, *f);
         if (first.form == ConversionSequence::Form::Bad)
             continue;
