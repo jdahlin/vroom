@@ -63,6 +63,37 @@ Template:
 
 ## Entries
 
+### 2026-12-25 An operator declared after a template is called by its signature
+- **Symptom**: a function template whose return type, alias or constraint has an operator of dependent operands
+  (`decltype(o << t)`) chose, for a pointer, an operator that is only visible where the template is named: another
+  overload, another type and another function's symbol; sema2, every level and target.
+- **Reduced**: `long operator<<(S &, const void *); template <class T> auto f(S &o, T t) -> decltype(o << t); char
+  operator<<(S &, const void *);` in a namespace that calls `f(o, p)`: `char`, clang has `long`.
+- **Root cause**: the unqualified lookup of a dependent operator was made from the scope of the use.  A body's was cut off at
+  the template's definition, by a place kept with the function; a signature, an alias, a class and a concept had no such
+  place, and nothing said that it was missing.
+- **Why nothing caught it**: `cxx-run` and `cxx-libcxx` have such operators in bodies.  Chromium's Abseil has one in an alias
+  template, and there a constraint failed.
+- **Fix and test**: the expression keeps where its template wrote it (`Expression::operator_lookup_point`);
+  `cxx/run/temp.dep.candidate-operator-where-written.cpp`, which fails without it.
+- **Class**: new: the front end chooses another entity than the program names.
+- **Structure**: a dependent name carries its lookup, or the place of it, from the definition; the instantiation has no
+  scope to look in by mistake.
+
+### 2026-12-25 `T{}` calls an inherited initializer-list constructor
+- **Symptom**: `T{}`, `T x = {}` and an argument `{}` of a class that inherits its base's constructors called the base's
+  `std::initializer_list` constructor with an empty list, not `T`'s default constructor; sema2, every level and target.
+- **Reduced**: `struct B { B(); B(std::initializer_list<int>); }; struct D : B { using B::B; }; D d{};`: clang calls `B()`.
+- **Root cause**: [dcl.init.list]/3.4 asks whether the class has a default constructor; the question was answered from the
+  constructors it declares, and an implicit one beside inherited ones was not among them.
+- **Why nothing caught it**: the tests of the rule declare the default constructor, or inherit no list constructor.  Seen in
+  Chromium as a map whose `{}` was refused for its element type.
+- **Fix and test**: the question counts the implicit constructor; `cxx/run/list-initialized-heir-of-list-constructor.cpp`,
+  which fails without it.
+- **Class**: new: the front end chooses another entity than the program names.
+- **Structure**: whether a class has a default constructor is one question of the class, asked nowhere through a list of
+  declarations.
+
 ### 2026-12-25 A coroutine destroyed inside an object being made leaks its parts
 - **Symptom**: `destroy()` of a coroutine suspended between two elements of an aggregate, an array, a braced list, a
   lambda's captures or a `new T[2]{...}` did not call the destructors of the elements already made; sema2, at every

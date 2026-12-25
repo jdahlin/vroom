@@ -41,6 +41,9 @@ int main()
     CALL("own", take_own(Own{Small(11)}));
     CALL("virtual", take_virtual(Virtual(12)));
     CALL("holds plain", take_holds_plain(HoldsPlain{Plain(13)}));
+    CALL("asks plain", take_asks_plain(1, AsksPlain{Plain(21)}, 2));
+    CALL("holds asks plain",
+         take_holds_asks_plain(HoldsAsksPlain{AsksPlain{Plain(22)}}));
     CALL("box int", take_box_int(Box<int>(14)));
     CALL("box plain", take_box_plain(Box<Plain>(15)));
     int sixteen = 16;

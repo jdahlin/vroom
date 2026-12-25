@@ -552,9 +552,16 @@ Analysed<Template> SpecializationRules::partial_specialization(
     {
         Restore<bool> collecting(context.collecting_obligations, true);
         context.obligations.clear();
-        if (Checked checked = TemplateArgumentRules(rules).template_arguments(
-                of, items, id, &arguments);
-            !checked)
+        /* [temp.class.spec]/10: "The usual access checking rules do not apply
+           to non-dependent names used to specify template arguments of the
+           simple-template-id of the partial specialization." ([impl.clang]:
+           of a variable template's they do) */
+        DeferredAccessCheck access(context);
+        Checked checked = TemplateArgumentRules(rules).template_arguments(
+            of, items, id, &arguments);
+        if (of.templated() == DeclarationKind::Class)
+            access.waived();
+        if (!checked)
             return checked.failure();
     }
     for (TemplateArgument argument : arguments)
