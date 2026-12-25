@@ -788,6 +788,9 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
 VPRIV void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
                        int kind, uint32_t loc);
 /* directive.c */
+/* translation-unit.cpp: a text of the TU's own, lexed */
+VPRIV void text_file_lex(pp::Context *p, lex::File *f, const char *name,
+                         const char *text, size_t n);
 VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
                      pp::Ptok *out, uint32_t sloc);
 VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out);

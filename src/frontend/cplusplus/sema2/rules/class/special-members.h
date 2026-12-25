@@ -112,6 +112,8 @@ class SpecialMemberRules
                     const UninitializedSubobject &missing);
 
     Optional<Function> selected_default_constructor(Class c);
+    /* ... whether it finds a deleted one, of a template or of several */
+    bool chooses_deleted_default(Class c);
     /* ... or the deleted one, for a message on it */
     Function named_default_constructor(Class c);
     static bool has_constructor_template(Context &context, Class c);

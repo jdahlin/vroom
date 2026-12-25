@@ -515,6 +515,8 @@ class TemplateRules
        of `count` arguments */
     bool type_as_specialized(Type argument, Type p,
                              ScratchFrame<Deduced> &deduced);
+    bool used_without_value(CheckedSpan<const Type> compared,
+                            const ScratchFrame<Deduced> &deduced) const;
     bool at_least_as_specialized(Template a, Template b, uint32_t count,
                                  bool reversed = false);
     /* [temp.func.order]/3: the types ordering compares, a member's object

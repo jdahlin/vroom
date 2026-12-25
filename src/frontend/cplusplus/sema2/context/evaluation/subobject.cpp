@@ -17,10 +17,11 @@ static constexpr uint32_t union_limit = 1U << 20;
 Optional<uint32_t> union_objects(Type type)
 {
     uint64_t count = 1;
+    type = type.atomic_value();
     while (auto array = type.as_array()) {
         if (array->has_bound())
             count *= array->bound();
-        type = array->element();
+        type = array->element().atomic_value();
     }
     auto c = type.as_class();
     if (!c || !c->union_objects())
@@ -97,8 +98,9 @@ bool is_scalar_value(Type type)
 /* [basic.lval] */
 bool same_object_type(Type a, Type b)
 {
-    StoredType s = a.stored();
-    StoredType t = b.stored();
+    /* ([ext:clang_atomic]: an _Atomic object holds one of its value's type) */
+    StoredType s = a.atomic_value().stored();
+    StoredType t = b.atomic_value().stored();
     s.cv = {};
     t.cv = {};
     if (s == t)
@@ -136,6 +138,7 @@ class SubobjectSearch
             found.count = 1U;
             return true;
         }
+        type = type.atomic_value();
         if (auto array = type.as_array())
             return in_array(*array, base, offset);
         if (auto c = type.as_class())
