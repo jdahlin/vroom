@@ -829,6 +829,7 @@ class Lowering
                          codegen::gen::FunctionBuilder &b);
     void discarded(Expression e, codegen::gen::FunctionBuilder &b);
     /* (a result of class type into `into`, or a temporary: its address) */
+    codegen::gen::Value os_log(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value builtin_call(Expression e,
                                      codegen::gen::FunctionBuilder &b,
                                      Optional<codegen::gen::Value> into);

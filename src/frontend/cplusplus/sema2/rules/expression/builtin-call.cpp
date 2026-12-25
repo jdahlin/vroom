@@ -86,6 +86,8 @@ bool ExpressionRules::builtin_waits(Name name,
     return builtin && (builtin->id == BuiltinId::ShuffleVector ||
                        builtin->id == BuiltinId::Invoke ||
                        builtin->id == BuiltinId::DumpStruct ||
+                       builtin->id == BuiltinId::OsLogFormat ||
+                       builtin->id == BuiltinId::OsLogFormatBufferSize ||
                        builtin->id == BuiltinId::EhReturnDataRegno);
 }
 
@@ -578,6 +580,13 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
                             .parenthesis = place,
                             .closing = closing},
                            arguments, written);
+        if (!made)
+            return made.failure();
+        return Optional<Expression>(*made);
+    }
+    case BuiltinId::OsLogFormat:
+    case BuiltinId::OsLogFormatBufferSize: {
+        auto made = os_log_builtin(*builtin, place, name, arguments);
         if (!made)
             return made.failure();
         return Optional<Expression>(*made);

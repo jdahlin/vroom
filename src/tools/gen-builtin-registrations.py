@@ -383,6 +383,8 @@ SEMA2_FAMILIES = {
     'BuiltinTriviallyRelocate': ('TriviallyRelocate', 3, 3),
     'IsWithinLifetime': ('IsWithinLifetime', 1, 1),
     'BuiltinDumpStruct': ('DumpStruct', 2, 255),
+    'OSLogFormat': ('OsLogFormat', 2, 255),
+    'OSLogFormatBufferSize': ('OsLogFormatBufferSize', 1, 255),
 }
 # the C library's functions Clang's records give no __builtin_ spelling of,
 # and the builtins of vcc's own, which have no record

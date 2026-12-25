@@ -462,7 +462,7 @@ SemaCXX/new-delete.cpp#2	agree
 SemaCXX/no-exceptions.cpp	agree
 SemaCXX/noexcept-destroying-delete.cpp	agree
 SemaCXX/opaque-enum-declaration-in-class-template.cpp	agree
-SemaCXX/os_log.cpp	not-yet	lex.name
+SemaCXX/os_log.cpp	agree
 SemaCXX/overload-ary-bind.cpp	agree
 SemaCXX/overload-bitint.cpp	agree
 SemaCXX/overload-resolution-deferred-templates.cpp	agree
@@ -1015,4 +1015,4 @@ SemaCXX/placement-new-builtin.cpp	agree
 SemaCXX/typo-correction-builtin-func.cpp	agree
 SemaCXX/warn-self-assign-builtin.cpp	agree
 SemaCXX/warn-self-assign-field-builtin.cpp	agree
-SemaCXX/warn-unsafe-buffer-usage-format-attr-builtins.cpp	not-yet	lex.name
+SemaCXX/warn-unsafe-buffer-usage-format-attr-builtins.cpp	agree

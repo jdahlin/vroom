@@ -729,6 +729,29 @@ ObjectLayout SourceReader::pointer_layout() const
     return {.size = bytes, .alignment = bytes};
 }
 
+Optional<cc::OsLogLayout> SourceReader::os_log_layout(Expression format,
+                                                      uint32_t arguments) const
+{
+    Expression literal = format.without_conversions();
+    if (literal.kind() != ExpressionKind::StringLiteral)
+        return none_value;
+    auto characters = literal.type().as_array();
+    if (!characters || characters->element().unqualified() !=
+                           Type::fundamental(FundamentalType::Char))
+        return none_value;
+    StringUnits units = literal.string_units();
+    OwnedArray<char> text;
+    /* (to its first null character, as clang reads a format) */
+    bool ended = false;
+    for (uint32_t i = 0; i < units.count; i++) {
+        auto unit = static_cast<char>(code_unit(units, i));
+        ended = ended || !unit;
+        if (!ended)
+            text.append(unit);
+    }
+    return cc::os_log_layout({text.data(), text.size()}, arguments);
+}
+
 /* [basic.fundamental]/1: the signed integer types; /7: whether char is
    signed is the implementation's; /8: wchar_t's underlying type */
 Optional<uint64_t> SourceReader::nan_payload(Expression argument) const

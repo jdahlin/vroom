@@ -422,6 +422,9 @@ class ExpressionRules
     Analysed<Expression> complex_cast(Location at, Type to, Expression value,
                                       WrittenCast kinds);
     Analysed<Expression>
+    os_log_builtin(const BuiltinDescriptor &builtin, Location place, Name name,
+                   const ScratchFrame<Expression> &arguments);
+    Analysed<Expression>
     complex_builtin(const BuiltinDescriptor &builtin, Location place,
                     const ScratchFrame<Expression> &arguments);
     /* `value`, of the type computed for `target`, as it is stored */

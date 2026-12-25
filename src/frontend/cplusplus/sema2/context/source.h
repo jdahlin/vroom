@@ -14,6 +14,7 @@
 
 #include <array>
 
+#include "frontend/c/os-log.h"
 #include "../model/expression.h"
 #include "common/constant-arithmetic.h"
 #include "../model/constant-value.h"
@@ -245,6 +246,10 @@ class SourceReader
        integer as strtoull reads it; none: another string, the C library's
        to read, or no string-literal */
     Optional<uint64_t> nan_payload(Expression argument) const;
+    /* the items of an os_log() format, a string literal of char, for so many
+       arguments after it; none: it is not one */
+    Optional<cc::OsLogLayout> os_log_layout(Expression format,
+                                            uint32_t arguments) const;
     /* an ordinary string-literal's characters as a name (an asm label's,
        a section's); none for another literal, or one with a null
        character or longer than a symbol may be here */
