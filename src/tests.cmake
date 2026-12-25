@@ -227,7 +227,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
   vcc_test_properties(vlink-names-run PROPERTIES FIXTURES_REQUIRED vlink-names)
   vcc_test(vlink-order-library "x86;fast" ${OUT}/v++ -O1 -fPIC -ffunction-sections -shared ${shared_dir}/names.cpp
     -o ${OUT}/libvlink-order.so -Wl,--version-script=${shared_dir}/order-first.version
-    -Wl,--version-script=${shared_dir}/order-second.version)
+    -Wl,--version-script=${shared_dir}/order-second.version -Wl,--gc-sections)
   vcc_test_properties(vlink-order-library PROPERTIES FIXTURES_SETUP vlink-order)
   vcc_test(vlink-order-program "x86;fast" ${OUT}/v++ -O1 ${shared_dir}/order-app.cpp -o ${OUT}/vlink-order-program)
   vcc_test_properties(vlink-order-program PROPERTIES FIXTURES_SETUP vlink-order)
