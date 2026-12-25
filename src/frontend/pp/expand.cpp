@@ -601,7 +601,8 @@ const common::IndexedTable<uint8_t, 256> identifier_character_table =
                                          {0x80, 0xff, 1}});
 #undef PP_IDENTIFIER_CHARACTER_ROW
 
-/* a UCN (\\uXXXX, \\UXXXXXXXX) at s[i]: its length, else 0 */
+/* a UCN (\\uXXXX, \\UXXXXXXXX, \\u{XXX}, \\N{NAME}) at s[i]: its length, else
+   0 */
 static VNOINLINE VCOLD size_t ucn_length(const char *s, size_t n, size_t i)
 {
     size_t d;
@@ -617,6 +618,14 @@ static VNOINLINE VCOLD size_t ucn_length(const char *s, size_t n, size_t i)
         d = 0;
     }
 
+    if (i + 2 < n && s[i] == '\\' && (s[i + 1] == 'u' || s[i + 1] == 'N') &&
+        s[i + 2] == '{') {
+        const void *close = memchr(s + i, '}', n - i);
+        if (!close)
+            return 0;
+        return static_cast<size_t>(static_cast<const char *>(close) - s) + 1 -
+               i;
+    }
     if (!d || i + 2 + d > n)
         return 0;
     for (size_t k = i + 2; k < i + 2 + d; k++)

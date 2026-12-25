@@ -135,6 +135,10 @@ constexpr bool is_white_space_character(unsigned char c)
 }
 
 VPRIV uint32_t code_point_of_unicode_name(const char *name, size_t n);
+/* the length of the universal-character-name at s[i] of n characters, and its
+   code point; 0: none, or of no character */
+VPRIV size_t universal_character_name(const char *s, size_t n, size_t i,
+                                      uint32_t *c);
 VPRIV size_t format_code_point(uint32_t code_point, char out[12]);
 /* clang's extension: white space other than [lex.charset]/1's (U+00A0 ...) */
 VPRIV bool is_unicode_white_space(uint32_t code_point);

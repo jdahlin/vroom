@@ -724,7 +724,9 @@ static inline size_t character_next(const char *s, size_t p)
 
 static size_t utf8_length(const uint8_t *s);
 
-/* C11 annex D: characters allowed in identifiers */
+/* C11 annex D: characters allowed in identifiers, and U+2202, U+2207 and
+   U+221E, clang's mathematical notation (what C++ allows of them is
+   Lexer::check_extended_characters') */
 static bool character_is_c11_identifier(uint32_t c, bool first)
 {
     static constexpr uint32_t r[][2] = {
@@ -732,10 +734,11 @@ static bool character_is_c11_identifier(uint32_t c, bool first)
         {0xb2, 0xb5},     {0xb7, 0xba},     {0xbc, 0xbe},     {0xc0, 0xd6},
         {0xd8, 0xf6},     {0xf8, 0xff},     {0x100, 0x167f},  {0x1681, 0x180d},
         {0x180f, 0x1fff}, {0x200b, 0x200d}, {0x202a, 0x202e}, {0x203f, 0x2040},
-        {0x2054, 0x2054}, {0x2060, 0x206f}, {0x2070, 0x218f}, {0x2460, 0x24ff},
-        {0x2776, 0x2793}, {0x2c00, 0x2dff}, {0x2e80, 0x2fff}, {0x3004, 0x3007},
-        {0x3021, 0x302f}, {0x3031, 0x303f}, {0x3040, 0xd7ff}, {0xf900, 0xfd3d},
-        {0xfd40, 0xfdcf}, {0xfdf0, 0xfe44}, {0xfe47, 0xfffd},
+        {0x2054, 0x2054}, {0x2060, 0x206f}, {0x2070, 0x218f}, {0x2202, 0x2202},
+        {0x2207, 0x2207}, {0x221e, 0x221e}, {0x2460, 0x24ff}, {0x2776, 0x2793},
+        {0x2c00, 0x2dff}, {0x2e80, 0x2fff}, {0x3004, 0x3007}, {0x3021, 0x302f},
+        {0x3031, 0x303f}, {0x3040, 0xd7ff}, {0xf900, 0xfd3d}, {0xfd40, 0xfdcf},
+        {0xfdf0, 0xfe44}, {0xfe47, 0xfffd},
     };
 
     if (first && ((c >= 0x300 && c <= 0x36f) || (c >= 0x1dc0 && c <= 0x1dff) ||
@@ -760,6 +763,25 @@ static inline int hex_digit_value(uint8_t c)
     return -1;
 }
 
+/* P2071R2, P2290R3: the length of the universal-character-name \u{XXX} or
+   \N{NAME} at p, whatever character it designates; 0: neither's form */
+static size_t braced_character_length(const char *s, size_t p)
+{
+    size_t start = p + 3, q = start;
+
+    if (s[p + 1] == 'u') {
+        while (lex::hex_digit_value(static_cast<uint8_t>(s[q])) >= 0)
+            q++;
+    } else {
+        while ((s[q] >= 'A' && s[q] <= 'Z') || (s[q] >= '0' && s[q] <= '9') ||
+               s[q] == ' ' || s[q] == '-')
+            q++;
+    }
+    if (q == start || s[q] != '}')
+        return 0;
+    return q + 1 - p;
+}
+
 /*
  * Length of an identifier character outside ASCII at p: a UCN (\uXXXX,
  * \UXXXXXXXX) or a UTF-8 sequence for an allowed code point; else 0.
@@ -771,6 +793,8 @@ static size_t identifier_extended_length(const char *s, size_t p, bool first)
     size_t n = 0;
 
     if (u[0] == '\\') {
+        if ((u[1] == 'u' || u[1] == 'N') && u[2] == '{')
+            return lex::braced_character_length(s, p);
         if (u[1] == 'u') {
             n = 4;
         } else if (u[1] == 'U') {

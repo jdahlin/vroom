@@ -89,9 +89,12 @@ uint32_t hexadecimal_value(char c)
     return static_cast<uint32_t>((c | 32) - 'a' + 10);
 }
 
+} // namespace
+
 /* the code point of the universal-character-name at s[i] ('\' 'u' or 'U'
    or 'N'), and its length; 0 if there is none */
-size_t universal_character_name(const char *s, size_t n, size_t i, uint32_t *c)
+VPRIV size_t universal_character_name(const char *s, size_t n, size_t i,
+                                      uint32_t *c)
 {
     if (i + 1 >= n || s[i] != '\\')
         return 0;
@@ -113,7 +116,7 @@ size_t universal_character_name(const char *s, size_t n, size_t i, uint32_t *c)
                 v = v * 16 + hexadecimal_value(s[k]);
             }
         *c = v;
-        if (!v)
+        if (!v || v == UINT32_MAX)
             return 0;
         return close + 1 - i;
     }
@@ -132,8 +135,6 @@ size_t universal_character_name(const char *s, size_t n, size_t i, uint32_t *c)
     *c = v;
     return 2 + digits;
 }
-
-} // namespace
 
 /* [lex.charset]/2: a universal-character-name designates the character
    whose code point it gives, so ü and the character itself spell one

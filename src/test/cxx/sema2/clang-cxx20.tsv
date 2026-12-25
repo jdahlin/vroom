@@ -83,8 +83,8 @@ CXX/drs/cwg23xx.cpp	agree
 CXX/drs/cwg2406.cpp	agree
 CXX/drs/cwg24xx.cpp	agree
 CXX/drs/cwg2504.cpp	agree
-CXX/drs/cwg25xx.cpp	agree
-CXX/drs/cwg26xx.cpp	not-parsed
+CXX/drs/cwg25xx.cpp	wrong
+CXX/drs/cwg26xx.cpp	agree
 CXX/drs/cwg273.cpp	agree
 CXX/drs/cwg2771.cpp	agree
 CXX/drs/cwg27xx.cpp	agree
@@ -143,7 +143,7 @@ CXX/expr/expr.prim/expr.prim.lambda/p23.cpp	agree
 CXX/expr/expr.prim/expr.prim.lambda/p4-cxx14.cpp	agree
 CXX/expr/expr.prim/expr.prim.req/compound-requirement.cpp	agree
 CXX/expr/expr.prim/expr.prim.req/equivalence.cpp	agree
-CXX/expr/expr.prim/expr.prim.req/nested-requirement.cpp	not-parsed
+CXX/expr/expr.prim/expr.prim.req/nested-requirement.cpp	agree
 CXX/expr/expr.prim/expr.prim.req/p3.cpp	agree
 CXX/expr/expr.prim/expr.prim.req/requires-expr.cpp	agree
 CXX/expr/expr.prim/expr.prim.req/simple-requirement.cpp	agree
@@ -619,7 +619,7 @@ SemaTemplate/concepts-out-of-line-def.cpp	agree
 SemaTemplate/concepts-recovery-expr.cpp	agree
 SemaTemplate/concepts-recursive-inst.cpp	agree
 SemaTemplate/concepts-using-decl.cpp	agree
-SemaTemplate/concepts.cpp	agree
+SemaTemplate/concepts.cpp	not-parsed
 SemaTemplate/constraints.cpp	agree
 SemaTemplate/constraints.cpp#2	agree
 SemaTemplate/ctad.cpp	agree

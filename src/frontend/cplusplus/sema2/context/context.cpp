@@ -2714,15 +2714,20 @@ namespace cplusplus::sema2
 /* the declarator-id of `d`: its first identifier but an attribute's or a
    nested-name-specifier's, ahead of its parameters, bound and trailing
    return type (false: none, an operator's) */
-bool Context::name_refused(SyntaxElement d, bool ill_formed_template)
+bool Context::name_refused(SyntaxElement d, Lost lost)
 {
     if (!d)
         return false;
     if (d.is_identifier()) {
-        refused_names.append({.scope = current.index(),
-                              .name = name(d),
-                              .origin = last_refusal(),
-                              .ill_formed_template = ill_formed_template});
+        bool ill_formed = lost.why == Failure::Diagnosed;
+        uint32_t origin = last_refusal();
+        if (ill_formed)
+            origin = last_report();
+        refused_names.append(
+            {.scope = current.index(),
+             .name = name(d),
+             .origin = origin,
+             .ill_formed_template = lost.of_template && ill_formed});
         return true;
     }
     if (d.is_token() || AttributeSpecifierSeq::accepts(d.kind()) ||
@@ -2733,7 +2738,7 @@ bool Context::name_refused(SyntaxElement d, bool ill_formed_template)
         /* (an unnamed bit-field's width follows) */
         if (child.is(PreprocessingOpOrPunc::Colon))
             return false;
-        if (name_refused(child, ill_formed_template))
+        if (name_refused(child, lost))
             return true;
     }
     return false;
@@ -2772,7 +2777,6 @@ void Context::names_refused(SyntaxElement e, Lost lost)
         return;
     if (syntax::TemplateDeclaration::accepts(e.kind()))
         lost.of_template = true;
-    bool no_candidate = lost.of_template && lost.why == Failure::Diagnosed;
     if (SimpleDeclaration::accepts(e.kind()) ||
         MemberSimpleDeclaration::accepts(e.kind())) {
         /* (its declarators are its other children, one of any kind or a
@@ -2785,9 +2789,9 @@ void Context::names_refused(SyntaxElement e, Lost lost)
                         MemberDeclarators::accepts(child.kind()) ||
                         IdentifierList::accepts(child.kind()))) {
                 for (SyntaxElement one : child.elements())
-                    name_refused(one, no_candidate);
+                    name_refused(one, lost);
             } else {
-                name_refused(child, no_candidate);
+                name_refused(child, lost);
             }
         }
         return;
@@ -2795,7 +2799,7 @@ void Context::names_refused(SyntaxElement e, Lost lost)
     if (FunctionDefinition::accepts(e.kind())) {
         FunctionDefinition d(e);
         names_refused(d.decl_specifier_seq(), lost);
-        name_refused(syntax::function_declarator(d), no_candidate);
+        name_refused(syntax::function_declarator(d), lost);
         return;
     }
     if (AliasDeclaration::accepts(e.kind())) {

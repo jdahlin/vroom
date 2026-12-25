@@ -998,6 +998,10 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   *Validate:* the file's symbols = clang++'s (a reduced case in `src/test/pic`).
 ### Preprocessor and lexer (`src/frontend/pp/`, `src/frontend/lex/lex.cpp`)
 
+- [ ] **[P] The C front end keeps an identifier as it is written**: `int \u00e9; int f(void) { return é; }` does
+  not find `é`, `\N{NAME}` is part of an identifier whether or not a character has the name, and `-E` prints it as
+  written where clang prints the character.  (C++: `IdentifierTable::intern_written`,
+  `Lexer::check_extended_characters`.)  Validated by a run test in C.
 - C preprocessor, found moving C++ onto it (2026-12-18): `-Wcomment`'s
   "multi-line // comment" (a `//` comment ending in a backslash) is not
   diagnosed, and a use of a name `#pragma GCC poison` named is not an error

@@ -1391,12 +1391,7 @@ DeclarationRules::default_arguments(TemplateParameterList written,
         /* (the other default arguments all the same) */
         if (!analysed) {
             Failed failure = analysed.failure();
-            /* (ill-formed, or naming what is: no refusal is its origin) */
-            bool in_error = failure.why == Failure::Diagnosed ||
-                            failure.origin == 0 ||
-                            context.failure_record(failure.origin).why ==
-                                Failure::Diagnosed;
-            if (in_error && !context.is_trapping()) {
+            if (context.stems_from_error(failure) && !context.is_trapping()) {
                 parameter.default_refused = true;
                 parameters->set(i, parameter);
             } else {

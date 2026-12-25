@@ -1969,7 +1969,11 @@ class Context : public Diagnostics
         bool ill_formed_template = false;
     };
     OwnedArray<RefusedName> refused_names;
-    bool name_refused(SyntaxElement d, bool ill_formed_template = false);
+    bool name_refused(SyntaxElement d)
+    {
+        return name_refused(d, {});
+    }
+    bool name_refused(SyntaxElement d, Lost lost);
     /* the slots `new (context)` gives expression nodes, in turn */
     alignas(16) std::array<std::array<unsigned char, 16 + 64>, 8> node_slots{};
     uint32_t next_node_slot = 0;

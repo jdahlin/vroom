@@ -1628,6 +1628,7 @@ lex.ext-floating-literal-long-double	compiles
 lex.ext-literal-operators-of-several-namespaces	compiles
 lex.ext-raw-literal-operator	compiles
 lex.name-builtin-in-reopened-namespace	compiles
+lex.name.named-character	compiles
 libcxx-namespace-attributes	compiles
 libcxx-standard-attributes	compiles
 libcxx-trait-attributes	compiles
