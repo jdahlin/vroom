@@ -646,9 +646,15 @@ void Mangler::specialization_encoding(Specialization specialization,
     Scope region = of.scope();
     if (inheriting)
         region = inheriting->scope();
-    /* (a generic lambda's operator() in a function) */
+    /* (a generic lambda's operator() in a function, or in the initializer of
+       a data member of a local class) */
+    Optional<Declaration> local;
     if (auto closure = local_closure(of))
         closure_scope(*closure);
+    else if (region.outside_template_parameters().owner())
+        local = local_class(*region.outside_template_parameters().owner());
+    if (local)
+        local_function(*local);
     bool nested = !region.is_global() && !is_std(region);
     /* [impl.clang]: of a friend template defined in a class, one whose
        constraint names a parameter of a template around it is member-like
@@ -704,6 +710,8 @@ void Mangler::specialization_encoding(Specialization specialization,
     template_args(specialization, constrained);
     if (nested)
         writer.write(itanium::Terminal::EEnd);
+    if (local)
+        local_discriminator(*local);
     Restore<bool> plain(plain_signature, plain_signature || type_tagged);
     enable_if_qualifier(made);
     /* (a generic closure type's: its pattern is the operator()'s) */

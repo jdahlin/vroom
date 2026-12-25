@@ -1094,3 +1094,17 @@ Template:
 - **Fix and test**: `TemplateRules::enclose(Closure)`, `Function::class_of_instance`.
   `cxx/run/sema2-lambda-in-class-template.cpp`.
 - **Class**: a dependent entity lowered.
+
+### 2026-12-25 A default initializer's or default argument's lambda made again by each use in a template (sema2)
+- **Symptom**: found in review: "no matching function for call" for `[this](auto w)` in a member initializer of a local class of a
+  template; silent: a static variable of such a lambda was one per use, and its symbol that of a lambda of the function's body, which
+  another unit's lambda may have.
+- **Reduced**: `template <class T> struct A { int n = [](auto) { static int i; return ++i; }(1); static int f() { return A{}.n + A{}.n; } };`
+  and `static int k(int d = [](auto) { ... }(1))` called as `k()` in a member's body.
+- **Root cause**: an aggregate's `A{}` and a call in a template's body kept the pattern's default member initializer and default
+  arguments as operands; substituting the body made their lambda-expressions again, in the function.
+- **Why nothing caught it**: a lambda without state gives the same value each time; no symbol test had an object or call in a template.
+- **Fix and test**: `InitializationRules::awaits_initializer` leaves such an object to the instantiation;
+  `Substitution::default_argument` takes the called instance's.  `cxx/run/sema2-lambda-default-in-template.cpp` counts and compares
+  the symbols.
+- **Class**: a pattern's expression used for the instance's own.

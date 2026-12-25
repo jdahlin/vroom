@@ -2735,6 +2735,7 @@ sema2-kept-specializations	compiles
 sema2-key-function-inline-later	compiles
 sema2-lambda-constraints	compiles
 sema2-lambda-copies	compiles
+sema2-lambda-default-in-template	compiles
 sema2-lambda-forms-in-alias	compiles
 sema2-lambda-in-alias-named-in-templates	compiles
 sema2-lambda-in-class-template	compiles
