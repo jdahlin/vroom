@@ -14,13 +14,13 @@
 #if defined(__x86_64__) && !defined(VLEX_SCALAR)
 #define LEX_X86_SIMD 1
 #include "port/memory.h"
-#include "common/asan.h"
 #include "common/attributes.h"
-#include "common/scoped-cleanup.h"
 #include "common/startup.h"
 #include "port/x86native.h"
 #endif
 #include <errno.h>
+#include "common/asan.h"
+#include "common/scoped-cleanup.h"
 #include "port/fd.h"
 #include "common/fail.h"
 #include "port/reserve.h"
