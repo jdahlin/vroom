@@ -218,8 +218,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
   vcc_test_properties(vlink-shared-run PROPERTIES FIXTURES_REQUIRED vlink-shared-program PASS_REGULAR_EXPRESSION
     "lib ctor\ntls=7\n123 len=3 hook=1 data=11/11 app=42 weak=0 s=1\n11\nlib dtor")
   # extern "C++" in a version script
-  vcc_test(vlink-names-library "x86;fast" ${OUT}/v++ -O1 -fPIC -shared ${shared_dir}/names.cpp
-    -o ${OUT}/libvlink-names.so -Wl,--version-script=${shared_dir}/names.version)
+  vcc_test(vlink-names-library "x86;fast" ${OUT}/v++ -O1 -fPIC -ffunction-sections -shared ${shared_dir}/names.cpp
+    -o ${OUT}/libvlink-names.so -Wl,--version-script=${shared_dir}/names.version -Wl,--gc-sections -Wl,--no-undefined)
   vcc_test_properties(vlink-names-library PROPERTIES FIXTURES_SETUP vlink-names)
   vcc_test(vlink-names-program "x86;fast" ${OUT}/v++ -O1 ${shared_dir}/names-app.cpp -o ${OUT}/vlink-names-program)
   vcc_test_properties(vlink-names-program PROPERTIES FIXTURES_SETUP vlink-names)

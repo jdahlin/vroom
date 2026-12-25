@@ -84,13 +84,13 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
     /* lld's isExported: every default or protected definition under -shared or
        --export-dynamic (-rdynamic: V8's PartitionAlloc calloc and memalign, which
        nothing in the executable calls but glibc's own calls reach), and in an
-       executable one that a shared object's undefined symbol names */
+       executable one that a shared object's undefined symbol names; none that
+       the version script makes local */
     bool export_all = ctx->options.shared || ctx->options.export_dynamic;
     for (uint32_t g = 0;
          export_all && g < std::atomic_load(&ctx->symbols.count); g++)
         if (ctx->symbols.globals[g].state == ld::LdSymbolStateObject &&
-            (ctx->symbols.globals[g].visibility == ld::StvDefault ||
-             ctx->symbols.globals[g].visibility == ld::StvProtected))
+            !ld::global_symbol_is_local(ctx, g))
             LD_SECTION_GARBAGE_MARK(ctx->symbols.globals[g].input_section);
     for (uint32_t d = 0; !export_all && d < ctx->dso.dsos.n; d++) {
         const ld::Dso *so = ctx->dso.dsos.v[d];
@@ -103,8 +103,7 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
 
             if (g != LD_NONE &&
                 ctx->symbols.globals[g].state == ld::LdSymbolStateObject &&
-                (ctx->symbols.globals[g].visibility == ld::StvDefault ||
-                 ctx->symbols.globals[g].visibility == ld::StvProtected))
+                !ld::global_symbol_is_local(ctx, g))
                 LD_SECTION_GARBAGE_MARK(ctx->symbols.globals[g].input_section);
         }
     }

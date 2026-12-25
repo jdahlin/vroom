@@ -1,4 +1,5 @@
-// The library of names-app.cpp: which of its functions names.version exports.
+// The library of names-app.cpp: which of its functions names.version exports.  unfinished() is none of them, so
+// --gc-sections drops it and what it calls need not be defined.
 namespace engine
 {
 struct Object {
@@ -37,6 +38,11 @@ int helper_fallback()
 int helper_second(long)
 {
     return 6;
+}
+void nowhere();
+void unfinished()
+{
+    nowhere();
 }
 } // namespace engine
 extern "C" int c_star(void)
