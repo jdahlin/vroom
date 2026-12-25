@@ -24,9 +24,12 @@
  * until X's test leaves (at most UNROLL_BRANCHES_TRIPS), the count from the constants, with the
  * counter's wrap at its width.
  *
+ * Or the counter is a pointer (std::equal, std::find): it starts at `first`, each latch adds a
+ * constant to it, and the test is whether it is `first` and a constant, for being equal or not.
+ *
  * The rewrite makes one copy of the loop's blocks per round: the entry goes to the first copy's
- * header, a latch of a copy to the next copy's header, p reads its constant in each copy, and
- * X's brif becomes a br to the side the constants choose (in the last copy out of the loop, so
+ * header, a latch of a copy to the next copy's header, p reads its constant (or first and a
+ * constant) in each copy, and X's brif becomes a br to the side the constants choose (in the last copy out of the loop, so
  * that copy's latches are not reached).  A value of the loop that a block outside reads goes
  * through a new slot: each copy stores it where it is defined, the reader loads it, and the
  * promotion after (promote-again) makes the values meet again at the joins.  The blocks of the
@@ -64,20 +67,23 @@ constexpr uint32_t UNROLL_BRANCHES_LIST =
     64; /* words of a copied operand list */
 
 struct BranchLoop {
-    uint32_t header, entry;
-    std::array<uint32_t, UNROLL_BRANCHES_BLOCKS> block; /* in block order */
-    uint32_t block_count;
-    uint32_t counter; /* the counter: h's parameter (a value) */
-    uint32_t test;    /* X's brif */
-    uint32_t trips;   /* copies */
-    int64_t first, step;
-    unsigned
-        narrow; /* a counter of fewer bits (a char) is extended again each round: its width, 0 none */
-    bool narrow_signed;
-    bool
-        next_tested; /* the test reads the counter after this round's addition */
-    std::array<uint32_t, UNROLL_BRANCHES_DEMOTED> demoted, slot;
-    uint32_t demoted_count;
+    uint32_t header = 0, entry = 0;
+    std::array<uint32_t, UNROLL_BRANCHES_BLOCKS> block =
+        {}; /* in block order */
+    uint32_t block_count = 0;
+    uint32_t counter = 0; /* the counter: h's parameter (a value) */
+    uint32_t test = 0;    /* X's brif */
+    uint32_t trips = 0;   /* copies */
+    int64_t first = 0, step = 0;
+    uint32_t start =
+        0; /* a pointer that counts: what `first` is counted from; else 0 */
+    unsigned narrow =
+        0; /* a counter of fewer bits (a char) is extended again each round: its width, 0 none */
+    bool narrow_signed = false;
+    bool next_tested =
+        false; /* the test reads the counter after this round's addition */
+    std::array<uint32_t, UNROLL_BRANCHES_DEMOTED> demoted = {}, slot = {};
+    uint32_t demoted_count = 0;
 };
 
 bool in_loop(const BranchLoop &loop, uint32_t b)
@@ -167,6 +173,7 @@ bool loop_blocks(const vir::Function *f, uint32_t h, BranchLoop *loop)
 
     loop->header = h;
     loop->entry = VIR_BLOCK_NONE;
+    loop->start = 0;
     loop->block[0] = h;
     loop->block_count = 1;
     for (uint32_t i = 0; i < k->predecessor_count; i++) {
@@ -206,6 +213,106 @@ bool loop_blocks(const vir::Function *f, uint32_t h, BranchLoop *loop)
     return loop->block[0] == h;
 }
 
+/* block x's brif when it leaves the loop and every round passes it, else 0 */
+uint32_t bounding_test(const vir::Function *f, const BranchLoop &loop,
+                       uint32_t x)
+{
+    const vir::Block &k = f->blocks[loop.header];
+    const uint32_t t = vir::block_terminator(f, x);
+
+    if (!t || f->insns[t].op != vir::Op::Brif ||
+        in_loop(loop, f->insns[t].b) == in_loop(loop, f->insns[t].c) ||
+        f->insns[f->insns[t].a].op != vir::Op::Icmp)
+        return 0;
+    for (uint32_t j = 0; j < k.predecessor_count; j++) {
+        const uint32_t p = predecessor(f, loop.header, j);
+        if (p != loop.entry && !vir::block_dominates(f, x, p))
+            return 0;
+    }
+    return t;
+}
+
+/* the constant that every latch adds to the header's pointer parameter pi, 0: none */
+int64_t pointer_step(const vir::Function *f, const BranchLoop &loop,
+                     uint32_t pi)
+{
+    const vir::Block &k = f->blocks[loop.header];
+    int64_t step = 0;
+
+    for (uint32_t j = 0; j < k.predecessor_count; j++) {
+        const uint32_t q = predecessor(f, loop.header, j);
+        if (q == loop.entry)
+            continue;
+        const vir::Insn &latch = f->insns[vir::block_terminator(f, q)];
+        if (latch.op != vir::Op::Br)
+            return 0;
+        uint64_t added = 0;
+        if (vir::alias::without_constants(f, f->extra[latch.c + pi], &added) !=
+                k.first + pi ||
+            !added || (step && step != static_cast<int64_t>(added)))
+            return 0; /* (one that adds nothing is a round more) */
+        step = static_cast<int64_t>(added);
+    }
+    return step;
+}
+
+/* the same for a pointer that runs to another at a constant distance */
+bool pointer_trips(const vir::Function *f, BranchLoop *loop)
+{
+    const vir::Block &k = f->blocks[loop->header];
+    const vir::Insn &enter = f->insns[vir::block_terminator(f, loop->entry)];
+
+    if (enter.op != vir::Op::Br)
+        return false;
+    for (uint32_t i = 0; i < loop->block_count; i++) {
+        const uint32_t t = bounding_test(f, *loop, loop->block[i]);
+        if (!t)
+            continue;
+        const vir::Insn &compare = f->insns[f->insns[t].a];
+        const auto condition = vir::int_condition(&compare);
+        if (condition > vir::IntCondition::Ne ||
+            f->insns[compare.a].type != vir::Type::Ptr)
+            continue;
+        /* (the loop goes on while they differ) */
+        uint32_t equal = f->insns[t].b;
+        if (condition == vir::IntCondition::Ne)
+            equal = f->insns[t].c;
+        if (in_loop(*loop, equal))
+            continue;
+        std::array<uint64_t, 2> offset = {};
+        std::array<uint32_t, 2> root = {
+            vir::alias::without_constants(f, compare.a, &offset[0]),
+            vir::alias::without_constants(f, compare.b, &offset[1])};
+        if (root[1] >= k.first && root[1] < k.first + k.parameter_count) {
+            std::swap(root[0], root[1]);
+            std::swap(offset[0], offset[1]);
+        }
+        if (root[0] < k.first || root[0] >= k.first + k.parameter_count)
+            continue;
+        const uint32_t pi = root[0] - k.first;
+        const uint32_t start = f->extra[enter.c + pi];
+        uint64_t start_offset = 0;
+        const int64_t step = pointer_step(f, *loop, pi);
+        if (!step ||
+            vir::alias::without_constants(f, start, &start_offset) != root[1])
+            continue;
+        const auto distance =
+            static_cast<int64_t>(offset[1] - offset[0] - start_offset);
+        if (distance % step || distance / step < 0 ||
+            distance / step >= UNROLL_BRANCHES_TRIPS)
+            continue;
+        loop->counter = root[0];
+        loop->test = t;
+        loop->start = start;
+        loop->first = 0;
+        loop->narrow = 0; /* (of a parameter that was looked at before) */
+        loop->step = step;
+        loop->trips = static_cast<uint32_t>(distance / step) + 1;
+        return true;
+    }
+    return false;
+}
+
 /* the counter, the test that bounds it and the number of rounds */
 bool loop_trips(const vir::Function *f, BranchLoop *loop)
 {
@@ -215,21 +322,13 @@ bool loop_trips(const vir::Function *f, BranchLoop *loop)
     if (!et || f->insns[et].op != vir::Op::Br)
         return false;
     for (uint32_t i = 0; i < loop->block_count; i++) {
-        uint32_t x = loop->block[i], t = vir::block_terminator(f, x);
-
-        if (!t || f->insns[t].op != vir::Op::Brif ||
-            in_loop(*loop, f->insns[t].b) == in_loop(*loop, f->insns[t].c))
-            continue;
-        bool dominates = true;
-        for (uint32_t j = 0; j < k->predecessor_count; j++) {
-            uint32_t p = predecessor(f, loop->header, j);
-            if (p != loop->entry && !vir::block_dominates(f, x, p))
-                dominates = false;
-        }
-        const vir::Insn &compare = f->insns[f->insns[t].a];
+        const uint32_t t = bounding_test(f, *loop, loop->block[i]);
         int64_t bound = 0;
-        if (!dominates || compare.op != vir::Op::Icmp ||
-            !vir::alias::integer_constant(f, compare.b, &bound))
+
+        if (!t)
+            continue;
+        const vir::Insn &compare = f->insns[f->insns[t].a];
+        if (!vir::alias::integer_constant(f, compare.b, &bound))
             continue;
         for (uint32_t pi = 0; pi < k->parameter_count; pi++) {
             uint32_t p = k->first + pi;
@@ -437,18 +536,9 @@ void copy_insn(Copier *copier, uint32_t q)
     std::array<uint32_t, UNROLL_BRANCHES_LIST + 1> words;
 
     if (q == loop.test) {
-        /* (the side the constants choose) */
-        const vir::Insn &compare = f->insns[in.a];
-        vir::Type ty = f->insns[loop.counter].type;
-        int64_t bound = 0;
-
-        vir::alias::integer_constant(f, compare.b, &bound);
-        uint32_t tested = copier->round;
-        if (loop.next_tested)
-            tested++;
+        /* (in the last round out of the loop) */
         uint32_t to = in.c;
-        if (compare_constants(compare.flags & 15, ty,
-                              counter_at(loop, ty, tested), bound))
+        if (in_loop(loop, in.b) == (copier->round + 1 < loop.trips))
             to = in.b;
         copier->value[q] = copier->ed->insert(
             vir::Insn{.op = vir::Op::Br,
@@ -568,19 +658,28 @@ bool loop_unroll(vir::Function *f, BranchLoop *loop, vir::PassContext *ctx)
                  q++)
                 copier.value[q] = ed.insert(f->insns[q], q);
             if (loop->block[i] == loop->header) {
-                /* (the counter is this round's constant) */
+                /* (the counter is this round's constant, or that far from its start) */
                 vir::Type ty = f->insns[loop->counter].type;
+                if (loop->start)
+                    ty = vir::Type::I64;
                 auto u =
                     static_cast<uint64_t>(counter_at(*loop, ty, copier.round));
                 uint32_t high = 0; /* (an i32's c is 0) */
                 if (ty == vir::Type::I64)
                     high = static_cast<uint32_t>(u >> 32);
-                copier.value[loop->counter] =
+                uint32_t now =
                     ed.insert(vir::Insn{.op = vir::Op::Iconst,
                                         .type = ty,
                                         .b = static_cast<uint32_t>(u),
                                         .c = high},
                               loop->counter);
+                if (loop->start)
+                    now = ed.insert(vir::Insn{.op = vir::Op::Ptradd,
+                                              .type = vir::Type::Ptr,
+                                              .a = loop->start,
+                                              .b = now},
+                                    loop->counter);
+                copier.value[loop->counter] = now;
             }
             for (uint32_t q = old.first; q < old.first + old.parameter_count;
                  q++)
@@ -890,7 +989,8 @@ bool unroll_branches_run(vir::Function *f, vir::PassContext *ctx)
         BranchLoop loop;
         bool found = false;
         for (uint32_t h = 0; h < f->block_count && !found; h++)
-            found = loop_blocks(f, h, &loop) && loop_trips(f, &loop) &&
+            found = loop_blocks(f, h, &loop) &&
+                    (loop_trips(f, &loop) || pointer_trips(f, &loop)) &&
                     loop_contents(f, &loop, false);
         if (!found)
             break;
@@ -898,6 +998,9 @@ bool unroll_branches_run(vir::Function *f, vir::PassContext *ctx)
             return any;
         any = true;
     }
+    /* (a round has one way in: what the loop carried is what the round before passes) */
+    if (any)
+        vir::parameters_trivial_remove(f, ctx);
     for (uint32_t round = 0; round < PEEL_LOOPS; round++) {
         if (!vir::cfg_build(f) || !vir::dominators_build(f))
             return any;

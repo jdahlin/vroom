@@ -1290,6 +1290,20 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
 - [ ] vas: EVEX byte and word rows (`vpsubb`, `vpaddusb`, ...) accept an embedded broadcast `{1toN}` that clang rejects (CodeRabbit on #1163); validate with a `vtest vas-obj` case of the rejected forms (`vas-enc.py` is gone).
 - [ ] `-fvir-cxx`: wide-vector aggregates passed through `...` go in ymm registers, clang passes them on the stack; unsigned 64-bit conversion from x87 sets a spurious invalid (CodeRabbit on #1163).
 
+### Code of Skia against clang (measured 2026-12-25: instructions 1.059 at `-O1`, 1.128 at `-O2`)
+
+- [ ] **`__builtin_convertvector` from 64-bit lanes to floats is a lane at a time** on AVX2: Skia's `load_16161616` is
+  646 instructions, clang's 31, which knows that `px & 0xffff` fits a dword.  The bits are known only behind the
+  inliner, so it is a rule on VIR.  Validated by an `asm-shape` test of `cast(px & 0xffff)`.
+- [ ] **`_mm_min_epu32` and its like (`__builtin_elementwise_min`, `_max` of integers) in Skia's `div_uint`** are a
+  lane at a time: 224 instructions, clang's 19.  Validated by an `asm-shape` test of each width.
+- [ ] **Spills of vectors**: `lowp::evenly_spaced_gradient` spills 11 on its short way, clang 8.
+- [ ] **thread-branches moves no way that ends in a switch, an invoke or an asm goto**
+  (`vir/thread-branches/keep-todo-way-is-a-switch`).
+- [ ] **The search for a loop to peel is quadratic** (`vir/pass/unroll-branches.cpp`): it asks `loop_contents`, which reads
+  every block of the function, before the cheap `loop_peels`; with 2,000 loops that is 34 of 53 G instructions.
+  `delete_loops_run` likewise.  Validated by the time of a function with 1,000 and with 2,000 loops.
+
 ## Inline asm limits (found by vtest asm-random, 2026-12-15)
 
 Refused with an error, not miscompiled; clang and gcc compile them.  The generator stays inside them

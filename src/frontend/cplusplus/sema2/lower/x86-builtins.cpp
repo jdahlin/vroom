@@ -253,14 +253,25 @@ X86Builtins::Value X86Builtins::mixed_operator(Expression e,
     using Kind = ::codegen::X86Operator::Kind;
     std::array<Value, 2> given;
     uint32_t i = 0;
+    /* (a gather's: the source, the address, the indices, the mask, the scale) */
+    std::array<Value, 4> gather;
     if (op.kind == Kind::Gather) {
-        auto argument = e.arguments().begin();
-        given[1] = lowering.expression(*++argument, b);
-        auto held = vectors.operand(*++argument);
-        if (!held)
-            return refuse(e, "lowering an operator on this vector");
-        given[0] = b.load_vector(held->at, vectors.integer_register(held->size),
-                                 held->align);
+        for (Expression argument : e.arguments()) {
+            if (i == gather.size())
+                break;
+            if (i == 1) {
+                gather[i] = lowering.expression(argument, b);
+            } else if (i == 2 || op.masked) {
+                auto held = vectors.operand(argument);
+                if (!held)
+                    return refuse(e, "lowering an operator on this vector");
+                gather[i] = b.load_vector(held->at,
+                                          vectors.integer_register(held->size),
+                                          held->align);
+            }
+            i++;
+        }
+        i = 0;
     }
     for (Expression argument : e.arguments()) {
         if (i == op.operands)
@@ -279,10 +290,16 @@ X86Builtins::Value X86Builtins::mixed_operator(Expression e,
     const vir::Type type = vectors.integer_register(layout->size);
     Value to = destination(e, into);
     Value made;
+    /* (_mm256_undefined_ps needs AVX alone, where no register holds 32 bytes) */
+    if (op.kind == Kind::Zero && type == vir::Type::Void) {
+        b.fill(to, layout->alignment, 0, layout->size);
+        return to;
+    }
     if (op.kind == Kind::Zero)
         made = b.splat_lanes(type, b.integer(vir::Type::I64, 0));
     else if (op.kind == Kind::Gather)
-        made = b.x86_gather(type, given[0], given[1], op.code);
+        made = b.x86_gather(type, op.code, gather[2], gather[1], gather[0],
+                            gather[3]);
     else
         made = b.x86(type, given[0], given[1], op.code);
     b.store_vector(to, made, layout->alignment);

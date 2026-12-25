@@ -1,0 +1,35 @@
+; FORMAT: diff
+-; PASSES: canon,tested-values
+-; CHANGES: yes
+-; two numbers, each by its own test
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
+-func @f %s {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+b0:
+-  v1:i64 = param 0.0
+-  v2:i64 = param 1.0
+-  v3:i32 = icmp.eq v2, 5
+-  brif v3, b1, b2
++  v0:i64 = param 0.0
++  v1:i64 = param 1.0
++  v2:i32 = icmp.eq v1, 5
++  brif v2, b1, b3
+b1:
+-  v4:i32 = icmp.eq v1, 6
+-  brif v4, b3, b2
++  v3:i32 = icmp.eq v0, 6
++  brif v3, b2, b3
++b2:
++  v4:i64 = shl 6, 5
++  ret v4
+b3:
+-  v5:i64 = shl v1, v2
+-  ret v5
+-b2:
+  ret 0:i64
+}
++; pass tested-values @f: changed, 2 instructions

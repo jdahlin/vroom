@@ -280,8 +280,6 @@ Template:
 - **Structure**: the epilogue as a block of the layout, so that whoever asks for the next block
   gets it.
 
-
-
 ### 2026-12-24 A store in front of an asm goto is lost when the fall-through stores again
 - **Symptom**: arm64, `-O1` and up, both analyses: a local kept in its stack slot has its old
   value behind the label of an `asm goto`.  Found by random programs, not by a project; the

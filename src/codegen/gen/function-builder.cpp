@@ -935,10 +935,16 @@ Value FunctionBuilder::x86_dot(vir::Type t, uint32_t flag, Value a, Value b,
     return emit<vir::Op::X86Dot>(t, flag, a, b, c);
 }
 
-Value FunctionBuilder::x86_gather(vir::Type t, Value indices, Value base,
-                                  uint32_t code)
+Value FunctionBuilder::x86_gather(vir::Type t, uint32_t flags, Value indices,
+                                  Value base, Value source, Value mask)
 {
-    return emit<vir::Op::X86Gather>(t, 0, indices, base, code);
+    if (!mask)
+        return emit<vir::Op::X86Gather>(t, flags, indices, base);
+    Value lanes = emit<vir::Op::X86GatherMask>(t, flags, indices, base, mask);
+    uint32_t blend = vir::VirInsnFlagDotBlend;
+    if (flags & vir::VirInsnFlagGatherQwords)
+        blend = vir::VirInsnFlagDotBlendPd;
+    return x86_dot(t, blend, source, lanes, mask);
 }
 
 FunctionBuilder::Words FunctionBuilder::shift_words(bool left, bool is_signed,
