@@ -9,12 +9,15 @@
 #include <array>
 #include <stdint.h>
 #include <stdio.h>
+#include <string_view>
 #include <unistd.h>
 #include "common/attributes.h"
 #include "common/cmdlib.h"
 #include "frontend/cplusplus/compile.h"
+#include "frontend/rust/compile.h"
 #include "driver/options-help.h"
 #include "driver-internal.h"
+#include "ld/usage.h"
 
 namespace driver
 {
@@ -441,13 +444,26 @@ bool handle_configuration(Job *job, const char *a, const char *val)
     return true;
 }
 
+/* --extern, --extern-edition and --extern-cfg, kept in their order */
+bool handle_extern(Job *job, const char *a, const char *val)
+{
+    const std::string_view option = a;
+    auto kind = rust::ExternalOption::Path;
+    if (option.starts_with("--extern-edition"))
+        kind = rust::ExternalOption::Edition;
+    else if (option.starts_with("--extern-cfg"))
+        kind = rust::ExternalOption::Condition;
+    const char first = static_cast<char>(kind);
+    driver::buffer_append(&job->rust_externals, &first, 1);
+    driver::buffer_append(&job->rust_externals, val, strlen(val) + 1);
+    return true;
+}
+
 bool handle_edition(Job *job, const char *a, const char *val)
 {
-    for (const int year : {2015, 2018, 2021, 2024}) {
-        if (atoi(val) == year && strlen(val) == 4) {
-            job->rust_edition = year;
-            return true;
-        }
+    if (strlen(val) == 4 && rust::is_edition(atoi(val))) {
+        job->rust_edition = atoi(val);
+        return true;
     }
     dprintf(job->errfd, "error: invalid value '%s' in '%s'\n", val, a);
     return false;
@@ -936,6 +952,8 @@ constexpr auto option_defs = std::to_array<OptionDef>({
              1),
     opt_flag(OptionGroup::Modes, "-Wl,--version", nullptr, &Job::linker_version,
              1, true),
+    opt_flag(OptionGroup::Modes, "-Wl,--help", nullptr, &Job::linker_version, 2,
+             true),
     opt_help(OptionGroup::Modes, "--explain", "ID",
              "Show a detailed explanation of diagnostic ID."),
     opt_fn(OptionGroup::Modes, "--fix", nullptr,
@@ -1037,6 +1055,16 @@ constexpr auto option_defs = std::to_array<OptionDef>({
     opt_fn(OptionGroup::Language, "--cfg", "SPEC",
            "Set a condition of a Rust crate's #[cfg]: name or name=\"value\".",
            ArgKind::EqualsOrSeparate, handle_configuration),
+    opt_fn(OptionGroup::Language, "--extern", "NAME=FILE",
+           "Compile the Rust crate whose root is FILE with this one, which "
+           "knows it as NAME.  A crate comes after those it uses.",
+           ArgKind::EqualsOrSeparate, handle_extern),
+    opt_fn(OptionGroup::Language, "--extern-edition", "NAME=EDITION",
+           "Set the edition of the crate that --extern named.",
+           ArgKind::EqualsOrSeparate, handle_extern),
+    opt_fn(OptionGroup::Language, "--extern-cfg", "NAME=SPEC",
+           "Set a condition, as --cfg does, of the crate that --extern named.",
+           ArgKind::EqualsOrSeparate, handle_extern),
     opt_fn(OptionGroup::Language, "-fexceptions", nullptr,
            "Enable exception handling.", ArgKind::Flag, handle_exceptions),
     opt_fn(OptionGroup::Language, "-fno-exceptions", nullptr,
@@ -2106,8 +2134,10 @@ VPRIV int cmdline_check(driver::Job *job, int outfd)
         return 1;
     }
     if (!job->main_file && job->linker_version) {
-        dprintf(outfd, "vld (vroom) LLD 23.1.4 (compatible with GNU "
-                       "linkers)\n");
+        const char *text = ld::version_text;
+        if (job->linker_version == 2)
+            text = ld::help_text;
+        dprintf(outfd, "%s", text);
         job->status = 0;
         return 1;
     }

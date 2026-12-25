@@ -253,6 +253,7 @@ struct Definitions;
 /* reference.visibility: where an item or field may be named: anywhere, or in
    the module `in` and those inside it */
 struct Module;
+struct MacroCrate;
 struct Visibility {
     Module *in = nullptr;
     bool is_public() const
@@ -261,10 +262,17 @@ struct Visibility {
     }
 };
 
+/* what --cfg says holds: name, or name = "value" */
+struct Condition {
+    Name name;
+    bool has_value = false;
+    List<uint8_t> value;
+};
+
 /* a module, or a block, whose items hide those around it
    (reference.items.mod, .names.scopes.items) */
 struct Module {
-    Name name;
+    Name name; /* a crate's too, for one that --extern names */
     Location at;
     Module *parent = nullptr; /* null: a crate's root */
     Visibility visibility;
@@ -274,6 +282,14 @@ struct Module {
     /* its crate's: in 2015 a path may begin at the crate's root, and until 2024
        a block's last temporaries outlive its variables */
     uint32_t edition = 2024;
+    /* a crate's: what --cfg says holds in it */
+    List<Condition> conditions;
+    /* ... the names that `extern crate a as b;` gives crates, everywhere in it
+       (reference.names.preludes.extern) */
+    Module *crates = nullptr;
+    /* ... its #[macro_use] extern crates, the last first */
+    const MacroCrate *macro_crates = nullptr;
+    uint32_t recursion_limit = 128; /* #![recursion_limit = "128"] */
     bool is_block = false;
     /* a block's with items: how its items' symbols differ from others' */
     uint32_t number = 0;
@@ -352,7 +368,10 @@ struct Path {
     Location at;
     /* where it is written */
     Module *scope = nullptr;
-    bool is_global = false; /* ::std::fmt */
+    /* ::std::fmt, and in 2015 what a `use` names */
+    bool is_global = false;
+    /* an `extern crate`'s: only a crate's name, or `self` */
+    bool is_crate = false;
     /* what a first segment `crate` is, if it was $crate: the macro's crate */
     Module *macro_crate = nullptr;
     /* <T>::f: the segments follow this type */

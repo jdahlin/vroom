@@ -1,0 +1,3 @@
+crates/broken.rs:2:5: error: mismatched types: expected `u32`, found `&str` [E0308]
+    2 |     "no number"
+      |     ^

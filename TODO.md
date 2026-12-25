@@ -44,11 +44,11 @@ by its effect, whoever found it and however sure it is.
   before `extern "C" int foo(int)`, both analyses warn for the first and leave the second named `foo`; clang names it `bar`.
 - [ ] **R24-107 [R] x86-64: the address spaces 256 to 258 (`__seg_gs`, `__seg_fs`, `%ss`) and 270 to 272 are refused** in C, and
   the attribute in C++.  They were dropped in C, so an access went without its segment.  A Linux x86-64 kernel needs them.
-- [ ] **R24-103 [P] C++: names still exported under `#pragma GCC visibility push(hidden)`** that clang hides.  Both analyses:
+- [ ] **R24-103 [P] C++: names still exported under `#pragma GCC visibility push(hidden)`** that clang hides:
   a class first named by a friend declaration inside the region (`struct H { friend struct FS; };`, `FS` defined after it);
   a specialization outside it whose argument is hidden, `&hidden_var` or a class template (`tv<&hidden_var>()`,
   `tt<HT>()`).  Also: a function first declared by a friend declaration, and a class first named in a parameter
-  (`void par(struct PS *);`).  Both also: a specialization with a hidden type in a function type (`f<void(H)>()`) or a
+  (`void par(struct PS *);`).  Also: a specialization with a hidden type in a function type (`f<void(H)>()`) or a
   pack (`g<int, H>()`).  *Validate:* `cxx/run` symbols, `pragma-visibility-weak-extname.cpp`.
 - [ ] **R24-104 [P] `-O1 -g`: a value the debugger could have is optimized out**: in `long v = *(unsigned char *)p; int w = v;`
   `v` is shown as `<optimized out>` and `w` is right.  The load now has `w`'s type, and a register would hold `v` too, but
@@ -89,10 +89,8 @@ by its effect, whoever found it and however sure it is.
   `decltype(void(T::hidden))` with `v = 1`, and `C::hidden` private, `Sees<C>::v` is 1 inside a member or friend of `C` (0 with
   clang and GCC), and 1 from then on everywhere.  The arguments of a partial specialization are substituted with the access of
   the place that asked.  *Validate:* a `cxx/run` program whose value tells.
-- [ ] **R24-110 [R] Symbols that differ from clang's**, so that they do not link with its objects.  First analysis:
-  `std::visit`'s return type has `EOSF_` where clang has `EOSG_` (libstdc++), and `decltype(t.n, A())` is `cl1AE` for
-  `cv1A_E`.  `requires Sm<decltype(a)>` of a generic lambda is `SmIS1_E` for `SmIDtfp_EE`.  First analysis: `decltype(vz<T>)` in a
-  signature is `DT2vzIS0_EE` for `Dt2vzIS0_EE`.  Reported by a reviewer,
+- [ ] **R24-110 [R] Symbols that differ from clang's**, so that they do not link with its objects.
+  `requires Sm<decltype(a)>` of a generic lambda is `SmIS1_E` for `SmIDtfp_EE`.  Reported by a reviewer,
   not reproduced: a member function of a local class in a non-template `auto` function has a tag that clang leaves out.
 - [ ] **R24-126 [R] sema2: more symbols that differ from clang's**, all in signatures.  A constant argument of a concept-id keeps
   its conversion: `Sz<T, (int)sizeof(char)>` is `XcvLm1EE` with `i` for clang's `Li1E`, `Cp<T, fn>` has an `X..E` around the function,
@@ -136,6 +134,18 @@ by its effect, whoever found it and however sure it is.
   nothing calls uses, `inline int g() { return C<int>::v; }`: its definition is required ([temp.inst]/4), and clang runs its
   initialization.  And `template <> inline int v<int> = f();`, which is no implicit instantiation, when nothing uses it.  *Validate:*
   `cxx/run/temp.inst-unneeded-static-members.cpp` as it was at `289b103f21`.
+- [ ] **R24-151 [R] vlink: version scripts, from the review of #1650.**  A name in a version script that no symbol has is
+  silent (lld: "symbol not defined"), with `--no-undefined-version` too, which hides a misspelled quoted C++ name.
+  `.symver f@V1` and `f@@V2` with `local: *` give an empty `.dynsym` and status 0.  An `extern "C++"` pattern does not
+  match a symbol the demangler gives up on: expressions, `decltype`, `requires`, floating literals, `Tt`, templates of
+  conversion functions.  Plain names are compared one by one (20,000 names on 50,000 symbols: 3 s; lld's whole link
+  0.03 s): a table.  With `--gc-sections` an `--as-needed` library that only dropped code uses stays in `DT_NEEDED`, and
+  a dropped definition stays in `.symtab`; a dropped function's LSDA in a `SHF_LINK_ORDER` section is kept (lld's FDE rule
+  asks for that flag); an undefined symbol that only `.eh_frame` refers to is reported without its place; a static
+  executable with `-E` keeps every definition (lld does not).  Each with a `vlink-names` test.
+- [ ] **R24-152 [R] An allocation that fails is used unchecked** in about fifty places left: `malloc`, `calloc` or
+  `realloc` without `common::allocated` (`frontend/c/replay.cpp`, `frontend/pp/macro-dump.cpp`, `driver/`, `diag/`,
+  `arch/*/codegen`).  The stress case `cxx-address-space-every` meets those of an ordinary compile only.
 - [ ] **R24-125 [R] C++: an ABI tag of a variable is missing from the name of a closure in its initializer**:
   `[[gnu::abi_tag("t3")]] inline int iv = ret([] { return 1; });` names the closure `2ivM...`; clang has `2ivB2t3M...`.
   *Validate:* `cxx/mangle/closure-member-initializer.cpp`.
@@ -212,7 +222,9 @@ by its effect, whoever found it and however sure it is.
   `src/test/cxx/{apple,mangle-ms,target}`, `asm-shape/a64-apple-sema2-packed-aggregates.cpp`,
   `asm-shape/x64-windows-long-double-libcalls.cpp`; the cross jobs of `msvc.yml`.
 - [ ] **R24-155 A shared header prefix for C++** (`-fcxx-prefix=`, `vbuild --shared-prefix`), on sema2: what made Skia's
-  library build in 6 s (doc/PLAN-cxx-prefix.md).  *Validate:* `src/test/cxx/prefix` and `suite-cxx-prefix.cpp` of `289b103f21`.
+  library build in 6 s (doc/PLAN-cxx-prefix.md).  What it stood on has no caller now: `pp::main_enter` and
+  the frozen prefix in `frontend/pp/translation-unit.cpp`, `share_from` in the lexer and parser, `stable-array.h`'s
+  snapshots.  Use it or delete it.  *Validate:* `src/test/cxx/prefix` and `suite-cxx-prefix.cpp` of `289b103f21`.
 - [ ] **R24-156 Rules of C++98 to C++17 that sema2 lacks.**  A dynamic exception specification that names types is refused
   (`std::unexpected` is not called); C++98's implicit copies, value-initialization and explicit instantiation in another
   namespace follow C++20.  `<functional>`, `<regex>` and others are refused at C++17 (R24-143).  Of every tenth program of
@@ -1058,6 +1070,13 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   *Validate:* T11 rows.
 
 ## Tier 4: quality
+
+- [ ] **T-integer-address-modes An address computed as an integer uses fewer addressing modes.**
+  `*(int *)((unsigned long)g + d * 4)` takes a `shl` that `g[d]` folds into the scale (x86-64), and two
+  accesses at `x + 12` and `x + 16` a `lea` each.  arm64 folds the constant (`asm-shape/a64-integer-address-offset.c`)
+  but not an index.  The other folds match `ptradd` only; they may look through `i2p(add)`, since nothing reads
+  provenance behind them.
+  *Validate:* `asm-shape` cases for both.
 
 - [ ] **arm64 computes `fmin` and `fmax` with two compares and two selects** (`vir/pass/math-calls.cpp`):
   clang has one `fminnm`.  `fmin(+0.0, -0.0)` is +0 here and -0 with clang; C11 F.10.9.2 allows

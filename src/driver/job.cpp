@@ -361,6 +361,8 @@ static int job_compile_rust(const driver::Job *job, pp::Context *p,
     if (job->rust_configuration.length)
         o.configuration = {job->rust_configuration.data,
                            job->rust_configuration.length};
+    if (job->rust_externals.length)
+        o.externals = {job->rust_externals.data, job->rust_externals.length};
     if (job->rust_edition)
         o.edition = static_cast<uint32_t>(job->rust_edition);
     int failed = rust::compile(o, p, &co);
@@ -971,6 +973,7 @@ static void job_cleanup(driver::Job *job, port::JobRegion *br)
     driver::buffer_free(&job->include_text);
     driver::buffer_free(&job->include_macros_text);
     driver::buffer_free(&job->rust_configuration);
+    driver::buffer_free(&job->rust_externals);
     port::job_region_pool_give(&driver::buffer_pool, br);
     driver::buffer_region = nullptr;
     driver::object_state_release();
