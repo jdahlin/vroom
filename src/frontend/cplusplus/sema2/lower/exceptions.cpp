@@ -395,7 +395,7 @@ void Lowering::retire(uint32_t index)
 
 void Lowering::constructed(Type type, Value at, Optional<BaseSubobject> base)
 {
-    if (!back_end.exceptions() || trivially_destructible(type))
+    if (!guards_parts() || trivially_destructible(type))
         return;
     LiveObject made{.of = type, .at = at, .unwinding_only = true};
     made.base = base;

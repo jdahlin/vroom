@@ -814,6 +814,7 @@ constrained-placeholder	compiles
 constrained-special-member-declared	compiles
 constraint-call-in-unevaluated-operand	compiles
 constraint-lookup-in-class-definition	compiles
+constructible-nested-class-of-specialization	compiles
 constructor-braced-argument-copy-list	compiles
 constructor-default-arguments	compiles
 constructor-defined-after-specialization	compiles
@@ -908,6 +909,8 @@ dcl.fct-abbreviated-friend	compiles
 dcl.fct-abbreviated-template-parameter-pack	compiles
 dcl.fct.abbreviated-nested	compiles
 dcl.fct.def.coroutine-body	compiles
+dcl.fct.def.coroutine-destroyed-inside	compiles
+dcl.fct.def.coroutine-destroyed-inside-exceptions	compiles
 dcl.fct.def.coroutine-exceptions	compiles
 dcl.fct.def.default-out-of-class-member-template-subobject	compiles
 dcl.fct.def.default-ref-qualified-assignment	compiles

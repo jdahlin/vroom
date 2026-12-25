@@ -256,6 +256,10 @@ by its effect, whoever found it and however sure it is.
   is accepted; `[*this] noexcept(...decltype((m))...)` and `[t]() noexcept(...decltype((t))...)` in a template are not const.
   `reference-member-default-used` has lost clang's note on the implicit constructor of `Derived`, and
   `static-member-initializer-instantiated` says "explicitly-specified" of deduced arguments.
+- [ ] **R24-150 [P] sema2: coroutines, from the review of #1649.**  The code for destroying a coroutine grows with live
+  objects times suspension points (800 objects: 4.2 MB, clang 1.4 MB).  `(co_yield a, ...)`, a fold expression over a
+  yield, is refused by the parser.  `alloca` in a coroutine is refused with a message about variable length arrays.
+  Each with a run test.
 - [ ] **R24-149 [R] sema2: from the review of #1648.**  `__builtin_clear_padding` leaves the padding of `_BitInt(9)`, `_BitInt(65)`,
   `_Complex long double` and a three-lane vector's fourth lane.  In a generic lambda, `decltype` of a structured binding of the
   template around it is refused.  Each with a run test.

@@ -1123,9 +1123,12 @@ void lowering_check(const SemaRun &r, int index, const char *dir,
             !exception_handling_symbol(expected.v[i]))
             kept.add() = expected.v[i];
     Array<char *> extra, missing;
-    /* (clang splits a coroutine by a pass that drops code not reached, -O0 or not, and what only it uses) */
+    /* (clang splits a coroutine by a pass that drops code not reached, -O0 or not: what only it calls of the
+       Promise or promise_type) */
     for (int i = 0; i < made.n; i++)
-        if (!coroutines && !in_list(kept, made.v[i]))
+        if (!in_list(kept, made.v[i]) &&
+            !(coroutines && (strstr(made.v[i], "romise") ||
+                             exception_handling_symbol(made.v[i]))))
             extra.add() = made.v[i];
     for (int i = 0; i < kept.n; i++)
         if (!in_list(made, kept.v[i]))

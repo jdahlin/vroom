@@ -429,7 +429,7 @@ void Lowering::destroy(Type type, Value at, FunctionBuilder &b)
 Optional<Value> Lowering::guard_elements(Type element, Value at,
                                          FunctionBuilder &b)
 {
-    if (!back_end.exceptions() || trivially_destructible(element))
+    if (!guards_parts() || trivially_destructible(element))
         return none_value;
     element = element.element_type();
     Value extent = b.slot(8, 8);

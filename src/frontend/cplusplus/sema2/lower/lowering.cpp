@@ -2109,6 +2109,20 @@ void Lowering::variant_visibility(Symbol made, Optional<Function> f, Class c)
         give_visibility(made, visibilities.of_implicit_member(c));
 }
 
+/* what code is made for `made`, and where: a coroutine's parts are as it is */
+void Lowering::code_attributes(const SymbolAttributes &asked, Symbol made)
+{
+    size_t length = 0;
+    if (asked.section) {
+        const char *name = context.spelling(*asked.section, &length);
+        back_end.section(made, name, length);
+    }
+    if (asked.target) {
+        const char *features = context.spelling(*asked.target, &length);
+        back_end.target_features(made, features, length);
+    }
+}
+
 void Lowering::symbol_attributes(Declaration entity, Symbol made)
 {
     SymbolAttributes asked = asked_of(entity);
@@ -2121,7 +2135,6 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
         give_visibility(made, visibilities.of_entity(entity, asked));
     if (asked == SymbolAttributes())
         return;
-    size_t length = 0;
     if (asked.weak || (asked.weak_import && !entity.is_defined()))
         back_end.weak(made);
     if (asked.selectany && entity.is_defined())
@@ -2136,14 +2149,7 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
                "a thread_local variable the linker retains");
     if (asked.tls_model != ThreadModel::Unsaid)
         back_end.thread_model(made, asked.tls_model);
-    if (asked.section) {
-        const char *name = context.spelling(*asked.section, &length);
-        back_end.section(made, name, length);
-    }
-    if (asked.target) {
-        const char *features = context.spelling(*asked.target, &length);
-        back_end.target_features(made, features, length);
-    }
+    code_attributes(asked, made);
     if (asked.always_inline)
         back_end.always_inline(made);
     if (entity.is_defined() && (asked.before_main || asked.after_main))

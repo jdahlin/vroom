@@ -57,10 +57,26 @@ Template:
 | Every record that can leave a block ends it, in the record's own description, so that no pass has to know which text jumps | 2026-12-24 (store in front of an asm goto) | open: the arm64 lowering marks the place with a label |
 | Which bytes of a value an instruction reads is one question, answered from the reader's own type, for every rule that leaves bytes unmade | 2026-12-25 (upper half of a splat) | open |
 | Each reason a pass has to refuse has a fixture that was seen to change without it | 2026-12-25 (byte and int latches) | open |
+| What is alive is one list; each way out (return, exception, a suspended coroutine's destruction) says what it skips, and recording an entry never depends on which ways out exist | 2026-12-25 (coroutine destroyed inside) | open |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
 
 ## Entries
+
+### 2026-12-25 A coroutine destroyed inside an object being made leaks its parts
+- **Symptom**: `destroy()` of a coroutine suspended between two elements of an aggregate, an array, a braced list, a
+  lambda's captures or a `new T[2]{...}` did not call the destructors of the elements already made; sema2, at every
+  level and target, with and without exceptions.
+- **Reduced**: `Task f() { T a[2] = {T(1), T(co_await x)}; }`, destroyed at the `co_await`: `~T` never ran.
+- **Root cause**: the parts of an object not whole yet are recorded for unwinding only, and the destroy path skipped
+  such entries; without exceptions they were not recorded at all.  An exception was assumed to be the only way out of
+  the middle of an initialization.
+- **Why nothing caught it**: `cxx-run`'s coroutine tests were destroyed at a statement of their own, never inside an
+  initializer.  Found by the review of #1649.
+- **Fix and test**: `Lowering::guards_parts`, `destroy_live`'s `suspended`;
+  `cxx/run/dcl.fct.def.coroutine-destroyed-inside{,-exceptions}`, which expect clang's output.
+- **Class**: a new one: a way out of a region that the list of live objects does not know.
+- **Structure**: one list of what is alive, recorded whatever the ways out are; each way out names what it skips.
 
 ### 2026-12-25 An empty member one byte too far behind a base's virtual empty base (sema2)
 - **Symptom**: found in review: `offsetof(D, e)` was 9, clang's 8: another layout than an object file of clang's has.
