@@ -201,6 +201,12 @@ void MicrosoftMangler::address(ConstantAddress address, Type of)
                "the address of a subobject in a Microsoft name");
         return;
     }
+    if (auto object = named.as_variable();
+        object && object->parameter_object()) {
+        text("1");
+        parameter_object(*object);
+        return;
+    }
     text("1?");
     name(named);
     if (auto function = named.as_function())
@@ -210,7 +216,7 @@ void MicrosoftMangler::address(ConstantAddress address, Type of)
 }
 
 /* [msvc.template]: of a class of the single or multiple inheritance model;
-   the wider models and a virtual function wait for the virtual tables */
+   the wider models and a virtual function are refused */
 void MicrosoftMangler::member_address(MemberPointerType of, Declaration member)
 {
     Class c = *of.class_type().as_class();
@@ -391,6 +397,7 @@ void MicrosoftMangler::parameter_object(Variable object)
     text("??__N");
     object_value(object.type().unqualified(), *object.parameter_object(), 1,
                  true);
+    text("@");
 }
 
 } // namespace cplusplus::sema2

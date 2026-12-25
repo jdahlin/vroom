@@ -18,7 +18,7 @@ SymbolName::Chosen SymbolName::chosen(Context &context, common::Buffer *out)
 static MicrosoftStructor microsoft_structor(Class of, StructorSymbol which)
 {
     if (which == StructorSymbol::Deleting)
-        return MicrosoftStructor::ScalarDeleting;
+        return MicrosoftStructor::VectorDeleting;
     if (which == StructorSymbol::Complete && of.has_virtual_bases())
         return MicrosoftStructor::Complete;
     return MicrosoftStructor::Base;

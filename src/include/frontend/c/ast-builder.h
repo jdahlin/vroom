@@ -420,11 +420,13 @@ uint32_t ast_builder_string(cc::Unit *unit, cc::AstQualifiedType element,
                             const void *bytes, uint32_t count, uint8_t size,
                             uint8_t kind);
 /* the bytes of variable s (size of them, the rest of its type zero) and the
-   addresses stored in them, with no initializer tree */
+   addresses stored in them, with no initializer tree; `before`:
+   RawData::before */
 void ast_builder_symbol_raw_data(cc::Unit *unit, uint32_t s,
                                  const uint8_t *bytes, uint32_t size,
                                  const cc::RawRelocation *relocations,
-                                 uint32_t relocation_count);
+                                 uint32_t relocation_count,
+                                 uint32_t before = 0);
 /* ... with no addresses */
 inline void ast_builder_symbol_raw_data(cc::Unit *unit, uint32_t s,
                                         const uint8_t *bytes, uint32_t size)

@@ -8,10 +8,10 @@ the applicable test suites. MSVC on the Windows VM is the reference for ABI
 and behavior; clang's MSVC target is a second oracle. The product must not
 require clang or LLVM at runtime.
 
-**State (2026-12-25): C++ on sema2 makes code for Windows, without virtual tables and exceptions.**  Microsoft's names
+**State (2026-12-25): C++ on sema2 makes code for Windows, without exceptions.**  Microsoft's names
 (`sema2/lower/microsoft-*.cpp`, SPEC-msvc-mangling.md), member functions' class results, constructors' and destructors'
-symbols and results, and array cookies are made and tested; what needs a virtual table, RTTI, an object with a virtual base, a
-landing pad or a dynamic `thread_local` is refused (`src/test/cxx/target/msvc-refused.cpp`).  Those were written on the first
+symbols and results, array cookies, class layout (SPEC-msvc-layout.md), virtual tables, thunks and type information are made
+and tested; what needs a landing pad or a dynamic `thread_local` is refused (`src/test/cxx/target/msvc-refused.cpp`).  Those were written on the first
 C++ analysis, which is deleted; with it a self-hosted `v++` was made (last at commit `289b103f21`, with its tests).
 What is left is in TODO.md, R24-167.
 The stages below record what was done then.

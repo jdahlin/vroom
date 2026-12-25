@@ -342,13 +342,22 @@ void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
         out.add(pointer, false);
     if (out.result_after_object)
         out.add(pointer, false);
-    if (shape.vtt)
-        out.add(pointer, false);
+    using Hidden = CallShape::Hidden;
+    bool last = shape.hidden == Hidden::MostDerived && !shape.variadic;
+    Passed hidden = pointer;
+    if (shape.hidden != Hidden::Vtt)
+        hidden.scalar = Scalar::I32;
+    if (shape.hidden != Hidden::None && !last) {
+        out.hidden_group = out.groups.size();
+        out.add(hidden, false);
+    }
     OwnedArray<Passed> parameters;
     for (const CallShape::Taken &taken : shape.parameters) {
         Passed p;
         if (!passed_as(taken.type, false, p)) {
             out.described = Described::WithoutParameters;
+            if (last)
+                out.described = Described::Nothing;
             return;
         }
         parameters.append(p);
@@ -359,6 +368,10 @@ void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
         out.add(parameters[i++], taken.unnamed);
         if (taken.object_size)
             out.add({.scalar = Scalar::U64}, taken.unnamed);
+    }
+    if (last) {
+        out.hidden_group = out.groups.size();
+        out.add(hidden, false);
     }
 }
 

@@ -54,20 +54,21 @@ static bool names_incomplete_class(Type type)
 Symbol Lowering::type_info(Type type)
 {
     type = context.unqualified(type);
-    if (context.microsoft_layout()) {
-        Location at = context.location(context.translation_unit);
-        if (lowered)
-            at = lowered->where();
-        refuse(at, "expr.typeid", "a type_info of Microsoft's ABI");
-        return library_function("__cxa_bad_typeid");
+    auto c = type.as_class();
+    if (c && context.microsoft_layout()) {
+        if (!symbols_of(*c).typeinfo)
+            symbols_of(*c).typeinfo = type_descriptor(type);
+        return *symbols_of(*c).typeinfo;
     }
-    if (auto c = type.as_class(); c && type.is_complete())
+    if (c && type.is_complete())
         return typeinfo_symbol(*c);
     for (const TypeInfoSymbol &made : type_infos)
         if (made.type == type)
             return made.symbol;
     Symbol made;
-    if (in_the_runtime_library(type)) {
+    if (context.microsoft_layout()) {
+        made = type_descriptor(type);
+    } else if (in_the_runtime_library(type)) {
         OwnedBuffer name;
         TypeInfoName(context, type).symbol(itanium::Terminal::TITypeinfo, name);
         made = back_end.declared_bytes(name.data(), name.size(), 16, 8);
@@ -266,20 +267,31 @@ Value Lowering::type_information(Expression e, FunctionBuilder &b)
     auto object = e.identified_object();
     if (!object || !e.identifies_dynamic_type())
         return b.symbol_address(type_info(e.identified_type()).reference());
-    if (itanium_alone(e.where(), "expr.typeid",
-                      "the dynamic type of an object by Microsoft's ABI"))
-        return b.integer(vir::Type::Ptr, 0);
     Value at = address(*object, b);
-    if (object->kind() == ExpressionKind::Indirection) {
+    /* (Microsoft's __RTtypeid throws for a null pointer) */
+    Class c = *object->type().as_class();
+    bool microsoft = context.microsoft_layout();
+    if (object->kind() == ExpressionKind::Indirection &&
+        (!microsoft || !c.has_leading_table_pointer())) {
         BlockLabel null = b.label();
         BlockLabel made = b.label();
         b.branch_if(
             b.compare(Compare::Eq, at, b.integer(vir::Type::Ptr, 0), false),
             null, made);
         b.place(null);
-        runtime_call("__cxa_bad_typeid", {}, none_value, true, b);
+        if (microsoft)
+            runtime_call("__RTtypeid", {{b.integer(vir::Type::Ptr, 0)}},
+                         Scalar::Ptr, true, b);
+        else
+            runtime_call("__cxa_bad_typeid", {}, none_value, true, b);
         b.trap();
         b.place(made);
+    }
+    if (microsoft) {
+        Value offset{};
+        std::array<Value, 1> given = {polymorphic_part(c, at, offset, b)};
+        return runtime_call("__RTtypeid", {given.data(), given.size()},
+                            Scalar::Ptr, true, b);
     }
     Value table = b.load({.address = at, .scalar = Scalar::Ptr, .align = 8});
     return b.load({.address = b.offset(table, int64_t{-8}),
@@ -293,9 +305,6 @@ Value Lowering::type_information(Expression e, FunctionBuilder &b)
    __cxa_bad_cast where it finds no object */
 Value Lowering::dynamic_cast_value(Expression e, FunctionBuilder &b)
 {
-    if (itanium_alone(e.where(), "expr.dynamic.cast",
-                      "a dynamic_cast by Microsoft's ABI"))
-        return b.integer(vir::Type::Ptr, 0);
     bool reference = !e.is_prvalue();
     Expression operand = e.operand();
     Type source = operand.type();
@@ -317,7 +326,24 @@ Value Lowering::dynamic_cast_value(Expression e, FunctionBuilder &b)
         b.branch_if(b.compare(Compare::Ne, object, null, false), given, done_);
         b.place(given);
     }
-    if (target.is_void()) {
+    if (context.microsoft_layout()) {
+        /* (__RTDynamicCast throws std::bad_cast of a reference) */
+        Value offset{};
+        object = polymorphic_part(*source.as_class(), object, offset, b);
+        std::array<Value, 5> given = {
+            object, b.convert(offset, Scalar::I64, Scalar::I32), object, object,
+            b.integer(vir::Type::I32, static_cast<int64_t>(reference))};
+        const char *name = "__RTCastToVoid";
+        uint32_t count = 1;
+        if (!target.is_void()) {
+            name = "__RTDynamicCast";
+            count = given.size();
+            given[2] = b.symbol_address(type_info(source).reference());
+            given[3] = b.symbol_address(type_info(target).reference());
+        }
+        b.store(result, runtime_call(name, {given.data(), count}, Scalar::Ptr,
+                                     reference, b));
+    } else if (target.is_void()) {
         Value table =
             b.load({.address = object, .scalar = Scalar::Ptr, .align = 8});
         Value top = b.load({.address = b.offset(table, int64_t{-16}),

@@ -146,10 +146,6 @@ void MicrosoftMangler::implicit_member_symbol(Class c, bool destructor,
             code = "??_D";
             type = "XXZ";
             break;
-        case MicrosoftStructor::ScalarDeleting:
-            code = "??_G";
-            type = "PEAXI@Z";
-            break;
         case MicrosoftStructor::VectorDeleting:
             code = "??_E";
             type = "PEAXI@Z";
@@ -165,6 +161,138 @@ void MicrosoftMangler::implicit_member_symbol(Class c, bool destructor,
     else
         text("QEAA");
     text(type);
+    shorten(out, first);
+}
+
+/* ---- [msvc.table] ---- */
+
+void MicrosoftMangler::signed_number(int64_t value)
+{
+    auto magnitude = static_cast<uint64_t>(value);
+    if (value < 0)
+        magnitude = -magnitude;
+    number(magnitude, value < 0);
+}
+
+void MicrosoftMangler::word(int64_t value)
+{
+    number(static_cast<uint32_t>(value));
+}
+
+void MicrosoftMangler::table_symbol(MicrosoftTable table, Class c,
+                                    CheckedSpan<const Class> path)
+{
+    named_at = c.where();
+    size_t first = out->n;
+    struct Row {
+        std::string_view code, storage;
+    };
+    static constexpr auto rows =
+        std::to_array<Row>({{.code = "??_7", .storage = "6B"},
+                            {.code = "??_8", .storage = "7B"},
+                            {.code = "??_R2", .storage = ""},
+                            {.code = "??_R3", .storage = ""},
+                            {.code = "??_R4", .storage = "6B"}});
+    const Row &row = rows[static_cast<size_t>(table)];
+    text(row.code);
+    name(c);
+    if (row.storage.empty()) {
+        text("8");
+    } else {
+        text(row.storage);
+        for (Class base : path)
+            name(base);
+        text("@");
+    }
+    shorten(out, first);
+}
+
+void MicrosoftMangler::type_descriptor_symbol(Type of)
+{
+    size_t first = out->n;
+    text("??_R0");
+    type(of, Qualified::Result);
+    text("@8");
+    shorten(out, first);
+}
+
+void MicrosoftMangler::base_descriptor_symbol(Class base,
+                                              const MicrosoftBase &where)
+{
+    named_at = base.where();
+    size_t first = out->n;
+    text("??_R1");
+    word(where.within);
+    signed_number(where.table_pointer);
+    word(where.table_entry);
+    number(where.flags);
+    name(base);
+    text("8");
+    shorten(out, first);
+}
+
+void MicrosoftMangler::thunk_symbol(const FunctionTableEntry &entry)
+{
+    Optional<Function> function = entry.overrider.function;
+    Class of = entry.overrider.at.of;
+    named_at = of.where();
+    size_t first = out->n;
+    if (entry.overrider.destructor) {
+        text("??_E");
+        name(of);
+    } else {
+        text("?");
+        name(*function);
+    }
+    /* (one that changes the result is public) */
+    MemberAccess access = MemberAccess::Public;
+    if (function && !entry.thunk.adjusts_result())
+        access = function->member_access();
+    std::string_view constant = "WQ", displaced = "4";
+    if (access == MemberAccess::Private) {
+        constant = "GA";
+        displaced = "0";
+    } else if (access == MemberAccess::Protected) {
+        constant = "OI";
+        displaced = "2";
+    }
+    const MicrosoftThunk &thunk = entry.thunk;
+    if (thunk.displacement && thunk.base_table) {
+        text("$R");
+        text(displaced);
+        word(thunk.base_table);
+        word(thunk.base_entry);
+        word(thunk.displacement);
+        word(thunk.this_constant);
+    } else if (thunk.displacement) {
+        text("$");
+        text(displaced);
+        word(thunk.displacement);
+        word(-thunk.this_constant);
+    } else if (thunk.this_constant) {
+        text(constant.substr(0, 1));
+        word(-thunk.this_constant);
+    } else {
+        text(constant.substr(1));
+    }
+    if (entry.overrider.destructor)
+        text("EAAPEAXI@Z");
+    else
+        function_signature(entry.covariant_of.value_or(*function));
+    shorten(out, first);
+}
+
+void MicrosoftMangler::table_call_symbol(Function function, uint32_t entry)
+{
+    Class of = *function.object_class();
+    named_at = Declaration(function).where();
+    size_t first = out->n;
+    text("??_9");
+    name(of);
+    text("$B");
+    number(entry);
+    text("A");
+    convention(function.parameters().declared().convention);
     shorten(out, first);
 }
 
@@ -451,8 +579,8 @@ void MicrosoftMangler::plain_name(Declaration entity)
         MicrosoftStructor which = MicrosoftStructor::Base;
         if (structor && Declaration(*structor) == entity)
             which = variant;
-        static constexpr std::array<std::string_view, 4> codes = {"?1", "?_D",
-                                                                  "?_G", "?_E"};
+        static constexpr std::array<std::string_view, 3> codes = {"?1", "?_D",
+                                                                  "?_E"};
         text(codes[static_cast<size_t>(which)]);
         return;
     }
