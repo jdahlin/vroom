@@ -60,6 +60,24 @@ Template:
 
 ## Entries
 
+### 2026-12-25 Rust: what the ends of a `for` loop's range leave behind is dropped in the loop
+- **Symptom**: a double free, or a lock that is released after the first iteration, at every
+  level; with no iteration, a destructor that does not run.  Found by review.
+- **Reduced**:
+  ```
+  let s = String::from("abc");
+  for i in 0..s.to_uppercase().len() { println!("{i}"); }     // free(): double free
+  for _ in 0..made(0).0 {}                                    // made(0).1 is not dropped
+  ```
+- **Root cause**: `lower_for_range` opened the loop before it evaluated the two ends, so their
+  temporaries were above the mark from which the end of the body drops what the body made.
+- **Why nothing caught it**: the loops over iterators and arrays evaluate their head first, and
+  had the tests; the ends in the tests of ranges had no destructors.
+- **Fix and test**: the ends are evaluated, then the loop is opened.
+  `rust/run/for-range-temporaries.rs`, `rust/run/core-promotion-cells.rs` (its last part).
+- **Class**: a scope that begins too early.
+- **Structure**: `open_loop` takes its mark when it is called; what is evaluated once comes first.
+
 ### 2026-12-25 sema2 called `f(A &&)` for a C where `f(const B &)` is better
 - **Symptom**: found in review: another overload is called, silently; also `f(int &&)` for an enumeration whose underlying type is
   `short` where `f(const short &)` is better.
@@ -93,24 +111,6 @@ Template:
   `cxx/run/template-argument-list-closed-by-shift-token.cpp`: a program without the fix returns the wrong value.
 - **Structure**: a tree child that stands for a part of a token and says so.  (`>=` and `>>=` no longer end a list: they are whole
   tokens, and `vm<L<int>>=8` had become a shift.)
-
-### 2026-12-25 Rust: what the ends of a `for` loop's range leave behind is dropped in the loop
-- **Symptom**: a double free, or a lock that is released after the first iteration, at every
-  level; with no iteration, a destructor that does not run.  Found by review.
-- **Reduced**:
-  ```
-  let s = String::from("abc");
-  for i in 0..s.to_uppercase().len() { println!("{i}"); }     // free(): double free
-  for _ in 0..made(0).0 {}                                    // made(0).1 is not dropped
-  ```
-- **Root cause**: `lower_for_range` opened the loop before it evaluated the two ends, so their
-  temporaries were above the mark from which the end of the body drops what the body made.
-- **Why nothing caught it**: the loops over iterators and arrays evaluate their head first, and
-  had the tests; the ends in the tests of ranges had no destructors.
-- **Fix and test**: the ends are evaluated, then the loop is opened.
-  `rust/run/for-range-temporaries.rs`, `rust/run/core-promotion-cells.rs` (its last part).
-- **Class**: a scope that begins too early.
-- **Structure**: `open_loop` takes its mark when it is called; what is evaluated once comes first.
 
 ### 2026-12-25 Rust: a reference to a value made from parts of constants
 - **Symptom**: a reference that a function returns is to its own frame, at every level.  The
