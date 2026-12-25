@@ -57,7 +57,7 @@ constexpr int internal_error_status = 70;
 int timeout_seconds = 60;
 bool isolate_all = false; /* --isolate */
 
-constexpr std::array<StressCase, 53> table = {{
+constexpr std::array<StressCase, 54> table = {{
     {.name = "paren-200k",
      .expect = Expect::Error,
      .args = "",
@@ -379,6 +379,14 @@ constexpr std::array<StressCase, 53> table = {{
      .address_space = 0,
      .main_file = "a.cpp"},
     {.name = "spill-slots-16k",
+     .expect = Expect::Ok,
+     .args = "--target=x86_64-linux-gnu -O0",
+     .pattern = nullptr,
+     .budget_seconds = 3,
+     .closed_stdout = false,
+     .address_space = 0,
+     .main_file = "a.c"},
+    {.name = "locals-120k",
      .expect = Expect::Ok,
      .args = "--target=x86_64-linux-gnu -O0",
      .pattern = nullptr,
@@ -727,6 +735,12 @@ void generate(const StressCase &c, const char *dir, const char *root)
         for (int i = 0; i < 16383; i++)
             t.addf(", int a%d", i);
         t.add(") { return a16382; }\n");
+    } else if (!strcmp(name, "locals-120k")) {
+        /* (each one's place in the frame once compared with all before it: 11 s, now 0.2 s) */
+        t.add("int f(int n) {\n");
+        for (int i = 0; i < 120000; i++)
+            t.addf("int a%d = n;\n", i);
+        t.add("return a119999; }\n");
     } else if (!strcmp(name, "errors-40k")) {
         t.add("int counter;\n");
         for (int i = 0; i < 40000; i++)
