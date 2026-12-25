@@ -587,6 +587,7 @@ class.temporary-discarded	compiles
 class.temporary-extended-through-base-subobject	compiles
 class.temporary-namespace-aggregate-argument	compiles
 class.temporary-namespace-argument	compiles
+class.temporary-not-extended	compiles
 class.temporary-pointer-to-data-member-of-prvalue-with-destructor	compiles
 class.temporary-prvalue-to-empty-base	compiles
 class.temporary-reference-member	compiles
@@ -595,6 +596,7 @@ class.temporary-static-members	compiles
 class.temporary-static-reference-member	compiles
 class.temporary-static-reference-members	compiles
 class.temporary-subobject-extends-whole	compiles
+class.temporary-subscript-extends-whole	compiles
 class.temporary-unevaluated-at-namespace-scope	compiles
 class.temporary.cast-to-reference-extended	compiles
 class.temporary.self-pointing-built-in-place	compiles
@@ -963,6 +965,7 @@ dcl.spec.auto.postponed-hidden-friend	compiles
 dcl.spec.auto.redeclared-template	compiles
 dcl.spec.auto.undeduced-use-member	compiles
 dcl.stmt-labelled-declaration-c-lowering	compiles
+dcl.struct.bind-copied-array-temporary	compiles
 dcl.struct.bind-get-by-type-overloads	compiles
 dcl.struct.bind-returned-not-moved	compiles
 dcl.struct.bind-static-array-and-friend-declarator	compiles
@@ -1081,6 +1084,7 @@ designated-initializers	compiles
 destroying-delete-aligned	compiles
 destroying-delete-inherited	compiles
 destroying-delete-sized	compiles
+destroying-delete-virtual-base-object	compiles
 destroying-delete-virtual	compiles
 destroying-delete	compiles
 destructor-constexpr-empty	compiles

@@ -457,7 +457,7 @@ void Lowering::delete_expression(Expression e, FunctionBuilder &b)
 {
     DeleteForm form = e.delete_form();
     Value object = expression(e.operand(), b);
-    Elements elements = elements_of(e.operand().type().as_pointer()->pointee());
+    Elements elements = elements_of(e.deleted_type());
     auto c = elements.of.as_class();
     auto complete = context.layout(elements.of);
     BlockLabel work = b.label();
@@ -625,7 +625,12 @@ void Lowering::free_object(Class c, Value object, FunctionBuilder &b)
                            .size = word(layout.size, b),
                            .alignment = layout.alignment,
                            .usual = chosen->parameters};
-        if (!chosen->parameters.destroying) {
+        if (chosen->parameters.destroying) {
+            /* (a base's takes a pointer to the base) */
+            Class of = *function.member_of();
+            if (!(of == c))
+                freed.storage = base_address(object, c, of, b);
+        } else {
             guard_storage(freed);
             call_constructor(destructor_symbol(c, true), object, b,
                              destruction_throws(c));

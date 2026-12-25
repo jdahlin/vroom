@@ -1,0 +1,6 @@
+vtest-expect exit=0
+42 ~Second ~Base 
+42 ~Second ~Base 
+42 ~Shared ~Base 
+42 ~Deeper ~Shared ~Base 
+42 ~Deeper ~Shared ~Base 

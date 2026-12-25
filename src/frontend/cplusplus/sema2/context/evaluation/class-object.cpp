@@ -686,12 +686,21 @@ bool Evaluator::end_full_expression(uint32_t mark, Expression at)
 {
     if (memory.top() == mark) [[likely]]
         return true;
+    if (!end_temporaries({.first = mark, .end = memory.top()}, at))
+        return false;
     bool extended = false;
-    for (uint32_t i = memory.top(); i-- > mark;) {
-        if (memory[i].extended) {
-            extended = true;
+    for (uint32_t i = mark; i < memory.top(); i++)
+        extended = extended || memory[i].extended;
+    if (!extended)
+        memory.truncate(mark);
+    return true;
+}
+
+bool Evaluator::end_temporaries(TemporaryRange range, Expression at)
+{
+    for (uint32_t i = range.end; i-- > range.first;) {
+        if (memory[i].extended)
             continue;
-        }
         if (memory[i].destroyed) {
             memory[i].destroyed = false;
             memory[i].read_only = false;
@@ -701,8 +710,6 @@ bool Evaluator::end_full_expression(uint32_t mark, Expression at)
         }
         memory.end(i);
     }
-    if (!extended)
-        memory.truncate(mark);
     return true;
 }
 

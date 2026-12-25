@@ -1,0 +1,14 @@
+vtest-expect exit=0
+made 1
+made 2
+made 2
+~G10 plus
+~G12 indirection
+~G13 move of element
+~G14 element of move
+~22 ~21 ~20 forward
+~G15 move
+~G16 move of member
+parentheses 11 ~G11 
+cast 18 ~G18 
+element of cast 20 ~G19 

@@ -210,15 +210,22 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-119 [P, reviewer] sema2 refuses a `static_cast` to a base's pointer to member that adds const to an array**:
   `static_cast<const int (B::*)[3]>(p)` of an `int (M::*p)[3]`; clang and GCC accept it ([expr.static.cast]/12; the
   `!as_array()` conditions of `member_pointer_cast`, `rules/expression/pointer-to-member.cpp`).
-- [ ] **R24-133 [P] sema2: what the previous analysis already does (#1587).**  Wrong code: a reference bound to an element of a
-  temporary's array, `W(g, 5).ar[1]`, does not extend the temporary (`class.temporary-subobject-extends-whole`);
-  an inherited destroying `operator delete` gets the base's size, not the object's (`destroying-delete-inherited`).
+- [ ] **R24-133 [P] sema2: what the previous analysis already does (#1587).**
   `__PRETTY_FUNCTION__` prints the enclosing template's parameters as written, clang what they are in the instantiation
   (`generic-lambda-pretty-function`, `pretty-function-*`).  With `-mcx16` atomics of 16 bytes call `__atomic_load_16`,
   clang `__atomic_load` (`atomic-sixteen-bytes`; without the flag clang calls `__atomic_load_16`, the previous analysis
   does not).  Not analysed: `__builtin_bit_cast` of a pointer to member function
   (`bit-cast-member-pointer`), `sizeof(Z::x)` of an alias the parser cannot look into (`sizeof-member-of-opaque-alias`).
   Validated by: these tests without their `-fno-sema2`.
+- [ ] **R24-134 [P] sema2: order and lifetime around temporaries (#1628).**  `f()[W().ar]`, `f()[p()]` and `*(f() + p())`
+  evaluate the pointer operand first, since pointer + integer is stored with the pointer left ([expr.sub]/1: the first
+  operand is sequenced before the second).  Not extended, so the reference dangles ([class.temporary]/6.6, /6.8):
+  `auto &&b = static_cast<D &&>(static_cast<G &&>(D(6)));` and `const G &a = c ? (const G &)G(5) : z;`
+  (`extended_address` stops at an lvalue).  *Validate:* a `cxx/run` program that prints the order.
+- [ ] **R24-135 [R] sema2: accepted or worded otherwise than clang (reviews of #1587).**  `[x] noexcept([](int &) {}(x))`
+  is accepted; `[*this] noexcept(...decltype((m))...)` and `[t]() noexcept(...decltype((t))...)` in a template are not const.
+  `reference-member-default-used` has lost clang's note on the implicit constructor of `Derived`, and
+  `static-member-initializer-instantiated` says "explicitly-specified" of deduced arguments.
 - [ ] **R24-84 [P, reviewer] `struct C::m y;` is not checked for access**, in either analysis.
 - [ ] **R24-85 [P] C: a wrong `-Wreturn-type`** where a call that does not return is inside an expression:
   `int z = ({ die(); 1; });`.
