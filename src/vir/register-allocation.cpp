@@ -2845,12 +2845,18 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
                 1ull << VIR_REGISTER_NUMBER(ax.reg[ops[j]]);
     for (uint32_t j = 0; j < n; j++) {
         uint32_t v = ops[j], c = vir::alloc_value_class(f, v);
-        bool mem = (j < 32 && (fx.mem >> j & 1)) ||
-                   (j >= fx.operand_count &&
-                    (fx.flags & vir::VirConstraintFlagRestMemory));
+        bool rest = j >= fx.operand_count &&
+                    (fx.flags & vir::VirConstraintFlagRestMemory);
+        bool mem = rest || (j < 32 && (fx.mem >> j & 1));
 
         if (j < fx.operand_count && fx.operands[j] != vir::VirRegisterNone)
             continue;
+        if (rest && vir::alloc_value_is_constant(f, v))
+            continue;
+        /* (its place may be a register, which the target loads last: not from
+           one that it loads before) */
+        if (rest && vir::alloc_value_is_in_register(a, v))
+            evict(a, ax.reg[v], i);
         if (vir::alloc_value_is_in_register(a, v)) {
             uint32_t r = ax.reg[v];
 

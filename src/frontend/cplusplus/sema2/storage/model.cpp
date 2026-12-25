@@ -290,6 +290,11 @@ Expression Expression::argument(uint32_t i) const
     return {*home, home->expression_lists[arguments.first.after(i)]};
 }
 
+CoroutineValue Expression::coroutine_value() const
+{
+    return home->expressions[slot].of(ExpressionKind::Assigned).coroutine;
+}
+
 DesignatedElement Expression::designator() const
 {
     return home->expressions[slot]
@@ -346,10 +351,10 @@ WrittenAlias Expression::scoped_alias() const
 {
     const auto &scoped =
         home->expressions[slot].of(ExpressionKind::DependentScopeName).scoped;
-    if (scoped.alias_members != scoped.NoTemplateId)
+    if (scoped.alias_template)
         return {.template_id = scoped.alias_id,
                 .members = scoped.alias_members};
-    return {.name = scoped.alias};
+    return {.name = scoped.alias, .members = scoped.alias_members};
 }
 
 Type Expression::written_variable_type() const
@@ -2498,7 +2503,7 @@ Optional<FriendIndex> Class::first_friend() const
 
 uint32_t Class::required_alignment() const
 {
-    return record().required_alignment;
+    return uint32_t{1} << record().required_alignment;
 }
 
 bool Class::ends_with_empty() const
@@ -3111,9 +3116,9 @@ uint32_t Class::union_objects() const
     return record().union_objects;
 }
 
-bool Class::holds_empty() const
+uint32_t Class::largest_empty() const
 {
-    return record().holds_empty;
+    return record().largest_empty;
 }
 
 bool Class::is_pod_for_layout() const
@@ -3386,6 +3391,40 @@ bool Class::lacks_subobject() const
     return record().lacks_subobject;
 }
 
+bool Class::is_instantiated(Explicitly &how) const
+{
+    how = Explicitly::No;
+    for (Optional<Declaration> d = *this; d;) {
+        auto of = d->as_class();
+        /* (a member class may be specialized, of a class that is not) */
+        if (of && of->explicitly() == Explicitly::Specialized)
+            return false;
+        if (of && how == Explicitly::No)
+            how = of->explicitly();
+        if (of && of->specialization())
+            return true;
+        Optional<Scope> around = d->scope();
+        d = around->owner();
+    }
+    return false;
+}
+
+Optional<Function> Class::key_function(bool later_counts) const
+{
+    Explicitly how = Explicitly::No;
+    if (!is_polymorphic() || is_instantiated(how))
+        return none_value;
+    for (Declaration d : members()) {
+        auto f = d.as_function();
+        if (!f || !f->is_virtual() || f->is_pure() ||
+            f->constexpr_kind() != ConstexprKind::None)
+            continue;
+        if (!f->is_inline() || (f->is_inline_out_of_class() && !later_counts))
+            return f;
+    }
+    return none_value;
+}
+
 bool Class::is_destroyed_elsewhere() const
 {
     auto provided = provided_destructor();
@@ -3461,17 +3500,6 @@ bool Class::primary_base_is_virtual() const
     return record().primary_virtual;
 }
 
-Optional<Class> Class::primary_virtual_base() const
-{
-    Class of = *this;
-    while (auto primary = of.primary_base()) {
-        if (of.primary_base_is_virtual())
-            return primary;
-        of = *primary;
-    }
-    return none_value;
-}
-
 uint64_t Class::nonvirtual_size() const
 {
     return record().nonvirtual_size;
@@ -3500,6 +3528,12 @@ bool Class::has_default_member_initializer() const
 bool Class::has_trivial_default_constructor() const
 {
     return !record().nontrivial_default_constructor;
+}
+
+bool Class::has_trivial_default() const
+{
+    return has_trivial_default_constructor() &&
+           (default_constructor() || default_constructor_is_implicit());
 }
 
 uint64_t Class::size() const

@@ -127,9 +127,8 @@ VPRIV void codegen_debug_frame_store(CodegenContext *e, uint32_t function,
          common::vspan(e->debug_locals, e->debug_local_count)) {
         CodegenDebugLocal l = debug_local;
 
-        /* (above -O0 a variable is where its ranges say, or optimized out: still described) */
-        if (!l.is_placed && !e->unit->options->opt)
-            continue;
+        /* (where its ranges say, or in no place a debugger is told of, as a
+           coroutine's in its frame: still described) */
         if (!l.is_placed) {
             f->locals[f->count++] = l;
             continue;

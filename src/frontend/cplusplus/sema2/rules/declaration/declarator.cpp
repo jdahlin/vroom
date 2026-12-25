@@ -1661,12 +1661,17 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
     /* [dcl.fct]/1: "The optional attribute-specifier-seq appertains to
        the function type" */
     /* (GNU's there, to the declaration) */
-    SyntaxElement own = written.attribute_specifier_seq();
-    AttributeSubject subject = AttributeSubject::Type;
-    if (own && !own.is_token() && own.is(SyntaxKind::GnuAttributeSpecifier))
-        subject = AttributeSubject::Declared;
-    if (Checked checked = attributes(context, own, subject, effects); !checked)
-        return checked.failure();
+    ScratchFrame<SyntaxElement> own(context.scratch);
+    syntax::attribute_specifiers(written.attribute_specifier_seq(), &own);
+    for (SyntaxElement specifier : own) {
+        AttributeSubject subject = AttributeSubject::Type;
+        if (!specifier.is_token() &&
+            specifier.is(SyntaxKind::GnuAttributeSpecifier))
+            subject = AttributeSubject::Declared;
+        if (Checked checked = attributes(context, specifier, subject, effects);
+            !checked)
+            return checked.failure();
+    }
     list.object_cv = object_cv;
     list.object_ref = object_ref;
     if (SyntaxElement removed =
@@ -1801,6 +1806,7 @@ Analysed<Expression> DeclarationRules::default_argument(SyntaxElement written,
     /* (an initializer-clause: a braced-init-list too) */
     InitializerChecks checks(context);
     uint32_t invoked = context.pending_invocations.size();
+    uint32_t objects = context.argument_object_count();
     auto value = initialization.clause(written);
     if (value)
         context.invocations_of_argument(invoked, *value);
@@ -1811,6 +1817,9 @@ Analysed<Expression> DeclarationRules::default_argument(SyntaxElement written,
             return checked.failure();
     if (value)
         checks.keep(*value);
+    /* (each call converts it, which makes the parameter's own) */
+    if (value)
+        context.default_argument_objects(*value, objects);
     if (value && context.scope().enclosing()->function())
         LocalClassRules(context).initializer(*value, type);
     if (!value || type.is_dependent() || value->is_type_dependent())

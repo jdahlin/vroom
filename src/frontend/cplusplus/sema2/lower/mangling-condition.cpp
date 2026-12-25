@@ -209,6 +209,14 @@ void Mangler::condition(Expression converted)
             condition(argument);
         writer.write(itanium::Terminal::EEnd);
         return;
+    case ExpressionKind::ConstantProbe:
+        writer.write(itanium::OperatorName::ClCall);
+        writer.write(itanium::Terminal::LZExternalName);
+        writer.source_name("__builtin_constant_p", 20);
+        writer.write(itanium::Terminal::EEnd);
+        condition(e.operand());
+        writer.write(itanium::Terminal::EEnd);
+        return;
     default:
         break;
     }

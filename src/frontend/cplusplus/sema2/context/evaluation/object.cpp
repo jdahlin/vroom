@@ -281,7 +281,7 @@ Evaluated Evaluator::uninitialized(Expression at, ConstantAddress from)
 /* [class.union]: the outermost union member on the way to `place` that is not
    active, as `at` names it */
 Evaluated Evaluator::inactive(Expression at, const ConstantView &in,
-                              ConstantAddress place)
+                              ConstantAddress place, const char *use)
 {
     (void)stated(at, "read of an inactive member of a union is not allowed in "
                      "a constant expression");
@@ -305,6 +305,7 @@ Evaluated Evaluator::inactive(Expression at, const ConstantView &in,
         if (active == union_position(*c, member))
             continue;
         failure.violation = Violation::InactiveMember;
+        failure.what = use;
         failure.member = member;
         failure.active = none_value;
         for (Declaration d : c->members())
@@ -449,6 +450,20 @@ Evaluated Evaluator::mutable_read(Expression at)
     return {};
 }
 
+bool Evaluator::in_active_member(Expression object, ConstantAddress place)
+{
+    auto in = view(place);
+    /* (which member of an object not known is active is not either) */
+    if (!in || !in->unions || active(*in, place, object.type()) ||
+        (defining && is_unknown(place)))
+        return true;
+    (void)inactive(object, *in, place, "assignment to");
+    if (failure.violation == Violation::Stated)
+        failure.what = "assignment to an inactive member of a union is not "
+                       "allowed in a constant expression";
+    return false;
+}
+
 /* [expr.ass]: the object at `place` may be assigned to, by `e` */
 bool Evaluator::assignable(Expression e, ConstantAddress place)
 {
@@ -462,14 +477,8 @@ bool Evaluator::assignable(Expression e, ConstantAddress place)
         return false;
     }
     /* [class.union]: through a pointer, which makes no member active */
-    if (auto in = view(place); in && in->unions &&
-                               object.kind() == ExpressionKind::Indirection &&
-                               !active(*in, place, object.type())) {
-        (void)stated(object, "assignment to an inactive member of a union "
-                             "is not allowed in a constant expression");
-        return false;
-    }
-    return true;
+    return object.kind() != ExpressionKind::Indirection ||
+           in_active_member(object, place);
 }
 
 /* [expr.ass]: the value `e` gives its object, its right operand's and the
@@ -1077,6 +1086,14 @@ ConstantAddress Evaluator::member_place(ConstantAddress object,
     return place;
 }
 
+/* whether a class has a trivial default constructor that is not deleted */
+static bool default_creates(Class c)
+{
+    auto constructor = c.default_constructor();
+    return c.has_trivial_default() &&
+           (!constructor || !constructor->is_deleted());
+}
+
 /* [class.union]/6: "In an assignment expression of the form E1 = E2 that
    uses either the built-in assignment operator or a trivial assignment
    operator, for each element X of S(E1), if modification of X would have
@@ -1093,6 +1110,17 @@ Evaluated Evaluator::locate_assigned(Expression glvalue)
             return locate(glvalue);
         auto c = glvalue.object().type().as_class();
         if (c && c->key() == ClassKey::Union) {
+            /* S(E1) contains A.B "if B names a union member of a non-class,
+               non-array type, or of a class type with a trivial default
+               constructor that is not deleted, or an array of such types" */
+            DataMember member = glvalue.accessed_member();
+            auto made = member.type().element_type().as_class();
+            if (made && !default_creates(*made)) {
+                ConstantAddress place = member_place(object.address(), member);
+                if (!in_active_member(glvalue, place))
+                    return {};
+                return value(place);
+            }
             if (!modifiable(glvalue, object.address()))
                 return {};
             activate(object.address(), *c, glvalue.accessed_member());
@@ -1368,10 +1396,17 @@ Evaluated Evaluator::assign_class(Expression e, Class)
     if (!source)
         return source;
     Evaluated object = locate_assigned(assigned);
-    if (!object)
+    if (!object) {
+        /* (clang's word for a class's assignment operator) */
+        if (failure.violation == Violation::InactiveMember)
+            failure.what = "member call on";
         return object;
+    }
     if (!modifiable(assigned, object.address()))
         return noted_at(e.where());
+    if (assigned.kind() == ExpressionKind::Indirection &&
+        !in_active_member(assigned, object.address()))
+        return {};
     if (!object.address().same_place(source.address()) &&
         !copy(object.address(), source.address(), assigned.type(), e))
         return {};

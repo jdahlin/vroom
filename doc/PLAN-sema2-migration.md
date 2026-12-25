@@ -149,7 +149,7 @@ comparison under `auto`, and the constant evaluation of one declared again
 after its class (clang 23 calls it undefined, a FIXME of its own).
 
 M10's coroutines came after M5 (`rules/declaration/coroutine-definition.cpp`):
-the analysis only, as in the old one; lowering refuses a coroutine's code, and
+the analysis, and since round 8 the code (`lower/coroutines.cpp`, `codegen/gen/coroutine-frame.cpp`);
 a coroutine in a template refuses.  M10 left out: conditions and range iterators of class type that need conversion
 functions or overloaded operators, structured bindings and implicit move
 (M2), braced-init-list ranges, variable length arrays outside a local's own
@@ -166,7 +166,7 @@ type, `clang::musttail`, `clang::code_align`, register variables.
   [ext:gnu_vector_size] 55, [ext:gnu_attributes] 12, [ext:clang_vla] 11,
   [lex.name] 10, [namespace.udecl] 9.
 - **Whole features missing**: compiled module interfaces, so every import, and code for
-  module units; code for coroutines (they are analysed);
+  module units;
   function multiversioning; `_BitInt` over 128 bits; blocks; structured exception
   handling; on the Microsoft target exceptions and dynamic `thread_local`.
 - **The inventory**: 489 rows ported, 379 replaced, 395 partial, 182 missing, 40

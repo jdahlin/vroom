@@ -319,7 +319,7 @@ Checked EnableIfRules::diagnose(Location at, Function f,
         Expression e = context.expression(asked.condition);
         EvaluationResult result =
             Evaluator(context, EvaluationPurpose::Language)
-                .condition(e, scope, list, {given.data(), given.size()});
+                .diagnosed(e, scope, list, {given.data(), given.size()});
         if (result.status == EvaluationStatus::Unsupported)
             return context.not_yet(result.unsupported_at.value_or(e.where()),
                                    result.subclause, result.what);

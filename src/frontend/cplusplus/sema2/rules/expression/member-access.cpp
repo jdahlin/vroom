@@ -712,6 +712,19 @@ ExpressionRules::member_expression(const MemberLookup &member)
         return context.ill_formed(member.place, "expr.ref",
                                   "reference to non-static member function "
                                   "must be called");
+    /* /6.4: "If `E2` is a nested type, the expression `E1.E2` is
+       ill-formed." */
+    Declaration found = *member.found.first();
+    if (!data_member &&
+        (found.as_class() || found.as_enumeration() || found.as_type_alias())) {
+        const char *written = ".";
+        if (member.arrow)
+            written = "->";
+        return context.ill_formed(member.place, "expr.ref",
+                                  "cannot refer to type member '{}' in '{}' "
+                                  "with '{}'",
+                                  found.name(), member.object.type(), written);
+    }
     if (!data_member)
         return context.not_yet(member.place, "expr.ref",
                                "a member other than a non-static data "
@@ -877,6 +890,12 @@ Checked ExpressionRules::qualified_member_access(Location at,
             !converts)
             return converts;
     }
+    /* [temp.dep.type]/5: (of a class a dependent base may be, the name is
+       looked up again, and its access asked, once the bases are known:
+       qualified_id) */
+    if (member && !context.within.unevaluated && !implies_object(*member) &&
+        inside_dependent_bases())
+        return done;
     return AccessRules(context).accessible_found(at, found, through);
 }
 

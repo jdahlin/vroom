@@ -513,7 +513,7 @@ bool QualifierNames::dependent_component(const Component &c, Declaration found)
         aliased && aliased->is_dependent()) {
         result.dependent = *aliased;
         result.written.levels = WrittenQualifier::Unnamed;
-        if (names.size() == 1 && !parts.global)
+        if (after + 1 == names.size() && !parts.global)
             result.alias.name = c.name;
         return true;
     }

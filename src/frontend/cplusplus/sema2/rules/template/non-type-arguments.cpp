@@ -325,6 +325,10 @@ TemplateRules::non_type_argument(Type type, Expression value, Location at)
             return deduced.failure();
         type = *deduced;
     }
+    /* [temp.param]/10: "A non-type template-parameter of type 'array of T'
+       or of function type T is adjusted to be of type 'pointer to T'", one
+       known to be so by the instantiation alone too */
+    type = context.adjusted_parameter(type);
     if (value.is_type_dependent() || value.is_value_dependent() ||
         type.is_dependent())
         return TemplateArgument::of_expression(type, value.index());

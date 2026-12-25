@@ -64,7 +64,7 @@ static bool arguments_dependent(Parser &p, unsigned first, unsigned end)
 }
 
 NameClass classify(Parser &p, unsigned ahead, unsigned *length,
-                   bool template_ids)
+                   bool template_ids, bool in_expression)
 {
     unsigned i = ahead;
     ScopeIndex scope = p.names.current();
@@ -264,6 +264,13 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
            [temp.names]/5) */
         if (template_keyword)
             return NameClass::NotAType;
+        /* [temp.res]/6: "A qualified-id that refers to a member of an
+           unknown specialization, that is not prefixed by typename, and
+           that is not otherwise assumed to name a type (see above) denotes
+           a non-type", whatever the primary template has */
+        if (in_expression && class_name && dependent &&
+            kind == NameKind::TypeName)
+            return NameClass::Dependent;
         switch (kind) {
         case NameKind::TypeName:
         /* a class template's name alone: its injected-class-name in its
@@ -461,9 +468,9 @@ VPRIV bool is_simple_type_keyword(StandardKeyword k)
 }
 
 NameClass Parser::classify_name(unsigned ahead, unsigned *length,
-                                bool template_ids)
+                                bool template_ids, bool in_expression)
 {
-    return classify(*this, ahead, length, template_ids);
+    return classify(*this, ahead, length, template_ids, in_expression);
 }
 
 /* whether a decl-specifier-seq starts at the current token (for
@@ -1298,11 +1305,13 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
         /* [temp.expl.spec]/7, [temp.class.spec.mfunc]/1: an explicit or a
            partial specialization has its own members, which a member
            defined outside it (a mem-initializer's names) finds */
-        if (template_id && primary)
+        if (template_id && primary) {
             specialization_regions.append({.primary = primary,
                                            .region = region,
                                            .first = template_id_first,
                                            .end = template_id_end});
+            names.add_specialization(primary, region);
+        }
         class_body(name, region, template_id);
         if (failed())
             return 0;

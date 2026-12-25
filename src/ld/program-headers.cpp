@@ -12,7 +12,6 @@ namespace ld
 VPRIV bool output_section_is_relro(ld::Context *ctx, uint32_t oi)
 {
     const ld::OutputSection *os = &ctx->script.sections.v[oi];
-    const char *n = os->name;
 
     if (!(os->flags & ld::ShfAlloc) || !(os->flags & ld::ShfWrite))
         return false;
@@ -26,10 +25,7 @@ VPRIV bool output_section_is_relro(ld::Context *ctx, uint32_t oi)
         ld::input_section_output_section(ctx, ctx->output.dynamic_section) ==
             oi)
         return true;
-    return !strcmp(n, ".data.rel.ro") || !strcmp(n, ".bss.rel.ro") ||
-           !strcmp(n, ".ctors") || !strcmp(n, ".dtors") || !strcmp(n, ".jcr") ||
-           !strcmp(n, ".eh_frame") || !strcmp(n, ".fini_array") ||
-           !strcmp(n, ".init_array") || !strcmp(n, ".preinit_array");
+    return ld::section_name_is_relro(os->name);
 }
 
 VPRIV void program_headers_create(ld::Context *ctx)
