@@ -425,12 +425,84 @@ static void script_program_headers_parse(ld::Context *ctx)
     ld::script_character_expect(ctx, '}');
 }
 
+static bool script_version_error(ld::Context *ctx, const char *message)
+{
+    ld::script_error_report(ctx, message);
+    ctx->script.cursor = ctx->script.end;
+    return false;
+}
+
+/* a name without quotes in an extern block: engine::*, which has colons */
+static const char *script_extern_name_parse(ld::Context *ctx)
+{
+    ld::script_whitespace_skip(ctx);
+    const char *begin = ctx->script.cursor;
+    while (ctx->script.cursor < ctx->script.end &&
+           !strchr(" \t\r\n;{}", *ctx->script.cursor))
+        ctx->script.cursor++;
+    return ld::script_text_duplicate(begin, ctx->script.cursor);
+}
+
+/* "NAME;", in an extern block of the language or outside one; false after an
+   error */
+static bool script_version_name_parse(ld::Context *ctx, ld::VersionNode *node,
+                                      bool local, bool external, bool cxx)
+{
+    bool quoted = external && ld::script_character_peek(ctx, '"');
+    ld::NamePattern pattern = {
+        .text = nullptr, .kind = ld::NameKind::Exact, .cxx = cxx};
+    if (external && !quoted)
+        pattern.text = script_extern_name_parse(ctx);
+    else
+        pattern.text = ld::script_name_parse(ctx);
+    if (!*pattern.text)
+        return script_version_error(ctx, "unexpected token in VERSION");
+    /* (a quoted name in an extern block is no glob) */
+    if (!quoted && !strcmp(pattern.text, "*"))
+        pattern.kind = ld::NameKind::Everything;
+    else if (!quoted && strpbrk(pattern.text, "?*["))
+        pattern.kind = ld::NameKind::Glob;
+    if (local)
+        node->locals.push_back(pattern);
+    else
+        node->patterns.push_back(pattern);
+    /* (the last one needs no ;) */
+    if (!ld::script_character_peek(ctx, '}'))
+        ld::script_character_expect(ctx, ';');
+    return true;
+}
+
+/* after extern: "LANGUAGE { NAME; ... };" */
+static bool script_version_extern_parse(ld::Context *ctx, ld::VersionNode *node,
+                                        bool local)
+{
+    const char *language = ld::script_name_parse(ctx);
+    bool cxx = !strcmp(language, "C++");
+    if (!cxx && strcmp(language, "C"))
+        return script_version_error(ctx, "unknown language in VERSION extern");
+    ld::script_character_expect(ctx, '{');
+    while (!ld::script_is_at_end(ctx) && !ld::script_character_peek(ctx, '}'))
+        if (!script_version_name_parse(ctx, node, local, true, cxx))
+            return false;
+    ld::script_character_expect(ctx, '}');
+    if (!ld::script_character_peek(ctx, '}'))
+        ld::script_character_expect(ctx, ';');
+    return true;
+}
+
 /* one node, "NAME { global: ...; local: ...; } DEPS;"; false after an error */
 static bool script_version_node_parse(ld::Context *ctx)
 {
-    ld::VersionNode v = {.name = ""};
+    ld::VersionNode v = {.name = "", .index = 1};
     if (!ld::script_character_peek(ctx, '{'))
         v.name = ld::script_name_parse(ctx);
+    /* (the anonymous nodes of several version scripts are one) */
+    uint32_t same = ctx->script.dynamic_list_first;
+    while (same < ctx->script.version_nodes.size() &&
+           (*v.name || *ctx->script.version_nodes[same].name))
+        same++;
+    if (same < ctx->script.version_nodes.size())
+        v = ctx->script.version_nodes[same];
     ld::script_character_expect(ctx, '{');
     bool local = false;
     while (!ld::script_is_at_end(ctx) && !ld::script_character_peek(ctx, '}')) {
@@ -447,33 +519,26 @@ static bool script_version_node_parse(ld::Context *ctx)
             continue;
         }
         if (ld::script_word_consume(ctx, "extern")) {
-            ld::script_error_report(ctx, "VERSION extern not supported");
-            ctx->script.cursor = ctx->script.end;
-            return false;
+            if (!script_version_extern_parse(ctx, &v, local))
+                return false;
+            continue;
         }
-        char *n = ld::script_name_parse(ctx);
-        if (!*n) {
-            ld::script_error_report(ctx, "unexpected token in VERSION");
-            ctx->script.cursor = ctx->script.end;
+        if (!script_version_name_parse(ctx, &v, local, false, false))
             return false;
-        }
-        if (local)
-            ctx->script.version_locals.push_back(n);
-        else
-            v.globs.push_back(n);
-        ld::script_character_expect(ctx, ';');
     }
     ld::script_character_expect(ctx, '}');
     while (!ld::script_is_at_end(ctx) &&
            !ld::script_character_peek(ctx, ';')) /* dependencies */
-        if (!*ld::script_name_parse(ctx)) {
-            ld::script_error_report(ctx, "unexpected token in VERSION");
-            ctx->script.cursor = ctx->script.end;
-            return false;
-        }
+        if (!*ld::script_name_parse(ctx))
+            return script_version_error(ctx, "unexpected token in VERSION");
     ld::script_character_expect(ctx, ';');
     if (*v.name)
-        ctx->script.version_definition_count++;
+        v.index =
+            static_cast<uint16_t>(++ctx->script.version_definition_count + 1);
+    if (same < ctx->script.version_nodes.size()) {
+        ctx->script.version_nodes[same] = v;
+        return true;
+    }
     ctx->script.version_nodes.push_back(v);
     return true;
 }

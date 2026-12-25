@@ -28,13 +28,6 @@ struct SourceText {
     List<uint32_t> lines;
 };
 
-/* what --cfg says holds: name, or name = "value" */
-struct Condition {
-    Name name;
-    bool has_value = false;
-    List<uint8_t> value;
-};
-
 /* reference.names.namespaces */
 enum class Namespace : uint8_t { Type, Value };
 
@@ -156,8 +149,9 @@ class Unit
     Pool pool;
     /* by their bases */
     OwnedArray<SourceText> sources;
-    /* the crate's root file among them, behind core's */
-    uint32_t main_source = 0;
+    /* the crate's root file among them; before it the library's, then from
+       first_source those of the crates --extern names.  0: not read yet */
+    uint32_t main_source = 0, first_source = 0;
     /* what relative paths are read from; null: the process's */
     const char *directory = nullptr;
     /* what cfg() asks of the target */
@@ -179,19 +173,24 @@ class Unit
 
     /* the crate; core, alloc and std, the last two null without core's files;
        the library's items in core (prelude.cpp); what every module has
-       without a `use`; the crates' names */
+       without a `use`; the crates' names, and those that the library sees */
     Module *root = nullptr, *core = nullptr, *alloc = nullptr,
            *standard = nullptr, *library = nullptr, *std_prelude = nullptr,
-           *externs = nullptr;
+           *externs = nullptr, *library_externs = nullptr;
+    /* the crate called so where scope is, or null */
+    const Definitions *crate_named(const Module *scope, Name name) const;
+    const Module *externs_of(const Module *scope) const
+    {
+        if (scope->in_core)
+            return library_externs;
+        return externs;
+    }
     uint32_t blocks_numbered = 0;
     /* the first is no expansion */
     OwnedArray<Expansion> expansions;
     uint32_t tokens_expanded = 0;
-    uint32_t recursion_limit = 128; /* #![recursion_limit = "128"] */
     /* #![no_main] */
     bool no_main = false;
-    /* CompileOptions::configuration, of the crate and not of the library */
-    OwnedArray<Condition> configuration;
     bool is_library = false;
 
     Name intern(const char *text, uint32_t length);
@@ -225,7 +224,7 @@ class Unit
     bool is_readable(const char *path) const;
     bool is_in_core(Location at) const
     {
-        return !main_source || at.at < sources[main_source].base;
+        return !first_source || at.at < sources[first_source].base;
     }
     Place place_of(Location at);
     /* a token as it is written */

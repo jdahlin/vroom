@@ -446,6 +446,27 @@ static cc::AstQualifiedType debug_type_of(cc::Context *c, uint32_t s)
     return SymbolInfo::of(c, s, false).type;
 }
 
+/* the function type a debugger is told function s has: its own, or the one an analysis whose symbols
+   have no types gave it */
+static const cc::Ctype *debug_function_type(cc::Context *c, uint32_t s)
+{
+    const Attrs *a = codegen_symbol_attributes(c, s);
+
+    if (a->debug_type && T(c, a->debug_type)->kind == cc::AstTypeFunction)
+        return T(c, a->debug_type);
+    return T(c, SymbolInfo::of(c, s, false).type);
+}
+
+/* the type a debugger is told function s returns */
+static cc::AstQualifiedType debug_result_type(cc::Context *c, uint32_t s)
+{
+    const Attrs *a = codegen_symbol_attributes(c, s);
+
+    if (a->debug_type && T(c, a->debug_type)->kind != cc::AstTypeFunction)
+        return a->debug_type;
+    return debug_function_type(c, s)->base;
+}
+
 static uint32_t debug_type_queue(DebugWriter *w, uint32_t *slot, DebugType t)
 {
     if (*slot)
@@ -610,7 +631,7 @@ static void debug_member_write(DebugWriter *w, uint32_t s)
         tag_of = dwarf::DW_TAG_subprogram;
     else if (w->version < 5)
         tag_of = dwarf::DW_TAG_member;
-    const cc::Ctype *type = T(c, y.type);
+    const cc::Ctype *type = debug_function_type(c, s);
     DebugDie d = debug_die_new(tag_of, function && type->n);
 
     common::buffer_format_append(w->b, ".Ldbg_m%u:\n", s);
@@ -623,11 +644,7 @@ static void debug_member_write(DebugWriter *w, uint32_t s)
                        common::intern_ents[y.name_id].s,
                        common::intern_ents[y.name_id].len);
     if (function) {
-        cc::AstQualifiedType result = type->base;
-
-        if (a->debug_type)
-            result = a->debug_type;
-        debug_die_type(w, &d, result, 0);
+        debug_die_type(w, &d, debug_result_type(c, s), 0);
     } else {
         debug_die_declared(w, &d, debug_type_of(c, s), 0, a->debug_kind);
     }
@@ -816,6 +833,34 @@ static void debug_array_type_write(DebugWriter *w, cc::AstQualifiedType t)
     debug_children_end(w);
 }
 
+/* a vector: an array that says it is one (GNU's extension), with its size
+   where its lanes do not fill it; one of bool, a bit a lane, as its bytes */
+static void debug_vector_type_write(DebugWriter *w, cc::AstQualifiedType t)
+{
+    const cc::Ctype *y = T(w->c, t);
+    DebugDie d = debug_die_new(dwarf::DW_TAG_array_type, true);
+    DebugDie r = debug_die_new(dwarf::DW_TAG_subrange_type, false);
+    uint64_t lanes = y->n;
+
+    cc::AstQualifiedType lane = y->base;
+
+    if (y->ext)
+        lanes = y->ext;
+    if (T(w->c, y->base)->kind == cc::AstTypeBool) {
+        lane = AST_QUALIFIED_TYPE(cc::AstTypeChar, 0);
+        lanes = y->size;
+    }
+    debug_die_number(&d, dwarf::DW_AT_GNU_vector, dwarf::DW_FORM_flag, 1);
+    if (lanes * T(w->c, lane)->size != y->size)
+        debug_die_number(&d, dwarf::DW_AT_byte_size, dwarf::DW_FORM_udata,
+                         y->size);
+    debug_die_type(w, &d, lane, 0);
+    debug_die_write(w, &d);
+    debug_die_number(&r, dwarf::DW_AT_count, dwarf::DW_FORM_udata, lanes);
+    debug_die_write(w, &r);
+    debug_children_end(w);
+}
+
 /* DWARF5 5.10: DW_TAG_subroutine_type, its parameters and DW_TAG_unspecified_parameters */
 static void debug_subroutine_type_write(DebugWriter *w, cc::AstQualifiedType t)
 {
@@ -898,6 +943,8 @@ static void debug_type_write(DebugWriter *w, cc::AstQualifiedType t,
                                   y->size);
     } else if (y->kind == cc::AstTypeArray) {
         debug_array_type_write(w, t);
+    } else if (y->kind == cc::AstTypeVector) {
+        debug_vector_type_write(w, t);
     } else if (y->kind == cc::AstTypeFunction) {
         debug_subroutine_type_write(w, t);
     } else if (y->kind == cc::AstTypeStruct &&
@@ -910,7 +957,7 @@ static void debug_type_write(DebugWriter *w, cc::AstQualifiedType t,
     } else if (y->kind <= cc::AstTypeFloat128) {
         debug_base_type_write(w, t);
     } else {
-        /* vectors, _BitInt, scalable types: not described yet */
+        /* _BitInt, scalable types: not described yet */
         DebugDie d = debug_die_new(dwarf::DW_TAG_unspecified_type, false);
 
         debug_die_text(&d, dwarf::DW_AT_name, "?", 1);
@@ -938,6 +985,7 @@ static void debug_global_write(DebugWriter *w, uint32_t s, bool coff)
     SymbolInfo y = SymbolInfo::of(c, s, false);
 
     if (y.kind != cc::AstSymbolVariable || y.local || !y.name_id ||
+        (y.flags & cc::AstSymbolFlagNodebug) ||
         codegen_symbol_attributes(c, s)->debug_owner ||
         (coff && (y.flags & cc::AstSymbolFlagWeak)))
         return;
@@ -1158,8 +1206,9 @@ static void debug_static_write(DebugWriter *w, uint32_t s)
     DebugDie d = debug_die_new(dwarf::DW_TAG_variable, false);
 
     debug_die_source_name(c, &d, s);
-    debug_die_declared(w, &d, y.type,
-                       debug_typedef_of(c, y.typedef_symbol, y.type), 0);
+    cc::AstQualifiedType type = debug_type_of(c, s);
+    debug_die_declared(w, &d, type, debug_typedef_of(c, y.typedef_symbol, type),
+                       codegen_symbol_attributes(c, s)->debug_kind);
     debug_die_storage(w, &d, s);
     debug_die_write(w, &d);
 }
@@ -1545,7 +1594,7 @@ static void debug_subprogram_write(DebugWriter *w, uint32_t function,
     uint32_t parameters = 0;
 
     parameters = y.parameter_count(c);
-    const cc::Ctype *type = T(c, y.type);
+    const cc::Ctype *type = debug_function_type(c, function);
     bool variadic = (type->flags & cc::AstTypeFlagVariadic);
     uint32_t first = debug_statics_first(w, function);
     bool has_statics =
@@ -1595,11 +1644,7 @@ static void debug_subprogram_write(DebugWriter *w, uint32_t function,
                          y.storage != cc::AstStorageStatic);
     /* 3.3.2: DW_AT_type, the return type; 3.3.1: DW_AT_prototyped */
     if (!member) {
-        cc::AstQualifiedType result = type->base;
-
-        if (a->debug_type)
-            result = a->debug_type;
-        debug_die_type(w, &d, result, 0);
+        debug_die_type(w, &d, debug_result_type(c, function), 0);
         if (!(type->flags & cc::AstTypeFlagNoPrototype))
             debug_die_number(&d, dwarf::DW_AT_prototyped, dwarf::DW_FORM_flag,
                              1);

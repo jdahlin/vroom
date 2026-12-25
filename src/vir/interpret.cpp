@@ -2113,6 +2113,8 @@ void Machine::run_blocks()
         uint32_t next = VIR_BLOCK_NONE;
 
         block_ = block;
+        if (options_.block_visits)
+            options_.block_visits[block]++;
         for (uint32_t i = bk->first + bk->parameter_count;
              i < bk->first + bk->insn_count; i++) {
             at_ = i;

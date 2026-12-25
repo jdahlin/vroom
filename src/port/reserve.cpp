@@ -262,11 +262,24 @@ static void vaddress_fault(int sig, siginfo_t *info, void *context)
    ulimit -v: once reservations have used the space up, a deeper call (the
    error report itself, a first call through the PLT) would be an unreportable
    SIGSEGV.  Touch what a job needs while there is still room. */
-VNOINLINE static void vaddress_stack_prefault()
+constexpr size_t stack_prefault = 128 * 1024;
+VNOINLINE static void vaddress_stack_touch()
 {
-    std::array<volatile char, 128 * 1024> probe;
+    std::array<volatile char, stack_prefault> probe;
     for (size_t i = probe.size(); i; i -= vaddress_page)
         probe[i - 1] = 0;
+}
+
+/* (the kernel answers a stack that may not grow with a SIGSEGV: ask first
+   whether as much and a frame can be mapped) */
+static void vaddress_stack_prefault()
+{
+    void *room = mmap(nullptr, 2 * stack_prefault, PROT_NONE,
+                      MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (room == MAP_FAILED)
+        common::job_fail("out of address space (ulimit -v)");
+    munmap(room, 2 * stack_prefault);
+    vaddress_stack_touch();
 }
 
 static void vaddress_init()

@@ -88,6 +88,23 @@ VPRIV void relocation_target_find(ld::Context *ctx, const ld::Object *o,
     t->address = t->symbol_address + static_cast<uint64_t>(addend);
 }
 
+/* lld's tombstones: what an address in debug information is when the code or data
+   it refers to was dropped, without the addend, so that no debugger takes it for
+   something at a low address.  A 0 would end the lists of .debug_loc and
+   .debug_ranges */
+VPRIV std::optional<uint64_t>
+dropped_target_value(const ld::InputSection *is, const ld::RelocationTarget &t)
+{
+    if ((is->flags & ld::ShfAlloc) || !(t.discarded || t.is_undefined) ||
+        strncmp(is->name, ".debug", 6) != 0)
+        return std::nullopt;
+    if (!strcmp(is->name, ".debug_loc") || !strcmp(is->name, ".debug_ranges"))
+        return 1;
+    if (!strcmp(is->name, ".debug_names"))
+        return UINT64_MAX;
+    return 0;
+}
+
 /*
  * Final addresses, once layout is done: ld_relocation_target_find() for the copy pass
  * from per-symbol and per-section values computed once (fin_*), falling

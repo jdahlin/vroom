@@ -232,6 +232,7 @@ void Parser::macro_definition(const Attributes &given)
     m->scope = scope;
     m->before = textual;
     m->name = identifier();
+    m->is_exported = given.is_exported;
     if (!opens(current.kind)) {
         fail("{");
         return;
@@ -712,7 +713,7 @@ void Parser::go_back(const Stream &to)
    what follows the call.  false: it cannot be expanded, which is reported */
 bool Parser::expand(const MacroRules &m, const Path &name, Stream &outside)
 {
-    if (expansions >= unit.recursion_limit) {
+    if (expansions >= scope->root()->recursion_limit) {
         unit.error(name.at, nullptr,
                    "recursion limit reached while expanding `%.*s!`",
                    unit.length_of(m.name), unit.text_of(m.name));

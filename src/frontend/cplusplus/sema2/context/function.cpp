@@ -23,7 +23,7 @@ auto &Function::mutable_record(Context &context)
 void Declaration::add_symbol_attributes(Context &context,
                                         const SymbolAttributes &added) const
 {
-    if (added == SymbolAttributes())
+    if (added == SymbolAttributes() && !added.no_debug.asked)
         return;
     SymbolAttributes merged = symbol_attributes();
     merged.merge(added);

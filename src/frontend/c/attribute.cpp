@@ -189,8 +189,8 @@ CC_PRIVATE void attribute_table_init()
 
             if (!cc::attribute_directory[id >> CC_DIRECTORY_BITS])
                 cc::attribute_directory[id >> CC_DIRECTORY_BITS] =
-                    static_cast<uint32_t *>(
-                        calloc(CC_DIRECTORY_PAGE, sizeof(uint32_t)));
+                    static_cast<uint32_t *>(common::allocated(
+                        calloc(CC_DIRECTORY_PAGE, sizeof(uint32_t))));
             cc::attribute_directory[id >> CC_DIRECTORY_BITS]
                                    [id & (CC_DIRECTORY_PAGE - 1)] =
                                        static_cast<uint32_t>(i);

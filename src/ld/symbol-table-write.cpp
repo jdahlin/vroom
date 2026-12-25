@@ -115,7 +115,8 @@ VPRIV bool global_symbol_is_in_symbol_table(ld::Context *ctx, uint32_t g)
     ld::GlobalSymbol *s = &ctx->symbols.globals[g];
     /* isUsedInRegularObj: referenced by an object or the script */
     return s->state != ld::LdSymbolStateUndefined ||
-           ld::key_load(&s->first_occurrence) != UINT64_MAX;
+           (ld::key_load(&s->first_occurrence) != UINT64_MAX &&
+            !s->reference_dropped);
 }
 VPRIV bool global_symbol_is_local(ld::Context *ctx, uint32_t g)
 {

@@ -669,6 +669,9 @@ Value FunctionBuilder::from_piece(Value v, Scalar s)
 
 void FunctionBuilder::location(uint32_t at)
 {
+    /* (what came before the first is the function's own, which 0 says) */
+    if (!f->location_count && at)
+        f->locations[f->location_count++] = {.first = 0, .source_location = 0};
     vir::location_add(f, at);
 }
 
@@ -687,6 +690,11 @@ void FunctionBuilder::describe(Value slot, uint32_t symbol, bool keep,
     address.b = static_cast<uint32_t>(indirect);
     address.c = 0;
     f->debug_values[f->debug_value_count - 1].constant = address;
+}
+
+void FunctionBuilder::describe_value(Value value, uint32_t symbol)
+{
+    vir::debug_value_add(f, symbol, value.id);
 }
 
 Value FunctionBuilder::slot(uint64_t size, uint32_t align, int64_t hint)

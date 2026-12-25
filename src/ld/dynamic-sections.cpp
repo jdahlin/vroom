@@ -42,38 +42,60 @@ static uint32_t dynamic_string_add(ld::Context *ctx, const char *str)
     return o;
 }
 
-/* VERSION: local patterns first, then each node's globals override (lld scanVersionScript) */
+static bool
+version_names_match(common::VspanRange<const ld::NamePattern> patterns,
+                    ld::NameKind kind, ld::PatternSubject *subject)
+{
+    bool match = false;
+    for (const auto &pattern : patterns)
+        match = match || (pattern.kind == kind &&
+                          ld::name_pattern_match(pattern, subject));
+    return match;
+}
+
+/* the version the script gives the symbol, 0 for a local one, as lld's
+   scanVersionScript: exact names, the first node's first, then globs, the
+   last node's first, then "*" in the same order.  A node's global names come
+   before its local ones, but for an anonymous node's exact ones */
+static uint16_t symbol_version(ld::Context *ctx, ld::PatternSubject *subject)
+{
+    uint32_t count = ctx->script.dynamic_list_first;
+    for (ld::NameKind kind : std::array{ld::NameKind::Exact, ld::NameKind::Glob,
+                                        ld::NameKind::Everything})
+        for (uint32_t i = 0; i < count; i++) {
+            uint32_t which = i;
+            if (kind != ld::NameKind::Exact)
+                which = count - 1 - i;
+            const ld::VersionNode &node = ctx->script.version_nodes[which];
+            bool local = version_names_match(
+                common::vspan(node.locals.data(), node.locals.size()), kind,
+                subject);
+            bool global = version_names_match(
+                common::vspan(node.patterns.data(), node.patterns.size()), kind,
+                subject);
+            bool local_first = !*node.name && kind == ld::NameKind::Exact;
+            if (local && (local_first || !global))
+                return 0;
+            if (global)
+                return node.index;
+        }
+    return 1;
+}
+
 VPRIV void symbol_versions_assign(ld::Context *ctx)
 {
+    ld::PatternSubject subject{};
     for (uint32_t i = 0; i < ctx->symbols.order.size(); i++) {
         ld::GlobalSymbol *s = &ctx->symbols.globals[ctx->symbols.order[i]];
         s->version = 1;
-        if (ctx->script.version_nodes.empty() ||
+        if (!ctx->script.dynamic_list_first ||
             s->state == ld::LdSymbolStateUndefined)
             continue;
-        const char *n = ld::global_name(ctx, ctx->symbols.order[i]);
-        for (const auto *version_local : ctx->script.version_locals)
-            if (ld::glob_match(version_local, n)) {
-                s->version = 0;
-                break;
-            }
-        uint16_t named = 2;
-        for (auto &version_node : ctx->script.version_nodes) {
-            ld::VersionNode *vn = &version_node;
-            bool hit = false;
-            for (uint32_t k = 0; k < vn->globs.size() && !hit; k++)
-                hit = ld::glob_match(vn->globs[k], n);
-            if (hit) {
-                if (*vn->name) {
-                    s->version = named;
-                } else {
-                    s->version = 1;
-                }
-            }
-            if (*vn->name)
-                named++;
-        }
+        ld::pattern_subject_set(&subject,
+                                ld::global_name(ctx, ctx->symbols.order[i]));
+        s->version = ld::symbol_version(ctx, &subject);
     }
+    ld::pattern_subject_free(&subject);
 }
 
 VPRIV bool input_section_is_live(ld::Context *ctx, uint32_t isec)

@@ -6,6 +6,7 @@
 
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "lower.h"
@@ -66,12 +67,11 @@ static Module *library_crate(Unit &unit)
     return root;
 }
 
-/* a crate's name, which only `in` knows unless that is null */
-static void define_crate(Unit &unit, const char *name, Module *root, Module *in)
+/* a crate's name, known to the library's crates or to all others */
+static void define_crate(Unit &unit, Module *among, const char *name,
+                         Module *root)
 {
-    Definitions *d = unit.define(unit.externs, unit.intern(name));
-    d->submodule = root;
-    d->type.visibility.in = in;
+    unit.define(among, unit.intern(name))->submodule = root;
 }
 
 static bool parse_file(Unit &unit, const CompileOptions &options,
@@ -99,7 +99,7 @@ static bool read_library(Unit &unit, const CompileOptions &options,
         for (const Vendored &crate : vendored) {
             Module *root = library_crate(unit);
             root->edition = crate.edition;
-            define_crate(unit, crate.name, root, unit.standard);
+            define_crate(unit, unit.library_externs, crate.name, root);
             if (!parse_file(unit, options, file_of(unit, sources, crate.path),
                             root, source))
                 return false;
@@ -112,59 +112,182 @@ static bool read_library(Unit &unit, const CompileOptions &options,
     return true;
 }
 
-/* the words of --cfg, each read as Rust: an identifier, which = and a string
-   may follow */
+/* the words of one --cfg, read as Rust: an identifier, which = and a string may
+   follow */
+static void read_condition(Unit &unit, std::string_view words,
+                           OwnedArray<Condition> &out)
+{
+    const uint32_t source =
+        unit.add_source("--cfg", words.data(), words.size());
+    OwnedArray<Token> tokens;
+    const SourceText text = unit.sources[source];
+    tokenize(unit, text, tokens);
+    /* (the last is End) */
+    const bool has_value = tokens.size() == 4;
+    if ((tokens.size() != 2 && !has_value) ||
+        tokens[0].kind != TokenKind::Identifier ||
+        (has_value && (tokens[1].kind != TokenKind::Equal ||
+                       tokens[2].kind != TokenKind::String))) {
+        unit.error({.at = text.base}, nullptr,
+                   "invalid `--cfg` argument: `%s` (expected `key` or "
+                   "`key=\"value\"`)",
+                   text.text);
+        return;
+    }
+    Condition made{.name = tokens[0].name, .has_value = has_value};
+    if (has_value)
+        made.value = tokens[2].text;
+    out.append(made);
+}
+
+/* the next of texts that each end in a NUL */
+static std::string_view next_text(std::string_view &from)
+{
+    const std::string_view text(from.data(), from.find('\0'));
+    from.remove_prefix(text.size() + 1);
+    return text;
+}
+
 static bool read_conditions(Unit &unit, std::string_view words)
 {
-    while (!words.empty()) {
-        const size_t length = words.find('\0');
-        const uint32_t source = unit.add_source("--cfg", words.data(), length);
-        words.remove_prefix(length + 1);
-        OwnedArray<Token> tokens;
-        const SourceText text = unit.sources[source];
-        tokenize(unit, text, tokens);
-        /* (the last is End) */
-        const bool has_value = tokens.size() == 4;
-        if ((tokens.size() != 2 && !has_value) ||
-            tokens[0].kind != TokenKind::Identifier ||
-            (has_value && (tokens[1].kind != TokenKind::Equal ||
-                           tokens[2].kind != TokenKind::String))) {
-            unit.error({.at = text.base}, nullptr,
-                       "invalid `--cfg` argument: `%s` (expected `key` or "
-                       "`key=\"value\"`)",
-                       text.text);
-            continue;
+    OwnedArray<Condition> found;
+    while (!words.empty())
+        read_condition(unit, next_text(words), found);
+    unit.root->conditions = unit.pool.list(found);
+    return !unit.errors;
+}
+
+/* a crate that --extern names */
+struct External {
+    Name name;
+    const char *path = nullptr;
+    Module *root = nullptr;
+};
+
+static bool is_crate_name(std::string_view text)
+{
+    bool is_name = !text.empty() && (text[0] < '0' || text[0] > '9');
+    for (const char c : text)
+        is_name =
+            is_name && ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                        (c >= '0' && c <= '9') || c == '_');
+    return is_name;
+}
+
+/* the crates of --extern, and what --extern-edition and --extern-cfg say of
+   them; the caller reads them */
+static bool find_externals(Unit &unit, const CompileOptions &options,
+                           OwnedArray<External> &found)
+{
+    std::string_view rest = options.externals;
+    while (!rest.empty()) {
+        const char *option = rest.data();
+        const auto kind = static_cast<ExternalOption>(*option);
+        std::string_view text = next_text(rest);
+        text.remove_prefix(1);
+        std::string_view name = text;
+        if (const size_t end = text.find('='); end != std::string_view::npos)
+            name.remove_suffix(text.size() - end);
+        const char *value = text.data() + name.size();
+        if (*value)
+            value++;
+        const Name id =
+            unit.intern(unit.pool.text(name.data(), name.size(), "", 0, ""));
+        External *known = nullptr;
+        for (External &e : found)
+            if (e.name == id)
+                known = &e;
+        const char *problem = nullptr;
+        OwnedArray<Condition> conditions;
+        switch (kind) {
+        case ExternalOption::Path:
+            if (!is_crate_name(name) ||
+                !std::string_view(value).ends_with(".rs"))
+                problem = "expected `NAME=FILE.rs`, a crate's root file";
+            else if (known)
+                problem = "the crate is given twice";
+            else
+                found.append({.name = id,
+                              .path = value,
+                              .root = unit.pool.make<Module>()});
+            if (problem)
+                break;
+            known = &found[found.size() - 1];
+            known->root->name = id;
+            known->root->edition = options.edition;
+            break;
+        case ExternalOption::Edition:
+            if (!known)
+                problem = "no `--extern` before it names the crate";
+            else if (strlen(value) != 4 || !is_edition(atoi(value)))
+                problem = "expected `NAME=EDITION`";
+            else
+                known->root->edition = static_cast<uint32_t>(atoi(value));
+            break;
+        case ExternalOption::Condition:
+            if (!known) {
+                problem = "no `--extern` before it names the crate";
+                break;
+            }
+            for (const Condition &c : known->root->conditions)
+                conditions.append(c);
+            read_condition(unit, value, conditions);
+            known->root->conditions = unit.pool.list(conditions);
+            break;
         }
-        Condition made{.name = tokens[0].name, .has_value = has_value};
-        if (has_value)
-            made.value = tokens[2].text;
-        unit.configuration.append(made);
+        if (problem) {
+            dprintf(options.errfd,
+                    "error: invalid `--extern` argument: `%.*s` "
+                    "(%s)\n",
+                    static_cast<int>(text.size()), text.data(), problem);
+            unit.errors++;
+        }
     }
     return !unit.errors;
+}
+
+/* the crates of --extern in their order: a macro is known where it is called */
+static bool read_externals(Unit &unit, const CompileOptions &options,
+                           const OwnedArray<External> &externals)
+{
+    for (const External &e : externals)
+        unit.define(unit.externs, e.name)->submodule = e.root;
+    for (const External &e : externals) {
+        uint32_t source = 0;
+        if (!parse_file(unit, options, e.path, e.root, source) || unit.errors)
+            return false;
+    }
+    return true;
 }
 
 /* core and the crate as modules, parsed, and their names bound */
 static bool read_crates(Unit &unit, const CompileOptions &options)
 {
     intern_keywords(unit);
-    if (!read_conditions(unit, options.configuration))
-        return false;
-    unit.core = library_crate(unit);
     unit.root = unit.pool.make<Module>();
     unit.root->edition = options.edition;
+    OwnedArray<External> externals;
+    if (!read_conditions(unit, options.configuration) ||
+        !find_externals(unit, options, externals))
+        return false;
+    unit.core = library_crate(unit);
     unit.externs = unit.pool.make<Module>();
+    unit.library_externs = unit.pool.make<Module>();
     const Sources sources = find_library(unit, options);
     Module *standard = unit.core;
     const char *path = "<core>";
     if (sources.has_core) {
         unit.alloc = library_crate(unit);
         standard = unit.standard = library_crate(unit);
-        define_crate(unit, "alloc", unit.alloc, nullptr);
-        define_crate(unit, "alloc_crate", unit.alloc, unit.standard);
+        define_crate(unit, unit.externs, "alloc", unit.alloc);
+        define_crate(unit, unit.library_externs, "alloc", unit.alloc);
+        define_crate(unit, unit.library_externs, "alloc_crate", unit.alloc);
         path = file_of(unit, sources, "library/core/src/<core>");
     }
-    define_crate(unit, "core", unit.core, nullptr);
-    define_crate(unit, "std", standard, nullptr);
+    for (Module *among : {unit.externs, unit.library_externs}) {
+        define_crate(unit, among, "core", unit.core);
+        define_crate(unit, among, "std", standard);
+    }
     const std::string_view text = prelude_source(sources.has_core);
     parse_crate(unit, unit.add_source(path, text.data(), text.size()),
                 unit.core);
@@ -182,6 +305,9 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
             unit.library = m;
     }
     VCHECK(unit.std_prelude && unit.library);
+    unit.first_source = unit.sources.size();
+    if (!read_externals(unit, options, externals))
+        return false;
     uint32_t &source = unit.main_source;
     if (options.text) {
         source =
@@ -208,8 +334,9 @@ int compile(const CompileOptions &options, pp::Context *p,
     unit.errfd = options.errfd;
     bool is_read = read_crates(unit, options);
     /* (-MD: its modules' files; the root is the job's main file) */
-    for (size_t i = unit.main_source + 1; i < unit.sources.size(); i++)
-        pp::dependency_note(p, unit.sources[i].path, 0);
+    for (size_t i = unit.first_source; i && i < unit.sources.size(); i++)
+        if (i != unit.main_source)
+            pp::dependency_note(p, unit.sources[i].path, 0);
     if (!is_read)
         return 1;
     Program program(unit);

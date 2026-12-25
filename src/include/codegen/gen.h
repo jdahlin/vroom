@@ -397,6 +397,8 @@ class FunctionBuilder
        indirect: the slot holds the variable's address (-O0 only) */
     void describe(Value slot, uint32_t symbol, bool keep,
                   bool indirect = false);
+    /* ... it is `value`, from here on */
+    void describe_value(Value value, uint32_t symbol);
     /* hint: a proposed frame offset; slots whose [hint, hint + size) overlap
        may share bytes, so the caller guarantees they never live at once
        (SPEC-vir.md 6.8) */

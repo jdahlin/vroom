@@ -140,14 +140,14 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
 
 /* whether sema2 analyses this C++ unit, or the old analysis: the last of
    -fsema2 and -fno-sema2, else sema2, but the old one for what sema2 does not
-   have (doc/PLAN-sema2-migration.md, "Switching"): editions before C++20,
-   debug information, a prefix, the claims and trees of -fcxx-dump=, and the
-   Windows and Apple targets.  `debug`: with debug information */
-static bool uses_sema2(const driver::Job *job, bool debug)
+   have (doc/PLAN-sema2-migration.md, "Switching"): editions before C++20, a
+   prefix, the claims and trees of -fcxx-dump=, and the Windows and Apple
+   targets */
+static bool uses_sema2(const driver::Job *job)
 {
     /* (98 and 3 are the oldest editions) */
-    bool chosen = job->cxx >= 20 && job->cxx < 98 && !debug &&
-                  !job->target_msvc && !job->target_win64 && !job->darwin;
+    bool chosen = job->cxx >= 20 && job->cxx < 98 && !job->target_msvc &&
+                  !job->target_win64 && !job->darwin;
     const auto arguments =
         common::vspan(job->cxx_arguments, job->cxx_argument_count);
 
@@ -239,8 +239,8 @@ static void job_pp_options_finish(driver::Job *job,
         c_preprocessor && !job->preprocess_explicit;
     if (c_preprocessor) {
         cplusplus_feature_checks(&job->pp_options, !job->strict_standard,
-                                 uses_sema2(job, job->debug),
-                                 job->cxx_arguments, job->cxx_argument_count);
+                                 uses_sema2(job), job->cxx_arguments,
+                                 job->cxx_argument_count);
         if (job->no_exceptions)
             job->pp_options.cxx_dialect |= pp::CxxDialectNoExceptions;
         if (job->no_rtti)
@@ -383,6 +383,7 @@ static void cxx_delta_release(driver::CxxBoundary *b)
         common::buffer_release(&j->include_text);
         common::buffer_release(&j->include_macros_text);
         common::buffer_release(&j->rust_configuration);
+        common::buffer_release(&j->rust_externals);
         free(j);
     }
     free(b->defines);
@@ -486,8 +487,7 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
     o.directory = env->cwd;
     o.edition = job->cxx;
     o.gnu = !job->strict_standard;
-    o.sema2 = uses_sema2(job, job->debug);
-    o.old_for_debug_info = !o.sema2 && uses_sema2(job, false);
+    o.sema2 = uses_sema2(job);
     o.predefines = job->predefines.p;
     o.predefines_length = job->predefines.n - 1; /* (its '\0') */
     o.search = &job->pp_options;
@@ -549,6 +549,8 @@ static int job_compile_rust(const driver::Job *job, pp::Context *p,
     if (job->rust_configuration.n)
         o.configuration = {job->rust_configuration.p,
                            job->rust_configuration.n};
+    if (job->rust_externals.n)
+        o.externals = {job->rust_externals.p, job->rust_externals.n};
     if (job->rust_edition)
         o.edition = static_cast<uint32_t>(job->rust_edition);
     int failed = rust::compile(o, p, &co);
@@ -1176,6 +1178,7 @@ static void job_cleanup(driver::Job *job)
     common::buffer_release(&job->include_text);
     common::buffer_release(&job->include_macros_text);
     common::buffer_release(&job->rust_configuration);
+    common::buffer_release(&job->rust_externals);
     driver::object_state_release();
 }
 

@@ -94,7 +94,7 @@ set(implementation_include "codegen/opt/mulconst.cpp")
 codegen_unit_mutant(rec-mulconst-mutant rec-mulconst codegen/opt/mulconst.cpp 23 "case[ \t\r\n]+3[ \t\r\n]*:[ \t\r\n]*return[ \t\r\n]+1[ \t\r\n]*;" "case 3: return 2;")
 
 # The unit tests of src/common and src/port (src/test/common/*-test.c, C++ in a .c file): each includes the headers it
-# tests and returns the number of failed CHECKs; linked with common/fail.cpp, constant-arithmetic.cpp and
+# tests and returns the number of failed CHECKs; linked with common/fail.cpp, constant-arithmetic.cpp, itanium-demangle.cpp and
 # port/reserve.cpp, under ASan and UBSan unless the test says "common-test: no-sanitize" (port/reserve.h maps where the
 # sanitizers' shadow memory is).  They replace src/scripts/common-test.py.
 set(unit_port_files "")
@@ -111,7 +111,7 @@ foreach(source ${common_tests})
   endif()
   set_source_files_properties(${source} PROPERTIES LANGUAGE CXX)
   add_executable(unit-common-${stem} EXCLUDE_FROM_ALL ${source} ${SRC}/common/fail.cpp ${SRC}/common/constant-arithmetic.cpp
-                 ${SRC}/port/reserve.cpp ${unit_port_files})
+                 ${SRC}/common/itanium-demangle.cpp ${SRC}/port/reserve.cpp ${unit_port_files})
   target_include_directories(unit-common-${stem} PRIVATE ${SRC}/include ${SRC}/include/host-${host_layer} ${SRC}/test/common)
   if(MSVC)
     target_compile_options(unit-common-${stem} PRIVATE ${cxx_dialect} ${vcc_fast})

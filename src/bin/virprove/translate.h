@@ -54,6 +54,16 @@ constexpr uint32_t memory_parameter_id(uint32_t g)
     return 0x80000000u + g;
 }
 
+/* A pointer that is a parameter, a call's result or an `i2p` reaches everything exposed (6.3), which is all outside memory
+   as one piece.  Alive2 has that in objects, and an access over the end of one into the next is an error there; and Z3
+   is slow with a pointer to anything.  So a pair that is not proved is checked once more with such pointers held to one
+   object, as C's are, and is proved under that assumption. */
+enum class Reach : uint8_t {
+    Everything,
+    PointersHeld, /* a parameter or a call's result to the object it points at */
+    NumbersHeld, /* ... and an `i2p` of a sum with one address in it to that one's */
+};
+
 struct Interface {
     std::map<uint32_t, SharedSlot>
         slots; /* by the id the dump gives, or memory_parameter_id() */
@@ -89,6 +99,10 @@ struct Interface {
     bool stores_parts = false; /* a store of less */
     bool pointers_are_words = false; /* memory holds a pointer as its address */
 
+    Reach reach = Reach::Everything;
+    bool has_outside_pointer = false; /* a parameter or a call's result */
+    bool has_summed_pointer = false;  /* `i2p` of a sum with one address */
+
     /* `i2p` of the address of a slot or symbol, as an integer (6.7), before the pass and after it */
     unsigned source_round_trips = 0, target_round_trips = 0;
 
@@ -97,8 +111,11 @@ struct Interface {
     static uint32_t id_of(const std::vector<uint32_t> &ids, uint32_t slot);
     bool is_shared(uint32_t id) const;
     bool has_shared_slots() const;
-    /* the pass took the round trips away: those before it are the pointer they began with */
+    /* Only one of the functions has round trips, which are the pointer they began with (6.7): those the pass took away, as
+       an assumption, and those it made, which may reach no more than that. */
     bool round_trips_fold() const;
+    /* reach makes a difference */
+    bool is_held() const;
     /* what a proof of the pair rests on beyond the translation */
     std::vector<std::string_view> assumptions() const;
 

@@ -186,13 +186,17 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
         if (LD_ARGUMENT_IS("--version") || LD_ARGUMENT_IS("-v") ||
             LD_ARGUMENT_IS("-V")) {
             /* scripts/ld-version.sh takes the word after "LLD" */
-            fprintf(ctx->out,
-                    "vld (vroom) LLD 23.1.4 (compatible with GNU linkers)\n");
+            fputs(ld::version_text, ctx->out);
             if (argc == 2) {
                 ctx->finished = true; /* (--version alone: nothing to link) */
                 return true;
             }
             continue;
+        }
+        if (LD_ARGUMENT_IS("--help")) {
+            fputs(ld::help_text, ctx->out);
+            ctx->finished = true;
+            return true;
         }
         if (LD_ARGUMENT_IS("-static") || LD_ARGUMENT_IS("-Bstatic") ||
             LD_ARGUMENT_IS("--Bstatic") || LD_ARGUMENT_IS("-dn") ||

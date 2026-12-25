@@ -52,7 +52,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   (`hash-table.h`, the only ones) and the hashes (`hash.h`), the identifier table (`intern.cpp`), `bytes.h`,
   `leb128.h`, `format.h`, the operations of constant folding
   (`constant-arithmetic.h`, over `softfloat.h`), the ar archive reader (`archive-reader.cpp`), digests (`digest-xxh3.cpp`, `digest-blake3.cpp`,
-  `digest-sha256.cpp`), binary128 and x87 soft float (`softfloat.h`),
+  `digest-sha256.cpp`), C++ names from their mangling (`itanium-demangle.cpp`), binary128 and x87 soft float (`softfloat.h`),
   `bigint.h`, scoped resources through `cleanup` (`scoped-cleanup.h`:
   VAUTOFREE, VAUTOCLOSE, VLOCK; not across a longjmp), attributes
   (`attributes.h`: VUSE, VNONNULL) and overflow-checked bounds for sizes

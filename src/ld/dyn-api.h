@@ -65,6 +65,7 @@ VPRIV void a64_dyn_plt_write(ld::Context *ctx);
 VPRIV uint64_t dyn_plt_va(ld::Context *ctx, const ld::GlobalSymbol *s);
 VPRIV void drop_isec(ld::Context *ctx, uint32_t si);
 VPRIV void dyn_localize(ld::Context *ctx);
+VPRIV void dynamic_list_match(ld::Context *ctx, uint8_t *matched);
 VPRIV void dyn_after_scan(ld::Context *ctx);
 VPRIV void dyn_shdrs(ld::Context *ctx);
 VPRIV void dyn_write_gotplt(ld::Context *ctx);
