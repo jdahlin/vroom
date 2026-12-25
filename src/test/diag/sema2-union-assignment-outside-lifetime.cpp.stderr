@@ -14,4 +14,28 @@ sema2-union-assignment-outside-lifetime.cpp:16:15: error: constexpr variable 'b'
       |               ^   - in call to 'member()'
 sema2-union-assignment-outside-lifetime.cpp:14:33: note: assignment to member 'x' of union with active member 'i' is not allowed in a constant expression
 sema2-union-assignment-outside-lifetime.cpp:16:19: note: in call to 'member()'
-2 errors generated.
+sema2-union-assignment-outside-lifetime.cpp:25:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   25 | constexpr int pointed() { V b{1}; Y *p = &b.y; *p = Y{6}; return 0; }
+      |               ^                                - member call on an inactive member of a union is not allowed in a constant expression
+sema2-union-assignment-outside-lifetime.cpp:25:48: note: member call on an inactive member of a union is not allowed in a constant expression
+sema2-union-assignment-outside-lifetime.cpp:26:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   26 | constexpr int scalar() { V b{.y = {1}}; int *p = &b.i; *p = 6; return 0; }
+      |               ^                                        - assignment to an inactive member of a union is not allowed in a constant expression
+sema2-union-assignment-outside-lifetime.cpp:26:56: note: assignment to an inactive member of a union is not allowed in a constant expression
+sema2-union-assignment-outside-lifetime.cpp:27:15: error: constexpr variable 'c' must be initialized by a constant expression [dcl.constexpr]
+   25 | constexpr int pointed() { V b{1}; Y *p = &b.y; *p = Y{6}; return 0; }
+      |                                                - member call on an inactive member of a union is not allowed in a constant expression
+   26 | constexpr int scalar() { V b{.y = {1}}; int *p = &b.i; *p = 6; return 0; }
+   27 | constexpr int c = pointed();
+      |               ^   - in call to 'pointed()'
+sema2-union-assignment-outside-lifetime.cpp:25:48: note: member call on an inactive member of a union is not allowed in a constant expression
+sema2-union-assignment-outside-lifetime.cpp:27:19: note: in call to 'pointed()'
+sema2-union-assignment-outside-lifetime.cpp:28:15: error: constexpr variable 'd' must be initialized by a constant expression [dcl.constexpr]
+   26 | constexpr int scalar() { V b{.y = {1}}; int *p = &b.i; *p = 6; return 0; }
+      |                                                        - assignment to an inactive member of a union is not allowed in a constant expression
+   27 | constexpr int c = pointed();
+   28 | constexpr int d = scalar();
+      |               ^   - in call to 'scalar()'
+sema2-union-assignment-outside-lifetime.cpp:26:56: note: assignment to an inactive member of a union is not allowed in a constant expression
+sema2-union-assignment-outside-lifetime.cpp:28:19: note: in call to 'scalar()'
+6 errors generated.

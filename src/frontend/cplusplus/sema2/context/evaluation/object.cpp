@@ -474,14 +474,8 @@ bool Evaluator::assignable(Expression e, ConstantAddress place)
         return false;
     }
     /* [class.union]: through a pointer, which makes no member active */
-    if (auto in = view(place); in && in->unions &&
-                               object.kind() == ExpressionKind::Indirection &&
-                               !active(*in, place, object.type())) {
-        (void)stated(object, "assignment to an inactive member of a union "
-                             "is not allowed in a constant expression");
-        return false;
-    }
-    return true;
+    return object.kind() != ExpressionKind::Indirection ||
+           in_active_member(object, place, ObjectAccess::Assignment);
 }
 
 /* [expr.ass]: the value `e` gives its object, its right operand's and the
@@ -551,6 +545,31 @@ bool Evaluator::store(Expression at, ConstantAddress to, Type type,
 
 /* ---- variables ---- */
 
+/* `variable` is initialized where it is written: neither it nor what it is in
+   was made from a template, at a point of instantiation ([temp.point]) */
+static bool initialized_in_place(Variable variable)
+{
+    if (variable.instantiated_from() || variable.specialization())
+        return false;
+    for (Optional<Scope> s = variable.scope(); s; s = s->enclosing()) {
+        Optional<Declaration> owner = s->owner();
+        if (s->kind() == ScopeKind::FunctionParameters)
+            if (auto of = s->function())
+                owner = *of;
+        if (!owner)
+            continue;
+        auto f = owner->as_function();
+        auto c = owner->as_class();
+        if ((f && f->explicitly() == Explicitly::Specialized) ||
+            (c && c->explicitly() == Explicitly::Specialized))
+            return true;
+        if (owner->instantiated_from() || (f && f->specialization()) ||
+            (c && c->specialization()))
+            return false;
+    }
+    return true;
+}
+
 /* [expr.const] */
 Evaluated Evaluator::variable_value(Expression name, Variable variable)
 {
@@ -605,14 +624,13 @@ Evaluated Evaluator::variable_value(Expression name, Variable variable)
     }
     /* [expr.const]/5.8: a variable "whose initialization ... is reachable":
        not one initialized after the variable that reads it is */
-    if (as_of && !variable.instantiated_from() &&
-        context.is_before(*as_of, initializer->where()))
+    const bool in_place = initialized_in_place(variable);
+    if (as_of && in_place && context.is_before(*as_of, initializer->where()))
         return violated(Violation::UnknownInitializer, name, variable);
     EvaluationResult result;
     {
         Restore<Optional<Location>> then(as_of);
-        if (purpose == EvaluationPurpose::Language &&
-            !variable.instantiated_from())
+        if (purpose == EvaluationPurpose::Language && in_place)
             as_of = initializer->where();
         else
             as_of = none_value;
@@ -1514,8 +1532,28 @@ Evaluated Evaluator::assign(Expression e, ConstantValue &before)
     return place;
 }
 
-/* whether the object of class type `glvalue` designates, at `at`, is in no
-   variant member that is not active */
+/* clang's words for an access through no name of the member */
+static const char *outside_union_member(ObjectAccess access)
+{
+    switch (access) {
+    case ObjectAccess::Read:
+        break;
+    case ObjectAccess::Assignment:
+        return "assignment to an inactive member of a union is not allowed in "
+               "a constant expression";
+    case ObjectAccess::MemberCall:
+        return "member call on an inactive member of a union is not allowed "
+               "in a constant expression";
+    case ObjectAccess::Destruction:
+        return "destruction of an inactive member of a union is not allowed "
+               "in a constant expression";
+    }
+    return "read of an inactive member of a union is not allowed in a "
+           "constant expression";
+}
+
+/* whether the object `glvalue` designates, at `at`, is in no variant member
+   that is not active */
 bool Evaluator::in_active_member(Expression glvalue, ConstantAddress at,
                                  ObjectAccess access)
 {
@@ -1526,12 +1564,15 @@ bool Evaluator::in_active_member(Expression glvalue, ConstantAddress at,
             of->constant_state() == ConstantState::Constant &&
             !is_scalar_value(of->type()))
             in = memory.kept(static_cast<uint32_t>(of->constant_value()));
-    if (!in || !in->unions || !glvalue.type().as_class() ||
+    /* (which member of an object not known is active is not either) */
+    if (!in || !in->unions ||
         (defining && at.base() == Base::Object && is_unknown(at)) ||
         active(*in, at, glvalue.type()))
         return true;
     (void)inactive(glvalue, *in, at);
     failure.access = access;
+    if (failure.violation == Violation::Stated)
+        failure.what = outside_union_member(access);
     return false;
 }
 
@@ -1563,7 +1604,8 @@ Evaluated Evaluator::assign_class(Expression e, Class)
             failure.access = ObjectAccess::MemberCall;
         return object;
     }
-    if (e.is_assigning_call() &&
+    if ((e.is_assigning_call() ||
+         assigned.kind() == ExpressionKind::Indirection) &&
         !in_active_member(assigned, object.address(), ObjectAccess::MemberCall))
         return {};
     if (!modifiable(assigned, object.address()))
