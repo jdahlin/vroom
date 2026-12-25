@@ -3485,6 +3485,14 @@ uint8_t DataMember::bit_width() const
     return record().bit_width;
 }
 
+uint32_t DataMember::declared_bit_width() const
+{
+    uint32_t width = bit_width();
+    if (width)
+        width = std::max(width, symbol_attributes().declared_width);
+    return width;
+}
+
 uint8_t DataMember::bit_shift() const
 {
     return record().bit_shift;

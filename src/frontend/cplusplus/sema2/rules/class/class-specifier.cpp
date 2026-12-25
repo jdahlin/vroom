@@ -2076,6 +2076,9 @@ Analysed<Optional<int64_t>> DeclarationRules::width_value(Location at,
     return Optional<int64_t>(static_cast<int64_t>(requested));
 }
 
+/* (its place in its class is counted in 32 bits) */
+static constexpr int64_t widest_bit_field = int64_t{1} << 30;
+
 /* [class.bit]/1, /3: of a bit-field of `type`, unnamed or not, the width
    `width` (none when it depends on a template parameter).  "A bit-field
    shall have integral or (possibly cv-qualified) enumeration type" */
@@ -2106,14 +2109,31 @@ Checked DeclarationRules::check_bit_field(Location at, Name name, Type type,
     if (*width == 0 && !(name == Name(0)))
         return context.ill_formed(at, "class.bit",
                                   "named bit-field '{}' has zero width", name);
+    if (*width > widest_bit_field)
+        return context.not_yet(at, "class.bit", "a bit-field this wide");
     if (dependent)
         return done;
-    /* /1: "the extra bits are padding bits": not laid out yet */
     auto layout = context.layout(type);
-    if (!layout || static_cast<uint64_t>(*width) > layout->size * 8 ||
-        *width > UINT8_MAX)
+    if (!layout)
+        return context.not_yet(at, "class.bit", "a bit-field of this type");
+    /* /1: "the extra bits are padding bits" */
+    uint64_t bits = layout->size * 8;
+    auto asked = static_cast<uint64_t>(*width);
+    if (asked > bits && context.microsoft_layout()) {
+        if (name == Name(0))
+            return context.ill_formed(at, "class.bit",
+                                      "width of anonymous bit-field ({} bits) "
+                                      "exceeds the size of its type ({} bits)",
+                                      *width, common::Int128{bits});
+        return context.ill_formed(at, "class.bit",
+                                  "width of bit-field '{}' ({} bits) exceeds "
+                                  "the size of its type ({} bits)",
+                                  name, *width, common::Int128{bits});
+    }
+    /* (a value's bits are counted in a byte: of a _BitInt alone more) */
+    if (std::min(asked, bits) > UINT8_MAX)
         return context.not_yet(at, "class.bit",
-                               "a bit-field wider than its type");
+                               "a bit-field of more than 255 bits of value");
     return done;
 }
 
@@ -2146,9 +2166,9 @@ DeclarationRules::unnamed_bit_field(const syntax::MemberDeclaratorParts &parts,
         !checked)
         return checked;
     Optional<ExpressionIndex> dependent;
-    uint8_t known = 0;
+    uint32_t known = 0;
     if (*width)
-        known = static_cast<uint8_t>(**width);
+        known = static_cast<uint32_t>(**width);
     else
         dependent = expression->index();
     context.declare_unnamed_bit_field(*context.scope().owner()->as_class(),
@@ -2212,9 +2232,9 @@ Checked DeclarationRules::bit_field(const syntax::MemberDeclaratorParts &parts,
         return declared.failure();
     SymbolAttributes of_field = asked;
     /* (a pattern's width that depends is a bit-field of some width) */
-    uint8_t known = 1;
+    uint32_t known = 1;
     if (*width)
-        known = static_cast<uint8_t>(**width);
+        known = static_cast<uint32_t>(**width);
     else
         of_field.dependent_width = expression->index();
     context.make_bit_field(*declared, known);

@@ -118,6 +118,9 @@ bool is_library_function(const Context &context, Name name);
    treats it as an lvalue of no object, so a use that needs one is refused */
 bool scalar_imaginary_part(Expression e);
 
+/* (type-relations.cpp) what [class.mem]/22 compares of a member */
+struct LayoutField;
+
 /* [impl.clang]: the `keyword` (try or throw) at `at` under
    -fno-exceptions, an error that fails no deduction, but in a system header;
    a template's is asked of each specialization */
@@ -1004,7 +1007,8 @@ class ExpressionRules
                                                       Expression second);
     Analysed<bool> synthesizes_from_spaceship(Location at, TypeTraitKind trait,
                                               Type left, Type right);
-    Analysed<bool> binds_temporary(Location at, Type to, Type from);
+    Analysed<bool> binds_temporary(Location at, Type to, Type from,
+                                   bool direct);
     Analysed<Optional<Expression>> assignment_of(Location at, Type to,
                                                  Type from);
     Analysed<Optional<Expression>> conversion_of(Location at, Type from,
@@ -1016,8 +1020,9 @@ class ExpressionRules
                                      ComparedClasses &compared);
     Analysed<bool> classes_compatible(Location at, Class x, Class y,
                                       ComparedClasses &compared);
-    Analysed<bool> members_compatible(Location at, DataMember a, DataMember b,
-                                      bool unions, ComparedClasses &compared);
+    Analysed<bool> members_compatible(Location at, const LayoutField &a,
+                                      const LayoutField &b, bool unions,
+                                      ComparedClasses &compared);
     /* [impl.clang]: __builtin_constant_p(operand) */
     Analysed<Expression> constant_probe(Location place, Expression operand);
     /* __builtin_operator_new and __builtin_operator_delete */

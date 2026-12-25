@@ -175,6 +175,7 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("lifetimebound"),
     hint("unsafe_buffer_usage"),
     hint("require_explicit_initialization"),
+    hint("enforce_read_only_placement"),
     hint("reinitializes"),
     hint("may_alias"),
     hint("noescape"),

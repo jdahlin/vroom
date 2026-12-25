@@ -525,6 +525,10 @@ Checked InitializationRules::use_constructor(Function constructor, Location at)
 {
     if (constructor.inherited_from())
         return SpecialMemberRules(context).define_inherited(constructor);
+    /* ([temp.inst]/5: no definition is needed where nothing is evaluated;
+       a constant evaluation there asks for it) */
+    if (context.within.unevaluated)
+        return TemplateRules(context).exception_needed(constructor);
     return TemplateRules(context).define_at(constructor, at);
 }
 

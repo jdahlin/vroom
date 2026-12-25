@@ -477,8 +477,7 @@ void ClassLayout::place_overlapping(DataMember member, ObjectLayout layout)
 
 /* "the bit-field is allocated as required by the base C ABI": "at the
    next available bit" when it fits in a unit of its type's size aligned
-   to it, else at the next such unit (its width is at most its type's:
-   [class.bit]); one of width zero ends the unit.  [ext:gnu_attributes],
+   to it, else at the next such unit; one of width zero ends the unit.  [ext:gnu_attributes],
    [impl.clang]: a packed one at the next bit, whatever unit it ends in;
    aligned(N) moves one that fits; under #pragma pack there is no padding
    but for an N within its limit, and packed changes nothing of what the
@@ -487,6 +486,8 @@ void ClassLayout::place_overlapping(DataMember member, ObjectLayout layout)
 uint64_t ClassLayout::place_bits(const BitField &field)
 {
     uint64_t unit = field.natural.size * 8;
+    if (field.width > unit)
+        return place_wide_bits(field.width);
     uint32_t asked = field.asked;
     uint32_t limit = c.symbol_attributes().alignment_limit;
     uint64_t of_bits = 1;
@@ -512,13 +513,41 @@ uint64_t ClassLayout::place_bits(const BitField &field)
     return start;
 }
 
+/* "If sizeof(T)*8 < n, let T' be the largest integral POD type with
+   sizeof(T')*8 <= n.  The bit-field is allocated starting at the next
+   offset aligned appropriately for T', with length n bits."  [impl.clang]:
+   T' an unsigned standard integer type (AArch64: or unsigned __int128), the
+   class aligned to it whatever packs it, and no bit of the last byte before
+   it is used */
+uint64_t ClassLayout::place_wide_bits(uint32_t width)
+{
+    uint32_t needed = 1;
+    for (FundamentalType unit :
+         {FundamentalType::UnsignedShortInt, FundamentalType::UnsignedInt,
+          FundamentalType::UnsignedLongInt,
+          FundamentalType::UnsignedLongLongInt}) {
+        auto natural = context.layout(Type::fundamental(unit));
+        if (natural->size * 8 <= width)
+            needed = natural->alignment;
+    }
+    if (width >= 128 && !context.is_x86_64())
+        needed = 16;
+    uint64_t start = 0;
+    if (!union_)
+        start = aligned(data_bytes() * 8, uint64_t{needed} * 8);
+    data_bits = std::max(data_bits, start + width);
+    size = std::max(size, data_bytes());
+    align_to(needed);
+    return start;
+}
+
 void ClassLayout::place_bit_field(DataMember member, ObjectLayout natural)
 {
     if (uint32_t alias = member.symbol_attributes().alias_alignment)
         natural.alignment = alias;
     uint64_t start = place_bits({.natural = natural,
                                  .asked = member.symbol_attributes().alignment,
-                                 .width = member.bit_width(),
+                                 .width = member.declared_bit_width(),
                                  .packed = c.symbol_attributes().packed ||
                                            member.symbol_attributes().packed,
                                  .named = true});

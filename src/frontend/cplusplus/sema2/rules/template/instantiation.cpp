@@ -2107,9 +2107,9 @@ Checked TemplateRules::destructor_selected(Substitution &substitution,
 
 /* [temp.inst]: the width of a specialization's bit-field, of its type:
    the pattern's `width`, or what its dependent expression comes to */
-Analysed<uint8_t>
+Analysed<uint32_t>
 TemplateRules::instantiate_bit_width(Substitution &substitution, Location at,
-                                     Name name, Type type, uint8_t width,
+                                     Name name, Type type, uint32_t width,
                                      Optional<ExpressionIndex> dependent)
 {
     Optional<int64_t> asked = int64_t{width};
@@ -2131,7 +2131,7 @@ TemplateRules::instantiate_bit_width(Substitution &substitution, Location at,
     if (!asked)
         return context.not_yet(at, "class.bit",
                                "a bit-field of a width that stays dependent");
-    return static_cast<uint8_t>(*asked);
+    return static_cast<uint32_t>(*asked);
 }
 
 /* [class.bit]/2: the pattern's unnamed bit-fields written before `member`
@@ -2197,9 +2197,10 @@ Analysed<DataMember> TemplateRules::declare_instantiated_data_member(
     DataMember declared = context.declare_data_member(
         member.where(), member.name(), type, data->is_mutable());
     if (data->bit_width()) {
-        auto width = instantiate_bit_width(
-            substitution, member.where(), member.name(), type,
-            data->bit_width(), member.symbol_attributes().dependent_width);
+        auto width =
+            instantiate_bit_width(substitution, member.where(), member.name(),
+                                  type, data->declared_bit_width(),
+                                  member.symbol_attributes().dependent_width);
         if (!width)
             return width.failure();
         context.make_bit_field(declared, *width);

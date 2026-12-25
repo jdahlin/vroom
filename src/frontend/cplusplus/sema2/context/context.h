@@ -1418,7 +1418,7 @@ class Context : public Diagnostics
     DataMember declare_data_member(Location at, Name name, Type type,
                                    bool mutable_);
     /* [class.bit]/1: the data member is a bit-field of `width` bits */
-    void make_bit_field(DataMember member, uint8_t width);
+    void make_bit_field(DataMember member, uint32_t width);
     /* /2: an unnamed bit-field of `of`, declared after the members it has;
        `like` also says which members of a template's pattern came first */
     void declare_unnamed_bit_field(Class of, const UnnamedBitField &field);
@@ -2274,18 +2274,20 @@ class FunctionScope
     Restore<Optional<DeclarationIndex>> comparing;
 };
 
-/* while it lives, analysis is in no function (an unrelated context,
-   [meta.unary.prop]) */
+/* while it lives, analysis is in no function and of no declaration (an
+   unrelated context, [meta.unary.prop]) */
 class OutsideFunction
 {
   public:
     explicit OutsideFunction(Context &context)
-        : function_(context.function_, none_value)
+        : function_(context.function_, none_value), used_by(context.used_by)
     {
+        context.used_by = {};
     }
 
   private:
     Restore<Optional<Function>> function_;
+    Restore<Context::UsedBy> used_by;
 };
 
 /* [class.mem]/10: while it lives, a default member initializer of `of` is

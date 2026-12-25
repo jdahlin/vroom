@@ -83,7 +83,7 @@ struct UnnamedBitField {
     DeclarationIndex before;
     /* [ext:gnu_attributes] aligned(N) and packed on it */
     uint32_t alignment = 0;
-    uint8_t width = 0;
+    uint32_t width = 0;
     bool packed = false;
     /* of a pattern's, a width that depends on a template parameter */
     Optional<ExpressionIndex> dependent_width;
@@ -537,6 +537,9 @@ class DataMember : public Declaration
        of its type at offset() (little-endian: from the least significant
        bit) */
     uint8_t bit_width() const;
+    /* ... with "the extra bits" of one wider than its type, which are
+       padding bits ([class.bit]/1) */
+    uint32_t declared_bit_width() const;
     uint8_t bit_shift() const;
     /* [class.union.anon]/1: the anonymous union (or struct) it is the object
        of */

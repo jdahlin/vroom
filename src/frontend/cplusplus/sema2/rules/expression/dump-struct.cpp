@@ -241,7 +241,7 @@ Checked StructDump::member(DataMember member, Expression object, uint32_t depth)
     values.append(text(name));
     DiagnosticText format;
     format.append("%s%s %s");
-    if (uint8_t width = member.bit_width()) {
+    if (uint32_t width = member.declared_bit_width()) {
         format.append(" : %zu");
         values.append(new (context) LiteralExpression(
             at, Type::fundamental(context.size_type()), width,

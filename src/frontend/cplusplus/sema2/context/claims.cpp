@@ -381,7 +381,7 @@ void Context::write_layout_claims(common::Buffer *out)
                 print(out, "bits\t",
                       static_cast<unsigned long long>(field->offset() * 8 +
                                                       field->bit_shift()),
-                      "\t", unsigned{field->bit_width()}, "\t");
+                      "\t", unsigned{field->declared_bit_width()}, "\t");
             else
                 print(out, "field\t",
                       static_cast<unsigned long long>(field->offset()), "\t");

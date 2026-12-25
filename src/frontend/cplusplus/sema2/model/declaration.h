@@ -246,6 +246,9 @@ struct SymbolAttributes {
     /* [temp.dep.constexpr]: of a template pattern's bit-field: the width
        it asks, where that depends on a template parameter */
     Optional<ExpressionIndex> dependent_width;
+    /* [class.bit]/1: the width a bit-field asks, where that is more than its
+       type's (0: it is not) */
+    uint32_t declared_width = 0;
     /* packed: a class's or data member's, no padding before the member
        (or members) */
     bool packed = false;
@@ -360,6 +363,8 @@ struct SymbolAttributes {
             dependent_alignment = other.dependent_alignment;
         if (other.dependent_width)
             dependent_width = other.dependent_width;
+        if (other.declared_width)
+            declared_width = other.declared_width;
         packed = packed || other.packed;
         if (other.alignment_limit)
             alignment_limit = other.alignment_limit;

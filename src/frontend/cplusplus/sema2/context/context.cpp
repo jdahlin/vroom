@@ -1886,12 +1886,19 @@ DataMember Context::declare_data_member(Location at, Name name, Type type,
                                .internal = false}));
 }
 
-void Context::make_bit_field(DataMember member, uint8_t width)
+/* [class.bit]/1: its value has no more bits than its type */
+void Context::make_bit_field(DataMember member, uint32_t declared)
 {
+    uint64_t width = std::min<uint32_t>(declared, UINT8_MAX);
+    if (!member.type().is_dependent())
+        if (auto natural = layout(member.type()))
+            width = std::min(width, natural->size * 8);
+    if (declared > width)
+        member.add_symbol_attributes(*this, {.declared_width = declared});
     storage
         .variables[storage.declarations[member.index()]
                        .detail.variable_record()]
-        .bit_width = width;
+        .bit_width = static_cast<uint8_t>(width);
 }
 
 bool Context::lays_out_bit_fields() const

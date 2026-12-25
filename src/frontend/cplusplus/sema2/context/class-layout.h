@@ -92,13 +92,14 @@ class ClassLayout
     struct BitField {
         ObjectLayout natural;
         uint32_t asked = 0;
-        uint8_t width = 0;
+        uint32_t width = 0;
         bool packed = false;
         bool named = false;
     };
     bool place_unnamed(Optional<UnnamedBitFieldIndex> &cursor,
                        Optional<DataMember> member);
     uint64_t place_bits(const BitField &field);
+    uint64_t place_wide_bits(uint32_t width);
     void place_bit_field(DataMember member, ObjectLayout natural);
     void finalize();
     /* the first offset from `start`, stepping by `step`, where a

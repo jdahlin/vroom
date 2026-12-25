@@ -687,9 +687,9 @@ class TemplateRules
     [[gnu::noinline]] Checked
     instantiate_after_members(Substitution &substitution, Class pattern,
                               Class made);
-    [[gnu::noinline]] Analysed<uint8_t>
+    [[gnu::noinline]] Analysed<uint32_t>
     instantiate_bit_width(Substitution &substitution, Location at, Name name,
-                          Type type, uint8_t width,
+                          Type type, uint32_t width,
                           Optional<ExpressionIndex> dependent);
     [[gnu::noinline]] Checked
     instantiate_unnamed_bit_fields(Substitution &substitution, Class pattern,

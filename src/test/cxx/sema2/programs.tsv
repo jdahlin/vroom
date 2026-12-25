@@ -420,6 +420,7 @@ class.base.init.pack-expansion	compiles
 class.base.init.template-parameter-virtual-base	compiles
 class.bit-hides-enumeration	compiles
 class.bit.default-member-init	compiles
+class.bit.wider-than-type	compiles
 class.compare-defaulted-functions	compiles
 class.compare.default-auto-member-derived-use	compiles
 class.compare.default-crtp-implicit-equality	compiles
@@ -1308,6 +1309,7 @@ ext.clang-pack-indexing	compiles
 ext.clang-pragma-attribute-target	compiles
 ext.clang-trivially-equality-comparable-captureless-lambda-member	compiles
 ext.clang-trivially-equality-comparable-class	compiles
+ext.clang-type-traits-operands	compiles
 ext.clang-using-declarator-attributes	compiles
 ext.clang.coroutine-handle-builtins	compiles
 ext.clang.half-types	compiles

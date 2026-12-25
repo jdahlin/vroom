@@ -241,7 +241,7 @@ struct UnnamedBitFieldRecord {
     /* the members declared before it precede this */
     DeclarationIndex before;
     uint32_t alignment = 0;
-    uint8_t width = 0;
+    uint32_t width = 0;
     bool packed = false;
     /* of the last of a class, its first */
     UnnamedBitFieldIndex next;
