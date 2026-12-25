@@ -200,11 +200,13 @@ bool CountDown::rounds_constant(const DownCounter &counter,
     default:
         return false;
     }
-    /* (a counter that wraps on the way to the bound has more) */
     if (distance + step > INT32_MAX)
         return false;
     *rounds = (distance + step - 1) / step;
-    return true;
+    /* (the value that ends the loop is past the bound: one that wraps there goes on) */
+    const int64_t last = first + *rounds * counter.step;
+    return last >= INT32_MIN && last <= INT32_MAX &&
+           (counter.condition != vir::IntCondition::Ugt || last >= 0);
 }
 
 /* the loop runs bound - first rounds (first - bound for a step of -1); *rounds: they are constant,

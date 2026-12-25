@@ -249,8 +249,8 @@ int64_t pointer_step(const vir::Function *f, const BranchLoop &loop,
         uint64_t added = 0;
         if (vir::alias::without_constants(f, f->extra[latch.c + pi], &added) !=
                 k.first + pi ||
-            (step && step != static_cast<int64_t>(added)))
-            return 0;
+            !added || (step && step != static_cast<int64_t>(added)))
+            return 0; /* (one that adds nothing is a round more) */
         step = static_cast<int64_t>(added);
     }
     return step;

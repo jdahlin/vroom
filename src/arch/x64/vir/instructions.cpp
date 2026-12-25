@@ -1564,7 +1564,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             index_letter = 'z';
         else if (index_size == 32)
             index_letter = 'y';
-        if (d == a)
+        /* (ymm14 has the mask, and is the destination of a gather that nobody reads) */
+        if (d == a || d == Xmm0 + 14)
             into = Xmm0 + 15;
         const int number = x64_vector_index(into);
         if (i->type == vir::Type::I64x8) {
@@ -3188,9 +3189,11 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
 		 * it, as the movsd of an 8-byte load did already */
         if (x64::vir_clears_upper_lane(context->function, *i)) {
             const vir::Insn &low = context->function->insns[i->a];
-            /* (a splat of them, or the movq that x86-operators made of it) */
+            /* (a splat of them, or the movq that x86-operators made of it; one of 4 bytes has filled
+               the upper lane) */
             const bool spread =
-                low.op == vir::Op::Vsplat ||
+                (low.op == vir::Op::Vsplat &&
+                 x64_vir_type_size(vir::type_element(low.type)) == 8) ||
                 (low.op == vir::Op::X86 &&
                  low.c == x64_x86_operator_code("movq") &&
                  !vir::type_is_vector(context->function->insns[low.a].type));

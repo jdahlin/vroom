@@ -570,10 +570,16 @@ bool pairs_make(LoopPairs &loop, vir::PassContext *ctx)
             ed.copy(v);
     }
 
-    /* (made where the last of the floats was: in front of the step of an address that is read) */
+    /* (made where the last of the floats was, in front of the step of an address that is read.  One
+       that stays for another reader counts too: is_quiet looked at what is behind it, and what is
+       in front of it may write what it loads) */
     uint32_t last = again;
     while (!loop.goes[last - 1])
         last--;
+    for (uint32_t i = 0; i < loop.node_count; i++)
+        for (const uint32_t v : {loop.nodes[i].x, loop.nodes[i].y})
+            if (loop.in_latch(v))
+                last = std::max(last, v + 1);
     ed.block_restart(loop.latch);
     const PairMaker round = {.loop = loop, .make = {.ed = &ed, .at = again}};
     for (uint32_t v = latch.first; v < again; v++) {
