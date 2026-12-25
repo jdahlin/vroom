@@ -103,7 +103,9 @@ struct VirbuildContext {
     uint32_t slot_count, slot_capacity;
     uint32_t *active_slots;
     uint32_t active_slot_count,
-        active_slot_capacity; /* slots that own their range now */
+        active_slot_capacity; /* slots that own their range now, disjoint, by falling offset */
+    uint32_t
+        pad_slot; /* + 1: owns its range before all of them, in an exception's pad */
     VirbuildLocation *locations;
     uint32_t location_count, location_capacity;
     vir::Type *variable_types;
