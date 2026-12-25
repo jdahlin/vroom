@@ -3227,7 +3227,7 @@ void abstract_declarator_suffixes(NoptrAbstractDeclarator d, Out *out)
     uint32_t first = 0;
     if (abstract_parenthesized(d))
         first = 3;
-    /* [dcl.decl]/6: a noptr-abstract-pack-declarator, ...[N] */
+    /* [dcl.decl]/5: a noptr-abstract-pack-declarator, ...[N] */
     else if (d[0].is(PreprocessingOpOrPunc::Ellipsis))
         first = 1;
     declarator_suffixes_from(d, first, out);
