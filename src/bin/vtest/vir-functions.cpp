@@ -127,6 +127,11 @@ constexpr std::array integer_computations = {
     "l:shl %l, 40|l:lshr ~1, 24|l:or @1, @2",
     "l:add %l, %l|i:icmp.ult @1, ~1|l:ext.4u @2",
     "l:sub %l, %l|i:icmp.ult ~1, ~2|l:ext.4u @2",
+    /* numbers of two words: the sums, or the differences, before the carries */
+    "l:add %l, %l|l:add @1, %l|i:icmp.ult @1, ~1|l:ext.4u @3|l:add @2, @4",
+    "l:add %l, %l|l:add @1, %l|i:icmp.ult @1, ~2|i:icmp.ult @2, @1|i:add @3, "
+    "@4",
+    "l:sub %l, %l|l:sub @1, %l|i:icmp.ult ~1, ~2|l:ext.4u @3|l:sub @2, @4",
     "l:mul %l, %l|l:umulhi ~1, ~2|l:xor @1, @2",
     "l:mul %l, %l|l:mul ~1, %l|l:add @1, @2",
     "l:and %l, 255|l:shl %l, 8|l:or @1, @2",
@@ -182,6 +187,7 @@ constexpr std::array vector_computations = {
     "I:shl %I, #32:i32",
     "I:lshr %I, #32:i32",
     "I:ashr %I, #32:i32",
+    "I:vsplat 0:i32|I:ashr @1, #32:i32",
     "I:not %I",
     "I:neg %I",
     "I:vsplat %i",
@@ -339,6 +345,9 @@ struct Writer {
     int next_value = 0, next_block = 1;
     int budget = 0; /* statements left */
     bool vectors = false, floats = false;
+    /* a tail call of the function to itself: no address of its frame goes anywhere (tail-recursion asks that), so its
+       bases are the two pointers */
+    bool calls_itself = false;
     std::array<size_t, LOCALS> local_type = {};
 
     bool chance(size_t percent)
@@ -445,10 +454,17 @@ struct Writer {
     }
 
     /* a slot, or one of the two pointers the function is given */
+    /* one of the slots, or behind them one of the two pointers */
+    size_t base_number()
+    {
+        if (calls_itself)
+            return SLOTS + random.below(2);
+        return random.below(SLOTS + 2);
+    }
     Operand base_any()
     {
         Operand text = {};
-        const size_t base = random.below(SLOTS + 2);
+        const size_t base = base_number();
         if (base < SLOTS)
             snprintf(text.data(), text.size(), "$%zu", base);
         else
@@ -524,7 +540,7 @@ struct Writer {
             type = 4 + random.below(4);
         const size_t size = types[type].size;
         const size_t count = 2 + random.below(16 / size);
-        const size_t slot = random.below(SLOTS + 2);
+        const size_t slot = base_number();
         const size_t offset = 16 * random.below(SLOT_BYTES / 16 - 2);
         const bool constants = chance(40), same = chance(30);
         const Operand one = operand(type, *values);
@@ -571,6 +587,8 @@ struct Writer {
     void copy(const Values &values)
     {
         constexpr std::array<size_t, 6> sizes = {4, 8, 12, 16, 32, 64};
+        if (calls_itself)
+            return;
         const size_t from = random.below(SLOTS),
                      size = sizes[random.below(sizes.size())];
         const size_t to = (from + 1 + random.below(SLOTS - 1)) % SLOTS;
@@ -1007,43 +1025,67 @@ struct Writer {
                 step, head, v + 6, v + 5, after);
         values->add(I64, v + 1);
     }
-    /* whether both, or one, of two comparisons of numbers side by side in memory hold */
+    /* a number computed from two in memory at offset, or one of them and a constant: its value */
+    int side_of_compare(const char *operation, size_t offset,
+                        const char *constant)
+    {
+        const int v = next_value;
+        next_value += 5;
+        fprintf(out, "  v%d:ptr = ptradd v0, %zu:i64\n  v%d:f32 = load.4 v%d\n",
+                v, offset, v + 1, v);
+        if (constant) {
+            fprintf(out, "  v%d:f32 = %s v%d, %s:f32\n", v + 4, operation,
+                    v + 1, constant);
+            return v + 4;
+        }
+        fprintf(out,
+                "  v%d:ptr = ptradd v1, %zu:i64\n  v%d:f32 = load.4 v%d\n"
+                "  v%d:f32 = %s v%d, v%d\n",
+                v + 2, offset, v + 3, v + 2, v + 4, operation, v + 1, v + 3);
+        return v + 4;
+    }
+    /* whether both, or one, of two comparisons of numbers side by side in memory hold: do two rectangles overlap */
     void compare_chain(Values *values)
     {
-        constexpr std::array<const char *, 4> chosen = {"fmin", "fmax", "fadd",
-                                                        "fsub"};
+        constexpr std::array<const char *, 4> operations = {"fmin", "fmax",
+                                                            "fadd", "fsub"};
         constexpr std::array<const char *, 4> conditions = {"olt", "ole", "ogt",
                                                             "oeq"};
-        const char *operation = chosen[random.below(chosen.size())];
+        const char *left = operations[random.below(operations.size())];
+        const char *right = operations[random.below(operations.size())];
         const char *condition_code =
             conditions[random.below(conditions.size())];
+        const char *constant = nullptr;
+        if (chance(25))
+            constant = "0x1.8p+1";
         const int second = block_make(), meet = block_make(),
                   other = block_make();
         const bool any = chance(40);
+        const size_t at = 4 * random.below(4), at_right = 4 * random.below(6);
+        size_t beside = 4;
+        if (chance(10)) /* (no pair) */
+            beside = 8;
+        const int first_left = side_of_compare(left, at, nullptr),
+                  first_right = side_of_compare(right, at_right, constant),
+                  second_left = side_of_compare(left, at + beside, nullptr);
+        Operand limit =
+            value_named(side_of_compare(right, at_right + beside, constant));
+        if (chance(10))
+            limit = operand(2, *values);
         const int v = next_value;
-        next_value += 14;
-        fprintf(out,
-                "  v%d:f32 = load.4 v0\n  v%d:f32 = load.4 v1\n"
-                "  v%d:f32 = %s v%d, v%d\n"
-                "  v%d:ptr = ptradd v0, 4:i64\n  v%d:f32 = load.4 v%d\n"
-                "  v%d:ptr = ptradd v1, 4:i64\n  v%d:f32 = load.4 v%d\n"
-                "  v%d:f32 = %s v%d, v%d\n",
-                v, v + 1, v + 2, operation, v, v + 1, v + 3, v + 4, v + 3,
-                v + 5, v + 6, v + 5, v + 7, operation, v + 4, v + 6);
-        const Operand limit = operand(2, *values),
-                      limit_two = operand(2, *values);
-        fprintf(out, "  v%d:i32 = fcmp.%s v%d, %s\n", v + 8, condition_code,
-                v + 2, limit.data());
+        next_value += 3;
+        fprintf(out, "  v%d:i32 = fcmp.%s v%d, v%d\n", v, condition_code,
+                first_left, first_right);
         if (any)
-            fprintf(out, "  brif v%d, b%d, b%d\n", v + 8, other, second);
+            fprintf(out, "  brif v%d, b%d, b%d\n", v, other, second);
         else
-            fprintf(out, "  brif v%d, b%d, b%d\n", v + 8, second, other);
+            fprintf(out, "  brif v%d, b%d, b%d\n", v, second, other);
         fprintf(out,
                 "b%d:\n  v%d:i32 = fcmp.%s v%d, %s\n  br b%d(v%d)\n"
                 "b%d:\n  br b%d(%d:i32)\nb%d(v%d:i32):\n",
-                second, v + 9, condition_code, v + 7, limit_two.data(), meet,
-                v + 9, other, meet, static_cast<int>(any), meet, v + 10);
-        values->add(I32, v + 10);
+                second, v + 1, condition_code, second_left, limit.data(), meet,
+                v + 1, other, meet, static_cast<int>(any), meet, v + 2);
+        values->add(I32, v + 2);
     }
 
     /* a loop over the elements of one array that stores to another, or sums them */
@@ -1194,18 +1236,43 @@ struct Writer {
                 switch_of_values(depth, values);
             } else if (what < 94 && depth < 3) {
                 loop(depth, values);
-            } else if (what < 97 && depth < 3) {
+            } else if (what < 96 && depth < 3) {
                 if (!depth && chance(12))
                     wrapping_loop(values);
                 else
                     array_loop(values);
             } else if (floats && depth < 3) {
-                if (chance(50))
+                if (chance(50) && !calls_itself)
                     pair_loop(values);
                 else
                     compare_chain(values);
             }
         }
+    }
+
+    /* the function once more, at most three deep: its fourth argument counts down */
+    void call_itself(int number, const Values &values)
+    {
+        const int again = block_make(), after = block_make(), v = next_value;
+        const Operand passed = operand(I64, values), real = operand(3, values);
+        Operand first = value_named(0), second = value_named(1);
+        if (chance(30))
+            std::swap(first, second);
+        next_value += 3;
+        fprintf(out, "  v%d:i64 = and v3, 3:i64\n  brif v%d, b%d, b%d\nb%d:\n",
+                v, v, again, after, again);
+        fprintf(out,
+                "  v%d:i64 = sub v%d, 1:i64\n"
+                "  v%d:i64 = call @f%d %%s (%s, %s, %s, v%d, %s)\n",
+                v + 1, v, v + 2, number, first.data(), second.data(),
+                passed.data(), v + 1, real.data());
+        if (chance(70))
+            fprintf(out, "  ret v%d\n", v + 2);
+        else if (chance(50)) /* (these two are no tail calls) */
+            fprintf(out, "  ret %s\n", operand(I64, values).data());
+        else
+            fprintf(out, "  store.8 v0, v%d\n  br b%d\n", v + 2, after);
+        fprintf(out, "b%d:\n", after);
     }
 
     void function(int number)
@@ -1215,6 +1282,7 @@ struct Writer {
         budget = budgets[random.below(budgets.size())];
         floats = chance(50);
         vectors = chance(35);
+        calls_itself = chance(8);
         fprintf(out, "func @f%d %%s {\n", number);
         for (size_t slot = 0; slot < SLOTS; slot++)
             fprintf(out, "  slot $%zu size %zu align 16\n", slot, SLOT_BYTES);
@@ -1245,7 +1313,7 @@ struct Writer {
             }
         }
         /* every byte is written before it can be read */
-        for (size_t slot = 0; slot < SLOTS; slot++)
+        for (size_t slot = 0; slot < SLOTS && !calls_itself; slot++)
             fprintf(out, "  memcpy $%zu, v%zu, %zu:i64\n", slot, slot % 2,
                     SLOT_BYTES);
         for (size_t local = 0; local < LOCALS; local++) {
@@ -1268,17 +1336,22 @@ struct Writer {
                         to.data(), value.data());
                 next_value++;
             }
-        fprintf(out, "  memcpy v0, $%zu, %zu:i64\n  ret %s\n}\n",
-                random.below(SLOTS), SLOT_BYTES, operand(I64, values).data());
+        if (calls_itself)
+            call_itself(number, values);
+        else
+            fprintf(out, "  memcpy v0, $%zu, %zu:i64\n", random.below(SLOTS),
+                    SLOT_BYTES);
+
+        fprintf(out, "  ret %s\n}\n", operand(I64, values).data());
     }
 };
 
 } // namespace
 
-void functions_begin(FILE *out)
+void functions_begin(FILE *out, const char *target)
 {
-    fputs("vir 1\ntarget x86_64-linux\nextern @fabs\nextern @sqrt\n"
-          "extern @fmin\n"
+    fprintf(out, "vir 1\ntarget %s\n", target);
+    fputs("extern @fabs\nextern @sqrt\nextern @fmin\n"
           "sig %s = (int, int, int, int, f64) -> int\n"
           "sig %dd = (f64) -> f64\nsig %ddd = (f64, f64) -> f64\n",
           out);

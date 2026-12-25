@@ -5,8 +5,8 @@
 namespace vtest_suite
 {
 
-/* the unit's `vir`, `target`, `extern` and `sig` lines */
-void functions_begin(FILE *out);
+/* the unit's `vir`, `target` (x86_64-linux or arm64-linux), `extern` and `sig` lines */
+void functions_begin(FILE *out, const char *target);
 /* `@fNUMBER`, the same for the same seed on every host.  It has no undefined behaviour on any arguments, so that every
    run is compared: a division's divisor is odd, an index is masked, a count is small. */
 void function_write(FILE *out, int number, unsigned long long seed);

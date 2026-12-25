@@ -3,7 +3,7 @@
  * changes them, for every pass there is: each alone, all of them in the order -O2 runs them, and in random orders.
  * vir-slots does the same for the passes on stack slots, with functions that have little else.
  * A failure names the unit or the pass, which rerun it.  --full runs more units; VTEST_SEED=N begins at unit N.
- * A pass that changes none of the functions fails too: it would not be tested.
+ * A pass that changes none of the functions fails too, as does a unit most of which was not compared.
  */
 #include "check.h"
 #include "collector.h"
@@ -24,13 +24,15 @@ namespace vtest_suite
 namespace
 {
 
-constexpr int FUNCTIONS = 200; /* of a unit */
+constexpr int FUNCTIONS = 200;      /* of a unit */
+constexpr int COMPARED_LEAST = 190; /* the rest: too many steps */
 constexpr int UNITS_MOST =
     40; /* looked through for functions that a pass changes */
 
-/* -O2's order (codegen/vir/pass-table.cpp), without tail-recursion: a call is a stub to the interpreter */
+/* -O2's order as codegen/vir/pass-table.cpp has it (a copy: only that no pass is missing is checked) */
 constexpr const char *O2_ORDER =
-    "canon,slot-copies,promote,trivial,math-calls,slot-forwarding,dead-stores,"
+    "canon,tail-recursion,slot-copies,promote,trivial,math-calls,slot-"
+    "forwarding,dead-stores,"
     "fold-constants,address-sink,delete-loops,unroll,unroll-branches,simplify,"
     "loop-entry-fold,simplify,tested-values,unroll-branches,simplify,join-"
     "blocks,slot-copies,aggregate-copy,vector-constants,vector-elements,slot-"
@@ -52,14 +54,15 @@ constexpr const char *O2_ORDER =
     "compares,branch-sink,load-sink,rotate-form,wide-products,compact,"
     "redundant-extensions,demanded-bytes,cold-blocks";
 
-/* passes that find nothing in these functions, and what runs them on random ones */
+/* passes of the registry that these functions do not test */
 struct Unreached {
     std::string_view pass;
     const char *why = "";
 };
-constexpr std::array<Unreached, 4> unreached = {{
-    {.pass = "compact", .why = "drops what other passes leave: no nop here"},
-    {.pass = "tail-recursion", .why = "a call is a stub to the interpreter"},
+constexpr std::array<Unreached, 3> unreached = {{
+    {.pass = "compact",
+     .why = "a function that is read, or that a pass returns, is compact "
+            "already; the passes that make nops call its code"},
     {.pass = "slot-halves", .why = "vir-slots"},
     {.pass = "slot-address-loads", .why = "vir-slots"},
 }};
@@ -70,6 +73,18 @@ bool is_unreached(std::string_view pass)
            unreached.end();
 }
 
+/* name is one of the comma-separated list's */
+bool is_in_list(std::string_view list, std::string_view name)
+{
+    while (!list.empty()) {
+        const size_t end = std::min(list.find(','), list.size());
+        if (list.substr(0, end) == name)
+            return true;
+        list.remove_prefix(std::min(end + 1, list.size()));
+    }
+    return false;
+}
+
 /* the first unit's number: VTEST_SEED, so that a nightly run has functions of its own */
 long long first_unit()
 {
@@ -78,26 +93,43 @@ long long first_unit()
     return 0;
 }
 
-/* unit's functions run before and after each pass of the list: the failure, or null; adds how many `counted` changed */
+/* the number behind the first `label` of text */
+int number_behind(const char *text, const char *label)
+{
+    const char *at = strstr(text, label);
+    if (!at)
+        return 0;
+    return atoi(at + strlen(label));
+}
+
+/* unit's functions run before and after each pass of the list: the failure, or null; adds how many of those whose
+   runs were compared `counted` changed.  Every second unit is arm64's: a dozen passes ask for the target. */
 char *unit_check(long long unit, const char *list, const char *counted,
                  int *changed)
 {
     char *text = nullptr, *printed = nullptr;
     size_t size = 0;
+    const char *target = "x86_64-linux";
+    if (unit % 2)
+        target = "arm64-linux";
     FILE *out = open_memstream(&text, &size);
 
-    functions_begin(out);
+    functions_begin(out, target);
     for (int k = 0; k < FUNCTIONS; k++)
         function_write(out, k,
                        static_cast<unsigned long long>(unit) * 1000003ULL +
                            static_cast<unsigned long long>(k) * 7919ULL);
     fclose(out);
     char *failure = nullptr;
-    if (virtest_text(
-            {"--equiv", "--each", "--passes", list, "--seeds", "3", "unit.vir"},
-            text, size, &printed) != 0)
+    if (virtest_text({"--equiv", "--each", "--own-calls", "--passes", list,
+                      "--seeds", "3", "unit.vir"},
+                     text, size, &printed) != 0)
         failure =
             text_format("%.1500s\n%s", printed, function_text(text, printed));
+    const int equal = number_behind(printed, " functions: ");
+    if (!failure && equal < COMPARED_LEAST)
+        failure = text_format("only %d of %d functions were compared\n%.500s",
+                              equal, FUNCTIONS, printed);
     char *line = text_format("equiv: %s: ", counted);
     for (const char *at = printed; (at = strstr(at, line)); at++)
         *changed += atoi(at + strlen(line));
@@ -107,7 +139,7 @@ char *unit_check(long long unit, const char *list, const char *counted,
     return failure;
 }
 
-/* every pass but tail-recursion twice, in an order made of the unit's number (malloc'ed) */
+/* every pass twice, in an order made of the unit's number (malloc'ed) */
 char *shuffled_passes(long long unit)
 {
     Random random = {.state = static_cast<unsigned long long>(unit)};
@@ -115,8 +147,7 @@ char *shuffled_passes(long long unit)
     const vir::PassInfo *passes = vir::pass_list(&count);
     Array<const char *> names;
     for (uint32_t k = 0; k < 2 * count; k++)
-        if (strcmp(passes[k % count].name, "tail-recursion") != 0)
-            names.add() = passes[k % count].name;
+        names.add() = passes[k % count].name;
     for (auto k = static_cast<size_t>(names.n); k > 1; k--)
         std::swap(names.v[k - 1], names.v[random.below(k)]);
     char *list = nullptr;
@@ -134,15 +165,22 @@ char *judge_order(void *, const Instance &instance)
     const long long unit = atoll(instance.value("unit"));
     int changed = 0;
 
-    if (!strcmp(instance.value("order"), "O2"))
+    if (!strcmp(instance.value("order"), "O2")) {
+        uint32_t count = 0;
+        const vir::PassInfo *passes = vir::pass_list(&count);
+        for (uint32_t k = 0; k < count; k++)
+            if (!is_in_list(O2_ORDER, passes[k].name))
+                return text_format("%s is not in O2_ORDER", passes[k].name);
         return unit_check(unit, O2_ORDER, "simplify", &changed);
+    }
     char *list = shuffled_passes(unit);
     char *failure = unit_check(unit, list, "simplify", &changed);
     free(list);
     return failure;
 }
 
-/* the pass alone, and on what a few others have tidied; unit after unit until it has changed something */
+/* the pass alone, and on what a few others have tidied: on the fixed units, one after the other until it has changed
+   something, then on two of the run's own */
 char *judge_pass(void *, const Instance &instance)
 {
     const char *pass = instance.value("pass");
@@ -153,10 +191,12 @@ char *judge_pass(void *, const Instance &instance)
     int changed = 0;
 
     for (int k = 0; !failure && !changed && k < UNITS_MOST; k++)
-        failure = unit_check(first_unit() + k, list, pass, &changed);
+        failure = unit_check(k, list, pass, &changed);
     if (!failure && !changed)
         failure = text_format("%s changed none of %d functions", pass,
                               UNITS_MOST * FUNCTIONS);
+    for (int k = 0; !failure && first_unit() && k < 2; k++)
+        failure = unit_check(first_unit() + k, list, pass, &changed);
     free(list);
     return failure;
 }

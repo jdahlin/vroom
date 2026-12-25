@@ -192,8 +192,11 @@ each is justified in a table, and the AST verifier passes every run test.
   against clang; a difference is reduced with cvise and becomes a test.
 - VIR by itself: `vtest vir-random` (2026-12-25) runs random functions in the
   interpreter before and after every pass, no compiler or reference needed.
-  Done for branches, loops, vectors and memory; calls, exceptions and the x86
-  operations are not generated.
+  Done for branches, loops, vectors, memory and a function's calls to itself, for
+  x86-64 and arm64.  Not generated: other calls, exceptions, x86 operations, `rotl`,
+  `fma`, `f2u`, `vshuffle`, `vwiden`/`vnarrow`, `vjoin`, `psub`, `p2i`/`i2p`, atomics,
+  `alloca` and vectors of 256 bits.  The suite's copy of `-O2`'s order is only checked
+  to name every pass.
 - Equivalence modulo inputs on the existing run tests: delete or change
   code that a run does not execute; the output must not change.  It finds
   optimizer bugs without a second compiler.

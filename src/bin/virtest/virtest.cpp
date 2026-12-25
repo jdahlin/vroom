@@ -24,7 +24,7 @@
  * `; VERIFY: no` is --no-verify.  `; DOM:` appends each function's dominator tree (idom, preorder, subtree end) as comments.
  * --bless rewrites the part after `; ---` with what was printed.
  *
- *   virtest --equiv [--passes A,B,...] [--each] [--seeds N] FILE...
+ *   virtest --equiv [--passes A,B,...] [--each] [--own-calls] [--seeds N] FILE...
  *   virtest --equiv-dump [--seeds N] FILE...
  *   virtest --rules
  *   virtest --loops
@@ -70,6 +70,7 @@ static thread_local FILE *virtest_out = stdout, *virtest_err = stderr;
 /* the unit's text in memory, for the call in progress (run_text): any path reads it */
 /* --steps N: the interpreter's limit on instructions executed (the default is vir::RunOptions's) */
 static thread_local uint64_t virtest_steps = 0;
+static thread_local bool virtest_own_calls = false; /* --own-calls */
 static thread_local const char *virtest_text = nullptr;
 static thread_local size_t virtest_text_size = 0;
 
@@ -924,6 +925,8 @@ void runs_make(Runs *r, const vir::Function *f, const vir::Unit *u, uint32_t n,
         o.slot_numbers = slot_numbers;
         o.check_based = !slot_numbers;
         o.any_result_slot = slot_numbers;
+        o.runs_itself = virtest_own_calls;
+        o.one_nan = true;
         /* (a dump's: three runs of four in small numbers, in words of 8, 4 and 8 bytes) */
         if (slot_numbers && s % 4)
             o.small_word = 8;
@@ -1278,6 +1281,7 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
         vir::Function f{};
         Runs before{}, after{};
         bool ok = true, step_failed = false;
+        std::array<bool, MAX_STEPS> changed_by = {};
         uint32_t place = 0;
 
         k->functions++;
@@ -1322,9 +1326,7 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
                         vir::function_name(&u, &f), step_name,
                         static_cast<int>(rep.n), rep.p);
             free(rep.p);
-            if (changed)
-                changes[place]++;
-            place++;
+            changed_by[place++] = changed;
             if (ok && each && changed)
                 step_failed =
                     step_differs(path, &f, &u, step_name, before, seeds);
@@ -1348,6 +1350,9 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
         const char *verdict = runs_compare(before, after, seeds, &at);
         if (!strcmp(verdict, "equal")) {
             k->equal++;
+            for (uint32_t p = 0; p < place; p++)
+                if (changed_by[p])
+                    changes[p]++;
         } else if (!strcmp(verdict, "unwritten")) {
             k->unwritten++;
         } else if (!strcmp(verdict, "ub")) {
@@ -1611,6 +1616,8 @@ int virtest_interpret(int argc, char **argv, int i)
             passes = argv[++i];
         } else if (!strcmp(argv[i], "--each")) {
             each = true;
+        } else if (!strcmp(argv[i], "--own-calls")) {
+            virtest_own_calls = true;
         } else if (!strcmp(argv[i], "--seeds") && i + 1 < argc) {
             seeds = static_cast<uint32_t>(strtoul(argv[++i], nullptr, 0));
             seeds = std::max<uint32_t>(seeds, 1);
@@ -1716,7 +1723,8 @@ int virtest_interpret(int argc, char **argv, int i)
     }
     if (!files) {
         fprintf(virtest_err,
-                "usage: virtest --equiv [--passes A,B] [--each] [--seeds N] "
+                "usage: virtest --equiv [--passes A,B] [--each] [--own-calls] "
+                "[--seeds N] "
                 "FILE... | --run [--seed N] [--args X,Y] FILE...\n");
         return 2;
     }

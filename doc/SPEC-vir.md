@@ -1081,6 +1081,11 @@ change is inconclusive).
   from the seed, the callee's name, the arguments and, unless the call is
   `pure` or `const`, how many calls came before.  A call that is not `pure`
   or `const` is logged with its arguments; a `noreturn` one ends the run.
+  With `--own-calls` (`RunOptions::runs_itself`) a call of the function to itself runs
+  it instead, at most 200 deep, each activation with slots of its own, where its
+  arguments and its result are in registers.
+- `virtest --equiv` takes every NaN that arithmetic makes for the same one
+  (`RunOptions::one_nan`), since 7.4.2 leaves its sign and payload open.
 - Memory is one 64-bit space of 4 KiB pages.  Each slot is an object of its
   own (an access outside `[0, size)` is UB; bytes nobody wrote are drawn from
   the seed), each `alloca` too (at most 1 MiB).  Everything else, symbols

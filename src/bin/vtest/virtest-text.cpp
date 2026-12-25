@@ -13,7 +13,7 @@ namespace vtest_suite
 int virtest_text(std::initializer_list<const char *> options, const char *text,
                  size_t size, char **printed)
 {
-    std::array<char *, 8> arguments = {const_cast<char *>("virtest")};
+    std::array<char *, 16> arguments = {const_cast<char *>("virtest")};
     int count = 1;
     for (const char *option : options)
         arguments[static_cast<size_t>(count++)] = const_cast<char *>(option);
