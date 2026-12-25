@@ -432,6 +432,20 @@ Type *Checker::check_path(Expression *e, Type *expected)
     if (!is_item && (segments > 1 || path.of) &&
         !(r.in && r.next + 1 == segments))
         return check_associated(e, expected);
+    /* (`use A::f`, of a trait) */
+    const Trait *of_trait = nullptr;
+    if (is_item && r.found->function)
+        of_trait = r.found->function->trait;
+    if (is_item && r.found->constant && r.found->constant->function)
+        of_trait = r.found->constant->function->trait;
+    if (of_trait) {
+        const TraitRef from = program.open_ref(*of_trait, types.unknown());
+        if (r.found->function)
+            return instance_of(r.found->function, from.arguments, s);
+        return use_constant(
+            e, program.constant_definition(r.found->constant->function,
+                                           from.arguments, s, environment));
+    }
     if (is_item && r.found->function)
         return instance_of(r.found->function, {}, s);
     if (is_item && r.found->constant) {
@@ -500,6 +514,14 @@ void Checker::check_argument(Expression *e, Type *parameter, Type *hint)
     }
 }
 
+/* |x| .. or { |x| .. } */
+static bool gives_closure(const Expression *e)
+{
+    while (e->kind == Expression::Kind::Block && e->block->tail)
+        e = e->block->tail;
+    return e->kind == Expression::Kind::Closure;
+}
+
 /* e's arguments for a function's parameters from the first-th on */
 void Checker::check_arguments(Expression *e, List<Type *> parameters,
                               uint32_t first, bool is_variadic,
@@ -516,7 +538,7 @@ void Checker::check_arguments(Expression *e, List<Type *> parameters,
     /* (what a closure takes may be known by the other arguments) */
     OwnedArray<uint32_t> later;
     for (uint32_t i = 0; i < e->items.count; i++) {
-        if (e->items[i]->kind == Expression::Kind::Closure)
+        if (gives_closure(e->items[i]))
             later.append(i);
         else if (i < wanted && !hints.empty())
             check_argument(e->items[i], parameters[first + i],
@@ -919,8 +941,12 @@ Type *Checker::check_method_call(Expression *e, Type *expected)
     bool is_open = of->is(Type::Kind::Unknown);
     out_of_scope = nullptr;
     private_method = nullptr;
-    if (!is_open || of->unknown != Type::Unknown::Any)
+    /* (a type that this body is to say has the methods of its bounds) */
+    if (!is_open || of->unknown != Type::Unknown::Any) {
+        is_probing = true;
         found = find_method(e, written);
+        is_probing = false;
+    }
     if (!found || (is_open && found->function->impl)) {
         for (Expression *item : e->items)
             check(item, nullptr);

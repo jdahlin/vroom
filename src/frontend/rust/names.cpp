@@ -233,6 +233,36 @@ static const Module *written_in(const Unit &unit, const Path &path)
     return unit.expansions[in].macro->scope;
 }
 
+/* Sized, or `trait t: Sized` */
+bool Unit::gives_size(const Trait *t, uint32_t depth)
+{
+    constexpr uint32_t deepest = 20;
+    if (!t || depth > deepest)
+        return false;
+    bool found = false;
+    for (const LangItem &item : lang_items)
+        found = found || (item.trait == t && is_named(item.name, "sized"));
+    if (t->module->in_core)
+        return found;
+    for (const Path *super : t->supertraits)
+        found = found || gives_size(trait_of_path(*super), depth + 1);
+    return found;
+}
+
+bool Unit::asks_size(const Generics &of, Name name)
+{
+    bool found = false;
+    for (const Predicate &p : of.predicates) {
+        const Path *path = p.type->path;
+        if (p.type->kind != TypeSyntax::Kind::Path || path->of ||
+            path->segments.count != 1 || path->segments[0].name != name)
+            continue;
+        for (const Path *bound : p.bounds)
+            found = found || gives_size(trait_of_path(*bound), 0);
+    }
+    return found;
+}
+
 Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
                        bool reports)
 {
@@ -335,12 +365,23 @@ Trait *Unit::trait_of_path(const Path &path)
     return r.found->trait;
 }
 
-bool Unit::is_trait_in_scope(const Module *scope, const Trait &t) const
+/* t itself, or `trait t = A + B` with it */
+bool Unit::stands_for(const Trait *t, const Trait &wanted)
+{
+    if (!t || t == &wanted || !t->is_alias)
+        return t == &wanted;
+    bool found = false;
+    for (const Path *super : t->supertraits)
+        found = found || stands_for(trait_of_path(*super), wanted);
+    return found;
+}
+
+bool Unit::is_trait_in_scope(const Module *scope, const Trait &t)
 {
     bool found = false;
     for (const Module *m = scope; m; m = m->parent) {
         for (const Definitions *d = m->first; d; d = d->next_in_module)
-            found = found || d->trait == &t;
+            found = found || (d->trait && stands_for(d->trait, t));
         if (!m->is_block)
             break;
     }
@@ -383,6 +424,11 @@ class Collector
     void import(Import &i);
     void import_all(Import &i);
     void variants(Import &i, Adt &a, Visibility visibility);
+    void trait_items(Import &i, const Trait &t, Visibility visibility);
+    void nameless(Import &i, const Definitions &from);
+    Alias *primitive(const Import &i);
+    bool widen(Import &i, Definitions &to, const Definitions &from,
+               Namespace n);
     void bind(Import &i, Definitions &to, const Definitions &from, Namespace n);
     void report(Import &i);
 
@@ -545,7 +591,8 @@ void Collector::impl(Impl *i)
     }
 }
 
-/* i has all that its trait asks for, once all impls are known */
+/* i has all that its trait asks for, once all impls are known.  What is only
+   there for a Self with a size is the checker's (check_impl) */
 void Collector::check_items(const Impl *i)
 {
     if (!i->trait)
@@ -561,14 +608,14 @@ void Collector::check_items(const Impl *i)
         bool given = wanted->type != nullptr;
         for (const Alias *a : i->types)
             given = given || wanted->name == a->name;
-        if (!given)
+        if (!given && !unit.asks_size(wanted->generics, unit.intern("Self")))
             missing(*i, wanted->name);
     }
     for (const Function *wanted : i->trait->functions) {
         bool given = wanted->body != nullptr;
         for (const Function *f : i->functions)
             given = given || wanted->name == f->name;
-        if (!given)
+        if (!given && !unit.asks_size(wanted->generics, unit.intern("Self")))
             missing(*i, wanted->name);
     }
 }
@@ -585,6 +632,23 @@ static bool same(const Definitions &a, const Definitions &b, Namespace n)
            a.variant == b.variant && a.constructor == b.constructor;
 }
 
+/* the same item once more, by a `*`: it is seen where either lets it be */
+bool Collector::widen(Import &i, Definitions &to, const Definitions &from,
+                      Namespace n)
+{
+    Binding &binding = to.binding(n);
+    const Visibility wanted =
+        narrower(i.visibility, from.binding(n).visibility);
+    if (!i.all || !to.has(n) || !binding.by || binding.by == &i ||
+        binding.is_ambiguous || from.binding(n).is_ambiguous ||
+        !same(to, from, n) || wanted.in == binding.visibility.in ||
+        narrower(wanted, binding.visibility).in != binding.visibility.in)
+        return false;
+    binding.visibility = wanted;
+    i.is_resolved = changed = true;
+    return true;
+}
+
 /* what `from` is in one namespace, if that is anything, becomes `to` */
 void Collector::bind(Import &i, Definitions &to, const Definitions &from,
                      Namespace n)
@@ -593,6 +657,8 @@ void Collector::bind(Import &i, Definitions &to, const Definitions &from,
     if (!from.has(n) || &to == &from)
         return;
     if ((i.all || !takes_private) && !sees(i.in, given.visibility))
+        return;
+    if (widen(i, to, from, n))
         return;
     if (!i.is_resolved)
         i.is_narrowed = true;
@@ -624,8 +690,10 @@ void Collector::bind(Import &i, Definitions &to, const Definitions &from,
     }
     /* (what is ambiguous in a module is through a `*` of it) */
     const bool is_ambiguous = i.all && given.is_ambiguous;
+    /* (another `*` may have found something else, or let more see it) */
     if (to.has(n) && binding.by == &i && same(to, from, n) &&
-        binding.is_ambiguous == is_ambiguous)
+        binding.is_ambiguous >= is_ambiguous &&
+        narrower(wanted, binding.visibility).in == wanted.in)
         return;
     changed = true;
     binding = {.visibility = wanted, .by = &i, .is_ambiguous = is_ambiguous};
@@ -659,6 +727,41 @@ void Collector::variants(Import &i, Adt &a, Visibility visibility)
     }
 }
 
+/* `use A as _` where a `*` finds it: once for each trait */
+void Collector::nameless(Import &i, const Definitions &from)
+{
+    for (const Definitions *d = i.in->first; d; d = d->next_in_module)
+        if (!d->name && d->trait == from.trait)
+            return;
+    bind(i, *unit.define(i.in, {}), from, Namespace::Type);
+}
+
+/* what `use A::f` gives, or `use A::*`, of a trait
+   (import_trait_associated_functions) */
+void Collector::trait_items(Import &i, const Trait &t, Visibility visibility)
+{
+    for (Function *f : t.functions) {
+        if (!i.all && f->name != i.path->last().name)
+            continue;
+        Name name = f->name;
+        if (!i.all)
+            name = i.name;
+        Definitions from{.name = f->name, .function = f};
+        from.value.visibility = visibility;
+        bind(i, *unit.define(i.in, name), from, Namespace::Value);
+    }
+    for (Constant *c : t.constants) {
+        if (!i.all && c->name != i.path->last().name)
+            continue;
+        Name name = c->name;
+        if (!i.all)
+            name = i.name;
+        Definitions from{.name = c->name, .constant = c};
+        from.value.visibility = visibility;
+        bind(i, *unit.define(i.in, name), from, Namespace::Value);
+    }
+}
+
 void Collector::import_all(Import &i)
 {
     Resolved r =
@@ -667,6 +770,10 @@ void Collector::import_all(Import &i)
         return;
     if (r.found && r.found->adt && r.found->adt->is_enum)
         variants(i, *r.found->adt, r.found->type.visibility);
+    if (r.found && r.found->trait) {
+        i.is_resolved = true;
+        trait_items(i, *r.found->trait, r.found->type.visibility);
+    }
     if (!r.in)
         return;
     i.is_resolved = true;
@@ -674,9 +781,26 @@ void Collector::import_all(Import &i)
     if (r.in == i.in)
         return;
     for (const Definitions *d = r.in->first; d; d = d->next_in_module)
+        if (!d->name && d->trait && sees(i.in, d->type.visibility))
+            nameless(i, *d);
+    for (const Definitions *d = r.in->first; d; d = d->next_in_module)
         for (Namespace n : {Namespace::Type, Namespace::Value})
             if (d->name && d->has(n) && sees(i.in, d->binding(n).visibility))
                 bind(i, *unit.define(i.in, d->name), *d, n);
+}
+
+/* an alias of the language's type that i names */
+Alias *Collector::primitive(const Import &i)
+{
+    auto *a = unit.pool.make<Alias>();
+    a->name = i.path->last().name;
+    a->at = i.at;
+    a->module = i.in;
+    a->type = unit.pool.make<TypeSyntax>();
+    a->type->kind = TypeSyntax::Kind::Primitive;
+    a->type->at = i.at;
+    a->type->path = i.path;
+    return a;
 }
 
 void Collector::import(Import &i)
@@ -702,12 +826,22 @@ void Collector::import(Import &i)
             i.made = unit.define(i.in, i.name);
         bind(i, *i.made, *from, n);
     }
+    /* (`use u32;`: the language's, if nothing else has the name) */
+    if (segments == 1 && !i.is_resolved && !i.type_only &&
+        unit.is_primitive(i.path->last().name)) {
+        if (!i.made)
+            i.made = unit.define(i.in, i.name);
+        const Definitions from{.alias = primitive(i)};
+        bind(i, *i.made, from, Namespace::Type);
+    }
     if (segments < 2 || i.type_only)
         return;
     Resolved r = unit.resolve(*i.path, segments - 1, Namespace::Type, false);
     if (r.found && r.next == segments - 1 && r.found->adt &&
         r.found->adt->is_enum)
         variants(i, *r.found->adt, r.found->type.visibility);
+    if (r.found && r.next == segments - 1 && r.found->trait)
+        trait_items(i, *r.found->trait, r.found->type.visibility);
 }
 
 /* what is wrong with an import, once all are done */

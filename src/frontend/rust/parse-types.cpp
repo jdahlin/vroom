@@ -258,8 +258,16 @@ TypeSyntax *Parser::implemented_type(TypeSyntax *t)
         bounds(t->bounds, t->may_be_unsized);
         return t;
     }
-    if (!impl_of) {
+    if (!impl_of && !is_binding_type) {
         unsupported("`impl Trait` here");
+        return t;
+    }
+    if (!impl_of) {
+        advance();
+        t->kind = TypeSyntax::Kind::Opaque;
+        OwnedArray<Predicate> predicates;
+        bounds_of(t, t->bounds, t->may_be_unsized, predicates);
+        t->implied = unit.pool.list(predicates);
         return t;
     }
     Function &f = *impl_of;

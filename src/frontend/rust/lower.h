@@ -116,6 +116,20 @@ class CrateLowering
     /* the functions of `of` that the object's type calls, behind its
        destructor, size and alignment (objects.cpp) */
     Symbol table_symbol(Type *of, Type *as);
+    /* a number for the body that is lowered next */
+    uint32_t next_body()
+    {
+        return ++lowered_count;
+    }
+    size_t table_count() const
+    {
+        return tables.size();
+    }
+    /* those made later: they have the size of a type that was assumed */
+    void forget_tables(size_t from)
+    {
+        tables.resize(from);
+    }
     /* the function of a call through the Fn traits (objects.cpp) */
     Symbol callable_symbol(Type *definition);
     /* the function that drops a t at its parameter */
@@ -209,6 +223,7 @@ class CrateLowering
     void allow_features(Symbol function, Features features);
     /* an instance, checked with `with`, and its closures */
     void make(Type *definition, Checker &with);
+    void make_later(Function &f);
     void check_unused();
     void check_unused(Function &f);
     void make_closures(Checker &with);
@@ -268,7 +283,8 @@ class CrateLowering
     OwnedArray<Kept> interned;
     Symbol personality_symbol = 0;
     uint32_t run_depth = 0; /* of constants that use others */
-    uint32_t promoted_count = 0, run_count = 0, private_count = 0;
+    uint32_t promoted_count = 0, private_count = 0;
+    uint32_t lowered_count = 0;
 };
 
 void resize_to_zeros(StaticData &data, uint64_t size);
@@ -374,10 +390,10 @@ struct LoopTarget {
 class FunctionLowering
 {
   public:
-    FunctionLowering(CrateLowering &of, Type *definition, Symbol symbol,
+    FunctionLowering(CrateLowering &of, Type *definition,
                      FunctionBuilder &builder)
         : crate(of), program(of.program), unit(of.program.unit),
-          types(of.program.types), instance(definition), self(symbol),
+          types(of.program.types), instance(definition), self(of.next_body()),
           b(builder), checks_overflow(may_overflow(definition) ||
                                       is_of_constant(definition))
     {
@@ -594,10 +610,16 @@ class FunctionLowering
         uint64_t size = 0;
         uint32_t align = 0;
         bool is_free = false;
+        uint64_t made = 0; /* the how manieth */
     };
     OwnedArray<Slot> slots;
     Value make_slot(uint64_t size, uint32_t align);
     void release_slots(size_t first);
+    /* those made since then that a call of definition took as its arguments,
+       which gave `given`: it has moved out of them */
+    void release_arguments(uint64_t since, Type *definition,
+                           const OwnedArray<Value> &arguments, Value given);
+    uint64_t slots_made = 0;
     void set_state(uint32_t state);
     void suspend();
     Value is_dropping();
@@ -796,7 +818,8 @@ class FunctionLowering
     Unit &unit;
     TypeTable &types;
     Type *instance;
-    Symbol self;
+    /* which of the bodies made this is: a local's slot is one's */
+    uint32_t self;
     FunctionBuilder &b;
     bool checks_overflow;
     /* it runs, or may run, as a constant is evaluated: no destructor does

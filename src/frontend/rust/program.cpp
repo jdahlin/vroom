@@ -411,10 +411,11 @@ Type *Program::type_of_item(const Definitions &d, const PathSegment &s,
         unit.error(a.at, "E0391", "cycle when expanding type alias");
         return types.unknown();
     }
-    a.converting = true;
+    /* (its arguments may name it: Pair<Pair<A>>) */
     Environment of{.inner = a.generics,
                    .arguments = arguments_of(s, a.generics, in),
                    .module = a.module};
+    a.converting = true;
     Type *t = convert(*a.type, of);
     a.converting = false;
     return t;
@@ -541,6 +542,8 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
                        unit.length_of(last.name), unit.text_of(last.name));
         return types.unknown();
     }
+    case TypeSyntax::Kind::Primitive:
+        return types.named(syntax.path->last().name);
     case TypeSyntax::Kind::Reference:
         return types.reference(convert(*syntax.element, in), syntax.is_mutable);
     case TypeSyntax::Kind::Pointer:
@@ -569,6 +572,10 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
     case TypeSyntax::Kind::Object:
         return converted_object(syntax, in);
     case TypeSyntax::Kind::Opaque:
+        if (!syntax.function && checker)
+            return bound_type(syntax, in);
+        if (!syntax.function)
+            break;
         if (syntax.function->is_alias)
             return types.opaque(syntax.function, in.arguments, syntax.number);
         if (!in.opened.empty())
@@ -628,20 +635,6 @@ void Program::open_scope(const Environment &in)
 }
 
 /* `where T: Sized` of a method, whose impl is for T: ?Sized */
-bool Program::asks_size(const Generics &of, Name name) const
-{
-    bool found = false;
-    for (const Predicate &p : of.predicates) {
-        const Path *path = p.type->path;
-        if (p.type->kind != TypeSyntax::Kind::Path || path->of ||
-            path->segments.count != 1 || path->segments[0].name != name)
-            continue;
-        for (const Path *bound : p.bounds)
-            found = found || unit.trait_of_path(*bound) == sized_trait;
-    }
-    return found;
-}
-
 Type *Program::parameter_for(const Generic &g, Type *argument)
 {
     TypeParameter made{.name = g.name,
@@ -707,7 +700,7 @@ Type *Program::with_parameters(Type *definition)
             continue;
         }
         argument = parameter_for(*g, argument);
-        if (asks_size(f.generics, g->name))
+        if (unit.asks_size(f.generics, g->name))
             argument->parameter->may_be_unsized = false;
         arguments.append(argument);
     }

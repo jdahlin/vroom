@@ -288,6 +288,8 @@ struct Type {
     const Type *asked_by = nullptr;
     /* a definition's: the types behind its opaque ones, found by its body */
     List<Type *> hidden;
+    /* ... the same while that is checked, as the body has them */
+    List<Type *> unerased;
     bool is_revealing = false;
     /* an opaque type's: where its bounds are written */
     const Environment *bounds_in = nullptr;
@@ -403,7 +405,10 @@ class TypeTable
     /* makes a and b the same type by finding their unknowns; false: they
        differ (some may have been found) */
     /* (a difference that is dropped is a wrong type that nobody reports) */
+    /* the one type that is as given */
+    Type *make(const Type &given);
     [[nodiscard]] bool unify(Type *a, Type *b);
+    bool contains(Type *t, const Type *variable);
     /* what was found since a mark is unknown again */
     /* whether an unknown made before the serial was found since mark(): to be
        more than another unknown that stands for as little */
@@ -431,9 +436,7 @@ class TypeTable
     void spell(const TraitRef &t, OwnedArray<char> &out);
 
   private:
-    Type *make(const Type &given);
     void bind(Type *variable, Type *to);
-    bool contains(Type *t, const Type *variable);
     void write(OwnedArray<char> &out, const char *text);
     void write_list(List<Type *> list, OwnedArray<char> &out);
     void spell_parts(const Type &constant, OwnedArray<char> &out);

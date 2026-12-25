@@ -50,7 +50,7 @@ void Checker::enter(const Environment &in)
 /* a t in a type that is written, where its size matters */
 bool Checker::require_size(Location at, Type *t)
 {
-    if (!program.unsized_tail(t))
+    if (!program.unsized_tail(t) || program.is_said_sized(t))
         return require_parts(at, t);
     Spelled spelled(types, t);
     unit.error(at, "E0277",
@@ -74,6 +74,9 @@ bool Checker::require_parts(Location at, Type *t)
         bool may_be_unsized = false;
         if (t->is(Type::Kind::Adt))
             may_be_unsized = t->adt->generics[i].may_be_unsized;
+        /* (a tuple's last may be) */
+        if (t->is(Type::Kind::Tuple))
+            may_be_unsized = i + 1 == t->arguments.count;
         bool holds = true;
         if (may_be_unsized)
             holds = require_parts(at, t->arguments[i]);
@@ -134,6 +137,7 @@ bool Checker::check_body(Type *of)
     Type *viewed = program.with_parameters(of);
     enter(program.environment_of(viewed));
     checked = of;
+    own_definition = viewed;
     checked_constant = f.constant;
     is_constant = f.constant || f.is_constant;
     features = f.features;
@@ -201,6 +205,9 @@ bool Checker::check_value(Constant &c, const Environment &in)
             good = false;
         }
     c.state = Constant::State::Checked;
+    /* (what its value is of) */
+    if (good && c.type && !in.outer.count && !in.inner.count)
+        c.type = types.erase(c.type);
     return good;
 }
 
@@ -613,6 +620,34 @@ void Checker::check_union(Adt &a)
                        "`ManuallyDrop<...>` to be used in a union");
 }
 
+/* what the trait asks for where Self has a size, for a self that has one */
+void Checker::check_sized_items(const Impl &i, Type *self)
+{
+    if (i.module->in_core || i.trait->is_specialized ||
+        program.unsized_tail(self))
+        return;
+    const Name of = unit.intern("Self");
+    Name missing;
+    for (const Alias *wanted : i.trait->types) {
+        bool given = wanted->type || !unit.asks_size(wanted->generics, of);
+        for (const Alias *a : i.types)
+            given = given || wanted->name == a->name;
+        if (!given)
+            missing = wanted->name;
+    }
+    for (const Function *wanted : i.trait->functions) {
+        bool given = wanted->body || !unit.asks_size(wanted->generics, of);
+        for (const Function *f : i.functions)
+            given = given || wanted->name == f->name;
+        if (!given)
+            missing = wanted->name;
+    }
+    if (missing)
+        unit.error(i.at, "E0046",
+                   "not all trait items implemented, missing: `%.*s`",
+                   unit.length_of(missing), unit.text_of(missing));
+}
+
 void Checker::check_impl(Impl &i)
 {
     check_generics(i.generics, *i.module);
@@ -626,6 +661,7 @@ void Checker::check_impl(Impl &i)
         in.trait = program.convert_trait(*i.trait_path, in.self, in, false);
         if (unit.errors != before)
             return;
+        check_sized_items(i, in.self);
     }
     for (Function *own : i.functions)
         for (Function *declared : i.trait->functions)
@@ -707,6 +743,50 @@ void Checker::unsatisfied(Location at, const Unmet &missing)
     Spelled spelled(types, missing.trait);
     unit.error(at, "E0277", "the trait bound `%s` is not satisfied",
                spelled.c_str());
+}
+
+/* a `where` that does not hold is only said of what names a parameter, a
+   lifetime being one: types that may have those are let through */
+bool Checker::may_be_said(const Type *t, const Path &bound,
+                          const Module &in) const
+{
+    if (in.root()->has_trivial_bounds || bound.last().has_arguments)
+        return true;
+    switch (t->kind) {
+    case Type::Kind::Bool:
+    case Type::Kind::Character:
+    case Type::Kind::Str:
+    case Type::Kind::Integer:
+    case Type::Kind::Float:
+        return false;
+    case Type::Kind::Array:
+    case Type::Kind::Slice:
+        return may_be_said(t->element, bound, in);
+    case Type::Kind::Adt:
+        return !t->arguments.empty() || t->adt->generics.lifetimes;
+    default:
+        return true;
+    }
+}
+
+/* a `where` that names no parameter says what is not so */
+bool Checker::is_impossible(const Environment &in)
+{
+    if (in.outer.predicates.empty() && in.inner.predicates.empty())
+        return false;
+    program.scope = nullptr;
+    for (const Generics *generics : {&in.outer, &in.inner})
+        for (const Predicate &p : generics->predicates)
+            for (const Path *bound : p.bounds) {
+                Unmet missing;
+                Type *t = program.convert(*p.type, in);
+                if (program.bound_holds(*bound, t, in, missing))
+                    continue;
+                if (!may_be_said(t, *bound, *in.module))
+                    unsatisfied(p.type->at, missing);
+                return true;
+            }
+    return false;
 }
 
 void Checker::check_bounds(Location at, Type *definition)
@@ -1021,7 +1101,7 @@ Type *Program::hidden_type(Type *opaque)
 {
     Type *of = types.definition(opaque->function, opaque->arguments);
     if (of->function->is_alias) {
-        if (Type *found = opened_alias(opaque)) {
+        if (Type *found = opened_type(opaque)) {
             found = types.resolve(found, false);
             if (!found->has_unknown)
                 return types.erase(found);
@@ -1052,6 +1132,15 @@ Type *Program::hidden_type(Type *opaque)
         scope = asker;
         if (found)
             return found;
+    }
+    if (of->hidden.empty() && !of->unerased.empty()) {
+        /* (in the middle of what its body says: it may be its own closure,
+           which returns it) */
+        const List<Type *> found = of->unerased;
+        of->unerased = {};
+        Type *t = types.erase(found[static_cast<uint32_t>(opaque->length)]);
+        of->unerased = found;
+        return t;
     }
     if (of->hidden.empty() && of->is_revealing)
         unit.error(of->function->result->at, "E0720",
@@ -1113,20 +1202,83 @@ bool Program::check_apart(Type *of, Constant *constant)
 
 /* ---- type A = impl B ---- */
 
+bool Program::mentions(const List<Path *> &bounds, const Function &alias,
+                       uint32_t level) const
+{
+    bool found = false;
+    for (const Path *bound : bounds) {
+        const PathSegment &s = bound->last();
+        for (const TypeSyntax *argument : s.arguments)
+            found = found || mentions(*argument, alias, level);
+        for (const TypeBinding &b : s.bindings)
+            found = found || (b.type && mentions(*b.type, alias, level));
+    }
+    return found;
+}
+
+/* t is, or has, an opaque type of the alias */
+bool Program::mentions(const TypeSyntax &t, const Function &alias,
+                       uint32_t level) const
+{
+    /* (a struct may have fields of its own type) */
+    constexpr uint32_t deepest = 8;
+    if (level > deepest)
+        return false;
+    level++;
+    if (t.kind == TypeSyntax::Kind::Opaque)
+        return t.function == &alias || mentions(t.bounds, alias, level);
+    bool found = t.element && mentions(*t.element, alias, level);
+    for (const TypeSyntax *element : t.elements)
+        found = found || mentions(*element, alias, level);
+    if (found || !t.path || t.path->of)
+        return found;
+    for (const PathSegment &s : t.path->segments)
+        for (const TypeSyntax *argument : s.arguments)
+            found = found || mentions(*argument, alias, level);
+    return found || names(*t.path, alias, level);
+}
+
+/* the path is that of a type that has an opaque type of the alias */
+bool Program::names(const Path &path, const Function &alias,
+                    uint32_t level) const
+{
+    const Resolved r =
+        unit.resolve(path, path.segments.count, Namespace::Type, false);
+    if (!r.found)
+        return false;
+    if (const Alias *a = r.found->alias)
+        return a->opaque == &alias ||
+               (a->type && mentions(*a->type, alias, level));
+    bool found = false;
+    if (const Adt *a = r.found->adt)
+        for (const Variant &v : a->variants)
+            for (const FieldSyntax &field : v.fields)
+                found = found || mentions(*field.type, alias, level);
+    return found;
+}
+
+/* the function in whose body the alias is written; null: in none */
+Function *Program::function_around(const Function &alias)
+{
+    const Module *m = alias.module;
+    while (m->is_block && !m->function)
+        m = m->parent;
+    return m->function;
+}
+
 bool Program::defines(const Function *function, const Constant *constant,
                       const Function &alias) const
 {
     if (alias.impl)
         return function && function->impl == alias.impl;
+    if (function && function_around(alias) == function)
+        return true;
     for (const Definer &by : unit.definers) {
         if (by.function != function || by.constant != constant)
             continue;
-        for (const Path *path : by.aliases) {
-            const Resolved r = unit.resolve(*path, path->segments.count,
-                                            Namespace::Type, true);
-            if (r.found && r.found->alias && r.found->alias->opaque == &alias)
+        for (const Path *path : by.aliases)
+            if (names(*path, alias, 0))
                 return true;
-        }
     }
     return false;
 }
@@ -1151,13 +1303,8 @@ static bool find_alias(TypeTable &types, Type *t, const Type &alias)
    signature does not say which one, or has none of them */
 Type *Program::definer_instance(Function &f, const Type &alias)
 {
-    uint32_t count = f.generics.count;
-    if (f.trait)
-        count += f.trait->generics.count + 1;
-    else if (f.impl)
-        count += f.impl->generics.count;
     OwnedArray<Type *> open;
-    for (uint32_t i = 0; i < count; i++)
+    for (uint32_t i = 0; i < generic_count(f); i++)
         open.append(types.unknown());
     Type *made = types.definition(&f, unit.pool.list(open));
     const SignatureTypes signature = signature_of(made);
@@ -1165,9 +1312,25 @@ Type *Program::definer_instance(Function &f, const Type &alias)
     for (Type *parameter : signature.parameters)
         found = find_alias(types, parameter, alias) || found;
     made = types.resolve(made, false);
-    if (made->has_unknown || (alias.function->impl && !found))
-        return nullptr;
-    return made;
+    if (!made->has_unknown && (found || !alias.function->impl))
+        return made;
+    return nullptr;
+}
+
+Type *Program::any_instance(Function &f)
+{
+    OwnedArray<Type *> arguments;
+    if (f.trait) {
+        arguments.append(types.unit_type);
+        for (const Generic &g : f.trait->generics)
+            arguments.append(some_argument(g));
+    } else if (f.impl) {
+        for (const Generic &g : f.impl->generics)
+            arguments.append(some_argument(g));
+    }
+    for (const Generic &g : f.generics)
+        arguments.append(some_argument(g));
+    return types.definition(&f, unit.pool.list(arguments));
 }
 
 void Program::define_alias(const Type &alias)
@@ -1179,7 +1342,16 @@ void Program::define_alias(const Type &alias)
             by.append({.function = f});
         for (const Constant *c : of.impl->constants)
             by.append({.function = c->function});
-    } else {
+    } else if (Function *around = function_around(of)) {
+        /* (what the function's generics are does not matter to it) */
+        const bool outer = is_for_any;
+        Type *any = any_instance(*around);
+        is_for_any = is_for_any || !any->arguments.empty();
+        if (!any->is_revealing)
+            check_apart(any, nullptr);
+        is_for_any = outer;
+    }
+    if (!of.impl) {
         for (const Definer &one : unit.definers)
             if (defines(one.function, one.constant, of))
                 by.append(one);
@@ -1195,34 +1367,96 @@ void Program::define_alias(const Type &alias)
     }
 }
 
-Type *Program::opened_alias(Type *opaque)
+bool Program::has_revealed_types() const
 {
-    if (!checker || !opaque->is(Type::Kind::Opaque) ||
-        !opaque->function->is_alias)
-        return nullptr;
-    return checker->opened_alias(opaque);
+    return !unit.definers.empty() || unit.has_opaque_items ||
+           (checker && checker->opens_types());
 }
 
-Type *Program::revealed_alias(Type *opaque)
+Type *Program::bound_type(const TypeSyntax &syntax, const Environment &in)
 {
-    if (!opaque->is(Type::Kind::Opaque) || !opaque->function->is_alias)
+    return checker->bound_type(syntax, in);
+}
+
+Type *Program::opened_type(Type *opaque)
+{
+    if (!checker || !opaque->is(Type::Kind::Opaque))
         return nullptr;
-    if (Type *found = opened_alias(opaque))
+    return checker->opened_type(opaque);
+}
+
+/* what the impl's own function gives, whose type may be opaque again */
+Type *Program::refined_result(const Type &opaque)
+{
+    Type *of = types.definition(opaque.function, opaque.arguments);
+    if (of->has_unknown)
+        return nullptr;
+    Type *own = implementation_of(of);
+    if (!own || own == of)
+        return nullptr;
+    Environment in = environment_of(of);
+    Type *declared = opened_result(*of->function, in);
+    if (!types.unify(signature_of(own).result, declared))
+        return nullptr;
+    Type *found =
+        TypeTable::known(in.opened[static_cast<uint32_t>(opaque.length)]);
+    if (found->is_open())
+        return nullptr;
+    return found;
+}
+
+Type *Program::revealed_type(Type *opaque)
+{
+    if (!opaque->is(Type::Kind::Opaque))
+        return nullptr;
+    if (Type *found = opened_type(opaque))
         return found;
+    if (opaque->function->trait)
+        return refined_result(*opaque);
     Type *of = types.definition(opaque->function, opaque->arguments);
-    if (of->is_revealing || of->has_unknown || of->has_parameter)
+    if (!opaque->function->is_alias || of->is_revealing || of->has_unknown ||
+        of->has_parameter)
         return nullptr;
     return hidden_type(opaque);
 }
 
 /* the unknown type that stands for it where its own is found; null: this body
    does not say which it is */
-Type *Checker::opened_alias(Type *opaque)
+Type *Checker::opened_type(Type *opaque)
+{
+    Type *found = own_opened_type(opaque);
+    if (found && is_probing && TypeTable::known(found)->is_open())
+        return nullptr;
+    return found;
+}
+
+/* let x: impl A = e: what e is, which has to have A */
+Type *Checker::bound_type(const TypeSyntax &syntax, const Environment &in)
+{
+    for (const Hidden &h : hidden)
+        if (h.is_binding && h.syntax == &syntax)
+            return h.type;
+    Type *t = types.unknown();
+    hidden.append({.syntax = &syntax,
+                   .type = t,
+                   .in = program.kept(in),
+                   .is_binding = true});
+    return t;
+}
+
+Type *Checker::own_opened_type(const Type *opaque)
 {
     const Function &alias = *opaque->function;
+    const auto number = static_cast<uint32_t>(opaque->length);
+    if (!alias.is_alias && (!checked || checked->function != &alias))
+        return nullptr;
     Type *of = types.resolve(
         types.definition(opaque->function, opaque->arguments), false);
-    const auto number = static_cast<uint32_t>(opaque->length);
+    if (!alias.is_alias) {
+        if (of != own_definition || hidden.empty())
+            return nullptr;
+        return hidden[number].type;
+    }
     for (const Hidden &h : hidden)
         if (h.alias && h.syntax == alias.opaques[number] &&
             types.resolve(h.alias, false) == of)
@@ -1365,10 +1599,31 @@ void Checker::settle()
 Type *Checker::settled(Type *t)
 {
     t = TypeTable::known(t);
-    if (!t->is_open())
-        return t;
-    settle();
-    return TypeTable::known(t);
+    if (t->is_open()) {
+        settle();
+        t = TypeTable::known(t);
+    }
+    /* (where it is known what is behind it, it is that) */
+    while (t->is(Type::Kind::Opaque)) {
+        Type *found = nullptr;
+        if (t->function->trait || !hidden.empty())
+            found = program.opened_type(t);
+        if (!found && t->function->trait)
+            found = program.refined_result(*t);
+        if (!found || TypeTable::known(found)->is_open())
+            return t;
+        t = TypeTable::known(found);
+    }
+    return t;
+}
+
+/* the same, but that a type which this body is to say is unknown so far */
+Type *Checker::opened(Type *t)
+{
+    t = settled(t);
+    if (Type *found = program.opened_type(t))
+        return TypeTable::known(found);
+    return t;
 }
 
 /* (`(p as *const _).add(1)`: it must be known here) */
@@ -1407,11 +1662,30 @@ void Checker::reveal()
     const bool outer = checked->is_revealing;
     checked->is_revealing = true;
     OwnedArray<Type *> found;
-    for (const Hidden &h : hidden)
-        if (!h.alias)
-            found.append(types.erase(types.resolve(h.type, true)));
+    for (Type *t : checked->unerased)
+        found.append(types.erase(t));
     checked->hidden = unit.pool.list(found);
+    checked->unerased = {};
     checked->is_revealing = outer;
+}
+
+/* what the body says its own opaque types are, before what a closure in it
+   takes and gives is known in full */
+void Checker::note_hidden()
+{
+    if (!checked || !checked->hidden.empty())
+        return;
+    OwnedArray<Type *> found;
+    for (const Hidden &h : hidden) {
+        if (h.alias || h.is_binding)
+            continue;
+        Type *t = types.resolve(h.type, true);
+        /* (only itself: fn f() -> impl A { f() }) */
+        if (t->is_open())
+            t = types.unit_type;
+        found.append(t);
+    }
+    checked->unerased = unit.pool.list(found);
 }
 
 void Checker::erase_closures()
@@ -1482,6 +1756,39 @@ void Checker::erase()
     program.scope = nullptr;
 }
 
+/* t once all is found, without the opaque types that this body says */
+Type *Checker::revealed(Type *t)
+{
+    t = types.resolve(t, true);
+    if (hidden.empty() || !t->has_parameter ||
+        (t->arguments.empty() && !t->element && !t->is(Type::Kind::Opaque)))
+        return t;
+    /* (an opaque type in itself is an error, found by its layout) */
+    constexpr uint32_t deepest = 50;
+    if (reveal_depth > deepest)
+        return t;
+    reveal_depth++;
+    Type *found = nullptr;
+    if (t->is(Type::Kind::Opaque))
+        found = program.opened_type(t);
+    if (found)
+        found = TypeTable::known(found);
+    if (found && !found->is_open()) {
+        found = revealed(found);
+    } else {
+        Type made = *t;
+        if (t->element)
+            made.element = revealed(t->element);
+        OwnedArray<Type *> arguments;
+        for (Type *argument : t->arguments)
+            arguments.append(revealed(argument));
+        made.arguments = {.items = arguments.data(), .count = arguments.size()};
+        found = types.make(made);
+    }
+    reveal_depth--;
+    return found;
+}
+
 bool Checker::finish(uint32_t errors_before)
 {
     if (unit.errors != errors_before)
@@ -1505,17 +1812,17 @@ bool Checker::finish(uint32_t errors_before)
         return false;
     const Expression *open = nullptr;
     for (Expression *e : expressions) {
-        e->type = types.resolve(e->type, true);
+        e->type = revealed(e->type);
         if (e->adjusted)
-            e->adjusted = types.resolve(e->adjusted, true);
+            e->adjusted = revealed(e->adjusted);
         if (e->callee)
-            e->callee = types.resolve(e->callee, true);
+            e->callee = revealed(e->callee);
         for (Type *&helper : e->helpers)
             if (helper)
-                helper = types.resolve(helper, true);
+                helper = revealed(helper);
         for (DereferenceStep &step : e->steps)
             if (step.callee)
-                step.callee = types.resolve(step.callee, true);
+                step.callee = revealed(step.callee);
         bool is_open = e->type->has_unknown ||
                        (e->adjusted && e->adjusted->has_unknown) ||
                        (e->callee && e->callee->has_unknown);
@@ -1523,15 +1830,15 @@ bool Checker::finish(uint32_t errors_before)
             open = e;
     }
     for (Pattern *p : patterns) {
-        p->type = types.resolve(p->type, true);
+        p->type = revealed(p->type);
         if (p->callee)
-            p->callee = types.resolve(p->callee, true);
+            p->callee = revealed(p->callee);
     }
     /* (a constant of generic parameters is not known where they are not) */
     const bool may_be_open =
         program.is_for_any && environment.module->root()->has_generic_constants;
     for (Local *local : locals) {
-        local->type = types.resolve(local->type, true);
+        local->type = revealed(local->type);
         if (local->type->has_unknown && !may_be_open) {
             unit.error(local->at, "E0282", "type annotations needed for `%.*s`",
                        unit.length_of(local->name), unit.text_of(local->name));
@@ -1569,10 +1876,14 @@ bool Checker::finish(uint32_t errors_before)
             mismatch(c.at, c.expected, c.found);
     if (unit.errors != errors_before)
         return false;
+    note_hidden();
     erase_closures();
     reveal();
     erase();
-    if (program.is_for_any)
+    /* (what is laid out may have asked for this check, or a body that is in
+       the middle of its own: one of its coroutines cannot be made yet) */
+    if (program.is_for_any || program.is_laying_out() ||
+        program.is_checking_apart())
         return unit.errors == errors_before;
     for (const Expression *e : expressions) {
         Type *t = e->type;

@@ -67,8 +67,9 @@ bool Checker::unsizes(Expression *e, Type *from, Type *to, Type *whole)
     }
     if (!from->is(Type::Kind::Adt) || !to->is(Type::Kind::Adt))
         return coerce_to_object(e, from, to, whole);
+    const Type *old = program.unsized_tail(from);
     if (from->adt != to->adt || from == to || !program.unsized_tail(to) ||
-        program.unsized_tail(from))
+        (old && !old->is(Type::Kind::Object)))
         return false;
     for (uint32_t i = 0; i < from->arguments.count; i++) {
         if (program.unsized_tail(to->arguments[i])) {
@@ -93,15 +94,23 @@ bool Checker::coerce_to_object(Expression *e, Type *from, Type *to, Type *whole)
     if (from->is(Type::Kind::Object)) {
         /* (dyn A as dyn B, where trait A: B) */
         const size_t mark = types.mark();
-        Type *super = nullptr;
-        if (to->trait != from->trait)
-            super = program.object_of_super(from, to->trait);
-        if (super && types.unify(super, to)) {
+        if (from != to && !to->trait) {
             adjust(e, Adjustment::Unsize, whole);
             return true;
         }
-        types.undo(mark);
-        return false;
+        OwnedArray<TraitRef> supers;
+        program.object_supers(from, supers);
+        bool found = false;
+        for (const TraitRef &super : supers) {
+            if (found || super.trait != to->trait)
+                continue;
+            found = types.unify(program.object_of_super(*from, super), to);
+            if (!found)
+                types.undo(mark);
+        }
+        if (found)
+            adjust(e, Adjustment::Unsize, whole);
+        return found;
     }
     adjust(e, Adjustment::Unsize, whole);
     Unmet missing{.trait = program.standard_ref(*program.sized_trait, from)};
@@ -112,7 +121,7 @@ bool Checker::coerce_to_object(Expression *e, Type *from, Type *to, Type *whole)
         holds = program.satisfies(wanted, true) != Match::None;
         const List<ObjectType> names = program.object_types(*to->trait);
         for (uint32_t i = 0; i < names.count && holds; i++) {
-            missing.trait = program.super_named(wanted, *names[i].trait);
+            missing.trait = program.owner_of(wanted, names[i]);
             missing.binding = names[i].name;
             missing.wanted = to->arguments[to->trait->generics.count + i];
             Type *got =

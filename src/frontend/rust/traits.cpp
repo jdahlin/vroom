@@ -395,27 +395,48 @@ void Program::implied_bounds(Type *self, const Trait &wanted,
                     wanted, out);
 }
 
+/* dyn A: A, and A's supertraits */
+Match Program::match_object(const TraitRef &wanted, Type *self, bool commits,
+                            const Bound *&by)
+{
+    if (!self->trait || !extends(*self->trait, *wanted.trait))
+        return Match::None;
+    OwnedArray<TraitRef> all;
+    all.append(principal_of(*self, self));
+    add_supers(all[0], all);
+    const size_t mark = types.mark();
+    TraitRef found;
+    for (const TraitRef &own : all) {
+        if (own.trait != wanted.trait)
+            continue;
+        bool fits = true;
+        for (uint32_t i = 1; i < wanted.arguments.count; i++)
+            fits = fits && types.unify(own.arguments[i], wanted.arguments[i]);
+        types.undo(mark);
+        if (fits && found)
+            return Match::Several;
+        if (fits)
+            found = own;
+    }
+    if (!found)
+        return Match::None;
+    for (uint32_t i = 1; commits && i < wanted.arguments.count; i++)
+        static_cast<void>(types.unify(found.arguments[i], wanted.arguments[i]));
+    auto *made = unit.pool.make<Bound>();
+    made->trait = found;
+    by = made;
+    return Match::One;
+}
+
 Match Program::match_bounds(const TraitRef &wanted, bool commits,
                             const Bound *&by)
 {
     by = nullptr;
     Type *self = types.resolve(wanted.self(), false);
     if (self->is(Type::Kind::Object)) {
-        const TraitRef own = object_ref(self, *wanted.trait);
-        if (!own)
-            return Match::None;
-        const size_t mark = types.mark();
-        bool fits = true;
-        for (uint32_t i = 1; i < wanted.arguments.count; i++)
-            fits = fits && types.unify(own.arguments[i], wanted.arguments[i]);
-        if (!fits || !commits)
-            types.undo(mark);
-        if (!fits)
-            return Match::None;
-        auto *made = unit.pool.make<Bound>();
-        made->trait = own;
-        by = made;
-        return Match::One;
+        const Match found = match_object(wanted, self, commits, by);
+        if (found != Match::None)
+            return found;
     }
     /* (where f64: Mul<T>, of a literal too) */
     const bool may_be_subject = scope && (scope->in.outer.predicates.count ||
@@ -466,7 +487,7 @@ Match Program::match_bounds(const TraitRef &wanted, bool commits,
     size_t before = types.mark();
     Bound *chosen = nullptr;
     for (Bound *bound : bounds) {
-        if (!names_parameter(*bound))
+        if (names_parameter(*bound) == takes_concrete)
             continue;
         size_t mark = types.mark();
         bool fits = true, is_same = chosen != nullptr;
@@ -519,9 +540,9 @@ bool Program::is_binding_of(const TypeBinding &binding, const Bound &of,
 Type *Program::bounded_type(const Bound &by, const Associated &named)
 {
     const Name name = named.name;
-    const Type *self = TypeTable::known(by.trait.self());
+    Type *self = TypeTable::known(by.trait.self());
     if (self->is(Type::Kind::Object))
-        return object_type(*self, *by.trait.trait, name);
+        return object_type(*self, by.trait, name);
     for (const Bound *same = &by; same; same = same->other)
         for (const Bound *b = same; b; b = b->by)
             if (b->path)
@@ -711,6 +732,18 @@ void Program::take_arguments(const Projection &p)
 Match Program::project(const TraitRef &from, const Associated &named,
                        Type *&result)
 {
+    const Match found = project_itself(from, named, result);
+    const Bound *by = nullptr;
+    if (found != Match::None || match_concrete(from, true, by) != Match::One ||
+        is_open(named))
+        return found;
+    result = bounded_type(*by, named);
+    return Match::One;
+}
+
+Match Program::project_itself(const TraitRef &from, const Associated &named,
+                              Type *&result)
+{
     const Name name = named.name;
     result = nullptr;
     const Bound *by = nullptr;
@@ -802,6 +835,13 @@ Match Program::project(const TraitRef &from, const Associated &named,
     if (!is) {
         /* (associated_type_defaults) */
         is = alias_in(*from.trait, name);
+        /* (where Self: Sized, of a type without: only what is never made
+           names it) */
+        if (is && !is->type &&
+            unit.asks_size(is->generics, unit.intern("Self"))) {
+            result = types.unit_type;
+            return Match::One;
+        }
         if (!is || !is->type)
             return Match::None;
         const List<Type *> of_trait{.items = from.arguments.items + 1,
@@ -1242,8 +1282,11 @@ Match Program::search_impls(const TraitRef &wanted, bool commits,
         found = with_it;
         out.impl = i;
         out.arguments = arguments;
-        if (!is_open && !wanted.trait->is_specialized && !may_have_twin(*i))
+        if (!is_open && !wanted.trait->is_specialized && !may_have_twin(*i)) {
+            /* (of what a closure takes) */
+            types.find_again(found);
             return Match::One;
+        }
     }
     if (!only)
         return Match::None;
@@ -1468,7 +1511,32 @@ bool Program::is_resuming(const Type &definition) const
     return of->is_coroutine() && is_resumed_by(*of, *f.trait);
 }
 
+/* what a `where` says of types without a parameter, which nothing else does:
+   it is taken at its word (such a function is never made) */
+Match Program::match_concrete(const TraitRef &wanted, bool commits,
+                              const Bound *&by)
+{
+    by = nullptr;
+    if (!scope || takes_concrete ||
+        (!scope->in.outer.predicates.count &&
+         !scope->in.inner.predicates.count))
+        return Match::None;
+    takes_concrete = true;
+    const Match found = match_bounds(wanted, commits, by);
+    takes_concrete = false;
+    return found;
+}
+
 Match Program::satisfies(const TraitRef &wanted, bool commits)
+{
+    const Match found = satisfies_itself(wanted, commits);
+    const Bound *by = nullptr;
+    if (found != Match::None)
+        return found;
+    return match_concrete(wanted, commits, by);
+}
+
+Match Program::satisfies_itself(const TraitRef &wanted, bool commits)
 {
     const Trait &trait = *wanted.trait;
     Type *t = TypeTable::known(wanted.self());

@@ -383,7 +383,7 @@ Evaluation CrateLowering::run(Expression *e, Type *called, Type *t,
         FunctionBuilder b(&built, object.target(), 0, signature,
                           object.is_windows());
         /* (a number of its own: it has no symbol) */
-        FunctionLowering lowering(*this, called, UINT32_MAX - run_count++, b);
+        FunctionLowering lowering(*this, called, b);
         lowering.run_constant(e, called, t, out.may_fail);
         if (!b.finish())
             VBUG("a constant's function could not be built");

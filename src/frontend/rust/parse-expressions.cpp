@@ -1122,6 +1122,8 @@ Block *Parser::block()
     b->scope->in_core = scope->in_core;
     b->scope->is_block = true;
     b->scope->edition = scope->edition;
+    b->scope->function = body_of;
+    body_of = nullptr;
     scope = b->scope;
     const MacroRules *outside = textual;
     bool saved = no_struct;
@@ -1150,8 +1152,12 @@ void Parser::let_statement(OwnedArray<Statement> &out)
     s.at = current.at;
     advance();
     s.pattern = pattern();
-    if (take(TokenKind::Colon))
+    if (take(TokenKind::Colon)) {
+        const bool was_binding = is_binding_type;
+        is_binding_type = true;
         s.annotation = type();
+        is_binding_type = was_binding;
+    }
     if (take(TokenKind::Equal))
         s.value = expression();
     if (s.value && take(TokenKind::Else))

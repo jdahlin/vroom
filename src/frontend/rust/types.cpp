@@ -195,6 +195,7 @@ Type *TypeTable::make(const Type &given)
     made->symbol = 0;
     made->asked_by = nullptr;
     made->hidden = {};
+    made->unerased = {};
     made->bounds_in = nullptr;
     made->parts =
         static_cast<uint32_t>(std::min<uint64_t>(parts, Type::most_parts));
@@ -499,22 +500,24 @@ bool TypeTable::unify(Type *a, Type *b)
         else if (a->unknown == Type::Unknown::Float)
             fits = b->is_number() && !b->is_integral();
         if (!fits && b->is(Type::Kind::Opaque))
-            if (Type *found = program.revealed_alias(b))
+            if (Type *found = program.revealed_type(b))
                 return unify(a, found);
         if (fits)
             bind(a, b);
         return fits;
     }
     if (a->is(Type::Kind::Opaque) != b->is(Type::Kind::Opaque) ||
-        (a->is(Type::Kind::Opaque) && a->function != b->function)) {
-        if (Type *found = program.revealed_alias(a))
+        (a->is(Type::Kind::Opaque) &&
+         (a->function != b->function || a->length != b->length))) {
+        if (Type *found = program.revealed_type(a))
             return unify(found, b);
-        if (Type *found = program.revealed_alias(b))
+        if (Type *found = program.revealed_type(b))
             return unify(a, found);
     }
     /* (an alias's opaque type may be in them) */
     if (!a->has_unknown && !b->has_unknown &&
-        (!a->has_parameter || !b->has_parameter || !program.has_aliases()))
+        ((!a->has_parameter && !b->has_parameter) ||
+         !program.has_revealed_types()))
         return false;
     if (a->parameter != b->parameter || a->closure != b->closure ||
         (a->is(Type::Kind::Opaque) && a->length != b->length))

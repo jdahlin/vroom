@@ -405,6 +405,13 @@ void Checker::check_slice_pattern(Pattern *p, Type *type, Binding mode)
     for (const FieldPattern &f : p->fields)
         if (f.is_rest)
             count--;
+    /* ([a, b] of what is not known is an array of two) */
+    const bool is_unknown =
+        type->is(Type::Kind::Unknown) ||
+        (type->is(Type::Kind::Array) && settled(type->arguments[0])->is_open());
+    if (is_unknown && !p->has_rest &&
+        types.unify(type, types.array(types.unknown(), count)))
+        p->type = type = TypeTable::known(type);
     const bool is_array = type->is(Type::Kind::Array);
     uint32_t length = count;
     Type *element = types.unknown(), *rest = types.unknown();
@@ -511,8 +518,10 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
                          kind != Pattern::Kind::Binding &&
                          kind != Pattern::Kind::Reference &&
                          kind != Pattern::Kind::Or && !p->is_assigned;
+    if (looks_through)
+        type = opened(type);
     while (looks_through && type->is(Type::Kind::Reference)) {
-        Type *element = TypeTable::known(type->element);
+        Type *element = opened(type->element);
         if (is_string && !element->is(Type::Kind::Reference) &&
             (element->is(Type::Kind::Str) || !looks_behind(*p, *element))) {
             /* (what a `&mut str` leads to is only read) */

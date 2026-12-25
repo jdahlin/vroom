@@ -112,7 +112,7 @@ struct UnreadBody {
     enum class Kind : uint8_t { Function, Constant, Items, Read };
     Kind kind = Kind::Function;
     Block *into = nullptr;
-    const Function *function = nullptr; /* ... whose body it is */
+    Function *function = nullptr; /* ... whose body it is */
     const Contract *contract = nullptr;
     Constant *constant = nullptr;
     /* Items: Parser's */
@@ -142,7 +142,7 @@ class Parser
     /* the file's items */
     void file();
     /* a block as `into` */
-    void function_body(Block &into, const Function *function,
+    void function_body(Block &into, Function *function,
                        const Contract *contract);
     void constant_value(Constant &of);
     /* a call among items; false: its macro is not there yet, unless is_last */
@@ -439,6 +439,8 @@ class Parser
     const Parser *const outer;
     /* the crate that the $crate of the `use` being read is */
     Module *use_crate = nullptr;
+    /* the function whose body's block is the next one */
+    Function *body_of = nullptr;
     /* `mod m { }` around the current token */
     uint32_t inline_modules = 0;
     List<Token> tokens;
@@ -479,6 +481,8 @@ class Parser
        there is */
     void defined_by(const Attributes &given, Function *f, Constant *c);
     Function *impl_of = nullptr;
+    /* ... or the type of a `let` (impl_trait_in_bindings) */
+    bool is_binding_type = false;
     bool is_async_bound = false;
     bool is_of_trait = false; /* the function that is read */
     OwnedArray<TypeSyntax *> *opaques = nullptr;

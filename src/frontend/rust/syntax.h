@@ -300,6 +300,10 @@ struct Module {
     /* a crate with #![feature(specialization)]: any of its impls may have more
        special ones */
     bool may_specialize = false;
+    /* `where String: Copy` may be what is not so (trivial_bounds) */
+    bool has_trivial_bounds = false;
+    /* its type parameters may have no size unless they say so */
+    bool has_no_implicit_bounds = false;
     /* a crate's: what --cfg says holds in it */
     List<Condition> conditions;
     /* ... the names that `extern crate a as b;` gives crates, everywhere in it
@@ -315,7 +319,7 @@ struct Module {
     bool has_own_core = false;
     uint32_t recursion_limit = 128; /* #![recursion_limit = "128"] */
     bool is_block = false;
-    const Function *function = nullptr; /* ... the body of this one */
+    Function *function = nullptr; /* ... the body of this one */
     /* a block's with items: how its items' symbols differ from others' */
     uint32_t number = 0;
 
@@ -367,6 +371,7 @@ struct TypeSyntax {
         Object, /* dyn A + B: bounds */
         Inferred,
         Constant, /* a const generic's argument that is no path: length */
+        Primitive /* `use u32;`: the language's, whatever has its name */
     };
     Kind kind = Kind::Inferred;
     bool is_mutable = false;
@@ -1060,6 +1065,7 @@ struct Trait {
     List<Alias *> types;
     List<Constant *> constants;
     Impl *first_impl = nullptr;
+    bool is_alias = false;       /* `trait A = B + C;` */
     Trait *stands_for = nullptr; /* the library's (Module::has_own_core) */
     bool may_overlap = false;    /* #[marker]: a type may have several impls */
     /* one of its impls is general (Impl::is_default) */

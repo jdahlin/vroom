@@ -46,7 +46,13 @@ bool Checker::expects_call(const List<Path *> &bounds, Type *of,
             out.result = program.convert(*binding.type, in);
         return true;
     }
-    return false;
+    OwnedArray<Bound *> found;
+    program.collect_bounds(bounds, of, in, *program.call_trait, found);
+    if (found.empty())
+        return false;
+    /* (what a supertrait says it returns may be a type of the closure's own) */
+    out.parameters = TypeTable::known(found[0]->trait.arguments[1])->arguments;
+    return true;
 }
 
 /* the same of all that is known of the type a closure is to be; false: nothing
@@ -56,7 +62,7 @@ bool Checker::expected_call(Type *expected, SignatureTypes &out)
     if (!expected)
         return false;
     expected = TypeTable::known(expected);
-    if (Type *opened = program.opened_alias(expected))
+    if (Type *opened = program.opened_type(expected))
         expected = TypeTable::known(opened);
     if (expected->is(Type::Kind::Function)) {
         out = {.parameters = expected->arguments, .result = expected->element};
@@ -67,6 +73,14 @@ bool Checker::expected_call(Type *expected, SignatureTypes &out)
         out = {.parameters =
                    TypeTable::known(expected->arguments[0])->arguments,
                .result = expected->arguments[1]};
+        return true;
+    }
+    if (expected->is(Type::Kind::Object) && expected->trait) {
+        const TraitRef super =
+            program.object_ref(expected, *program.call_trait);
+        if (!super)
+            return false;
+        out.parameters = TypeTable::known(super.arguments[1])->arguments;
         return true;
     }
     if (!expected->is_open())
@@ -104,11 +118,60 @@ bool Checker::expects_argument(const Environment &in, Type *expected,
             return true;
     }
     for (const Generics *generics : {&in.outer, &in.inner})
-        for (const Predicate &p : generics->predicates)
-            if (TypeTable::known(program.convert(*p.type, in)) == expected &&
-                expects_call(p.bounds, expected, in, out))
+        for (const Predicate &p : generics->predicates) {
+            Type *t = TypeTable::known(program.convert(*p.type, in));
+            if (t == expected && expects_call(p.bounds, expected, in, out))
                 return true;
+            if (t != expected && types.contains(t, expected) &&
+                expects_by_impl(p.bounds, t, in, expected, out))
+                return true;
+        }
     return false;
+}
+
+/* the same of what the only impl for t of one of its bounds asks for:
+   impl<F: Fn(A)> B for Wrap<F> */
+bool Checker::expects_by_impl(const List<Path *> &bounds, Type *t,
+                              const Environment &in, Type *expected,
+                              SignatureTypes &out)
+{
+    for (const Path *bound : bounds) {
+        const TraitRef wanted = program.convert_trait(*bound, t, in, false);
+        FoundImpl found;
+        if (!wanted || program.find_impl(wanted, false, found) != Match::One ||
+            !found.impl)
+            continue;
+        const Environment of{.outer = found.impl->generics,
+                             .arguments = found.arguments,
+                             .self = t,
+                             .module = found.impl->module};
+        if (expects_argument(of, expected, out))
+            return true;
+    }
+    return false;
+}
+
+/* what an async block gives that is to be the function's
+   `impl Future<Output = A>`; null: it is not said */
+Type *Checker::expected_output(Type *expected)
+{
+    if (!expected)
+        return nullptr;
+    expected = TypeTable::known(expected);
+    if (Type *opened = program.opened_type(expected))
+        expected = TypeTable::known(opened);
+    if (!expected->is_open())
+        return nullptr;
+    for (const Hidden &h : hidden) {
+        if (TypeTable::known(h.type) != expected)
+            continue;
+        for (const Path *bound : h.syntax->bounds)
+            for (const TypeBinding &binding : bound->last().bindings)
+                if (unit.is_named(binding.name, "Output") &&
+                    unit.trait_of_path(*bound) == program.future_trait)
+                    return program.convert(*binding.type, *environment_of(h));
+    }
+    return nullptr;
 }
 
 Type *Checker::check_closure(Expression *e, Type *expected)
@@ -159,6 +222,8 @@ Type *Checker::check_closure(Expression *e, Type *expected)
     if (c.coroutine != Coroutine::None && c.parameters.count > 1)
         unit.error(e->at, "E0628", "too many parameters for a coroutine");
     result = wanted.result;
+    if (c.coroutine == Coroutine::Async)
+        result = expected_output(expected);
     if (e->annotation) {
         result = program.convert(*e->annotation, environment);
         /* (what the bound says of it may be open: fold's (0, a)) */

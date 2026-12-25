@@ -238,7 +238,9 @@ static constexpr auto own_hints =
                                  "rustc_const_unstable",
                                  "rustc_dummy",
                                  "rustc_error",
-                                 "rustc_no_implicit_bounds",
+                                 "rustc_strict_coherence",
+                                 "rustc_never_type_options",
+                                 "rustc_regions",
                                  "rustc_coinductive",
                                  "rustc_do_not_const_check",
                                  "rustc_default_body_unstable",
@@ -600,6 +602,8 @@ void Parser::attribute(Attributes &given)
     } else if (unit.is_named(name, "no_core") && !scope->in_core) {
         scope->root()->has_own_core = true;
         given.no_prelude = true;
+    } else if (unit.is_named(name, "rustc_no_implicit_bounds")) {
+        scope->root()->has_no_implicit_bounds = true;
     } else if (unit.is_named(name, "no_implicit_prelude")) {
         given.no_prelude = true;
     } else if (unit.is_named(name, "rustc_deprecated_safe_2024")) {
@@ -641,6 +645,8 @@ void Parser::attribute(Attributes &given)
                   "generic_const_parameter_types"})
                 if (at_word(feature))
                     scope->root()->has_generic_constants = true;
+            if (at_word("trivial_bounds"))
+                scope->root()->has_trivial_bounds = true;
             if (at_word("fn_traits"))
                 scope->root()->has_fn_traits = true;
             if (at_word("specialization") || at_word("min_specialization"))
@@ -1376,7 +1382,7 @@ Generics Parser::generics()
                 g.standard = generic_argument();
             found.append(g);
         } else {
-            Generic g;
+            Generic g{.may_be_unsized = scope->root()->has_no_implicit_bounds};
             g.at = current.at;
             g.is_pointee = is_pointee;
             g.name = identifier();
@@ -2071,6 +2077,7 @@ Alias *Parser::alias(bool declared_only, Visibility visible)
         opaques = outer_opaques;
         impl_of = outer_impl;
         if (!found.empty()) {
+            unit.has_opaque_items = unit.has_opaque_items || scope->is_block;
             made->opaques = unit.pool.list(found);
             a->opaque = made;
         }
@@ -2119,8 +2126,7 @@ void Parser::use_tree(Visibility visible, bool is_global,
         }
         made.all = take(TokenKind::Star);
         /* m::{self}: m */
-        made.type_only =
-            prefix.size() == outside && outside && take(TokenKind::SelfValue);
+        made.type_only = !prefix.empty() && take(TokenKind::SelfValue);
         if (!made.all && !made.type_only) {
             bool is_group = take(TokenKind::OpenGroup);
             if (at(TokenKind::DollarCrate)) {
@@ -2565,6 +2571,7 @@ void Parser::trait(Visibility visible, const Attributes &given)
     t->supertraits = unit.pool.list(supertraits);
     t->generics.predicates = unit.pool.list(others);
     if (is_alias) {
+        t->is_alias = true;
         expect(TokenKind::Semicolon);
         unit.traits.append(t);
         alias_impl(*t);
@@ -2691,6 +2698,9 @@ void Parser::trait_members(Trait *t, Members &out)
         f->is_internal = given.is_internal;
         f->starts = starts;
         f->trait = t;
+        /* (an impl may say more) */
+        if (!f->opaques.empty() && !scope->in_core)
+            unit.has_opaque_items = true;
         if (given.lang && unit.is_named(given.lang, "fn_ptr_addr"))
             f->intrinsic = Intrinsic::FunctionAddress;
         if (given.names_features && !f->body)
@@ -3251,16 +3261,15 @@ void Parser::file()
         attributed_item();
 }
 
-void Parser::function_body(Block &into, const Function *function,
+void Parser::function_body(Block &into, Function *function,
                            const Contract *contract)
 {
     /* (a function in a function's body is as deep as it is written) */
     if (scope->in_core)
         lenient = &into;
     is_last = true;
+    body_of = function;
     const Block *made = block();
-    if (made->scope)
-        made->scope->function = function;
     const char *refused = into.refused;
     into = *made;
     into.refused = refused;

@@ -44,6 +44,7 @@ struct Hidden {
        null: of the function that is checked */
     Type *alias = nullptr;
     const Environment *in = nullptr;
+    bool is_binding = false; /* let x: impl A */
 };
 
 struct OpenLoop {
@@ -104,10 +105,20 @@ class Checker
     }
     /* false: errors were reported */
     bool check_function(Type *of);
+    /* a `where` of in's that names no parameter does not hold */
+    bool is_impossible(const Environment &in);
     bool check_constant(Constant &c);
     /* ... whose value is written where the names are in's */
     bool check_value(Constant &c, const Environment &in);
-    Type *opened_alias(Type *opaque);
+    Type *opened_type(Type *opaque);
+    Type *bound_type(const TypeSyntax &syntax, const Environment &in);
+    Type *own_opened_type(const Type *opaque);
+    /* a method is looked for: what an opaque type is stays open */
+    bool is_probing = false;
+    bool opens_types() const
+    {
+        return !hidden.empty();
+    }
     /* the closures in what was checked, one in another after it */
     const OwnedArray<Type *> &own_closures() const
     {
@@ -129,7 +140,11 @@ class Checker
     bool check_body(Type *of);
     /* false: a bound of the function's `impl A` does not hold */
     bool settle_hidden(Unmet &missing, Location &at);
+    void note_hidden();
     void erase_closures();
+    Type *revealed(Type *t);
+    bool may_be_said(const Type *t, const Path &bound, const Module &in) const;
+    uint32_t reveal_depth = 0;
     const Environment *environment_of(const Hidden &h) const;
     void reveal();
     void reveal_aliases();
@@ -141,6 +156,7 @@ class Checker
     void check_bounds(Location at, Type *definition);
     void unsatisfied(Location at, const Unmet &missing);
     void check_parameters_used(Impl &i);
+    void check_sized_items(const Impl &i, Type *self);
     void check_impl_function(const Impl &i, Function *own, Function *declared);
     /* the types that the traits of what was found so far decide, for those
        not known yet */
@@ -149,6 +165,7 @@ class Checker
     void erase();
     /* t as far as it is known, settled if it is not */
     Type *settled(Type *t);
+    Type *opened(Type *t);
     Type *required(Type *t);
     void check_parts(Type *of, const Trait &trait);
     void mismatch(Location at, Type *expected, Type *found);
@@ -262,6 +279,10 @@ class Checker
     Type *closure_type(Expression *e);
     bool expects_call(const List<Path *> &bounds, Type *of,
                       const Environment &in, SignatureTypes &out);
+    Type *expected_output(Type *expected);
+    bool expects_by_impl(const List<Path *> &bounds, Type *t,
+                         const Environment &in, Type *expected,
+                         SignatureTypes &out);
     bool expected_call(Type *expected, SignatureTypes &out);
     bool expects_argument(const Environment &in, Type *expected,
                           SignatureTypes &out);
@@ -317,6 +338,8 @@ class Checker
     Type *closure = nullptr;
     OwnedArray<Type *> closures;
     OwnedArray<Hidden> hidden;
+    /* checked, with the parameters its body sees */
+    const Type *own_definition = nullptr;
     /* the structs and variants whose fields are being checked */
     OwnedArray<Type *> open_values;
     /* an associated type that is not what was taken for it */

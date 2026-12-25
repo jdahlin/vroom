@@ -426,14 +426,18 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
         return anything(e->type, into);
     }
     const size_t first = scheduled.size();
+    const uint64_t since = slots_made;
     const uint32_t named = std::min(e->items.count, f.parameters.count);
     evaluate_arguments(*e, {.items = e->items.items, .count = named},
                        arguments);
     consume(first);
     for (uint32_t i = named; i < e->items.count; i++)
         unnamed.append(e->items[i]);
-    if (!f.is_variadic)
-        return call_function(e->callee, arguments.data(), into);
+    if (!f.is_variadic) {
+        const Value made = call_function(e->callee, arguments.data(), into);
+        release_arguments(since, e->callee, arguments, made);
+        return made;
+    }
     SignatureTypes signature = program.lowered_signature(e->callee);
     return call(b.symbol_address(crate.function_symbol(e->callee)),
                 signature.parameters, signature.result, arguments.data(), into,
@@ -444,6 +448,7 @@ Value FunctionLowering::evaluate_method_call(Expression *e, Value into)
 {
     OwnedArray<Value> arguments;
     const size_t first = scheduled.size();
+    const uint64_t since = slots_made;
     if (!e->borrows && !e->peeled) {
         arguments.append(evaluate(e->left));
         hold(*e, used_type(e->left), arguments[0]);
@@ -478,7 +483,9 @@ Value FunctionLowering::evaluate_method_call(Expression *e, Value into)
     }
     evaluate_arguments(*e, e->items, arguments);
     consume(first);
-    return call_function(e->callee, arguments.data(), into);
+    const Value made = call_function(e->callee, arguments.data(), into);
+    release_arguments(since, e->callee, arguments, made);
+    return made;
 }
 
 /* ---- intrinsics ---- */

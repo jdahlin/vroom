@@ -284,8 +284,12 @@ class Unit
                      bool reports);
     /* the trait a path names, or null, not reported */
     Trait *trait_of_path(const Path &path);
+    /* where Self: Sized, of the parameter of that name */
+    bool asks_size(const Generics &of, Name name);
+    bool gives_size(const Trait *t, uint32_t depth);
     /* whether a method of t can be called from scope by its name */
-    bool is_trait_in_scope(const Module *scope, const Trait &t) const;
+    bool is_trait_in_scope(const Module *scope, const Trait &t);
+    bool stands_for(const Trait *t, const Trait &wanted);
     /* i32, bool, str, ... */
     bool is_primitive(Name name) const;
 

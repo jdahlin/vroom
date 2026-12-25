@@ -768,6 +768,14 @@ void CrateLowering::lower_main()
     object.function_body(symbol, built, named);
 }
 
+/* a function without parameters is made whether it is called or not */
+void CrateLowering::make_later(Function &f)
+{
+    Type *definition = program.types.definition(&f, {});
+    if (!checker.is_impossible(program.environment_of(definition)))
+        called_symbol(definition);
+}
+
 bool CrateLowering::run()
 {
     Unit &unit = program.unit;
@@ -775,8 +783,12 @@ bool CrateLowering::run()
         if (!i->module->in_core)
             checker.check_impl(*i);
     for (Adt *a : unit.adts)
-        if (!a->module->in_core && a->generics.empty())
-            program.layout_of(program.types.adt(a, {}));
+        if (!a->module->in_core && a->generics.empty()) {
+            Type *t = program.types.adt(a, {});
+            if (!checker.is_impossible(
+                    {.outer = a->generics, .self = t, .module = a->module}))
+                program.layout_of(t);
+        }
     for (Adt *a : unit.adts)
         if (!a->module->in_core) {
             checker.check_fields(*a);
@@ -820,12 +832,12 @@ bool CrateLowering::run()
         const Impl &i = *unit.impls[n];
         for (Function *f : i.functions)
             if (!i.module->in_core && i.generics.empty() && f->generics.empty())
-                called_symbol(program.types.definition(f, {}));
+                make_later(*f);
     }
     for (size_t n = unit.functions.size(); n-- > 0;) {
         Function *f = unit.functions[n];
         if (!f->module->in_core && f->body && f->generics.empty())
-            called_symbol(program.types.definition(f, {}));
+            make_later(*f);
     }
     lower_main();
     for (Constant *c : unit.constants)
@@ -876,18 +888,7 @@ void CrateLowering::check_unused(Function &f)
 {
     if (f.module->in_core || f.checked_for)
         return;
-    OwnedArray<Type *> arguments;
-    if (f.trait) {
-        arguments.append(program.types.unit_type);
-        for (const Generic &g : f.trait->generics)
-            arguments.append(program.some_argument(g));
-    } else if (f.impl) {
-        for (const Generic &g : f.impl->generics)
-            arguments.append(program.some_argument(g));
-    }
-    for (const Generic &g : f.generics)
-        arguments.append(program.some_argument(g));
-    Type *any = program.types.definition(&f, program.unit.pool.list(arguments));
+    Type *any = program.any_instance(f);
     if (f.body) {
         program.is_for_any = true;
         checker.check_function(any);
@@ -997,7 +998,7 @@ void CrateLowering::lower_body(Type *of, Symbol symbol, Role role,
     /* (a body is lowered in the middle of another) */
     const bool outer = program.meets_packed;
     program.meets_packed = false;
-    FunctionLowering lowering(*this, of, symbol, b);
+    FunctionLowering lowering(*this, of, b);
     switch (role) {
     case Role::Function:
         lowering.run(types);
@@ -1030,6 +1031,8 @@ void CrateLowering::lower_body(Type *of, Symbol symbol, Role role,
         program.unit.unsupported(at, "a function this large");
         return;
     }
+    if (frame && program.is_assuming_layout())
+        return;
     codegen::gen::NamedBlocks named;
     b.take_named_blocks(named);
     object.function_body(symbol, built, named);
@@ -1051,7 +1054,7 @@ Value FunctionLowering::make_slot(uint64_t size, uint32_t align)
 {
     if (!resumption.frame.id)
         return b.slot(size, align);
-    Slot made{.size = size, .align = align};
+    Slot made{.size = size, .align = align, .made = ++slots_made};
     size_t from = 0;
     while (from < slots.size() &&
            (!slots[from].is_free || slots[from].size != size ||
@@ -1063,8 +1066,8 @@ Value FunctionLowering::make_slot(uint64_t size, uint32_t align)
         return made.address;
     }
     /* (it is the last one made now) */
-    made = slots[from];
-    made.is_free = false;
+    made.address = slots[from].address;
+    made.align = slots[from].align;
     for (; from + 1 < slots.size(); from++)
         slots[from] = slots[from + 1];
     slots[from] = made;
@@ -1076,6 +1079,24 @@ void FunctionLowering::release_slots(size_t first)
 {
     for (size_t i = first; i < slots.size(); i++)
         slots[i].is_free = true;
+}
+
+void FunctionLowering::release_arguments(uint64_t since, Type *definition,
+                                         const OwnedArray<Value> &arguments,
+                                         Value given)
+{
+    if (!resumption.frame.id ||
+        definition->function->intrinsic != Intrinsic::None)
+        return;
+    const SignatureTypes signature = program.lowered_signature(definition);
+    for (uint32_t i = 0; i < signature.parameters.count; i++) {
+        if (form_of(signature.parameters[i]) != Form::Memory ||
+            arguments[i].id == given.id)
+            continue;
+        for (Slot &slot : slots)
+            if (slot.made > since && slot.address.id == arguments[i].id)
+                slot.is_free = true;
+    }
 }
 
 Value FunctionLowering::slot_of(Type *t)

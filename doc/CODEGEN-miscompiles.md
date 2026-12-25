@@ -1580,3 +1580,14 @@ Template:
 - **Fix and test**: the pads are in the order of the scopes.  The test failed without it.
 - **Class**: one order decided in two places.
 - **Structure**: one function gives the order, for both.
+
+### 2026-12-25 A call through an object of a supertrait it has twice calls the first one's function (Rust)
+- **Symptom**: with `trait Both: Gives<u8> + Gives<u16>`, `let x: u16 = both.give();` called `Gives<u8>`'s function.
+- **Reduced**: `test/rust/run/upcast-again.rs`, `large` left out; found by writing that test.
+- **Root cause**: `FunctionLowering::call_dispatched` found the table's slot by the trait's function alone, though the table has
+  one for each instance of the trait.
+- **Why nothing caught it**: rustc's tests with a supertrait twice convert the object first, which was refused.
+- **Fix and test**: the slot is that of the same arguments; several that fit and none that is the same is an error.  The test
+  failed without it.
+- **Class**: a key that leaves out the arguments.
+- **Structure**: tables are looked up by definition, never by `Function`.

@@ -22,38 +22,89 @@ static constexpr uint32_t first_function = 3;
 
 /* ---- what the type says ---- */
 
-/* of and its supertraits, each once */
+/* a trait an object has: that of its type, or a supertrait of the by-th as the
+   path names it */
+struct ObjectTrait {
+    const Trait *trait = nullptr;
+    uint32_t by = 0;
+    const Path *path = nullptr;
+};
+
+/* of and its supertraits, each once; one with arguments as often as it is
+   named, for they may differ */
 static void collect_traits(Unit &unit, const Trait &of,
-                           OwnedArray<const Trait *> &out)
+                           OwnedArray<ObjectTrait> &out)
 {
-    for (const Trait *t : out)
-        if (t == &of)
-            return;
-    out.append(&of);
-    for (const Path *super : of.supertraits)
-        if (const Trait *t = unit.trait_of_path(*super))
-            collect_traits(unit, *t, out);
+    out.append({.trait = &of});
+    for (uint32_t at = 0; at < out.size(); at++)
+        for (const Path *super : out[at].trait->supertraits) {
+            const Trait *t = unit.trait_of_path(*super);
+            bool is_new = t != nullptr;
+            for (const ObjectTrait &other : out)
+                if (other.trait == t && !t->generics.count)
+                    is_new = false;
+            for (uint32_t up = at; is_new && up; up = out[up].by)
+                is_new = out[up].trait != t;
+            if (is_new && t != &of)
+                out.append({.trait = t, .by = at, .path = super});
+        }
 }
 
-void Program::object_supers(const Trait &of, OwnedArray<const Trait *> &out)
+bool Program::is_same_instance(const TraitRef &a, const TraitRef &b)
 {
-    OwnedArray<const Trait *> all;
-    collect_traits(unit, of, all);
-    for (const Trait *t : all)
-        if (t != &of && t->marker != Marker::Always &&
-            t->marker != Marker::Sized)
-            out.append(t);
+    bool is_same = a.trait == b.trait;
+    for (uint32_t i = 1; is_same && i < a.arguments.count; i++)
+        is_same = types.resolve(a.arguments[i], false) ==
+                  types.resolve(b.arguments[i], false);
+    return is_same;
+}
+
+/* the supertraits of `from`, each once for what it is of: A: B<u8> + B<u16> */
+void Program::add_supers(const TraitRef &from, OwnedArray<TraitRef> &out)
+{
+    for (const Path *path : from.trait->supertraits) {
+        const Trait *t = unit.trait_of_path(*path);
+        if (!t || t->marker == Marker::Always || t->marker == Marker::Sized)
+            continue;
+        const TraitRef super = super_ref(from, *path);
+        bool is_new = true;
+        for (const TraitRef &other : out)
+            is_new = is_new && !is_same_instance(other, super);
+        if (!is_new)
+            continue;
+        out.append(super);
+        add_supers(super, out);
+    }
+}
+
+void Program::object_supers(Type *object, OwnedArray<TraitRef> &out)
+{
+    if (object->trait)
+        add_supers(principal_of(*object, object), out);
 }
 
 List<ObjectType> Program::object_types(const Trait &of)
 {
-    OwnedArray<const Trait *> all;
+    OwnedArray<ObjectTrait> all;
     collect_traits(unit, of, all);
     OwnedArray<ObjectType> found;
-    for (const Trait *t : all)
-        for (const Alias *a : t->types)
-            found.append({.trait = t, .name = a->name});
+    for (uint32_t i = 0; i < all.size(); i++)
+        for (const Alias *a : all[i].trait->types)
+            found.append({.trait = all[i].trait, .name = a->name, .number = i});
     return unit.pool.list(found);
+}
+
+TraitRef Program::owner_of(const TraitRef &from, const ObjectType &which)
+{
+    OwnedArray<ObjectTrait> all;
+    collect_traits(unit, *from.trait, all);
+    OwnedArray<const Path *> route;
+    for (uint32_t at = which.number; at; at = all[at].by)
+        route.append(all[at].path);
+    TraitRef found = from;
+    for (size_t i = route.size(); i-- > 0;)
+        found = super_ref(found, *route[i]);
+    return found;
 }
 
 const Trait *Program::type_owner(const Trait &of, Name name)
@@ -64,20 +115,34 @@ const Trait *Program::type_owner(const Trait &of, Name name)
             continue;
         if (t.trait == &of)
             return &of;
-        if (owner)
+        if (owner && owner != t.trait)
             return nullptr;
         owner = t.trait;
     }
     return owner;
 }
 
-Type *Program::object_type(const Type &object, const Trait &of, Name name)
+Type *Program::object_type(Type &object, const TraitRef &of, Name name)
 {
-    const Trait *owner = type_owner(of, name);
+    const Trait *owner = type_owner(*of.trait, name);
     const List<ObjectType> all = object_types(*object.trait);
+    Type *const *const own =
+        object.arguments.items + object.trait->generics.count;
+    uint32_t candidates = 0;
+    Type *found = nullptr;
     for (uint32_t i = 0; i < all.count; i++)
-        if (all[i].trait == owner && all[i].name == name)
-            return object.arguments[object.trait->generics.count + i];
+        if (all[i].trait == owner && all[i].name == name) {
+            candidates++;
+            found = own[i];
+        }
+    if (candidates < 2)
+        return found;
+    const TraitRef wanted = super_named(of, *owner);
+    const TraitRef principal = principal_of(object, &object);
+    for (uint32_t i = 0; i < all.count; i++)
+        if (all[i].trait == owner && all[i].name == name &&
+            is_same_instance(owner_of(principal, all[i]), wanted))
+            return own[i];
     return nullptr;
 }
 
@@ -111,19 +176,15 @@ TraitRef Program::object_ref(Type *object, const Trait &wanted)
     return super_named(principal_of(*object, object), wanted);
 }
 
-Type *Program::object_of_super(Type *object, const Trait *super)
+/* the object of a supertrait of this one's */
+Type *Program::object_of_super(Type &object, const TraitRef &super)
 {
-    if (!super)
-        return types.object(nullptr, {});
-    const TraitRef from = object_ref(object, *super);
-    if (!from)
-        return nullptr;
     OwnedArray<Type *> arguments;
-    for (uint32_t i = 1; i < from.arguments.count; i++)
-        arguments.append(from.arguments[i]);
-    for (const ObjectType &t : object_types(*super))
-        arguments.append(object_type(*object, *t.trait, t.name));
-    return types.object(super, unit.pool.list(arguments));
+    for (uint32_t i = 1; i < super.arguments.count; i++)
+        arguments.append(super.arguments[i]);
+    for (const ObjectType &t : object_types(*super.trait))
+        arguments.append(object_type(object, owner_of(super, t), t.name));
+    return types.object(super.trait, unit.pool.list(arguments));
 }
 
 /* ---- which functions can be called ---- */
@@ -178,7 +239,7 @@ bool Program::is_dispatched(const Function &f)
         return false;
     return !f.constant && !f.is_final && f.has_self && f.generics.empty() &&
            (!takes_value(f) || f.trait->marker == Marker::Callable) &&
-           !asks_size(f.generics, unit.intern("Self"));
+           !unit.asks_size(f.generics, unit.intern("Self"));
 }
 
 void Program::require_dispatched(const Trait &of, Location at)
@@ -197,7 +258,7 @@ void Program::require_dispatched(const Trait &of, Location at)
     }
     for (const Function *f : of.functions) {
         if (f->constant || f->is_final ||
-            asks_size(f->generics, unit.intern("Self")) ||
+            unit.asks_size(f->generics, unit.intern("Self")) ||
             of.marker == Marker::Callable)
             continue;
         bool names = names_self(unit, f->result);
@@ -269,14 +330,27 @@ Type *Program::converted_object(const TypeSyntax &syntax, const Environment &in)
     for (uint32_t i = 1; i < from.arguments.count; i++)
         arguments.append(from.arguments[i]);
     const List<TypeBinding> &bindings = principal->last().bindings;
-    for (const ObjectType &t : object_types(*trait)) {
+    const List<ObjectType> all = object_types(*trait);
+    for (const ObjectType &t : all) {
         const Name name = t.name;
+        uint32_t owners = 0;
+        for (const ObjectType &other : all)
+            if (other.trait == t.trait && other.name == name)
+                owners++;
+        TraitRef owner;
+        if (owners > 1)
+            owner = owner_of(from, t);
         Type *found = nullptr;
         for (const TypeBinding &binding : bindings)
             if (binding.name == name && type_owner(*trait, name) == t.trait)
                 found = convert(*binding.type, in);
         if (!found)
-            found = bound_by_super(from, t);
+            found = bound_by_super(from, t, owner);
+        /* (an object, which has no size, has none of that name) */
+        for (const Alias *a : t.trait->types)
+            if (!found && a->name == name &&
+                unit.asks_size(a->generics, unit.intern("Self")))
+                found = types.unit_type;
         if (!found) {
             unit.error(principal->last().at, "E0191",
                        "the value of the associated type `%.*s` in `%.*s` must "
@@ -290,8 +364,9 @@ Type *Program::converted_object(const TypeSyntax &syntax, const Environment &in)
     return types.object(trait, unit.pool.list(arguments));
 }
 
-/* trait A: Iterator<Item = u8> */
-Type *Program::bound_by_super(const TraitRef &from, const ObjectType &which)
+/* trait A: Iterator<Item = u8>.  owner: which of several of its trait */
+Type *Program::bound_by_super(const TraitRef &from, const ObjectType &which,
+                              const TraitRef &owner)
 {
     Type *found = nullptr;
     const Environment in{.outer = from.trait->generics,
@@ -304,10 +379,13 @@ Type *Program::bound_by_super(const TraitRef &from, const ObjectType &which)
             continue;
         for (const TypeBinding &binding : super->last().bindings)
             if (!found && binding.name == which.name &&
-                type_owner(*t, binding.name) == which.trait)
+                type_owner(*t, binding.name) == which.trait &&
+                (!owner || is_same_instance(super_named(super_ref(from, *super),
+                                                        *which.trait),
+                                            owner)))
                 found = convert(*binding.type, in);
         if (!found)
-            found = bound_by_super(super_ref(from, *super), which);
+            found = bound_by_super(super_ref(from, *super), which, owner);
     }
     return found;
 }
@@ -322,11 +400,10 @@ Symbol CrateLowering::table_symbol(Type *of, Type *as)
     const Layout &layout = program.layout_of(of);
     constexpr uint64_t word = 8, first = first_function;
     OwnedArray<Type *> functions;
-    OwnedArray<const Trait *> supers;
-    if (as->trait) {
+    OwnedArray<TraitRef> supers;
+    program.object_supers(as, supers);
+    if (as->trait)
         program.object_functions(program.principal_of(*as, of), functions);
-        program.object_supers(*as->trait, supers);
-    }
     StaticData data;
     data.bytes.resize((first + functions.size() + supers.size()) * word);
     for (uint8_t &b : data.bytes)
@@ -347,8 +424,9 @@ Symbol CrateLowering::table_symbol(Type *of, Type *as)
         write_address(data, (first + i) * word, symbol);
     }
     for (uint32_t i = 0; i < supers.size(); i++)
-        write_address(data, (first + functions.size() + i) * word,
-                      table_symbol(of, program.object_of_super(as, supers[i])));
+        write_address(
+            data, (first + functions.size() + i) * word,
+            table_symbol(of, program.object_of_super(*as, supers[i])));
     const Symbol made = constant_data(data, static_cast<uint32_t>(word));
     tables.append({.of = of, .object = as, .symbol = made});
     return made;
@@ -471,11 +549,12 @@ Value FunctionLowering::unsize(Value v, Type *from, Type *to, Value into)
         /* (every table starts with what a trait that is none has) */
         table = b.convert(open_fat(v).length, Scalar::U64, Scalar::Ptr);
         OwnedArray<Type *> functions;
-        OwnedArray<const Trait *> supers;
+        OwnedArray<TraitRef> supers;
         program.object_functions(program.principal_of(*from, from), functions);
-        program.object_supers(*from->trait, supers);
+        program.object_supers(from, supers);
         for (uint32_t i = 0; i < supers.size(); i++)
-            if (supers[i] == to->trait)
+            if (supers[i].trait == to->trait &&
+                program.object_of_super(*from, supers[i]) == to)
                 table = table_part(Scalar::Ptr, v,
                                    first_function + functions.size() + i);
         v = open_fat(v).address;
@@ -597,11 +676,19 @@ Value FunctionLowering::call_dispatched(Type *definition,
     Type *object = definition->arguments[0];
     OwnedArray<Type *> functions;
     program.object_functions(program.principal_of(*object, object), functions);
-    uint32_t slot = 0;
-    while (slot < functions.size() &&
-           functions[slot]->function != definition->function)
-        slot++;
-    if (slot == functions.size()) {
+    /* (one of a supertrait that is there twice: that of its arguments) */
+    uint32_t slot = 0, candidates = 0;
+    bool is_exact = false;
+    for (uint32_t i = 0; i < functions.size(); i++) {
+        if (functions[i]->function != definition->function)
+            continue;
+        candidates++;
+        if (!is_exact)
+            slot = i;
+        is_exact =
+            is_exact || types.erase(functions[i]) == types.erase(definition);
+    }
+    if (!candidates || (candidates > 1 && !is_exact)) {
         unit.unsupported(definition->function->at,
                          "a call of this function of a trait object");
         return anything(program.lowered_signature(definition).result, into);

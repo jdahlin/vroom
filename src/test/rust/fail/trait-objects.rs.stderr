@@ -1,3 +1,6 @@
+trait-objects.rs:28:24: error: the size for values of type `str` cannot be known at compilation time [E0277]
+   28 |     fn eat(self) where Self: Sized {}
+      |                        ^
 trait-objects.rs:35:27: error: the trait `NoSelf` is not dyn compatible: its function `make` has no `self` parameter [E0038]
    35 | fn not_compatible(_: &dyn NoSelf, _: &dyn Generic, _: &dyn NamesSelf) {}
       |                           ^
@@ -54,7 +57,4 @@ trait-objects.rs:64:44: error: type mismatch resolving `<Range<u8> as Iterator>:
       |                                            ^
 trait-objects.rs:65:12: error: expected a closure that is `Fn` of `(i32,)`, found one of `(u8,)` [E0631]
    65 |     calls(&|a: u8| 1);
-      |            ^
-trait-objects.rs:28:12: error: the size for values of type `str` cannot be known at compilation time [E0277]
-   28 |     fn eat(self) where Self: Sized {}
       |            ^

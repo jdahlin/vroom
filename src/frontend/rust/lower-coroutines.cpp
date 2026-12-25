@@ -65,6 +65,58 @@ void Program::lay_out_coroutine(Type *t, const List<FieldLayout> &captures,
     made.align = frame.align;
 }
 
+/* what a coroutine whose body is being made is, as far as is known in that
+   body: Box::pin(f()) in f.  Its size is found by making the body, so it is
+   made twice then: the first time only for the size, which a value of the
+   coroutine's own type does not change unless it is kept in it */
+const Layout &Program::assumed_layout(const Type &t)
+{
+    size_t n = open_coroutines.size() - 1;
+    while (open_coroutines[n].type != &t)
+        n--;
+    OpenCoroutine &c = open_coroutines[n];
+    if (!c.assumed) {
+        constexpr uint32_t word = 8;
+        c.assumed = unit.pool.make<Layout>();
+        *c.assumed = {.size = t.closure->state + word, .align = word};
+        c.laid = laid.size();
+        c.tables = lowering->table_count();
+    }
+    if (!c.is_found && (!first_assumed || *first_assumed > n))
+        first_assumed = n;
+    return *c.assumed;
+}
+
+Layout *Program::coroutine_layout(Type *t)
+{
+    const size_t n = open_coroutines.size();
+    if (!n)
+        laid.resize(0);
+    open_coroutines.append({.type = t});
+    Layout *made = laid_out(t);
+    const OpenCoroutine c = open_coroutines[n];
+    if (c.assumed && !has_infinite_type) {
+        /* (what was laid out since then may have it in it) */
+        for (size_t i = c.laid; i < laid.size(); i++)
+            laid[i]->layout = nullptr;
+        laid.resize(c.laid);
+        lowering->forget_tables(c.tables);
+        if (first_assumed && *first_assumed == n)
+            first_assumed.reset();
+        made->niche = niche_of(t, *made);
+        *c.assumed = *made;
+        open_coroutines[n].is_found = true;
+        made = laid_out(t);
+        if (made->size != c.assumed->size || made->align != c.assumed->align) {
+            unit.error(t->closure->expression->at, "E0733",
+                       "recursion in an async block requires boxing");
+            has_infinite_type = true;
+        }
+    }
+    open_coroutines.resize(n);
+    return made;
+}
+
 void CrateLowering::make_coroutine(Type *coroutine, vir::CoroutineFrame &frame)
 {
     ClosureType &c = *coroutine->closure;

@@ -1,5 +1,6 @@
 /* rust-run-needs: core */
-#![allow(dead_code)]
+#![allow(dead_code, unused_imports)]
+use std::mem::size_of;
 
 /* which values of a scalar an enum around it takes for its variants without
    data: rustc's choice, which a program may see in the bytes */

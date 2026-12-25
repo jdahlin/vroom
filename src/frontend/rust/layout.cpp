@@ -538,6 +538,8 @@ Type *Program::unsized_tail(Type *t)
     t = TypeTable::known(t);
     if (t->is_unsized())
         return t;
+    if (t->is(Type::Kind::Tuple) && !t->arguments.empty())
+        return unsized_tail(t->arguments[t->arguments.count - 1]);
     if (!t->is(Type::Kind::Adt) || t->adt->is_enum || t->adt->is_union ||
         t->adt->variants[0].fields.empty())
         return nullptr;
@@ -595,7 +597,10 @@ Layout *Program::laid_out(Type *t)
     case Type::Kind::Tuple:
         for (Type *element : t->arguments)
             fields.append({.type = element});
-        place_fields(fields, 0, *made, FieldOrder::AlignedFirst);
+        if (unsized_tail(t))
+            place_fields(fields, 0, *made, FieldOrder::KeepsLast);
+        else
+            place_fields(fields, 0, *made, FieldOrder::AlignedFirst);
         variants.append(unit.pool.list(fields));
         break;
     case Type::Kind::Closure:
@@ -716,21 +721,22 @@ const Layout &Program::layout_of(Type *t)
                    unit.length_of(t->adt->name), unit.text_of(t->adt->name));
         has_infinite_type = true;
     }
-    if (t->is_coroutine() && t->is_laying_out && !has_infinite_type) {
-        unit.error(t->closure->expression->at, "E0733",
-                   "recursion in an async block requires boxing");
-        has_infinite_type = true;
-        t->layout = unit.pool.make<Layout>();
-        return *t->layout;
-    }
+    if (t->is_coroutine() && t->is_laying_out)
+        return assumed_layout(*t);
     t->is_laying_out = true;
     layout_depth++;
-    Layout *made = laid_out(t);
+    Layout *made = nullptr;
+    if (t->is_coroutine())
+        made = coroutine_layout(t);
+    else
+        made = laid_out(t);
     made->niche = niche_of(t, *made);
     layout_depth--;
     t->is_laying_out = false;
     if (!t->layout)
         t->layout = made;
+    if (!open_coroutines.empty())
+        laid.append(t);
     meets_packed = meets_packed || t->layout->packed != 0;
     return *t->layout;
 }
