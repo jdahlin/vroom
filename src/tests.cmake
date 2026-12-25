@@ -208,6 +208,10 @@ endfunction()
 vcc_test(pp-assembler-dollars "x86;fast" ${OUT}/v++ -E -P ${SRC}/test/pp/assembler-dollars.S)
 vcc_test_properties(pp-assembler-dollars PROPERTIES PASS_REGULAR_EXPRESSION
   "\\[.p.q\\] \\[a.p\\] \\[..p\\] \\[.p.q\\] \\[.1.q\\] .4.4 a.4\n")
+vcc_test(pp-assembler-dollars-digit-separator "x86;fast" ${OUT}/v++ -std=gnu23 -fdollars-in-identifiers
+  -fno-dollars-in-identifiers -E -P ${SRC}/test/pp/assembler-dollars.S)
+vcc_test_properties(pp-assembler-dollars-digit-separator PROPERTIES PASS_REGULAR_EXPRESSION
+  "\\[.p.q\\] \\[a.p\\] \\[..p\\] \\[.p.q\\] \\[.1.q\\] .4.4 a.4\n")
 vcc_test(pp-assembler-dollars-in-identifiers "x86;fast" ${OUT}/v++ -fdollars-in-identifiers -E -P
   ${SRC}/test/pp/assembler-dollars.S)
 vcc_test_properties(pp-assembler-dollars-in-identifiers PROPERTIES PASS_REGULAR_EXPRESSION

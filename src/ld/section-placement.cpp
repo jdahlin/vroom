@@ -205,7 +205,9 @@ VPRIV int orphan_section_rank(ld::Context *ctx, uint64_t flags, uint32_t type,
                   type == ld::ShtFiniArray || type == ld::ShtPreinitArray ||
                   !strcmp(name, ".got") || ld::section_name_is_relro(name) ||
                   (ctx->dyn.dynexe && !strcmp(name, ".dynamic")));
-    if (!relro)
+    /* (executable ones come before the RELRO run, not in it: those that are
+       RELRO by name are the last of them, for one PT_GNU_RELRO) */
+    if (relro == ((flags & ld::ShfExecinstr) != 0))
         r |= ld::LdOrphanRankNotRelro;
     if (!(flags & ld::ShfTls))
         r |= ld::LdOrphanRankNotTls;

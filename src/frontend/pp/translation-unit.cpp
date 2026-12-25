@@ -148,10 +148,10 @@ static const lex::File *main_file_convert(const pp::Opts *o, const lex::File *f)
         f = lex::file_c89_convert(f);
     if (o->no_digraphs)
         f = lex::file_without_digraphs(f);
-    if (o->split_dollars)
-        f = lex::file_dollars_split(f);
     if (pp::digit_separators(o))
         f = lex::file_digit_separators_join(f);
+    if (o->split_dollars)
+        f = lex::file_dollars_split(f);
     return f;
 }
 
