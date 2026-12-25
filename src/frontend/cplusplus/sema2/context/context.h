@@ -1361,7 +1361,10 @@ class Context : public Diagnostics
                             Optional<Expression> initializer, bool dependent,
                             bool fixed);
     /* [dcl.enum]/5: a fixed underlying type that depends */
-    void depend_on_base(Enumeration of, Type base);
+    void depend_on_base(Enumeration of, Type base, Location where);
+    /* [dcl.enum]/3: `of` is declared again with the underlying type `base` */
+    void redeclared_with_base(Enumeration of,
+                              const Enumeration::RedeclaredBase &base);
     /* [dcl.enum]/5: the enumeration is complete at its closing brace, of
        what `completed` says */
     void define_enumeration(Enumeration defined,

@@ -208,7 +208,7 @@ CXX/temp/temp.fct.spec/temp.deduct/p7.cpp	agree
 CXX/temp/temp.param/p10-2a.cpp	agree
 CXX/temp/temp.param/p7.cpp	agree
 CXX/temp/temp.param/p8-cxx20.cpp	agree
-CXX/temp/temp.pre/p6.cpp	not-yet	temp.mem.enum
+CXX/temp/temp.pre/p6.cpp	agree
 CXX/temp/temp.res/p4.cpp	agree
 CXX/temp/temp.res/temp.local/p8.cpp	agree
 CXX/temp/temp.spec/temp.expl.spec/p14-23.cpp	agree
@@ -411,7 +411,7 @@ SemaCXX/diagnose_if.cpp	not-yet	ext:clang_diagnose_if
 SemaCXX/disallow_void_deref.cpp	agree
 SemaCXX/dllexport-constrained-inherited-ctor.cpp	agree
 SemaCXX/enable_if.cpp	not-yet	ext:gnu_attributes
-SemaCXX/enum-scoped.cpp	not-parsed
+SemaCXX/enum-scoped.cpp	agree
 SemaCXX/explicit.cpp	agree
 SemaCXX/extended-usual-deallocation-functions.cpp	agree
 SemaCXX/extra-semi.cpp	agree
@@ -467,7 +467,7 @@ SemaCXX/overload-ary-bind.cpp	agree
 SemaCXX/overload-bitint.cpp	agree
 SemaCXX/overload-resolution-deferred-templates.cpp	agree
 SemaCXX/overloaded-builtin-operators-arithmetic-pruning.cpp	agree
-SemaCXX/overloaded-operator-decl.cpp	not-yet	over.oper
+SemaCXX/overloaded-operator-decl.cpp	agree
 SemaCXX/paren-list-agg-init.cpp	agree
 SemaCXX/paren-list-agg-init.cpp#2	agree
 SemaCXX/paren-list-init-expr.cpp	agree

@@ -888,6 +888,53 @@ inline ConversionFunctionId conversion_declarator_id(SyntaxElement id)
     return {id};
 }
 
+/* [class.conv.fct]/1: a declarator `written` whose declarator-id is a
+   conversion-function-id with declarators around its function's: that one
+   ({}: not so), and whether an array's or a function's is among them */
+struct WrappedConversion {
+    SyntaxElement function;
+    bool needs_name = false;
+};
+inline WrappedConversion wrapped_conversion(SyntaxElement written)
+{
+    WrappedConversion found;
+    bool around = false;
+    SyntaxElement d = written;
+    SyntaxElement last;
+    /* (the last declarator with a suffix, all before it around it) */
+    while (d && !d.is_token()) {
+        if (SuffixedDeclarator::accepts(d.kind())) {
+            SuffixedDeclarator suffixed(d);
+            SyntaxElement inner = parenthesized_declarator(suffixed);
+            if (!inner) {
+                if (last) {
+                    around = true;
+                    found.needs_name = true;
+                }
+                last = d;
+                inner = declarator_before_parameters(suffixed);
+            }
+            d = inner;
+        } else if (PointerDeclarator::accepts(d.kind())) {
+            PointerDeclarator pointer(d);
+            d = pointer.ptr_declarator();
+            if (!d)
+                return {};
+            around = true;
+            if (last)
+                found.needs_name = true;
+            last = {};
+        } else {
+            break;
+        }
+    }
+    if (!around || !last || !conversion_declarator_id(d) ||
+        !SuffixedDeclarator(last).parameters_and_qualifiers())
+        return {};
+    found.function = last;
+    return found;
+}
+
 /*
  * [class.conv.fct]/1:
  *
@@ -3543,6 +3590,27 @@ elaborated_enum_parts(ElaboratedEnumSpecifier written)
         }
     return {.nested = written.nested_name_specifier(),
             .identifier = written.identifier()};
+}
+
+/* the nested-name-specifier of the class or the enumeration that
+   `specifier`, or an opaque-enum-declaration, declares (none: unqualified) */
+inline NestedNameSpecifier declared_type_qualifier(SyntaxElement specifier)
+{
+    if (ClassSpecifier::accepts(specifier.kind()))
+        specifier = ClassSpecifier(specifier).class_head();
+    for (SyntaxElement e : specifier.elements()) {
+        if (e.is_token())
+            continue;
+        if (NestedNameSpecifier::accepts(e.kind()))
+            return {e};
+        if (ClassHeadName::accepts(e.kind()))
+            return qualified_class_head_name(ClassHeadName(e))
+                .nested_name_specifier;
+        if (e.kind() == SyntaxKind::EnumHead ||
+            e.kind() == SyntaxKind::EnumHeadName)
+            return declared_type_qualifier(e);
+    }
+    return {};
 }
 
 /* [ext:clang_later_edition_features] CWG2363: the class or struct after its

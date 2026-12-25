@@ -95,6 +95,7 @@ struct DeferredException {
    Other a typedef-name's too */
 enum class DeclaratorOf : uint8_t {
     Other,
+    Parameter,
     Typedef,
     Friend,
     NonStaticMember,
@@ -224,6 +225,8 @@ class DeclarationRules
                                      Enumeration pattern);
     /* ... and its enumerator-list's */
     Analysed<Enumeration> member_enumeration_definition(EnumSpecifier written);
+    Analysed<Enumeration> instantiated_head(Substitution &substitution,
+                                            Enumeration pattern);
     Checked instantiated_enumerators(Substitution &substitution,
                                      Enumeration made, Enumeration pattern);
     /* [stmt.pre]/4: the variable a condition declares, in the current
@@ -387,6 +390,9 @@ class DeclarationRules
     /* [over.oper]: an operator function's declaration */
     Checked literal_operator(Location id, ParameterList parameters,
                              bool member);
+    Checked postfix_parameter(Name name, ParameterList parameters, bool member);
+    Failed names_no_function(SyntaxElement id, Name name,
+                             Optional<Type> converted_to = none_value);
     Checked operator_function(Location id, Name name, ParameterList parameters,
                               bool member, bool static_);
     /* ... /7: a parameter of class or enumeration type, or a reference */
@@ -614,6 +620,9 @@ class DeclarationRules
     /* [temp.mem]/1: whether the template-heads written, the last with
        `parameters`, are all of the classes that `declaration`'s
        declarator-id is a member of */
+    Checked no_c_linkage(syntax::TemplateDeclaration written,
+                         SyntaxElement declaration,
+                         const ScratchFrame<TemplateParameter> &parameters);
     Analysed<bool>
     heads_of_classes(SyntaxElement declaration,
                      const ScratchFrame<TemplateParameter> &parameters);
@@ -1207,6 +1216,9 @@ class DeclarationRules
     Analysed<FundamentalType> enum_base(SyntaxElement base, bool scoped,
                                         Optional<Type> &dependent);
     Analysed<FundamentalType> underlying_of(Type named, Location at);
+    Checked redeclares(const syntax::EnumHeadParts &head, FundamentalType fixed,
+                       Optional<Type> dependent, Enumeration earlier,
+                       bool defining);
     Analysed<Type>
     qualified_type_name(SimpleTypeName written,
                         Optional<AliasAlignment &> alias = none_value);

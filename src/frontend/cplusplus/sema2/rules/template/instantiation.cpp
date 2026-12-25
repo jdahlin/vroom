@@ -1363,20 +1363,15 @@ Checked TemplateRules::local_enumeration(Substitution &substitution,
             "a local enumeration of a template named outside "
             "its function");
     EnteredScope in(context, block);
-    FundamentalType fixed = FundamentalType::None;
-    FundamentalType promotion = fixed;
-    if (pattern.has_fixed_underlying_type()) {
-        fixed = pattern.underlying_type();
-        promotion = ConversionRules(context).promoted(fixed);
-    }
-    Enumeration made = context.declare_enumeration(
-        pattern.where(), pattern.name(), pattern.is_scoped(), fixed, promotion);
-    context.instantiated_from(made, pattern);
+    DeclarationRules declarations(context);
+    auto head = declarations.instantiated_head(substitution, pattern);
+    if (!head)
+        return head.failure();
+    Enumeration made = *head;
     substitution.rename(pattern, made);
     if (!pattern.is_defined())
         return done;
-    return DeclarationRules(context).instantiated_enumerators(substitution,
-                                                              made, pattern);
+    return declarations.instantiated_enumerators(substitution, made, pattern);
 }
 
 Checked TemplateRules::defined_from(Substitution &substitution, Class pattern,
@@ -2323,8 +2318,15 @@ Checked TemplateRules::instantiate_members(Substitution &substitution,
         Restore<Location> of_member(substitution.point, member.where());
         failed.add(instantiate_using_enums(pattern, previous, member.where()));
         previous = member.where();
-        if (Checked checked = instantiate_member(substitution, made, member);
-            !checked) {
+        uint32_t errors = context.errors();
+        Checked checked = instantiate_member(substitution, made, member);
+        /* (a member enumeration's, whose redeclaration differs) */
+        if (checked && context.errors() != errors && needed_at)
+            context.note(*needed_at,
+                         "in instantiation of template class '{}' requested "
+                         "here",
+                         Type::of_class(made));
+        if (!checked) {
             /* ([impl.clang]: a member function whose type is invalid is
                no member, and its class is complete without it) */
             if (member.as_function() && !context.is_trapping() &&
@@ -2842,6 +2844,9 @@ TemplateRules::instantiate_member_function(Substitution &substitution,
                 not_declared_twice(at, member.name(), *returns, *parameters);
             !once)
             return once;
+    if (member.name().is_operator())
+        (void)DeclarationRules(context).postfix_parameter(
+            member.name(), context.parameter_list(*parameters), true);
     /* ([impl.clang]: a constructor whose explicit-specifier is ill-formed
        is not declared) */
     auto explicit_ = explicit_of(substitution, *function);
@@ -3391,7 +3396,8 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
     if (auto enumerator = member.as_enumerator()) {
         Enumeration pattern = enumerator->enumeration();
         auto mapped = substitution.declaration(pattern);
-        if (!mapped || Declaration(*mapped).is_defined())
+        if (!mapped || Declaration(*mapped).is_defined() ||
+            !(*pattern.enumerators().begin() == *enumerator))
             return done;
         return DeclarationRules(context).instantiated_enumerators(
             substitution, *mapped->as_enumeration(), pattern);

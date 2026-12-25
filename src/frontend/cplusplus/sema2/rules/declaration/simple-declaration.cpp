@@ -1281,11 +1281,17 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
                 id, name, returns, parameters, static_, specifiers.inline_);
             !checked)
             return checked.failure();
+    bool refused = false;
     if (name.is_operator() || name.is_literal_operator())
+        /* (one ill-formed is declared too: [impl.clang], the calls of it are
+           no errors of their own) */
         if (Checked checked = operator_function(context.location(id), name,
                                                 parameters, member, false);
-            !checked)
-            return checked.failure();
+            !checked) {
+            if (checked.failure().why != Failure::Diagnosed)
+                return checked.failure();
+            refused = true;
+        }
     LookupResult here = context.declarations_here(name);
     for (auto entry = here.begin(); entry != here.end(); ++entry) {
         auto same = same_function(written, *entry, entry.entry());
@@ -1303,7 +1309,12 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
             return checked.failure();
         return *hidden;
     }
-    return first_declared_function(written, *is_main);
+    auto first = first_declared_function(written, *is_main);
+    if (first && refused) {
+        Function ill_formed = *first;
+        ill_formed.mark_refused(context);
+    }
+    return first;
 }
 
 /* [ext:gnu_library_builtins]: of the C library's signature, void

@@ -4879,6 +4879,25 @@ Optional<Type> Enumeration::dependent_base() const
     return Type::bound(*home, *record.dependent_base);
 }
 
+Location Enumeration::base_where() const
+{
+    return enumeration_record(*home, slot).base_where.value_or(where());
+}
+
+Optional<Enumeration::RedeclaredBase>
+Enumeration::redeclared_base(uint32_t i) const
+{
+    auto at = enumeration_record(*home, slot).redeclared_bases;
+    for (; at && i; i--)
+        at = home->redeclared_bases[*at].next;
+    if (!at)
+        return none_value;
+    const RedeclaredBaseRecord &found = home->redeclared_bases[*at];
+    return RedeclaredBase{.type = Type::bound(*home, found.type),
+                          .where = found.where,
+                          .defines = found.defines};
+}
+
 Type Enumerator::type() const
 {
     Enumeration e = enumeration();

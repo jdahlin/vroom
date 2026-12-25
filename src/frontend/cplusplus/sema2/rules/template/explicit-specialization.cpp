@@ -51,6 +51,13 @@ DeclarationRules::explicit_specialization(ExplicitSpecialization written,
     if (!specialization_head)
         specialization_head = written;
     SyntaxElement declared = syntax::specialized_declaration(written);
+    /* [temp.pre]/6 (a head within this one: that one is judged) */
+    Optional<Declaration> owner = context.scope().owner();
+    if (context.c_linkage() && !(owner && owner->as_class()) &&
+        !syntax::TemplateDeclaration::accepts(declared.kind()) &&
+        !ExplicitSpecialization::accepts(declared.kind()))
+        return context.ill_formed(written, "temp.pre",
+                                  "templates must have C++ linkage");
     /* (in a class) */
     if (MemberSimpleDeclaration::accepts(declared.kind())) {
         MemberSimpleDeclaration d(declared);

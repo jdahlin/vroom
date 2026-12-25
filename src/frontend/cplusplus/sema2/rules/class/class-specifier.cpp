@@ -2475,12 +2475,16 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
             context.drop_parameters(meaning.parameters);
             return checked.failure();
         }
+    bool refused = false;
     if (name.is_operator() || name.is_literal_operator())
         if (Checked checked = operator_function(context.location(id), name,
                                                 parameters, true, static_);
             !checked) {
-            context.drop_parameters(meaning.parameters);
-            return checked.failure();
+            if (checked.failure().why != Failure::Diagnosed) {
+                context.drop_parameters(meaning.parameters);
+                return checked.failure();
+            }
+            refused = true;
         }
     /* [class.mem]/5: "A member shall not be declared twice in the
        member-specification, except that a nested class or member class
@@ -2536,6 +2540,12 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
                                                  returns, meaning.parameters,
                                                  false, constexpr_.kind, false);
     LinkageRules(context).declared(declared);
+    if (refused) {
+        declared.mark_refused(context);
+        if (Scope around = context.scope().outside_template_parameters();
+            around.owner() && around.owner()->as_class())
+            context.member_failed(*around.owner()->as_class());
+    }
     if (meaning.conversion_return && returns.has_placeholder())
         declared.know_return_type(context, *meaning.conversion_return);
     bind_default_arguments(declared, meaning.parameters);

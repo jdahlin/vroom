@@ -1,0 +1,57 @@
+sema2-enumerations-redeclared-ill-formed.cpp:5:6: error: enumeration previously declared with fixed underlying type [dcl.enum]
+    4 | enum Fixed : int;
+      |      - previous declaration is here
+    5 | enum Fixed;
+      |      ^
+sema2-enumerations-redeclared-ill-formed.cpp:4:6: note: previous declaration is here
+sema2-enumerations-redeclared-ill-formed.cpp:11:31: error: enumeration redeclared with different underlying type 'int' (was 'short') [dcl.enum]
+   11 | template <class T> enum class S<T>::Of : int {};
+      |                               ^
+  ...
+   14 | S<short> other;
+      |          - in instantiation of template class 'S<short>' requested here
+sema2-enumerations-redeclared-ill-formed.cpp:14:10: note: in instantiation of template class 'S<short>' requested here
+sema2-enumerations-redeclared-ill-formed.cpp:12:31: error: enumeration redeclared with different underlying type 'short' (was 'int') [dcl.enum]
+   12 | template <class T> enum class S<T>::Int : T {};
+      |                               ^
+   13 | S<int> same;
+   14 | S<short> other;
+      |          - in instantiation of template class 'S<short>' requested here
+sema2-enumerations-redeclared-ill-formed.cpp:14:10: note: in instantiation of template class 'S<short>' requested here
+sema2-enumerations-redeclared-ill-formed.cpp:11:31: error: enumeration redeclared with different underlying type 'int' (was 'bool') [dcl.enum]
+   11 | template <class T> enum class S<T>::Of : int {};
+      |                               ^
+  ...
+   15 | S<bool> narrow;
+      |         - in instantiation of template class 'S<bool>' requested here
+sema2-enumerations-redeclared-ill-formed.cpp:15:9: note: in instantiation of template class 'S<bool>' requested here
+sema2-enumerations-redeclared-ill-formed.cpp:12:31: error: enumeration redeclared with different underlying type 'bool' (was 'int') [dcl.enum]
+   12 | template <class T> enum class S<T>::Int : T {};
+      |                               ^
+  ...
+   15 | S<bool> narrow;
+      |         - in instantiation of template class 'S<bool>' requested here
+sema2-enumerations-redeclared-ill-formed.cpp:15:9: note: in instantiation of template class 'S<bool>' requested here
+sema2-enumerations-redeclared-ill-formed.cpp:9:31: error: enumerator value 2 is not representable in the underlying type 'bool' [dcl.enum]
+    9 |     enum Unscoped : T { a, b, c, d };
+      |                               ^
+sema2-enumerations-redeclared-ill-formed.cpp:15:9: note: in instantiation of template class 'S<bool>' requested here
+   15 | S<bool> narrow;
+      |         ^
+sema2-enumerations-redeclared-ill-formed.cpp:25:20: error: enumeration cannot be a template [temp.pre]
+   25 | template <class T> enum class Plain::E { e };
+      |                    ^
+sema2-enumerations-redeclared-ill-formed.cpp:26:45: error: '_Atomic' qualifier ignored; operations involving the enumeration type will be non-atomic [-Wunderlying-atomic-qualifier-ignored]
+   26 | template <class T> struct Atomic { enum E : T { e }; };
+      |                                             ^
+   27 | Atomic<_Atomic(int)> atomic;
+      |                      - in instantiation of template class 'Atomic<_Atomic(int)>' requested here
+sema2-enumerations-redeclared-ill-formed.cpp:27:22: note: in instantiation of template class 'Atomic<_Atomic(int)>' requested here
+sema2-enumerations-redeclared-ill-formed.cpp:20:10: error: enumeration redeclared with different underlying type 'int' (was 'short') [dcl.enum]
+   20 |     enum E : int { e };
+      |          ^
+  ...
+   23 | int fine = local<int>(), wrong = local<short>();
+      |                                  - in instantiation of function template specialization 'local' requested here
+sema2-enumerations-redeclared-ill-formed.cpp:23:34: note: in instantiation of function template specialization 'local' requested here
+9 errors generated.

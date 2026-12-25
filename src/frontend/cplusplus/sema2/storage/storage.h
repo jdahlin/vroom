@@ -215,6 +215,15 @@ struct DependentBaseRecord {
     uint32_t position = 0;
 };
 
+/* [dcl.enum]/3: the underlying type of an enumeration declared again, by its
+   definition or not, and the next such one */
+struct RedeclaredBaseRecord {
+    StoredType type;
+    Location where;
+    bool defines = false;
+    Optional<RedeclaredBaseIndex> next;
+};
+
 /* [class.friend]/1: a friend of a class, a function or a class */
 /* [class.friend]/1: `friend_` is a friend of the class `of`; the next
    friend of the same class (ClassRecord::friends) */
@@ -1063,6 +1072,9 @@ struct Storage {
         /* [temp.dep.type]/9.2: a template's enum-base that depends
            (underlying is a stand-in until an instantiation) */
         Optional<StoredType> dependent_base;
+        Optional<Location> base_where;
+        /* [dcl.enum]/3: its redeclarations' underlying types, in order */
+        Optional<RedeclaredBaseIndex> redeclared_bases;
         /* [temp.dep.type]/9.2: an enumerator's value depends on the
            template's arguments, and so does the underlying type */
         bool dependent = false;
@@ -1371,6 +1383,7 @@ struct Storage {
     Table<ClassRecordIndex, ClassRecord> classes;
     Table<BaseIndex, BaseRecord> bases;
     Table<DependentBaseIndex, DependentBaseRecord> dependent_bases;
+    Table<RedeclaredBaseIndex, RedeclaredBaseRecord> redeclared_bases;
     Table<FriendIndex, FriendRecord> friends;
     Table<UnnamedBitFieldIndex, UnnamedBitFieldRecord> unnamed_bit_fields;
     Table<DependentFriendIndex, DependentFriendRecord> dependent_friends;

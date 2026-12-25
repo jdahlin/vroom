@@ -28,6 +28,9 @@ sema2-overloaded-operators-ill-formed.cpp:21:30: error: invalid argument type 'P
 sema2-overloaded-operators-ill-formed.cpp:22:29: error: indirection requires pointer operand ('Plain' invalid) [expr.unary.op]
    22 | int deref(Plain a) { return *a; }
       |                             ^
+sema2-overloaded-operators-ill-formed.cpp:15:5: note: candidate function not viable: requires 3 arguments, but 1 was provided
+   15 | Vec operator*(Vec, Vec, Vec);
+      |     ^
 sema2-overloaded-operators-ill-formed.cpp:25:41: error: invalid operands to binary expression ('const Vec' and 'Vec') [over.match.oper]
    25 | int add(const Vec a, Vec b) { return (a + b).x; }
       |                                         ^

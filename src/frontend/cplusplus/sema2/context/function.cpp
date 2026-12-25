@@ -149,6 +149,11 @@ void Function::set_satisfied(Context &context, Satisfaction satisfied)
     mutable_record(context).satisfied = satisfied;
 }
 
+void Function::mark_refused(Context &context)
+{
+    mutable_record(context).refused = true;
+}
+
 void Function::mark_ineligible(Context &context)
 {
     mutable_record(context).ineligible = true;

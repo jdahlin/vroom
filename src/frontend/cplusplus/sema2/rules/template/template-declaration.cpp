@@ -92,14 +92,6 @@ static Checked template_redeclared(Context &context, SyntaxElement id,
 
 void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
 {
-    /* [temp.pre]/6: "A template, a template explicit specialization, or a
-       class template partial specialization shall not have C linkage" (a
-       class's members have C++ linkage, [dcl.link]/5) */
-    if (context.c_linkage() && !context.scope().owner()) {
-        context.ill_formed(written, "temp.pre",
-                           "a template with C language linkage");
-        return;
-    }
     Restore<bool> collecting(context.collecting_obligations, true);
     context.obligations.clear();
     DeferredHeadAccess access(context);
@@ -129,6 +121,8 @@ void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
     if (heads)
         context.nesting.member_heads = heads;
     if (!template_head(written.template_head(), &parameters))
+        return;
+    if (!no_c_linkage(written, declared, parameters))
         return;
     bool abbreviated = !placeholders.empty();
     if (abbreviated) {

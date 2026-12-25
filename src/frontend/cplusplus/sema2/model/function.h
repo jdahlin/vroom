@@ -444,7 +444,10 @@ class Function : public Declaration
        move member "defined as deleted", ignored; its analysis refused */
     bool is_trivial() const;
     bool is_ignored() const;
+    /* (... or an operator function reported ill-formed: a use of it is no
+       error of its own) */
     bool is_refused() const;
+    void mark_refused(Context &context);
     bool copies_atomic_class() const;
     /* [basic.start.main]/1: the function is the program's main function */
     bool is_main() const;

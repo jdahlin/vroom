@@ -80,6 +80,7 @@ Checked DeclarationRules::noexcept_specifier(SyntaxElement written,
     if (declares)
         object = declarator_object(list);
     if (declares && declarator_of != DeclaratorOf::Other &&
+        declarator_of != DeclaratorOf::Parameter &&
         declarator_of != DeclaratorOf::Typedef && pending_exceptions) {
         list.exception = context.exception_specification({});
         pending_exceptions->append({.specification = *list.exception,

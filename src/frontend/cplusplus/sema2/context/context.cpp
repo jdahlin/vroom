@@ -1814,12 +1814,34 @@ void Context::pattern_enumerator(Enumerator declared,
     storage.compound_types.depend_on(of.index());
 }
 
-void Context::depend_on_base(Enumeration of, Type base)
+void Context::redeclared_with_base(Enumeration of,
+                                   const Enumeration::RedeclaredBase &base)
+{
+    RedeclaredBaseIndex made = storage.redeclared_bases.next();
+    storage.redeclared_bases.append({.type = base.type.stored(),
+                                     .where = base.where,
+                                     .defines = base.defines,
+                                     .next = none_value});
+    Storage::EnumerationRecord &record =
+        storage.enumerations[storage.declarations[of.index()]
+                                 .detail.enumeration_record()];
+    if (!record.redeclared_bases) {
+        record.redeclared_bases = made;
+        return;
+    }
+    RedeclaredBaseIndex last = *record.redeclared_bases;
+    while (auto next = storage.redeclared_bases[last].next)
+        last = *next;
+    storage.redeclared_bases[last].next = made;
+}
+
+void Context::depend_on_base(Enumeration of, Type base, Location where)
 {
     Storage::EnumerationRecord &record =
         storage.enumerations[storage.declarations[of.index()]
                                  .detail.enumeration_record()];
     record.dependent_base = base.stored();
+    record.base_where = where;
     record.dependent = true;
     storage.compound_types.depend_on(of.index());
 }

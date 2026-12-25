@@ -364,6 +364,12 @@ Failed OverloadResolution::none_viable(const char *message,
             at, "over.match.oper",
             "invalid operands to binary expression ('{}' and '{}')",
             arguments[0].type(), arguments[1].type());
+    else if (operator_form &&
+             name.operator_token() == PreprocessingOpOrPunc::Star)
+        operator_failed = context.ill_formed(
+            at, "expr.unary.op",
+            "indirection requires pointer operand ('{}' invalid)",
+            arguments[0].type());
     else if (operator_form)
         operator_failed =
             context.ill_formed(at, "over.match.oper",
@@ -744,11 +750,11 @@ Analysed<Optional<Function>> OverloadResolution::best_operator(Attempt &attempt)
     if (!found || !*found)
         return found;
     Function chosen = **found;
-    if (Checked usable = available(context, at, chosen); !usable)
-        return usable.failure();
     /* [impl.sema2]: what a defaulted member is was refused */
     if (chosen.is_refused())
         return context.refused_quietly();
+    if (Checked usable = available(context, at, chosen); !usable)
+        return usable.failure();
     if (chosen.is_main())
         MainFunction(context).used(at);
     /* (a comparison's body is defined with its class) */

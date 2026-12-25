@@ -433,6 +433,20 @@ static Failed pack_not_allowed(Context &context, SyntaxElement at)
 Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
                                                          Type specified)
 {
+    /* [class.conv.fct]/1 (clang's words, and its recovery: the function is
+       declared without them) */
+    if (auto wrapped = syntax::wrapped_conversion(written); wrapped.function) {
+        const char *instead = "put the complete type after 'operator'";
+        if (wrapped.needs_name && context.scope().is_template_parameters())
+            instead = "use an alias template to declare the conversion";
+        else if (wrapped.needs_name)
+            instead = "use a typedef to declare the conversion";
+        context.ill_formed(written, "class.conv.fct",
+                           "cannot specify any part of a return type in the "
+                           "declaration of a conversion function; {}",
+                           instead);
+        written = wrapped.function;
+    }
     auto meaning = composed_declarator(written, specified, false);
     if (!meaning || !context.pack_named)
         return meaning;
@@ -607,14 +621,16 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
             return context.not_yet(d, "class.dtor", "a destructor");
         },
         [&](OperatorFunctionId d) -> Analysed<DeclaratorMeaning> {
-            return context.not_yet(d, "over.oper", "an operator function");
+            return names_no_function(d, context.name(d));
         },
         [&](LiteralOperatorId d) -> Analysed<DeclaratorMeaning> {
-            return context.not_yet(d, "over.literal", "a literal operator");
+            return names_no_function(d, context.name(d));
         },
         [&](ConversionFunctionId d) -> Analysed<DeclaratorMeaning> {
-            return context.not_yet(d, "class.conv.fct",
-                                   "a conversion function");
+            auto to = conversion_type(d);
+            if (!to)
+                return to.failure();
+            return names_no_function(d, Name::conversion_function(), *to);
         },
         [&](SimpleTemplateId d) -> Analysed<DeclaratorMeaning> {
             if (reads_template_id())
@@ -1620,7 +1636,7 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
     FunctionParameters list = context.parameters_start();
     {
         EnteredScope in(context, region);
-        Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Other);
+        Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Parameter);
         Restore<bool> qualified(qualified_declarator, false);
         auto clause = parameter_clause(SyntaxRef(written), list);
         if (!clause)

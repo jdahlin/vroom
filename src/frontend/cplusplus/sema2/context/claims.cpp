@@ -272,7 +272,7 @@ void Context::write_declaration_claims(common::Buffer *out)
             if (variable->is_defined() && array && !array->has_bound())
                 continue;
         } else if (auto function = d.as_function()) {
-            if (function->is_noreturn() ||
+            if (function->is_noreturn() || function->is_refused() ||
                 function->parameters().exception_state() !=
                     ExceptionState::Known)
                 continue;

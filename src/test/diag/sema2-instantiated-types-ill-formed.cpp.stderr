@@ -19,7 +19,7 @@ sema2-instantiated-types-ill-formed.cpp:7:45: error: data member instantiated wi
     8 | S<int()> s;
       |          - in instantiation of template class 'S<int ()>' requested here
 sema2-instantiated-types-ill-formed.cpp:8:10: note: in instantiation of template class 'S<int ()>' requested here
-sema2-instantiated-types-ill-formed.cpp:9:36: error: non-integral type 'int[2]' is an invalid underlying type [dcl.enum]
+sema2-instantiated-types-ill-formed.cpp:9:40: error: non-integral type 'int[2]' is an invalid underlying type [dcl.enum]
     9 | template <class T> struct K { enum E : T { y }; };
-      |                                    ^
+      |                                        ^
 5 errors generated.
