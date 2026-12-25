@@ -1,0 +1,13 @@
+vtest-expect exit=0
+drop b
+drop c
+drop e
+got d
+drop d
+drop a
+3 11 12 13
+2 false
+1 true
+0 false
+8 11
+10 21

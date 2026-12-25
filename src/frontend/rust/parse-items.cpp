@@ -649,6 +649,21 @@ void Parser::higher_ranked()
         fail(">");
 }
 
+/* `use<'a, T>` among the bounds of an `impl A`, which has all of them here */
+void Parser::captured_generics()
+{
+    advance();
+    expect(TokenKind::Less);
+    while (!at(TokenKind::Greater) && !at(TokenKind::End)) {
+        if (!take(TokenKind::Lifetime) && !take(TokenKind::SelfType))
+            identifier();
+        if (!take(TokenKind::Comma))
+            break;
+    }
+    if (!take_greater())
+        fail(">");
+}
+
 /* A + B + 'a, after the colon */
 void Parser::bounds(List<Path *> &out, bool &may_be_unsized)
 {
@@ -666,6 +681,10 @@ void Parser::bounds(List<Path *> &out, bool &may_be_unsized)
         if (at(TokenKind::LeftBrace) || at(TokenKind::Comma) ||
             at(TokenKind::Equal) || at(TokenKind::Greater))
             break;
+        if (at(TokenKind::Use)) {
+            captured_generics();
+            continue;
+        }
         bool is_wrapped = take(TokenKind::LeftParenthesis);
         higher_ranked();
         found.append(path(false));
@@ -749,6 +768,7 @@ void Parser::where_clause(Generics &of)
     for (const Predicate &p : of.predicates)
         predicates.append(p);
     while (!at(TokenKind::LeftBrace) && !at(TokenKind::Semicolon) &&
+           !at(TokenKind::Equal) &&
            (!at(TokenKind::OpenGroup) || current.fragment != Fragment::Block) &&
            !at(TokenKind::End)) {
         if (take(TokenKind::Lifetime)) {
@@ -1153,10 +1173,24 @@ Alias *Parser::alias(bool declared_only, Visibility visible)
         if (take(TokenKind::Colon))
             bounds(a->bounds, unused);
     } else {
+        /* (before the type it is out of date, but allowed) */
+        where_clause(a->generics);
         expect(TokenKind::Equal);
         a->type = type();
     }
+    where_clause(a->generics);
     expect(TokenKind::Semicolon);
+    return a;
+}
+
+/* a trait's or an impl's: `type I<'a> where Self: 'a;`.  Lifetimes are not
+   looked at, so I<'a> is one type for all of them */
+Alias *Parser::associated_alias(bool declared_only)
+{
+    Alias *a = alias(declared_only, {});
+    if (!a->generics.empty())
+        unit.unsupported(a->generics[0].at,
+                         "an associated type with type parameters");
     return a;
 }
 
@@ -1509,7 +1543,7 @@ void Parser::trait_members(Trait *t, Members &out)
             continue;
         }
         if (take(TokenKind::Type)) {
-            Alias *a = alias(true, {});
+            Alias *a = associated_alias(true);
             if (!end_item(start))
                 out.types.append(a);
             continue;
@@ -1609,7 +1643,7 @@ void Parser::implementation_members(Impl *i, Members &out)
         if (i->trait_path)
             visible = {};
         if (take(TokenKind::Type)) {
-            Alias *a = alias(false, {});
+            Alias *a = associated_alias(false);
             if (end_item(start))
                 continue;
             require_new(unit, out.types, *a);

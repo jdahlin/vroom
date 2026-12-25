@@ -249,8 +249,9 @@ TypeSyntax *Parser::implemented_type(TypeSyntax *t)
         t->kind = TypeSyntax::Kind::Opaque;
         t->function = &f;
         t->number = opaques->size();
-        bounds(t->bounds, t->may_be_unsized);
+        /* (its bounds may name more of them) */
         opaques->append(t);
+        bounds(t->bounds, t->may_be_unsized);
         return t;
     }
     std::array<char, 32> name{};

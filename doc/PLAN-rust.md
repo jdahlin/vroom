@@ -83,7 +83,8 @@ and which of the `Fn` traits it has.  A capture is a place, as in the 2021
 edition: a variable, and the steps to a field or through a pointer.  It is laid
 out as a struct of the values or addresses captured, and its body is a function that takes that struct's
 address.  `impl Trait` as a result is a type that hides the one the function's
-body gives (`Program::hidden_type`); in a parameter it is a generic.
+body gives (`Program::hidden_type`), or for a trait's function the one that the
+impl's returns (`Program::implemented_result`); in a parameter it is a generic.
 
 `*x` of a type with `Deref` calls `deref`, or `deref_mut` where the place is
 written to or borrowed as mutable.  A receiver, a field's owner or an indexed
@@ -176,13 +177,14 @@ auto traits, behind references and pointers; upcasting; closures as `dyn Fn`.
 Generic traits, with defaults for their arguments; `<T as Trait>::name` and
 `Trait::<A>::name`; associated constants, also in patterns and array lengths;
 bounds with `Output = T`, `?Sized`, `for<'a>`; `where` clauses on any type;
-supertraits with arguments; the `Fn` traits for functions and pointers to
+supertraits with arguments; associated types with lifetimes,
+`type I<'a> where Self: 'a`; the `Fn` traits for functions and pointers to
 them.
 
 Closures, with inferred captures and with `move`, as `Fn`, `FnMut` or `FnOnce`
 and as function pointers; constructors as functions; `impl Trait` as a
-parameter and a result; unions; overloaded `Deref` and `Index`; `?` with
-`From`; `for` with `IntoIterator`.
+parameter and a result, of a trait's functions too; unions; overloaded `Deref`
+and `Index`; `?` with `From`; `for` with `IntoIterator`.
 
 `const fn`, and constants, statics, array lengths and discriminants computed
 by calls, loops and references; const generics with defaults and blocks as
@@ -259,6 +261,10 @@ Found by a review of the first version, not fixed yet:
 - Auto traits: a bound on `Send` or `Sync` always holds, so sending an `Rc` to
   a thread is accepted, and impls for `Box<dyn A>` and `Box<dyn A + Send>`
   conflict.
+- An associated type with type parameters, `type Of<T>;`, is refused.
+- `dyn` of a trait whose associated type has a lifetime is accepted if the type
+  is given (E0038).  An `impl A` result of an impl may have more than the
+  trait's in a call through the impl's own type; here it has the trait's.
 - A receiver such as `self: u32` is accepted (E0307).
 - A branch's temporary with a destructor that outlives the branch is refused:
   `let w = if c { &make(1) } else { &make(2) };`.

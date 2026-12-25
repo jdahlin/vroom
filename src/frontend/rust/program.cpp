@@ -446,7 +446,10 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
     case TypeSyntax::Kind::Object:
         return converted_object(syntax, in);
     case TypeSyntax::Kind::Opaque:
-        return types.opaque(syntax.function, in.arguments, syntax.number);
+        if (!in.opened.empty())
+            return in.opened[syntax.number];
+        return types.opaque(syntax.function, in.function->arguments,
+                            syntax.number);
     case TypeSyntax::Kind::Constant:
         break;
     case TypeSyntax::Kind::Inferred:
@@ -612,7 +615,8 @@ Environment Program::environment_of(Type *definition)
     const Function &f = *definition->function;
     Environment in{.inner = f.generics,
                    .arguments = definition->arguments,
-                   .module = f.module};
+                   .module = f.module,
+                   .function = definition};
     if (f.trait) {
         in.outer = f.trait->generics;
         in.self = in.arguments[0];
@@ -642,6 +646,18 @@ SignatureTypes Program::signature_of(Type *definition)
     if (f.result)
         signature.result = convert(*f.result, in);
     return signature;
+}
+
+/* f's result with a type to be found in place of each `impl A` */
+Type *Program::opened_result(const Function &f, Environment &in)
+{
+    if (!f.result)
+        return types.unit_type;
+    OwnedArray<Type *> unknown;
+    for (uint32_t i = 0; i < f.opaques.count; i++)
+        unknown.append(types.unknown());
+    in.opened = unit.pool.list(unknown);
+    return convert(*f.result, in);
 }
 
 SignatureTypes Program::lowered_signature(Type *definition)

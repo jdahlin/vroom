@@ -206,6 +206,8 @@ void Program::require_dispatched(const Trait &of, Location at)
             own = "has no `self` parameter";
         else if (!f->generics.empty())
             own = "has generic type parameters";
+        else if (!f->opaques.empty())
+            own = "has an `impl Trait` result";
         else if (names)
             own = "references the `Self` type in its signature";
         if (own) {

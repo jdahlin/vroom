@@ -29,6 +29,10 @@ struct Environment {
     bool allows_unknown = false;
     /* the expressions hold what the checker found for another instance */
     bool is_stale = false;
+    /* the function whose signature or body this is, with its arguments */
+    const Type *function = nullptr;
+    /* its Function::opaques, where they are not to stay `impl A` */
+    List<Type *> opened;
 };
 
 struct SignatureTypes {
@@ -166,6 +170,7 @@ class Program
     /* the type behind the opaque one, by the body of its function
        (check.cpp) */
     Type *hidden_type(Type *opaque);
+    Type *opened_result(const Function &f, Environment &in);
     /* what <T as Trait>::Name stands for */
     Type *projected(const TypeParameter &p);
     /* how a call of f uses it, itself or through a reference */
@@ -399,6 +404,7 @@ class Program
     bool match_impl(Impl &i, const TraitRef &wanted, List<Type *> &arguments);
     /* from, or the supertrait of it that declares the type */
     TraitRef declaring(const TraitRef &from, Name name);
+    Type *implemented_result(const Type &opaque, Type *of, Type *own);
     List<Type *> complete(const Trait &t, OwnedArray<Type *> &arguments,
                           bool uses_defaults);
     Layout *laid_out(Type *t);
