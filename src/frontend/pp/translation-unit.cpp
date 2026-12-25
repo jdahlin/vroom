@@ -108,6 +108,7 @@ static VNOINLINE VCOLD const lex::File *stdin_file_lex(pp::Context *p,
     f->size = static_cast<uint32_t>(ml);
     f->ntok = lex::tokenize(ms, ml, mt, lex_scratch);
     f->tok = mt;
+    f->dialect_characters = lex::dialect_characters;
     port::job_region_release(&pp::translation_unit_regions[7],
                              VJOB_REGION_SCRATCH);
     return f;
@@ -132,10 +133,13 @@ static void text_file_lex(pp::Context *p, lex::File *f, const char *name,
     f->size = static_cast<uint32_t>(n);
     f->ntok = lex::tokenize(src, n, tok, lex_scratch);
     f->tok = tok;
+    f->dialect_characters = lex::dialect_characters;
     port::job_region_release(&pp::translation_unit_regions[7],
                              VJOB_REGION_SCRATCH);
     if (p->options->no_digraphs)
         *f = *lex::file_without_digraphs(f);
+    *f = *lex::file_identifier_characters(
+        f, pp::identifier_characters(p->options), !p->options->no_digraphs);
     if (p->options->split_dollars)
         *f = *lex::file_dollars_split(f);
 }
@@ -151,6 +155,8 @@ static const lex::File *main_file_convert(const pp::Opts *o, const lex::File *f)
         f = lex::file_without_digraphs(f);
     if (pp::digit_separators(o))
         f = lex::file_digit_separators_join(f);
+    f = lex::file_identifier_characters(f, pp::identifier_characters(o),
+                                        !o->no_digraphs);
     if (o->split_dollars)
         f = lex::file_dollars_split(f);
     return f;

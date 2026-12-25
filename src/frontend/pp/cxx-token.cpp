@@ -199,37 +199,36 @@ static void cxx_join(pp::Context *p, pp::Ptok *t)
 /* [lex.pptoken]/2, [lex.comment], [lex.string]: what the lexer could not
    make a token of, said as clang says it; out of line, rare */
 /* [lex.charset]: a universal-character-name outside a literal may not stand
-   for a character that can be written itself, or for a control character */
+   for a character that can be written itself, or for a control character, and
+   names one */
 static VNOINLINE VCOLD void cxx_ucn_report(pp::Context *p, const pp::Ptok *k)
 {
-    const char *s = k->s;
+    for (uint32_t i = 0; i < k->len; i++) {
+        lex::UniversalCharacterName name =
+            lex::universal_character_name(k->s + i, k->len - i);
+        const uint32_t value = name.code_point;
+        const uint32_t at = k->loc + i;
 
-    for (uint32_t i = 0; i + 2 < k->len; i++) {
-        if (s[i] != '\\' || (s[i + 1] != 'u' && s[i + 1] != 'U'))
+        if (!name.length)
             continue;
-        uint32_t j = i + 2, value = 0, digits = 4;
-        bool braced = s[j] == '{';
-
-        if (s[i + 1] == 'U')
-            digits = 8;
-        if (braced)
-            j++, digits = k->len;
-        for (uint32_t n = 0; n < digits && j < k->len; n++, j++) {
-            const int d = common::hex_digit_value(s[j]);
-            if (d < 0)
-                break;
-            if (value < 0x1000000)
-                value = value * 16 + static_cast<uint32_t>(d);
+        if (k->s[i + 1] == 'N' && value == UINT32_MAX) {
+            PP_ERROR(p, at + 3, "'%.*s' is not a valid Unicode character name",
+                     static_cast<int>(name.length - 4), k->s + i + 3);
+            return;
+        }
+        if (value > 0x10ffff || (value >= 0xd800 && value <= 0xdfff)) {
+            PP_ERROR(p, at, "invalid universal character");
+            return;
         }
         if (value >= 0xa0 || value == '$' || value == '@' || value == '`')
             continue;
         if (value >= 0x20 && value < 0x7f)
-            PP_ERROR(p, k->loc + i,
+            PP_ERROR(p, at,
                      "character '%c' cannot be specified by a universal "
                      "character name",
                      static_cast<int>(value));
         else
-            PP_ERROR(p, k->loc + i,
+            PP_ERROR(p, at,
                      "universal character name refers to a control character");
         return;
     }

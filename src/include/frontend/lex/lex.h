@@ -107,6 +107,14 @@ static inline bool token_is_comparison(int op)
            op == lex::LexTokenEqualEqual || op == lex::LexTokenExclamationEqual;
 }
 
+/* what the characters of an identifier are, where the dialects differ */
+struct IdentifierCharacters {
+    /* U+2202, U+2207 and U+221E: C++'s and C23's, clang's extension */
+    bool mathematical = false;
+    /* \u and \U: not C89's */
+    bool universal_names = true;
+};
+
 struct Token {
     uint32_t off; /* byte offset in the file */
     uint32_t len; /* raw length in the file (splices included) */
@@ -128,6 +136,8 @@ struct File {
         fixdep; /* utils/fixdep.cpp's CONFIG_ names in src, set once with __atomic */
     uint64_t dev,
         ino; /* the file's identity (0, 0: unknown): #pragma once, as clang */
+    /* which of these it has, where a dialect lexes it otherwise */
+    IdentifierCharacters dialect_characters;
 };
 
 /* clang's name for a token kind (as in -dump-raw-tokens) */
@@ -143,6 +153,21 @@ size_t scratch_size(size_t size);
 extern thread_local int
     identifiers_not_interned; /* this thread: no interning (ids 0) */
 uint32_t tokenize(const char *src, size_t n, lex::Token *out, void *scratch);
+/* this thread: what the last text tokenized has (File::dialect_characters) */
+extern thread_local IdentifierCharacters dialect_characters;
+
+/* [lex.charset]: the universal-character-name at `s`, the named and the
+   delimited ones too (P2071R2, P2290R3): its length, 0 when there is none,
+   and its character, UINT32_MAX when it names none */
+struct UniversalCharacterName {
+    size_t length = 0;
+    uint32_t code_point = UINT32_MAX;
+};
+UniversalCharacterName universal_character_name(const char *s, size_t n);
+/* the length of the one at `s` that an identifier has, its `first` character
+   or a later one; else 0 */
+size_t identifier_escape_length(const char *s, size_t n, bool first,
+                                IdentifierCharacters allowed);
 
 /* cleaned spelling (splices removed) into buf; returns its length */
 size_t token_spell(const char *src, const lex::Token *t, char *buf);
@@ -166,6 +191,12 @@ const lex::File *file_trigraphs_replace(const lex::File *f, bool raw_strings);
 const lex::File *file_digit_separators_join(const lex::File *f);
 const lex::File *file_c89_convert(const lex::File *f);
 const lex::File *file_without_digraphs(const lex::File *f);
+/* f with the identifiers of a dialect that has the characters `allowed`; f
+   itself when it has none where that differs.  (Before file_dollars_split,
+   after what lexes the text again) */
+const lex::File *file_identifier_characters(const lex::File *f,
+                                            IdentifierCharacters allowed,
+                                            bool digraphs);
 /* assembler-with-cpp: f with '$' a token of its own, no identifier character;
  * f itself when it has none in a name or number */
 const lex::File *file_dollars_split(const lex::File *f);

@@ -2,6 +2,7 @@
  * vcc lexer, see lex.h.
  */
 #include "common/format.h"
+#include "frontend/lex/character-names.h"
 #include "port/clock.h"
 #include <algorithm>
 #include "common/keep-extremum.h"
@@ -726,9 +727,11 @@ static inline size_t character_next(const char *s, size_t p)
 
 static size_t utf8_length(const uint8_t *s);
 
-/* C11 annex D: characters allowed in identifiers, and U+2202, U+2207 and
-   U+221E, clang's mathematical notation (what C++ allows of them is
-   Lexer::check_extended_characters') */
+/* what this thread's tokenize() takes into identifiers */
+static thread_local IdentifierCharacters identifier_characters;
+thread_local IdentifierCharacters dialect_characters;
+
+/* C11 annex D: characters allowed in identifiers */
 static bool character_is_c11_identifier(uint32_t c, bool first)
 {
     static constexpr uint32_t r[][2] = {
@@ -736,11 +739,10 @@ static bool character_is_c11_identifier(uint32_t c, bool first)
         {0xb2, 0xb5},     {0xb7, 0xba},     {0xbc, 0xbe},     {0xc0, 0xd6},
         {0xd8, 0xf6},     {0xf8, 0xff},     {0x100, 0x167f},  {0x1681, 0x180d},
         {0x180f, 0x1fff}, {0x200b, 0x200d}, {0x202a, 0x202e}, {0x203f, 0x2040},
-        {0x2054, 0x2054}, {0x2060, 0x206f}, {0x2070, 0x218f}, {0x2202, 0x2202},
-        {0x2207, 0x2207}, {0x221e, 0x221e}, {0x2460, 0x24ff}, {0x2776, 0x2793},
-        {0x2c00, 0x2dff}, {0x2e80, 0x2fff}, {0x3004, 0x3007}, {0x3021, 0x302f},
-        {0x3031, 0x303f}, {0x3040, 0xd7ff}, {0xf900, 0xfd3d}, {0xfd40, 0xfdcf},
-        {0xfdf0, 0xfe44}, {0xfe47, 0xfffd},
+        {0x2054, 0x2054}, {0x2060, 0x206f}, {0x2070, 0x218f}, {0x2460, 0x24ff},
+        {0x2776, 0x2793}, {0x2c00, 0x2dff}, {0x2e80, 0x2fff}, {0x3004, 0x3007},
+        {0x3021, 0x302f}, {0x3031, 0x303f}, {0x3040, 0xd7ff}, {0xf900, 0xfd3d},
+        {0xfd40, 0xfdcf}, {0xfdf0, 0xfe44}, {0xfe47, 0xfffd},
     };
 
     if (first && ((c >= 0x300 && c <= 0x36f) || (c >= 0x1dc0 && c <= 0x1dff) ||
@@ -754,55 +756,90 @@ static bool character_is_c11_identifier(uint32_t c, bool first)
     return false;
 }
 
-/* P2071R2, P2290R3: the length of the universal-character-name \u{XXX} or
-   \N{NAME} at p, whatever character it designates; 0: neither's form */
-static size_t braced_character_length(const char *s, size_t p)
+/* clang's mathematical notation, in identifiers of C++ and C23
+   ([ext:clang_mathematical_notation]) beyond annex D's */
+static bool character_is_mathematical(uint32_t c)
 {
-    size_t start = p + 3, q = start;
+    return c == 0x2202 || c == 0x2207 || c == 0x221e;
+}
 
-    if (s[p + 1] == 'u') {
-        while (common::hex_digit_value(static_cast<uint8_t>(s[q])) >= 0)
-            q++;
+static bool character_is_identifier(uint32_t c, bool first,
+                                    IdentifierCharacters allowed)
+{
+    if (lex::character_is_mathematical(c))
+        return allowed.mathematical;
+    return lex::character_is_c11_identifier(c, first);
+}
+
+UniversalCharacterName universal_character_name(const char *s, size_t n)
+{
+    constexpr UniversalCharacterName none{};
+    if (n < 3 || s[0] != '\\' || (s[1] != 'u' && s[1] != 'U' && s[1] != 'N'))
+        return none;
+    size_t p = 2, digits = 4;
+    bool braced = s[1] != 'U' && s[2] == '{';
+    if (s[1] == 'U')
+        digits = 8;
+    if (braced)
+        p++;
+    const size_t start = p;
+    UniversalCharacterName found{.length = 0, .code_point = 0};
+    if (s[1] == 'N') {
+        if (!braced)
+            return none;
+        while (p < n && s[p] && s[p] != '}' && s[p] != '\n' && s[p] != '\r')
+            p++;
+        if (p > start)
+            found.code_point =
+                lex::code_point_of_unicode_name(s + start, p - start);
     } else {
-        while ((s[q] >= 'A' && s[q] <= 'Z') || (s[q] >= '0' && s[q] <= '9') ||
-               s[q] == ' ' || s[q] == '-')
-            q++;
+        while (p < n && (braced || p - start < digits)) {
+            const int h = common::hex_digit_value(static_cast<uint8_t>(s[p]));
+            if (h < 0)
+                break;
+            if (found.code_point > 0x10ffff)
+                found.code_point = UINT32_MAX;
+            else
+                found.code_point =
+                    found.code_point << 4 | static_cast<uint32_t>(h);
+            p++;
+        }
+        if (!braced && p - start != digits)
+            return none;
     }
-    if (q == start || s[q] != '}')
-        return 0;
-    return q + 1 - p;
+    if (braced) {
+        if (p == start || p >= n || s[p] != '}')
+            return none;
+        p++;
+    }
+    found.length = p;
+    return found;
 }
 
 /*
- * Length of an identifier character outside ASCII at p: a UCN (\uXXXX,
- * \UXXXXXXXX) or a UTF-8 sequence for an allowed code point; else 0.
+ * Length of an identifier character outside ASCII at p: a
+ * universal-character-name or a UTF-8 sequence for an allowed code point;
+ * else 0.  dialect_characters gets what another dialect would say otherwise.
  */
 static size_t identifier_extended_length(const char *s, size_t p, bool first)
 {
     const uint8_t *u = reinterpret_cast<const uint8_t *>(s) + p;
+    const IdentifierCharacters allowed = lex::identifier_characters;
     uint32_t c = 0;
     size_t n = 0;
 
     if (u[0] == '\\') {
-        if ((u[1] == 'u' || u[1] == 'N') && u[2] == '{')
-            return lex::braced_character_length(s, p);
-        if (u[1] == 'u') {
-            n = 4;
-        } else if (u[1] == 'U') {
-            n = 8;
-        } else {
-            n = 0;
-        }
-        if (!n)
+        UniversalCharacterName name =
+            lex::universal_character_name(s + p, SIZE_MAX);
+        if (!name.length)
             return 0;
-        for (size_t i = 0; i < n; i++) {
-            int h = common::hex_digit_value(u[2 + i]);
-
-            if (h < 0)
+        c = name.code_point;
+        n = name.length;
+        if (u[1] != 'N') {
+            lex::dialect_characters.universal_names = true;
+            if (!allowed.universal_names)
                 return 0;
-            c = c << 4 | static_cast<uint32_t>(h);
         }
-        n += 2;
     } else if (u[0] >= 0x80) {
         n = lex::utf8_length(u);
         if (n == 1)
@@ -819,10 +856,21 @@ static size_t identifier_extended_length(const char *s, size_t p, bool first)
     } else {
         return 0;
     }
-    if (lex::character_is_c11_identifier(c, first)) {
+    if (lex::character_is_mathematical(c))
+        lex::dialect_characters.mathematical = true;
+    if (lex::character_is_identifier(c, first, allowed))
         return n;
-    }
     return 0;
+}
+
+size_t identifier_escape_length(const char *s, size_t n, bool first,
+                                IdentifierCharacters allowed)
+{
+    UniversalCharacterName name = lex::universal_character_name(s, n);
+    if (!name.length || (s[1] != 'N' && !allowed.universal_names) ||
+        !lex::character_is_identifier(name.code_point, first, allowed))
+        return 0;
+    return name.length;
 }
 
 static inline bool character_is_exponent(char c)
@@ -1307,6 +1355,7 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
              ni = 0;
     unsigned fl = lex::LexTokenFlagLineStart, kind = 0;
     common::InternCache *ic = common::intern_local();
+    lex::dialect_characters = {.mathematical = false, .universal_names = false};
     lex::Token *t = out;
     /*
 	 * end of the last whitespace, comment or token: a token directly after
@@ -1637,23 +1686,11 @@ l_bslash:
         p = lex::identifier_end(s, p + q, &fl);
         EMIT_IDENT();
     }
-    /* a well-formed UCN that may not start an identifier */
-    if (s[p + 1] == 'u') {
-        q = 4;
-    } else if (s[p + 1] == 'U') {
-        q = 8;
-    } else {
-        q = 0;
-    }
-    for (a = 0; a < q && common::hex_digit_value(
-                             static_cast<uint8_t>(s[p + 2 + a])) >= 0;
-         a++)
-        ;
-    if (q && a == q) {
-        p += q + 2;
-    } else {
-        p += 1;
-    }
+    /* a well-formed one that may not start an identifier */
+    q = lex::universal_character_name(s + p, SIZE_MAX).length;
+    if (!q || (s[p + 1] != 'N' && !lex::identifier_characters.universal_names))
+        q = 1;
+    p += q;
     EMIT(lex::LexTokenUnknown);
 l_dquote:
     q = lex::quoted_end(s, n, p, '"', &fl, &bad);
@@ -2041,6 +2078,7 @@ static void source_tokenize_mode(lex::File *f, const char *src, size_t size,
     f->size = static_cast<uint32_t>(size);
     f->ntok = lex::tokenize_mode(src, size, tok, lex::scratch, digraphs);
     f->tok = tok;
+    f->dialect_characters = lex::dialect_characters;
     lex::region_trim(tok, (f->ntok + 1) * sizeof(lex::Token));
 }
 
@@ -2087,6 +2125,23 @@ static bool dollar_divides(const char *src, const lex::Token &t)
            memchr(src + t.off, '$', t.len) != nullptr;
 }
 
+const lex::File *file_identifier_characters(const lex::File *f,
+                                            IdentifierCharacters allowed,
+                                            bool digraphs)
+{
+    constexpr IdentifierCharacters usual{};
+    if (!(f->dialect_characters.mathematical && allowed.mathematical) &&
+        !(f->dialect_characters.universal_names && !allowed.universal_names))
+        return f;
+    auto *nf =
+        static_cast<lex::File *>(lex::region_allocate(sizeof(lex::File)));
+    *nf = {.path = f->path, .dev = f->dev, .ino = f->ino};
+    lex::identifier_characters = allowed;
+    lex::source_tokenize_mode(nf, f->src, f->size, digraphs);
+    lex::identifier_characters = usual;
+    return nf;
+}
+
 const lex::File *file_dollars_split(const lex::File *f)
 {
     uint32_t extra = 0;
@@ -2131,7 +2186,8 @@ const lex::File *file_dollars_split(const lex::File *f)
               .ntok = n - 1,
               .tok = out,
               .dev = f->dev,
-              .ino = f->ino};
+              .ino = f->ino,
+              .dialect_characters = f->dialect_characters};
     return split;
 }
 

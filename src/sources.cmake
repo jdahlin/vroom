@@ -29,7 +29,7 @@ if(CMAKE_HOST_WIN32)
   list(APPEND port_SRC port/windows/directory.cpp)
 endif()
 set(LIB_SRC ${common_SRC} ${port_SRC})
-set(LEX_SRC frontend/lex/lex.cpp frontend/lex/keywords.cpp)
+set(LEX_SRC frontend/lex/character-names.cpp frontend/lex/lex.cpp frontend/lex/keywords.cpp)
 set(PP_SRC frontend/pp/dircache.cpp driver/declaration-cache.cpp)
 vcc_glob(vir_pass vir/pass/*.cpp)
 set(vir_SRC vir/opcode-table.cpp vir/vir.cpp vir/print.cpp vir/parse.cpp vir/verify.cpp

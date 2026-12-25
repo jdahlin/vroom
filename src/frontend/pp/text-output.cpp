@@ -44,35 +44,22 @@ VPRIV void output_reserve(pp::Context *p, size_t n)
     p->output = np;
     p->output_capacity = nc;
 }
-/* an identifier's \\u/\\U escapes as UTF-8, in place (never longer), as clang -E */
+/* an identifier's universal-character-names as UTF-8, in place (never
+   longer), as clang -E */
 static VNOINLINE VCOLD size_t identifier_ucn_to_utf8(char *s, size_t n)
 {
     size_t o = 0;
 
     for (size_t i = 0; i < n;) {
-        unsigned d;
-        if (s[i] == '\\' && i + 1 < n) {
-            if (s[i + 1] == 'u') {
-                d = 4;
-            } else if (s[i + 1] == 'U') {
-                d = 8;
-            } else {
-                d = 0;
-            }
-        } else {
-            d = 0;
-        }
-        uint32_t c = 0;
-
-        if (!d || i + 2 + d > n) {
+        lex::UniversalCharacterName name =
+            lex::universal_character_name(s + i, n - i);
+        if (!name.length) {
             s[o++] = s[i++];
             continue;
         }
-        for (unsigned k = 0; k < d; k++) {
-            c = c << 4 |
-                static_cast<uint32_t>(common::hex_digit_value(s[i + 2 + k]));
-        }
-        i += 2 + d;
+        const uint32_t c = name.code_point;
+
+        i += name.length;
         if (c < 0x80) {
             s[o++] = static_cast<char>(c);
         } else if (c < 0x800) {
