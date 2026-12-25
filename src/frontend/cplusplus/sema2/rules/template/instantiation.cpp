@@ -645,10 +645,15 @@ Checked TemplateRules::define(Variable used)
          !used.is_potentially_constant()))
         return done;
     Instantiation before = used.instantiation();
+    Variable pattern = *from->as_variable();
+    /* [temp.explicit]/12: the explicit instantiation definition of one whose
+       value was used after a declaration left its definition to another unit */
+    if (before == Instantiation::Defined && pattern.is_defined() &&
+        used.explicitly() == Explicitly::Instantiated)
+        context.define_variable(used, pattern.definition_where(), false);
     if (before != Instantiation::NotBegun && before != Instantiation::Used)
         return instantiation_state(before);
     Specializations published(context);
-    Variable pattern = *from->as_variable();
     /* [temp.point]/7: it may be defined later */
     if (!pattern.is_defined()) {
         if (before == Instantiation::NotBegun)
@@ -718,10 +723,8 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable, .place = at});
     if (!initializer) {
-        Optional<Class> c = type.as_class();
-        if (!c)
-            return done;
-        auto made = initialization.default_initialize(SyntaxElement(), at, *c);
+        auto made =
+            initialization.default_initialize(SyntaxElement(), at, type);
         if (!made)
             return made.failure();
         if (*made)
@@ -734,13 +737,8 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
         return value.failure();
     context.closures_written_in(closures, used, 0);
     Expression initial = *value;
-    /* [dcl.array]/7, [dcl.init.aggr]/9: an array of unknown bound has the
-       bound its initializer gives it */
-    if (auto array = type.as_array();
-        array && !array->has_bound() && initial.type().as_array()) {
-        type = context.qualified(initial.type(), type.qualifiers());
-        context.complete_variable_type(used, type);
-    }
+    bound_given(used, initial);
+    type = used.type();
     if (!(initial.type() == type)) {
         auto converted = initialization.copy_initialize(type, initial);
         if (!converted)
@@ -1796,6 +1794,16 @@ TemplateRules::constrained_friend(Class made, Function function,
     return found;
 }
 
+/* [temp.inst]/3: "for the purpose of determining whether an instantiated
+   redeclaration is valid according to [basic.def.odr] and [class.mem], a
+   declaration that corresponds to a definition in the template is considered to
+   be a definition." */
+bool TemplateRules::defined_by_friend(Function function)
+{
+    auto from = function.instantiated_from();
+    return from && function.friend_of_instance() && from->is_defined();
+}
+
 /* [temp.inst]/3: the friends' declarations are instantiated with the
    class: one declared elsewhere is befriended as it is; one a definition
    here first declared (hidden) is made with the class's arguments, its
@@ -1857,10 +1865,9 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
             earlier =
                 context.hidden_friend(function->scope(), function->name(),
                                       context.parameter_list(*parameters));
-        /* [namespace.memdef]/3: a declaration alone declares one the
-           namespace has declared before again */
-        if (!earlier && !function->is_defined() &&
-            !function->trailing_requires_clause()) {
+        /* [namespace.memdef]/3: one the namespace has declared before is
+           declared again */
+        if (!earlier && !function->trailing_requires_clause()) {
             ParameterList list = context.parameter_list(*parameters);
             for (Declaration d :
                  context.lookup_in(function->scope(), function->name()))
@@ -1878,12 +1885,8 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
             earlier = constrained_friend(made, *function, *parameters);
         /* [basic.def.odr]/1 */
         bool defined = false;
-        if (earlier) {
-            defined = earlier->is_defined();
-            if (auto from = earlier->instantiated_from();
-                from && earlier->friend_of_instance())
-                defined = defined || from->is_defined();
-        }
+        if (earlier)
+            defined = earlier->is_defined() || defined_by_friend(*earlier);
         if (defined && function->is_defined()) {
             failed.add(context.ill_formed(function->where(), "basic.def.odr",
                                           "redefinition of '{}'",
@@ -1892,10 +1895,31 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
                          "previous definition is here");
             continue;
         }
-        if (earlier) {
+        if (earlier && !(earlier->declared_return_type() == *returns)) {
             failed.add(context.not_yet(pattern.where(), "temp.friend",
                                        "a friend function two specializations "
                                        "define or declare differently"));
+            continue;
+        }
+        /* (its definition is this friend's from here on) */
+        if (earlier) {
+            Function defined_here = *earlier;
+            defined_here.mark_inline(context);
+            defined_here.mark_friend_of_instance(context, made);
+            context.instantiated_from(defined_here, *function);
+            context.befriend(made, defined_here);
+            /* ([temp.inst]/4: one used before the class was instantiated
+               has its definition instantiated all the same) */
+            for (Context::UndefinedUse use : context.undefined_uses)
+                if (use.entity == defined_here.index()) {
+                    Specializations(context).instantiation(defined_here,
+                                                           Instantiation::Used);
+                    context.used_instantiations.append(
+                        {.function = use.entity,
+                         .depth = context.instantiation_depth,
+                         .at = use.at,
+                         .within = context.defining_use});
+                }
             continue;
         }
         Function declared = context.declare_hidden_function(

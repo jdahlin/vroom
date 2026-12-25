@@ -1,0 +1,21 @@
+diverging-let.rs:3:10: error: type annotations needed for `x` [E0282]
+    3 |     let (x, y) = return;
+      |          ^
+diverging-let.rs:6:9: error: type annotations needed [E0282]
+    6 |     let (..) = return;
+      |         ^
+diverging-let.rs:9:18: error: type annotations needed [E0282]
+    9 |     let (_, _) = return;
+      |                  ^
+diverging-let.rs:12:14: error: type annotations needed for `a` [E0282]
+   12 |     let x @ (a, _) = return;
+      |              ^
+diverging-let.rs:15:9: error: type annotations needed [E0282]
+   15 |     let [a] = return;
+      |         ^
+diverging-let.rs:18:6: error: type annotations needed [E0282]
+   18 |     (..) = return;
+      |      ^
+diverging-let.rs:21:9: error: type annotations needed for `a` [E0282]
+   21 |     let a;
+      |         ^

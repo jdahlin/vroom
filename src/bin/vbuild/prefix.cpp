@@ -7,6 +7,7 @@
 
 #include "driver/driver.h"
 #include "frontend/cplusplus/compile.h"
+#include "frontend/lex/lex.h"
 #include "scan.h"
 
 #include <algorithm>
@@ -461,6 +462,9 @@ void run_prefix_group(PrefixGroup &g, int jobs, Verified &verified,
     if (may.empty())
         return;
     name_thread("pfx", "build");
+    // the build ran other commands since the last group: a header that was
+    // missing may be there now, and one that was read may be another
+    lex::cache_epoch_advance();
     // A prefix not yet checked is analysed while its check compiles, and
     // thrown away if that fails: nearly every list of headers passes
     std::vector<char> told(g.members.size(), 0);

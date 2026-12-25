@@ -346,6 +346,7 @@ Type *Checker::check_associated(Expression *e, Type *expected)
         e->is_known = true;
         e->value = constant.bits;
         e->floating = constant.floating;
+        e->single = static_cast<float>(constant.floating);
         return constant.type;
     }
     private_method = nullptr;
@@ -412,6 +413,12 @@ Type *Checker::check_path(Expression *e, Type *expected)
         if (expected && !types.unify(of, expected))
             types.undo(mark);
         return use_variant(e, v, of);
+    }
+    if (segments == 1 && !path.of && unit.is_named(s.name, "_")) {
+        unit.error(s.at, nullptr,
+                   "in expressions, `_` can only be used on the left-hand side "
+                   "of an assignment");
+        return types.unknown();
     }
     const char *code = "E0425";
     if (unit.is_named(s.name, "self"))
@@ -513,7 +520,9 @@ Type *Checker::check_variant_call(Expression *e, Type *expected)
     OwnedArray<Type *> fields;
     for (uint32_t i = 0; i < v.fields.count; i++)
         fields.append(program.field_type(of, v, i));
+    open_values.append(of);
     check_arguments(e, unit.pool.list(fields), 0, false);
+    open_values.resize(open_values.size() - 1);
     return of;
 }
 

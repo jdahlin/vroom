@@ -1075,6 +1075,7 @@ VariableRecordIndex Context::variable_record(Type type,
                                      .constexpr_ = specifics.constexpr_,
                                      .inline_ = specifics.inline_,
                                      .constinit_ = specifics.constinit_,
+                                     .copied_array = specifics.copied_array,
                                      .thread_ = specifics.thread_,
                                      .duration = specifics.duration});
 }
@@ -1335,6 +1336,13 @@ void Context::define_variable(Variable variable, Location at, bool inline_)
     record.defined_at = at;
     record.inline_ = record.inline_ || inline_;
     storage.declarations[variable.index()].defined = true;
+}
+
+void Context::forget_definition(Variable variable)
+{
+    Storage::DeclarationRecord &d = storage.declarations[variable.index()];
+    d.defined = false;
+    storage.variables[d.detail.variable_record()].initializer = none_value;
 }
 
 void Context::define_outside(Variable variable, bool initialized)

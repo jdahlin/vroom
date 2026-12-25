@@ -3878,6 +3878,12 @@ class SemanticAnalysis
     {
         return explicitly_specialized_class(declared_or_none(c));
     }
+    /* ... the variable, one of a variable template */
+    bool is_explicit_specialization(sema::Variable v) const
+    {
+        const InstantiationRef record = entity_table[v].instantiation;
+        return record && instantiations[record].explicit_specialization;
+    }
     /* [temp.explicit]/1: e explicitly instantiated, a declaration (extern)
        or a definition */
     void mark_explicit_instantiation(sema::Declared e, bool extern_);
@@ -7155,11 +7161,12 @@ class SemanticAnalysis
        when odr-used, so what its synthesized body uses is needed only
        once it is: while it is analysed (needs_deferred_by), the functions
        its body would need are kept here, and instantiate_pending passes
-       each on when its member is needed */
+       each on when its member is needed.  Likewise what the initializer of
+       an instantiated static data member uses ([temp.inst]/4) */
     struct DeferredNeed {
         EntityIndex by = 0, needed = 0;
     };
-    Optional<sema::Function> needs_deferred_by;
+    Optional<sema::FunctionOrVariable> needs_deferred_by;
     /* [class.base.init]/11: default member initializers that bind a
        reference member to a temporary, an error once the defaulted
        constructor that uses them is needed */
@@ -12273,6 +12280,7 @@ class SemanticAnalysis
     default_argument_closure_context(Optional<sema::Function> function) const;
     bool unit_local(sema::Declared e) const;
     bool unit_local_uncached(sema::Declared e) const;
+    bool member_type_unit_local(const Entity &x) const;
     /* unit_local's answers within one outermost query of it,
        argument_unit_local or type_without_external_linkage (each class is
        asked again for every type its specializations' arguments are made

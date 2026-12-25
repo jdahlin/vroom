@@ -82,6 +82,8 @@ bool ItaniumMangler::expression_of_structure(uint32_t s)
         c = cb;
     }
     auto kind = static_cast<SyntaxKind>(word);
+    if (count == 3)
+        ops[1] = syntax_operator(kind, ops[1]);
     if (kind == SyntaxKind::PrimaryExpression && count == 3 &&
         ops[0] == PreprocessingOpOrPunc::LeftParenthesis &&
         ops[2] == PreprocessingOpOrPunc::RightParenthesis)

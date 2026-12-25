@@ -935,10 +935,16 @@ Value FunctionBuilder::x86_dot(vir::Type t, uint32_t flag, Value a, Value b,
     return emit<vir::Op::X86Dot>(t, flag, a, b, c);
 }
 
-Value FunctionBuilder::x86_gather(vir::Type t, Value indices, Value base,
-                                  uint32_t code)
+Value FunctionBuilder::x86_gather(vir::Type t, uint32_t flags, Value indices,
+                                  Value base, Value source, Value mask)
 {
-    return emit<vir::Op::X86Gather>(t, 0, indices, base, code);
+    if (!mask)
+        return emit<vir::Op::X86Gather>(t, flags, indices, base);
+    Value lanes = emit<vir::Op::X86GatherMask>(t, flags, indices, base, mask);
+    uint32_t blend = vir::VirInsnFlagDotBlend;
+    if (flags & vir::VirInsnFlagGatherQwords)
+        blend = vir::VirInsnFlagDotBlendPd;
+    return x86_dot(t, blend, source, lanes, mask);
 }
 
 FunctionBuilder::Words FunctionBuilder::shift_words(bool left, bool is_signed,
@@ -1426,6 +1432,12 @@ void FunctionBuilder::place(Label l)
     label_blocks[l.id - 1] = f->block_count;
 }
 
+void FunctionBuilder::place_alone(Label l)
+{
+    place(l);
+    unshared_block = f->block_count;
+}
+
 void FunctionBuilder::branch(Label to)
 {
     uint32_t none = 0;
@@ -1565,10 +1577,8 @@ Value FunctionBuilder::call_instruction(vir::Type t, Value callee,
     Value made =
         emit<vir::Op::Invoke>(t, 0, callee, vir::Extra{sig}, vir::Extra{list});
     terminate(made);
-    place(normal);
-    /* (an invoke's normal block has the invoke as its only predecessor: no
-       label placed next is that block) */
-    unshared_block = f->block_count;
+    /* (an invoke's normal block has the invoke as its only predecessor) */
+    place_alone(normal);
     return made;
 }
 

@@ -251,6 +251,8 @@ Symbol CrateLowering::closure_symbol(Type *closure)
 void CrateLowering::lower_main()
 {
     Unit &unit = program.unit;
+    if (unit.is_library)
+        return;
     Function *main = nullptr;
     if (const Definitions *d = unit.definitions(unit.root, unit.intern("main")))
         main = d->function;
@@ -459,10 +461,13 @@ void CrateLowering::check_unused(Function &f)
     for (const Generic &g : f.generics)
         arguments.append(program.some_argument(g));
     Type *any = program.types.definition(&f, program.unit.pool.list(arguments));
-    if (f.body)
+    if (f.body) {
+        program.is_for_any = true;
         checker.check_function(any);
-    else
+        program.is_for_any = false;
+    } else {
         program.signature_of(program.with_parameters(any));
+    }
     program.scope = nullptr;
 }
 
@@ -766,6 +771,7 @@ void FunctionLowering::run_constant(Expression *e, Type *called, Type *t,
     if (b.is_terminated())
         return;
     store(t, into, v);
+    end_scope(0);
     b.return_void();
 }
 

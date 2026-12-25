@@ -6,6 +6,7 @@
  * a template-head, with the constraints their type-constraints introduce.
  */
 #include "../basic/qualified-lookup.h"
+#include "templates.h"
 #include "../declaration/declarations.h"
 #include "../../syntax/lambda-expression.h"
 #include <array>
@@ -190,7 +191,7 @@ Analysed<bool> DeclarationRules::heads_of_classes(
     uint32_t written = 0;
     for (auto head = heads; head; head = head->outer)
         written++;
-    return written <= region->members().template_levels();
+    return written <= TemplateRules::heads_around(region->members());
 }
 
 /* [temp.mem]/1: a template-declaration of several template-heads, the first

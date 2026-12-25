@@ -137,7 +137,9 @@ bool Evaluator::of_weak(ConstantAddress address) const
 {
     if (address.base() != Base::Variable && address.base() != Base::Function)
         return false;
-    return context.declaration(address.declaration()).symbol_attributes().weak;
+    Declaration of = context.declaration(address.declaration());
+    const SymbolAttributes &asked = of.symbol_attributes();
+    return asked.weak || (asked.weak_import && !of.is_defined());
 }
 
 /* [expr.eq]/3, [expr.rel]/4 */

@@ -412,14 +412,15 @@ void FunctionLowering::lower_for_range(Expression *e)
 {
     const Expression &range = *e->left;
     Type *t = used_type(range.left);
-    LoopTarget target;
-    open_loop(target, e);
     Value counter = slot_of(t), limit, element = slot_of(t);
     store(t, counter, evaluate(range.left));
     if (range.right) {
         limit = slot_of(t);
         store(t, limit, evaluate(range.right));
     }
+    /* (the ends' temporaries are not the loop's: they are dropped once) */
+    LoopTarget target;
+    open_loop(target, e);
     Label again = b.label(), enters = b.label();
     /* (the last value of an inclusive one may be the type's: it is compared
        before the step) */
@@ -447,10 +448,22 @@ void FunctionLowering::lower_for_range(Expression *e)
                     target.end, steps);
         b.place(steps);
     }
-    if (range.right)
+    const bool is_character = t->is(Type::Kind::Character);
+    if (is_character && !range.right)
+        panic_if(compare_numbers(Compare::Eq, t, at, number(t, 0x10FFFF)),
+                 range.at, "overflow in `Step::forward`");
+    if (range.right || is_character)
         store(t, counter, integer_arithmetic(Binary::Add, t, at, one, nullptr));
     else
         store(t, counter, arithmetic(Operator::Add, t, at, one, t, range.at));
+    if (is_character) {
+        /* (char has no value between these) */
+        Label skips = b.label();
+        b.branch_if(compare_numbers(Compare::Eq, t, at, number(t, 0xD7FF)),
+                    skips, again);
+        b.place(skips);
+        store(t, counter, number(t, 0xE000));
+    }
     b.branch(again);
     b.place(target.end);
 }

@@ -231,6 +231,7 @@ struct Token {
     Name suffix;    /* a number's: u8, f32 */
     Bits value = 0; /* an integer's or character's */
     double floating = 0;
+    float single = 0;   /* the same as an f32: rounded once */
     List<uint8_t> text; /* a string's bytes */
 };
 
@@ -454,6 +455,8 @@ struct Pattern {
     bool has_rest = false;          /* a `..` among the fields */
     bool excludes_last = false;     /* a..b */
     bool is_rest = false;           /* name @ .. */
+    /* what is to the left of an `=`: it looks through no reference */
+    bool is_assigned = false;
     Location at, name_at;
     Name name;
     Path *path = nullptr;
@@ -597,6 +600,7 @@ struct Expression {
     bool is_move = false;          /* a closure's */
     bool is_raw = false;           /* a Borrow that is &raw */
     bool is_labeled_block = false; /* a Loop that is one */
+    bool has_rest = false;         /* a Struct's `..` without a value */
     /* its temporaries end with it, not with a statement around it */
     bool ends_temporaries = false;
     /* a const { } in what an `if`, && or || may not come to, whose value is
@@ -609,6 +613,7 @@ struct Expression {
     Name suffix; /* a literal's */
     Bits value = 0;
     double floating = 0;
+    float single = 0; /* the same as an f32: rounded once */
     List<uint8_t> text;
     Path *path = nullptr;
     PathSegment *method = nullptr;
@@ -659,6 +664,10 @@ struct Expression {
     Type *closure_types = nullptr;
     /* a path to a number of the language's own, u8::MAX: it is in value or
        floating */
+    /* a const { }'s data, in the instance of its function made last */
+    uint32_t evaluated = 0;
+    const Type *evaluated_for = nullptr;
+    bool is_evaluated = false;
     /* a number after a minus sign */
     bool is_negated = false;
     bool is_known = false;

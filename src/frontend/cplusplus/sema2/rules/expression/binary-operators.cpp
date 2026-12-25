@@ -150,7 +150,7 @@ Analysed<Expression>
 ExpressionRules::binary_operation(Analysed<Expression> left,
                                   BinaryOperands parts)
 {
-    auto op = binary_operator(parts.op);
+    auto op = binary_operator_of(syntax_operator(parts.kind, parts.op));
     if (!op)
         return context.not_yet(parts.op, "expr.compound", "this operator");
     auto right = operand_of_target(parts.right);
@@ -533,19 +533,18 @@ Analysed<Expression> ExpressionRules::subscript_values(Location at,
     if (!sum)
         return sum.failure();
     auto element = built_in_address_or_indirection(at, true, *sum);
-    if (element && element->kind() == ExpressionKind::Indirection)
-        context.mark_subscript(*element);
-    if (element && element->kind() == ExpressionKind::Indirection &&
-        (left.type().as_array() || right.type().as_array()))
-        context.mark_array_element(*element);
+    if (!element || element->kind() != ExpressionKind::Indirection)
+        return element;
     /* [expr.sub]/1: "in the case of an array operand, the result is an
        lvalue if that operand is an lvalue and an xvalue otherwise" */
-    if (!element || element->kind() != ExpressionKind::Indirection ||
-        !((left.type().as_array() && !left.is_lvalue()) ||
-          (right.type().as_array() && !right.is_lvalue())))
-        return element;
-    return new (context) Indirection(at, element->operand(), element->type(),
-                                     ValueCategory::Xvalue);
+    if ((left.type().as_array() && !left.is_lvalue()) ||
+        (right.type().as_array() && !right.is_lvalue()))
+        element = Expression(new (context) Indirection(
+            at, element->operand(), element->type(), ValueCategory::Xvalue));
+    context.mark_subscript(*element);
+    if (left.type().as_array() || right.type().as_array())
+        context.mark_array_element(*element);
+    return element;
 }
 
 /* clang: "invalid operands to binary expression ('A' and 'B')", of the

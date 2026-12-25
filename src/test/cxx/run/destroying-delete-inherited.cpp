@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fno-sema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [expr.delete]/6, /10, /11: a destroying operator delete inherited from a
    base class gets the pointer converted to that base, and the deleted
    object's size (WebKit's Callee : NativeCallee) */

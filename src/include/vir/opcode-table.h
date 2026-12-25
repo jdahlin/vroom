@@ -355,14 +355,22 @@ inline constexpr std::array opcode_rows{
     VIR_OPCODE_ROW(vir::Op::Prefetch, "prefetch", vir::VirFormStd,
                    vir::VirTypeMaskV, Ptr, Imm, None, 0, vir::VirEffectU),
     VIR_OPCODE_ROW(vir::Op::X86Gather, "x86gather", vir::VirFormStd,
-                   vir::VirTypeMaskWide, Any, Ptr, Imm, 0,
+                   vir::VirTypeMaskWide, Any, Ptr, None,
+                   vir::VirInsnFlagGatherScale | vir::VirInsnFlagGatherQwords |
+                       vir::VirInsnFlagGatherFloats,
+                   vir::VirEffectR | vir::VirEffectU),
+    VIR_OPCODE_ROW(vir::Op::X86GatherMask, "x86gathermask", vir::VirFormStd,
+                   vir::VirTypeMaskWide, Any, Ptr, T,
+                   vir::VirInsnFlagGatherScale | vir::VirInsnFlagGatherQwords |
+                       vir::VirInsnFlagGatherFloats,
                    vir::VirEffectR | vir::VirEffectU),
     VIR_OPCODE_ROW(vir::Op::X86Dot, "x86dot", vir::VirFormStd,
                    vir::VirTypeMaskWide, T, T, Any,
                    vir::VirInsnFlagDotFma | vir::VirInsnFlagDotBlend |
                        vir::VirInsnFlagDotMaskBlendPs |
                        vir::VirInsnFlagDotMaskBlendD |
-                       vir::VirInsnFlagDotPermi2pd | vir::VirInsnFlagDotPermi2d,
+                       vir::VirInsnFlagDotPermi2pd |
+                       vir::VirInsnFlagDotPermi2d | vir::VirInsnFlagDotBlendPd,
                    vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::Vreduce, "vreduce", vir::VirFormStd,
                    vir::VirTypeMaskI, Vred, None, None, 0, vir::VirEffectP),

@@ -228,7 +228,7 @@ enum class Op : uint8_t {
     Prefetch = 96, /* x86-64: prefetch the line at a; b says which */
     X86Dot = 95,   /* vpdpbusd: a plus the byte products of b and c */
     X86Gather =
-        97, /* x86-64: the lanes at b + a[i] * scale, all lanes; c: as x86's (the scale in its immediate) */
+        97, /* x86-64: the lanes at b + a[i] * scale, the scale in the flags */
     /* IEEE half precision (_Float16) in an i32's low 16 bits (SPEC-vir.md 7.6) */
     Hext = 98,   /* the half in a, exactly as an f32 or f64 */
     Htrunc = 99, /* the f32 or f64 a rounded to a half, in an i32 */
@@ -269,6 +269,8 @@ enum class Op : uint8_t {
     Vwiden = 118, /* the 8 bytes of an f64, each zero-extended to an i16 lane */
     Vnarrow =
         119, /* i16 lanes, signed, clamped to 0..255: the 8 bytes of an f64 */
+    X86GatherMask =
+        120, /* x86-64: x86gather of the lanes whose sign bit in c is set, the others 0 */
     TargetFirst = 128, /* 128-255: target instructions introduced by lowering */
 };
 inline constexpr uint32_t op_count = 256;
@@ -317,6 +319,8 @@ enum {
     VirInsnFlagInb = 16,     /* ptradd: reserved, 0 */
     VirInsnFlagLowHalf = 16, /* icmp in x86-64's lowering: of the low 32 bits */
     VirInsnFlagMs = 4,       /* load, ext: sign-extend */
+    VirInsnFlagLowLane =
+        4, /* store in x86-64's lowering: of a vector's low lane, as wide as the flags say */
     /* x86dot: a plus b times c lane by lane in float, fused (vfmadd231ps),
        not vpdpbusd */
     VirInsnFlagDotFma = 1,
@@ -328,6 +332,12 @@ enum {
     VirInsnFlagDotMaskBlendD = 8,
     VirInsnFlagDotPermi2pd = 16,
     VirInsnFlagDotPermi2d = 32, /* ... of dwords, a the indices */
+    VirInsnFlagDotBlendPd = 64, /* vblendvpd: _BLEND of qwords */
+    /* x86gather, x86gathermask: the scale's log2 in the low two bits; lanes of 8 bytes, not 4; the instruction
+       of floats */
+    VirInsnFlagGatherScale = 3,
+    VirInsnFlagGatherQwords = 4,
+    VirInsnFlagGatherFloats = 8,
     /* param: the caller extended a scalar of 1 or 2 bytes to 32 bits, with its sign under Ms;
        ret: the caller reads no more than the low 1 or 2 bytes of the one value */
     VirInsnFlagNarrowByte = 1,
@@ -446,6 +456,15 @@ constexpr IntCondition int_condition_swapped(IntCondition condition)
     default:
         return condition;
     }
+}
+/* the condition that holds when this one does not */
+constexpr IntCondition int_condition_inverted(IntCondition condition)
+{
+    using enum IntCondition;
+    constexpr std::array inverted = {Ne,  Eq,  Sge, Sgt, Sle,
+                                     Slt, Uge, Ugt, Ule, Ult};
+
+    return inverted[std::to_underlying(condition)];
 }
 /* icmp in's condition */
 inline IntCondition int_condition(const struct Insn *in);

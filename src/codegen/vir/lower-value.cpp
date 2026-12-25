@@ -2313,24 +2313,7 @@ static bool virbuild_mixed_builtin(CodegenContext *e, uint32_t n,
     return true;
 }
 
-/* call n is of the function or builtin of one of these names */
-static bool calls_one_of(cc::Context *c, uint32_t n,
-                         std::initializer_list<const char *> names)
-{
-    if (N(n)->op != cc::AstNodeCall)
-        return false;
-    uint32_t callee = codegen_expression_casts_strip(c, N(n)->a);
-    if (N(callee)->op != cc::AstNodeVariable)
-        return false;
-    bool found = false;
-    for (const char *name : names)
-        found =
-            found || CODEGEN_IDENTIFIER_IS(c->syms[N(callee)->a].name, name);
-    return found;
-}
-
-/* the gathers of every lane (mask all ones): vpgatherdd, vgatherdps,
-   vpgatherdq, vgatherdpd; the scale a constant */
+/* the gathers: vpgatherdd, vgatherdps, vpgatherdq, vgatherdpd; the scale a constant */
 static bool virbuild_gather_builtin(CodegenContext *e, uint32_t n,
                                     CodegenValue *result)
 {
@@ -2344,47 +2327,6 @@ static bool virbuild_gather_builtin(CodegenContext *e, uint32_t n,
     vir::Type wide = virbuild_wide_type(e, bytes);
     if (wide == vir::Type::Void)
         return false;
-    if (bytes != 64) {
-        /* (the VEX forms take a vector mask: set1(-1), or cmp_ps(zero, zero,
-           equal), all ones, is the plain gather) */
-        uint32_t m = arg[3];
-
-        while (N(m)->op == cc::AstNodeCast)
-            m = N(m)->a;
-        cc::Value minus_one;
-        bool all_ones = false;
-
-        if (N(m)->c == 1 &&
-            calls_one_of(c, m, {"_mm256_set1_epi32", "_mm256_set1_epi64x"}) &&
-            cc::eval(c, c->lists[N(m)->b], &minus_one) &&
-            minus_one.kind == cc::CcValueInteger && minus_one.i == -1)
-            all_ones = true;
-        if (N(m)->op == cc::AstNodeBuiltin && N(m)->c == 4) {
-            const uint32_t *ma = &c->lists[N(m)->b];
-            cc::Value predicate;
-            uint32_t za = ma[0], zb = ma[1];
-
-            while (N(za)->op == cc::AstNodeCast)
-                za = N(za)->a;
-            while (N(zb)->op == cc::AstNodeCast)
-                zb = N(zb)->a;
-            /* (cmpps256 of two equal zeros, predicate 0: equal) */
-            all_ones =
-                x64_x86_constant_argument(e, ma[2], &predicate) &&
-                predicate.i == 0 &&
-                calls_one_of(c, za,
-                             {"_mm256_setzero_ps", "_mm256_setzero_pd"}) &&
-                calls_one_of(c, zb, {"_mm256_setzero_ps", "_mm256_setzero_pd"});
-        }
-        if (N(m)->op == cc::AstNodeVariable &&
-            N(m)->a == e->walk_state->last_all_ones_vector_sym &&
-            !(e->unit->symbol_flags[N(m)->a] &
-              (CodegenSymbolWritten | CodegenSymbolConstantWritten |
-               CodegenSymbolConstantMultiple)))
-            all_ones = true;
-        if (!all_ones)
-            return false;
-    }
     /* the index vector: as wide as the result, or half of it for qwords */
     uint64_t index_bytes = codegen_type_size(c, N(arg[2])->ty);
     vir::Type index_type = wide;
@@ -2400,10 +2342,31 @@ static bool virbuild_gather_builtin(CodegenContext *e, uint32_t n,
     CodegenValue vi = virbuild_walk_value_emit(e, arg[2]);
     int rb = virbuild_walk_value_to_register(e, &vb);
     int ri = virbuild_walk_value_to_register(e, &vi);
+    uint32_t mask = 0, source = 0;
+    if (op.masked) {
+        for (const uint32_t i : {0u, 3u}) {
+            CodegenValue v = virbuild_walk_value_emit(e, arg[i]);
+            int r = virbuild_walk_value_to_register(e, &v);
+            source = mask;
+            mask = virbuild_vector_load(e, wide, 8, r, 0);
+            virbuild_tfree(e, r);
+        }
+    }
     uint32_t base = virbuild_register_read(e, rb, vir::Type::Ptr);
     uint32_t index = virbuild_vector_load(e, index_type, 8, ri, 0);
-    uint32_t value = virbuild_insn_append(e, vir::Op::X86Gather, wide, 0, index,
-                                          base, op.code);
+    const auto flags = static_cast<uint16_t>(op.code);
+    vir::Op gather = vir::Op::X86Gather;
+    if (mask)
+        gather = vir::Op::X86GatherMask;
+    uint32_t value =
+        virbuild_insn_append(e, gather, wide, flags, index, base, mask);
+    if (mask) {
+        uint16_t blend = vir::VirInsnFlagDotBlend;
+        if (flags & vir::VirInsnFlagGatherQwords)
+            blend = vir::VirInsnFlagDotBlendPd;
+        value = virbuild_insn_append(e, vir::Op::X86Dot, wide, blend, source,
+                                     value, mask);
+    }
     CodegenLvalue d = {.kind = CodegenLvalueFrame,
                        .align = 16,
                        .offset = virbuild_walk_slot_temporary(e, bytes, 16)};

@@ -129,14 +129,40 @@ foreach(target x86_64 aarch64)
     sh ${OUT}/v++ ${SRC}/test/driver/allocation-check.c ${object} ${target}-linux-gnu)
   vcc_test_properties(allocation-check-failure-${target} PROPERTIES LABELS "checks;fast")
 endforeach()
+# a Mach-O link in the order clang writes it, -platform_version's three values before the first input, and an archive
+# whose 300th member is the one wanted
+if(NOT MSVC) # (the command is sh's)
+  vcc_add_test(NAME vlink-macho-order-and-members COMMAND sh -c
+    [=[rm -rf "$3" && mkdir -p "$3/m" && cd "$3" || exit 1
+       echo 'int wanted(void); int main(void) { return wanted(); }' > main.c
+       echo 'int wanted(void) { return 0; }' > wanted.c
+       echo 'static int other;' > other.c
+       for f in main wanted other; do "$1" --target=arm64-apple-macos -c $f.c -o $f.o || exit 1; done
+       i=100; while [ $i -lt 400 ]; do cp other.o m/$i.o; i=$((i + 1)); done; cp wanted.o m/last.o
+       "$4" rc members.a m/*.o || exit 1
+       mkdir -p usr/lib && printf '%s\n' '--- !tapi-tbd' 'tbd-version: 4' 'targets: [ arm64e-macos ]' \
+         "install-name: '/usr/lib/libSystem.B.dylib'" 'exports:' '  - targets: [ arm64e-macos ]' \
+         '    symbols: [ _exit, dyld_stub_binder ]' '...' > usr/lib/libSystem.B.tbd
+       cp "$2" vlink || exit 1 # (away from the host's libvcc.a, which it would link)
+       SDKROOT=$PWD ./vlink -arch arm64 -platform_version macos 14.0.0 14.0.0 -o out main.o members.a -lSystem]=]
+    sh ${OUT}/v++ ${OUT}/vlink ${OUT}/macho-order ${CMAKE_AR})
+  vcc_test_properties(vlink-macho-order-and-members PROPERTIES LABELS "x86;fast")
+endif()
+# a refusal at the start of arm64's lowering, before it has made anything, is an error with its reason
+if(NOT MSVC) # (the command is sh's)
+  vcc_add_test(NAME lowering-refusal COMMAND sh -c
+    [=[rm -f "$3"; VCC_TEST_EXCEPTIONS_LOWERING=1 "$1" --target=aarch64-linux-gnu -c "$2" -o "$3" 2> "$3.err"; test $? = 1 && test ! -e "$3" && grep -q "cannot compile function '_Z6caught.*an invoke or landing pad the lowering does not take" "$3.err"]=]
+    sh ${OUT}/v++ ${SRC}/test/driver/lowering-refusal.cpp ${OUT}/lowering-refusal.o)
+  vcc_test_properties(lowering-refusal PROPERTIES LABELS "checks;fast")
+endif()
 # virtest --equiv-dump on the dumps of two made-up pipelines (src/test/vir-equiv): one that drops a slot and keeps what
 # the function does, and one whose `simplify` adds 2 for 1, which it must name
 vcc_add_test(NAME equiv-dump-right COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/right.txt)
 vcc_test_properties(equiv-dump-right PROPERTIES LABELS "passes;vir;fast"
-  PASS_REGULAR_EXPRESSION "dead-stores: 1 functions, 1 changed, 1 equal, 0 failed")
+  PASS_REGULAR_EXPRESSION "dead-stores: 1 functions, 1 changed, 1 equal, 0 not compared, 0 failed")
 vcc_add_test(NAME equiv-dump-wrong COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/wrong.txt)
 vcc_test_properties(equiv-dump-wrong PROPERTIES LABELS "passes;vir;fast"
-  PASS_REGULAR_EXPRESSION "@f: after simplify: differs.*simplify: 1 functions, 1 changed, 0 equal, 1 failed")
+  PASS_REGULAR_EXPRESSION "@f: after simplify: differs.*simplify: 1 functions, 1 changed, 0 equal, 0 not compared, 1 failed")
 # a dump that ends in the middle of a header is a failure
 vcc_add_test(NAME equiv-dump-cut COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/cut.txt)
 vcc_test_properties(equiv-dump-cut PROPERTIES LABELS "passes;vir;fast"
@@ -151,6 +177,12 @@ vcc_test_properties(equiv-dump-lost-width PROPERTIES LABELS "passes;vir;fast"
 vcc_add_test(NAME equiv-dump-unwritten-unused COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/unwritten-unused.txt)
 vcc_test_properties(equiv-dump-unwritten-unused PROPERTIES LABELS "passes;vir;fast"
   PASS_REGULAR_EXPRESSION "@f: after pair-loads: differs")
+# the simplifier's rules on small made-up functions (bin/virtest/rule-units.cpp): as many of each shape as it says are
+# rewritten, and do the same afterwards in the interpreter; virprove-rules below proves them
+if(NOT MSVC) # (the command is sh's)
+  vcc_add_test(NAME simplify-rules COMMAND sh -c [=["$1" --rules > /dev/null]=] sh ${OUT}/virtest)
+  vcc_test_properties(simplify-rules PROPERTIES LABELS "passes;vir;fast" TIMEOUT 300)
+endif()
 # vtest --tests itself on a made-up list (src/test/test-list/selftest.list): a pass, an exit status, an output
 # pattern across lines, a skip code, a failed fixture setup and the test that needs it, a timeout, WILL_FAIL and an
 # environment value with a semicolon
@@ -246,6 +278,12 @@ if(vtest_dep)
       vtest_suite(cxx-run-windows-O${level} "x86;vtest;windows" cxx-run -O ${level} --msvc-root "${vcc_msvc_root}" -d ${OUT}/vtest-out/cxx-run-windows-O${level})
       # (one at a time: they share one wineserver, which hung under several)
       vcc_test_properties(cxx-run-windows-O${level} PROPERTIES RESOURCE_LOCK wine)
+    endif()
+    # ... and by the previous C++ analysis, which still compiles the editions before C++20, -g and the
+    # Windows and Apple targets (doc/PLAN-sema2-migration.md): one level, until it is deleted; not -O0,
+    # whose symbol lists are sema2's
+    if(NOT MSVC AND level EQUAL 2)
+      vtest_suite(cxx-run-previous-O${level} "x86;vtest" cxx-run -O ${level} --vflags -fno-sema2 -d ${OUT}/vtest-out/cxx-run-previous-O${level})
     endif()
     if(NOT MSVC AND level EQUAL 0) # (Windows has no mincore; -O0 alone exercises every job region's release path)
       vcc_test_properties(cxx-run-O${level} PROPERTIES ENVIRONMENT "VCC_VMREG_CHECK=1")
@@ -472,5 +510,9 @@ if(VCC_ALIVE2)
   file(GLOB virprove_wrong CONFIGURE_DEPENDS "${SRC}/test/virprove/wrong/*.txt")
   file(GLOB virprove_right CONFIGURE_DEPENDS "${SRC}/test/virprove/right/*.txt")
   vcc_add_test(NAME virprove-wrong COMMAND ${OUT}/virprove --expect --limit 60 --timeout 60000 ${virprove_wrong})
+  vcc_add_test(NAME virprove-rules COMMAND sh -c
+    [=["$1/virtest" --rules > "$2" && "$1/virprove" -j 4 --limit 60 --timeout 50000 --at-most unknown=0 --at-most vacuous=176 --at-most assumed=42 --at-most unsupported=0 "$2"]=]
+    sh ${OUT} ${OUT}/virprove-rules.txt)
+  vcc_test_properties(virprove-rules PROPERTIES TIMEOUT 1800 PROCESSORS 4)
   vcc_add_test(NAME virprove-right COMMAND ${OUT}/virprove --expect --limit 60 --timeout 60000 ${virprove_right})
 endif()

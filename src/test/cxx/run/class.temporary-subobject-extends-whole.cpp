@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fno-sema2 */
+/* cxx-run-flags: -std=c++20 */
 // [class.temporary]/6: a reference bound to a subobject of a temporary (a
 // base class, a member, an element of a member array, through casts) extends
 // the whole temporary: to the end of the block, or as long as the static.

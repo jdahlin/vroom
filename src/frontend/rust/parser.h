@@ -1,8 +1,8 @@
 /*
  * parser.h: the recursive descent parser of one source text
  * (reference.items, .statements, .expressions, .patterns, .types), in
- * parse-items.cpp, parse-expressions.cpp, parse-types.cpp, parse-macros.cpp
- * and parse-builtin-macros.cpp.
+ * parse-items.cpp, parse-expressions.cpp, parse-assignments.cpp,
+ * parse-types.cpp, parse-macros.cpp and parse-builtin-macros.cpp.
  *
  * The first syntax error ends the parse: fail() reports it and goes to the
  * last token, End, at which every loop here stops.  So each function returns
@@ -159,7 +159,9 @@ class Parser
     void enumeration(Visibility visible, const Attributes &given);
     void variant_fields(Variant &v);
     void constant(Visibility visible, const Attributes &given);
+    /* without the `;`, or a where clause before it */
     Alias *alias(bool declared_only, Visibility visible);
+    Alias *associated_alias(bool declared_only);
     void use_declaration(Visibility visible);
     void use_tree(Visibility visible, bool is_global,
                   OwnedArray<PathSegment> &prefix);
@@ -188,6 +190,9 @@ class Parser
     void bounds(List<Path *> &out, bool &may_be_unsized);
     void where_clause(Generics &of);
     void higher_ranked();
+    void element(OwnedArray<Expression *> &items);
+    void cannot_remove(Location where);
+    void captured_generics();
 
     /* ---- types and patterns ---- */
     TypeSyntax *type();
@@ -217,6 +222,11 @@ class Parser
     Expression *path_expression();
     Expression *try_block();
     Expression *struct_literal(Path *of);
+    /* (a, b) = e (parse-assignments.cpp) */
+    Expression *assignment(Expression *e);
+    Pattern *assigned_pattern(Expression *e, OwnedArray<Statement> &out);
+    void assigned_fields(Pattern *p, List<Expression *> operands,
+                         OwnedArray<Statement> &out);
     Expression *parenthesized();
     Expression *array();
     void match_of_if(Expression &e);

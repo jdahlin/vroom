@@ -15,6 +15,8 @@ VPRIV bool first_input_is_macho(int argc, char **argv, port::Dir dirfd)
             if (!strcmp(a, "-o") || !strcmp(a, "-T") || !strcmp(a, "-arch") ||
                 !strcmp(a, "-L") || !strcmp(a, "-syslibroot"))
                 i++;
+            else if (!strcmp(a, "-platform_version"))
+                i += 3; /* the platform, its minimum version, the SDK's */
             continue;
         }
         int fd = port::file_open_read_at(dirfd, a);

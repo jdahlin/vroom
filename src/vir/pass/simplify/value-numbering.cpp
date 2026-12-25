@@ -829,13 +829,17 @@ void decided_compares_fold(State *state, uint32_t b, uint32_t q)
     vir::Function *f = state->f;
     vir::OperandIterator it = {};
 
+    if (!state->compares_shared)
+        return;
     vir::operand_iterator_init(&it, f, &f->insns[q], false);
     for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));) {
         const uint32_t v = state->resolve(*o);
         const vir::Insn &compare = f->insns[v];
         int64_t k = 0;
 
-        if (compare.op != vir::Op::Icmp && compare.op != vir::Op::Fcmp)
+        /* (one of this block: numbering it asked already) */
+        if ((compare.op != vir::Op::Icmp && compare.op != vir::Op::Fcmp) ||
+            state->block_of[v] == b)
             continue;
         int decided = dominating_comparison(state, b, v, 1, 0);
         if (decided < 0 && compare.op == vir::Op::Icmp &&
@@ -861,6 +865,7 @@ void decided_compares_fold(State *state, uint32_t b, uint32_t q)
    computed) */
 void block_values_number(State *state, uint32_t b)
 {
+    const uint32_t t = vir::block_terminator(state->f, b);
     state->block_entry_first = state->value_entry_count;
     for (uint32_t q = state->first[b]; q; q = state->next[q]) {
         if (state->resolve(q) != q)
@@ -869,8 +874,12 @@ void block_values_number(State *state, uint32_t b)
             decided_compares_fold(state, b, q);
         while (insn_number(state, q) == Step::Again)
             ;
+        const vir::Op op = state->f->insns[q].op;
+        if ((op == vir::Op::Icmp || op == vir::Op::Fcmp) &&
+            (state->resolve(q) != q || state->use_counts[q] > 1 ||
+             state->f->insns[t].a != q))
+            state->compares_shared = true;
     }
-    const uint32_t t = vir::block_terminator(state->f, b);
     if (t && !state->constants_only)
         decided_compares_fold(state, b, t);
 }

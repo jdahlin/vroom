@@ -51,39 +51,207 @@ Template:
 | What stands between two blocks is part of the block order that branches are lowered from: nothing is emitted between blocks that the order does not have | 2026-12-24 (return instead of a throw) | open |
 | The shape of the frame is decided once, from the final records and the final slots; giving out a slot after that is an internal error | 2026-12-24 (saves in the caller's frame) | open |
 | A lowering says which of its records reads an operand last; nothing after the allocator concludes it from the VIR instruction | 2026-12-24 (switch on a spilled value) | open |
+| A function's epilogue is one list of records, which every way out of it and both writers emit | 2026-12-25 (d8-d15) | open |
 | Unwind rows are made from the frame's state at each instruction, not as steps from the row before | 2026-12-24 (exception behind an early epilogue) | absolute offsets on x86-64; open |
 | A jump's argument list has its own length | 2026-12-24 (value of one side) | open |
 | Every record that can leave a block ends it, in the record's own description, so that no pass has to know which text jumps | 2026-12-24 (store in front of an asm goto) | open: the arm64 lowering marks the place with a label |
+| Which bytes of a value an instruction reads is one question, answered from the reader's own type, for every rule that leaves bytes unmade | 2026-12-25 (upper half of a splat) | open |
+| Each reason a pass has to refuse has a fixture that was seen to change without it | 2026-12-25 (byte and int latches) | open |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
 
 ## Entries
 
-### 2026-12-25 A store through an address computed as an integer is not seen (vectorizer)
-- **Symptom**: found by reading SPEC-vir 6.7 against the passes: at `-O2` and `-O3` a load behind a vectorized loop's stores
-  gave what was there before them.
-- **Reduced**: `loop` of `vcc/integer_address_sums.c`: `*(int *)(A + 4 * i)` with `A` the address of `a` as an integer, running
-  on into `b`, and a load of `b[3]` around it.
-- **Root cause**: the vectorizer advanced every address with `ptradd`, also `i2p(p2i $a + 4i)`.  A `ptradd` stays in the
-  object of its base, a sum of integers does not.  When `i2p(p2i $a)` was folded to `$a`, the stores were `$a`'s alone, and the load of
-  `b` left the loop.
-- **Why nothing caught it**: the fold runs behind the vectorizer only when factoring changed something; virprove's rules had no loops
-  (doc/PLAN-vir-alive2.md, step A2); no run test reached one object from another's address.
-- **Fix and test**: `address_advance` adds to the number and makes a pointer of the sum.  `vcc/integer_address_sums.c` fails without the
-  fix at `-O2` and `-O3`.
-- **Class**: new: provenance made narrower than the source's.
-- **Structure**: a proof of each loop pass (A2).
+### 2026-12-25 Too few rounds of a loop that steps its counter as a byte on one way and an int on another
+- **Symptom**: a loop ends too early, `-O1` and up, x86-64 and arm64.  Found by review.
+- **Reduced**: with `s` all 0 but `s[2] = 'a'` this is 259 rounds, and was 3:
+  ```
+  int i = 254, n = 0;
+  while (i != 257) {
+      n++;
+      if (s[n & 1023] == 'a') { i = (unsigned char)(i + 1); continue; }
+      if (s[n & 1023] == 'b') return -n;
+      i = i + 1;
+  }
+  ```
+- **Root cause**: `loop_trips` of `unroll-branches` counts rounds by one step, which every latch
+  has to take.  It did compare the widths of the latches, and set `counts` to false; the next
+  statement assigned `counts` anew, from the last latch alone.
+- **Why nothing caught it**: the comparison had no test, so nothing showed that it did nothing.
+  The pass's fixtures have one latch, or latches that step alike.
+- **Fix and test**: the assignment keeps what the comparison found.
+  `vcc/loop-latches-byte-and-int.c` fails without the fix at `-O1`, `-O2` and `-O3`, and
+  `vir/pass/unroll-branches/keep-never-narrow-latch-first.vir` does; `...-last.vir` has the other
+  order, which was right.
+- **Class**: new: a check whose answer is overwritten.
+- **Structure**: a check that refuses returns, so that no later statement can take it back; and each
+  reason to refuse has a `keep-never` fixture that was seen to change without it.
 
-### 2026-12-25 `(long)a + d` is `a`'s address plus d (C)
-- **Symptom**: as above, at `-O1`: a store through `(int *)((long)a + d)` that reaches `b` was not seen by the load of `b`.
-- **Reduced**: `local` and `global` of `vcc/integer_address_sums.c`.
-- **Root cause**: the walker's cast of a pointer to an integer emitted nothing, so the value kept the type `ptr`, and
-  `virbuild_bin` takes an addition with a `ptr` for pointer arithmetic.  The C++ builder makes a `p2i`.
-- **Why nothing caught it**: at `-O2` other passes happened to run in an order that hid it; the C++ tests take the other builder.
-- **Fix and test**: the cast makes the number (`virbuild_number`), and so does arithmetic on a symbol's address.  The same test fails
-  without the fix at `-O1`.
-- **Class**: new: provenance made narrower than the source's.
-- **Structure**: the value's type comes from the source's type, not from how the value was made (PLAN-cxx-vir.md: the walker goes).
+### 2026-12-25 The upper half of a splat of 8 bytes is zero behind an insert of 4
+- **Symptom**: x86-64, `-O1` and up, SSE2, v3 and v4: lanes 2 and 3 of a vector are 0.  Found by
+  the review of a pull request that fixed the mirror case.
+- **Reduced**: with `F` four floats and `D` two doubles,
+  ```
+  F f(const double *p, float x) { F v = (F)(D){*p, *p}; v[1] = x; return v; }
+  ```
+- **Root cause**: the lowering of `vsplat` leaves out the `shufpd` that copies the low 8 bytes up
+  when the next instruction is a `vinsert` into lane 1, which writes the upper half.  It asked for
+  the splat's lane width, 8, and took the insert's to be the same.  That held while a `bitcast`
+  stood between vectors of two types; since the lowering reads through those (`copied_value`,
+  `folds.cpp`) the insert can be of a float, whose lane 1 is in the lower half.
+- **Why nothing caught it**: the rule's test (`asm-shape/x64-vector-zero-and-low.c`) has 8-byte
+  lanes only, and no run test wrote a narrow lane of a vector made from wide ones.  The VIR is right,
+  so the verifier and `vtest vir-equiv` have nothing to say.
+- **Fix and test**: the insert's lanes have to be 8 bytes wide.  The other places of
+  `arch/x64/vir/instructions.cpp` and `folds.cpp` that leave out an instruction for the one behind it
+  were read for the same: they compare the widths or the types.  `vcc/splat-then-narrow-insert.c`
+  (and `-avx2`), which fails without the fix at `-O1`, `-O2` and `-O3`.
+- **Class**: A (which bytes the reader reads was taken from its lane number alone).
+- **Structure**: one question, "which bytes of v does instruction q read", answered from q's own
+  type, for every rule that leaves bytes unmade; `splats_low` (`operators.cpp`) already asks so.
+
+### 2026-12-25 Rust: what the ends of a `for` loop's range leave behind is dropped in the loop
+- **Symptom**: a double free, or a lock that is released after the first iteration, at every
+  level; with no iteration, a destructor that does not run.  Found by review.
+- **Reduced**:
+  ```
+  let s = String::from("abc");
+  for i in 0..s.to_uppercase().len() { println!("{i}"); }     // free(): double free
+  for _ in 0..made(0).0 {}                                    // made(0).1 is not dropped
+  ```
+- **Root cause**: `lower_for_range` opened the loop before it evaluated the two ends, so their
+  temporaries were above the mark from which the end of the body drops what the body made.
+- **Why nothing caught it**: the loops over iterators and arrays evaluate their head first, and
+  had the tests; the ends in the tests of ranges had no destructors.
+- **Fix and test**: the ends are evaluated, then the loop is opened.
+  `rust/run/for-range-temporaries.rs`, `rust/run/core-promotion-cells.rs` (its last part).
+- **Class**: a scope that begins too early.
+- **Structure**: `open_loop` takes its mark when it is called; what is evaluated once comes first.
+
+### 2026-12-25 sema2 called `f(A &&)` for a C where `f(const B &)` is better
+- **Symptom**: found in review: another overload is called, silently; also `f(int &&)` for an enumeration whose underlying type is
+  `short` where `f(const short &)` is better.
+- **Reduced**: `struct A {}; struct B : A {}; struct C : B {}; int f(A &&); int f(const B &); int r = f(C());`
+- **Root cause**: `compare_standard` asked whether a reference binds an rvalue ([over.ics.rank]/3.2.3) before the rules of
+  paragraph 4, which /3.2.2 puts first.
+- **Why nothing caught it**: the ranking tests had one rule decide each call, never two that disagree.
+- **Fix and test**: paragraph 4's rules follow the ranks.  `cxx/run/sema2-ranking-derived-before-references.cpp`: a program without
+  the fix returns 1.
+- **Structure**: none: the order is the standard's text, now also the order of the code.
+
+### 2026-12-25 sema2 took a member template's partial specialization for a value of another type
+- **Symptom**: found in review: `M<long>::I<i2>` was the specialization for `auto (*P)(T, U)`, with `int i2(int, long)`.
+- **Reduced**: `template<class T> struct M { template<auto> struct I { static const int v = 0; }; template<class U, auto (*P)(T, U)>
+  struct I<P> { static const int v = 1; }; }; int i2(int, long); int r = M<long>::I<i2>::v;` was 1, clang's is 0.
+- **Root cause**: a value's type was matched against the parameter's declared type with the enclosing `T` still open.
+- **Why nothing caught it**: the tests had the partial specializations of namespace-scope templates, or values that fit.
+- **Fix and test**: the declared type with every argument in it must be the value's.
+  `cxx/run/sema2-partial-specialization-enclosing-type.cpp`: a program without the fix returns 2.
+- **Structure**: none.
+
+### 2026-12-25 `vm<int>>1` shifted (both C++ analyses)
+- **Symptom**: found in review: `vm<int>>1`, `vm` a variable template, was `vm<int> >> 1`; at every level and target, also in constant
+  expressions.
+- **Reduced**: `template<class T> int vm = 701; int f() { return vm<int>>1; }` returned 350; clang's 1 is `vm<int> > 1`.
+- **Root cause**: the parser ends the template-argument-list with the first `>` and makes a relational-expression of the second
+  ([temp.names]/3), but the tree's child is the whole token `>>`, which the analyses read the operator from.
+- **Why nothing caught it**: the tests of the split ended two lists with it; the tree's dump writes the second half as `>`.
+- **Fix and test**: `syntax_operator` tells the operator from the node's kind, for the mangler too (`rs` was in the names of
+  functions constrained by such an expression).
+  `cxx/run/template-argument-list-closed-by-shift-token.cpp`: a program without the fix returns the wrong value.
+- **Structure**: a tree child that stands for a part of a token and says so.  (`>=` and `>>=` no longer end a list: they are whole
+  tokens, and `vm<L<int>>=8` had become a shift.)
+
+### 2026-12-25 Rust: a reference to a value made from parts of constants
+- **Symptom**: a reference that a function returns is to its own frame, at every level.  The
+  first needs no destructor at all.  Found by review.
+- **Reduced**: with `struct D(i32)`, which has a destructor,
+  ```
+  const Q: P = P { a: 1, b: 2 };
+  fn a() -> &'static P { &P { a: 7, ..Q } }
+  const K: (Option<D>, u32) = (None, 5);
+  fn b() -> &'static (Option<D>, u32) { &(K.0, 7) }
+  const Z: (([D; 0],), u32) = { let a = (([],), 5); a };
+  fn c() -> &'static (([D; 0],), u32) { &Z }
+  ```
+- **Root cause**: a struct expression with a base was never promoted; a field or an element was
+  taken to have whatever its type may have; and so was a part that has no bytes.
+- **Why nothing caught it**: the tests of the entries below took whole constants.
+- **Fix and test**: `CrateLowering::known_data` finds a part among the bytes of its constant, a
+  base is asked as any other operand, and `data_has` goes into parts without bytes.
+  `rust/run/promotion-parts.rs`.  What is left is in `doc/PLAN-rust.md`, "Known gaps".
+- **Class**: the one of the two entries below.
+- **Structure**: "not promoted" is a silent answer; the check in the plan would make it an error.
+
+### 2026-12-25 Rust: a reference to a constant whose value is computed, or could have a cell
+- **Symptom**: a reference that a function returns is to its own frame, at every level.  And
+  `&&K` of a constant with a `Cell` was one cell in memory that cannot be written: `set` crashed.
+  The first was found by review, the second while it was fixed.
+- **Reduced**: with `struct D(u32)`, which has a destructor,
+  ```
+  const A: (Option<D>, u32) = { let x = (None, 5); x };
+  fn a() -> &'static (Option<D>, u32) { &A }                  // also &Self::Z, &O::Z.n
+  fn b() -> &'static (Option<Cell<u32>>, u32) { &(None, 4) }
+  ```
+- **Root cause**: whether a constant has something to drop was read off the expression of its
+  value, and an associated one had none to read; whether it has a cell was still asked of its
+  type, and of what a borrowed operand borrows not at all.
+- **Why nothing caught it**: the tests of the entry below had literals only, and no cells.
+- **Fix and test**: `CrateLowering::data_has` asks the bytes the constant was evaluated to, for
+  both, and `is_shareable` is the one question before a value becomes shared data.
+  `rust/run/promotion-constants.rs`, `rust/run/core-promotion-cells.rs`.
+- **Class**: the one of the entry below, whose fix covered one of the ways there.
+- **Structure**: a question about a constant's value is asked of the value.
+
+### 2026-12-25 Rust: an `f32` literal is rounded twice
+- **Symptom**: found in review: `let x: f32 = 1.00000005960464477540;` is 1, not 1.0000001, in code and in a static.
+- **Reduced**: the line above.
+- **Root cause**: the lexer kept a literal as an `f64`, made an `f32` where its type is known.  A value just above the middle
+  of two `f32` becomes the middle in an `f64`, and is then rounded to even.
+- **Why nothing caught it**: it was in the plan's known gaps as an inaccuracy; no test had a literal that shows it.
+- **Fix and test**: a token has both values, each read from the digits (`Token::single`).  `rust/run/casts-to-wanted.rs`
+  (its last part).
+- **Class**: a value rounded before its type is known.
+
+### 2026-12-25 Rust: a borrowed value of a constant with a destructor
+- **Symptom**: a destructor does not run, at every level; and a reference that a function
+  returns is to its own frame.  Found by the review of a pull request that had nothing to do
+  with it.
+- **Reduced**: with `struct D(u32)`, which has a destructor,
+  ```
+  const A: W = W { d: D(1), n: 2 };
+  println!("{}", A.n + 1);                       // the copy of A is not dropped
+  fn pair() -> &'static (Option<D>, u32) { &(None, 7) }     // reads 0 for 7
+  ```
+- **Root cause**: whether `&e` is a constant of the program was asked of the type of `e`.
+  In the first program that is `u32`, whatever is dropped behind it; in the second the type
+  could have a destructor and the value has none.
+- **Why nothing caught it**: the tests of promotion had no destructors, being older than
+  those, and the tests of destructors printed variables, not expressions of constants.
+- **Fix and test**: the pull request that adds this entry; `CrateLowering::value_has` asks
+  the value, and `is_promotable` asks it of every part that is borrowed or taken apart.
+  `rust/run/promotion-destructors.rs`; without the fix twelve lines of it are missing and one
+  is wrong.
+- **Class**: the one of the closures below: a rule that was right until a later step, here
+  destructors, made it false.
+- **Structure**: a value that needs no memory of its own is decided in one place, for its
+  parts too.
+
+### 2026-12-25 arm64: an early return or sibling call leaves the caller's d8-d15 changed
+- **Symptom**: found by reading, in a review of the repository: a function whose inline asm clobbers one of d8-d15 returned
+  without restoring any of them, at `-O1` to `-O3`; a caller that kept a `double` there read another number.
+- **Reduced**: `int f(int a, int b) { __asm__ volatile("movi v8.2d, #0" ::: "d8"); if (a) return one(b); return two(b); }`.
+- **Root cause**: `a64_tail_expand` copies the epilogue to a return in the middle and to a sibling call.  It copied the
+  loads of the general registers; the vector pairs, which the prologue saves for such an asm and for `preserve_all`,
+  were loaded only in the epilogue at the function's end.  A `preserve_all` function escaped: its nine or more
+  general registers made the copy too long, so its returns branch to that one.
+- **Why nothing caught it**: the asm clobber tests (`vcc/vir_asm_clobbers.c`) have one return at the end and no sibling call; the
+  random asm programs' callers keep nothing in d8-d15.
+- **Fix and test**: the copy loads the vector pairs too, and they count in its length.
+  `vcc/a64_exits_restore_d8_d15.c` calls seven functions with d8-d15 set and compares all eight registers: 34 were changed at each of
+  `-O1` to `-O3` without the fix.
+- **Class**: new: one thing written in several places (the epilogue is written in three: the copy, the printer, the object writer).
+- **Structure**: the epilogue is one list of records that all three emit.
 
 ### 2026-12-24 Rust: a closure has more of a variable than it uses
 - **Symptom**: a string printed as nothing, read after it was freed, at every level; found
@@ -227,8 +395,6 @@ Template:
 - **Structure**: the epilogue as a block of the layout, so that whoever asks for the next block
   gets it.
 
-
-
 ### 2026-12-24 A store in front of an asm goto is lost when the fall-through stores again
 - **Symptom**: arm64, `-O1` and up, both analyses: a local kept in its stack slot has its old
   value behind the label of an `asm goto`.  Found by random programs, not by a project; the
@@ -350,9 +516,10 @@ Template:
 - **Fix and test**: the commit that adds this entry; in `src/test/cxx/run`,
   `class.local-in-class-functions.cpp` and `basic.link-visible-local-type.cpp` do not compile without
   it, and `temp.static-member-template-guard.cpp` has other symbols; `src/test/cxx/abi/shared_entities`,
-  two units, prints other lines or does not link.  What remains: a closure in a static data member's initializer
-  (TODO.md, R24-111), and in a variable template's under `-fsema2` (R24-109); members and type
-  information of a unit's own types (R24-113).
+  two units, prints other lines or does not link.  Afterwards: members and type information of a unit's
+  own types, `extern template`'s inline static members (`abi/extern_template`), and under `-fsema2` a
+  closure in a variable template's or static member's initializer, which was numbered in the function
+  that used it (`temp.closure-in-variable-template.cpp`: two closures got one name).
 - **Class**: new: the linkage of a name.
 - **Structure**: one function that answers linkage as clang does (internal, unique to the unit, visible
   without linkage, external), asked by the declaration, the emitter and the mangler.  A specialization's is
@@ -1205,3 +1372,29 @@ Template:
   `Substitution::default_argument` takes the called instance's.  `cxx/run/sema2-lambda-default-in-template.cpp` counts and compares
   the symbols.
 - **Class**: a pattern's expression used for the instance's own.
+### 2026-12-25 A store through an address computed as an integer is not seen (vectorizer)
+- **Symptom**: found by reading SPEC-vir 6.7 against the passes: at `-O2` and `-O3` a load behind a vectorized loop's stores
+  gave what was there before them.
+- **Reduced**: `loop` of `vcc/integer_address_sums.c`: `*(int *)(A + 4 * i)` with `A` the address of `a` as an integer, running
+  on into `b`, and a load of `b[3]` around it.
+- **Root cause**: the vectorizer advanced every address with `ptradd`, also `i2p(p2i $a + 4i)`.  A `ptradd` stays in the
+  object of its base, a sum of integers does not.  When `i2p(p2i $a)` was folded to `$a`, the stores were `$a`'s alone, and the load of
+  `b` left the loop.
+- **Why nothing caught it**: the fold runs behind the vectorizer only when factoring changed something; virprove's rules had no loops
+  (doc/PLAN-vir-alive2.md, step A2); no run test reached one object from another's address.
+- **Fix and test**: `address_advance` adds to the number and makes a pointer of the sum.  `vcc/integer_address_sums.c` fails without the
+  fix at `-O2` and `-O3`.
+- **Class**: new: provenance made narrower than the source's.
+- **Structure**: a proof of each loop pass (A2).
+
+### 2026-12-25 `(long)a + d` is `a`'s address plus d (C)
+- **Symptom**: as above, at `-O1`: a store through `(int *)((long)a + d)` that reaches `b` was not seen by the load of `b`.
+- **Reduced**: `local` and `global` of `vcc/integer_address_sums.c`.
+- **Root cause**: the walker's cast of a pointer to an integer emitted nothing, so the value kept the type `ptr`, and
+  `virbuild_bin` takes an addition with a `ptr` for pointer arithmetic.  The C++ builder makes a `p2i`.
+- **Why nothing caught it**: at `-O2` other passes happened to run in an order that hid it; the C++ tests take the other builder.
+- **Fix and test**: the cast makes the number (`virbuild_number`), and so does arithmetic on a symbol's address.  The same test fails
+  without the fix at `-O1`.
+- **Class**: new: provenance made narrower than the source's.
+- **Structure**: the value's type comes from the source's type, not from how the value was made (PLAN-cxx-vir.md: the walker goes).
+

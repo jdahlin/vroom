@@ -195,6 +195,7 @@ class LaneOperations
     bool add_step(Steps &steps, const char *mnemonic, uint32_t bytes) const;
     bool resize(Steps &steps, uint32_t lanes, uint32_t from, uint32_t to,
                 bool is_signed) const;
+    bool pack_fours(Steps &steps, const char *mnemonic, uint32_t bytes) const;
     bool plan_convert(Steps &steps, uint32_t lanes, Scalar from,
                       Scalar to) const;
     Value run(const Steps &steps, Value v);

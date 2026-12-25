@@ -215,9 +215,9 @@ Reached FunctionLowering::reach(Expression *e)
 Symbol FunctionLowering::shared_symbol(Expression *e)
 {
     if (CrateLowering::is_place(*e) || e->adjustment != Adjustment::None ||
-        program.has_cell(e->type))
+        !crate.is_shareable(*e))
         return 0;
-    const Symbol constant = constant_of(*e);
+    const Symbol constant = crate.symbol_named(*e);
     if (constant)
         return constant;
     return crate.promoted(*e, used_type(e));
@@ -268,6 +268,8 @@ Value FunctionLowering::evaluate_number(const Expression *e)
     if (!e->type->is(Type::Kind::Float))
         return number(e->type, e->value);
     double value = e->floating;
+    if (e->type->bits == 32)
+        value = double{e->single};
     if (e->kind == Expression::Kind::Integer)
         value = static_cast<double>(e->value); /* 1f64 */
     return b.floating(codegen::gen::scalar_type(scalar_of(*e->type)), value);
@@ -300,19 +302,6 @@ Value FunctionLowering::constant_at(Symbol constant, Type *t, Value into)
         into = slot_of(t);
     store(t, into, v);
     return into;
-}
-
-Symbol FunctionLowering::constant_of(const Expression &e)
-{
-    if (e.kind != Expression::Kind::Path || e.adjustment != Adjustment::None ||
-        !e.constant || e.constant->is_static || program.needs_drop(e.type))
-        return 0;
-    if (!e.callee)
-        return crate.constant_symbol(*e.constant);
-    Type *own = program.implementation_of(e.callee);
-    if (!own)
-        return 0;
-    return crate.associated_symbol(own, e.type);
 }
 
 /* T::N: its bits, or what the function of its value returns */
@@ -836,7 +825,7 @@ Value FunctionLowering::evaluate_kind(Expression *e, Value into)
     case Expression::Kind::Block:
         return evaluate_block(e->block, into);
     case Expression::Kind::Constant:
-        return constant_at(crate.evaluated(*e->left, e->type), e->type, into);
+        return constant_at(crate.block_symbol(*e), e->type, into);
     case Expression::Kind::If:
         return evaluate_if(e, into);
     case Expression::Kind::Let: /* (a condition's: condition()) */

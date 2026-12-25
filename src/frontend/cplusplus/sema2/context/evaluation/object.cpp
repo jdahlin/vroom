@@ -806,6 +806,7 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
 {
     if (common && common->operand == glvalue)
         return common->made;
+    extend = extend || (extending && *extending == glvalue);
     switch (glvalue.kind()) {
     case ExpressionKind::Name:
         return locate_name(glvalue);
@@ -875,8 +876,13 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
             part_at(whole.address(), complex->part().unqualified(), i));
     }
     case ExpressionKind::MemberPointerAccess:
-        return locate_through_pointer(glvalue);
+        return locate_through_pointer(glvalue, extend);
     case ExpressionKind::Indirection: {
+        /* ([class.temporary]/6.3: the element of an array a reference
+           extends) */
+        Restore<Optional<Expression>> restore(extending, extending);
+        if (extend)
+            extending = glvalue.subscripted_array();
         Evaluated pointer = prvalue(glvalue.operand());
         /* ([impl.clang]: p[0] is not said to be one) */
         if (pointer && !pointer.value && !numbers() && !glvalue.is_subscript())
@@ -895,7 +901,7 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
     case ExpressionKind::Conversion:
         if (glvalue.conversion() == ConversionKind::Qualification ||
             glvalue.conversion() == ConversionKind::Identity)
-            return locate(glvalue.operand(), extend);
+            return locate(glvalue.operand(), extend && !glvalue.is_moved());
         if (glvalue.conversion() == ConversionKind::DerivedToBase) {
             Evaluated object = locate(glvalue.operand(), extend);
             if (!object)
@@ -983,9 +989,9 @@ Evaluated Evaluator::locate_type_info(Expression e)
 }
 
 /* [expr.mptr.oper]/2: the member the pointer designates, of the object */
-Evaluated Evaluator::locate_through_pointer(Expression access)
+Evaluated Evaluator::locate_through_pointer(Expression access, bool extend)
 {
-    Evaluated object = locate(access.left());
+    Evaluated object = locate(access.left(), extend);
     if (!object)
         return object;
     Evaluated pointer = prvalue(access.right());

@@ -567,14 +567,19 @@ void FunctionLowering::refuse_drop(Type *t, Location at)
 {
     if (!is_in_constant || b.is_terminated() || !program.always_drops(t))
         return;
-    for (const uint32_t refused : crate.refused_drops)
+    crate.refuse_destructor(t, at);
+}
+
+void CrateLowering::refuse_destructor(Type *t, Location at)
+{
+    for (const uint32_t refused : refused_drops)
         if (refused == at.at)
             return;
-    crate.refused_drops.append(at.at);
-    const Spelled spelled(types, t);
-    unit.error(at, "E0493",
-               "destructor of `%s` cannot be evaluated at compile-time",
-               spelled.c_str());
+    refused_drops.append(at.at);
+    const Spelled spelled(program.types, t);
+    program.unit.error(at, "E0493",
+                       "destructor of `%s` cannot be evaluated at compile-time",
+                       spelled.c_str());
 }
 
 void FunctionLowering::drop_owned(const Owned &place)
@@ -765,7 +770,23 @@ Symbol CrateLowering::drop_symbol(Type *of)
         return of->drop_symbol;
     of->drop_symbol = private_function(".Ldrop.%u");
     pending_drops.append(of);
+    drops.append(of);
     return of->drop_symbol;
+}
+
+Type *CrateLowering::dropped_by(Symbol symbol) const
+{
+    size_t first = 0, last = drops.size();
+    while (first < last) {
+        const size_t middle = first + (last - first) / 2;
+        if (drops[middle]->drop_symbol < symbol)
+            first = middle + 1;
+        else
+            last = middle;
+    }
+    if (first < drops.size() && drops[first]->drop_symbol == symbol)
+        return drops[first];
+    return nullptr;
 }
 
 void CrateLowering::make_drop(Type *of)

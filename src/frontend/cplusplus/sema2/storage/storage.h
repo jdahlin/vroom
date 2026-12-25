@@ -576,6 +576,7 @@ struct Storage {
         struct Deallocating {
             ExpressionIndex operand;
             DeclarationIndex deallocation;
+            StoredType object;
             DeleteForm form;
         };
         /* Destroy: the object, and the type named */
@@ -1288,6 +1289,7 @@ struct Storage {
         bool mutable_ = false;
         /* [dcl.constinit] */
         bool constinit_ = false;
+        bool copied_array = false;
         ThreadStorage thread_ = ThreadStorage::None;
         StorageDuration duration{};
         /* its initializer's constant value, once evaluated; of a

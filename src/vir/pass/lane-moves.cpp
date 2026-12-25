@@ -465,7 +465,14 @@ bool gathers(const Follower &follower, uint32_t i, bool from_slot)
         return false;
     if (in.op == vir::Op::Load)
         return from_slot && !(in.flags & vir::VirInsnFlagVol);
-    return in.op == vir::Op::Vinsert && !follower.inserted_into(i);
+    if (in.op != vir::Op::Vinsert || follower.inserted_into(i))
+        return false;
+    /* (8 bytes with zero above them: a movq, or nothing behind a load of them) */
+    const vir::Insn &lane = follower.f->insns[in.b];
+    const vir::Insn &low = follower.f->insns[in.a];
+    return vir::type_is_vector(follower.f->insns[low.a].type) ||
+           vir::type_size(lane.type) != 8 || !is_constant(lane) || lane.b ||
+           lane.c;
 }
 
 /* the place of a shuffle's choices in extra: an equal one's of the last few, so that value
