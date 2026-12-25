@@ -141,6 +141,7 @@ Type *Program::stated_by_kind(const Expression &e, const Environment &in)
         return nullptr;
     case Expression::Kind::Negate:
     case Expression::Kind::Not:
+    case Expression::Kind::Constant:
         return stated_type(*e.left, in);
     case Expression::Kind::Binary: {
         if (operator_compares(e.op))
@@ -398,6 +399,9 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
             done = evaluate(*next, type, in, bits);
         else if (e.kind == Expression::Kind::If)
             done = Evaluation::NotConstant;
+        break;
+    case Expression::Kind::Constant:
+        done = evaluate(*e.left, type, in, bits);
         break;
     case Expression::Kind::Block:
         if (e.block->statements.empty() && e.block->tail)

@@ -141,8 +141,8 @@ Value FunctionLowering::call_closure(Expression *e, Value into)
         move_out(e->left);
     const size_t first = scheduled.size();
     if (is_moved)
-        hold(t, at.address);
-    evaluate_arguments(e->items, arguments);
+        hold(*e, t, at.address);
+    evaluate_arguments(*e, e->items, arguments);
     consume(first);
     Value made =
         call(b.symbol_address(crate.closure_symbol(t)), signature.parameters,
@@ -154,12 +154,13 @@ Value FunctionLowering::call_closure(Expression *e, Value into)
 
 /* each is dropped if another one leaves the function; the caller consumes
    them */
-void FunctionLowering::evaluate_arguments(const List<Expression *> &items,
+void FunctionLowering::evaluate_arguments(const Expression &of,
+                                          const List<Expression *> &items,
                                           OwnedArray<Value> &out)
 {
     for (Expression *item : items) {
         out.append(evaluate(item));
-        hold(used_type(item), out[out.size() - 1]);
+        hold(of, used_type(item), out[out.size() - 1]);
     }
 }
 
@@ -175,7 +176,7 @@ Value FunctionLowering::call_callable(Expression *e, Value into)
     if (e->calls_by == Use::Move && !e->peeled &&
         !CrateLowering::is_place(*e->left)) {
         moved = evaluate(e->left);
-        hold(t, moved);
+        hold(*e, t, moved);
     } else {
         at = reach_through(e->left, e->peeled, t);
     }
@@ -193,7 +194,7 @@ Value FunctionLowering::call_callable(Expression *e, Value into)
         const FieldLayout &field = program.layout_of(tuple).variants[0][i];
         const Value to = b.offset(given, static_cast<int64_t>(field.offset));
         store(field.type, to, evaluate(e->items[i]));
-        hold(field.type, to);
+        hold(*e, field.type, to);
     }
     consume(first);
     std::array<Value, 2> arguments = {at.address, {}};
@@ -360,7 +361,7 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
         Value callee = evaluate(e->left);
         Type *t = used_type(e->left);
         const uint32_t named = std::min(e->items.count, t->arguments.count);
-        evaluate_arguments({.items = e->items.items, .count = named},
+        evaluate_arguments(*e, {.items = e->items.items, .count = named},
                            arguments);
         consume(first);
         for (uint32_t i = named; i < e->items.count; i++)
@@ -374,7 +375,8 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
     const Function &f = *e->callee->function;
     const size_t first = scheduled.size();
     const uint32_t named = std::min(e->items.count, f.parameters.count);
-    evaluate_arguments({.items = e->items.items, .count = named}, arguments);
+    evaluate_arguments(*e, {.items = e->items.items, .count = named},
+                       arguments);
     consume(first);
     for (uint32_t i = named; i < e->items.count; i++)
         unnamed.append(e->items[i]);
@@ -392,7 +394,7 @@ Value FunctionLowering::evaluate_method_call(Expression *e, Value into)
     const size_t first = scheduled.size();
     if (!e->borrows && !e->peeled) {
         arguments.append(evaluate(e->left));
-        hold(used_type(e->left), arguments[0]);
+        hold(*e, used_type(e->left), arguments[0]);
     } else if (e->borrows && !e->peeled) {
         Value receiver = borrow(e->left, e->borrows_mutable, {});
         if (e->unsizes)
@@ -422,7 +424,7 @@ Value FunctionLowering::evaluate_method_call(Expression *e, Value into)
             arguments.append(v);
         }
     }
-    evaluate_arguments(e->items, arguments);
+    evaluate_arguments(*e, e->items, arguments);
     consume(first);
     return call_function(e->callee, arguments.data(), into);
 }
