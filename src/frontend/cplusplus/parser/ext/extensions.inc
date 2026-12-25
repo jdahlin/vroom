@@ -144,6 +144,9 @@ EXTENSION(ClangNullability, "clang_nullability", Clang,
           "clang Language Extensions, Nullability: _Nonnull, _Nullable, _Nullable_result "
           "and _Null_unspecified as cv-qualifiers, which do not change the type; "
           "_Nullable also after a class-key")
+EXTENSION(ClangPtrauthQualifier, "clang_ptrauth_qualifier", Clang,
+          "clang Pointer Authentication, __ptrauth qualifier: __ptrauth(key, address, extra), "
+          "how a pointer is signed in memory")
 EXTENSION(ClangMusttail, "clang_musttail", Clang,
           "clang Attributes, musttail: [[clang::musttail]] return f(x); a call guaranteed to be a "
           "tail call")

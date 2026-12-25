@@ -217,9 +217,13 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
     /* (a vector made of the type is another one) */
     if (made && !(*made == *type) && alias)
         *alias = {};
-    if (!made || !seq.atomic)
-        return made;
-    return atomic_qualified(seq.atomic, *made);
+    if (made && seq.atomic)
+        made = atomic_qualified(seq.atomic, *made);
+    if (made && seq.ptrauth)
+        for (SyntaxElement specifier : syntax::decl_specifiers(written))
+            if (specifier.is(SyntaxKind::ClangPtrauthQualifier))
+                ptrauth_qualifier(specifier, *made);
+    return made;
 }
 
 /* [dcl.spec]/1: one decl-specifier, or an attribute among them */
@@ -262,6 +266,11 @@ Checked DeclarationRules::decl_specifier(SyntaxElement specifier,
     /* (its signedness is written beside it: made after the others) */
     if (specifier.is(SyntaxKind::ClangBitIntTypeSpecifier)) {
         seq.bit_int = specifier;
+        return done;
+    }
+    /* (of the type the others name: analysed after them) */
+    if (specifier.is(SyntaxKind::ClangPtrauthQualifier)) {
+        seq.ptrauth = specifier;
         return done;
     }
     if (SimpleTypeName::accepts(specifier.kind()))

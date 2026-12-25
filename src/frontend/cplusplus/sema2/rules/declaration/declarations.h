@@ -689,6 +689,7 @@ class DeclarationRules
         SyntaxElement class_template;
         SyntaxElement bit_int;
         SyntaxElement atomic;
+        SyntaxElement ptrauth;
         AttributeEffects::VectorSize vector;
         AttributeEffects::AddressSpace space;
         bool befriends = false;
@@ -730,6 +731,10 @@ class DeclarationRules
     Analysed<Type> bit_int_specifier(ClangBitIntTypeSpecifier written,
                                      bool is_unsigned);
     Analysed<Type> atomic_qualified(SyntaxElement written, Type type);
+    /* [ext:clang_ptrauth_qualifier] (ptrauth-qualifier.cpp): `written`, a
+       qualifier of `type` */
+    void ptrauth_qualifier(SyntaxElement written, Type type);
+    Analysed<Optional<common::Int128>> ptrauth_argument(SyntaxElement written);
     /* [dcl.type.class.deduct]/1: where the template-name of a class template
        is a placeholder for a class deduced */
     bool deduces_class = false;

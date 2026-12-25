@@ -77,7 +77,7 @@ judges them, by `-std=`:
 
 "We accept" is the column to read: programs clang rejects and vcc does not.
 
-**C++, `sema2`.**  Of clang's 1,017 C++20 runs 1013 agree, 3 meet something not
+**C++, `sema2`.**  Of clang's 1,017 C++20 runs 1014 agree, 2 meet something not
 written yet and 1 is not parsed; none is wrong.  Of our 4,009 C++20 programs 4,007
 compile; 9 of the ones run fail, all marked `-fno-sema2`.  It does not stand alone yet: no edition below
 C++20.  The list is in

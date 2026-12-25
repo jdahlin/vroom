@@ -1037,6 +1037,8 @@ enum class ExtensionKeyword : uint8_t {
     Declspec,
     /* [ext:microsoft_unaligned] __unaligned, _unaligned */
     Unaligned,
+    /* [ext:clang_ptrauth_qualifier] __ptrauth */
+    Ptrauth,
     /* [ext:microsoft_seh] __try, __finally, __leave (and their _
        spellings, -fms-compatibility's) */
     SehTry,
@@ -1714,6 +1716,9 @@ class Parser
     NodeIndex gnu_typeof_specifier();
     /* ---- ext/clang/atomic.cpp: _Atomic(T) */
     NodeIndex clang_atomic_type_specifier();
+    /* ---- ext/clang/ptrauth-qualifier.cpp: __ptrauth(k, a, d) */
+    bool at_ptrauth_qualifier();
+    NodeIndex clang_ptrauth_qualifier();
     /* ---- ext/clang/bit-int.cpp: _BitInt(N) */
     NodeIndex clang_bit_int_type_specifier();
     /* [ext:clang_pack_indexing] identifier ... [ constant-expression ] */

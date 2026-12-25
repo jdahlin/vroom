@@ -247,6 +247,7 @@ SYNTAX_NODE(ClangConvertvectorExpression, "clang-convertvector-expression", "ext
 SYNTAX_NODE(ClangSourceLocationExpression, "clang-source-location-expression", "ext.clang")
 SYNTAX_NODE(GnuTypeofSpecifier, "gnu-typeof-specifier", "ext.gnu")
 SYNTAX_NODE(ClangAtomicTypeSpecifier, "clang-atomic-type-specifier", "ext.clang")
+SYNTAX_NODE(ClangPtrauthQualifier, "clang-ptrauth-qualifier", "ext.clang")
 SYNTAX_NODE(ClangBitIntTypeSpecifier, "clang-bit-int-type-specifier", "ext.clang")
 SYNTAX_NODE(ClangPackIndexSpecifier, "clang-pack-index-specifier", "ext.clang")
 SYNTAX_NODE(ClangPackIndexExpression, "clang-pack-index-expression", "ext.clang")

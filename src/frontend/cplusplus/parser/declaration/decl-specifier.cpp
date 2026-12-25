@@ -598,6 +598,13 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
             accept(ExtensionKeyword::Unaligned) ||
             accept(ExtensionKeyword::Nullability))
             continue;
+        /* [ext:clang_ptrauth_qualifier] */
+        if (at_ptrauth_qualifier()) {
+            clang_ptrauth_qualifier();
+            if (failed())
+                return 0;
+            continue;
+        }
         /* [ext:clang_c11_thread_local]
          *     storage-class-specifier:
          *         _Thread_local

@@ -664,7 +664,7 @@ template <typename Out> void ptr_operator_qualifiers(PtrOperator op, Out *out)
             star = e.is(PreprocessingOpOrPunc::Star);
             continue;
         }
-        if (e.is_token())
+        if (e.is_token() || e.is(SyntaxKind::ClangPtrauthQualifier))
             out->append(e);
         else if (CvQualifierSeq::accepts(e.kind()))
             for (SyntaxElement qualifier : SyntaxRef(e).elements())
@@ -1797,6 +1797,16 @@ template <typename Out> void list_clauses(SyntaxRef node, Out *out)
         out->append({.item = e, .designation = designation});
         designation = {};
     }
+}
+
+/* [ext:clang_ptrauth_qualifier]: the expressions of __ptrauth(k, a, d) */
+template <typename Out>
+void ptrauth_arguments(ClangPtrauthQualifier written, Out *out)
+{
+    for (SyntaxElement e : written.elements(2))
+        if (!e.is(PreprocessingOpOrPunc::Comma) &&
+            !e.is(PreprocessingOpOrPunc::RightParenthesis))
+            out->append(e);
 }
 
 /* [ext:clang_bit_int]: the N of _BitInt(N) (a literal is a token, which

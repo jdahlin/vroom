@@ -107,6 +107,7 @@ EXTENSION_KEYWORD(Nullability, "_Nonnull", ClangNullability)
 EXTENSION_KEYWORD(Nullability, "_Nullable", ClangNullability)
 EXTENSION_KEYWORD(Nullability, "_Nullable_result", ClangNullability)
 EXTENSION_KEYWORD(Nullability, "_Null_unspecified", ClangNullability)
+EXTENSION_KEYWORD(Ptrauth, "__ptrauth", ClangPtrauthQualifier)
 /* calling conventions (clang takes them as type attributes among the
    specifiers and before a declarator): kept as tokens that change nothing
    analysis uses, as the nullability qualifiers */

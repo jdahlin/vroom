@@ -1197,6 +1197,8 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
             atomic = qualifier;
         else if (qualifier.extension_keyword() == ExtensionKeyword::Unaligned)
             cv.unaligned_ = true;
+        else if (qualifier.is(SyntaxKind::ClangPtrauthQualifier))
+            ptrauth_qualifier(qualifier, *pointer);
         /* [ext:clang_nullability]: a pointer can always have one */
         else if (is_convention_or_nullability(qualifier)) {
             auto convention = calling_convention(context, qualifier);
