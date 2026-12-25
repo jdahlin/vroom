@@ -1106,6 +1106,7 @@ class DeclarationRules
                             initial);
     }
     /* [dcl.stc]: a redeclaration of a variable */
+    bool differ_in_bound(Type earlier, Type later);
     Analysed<Variable> variable_redeclaration(SyntaxElement id,
                                               Variable earlier, Type type,
                                               bool static_, bool defines,
@@ -1414,7 +1415,8 @@ class DeclarationRules
                                     ParameterList parameters);
     Analysed<Function> friend_function(const DeclaratorMeaning &meaning,
                                        Class befriending,
-                                       const DeclSpecifiers &flags);
+                                       const DeclSpecifiers &flags,
+                                       bool defines = false);
     Analysed<Type> friend_class(syntax::ElaboratedClassSpecifier written);
     /* [temp.mem]/1: `inner`, a member template below another head `outer` */
     Optional<MemberFunctionBody>

@@ -55,10 +55,60 @@ Template:
 | Unwind rows are made from the frame's state at each instruction, not as steps from the row before | 2026-12-24 (exception behind an early epilogue) | absolute offsets on x86-64; open |
 | A jump's argument list has its own length | 2026-12-24 (value of one side) | open |
 | Every record that can leave a block ends it, in the record's own description, so that no pass has to know which text jumps | 2026-12-24 (store in front of an asm goto) | open: the arm64 lowering marks the place with a label |
+| Which bytes of a value an instruction reads is one question, answered from the reader's own type, for every rule that leaves bytes unmade | 2026-12-25 (upper half of a splat) | open |
+| Each reason a pass has to refuse has a fixture that was seen to change without it | 2026-12-25 (byte and int latches) | open |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
 
 ## Entries
+
+### 2026-12-25 Too few rounds of a loop that steps its counter as a byte on one way and an int on another
+- **Symptom**: a loop ends too early, `-O1` and up, x86-64 and arm64.  Found by review.
+- **Reduced**: with `s` all 0 but `s[2] = 'a'` this is 259 rounds, and was 3:
+  ```
+  int i = 254, n = 0;
+  while (i != 257) {
+      n++;
+      if (s[n & 1023] == 'a') { i = (unsigned char)(i + 1); continue; }
+      if (s[n & 1023] == 'b') return -n;
+      i = i + 1;
+  }
+  ```
+- **Root cause**: `loop_trips` of `unroll-branches` counts rounds by one step, which every latch
+  has to take.  It did compare the widths of the latches, and set `counts` to false; the next
+  statement assigned `counts` anew, from the last latch alone.
+- **Why nothing caught it**: the comparison had no test, so nothing showed that it did nothing.
+  The pass's fixtures have one latch, or latches that step alike.
+- **Fix and test**: the assignment keeps what the comparison found.
+  `vcc/loop-latches-byte-and-int.c` fails without the fix at `-O1`, `-O2` and `-O3`, and
+  `vir/pass/unroll-branches/keep-never-narrow-latch-first.vir` does; `...-last.vir` has the other
+  order, which was right.
+- **Class**: new: a check whose answer is overwritten.
+- **Structure**: a check that refuses returns, so that no later statement can take it back; and each
+  reason to refuse has a `keep-never` fixture that was seen to change without it.
+
+### 2026-12-25 The upper half of a splat of 8 bytes is zero behind an insert of 4
+- **Symptom**: x86-64, `-O1` and up, SSE2, v3 and v4: lanes 2 and 3 of a vector are 0.  Found by
+  the review of a pull request that fixed the mirror case.
+- **Reduced**: with `F` four floats and `D` two doubles,
+  ```
+  F f(const double *p, float x) { F v = (F)(D){*p, *p}; v[1] = x; return v; }
+  ```
+- **Root cause**: the lowering of `vsplat` leaves out the `shufpd` that copies the low 8 bytes up
+  when the next instruction is a `vinsert` into lane 1, which writes the upper half.  It asked for
+  the splat's lane width, 8, and took the insert's to be the same.  That held while a `bitcast`
+  stood between vectors of two types; since the lowering reads through those (`copied_value`,
+  `folds.cpp`) the insert can be of a float, whose lane 1 is in the lower half.
+- **Why nothing caught it**: the rule's test (`asm-shape/x64-vector-zero-and-low.c`) has 8-byte
+  lanes only, and no run test wrote a narrow lane of a vector made from wide ones.  The VIR is right,
+  so the verifier and `vtest vir-equiv` have nothing to say.
+- **Fix and test**: the insert's lanes have to be 8 bytes wide.  The other places of
+  `arch/x64/vir/instructions.cpp` and `folds.cpp` that leave out an instruction for the one behind it
+  were read for the same: they compare the widths or the types.  `vcc/splat-then-narrow-insert.c`
+  (and `-avx2`), which fails without the fix at `-O1`, `-O2` and `-O3`.
+- **Class**: A (which bytes the reader reads was taken from its lane number alone).
+- **Structure**: one question, "which bytes of v does instruction q read", answered from q's own
+  type, for every rule that leaves bytes unmade; `splats_low` (`operators.cpp`) already asks so.
 
 ### 2026-12-25 Rust: what the ends of a `for` loop's range leave behind is dropped in the loop
 - **Symptom**: a double free, or a lock that is released after the first iteration, at every
@@ -77,6 +127,40 @@ Template:
   `rust/run/for-range-temporaries.rs`, `rust/run/core-promotion-cells.rs` (its last part).
 - **Class**: a scope that begins too early.
 - **Structure**: `open_loop` takes its mark when it is called; what is evaluated once comes first.
+
+### 2026-12-25 sema2 called `f(A &&)` for a C where `f(const B &)` is better
+- **Symptom**: found in review: another overload is called, silently; also `f(int &&)` for an enumeration whose underlying type is
+  `short` where `f(const short &)` is better.
+- **Reduced**: `struct A {}; struct B : A {}; struct C : B {}; int f(A &&); int f(const B &); int r = f(C());`
+- **Root cause**: `compare_standard` asked whether a reference binds an rvalue ([over.ics.rank]/3.2.3) before the rules of
+  paragraph 4, which /3.2.2 puts first.
+- **Why nothing caught it**: the ranking tests had one rule decide each call, never two that disagree.
+- **Fix and test**: paragraph 4's rules follow the ranks.  `cxx/run/sema2-ranking-derived-before-references.cpp`: a program without
+  the fix returns 1.
+- **Structure**: none: the order is the standard's text, now also the order of the code.
+
+### 2026-12-25 sema2 took a member template's partial specialization for a value of another type
+- **Symptom**: found in review: `M<long>::I<i2>` was the specialization for `auto (*P)(T, U)`, with `int i2(int, long)`.
+- **Reduced**: `template<class T> struct M { template<auto> struct I { static const int v = 0; }; template<class U, auto (*P)(T, U)>
+  struct I<P> { static const int v = 1; }; }; int i2(int, long); int r = M<long>::I<i2>::v;` was 1, clang's is 0.
+- **Root cause**: a value's type was matched against the parameter's declared type with the enclosing `T` still open.
+- **Why nothing caught it**: the tests had the partial specializations of namespace-scope templates, or values that fit.
+- **Fix and test**: the declared type with every argument in it must be the value's.
+  `cxx/run/sema2-partial-specialization-enclosing-type.cpp`: a program without the fix returns 2.
+- **Structure**: none.
+
+### 2026-12-25 `vm<int>>1` shifted (both C++ analyses)
+- **Symptom**: found in review: `vm<int>>1`, `vm` a variable template, was `vm<int> >> 1`; at every level and target, also in constant
+  expressions.
+- **Reduced**: `template<class T> int vm = 701; int f() { return vm<int>>1; }` returned 350; clang's 1 is `vm<int> > 1`.
+- **Root cause**: the parser ends the template-argument-list with the first `>` and makes a relational-expression of the second
+  ([temp.names]/3), but the tree's child is the whole token `>>`, which the analyses read the operator from.
+- **Why nothing caught it**: the tests of the split ended two lists with it; the tree's dump writes the second half as `>`.
+- **Fix and test**: `syntax_operator` tells the operator from the node's kind, for the mangler too (`rs` was in the names of
+  functions constrained by such an expression).
+  `cxx/run/template-argument-list-closed-by-shift-token.cpp`: a program without the fix returns the wrong value.
+- **Structure**: a tree child that stands for a part of a token and says so.  (`>=` and `>>=` no longer end a list: they are whole
+  tokens, and `vm<L<int>>=8` had become a shift.)
 
 ### 2026-12-25 Rust: a reference to a value made from parts of constants
 - **Symptom**: a reference that a function returns is to its own frame, at every level.  The

@@ -1432,6 +1432,12 @@ void FunctionBuilder::place(Label l)
     label_blocks[l.id - 1] = f->block_count;
 }
 
+void FunctionBuilder::place_alone(Label l)
+{
+    place(l);
+    unshared_block = f->block_count;
+}
+
 void FunctionBuilder::branch(Label to)
 {
     uint32_t none = 0;
@@ -1571,10 +1577,8 @@ Value FunctionBuilder::call_instruction(vir::Type t, Value callee,
     Value made =
         emit<vir::Op::Invoke>(t, 0, callee, vir::Extra{sig}, vir::Extra{list});
     terminate(made);
-    place(normal);
-    /* (an invoke's normal block has the invoke as its only predecessor: no
-       label placed next is that block) */
-    unshared_block = f->block_count;
+    /* (an invoke's normal block has the invoke as its only predecessor) */
+    place_alone(normal);
     return made;
 }
 

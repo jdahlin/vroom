@@ -933,13 +933,39 @@ struct SyntaxPatternItem {
     bool (&accepts)(SyntaxKind) = syntax_accepts_nothing;
 };
 
+/* the operator of a binary expression or assignment of kind `of`, whose token
+   is `op`: [temp.names]/3, "the first non-nested >> is treated as two
+   consecutive but distinct > tokens, the first of which is taken as the end of
+   the template-argument-list": the token is whole, and what is left of it
+   behind that > is told by what the parser made of it */
+constexpr PreprocessingOpOrPunc syntax_operator(SyntaxKind of,
+                                                PreprocessingOpOrPunc whole)
+{
+    if (of == SyntaxKind::RelationalExpression &&
+        whole == PreprocessingOpOrPunc::GreaterGreater)
+        return PreprocessingOpOrPunc::Greater;
+    return whole;
+}
+
+/* (Count: `op`, an operand of a fold-expression perhaps, is no operator) */
+inline PreprocessingOpOrPunc syntax_operator(SyntaxKind of, SyntaxElement op)
+{
+    if (!op.is_token())
+        return PreprocessingOpOrPunc::Count;
+    const Token &token = syntax_ambient->tokens[op.token()];
+    if (token.kind != TokenKind::OperatorOrPunctuator)
+        return PreprocessingOpOrPunc::Count;
+    return syntax_operator(of,
+                           preprocessing_op_or_punc_primary(token.op_or_punc));
+}
+
 inline bool syntax_pattern_item_matches(const SyntaxPatternItem &p,
                                         SyntaxElement c)
 {
     switch (p.what) {
     case SyntaxPatternItem::What::Punctuator:
-        /* the > that closes a template-argument-list may be half of a >>
-           ([temp.names]/4) */
+        /* the > that closes a template-argument-list may be the first of a
+           >> ([temp.names]/3) */
         if (static_cast<PreprocessingOpOrPunc>(p.value) ==
                 PreprocessingOpOrPunc::Greater &&
             c.is(PreprocessingOpOrPunc::GreaterGreater))

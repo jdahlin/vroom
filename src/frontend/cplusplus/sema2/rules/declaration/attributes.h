@@ -67,6 +67,7 @@ enum class AttributeMeaning : uint8_t {
        and mode, of a type: honoured where the caller takes them
        (AttributeEffects), else refused */
     Weak,
+    WeakImport,
     Used,
     Constructor,
     Destructor,

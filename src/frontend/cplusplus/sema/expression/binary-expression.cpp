@@ -732,7 +732,8 @@ AnalysisResult SemanticAnalysis::binary(SyntaxRef n, ExpressionMeaning &m)
         return not_supported_because(
             n, "expr.compound",
             "a binary expression whose operator is not punctuation");
-    PreprocessingOpOrPunc op = preprocessing_op_or_punc_primary(t.op_or_punc);
+    PreprocessingOpOrPunc op =
+        syntax_operator(n.kind(), first_element(n.elements(1)));
     TokenIndex at = first_element(n.elements(1)).token();
     ExpressionMeaning left, right;
     VTRY(r, expression(first_element(n.elements()), left));

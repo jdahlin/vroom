@@ -1,0 +1,13 @@
+_GLOBAL__sub_I_sema2_friend_defined_after_use.cpp local
+_Z11in_templateIiEiT_ weak comdat
+_Z6beforev global
+_Z6calledi weak comdat
+_Z6loopedi weak comdat
+_Z7inlinedi weak comdat
+_Z9addressedi weak comdat
+__cxx_global_var_init local
+a global
+main global
+pointer global
+size global
+through_template global
