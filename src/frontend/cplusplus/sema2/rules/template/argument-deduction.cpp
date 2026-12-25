@@ -21,6 +21,7 @@
 #include "../../context/equivalence.h"
 #include "../../context/specializations.h"
 #include "../../context/unexpanded.h"
+#include "../declaration/operator-function.h"
 
 namespace cplusplus::sema2
 {
@@ -1896,7 +1897,7 @@ Checked TemplateRules::operator_specialization(Function made)
         if (parameter.type.is_dependent())
             return done;
     Diagnostics::Reported reported(context);
-    return DeclarationRules(context).operator_function(
+    return OperatorFunctionRules(context).operator_function(
         made.where(), made.name(), made.parameters(), false, false);
 }
 
@@ -1978,7 +1979,7 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
     }
     /* [over.oper]/7 (reported, and the candidate ignored: [impl.clang]) */
     if (pattern.name().is_operator() && !pattern.member_of() &&
-        !DeclarationRules::has_class_operand(
+        !OperatorFunctionRules::has_class_operand(
             context.parameter_list(*parameters))) {
         context.ill_formed(pattern.where(), "over.oper",
                            "overloaded '{}' must have at least one parameter "

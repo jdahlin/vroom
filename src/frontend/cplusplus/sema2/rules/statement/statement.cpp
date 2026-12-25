@@ -17,6 +17,9 @@
 #include "../declaration/declarations.h"
 #include "../basic/name-lookup.h"
 #include "../template/unexpanded-packs.h"
+#include "../declaration/enumerations.h"
+#include "../declaration/static-assert.h"
+#include "../declaration/using-declaration.h"
 
 namespace cplusplus::sema2
 {
@@ -88,7 +91,7 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
         [&](SimpleDeclaration s) -> Result { return declaration_statement(s); },
         /* [stmt.dcl]/1: a static_assert-declaration declares nothing */
         [&](StaticAssertDeclaration s) -> Result {
-            auto kept = DeclarationRules(context).static_assert_kept(s);
+            auto kept = StaticAssertRules(context).static_assert_kept(s);
             /* (one that failed changes nothing of what the function computes:
                it is defined for the constant expressions that call it) */
             if (!kept && (kept.failure().why != Failure::Diagnosed ||
@@ -105,28 +108,30 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
         [&](AliasDeclaration s) -> Result { return alias_statement(s); },
         /* [dcl.enum]/3 */
         [&](OpaqueEnumDeclaration s) -> Result {
+            DeclarationRules declarations(context);
             if (Checked checked =
-                    DeclarationRules(context).opaque_enum_declaration(s);
+                    EnumerationRules(declarations).opaque_enum_declaration(s);
                 !checked)
                 return checked.failure();
             return declares_no_variable(s);
         },
         [&](UsingEnumDeclaration s) -> Result {
+            DeclarationRules declarations(context);
             if (Checked checked =
-                    DeclarationRules(context).using_enum_declaration(s);
+                    EnumerationRules(declarations).using_enum_declaration(s);
                 !checked)
                 return checked.failure();
             return declares_no_variable(s);
         },
         [&](NamespaceAliasDefinition s) -> Result {
             if (Checked checked =
-                    DeclarationRules(context).namespace_alias_definition(s);
+                    UsingRules(context).namespace_alias_definition(s);
                 !checked)
                 return checked.failure();
             return declares_no_variable(s);
         },
         [&](UsingDirective s) -> Result {
-            if (Checked checked = DeclarationRules(context).using_directive(s);
+            if (Checked checked = UsingRules(context).using_directive(s);
                 !checked)
                 return checked.failure();
             return declares_no_variable(s);
@@ -134,8 +139,7 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
         /* [stmt.dcl]/1: a block-declaration; [namespace.udecl]/1: its
            names introduced in the block */
         [&](UsingDeclaration s) -> Result {
-            if (Checked checked =
-                    DeclarationRules(context).using_declaration(s);
+            if (Checked checked = UsingRules(context).using_declaration(s);
                 !checked)
                 return checked.failure();
             return declares_no_variable(s);

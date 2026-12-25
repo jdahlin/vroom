@@ -15,6 +15,7 @@
 #include "../class/special-members.h"
 #include "../initialization/initialization.h"
 #include "../template/templates.h"
+#include "../declaration/placeholder-deduction.h"
 
 namespace cplusplus::sema2
 {
@@ -47,7 +48,7 @@ LambdaRules::instantiated_capture(const Capture &capture, Expression value,
         if (!kind.by_copy)
             declared = context.reference_to(declared, true);
         Name name = Declaration(capture.member).name();
-        auto type = DeclarationRules(context).deduced_type(where, name,
+        auto type = PlaceholderRules(context).deduced_type(where, name,
                                                            declared, value);
         if (!type)
             return type.failure();

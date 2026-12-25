@@ -455,6 +455,9 @@ class Class : public Declaration
     /* [abi:class-types]: its layout recorded once ClassLayout has placed
        its subobjects (context/class.cpp) */
     void record_layout(Context &context, const LaidOutClass &laid_out);
+    /* ... a POD for the purpose of layout: no other class uses the bytes
+       after its data */
+    void keep_tail_padding(Context &context);
     /* ... what the language says of it, once it is complete */
     void record_properties(Context &context, const ClassProperties &found);
     /* is_aggregate before C++20 (rules/class/class-completion.cpp) */

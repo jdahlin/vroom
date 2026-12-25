@@ -47,7 +47,6 @@
 
 #include <type_traits>
 
-#include "port/fd.h"
 #include "port/file.h"
 #include "common/attributes.h"
 #include "common/fail.h"

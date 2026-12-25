@@ -1481,7 +1481,7 @@ VectorLowering::Value VectorLowering::math_call(VectorOperator op, Scalar s,
     std::array<Value, 2> given{x, y};
     for (uint32_t i = 0; i < count; i++)
         signature.parameter(s);
-    Symbol library = lowering.back_end.declared_function(name.data(), length);
+    Symbol library = lowering.back_end.library_function({name.data(), length});
     return b.call(b.symbol_address(library.reference()), signature,
                   given.data(), count, s, true);
 }

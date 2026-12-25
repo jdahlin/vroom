@@ -33,7 +33,7 @@ const char *fundamental_type_name(FundamentalType type)
 {
     static constexpr auto names = enum_table<FundamentalType, const char *>({
 #define FUNDAMENTAL_TYPE(name, spelling) spelling,
-#include "../parser/basic/fundamental-types.inc"
+#include "frontend/cplusplus/fundamental-types.inc"
 #undef FUNDAMENTAL_TYPE
     });
     return names[type];

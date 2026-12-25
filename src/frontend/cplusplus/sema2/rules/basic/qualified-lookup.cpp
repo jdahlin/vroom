@@ -18,6 +18,7 @@
 #include "../class/access.h"
 #include "../class/member-lookup.h"
 #include "../declaration/declarations.h"
+#include "../template/template-arguments.h"
 #include "../template/templates.h"
 
 namespace cplusplus::sema2
@@ -351,7 +352,7 @@ Checked QualifierNames::member_of_dependent(const Component &c)
 {
     if (c.template_id)
         if (Checked keyword =
-                DeclarationRules(context).after_template_keyword(c.id);
+                TemplateArgumentRules::after_template_keyword(context, c.id);
             !keyword)
             return keyword;
     auto given = arguments(c);
@@ -369,8 +370,10 @@ QualifierNames::arguments(const Component &c)
 {
     if (!c.template_id)
         return Optional<SpecializationIndex>(none_value);
-    auto given = DeclarationRules(context).dependent_arguments(
-        SimpleTemplateId(c.written).template_id().arguments());
+    DeclarationRules declarations(context);
+    auto given = TemplateArgumentRules(declarations)
+                     .dependent_arguments(
+                         SimpleTemplateId(c.written).template_id().arguments());
     if (!given)
         return given.failure();
     return Optional<SpecializationIndex>(*given);
@@ -422,8 +425,9 @@ Checked QualifierNames::not_found(const Component &c)
         return not_found_in(context, c.id, *result.region, "member");
     /* [ext:clang_builtin_templates]: __make_integer_seq<...>:: */
     if (c.template_id && context.is_reserved(c.name)) {
-        auto named = DeclarationRules(context).builtin_template_id(
-            SimpleTemplateId(c.written));
+        DeclarationRules declarations(context);
+        auto named = TemplateArgumentRules(declarations)
+                         .builtin_template_id(SimpleTemplateId(c.written));
         if (!named)
             return named.failure();
         if (named->is_dependent()) {
@@ -451,8 +455,10 @@ QualifierNames::template_component(const Component &c, Declaration found,
                                   c.name);
     Optional<SpecializationIndex> written_as;
     Restore<bool> named_alone(context.keeps_aliases, false);
-    auto named = DeclarationRules(context).template_id_type(
-        SimpleTemplateId(c.written), *of, none_value, written_as);
+    DeclarationRules declarations(context);
+    auto named = TemplateArgumentRules(declarations)
+                     .template_id_type(SimpleTemplateId(c.written), *of,
+                                       none_value, written_as);
     if (!named)
         return named.failure();
     /* [temp.dep.type]/9.6: a template-id with a dependent

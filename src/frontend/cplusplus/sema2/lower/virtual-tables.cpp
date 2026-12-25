@@ -59,9 +59,12 @@ Lowering::TableHome Lowering::found_table_home(Class c)
     if (unit_local(c, mangler))
         return TableHome::Unit;
     Explicitly how = Explicitly::No;
-    if (c.is_dynamic() && c.is_instantiated(how) &&
-        how == Explicitly::InstantiatedElsewhere)
-        return TableHome::Elsewhere;
+    if (c.is_dynamic() && c.is_instantiated(how)) {
+        if (how == Explicitly::InstantiatedElsewhere)
+            return TableHome::Elsewhere;
+        if (how == Explicitly::Instantiated)
+            return TableHome::Instantiated;
+    }
     auto key = key_function(c);
     if (!key)
         return TableHome::Vague;
@@ -103,6 +106,8 @@ ObjectLinkage Lowering::table_linkage(TableHome home)
         return ObjectLinkage::Internal;
     if (home == TableHome::Vague)
         return ObjectLinkage::Vague;
+    if (home == TableHome::Instantiated)
+        return ObjectLinkage::Instantiated;
     return ObjectLinkage::External;
 }
 
@@ -634,7 +639,9 @@ void Lowering::thunk_body(const ThunkBody &body)
     bool destructor = entry.kind != VtableComponent::Kind::Function;
     Location at = entry.of->where();
     Type returns = Type::fundamental(FundamentalType::Void);
-    CallShape shape{.member = true};
+    CallShape shape{.member = true,
+                    .structor = entry.kind ==
+                                VtableComponent::Kind::CompleteDestructor};
     if (!destructor) {
         at = entry.function->where();
         returns = entry.function->return_type();

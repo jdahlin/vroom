@@ -267,12 +267,21 @@ void Lowering::AbiSignature::add(const Passed &passed, bool unnamed)
         signature.parameter(passed.scalar, unnamed);
 }
 
+bool Lowering::structors_return_object() const
+{
+    return back_end.target() == vir::Target::A64Darwin;
+}
+
 void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
 {
     out.has_result = !shape.returns.is_void();
     if (out.has_result && !passed_as(shape.returns, true, out.result)) {
         out.described = Described::Nothing;
         return;
+    }
+    if (shape.structor && structors_return_object()) {
+        out.has_result = true;
+        out.result = {.scalar = Scalar::Ptr};
     }
     if (out.has_result && out.result.aggregate)
         out.signature.result(out.result.passing);

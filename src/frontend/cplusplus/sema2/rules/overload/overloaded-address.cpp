@@ -12,6 +12,7 @@
 #include "../template/constraint-order.h"
 #include "../template/templates.h"
 #include "../../context/specializations.h"
+#include "../declaration/placeholder-deduction.h"
 
 namespace cplusplus::sema2
 {
@@ -238,7 +239,7 @@ Analysed<Expression> OverloadedAddress::resolved(Expression set, Type target)
     for (uint32_t i = 0; i < set.overload_count(); i++)
         if (auto f = set.overload(i).as_function())
             if (Checked deduced =
-                    DeclarationRules(context).return_deduced(set.where(), *f);
+                    PlaceholderRules(context).return_deduced(set.where(), *f);
                 !deduced)
                 return deduced.failure();
     auto found = chosen(set, target);

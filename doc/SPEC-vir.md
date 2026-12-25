@@ -1548,11 +1548,14 @@ units and requires that `virtest` never crashes.
 
 | Quantity | Limit |
 |---|---|
-| Instructions per function | 2^28; beyond: reason `too_large` |
-| Blocks | 2^24 |
+| Instructions per function | 2^24; beyond one of these limits the function is an error, but for debug values |
+| Blocks | 2^21 |
 | Block parameters | 65,535 per block |
-| Slots | 2^24; size below 2^40 |
-| Debug values | 2^24 per function |
+| Slots | 2^22; size below 2^40 |
+| Constants | 2^23 |
+| Extra words | 2^25 |
+| Source locations | 2^24 |
+| Debug values | 2^22 per function; beyond: it compiles, and its variables have no values |
 | Signature groups | 65,535; pieces per group 8; memory group size below 2^28 |
 | `switch` cases | 2^20 (the walker's `WK_MAXCASE`) |
 | Loop depth | Saturates at 65,535 |

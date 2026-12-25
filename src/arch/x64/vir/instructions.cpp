@@ -1,5 +1,6 @@
 /* x86-64 lowering of VIR: one instruction. */
 #include "common/bytes.h"
+#include "common/literal.h"
 #include "common/indexed-table.h"
 #include <array>
 #include <bit>

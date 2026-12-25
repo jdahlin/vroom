@@ -361,7 +361,12 @@ class ExpressionRules
     friend class CoroutineRules;
     /* (a constructor's call passes its arguments as a call does) */
     friend class InitializationRules;
+    friend class ConstraintRules;
+    friend class ConstructorInitializerRules;
     friend class DeclarationRules;
+    friend class StructuredBindingRules;
+    friend class TemplateArgumentRules;
+    friend class UsingRules;
     friend class StatementRules;
     friend class StructDump;
     friend class ComparisonRules;

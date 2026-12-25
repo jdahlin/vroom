@@ -20,9 +20,9 @@ not analyse X yet [label]").
 ## Scope: C++20, measured on clang's tests
 
 sema2 follows C++20 (n4861).  An older `-std=` is analysed by the same rules,
-except where `diff/language-features.inc` says that an edition lacks or still
+except where `language-features.inc` says that an edition lacks or still
 has a feature.  What a later edition adds is a rule asked for by
-its row of `diff/language-features.inc` (`context.has(LanguageFeature::X)`),
+its row of `language-features.inc` (`context.has(LanguageFeature::X)`),
 so C++20 refuses it as clang does; today: `auto(x)`, explicit object
 parameters and `operator[]` of any number of arguments (C++23), what libc++
 and libc++abi need in V8's C++26 build.  Not yet: an explicit object
@@ -55,7 +55,7 @@ n4861 (`work/spec/cxx-spec/`) and follow its words; an extension is
 `[ext:NAME]`, never mixed into a standard rule.
 
 sema2's directories are layers, each including only those below it;
-`vtest --check cxx-layering` (CI) fails on an include across them, a
+`vtest --check layering` (CI) fails on an include across them, a
 relative one or one from the include root:
 
 | Directory | Includes none of | Because |
@@ -274,7 +274,7 @@ each decision an owner"): the entity, whose handle's mutations take
 it through `mutable_record(context)`, or an operation with state or an
 algorithm of its own: `Specializations` (a specialization's key, state
 and explicit policy, over storage's `SpecializationKeys`), `ClassLayout`
-(one class's placement, empty subobjects included), `Substitution`.  `vtest --check cxx-layering` holds each of
+(one class's placement, empty subobjects included), `Substitution`.  `vtest --check cxx-record-writers` holds each of
 their fields to the owner's file.
 
 ## Scoped state
@@ -495,10 +495,20 @@ Six standard headers: 1,873 -> 1,821 M; `<ranges>`: 1,470 -> 1,407 M.
 Semantic availability is kept apart from semantic scheduling: sema2 can
 be there when the parser needs it, and is idle while the parser parses.
 The parser runs on its own lookup (`DeclaredNames`, which answers what a
-name is from the syntax alone); the driver makes a `sema2::Analysis`
-once the parse is complete, and `finish` analyses the translation unit's
-declarations in one traversal, then lowers.  An ordinary compilation
+name is from the syntax alone); the driver makes a `sema2::Analysis` of
+the `Parser` once the parse is complete, whose `translation_unit`
+analyses the declarations in one traversal and whose `lower` then makes
+the code (`sema2.h` shows the three calls).  An ordinary compilation
 analyses once.
+
+The hand-off is kept ready for the other order, where the two talk during
+the parse (2026-12-25): `Analysis` reads nothing of the tree when it is
+made, each step makes its own `SyntaxContext` of the tree as it is then,
+and what waits for the end of the translation unit
+(`end_of_translation_unit`) is apart from the walk over
+its declarations.  Not there yet: an entry that takes the declarations
+completed so far (the cursor below), and an interface in `parse.h` the
+parser asks through (it may not include `sema2.h`: `cxx-layering`).
 
 Analysing each declaration as the parser finishes it was built and
 measured (#1503, 2026-12-20) and rejected: on 60,000 generated

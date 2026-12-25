@@ -8,6 +8,7 @@
 #include "../declaration/symbol-pragmas.h"
 #include "../expression/constant-expression.h"
 #include "linkage.h"
+#include "translation-unit.h"
 #include "../declaration/declarations.h"
 #include "../template/templates.h"
 
@@ -38,6 +39,10 @@ void DeclarationRules::translation_unit(syntax::TranslationUnit written)
         for (syntax::Declaration d : fragment.declaration_seq().declarations())
             declaration(d);
     }
+}
+
+void end_of_translation_unit(Context &context)
+{
     SymbolPragmaRules(context).finish();
     TemplateRules(context).define_used();
     ConstantExpressionRules(context).check_addressed(none_value);

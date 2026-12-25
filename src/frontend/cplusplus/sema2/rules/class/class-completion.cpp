@@ -6,6 +6,7 @@
 #include "access.h"
 #include "special-members.h"
 #include "../../context/overriders.h"
+#include "../expression/class-traits.h"
 #include "../expression/expressions.h"
 #include "../expression/literal-type.h"
 
@@ -452,6 +453,9 @@ void ClassCompletion::complete(Class defined)
     found.undestroyable_subobject =
         found.restricted_destructor && undestroyable_subobject(defined);
     defined.record_properties(context, found);
+    /* [impl.clang] Apple's "POD for the purpose of layout" is C++11's */
+    if (context.apple_layout() && is_pod(context, Type::of_class(defined)))
+        defined.keep_tail_padding(context);
 }
 
 } // namespace cplusplus::sema2

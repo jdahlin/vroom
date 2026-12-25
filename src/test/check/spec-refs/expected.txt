@@ -5,7 +5,7 @@ src/frontend/cplusplus/parser/ext/grammar.inc:3: multiplicative-expression is no
 src/frontend/cplusplus/parser/ext/grammar.inc:4: sneaky-expr is neither the standard's nor begins with gnu-
 src/frontend/cplusplus/parser/ext/grammar.inc:5: clang-thing is neither the standard's nor begins with gnu-
 src/frontend/cplusplus/parser/ext/grammar.inc:5: other-thing is no nonterminal of the standard or of ext/grammar.inc
-src/frontend/cplusplus/parser/ext/grammar.inc:6: gnu_z is no extension of ext/extensions.inc
+src/frontend/cplusplus/parser/ext/grammar.inc:6: gnu_z is no extension of extensions.inc
 src/frontend/cplusplus/parser/ext/grammar.inc: clang-t is defined but no other production uses it
 src/frontend/cplusplus/parser/ext/grammar.inc: clang-thing is defined but no other production uses it
 src/frontend/cplusplus/parser/ext/grammar.inc: gnu-nothing is defined but no other production uses it
@@ -18,7 +18,7 @@ src/frontend/cplusplus/sema2/rules/a.cpp:4: <name> ::= <local-name> is [abi:mang
 src/frontend/cplusplus/sema2/rules/a.cpp:5: <name> ::= <unknown-name> is none of the alternatives of the ABI's grammar
 src/frontend/cplusplus/sema2/rules/a.cpp:7: <name> ::= <nested-name> is [abi:mangle.name]'s, not [abi:mangle.type]'s
 src/frontend/cplusplus/sema2/rules/a.cpp:8: <type> ::= v [abi:mangle.type]
-src/frontend/cplusplus/sema2/rules/a.cpp:11: [ext:bogus] is no extension of ext/extensions.inc
+src/frontend/cplusplus/sema2/rules/a.cpp:11: [ext:bogus] is no extension of extensions.inc
 src/frontend/cplusplus/sema2/rules/a.cpp:12: additive-expression: "additive-expression '*' multiplicative-expression" is none of the alternatives of [expr.add]
 src/frontend/cplusplus/sema2/rules/a.cpp:12: additive-expression: "'+' '+' multiplicative-expression" is none of the alternatives of [expr.add]
 src/frontend/cplusplus/sema2/rules/a.cpp:17: bogus-thing is no nonterminal of n4861, and no paper is named near it
