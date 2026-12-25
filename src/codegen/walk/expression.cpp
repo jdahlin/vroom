@@ -1860,6 +1860,12 @@ static CodegenValue walk_pointer_difference_t(CodegenContext *e, CodegenValue a,
     if (a.kind == CodegenValueConstant || b.kind == CodegenValueConstant)
         return walk_arithmetic_emit_t<Target>(
             e, lex::LexTokenMinus, e->compile_context->t_ptrdiff, a, b);
+    /* (one that was made of an integer is a number still: with a pointer on the other side alone, the difference would be
+       taken for a pointer less an offset) */
+    if (!Target::op_is_pointer(e, a) || !Target::op_is_pointer(e, b)) {
+        Target::op_number(e, &a);
+        Target::op_number(e, &b);
+    }
     return Target::op_bin(e, lex::LexTokenMinus, 8, true, a, b);
 }
 
