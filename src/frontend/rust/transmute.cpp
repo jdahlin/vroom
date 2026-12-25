@@ -9,6 +9,7 @@
  * whatever Src's may read; where validity is assumed, something of it.
  */
 #include <algorithm>
+#include <array>
 
 #include "checker.h"
 
@@ -50,7 +51,7 @@ struct Machine {
     uint32_t state()
     {
         states.append({});
-        return static_cast<uint32_t>(states.size() - 1);
+        return states.size() - 1;
     }
     void add(uint32_t from, Edge e)
     {
@@ -426,8 +427,12 @@ bool TransmuteSearch::read(Machine &m, Type *t, uint32_t from, uint32_t to)
         struct Range {
             uint8_t first, last, third_first, third_last;
         };
-        for (const Range &r : {Range{0, 0xD7, 0, 0}, Range{0xE0, 0xFF, 0, 0},
-                               Range{0, 0xFF, 1, 0x10}}) {
+        constexpr auto ranges = std::to_array<Range>({
+            {.first = 0, .last = 0xD7, .third_first = 0, .third_last = 0},
+            {.first = 0xE0, .last = 0xFF, .third_first = 0, .third_last = 0},
+            {.first = 0, .last = 0xFF, .third_first = 1, .third_last = 0x10},
+        });
+        for (const Range &r : ranges) {
             const uint32_t second = m.state(), third = m.state(),
                            fourth = m.state();
             m.add(from, {.kind = Edge::Kind::Byte, .to = second});

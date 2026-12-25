@@ -1,4 +1,4 @@
-/* rust-run-needs: newer */
+/* rust-run-needs: newer std */
 #![feature(transmutability, adt_const_params)]
 #![allow(dead_code)]
 
