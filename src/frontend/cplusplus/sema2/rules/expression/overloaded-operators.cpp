@@ -535,9 +535,7 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
         operands.set(0, *right);
         operands.set(1, left);
     }
-    auto called =
-        operator_call(at, chosen.function, operands, attempt.sequences,
-                      chosen.rewritten || chosen.reversed);
+    auto called = operator_call(at, chosen, operands, attempt.sequences);
     if (!called)
         return called.failure();
     if (!chosen.rewritten)
@@ -548,12 +546,14 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
     return Optional<Expression>(*result);
 }
 
-/* the call of operator function `f` chosen for `operands`, whose
+/* the call of the operator function `chosen` for `operands`, whose
    conversions are `sequences` */
 Analysed<Expression> ExpressionRules::operator_call(
-    Location at, Function f, const ScratchFrame<Expression> &operands,
-    const ScratchFrame<ConversionSequence> &sequences, bool rewritten)
+    Location at, const Candidate &chosen,
+    const ScratchFrame<Expression> &operands,
+    const ScratchFrame<ConversionSequence> &sequences)
 {
+    Function f = chosen.function;
     ScratchFrame<Type> parameters(context.scratch);
     for (Parameter parameter : f.parameters())
         parameters.append(parameter.type);
@@ -575,7 +575,7 @@ Analysed<Expression> ExpressionRules::operator_call(
        object, the rest its arguments */
     if (f.member_of())
         if (Checked checked = AccessRules(context).accessible(
-                at, f, *operands[0].type().as_class());
+                at, f, *operands[0].type().as_class(), chosen.introduction);
             !checked)
             return checked.failure();
     if (f.member_of() && !f.has_explicit_object()) {
@@ -604,7 +604,7 @@ Analysed<Expression> ExpressionRules::operator_call(
         call =
             Expression(new (context) CallExpression(at, f, converted, assigns));
     }
-    context.mark_operator_syntax(*call, rewritten);
+    context.mark_operator_syntax(*call, chosen.rewritten || chosen.reversed);
     call = call_made(context, *call);
     /* [expr.const]/13: an overloaded operator's call may be immediate */
     if (f.constexpr_kind() != ConstexprKind::Consteval)

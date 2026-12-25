@@ -613,9 +613,10 @@ class ExpressionRules
                                       OperatorForm form,
                                       const OperandOrder &operands);
     Analysed<Expression> as_operator(Analysed<Expression> call);
-    Analysed<Expression> operator_call(
-        Location at, Function f, const ScratchFrame<Expression> &operands,
-        const ScratchFrame<ConversionSequence> &sequences, bool rewritten);
+    Analysed<Expression>
+    operator_call(Location at, const Candidate &chosen,
+                  const ScratchFrame<Expression> &operands,
+                  const ScratchFrame<ConversionSequence> &sequences);
     Analysed<Expression> rewritten_comparison(Location at,
                                               PreprocessingOpOrPunc op,
                                               Candidate chosen,
