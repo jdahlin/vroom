@@ -40,7 +40,7 @@
 #include "frontend/pp/dircache.h"
 #include "common/intern.h"
 #include "common/fail.h"
-#include "frontend/c/keywords.h"
+#include "frontend/lex/keywords.h"
 #include "frontend/pp/pp.h"
 #include "port/job-regions.h"
 #include "common/region.h"

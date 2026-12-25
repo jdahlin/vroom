@@ -1,6 +1,6 @@
 /*
  * Registers the C keyword names (keywords.h) with the identifier interner at
- * start-up, so that they take ids 1..KW_COUNT in order in every tool that
+ * start-up, so that they take ids 1..KwEnd - 1 in order in every tool that
  * links the interner.
  */
 #include <array>
@@ -8,7 +8,7 @@
 
 #include "common/startup.h"
 #include "common/intern.h"
-#include "frontend/c/keywords.h"
+#include "frontend/lex/keywords.h"
 
 namespace cc
 {

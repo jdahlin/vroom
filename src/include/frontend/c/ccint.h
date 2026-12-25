@@ -13,7 +13,7 @@ class PrebuiltFunctions;
 #include "frontend/ast.h"
 #include "common/asan.h"
 #include "common/intern.h"
-#include "frontend/c/keywords.h"
+#include "frontend/lex/keywords.h"
 
 /* ---------------- per-TU state ---------------- */
 

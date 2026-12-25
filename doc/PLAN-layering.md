@@ -1,6 +1,6 @@
 # Modules in layers
 
-Steps LY0-LY8; LY0 is done.  Update a step's status in the last section when it
+Steps LY0-LY8; LY0 and LY1 are done.  Update a step's status in the last section when it
 changes.
 
 Goal: every module depends only on modules below it, a module's internals are
@@ -104,9 +104,10 @@ A file no row of the table matches is an error.  Known violations are in
 that are fixed and adds none.  It sees includes, not calls: a prototype
 written where it does not belong hides an edge, as `pp.h` does for `diag/`.
 
-**LY1. The keywords** to `include/frontend/pp/keywords.h` and
-`frontend/pp/keywords.cpp`.  The ids stay in namespace `cc` in this step; renaming
-them touches 22 files and can follow.
+**LY1. The keywords** to `frontend/lex/` (`include/frontend/lex/keywords.h`), not to
+`pp/` as first planned: they are linked with the lexer, which `pp` and `c` both use.
+The ids stay in namespace `cc`; renaming them touches 22 files and can follow.
+Done.
 
 **LY2. The phase timers** (`phase_counters`, `phase_add`, `emit_nanoseconds`) from
 `driver.h` to `port/`.  `unit-emit.cpp:1172` also declares a
@@ -215,3 +216,6 @@ LY0 done 2026-12-25.  The baseline starts with 36 lines: 24 `above` (15 of them
 `common` on `port`, 4 `c` on `codegen`, 2 `rust` on `cplusplus`, and one each `pp` on
 `c`, `codegen` on `driver`, `c` on `driver`), 9 `internal` (`driver` on 5
 `ppdata-*.inc`, 3 on `ccint.h`, `codegen` on the assembler's `operand.h`) and 3 `io`.
+
+LY1 done 2026-12-25: every object identical but `keywords.cpp`'s, which moved.  35
+lines left in the baseline.

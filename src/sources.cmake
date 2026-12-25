@@ -29,7 +29,7 @@ if(CMAKE_HOST_WIN32)
   list(APPEND port_SRC port/windows/directory.cpp)
 endif()
 set(LIB_SRC ${common_SRC} ${port_SRC})
-set(LEX_SRC frontend/lex/lex.cpp frontend/c/keywords.cpp)
+set(LEX_SRC frontend/lex/lex.cpp frontend/lex/keywords.cpp)
 set(PP_SRC frontend/pp/dircache.cpp driver/declaration-cache.cpp)
 vcc_glob(vir_pass vir/pass/*.cpp)
 set(vir_SRC vir/opcode-table.cpp vir/vir.cpp vir/print.cpp vir/parse.cpp vir/verify.cpp
@@ -39,7 +39,7 @@ set(VIRA_SRC vir/dying-reloads.cpp vir/register-allocation.cpp vir/register-allo
 set(obj_SRC obj/obj.cpp arch/a64/obj/fixup.cpp arch/x64/obj/fixup.cpp platform/linux/elf.cpp
   platform/win/coff.cpp platform/win/unwind.cpp)
 vcc_glob(cc_SRC frontend/c/*.cpp)
-list(REMOVE_ITEM cc_SRC frontend/c/keywords.cpp frontend/c/replay.cpp)
+list(REMOVE_ITEM cc_SRC frontend/c/replay.cpp)
 list(APPEND cc_SRC frontend/c/replay.cpp)
 vcc_glob(driver_SRC driver/*.cpp)
 list(REMOVE_ITEM driver_SRC driver/declaration-cache.cpp)

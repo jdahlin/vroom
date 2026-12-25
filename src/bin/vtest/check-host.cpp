@@ -24,7 +24,7 @@ namespace
 {
 
 constexpr std::array<const char *, 9> skipped = {
-    "src/include/frontend/c/keywords.h",
+    "src/include/frontend/lex/keywords.h",
     "src/frontend/c/token.cpp",
     "src/frontend/c/declaration-specifiers.cpp",
     "src/test/",

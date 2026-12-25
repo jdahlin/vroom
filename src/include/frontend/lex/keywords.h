@@ -1,11 +1,11 @@
 /*
  * The C keywords and the preprocessor's directive and builtin names, with
  * their identifier ids KW_*.  They are interned first, in this order, so the
- * preprocessor and parser can switch on an id.  frontend/c/keywords.cpp
+ * preprocessor and parser can switch on an id.  frontend/lex/keywords.cpp
  * registers the names with the interner at start-up, before any vintern_init.
  */
-#ifndef VCC_FRONTEND_C_KEYWORDS_H
-#define VCC_FRONTEND_C_KEYWORDS_H
+#ifndef VCC_FRONTEND_LEX_KEYWORDS_H
+#define VCC_FRONTEND_LEX_KEYWORDS_H
 
 #include "common/intern.h"
 
@@ -50,7 +50,6 @@ enum {
     KwVaOpt,      /* __VA_OPT__ */
     KwEnd
 };
-#define KW_COUNT (cc::KW_END - 1)
 
 } // namespace cc
 #endif
