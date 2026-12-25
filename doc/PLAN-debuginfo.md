@@ -47,9 +47,13 @@ registers; D3 changes that and measures run time and compile time.
   is in memory at `-O0`, with or without `-g` (the decision above).
   Stockfish, x86-64, `-O0`: `.text` 748 kB -> 940 kB (clang++ 947 kB),
   `bench 16 1 5` 10.4 G -> 12.5 G instructions (clang++ 11.9 G), compiling
-  +0.3 %; `-g` adds 2.6 % at `-O0` and 4.6 % at `-O2`, `.debug_info` at `-O0`
+  +0.3 %; `-g` adds 2.6 % at `-O0` and 2.9 % at `-O2` (more where a unit
+  uses much of the library: 11 % and 17 % measured), `.debug_info` at `-O0`
   2.26 MB (clang++ 1.94 MB).  Left: a pointer to member is an integer or a
-  pair of words, `std::nullptr_t` a `void *`, `char16_t` its underlying type.
+  pair of words, `std::nullptr_t` a `void *`, `char16_t` its underlying type, structured
+  bindings (TODO.md).  `vtest dwarf` compares C++ code with and without `-g`
+  at `-O0` to `-O2` too: the inliner once counted a caller's size
+  differently with debug values (`Editor::rename` moves them now).
 - **D4b, C++ names** (done): namespaces as `DW_TAG_namespace` around
   functions, globals and classes; a class's name with its template arguments
   (types, integers and packs of them; other arguments are `?`) and the

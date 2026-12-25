@@ -201,6 +201,9 @@ class Diagnostics : public SourceReader
     void append_type(DiagnosticText &out, Type type) const;
     /* ... its classes and enumerations named by it (none: as here) */
     Optional<const TypeNaming &> naming;
+    /* a template argument of class type is told with its values, "N<P{1, 2}>"
+       (a message leaves them out, "N<P{...}>") */
+    bool object_arguments_whole = false;
     void append_name(DiagnosticText &out, Name name) const
     {
         size_t length = 0;
@@ -210,6 +213,9 @@ class Diagnostics : public SourceReader
     /* [class.conv.fct]/1: a conversion function's conversion-type-id, after
        `operator`; of another declaration nothing */
     void append_conversion_type(DiagnosticText &out, Declaration d) const;
+    /* a specialization of itself twice, nested, doubles its name at each
+       level: arguments past this many bytes are left out */
+    static constexpr size_t name_bound = 1 << 16;
     /* a specialization's template-argument-list, "<int, 3>" */
     void append_template_arguments(DiagnosticText &out, Specialization s) const;
     /* ... as the type of what `declarator` declares */

@@ -1379,12 +1379,14 @@ Validate: `vtest vlink-msvc-cmdline`, a case with such an object.
 
 ## Found writing sema2's debug information (2026-12-25)
 
-- [ ] **`-g` orders some equal stack slots differently at `-O2`.**  Three of Stockfish's objects (`engine`,
-  `syzygy/tbprobe`, `uci`) and `cxx/run`'s `vir-direct-always-inline-recursive` have two temporaries of one size in each
-  other's place; the instructions and the frame's size are the same.  *Validate:* `.text` of both with and without `-g`.
 - [ ] **A slot nothing uses keeps its place in the frame.**  `struct D { int f(); }; inline int D::f() { return 3; }
   int main() { return D{}.f(); }` at `-O2` has `subq $24, %rsp`: `virbuild_pass_slots_drop_unused` runs only when
   promotion changed the function.  *Validate:* `asm-shape`, no frame in `main`.
+- [ ] **What `-g` still says wrongly or not at all** (review of PR 1645; most of it before sema2 too).  Structured
+  bindings are not described (`auto [x, y] = p;`: clang gives `x` and `y`).  A member function's reference parameter is
+  shown as a pointer, so gdb cannot call it.  An unsigned enumerator above `INT64_MAX` is negative.  A static inline
+  member nothing uses, `this` in an implicit constructor and the size of a variable-length array are missing.
+  `_BitInt(100)` has no type.  *Validate:* `debug-values/classes.cpp`, each printed as from clang's program.
 
 ## C++ layout: Microsoft's vbptr/vtordisp layout for classes with virtual bases (2026-12-13, CodeRabbit on #1315)
 A class with virtual bases keeps the Itanium layout on x86_64-pc-windows-msvc

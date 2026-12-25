@@ -853,7 +853,8 @@ static void debug_array_type_write(DebugWriter *w, cc::AstQualifiedType t)
     debug_children_end(w);
 }
 
-/* a vector: an array that says it is one (GNU's extension) */
+/* a vector: an array that says it is one (GNU's extension), with its size
+   where its lanes do not fill it; one of bool, a bit a lane, as its bytes */
 static void debug_vector_type_write(DebugWriter *w, cc::AstQualifiedType t)
 {
     const cc::Ctype *y = T(w->c, t);
@@ -861,10 +862,19 @@ static void debug_vector_type_write(DebugWriter *w, cc::AstQualifiedType t)
     DebugDie r = debug_die_new(dwarf::DW_TAG_subrange_type, false);
     uint64_t lanes = y->n;
 
+    cc::AstQualifiedType lane = y->base;
+
     if (y->ext)
         lanes = y->ext;
+    if (T(w->c, y->base)->kind == cc::AstTypeBool) {
+        lane = AST_QUALIFIED_TYPE(cc::AstTypeChar, 0);
+        lanes = y->size;
+    }
     debug_die_number(&d, dwarf::DW_AT_GNU_vector, dwarf::DW_FORM_flag, 1);
-    debug_die_type(w, &d, y->base, 0);
+    if (lanes * T(w->c, lane)->size != y->size)
+        debug_die_number(&d, dwarf::DW_AT_byte_size, dwarf::DW_FORM_udata,
+                         y->size);
+    debug_die_type(w, &d, lane, 0);
     debug_die_write(w, &d);
     debug_die_number(&r, dwarf::DW_AT_count, dwarf::DW_FORM_udata, lanes);
     debug_die_write(w, &r);
@@ -967,7 +977,7 @@ static void debug_type_write(DebugWriter *w, cc::AstQualifiedType t,
     } else if (y->kind <= cc::AstTypeFloat128) {
         debug_base_type_write(w, t);
     } else {
-        /* vectors, _BitInt, scalable types: not described yet */
+        /* _BitInt, scalable types: not described yet */
         DebugDie d = debug_die_new(dwarf::DW_TAG_unspecified_type, false);
 
         debug_die_text(&d, dwarf::DW_AT_name, "?", 1);

@@ -151,7 +151,7 @@ void Mangler::value_argument(Type of, ConstantValue held, bool exact)
             *context
                  .declaration(ConstantAddress::from_value(value).declaration())
                  .as_variable();
-        object_value(of, context.specialization(*object.parameter_object()), 1);
+        object_value(of, *object.parameter_object(), 1);
     } else {
         scalar_value(of, held, exact);
     }

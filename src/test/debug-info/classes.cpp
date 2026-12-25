@@ -28,6 +28,21 @@ struct Method {
 };
 
 typedef float four __attribute__((vector_size(16)));
+/* (three lanes take the room of four, a lane of bool a bit) */
+typedef int three __attribute__((ext_vector_type(3)));
+typedef bool eight __attribute__((ext_vector_type(8)));
+three triples[2] = {{1, 2, 3}, {4, 5, 6}};
+eight masks[2] = {{1, 0, 1}, {0, 1}};
+
+/* (two classes, told apart by their arguments' values) */
+struct Literal {
+    int first, second;
+};
+template <Literal V> struct Numbered {
+    int held = V.first * 10 + V.second;
+};
+Numbered<Literal{1, 2}> twelve;
+Numbered<Literal{2, 5}> twenty_five;
 int unseen __attribute__((nodebug)) = 1;
 
 template <class T> __attribute__((noinline)) static T twice(T value)
@@ -78,5 +93,5 @@ int main()
     m.base = 8;
     return work(p, row, m) == 0;
 }
-/* PRINT p row inner.first single.held[0].first plain lanes wide text truth extended thrown total m.base p.whole p.part[0] closure unseen */
-/* WHATIS inner single row wide extended twice<int> work */
+/* PRINT p row inner.first single.held[0].first plain lanes wide text truth extended thrown total m.base p.whole p.part[0] closure unseen triples masks twelve twenty_five sizeof(triples) sizeof(masks) */
+/* WHATIS twelve twenty_five inner single row wide extended twice<int> work */

@@ -10,6 +10,7 @@
 #include "frontend/c/cc.h"
 #include "frontend/cplusplus/basic-type.h"
 #include "lowering.h"
+#include "mangling.h"
 
 #include <array>
 
@@ -45,8 +46,22 @@ void DebugInformation::append_name(DiagnosticText &out,
         made = f->specialization();
     else if (auto v = entity.as_variable())
         made = v->specialization();
-    if (made)
-        context.append_template_arguments(out, *made);
+    if (!made)
+        return;
+    DiagnosticText arguments;
+    Restore<bool> whole(context.object_arguments_whole, true);
+    context.append_template_arguments(arguments, *made);
+    auto c = entity.as_class();
+    if (!c || arguments.size() <= Diagnostics::name_bound) {
+        out.append(arguments);
+        return;
+    }
+    /* (its symbol's name instead, which says what is twice there once) */
+    OwnedBuffer encoding;
+    Mangler(context, encoding.get()).type_name(*c);
+    out.append("<");
+    out.append(encoding.get()->p, encoding.get()->n);
+    out.append(">");
 }
 
 void DebugInformation::append_member_name(DiagnosticText &out,
@@ -506,6 +521,10 @@ uint32_t DebugInformation::local(Variable v, bool parameter)
         return 0;
     size_t length = 0;
     const char *text = context.spelling(name, &length);
+    /* [dcl.struct.bind]/1: the object the bindings are of has no name (which
+       part of it each is, is not told of yet) */
+    if (text[0] == '[')
+        return 0;
     return local(text, length, v.type(), parameter);
 }
 
