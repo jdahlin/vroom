@@ -116,20 +116,50 @@ bool Program::is_plain_enum(const Type &t)
     return is_plain;
 }
 
+Type *Program::number_of(const Adt &a, TypeTable &types)
+{
+    if (a.representation.number)
+        return types.named(a.representation.number);
+    return types.isize;
+}
+
+/* (one may be written with another of the enum's: X = Self::Y as isize) */
+Evaluation Program::number_of_variant(Adt &a, uint32_t v, Type *number,
+                                      Bits &bits)
+{
+    uint32_t from = v;
+    while (from && !a.variants[from].discriminant)
+        from--;
+    Variant &stated = a.variants[from];
+    bits = 0;
+    Evaluation done = Evaluation::Done;
+    if (stated.discriminant && stated.is_numbering) {
+        unit.error(stated.at, "E0391",
+                   "cycle detected when evaluating the discriminant of `%.*s`",
+                   unit.length_of(stated.name), unit.text_of(stated.name));
+        return done;
+    }
+    if (stated.discriminant) {
+        stated.is_numbering = true;
+        done = evaluate_whole(*stated.discriminant, number,
+                              {.module = a.module}, bits);
+        stated.is_numbering = false;
+    }
+    bits += v - from;
+    return done;
+}
+
 void Program::number_variants(Adt &a)
 {
     if (a.is_numbered)
         return;
     a.is_numbered = true;
     int64_t next = 0, least = 0, greatest = 0;
-    Type *number = types.isize;
-    if (a.representation.number)
-        number = types.named(a.representation.number);
+    Type *number = number_of(a, types);
     for (Variant &v : a.variants) {
         if (v.discriminant) {
             Bits bits = 0;
-            if (evaluate_whole(*v.discriminant, number, {.module = a.module},
-                               bits) != Evaluation::Done)
+            if (number_of_variant(a, v.index, number, bits) != Evaluation::Done)
                 unit.unsupported(v.discriminant->at,
                                  "this expression as a discriminant");
             next = static_cast<int64_t>(bits);
@@ -265,8 +295,12 @@ Niche Program::niche_of(Type *t, const Layout &layout)
         if (!t->length)
             return {};
         return layout_of(t->element).niche;
-    case Type::Kind::Tuple:
     case Type::Kind::Closure:
+        /* (a coroutine that has ended has nothing in its captures) */
+        if (t->is_coroutine())
+            return {};
+        [[fallthrough]];
+    case Type::Kind::Tuple:
         return niche_among(layout.variants[0]);
     case Type::Kind::Adt:
         break;
@@ -495,6 +529,8 @@ Layout *Program::laid_out(Type *t)
             fields.append({.type = c.type});
         place_fields(fields, 0, *made, FieldOrder::AlignedFirst);
         variants.append(unit.pool.list(fields));
+        if (t->is_coroutine())
+            lay_out_coroutine(t, variants[0], *made);
         break;
     case Type::Kind::Adt: {
         uint64_t tag_size = 0;
@@ -595,6 +631,13 @@ const Layout &Program::layout_of(Type *t)
                    "recursive type `%.*s` has infinite size",
                    unit.length_of(t->adt->name), unit.text_of(t->adt->name));
         has_infinite_type = true;
+    }
+    if (t->is_coroutine() && t->is_laying_out && !has_infinite_type) {
+        unit.error(t->closure->expression->at, "E0733",
+                   "recursion in an async block requires boxing");
+        has_infinite_type = true;
+        t->layout = unit.pool.make<Layout>();
+        return *t->layout;
     }
     t->is_laying_out = true;
     layout_depth++;

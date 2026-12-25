@@ -383,9 +383,15 @@ void Parser::associated_bounds(PathSegment &s)
     auto *of_trait = unit.pool.make<Path>();
     named->kind = TypeSyntax::Kind::Path;
     named->at = of_trait->at = current.at;
+    if (leading)
+        *of_trait = *leading;
     of_trait->scope = scope;
-    of_trait->segments = unit.pool.list(&s, 1);
-    of_trait->segments[0].bindings = {};
+    OwnedArray<PathSegment> segments;
+    for (const PathSegment &before : of_trait->segments)
+        segments.append(before);
+    segments.append(s);
+    segments.back().bindings = {};
+    of_trait->segments = unit.pool.list(segments);
     named->path = unit.pool.make<Path>();
     named->path->at = current.at;
     named->path->scope = scope;
@@ -469,9 +475,14 @@ Path *Parser::path(bool in_expression)
     } else {
         p->is_global = take(TokenKind::PathSeparator);
     }
-    do
+    const Path *around = leading;
+    do {
+        /* (associated_bounds() names the trait again) */
+        p->segments = unit.pool.list(segments);
+        leading = p;
         segments.append(segment(in_expression));
-    while (take(TokenKind::PathSeparator));
+    } while (take(TokenKind::PathSeparator));
+    leading = around;
     p->segments = unit.pool.list(segments);
     return p;
 }

@@ -228,7 +228,9 @@ static constexpr auto hints = std::to_array<const char *>(
      "ffi_pure", "unstable_feature_bound", "warn_unused", "register_tool",
      "deprecated_safe",
      /* a state machine's jumps, which are the same without */
-     "loop_match", "const_continue"});
+     "loop_match", "const_continue",
+     /* (Parser::is_coroutine_next) */
+     "coroutine"});
 
 /* ... of the compiler's own that a program may have: its tests do */
 static constexpr auto own_hints =
@@ -681,6 +683,8 @@ void Parser::attribute(Attributes &given)
             unit.is_named(name, "rustc_layout_scalar_valid_range_start");
         given.is_promotable =
             given.is_promotable || unit.is_named(name, "rustc_promotable");
+        is_coroutine_next =
+            is_coroutine_next || unit.is_named(name, "coroutine");
         if (!is_hint(unit, name, scope->in_core) && !given.unknown) {
             given.unknown = name;
             given.unknown_at = where;
@@ -1312,6 +1316,7 @@ void Parser::function_parameters(Function *f)
 void Parser::function_qualifiers(Function *f)
 {
     f->is_constant = take(TokenKind::Const);
+    coroutine_next = coroutine_word();
     f->is_unsafe = take(TokenKind::Unsafe);
     if (!take(TokenKind::Extern))
         return;
@@ -1352,8 +1357,12 @@ Function *Parser::function(bool in_block)
     function_parameters(f);
     OwnedArray<TypeSyntax *> found;
     opaques = &found;
+    f->coroutine = coroutine_next;
+    coroutine_next = Coroutine::None;
     if (take(TokenKind::Arrow))
         f->result = type();
+    if (f->coroutine != Coroutine::None)
+        returns_coroutine(f, found);
     f->opaques = unit.pool.list(found);
     opaques = nullptr;
     impl_of = nullptr;
@@ -2279,8 +2288,6 @@ void Parser::trait_members(Trait *t, Members &out)
         }
         Function qualified;
         function_qualifiers(&qualified);
-        if (at(TokenKind::Async))
-            unsupported("an async function");
         Function *f = function(true);
         f->is_unsafe = qualified.is_unsafe;
         f->is_constant = qualified.is_constant || are_constant;
@@ -2454,7 +2461,6 @@ bool Parser::at_item() const
     case TokenKind::Fn:
     case TokenKind::Struct:
     case TokenKind::Enum:
-    case TokenKind::Static:
     case TokenKind::Impl:
     case TokenKind::Trait:
     case TokenKind::Use:
@@ -2467,11 +2473,18 @@ bool Parser::at_item() const
         /* (a block or a closure, else) */
         return after != TokenKind::LeftBrace && after != TokenKind::Move &&
                after != TokenKind::Or && after != TokenKind::OrOr;
+    case TokenKind::Static:
+        return after != TokenKind::Move && after != TokenKind::Or &&
+               after != TokenKind::OrOr;
+    case TokenKind::Async:
+        return after == TokenKind::Fn || after == TokenKind::Unsafe ||
+               after == TokenKind::Extern ||
+               (at_word_token(1, "gen") && ahead(2).kind == TokenKind::Fn);
     case TokenKind::Unsafe:
         return after == TokenKind::Fn || after == TokenKind::Impl ||
                after == TokenKind::Trait || after == TokenKind::Extern;
     default:
-        return at_union() ||
+        return at_union() || (at_word("gen") && after == TokenKind::Fn) ||
                (at_word("macro_rules") && after == TokenKind::Not) ||
                ((at_word("macro") || at_word("auto") || at_word("default")) &&
                 (after == TokenKind::Identifier || after == TokenKind::Trait ||
@@ -2576,6 +2589,7 @@ void Parser::known_item(const Attributes &given)
                                ahead(1).kind == TokenKind::Unsafe);
     if (is_partial)
         advance();
+    coroutine_next = coroutine_word();
     bool is_unsafe = false;
     if (at(TokenKind::Unsafe)) {
         advance();
@@ -2691,9 +2705,6 @@ void Parser::known_item(const Attributes &given)
         advance();
         use_declaration(visible);
         return;
-    case TokenKind::Async:
-        unsupported("an async function");
-        return;
     default:
         break;
     }
@@ -2760,6 +2771,8 @@ void Parser::function_body(Block &into, const Function *function)
     const char *refused = into.refused;
     into = *made;
     into.refused = refused;
+    if (function && function->coroutine != Coroutine::None)
+        coroutine_body(into, *function);
 }
 
 void Parser::constant_value(Constant &of)

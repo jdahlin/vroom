@@ -572,7 +572,7 @@ bool CrateLowering::is_promotable(Expression &e)
         return !e.peeled && !e.callee && is_promotable(*e.left) &&
                is_promotable(*e.right) && !value_has(*e.left, Part::Destructor);
     case Expression::Kind::Closure:
-        return e.type->closure->captures.empty();
+        return e.type->closure->captures.empty() && !e.type->is_coroutine();
     case Expression::Kind::Binary:
         return !e.callee && is_promotable(*e.left) && is_promotable(*e.right);
     case Expression::Kind::Repeat:

@@ -427,7 +427,12 @@ Expression *Parser::postfix(Expression *e)
             } else if (at(TokenKind::Match)) {
                 made = match_expression(e);
             } else if (at(TokenKind::Await)) {
-                unsupported("`.await`");
+                made->kind = Expression::Kind::Await;
+                advance();
+            } else if (at_word("yield")) {
+                made->kind = Expression::Kind::Yield;
+                has_yield = true;
+                advance();
             } else {
                 PathSegment s = segment(true);
                 made->name = s.name;
@@ -575,6 +580,10 @@ Expression *Parser::path_expression()
         leaves->left = binary(precedence::Assign);
         return leaves;
     }
+    if (at_word("yield"))
+        return yield_expression();
+    if (at_coroutine_block())
+        return coroutine_expression();
     if (at_word("do") && unit.is_named(ahead(1).name, "yeet"))
         return yeet();
     /* (`$p { x: 1 }` of a $p:path is no expression) */
@@ -725,6 +734,8 @@ Expression *Parser::loop_expression(const Token &label)
         e->kind = Expression::Kind::While;
         e->left = condition();
     } else if (take(TokenKind::For)) {
+        if (take(TokenKind::Await))
+            return for_await(e, label);
         e->kind = Expression::Kind::For;
         e->pattern = pattern();
         expect(TokenKind::In);
@@ -821,6 +832,16 @@ Expression *Parser::jump()
     return e;
 }
 
+Expression *Parser::yield_expression()
+{
+    Expression *e = make(Expression::Kind::Yield, current.at);
+    advance();
+    has_yield = true;
+    if (!ends_range(current.kind, no_struct))
+        e->left = binary(precedence::Assign);
+    return e;
+}
+
 /* reference.expressions.closure */
 Expression *Parser::closure()
 {
@@ -830,6 +851,8 @@ Expression *Parser::closure()
         return e;
     }
     depth++;
+    const bool is_coroutine = is_coroutine_next, had_yield = has_yield;
+    is_coroutine_next = has_yield = false;
     e->is_move = take(TokenKind::Move);
     OwnedArray<Parameter> parameters;
     if (!take(TokenKind::OrOr)) {
@@ -857,6 +880,9 @@ Expression *Parser::closure()
         e->left = binary(precedence::Assign);
     }
     e->left->ends_temporaries = true;
+    if (is_coroutine || has_yield)
+        e->coroutine = Coroutine::Yielding;
+    has_yield = had_yield;
     depth--;
     return e;
 }
@@ -960,6 +986,14 @@ Expression *Parser::primary()
     case TokenKind::OrOr:
     case TokenKind::Move:
         return closure();
+    case TokenKind::Async:
+        return coroutine_expression();
+    case TokenKind::Static: {
+        advance();
+        Expression *made = closure();
+        made->is_static = true;
+        return made;
+    }
     case TokenKind::Identifier:
     case TokenKind::PathSeparator:
     case TokenKind::Crate:

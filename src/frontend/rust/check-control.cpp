@@ -13,7 +13,7 @@ namespace rust
 Type *Checker::pointer_to(Type *callable)
 {
     callable = TypeTable::known(callable);
-    if (callable->is(Type::Kind::Closure))
+    if (callable->is(Type::Kind::Closure) && !callable->is_coroutine())
         return types.function(callable->closure->parameters,
                               callable->closure->result, {});
     if (!callable->is(Type::Kind::Definition))

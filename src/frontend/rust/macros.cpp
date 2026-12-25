@@ -426,7 +426,9 @@ class MacroSearch
 
   private:
     const MacroRules *imported(const Module *m, Name name, bool only_public);
+    const MacroRules *imported_by(const Import &i, Name name, bool only_public);
     const Module *submodule(const Module *m, Name name);
+    const Module *module_of(const Import &i, uint32_t segments);
     const Module *crate_named(const Module *scope, Name name) const;
     /* (modules that `use` each other) */
     bool gives_up()
@@ -437,6 +439,7 @@ class MacroSearch
 
     const Unit &unit;
     uint32_t steps = 0, depth = 0;
+    OwnedArray<const Import *> followed;
 };
 
 const MacroRules *MacroSearch::in_module(const Module *m, Name name)
@@ -473,30 +476,36 @@ const MacroRules *MacroSearch::imported(const Module *m, Name name,
         return nullptr;
     depth++;
     const MacroRules *found = nullptr;
-    for (const Import *i = m->first_import; i; i = i->next_in_module) {
-        if (found || (!i->all && i->name != name) || gives_up())
-            continue;
-        if (only_public && !i->visibility.is_public())
-            continue;
-        uint32_t segments = i->path->segments.count;
-        const Module *of = nullptr;
-        if (i->all)
-            of = module(*i->path, segments);
-        else if (segments > 1)
-            of = module(*i->path, segments - 1);
-        Name wanted = name;
-        if (!i->all)
-            wanted = i->path->last().name;
-        else if (of == m)
-            continue;
-        /* (`pub use a::*` does not give what a has for its crate only) */
-        if (of && only_public)
-            found = exported(of, wanted);
-        else if (of)
-            found = in_module(of, wanted);
-    }
+    /* (one that is named hides those of a `*`, and is found sooner) */
+    for (const Import *i = m->first_import; i && !found; i = i->next_in_module)
+        if (!i->all && i->name == name && !gives_up())
+            found = imported_by(*i, name, only_public);
+    for (const Import *i = m->first_import; i && !found; i = i->next_in_module)
+        if (i->all && !gives_up())
+            found = imported_by(*i, name, only_public);
     depth--;
     return found;
+}
+
+const MacroRules *MacroSearch::imported_by(const Import &i, Name name,
+                                           bool only_public)
+{
+    if (only_public && !i.visibility.is_public())
+        return nullptr;
+    const uint32_t segments = i.path->segments.count;
+    const Module *of = nullptr;
+    if (i.all)
+        of = module_of(i, segments);
+    else if (segments > 1)
+        of = module_of(i, segments - 1);
+    if (!of || (i.all && of == i.in))
+        return nullptr;
+    if (!i.all)
+        name = i.path->last().name;
+    /* (`pub use a::*` does not give what a has for its crate only) */
+    if (only_public)
+        return exported(of, name);
+    return in_module(of, name);
 }
 
 const Module *MacroSearch::submodule(const Module *m, Name name)
@@ -514,15 +523,28 @@ const Module *MacroSearch::submodule(const Module *m, Name name)
     const Module *found = nullptr;
     for (const Import *i = m->first_import; i; i = i->next_in_module)
         if (!found && !i->all && i->name == name && !gives_up())
-            found = module(*i->path, i->path->segments.count);
+            found = module_of(*i, i->path->segments.count);
     for (const Import *i = m->first_import; i; i = i->next_in_module) {
         if (found || !i->all || gives_up())
             continue;
-        const Module *of = module(*i->path, i->path->segments.count);
+        const Module *of = module_of(*i, i->path->segments.count);
         if (of && of != m)
             found = submodule(of, name);
     }
     depth--;
+    return found;
+}
+
+/* the module that the first segments of its path name; not of one that is
+   looked for on the way there: a `use std::a::*` does not say what std is */
+const Module *MacroSearch::module_of(const Import &i, uint32_t segments)
+{
+    for (const Import *open : followed)
+        if (open == &i)
+            return nullptr;
+    followed.append(&i);
+    const Module *found = module(*i.path, segments);
+    followed.resize(followed.size() - 1);
     return found;
 }
 

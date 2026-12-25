@@ -57,6 +57,15 @@ Value FunctionLowering::load_tag(Type *t, Value address)
 /* its variant's discriminant, as an isize */
 Value FunctionLowering::discriminant(Type *t, Value address)
 {
+    if (t->is_coroutine())
+        program.layout_of(t);
+    if (t->is_coroutine()) {
+        const ClosureType &c = *t->closure;
+        return b.convert(
+            load_scalar(c.state_scalar,
+                        b.offset(address, static_cast<int64_t>(c.state))),
+            Scalar::U32, Scalar::I64);
+    }
     if (!t->is(Type::Kind::Adt) || !t->adt->is_enum || t->adt->variants.empty())
         return size_constant(0);
     const Layout &layout = program.layout_of(t);
@@ -73,7 +82,12 @@ Value FunctionLowering::local_slot(Local *local)
 {
     if (local->slot_of != self) {
         local->slot_of = self;
-        local->slot = slot_of(local->type);
+        /* (it may get its value in a block of its scope) */
+        const Layout &layout = program.layout_of(local->type);
+        if (local->is_late && layout.size)
+            local->slot = b.slot(layout.size, layout.align);
+        else
+            local->slot = slot_of(local->type);
     }
     return local->slot;
 }

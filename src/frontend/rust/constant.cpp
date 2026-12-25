@@ -387,6 +387,12 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
         done = evaluate_binary(e, type, in, bits);
         break;
     case Expression::Kind::Cast: {
+        uint32_t variant = 0;
+        if (Adt *a = enum_of_path(*e.left, variant)) {
+            done = number_of_variant(*a, variant, number_of(*a, types), bits);
+            bits = integer_wrapped(bits, *type);
+            break;
+        }
         Type *from = stated_type(*e.left, in);
         if (!from)
             from = types.i32;
@@ -460,6 +466,25 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
     }
     depth--;
     return done;
+}
+
+/* the enum whose variant without fields e names */
+Adt *Program::enum_of_path(const Expression &e, uint32_t &variant)
+{
+    if (e.kind != Expression::Kind::Path || e.path->of ||
+        e.path->segments.count < 2)
+        return nullptr;
+    const uint32_t segments = e.path->segments.count - 1;
+    const Resolved r = unit.resolve(*e.path, segments, Namespace::Type, true);
+    if (!r.found || r.next != segments || !r.found->adt ||
+        !r.found->adt->is_enum)
+        return nullptr;
+    for (const Variant &v : r.found->adt->variants)
+        if (v.name == e.path->last().name && v.fields.empty()) {
+            variant = v.index;
+            return r.found->adt;
+        }
+    return nullptr;
 }
 
 Constant *Program::constant_of_path(const Path &path)

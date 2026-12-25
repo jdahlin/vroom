@@ -249,6 +249,9 @@ class Program
     bool meets_packed = false;
     /* the enum's discriminants numbered and its tag chosen */
     void number_variants(Adt &a);
+    /* the discriminant of a's variant v, as `number` */
+    Evaluation number_of_variant(Adt &a, uint32_t v, Type *number, Bits &bits);
+    static Type *number_of(const Adt &a, TypeTable &types);
     /* an enum whose variants have no fields: kept as its tag alone */
     static bool is_plain_enum(const Type &t);
 
@@ -340,6 +343,7 @@ class Program
                               Bits &bits);
     /* what runs them; null: nothing does */
     CrateLowering *lowering = nullptr;
+    Adt *enum_of_path(const Expression &e, uint32_t &variant);
     Constant *constant_of_path(const Path &path);
     /* T::NAME, for a path to one or a type and its name; false: none */
     bool associated_constant(const Path &path, const Environment &in,
@@ -406,7 +410,19 @@ class Program
           *from_trait = nullptr, *discriminant_trait = nullptr,
           *pointee_trait = nullptr, *dereference_trait = nullptr,
           *dereference_mutable_trait = nullptr, *drop_trait = nullptr,
-          *index_trait = nullptr, *index_mutable_trait = nullptr;
+          *index_trait = nullptr, *index_mutable_trait = nullptr,
+          *future_trait = nullptr, *into_future_trait = nullptr,
+          *async_iterator_trait = nullptr, *coroutine_trait = nullptr,
+          *unpin_trait = nullptr;
+    /* AsyncFn, AsyncFnMut and AsyncFnOnce, by Use */
+    std::array<Trait *, 3> async_calls{};
+    /* the coroutine that a call which takes the async closure makes: it has
+       what the other calls' borrow from the closure.  The same as theirs, if
+       that is nothing */
+    Type *once_made(Type *closure);
+    List<Capture> captures_of_once(const Type *closure,
+                                   const ClosureType &made);
+    bool is_resuming(const Type &definition) const;
     /* the trait of an operator, by Operator, and of the one that assigns */
     static constexpr size_t operator_count = 10;
     std::array<Trait *, operator_count> operators{}, assigning{};
@@ -447,6 +463,11 @@ class Program
                        bool &is_ambiguous);
     bool parts_satisfy(Type *t, const Trait &trait, uint32_t derive);
     Match is_callable(const TraitRef &wanted, bool commits);
+    bool is_resumed_by(const Type &t, const Trait &trait) const;
+    Match match_resumed(const TraitRef &wanted, bool commits);
+    Match is_async_callable(const TraitRef &wanted, bool commits);
+    Type *async_result(const TraitRef &from, Name name);
+    TraitRef plain_call(const TraitRef &wanted) const;
     TraitRef with_self(const TraitRef &of, Type *self);
     bool match_impl(Impl &i, const TraitRef &wanted, List<Type *> &arguments);
     /* from, or the supertrait of it that declares the type */
@@ -459,6 +480,8 @@ class Program
     List<Type *> complete(const Trait &t, OwnedArray<Type *> &arguments,
                           bool uses_defaults);
     Layout *laid_out(Type *t);
+    void lay_out_coroutine(Type *t, const List<FieldLayout> &captures,
+                           Layout &made);
     Niche niche_of_scalar(const Adt &a, Type *field);
     Niche niche_among(const List<FieldLayout> &fields);
     Niche niche_of(Type *t, const Layout &layout);

@@ -159,9 +159,26 @@ struct ClosureType {
     uint32_t number = 0;   /* among those in it */
     List<Type *> parameters;
     Type *result = nullptr;
+    /* a coroutine's: what it gives each time it stops, and what `yield` is
+       then.  result is what it ends with */
+    Coroutine coroutine = Coroutine::None;
+    Type *yielded = nullptr, *resumed = nullptr;
+    /* ... where its captures are, and the number that says where it goes on;
+       both are known before its body is made, its size is not */
+    List<FieldLayout> placed;
+    uint64_t state = 0;
+    codegen::gen::Scalar state_scalar{};
+    uint32_t stops = 0; /* how many places it stops at, or more */
+    bool is_made = false;
     /* what is found once its body's types are known */
     bool has_captures = false;
     List<Capture> captures;
+    bool is_erased = false; /* ... and are those of the instance */
+    /* an async closure's: Program::once_made(), and the function that makes
+       one */
+    Type *once = nullptr;
+    uint32_t once_symbol = 0;
+    bool is_once = false; /* it is one's `once` */
     /* Read: it is Fn; Write: FnMut; Move: FnOnce */
     Use use = Use::Read;
     Type *next = nullptr; /* Expression::closure_types */
@@ -271,6 +288,10 @@ struct Type {
     /* an opaque type's: where its bounds are written */
     const Environment *bounds_in = nullptr;
 
+    bool is_coroutine() const
+    {
+        return kind == Kind::Closure && closure->coroutine != Coroutine::None;
+    }
     bool is(Kind k) const
     {
         return kind == k;

@@ -271,6 +271,8 @@ enum class Op : uint8_t {
         119, /* i16 lanes, signed, clamped to 0..255: the 8 bytes of an f64 */
     X86GatherMask =
         120, /* x86-64: x86gather of the lanes whose sign bit in c is set, the others 0 */
+    Suspend =
+        121, /* returns; the next call goes on in block a (a terminator; SPEC-vir.md 8.9) */
     TargetFirst = 128, /* 128-255: target instructions introduced by lowering */
 };
 inline constexpr uint32_t op_count = 256;

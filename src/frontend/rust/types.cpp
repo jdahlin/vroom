@@ -654,6 +654,8 @@ void TypeTable::write_closure(const Type &t, OwnedArray<char> &out)
             write(out, c.constant->name);
         }
         write(out, "::{{closure}}");
+        if (c.is_once)
+            write(out, "::{{call_once}}");
         return;
     }
     const Place place = unit.place_of(c.expression->at);

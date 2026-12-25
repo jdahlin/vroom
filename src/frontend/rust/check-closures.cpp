@@ -23,6 +23,7 @@ Type *Checker::closure_type(Expression *e)
                                       .constant = checked_constant,
                                       .outer = closure,
                                       .number = closures.size(),
+                                      .coroutine = e->coroutine,
                                       .next = e->closure_types});
     return e->closure_types;
 }
@@ -34,10 +35,13 @@ bool Checker::expects_call(const List<Path *> &bounds, Type *of,
 {
     for (const Path *bound : bounds) {
         const Trait *t = unit.trait_of_path(*bound);
-        if (!t || t->marker != Marker::Callable)
+        const bool is_async = t && t->marker == Marker::AsyncCallable;
+        if (!is_async && (!t || t->marker != Marker::Callable))
             continue;
         TraitRef wanted = program.convert_trait(*bound, of, in, false);
         out.parameters = TypeTable::known(wanted.arguments[1])->arguments;
+        if (is_async)
+            return true;
         for (const TypeBinding &binding : bound->last().bindings)
             out.result = program.convert(*binding.type, in);
         return true;
@@ -112,8 +116,10 @@ Type *Checker::check_closure(Expression *e, Type *expected)
     Type *made = closure_type(e);
     ClosureType &c = *made->closure;
     closures.append(made);
-    c.has_captures = false;
+    c.has_captures = c.is_erased = false;
     c.captures = {};
+    c.once = nullptr;
+    c.stops = 0;
     SignatureTypes wanted;
     if (!expected_call(expected, wanted) ||
         wanted.parameters.count != e->parameters.count)
@@ -145,6 +151,13 @@ Type *Checker::check_closure(Expression *e, Type *expected)
         irrefutable.append(p.pattern);
     }
     c.parameters = unit.pool.list(parameters);
+    c.yielded = c.resumed = types.unit_type;
+    if (c.coroutine != Coroutine::None && c.coroutine != Coroutine::Async)
+        c.yielded = types.unknown();
+    if (c.coroutine != Coroutine::None && !c.parameters.empty())
+        c.resumed = c.parameters[0];
+    if (c.coroutine != Coroutine::None && c.parameters.count > 1)
+        unit.error(e->at, "E0628", "too many parameters for a coroutine");
     result = wanted.result;
     if (e->annotation) {
         result = program.convert(*e->annotation, environment);
@@ -185,6 +198,9 @@ void Checker::settle_results()
     /* (`|| panic!()`) */
     for (const Type *t : closures) {
         const ClosureType &c = *t->closure;
+        if (c.coroutine != Coroutine::None &&
+            TypeTable::known(c.yielded)->is(Type::Kind::Unknown))
+            static_cast<void>(types.unify(c.yielded, types.unit_type));
         if (TypeTable::known(c.result)->is_open() &&
             TypeTable::known(c.expression->left->type)->is(Type::Kind::Never))
             static_cast<void>(types.unify(c.result, otherwise));
@@ -216,6 +232,14 @@ class CaptureWalk
     }
 
   private:
+    /* a variable of the closure's, or of one in it */
+    bool is_own(const Local &local) const
+    {
+        for (const Type *t = local.closure; t; t = t->closure->outer)
+            if (t == closure)
+                return true;
+        return false;
+    }
     void capture(Local *local, const PlaceStep *steps, uint32_t count, Use use);
     /* what the patterns leave of a value of type t, which the closure takes,
        has a destructor */
@@ -279,10 +303,12 @@ void CaptureWalk::capture(Local *local, const PlaceStep *steps, uint32_t count,
 {
     if (moves)
         return;
-    for (const Type *t = local->closure; t; t = t->closure->outer)
-        if (t == closure)
-            return;
+    if (is_own(*local))
+        return;
     ClosureType &c = *closure->closure;
+    /* (a parameter of the call that made it is its own) */
+    if (c.expression->has_parameters_of && local->closure == c.outer)
+        count = 0;
     uint32_t length = 0, first_pointer = count, last_shared = 0;
     const Type *t = TypeTable::known(local->type);
     for (; length < count; length++) {
@@ -458,7 +484,8 @@ void CaptureWalk::require_whole(const Expression *matched, Use use,
         !is_place(matched) || !leaves_part(matched->type, patterns))
         return;
     OwnedArray<PlaceStep> steps;
-    if (place_of(program, *matched, 0, steps))
+    const Local *local = place_of(program, *matched, 0, steps);
+    if (local && !is_own(*local))
         program.unit.unsupported(matched->at,
                                  "a closure's pattern that leaves a part with "
                                  "a destructor");
@@ -759,6 +786,8 @@ void CaptureWalk::run()
     for (Type *&t : c.parameters)
         t = program.types.resolve(t, true);
     c.result = program.types.resolve(c.result, true);
+    c.yielded = program.types.resolve(c.yielded, true);
+    c.resumed = program.types.resolve(c.resumed, true);
     c.use = Use::Read;
     value(c.expression->left);
     OwnedArray<Capture> captures;
@@ -778,6 +807,10 @@ void CaptureWalk::run()
         }
         capture.is_reference =
             !c.expression->is_move && capture.use != Use::Move;
+        /* (the call that made it is over when it runs) */
+        if (c.expression->has_parameters_of &&
+            capture.local->closure == c.outer)
+            capture.is_reference = false;
         capture.type = t;
         if (capture.is_reference)
             capture.type =
@@ -785,6 +818,55 @@ void CaptureWalk::run()
     }
     c.captures = program.unit.pool.list(captures);
     c.has_captures = true;
+    /* (one that is called once is gone when what it made runs) */
+    const Expression &made = *c.expression->left;
+    if (made.has_parameters_of && c.use == Use::Move) {
+        find_first(made.type);
+        ClosureType &inner = *TypeTable::known(made.type)->closure;
+        inner.captures = program.captures_of_once(closure, inner);
+    }
+}
+
+/* what of the closure's the coroutine that a call of it makes has, if the
+   call takes the closure: all, and the parameters */
+List<Capture> Program::captures_of_once(const Type *closure,
+                                        const ClosureType &made)
+{
+    OwnedArray<Capture> all;
+    for (const Capture &capture : closure->closure->captures)
+        all.append(capture);
+    for (const Capture &capture : made.captures)
+        if (capture.local->closure == closure)
+            all.append(capture);
+    return unit.pool.list(all);
+}
+
+Type *Program::once_made(Type *closure)
+{
+    ClosureType &c = *closure->closure;
+    Type *made = TypeTable::known(c.result);
+    if (!c.expression->left->has_parameters_of || !c.is_erased ||
+        c.use == Use::Move)
+        return made;
+    if (c.once)
+        return c.once;
+    bool borrows = false;
+    for (const Capture &capture : made->closure->captures) {
+        borrows = borrows || (capture.is_reference && capture.use != Use::Read);
+        for (const Capture &from : c.captures)
+            borrows = borrows || (capture.is_reference && !from.is_reference &&
+                                  from.local == capture.local &&
+                                  !from.type->is(Type::Kind::Reference));
+    }
+    c.once = made;
+    if (borrows) {
+        ClosureType once = *made->closure;
+        once.captures = captures_of_once(closure, once);
+        once.is_made = false;
+        once.is_once = true;
+        c.once = types.closure(once);
+    }
+    return c.once;
 }
 
 void find_moves(Program &program, Expression *e, const Block *block,
@@ -830,7 +912,8 @@ void Checker::finish_closure_use(Expression *e)
                 unsatisfied(e->at, {.trait = wanted});
         }
     }
-    if (e->kind != Expression::Kind::Call || e->variant || e->callee)
+    if (e->kind != Expression::Kind::Call || e->variant || e->callee ||
+        e->async_call)
         return;
     uint32_t count = 0;
     Type *f = peel(e->left->type, count);

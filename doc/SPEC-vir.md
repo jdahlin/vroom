@@ -732,6 +732,28 @@ personality routine in `personality` and may use:
   invokes and the type table from the catch clauses; `ehtypeid` is the type's
   index there.  The interpreter (section 13) does not run them.
 
+8.9 **Coroutines.**  A function that stops in the middle and goes on at the
+next call is built with
+
+| # | Op | a | b | c | Meaning |
+|---|---|---|---|---|---|
+| 121 | `suspend` | # block | @x slots | - | A terminator: return nothing; the next call goes on in block `a`.  `extra[b]` = n, then n slots whose content is not needed there |
+
+- `coroutine_split()` (`vir/coroutine.h`) takes the function, canonical and as
+  the front end built it, and leaves none: a `suspend` becomes a store of a
+  number and a `ret`, and the function begins with a `switch` on that number.
+  No pass, interpreter or lowering meets a `suspend`.
+- The function's first parameter is the address of its **frame**, memory that
+  its callers keep and may move while it stands still, unless something in it
+  has the address of something else there; that is the front end's to know.
+- The parameters are those of the call that runs.  One used behind a `suspend`
+  is the new call's, not the one's before.
+- In the frame are the number, the values that are used behind a `suspend`
+  they are defined before, and the slots that may have something there which is
+  read: a slot whose address is known to nothing outside the function is kept
+  only if it is read again before it is written whole.  The frame's size is
+  known only then, so what has a coroutine in it is laid out after it.
+
 ## 9. ABI signatures
 
 9.1 A **signature** describes how a function type is passed on the target. It

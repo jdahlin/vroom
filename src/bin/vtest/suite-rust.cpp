@@ -9,7 +9,8 @@
  * own sources are compiled (src/scripts/fetch-testsuites.sh rust-src); a
  * program with `rust-run-needs: core` runs only then, and one with
  * `rust-run-needs: std` only if the crates that std uses are there as well;
- * one with `rust-run-needs: newer std` needs those of 1.97, not of 1.49.
+ * one with `rust-run-needs: newer std` needs those of 1.97, not of 1.49, and
+ * one with `rust-run-needs: newer` runs without the library or with 1.97's.
  * `rust-run-target: x86_64` keeps a program to one target's CPU.
  * `rust-run-edition: 2021` is passed as --edition, and the words of
  * `rust-run-flags: ...` as they are, and `rust-run-with: PATH` is a C file of
@@ -56,19 +57,20 @@ void collect_rust_run(const Host &h, const Options &o, Collected *out)
         char *flags = directive_text(source, "rust-run-flags");
         const char *with = directive_text(source, "rust-run-with");
         const bool needs_std = needs && strstr(needs, "std");
+        const bool needs_newer = needs && !strcmp(needs, "newer");
         free(source);
         const char *sysroot = nullptr;
         for (int k = 0; k < o.vflags.n; k++)
             if (!strncmp(o.vflags.v[k], "--sysroot=", strlen("--sysroot=")))
                 sysroot = o.vflags.v[k] + strlen("--sysroot=");
-        if (needs && !sysroot) {
+        if (needs && !needs_newer && !sysroot) {
             collector.drop(text_format("%s: needs core's sources", stem));
             continue;
         }
         const char *crate = "vendor/hashbrown/src/lib.rs";
         if (needs && strstr(needs, "newer"))
             crate = "library/vendor/hashbrown-0.17.1/src/lib.rs";
-        if (needs_std &&
+        if ((needs_std || (needs_newer && sysroot)) &&
             access(text_format("%s/lib/rustlib/src/rust/%s", sysroot, crate),
                    R_OK)) {
             collector.drop(text_format("%s: needs std's crates", stem));

@@ -1,0 +1,14 @@
+vtest-expect exit=0
+drop b
+drop own
+drop a
+drop c
+not called
+drop a
+drop b
+drop c
+panics
+drop b
+drop a
+drop c
+true

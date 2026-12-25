@@ -376,6 +376,12 @@ Symbol CrateLowering::callable_symbol(Type *definition)
         return definition->symbol;
     vir::ContextScope inner;
     definition->symbol = private_function(".Lcall.%u");
+    if (program.is_resuming(*definition)) {
+        lower_body(definition, definition->symbol, Role::Resuming,
+                   program.lowered_signature(definition),
+                   definition->function->at);
+        return definition->symbol;
+    }
     lower_body(definition, definition->symbol, Role::Callable,
                program.callable_signature(definition),
                definition->function->at);
@@ -410,7 +416,16 @@ void FunctionLowering::run_callable(Type *definition,
     OwnedArray<Value> arguments;
     List<Type *> parameters = tuple->arguments;
     Value callee;
-    if (of->is(Type::Kind::Closure)) {
+    const bool is_async =
+        definition->function->trait->marker == Marker::AsyncCallable;
+    if (is_async && program.takes_value(*definition->function) &&
+        of->is(Type::Kind::Closure) &&
+        program.once_made(of) != of->closure->result) {
+        dropped = nullptr;
+        callee = b.symbol_address(crate.once_symbol(of));
+        parameters = program.closure_signature(of).parameters;
+        arguments.append(at);
+    } else if (of->is(Type::Kind::Closure)) {
         callee = b.symbol_address(crate.closure_symbol(of));
         const SignatureTypes own = program.closure_signature(of);
         parameters = own.parameters;

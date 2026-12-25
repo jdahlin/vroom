@@ -1373,10 +1373,13 @@ void Checker::erase_closures()
         for (Type *&parameter : c.parameters)
             parameter = types.erase(parameter);
         c.result = types.erase(c.result);
+        c.yielded = types.erase(c.yielded);
+        c.resumed = types.erase(c.resumed);
         for (Capture &capture : c.captures) {
             capture.type = types.erase(capture.type);
             capture.held->type = types.erase(capture.held->type);
         }
+        c.is_erased = true;
     }
 }
 
@@ -1405,7 +1408,8 @@ void Checker::erase()
         local->type = types.erase(local->type);
     for (Expression *e : expressions) {
         /* f() of an F: Fn() that stands for a function or references to one */
-        if (e->kind != Expression::Kind::Call || e->callee || e->variant)
+        if (e->kind != Expression::Kind::Call || e->callee || e->variant ||
+            e->async_call)
             continue;
         Expression *f = e->left;
         uint32_t count = 0;

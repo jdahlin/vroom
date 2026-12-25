@@ -30,6 +30,9 @@ static constexpr auto lang_markers = std::to_array<MarkerRow>({
     {.name = "fn", .marker = Marker::Callable},
     {.name = "fn_mut", .marker = Marker::Callable},
     {.name = "fn_once", .marker = Marker::Callable},
+    {.name = "async_fn", .marker = Marker::AsyncCallable},
+    {.name = "async_fn_mut", .marker = Marker::AsyncCallable},
+    {.name = "async_fn_once", .marker = Marker::AsyncCallable},
 });
 /* the stand-in's own */
 static constexpr auto markers = std::to_array<MarkerRow>({
@@ -190,6 +193,13 @@ Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit, *this)
     discriminant_trait = lang_trait("discriminant_kind");
     into_iterator_trait = core_trait("IntoIterator");
     from_trait = core_trait("From");
+    future_trait = lang_trait("future_trait");
+    into_future_trait = core_trait("IntoFuture");
+    async_iterator_trait = lang_trait("async_iterator");
+    coroutine_trait = lang_trait("coroutine");
+    unpin_trait = lang_trait("unpin");
+    async_calls = {lang_trait("async_fn"), lang_trait("async_fn_mut"),
+                   lang_trait("async_fn_once")};
     equal_trait = lang_trait("eq");
     compare_trait = lang_trait("partial_ord");
     clone_trait = lang_trait("clone");
@@ -358,7 +368,8 @@ Type *Program::type_of_item(const Definitions &d, const PathSegment &s,
     }
     a.converting = true;
     Environment of{.inner = a.generics,
-                   .arguments = arguments_of(s, a.generics, in)};
+                   .arguments = arguments_of(s, a.generics, in),
+                   .module = a.module};
     Type *t = convert(*a.type, of);
     a.converting = false;
     return t;
@@ -773,6 +784,13 @@ Type *Program::implementation_of(Type *definition)
     TraitRef wanted{
         .trait = f.trait,
         .arguments = {.items = definition->arguments.items, .count = outer}};
+    if (const Type *of = TypeTable::known(wanted.self());
+        of->is_coroutine() && is_resumed_by(*of, *f.trait)) {
+        /* (a function that the trait gives) */
+        if (is_resuming(*definition))
+            return nullptr;
+        return definition;
+    }
     if (find_impl(wanted, false, found) != Match::One)
         return nullptr;
     Function *own = function_in(*found.impl, f);

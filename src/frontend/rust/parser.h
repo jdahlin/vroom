@@ -408,12 +408,29 @@ class Parser
     /* <T as Trait>::Name: A, of each Trait<Name: A> in the bounds of a T that
        are being read */
     OwnedArray<Predicate> *of_associated = nullptr;
+    /* the path that is being read, up to the segment that is next */
+    const Path *leading = nullptr;
     TypeSyntax *bounded_type = nullptr;
     /* the function whose parameters or result is being read: what an `impl A`
        there is */
     void defined_by(const Attributes &given, Function *f, Constant *c);
     Function *impl_of = nullptr;
     OwnedArray<TypeSyntax *> *opaques = nullptr;
+    /* what stands before the `fn` that is next */
+    Coroutine coroutine_next = Coroutine::None;
+    /* the closure that is next has the attribute #[coroutine]; the one that is
+       being read has a `yield` */
+    bool is_coroutine_next = false, has_yield = false;
+    Coroutine coroutine_word();
+    bool at_coroutine_block() const;
+    bool at_word_token(uint32_t n, const char *word) const;
+    Expression *coroutine_expression();
+    Expression *yield_expression();
+    Expression *for_await(Expression *loop, const Token &label);
+    void returns_coroutine(Function *f, OwnedArray<TypeSyntax *> &found);
+    void coroutine_body(Block &into, const Function &f);
+    Pattern *binding_of(Name name, Location at);
+    Expression *path_to(Name name, Location at);
     /* only to find where a fragment ends: blocks and calls are passed over,
        and nothing is defined */
     bool is_last = false; /* no macro is defined any more */

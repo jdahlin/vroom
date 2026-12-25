@@ -596,6 +596,10 @@ struct Parameter {
 /* how a closure uses a variable of the function around it, the least first */
 enum class Use : uint8_t { Read, Write, Move };
 
+/* what a closure's body is, if it can stop in the middle: `async { }`,
+   `gen { }`, `async gen { }`, and #[coroutine] || { } */
+enum class Coroutine : uint8_t { None, Async, Gen, AsyncGen, Yielding };
+
 /* offset_of!(of, a.b): each part a Field without a left */
 struct FieldOffset {
     TypeSyntax *of = nullptr;
@@ -645,6 +649,8 @@ struct Expression {
         Try,
         Closure,  /* |parameters| -> annotation { left } */
         Constant, /* const { left } */
+        Await,    /* left.await */
+        Yield,    /* yield left */
     };
     Kind kind = Kind::Tuple;
     Operator op = Operator::Add;
@@ -653,7 +659,12 @@ struct Expression {
     bool is_inclusive = false;
     bool is_parenthesized = false;
     bool is_move = false; /* a closure's */
-    bool is_raw = false;  /* a Borrow that is &raw */
+    /* a closure's; one that is no coroutine is `async |a| { }` if its value is
+       one that has_parameters_of it */
+    Coroutine coroutine = Coroutine::None;
+    bool has_parameters_of = false;
+    bool is_static = false; /* a coroutine's: it stays where it is */
+    bool is_raw = false;    /* a Borrow that is &raw */
     /* (or the Break that is all of its body) */
     bool is_labeled_block = false; /* a Loop that is one */
     bool is_try_block = false;     /* ... that is `try { }`, or its Break */
@@ -716,6 +727,8 @@ struct Expression {
     bool is_reborrowed = false;
     Use calls_by = Use::Read;   /* the callee of a call through a Fn trait */
     bool copies_callee = false; /* a call of a closure: of a copy of it */
+    /* a call by a bound AsyncFn, which gives what that trait's type is */
+    const Trait *async_call = nullptr;
     /* a temporary that lives as long as the variable of the `let` around it */
     bool is_extended = false;
     /* an If or a Match, whose branches may have such temporaries */
@@ -802,7 +815,11 @@ struct Function {
     Generics generics;
     List<Parameter> parameters;
     TypeSyntax *result = nullptr; /* null: () */
-    List<TypeSyntax *> opaques;   /* the result's `impl A` */
+    /* `async fn` and the like: it returns one, which takes its parameters by
+       these patterns */
+    Coroutine coroutine = Coroutine::None;
+    List<Pattern *> taken;
+    List<TypeSyntax *> opaques; /* the result's `impl A` */
     /* the instance that its body was checked for last */
     const Type *checked_for = nullptr;
     Block *body = nullptr;
@@ -870,6 +887,7 @@ struct Variant {
     Shape shape = Shape::Unit;
     List<FieldSyntax> fields;
     Expression *discriminant = nullptr;
+    bool is_numbering = false; /* that is being evaluated */
     int64_t value = 0;
     uint32_t index = 0;
     Adt *adt = nullptr;
@@ -968,7 +986,8 @@ enum class Marker : uint8_t {
     Always, /* Send, Sync, an auto trait */
     Sized,
     Copy,
-    Callable, /* Fn, FnMut, FnOnce */
+    Callable,      /* Fn, FnMut, FnOnce */
+    AsyncCallable, /* AsyncFn, AsyncFnMut, AsyncFnOnce */
     Tuple,
     FunctionPointer,
     Integer,

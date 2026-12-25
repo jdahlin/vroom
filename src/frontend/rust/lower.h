@@ -16,6 +16,7 @@
 
 #include "checker.h"
 #include "object.h"
+#include "vir/coroutine.h"
 #include "vir/interpret.h"
 
 namespace rust
@@ -203,12 +204,29 @@ class CrateLowering
     void check_unused(Function &f);
     void make_closures(Checker &with);
     void make_closure(Type *closure);
+
+  public:
+    Symbol once_symbol(Type *closure);
+    /* the coroutine's body, and with it how much it keeps */
+    void make_coroutine(Type *coroutine, vir::CoroutineFrame &frame);
+
+  private:
     /* an instance's function, a closure's, one of the Fn traits' for what has
        no impl (callable_symbol), one that drops a value, or one that calls
        an instance that is told where from (function_symbol) */
-    enum class Role : uint8_t { Function, Closure, Callable, Drop, Untracked };
+    enum class Role : uint8_t {
+        Function,
+        Closure,
+        Once, /* the async closure's, if the call takes it */
+        Callable,
+        Drop,
+        Untracked,
+        Coroutine, /* a coroutine's body (lower-coroutines.cpp) */
+        Resuming   /* the trait's function that runs it */
+    };
     void lower_body(Type *of, Symbol symbol, Role role,
-                    const SignatureTypes &types, Location at);
+                    const SignatureTypes &types, Location at,
+                    vir::CoroutineFrame *frame = nullptr);
 
     Checker checker;
     OwnedArray<Type *> pending;
@@ -369,6 +387,11 @@ class FunctionLowering
     }
     void run(const SignatureTypes &signature);
     void run_closure(const SignatureTypes &signature);
+    void run_coroutine();
+    bool makes_once = false;
+    void run_once(const SignatureTypes &signature);
+    void run_resuming(Type *definition, const SignatureTypes &signature);
+    static void coroutine_signature(Signature &signature);
     /* calls the value of type `of` at its first parameter with the elements
        of the tuple that is the second */
     void run_callable(Type *definition, const SignatureTypes &signature);
@@ -516,6 +539,39 @@ class FunctionLowering
     void return_value(Value v);
     void open_loop(LoopTarget &target, const Expression *e);
     void lower_body(LoopTarget &target, const Expression *e);
+
+    /* ---- coroutines (lower-coroutines.cpp) ---- */
+    /* what a coroutine's body is called with */
+    struct Resumption {
+        Value frame, given, out;
+        Value how; /* not 0: it is dropped */
+        /* what it writes to `out` */
+        Type *type = nullptr;
+    };
+    Resumption resumption;
+    struct Slot {
+        Value address;
+        uint64_t size = 0;
+        uint32_t align = 0;
+        bool is_free = false;
+    };
+    OwnedArray<Slot> slots;
+    Value make_slot(uint64_t size, uint32_t align);
+    void release_slots(size_t first);
+    void set_state(uint32_t state);
+    void suspend();
+    Value is_dropping();
+    Type *resumed_type(Type *coroutine);
+    void write_variant(Type *t, uint32_t variant, Type *payload, Value v,
+                       Value at);
+    void write_yielded(Type *payload, Value v);
+    void write_pending();
+    void write_end(Value v);
+    void finish_coroutine(Value v);
+    void hold_captures(Value from);
+    Value evaluate_await(Expression *e, Value into);
+    Value evaluate_yield(Expression *e, Value into);
+    void drop_coroutine(Type *t, Value address);
 
     /* ---- patterns (lower-patterns.cpp) ---- */
     /* binds p's variables to what is at address, of type t, or goes to no */

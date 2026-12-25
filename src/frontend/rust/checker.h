@@ -264,6 +264,9 @@ class Checker
     bool expects_argument(const Environment &in, Type *expected,
                           SignatureTypes &out);
     Type *check_closure(Expression *e, Type *expected);
+    Type *check_await(Expression *e);
+    Type *call_async(Expression *e, uint32_t count, Type *t);
+    Type *check_yield(Expression *e);
     void settle_results();
     void find_captures();
     void finish_closure_use(Expression *e);

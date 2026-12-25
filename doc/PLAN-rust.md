@@ -269,11 +269,12 @@ not asked for): `macro` items, trait aliases, `auto trait` and negative impls,
 takes stack.
 
 rustc 1.97's own tests of `tests/ui` that are to run (`//@ run-pass`), by hand
-with 1.97's library: 2945 of 3779 pass (687 do not compile, 84 fail when run, 52
-need a procedural macro), and 106 are for other targets or for LLVM.
+with 1.97's library: 3087 of 3781 pass before coroutines (571 do not compile or
+time out, 71 fail when run, 52 need a procedural macro), and 106 are for other
+targets or for LLVM.  Of the 120 about coroutines and `async`, 98 pass.
 
 Refused with an error at the construct: `${count(x)}`,
-`async`, `const { }` in a pattern, and in a
+`const { }` in a pattern, and in a
 closure a pattern or a struct's `..base` that takes a part of a captured place
 and leaves another that has a destructor.
 
@@ -580,7 +581,17 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      - If `retain`'s predicate panics, the vector is left empty; this can be seen
        only once panics unwind.
      - `core::panic::UnwindSafe` and `std::panic::UnwindSafe` are two traits.
-  5. `async`: VIR has nothing for coroutines yet.
+  5. `async`, `gen`, `async gen`, `#[coroutine]`, async closures and `for await`
+     are done.  A coroutine is a type like a closure's (`ClosureType::coroutine`);
+     its body is built as one function with a `suspend` where it stops, and
+     `vir::coroutine_split()` (SPEC-vir.md 8.9) finds what it keeps, so its size is
+     known when its body is lowered: `Program::lay_out_coroutine()`.  Open:
+     - It is often larger than rustc's: a variable that was moved from has its
+       bytes still, and so has one whose address a call was given.
+     - `async_drop`, and `#[track_caller]` on an async function or closure,
+       which is as if it were not there.
+     - An assignment that nothing reaches to a variable without `mut` is an
+       error.
 
 ## Tests
 
@@ -589,6 +600,6 @@ exit status, at every level with VIR's verifier on.  `vtest rust-fail`
 (`src/test/rust/fail`): diagnostics.  `vtest rust-depfile`: `-MD`.  Where
 `work/rust-src` exists, `rust-core-O0` and `-O2` run the same programs with
 core's own files, and those marked `rust-run-needs: std` if `vendor/` is
-there (`newer std`: 1.97's); CI does not fetch them.  The expected output of every
+there (`newer std`: 1.97's; `newer`: 1.97's or none); CI does not fetch them.  The expected output of every
 program was compared once, by hand, with rustc 1.101 nightly's; the tests run
 no other compiler.

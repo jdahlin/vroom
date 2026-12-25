@@ -133,6 +133,12 @@ void CrateLowering::scalar_fields(Type *t, uint64_t at, OwnedArray<Field> &out)
         out.append({.offset = at, .vector = static_cast<uint8_t>(layout.size)});
         return;
     }
+    if (t->is_coroutine()) {
+        /* (what is where depends on how far it is) */
+        for (uint64_t i = 0; i < layout.size; i++)
+            out.append({.offset = at + i, .scalar = Scalar::U8});
+        return;
+    }
     if (t->is(Type::Kind::Adt) && t->adt->is_enum && !layout.is_tagless &&
         !layout.is_single)
         out.append({.offset = at, .scalar = t->adt->tag});
@@ -267,6 +273,8 @@ static Type *of_allocator(Program &program, const Function &f)
 
 Symbol CrateLowering::called_symbol(Type *definition)
 {
+    if (program.is_resuming(*definition))
+        return callable_symbol(definition);
     if (Type *own = program.implementation_of(definition))
         definition = own;
     if (!program.is_tracked(definition))
@@ -298,6 +306,8 @@ Symbol CrateLowering::dispatching_symbol(Type *definition)
 
 Symbol CrateLowering::function_symbol(Type *definition)
 {
+    if (program.is_resuming(*definition))
+        return callable_symbol(definition);
     if (Type *own = program.implementation_of(definition))
         definition = own;
     if (definition->symbol)
@@ -467,10 +477,14 @@ Symbol CrateLowering::closure_symbol(Type *closure)
 {
     if (closure->symbol)
         return closure->symbol;
-    OwnedArray<char> name;
-    if (!is_too_deep)
-        mangle_closure(program, *closure->closure, name);
-    closure->symbol = object.define_function(name, false);
+    if (closure->closure->is_once) {
+        closure->symbol = private_function(".Lmoved.%u");
+    } else {
+        OwnedArray<char> name;
+        if (!is_too_deep)
+            mangle_closure(program, *closure->closure, name);
+        closure->symbol = object.define_function(name, false);
+    }
     /* (reference.attributes.codegen.target_feature.closures: it has what the
        function around it has) */
     if (closure->closure->in)
@@ -891,9 +905,30 @@ void CrateLowering::make_closures(Checker &with)
 
 void CrateLowering::make_closure(Type *closure)
 {
+    if (closure->is_coroutine()) {
+        program.layout_of(closure);
+        return;
+    }
     lower_body(closure, closure->symbol, Role::Closure,
                program.closure_signature(closure),
                closure->closure->expression->at);
+    /* (now, while the tree is this instance's) */
+    Type *once = program.once_made(closure);
+    if (once == closure->closure->result)
+        return;
+    SignatureTypes types = program.closure_signature(closure);
+    types.result = once;
+    program.layout_of(once);
+    lower_body(closure, once_symbol(closure), Role::Once, types,
+               closure->closure->expression->at);
+}
+
+Symbol CrateLowering::once_symbol(Type *closure)
+{
+    ClosureType &c = *closure->closure;
+    if (!c.once_symbol)
+        c.once_symbol = private_function(".Lonce.%u");
+    return c.once_symbol;
 }
 
 /* where the call is comes behind the others */
@@ -942,10 +977,14 @@ Symbol CrateLowering::private_function(const char *format)
 }
 
 void CrateLowering::lower_body(Type *of, Symbol symbol, Role role,
-                               const SignatureTypes &types, Location at)
+                               const SignatureTypes &types, Location at,
+                               vir::CoroutineFrame *frame)
 {
     Signature signature;
-    add_result(signature, types.result);
+    if (frame)
+        FunctionLowering::coroutine_signature(signature);
+    else
+        add_result(signature, types.result);
     for (Type *t : types.parameters)
         add_parameter(signature, t, false);
     vir::Function built{};
@@ -971,10 +1010,19 @@ void CrateLowering::lower_body(Type *of, Symbol symbol, Role role,
     case Role::Untracked:
         lowering.run_untracked(of, types);
         break;
+    case Role::Once:
+        lowering.run_once(types);
+        break;
+    case Role::Coroutine:
+        lowering.run_coroutine();
+        break;
+    case Role::Resuming:
+        lowering.run_resuming(of, types);
+        break;
     }
     lowering.finish_unwinding();
     program.meets_packed = outer;
-    if (!b.finish()) {
+    if (!b.finish() || (frame && !vir::coroutine_split(&built, *frame))) {
         program.unit.unsupported(at, "a function this large");
         return;
     }
@@ -993,11 +1041,44 @@ Value FunctionLowering::zero_of(Scalar s, FunctionBuilder &b)
     return b.integer(t, 0);
 }
 
+/* memory of the function's.  A coroutine keeps what is in it when it stops:
+   there the memory of a block that has ended is another one's */
+Value FunctionLowering::make_slot(uint64_t size, uint32_t align)
+{
+    if (!resumption.frame.id)
+        return b.slot(size, align);
+    Slot made{.size = size, .align = align};
+    size_t from = 0;
+    while (from < slots.size() &&
+           (!slots[from].is_free || slots[from].size != size ||
+            slots[from].align < align))
+        from++;
+    if (from == slots.size()) {
+        made.address = b.slot(size, align);
+        slots.append(made);
+        return made.address;
+    }
+    /* (it is the last one made now) */
+    made = slots[from];
+    made.is_free = false;
+    for (; from + 1 < slots.size(); from++)
+        slots[from] = slots[from + 1];
+    slots[from] = made;
+    return made.address;
+}
+
+/* nothing uses what was made since there were `first` */
+void FunctionLowering::release_slots(size_t first)
+{
+    for (size_t i = first; i < slots.size(); i++)
+        slots[i].is_free = true;
+}
+
 Value FunctionLowering::slot_of(Type *t)
 {
     const Layout &layout = program.layout_of(t);
     if (layout.size)
-        return b.slot(layout.size, layout.align);
+        return make_slot(layout.size, layout.align);
     /* reference.dynamically-sized: no bytes, at any address of its
        alignment but 0 */
     return b.integer(vir::Type::Ptr, layout.align);
@@ -1161,7 +1242,7 @@ Value FunctionLowering::make_fat(Value address, Value length, Value into)
 {
     constexpr uint32_t word = 8;
     if (!into.id)
-        into = b.slot(2 * word, word);
+        into = make_slot(2 * word, word);
     store_scalar(Scalar::Ptr, into, address);
     store_scalar(Scalar::U64, b.offset(into, int64_t{word}), length);
     return into;
@@ -1307,6 +1388,34 @@ void FunctionLowering::run_constant(Expression *e, Type *called, Type *t,
     b.return_void();
 }
 
+/* the captured places are in the closure, which is at from, or where that
+   says */
+void FunctionLowering::hold_captures(Value from)
+{
+    const ClosureType &c = *instance->closure;
+    const bool is_coroutine = c.coroutine != Coroutine::None;
+    List<FieldLayout> fields = c.placed;
+    if (!is_coroutine)
+        fields = program.layout_of(instance).variants[0];
+    /* (they go as a value's fields do, the first first) */
+    for (uint32_t i = c.captures.count; i-- > 0;) {
+        Value at = b.offset(from, static_cast<int64_t>(fields[i].offset));
+        Local &held = *c.captures[i].held;
+        Reached place{.address = at};
+        if (c.captures[i].is_reference && program.unsized_tail(held.type))
+            place = open_fat(load(c.captures[i].type, at));
+        else if (c.captures[i].is_reference)
+            place.address = load_scalar(Scalar::Ptr, at);
+        held.slot = place.address;
+        held.length = place.length;
+        held.slot_of = self;
+        /* (one that is called once has them; what calls it knows) */
+        if ((c.use == Use::Move || is_coroutine || makes_once) &&
+            !c.captures[i].is_reference)
+            own_local(&held, true);
+    }
+}
+
 void FunctionLowering::run_closure(const SignatureTypes &signature)
 {
     const ClosureType &c = *instance->closure;
@@ -1316,25 +1425,7 @@ void FunctionLowering::run_closure(const SignatureTypes &signature)
     plan_moves(c.expression->left, nullptr);
     uint32_t first = 0;
     if (!c.captures.empty()) {
-        /* the captured places are in the closure, or where that says */
-        const Layout &layout = program.layout_of(instance);
-        Value from = load_scalar(Scalar::Ptr, received[0]);
-        for (uint32_t i = 0; i < c.captures.count; i++) {
-            Value at = b.offset(
-                from, static_cast<int64_t>(layout.variants[0][i].offset));
-            Local &held = *c.captures[i].held;
-            Reached place{.address = at};
-            if (c.captures[i].is_reference && program.unsized_tail(held.type))
-                place = open_fat(load(c.captures[i].type, at));
-            else if (c.captures[i].is_reference)
-                place.address = load_scalar(Scalar::Ptr, at);
-            held.slot = place.address;
-            held.length = place.length;
-            held.slot_of = self;
-            /* (one that is called once has them; what calls it knows) */
-            if (c.use == Use::Move && !c.captures[i].is_reference)
-                own_local(&held, true);
-        }
+        hold_captures(load_scalar(Scalar::Ptr, received[0]));
         first = 1;
     }
     for (uint32_t i = 0; i < c.parameters.count; i++)

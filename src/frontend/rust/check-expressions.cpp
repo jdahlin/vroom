@@ -241,7 +241,8 @@ bool Checker::coerce(Expression *e, Type *to)
         adjust(e, Adjustment::FunctionValue, to);
         return true;
     }
-    if (from->is(Type::Kind::Closure) && to->is(Type::Kind::Function)) {
+    if (from->is(Type::Kind::Closure) && !from->is_coroutine() &&
+        to->is(Type::Kind::Function)) {
         /* (whether it captures anything is known later) */
         const ClosureType &c = *from->closure;
         if (!types.unify(
@@ -1394,6 +1395,10 @@ Type *Checker::check_kind(Expression *e, Type *expected)
         return check_closure(e, expected);
     case Expression::Kind::Constant:
         return check_constant_block(e, expected);
+    case Expression::Kind::Await:
+        return check_await(e);
+    case Expression::Kind::Yield:
+        return check_yield(e);
     }
     return types.unknown();
 }

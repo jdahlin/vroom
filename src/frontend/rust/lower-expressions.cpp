@@ -547,7 +547,7 @@ Value FunctionLowering::evaluate_repeat(Expression *e, Value into)
         return into;
     }
     /* for at in 0..size, by the element's size */
-    Value at = b.slot(8, 8);
+    Value at = make_slot(8, 8);
     store_scalar(Scalar::U64, at, size_constant(0));
     Label again = b.label(), end = b.label();
     b.place(again);
@@ -738,6 +738,12 @@ Value FunctionLowering::evaluate_cast(Expression *e)
     if (from->is(Type::Kind::Pointer) && form_of(from) == Form::Memory &&
         form_of(to) == Form::Scalar)
         v = open_fat(v).address;
+    if (from->is(Type::Kind::Adt) && program.layout_of(from).is_single) {
+        v = b.integer(
+            vir::Type::I64,
+            from->adt->variants[program.layout_of(from).largest].value);
+        from = types.isize;
+    }
     if (from->is(Type::Kind::Float) && to->is(Type::Kind::Integer))
         return float_to_integer(v, from, to);
     if (form_of(to) != Form::Scalar && !to->is_wide())
@@ -864,7 +870,7 @@ Value FunctionLowering::evaluate_kind(Expression *e, Value into)
     case Expression::Kind::LogicalAnd:
     case Expression::Kind::LogicalOr: {
         Label yes = b.label(), no = b.label(), end = b.label();
-        Value made = b.slot(1, 1);
+        Value made = make_slot(1, 1);
         condition(e, yes, no);
         b.place(yes);
         store_scalar(Scalar::Bool, made, b.integer(vir::Type::I32, 1));
@@ -915,6 +921,10 @@ Value FunctionLowering::evaluate_kind(Expression *e, Value into)
         return evaluate_jump(e);
     case Expression::Kind::Try:
         return evaluate_try(e, into);
+    case Expression::Kind::Await:
+        return evaluate_await(e, into);
+    case Expression::Kind::Yield:
+        return evaluate_yield(e, into);
     case Expression::Kind::Closure:
         return evaluate_closure(e, into);
     }

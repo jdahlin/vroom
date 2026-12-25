@@ -29,7 +29,7 @@ Words FunctionLowering::open_wide(Value x)
 Value FunctionLowering::make_wide(Words words)
 {
     constexpr uint32_t word = 8;
-    Value made = b.slot(2 * word, 2 * word);
+    Value made = make_slot(2 * word, 2 * word);
     store_scalar(Scalar::U64, made, words.low);
     store_scalar(Scalar::U64, b.offset(made, int64_t{word}), words.high);
     return made;

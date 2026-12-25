@@ -15,7 +15,8 @@ bool Program::parts_satisfy(Type *t, const Trait &trait, uint32_t derive)
         break;
     case Type::Kind::Closure: {
         /* (what it captures is known once its function is checked) */
-        bool all = derive == derive::Copy || derive == derive::Clone;
+        bool all = (derive == derive::Copy || derive == derive::Clone) &&
+                   !t->is_coroutine();
         for (const Capture &c : t->closure->captures)
             all = all && satisfies(c.type, trait);
         return all;
@@ -190,7 +191,8 @@ bool Program::always_drops(Type *t)
 
 bool Program::parts_need_drop(Type *t)
 {
-    bool found = false;
+    /* (what it keeps is known once its body is made) */
+    bool found = t->is_coroutine();
     if (t->is(Type::Kind::Tuple))
         for (Type *element : t->arguments)
             found = found || needs_drop(element);
@@ -630,6 +632,14 @@ Match Program::project(const TraitRef &from, Name name, Type *&result)
         result = bounded_type(*by, name);
     if (bounded != Match::None)
         return bounded;
+    if (const Type *of = TypeTable::known(from.self());
+        of->is_coroutine() && is_resumed_by(*of, *from.trait)) {
+        const ClosureType &c = *of->closure;
+        result = c.result;
+        if (unit.is_named(name, "Item") || unit.is_named(name, "Yield"))
+            result = c.yielded;
+        return Match::One;
+    }
     if (from.trait->marker == Marker::Callable) {
         Type *f = TypeTable::known(from.self());
         if (f->is(Type::Kind::Reference)) {
@@ -647,6 +657,13 @@ Match Program::project(const TraitRef &from, Name name, Type *&result)
         if (result)
             return Match::One;
     }
+    if (from.trait->marker == Marker::AsyncCallable) {
+        if (TypeTable::known(from.self())->is_open())
+            return Match::Several;
+        result = async_result(from, name);
+        if (result)
+            return Match::One;
+    }
     if (from.trait == discriminant_trait) {
         const Type *t = TypeTable::known(from.self());
         if (t->is_open())
@@ -656,6 +673,10 @@ Match Program::project(const TraitRef &from, Name name, Type *&result)
         /* (repr(isize), as an enum without a representation says) */
         const bool is_enum = t->is(Type::Kind::Adt) && t->adt->is_enum;
         result = types.isize;
+        if (t->is_coroutine()) {
+            result = types.named(unit.intern("u32"));
+            return Match::One;
+        }
         if (!is_enum)
             result = types.named(unit.intern("u8"));
         if (is_enum && t->adt->representation.number)
@@ -1145,6 +1166,8 @@ Match Program::is_callable(const TraitRef &wanted, bool commits)
             f->function->features)
             return Match::None;
         parameters = signature_of(f).parameters;
+    } else if (f->is_coroutine()) {
+        return Match::None;
     } else if (f->is(Type::Kind::Closure)) {
         const ClosureType &c = *f->closure;
         Use most = Use::Move;
@@ -1176,6 +1199,106 @@ static Match match_if(bool holds)
     return Match::None;
 }
 
+/* what is called without an impl */
+static bool is_function(const Type &t)
+{
+    return (t.is(Type::Kind::Closure) && !t.is_coroutine()) ||
+           t.is(Type::Kind::Definition) || t.is(Type::Kind::Function);
+}
+
+/* AsyncFnMut<A> as FnMut<A> */
+TraitRef Program::plain_call(const TraitRef &wanted) const
+{
+    TraitRef plain = wanted;
+    plain.trait = call_trait;
+    if (wanted.trait == async_calls[static_cast<size_t>(Use::Read)])
+        plain.trait = call_shared_trait;
+    else if (wanted.trait == async_calls[static_cast<size_t>(Use::Write)])
+        plain.trait = call_mutable_trait;
+    return plain;
+}
+
+/* a function that returns a future is an AsyncFn */
+Match Program::is_async_callable(const TraitRef &wanted, bool commits)
+{
+    const Type *f = TypeTable::known(wanted.self());
+    if (f->is_open())
+        return Match::Several;
+    if (!is_function(*f)) {
+        FoundImpl found;
+        return find_impl(wanted, commits, found);
+    }
+    const TraitRef plain = plain_call(wanted);
+    const Match match = is_callable(plain, commits);
+    Type *made = nullptr;
+    if (match != Match::One ||
+        project(plain, unit.intern("Output"), made) != Match::One)
+        return match;
+    return satisfies(open_ref(*future_trait, made), commits);
+}
+
+/* ... whose types are the future, and what that ends with */
+Type *Program::async_result(const TraitRef &from, Name name)
+{
+    Type *of = TypeTable::known(from.self());
+    if (!is_function(*of))
+        return nullptr;
+    Type *made = nullptr;
+    if (project(plain_call(from), unit.intern("Output"), made) != Match::One)
+        return nullptr;
+    if (unit.is_named(name, "Output"))
+        return associated_type(open_ref(*future_trait, made), name);
+    if (unit.is_named(name, "CallOnceFuture") && of->is(Type::Kind::Closure))
+        return once_made(of);
+    return made;
+}
+
+/* the trait whose one function the coroutine t's body is */
+bool Program::is_resumed_by(const Type &t, const Trait &trait) const
+{
+    const Trait *by = nullptr;
+    switch (t.closure->coroutine) {
+    case Coroutine::None:
+        return false;
+    case Coroutine::Async:
+        by = future_trait;
+        break;
+    case Coroutine::Gen:
+        by = iterator_trait;
+        break;
+    case Coroutine::AsyncGen:
+        by = async_iterator_trait;
+        break;
+    case Coroutine::Yielding:
+        by = coroutine_trait;
+        break;
+    }
+    return by == &trait;
+}
+
+/* it has the trait, for what it is resumed with */
+Match Program::match_resumed(const TraitRef &wanted, bool commits)
+{
+    if (wanted.trait != coroutine_trait)
+        return Match::One;
+    const ClosureType &c = *TypeTable::known(wanted.self())->closure;
+    const size_t mark = types.mark();
+    const bool fits = types.unify(c.resumed, wanted.arguments[1]);
+    if (!fits || !commits)
+        types.undo(mark);
+    return match_if(fits);
+}
+
+/* ... whose function it is */
+bool Program::is_resuming(const Type &definition) const
+{
+    const Function &f = *definition.function;
+    if (!f.trait || f.trait->functions[0] != &f)
+        return false;
+    const Type *of = TypeTable::known(definition.arguments[0]);
+    return of->is_coroutine() && is_resumed_by(*of, *f.trait);
+}
+
 Match Program::satisfies(const TraitRef &wanted, bool commits)
 {
     const Trait &trait = *wanted.trait;
@@ -1187,8 +1310,14 @@ Match Program::satisfies(const TraitRef &wanted, bool commits)
     if (bounded != Match::None)
         return bounded;
     FoundImpl found;
+    if (t->is_coroutine() && is_resumed_by(*t, trait))
+        return match_resumed(wanted, commits);
     switch (trait.marker) {
     case Marker::Always:
+        if (t->is_coroutine() && &trait == unpin_trait)
+            return match_if(t->closure->coroutine != Coroutine::Async &&
+                            t->closure->coroutine != Coroutine::AsyncGen &&
+                            !t->closure->expression->is_static);
         return Match::One;
     case Marker::Sized:
         return match_if(!unsized_tail(t));
@@ -1202,6 +1331,8 @@ Match Program::satisfies(const TraitRef &wanted, bool commits)
         return find_impl(wanted, commits, found);
     case Marker::Callable:
         return is_callable(wanted, commits);
+    case Marker::AsyncCallable:
+        return is_async_callable(wanted, commits);
     case Marker::Tuple:
         return match_if(t->is(Type::Kind::Tuple));
     case Marker::FunctionPointer:

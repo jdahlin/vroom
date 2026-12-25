@@ -298,7 +298,7 @@ void FunctionLowering::set_flags(Owned &place, bool is_there)
 {
     if (place.is_moved) {
         if (!place.flag.id)
-            place.flag = b.slot(1, 1);
+            place.flag = make_slot(1, 1);
         store_scalar(Scalar::Bool, place.flag,
                      b.integer(vir::Type::I32, static_cast<int64_t>(is_there)));
     }
@@ -546,7 +546,7 @@ void FunctionLowering::end_branch(size_t first)
         Owned &kept = *scheduled[i].value;
         if (kept.flag.id)
             continue;
-        kept.flag = b.slot(1, 1);
+        kept.flag = make_slot(1, 1);
         if (!b.is_terminated())
             store_scalar(Scalar::Bool, kept.flag, b.integer(vir::Type::I32, 1));
     }
@@ -735,7 +735,7 @@ void FunctionLowering::call_drop(Value function, Type *of, Value address)
 void FunctionLowering::drop_elements(Type *element, Value address, Value at,
                                      Value end)
 {
-    const Value counter = b.slot(8, 8);
+    const Value counter = make_slot(8, 8);
     store_scalar(Scalar::U64, counter, at);
     Label again = b.label(), done = b.label();
     b.place(again);
@@ -760,6 +760,10 @@ void FunctionLowering::drop_elements(Type *element, Value address, Value at,
 /* the parts of the t at address, but for those that place says are gone */
 void FunctionLowering::drop_parts(Type *t, Value address, Owned *place)
 {
+    if (t->is_coroutine()) {
+        drop_coroutine(t, address);
+        return;
+    }
     if (program.is_box(*t)) {
         drop_box(t, address, place);
         return;

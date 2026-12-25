@@ -543,6 +543,32 @@ Type *Checker::check_variant_call(Expression *e, Type *expected)
     return of;
 }
 
+/* f(a), where f, a t behind `count` references, is bounded by an AsyncFn */
+Type *Checker::call_async(Expression *e, uint32_t count, Type *t)
+{
+    if (!t->is_bounded())
+        return nullptr;
+    for (size_t use = 0; use < program.async_calls.size(); use++) {
+        const Trait *trait = program.async_calls[use];
+        if (!trait)
+            return nullptr;
+        TraitRef callable = program.open_ref(*trait, t);
+        const Bound *by = nullptr;
+        if (program.match_bounds(callable, true, by) != Match::One)
+            continue;
+        e->async_call = trait;
+        e->calls_by = static_cast<Use>(use);
+        e->peeled = count;
+        check_arguments(e, TypeTable::known(callable.arguments[1])->arguments,
+                        0, false);
+        const char *made = "CallRefFuture";
+        if (e->calls_by == Use::Move)
+            made = "CallOnceFuture";
+        return program.associated_type(callable, unit.intern(made));
+    }
+    return nullptr;
+}
+
 /* f(a), where f, a t behind `count` references, is of a type with an impl of
    the Fn traits, or dereferences to one: Box<dyn Fn()>, Rc<dyn Fn()> */
 Type *Checker::call_through(Expression *e, uint32_t count, Type *t)
@@ -617,6 +643,7 @@ Type *Checker::check_call(Expression *e, Type *expected)
 {
     without_implicit(e->left);
     Expression *callee = e->left;
+    e->async_call = nullptr;
     if (callee->kind == Expression::Kind::Path) {
         take_constant(*e);
         expressions.append(callee);
@@ -659,7 +686,7 @@ Type *Checker::check_call(Expression *e, Type *expected)
         check_arguments(e, t->arguments, 0, t->convention.is_variadic);
         return t->element;
     }
-    if (t->is(Type::Kind::Closure)) {
+    if (t->is(Type::Kind::Closure) && !t->is_coroutine()) {
         const ClosureType c = *t->closure;
         check_arguments(e, c.parameters, 0, false);
         return c.result;
@@ -677,6 +704,8 @@ Type *Checker::check_call(Expression *e, Type *expected)
                         0, false);
         return program.associated_type(callable, unit.intern("Output"));
     }
+    if (Type *made = call_async(e, count, t))
+        return made;
     if (Type *made = call_through(e, count, t))
         return made;
     for (Expression *item : e->items)

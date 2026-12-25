@@ -1919,7 +1919,58 @@ pub mod default { pub use crate::__library::Default; }
 pub mod cmp {
     pub use crate::__library::{PartialEq, Eq, PartialOrd, Ord, Ordering, min, max};
 }
+/* (what `async` and coroutines are written with, as little as they need) */
+pub mod pin {
+    #[lang = "pin"]
+    #[repr(transparent)]
+    pub struct Pin<P> { pub __pointer: P }
+    #[lang = "unpin"]
+    pub auto trait Unpin {}
+    impl<'a, T> crate::__library::Deref for Pin<&'a mut T> {
+        type Target = T;
+        fn deref(&self) -> &T { &*self.__pointer }
+    }
+    impl<'a, T> crate::__library::DerefMut for Pin<&'a mut T> {
+        fn deref_mut(&mut self) -> &mut T { &mut *self.__pointer }
+    }
+    impl<'a, T> Pin<&'a mut T> {
+        pub fn new(of: &'a mut T) -> Self { Pin { __pointer: of } }
+        pub unsafe fn new_unchecked(of: &'a mut T) -> Self { Pin { __pointer: of } }
+        pub unsafe fn get_unchecked_mut(self) -> &'a mut T { self.__pointer }
+        pub fn as_mut(&mut self) -> Pin<&mut T> { Pin { __pointer: &mut *self.__pointer } }
+    }
+}
+pub mod future {
+    #[lang = "future_trait"]
+    pub trait Future {
+        type Output;
+        #[lang = "poll"]
+        fn poll(self: crate::pin::Pin<&mut Self>, cx: &mut crate::task::Context<'_>) -> crate::task::Poll<Self::Output>;
+    }
+}
+pub mod task {
+    #[lang = "Poll"]
+    pub enum Poll<T> { Ready(T), Pending }
+    pub struct Waker(());
+    impl Waker {
+        pub const fn noop() -> &'static Waker { static NOOP: Waker = Waker(()); &NOOP }
+    }
+    #[lang = "Context"]
+    pub struct Context<'a> { __waker: &'a Waker }
+    impl<'a> Context<'a> {
+        pub const fn from_waker(waker: &'a Waker) -> Self { Context { __waker: waker } }
+        pub const fn waker(&self) -> &'a Waker { self.__waker }
+    }
+}
 pub mod ops {
+    #[lang = "coroutine_state"]
+    pub enum CoroutineState<Y, R> { Yielded(Y), Complete(R) }
+    #[lang = "coroutine"]
+    pub trait Coroutine<R = ()> {
+        type Yield;
+        type Return;
+        fn resume(self: crate::pin::Pin<&mut Self>, arg: R) -> CoroutineState<Self::Yield, Self::Return>;
+    }
     pub use crate::__library::{Deref, DerefMut, Add, Sub, Mul, Div, Rem, BitAnd, BitOr, BitXor,
         Shl, Shr, Neg, Not, AddAssign, SubAssign, MulAssign, DivAssign,
         RemAssign, BitAndAssign, BitOrAssign, BitXorAssign, ShlAssign,
@@ -2057,6 +2108,15 @@ use crate::panic::Location;
 pub const fn __format<'a, T>(template: &'a [u8], args: &'a [T]) -> Arguments<'a> {
     unsafe { Arguments::new::<0, 0>(&*(template.as_ptr() as *const _), &*(args.as_ptr() as *const _)) }
 }
+/* what a `for await` waits for */
+pub struct __Next<'a, S>(&'a mut S);
+pub fn __next<S: crate::async_iter::AsyncIterator>(of: &mut S) -> __Next<'_, S> { __Next(of) }
+impl<S: crate::async_iter::AsyncIterator> crate::future::Future for __Next<'_, S> {
+    type Output = Option<S::Item>;
+    fn poll(self: crate::pin::Pin<&mut Self>, cx: &mut crate::task::Context<'_>) -> crate::task::Poll<Option<S::Item>> {
+        unsafe { S::poll_next(crate::pin::Pin::new_unchecked(&mut *self.get_unchecked_mut().0), cx) }
+    }
+}
 /* (cfg(miri) is what leaves out the assembler) */
 unsafe fn miri_promise_symbolic_alignment(_: *const (), _: usize) {}
 fn miri_spin_loop() {}
@@ -2100,9 +2160,12 @@ pub mod ops;
 pub mod any;
 pub mod array;
 pub mod ascii;
+pub mod asserting;
+pub mod async_iter;
 pub mod bstr;
 pub mod cell;
 pub mod char;
+pub mod contracts;
 pub mod ffi;
 pub mod io;
 pub mod iter;
@@ -2110,7 +2173,9 @@ pub mod net;
 pub mod option;
 pub mod panic;
 pub mod panicking;
+pub mod pat;
 pub mod pin;
+pub mod primitive;
 pub mod random;
 pub mod range;
 pub mod result;

@@ -73,6 +73,7 @@ void FunctionLowering::lower_let(const Statement &s, bool is_extended)
 Value FunctionLowering::evaluate_block(const Block *block, Value into)
 {
     size_t outer = scheduled.size();
+    const size_t outer_slots = slots.size();
     const uint32_t outer_scope = open_scope();
     for (const Statement &s : block->statements) {
         if (s.defines)
@@ -96,7 +97,7 @@ Value FunctionLowering::evaluate_block(const Block *block, Value into)
             }
             continue;
         }
-        const size_t first = scheduled.size();
+        const size_t first = scheduled.size(), first_slot = slots.size();
         Type *t = used_type(s.value);
         const Value unused = evaluate(s.value);
         if (program.needs_drop(t) && !b.is_terminated()) {
@@ -104,6 +105,7 @@ Value FunctionLowering::evaluate_block(const Block *block, Value into)
             drop_at(t, spill(t, unused));
         }
         end_scope(first);
+        release_slots(first_slot);
     }
     Value made;
     size_t last = scheduled.size();
@@ -125,6 +127,12 @@ Value FunctionLowering::evaluate_block(const Block *block, Value into)
             scheduled[outer + i - last] = scheduled[i];
         scheduled.resize(outer + scheduled.size() - last);
     }
+    /* (its value may be where a variable of it was, and until 2024 the tail's
+       temporaries are still there) */
+    const bool is_apart = !block->tail || made.id == into.id ||
+                          form_of(used_type(block->tail)) != Form::Memory;
+    if (is_apart && (ends_first || !block->tail))
+        release_slots(outer_slots);
     return made;
 }
 
@@ -514,10 +522,10 @@ void FunctionLowering::lower_for_elements(Expression *e)
     }
     if (!all.address.id)
         all.address = slot_of(t);
-    Value counter = b.slot(8, 8);
+    Value counter = make_slot(8, 8);
     store_scalar(Scalar::U64, counter, size_constant(0));
     if (all.owned) {
-        all.owned->gone = b.slot(8, 8);
+        all.owned->gone = make_slot(8, 8);
         store_scalar(Scalar::U64, all.owned->gone, size_constant(0));
     }
     LoopTarget target;
@@ -605,6 +613,10 @@ void FunctionLowering::return_value(Value v)
 {
     if (b.is_terminated())
         return;
+    if (resumption.frame.id) {
+        finish_coroutine(v);
+        return;
+    }
     switch (form_of(result)) {
     case Form::Nothing:
         if (result->is(Type::Kind::Never))

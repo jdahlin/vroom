@@ -103,14 +103,15 @@ Value FunctionLowering::call_function(Type *definition, const Value *arguments,
                            *definition->function->trait))
         return call_dispatched(definition, arguments, into);
     if (definition->function->trait &&
-        definition->function->trait->marker == Marker::Callable &&
+        (definition->function->trait->marker == Marker::Callable ||
+         definition->function->trait->marker == Marker::AsyncCallable) &&
         !program.implementation_of(definition)) {
         std::array<Value, 2> given = {arguments[0], arguments[1]};
         if (program.takes_value(*definition->function)) {
             Type *of = definition->arguments[0];
             given[0] = spill(of, given[0]);
             if (form_of(of) == Form::Nothing)
-                given[0] = b.slot(1, 1);
+                given[0] = make_slot(1, 1);
         }
         const SignatureTypes own = program.callable_signature(definition);
         return call(b.symbol_address(crate.callable_symbol(definition)),
@@ -209,6 +210,8 @@ Value FunctionLowering::call_callable(Expression *e, Value into)
         trait = program.call_mutable_trait;
     else if (e->calls_by == Use::Move)
         trait = program.call_trait;
+    if (e->async_call)
+        trait = e->async_call;
     OwnedArray<Type *> elements;
     for (const Expression *item : e->items)
         elements.append(used_type(item));
@@ -237,6 +240,8 @@ Value FunctionLowering::call_callable(Expression *e, Value into)
     const std::array<Type *, 2> of = {t, tuple};
     Type *called =
         types.definition(trait->functions[0], unit.pool.list(of.data(), 2));
+    if (e->async_call && !program.implementation_of(called))
+        return call_function(called, arguments.data(), into);
     if (!t->is(Type::Kind::Object))
         called = program.implementation_of(called);
     /* (core's `impl FnMut for &mut Drain`: what is called is the reference) */
@@ -255,8 +260,10 @@ Value FunctionLowering::call_callable(Expression *e, Value into)
 Value FunctionLowering::evaluate_closure(Expression *e, Value into)
 {
     Type *t = e->type;
+    if (makes_once && e->has_parameters_of && t->closure->outer == instance)
+        t = instance->closure->once;
     crate.closure_symbol(t);
-    if (t->closure->captures.empty())
+    if (t->closure->captures.empty() && !t->is_coroutine())
         return {};
     if (!into.id)
         into = slot_of(t);
@@ -274,6 +281,10 @@ Value FunctionLowering::evaluate_closure(Expression *e, Value into)
         if (!capture.is_reference && program.needs_drop(capture.type))
             moved_from(owned_capture(capture, false));
     }
+    if (t->is_coroutine())
+        store_scalar(t->closure->state_scalar,
+                     b.offset(into, static_cast<int64_t>(c.state)),
+                     b.integer(vir::Type::I32, 0));
     return into;
 }
 
@@ -378,6 +389,8 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
     if (e->variant)
         return evaluate_parts(e, into);
     if (!e->callee) {
+        if (e->async_call)
+            return call_callable(e, into);
         const Type *t = e->left->type;
         for (uint32_t i = 0; i < e->peeled; i++)
             t = t->element;
@@ -974,7 +987,7 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
    differ */
 Value FunctionLowering::equal_parts(Type *t, Value x, Value y)
 {
-    Value made = b.slot(1, 1);
+    Value made = make_slot(1, 1);
     Label differs = b.label(), end = b.label();
     store_scalar(Scalar::Bool, made, b.integer(vir::Type::I32, 0));
     if (t->is(Type::Kind::Array)) {
@@ -1161,7 +1174,8 @@ Value FunctionLowering::format_parts(Type *t, Value x, Value formatter,
                  next);
         const bool is_named = v.shape == Variant::Shape::Named;
         const uint32_t size = std::max(fields.count, 1u) * reference;
-        const Value names = b.slot(size, word), values = b.slot(size, word);
+        const Value names = make_slot(size, word),
+                    values = make_slot(size, word);
         for (uint32_t i = 0; i < fields.count; i++) {
             const Value from = aligned_field(t, fields[i], x);
             unsize(from, fields[i].type, object,

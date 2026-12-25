@@ -628,6 +628,9 @@ class FunctionBuilder
     Value filter_pad(Label pad, const uint32_t *types, uint32_t count,
                      Value *selector);
     void resume(Value exception);
+    /* returns; the next call of the function goes on at l (SPEC-vir.md 8.9).
+       What is in the slots `over` is not needed there */
+    void suspend(Label l, const Value *over, uint32_t count);
 
     /* a function with ... (VF_VARIADIC), and the va_list at list initialized
        (SPEC-vir.md 7, va_start) */

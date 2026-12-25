@@ -1697,6 +1697,18 @@ Value FunctionBuilder::selects(Value selector, uint32_t type)
     return compare(Compare::Eq, selector, id, true);
 }
 
+void FunctionBuilder::suspend(Label l, const Value *over, uint32_t count)
+{
+    /* (the slots as they are numbered: a pass before the split adds none) */
+    const uint32_t list = vir::extra_add(f, &count, 1);
+    for (uint32_t i = 0; i < count; i++) {
+        if (f->insns[over[i].id].op != vir::Op::Slotaddr)
+            VBUG("no slot ends at a suspend");
+        vir::extra_add(f, &f->insns[over[i].id].a, 1);
+    }
+    terminate(emit<vir::Op::Suspend>(0, l, vir::Extra{list}));
+}
+
 void FunctionBuilder::resume(Value exception)
 {
     emit<vir::Op::Resume>(0, exception);
