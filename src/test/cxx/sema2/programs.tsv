@@ -573,6 +573,7 @@ class.mem-layout-compatible-pairs	compiles
 class.mem-nested-auto-member-before-outer-body	compiles
 class.mem-nested-base-member-in-sibling	compiles
 class.mem-nested-class-member-type	compiles
+class.mem-nested-deferred	compiles
 class.mem-nested-default-argument	compiles
 class.mem-outer-qualified-name-in-nested-class-defined-outside	compiles
 class.mem.default-initializer-in-instantiation	compiles
@@ -1611,6 +1612,7 @@ gnu-vector-values	compiles
 goto-destroys	compiles
 guard-visibility	compiles
 guide-noexcept-and-lambda-requires	compiles
+halfword-vector-select	compiles
 harfbuzz-operators	compiles
 harfbuzz-shapes	compiles
 has-trivial-constructor-pair-like	compiles

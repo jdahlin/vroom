@@ -14,6 +14,7 @@
  * instantiation is analysed in the template's own scope, not the
  * user's.
  */
+#include "../class/virtual-functions.h"
 #include "../basic/linkage.h"
 #include "../class/class-completion.h"
 #include "../expression/source-location.h"
@@ -2427,13 +2428,14 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
     keep_default_initializers(made);
     ClassCompletion(context).complete(made);
     AllocationRules(context).completed_class_deallocation(made);
-    DeclarationRules::completed_overriders(context, made);
+    VirtualFunctionRules(context).completed(made);
     if (Checked aligned =
             strict_enough(context, made.where(), made.symbol_attributes(),
                           Type::of_class(made));
         !aligned)
         return aligned.failure();
-    if (Checked checked = DeclarationRules::exceptions_no_laxer(context, made);
+    if (Checked checked =
+            VirtualFunctionRules(context).exceptions_no_laxer(made);
         !checked)
         return checked;
     if (Checked compared = ComparisonRules(context, made).define(made);
@@ -2844,13 +2846,14 @@ TemplateRules::instantiate_member_function(Substitution &substitution,
     if (!*eligible)
         declared.mark_ineligible(context);
     if (declared.object_class() && !declared.is_constructor())
-        if (Checked checked = DeclarationRules::instantiated_virtual_function(
-                context, declared, made, *function);
+        if (Checked checked = VirtualFunctionRules(context).instantiated(
+                declared, made, *function);
             !checked)
             return checked.failure();
     if (declared.is_static_member())
-        if (Checked checked = DeclarationRules::static_overrides_none(
-                context, declared, made);
+        if (Checked checked =
+                VirtualFunctionRules(context).static_overrides_none(declared,
+                                                                    made);
             !checked)
             return checked.failure();
     if (function->is_explicit())

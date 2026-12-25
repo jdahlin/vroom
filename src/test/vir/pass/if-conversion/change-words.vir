@@ -1,0 +1,50 @@
+; PASSES: canon,if-conversion
+; CHANGES: yes
+; EQUIV: @f 3 9 ; @f 9 3
+; one of two vectors of eight 16-bit lanes: a select picks the whole vector, as for the other vector types
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> int
+func @f %s {
+  slot $0 size 16 align 16
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = trunc v1
+  v4:i16x8 = vsplat v2
+  v5:i16x8 = vsplat v3
+  v6:i32 = icmp.sgt v0, v1
+  brif v6, b1, b2
+b1:
+  br b3(v4)
+b2:
+  br b3(v5)
+b3(v7:i16x8):
+  store.2 $0, v7
+  v8:i64 = load.8u $0
+  ret v8
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+  slot $0 size 16 align 16
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = trunc v1
+  v4:i16x8 = vsplat v2
+  v5:i16x8 = vsplat v3
+  v6:i32 = icmp.sgt v0, v1
+  v7:i16x8 = select v6, v4, v5
+  br b1
+b1:
+  store.2 $0, v7
+  v8:i64 = load.8u $0
+  ret v8
+}
+; pass if-conversion @f: changed, 22 instructions

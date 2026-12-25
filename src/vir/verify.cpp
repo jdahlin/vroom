@@ -115,7 +115,9 @@ bool operand_type_fits(uint32_t k, vir::Type ty, vir::Type rty)
     case vir::VirOperandKindVf:
         return vir::type_is_vector(rty) && ty == vir::type_vector_float(rty);
     case vir::VirOperandKindVlanes:
-        return vir::type_is_vector(ty) && vir::type_element(ty) == rty;
+        /* (i16x8's element type is the i32 that vsplat takes: no lane of it is a scalar) */
+        return vir::type_is_vector(ty) && vir::type_element(ty) == rty &&
+               vir::type_lane_size(ty) == vir::type_size(rty);
     case vir::VirOperandKindVnarrow:
         return vir::type_is_vector(ty) &&
                2 * vir::type_size(ty) == vir::type_size(rty);
@@ -124,6 +126,7 @@ bool operand_type_fits(uint32_t k, vir::Type ty, vir::Type rty)
                vir::type_size(ty) == 2 * vir::type_size(rty);
     case vir::VirOperandKindVred:
         return vir::type_is_vector(ty) && vir::type_element(ty) == rty &&
+               vir::type_lane_size(ty) == vir::type_size(rty) &&
                ty == vir::type_vector_integer(ty);
     case vir::VirOperandKindElem:
         return vir::type_is_vector(rty) && ty == vir::type_element(rty);
