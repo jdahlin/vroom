@@ -21,4 +21,7 @@ sema2-requirement-in-error.cpp:24:5: error: no matching function for call to 'co
 sema2-requirement-in-error.cpp:29:15: error: static assertion failed [dcl.pre]
    29 | static_assert(satisfied<int>);
       |               ^
-5 errors generated.
+sema2-requirement-in-error.cpp:40:33: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]
+   40 | concept ill_formed = requires { undeclared; };
+      |                                 ^
+6 errors generated.

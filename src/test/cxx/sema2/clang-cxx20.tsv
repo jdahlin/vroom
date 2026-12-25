@@ -83,7 +83,7 @@ CXX/drs/cwg23xx.cpp	agree
 CXX/drs/cwg2406.cpp	agree
 CXX/drs/cwg24xx.cpp	agree
 CXX/drs/cwg2504.cpp	agree
-CXX/drs/cwg25xx.cpp	wrong
+CXX/drs/cwg25xx.cpp	agree
 CXX/drs/cwg26xx.cpp	agree
 CXX/drs/cwg273.cpp	agree
 CXX/drs/cwg2771.cpp	agree
@@ -619,7 +619,7 @@ SemaTemplate/concepts-out-of-line-def.cpp	agree
 SemaTemplate/concepts-recovery-expr.cpp	agree
 SemaTemplate/concepts-recursive-inst.cpp	agree
 SemaTemplate/concepts-using-decl.cpp	agree
-SemaTemplate/concepts.cpp	not-parsed
+SemaTemplate/concepts.cpp	agree
 SemaTemplate/constraints.cpp	agree
 SemaTemplate/constraints.cpp#2	agree
 SemaTemplate/ctad.cpp	agree

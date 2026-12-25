@@ -129,12 +129,16 @@ ExpressionRules::requires_expression(RequiresExpression written)
         }();
         /* [impl.clang]: one of what did not parse, or that names an ill-formed
            declaration, is not satisfied, once the template it is in is
-           instantiated */
-        bool in_error = !made && context.scope().is_templated() &&
-                        !context.is_trapping() &&
-                        ((context.after_syntax_errors &&
-                          context.errors() + context.refusals() == reported) ||
-                         context.stems_from_error(made.failure()));
+           instantiated (one ill-formed itself fails the whole, which is no
+           second error) */
+        bool in_error = false;
+        if (!made && context.scope().is_templated() && !context.is_trapping()) {
+            Failed failed = made.failure();
+            in_error = (context.after_syntax_errors &&
+                        context.errors() + context.refusals() == reported) ||
+                       (failed.why == Failure::Unsupported &&
+                        context.stems_from_error(failed));
+        }
         if (in_error) {
             Expression unknown = new (context) LiteralExpression(
                 context.location(r), Type::fundamental(FundamentalType::Bool),

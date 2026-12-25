@@ -34,3 +34,8 @@ template <class T> void unused()
 {
     static_assert(requires { requires variable<T>; });
 }
+
+/* an error in the requirement itself: the concept's, reported there */
+template <class T>
+concept ill_formed = requires { undeclared; };
+static_assert(ill_formed<int>);
