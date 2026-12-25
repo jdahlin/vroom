@@ -40,6 +40,7 @@
 #include "elf-definitions.h"
 
 #include <ctype.h>
+#include <optional>
 #include <errno.h>
 #include <stdarg.h>
 #include <atomic>
@@ -925,6 +926,8 @@ VPRIV void global_symbol_finish(void *arg, size_t i);
 VPRIV void relocation_target_find(ld::Context *ctx, const ld::Object *o,
                                   uint32_t symidx, int64_t addend,
                                   ld::RelocationTarget *t);
+VPRIV std::optional<uint64_t>
+dropped_target_value(const ld::InputSection *is, const ld::RelocationTarget &t);
 VPRIV void final_addresses_compute(ld::Context *ctx);
 /* output-state.c */
 VPRIV uint32_t input_section_create(ld::Context *ctx, const char *name,

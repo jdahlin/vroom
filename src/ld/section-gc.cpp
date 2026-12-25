@@ -7,11 +7,13 @@ namespace ld
 {
 
 /* --gc-sections as lld's MarkLive: roots are the entry symbol, KEEP, SHF_GNU_RETAIN,
- * non-allocated sections, init/fini/preinit arrays, notes outside groups,
+ * init/fini/preinit arrays, notes outside groups,
  * .ctors/.dtors/.init/.fini/.jcr, and the exported definitions (-shared, --export-dynamic,
- * or named by a shared object);
+ * or named by a shared object or --dynamic-list);
  * relocations, SHF_LINK_ORDER and section groups propagate liveness; a
- * __start_X/__stop_X reference keeps nothing (lld's default -z start-stop-gc) */
+ * __start_X/__stop_X reference keeps nothing (lld's default -z start-stop-gc).
+ * Non-allocated sections outside groups are kept, and nothing for their sake: debug
+ * information names every function */
 VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
 {
     auto *live = static_cast<uint8_t *>(calloc(ctx->inputs.sections.n, 1));
@@ -69,8 +71,12 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
         }
         const char *n = is->name;
         uint32_t d = ld::input_section_description_match(ctx, n);
-        bool root = !(is->flags & ld::ShfAlloc) ||
-                    (is->flags & 0x200000) /* SHF_GNU_RETAIN */ ||
+        if (!(is->flags & (ld::ShfAlloc | 0x200000 | 0x80)) &&
+            !is->next_group_member) {
+            live[i] = 1;
+            continue;
+        }
+        bool root = (is->flags & 0x200000) /* SHF_GNU_RETAIN */ ||
                     is->type == ld::ShtInitArray ||
                     is->type == ld::ShtFiniArray ||
                     is->type == ld::ShtPreinitArray ||
@@ -114,6 +120,13 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
                 LD_SECTION_GARBAGE_MARK(ctx->symbols.globals[g].input_section);
         }
     }
+    auto *listed = static_cast<uint8_t *>(
+        common::allocated(calloc(size_t{symbol_count} + 1, 1)));
+    ld::dynamic_list_match(ctx, listed);
+    for (uint32_t g = 0; g < symbol_count; g++)
+        if (listed[g] && !ld::global_symbol_is_local(ctx, g))
+            LD_SECTION_GARBAGE_MARK(ctx->symbols.globals[g].input_section);
+    free(listed);
     for (bool again = true; again;) {
         while (nw) {
             ld::InputSection *is = &ctx->inputs.sections.v[work[--nw]];

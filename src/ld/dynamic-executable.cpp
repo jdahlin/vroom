@@ -805,6 +805,25 @@ static void dyn_name_hash(void *arg, size_t i)
         ld::symbol_name_gnu_hash(ld::global_name(ctx, ctx->dyn.xdsyms.v[i]));
 }
 
+/* --dynamic-list: matched[g] = 1 for the definitions its names (globs) match */
+VPRIV void dynamic_list_match(ld::Context *ctx, uint8_t *matched)
+{
+    ld::PatternSubject subject{};
+    for (uint32_t v = ctx->script.dynamic_list_first;
+         v < ctx->script.version_nodes.n; v++)
+        for (uint32_t g : ctx->symbols.order) {
+            if (ctx->symbols.globals[g].state != ld::LdSymbolStateObject)
+                continue;
+            ld::pattern_subject_set(&subject, ld::global_name(ctx, g));
+            for (const auto &pattern : ctx->script.version_nodes.v[v].patterns)
+                if (ld::name_pattern_match(pattern, &subject)) {
+                    matched[g] = 1;
+                    break;
+                }
+        }
+    ld::pattern_subject_free(&subject);
+}
+
 VPRIV void dyn_after_scan(ld::Context *ctx)
 {
     if (!ctx->dyn.dynexe)
@@ -828,23 +847,7 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
                     ctx->dyn.xexport[g] = 1;
             }
     }
-    /* --dynamic-list: the definitions its names (globs) match */
-    ld::PatternSubject subject{};
-    for (uint32_t v = ctx->script.dynamic_list_first;
-         v < ctx->script.version_nodes.n; v++)
-        for (auto entry : ctx->symbols.order) {
-            uint32_t g = entry;
-
-            if (ctx->symbols.globals[g].state != ld::LdSymbolStateObject)
-                continue;
-            ld::pattern_subject_set(&subject, ld::global_name(ctx, g));
-            for (const auto &pattern : ctx->script.version_nodes.v[v].patterns)
-                if (ld::name_pattern_match(pattern, &subject)) {
-                    ctx->dyn.xexport[g] = 1;
-                    break;
-                }
-        }
-    ld::pattern_subject_free(&subject);
+    ld::dynamic_list_match(ctx, ctx->dyn.xexport);
     /* .dynsym: imported (undefined), then the hashed definitions by .gnu.hash bucket */
     ctx->dyn.xdsyms.n = 0;
     uint32_t nund = 0;

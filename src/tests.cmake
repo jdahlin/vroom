@@ -233,6 +233,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
   vcc_test_properties(vlink-order-program PROPERTIES FIXTURES_SETUP vlink-order)
   vcc_test(vlink-order-run "x86;fast" ${OUT}/vlink-order-program ${OUT}/libvlink-order.so)
   vcc_test_properties(vlink-order-run PROPERTIES FIXTURES_REQUIRED vlink-order)
+  vcc_test(vlink-names-debug "x86;fast" ${OUT}/v++ -g -O2 -fPIC -ffunction-sections -shared ${shared_dir}/names.cpp
+    -o ${OUT}/libvlink-names-debug.so -Wl,--version-script=${shared_dir}/names.version -Wl,--gc-sections -Wl,-z,defs)
+  vcc_test(vlink-dropped-program "x86;fast" ${OUT}/v++ -g -O1 -ffunction-sections ${shared_dir}/dropped.cpp
+    -o ${OUT}/vlink-dropped-program -Wl,--dynamic-list=${shared_dir}/dropped.list -Wl,--gc-sections)
+  vcc_test_properties(vlink-dropped-program PROPERTIES FIXTURES_SETUP vlink-dropped)
+  vcc_test(vlink-dropped-run "x86;fast" ${OUT}/vlink-dropped-program)
+  vcc_test_properties(vlink-dropped-run PROPERTIES FIXTURES_REQUIRED vlink-dropped)
 endif()
 
 # A suite of `vtest NAME`: collected, built, run and judged by one tool, no Python, no other

@@ -157,7 +157,9 @@ by its effect, whoever found it and however sure it is.
   match a symbol the demangler gives up on: expressions, `decltype`, `requires`, floating literals, `Tt`, templates of
   conversion functions.  Plain names are compared one by one (20,000 names on 50,000 symbols: 3 s; lld's whole link
   0.03 s): a table.  With `--gc-sections` an `--as-needed` library that only dropped code uses stays in `DT_NEEDED`, and
-  a dropped definition stays in `.symtab`.  Each with a `vlink-names` test.
+  a dropped definition stays in `.symtab`; a dropped function's LSDA in a `SHF_LINK_ORDER` section is kept (lld's FDE rule
+  asks for that flag); an undefined symbol that only `.eh_frame` refers to is reported without its place; a static
+  executable with `-E` keeps every definition (lld does not).  Each with a `vlink-names` test.
 - [ ] **R24-152 [R] An allocation that fails is used unchecked** in about fifty places left: `malloc`, `calloc` or
   `realloc` without `common::allocated` (`frontend/c/replay.cpp`, `frontend/pp/macro-dump.cpp`, `driver/`, `diag/`,
   `arch/*/codegen`).  The stress case `cxx-address-space-every` meets those of an ordinary compile only.
