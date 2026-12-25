@@ -31,6 +31,7 @@
 #include "../initialization/initialization.h"
 #include "../template/templates.h"
 #include "../declaration/structured-binding.h"
+#include "../declaration/variables.h"
 
 namespace cplusplus::sema2
 {
@@ -43,12 +44,14 @@ Expression RangeForRules::named(Variable variable)
 /* a variable without a name, `auto` (or auto &&) as `type` says */
 Analysed<Variable> RangeForRules::exposition(Expression initializer, Type type)
 {
-    return DeclarationRules(context).initialized_variable({.at = where,
-                                                           .id = {},
-                                                           .name = Name(0),
-                                                           .type = type,
-                                                           .placeholder = true},
-                                                          initializer);
+    DeclarationRules declarations(context);
+    return VariableRules(declarations)
+        .initialized_variable({.at = where,
+                               .id = {},
+                               .name = Name(0),
+                               .type = type,
+                               .placeholder = true},
+                              initializer);
 }
 
 Checked RangeForRules::begin(Expression initializer)
@@ -302,8 +305,9 @@ Analysed<Variable> RangeForRules::element(const NamedDeclaration &declared)
         where, true, named(*first));
     if (!designated)
         return designated.failure();
-    return DeclarationRules(context).initialized_variable(declared,
-                                                          *designated);
+    DeclarationRules declarations(context);
+    return VariableRules(declarations)
+        .initialized_variable(declared, *designated);
 }
 
 Checked RangeForRules::bindings(Location at, Type declared,

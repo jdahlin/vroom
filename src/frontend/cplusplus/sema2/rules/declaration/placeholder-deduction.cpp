@@ -20,6 +20,7 @@
 #include "../template/constraint-expressions.h"
 #include "../template/templates.h"
 #include "placeholder-deduction.h"
+#include "variables.h"
 
 namespace cplusplus::sema2
 {
@@ -349,15 +350,15 @@ Type PlaceholderRules::decltype_of(Expression e)
 
 /* the type of the variable `id` declared with a class template's name, and
    its initialization when it is written */
-Analysed<DeclarationRules::DeducedClass>
-DeclarationRules::deduced_class_variable(SyntaxElement id, Type declared,
-                                         const DeclSpecifiers &specifiers,
-                                         SyntaxElement initializer)
+Analysed<VariableRules::DeducedClass>
+VariableRules::deduced_class_variable(SyntaxElement id, Type declared,
+                                      const DeclSpecifiers &specifiers,
+                                      SyntaxElement initializer)
 {
     /* /2: "the initialization performed is that of the object declared", and
        these declare none */
     if (!initializer && (specifiers.storage.kind == StorageClass::Extern ||
-                         static_member_declaration))
+                         rules.static_member_declaration))
         return context.ill_formed(
             id, "dcl.type.class.deduct",
             "declaration of variable '{}' with deduced type '{}' requires an "
@@ -365,7 +366,8 @@ DeclarationRules::deduced_class_variable(SyntaxElement id, Type declared,
             context.name(id), declared);
     DeducedClass made{.replacement = declared, .initial = none_value};
     if (initializer) {
-        EnteredScope in_head(context, member_head.value_or(context.scope()));
+        EnteredScope in_head(context,
+                             rules.member_head.value_or(context.scope()));
         InitializationRules initialization(
             context,
             {.kind = InitializedEntity::Kind::Variable, .written = id});

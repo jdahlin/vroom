@@ -20,6 +20,8 @@
  * alternatives themselves)
  */
 #include "declarations.h"
+#include "enumerations.h"
+#include "function-definition.h"
 #include "static-assert.h"
 #include "symbol-pragmas.h"
 #include "../template/specializations.h"
@@ -98,7 +100,7 @@ void DeclarationRules::analyse_declaration(syntax::Declaration written)
             if (!TemplateDeclarationRules(*this)
                      .abbreviated_template(d)
                      .declared)
-                (void)function_definition(d);
+                (void)FunctionDefinitionRules(*this).function_definition(d);
         },
         [&](SimpleDeclaration d) {
             if (!TemplateDeclarationRules(*this)
@@ -117,8 +119,12 @@ void DeclarationRules::analyse_declaration(syntax::Declaration written)
                              AttributeSubject::Nothing);
         },
         [&](AliasDeclaration d) { (void)alias_declaration(d); },
-        [&](OpaqueEnumDeclaration d) { (void)opaque_enum_declaration(d); },
-        [&](UsingEnumDeclaration d) { (void)using_enum_declaration(d); },
+        [&](OpaqueEnumDeclaration d) {
+            (void)EnumerationRules(*this).opaque_enum_declaration(d);
+        },
+        [&](UsingEnumDeclaration d) {
+            (void)EnumerationRules(*this).using_enum_declaration(d);
+        },
         [&](AsmDeclaration d) {
             /* [dcl.asm]/1: "its meaning is implementation-defined":
                ([ext:gnu_asm_statements]) assembled with the translation unit */

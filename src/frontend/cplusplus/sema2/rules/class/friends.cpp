@@ -21,6 +21,7 @@
 #include "../basic/qualified-lookup.h"
 #include "../template/templates.h"
 #include "../../context/unexpanded.h"
+#include "../declaration/functions.h"
 #include "../declaration/operator-function.h"
 
 namespace cplusplus::sema2
@@ -662,8 +663,8 @@ FriendRules::befriend_named(Class befriending, Scope region, bool of_region,
     /* (a destructor without one has the declared one's, [except.spec]/8) */
     if (chosen &&
         (!chosen->name().is_destructor() || parameters.noexcept_written()))
-        if (Checked same =
-                rules.same_exception_specification(name, *chosen, parameters);
+        if (Checked same = FunctionRules(rules).same_exception_specification(
+                name, *chosen, parameters);
             !same)
             return same.failure();
     if (!chosen) {
@@ -877,10 +878,10 @@ FriendRules::friend_function(const DeclaratorMeaning &meaning,
     }
     if (Checked own = own_function(context, id, target, name, parameters); !own)
         return own.failure();
-    earlier = rules.earlier_function(target, name, parameters);
+    earlier = FunctionRules(rules).earlier_function(target, name, parameters);
     if (earlier) {
-        if (Checked same = rules.redeclares(id, *earlier, meaning.type,
-                                            parameters, flags.constexpr_.kind);
+        if (Checked same = FunctionRules(rules).redeclares(
+                id, *earlier, meaning.type, parameters, flags.constexpr_.kind);
             !same)
             return same.failure();
         (void)only_friend_declaration(id, *earlier, parameters);

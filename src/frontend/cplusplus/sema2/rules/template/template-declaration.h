@@ -35,15 +35,12 @@ class TemplateDeclarationRules
                          const ScratchFrame<TemplateParameter> &parameters,
                          const TemplateConstraints &constraints);
     bool names_class(SyntaxElement id);
-    /* [class.pre]: the class a class-specifier defines, or an
-       elaborated-type-specifier names or declares (alone: the whole
-       declaration, no declarator) */
     Function function_pattern(Template declared,
                               const DeclaratorMeaning &meaning,
                               ConstexprKind constexpr_kind, bool definition);
-    /* [temp.mem]/1: a member template of the class being defined */
-    /* (its pattern's body, for the class's caller to analyse once the
-       class is complete) */
+    /* [temp.mem]/1: a member template of the class being defined (its
+       pattern's body, for the class's caller to analyse once the class is
+       complete) */
     Optional<MemberFunctionBody>
     member_template(syntax::TemplateDeclaration written);
     Checked explicit_instantiation(ExplicitInstantiation written);

@@ -15,15 +15,9 @@
 namespace cplusplus::sema2
 {
 
-class ImpliedChecks;
-
-class QualifiedRegion;
-
 class DeferredAccessCheck;
-class Substitution;
-struct Qualifier;
-
-class InitializationRules;
+class DeferredMembers;
+class QualifiedRegion;
 
 /* [dcl.enum]/5: an enumerator's value and the type it has before the
    closing brace, the value kept as the model keeps one of that type (a
@@ -48,9 +42,6 @@ struct VirtualSpecifiers {
     bool deleted_body = false;
 };
 
-/* [class.mem]/6: a member function's body, analysed once its class is
-   complete (the declaration's analysis is done; the body is kept as the
-   grammar's production) */
 /* [class.pre]/1: class-key ::= class | struct | union (none: another
    keyword) */
 Optional<ClassKey> class_key(SyntaxElement keyword);
@@ -58,6 +49,9 @@ Checked no_template_parameter(Context &context, SyntaxElement id);
 Failed tag_mismatch(Context &context, syntax::ElaboratedClassSpecifier written,
                     Class named);
 
+/* [class.mem]/6: a member function's body, analysed once its class is
+   complete (the declaration's analysis is done; the body is kept as the
+   grammar's production) */
 struct MemberFunctionBody {
     Function function;
     FunctionParameters parameters;
@@ -66,8 +60,6 @@ struct MemberFunctionBody {
        scope, which its function's scope (the namespace) is not */
     Optional<Scope> lexical;
 };
-
-class DeferredMembers;
 
 /* whose declarator is analysed: a member's own, in its class, or a friend's;
    Other a typedef-name's too */
@@ -89,8 +81,6 @@ Type with_placeholder(Context &context, Location at, Type p, Type u);
 /* [temp.deduct.type]/8: the part of `a` that stands where `p`, a declared
    type, has its placeholder (none: the two are not of one form) */
 Optional<Type> placeholder_part(Context &context, Type p, Type a);
-
-class Substitution;
 
 /* [stmt.ranged]/1: what a for-range-declaration declares */
 struct RangeDeclaration {
@@ -188,31 +178,14 @@ Optional<Template> std_class_template(Context &context, const char *name);
 class DeclarationRules
 {
   public:
-    /* [dcl.fct.def.general]/2: neither the return type nor a parameter's of
-       a function being defined is abstract */
-    static Checked signature_not_abstract(Context &context, Function function);
-    static Checked return_type_complete(Context &context, Function function);
-    /* [dcl.constexpr]/3: of a function being defined */
-    static Checked literal_signature(Context &context, Function defined,
-                                     ParameterList parameters);
-    /* [dcl.init]/7: `type`, default-initialized at `at` */
-    static Checked const_initialized(Context &context, Location at, Type type,
-                                     ConstexprKind constexpr_kind);
-    /* ... and its enumerator-list's */
-    Analysed<Enumeration> member_enumeration_definition(EnumSpecifier written);
-    /* [stmt.pre]/4: the variable a condition declares, in the current
-       scope */
-    Analysed<Variable> condition_variable(ConditionDeclaration written);
     Analysed<RangeDeclaration>
     range_declaration(cplusplus::ForRangeDeclaration written);
-    Analysed<Variable> initialized_variable(const NamedDeclaration &declared,
-                                            Expression element);
     explicit DeclarationRules(Context &context) : context(context)
     {
     }
-    /* [dcl.pre]/1: a declaration of the translation unit */
     /* [basic.link]/1: the translation unit's declarations, in order */
     void translation_unit(syntax::TranslationUnit written);
+    /* [dcl.pre]/1: a declaration of the translation unit */
     void declaration(syntax::Declaration written);
     void analyse_declaration(syntax::Declaration written);
     /* [dcl.pre]: a simple-declaration */
@@ -238,34 +211,14 @@ class DeclarationRules
     Checked alias_declaration(syntax::AliasDeclaration written);
     Analysed<Type> alias_type(syntax::AliasDeclaration written,
                               Optional<AliasAlignment &> alias = none_value);
-    /* [dcl.enum]/3 */
-    Checked opaque_enum_declaration(OpaqueEnumDeclaration written);
-    Analysed<Enumeration> enumeration_named(ElaboratedEnumSpecifier written,
-                                            bool using_enum);
-    Analysed<Enumeration>
-    enumeration_of_template_id(ElaboratedEnumSpecifier written);
-    Checked using_enum_declaration(UsingEnumDeclaration written,
-                                   Optional<MemberAccessGiven> member = {});
-    /* [dcl.fct.def.general] */
-    /* `head`: of a class template's member outside it, the template-heads
-       (`heads`) all its class's ([temp.mem.func]/1) */
-    Analysed<Function> function_definition(syntax::FunctionDefinition written,
-                                           bool head = false);
-    Optional<Failed> misplaced_specifiers(DeclSpecifiers &specifiers,
-                                          bool qualified);
-    Analysed<Function> function_defined(syntax::FunctionDefinition written,
-                                        bool head, QualifiedId qualified_id,
-                                        DeclSpecifiers &specifiers,
-                                        Type return_type,
-                                        DeferredAccessCheck &access);
     /* [namespace.def] */
     void named_namespace_definition(syntax::NamedNamespaceDefinition written);
     void nested_namespace_definition(syntax::NestedNamespaceDefinition written);
     Analysed<Type> range_bindings(cplusplus::ForRangeDeclaration written,
                                   ScratchFrame<BoundName> *names);
-    /* (placeholder: a trailing-return-type may have one) */
     /* [ext:clang_vla] the number of elements a variable bound folds to */
     Optional<uint32_t> folded_bound(Expression bound);
+    /* (placeholder: a trailing-return-type may have one) */
     Analysed<Type> type_id(SyntaxElement written, bool placeholder = false,
                            Optional<AliasAlignment &> alias = none_value);
     /* the type of a type-id's specifiers, and with its declarator's; and
@@ -281,11 +234,6 @@ class DeclarationRules
                              AliasAlignment alias);
     /* ... of an array of `element` */
     Checked aligned_element(SyntaxElement at, Type element, uint32_t alignment);
-    /* a placeholder deduced where no typedef-name's alignment is kept, of
-       an initializer that has or may have one: refused */
-    Checked alias_not_kept(Location at, Type deduced, Expression initial);
-    /* a variable of a deduced type keeps its initializer's */
-    Checked deduced_alias(Variable variable);
     /* what of a declaration's typedef-name an expression may carry on
        from `declared` */
     void carry_alias(Type declared, AliasAlignment alias,
@@ -355,26 +303,28 @@ class DeclarationRules
 
   private:
     /* the operations that share a declaration's state (below) */
-    friend class AnonymousUnionRules;
     friend class ClassRules;
     friend class ConstraintRules;
     friend class ConstructorInitializerRules;
     friend class ConversionFunctionRules;
+    friend class EnumerationRules;
     friend class FriendRules;
+    friend class FunctionDefinitionRules;
+    friend class FunctionRules;
     friend class LambdaRules;
     friend class MemberRules;
     friend class SpecializationRules;
     friend class TemplateArgumentRules;
     friend class TemplateDeclarationRules;
     friend class TemplateParameterRules;
+    friend class VariableRules;
     friend class VariableTemplateRules;
     Checked only_type_specifiers(const DeclSpecifiers &specifiers,
                                  const char *what);
-    /* [dcl.spec]: the type the decl-specifier-seq specifies */
-    /* (specifiers: where typedef, constexpr or consteval may appear, set
-       from them) */
-    /* (also a defining-type-specifier-seq or type-specifier-seq: the
-       parse keeps from them what they cannot hold) */
+    /* [dcl.spec]: the type the decl-specifier-seq specifies, also a
+       defining-type-specifier-seq or type-specifier-seq: the parse keeps
+       from them what they cannot hold (`specifiers`: where typedef,
+       constexpr or consteval may appear, set from them) */
     Analysed<Type>
     decl_specifier_seq(SyntaxRef written, bool declarators = true,
                        Optional<DeclSpecifiers &> specifiers = none_value,
@@ -429,8 +379,9 @@ class DeclarationRules
     Analysed<Type> pack_index_specifier(ClangPackIndexSpecifier written);
     /* [ext:clang_atomic] (atomic-type.cpp) */
     Analysed<Type> atomic_specifier(ClangAtomicTypeSpecifier written);
-    /* [ext:clang_bit_int]: _BitInt(N) */
+
   public:
+    /* [ext:clang_bit_int]: _BitInt(N) */
     Analysed<Type> bit_int_of_width(Expression value, bool is_unsigned,
                                     Location at);
 
@@ -449,16 +400,16 @@ class DeclarationRules
        for `what`) */
     Checked no_deduced_class(SyntaxElement at, Type specified,
                              const char *what);
+
+  public:
     /* [expr.type.conv]/1: the type `written` names, or the placeholder for
        one */
-  public:
     Analysed<Type> converted_type(SyntaxElement written);
 
   private:
-    /* [dcl.decl], [dcl.meaning] */
-    /* `composed`: `specified` is no longer the decl-specifier-seq's type
+    /* [dcl.decl], [dcl.meaning] (`composed`: `specified` is no longer the decl-specifier-seq's type
        but one an enclosing declarator made of it ([dcl.ref]/6 collapses
-       only a reference a typedef-name denotes) */
+       only a reference a typedef-name denotes)) */
     Analysed<DeclaratorMeaning>
     composed_declarator(SyntaxElement written, Type specified, bool composed);
     /* ... of a declaration that is no pack's: its type names none
@@ -503,8 +454,6 @@ class DeclarationRules
     /* [expr.prim.this]/2: the type of `*this` in a declarator of
        parameters `list` */
     Optional<Type> declarator_object(const FunctionParameters &list);
-    /* "function of (parameters) returning T", whose exception specification
-       must be known */
     Analysed<Type> trailing_type_id(SyntaxRef written,
                                     TrailingAbstractDeclarator abstract);
     Analysed<Type> trailing_type(Type specified,
@@ -519,6 +468,8 @@ class DeclarationRules
     /* [dcl.spec.auto]/7: a declarator beside others */
     Checked alone_in_group(const DeclSpecifiers &specifiers,
                            const ScratchFrame<SyntaxElement> &declarators);
+    /* "function of (parameters) returning T", whose exception specification
+       must be known */
     Analysed<Type> function_type(SyntaxElement at, Type returns,
                                  FunctionParameters parameters);
     /* [dcl.type]/1, [stmt.pre]/4: `written` defines no type in `where`, "a
@@ -565,13 +516,6 @@ class DeclarationRules
     Optional<TemplateParameterPosition> invented;
     /* a parameter's: what GNU's attributes among its specifiers ask */
     Optional<AttributeEffects &> parameter_effects;
-    /* [dcl.fct]/8, [basic.link]/11: a redeclaration's is the earlier's */
-    /* (`nothrow`: the later declaration has GNU's attribute) */
-    Checked same_exception_specification(SyntaxElement id, Function earlier,
-                                         ParameterList later,
-                                         bool nothrow = false);
-    /* [dcl.fct.def.general]/2: a definition's parameters are complete */
-    Checked parameters_complete(Function function);
     /* [dcl.decl]/3: one init-declarator of a declaration whose
        decl-specifiers specify `type` */
     Checked init_declarator(Type type, SyntaxElement written,
@@ -581,41 +525,15 @@ class DeclarationRules
        declaration declares */
     Checked typedef_name(SyntaxElement written, Type type,
                          const DeclSpecifiers &specifiers);
-    /* [ext:gnu_attributes]: what the attributes of a variable's
-       declaration ask, given to it */
-    Checked variable_effects(Variable variable,
-                             const AttributeEffects &effects);
-
-  public:
-    bool declared_here(Function function) const;
-    static bool has_dependent_type(Function function);
-    /* [temp.inst]/1: the block-scope declaration of a function in a
-       template's specialization, `pattern` the template's */
-    Analysed<Function>
-    instantiated_block_function(Function pattern, Type returns,
-                                const FunctionParameters &made);
-
-  private:
-    [[gnu::cold, gnu::noinline]] Failed incomplete_variable(SyntaxElement id,
-                                                            Type type);
-    /* [dcl.attr.noreturn]/1: the noreturn attribute of a declaration of
-       `function`, among `leading` and its declarator's, is its first
-       declaration's too */
     Checked constructor_specifiers(const DeclSpecifiers &specifiers,
                                    const DeclaratorMeaning &meaning);
-    Checked noreturn_declared(const DeclaratorMeaning &meaning,
-                              SyntaxElement leading, Function function,
-                              bool first);
-    DeclaratorMeaning through_function_type(const DeclaratorMeaning &meaning);
-    /* [dcl.constinit]/1: a function is not declared constinit */
     /* what only some declarations may have: each form asks for those it may
        not (simple-declaration.cpp).  virtual, explicit and friend are a
        member-declaration's functions'; constinit, thread_local and mutable a
        variable's or a data member's */
     Checked not_member_function(const DeclSpecifiers &specifiers);
     Checked not_mutable(const DeclSpecifiers &specifiers, SyntaxElement at);
-    Checked reference_initialized(SyntaxElement id, Type type,
-                                  bool initialized);
+    /* [dcl.constinit]/1: a function is not declared constinit */
     Checked not_constinit(const DeclSpecifiers &specifiers);
     /* `specifier`, a thread_local, __thread or _Thread_local, as written */
     const char *thread_word(SyntaxElement specifier) const;
@@ -623,131 +541,6 @@ class DeclarationRules
                              Optional<DeclSpecifiers &> specifiers);
     /* [dcl.stc]/1: nor thread_local, nor a non-static data member */
     Checked not_thread_local(const DeclSpecifiers &specifiers);
-    Checked thread_redeclared(const DeclSpecifiers &specifiers,
-                              SyntaxElement id, Variable earlier);
-    Checked function_declarator(const DeclaratorMeaning &meaning,
-                                const syntax::InitDeclaratorParts &parts,
-                                const DeclSpecifiers &specifiers);
-
-    /* [dcl.fct]: the function a function declarator declares, new or
-       redeclared */
-    Analysed<Function> function_declaration(const DeclaratorMeaning &meaning,
-                                            Type returns,
-                                            const DeclSpecifiers &specifiers);
-    Analysed<Function> function_entity(const DeclaratorMeaning &meaning,
-                                       Type returns,
-                                       const DeclSpecifiers &specifiers);
-    /* ... its steps */
-    struct WrittenFunction;
-    Checked no_object_qualifiers(const DeclaratorMeaning &meaning,
-                                 Type returns);
-    Analysed<bool> declares_main(const WrittenFunction &written);
-    Analysed<Optional<Function>> same_function(const WrittenFunction &written,
-                                               Declaration previous,
-                                               LookupEntry entry);
-    Checked redeclared_function(const WrittenFunction &written,
-                                Function earlier);
-    Checked revealed_friend(const WrittenFunction &written, Function hidden);
-    Analysed<Function> first_declared_function(const WrittenFunction &written,
-                                               bool is_main);
-    /* [dcl.pre]/11: the variable an object declaration defines */
-    /* [dcl.constexpr]/1, /10: a variable may be constexpr, then
-       initialized, never consteval */
-    Checked constexpr_variable(SyntaxElement id, Type type,
-                               ConstexprSpecifier constexpr_, bool initialized);
-    /* (`omitted`: it is declared no_destroy) */
-    Analysed<Variable> destroyed(SyntaxElement id, Variable defined,
-                                 bool omitted = false);
-    /* [dcl.type.class.deduct]/1: "deduced from the initializer" */
-    struct DeducedClass {
-        Type replacement;
-        Optional<Expression> initial;
-    };
-    Analysed<DeducedClass>
-    deduced_class_variable(SyntaxElement id, Type declared,
-                           const DeclSpecifiers &specifiers,
-                           SyntaxElement initializer);
-    /* (`asked`: by the declaration's attributes) */
-    Analysed<Variable> variable_definition(SyntaxElement id, Type type,
-                                           const DeclSpecifiers &specifiers,
-                                           SyntaxElement initializer,
-                                           const SymbolAttributes &asked = {});
-    /* ... but for the alignment a deduced type keeps */
-    Analysed<Variable> variable_defined(SyntaxElement id, Type type,
-                                        const DeclSpecifiers &specifiers,
-                                        SyntaxElement initializer,
-                                        const SymbolAttributes &asked);
-    /* [dcl.type.auto.deduct]/2.1: the type deduced for a variable, the
-       initializer it was deduced from, and the type written when each
-       instantiation deduces it (`later`) */
-    struct DeducedVariable {
-        Type type;
-        Optional<Expression> initial;
-        Optional<Type> later;
-    };
-    Analysed<DeducedVariable> deduced_variable(SyntaxElement id, Type type,
-                                               const DeclSpecifiers &specifiers,
-                                               SyntaxElement initializer);
-    /* [dcl.pre]/11: an object declaration, by its specifiers and where it
-       is written */
-    struct ObjectDeclaration {
-        SyntaxElement id;
-        Name name;
-        SyntaxElement initializer;
-        const DeclSpecifiers &specifiers;
-        bool block = false;
-        bool static_ = false;
-        bool extern_ = false;
-        bool inline_ = false;
-        /* a static data member's, in its class or out of it */
-        bool class_member = false;
-        /* ... whose declaration in the class has the initializer */
-        bool in_class = false;
-        bool defines = false;
-        /* [ext:gnu_attributes] no_destroy: its destructor is not used */
-        bool destruction_omitted = false;
-        bool has_constexpr() const
-        {
-            return specifiers.constexpr_.kind != ConstexprKind::None;
-        }
-        bool is_constexpr() const
-        {
-            return specifiers.constexpr_.kind == ConstexprKind::Constexpr;
-        }
-    };
-    ObjectDeclaration object_declaration(SyntaxElement id,
-                                         const DeclSpecifiers &specifiers,
-                                         SyntaxElement initializer,
-                                         const SymbolAttributes &asked);
-    Checked object_specifiers(const ObjectDeclaration &object);
-    Analysed<Type> variable_bound(const ObjectDeclaration &object, Type type);
-    Checked object_type(const ObjectDeclaration &object, Type type);
-    Analysed<Optional<Variable>>
-    redundant_redeclaration(const ObjectDeclaration &object, Type type);
-    Checked initializer_required(const ObjectDeclaration &object, Type type);
-    Analysed<Optional<Variable>>
-    earlier_variable(const ObjectDeclaration &object);
-    Analysed<Variable> redeclared_variable(const ObjectDeclaration &object,
-                                           Type type, Variable earlier);
-    Analysed<Variable> first_declared(const ObjectDeclaration &object,
-                                      Type type);
-    Checked constant_enough(InitializationRules &initialization,
-                            const ObjectDeclaration &object, Variable variable,
-                            Expression value);
-    Analysed<Variable> default_initialized(const ObjectDeclaration &object,
-                                           Type type, Variable variable);
-    Checked initialized_variable(const ObjectDeclaration &object, Type type,
-                                 Variable variable,
-                                 Optional<Expression> deduced);
-    bool initialized_in_class(SyntaxElement id);
-    Checked in_class_initializer(SyntaxElement id, Type type,
-                                 ConstexprSpecifier constexpr_,
-                                 SyntaxElement initializer);
-
-  public:
-    Checked initialized_in_its_class(Location at, Type type);
-
-  private:
     /* [ext:gnu_typeof] */
     Analysed<Type>
     typeof_specifier(SyntaxElement written,
@@ -757,66 +550,12 @@ class DeclarationRules
     template <class Written>
     Analysed<Type> bound_names(Written written, Type type, bool constrained,
                                ScratchFrame<BoundName> *names);
-
-  public:
-  private:
-    /* [dcl.stc]: a redeclaration of a variable */
-    bool differ_in_bound(Type earlier, Type later);
-    Analysed<Variable> variable_redeclaration(SyntaxElement id,
-                                              Variable earlier, Type type,
-                                              bool static_, bool defines,
-                                              bool constexpr_);
-    /* [dcl.fct.def.delete]/1: `function` defined as deleted */
-    Analysed<Function> deleted_definition(syntax::FunctionBody written,
-                                          Function function, bool redeclared);
-    /* [dcl.fct.def.default]/1: the error for what may not be defaulted */
-    [[gnu::cold, gnu::noinline]] Failed
-    not_defaulted(syntax::FunctionBody written, bool comparison = false);
-    /* ... `function`, explicitly defaulted, has a special member function's
-       type */
-    /* `at`: this declaration, the function's `first` or a later one */
-    Checked special_member(syntax::FunctionBody written, Function function,
-                           Class of, Location at, bool first_declared);
-    Analysed<Function> defaulted_definition(syntax::FunctionBody written,
-                                            Function function, Class of,
-                                            bool first = true);
-    /* [dcl.fct.def.general]/1: function-body */
-    /* (defined: the function the body defines; none for a template's) */
-    /* (`at`: where it is defined, when not where it is declared) */
-    Analysed<Statement> function_body(syntax::FunctionBody written,
-                                      Type return_type,
-                                      FunctionParameters parameters,
-                                      Optional<Function> defined,
-                                      Optional<Location> at = none_value);
-    Analysed<Statement> function_body_statement(syntax::FunctionBody written,
-                                                Type return_type,
-                                                FunctionParameters parameters,
-                                                Optional<Function> defined,
-                                                Location at);
-    /* [dcl.constexpr]/6: the function whose body was just analysed
-       (`complete`: without an error) returns something */
-    Checked constexpr_result(Function f, bool complete);
     /* [basic.scope.block]/2: an error when the name redeclares a
        parameter in the function's outermost block */
     Checked parameter_not_redeclared(SyntaxElement id);
     Checked controlling_not_redeclared(SyntaxElement id);
 
     void unnamed_namespace_definition(UnnamedNamespaceDefinition written);
-    /* [namespace.memdef]/3: the function of `name` and `parameters` that
-       `target` has, a friend's not yet declared there too
-       (block-declaration.cpp) */
-    Optional<Function> earlier_function(Scope target, Name name,
-                                        ParameterList parameters);
-    /* [over.load]/2.1, [dcl.constexpr]/1, [except.spec]: a friend or
-       block-scope declaration of `earlier` agrees with it */
-    Checked redeclares(SyntaxElement id, Function earlier, Type returns,
-                       ParameterList parameters, ConstexprKind constexpr_);
-    /* [basic.link]/6: the member of the innermost enclosing namespace a
-       block-scope declaration names (block-declaration.cpp) */
-    Analysed<Function> block_function(const DeclaratorMeaning &meaning,
-                                      Type returns,
-                                      const DeclSpecifiers &specifiers);
-    Analysed<Variable> block_variable(SyntaxElement id, Type type);
     void nested_namespace(const ScratchFrame<syntax::NestedNamespace> &path,
                           uint32_t i, Optional<syntax::DeclarationSeq> body);
     /* [namespace.def]/3: the declarations of a namespace-body */
@@ -829,17 +568,6 @@ class DeclarationRules
     [[nodiscard]] Checked explicit_specifier(ExplicitSpecifier written,
                                              DeclSpecifiers &specifiers);
     void declared_explicit(Function declared, const DeclSpecifiers &specifiers);
-    /* [dcl.enum]: the enumeration an enum-specifier defines, an
-       opaque-enum-declaration declares or an elaborated-enum-specifier
-       names */
-    Analysed<Type> enum_specifier(EnumSpecifier written);
-    Analysed<Type> elaborated_enumeration(ElaboratedEnumSpecifier written);
-    Analysed<Type> friend_enumeration(ElaboratedEnumSpecifier written);
-    void elaborated_enum_key(SyntaxElement key);
-    Analysed<Enumeration> enumeration_head(const syntax::EnumHeadParts &head,
-                                           bool defining);
-    Analysed<FundamentalType> enum_base(SyntaxElement base, bool scoped,
-                                        Optional<Type> &dependent);
     Analysed<Type>
     qualified_type_name(SimpleTypeName written,
                         Optional<AliasAlignment &> alias = none_value);
@@ -867,13 +595,6 @@ class DeclarationRules
                              Optional<AliasAlignment &> alias = none_value);
 
   public:
-  private:
-  public:
-  private:
-  public:
-    /* [dcl.meaning]/1, [namespace.memdef]/2: the scope of the namespace a
-       qualified declarator-id's nested-name-specifier nominates, which
-       the declaration is analysed in */
     /* [temp.expl.spec], [temp.explicit], [temp.friend]/1: a declarator-id
        may be a template-id */
     bool reads_template_id() const
@@ -883,6 +604,9 @@ class DeclarationRules
     void qualified_in_own_namespace(SyntaxElement name, Scope named);
     /* what the declarator-id is of */
     enum class QualifiedOf : uint8_t { Declaration, Friend, Instantiation };
+    /* [dcl.meaning]/1, [namespace.memdef]/2: the scope of the namespace a
+       qualified declarator-id's nested-name-specifier nominates, which
+       the declaration is analysed in */
     Analysed<Scope>
     declarator_qualifier(QualifiedId written,
                          QualifiedOf declared = QualifiedOf::Declaration);
@@ -916,14 +640,14 @@ class DeclarationRules
     /* [temp.expl.spec]/17: the "template <>" of the explicit specialization
        being analysed (none: an explicit instantiation) */
     uint32_t specialization_heads = 0;
-    /* [temp.res]/5: the specifiers analysed are in no context where a
-       dependent qualified name is taken for a type */
-    bool needs_typename = false;
     /* ... the outermost of them */
     SyntaxElement specialization_head;
     /* ... and a member template of a class template's specialization is
        being declared by it */
     bool specializing_member_template = false;
+    /* [temp.res]/5: the specifiers analysed are in no context where a
+       dependent qualified name is taken for a type */
+    bool needs_typename = false;
     /* [temp.friend]/5: the first of the template-heads before the one of the
        member template being analysed (none: it is the only one) */
     SyntaxElement first_member_head;
@@ -944,12 +668,6 @@ class DeclarationRules
     [[gnu::cold]] Failed unspecialized(SyntaxElement id, SyntaxElement name);
     void unused_register(SyntaxElement specifier);
     Checked names_parameter_type(syntax::ParameterDeclaration written);
-    Analysed<Function>
-    defaulted_after_declaration(syntax::FunctionBody written, Function function,
-                                FunctionParameters parameters, Location at);
-
-  public:
-  private:
     /* the variable being analysed is a static data member declared in its
        class ([class.static.data]/3) */
     bool static_member_declaration = false;

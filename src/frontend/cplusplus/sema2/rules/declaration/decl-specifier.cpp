@@ -28,6 +28,7 @@
 #include "../../model/namespace.h"
 #include "../class/classes.h"
 #include "../class/friends.h"
+#include "enumerations.h"
 
 #include <array>
 
@@ -382,7 +383,9 @@ Analysed<Type> DeclarationRules::named_type_specifier(SyntaxElement specifier,
             return ClassRules(*this).elaborated_class(s, !seq.declarators &&
                                                              seq.specifiers);
         },
-        [&](EnumSpecifier s) -> Analysed<Type> { return enum_specifier(s); },
+        [&](EnumSpecifier s) -> Analysed<Type> {
+            return EnumerationRules(*this).enum_specifier(s);
+        },
         [&](ClangAtomicTypeSpecifier s) -> Analysed<Type> {
             return atomic_specifier(s);
         },
@@ -405,8 +408,8 @@ Analysed<Type> DeclarationRules::named_type_specifier(SyntaxElement specifier,
         },
         [&](ElaboratedEnumSpecifier s) -> Analysed<Type> {
             if (seq.specifiers && seq.specifiers->friend_ && !seq.declarators)
-                return friend_enumeration(s);
-            return elaborated_enumeration(s);
+                return EnumerationRules(*this).friend_enumeration(s);
+            return EnumerationRules(*this).elaborated_enumeration(s);
         },
         [&](TypenameSpecifier s) -> Analysed<Type> {
             return typename_specifier(s);

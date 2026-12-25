@@ -40,6 +40,10 @@
 #include "unexpanded-packs.h"
 #include "../class/members.h"
 #include "variable-template.h"
+#include "../declaration/enumerations.h"
+#include "../declaration/function-definition.h"
+#include "../declaration/functions.h"
+#include "../declaration/variables.h"
 #include <algorithm>
 #include <ranges>
 
@@ -497,14 +501,14 @@ Optional<MemberFunctionBody> TemplateDeclarationRules::member_function_template(
     if (!declared)
         return none_value;
     if (d.function_body().defaulted()) {
-        (void)rules.not_defaulted(
+        (void)FunctionDefinitionRules(rules).not_defaulted(
             d.function_body(),
             ComparisonRules::is_comparison(declared->function.name()));
         return none_value;
     }
     if (d.function_body().deleted()) {
-        (void)rules.deleted_definition(d.function_body(), declared->function,
-                                       false);
+        (void)FunctionDefinitionRules(rules).deleted_definition(
+            d.function_body(), declared->function, false);
         return none_value;
     }
     return MemberFunctionBody{.function = declared->function,
@@ -702,7 +706,8 @@ TemplateDeclarationRules::member_function_template_declared(
     bool first = !declared->pattern();
     Function pattern = function_pattern(*declared, *meaning,
                                         specifiers.constexpr_.kind, definition);
-    if (!rules.noreturn_declared(*meaning, leading, pattern, first))
+    if (!FunctionRules(rules).noreturn_declared(*meaning, leading, pattern,
+                                                first))
         return none_value;
     if (definition)
         pattern.mark_inline(context);
@@ -1651,7 +1656,7 @@ void TemplateDeclarationRules::templated_simple_declaration(
     SyntaxElement list = syntax::init_declarator_list(written);
     if (!list) {
         if (auto e = syntax::enum_specifier_of(written.decl_specifier_seq())) {
-            (void)rules.member_enumeration_definition(*e);
+            (void)EnumerationRules(rules).member_enumeration_definition(*e);
             return;
         }
         class_template(written.decl_specifier_seq(), parameters, constraints);
@@ -1726,7 +1731,7 @@ void TemplateDeclarationRules::templated_simple_declaration(
     if (!meaning)
         return;
     /* [dcl.fct]/12: a typedef-name's function type declares one too */
-    meaning = rules.through_function_type(*meaning);
+    meaning = FunctionRules(rules).through_function_type(*meaning);
     if (meaning->function) {
         /* [temp.pre]/4: "In a function template declaration, the last
            component of the declarator-id shall not be a template-id" */
@@ -1759,8 +1764,8 @@ void TemplateDeclarationRules::templated_simple_declaration(
         /* [dcl.inline]/2: and so each specialization */
         if (specifiers.inline_)
             pattern.mark_inline(context);
-        (void)rules.noreturn_declared(*meaning, leading.attributes, pattern,
-                                      first);
+        (void)FunctionRules(rules).noreturn_declared(
+            *meaning, leading.attributes, pattern, first);
         return;
     }
     (void)VariableTemplateRules(rules).variable_template(
@@ -1828,15 +1833,15 @@ Checked TemplateDeclarationRules::static_member_definition(
                                   "entity");
     Restore<Optional<Scope>> in_head(rules.member_head, head);
     bool in_class = static_cast<bool>(previous->as_variable()->initializer());
-    auto defined = rules.variable_definition(meaning->id, meaning->type,
-                                             specifiers, parts.initializer);
+    auto defined = VariableRules(rules).variable_definition(
+        meaning->id, meaning->type, specifiers, parts.initializer);
     if (!defined)
         return defined.failure();
     /* (the call of a default constructor is an initializer too, made where
        the member is defined and not with its class) */
     context.define_outside(*defined, parts.initializer ||
                                          (!in_class && defined->initializer()));
-    return rules.variable_effects(*defined, meaning->effects);
+    return VariableRules(rules).variable_effects(*defined, meaning->effects);
 }
 
 /* [dcl.stc]/5, [class.static.data]/1: a storage-class-specifier is the
@@ -2339,7 +2344,7 @@ void TemplateDeclarationRules::templated_function_definition(
         /* (a class template's member is no function template: its types
            are what they are in the class, `decltype(N + 1)` an int) */
         Restore<bool> signature(context.collecting_obligations, false);
-        (void)rules.function_definition(written, true);
+        (void)FunctionDefinitionRules(rules).function_definition(written, true);
         return;
     }
     DeferredAccessCheck access(context);
@@ -2416,8 +2421,8 @@ void TemplateDeclarationRules::function_template_definition(
             context.scope(), context.location(meaning->id),
             rules.declared_name(*meaning), meaning->type, meaning->parameters,
             specifiers.constexpr_.kind);
-        (void)rules.function_body(written.function_body(), meaning->type,
-                                  meaning->parameters, alone);
+        (void)FunctionDefinitionRules(rules).function_body(
+            written.function_body(), meaning->type, meaning->parameters, alone);
     }
     if (!declared)
         return;
@@ -2432,16 +2437,16 @@ void TemplateDeclarationRules::function_template_definition(
     /* [dcl.inline]/2: and so each specialization */
     if (specifiers.inline_)
         pattern.mark_inline(context);
-    if (!rules.noreturn_declared(*meaning, written.attribute_specifier_seq(),
-                                 pattern, first))
+    if (!FunctionRules(rules).noreturn_declared(
+            *meaning, written.attribute_specifier_seq(), pattern, first))
         return;
     if (written.function_body().deleted()) {
-        (void)rules.deleted_definition(written.function_body(), pattern,
-                                       !first);
+        (void)FunctionDefinitionRules(rules).deleted_definition(
+            written.function_body(), pattern, !first);
         return;
     }
     if (written.function_body().defaulted()) {
-        (void)rules.not_defaulted(
+        (void)FunctionDefinitionRules(rules).not_defaulted(
             written.function_body(),
             ComparisonRules::is_comparison(pattern.name()));
         return;
@@ -2449,8 +2454,8 @@ void TemplateDeclarationRules::function_template_definition(
     /* [temp.res]/8: the definition is analysed once, into the pattern's
        body of dependent nodes ([temp.dep]) that each specialization's
        definition is instantiated from ([temp.inst]) */
-    (void)rules.function_body(written.function_body(), meaning->type,
-                              meaning->parameters, pattern);
+    (void)FunctionDefinitionRules(rules).function_body(
+        written.function_body(), meaning->type, meaning->parameters, pattern);
 }
 
 /* [temp.pre]: the function a function template's specializations are
@@ -2842,7 +2847,7 @@ Analysed<Template> TemplateDeclarationRules::function_template_named(
         return declared;
     }
     if (auto pattern = earlier->pattern())
-        if (Checked same = rules.same_exception_specification(
+        if (Checked same = FunctionRules(rules).same_exception_specification(
                 id, *pattern->as_function(),
                 context.parameter_list(meaning.parameters));
             !same)

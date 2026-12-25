@@ -23,6 +23,7 @@
 #include "../../context/specializations.h"
 #include "placeholder-deduction.h"
 #include "structured-binding.h"
+#include "variables.h"
 #include <array>
 
 namespace cplusplus::sema2
@@ -280,8 +281,9 @@ Checked StructuredBindingRules::bind(Location at, Type declared,
             at, first, declared, initial);
         if (!deduced)
             return deduced.failure();
-        if (Checked kept = DeclarationRules(context).alias_not_kept(
-                at, deduced->completed, initial);
+        DeclarationRules declarations(context);
+        if (Checked kept = VariableRules(declarations)
+                               .alias_not_kept(at, deduced->completed, initial);
             !kept)
             return kept.failure();
         Type type = deduced->completed;

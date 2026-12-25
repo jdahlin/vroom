@@ -13,9 +13,13 @@
 #include "template-declaration.h"
 #include "templates.h"
 #include "../../context/specializations.h"
+#include "../declaration/enumerations.h"
 #include "../declaration/enumerators.h"
 #include "../class/classes.h"
 #include "variable-template.h"
+#include "../declaration/function-definition.h"
+#include "../declaration/functions.h"
+#include "../declaration/variables.h"
 
 namespace cplusplus::sema2
 {
@@ -501,7 +505,8 @@ Checked SpecializationRules::explicit_enumeration_specialization(
                                   Declaration(e));
     /* [dcl.enum]/3: the same enum-key and underlying type */
     Optional<Type> dependent;
-    auto fixed = rules.enum_base(head.base, head.scoped, dependent);
+    auto fixed =
+        EnumerationRules(rules).enum_base(head.base, head.scoped, dependent);
     if (!fixed)
         return fixed.failure();
     if (e.is_scoped() != head.scoped || *fixed != e.underlying_type())
@@ -592,7 +597,7 @@ Checked SpecializationRules::explicit_function_specialization(
                 meaning->id);
             !counted)
             return counted;
-    if (Checked checked = rules.noreturn_declared(
+    if (Checked checked = FunctionRules(rules).noreturn_declared(
             *meaning, written.attribute_specifier_seq(), *chosen, true);
         !checked)
         return checked.failure();
@@ -602,8 +607,8 @@ Checked SpecializationRules::explicit_function_specialization(
         return context.ill_formed(meaning->id, "basic.def.odr",
                                   "redefinition of '{}'", Declaration(*chosen));
     if (written.function_body().deleted()) {
-        auto deleted =
-            rules.deleted_definition(written.function_body(), *chosen, false);
+        auto deleted = FunctionDefinitionRules(rules).deleted_definition(
+            written.function_body(), *chosen, false);
         if (!deleted)
             return deleted.failure();
         return done;
@@ -616,8 +621,8 @@ Checked SpecializationRules::explicit_function_specialization(
         return done;
     }
     Restore<bool> none(rules.instantiating, false);
-    auto body = rules.function_body(written.function_body(), meaning->type,
-                                    meaning->parameters, *chosen);
+    auto body = FunctionDefinitionRules(rules).function_body(
+        written.function_body(), meaning->type, meaning->parameters, *chosen);
     if (!body)
         return body.failure();
     return done;
@@ -731,7 +736,7 @@ SpecializationRules::specialized_function(const DeclaratorMeaning &meaning,
                                           specifiers.constexpr_.kind);
             !same)
             return same.failure();
-        if (Checked same = rules.same_exception_specification(
+        if (Checked same = FunctionRules(rules).same_exception_specification(
                 id, *chosen, context.parameter_list(meaning.parameters),
                 meaning.effects.symbol.nothrow);
             !same)
@@ -859,8 +864,8 @@ Checked SpecializationRules::specialization_declarator(
     if (!declared)
         return declared.failure();
     context.used_by.entity = *declared;
-    return rules.noreturn_declared(*meaning, specifiers.attributes, *declared,
-                                   true);
+    return FunctionRules(rules).noreturn_declared(
+        *meaning, specifiers.attributes, *declared, true);
 }
 
 /* [temp.expl.spec]/15: "An explicit specialization of a static data member
@@ -887,8 +892,8 @@ SpecializationRules::specialized_static_member(const DeclaratorMeaning &meaning,
     if (!member || !member->instantiated_from())
         return context.not_yet(meaning.id, "temp.expl.spec",
                                "this explicit-specialization");
-    if (Checked checked =
-            rules.thread_redeclared(specifiers, meaning.id, *member);
+    if (Checked checked = VariableRules(rules).thread_redeclared(
+            specifiers, meaning.id, *member);
         !checked)
         return checked.failure();
     TemplateDeclarationRules(rules).storage_of_specialization(specifiers);
@@ -924,17 +929,17 @@ SpecializationRules::specialized_static_member(const DeclaratorMeaning &meaning,
         context.complete_variable_type(*member, meaning.type);
     Specializations(context).explicitly(*member, Explicitly::Specialized);
     if (!initializer) {
-        auto same = rules.variable_redeclaration(
+        auto same = VariableRules(rules).variable_redeclaration(
             meaning.id, *member, meaning.type, false, false, false);
         if (!same)
             return same.failure();
-        return rules.variable_effects(*same, meaning.effects);
+        return VariableRules(rules).variable_effects(*same, meaning.effects);
     }
-    auto defined = rules.variable_definition(meaning.id, meaning.type,
-                                             specifiers, initializer);
+    auto defined = VariableRules(rules).variable_definition(
+        meaning.id, meaning.type, specifiers, initializer);
     if (!defined)
         return defined.failure();
-    return rules.variable_effects(*defined, meaning.effects);
+    return VariableRules(rules).variable_effects(*defined, meaning.effects);
 }
 
 /* [dcl.decl]/4: "The optional requires-clause in an init-declarator or

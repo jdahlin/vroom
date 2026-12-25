@@ -21,6 +21,7 @@
 #include "expressions.h"
 #include "lambda-escape.h"
 #include "../declaration/placeholder-deduction.h"
+#include "../declaration/variables.h"
 
 namespace cplusplus::sema2
 {
@@ -738,7 +739,7 @@ ExpressionRules::new_initializer(const NewParts &parts,
                 return bound.failure();
             whole = context.array_of(whole, *bound);
         }
-        if (Checked checked = DeclarationRules::const_initialized(
+        if (Checked checked = VariableRules::const_initialized(
                 context, place, whole, ConstexprKind::None);
             !checked)
             return checked.failure();

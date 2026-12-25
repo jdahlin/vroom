@@ -18,9 +18,11 @@
 #include "../overload/overloaded-address.h"
 #include "../statement/range-for.h"
 #include "../statement/statements.h"
+#include "../declaration/functions.h"
 #include "../declaration/placeholder-deduction.h"
 #include "../declaration/static-assert.h"
 #include "../declaration/structured-binding.h"
+#include "../declaration/variables.h"
 
 namespace cplusplus::sema2
 {
@@ -890,8 +892,9 @@ Checked Substitution::block_function(Function pattern)
         return context.ill_formed(at, "temp.inst",
                                   "a function's type invalid with the "
                                   "template's arguments");
-    auto function = DeclarationRules(context).instantiated_block_function(
-        pattern, **returns, *made);
+    DeclarationRules declarations(context);
+    auto function = FunctionRules(declarations)
+                        .instantiated_block_function(pattern, **returns, *made);
     if (!function)
         return function.failure();
     bindings.append({.from = pattern, .to = *function});
@@ -944,8 +947,9 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
                 return made.failure();
             if (Checked checked = destroyed(instance); !checked)
                 return checked.failure();
+            DeclarationRules declarations(context);
             if (Checked kept =
-                    DeclarationRules(context).deduced_alias(instance);
+                    VariableRules(declarations).deduced_alias(instance);
                 !kept)
                 return kept.failure();
             continue;

@@ -30,6 +30,8 @@ class ClassRules
                                            SyntaxElement among);
     Checked template_attributes(SyntaxElement at, Template of, bool definition,
                                 AttributeEffects &effects);
+    /* the class an elaborated-type-specifier names or declares
+       (`declaration_alone`: the whole declaration, no declarator) */
     Analysed<Type> elaborated_class(syntax::ElaboratedClassSpecifier written,
                                     bool declaration_alone);
     Analysed<Optional<Type>>

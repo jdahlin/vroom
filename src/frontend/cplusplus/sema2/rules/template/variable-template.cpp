@@ -16,6 +16,7 @@
 #include "templates.h"
 #include "../declaration/placeholder-deduction.h"
 #include "variable-template.h"
+#include "../declaration/variables.h"
 
 namespace cplusplus::sema2
 {
@@ -34,12 +35,12 @@ Checked VariableTemplateRules::template_variable_type(
             return made;
     if ((defines || type.is_void()) && !type.is_complete() &&
         !type.is_dependent() && !(initialized && type.as_array()))
-        return rules.incomplete_variable(meaning.id, type);
+        return VariableRules(rules).incomplete_variable(meaning.id, type);
     if (specifiers.constexpr_.kind == ConstexprKind::Constexpr &&
         !type.as_reference())
         type = context.qualified(type, {.const_ = true});
-    return rules.constexpr_variable(meaning.id, type, specifiers.constexpr_,
-                                    initialized);
+    return VariableRules(rules).constexpr_variable(
+        meaning.id, type, specifiers.constexpr_, initialized);
 }
 
 /* the static data member template of the name in the class `members`, that is
@@ -139,8 +140,8 @@ Checked VariableTemplateRules::variable_template(
         typed.type = deduced->completed;
     } else if (type.as_deduced_class()) {
         DeclSpecifiers deducing = specifiers;
-        auto deduced = rules.deduced_class_variable(meaning.id, type, deducing,
-                                                    initializer);
+        auto deduced = VariableRules(rules).deduced_class_variable(
+            meaning.id, type, deducing, initializer);
         if (!deduced)
             return deduced.failure();
         deducing_from = deduced->initial;
@@ -154,18 +155,18 @@ Checked VariableTemplateRules::variable_template(
         !checked)
         return checked;
     if (!inline_)
-        if (Checked checked = rules.in_class_initializer(
+        if (Checked checked = VariableRules(rules).in_class_initializer(
                 meaning.id, type, specifiers.constexpr_, initializer);
             !checked)
             return checked;
     if (defines && !initializer && !member && !in_class) {
-        if (Checked checked =
-                rules.reference_initialized(meaning.id, type, false);
+        if (Checked checked = VariableRules(rules).reference_initialized(
+                meaning.id, type, false);
             !checked)
             return checked;
-        if (Checked checked =
-                rules.const_initialized(context, context.location(meaning.id),
-                                        type, specifiers.constexpr_.kind);
+        if (Checked checked = VariableRules(rules).const_initialized(
+                context, context.location(meaning.id), type,
+                specifiers.constexpr_.kind);
             !checked)
             return checked;
     }
@@ -194,7 +195,7 @@ Checked VariableTemplateRules::variable_template(
         Equivalence same =
             TemplateRules(context).equivalent(pattern->type(), type);
         if (same == Equivalence::Different &&
-            !rules.differ_in_bound(pattern->type(), type))
+            !VariableRules(rules).differ_in_bound(pattern->type(), type))
             return context.ill_formed(meaning.id, "temp.over.link",
                                       "redefinition of '{}' with a different "
                                       "type: '{}' vs '{}'",
@@ -396,8 +397,8 @@ Checked VariableTemplateRules::explicit_variable(
     DeclaratorMeaning typed = meaning;
     if (type.as_deduced_class()) {
         DeclSpecifiers deducing = specifiers;
-        auto deduced = rules.deduced_class_variable(meaning.id, type, deducing,
-                                                    initializer);
+        auto deduced = VariableRules(rules).deduced_class_variable(
+            meaning.id, type, deducing, initializer);
         if (!deduced)
             return deduced.failure();
         deducing_from = deduced->initial;

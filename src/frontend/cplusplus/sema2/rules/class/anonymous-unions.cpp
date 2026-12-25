@@ -6,6 +6,7 @@
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "anonymous-unions.h"
+#include "../declaration/variables.h"
 
 namespace cplusplus::sema2
 {
@@ -289,7 +290,8 @@ AnonymousUnionRules::anonymous_variable(Class c, Type type,
         return made.failure();
     if (*made)
         context.initialize_variable(object, **made);
-    auto known = DeclarationRules(context).destroyed(at, object);
+    DeclarationRules declarations(context);
+    auto known = VariableRules(declarations).destroyed(at, object);
     if (!known)
         return known.failure();
     return done;

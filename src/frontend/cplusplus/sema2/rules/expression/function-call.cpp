@@ -31,6 +31,7 @@
 #include "../overload/overload-resolution.h"
 #include "../overload/user-conversion.h"
 #include "../class/member-lookup.h"
+#include "../declaration/functions.h"
 #include "../declaration/using-declaration.h"
 
 namespace cplusplus::sema2
@@ -400,7 +401,7 @@ bool ExpressionRules::waits_for_instantiation(
             /* (a block's declaration of a function of this type) */
             decides =
                 decides || (!of && f->scope().kind() == ScopeKind::Namespace &&
-                            DeclarationRules::has_dependent_type(*f));
+                            FunctionRules::has_dependent_type(*f));
             ranking.add(*f, arguments.size());
         } else if (d.as_base_using()) {
             /* ([namespace.udecl]/20: what a dependent base has of it) */

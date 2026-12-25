@@ -43,9 +43,11 @@
 #include "../statement/statements.h"
 #include "../expression/constant-expression.h"
 #include "../declaration/enumerators.h"
+#include "../declaration/function-definition.h"
 #include "../declaration/placeholder-deduction.h"
 #include "../declaration/static-assert.h"
 #include "../declaration/using-declaration.h"
+#include "../declaration/variables.h"
 
 #include <algorithm>
 
@@ -1132,9 +1134,9 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
     if (!body)
         return done;
     /* (the body is analysed all the same, for its own errors) */
-    (void)DeclarationRules::return_type_complete(context, used);
+    (void)FunctionDefinitionRules::return_type_complete(context, used);
     if (Checked checked =
-            DeclarationRules::signature_not_abstract(context, used);
+            FunctionDefinitionRules::signature_not_abstract(context, used);
         !checked)
         return checked;
     if (Checked room = may_nest(pattern.where()); !room)
@@ -3279,9 +3281,10 @@ Checked TemplateRules::initialize_static_member(
     /* [class.static.data]/4: "If a non-volatile non-inline const static
        data member is of integral or enumeration type, its declaration
        in the class definition can specify a brace-or-equal-initializer" */
+    DeclarationRules declarations(context);
     if (!declared.is_inline() && !pattern.is_defined())
         if (Checked allowed =
-                DeclarationRules(context).initialized_in_its_class(at, type);
+                VariableRules(declarations).initialized_in_its_class(at, type);
             !allowed)
             return allowed;
     Analysed<Expression> value(initializer);

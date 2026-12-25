@@ -9,6 +9,8 @@
 namespace cplusplus::sema2
 {
 
+class Substitution;
+
 class EnumeratorRules
 {
   public:

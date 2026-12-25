@@ -17,6 +17,7 @@
 #include "../declaration/declarations.h"
 #include "../basic/name-lookup.h"
 #include "../template/unexpanded-packs.h"
+#include "../declaration/enumerations.h"
 #include "../declaration/static-assert.h"
 #include "../declaration/using-declaration.h"
 
@@ -107,15 +108,17 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
         [&](AliasDeclaration s) -> Result { return alias_statement(s); },
         /* [dcl.enum]/3 */
         [&](OpaqueEnumDeclaration s) -> Result {
+            DeclarationRules declarations(context);
             if (Checked checked =
-                    DeclarationRules(context).opaque_enum_declaration(s);
+                    EnumerationRules(declarations).opaque_enum_declaration(s);
                 !checked)
                 return checked.failure();
             return declares_no_variable(s);
         },
         [&](UsingEnumDeclaration s) -> Result {
+            DeclarationRules declarations(context);
             if (Checked checked =
-                    DeclarationRules(context).using_enum_declaration(s);
+                    EnumerationRules(declarations).using_enum_declaration(s);
                 !checked)
                 return checked.failure();
             return declares_no_variable(s);
