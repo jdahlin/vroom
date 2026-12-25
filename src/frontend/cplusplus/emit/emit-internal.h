@@ -516,6 +516,9 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
         uint32_t symbol = 0;
         int64_t addend = 0;
     };
+    cc::AstQualifiedType temporary_type(const SemanticNode &bound,
+                                        QualifiedType referred, TokenIndex at);
+    uint32_t member_temporary_data(SemanticIndex binding);
     DataAddress extended_temporary_data(sema::Declared e,
                                         SemanticIndex binding);
     DataAddress extended_member_data(sema::Declared e, SemanticIndex binding,
@@ -593,6 +596,8 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     OwnedArray<uint8_t, EntityIndex> named_entities;
     bool raw_object(uint32_t s, QualifiedType object, SemanticIndex definition,
                     EntityIndex variable);
+    bool raw_data(uint32_t s, QualifiedType object, SemanticIndex definition,
+                  EntityIndex variable);
     /* [ext:microsoft_throw] the type_info vftable the descriptors
        point to, and what each thrown type's ThrowInfo is (by descriptor name) */
     uint32_t ms_type_info_vftable = 0;

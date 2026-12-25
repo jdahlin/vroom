@@ -139,7 +139,7 @@ last unmarked one changed the function.
 | `delete-loops` | `-O1` | a loop without effect that ends (`-f[no-]finite-loops`, or a counter that provably ends) goes |
 | `unroll`, `unroll-branches`, `simplify-peeled`* | `-O1` | full unrolling: straight-line loops, counted by a number or by a pointer against its end, of up to 16 rounds and 640 instructions (8 rounds for scalar loops the vectorizer may take); loops with branches or calls of up to 8 rounds and 480 instructions |
 | `loop-entry-fold` | `-O1` | a loop's test known on entry |
-| `simplify` | `-O1` | algebraic rules, value numbering over the dominator tree, loads forwarded from stores and earlier loads (`simplify/`).  x86-64 numbers every operation but a comparison across blocks, arm64 integers within one; floating point past calls too unless the function is `fenv` (`-frounding-math`, `FENV_ACCESS ON`) |
+| `simplify` | `-O1` | algebraic rules, value numbering over the dominator tree, loads forwarded from stores and earlier loads (`simplify/`).  A store of what was just loaded from the same bytes goes, a small number shifted out is 0, `x + 1 > y` is `x >= y`, and on x86-64 `x < y ? -1 : x > y` is `(x > y) - (x < y)`.  Behind a branch, what it decided is a constant: compares, and the 0 or 1 of a compare that is passed on.  x86-64 numbers every operation but a comparison across blocks, arm64 integers within one; floating point past calls too unless the function is `fenv` (`-frounding-math`, `FENV_ACCESS ON`) |
 | `unroll-branches-again`, `simplify-branches`* | `-O1` | the same again on what `simplify` made constant |
 | `join-blocks-inlined`, `slot-copies-simplified` | `-O1` | the block chains of inlined calls joined, then `slot-copies` again |
 | `aggregate-copy` | `-O2` | records copied no further than needed |
@@ -155,8 +155,8 @@ last unmarked one changed the function.
 | `null-checks` | `-O1` | a compare with null of a pointer that was read or written through before is known |
 | `narrow-parameters`, `simplify-narrowed`* | `-O1` | a loop's 64-bit value that needs only 32 |
 | `switch-values` | `-O1` | a switch that only chooses values is a range check and arithmetic |
-| `condition-merge`, `simplify-merged`* | `-O1` | `a && b`, `a \|\| b` as one compare chain (arm64: `ccmp`); a jump is threaded through up to 32 blocks that only hand values on |
-| `if-conversion` | `-O1` | small diamonds and triangles become selects (`csel`, `cmov`) |
+| `condition-merge`, `thread-branches`, `simplify-merged`* | `-O1` | `a && b`, `a \|\| b` as one compare chain (arm64: `ccmp`); a jump is threaded through up to 32 blocks that only hand values on; a branch that an earlier one on the same condition decides is not made again |
+| `if-conversion` | `-O1` | small diamonds and triangles become selects (`csel`, `cmov`), a clamp both of its choices |
 | `unroll-converted`, `simplify-unrolled`*, `unroll-folded`*, `simplify-folded`* | `-O1` | unrolling of loops if-conversion made straight |
 | `constant-division` | `-O1` | an integer division or remainder by a constant is a product (`include/vir/integer-division.h`); a pointer difference is exact ([expr.add]/5): a shift and a product, or nothing where only compared |
 | `vectorize` | `-O2`, not `-Oz` | the loop vectorizer, below |
@@ -179,7 +179,7 @@ last unmarked one changed the function.
 | `unroll-counted` | `-O2`, not `-Os`, `-Oz` | several rounds at a time of a small loop whose count is known when it starts (options below); shares `loop-rounds.h` with `unroll-two` |
 | `address-offsets-unrolled`* | `-O2` | the copies' `i + 1` as displacements |
 | `hoist-loop-addresses`, `hoist-loop-loads` | `-O1` | see the options below |
-| `rotate-loops`, `hoist-loop-loads-rotated`*, `hoist-loop-values-again` | `-O1` | a loop's test at its end when a load can then leave the loop |
+| `rotate-loops`, `hoist-loop-loads-rotated`*, `hoist-loop-values-again` | `-O1` | a loop's test at its end, when the test is short or a load can then leave the loop |
 | `loop-carried-loads` | `-O1` | `*p += a[i]` carries the sum in a register and still stores it each round; also past several stores to it in a round |
 | `address-sink-late` | `-O1` only | x86-64 |
 | `step-compare` | `-O1` | `n-- > 0` as a compare of the stepped value, whose flags x86-64 reads |
@@ -231,7 +231,7 @@ up.  An option overrides the level whatever their order.
 
 | Option | From | What it does |
 |---|---|---|
-| `-frotate-loops` | `-O1` | a loop's test at its bottom: in VIR when a load can then leave the loop (`rotate-loops`), else in the lowering's block order |
+| `-frotate-loops` | `-O1` | a loop's test at its bottom: in VIR when the test is short or a load can then leave the loop (`rotate-loops`), else in the lowering's block order |
 | `-fshrink-wrap` | `-O1` | the prologue moves to the paths that need a frame (arm64: not with unwind tables; x86-64: a frame without rbp) |
 | `-fvectorize` (`-ftree-vectorize`) | `-O2` | the loop vectorizer |
 | `-fhoist-loop-constants` | `-O1` | (`vir/pass/hoist-loop-constants.cpp` for loops the vectorizer leaves, the vectorizer's own for the loops it makes) an innermost loop's constants made once in front of it: symbol addresses, float constants, operands of compares and integer arithmetic that are no immediate, vector splats of a constant (in a loop without calls) |

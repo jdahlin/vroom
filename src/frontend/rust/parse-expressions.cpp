@@ -191,6 +191,7 @@ static bool is_block_like(const Expression &e)
     case Expression::Kind::Loop:
     case Expression::Kind::For:
     case Expression::Kind::Match:
+    case Expression::Kind::Constant:
         return true;
     default:
         return false;
@@ -272,11 +273,16 @@ Expression *Parser::binary(uint32_t least)
         made->op = row->op;
         advance();
         made->left = left;
+        const uint32_t before = constant_blocks;
         /* (an assignment is right associative) */
         if (row->precedence == precedence::Assign)
             made->right = binary(precedence::Assign);
         else
             made->right = binary(row->precedence + 1);
+        if (row->kind == Expression::Kind::LogicalAnd ||
+            row->kind == Expression::Kind::LogicalOr)
+            made->left->ends_temporaries = made->right->ends_temporaries = true;
+        made->has_constant_block = constant_blocks != before;
         left = made;
         /* reference.expressions.precedence: a < b < c needs parentheses */
         const BinaryRow *next = binary_row(current.kind);
@@ -288,9 +294,25 @@ Expression *Parser::binary(uint32_t least)
     return left;
 }
 
+/* box value */
+bool Parser::at_box() const
+{
+    if (!at_word("box") || !unit.is_in_core(current.at))
+        return false;
+    const TokenKind after = ahead(1).kind;
+    return after == TokenKind::Identifier || after == TokenKind::LeftBracket ||
+           after == TokenKind::Integer || after == TokenKind::OpenGroup;
+}
+
 Expression *Parser::unary()
 {
     Location where = current.at;
+    if (at_box()) {
+        advance();
+        Expression *e = make(Expression::Kind::Box, where);
+        e->left = binary(precedence::Cast + 1);
+        return e;
+    }
     if (at(TokenKind::Minus) || at(TokenKind::Not) || at(TokenKind::Star)) {
         Expression::Kind kind = Expression::Kind::Negate;
         if (at(TokenKind::Not))
@@ -308,7 +330,16 @@ Expression *Parser::unary()
             split(TokenKind::And);
         } else {
             advance();
-            e->is_mutable = take(TokenKind::Mut);
+            const TokenKind after = ahead(1).kind;
+            if (at_word("raw") &&
+                (after == TokenKind::Const || after == TokenKind::Mut)) {
+                advance();
+                e->is_raw = true;
+                e->is_mutable = at(TokenKind::Mut);
+                advance();
+            } else {
+                e->is_mutable = take(TokenKind::Mut);
+            }
         }
         e->left = binary(precedence::Cast + 1);
         return e;
@@ -358,7 +389,28 @@ Expression *Parser::postfix(Expression *e)
                 advance();
             } else if (at(TokenKind::Float)) {
                 /* t.0.1: lexed as a number */
-                unsupported("`.0.1` without parentheses");
+                const std::string_view digits = unit.text_at(current);
+                Expression *inner = make(Expression::Kind::Field, current.at);
+                inner->left = e;
+                made->left = inner;
+                Expression *written = inner;
+                for (char c : digits) {
+                    if (c == '.') {
+                        written = made;
+                    } else if (c >= '0' && c <= '9') {
+                        written->value = written->value * 10 +
+                                         static_cast<unsigned char>(c - '0');
+                    } else {
+                        unsupported("this number of a field");
+                        break;
+                    }
+                }
+                advance();
+                /* (`t.0.` before a method) */
+                if (digits.back() == '.') {
+                    unsupported("`.0.name` without parentheses");
+                    return e;
+                }
             } else if (at(TokenKind::Await)) {
                 unsupported("`.await`");
             } else {
@@ -395,9 +447,10 @@ Expression *Parser::struct_literal(Path *of)
             e->left = expression(); /* the fields not named are its */
             break;
         }
+        const bool is_left_out = attributes().is_left_out;
         FieldValue f;
         f.at = current.at;
-        f.name = identifier();
+        f.name = field_name();
         if (take(TokenKind::Colon)) {
             f.value = expression();
         } else {
@@ -408,7 +461,8 @@ Expression *Parser::struct_literal(Path *of)
             PathSegment s{.name = f.name, .at = f.at};
             f.value->path->segments = unit.pool.list(&s, 1);
         }
-        fields.append(f);
+        if (!is_left_out)
+            fields.append(f);
         if (!take(TokenKind::Comma))
             break;
     }
@@ -503,7 +557,26 @@ Expression *Parser::array()
    (unary parses it; the checker refuses it anywhere else) */
 Expression *Parser::condition()
 {
-    return expression_before_block();
+    Expression *e = expression_before_block();
+    e->ends_temporaries = true;
+    return e;
+}
+
+/* `if let p = v { a } else { b }` as `match v { p => a, _ => b }`: until 2024
+   v's temporaries live as long */
+void Parser::match_of_if(Expression &e)
+{
+    if (!e.right)
+        e.right = make(Expression::Kind::Tuple, e.at);
+    auto *any = unit.pool.make<Pattern>();
+    any->at = e.at;
+    OwnedArray<Arm> arms;
+    arms.append({.pattern = e.left->pattern, .body = e.third});
+    arms.append({.pattern = any, .body = e.right});
+    e.kind = Expression::Kind::Match;
+    e.arms = unit.pool.list(arms);
+    e.left = e.left->left;
+    e.third = e.right = nullptr;
 }
 
 Expression *Parser::if_expression()
@@ -517,6 +590,7 @@ Expression *Parser::if_expression()
     depth++;
     advance();
     e->left = condition();
+    const uint32_t before = constant_blocks;
     e->third = block_expression();
     if (take(TokenKind::Else)) {
         if (at(TokenKind::If))
@@ -524,7 +598,11 @@ Expression *Parser::if_expression()
         else
             e->right = block_expression();
     }
+    e->has_constant_block = constant_blocks != before;
     depth--;
+    if (scope->edition < 2024 && e->left &&
+        e->left->kind == Expression::Kind::Let)
+        match_of_if(*e);
     return e;
 }
 
@@ -540,7 +618,21 @@ Expression *Parser::loop_expression(const Token &label)
         expect(TokenKind::In);
         e->left = expression_before_block();
     } else if (at(TokenKind::LeftBrace)) {
-        unsupported("a labeled block");
+        /* 'a: { v }, as 'a: loop { break 'a { v } } that only a jump which
+           names it leaves */
+        Expression *leaves = make(Expression::Kind::Break, current.at);
+        leaves->name = label.name;
+        leaves->name_at = label.at;
+        leaves->left = make(Expression::Kind::Block, current.at);
+        leaves->left->block = block();
+        e->is_labeled_block = true;
+        e->block = unit.pool.make<Block>();
+        e->block->at = e->at;
+        e->block->scope = leaves->left->block->scope;
+        e->block->tail = leaves;
+        e->name = label.name;
+        e->name_at = label.at;
+        return e;
     } else {
         expect(TokenKind::Loop);
     }
@@ -647,6 +739,7 @@ Expression *Parser::closure()
     } else {
         e->left = binary(precedence::Assign);
     }
+    e->left->ends_temporaries = true;
     depth--;
     return e;
 }
@@ -712,6 +805,13 @@ Expression *Parser::primary()
     case TokenKind::LeftBrace:
     case TokenKind::Unsafe:
         return block_expression();
+    case TokenKind::Const: {
+        Expression *constant = make(Expression::Kind::Constant, current.at);
+        advance();
+        constant_blocks++;
+        constant->left = block_expression();
+        return constant;
+    }
     case TokenKind::If:
         return if_expression();
     case TokenKind::Match:
@@ -810,6 +910,7 @@ Block *Parser::block()
     b->scope->parent = scope;
     b->scope->in_core = scope->in_core;
     b->scope->is_block = true;
+    b->scope->edition = scope->edition;
     scope = b->scope;
     const MacroRules *outside = textual;
     bool saved = no_struct;
@@ -821,6 +922,8 @@ Block *Parser::block()
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End))
         statement(statements, b->tail);
     expect(TokenKind::RightBrace);
+    if (b->tail && scope->edition >= 2024)
+        b->tail->ends_temporaries = true;
     no_struct = saved;
     scope = scope->parent;
     textual = outside;
@@ -904,6 +1007,7 @@ static bool starts_with_block(TokenKind first)
     case TokenKind::For:
     case TokenKind::Match:
     case TokenKind::Lifetime:
+    case TokenKind::Const:
         return true;
     default:
         return false;

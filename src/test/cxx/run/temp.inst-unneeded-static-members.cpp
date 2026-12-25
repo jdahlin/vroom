@@ -59,6 +59,9 @@ template <class T> struct Explicit {
 template struct Explicit<int>;
 template <> struct Explicit<long> {
     static inline int unused = next("of a specialization");
+    struct Nested {
+        static inline int unused = next("nested in a specialization");
+    };
 };
 Explicit<long> specialization;
 template <class T> inline int variable = next("wrong: variable template");

@@ -33,7 +33,7 @@ bool Emitter::va_argument(const SemanticNode &n, Address &x)
     Argument as;
     if (!argument_of(n.type, false, as) || as.indirect)
         return refuse("a va_arg of this type");
-    Passing p = as.passing;
+    Passing p = ::codegen::gen::PassingRules::unnamed(as.passing);
     if (!as.aggregate) {
         p = {};
         p.kind = Passing::Kind::Registers;
@@ -108,6 +108,89 @@ Value Emitter::atomic_bits(SemanticIndex item, QualifiedType held,
     if (s == Scalar::Bool)
         return b->convert(v, s, Scalar::U8);
     return v;
+}
+
+/* [ext:gnu_library_builtins] an access libatomic makes, through its functions
+   of any size: they take the size, the object's address, the operands'
+   addresses and the memory orders.  by_address: the call has those addresses
+   (GNU's forms without _n), else values; the initialization is no atomic
+   access */
+Value Emitter::atomic_library_call(const SemanticNode &n, Runtime helper,
+                                   QualifiedType held, bool by_address,
+                                   bool initialization,
+                                   Optional<const Address &> into)
+{
+    auto call_node = n.as<SemanticNode::Kind::Call>();
+    NodeList items = a.semantics.nodes(call_node.arguments_first());
+    const uint32_t given = call_node.arguments_count();
+    const bool exchange_if = helper == Runtime::AtomicCompareExchange;
+    const bool gives_old = !by_address && (helper == Runtime::AtomicLoad ||
+                                           helper == Runtime::AtomicExchange);
+    /* the operands after the object */
+    uint32_t operands = 1;
+    if (exchange_if || (by_address && helper == Runtime::AtomicExchange))
+        operands = 2;
+    else if (gives_old && helper == Runtime::AtomicLoad)
+        operands = 0;
+    std::array<Value, 6> passed;
+    uint32_t count = 0;
+    passed[count++] = word(a.size_of_type(held));
+    passed[count++] = value(items[0]);
+    for (uint32_t i = 1; i <= operands; i++) {
+        /* (expected is an address in every form) */
+        if (by_address || (exchange_if && i == 1)) {
+            passed[count++] = value(items[i]);
+            continue;
+        }
+        Address x = temporary_object(held);
+        if (initialization)
+            x = {.at = passed[1], .align = align_of(held)};
+        if (!initialize(x, held, items[i]))
+            return {};
+        passed[count++] = x.at;
+    }
+    if (initialization || *why)
+        return {};
+    Address old;
+    if (gives_old) {
+        old = temporary_object(held);
+        if (into)
+            old = *into;
+        passed[count++] = old.at;
+    }
+    /* (GNU's weak, before the orders, is evaluated: the function is the
+       strong one) */
+    const uint32_t orders = 1 + static_cast<uint32_t>(exchange_if);
+    for (uint32_t i = operands + 1; i < given - orders; i++)
+        if (!discard(items[i]))
+            return {};
+    for (uint32_t i = given - orders; i < given; i++) {
+        const Value order = atomic_operand(items[i], Scalar::I32);
+        if (!order)
+            return {};
+        passed[count++] = b->to_piece(order, Scalar::I32);
+    }
+    Signature signature;
+    if (r.windows)
+        signature.microsoft();
+    if (exchange_if)
+        signature.result(Scalar::Bool);
+    signature.parameter(Scalar::I64);
+    for (uint32_t i = 1; i < count - orders; i++)
+        signature.parameter(Scalar::Ptr);
+    for (uint32_t i = 0; i < orders; i++)
+        signature.parameter(Scalar::I32);
+    Value result =
+        b->call(b->symbol_address(::codegen::gen::runtime_reference(helper)),
+                signature, passed.data(), count, Scalar::Bool, exchange_if);
+    if (!gives_old)
+        return result;
+    Scalar s = Scalar::I64;
+    if (in_memory(held))
+        return old.at;
+    if (!scalar_of(held, s))
+        return refused("an atomic object of this type");
+    return b->load({.address = old.at, .scalar = s, .align = old.align});
 }
 
 Value Emitter::atomic_builtin(const SemanticNode &n, Name name,
@@ -195,13 +278,27 @@ Value Emitter::atomic_builtin(const SemanticNode &n, Name name,
     if (bits && (object || pointer || s == Scalar::Bool ||
                  ::codegen::gen::scalar_is_float(s)))
         return {};
-    /* (clang calls libatomic for other sizes and for an object less
-       aligned than its size) */
+    /* (as clang: libatomic for other sizes and for an object less aligned
+       than its size) */
     if ((bytes != 1 && bytes != 2 && bytes != 4 && bytes != 8) ||
         (record(record(node(items[0]).type).operand).kind !=
              Type::Kind::Atomic &&
-         align_of(held) < bytes))
-        return {};
+         align_of(held) < bytes)) {
+        if (add || subtract || bits)
+            return {};
+        handled = true;
+        const bool by_address =
+            load_at || store_at || swap_at || exchange_if_at;
+        Runtime helper = Runtime::AtomicStore;
+        if (exchange_if)
+            helper = Runtime::AtomicCompareExchange;
+        else if (load || load_at)
+            helper = Runtime::AtomicLoad;
+        else if (swap || swap_at)
+            helper = Runtime::AtomicExchange;
+        return atomic_library_call(n, helper, held, by_address, initialization,
+                                   into);
+    }
     auto size = static_cast<uint32_t>(bytes);
     handled = true;
     auto op_at = [&](Value x, Value y) {

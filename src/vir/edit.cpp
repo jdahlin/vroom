@@ -26,6 +26,21 @@ Editor::Editor(vir::Function *function)
     }
 }
 
+uint32_t Editor::debug_value_from(uint32_t v) const
+{
+    uint32_t low = 0, high = old_debug_value_count;
+
+    while (low < high) {
+        const uint32_t middle = (low + high) / 2;
+
+        if (f->debug_values[middle].before < v)
+            low = middle + 1;
+        else
+            high = middle;
+    }
+    return low;
+}
+
 void Editor::block_restart(uint32_t b)
 {
     /* (D5a: the debug values in the old range remember it and the block, for finish) */
@@ -33,13 +48,13 @@ void Editor::block_restart(uint32_t b)
         vir::Context *c = vir::context_get();
         uint32_t end = f->blocks[b].first + f->blocks[b].insn_count;
 
-        for (uint32_t i = 0; i < old_debug_value_count; i++)
-            if (f->debug_values[i].before >= f->blocks[b].first &&
-                f->debug_values[i].before < end) {
-                c->debug_restart[3 * i] = f->blocks[b].first;
-                c->debug_restart[3 * i + 1] = end;
-                c->debug_restart[3 * i + 2] = b;
-            }
+        for (uint32_t i = debug_value_from(f->blocks[b].first);
+             i < old_debug_value_count && f->debug_values[i].before < end;
+             i++) {
+            c->debug_restart[3 * i] = f->blocks[b].first;
+            c->debug_restart[3 * i + 1] = end;
+            c->debug_restart[3 * i + 2] = b;
+        }
     }
     f->blocks[b].first = f->insn_count;
     f->blocks[b].insn_count = 0;

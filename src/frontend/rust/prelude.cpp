@@ -139,6 +139,8 @@ pub trait __CloneParts {}
 pub trait __DebugParts {}
 
 extern "intrinsic" {
+    pub safe fn __read<T>(from: *const T) -> T;
+    pub safe fn __write<T>(to: *mut T, value: T);
     pub safe fn __wrapping_add<T>(a: T, b: T) -> T;
     pub safe fn __wrapping_sub<T>(a: T, b: T) -> T;
     pub safe fn __wrapping_mul<T>(a: T, b: T) -> T;
@@ -776,14 +778,14 @@ impl<T, E> Result<T, E> {
 /* ---- mem, process ---- */
 
 pub fn replace<T>(to: &mut T, value: T) -> T {
-    let old = unsafe { *(to as *const T) };
-    *to = value;
+    let old = __read(to);
+    __write(to, value);
     old
 }
 pub fn swap<T>(a: &mut T, b: &mut T) {
-    let old = unsafe { *(a as *const T) };
-    *a = unsafe { *(b as *const T) };
-    *b = old;
+    let old = __read(a);
+    __write(a, __read(b));
+    __write(b, old);
 }
 pub fn take<T: Default>(from: &mut T) -> T { replace(from, T::default()) }
 #[rustc_promotable]
@@ -1001,6 +1003,16 @@ static constexpr std::string_view traits = R"rust(
 
 impl<T: __CloneParts> Clone for T { fn clone(&self) -> T { __clone_parts(self) } }
 impl Default for &str { fn default() -> &str { "" } }
+macro_rules! __default_tuples {
+    () => {};
+    ($first:ident $($rest:ident)*) => {
+        impl<$first: Default, $($rest: Default),*> Default for ($first, $($rest,)*) {
+            fn default() -> Self { ($first::default(), $($rest::default(),)*) }
+        }
+        __default_tuples!($($rest)*);
+    };
+}
+__default_tuples!(A B C D E F G H I J K L);
 impl<T: __EqualParts> PartialEq for T { fn eq(&self, other: &T) -> bool { __equal_parts(self, other) } }
 impl<T: __TotalParts> Eq for T {}
 impl<T: __CompareParts> PartialOrd for T {
@@ -1904,6 +1916,7 @@ pub mod num;
 #[path = "num/f32.rs"] pub mod f32;
 #[path = "num/f64.rs"] pub mod f64;
 pub mod borrow;
+mod bool;
 pub mod hash;
 pub mod array;
 pub mod ascii;
@@ -1917,7 +1930,28 @@ pub mod result;
 pub mod iter;
 pub mod cell;
 pub mod fmt;
+pub mod alloc;
+pub mod any;
+pub mod pin;
+pub mod raw;
+pub mod panic;
+pub mod panicking;
+pub mod time;
+pub mod sync;
+pub mod future;
+pub mod task;
+pub mod ffi;
+mod arch {
+    pub mod x86_64 { pub unsafe fn _mm_pause() {} }
+    pub mod aarch64 { pub unsafe fn __yield() {} }
+}
 mod unit;
+/* (of a later library, which the 2021 edition needs) */
+impl<T, const N: usize> IntoIterator for [T; N] {
+    type Item = T;
+    type IntoIter = crate::array::IntoIter<T, N>;
+    fn into_iter(self) -> crate::array::IntoIter<T, N> { crate::array::IntoIter::new(self) }
+}
 )rust";
 
 static constexpr std::string_view own_facade = R"rust(

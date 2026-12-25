@@ -108,6 +108,38 @@ Expression *Parser::token_macro(Name macro, TokenKind end, Expression *call)
         advance();
         return call;
     }
+    /* (what std was built for: its one use of env!) */
+    if (unit.is_named(macro, "env") && scope->in_core &&
+        Unit::string_of(current) == "STD_ENV_ARCH") {
+        advance();
+        expect(end);
+        call->kind = Expression::Kind::String;
+        const std::string_view name = unit.architecture();
+        call->text = unit.pool.list(static_cast<const uint8_t *>(
+                                        static_cast<const void *>(name.data())),
+                                    static_cast<uint32_t>(name.size()));
+        return call;
+    }
+    if (unit.is_named(macro, "concat_idents") && scope->in_core) {
+        OwnedArray<char> joined;
+        while (at(TokenKind::Identifier) && !failed) {
+            for (char c : std::string_view(
+                     unit.text_of(current.name),
+                     static_cast<size_t>(unit.length_of(current.name))))
+                joined.append(c);
+            advance();
+            take(TokenKind::Comma);
+        }
+        expect(end);
+        call->kind = Expression::Kind::Path;
+        call->path = unit.pool.make<Path>();
+        call->path->at = call->at;
+        call->path->scope = scope;
+        const PathSegment named{
+            .name = unit.intern(joined.data(), joined.size()), .at = call->at};
+        call->path->segments = unit.pool.list(&named, 1);
+        return call;
+    }
     if (unit.is_named(macro, "compile_error")) {
         const Expression *message = expression();
         take(TokenKind::Comma);

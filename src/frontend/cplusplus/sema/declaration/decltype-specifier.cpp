@@ -303,6 +303,165 @@ bool SemanticAnalysis::names_dependent_entity(TokenIndex first,
     return false;
 }
 
+bool SemanticAnalysis::names_keyword(TokenIndex first, TokenIndex end,
+                                     StandardKeyword keyword) const
+{
+    for (TokenIndex t = first; t < end; t++)
+        if (tokens[t].kind == TokenKind::Keyword &&
+            syntax_parser.keyword_of(tokens[t]) == keyword)
+            return true;
+    return false;
+}
+
+/* [temp.dep.type]: whether the decl-specifier-seq or type written names a
+   template argument, or a class of the instantiation; false also where it is
+   not known (an operand within the type) */
+bool SemanticAnalysis::specifiers_name_argument(SyntaxElement written,
+                                                unsigned depth) const
+{
+    if (!written || depth >= 8)
+        return false;
+    TokenIndex end = first_token(written) + 1;
+    if (written.is_node())
+        end = written.end_token();
+    if (names_keyword(first_token(written), end, StandardKeyword::Decltype) ||
+        names_keyword(first_token(written), end, StandardKeyword::Sizeof))
+        return false;
+    bool named = false;
+    for (TokenIndex t = first_token(written); t < end; t++) {
+        if (tokens[t].kind != TokenKind::Identifier)
+            continue;
+        const Optional<sema::Declared> e =
+            lookup_unqualified(tokens.identifier(t), LookupFilter::Any).entity;
+        if (!e)
+            continue;
+        const Entity &x = entity_table[e];
+        if (x.argument_bound ||
+            (x.kind == Entity::Kind::ClassType &&
+             (x.instantiation || entity_table[x.enclosing].instantiation)))
+            named = true;
+        else if (x.kind == Entity::Kind::TypedefName && x.first_declaration)
+            named = named ||
+                    specifiers_name_argument(
+                        aliased_type(
+                            entity_table.declaration(x.first_declaration).node),
+                        depth + 1);
+    }
+    return named;
+}
+
+/* the parameter-declaration of name in function-definition or
+   lambda-expression within, before its body */
+SyntaxElement SemanticAnalysis::parameter_declared(SyntaxElement within,
+                                                   uint32_t name) const
+{
+    if (!within.is_node() ||
+        within.is(SyntaxKind::FunctionBody, SyntaxKind::CompoundStatement))
+        return {};
+    const bool parameter = within.is(SyntaxKind::ParameterDeclaration);
+    for (SyntaxElement part : within.elements()) {
+        if (!parameter) {
+            if (SyntaxElement found = parameter_declared(part, name))
+                return found;
+            continue;
+        }
+        if (part.is(SyntaxKind::DeclSpecifierSeq,
+                    SyntaxKind::AttributeSpecifierSeq))
+            continue;
+        const TokenIndex id = declarator_id(part);
+        if (id && tokens.identifier(id) == name)
+            return within;
+    }
+    return {};
+}
+
+/* [temp.dep.expr]: whether expression a, analysed in an instantiation, is
+   type-dependent in the template: this, a variable whose type is declared
+   with a template argument (T *p; one of a placeholder type by its
+   initializer), an operator's result on one, a function's called by its
+   unqualified name with one.  False also where it is not known */
+bool SemanticAnalysis::names_template_argument(SyntaxElement a,
+                                               unsigned depth) const
+{
+    while (
+        a.is(SyntaxKind::PrimaryExpression) && a.size() == 3 &&
+        first_element(a.elements()).is(PreprocessingOpOrPunc::LeftParenthesis))
+        a = first_element(a.elements(1));
+    if (depth >= 8)
+        return false;
+    if (a.is(StandardKeyword::This)) {
+        const Optional<sema::Class> c = current_class();
+        return c && entity_table[*c].instantiation;
+    }
+    if (a.is(SyntaxKind::UnaryExpression) && a.size() == 2 &&
+        !first_element(a.elements()).is(StandardKeyword::Sizeof))
+        return names_template_argument(last_element(a.elements()), depth + 1);
+    if (a.is(SyntaxKind::PostfixExpression)) {
+        const PostfixOperationCall call =
+            SyntaxRef(a).postfix_operation().call();
+        if (!call || !call.callee().is_identifier() || !call.arguments())
+            return false;
+        const Optional<sema::Declared> f =
+            lookup_unqualified(tokens.identifier(call.callee().token()),
+                               LookupFilter::Any)
+                .entity;
+        if (!f || entity_table[f].kind != Entity::Kind::Function)
+            return false;
+        if (!call.arguments().is(SyntaxKind::InitializerList))
+            return names_template_argument(call.arguments(), depth + 1);
+        bool named = false;
+        for (SyntaxElement argument : call.arguments().elements())
+            named = named || names_template_argument(argument, depth + 1);
+        return named;
+    }
+    if (!a.is_identifier())
+        return false;
+    const Optional<sema::Declared> e =
+        lookup_unqualified(tokens.identifier(a.token()), LookupFilter::Any)
+            .entity;
+    if (!e || entity_table[e].kind != Entity::Kind::Variable ||
+        !entity_table[e].first_declaration)
+        return false;
+    SyntaxElement d(
+        entity_table.declaration(entity_table[e].first_declaration).node);
+    if (!d.is(SyntaxKind::SimpleDeclaration))
+        d = parameter_declared(d, entity_table[e].name);
+    if (!d)
+        return false;
+    SyntaxElement specifiers;
+    OwnedArray<SyntaxElement> declarators;
+    for (SyntaxElement part : d.elements()) {
+        if (part.is(SyntaxKind::DeclSpecifierSeq))
+            specifiers = part;
+        if (part.is(SyntaxKind::InitDeclarator))
+            declarators.append(part);
+        if (part.is(SyntaxKind::InitDeclaratorList))
+            for (SyntaxElement one : part.elements())
+                if (one.is(SyntaxKind::InitDeclarator))
+                    declarators.append(one);
+    }
+    SyntaxElement initializer;
+    for (SyntaxElement one : declarators) {
+        const TokenIndex id = declarator_id(first_element(one.elements()));
+        if (id && tokens.identifier(id) == entity_table[e].name)
+            initializer = last_element(one.elements());
+    }
+    if (specifiers_name_argument(specifiers, 0))
+        return true;
+    if (!specifiers.is_node() ||
+        !names_keyword(specifiers.first_token(), specifiers.end_token(),
+                       StandardKeyword::Auto))
+        return false;
+    /* ([dcl.spec.auto]/2: a parameter's is an invented template parameter) */
+    if (d.is(SyntaxKind::ParameterDeclaration))
+        return true;
+    return initializer.is(SyntaxKind::BraceOrEqualInitializer) &&
+           first_element(initializer.elements())
+               .is(PreprocessingOpOrPunc::Equal) &&
+           names_template_argument(last_element(initializer.elements()),
+                                   depth + 1);
+}
+
 /* whether no name in x names a template parameter or a type that depends
    on one: x can be analysed where it is written */
 bool SemanticAnalysis::names_nothing_dependent(SyntaxRef x)
@@ -1267,6 +1426,16 @@ void SemanticAnalysis::collect_written_bindings(
     }
 }
 
+/* [temp.names]/4: the end of written type n without the > that closes a
+   template-id, which is another template-id's too when it is half of a >> */
+static TokenIndex written_end(SyntaxRef n)
+{
+    if (n.is(SyntaxKind::SimpleTemplateId) &&
+        last_element(n.elements()).is_token())
+        return last_element(n.elements()).token();
+    return n.end_token();
+}
+
 /* the dependent type of decltype-specifier n: one for the operands of the
    same tokens and the same bindings of its names */
 TypeIndex SemanticAnalysis::dependent_written_type(
@@ -1298,19 +1467,19 @@ TypeIndex SemanticAnalysis::dependent_written_type(
     written_types_by_key.update(dependent_written_types, [&](sema::Declared e) {
         auto y =
             SyntaxRef(NodeIndex(static_cast<uint32_t>(entity_table[e].value)));
-        return hashed(y.end_token() - y.first_token(),
+        return hashed(written_end(y) - y.first_token(),
                       written_bindings.data() + entity_table[e].first_member,
                       entity_table[e].member_count);
     });
     for (uint32_t k = written_types_by_key.first(
-             hashed(n.end_token() - n.first_token(), bindings.data(),
+             hashed(written_end(n) - n.first_token(), bindings.data(),
                     bindings.size()));
          k; k = written_types_by_key.after(k)) {
         sema::Declared e = dependent_written_types[k - 1];
         auto y =
             SyntaxRef(NodeIndex(static_cast<uint32_t>(entity_table[e].value)));
-        bool same =
-            y.end_token() - y.first_token() == n.end_token() - n.first_token();
+        bool same = written_end(y) - y.first_token() ==
+                    written_end(n) - n.first_token();
         /* [dcl.type.elab]/3: class and struct are the same class-key's
            kind (struct T::X<int> is class T::X<int>) */
         auto class_or_struct = [&](TokenIndex token) {
@@ -1318,7 +1487,7 @@ TypeIndex SemanticAnalysis::dependent_written_type(
             return key == StandardKeyword::Class ||
                    key == StandardKeyword::Struct;
         };
-        for (uint32_t i = 0; same && i < n.end_token() - n.first_token(); i++)
+        for (uint32_t i = 0; same && i < written_end(n) - n.first_token(); i++)
             same =
                 same_token_spelling(n.first_token() + i, y.first_token() + i) ||
                 (class_or_struct(n.first_token() + i) &&
@@ -1332,8 +1501,8 @@ TypeIndex SemanticAnalysis::dependent_written_type(
             auto a = SyntaxRef(NodeIndex(x)), b = SyntaxRef(NodeIndex(z));
             return a.first_token() - y.first_token() ==
                        b.first_token() - n.first_token() &&
-                   a.end_token() - y.first_token() ==
-                       b.end_token() - n.first_token() &&
+                   written_end(a) - y.first_token() ==
+                       written_end(b) - n.first_token() &&
                    a.kind() == b.kind();
         };
         for (uint32_t i = 0; same && i < bindings.size(); i++) {
@@ -1379,8 +1548,8 @@ bool SemanticAnalysis::written_types_correspond(
         SyntaxRef(NodeIndex(static_cast<uint32_t>(entity_table[x].value)));
     auto ny =
         SyntaxRef(NodeIndex(static_cast<uint32_t>(entity_table[y].value)));
-    uint32_t length = nx.end_token() - nx.first_token();
-    if (length != ny.end_token() - ny.first_token() ||
+    uint32_t length = written_end(nx) - nx.first_token();
+    if (length != written_end(ny) - ny.first_token() ||
         entity_table[x].member_count != entity_table[y].member_count)
         return false;
     for (uint32_t i = 0; i < length; i++)
@@ -1392,8 +1561,8 @@ bool SemanticAnalysis::written_types_correspond(
         auto a = SyntaxRef(NodeIndex(u)), b = SyntaxRef(NodeIndex(v));
         return a.first_token() - nx.first_token() ==
                    b.first_token() - ny.first_token() &&
-               a.end_token() - nx.first_token() ==
-                   b.end_token() - ny.first_token() &&
+               written_end(a) - nx.first_token() ==
+                   written_end(b) - ny.first_token() &&
                a.kind() == b.kind();
     };
     for (uint32_t i = 0; i < entity_table[x].member_count; i++) {

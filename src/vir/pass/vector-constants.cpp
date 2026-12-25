@@ -71,9 +71,7 @@ bool constant_bytes(const vir::Function *f, uint32_t v, KnownBytes *out,
         if ((from != vir::Op::Iconst && from != vir::Op::Fconst) ||
             !constant_bytes(f, in.a, out))
             return false;
-        uint32_t lane = vir::type_size(vir::type_element(in.type));
-        if (in.type == vir::Type::I16x8)
-            lane = 2;
+        const uint32_t lane = vir::type_lane_size(in.type);
         for (uint32_t i = lane; i < size; i++)
             out->bytes[i] = out->bytes[i - lane];
         return true;

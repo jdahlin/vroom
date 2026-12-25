@@ -667,6 +667,13 @@ Step insn_number(State *state, uint32_t q)
     vir::Op op = f->insns[q].op;
     uint32_t eff = vir::opcode_info(op).effects;
 
+    if (op == vir::Op::Store && !slot_is_pinned(f, f->insns[q].a) &&
+        store_is_of_loaded(state, q)) {
+        use_count_decrement(state, f->insns[q].a);
+        use_count_decrement(state, f->insns[q].b);
+        f->insns[q] = vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
+        return Step::Next;
+    }
     if (vir::alias::may_write(op)) {
         vir::alias::SlotRange written;
 
@@ -815,6 +822,39 @@ Step insn_number(State *state, uint32_t q)
     return Step::Next;
 }
 
+/* q in block b reads a compare that a branch above b decided: it reads 0 or 1.  Mostly the branch
+   alone needs the compare then, and the CPU's flags are enough */
+void decided_compares_fold(State *state, uint32_t b, uint32_t q)
+{
+    vir::Function *f = state->f;
+    vir::OperandIterator it = {};
+
+    vir::operand_iterator_init(&it, f, &f->insns[q], false);
+    for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));) {
+        const uint32_t v = state->resolve(*o);
+        const vir::Insn &compare = f->insns[v];
+        int64_t k = 0;
+
+        if (compare.op != vir::Op::Icmp && compare.op != vir::Op::Fcmp)
+            continue;
+        int decided = dominating_comparison(state, b, v, 1, 0);
+        if (decided < 0 && compare.op == vir::Op::Icmp &&
+            value_integer_constant(state, state->resolve(compare.b), &k))
+            decided = dominating_comparison(state, b, state->resolve(compare.a),
+                                            compare.flags & 15, k);
+        if (decided < 0)
+            continue;
+        const uint32_t constant =
+            constant_integer(state, f->insns[v].type, decided);
+        if (!constant)
+            return;
+        use_count_decrement(state, v);
+        *o = constant;
+        state->reordered[b] =
+            1; /* (an argument is no field of the instruction) */
+    }
+}
+
 } // namespace
 
 /* the block's instructions, rewritten and numbered (the table holds what its dominators
@@ -825,9 +865,14 @@ void block_values_number(State *state, uint32_t b)
     for (uint32_t q = state->first[b]; q; q = state->next[q]) {
         if (state->resolve(q) != q)
             continue;
+        if (!state->constants_only)
+            decided_compares_fold(state, b, q);
         while (insn_number(state, q) == Step::Again)
             ;
     }
+    const uint32_t t = vir::block_terminator(state->f, b);
+    if (t && !state->constants_only)
+        decided_compares_fold(state, b, t);
 }
 
 } // namespace vir::simplify

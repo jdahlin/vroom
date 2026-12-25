@@ -8,6 +8,7 @@
 #define VCC_FRONTEND_RUST_COMPILE_H
 
 #include <stddef.h>
+#include <stdint.h>
 
 #include "frontend/c/cc.h"
 #include "frontend/pp/pp.h"
@@ -26,6 +27,8 @@ struct CompileOptions {
     /* --sysroot: where core's own sources are looked for; null: nowhere, the
        stand-in's are used */
     const char *sysroot = nullptr;
+    /* --edition, of the crate; the library's own have theirs */
+    uint32_t edition = 2024;
     bool is_msvc = false; /* cfg(target_env = "msvc") */
     int errfd = 2;
 };

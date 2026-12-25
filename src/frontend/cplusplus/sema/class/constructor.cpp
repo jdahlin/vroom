@@ -564,10 +564,12 @@ bool SemanticAnalysis::aggregate_built_in_place(SemanticIndex value) const
         if (const Optional<sema::Class> c = as_class(item.type);
             c && c->trivial())
             continue;
-        /* [dcl.init]/6.3: a zero-initialized array of scalars or trivial
-           classes (int field[33] of a {}) */
+        /* [dcl.init]/6.3, [dcl.init.aggr]/5: an array of scalars or trivial
+           classes that is zero-initialized (int field[33] of a {}) or has a
+           list, whose missing elements are zero (int field[33]{ }) */
         if (of.kind == Type::Kind::Array &&
-            item.kind == SemanticNode::Kind::Zero) {
+            (item.kind == SemanticNode::Kind::Zero ||
+             item.kind == SemanticNode::Kind::InitializerList)) {
             const struct Type *e = &of;
             while (e->kind == Type::Kind::Array)
                 e = &type_table[e->operand.unqualified()];
@@ -785,19 +787,18 @@ SemanticAnalysis::default_member_initializer(TokenIndex at, sema::Field e,
          record.kind == Type::Kind::RvalueReference) &&
         semantics[value.node].kind == SemanticNode::Kind::BindReference &&
         semantics[value.node].category == ValueCategory::Prvalue) {
-        /* [impl.clang] clang reports it where a constructor using the initializer is
-           defined, and none is when the class is only declared: the
-           implicit definition's is not reported here */
-        if (defining_defaulted_member)
-            return not_supported_because(
-                init, "class.base.init",
-                "a temporary bound to a reference member in a defaulted "
-                "constructor that may be unused");
-        return ill_formed(init,
-                          "a temporary expression bound to a reference "
-                          "member from a default member initializer is "
-                          "ill-formed",
-                          "class.base.init");
+        /* [class.default.ctor]/4: a constructor defaulted on its first
+           declaration is defined, and this an error, only when it is
+           odr-used (report_temporary_references) */
+        Optional<sema::Function> deferring;
+        if (needs_deferred_by)
+            deferring = needs_deferred_by.value().function();
+        if (!defining_defaulted_member || !deferring)
+            return ill_formed(init, temporary_reference_error,
+                              "class.base.init");
+        temporary_references.append({.constructor = deferring.value(),
+                                     .initializer = SyntaxRef(init),
+                                     .needed_by = {}});
     }
     /* [ext:clang_source_location] a builtin in the initializer is the
        constructor's place: a defaulted one is defined where it is first
@@ -2233,8 +2234,19 @@ AnalysisResult SemanticAnalysis::construct(
                the object */
             QualifiedType temporary =
                 QualifiedType::make(type.unqualified(), cv_none);
-            return list_initialization(written_arguments.value()[0], temporary,
-                                       false, result);
+            VTRY(r, list_initialization(written_arguments.value()[0], temporary,
+                                        false, result));
+            if (object && result.node &&
+                semantics[result.node].kind == SemanticNode::Kind::Construct &&
+                !semantics[result.node]
+                     .as<SemanticNode::Kind::Construct>()
+                     .object())
+                result.node =
+                    semantics.with(result.node, [&](SemanticNode &changed) {
+                        changed.edit<SemanticNode::Kind::Construct>()
+                            .set_object(object);
+                    });
+            return AnalysisResult::WellFormed;
         }
         bool ambiguous = false;
         Optional<sema::Class> from = class_or_none(arguments[0].type);
@@ -5100,6 +5112,11 @@ AnalysisResult SemanticAnalysis::class_conversion(SyntaxRef n, sema::Class c,
                 n, "expr.type.conv",
                 "a type conversion with neither an expression-list nor braces");
         }
+        /* [over.over]/1: an overload set, whose function the constructor's
+           parameter chooses */
+        if (arguments.size() == 1 && as_written.size() == 1 &&
+            arguments[0].overload_name)
+            VTRY_SET(r, target_expression(as_written[0], type, arguments[0]));
         Optional<const OwnedArray<SyntaxElement> &> lists;
         if (!as_written.empty())
             lists = as_written;
@@ -5231,17 +5248,26 @@ AnalysisResult SemanticAnalysis::parenthesized_values(
     SyntaxRef n, QualifiedType type, OwnedArray<ExpressionMeaning> &arguments,
     const OwnedArray<SyntaxElement> &written, InitializedValue &result)
 {
+    bool as_list = false;
     for (SyntaxElement w : written)
-        if (w.is(SyntaxKind::BracedInitList))
-            return class_list_initialization(n, written, type, true, result);
+        as_list = as_list || w.is(SyntaxKind::BracedInitList);
     /* (a reference member's temporary: the list's path has its storage) */
     const sema::Class held_class =
         class_of(type_table[type.unqualified()].entity);
     for (sema::Field member_index : held_class.members()) {
         Type::Kind k = type_table[member_index.type().unqualified()].kind;
-        if (k == Type::Kind::LvalueReference ||
-            k == Type::Kind::RvalueReference)
-            return class_list_initialization(n, written, type, true, result);
+        as_list = as_list || k == Type::Kind::LvalueReference ||
+                  k == Type::Kind::RvalueReference;
+    }
+    if (as_list) {
+        VTRY(r, class_list_initialization(n, written, type, true, result));
+        /* (from parentheses, which extend no temporary's lifetime,
+           [class.temporary]/6) */
+        if (result.node &&
+            semantics[result.node].kind == SemanticNode::Kind::InitializerList)
+            result.node = semantics.with(
+                result.node, [&](SemanticNode &changed) { changed.op = 1; });
+        return AnalysisResult::WellFormed;
     }
     return parenthesized_aggregate_initialization(n, type, arguments, result);
 }

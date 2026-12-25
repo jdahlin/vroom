@@ -37,6 +37,10 @@ DeclarationRules::decltype_specifier(DecltypeSpecifier written,
     /* [dcl.type.decltype]/1: "The operand of the decltype specifier is an
        unevaluated operand" */
     SyntaxElement operand = syntax::decltype_operand(written);
+    const Restore<bool> parenthesized(
+        context.parenthesized_decltype,
+        syntax::without_parentheses(operand).is_identifier() &&
+            !operand.is_identifier());
     ExpressionRules expressions(context);
     DecltypeOperand analysed(context);
     auto e = expressions.expression(operand);

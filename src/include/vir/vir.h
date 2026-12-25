@@ -311,11 +311,12 @@ inline constexpr uint32_t x87_condition(uint32_t c)
 /* ---- 7.2: instruction flags ---- */
 enum {
     VirInsnFlagNsw = 1,
-    VirInsnFlagNuw = 2,   /* add sub mul shl neg */
-    VirInsnFlagExact = 4, /* sdiv udiv lshr ashr */
-    VirInsnFlagNz = 8,    /* clz ctz */
-    VirInsnFlagInb = 16,  /* ptradd: reserved, 0 */
-    VirInsnFlagMs = 4,    /* load, ext: sign-extend */
+    VirInsnFlagNuw = 2,      /* add sub mul shl neg */
+    VirInsnFlagExact = 4,    /* sdiv udiv lshr ashr */
+    VirInsnFlagNz = 8,       /* clz ctz */
+    VirInsnFlagInb = 16,     /* ptradd: reserved, 0 */
+    VirInsnFlagLowHalf = 16, /* icmp in x86-64's lowering: of the low 32 bits */
+    VirInsnFlagMs = 4,       /* load, ext: sign-extend */
     /* x86dot: a plus b times c lane by lane in float, fused (vfmadd231ps),
        not vpdpbusd */
     VirInsnFlagDotFma = 1,
@@ -422,6 +423,30 @@ enum class IntCondition : uint32_t {
     Ugt = 8,
     Uge = 9
 };
+/* the condition of b ? a that a ? b has */
+constexpr IntCondition int_condition_swapped(IntCondition condition)
+{
+    switch (condition) {
+    case IntCondition::Slt:
+        return IntCondition::Sgt;
+    case IntCondition::Sle:
+        return IntCondition::Sge;
+    case IntCondition::Sgt:
+        return IntCondition::Slt;
+    case IntCondition::Sge:
+        return IntCondition::Sle;
+    case IntCondition::Ult:
+        return IntCondition::Ugt;
+    case IntCondition::Ule:
+        return IntCondition::Uge;
+    case IntCondition::Ugt:
+        return IntCondition::Ult;
+    case IntCondition::Uge:
+        return IntCondition::Ule;
+    default:
+        return condition;
+    }
+}
 /* icmp in's condition */
 inline IntCondition int_condition(const struct Insn *in);
 
@@ -890,6 +915,13 @@ static inline bool op_is_call(vir::Op op)
 /* the type the operand position fixes, or Type::Void when the text needs a `:type` suffix (11.5) */
 vir::Type operand_type_fixed(vir::Op op, vir::Type ty, uint32_t k);
 uint32_t type_size(vir::Type ty); /* bytes of a scalar type, 0 otherwise */
+/* bytes of a vector's lane; of a scalar */
+inline uint32_t type_lane_size(vir::Type ty)
+{
+    if (ty == vir::Type::I16x8)
+        return 2; /* (its element is an i32) */
+    return vir::type_size(vir::type_element(ty));
+}
 /* whether a value of type ty fits operand kind k of an instruction whose result is rty (T2) */
 /* does an operand of kind k name a value (and not a block, an immediate or a list)? */
 constexpr bool operand_kind_is_value(uint32_t k)

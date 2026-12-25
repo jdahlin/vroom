@@ -29,8 +29,9 @@ struct Layout {
     /* a tuple's or struct's fields; an enum's variants in order */
     List<List<FieldLayout>> variants;
     /* an enum of a pointer, or a number that is not 0, or nothing has no tag:
-       that is 0 in the variant that is not pointer_variant */
+       that, at niche_offset, is 0 in the variant that is not pointer_variant */
     bool is_tagless = false;
+    uint64_t niche_offset = 0;
     codegen::gen::Scalar niche = codegen::gen::Scalar::Ptr;
     uint32_t pointer_variant = 0;
 };
@@ -52,10 +53,26 @@ struct TraitRef {
 
 struct Environment;
 
+/* from a place to a field of it, or to what it points to */
+struct PlaceStep {
+    bool is_dereference = false;
+    uint32_t field = 0;
+    Type *type = nullptr; /* of the place it leads to */
+
+    bool leads_as(const PlaceStep &other) const
+    {
+        return is_dereference == other.is_dereference && field == other.field;
+    }
+};
+
 struct Capture {
+    /* the place: a variable, or what the steps lead to from there */
     Local *local = nullptr;
+    List<PlaceStep> steps;
+    /* the place in the closure's body: the variable, if it is captured whole */
+    Local *held = nullptr;
     Use use = Use::Read;
-    /* the variable's type, or a reference to it */
+    /* the place's type, or a reference to it */
     Type *type = nullptr;
     bool is_reference = false;
 };
@@ -82,6 +99,8 @@ struct ClosureType {
    such a one's trait (T::Item): the bounds.  While an instance is checked it
    is a type of its own, whatever type it stands for there (none: not looked
    for yet); the lowering has only that one (TypeTable::erase) */
+struct Bound;
+
 struct TypeParameter {
     Name name;
     /* <T as from>::name; none: a parameter */
@@ -93,6 +112,8 @@ struct TypeParameter {
     bool may_be_unsized = false;
     List<Path *> bounds;
     const Environment *bounds_in = nullptr;
+    /* what says that the T of from has the trait */
+    const Bound *by = nullptr;
     Type *next = nullptr; /* the scope's next projected one */
 };
 
@@ -127,6 +148,7 @@ struct Type {
     bool is_signed = false;
     bool is_size = false; /* isize, usize */
     bool is_mutable = false;
+    Convention convention; /* a fn pointer's */
     uint8_t bits = 0;
     Unknown unknown = Unknown::Any;
     bool has_unknown = false;
@@ -151,6 +173,8 @@ struct Type {
     Type *next_of_hash = nullptr;
     Layout *layout = nullptr;
     bool is_laying_out = false;
+    /* what has no size at its end (Program::unsized_tail) */
+    std::optional<Type *> tail;
     /* whether it, or a part of it, has a destructor (Program::needs_drop) */
     std::optional<bool> needs_drop;
     /* whether a part of it is an UnsafeCell (Program::has_cell) */
@@ -158,6 +182,7 @@ struct Type {
     /* a definition's symbol in the object, and the instance whose lowering
        asked for it first (lower.cpp) */
     uint32_t symbol = 0;
+    uint32_t drop_symbol = 0; /* of the function that drops one */
     /* an associated constant's value, once it is run (0: it has no bytes) */
     uint32_t value_symbol = 0;
     enum class Value : uint8_t { None, Running, Known };
@@ -250,7 +275,9 @@ class TypeTable
     Type *reference(Type *element, bool is_mutable);
     Type *pointer(Type *element, bool is_mutable);
     Type *adt(Adt *of, List<Type *> arguments);
-    Type *function(List<Type *> parameters, Type *result);
+    void write(OwnedArray<char> &out, Name name);
+    Type *function(List<Type *> parameters, Type *result,
+                   Convention convention);
     Type *definition(Function *of, List<Type *> arguments);
     Type *closure(const ClosureType &of);
     Type *object(const Trait *of, List<Type *> arguments);
@@ -300,7 +327,6 @@ class TypeTable
     void bind(Type *variable, Type *to);
     bool contains(Type *t, const Type *variable);
     void write(OwnedArray<char> &out, const char *text);
-    void write(OwnedArray<char> &out, Name name);
     void write_list(List<Type *> list, OwnedArray<char> &out);
 
     Unit &unit;

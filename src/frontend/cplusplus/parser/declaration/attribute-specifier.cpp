@@ -177,6 +177,17 @@ bool Parser::at_ignored_attribute_specifier()
     return any;
 }
 
+/* [impl.clang] such an attribute-specifier before a name: clang takes it
+   among the decl-specifiers before the type's name
+   (inline [[clang::annotate_type("x")]] C f();), not before a keyword */
+bool Parser::at_ignored_attributes_before_name()
+{
+    if (!at_ignored_attribute_specifier())
+        return false;
+    unsigned after = attribute_specifier_seq_end(0);
+    return at_identifier(after) || at(PreprocessingOpOrPunc::ColonColon, after);
+}
+
 /* [ext:gnu_attributes]: whether analysis is to see the attribute `name`:
    clang's of this target, also where __has_attribute answers no here
    (musttail, preserve_most); dllimport and dllexport, which are Windows' and

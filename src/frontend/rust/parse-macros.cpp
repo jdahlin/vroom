@@ -484,6 +484,7 @@ static TokenKind first_half(TokenKind kind)
 {
     switch (kind) {
     case TokenKind::ShiftRight:
+    case TokenKind::ShiftRightEqual:
     case TokenKind::GreaterEqual:
         return TokenKind::Greater;
     case TokenKind::ShiftLeft:
@@ -852,7 +853,7 @@ Pattern *Parser::macro_pattern(Path *name)
    false: it is an expression, or begins one */
 bool Parser::macro_statement(OwnedArray<Statement> &out, Expression *&tail)
 {
-    if (matching || !at_macro_call())
+    if (!at_macro_call())
         return false;
     const Stream before = here();
     Statement s;
@@ -866,8 +867,12 @@ bool Parser::macro_statement(OwnedArray<Statement> &out, Expression *&tail)
     const bool is_statement =
         after == TokenKind::Semicolon || after == TokenKind::End ||
         (braces && after != TokenKind::Dot && after != TokenKind::Question);
+    if (matching && braces && is_statement) {
+        skip_tree();
+        return true;
+    }
     const MacroRules *m = find_macro(unit, *name, textual);
-    if (!is_statement || (!m && !braces)) {
+    if (matching || !is_statement || (!m && !braces)) {
         go_back(before);
         return false;
     }
@@ -879,7 +884,8 @@ bool Parser::macro_statement(OwnedArray<Statement> &out, Expression *&tail)
             statement(out, s.value);
         leave(outside);
         if (!s.value) {
-            take(TokenKind::Semicolon);
+            if (!take(TokenKind::Semicolon))
+                last_is_tail(out, tail);
             return true;
         }
     } else {

@@ -18,17 +18,29 @@ namespace rust
 {
 
 struct Attributes {
+    bool is_default = false; /* #[default] */
+    /* the symbol of an item that is called name, null if its path makes it */
+    Name symbol_of(Name name) const
+    {
+        if (link_name || !keeps_name)
+            return link_name;
+        return name;
+    }
     uint32_t derives = 0;
     bool keeps_name = false;
+    Name link_name; /* what #[link_name] or #[export_name] says */
     /* #[cfg(...)] that does not hold, #[test]: the item is not there */
     bool is_left_out = false;
     /* #[macro_export], #[macro_use] */
     bool is_exported = false, keeps_macros = false;
     /* #[path = "..."] */
     List<uint8_t> path;
-    bool is_c = false; /* repr(C) */
+    Representation representation;
     /* #[lang = "..."] or #[rustc_diagnostic_item = "..."] of core */
     Name lang;
+    /* one that is not known, which an item that is left out may have */
+    Name unknown;
+    Location unknown_at;
     /* #[rustc_layout_scalar_valid_range_start(1)] */
     bool is_never_null = false;
     bool is_promotable = false;
@@ -112,11 +124,18 @@ class Parser
     /* to the End, as after an error */
     void stop();
     void unsupported(const char *what);
+    Name field_name();
     Name identifier();
     bool at_word(const char *word) const;
+    bool at_box() const;
 
     /* ---- items ---- */
     Attributes attributes();
+    void refuse_unknown(const Attributes &given);
+    void represent(Representation &r);
+    void written_items(const OwnedArray<uint8_t> &text, Location at);
+    void written_derives(const Adt &a, uint32_t derived,
+                         List<Token> generics_written);
     void attribute(Attributes &given);
     void derive_list(Attributes &given);
     void inner_attributes(Attributes &given);
@@ -156,6 +175,7 @@ class Parser
     void trait_members(Trait *t, Members &out);
     Constant *associated_constant(Function *f);
     void function_qualifiers(Function *f);
+    bool calling_convention();
     void external_block();
     Generics generics();
     /* may_be_unsized: a ?Sized among them */
@@ -199,6 +219,7 @@ class Parser
     Expression *struct_literal(Path *of);
     Expression *parenthesized();
     Expression *array();
+    void match_of_if(Expression &e);
     Expression *if_expression();
     Expression *condition();
     Expression *loop_expression(const Token &label);
@@ -283,6 +304,7 @@ class Parser
         return depth > deepest_nesting || port::stack_guard_low();
     }
     uint32_t inner_depth = 0; /* of types and patterns in each other */
+    uint32_t constant_blocks = 0;
     /* the last macro defined that is in scope here */
     const MacroRules *textual = nullptr;
     /* the calls this is in what they became of */

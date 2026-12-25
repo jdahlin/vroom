@@ -270,6 +270,9 @@ struct Module {
     /* its names (names.cpp), by Definitions::next_in_module */
     Definitions *first = nullptr, *last = nullptr;
     bool in_core = false;
+    /* its crate's: in 2015 a path may begin at the crate's root, and until 2024
+       a block's last temporaries outlive its variables */
+    uint32_t edition = 2024;
     bool is_block = false;
     /* a block's with items: how its items' symbols differ from others' */
     uint32_t number = 0;
@@ -291,6 +294,13 @@ struct Module {
     }
 };
 
+/* how a function is called, which the type of a pointer to it says
+   (reference.types.fn-pointer) */
+struct Convention {
+    bool is_unsafe = false, is_c = false, is_variadic = false;
+    bool operator==(const Convention &) const = default;
+};
+
 struct TypeSyntax {
     enum class Kind : uint8_t {
         Path,
@@ -308,6 +318,7 @@ struct TypeSyntax {
     };
     Kind kind = Kind::Inferred;
     bool is_mutable = false;
+    Convention convention; /* a function's */
     Location at;
     Path *path = nullptr;
     TypeSyntax *element = nullptr; /* pointee, element; a function's result */
@@ -375,6 +386,8 @@ struct Generic {
 struct Predicate {
     TypeSyntax *type = nullptr;
     List<Path *> bounds;
+    /* trait A: B<Item: C>: whatever has the trait A has it */
+    bool is_implied = false;
 };
 
 struct Generics : List<Generic> {
@@ -384,6 +397,8 @@ struct Generics : List<Generic> {
 struct MacroRules;
 
 /* a variable of one instance of a function */
+struct Owned;
+
 struct Local {
     Name name;
     Location at;
@@ -399,7 +414,12 @@ struct Local {
     const Type *closure = nullptr;
     /* its memory in the function made last that has it */
     codegen::gen::Value slot;
+    /* (how long it is there, if it is a place without a size) */
+    codegen::gen::Value length;
     uint32_t slot_of = 0;
+    /* ... and its destructor there (lower-drops.cpp) */
+    Owned *owned = nullptr;
+    uint32_t owned_of = 0;
 };
 
 struct FieldPattern {
@@ -538,6 +558,7 @@ struct Expression {
         Not,
         Dereference,
         Borrow,
+        Box, /* box left: alloc's own syntax */
         Binary,
         LogicalAnd,
         LogicalOr,
@@ -564,7 +585,8 @@ struct Expression {
         Break,
         Continue,
         Try,
-        Closure, /* |parameters| -> annotation { left } */
+        Closure,  /* |parameters| -> annotation { left } */
+        Constant, /* const { left } */
     };
     Kind kind = Kind::Tuple;
     Operator op = Operator::Add;
@@ -572,7 +594,14 @@ struct Expression {
     bool is_unsafe = false;  /* unsafe { } */
     bool is_inclusive = false;
     bool is_parenthesized = false;
-    bool is_move = false; /* a closure's */
+    bool is_move = false;          /* a closure's */
+    bool is_raw = false;           /* a Borrow that is &raw */
+    bool is_labeled_block = false; /* a Loop that is one */
+    /* its temporaries end with it, not with a statement around it */
+    bool ends_temporaries = false;
+    /* a const { } in what an `if`, && or || may not come to, whose value is
+       made all the same */
+    bool has_constant_block = false;
     Location at, name_at;
     Expression *left = nullptr, *right = nullptr, *third = nullptr;
     List<Expression *> items;
@@ -605,6 +634,7 @@ struct Expression {
     std::array<Type *, 2> helpers{};
     /* a dereference that is not written: of a receiver, for a field */
     bool is_implicit = false;
+    bool is_in_constant = false;
     /* the place that `=` gives a value */
     bool is_assigned = false;
     /* a field's index, and the references read through to reach it (a
@@ -623,6 +653,8 @@ struct Expression {
     bool is_reborrowed = false;
     Use calls_by = Use::Read;   /* the callee of a call through a Fn trait */
     bool copies_callee = false; /* a call of a closure: of a copy of it */
+    /* a temporary that lives as long as the variable of the `let` around it */
+    bool is_extended = false;
     /* the types of a closure in each instance of its function */
     Type *closure_types = nullptr;
     /* a path to a number of the language's own, u8::MAX: it is in value or
@@ -630,6 +662,13 @@ struct Expression {
     /* a number after a minus sign */
     bool is_negated = false;
     bool is_known = false;
+
+    /* all of its value is used: a Box<A> moves as it becomes a Box<dyn B> */
+    bool is_whole() const
+    {
+        return adjustment == Adjustment::None ||
+               adjustment == Adjustment::Unsize;
+    }
 };
 
 struct Statement {
@@ -673,7 +712,13 @@ struct Function {
     bool is_being_made = false; /* an instance of it is being lowered */
     bool is_c = false;          /* extern "C" */
     bool is_variadic = false;
-    bool keeps_name = false; /* #[no_mangle] */
+    Convention convention() const
+    {
+        return {
+            .is_unsafe = is_unsafe, .is_c = is_c, .is_variadic = is_variadic};
+    }
+    /* its symbol, where that is not made of its path: #[no_mangle] */
+    Name link_name;
     bool has_self = false;
     Module *module = nullptr;
     Visibility visibility; /* a trait's or its impl's: public */
@@ -703,13 +748,25 @@ struct Variant {
     int64_t value = 0;
     uint32_t index = 0;
     Adt *adt = nullptr;
+    bool is_default = false; /* #[default] */
 };
 
 namespace derive
 {
 inline constexpr uint32_t Debug = 1, Clone = 2, Copy = 4, PartialEq = 8,
-                          Eq = 16, PartialOrd = 32, Ord = 64;
+                          Eq = 16, PartialOrd = 32, Ord = 64, Default = 128,
+                          Hash = 256;
+/* those that are written as an impl (parse-derives.cpp) */
+inline constexpr uint32_t written = Default | Hash;
 } // namespace derive
+
+/* #[repr(...)] (reference.type-layout.repr); every struct is laid out as C's */
+struct Representation {
+    bool is_c = false;
+    Name number;         /* of an enum's discriminant */
+    uint32_t align = 1;  /* at least */
+    uint32_t packed = 0; /* a field's alignment at most; 0: its own */
+};
 
 struct Adt {
     Name name;
@@ -717,11 +774,11 @@ struct Adt {
     Module *module = nullptr;
     Visibility visibility;
     bool is_enum = false;
-    bool is_c = false; /* #[repr(C)] */
     bool is_union = false;
     /* core's NonNull: Option<it> needs no tag */
     bool is_never_null = false;
     uint32_t derives = 0;
+    Representation representation;
     Generics generics;
     List<Variant> variants; /* a struct has one, of its own name */
     /* an enum's discriminants: how they are kept, once numbered */
@@ -739,7 +796,7 @@ struct Constant {
     Name name;
     Location at;
     bool is_static = false, is_mutable = false, is_external = false;
-    bool keeps_name = false;
+    Name link_name;
     Module *module = nullptr;
     Visibility visibility;
     TypeSyntax *annotation = nullptr;

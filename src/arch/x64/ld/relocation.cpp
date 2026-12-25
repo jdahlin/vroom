@@ -9,7 +9,8 @@
  *     test and the ALU ops (with REX, not PIC) -> their immediate forms;
  *     anything else gets a .got slot;
  *   - initial-exec GOTTPOFF, general-dynamic TLSGD and local-dynamic TLSLD
- *     relax to local-exec;
+ *     relax to local-exec (GOTTPOFF and TLSGD of a shared object's variable
+ *     to initial-exec);
  *     the thread pointer is the TLS block's end rounded to its alignment
  *     (variant 2): tpoff = va - tls_thread_pointer, dtpoff = va - the block's start.
  */
@@ -147,7 +148,10 @@ VPRIV void x64_ld_relocation_scan(void *arg, size_t i)
         case RX8664Tlsld:
         case RX8664Size32:
         case RX8664Size64:
-            if (type == RX8664Gottpoff && ld::dyn_imported(ctx, o, symi)) {
+            /* (an executable's general-dynamic access becomes initial-exec) */
+            if ((type == RX8664Gottpoff ||
+                 (type == RX8664Tlsgd && !ctx->options.shared)) &&
+                ld::dyn_imported(ctx, o, symi)) {
                 std::atomic_store(
                     &ctx->symbols
                          .globals[o->global_slots[symi - o->first_global_index]]
@@ -474,6 +478,20 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             if (rl->r_offset < 4 || rl->r_offset + 12 > is->size) {
                 ld::a64_ld_relocation_error_report(
                     ctx, o, is, rl, "malformed TLSGD sequence", 0);
+                break;
+            }
+            if (ld::GlobalSymbol *im = ld::dyn_imported(ctx, o, symi)) {
+                /* -> initial-exec: mov %fs:0, %rax;
+                   add x@gottpoff(%rip), %rax (lld's relaxTlsGdToIe) */
+                static constexpr std::array<uint8_t, 16> initial_exec = {
+                    0x64, 0x48, 0x8b, 0x04, 0x25, 0, 0, 0,
+                    0,    0x48, 0x03, 0x05, 0,    0, 0, 0};
+                uint64_t slot = ld::input_section_address(
+                    ctx, ctx->output.got_section, 8 * im->got_index);
+
+                memcpy(loc - 4, initial_exec.data(), sizeof initial_exec);
+                ld::u32_store(loc + 8, static_cast<uint32_t>(slot - (p + 12)));
+                r++; /* (the call to __tls_get_addr is gone) */
                 break;
             }
             memcpy(loc - 4, in, sizeof in);

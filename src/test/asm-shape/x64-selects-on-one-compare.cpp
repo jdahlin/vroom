@@ -7,7 +7,8 @@
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O1
  * WITHOUT: search: set\w*
- * WITHOUT: search: test\w*
+ * WITHOUT: search: movzbl
+ * NO-MATCH: search: ucomiss(.|\n)*test\w
  * MATCH: search: ucomiss	[^\n]*\n	cmov\w+	[^\n]*\n	cmov
  * MATCH: kept: setl
  * WITHOUT: kept: test\w*

@@ -646,9 +646,15 @@ void Mangler::specialization_encoding(Specialization specialization,
     Scope region = of.scope();
     if (inheriting)
         region = inheriting->scope();
-    /* (a generic lambda's operator() in a function) */
+    /* (a generic lambda's operator() in a function, or in the initializer of
+       a data member of a local class) */
+    Optional<Declaration> local;
     if (auto closure = local_closure(of))
         closure_scope(*closure);
+    else if (region.outside_template_parameters().owner())
+        local = local_class(*region.outside_template_parameters().owner());
+    if (local)
+        local_function(*local);
     bool nested = !region.is_global() && !is_std(region);
     /* [impl.clang]: of a friend template defined in a class, one whose
        constraint names a parameter of a template around it is member-like
@@ -704,6 +710,8 @@ void Mangler::specialization_encoding(Specialization specialization,
     template_args(specialization, constrained);
     if (nested)
         writer.write(itanium::Terminal::EEnd);
+    if (local)
+        local_discriminator(*local);
     Restore<bool> plain(plain_signature, plain_signature || type_tagged);
     enable_if_qualifier(made);
     /* (a generic closure type's: its pattern is the operator()'s) */
@@ -1115,8 +1123,14 @@ void Mangler::template_args(Specialization specialization,
         declared = constrained->constraints_written();
         in_specialized_head = !(*declared == constrained->origin());
     }
+    /* [impl.clang] the types of a dependent __type_pack_element<N, T...> are
+       one argument pack */
+    const bool packed = context.builtin_template_of(specialization.of()) ==
+                        BuiltinTemplate::TypePackElement;
     writer.write(itanium::Terminal::ITemplateArgs);
     for (uint32_t i = from; i < specialization.argument_count(); i++) {
+        if (packed && i == 1)
+            writer.write(itanium::Terminal::JTemplateArgPack);
         /* [impl.clang]: <template-arg> ::= Tk <type-constraint> <type>, of
            a parameter declared with a type-constraint */
         if (constrained &&
@@ -1170,6 +1184,8 @@ void Mangler::template_args(Specialization specialization,
             Restore<bool> head(in_template_head, true);
             expression(*clause);
         }
+    if (packed)
+        writer.write(itanium::Terminal::EEnd);
     writer.write(itanium::Terminal::EEnd);
 }
 
@@ -1358,7 +1374,13 @@ void Mangler::entity_name(Declaration entity,
     }
     Template of = specialization->of();
     if (!substitution(of)) {
-        unqualified_name(entity);
+        /* (a dependent specialization's tags are its class's; a template
+           template-argument has none, [impl.clang]) */
+        Optional<Name> tag = entity.abi_tag();
+        if (auto pattern = of.pattern(); pattern && entity.as_template())
+            tag = pattern->abi_tag();
+        unqualified_name_without_tags(entity);
+        abi_tags(entity, tag);
         candidates.append({.declaration = of.index()});
     }
     template_args(*specialization);
@@ -1716,7 +1738,7 @@ static Optional<Name> first_member_name(Class c)
 void Mangler::unqualified_name(Declaration entity)
 {
     unqualified_name_without_tags(entity);
-    abi_tags(entity);
+    abi_tags(entity, entity.abi_tag());
 }
 
 /* whether the names in a type have tags */
@@ -1807,9 +1829,8 @@ void Mangler::find_derived_tags(Declaration entity, Optional<Function> local_to)
  * has the tags of its return type or its type that neither its scopes nor
  * its parameters have (`S f()` is _Z1fB1tv for a tagged S)
  */
-void Mangler::abi_tags(Declaration entity)
+void Mangler::abi_tags(Declaration entity, Optional<Name> own)
 {
-    auto own = entity.abi_tag();
     if (own)
         written_tags.used.append(*own);
     if (entity.as_namespace())
