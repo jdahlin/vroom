@@ -160,6 +160,13 @@ static void sym_section_comdat(cc::Context *c, common::Tbuf *b, uint32_t s,
     comdat_signature_append(c, b, s);
 }
 
+/* whether `name` is `base` or base.SUFFIX */
+static bool section_name_is_of(const char *name, const char *base)
+{
+    size_t n = strlen(base);
+    return !strncmp(name, base, n) && (!name[n] || name[n] == '.');
+}
+
 /* the flag R put first in the flags of the .section directive written from
    `directive` on, which end the first `,"` after the name */
 static void section_retain(common::Tbuf *b, size_t directive)
@@ -214,6 +221,12 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
         const char *type = "@progbits";
         if (bss && !fn)
             type = "@nobits";
+        else if (!fn && section_name_is_of(sn, ".init_array"))
+            type = "@init_array";
+        else if (!fn && section_name_is_of(sn, ".fini_array"))
+            type = "@fini_array";
+        else if (!fn && section_name_is_of(sn, ".preinit_array"))
+            type = "@preinit_array";
         const char *group = "";
         if (grouped)
             group = "G";

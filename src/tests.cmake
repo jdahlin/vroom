@@ -206,6 +206,19 @@ function(vcc_test name labels)
   endif()
 endfunction()
 
+# '$' in an assembler source: a token of its own, or with the option a part of names (clang's -E of the same)
+vcc_test(pp-assembler-dollars "x86;fast" ${OUT}/v++ -E -P ${SRC}/test/pp/assembler-dollars.S)
+vcc_test_properties(pp-assembler-dollars PROPERTIES PASS_REGULAR_EXPRESSION
+  "\\[.p.q\\] \\[a.p\\] \\[..p\\] \\[.p.q\\] \\[.1.q\\] .4.4 a.4\n")
+vcc_test(pp-assembler-dollars-digit-separator "x86;fast" ${OUT}/v++ -std=gnu23 -fdollars-in-identifiers
+  -fno-dollars-in-identifiers -E -P ${SRC}/test/pp/assembler-dollars.S)
+vcc_test_properties(pp-assembler-dollars-digit-separator PROPERTIES PASS_REGULAR_EXPRESSION
+  "\\[.p.q\\] \\[a.p\\] \\[..p\\] \\[.p.q\\] \\[.1.q\\] .4.4 a.4\n")
+vcc_test(pp-assembler-dollars-in-identifiers "x86;fast" ${OUT}/v++ -fdollars-in-identifiers -E -P
+  ${SRC}/test/pp/assembler-dollars.S)
+vcc_test_properties(pp-assembler-dollars-in-identifiers PROPERTIES PASS_REGULAR_EXPRESSION
+  "\\[.name.x\\] \\[a.name\\] \\[..name\\] \\[.name.x\\] \\[.1.x\\] .FOUR.FOUR a.FOUR\n")
+
 # -shared: a library and its program built and linked by v++ and vlink, then run (x86-64 Linux)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
   set(shared_dir "${SRC}/test/vlink-shared")
@@ -219,6 +232,19 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
   vcc_test(vlink-shared-run "x86;fast" ${OUT}/vlink-shared-program)
   vcc_test_properties(vlink-shared-run PROPERTIES FIXTURES_REQUIRED vlink-shared-program PASS_REGULAR_EXPRESSION
     "lib ctor\ntls=7\n123 len=3 hook=1 data=11/11 app=42 weak=0 s=1\n11\nlib dtor")
+  # an output section's place is by the flags of all its inputs
+  vcc_test(vlink-relro-read-only-program "x86;fast" ${OUT}/v++ -O1 -fPIE -pie ${shared_dir}/relro-read-only.s
+    ${shared_dir}/relro-read-only.c -o ${OUT}/vlink-relro-read-only-program)
+  vcc_test_properties(vlink-relro-read-only-program PROPERTIES FIXTURES_SETUP vlink-relro-read-only-program)
+  vcc_test(vlink-relro-read-only-run "x86;fast" ${OUT}/vlink-relro-read-only-program)
+  vcc_test_properties(vlink-relro-read-only-run PROPERTIES FIXTURES_REQUIRED vlink-relro-read-only-program
+    PASS_REGULAR_EXPRESSION "started\none\ntwo\n41\n")
+  vcc_test(vlink-init-array-types-program "x86;fast" ${OUT}/v++ -O1 -fPIE -pie ${shared_dir}/init-array-types.c
+    ${shared_dir}/init-array-types.s -o ${OUT}/vlink-init-array-types-program)
+  vcc_test_properties(vlink-init-array-types-program PROPERTIES FIXTURES_SETUP vlink-init-array-types-program)
+  vcc_test(vlink-init-array-types-run "x86;fast" ${OUT}/vlink-init-array-types-program)
+  vcc_test_properties(vlink-init-array-types-run PROPERTIES FIXTURES_REQUIRED vlink-init-array-types-program
+    PASS_REGULAR_EXPRESSION "array\nprogbits\n1\nend\n")
   # extern "C++" in a version script
   vcc_test(vlink-names-library "x86;fast" ${OUT}/v++ -O1 -fPIC -ffunction-sections -shared ${shared_dir}/names.cpp
     -o ${OUT}/libvlink-names.so -Wl,--version-script=${shared_dir}/names.version -Wl,--gc-sections -Wl,--no-undefined)

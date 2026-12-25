@@ -1254,6 +1254,7 @@ expr.call-ellipsis-class-argument-unevaluated	compiles
 expr.call-ellipsis-class	compiles
 expr.call-late-register-arguments	compiles
 expr.call-narrowed-result	compiles
+expr.cast-reference-of-converting-class	compiles
 expr.comma-class-prvalue	compiles
 expr.comma-unevaluated-temporary	compiles
 expr.compound-temporaries-of-inlined-arguments	compiles
@@ -3445,6 +3446,7 @@ temp.constr.mangled-alias-grows-entities	compiles
 temp.constr.order-abbreviated	compiles
 temp.deduct-abstract-parameter	compiles
 temp.deduct-abstract-return-type	compiles
+temp.deduct-alias-argument-calls-member	compiles
 temp.deduct-body-outside-immediate-context	compiles
 temp.deduct-builtin-invoke-of-enumeration-substitution-failure	compiles
 temp.deduct-conversion-template-constraints	compiles
@@ -3495,6 +3497,7 @@ temp.dep-current-instantiation-converted	compiles
 temp.dep-instantiation-in-specialized-member	compiles
 temp.dep-member-alias-of-alias-template	compiles
 temp.dep-members-of-known-objects	compiles
+temp.dep-operator-of-this-pointer	compiles
 temp.dep.candidate-adl-only-statement-call	compiles
 temp.dep.candidate-argument-visible-template-refuses	compiles
 temp.dep.candidate-late-associated-body-in-header	compiles

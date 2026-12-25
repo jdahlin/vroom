@@ -135,6 +135,8 @@ static void text_file_lex(pp::Context *p, lex::File *f, const char *name,
                              VJOB_REGION_SCRATCH);
     if (p->options->no_digraphs)
         *f = *lex::file_without_digraphs(f);
+    if (p->options->split_dollars)
+        *f = *lex::file_dollars_split(f);
 }
 
 /* the main file as the options read it: trigraphs, C89 comments, ... */
@@ -148,6 +150,8 @@ static const lex::File *main_file_convert(const pp::Opts *o, const lex::File *f)
         f = lex::file_without_digraphs(f);
     if (pp::digit_separators(o))
         f = lex::file_digit_separators_join(f);
+    if (o->split_dollars)
+        f = lex::file_dollars_split(f);
     return f;
 }
 
@@ -164,7 +168,7 @@ pp::Context *pp_open(const pp::Opts *o)
     p->prefix = nullptr;
     p->regions = pp::translation_unit_regions;
     p->options = o;
-    p->identifier_hooks = o->asm_mode || (o->cxx >= 20 && o->cxx < 98);
+    p->identifier_hooks = (o->cxx >= 20 && o->cxx < 98);
     p->warning_cache_options =
         nullptr; /* (the region may be a previous TU's) */
     p->unused_macros = nullptr;

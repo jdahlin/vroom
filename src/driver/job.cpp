@@ -322,6 +322,12 @@ static void job_pp_options_finish(driver::Job *job,
     job->pp_options.wargs = job->warning_arguments,
     job->pp_options.nwargs = job->warning_argument_count;
     job->pp_options.asm_mode = job->asm_mode;
+    job->pp_options.split_dollars = job->asm_mode;
+    for (int i = 0; i < job->cxx_argument_count; i++)
+        if (!strcmp(job->cxx_arguments[i], "-fdollars-in-identifiers"))
+            job->pp_options.split_dollars = 0;
+        else if (!strcmp(job->cxx_arguments[i], "-fno-dollars-in-identifiers"))
+            job->pp_options.split_dollars = job->asm_mode;
     if (job->prefix_map) {
         char *eq = strchr(job->prefix_map, '=');
 
