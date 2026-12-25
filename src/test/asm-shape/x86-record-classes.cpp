@@ -16,7 +16,7 @@
  * TEXT: overlapped: xmm1
  * NO-TEXT: overlapped_integer: xmm1
  * NO-TEXT: empty_member: xmm1
- * TEXT: atomic_v8: xmm1
+ * NO-TEXT: atomic_v8_result: %rdi
  * TEXT: atomic_v16: xmm1
  * TEXT: atomic_v32: xmm1
  * NO-TEXT: atomic_result: %rdi
@@ -44,7 +44,7 @@ struct no_address { [[no_unique_address]] empty e; v4 a; };
 double empty_member(no_address x, double d) { return d; }
 typedef float v1 __attribute__((vector_size(8)));
 typedef double v2 __attribute__((vector_size(16)));
-double atomic_v8(_Atomic(v1) x, double d) { return d; }
+_Atomic(v1) atomic_v8_result() { return v1{}; }
 double atomic_v16(_Atomic(v2) x, double d) { return d; }
 double atomic_v32(_Atomic(v4) x, double d) { return d; }
 _Atomic(v4) atomic_result() { return v4{}; }

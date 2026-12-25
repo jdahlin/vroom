@@ -411,6 +411,8 @@ void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
                 out.described = Described::Nothing;
             return;
         }
+        if (taken.unnamed)
+            p.passing = codegen::gen::PassingRules::unnamed(p.passing);
         parameters.append(p);
     }
     uint32_t i = 0;

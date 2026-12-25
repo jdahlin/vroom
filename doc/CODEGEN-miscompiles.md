@@ -72,8 +72,11 @@ Template:
 - **Root cause**: three rules of clang's.  A record that ends in a flexible array member is MEMORY.  One of over 16 bytes is in a
   register only if each of its members is as large as it, or it is a union; an array of several elements in it gives no class.
   `_Atomic` of a vector is passed as the vector, one of a record or `_Complex` is MEMORY.  C had the second, not the others.
+  Behind an ellipsis a class that is one 256- or 512-bit vector is in memory: `PassingRules::unnamed` said so and nothing had
+  called it since the first C++ analysis went, so `struct { v4 a; }` through `...` was read back as its first 8 bytes.
 - **Why nothing caught it**: the abi suites build both sides with vcc.
-- **Fix and test**: the commit that adds this entry; `asm-shape/x86-record-classes.{c,cpp}`.  By hand some 60 types were compared
+- **Fix and test**: the commits of #1690; `asm-shape/x86-record-classes.{c,cpp}`,
+  `cxx/run/wide-vector-arguments-v3.cpp`, `diag/sema2-atomic-vector-arguments-not-yet.cpp`.  By hand some 60 types were compared
   with clang's code at x86-64, v3 and v4, and run with clang on either side.
 - **Class**: an ABI rule of clang's that the psABI does not state.
 - **Structure**: two classifiers for one ABI, C's and C++'s.

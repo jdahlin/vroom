@@ -675,7 +675,10 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 - **`_Atomic` arguments clang passes by accident of its lowering** (review of #1690): C, `ms_abi`: a whole `_Atomic` record is
   spread over one position per member in clang (`_Atomic(struct { int a, b; })` takes `rcx` and `rdx`, the next argument is in
   `r8`), one position here (`x64w_classify`).  C++ refuses, on System V, an `_Atomic` vector of up to 4 bytes or of
-  `__int128` as an argument or result (`PassingRules::atomic_vector`); C has no `_Atomic` vectors.
+  `__int128` as an argument or result; as an argument also one of 8 bytes (clang: 16 bytes of the stack once the registers
+  run out) and one of several registers (clang splits it there)
+  (`PassingRules::atomic_vector`).  C has no `_Atomic` vectors, and refuses `va_arg` of `struct { v4 a; }`; C++ refuses
+  `va_arg` of an `_Atomic` vector.
   *Validate:* each side compiled by clang, linked with the other by vcc.
 
 ## Tier 3: features general C needs

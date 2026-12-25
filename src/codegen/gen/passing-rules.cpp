@@ -399,8 +399,11 @@ bool PassingRules::atomic_vector(const VectorShape &of, bool result,
         of.lane == VectorShape::Lane::Int128)
         return false;
     /* clang's class of the type is MEMORY, but it passes what is no
-       aggregate as the value it is: as a vector is returned */
-    return vector(of, true, out);
+       aggregate as the value it is: as a vector is returned.  (As an
+       argument not yet where LLVM differs once the registers run out: one of
+       8 bytes takes 16 of the stack, one in several registers is split) */
+    return vector(of, true, out) &&
+           (result || (of.size > 8 && out.pieces <= 1));
 }
 
 bool PassingRules::atomic_aggregate(const Extent &of, bool result,
