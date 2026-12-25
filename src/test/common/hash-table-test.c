@@ -1,6 +1,7 @@
 /* Unit test of common/hash-table.h: each table against a plain array over random operations, growth, clearing (which
  * keeps the memory and starts small again), the generations running out, entries that move themselves, and a table
- * several threads add to. */
+ * several threads add to.
+ * common-test: threads */
 #include <string.h>
 #include "check.h"
 #include "common/hash-table.h"
@@ -261,6 +262,24 @@ int main(void)
 	CHECK(zero.bucket_count() == room && zero.size() == 1000);
 	zero.try_emplace(5000, zero.find(7)->second);
 	CHECK(zero[5000] == 7);
+	{	/* a key that is an entry of the table itself, while the table grows */
+		common::Owned<common::unordered_map<uint32_t, uint32_t>> self;
+		self[0] = 1;
+		for (uint32_t i = 1; i < 3000; i++) self[self[i - 1]] = i + 1;
+		CHECK(self.size() == 3000 && self[2999] == 3000);
+		self.clone_from(self);
+		CHECK(self.size() == 3000 && self[1234] == 1235);
+	}
+	{	/* keys that differ in their high bits alone take different slots */
+		static bool taken[1 << 12];
+		uint32_t used = 0;
+		for (uint32_t i = 0; i < 1 << 12; i++) {
+			uint32_t slot = common::hash_u64(common::pair_key(i << 12, 7)) & ((1 << 12) - 1);
+			used += !taken[slot];
+			taken[slot] = true;
+		}
+		CHECK(used > 1 << 11);
+	}
 	zero.release();
 	CHECK(zero.empty() && !zero.contains(1));
 

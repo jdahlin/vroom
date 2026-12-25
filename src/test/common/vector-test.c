@@ -149,6 +149,17 @@ int main(void)
 		for (int x : v) CHECK(x != 1);
 		CHECK(common::erase(v, 1) == 0);
 	}
+	{	/* the first few in the vector itself, then on the heap */
+		common::Owned<common::vector<uint32_t, common::InlineAllocator<64>>> v;
+		const auto *self = reinterpret_cast<const char *>(&v);
+
+		for (uint32_t i = 0; i < 100; i++) {
+			v.push_back(i);
+			const auto *p = reinterpret_cast<const char *>(v.data());
+			CHECK((p >= self && p < self + sizeof v) == (v.capacity() <= 16));
+		}
+		for (uint32_t i = 0; i < 100; i++) CHECK(v[i] == i);
+	}
 
 	/* more elements than an index counts, and more bytes than an address: the job fails, the vector is as it was */
 	common::vector<uint64_t> wide = {};

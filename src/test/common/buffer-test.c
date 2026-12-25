@@ -69,5 +69,11 @@ int main(void)
 	common::buffer_append(&v, "hello", 5);
 	common::buffer_release(&v);
 	CHECK(!v.p && !v.flags && !strcmp(bytes, "hello"));
+
+	/* what a released one does when it cannot grow stays as it was asked for */
+	common::Buffer sticky = VBUFFER_STICKY_INIT;
+	CHECK(common::buffer_append(&sticky, "x", 1));
+	common::buffer_release(&sticky);
+	CHECK(!sticky.p && sticky.flags == common::VbufferSticky);
 	return check_failures;
 }

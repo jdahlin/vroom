@@ -96,7 +96,7 @@ codegen_unit_mutant(rec-mulconst-mutant rec-mulconst codegen/opt/mulconst.cpp 23
 # The unit tests of src/common and src/port (src/test/common/*-test.c, C++ in a .c file): each includes the headers it
 # tests and returns the number of failed CHECKs; linked with common/fail.cpp, constant-arithmetic.cpp, itanium-demangle.cpp and
 # port/reserve.cpp, under ASan and UBSan unless the test says "common-test: no-sanitize" (port/reserve.h maps where the
-# sanitizers' shadow memory is).  They replace src/scripts/common-test.py.
+# sanitizers' shadow memory is), and once more under TSan when it says "common-test: threads".  They replace src/scripts/common-test.py.
 set(unit_port_files "")
 if(CMAKE_HOST_WIN32)
   set(unit_port_files ${SRC}/port/windows/directory.cpp) # (the directory calls file-test reaches)
@@ -128,6 +128,20 @@ foreach(source ${common_tests})
   vcc_test_properties(unit-common-${stem} PROPERTIES LABELS "unit;fast;arm64;generic;x86" FIXTURES_REQUIRED unit-tests TIMEOUT 120
     ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0;UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1")
   set(unit_targets ${unit_targets} unit-common-${stem})
+  # one with threads runs under TSan too ("common-test: threads")
+  if(text MATCHES "common-test: threads" AND NOT MSVC AND NOT VCC_SANITIZE)
+    add_executable(unit-common-${stem}-tsan EXCLUDE_FROM_ALL ${source} ${SRC}/common/fail.cpp ${SRC}/common/constant-arithmetic.cpp
+                   ${SRC}/common/itanium-demangle.cpp ${SRC}/port/reserve.cpp ${unit_port_files})
+    target_include_directories(unit-common-${stem}-tsan PRIVATE ${SRC}/include ${SRC}/include/host-${host_layer} ${SRC}/test/common)
+    target_compile_options(unit-common-${stem}-tsan PRIVATE -std=gnu++23 -fno-exceptions -O1 -g -pthread
+      -Wno-missing-field-initializers -Wno-missing-designated-field-initializers -Wno-c99-designator
+      -Wno-deprecated-volatile -fsanitize=thread)
+    target_link_options(unit-common-${stem}-tsan PRIVATE -pthread -fsanitize=thread)
+    set_target_properties(unit-common-${stem}-tsan PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${UNIT_OUT}")
+    vcc_add_test(NAME unit-common-${stem}-tsan COMMAND unit-common-${stem}-tsan)
+    vcc_test_properties(unit-common-${stem}-tsan PROPERTIES LABELS "unit;fast;arm64;generic;x86" FIXTURES_REQUIRED unit-tests TIMEOUT 120)
+    set(unit_targets ${unit_targets} unit-common-${stem}-tsan)
+  endif()
 endforeach()
 
 # port/thread.h with no C++ library (src/test/port/thread-test.cpp): header-only, built with the library off
