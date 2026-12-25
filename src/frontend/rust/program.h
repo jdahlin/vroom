@@ -29,6 +29,10 @@ struct Environment {
     bool allows_unknown = false;
     /* the expressions hold what the checker found for another instance */
     bool is_stale = false;
+    /* the function whose signature or body this is, with its arguments */
+    const Type *function = nullptr;
+    /* its Function::opaques, where they are not to stay `impl A` */
+    List<Type *> opened;
 };
 
 struct SignatureTypes {
@@ -166,6 +170,7 @@ class Program
     /* the type behind the opaque one, by the body of its function
        (check.cpp) */
     Type *hidden_type(Type *opaque);
+    Type *opened_result(const Function &f, Environment &in);
     /* what <T as Trait>::Name stands for */
     Type *projected(const TypeParameter &p);
     /* how a call of f uses it, itself or through a reference */
@@ -187,6 +192,9 @@ class Program
     void open_scope(const Environment &in);
     /* of the function being checked; null: nothing generic is */
     GenericScope *scope = nullptr;
+    /* a function is checked that is not made: `()` stands for each T, though it
+       has not T's bounds, so no type of it has a layout */
+    bool is_for_any = false;
     Environment environment_of(Type *definition);
     SignatureTypes signature_of(Type *definition);
     /* a trait's function as the impl for its Self has it, or itself (its
@@ -197,6 +205,7 @@ class Program
     static uint32_t generic_count(const Function &f);
 
     /* ---- structs and enums ---- */
+    static Environment environment_of_adt(Type *adt);
     Type *field_type(Type *adt, const Variant &v, uint32_t i);
     const Layout &layout_of(Type *t);
     /* a type without a finite size was reported: layouts are not to be used */
@@ -399,6 +408,8 @@ class Program
     bool match_impl(Impl &i, const TraitRef &wanted, List<Type *> &arguments);
     /* from, or the supertrait of it that declares the type */
     TraitRef declaring(const TraitRef &from, Name name);
+    Type *implemented_result(const Type &opaque, Type *of, Type *own);
+    Type *undecided(const Function &f);
     List<Type *> complete(const Trait &t, OwnedArray<Type *> &arguments,
                           bool uses_defaults);
     Layout *laid_out(Type *t);

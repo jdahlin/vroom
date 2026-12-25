@@ -448,10 +448,22 @@ void FunctionLowering::lower_for_range(Expression *e)
                     target.end, steps);
         b.place(steps);
     }
-    if (range.right)
+    const bool is_character = t->is(Type::Kind::Character);
+    if (is_character && !range.right)
+        panic_if(compare_numbers(Compare::Eq, t, at, number(t, 0x10FFFF)),
+                 range.at, "overflow in `Step::forward`");
+    if (range.right || is_character)
         store(t, counter, integer_arithmetic(Binary::Add, t, at, one, nullptr));
     else
         store(t, counter, arithmetic(Operator::Add, t, at, one, t, range.at));
+    if (is_character) {
+        /* (char has no value between these) */
+        Label skips = b.label();
+        b.branch_if(compare_numbers(Compare::Eq, t, at, number(t, 0xD7FF)),
+                    skips, again);
+        b.place(skips);
+        store(t, counter, number(t, 0xE000));
+    }
     b.branch(again);
     b.place(target.end);
 }

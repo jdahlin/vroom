@@ -346,6 +346,7 @@ Type *Checker::check_associated(Expression *e, Type *expected)
         e->is_known = true;
         e->value = constant.bits;
         e->floating = constant.floating;
+        e->single = static_cast<float>(constant.floating);
         return constant.type;
     }
     private_method = nullptr;
@@ -519,7 +520,9 @@ Type *Checker::check_variant_call(Expression *e, Type *expected)
     OwnedArray<Type *> fields;
     for (uint32_t i = 0; i < v.fields.count; i++)
         fields.append(program.field_type(of, v, i));
+    open_values.append(of);
     check_arguments(e, unit.pool.list(fields), 0, false);
+    open_values.resize(open_values.size() - 1);
     return of;
 }
 

@@ -468,8 +468,20 @@ static bool target_has(const Unit &unit, Name name, std::string_view value)
         return value == vendor;
     if (unit.is_named(name, "target_env"))
         return value == env;
-    /* (a crate's feature: none is chosen) */
     return false;
+}
+
+/* by --cfg */
+static bool is_given(const Unit &unit, Name name, std::string_view value,
+                     bool has_value)
+{
+    bool found = false;
+    for (const Condition &c : unit.configuration)
+        found = found || (c.name == name && c.has_value == has_value &&
+                          c.value.count == value.size() &&
+                          (value.empty() ||
+                           !memcmp(c.value.items, value.data(), value.size())));
+    return found;
 }
 
 /* what the library's own files are read as: what a crate's Cargo.toml or
@@ -503,7 +515,9 @@ bool Parser::configuration()
         bool holds = at(TokenKind::String) &&
                      (target_has(unit, name, {text, current.text.count}) ||
                       (scope->in_core &&
-                       library_has(unit, name, {text, current.text.count})));
+                       library_has(unit, name, {text, current.text.count})) ||
+                      (!scope->in_core &&
+                       is_given(unit, name, {text, current.text.count}, true)));
         expect(TokenKind::String);
         if (is_group)
             expect(TokenKind::CloseGroup);
@@ -516,7 +530,9 @@ bool Parser::configuration()
             return target_has(unit, unit.intern("target_family"), "unix");
         if (unit.is_named(name, "windows"))
             return target_has(unit, unit.intern("target_family"), "windows");
-        return scope->in_core && library_has(unit, name, {});
+        if (scope->in_core)
+            return library_has(unit, name, {});
+        return is_given(unit, name, {}, false);
     }
     depth++;
     if (is_too_deep()) {
@@ -649,6 +665,21 @@ void Parser::higher_ranked()
         fail(">");
 }
 
+/* `use<'a, T>` among the bounds of an `impl A`, which has all of them here */
+void Parser::captured_generics()
+{
+    advance();
+    expect(TokenKind::Less);
+    while (!at(TokenKind::Greater) && !at(TokenKind::End)) {
+        if (!take(TokenKind::Lifetime) && !take(TokenKind::SelfType))
+            identifier();
+        if (!take(TokenKind::Comma))
+            break;
+    }
+    if (!take_greater())
+        fail(">");
+}
+
 /* A + B + 'a, after the colon */
 void Parser::bounds(List<Path *> &out, bool &may_be_unsized)
 {
@@ -666,6 +697,10 @@ void Parser::bounds(List<Path *> &out, bool &may_be_unsized)
         if (at(TokenKind::LeftBrace) || at(TokenKind::Comma) ||
             at(TokenKind::Equal) || at(TokenKind::Greater))
             break;
+        if (at(TokenKind::Use)) {
+            captured_generics();
+            continue;
+        }
         bool is_wrapped = take(TokenKind::LeftParenthesis);
         higher_ranked();
         found.append(path(false));
@@ -749,6 +784,7 @@ void Parser::where_clause(Generics &of)
     for (const Predicate &p : of.predicates)
         predicates.append(p);
     while (!at(TokenKind::LeftBrace) && !at(TokenKind::Semicolon) &&
+           !at(TokenKind::Equal) &&
            (!at(TokenKind::OpenGroup) || current.fragment != Fragment::Block) &&
            !at(TokenKind::End)) {
         if (take(TokenKind::Lifetime)) {
@@ -1153,10 +1189,24 @@ Alias *Parser::alias(bool declared_only, Visibility visible)
         if (take(TokenKind::Colon))
             bounds(a->bounds, unused);
     } else {
+        /* (before the type it is out of date, but allowed) */
+        where_clause(a->generics);
         expect(TokenKind::Equal);
         a->type = type();
     }
+    return a;
+}
+
+/* a trait's or an impl's: `type I<'a> where Self: 'a;`.  Lifetimes are not
+   looked at, so I<'a> is one type for all of them */
+Alias *Parser::associated_alias(bool declared_only)
+{
+    Alias *a = alias(declared_only, {});
+    where_clause(a->generics);
     expect(TokenKind::Semicolon);
+    if (!a->generics.empty())
+        unit.unsupported(a->generics[0].at,
+                         "an associated type with type parameters");
     return a;
 }
 
@@ -1509,7 +1559,7 @@ void Parser::trait_members(Trait *t, Members &out)
             continue;
         }
         if (take(TokenKind::Type)) {
-            Alias *a = alias(true, {});
+            Alias *a = associated_alias(true);
             if (!end_item(start))
                 out.types.append(a);
             continue;
@@ -1609,7 +1659,7 @@ void Parser::implementation_members(Impl *i, Members &out)
         if (i->trait_path)
             visible = {};
         if (take(TokenKind::Type)) {
-            Alias *a = alias(false, {});
+            Alias *a = associated_alias(false);
             if (end_item(start))
                 continue;
             require_new(unit, out.types, *a);
@@ -1820,6 +1870,12 @@ void Parser::known_item(const Attributes &given)
     case TokenKind::Type:
         advance();
         unit.aliases.append(alias(false, visible));
+        if (at(TokenKind::Where))
+            unit.error(current.at, nullptr,
+                       "where clauses are not allowed after the type for type "
+                       "aliases");
+        where_clause(unit.aliases[unit.aliases.size() - 1]->generics);
+        expect(TokenKind::Semicolon);
         return;
     case TokenKind::Trait:
         advance();

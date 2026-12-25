@@ -242,6 +242,8 @@ class Checker
     bool expects_call(const List<Path *> &bounds, Type *of,
                       const Environment &in, SignatureTypes &out);
     bool expected_call(Type *expected, SignatureTypes &out);
+    bool expects_argument(const Environment &in, Type *expected,
+                          SignatureTypes &out);
     Type *check_closure(Expression *e, Type *expected);
     void settle_results();
     void find_captures();
@@ -288,6 +290,8 @@ class Checker
     Type *closure = nullptr;
     OwnedArray<Type *> closures;
     OwnedArray<Hidden> hidden;
+    /* the structs and variants whose fields are being checked */
+    OwnedArray<Type *> open_values;
     /* an associated type that is not what was taken for it */
     struct Contradiction {
         Type *expected = nullptr, *found = nullptr;

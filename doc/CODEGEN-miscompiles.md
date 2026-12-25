@@ -169,6 +169,16 @@ Template:
 - **Class**: the one of the entry below, whose fix covered one of the ways there.
 - **Structure**: a question about a constant's value is asked of the value.
 
+### 2026-12-25 Rust: an `f32` literal is rounded twice
+- **Symptom**: found in review: `let x: f32 = 1.00000005960464477540;` is 1, not 1.0000001, in code and in a static.
+- **Reduced**: the line above.
+- **Root cause**: the lexer kept a literal as an `f64`, made an `f32` where its type is known.  A value just above the middle
+  of two `f32` becomes the middle in an `f64`, and is then rounded to even.
+- **Why nothing caught it**: it was in the plan's known gaps as an inaccuracy; no test had a literal that shows it.
+- **Fix and test**: a token has both values, each read from the digits (`Token::single`).  `rust/run/casts-to-wanted.rs`
+  (its last part).
+- **Class**: a value rounded before its type is known.
+
 ### 2026-12-25 Rust: a borrowed value of a constant with a destructor
 - **Symptom**: a destructor does not run, at every level; and a reference that a function
   returns is to its own frame.  Found by the review of a pull request that had nothing to do

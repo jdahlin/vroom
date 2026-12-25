@@ -426,6 +426,21 @@ bool handle_macro_prefix_map(Job *job, const char *, const char *v)
     return true;
 }
 
+bool handle_crate_type(Job *job, const char *a, const char *val)
+{
+    job->rust_library = !strcmp(val, "lib");
+    if (job->rust_library || !strcmp(val, "bin"))
+        return true;
+    dprintf(job->errfd, "error: invalid value '%s' in '--crate-type'\n", val);
+    return false;
+}
+
+bool handle_configuration(Job *job, const char *a, const char *val)
+{
+    driver::buffer_append(&job->rust_configuration, val, strlen(val) + 1);
+    return true;
+}
+
 bool handle_edition(Job *job, const char *a, const char *val)
 {
     for (const int year : {2015, 2018, 2021, 2024}) {
@@ -1016,6 +1031,12 @@ constexpr auto option_defs = std::to_array<OptionDef>({
     opt_fn(OptionGroup::Language, "--edition", "YEAR",
            "Edition of a Rust crate: 2015, 2018, 2021 or 2024 (default).",
            ArgKind::EqualsOrSeparate, handle_edition),
+    opt_fn(OptionGroup::Language, "--crate-type", "TYPE",
+           "Compile a Rust crate as bin (default) or lib, which needs no main.",
+           ArgKind::EqualsOrSeparate, handle_crate_type),
+    opt_fn(OptionGroup::Language, "--cfg", "SPEC",
+           "Set a condition of a Rust crate's #[cfg]: name or name=\"value\".",
+           ArgKind::EqualsOrSeparate, handle_configuration),
     opt_fn(OptionGroup::Language, "-fexceptions", nullptr,
            "Enable exception handling.", ArgKind::Flag, handle_exceptions),
     opt_fn(OptionGroup::Language, "-fno-exceptions", nullptr,
