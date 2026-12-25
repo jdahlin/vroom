@@ -25,6 +25,8 @@
  *     all-zero lanes with zero (_mm512_test_epi32_mask of a compare's result, then a masked
  *     blend: how Skia's stages choose): by that vector's bits, one vpternlogd; and such a
  *     compare whose result is lanes again: the vector it compares;
+ *   - two vectors of dwords made words by a pack each and then joined (Skia's stages of 16
+ *     lanes): one pack of both and a vpermq, not four and a vinsertf128;
  *   - an f64 copied to both halves where only the low one is read: itself (movq);
  *   - a broadcast of a constant: a constant vector; of a float's bits: of the float;
  *   - x + 2^31, 64 bits (half of a fixed-point number): x - -2^31, whose constant is an immediate;
@@ -854,6 +856,73 @@ bool all_ones_masked(Operators &operators, uint32_t q)
            is_all_ones(operators.f, in.c) && replace(operators, q, in.b);
 }
 
+/* v is the one-operand x86 operator `named` with that immediate, read `uses` times: its operand,
+   else 0 */
+uint32_t unary_operand(const Operators &operators, uint32_t v,
+                       const char *named, uint32_t immediate, uint32_t uses)
+{
+    const vir::Insn &in = operators.f->insns[v];
+    uint32_t code = 0;
+
+    if (in.op != vir::Op::X86 || !(in.c & X64X86Unary) ||
+        operators.uses[v] != uses ||
+        !x64_unary_operator_with_immediate(named, immediate, &code) ||
+        in.c != code)
+        return 0;
+    return in.a;
+}
+
+/* v is the low half of a pack of x with itself, as vpermq gathers it: the pack, else 0.  All three
+   are read here alone (by both operands of what has one) */
+uint32_t packed_half(const Operators &operators, uint32_t v)
+{
+    uint32_t pack = unary_operand(operators, v, "extractf128", 0, 1);
+
+    if (pack)
+        pack = unary_operand(operators, pack, "permq", 0x08, 2);
+    if (!pack || operators.uses[pack] != 2)
+        return 0;
+    const vir::Insn &in = operators.f->insns[pack];
+    if (in.a == in.b)
+        for (const char *named :
+             {"packusdw", "packssdw", "packuswb", "packsswb"})
+            if (x86_operator(operators, pack, named))
+                return pack;
+    return 0;
+}
+
+/* two halves packed apart and joined: one pack of both, its qwords put in order */
+bool packs_join(Operators &operators, uint32_t q)
+{
+    vir::Function *f = operators.f;
+    const vir::Insn *insert = &f->insns[q];
+    uint32_t code = 0;
+
+    if (insert->op != vir::Op::X86 || !(insert->c & X64X86Immediate) ||
+        vir::type_size(insert->type) != 32 ||
+        !x64_operator_with_immediate("insertf128", 1, &code) ||
+        insert->c != code)
+        return false;
+    const uint32_t low = packed_half(operators, insert->a),
+                   high = packed_half(operators, insert->b);
+    if (!low || !high || low == high || f->insns[low].c != f->insns[high].c ||
+        f->insns[low].type != f->insns[high].type ||
+        block_of(f, low) != block_of(f, high) ||
+        !x64_unary_operator_with_immediate("permq", 0xd8, &code))
+        return false;
+    /* (the later one is behind what both read; the counts of what is unused now stay) */
+    const uint32_t both = std::max(low, high);
+    const uint32_t x = f->insns[low].a, y = f->insns[high].a;
+    f->insns[both].a = x;
+    f->insns[both].b = y;
+    operators.uses[x]++;
+    operators.uses[y]++;
+    operators.uses[both] += 2;
+    f->insns[q].a = f->insns[q].b = both;
+    f->insns[q].c = code;
+    return true;
+}
+
 /* a blend by a mask register's bits (above) */
 bool blend_by_lanes(Operators &operators, uint32_t q)
 {
@@ -1216,8 +1285,8 @@ static bool operators_combine(vir::Function *f, bool sse41, uint64_t *changes)
                 operators.uses[*o]++;
         }
     for (uint32_t q = f->constant_count; q < f->insn_count; q++)
-        if (floats_join(operators, q) || blend_by_lanes(operators, q) ||
-            all_ones_masked(operators, q) ||
+        if (floats_join(operators, q) || packs_join(operators, q) ||
+            blend_by_lanes(operators, q) || all_ones_masked(operators, q) ||
             float_minmax_combine(operators, q) ||
             lane_minmax_combine(operators, q))
             changed++;

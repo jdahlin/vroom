@@ -1736,6 +1736,10 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             std::array<char, 96> text;
             const char *source = "ymm", *result = "xmm";
 
+            /* (vextractf128 $0: the low half is there already) */
+            if (a == d && (i->c & X64X86Immediate) && !(i->c >> 16 & 0xff) &&
+                !strncmp(x64_x86_code_mnemonic(i->c), "extract", 7))
+                return;
             if (vir::type_size(context->function->insns[i->a].type) == 64)
                 source = "zmm";
             if (vir::type_size(i->type) == 32)

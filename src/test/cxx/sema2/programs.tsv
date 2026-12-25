@@ -1347,6 +1347,7 @@ float128-literal-and-cast	compiles
 float16-constant-folding	compiles
 floats-carried-in-pairs	compiles
 floats-computed-in-pairs	compiles
+floats-to-words	compiles
 fold-lookahead-template-arguments	compiles
 fold-many-temporaries	compiles
 folded-array-bound	compiles
