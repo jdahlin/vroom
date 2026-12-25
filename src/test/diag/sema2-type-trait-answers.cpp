@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [ext:clang_type_traits] every trait of one type that sema2
    answers, of the types its model has, against clang's answers (taken
    once with clang++ 23 and checked in: each static_assert holds; the

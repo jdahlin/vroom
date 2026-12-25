@@ -1,4 +1,0 @@
-speculation-limit.cpp:8:72: error: a declaration this implementation parses within its limit of tentative parses ([implimits])
-    8 | bool inside(const R &r, const R &o) { return r.a < o.b && r.b < o.a && (r.a < o.a); }
-      |                                                                        ^
-1 error generated.

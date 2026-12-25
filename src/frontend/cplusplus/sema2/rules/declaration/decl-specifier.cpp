@@ -1317,7 +1317,8 @@ Checked DeclarationRules::no_constructor_name(SyntaxElement identifier,
 void DeclarationRules::unused_register(SyntaxElement specifier)
 {
     Location at = context.location(specifier);
-    if (!context.in_system_header(at) && !context.in_system_macro(at))
+    if (!context.has(LanguageFeature::RegisterStorageClass) &&
+        !context.in_system_header(at) && !context.in_system_macro(at))
         context.ill_formed(at, "dcl.stc",
                            "ISO C++17 does not allow 'register' storage class "
                            "specifier");

@@ -153,7 +153,7 @@ class Context : public Diagnostics
     /* the analyses' temporary lists (a call's arguments, its candidates,
        a declaration's declarators, ...), in frames of one stack: none
        allocates once it has grown to the deepest nesting met
-       (-fcxx-sema2-statistics: its growths, apart from the tables') */
+       (-fcxx-analysis-statistics: its growths, apart from the tables') */
     Scratch scratch;
     /* [expr.const]: the objects of constant evaluation, and the values of
        constant variables of class or array type (evaluation/memory.h) */
@@ -161,11 +161,11 @@ class Context : public Diagnostics
 
     Context(TokenStream &tokens, DiagnosticSink &sink);
 
-    /* -fcxx-sema2-statistics: the model's sizes, the records made and
+    /* -fcxx-analysis-statistics: the model's sizes, the records made and
        analysis's interval, to fd (statistics.cpp) */
     void print_statistics(int fd, const Measurement &analysis) const;
     /* -fcxx-dump=declaration-claims, lookup-claims, layout-claims: what
-       was analysed, in the old analysis's rows (claims.cpp) */
+       was analysed, a line each (claims.cpp) */
     void write_declaration_claims(common::Buffer *out);
     void write_lookup_claims(common::Buffer *out);
     void write_layout_claims(common::Buffer *out);

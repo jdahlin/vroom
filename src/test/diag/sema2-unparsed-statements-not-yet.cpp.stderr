@@ -1,4 +1,3 @@
-vcc: note: -fsema2: analysed what parsed, after syntax errors
 sema2-unparsed-statements-not-yet.cpp:5:30: error: expected '}' to end the enumerator-list ([dcl.enum])
     5 |     enum S { value = T::error; };
       |                              ^

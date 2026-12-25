@@ -163,9 +163,8 @@ NodeIndex Parser::parameter_declaration_clause(Optional<bool &> placeholder)
     unsigned count = 0;
     bool ellipsis = false;
     for (;;) {
-        /* (sema2's analysis says that a later one is none) */
-        explicit_object_ok =
-            explicit_object && (count == 0 || tokens.files.behavior.sema2);
+        /* (the analysis says that a later one is none) */
+        explicit_object_ok = explicit_object;
         parameter_declaration(placeholder);
         if (failed())
             return 0;

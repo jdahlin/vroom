@@ -43,7 +43,6 @@ enum class Opt {
     Pie,
     Pic,
     Why,
-    Observations,
     Bless,
     MsvcRoot,
     Keep,
@@ -64,7 +63,6 @@ enum class Opt {
     Durations,
     MaxFail,
     Failed,
-    ByStd,
     Inventory
 };
 const common::CmdlibOption *option_table();
@@ -306,12 +304,8 @@ struct Options {
     int case_deadline_milliseconds =
         -1; /* --case-timeout overrides the test marker, 0 disables */
     bool why = false, list = false, bless = false, keep = false, quiet = false;
-    bool by_std =
-        false; /* --by-std: cxx-sema's verdicts per -std, as a table */
-    bool observations =
-        false; /* --observations: sema2-claims lists by file what one analysis alone says */
     const char *inventory =
-        nullptr; /* --inventory DIR: sema2's and sema2-programs' refusals (sema2-inventory.h) */
+        nullptr; /* --inventory DIR: sema2's refusals (sema2-inventory.h) */
     const char *junit = nullptr;
     const char *record =
         nullptr; /* --record DIR: the run archive, DIR/run.jsonl (run-record.h) */

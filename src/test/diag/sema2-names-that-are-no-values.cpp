@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* names that are no expressions, the traits of types that ask for one kind
    of type, structured binding packs, and what a lambda's captures hide */
 namespace names

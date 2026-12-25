@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.friend]/1, [dcl.spec.auto]: friend functions of a class template
    with a deduced return type, one for each specialization: defined in the
    template, or declared there and defined in the namespace, before or after

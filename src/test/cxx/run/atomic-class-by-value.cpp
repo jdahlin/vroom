@@ -1,5 +1,4 @@
 // std: c++20
-/* cxx-run-flags: -fsema2 */
 /* cxx-run-requires: os!=windows */
 /* (not on Windows: sema2 passes no _Atomic class by value in the Microsoft
    ABI) */

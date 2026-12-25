@@ -31,10 +31,7 @@ Lines are source lines without tests.
 | `frontend/pp` | 25,100 | preprocessor for C and C++, header cache | in use |
 | `frontend/c` | 50,300 | C89 to C23, GNU extensions | maintained |
 | `frontend/cplusplus/parser`, `lexer` | 30,800 | C++ parser written against the standard's grammar | in use |
-| `frontend/cplusplus/sema` | 145,700 | the first C++ analysis, C++98 to C++26 | the default; to be replaced |
-| `frontend/cplusplus/sema2` | 172,700 | the second, with its own lowering; C++20 and later | `-fsema2` |
-| `frontend/cplusplus/{vir-build,emit}` | 27,500 | the first analysis's code and data | goes with it |
-| `frontend/cplusplus/abi` | 10,400 | Itanium and Microsoft names and layouts | in use |
+| `frontend/cplusplus/sema2` | 180,500 | C++ analysis and its lowering to VIR; written for C++20 and later | in use |
 | `codegen/walk`, `codegen/vir` | 26,900 | C's walker; the VIR builder and pass pipeline | in use |
 | `vir` | 48,400 | VIR: format, verifier, interpreter, passes, register allocator | in use |
 | `arch/x64`, `arch/a64` | 33,300 / 23,200 | lowering, assembler, relocations | in use |
@@ -54,37 +51,24 @@ and no pre-IR: older notes and commit messages that name them describe the past.
 |---|---|---|---|
 | x86-64 Linux | yes | yes, against glibc and the system's C++ library | CI, and this review |
 | arm64 Linux | yes | no (`vlink` links it; the driver has no step) | CI |
-| arm64 macOS | yes | no | CI (not a required check) |
-| x86-64 Windows, MSVC | yes | no (`vlink` takes link.exe's command line) | only a header check in CI; the build and run jobs are off |
-| x86-64 Windows, MinGW | yes | yes | by hand only |
+| arm64 macOS | C; no C++ | no | CI (not a required check) |
+| x86-64 Windows, MSVC | C; no C++ | no (`vlink` takes link.exe's command line) | only a header check in CI; the build and run jobs are off |
+| x86-64 Windows, MinGW | C; no C++ | yes | by hand only |
 
 ## Languages
 
 **C.**  C89 to C23 and most GNU extensions.  Refused: redefinition of a struct with the
 same tag (C23), `_Decimal*`, nested functions, `_Float32/64/128`, blocks.
 
-**C++, the default analysis.**  On clang's own tests, declarations judged as clang
-judges them, by `-std=`:
+**C++.**  Written for C++20, the default edition, and later.  Of clang's 1,017 C++20
+runs 950 agree with clang, 43 meet something not written yet and 24 are not parsed;
+none is wrong.  An older `-std=` is accepted and mostly analysed by C++20's rules.
+What the first analysis did and this one does not is in
+[PLAN-sema2-migration.md](PLAN-sema2-migration.md).
 
-| | runs | agree | refused as unsupported | we reject | we accept | not parsed |
-|---|---:|---:|---:|---:|---:|---:|
-| C++98 | 617 | 10,602 | 24 | 24 | 504 | 392 |
-| C++11 | 1,115 | 29,584 | 936 | 116 | 1,113 | 786 |
-| C++17 | 1,517 | 26,372 | 2,149 | 90 | 1,214 | 1,083 |
-| C++20 | 978 | 28,295 | 2,101 | 84 | 874 | 605 |
-| C++23 | 224 | 9,612 | 807 | 37 | 300 | 298 |
-| C++26 | 181 | 7,776 | 1,129 | 31 | 261 | 626 |
-
-"We accept" is the column to read: programs clang rejects and vcc does not.
-
-**C++, `sema2`.**  Of clang's 1,017 C++20 runs 950 agree, 43 meet something not
-written yet and 24 are not parsed; none is wrong.  Of our 3,760 C++20 programs 3,759
-compile and run (`static-local-of-uncalled-function` is refused).  It does not stand alone yet: no edition below
-C++20.  The list is in
-[PLAN-sema2-migration.md](PLAN-sema2-migration.md), "Switching".
-
-**In neither analysis:** importing a module or header unit and code for a module unit (sema2 parses and checks a module unit, the default analysis refuses it), code for coroutines, contracts, reflection.
-`std::format` and `std::println` compile with `sema2` only.
+**Missing:** importing a module or header unit and code for a module unit, code for
+coroutines, contracts, reflection, and all C++ code for macOS and Windows (only
+`-fsyntax-only` works there).
 
 ## Optimization
 
@@ -101,9 +85,6 @@ x86-64 Linux, `94116f7718`:
 | C: `vcc` -O0, `gcc` -O2, `tcc` -O2, `gcc-dg` -O0, `gcc-execute` | 570, 1,615, 105 pass; the last two at `20d057578a`: 1,850 and 120 pass, 36 expected failures in `gcc-dg` |
 | C++: `cxx-run` -O0 and -O2 | 3,873 and 3,883 pass; 10 expected failures at -O0 |
 | C++: `cxx-spec`, `cxx-mangle`, `cxx-mangle-unit`, `cxx-abi` | 590, 15, 45, 23 pass |
-| C++: `cxx-sema` | 4,955 as recorded (the record includes disagreements with clang, above) |
-| `sema2-programs`, `sema2-run` -O2, `sema2-claims` | 3,759, 3,759, 4,802 pass; 1 program refused, as recorded |
-| `sema2-run` -O0 | **25 of 3,759 fail**: symbols differ from clang's.  Not in CI |
 | VIR: `vir`, `vir-shape`, `vir-vectorize`, `vir-slots` | 1,523, 84, 4, 44 pass |
 | `abi`, `eh`, `bitint`, `x86-intrinsics`, `builtin-consistency` | 44, 43, 76, 2,101, 2 pass; 2 expected failures in `bitint` |
 | `vas-obj`, `vlink-opts`, `vlink-dyn` | 226, 79, 48 pass; 1 expected failure in `vas-obj` |
@@ -119,7 +100,7 @@ Always through vcpkg ports in `packages/` ([HOWTO-project-bringup.md](HOWTO-proj
 | Project | Result |
 |---|---|
 | PostgreSQL 18.6 | built at `-O2` with assertions; 663 regression and isolation tests pass (2026-12-24) |
-| V8 15.9.135 | all 2,079 C++ files with `sema2`; its `mjsunit`: 9,415 of 9,416 (2026-12-23) |
+| V8 15.9.135 | all 2,079 C++ files; its `mjsunit`: 9,415 of 9,416 (2026-12-23) |
 | SQLite, FFmpeg, Stockfish, OpenTTD, nlohmann/json | ports exist; not rerun for this review |
 | Skia 2026-11-11 | its `dm` on the CPU: 2,205 unit tests and 1,064 drawings pass (2026-12-24).  Speed against clang at the same level, 485 benchmarks, cycles: 1.07 times at `-O1`; an earlier round gave 0.90 at `-O0` and 1.46 at `-O2` (#1574) |
 
@@ -131,7 +112,7 @@ confirmed.  First the ones that give a wrong result without a message:
 1. `vlink` on x86-64: a reference into a discarded COMDAT group becomes address 0, a relocation that overflows is cut,
    and a mergeable section loses its relocations (R24-44).
 2. An object with 65,280 sections or more is wrong (R24-46).
-3. Both C++ analyses: a template can see private members that only its user may name (R24-108), and
+3. C++: a template can see private members that only its user may name (R24-108), and
    `#pragma STDC FENV_ACCESS ON` is ignored (R24-101).
 4. The MSVC target gives a name its mangler refuses an Itanium name (R24-36).
 
@@ -139,9 +120,6 @@ Then valid programs that are refused, slow paths, and dead code.
 
 ## Decisions that are open
 
-- When `sema2` becomes the default, and whether C++11 to C++17 move to it or keep the
-  first analysis in the tree.  New rules go into `sema2`; a bug that the default has
-  too is fixed in both until then.
 - Whether declaration replay (4,500 lines, off) and precompiled headers (no gain, no
   test) stay.
 - The gates of 1.0 for C++ and for the speed of compiled programs.  The goal set for

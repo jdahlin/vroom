@@ -1,2 +1,0 @@
-[temp.dep.candidate] postfix-expression late-function-nondependent-argument.cpp:12:22	a function declared after the template that is better than one declared before it	frontend/cplusplus/sema/overload/overload-resolution.cpp:N
-[temp.dep.candidate] postfix-expression late-function-nondependent-argument.cpp:17:12	a function declared after the template that is better than one declared before it	frontend/cplusplus/sema/overload/overload-resolution.cpp:N

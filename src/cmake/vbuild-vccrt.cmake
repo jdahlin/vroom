@@ -2,7 +2,7 @@
 if(NOT MSVC) # vbuild, vccrt: not on Windows yet
 # ---- vbuild: a drop-in ninja (doc/PLAN-build.md), hosted C++20 ----
 add_executable(vbuild EXCLUDE_FROM_ALL bin/vbuild/main.cpp bin/vbuild/manifest.cpp
-  bin/vbuild/build.cpp bin/vbuild/prefix.cpp bin/vbuild/server.cpp bin/vbuild/scan.cpp
+  bin/vbuild/build.cpp bin/vbuild/server.cpp
   bin/vbuild/link.cpp)
 foreach(lib lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files)
   target_sources(vbuild PRIVATE $<TARGET_OBJECTS:${lib}>)

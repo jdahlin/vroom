@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.dep.expr]/5: x->m whose operator-> gives a pointer to a dependent class is dependent */
 template <class A, class B> struct Pair {
     A first;

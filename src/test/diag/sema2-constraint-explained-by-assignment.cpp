@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* clang performs an assignment again to explain a constraint it made false,
    and reports its errors, but only where it explains one.
    Whether the answer is a remembered one makes no difference

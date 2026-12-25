@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [impl.clang]: template arguments in a class type's name */
 enum E { e, e2 }; enum class F : char { f = 3 }; namespace N { enum G { g }; int v; struct S { int m; }; }
 template <int N::S::*...> struct RR {}; template <const char (*)[3]> struct SA {};

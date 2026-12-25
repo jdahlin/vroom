@@ -366,7 +366,7 @@ constexpr std::array<StressCase, 53> table = {{
      .main_file = "a.s"},
     {.name = "parameters-30k",
      .expect = Expect::Ok,
-     .args = "--target=x86_64-linux-gnu -std=c++20 -fsema2",
+     .args = "--target=x86_64-linux-gnu -std=c++20",
      .pattern = nullptr,
      .budget_seconds = 3,
      .closed_stdout = false,

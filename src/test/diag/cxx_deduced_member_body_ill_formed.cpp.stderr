@@ -2,4 +2,3 @@ cxx_deduced_member_body_ill_formed.cpp:6:5: error: 'break' statement not in loop
     6 |     break; return i;
       |     ^
 1 error generated.
-vcc: note: -fno-sema2 selects vcc's previous C++ analysis, which may or may not take this code

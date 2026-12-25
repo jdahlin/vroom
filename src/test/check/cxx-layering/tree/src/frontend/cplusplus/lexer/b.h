@@ -1,2 +1,2 @@
-#include "sema/z.h"
-#include "mysema/z.h"
+#include "sema2/z.h"
+#include "mysema2/z.h"

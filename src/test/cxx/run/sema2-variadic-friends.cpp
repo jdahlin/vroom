@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* [ext:clang_later_edition_features] C++26's friend A, Ts...;; trailing return
    types of any declarator; anonymous unions; conversions deduction checks */
 extern "C" int printf(const char *, ...);

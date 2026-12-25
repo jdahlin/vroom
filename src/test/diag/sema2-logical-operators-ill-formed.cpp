@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [expr.log.and], [expr.cond] operands no conversion makes valid,
    on clang's lines and with its messages */
 struct S {

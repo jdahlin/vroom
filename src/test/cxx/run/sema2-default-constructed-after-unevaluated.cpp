@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [basic.def.odr]/2: a default construction named in an unevaluated operand
    first, as a container's traits name a nested class's while the class
    around it is defined, uses nothing; the one the program makes defines the

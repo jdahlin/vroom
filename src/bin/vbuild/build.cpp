@@ -15,7 +15,6 @@
 #include "vbuild.h"
 
 #include "port/task.h"
-#include "scan.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -560,8 +559,6 @@ struct Finished {
     int64_t duration_ms;
     int64_t peak_rss_kb;
     int64_t cpu_ms;
-    bool prefixed = false;    // compiled with a shared prefix
-    bool from_prefix = false; // started by start_prefixed
 };
 
 struct Runner {
@@ -569,124 +566,6 @@ struct Runner {
     std::condition_variable cv;
     std::deque<Finished> finished;
     int running = 0;
-    int prefixed_running = 0;
-    int direct_running() const
-    {
-        return running - prefixed_running;
-    }
-
-    void push(Finished r)
-    {
-        std::lock_guard<std::mutex> lock(mu);
-        finished.push_back(std::move(r));
-        cv.notify_one();
-    }
-
-    // Edges' own commands, run as they are added, at most jobs at a time.
-    struct OwnCommands {
-        Runner *runner;
-        std::mutex mu;
-        std::condition_variable cv;
-        std::deque<Edge *> edges;
-        std::vector<std::thread> threads;
-        size_t added = 0, idle = 0;
-        int jobs;
-        bool closed = false;
-
-        OwnCommands(Runner *r, int j) : runner(r), jobs(j)
-        {
-        }
-
-        void add(Edge *e)
-        {
-            std::lock_guard<std::mutex> lock(mu);
-            edges.push_back(e);
-            added++;
-            if (!idle && int(threads.size()) < jobs)
-                threads.emplace_back([this] { work(); });
-            cv.notify_one();
-        }
-
-        void work()
-        {
-            std::unique_lock<std::mutex> lock(mu);
-            for (;;) {
-                idle++;
-                cv.wait(lock, [this] { return closed || !edges.empty(); });
-                idle--;
-                if (edges.empty())
-                    return;
-                Edge *e = edges.front();
-                edges.pop_front();
-                lock.unlock();
-                if (!e->outputs.empty())
-                    name_thread("a", e->outputs[0]->path);
-                Finished r = runner->run(e, e->command(), false);
-                r.from_prefix = true;
-                runner->push(std::move(r));
-                lock.lock();
-            }
-        }
-
-        size_t finish()
-        {
-            {
-                std::lock_guard<std::mutex> lock(mu);
-                closed = true;
-            }
-            cv.notify_all();
-            for (std::thread &t : threads)
-                t.join();
-            return added;
-        }
-    };
-
-    // The groups' compiles, one group at a time, each forked from its prefix
-    // (-j wide); a compile the prefix cannot do runs its own command.
-    void start_prefixed(std::vector<PrefixGroup> groups, int jobs,
-                        Verified &verified)
-    {
-        for (const PrefixGroup &g : groups) {
-            running += int(g.members.size());
-            prefixed_running += int(g.members.size());
-        }
-        std::thread([this, jobs, &verified,
-                     groups = std::move(groups)]() mutable {
-            for (PrefixGroup &g : groups) {
-                // a compile the prefix will not do runs its own command at
-                // once, beside the batch
-                struct Context {
-                    Runner *runner;
-                    PrefixGroup *group;
-                    std::vector<bool> reported;
-                    OwnCommands own;
-                } c{this, &g, std::vector<bool>(g.members.size()),
-                    OwnCommands(this, jobs)};
-                run_prefix_group(
-                    g, jobs, verified,
-                    [](void *p, size_t i, bool ok, std::string output) {
-                        Context &c = *static_cast<Context *>(p);
-                        Edge *e = c.group->members[i].edge;
-                        c.reported[i] = true;
-                        if (ok)
-                            c.runner->push(Finished{e, 0, std::move(output), 0,
-                                                    0, 0, true, true});
-                        else
-                            c.own.add(e);
-                    },
-                    &c);
-                for (size_t i = 0; i < g.members.size(); i++)
-                    if (!c.reported[i])
-                        c.own.add(g.members[i].edge);
-                size_t again = c.own.finish();
-                if (again)
-                    std::fprintf(stderr,
-                                 "vbuild: %zu of %zu compiled without the "
-                                 "shared prefix\n",
-                                 again, g.members.size());
-            }
-        }).detach();
-    }
 
     void start(Edge *edge, const std::string &cmd, bool console)
     {
@@ -795,8 +674,6 @@ struct Runner {
         Finished r = std::move(finished.front());
         finished.pop_front();
         running--;
-        if (r.from_prefix)
-            prefixed_running--;
         return r;
     }
 };
@@ -985,41 +862,6 @@ struct Builder {
         }
     }
 
-    // A compile without a prefix that succeeded: the source as it is may
-    // use one from now on (scan.h).
-    Verified verified;
-    std::map<std::vector<std::string>, std::unique_ptr<Scanner>> scanners;
-
-    void verify(const Finished &f)
-    {
-        std::vector<std::string> argv, options;
-        std::string cwd, source, object;
-        if (f.prefixed || f.edge->kind() != EdgeKind::Compile ||
-            !compile_argv(f.edge, &argv, &cwd) || !cwd.empty())
-            return;
-        for (size_t i = 0; i < argv.size(); i++) {
-            if (argv[i] == "-c" && i + 1 < argv.size())
-                source = argv[++i];
-            else if (argv[i] == "-o" && i + 1 < argv.size())
-                object = argv[++i];
-            else if (argv[i].rfind("-I", 0) == 0 ||
-                     argv[i].rfind("-D", 0) == 0 ||
-                     argv[i].rfind("-i", 0) == 0) {
-                options.push_back(argv[i]);
-                if ((argv[i] == "-I" || argv[i] == "-isystem" ||
-                     argv[i] == "-iquote") &&
-                    i + 1 < argv.size())
-                    options.push_back(argv[++i]);
-            }
-        }
-        if (source.empty() || object.empty())
-            return;
-        std::unique_ptr<Scanner> &scan = scanners[options];
-        if (!scan)
-            scan = std::make_unique<Scanner>(options);
-        verified.set(object, scan->fingerprint(source));
-    }
-
     void record(const Finished &f)
     {
         Edge *e = f.edge;
@@ -1042,38 +884,6 @@ struct Builder {
                          edge_kind_name(e->kind()), e->outputs[0]->path.c_str(),
                          (long long)f.duration_ms, (long long)f.cpu_ms,
                          (long long)f.peak_rss_kb);
-    }
-
-    // Takes the ready compiles that can share a prefix out of waiting and
-    // starts them (prefix.cpp).
-    template <typename Order>
-    void start_prefix_groups(std::vector<Edge *> &waiting, Runner &runner,
-                             int jobs, Order by_priority)
-    {
-        std::vector<PrefixCompile> compiles;
-        for (Edge *e : waiting) {
-            PrefixCompile c;
-            c.edge = e;
-            if (!e->pool && e->kind() == EdgeKind::Compile &&
-                e->get("rspfile").empty() && compile_argv(e, &c.argv, &c.cwd) &&
-                c.cwd.empty())
-                compiles.push_back(std::move(c));
-        }
-        std::vector<PrefixGroup> groups = plan_prefixes(compiles);
-        if (groups.empty())
-            return;
-        for (const PrefixGroup &g : groups)
-            for (const PrefixGroup::Member &m : g.members) {
-                waiting.erase(
-                    std::find(waiting.begin(), waiting.end(), m.edge));
-                for (Node *o : m.edge->outputs)
-                    make_parent_dirs(o->path);
-                started++;
-                std::printf("[%d/%d] CXX %s\n", started, total - clean,
-                            m.object.c_str());
-            }
-        std::make_heap(waiting.begin(), waiting.end(), by_priority);
-        runner.start_prefixed(std::move(groups), jobs, verified);
     }
 
     int run(const std::vector<Node *> &targets)
@@ -1151,14 +961,9 @@ struct Builder {
                 waiting.push_back(e);
                 std::push_heap(waiting.begin(), waiting.end(), by_priority);
             }
-            if (opts.shared_prefix && !opts.dry_run && !stop &&
-                runner.running == 0)
-                start_prefix_groups(waiting, runner, jobs, by_priority);
-            // start what the job limit and the pools allow (the edges and a
-            // prefix batch's compiles share the limit's slots: JobSlot)
+            // start what the job limit and the pools allow (JobSlot)
             std::vector<Edge *> held;
-            while (!stop && !waiting.empty() &&
-                   runner.direct_running() < jobs) {
+            while (!stop && !waiting.empty() && runner.running < jobs) {
                 std::pop_heap(waiting.begin(), waiting.end(), by_priority);
                 Edge *e = waiting.back();
                 waiting.pop_back();
@@ -1234,13 +1039,10 @@ struct Builder {
             std::fflush(stdout);
             e->ran = true;
             record(f);
-            verify(f);
             on_done(e, ready);
         }
         if (report)
             std::fclose(report);
-        if (!opts.dry_run)
-            verified.save();
         std::string serr;
         if (!opts.dry_run && !log.save(&serr))
             std::fprintf(stderr, "vbuild: warning: %s\n", serr.c_str());

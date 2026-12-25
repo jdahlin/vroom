@@ -496,7 +496,8 @@ Failed InitializationRules::excess_elements(Location at)
 Checked InitializationRules::check_narrowing(Type destination,
                                              Expression source)
 {
-    if (tried)
+    /* ([diff.cpp03.dcl.dcl]: narrowing is an error since C++11) */
+    if (tried || !context.has(LanguageFeature::ListInitialization))
         return done;
     Type from_type = source.type().unqualified();
     Type to_type = destination.unqualified();
@@ -1855,7 +1856,8 @@ InitializationRules::converted_constant(Type destination, Expression value,
                                   from, to);
     /* (narrowing judged on the value before it is converted, so the
        conversion's own change-of-value warning is not given too) */
-    if (from.is_integral() && to.is_integral()) {
+    if (context.has(LanguageFeature::ListInitialization) &&
+        from.is_integral() && to.is_integral()) {
         FundamentalType f = from.fundamental_type();
         FundamentalType t = to.fundamental_type();
         auto own = copy_initialize(from, value);

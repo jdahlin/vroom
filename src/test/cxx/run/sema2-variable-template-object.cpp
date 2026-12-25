@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.inst]/7: a variable template's specialization whose object is used
    is defined, weak, where it is used */
 template <class T> int counter;

@@ -1,5 +1,5 @@
 /*
- * The sema2-growth suite: what the analysis (-fsema2) of a program shape costs at a size and at four
+ * The sema2-growth suite: what the analysis of a program shape costs at a size and at four
  * times that size.  A walk that asks each path instead of each class, or compares each declaration
  * with all the others, passes every other suite and never ends on a large program.  Each shape is
  * written here, compiled with -fsyntax-only in this thread, and its cost read from the thread's
@@ -393,12 +393,9 @@ Cost cost_of(const Shape &shape, int n, const char *directory)
         return {.why = text_format("cannot write %s", path)};
     shape.write(f, n);
     fclose(f);
-    std::array<char *, 6> argv = {text_dup("-std=c++20"),
-                                  text_dup("-fsema2"),
-                                  text_dup("-fsyntax-only"),
-                                  text_dup("-ftemplate-depth=1000"),
-                                  text_dup("-w"),
-                                  file};
+    std::array<char *, 5> argv = {
+        text_dup("-std=c++20"), text_dup("-fsyntax-only"),
+        text_dup("-ftemplate-depth=1000"), text_dup("-w"), file};
     Cost cost;
     for (int i = 0; i < 3; i++) {
         char *err = nullptr;

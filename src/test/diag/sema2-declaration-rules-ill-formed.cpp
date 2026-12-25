@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* redeclarations, defaulted definitions, structured bindings, attributes
    and in-class initializers: clang's verdict of each */
 namespace n1

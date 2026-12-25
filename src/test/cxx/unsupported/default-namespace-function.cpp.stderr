@@ -1,1 +1,0 @@
-[dcl.fct.def.default] function-definition default-namespace-function.cpp:3:1	an out-of-class default of a function that is no copy or move assignment operator	frontend/cplusplus/sema/class/implicit-assignment.cpp:N

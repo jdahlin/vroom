@@ -506,29 +506,19 @@ template <class F> using function = F;
 """
 
 
-# None, or a function (v++, output, opts, test) -> (returncode, stdout
-# bytes) that claim_lines asks instead of running v++ (the cxx-sema snapshot: one
-# run's outputs)
-VXX_OUTPUT = None
-
-
 def claim_lines(vxx, output, opts, test, fields):
     """the lines of v++ -fcxx-dump=OUTPUT about the test file itself, split
     at tabs; bytes as characters, as the test file is read"""
     cwd = os.path.dirname(test)
-    if VXX_OUTPUT:
-        returncode, stdout = VXX_OUTPUT(vxx, output, opts, test)
-    else:
-        try:
-            out = subprocess.run(cxxpp.vxx_command(vxx, output, opts, os.path.basename(test)), cwd=cwd,
-                                 capture_output=True, timeout=TIMEOUT)
-        except subprocess.TimeoutExpired:
-            return []
-        returncode, stdout = out.returncode, out.stdout
-    if returncode not in (0, 1):
+    try:
+        out = subprocess.run(cxxpp.vxx_command(vxx, output, opts, os.path.basename(test)), cwd=cwd,
+                             capture_output=True, timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return []
+    if out.returncode not in (0, 1):
         return []
     found = []
-    for line in stdout.decode('latin-1').split('\n'):
+    for line in out.stdout.decode('latin-1').split('\n'):
         parts = line.split('\t')
         if len(parts) == fields and os.path.normpath(os.path.join(cwd, parts[0])) == os.path.normpath(test):
             found.append(parts[1:])

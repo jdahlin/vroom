@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fno-rtti */
+/* cxx-run-flags: -std=c++20  -fno-rtti */
 /* [expr.dynamic.cast]/2, /5: dynamic_cast to an rvalue reference to the same
    class or a base class: a prvalue's temporary lives as long as the reference
    it is bound to ([class.temporary]/6) */

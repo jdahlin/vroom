@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [dcl.fct.def.delete] a deleted function takes part in overload
    resolution and has no symbol; a call that chooses another is fine,
    and its parameters' classes may be incomplete */

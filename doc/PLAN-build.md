@@ -21,9 +21,10 @@ of `-j`, and overlap phases Ninja keeps apart.
 
 A prototype, `src/bin/vbuild/`; without a registered test.
 
-- **Works:** reading `build.ninja`, dirtiness and restat, compiles, archives and links in-process, and the shared prefix
-  (`--shared-prefix`, off by default): files with the same options fork from one process that has analysed the headers
-  they share.  Skia's library, 503 files, on six cores of a loaded machine (2026-12-21): 6.1-6.5 s, about 32 s of CPU;
+- **Works:** reading `build.ninja`, dirtiness and restat, compiles, archives and links in-process.
+- **Gone (2026-12-25):** the shared prefix (`--shared-prefix`: files with the same options forked from one process that
+  had analysed the headers they share) was built on the first C++ analysis and went with it ([PLAN-cxx-prefix.md](PLAN-cxx-prefix.md)).
+  With it Skia's library, 503 files on six cores of a loaded machine (2026-12-21), took 6.1-6.5 s and about 32 s of CPU;
   ninja with clang 23 in the same session 50 s and 295 s of CPU.
 - **Known bug:** a command that fails after writing its output counts as done in the next build (TODO.md, R24-48).
 - **Open:** the scheduler (B4), links that start while objects arrive (B5), a store between builds, incremental links.

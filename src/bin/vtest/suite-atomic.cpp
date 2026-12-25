@@ -28,11 +28,10 @@ void collect_atomic(const Host &h, const Options &o, Collected *out)
             .source(text_format("%s/%s.c", dir, name))
             .native({"-std=c2y", "-O2"}, true);
     }
-    /* (C++'s, which only sema2 has yet) */
     if (h.libatomic)
         collector.test("cxx_wide")
             .source(text_format("%s/cxx_wide.cpp", dir))
-            .native({"-std=c++20", "-fsema2", "-O2"}, true);
+            .native({"-std=c++20", "-O2"}, true);
     else
         case_drop(out, "cxx_wide", "no libatomic");
     collector_cases("atomic", collector, h, o, out);

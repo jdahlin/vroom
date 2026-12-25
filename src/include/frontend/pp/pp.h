@@ -138,7 +138,6 @@ enum CxxDialect : unsigned {
     CxxDialectNoChar8 = 8, /* -fno-char8_t */
     CxxDialectNoExceptions = 16,
     CxxDialectNoRtti = 32,
-    CxxDialectSema2 = 64, /* -fsema2: what it has, not the old analysis */
 };
 
 /* digit separators (1'000): C23 and C++14 on (98 is C++98) */

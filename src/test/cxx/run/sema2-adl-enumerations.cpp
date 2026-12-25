@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [basic.lookup.argdep]/2: an enumeration's namespace is associated, and
    so is every inline namespace around a class's, transitively;
    [over.ics.rank]/4.2: a fixed enumeration promotes better to its

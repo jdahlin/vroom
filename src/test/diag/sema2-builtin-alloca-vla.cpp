@@ -1,5 +1,5 @@
 /* diag-mode: -c */
-/* diag-vxx-flags: -std=c++20 -fsema2 -Wno-vla-cxx-extension */
+/* diag-vxx-flags: -std=c++20  -Wno-vla-cxx-extension */
 /* [ext:clang_vla]: an array's end would give an alloca's block back, in
    the array's block and in one inside it */
 void use(void *, int *);

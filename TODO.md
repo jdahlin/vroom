@@ -29,8 +29,6 @@ by its effect, whoever found it and however sure it is.
   compile function"** from `-O1`: `vir/pass/narrow-parameters.cpp`.
 - [ ] **R24-8 [R] Returns-twice functions are listed in four places** (`prepass.cpp` twice,
   `lowering-driver.cpp`, `opt/tail.cpp`); none has `vfork` or `getcontext`.
-- [ ] **R24-17 [P] `vtest sema2-run -O 0` fails 25 of 3,759** (symbols differ from clang's), and neither
-  `sema2-run` nor `sema2-claims` is in CI.
 - [ ] **R24-18 [P] `v++ x.cpp -o /dev/null` fails** ("cannot create a temporary object next to /dev/null").
 - [ ] **R24-26 [P, reviewer] `--fix` writes the lexer's copy of a file**: a byte order mark becomes spaces and, with
   `-std=c11`, every trigraph is rewritten.  By reading, it overwrites a file changed since it was read.
@@ -49,17 +47,14 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-103 [P] C++: names still exported under `#pragma GCC visibility push(hidden)`** that clang hides.  Both analyses:
   a class first named by a friend declaration inside the region (`struct H { friend struct FS; };`, `FS` defined after it);
   a specialization outside it whose argument is hidden, `&hidden_var` or a class template (`tv<&hidden_var>()`,
-  `tt<HT>()`).  `-fsema2` also: a function first declared by a friend declaration, and a class first named in a parameter
+  `tt<HT>()`).  Also: a function first declared by a friend declaration, and a class first named in a parameter
   (`void par(struct PS *);`).  Both also: a specialization with a hidden type in a function type (`f<void(H)>()`) or a
   pack (`g<int, H>()`).  *Validate:* `cxx/run` symbols, `pragma-visibility-weak-extname.cpp`.
 - [ ] **R24-104 [P] `-O1 -g`: a value the debugger could have is optimized out**: in `long v = *(unsigned char *)p; int w = v;`
   `v` is shown as `<optimized out>` and `w` is right.  The load now has `w`'s type, and a register would hold `v` too, but
   a 4-byte spill slot would not.  *Validate:* `debug-info`.
 - [ ] **R24-35 C++ headers of libstdc++ 15 that fail**: `<iostream>` and 8 others at `-std=c++98`, `<ranges>` and 5
-  others at `-std=c++26` (with `-fsema2` also at C++23).  The default analysis cannot generate code for `std::println`;
-  `-fsema2` can.
-- [ ] **R24-36 [P] MSVC target: a name the mangler refuses becomes its Itanium name** (templates, special members, vtables,
-  RTTI) instead of an error, so it cannot link with cl's objects.  `[[msvc::no_unique_address]]` has no effect.
+  others at `-std=c++26` (also at C++23).
 - [ ] **R24-44 [P] vlink x86-64: wrong programs with exit status 0.**  A reference
   into a discarded COMDAT group becomes address 0 (arm64 has the check); TPOFF32, DTPOFF32 and 8- and 16-bit relocations
   have no overflow check, and GOTPCRELX is relaxed when the target is over 2 GB away (`arch/x64/ld/relocation.cpp`); a
@@ -73,9 +68,6 @@ by its effect, whoever found it and however sure it is.
   (`bin/vbuild/build.cpp`); ninja runs it again.  vbuild has no registered test.
 - [ ] **R24-51 port/**: `fault.cpp` replaces `reserve.cpp`'s SIGSEGV handler without calling it (`vtest --record`), so a crash can
   be reported where there is none; `task.cpp` waits forever if no thread can be created; found by reading.
-- [ ] **R24-52 [P] Casts to a reference that the default analysis still refuses** and clang accepts: to a known bound from an
-  array of unknown bound (`extern const int u[]; (const int (&)[5])u`), `(int (&&)[5])c5` of a const array,
-  `(const int *&&)ip`, and `(const int (&)[5])cv5` of a const volatile array.
 - [ ] **R24-53 [P] The requires-clause in symbols.**  A constrained member of a member class
   (`A<int>::B::f() requires ...`) has none in its symbol, so it does not link with clang's objects.  Branch
   `cxx/mangle-member-class-constraint` writes it, but then refuses programs that compile today: the mangler does not find
@@ -91,16 +83,15 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-101 [R] C++ ignores `#pragma STDC FENV_ACCESS ON`**, in both analyses and without a message: `1.0 / 3.0` under it
   is folded in the default rounding mode.  C honours it (`cc::AstBodyFlagFenvAccess`); C++ functions carry no such flag
   (`codegen_body_flags`).
-- [ ] **R24-102 [R] sema2: a chain of 20,000 `__int128` operators is refused** ("nested deeper than the stack allows"); the
-  first analysis compiles it.  Each operation makes a temporary object (`Lowering::continues_chain`).
-- [ ] **R24-108 [R] C++: a template sees private members that only its user may name**, in both analyses.  With
+- [ ] **R24-102 [R] sema2: a chain of 20,000 `__int128` operators is refused** ("nested deeper than the stack allows").  Each operation makes a temporary object (`Lowering::continues_chain`).
+- [ ] **R24-108 [R] C++: a template sees private members that only its user may name**.  With
   `template <class T, class = void> struct Sees { static constexpr int v = 0; };`, a partial specialization for
   `decltype(void(T::hidden))` with `v = 1`, and `C::hidden` private, `Sees<C>::v` is 1 inside a member or friend of `C` (0 with
   clang and GCC), and 1 from then on everywhere.  The arguments of a partial specialization are substituted with the access of
   the place that asked.  *Validate:* a `cxx/run` program whose value tells.
 - [ ] **R24-110 [R] Symbols that differ from clang's**, so that they do not link with its objects.  First analysis:
   `std::visit`'s return type has `EOSF_` where clang has `EOSG_` (libstdc++), and `decltype(t.n, A())` is `cl1AE` for
-  `cv1A_E`.  `-fsema2`: `requires Sm<decltype(a)>` of a generic lambda is `SmIS1_E` for `SmIDtfp_EE`.  First analysis: `decltype(vz<T>)` in a
+  `cv1A_E`.  `requires Sm<decltype(a)>` of a generic lambda is `SmIS1_E` for `SmIDtfp_EE`.  First analysis: `decltype(vz<T>)` in a
   signature is `DT2vzIS0_EE` for `Dt2vzIS0_EE`.  Reported by a reviewer,
   not reproduced: a member function of a local class in a non-template `auto` function has a tag that clang leaves out.
 - [ ] **R24-126 [R] sema2: more symbols that differ from clang's**, all in signatures.  A constant argument of a concept-id keeps
@@ -138,56 +129,35 @@ by its effect, whoever found it and however sure it is.
   `cxx/run` program that counts destructors.
 - [ ] **R24-130 [R] sema2 for the Windows target: a static local that a template argument or a local class names is two symbols**, so
   its `.refptr.` stub is written twice and the assembler refuses the unit; it is defined here and needs no stub.  *Validate:*
-  `cxx/run/static-local-of-uncalled-function-template.cpp` with `-fsema2`, `vtest --msvc-root`.
-- [ ] **R24-129 [R] sema2: `<chrono>` costs 3.71 G instructions against the first analysis's 2.03** (`vpp -fsyntax-only`,
+  `cxx/run/static-local-of-uncalled-function-template.cpp`, `vtest --msvc-root`.
+- [ ] **R24-129 [R] sema2: `<chrono>` costs 3.71 G instructions; the first analysis took 2.03** (`vpp -fsyntax-only`,
   libstdc++; peak memory is 14-35 % lower on every header).  *Validate:* `perf stat -e instructions:u`.
-- [ ] **R24-135 [R] C++, first analysis: static members of an explicit specialization nothing uses are not emitted.**
-  `template <> struct Y<long> { static inline int v = f(); };` never calls `f` when nothing uses `Y<long>`; clang and `-fsema2`
-  do, it is an ordinary class.  The analysis makes such a class, and one nested in it, only at its first use.  *Validate:* a case in
-  `cxx/run/temp.inst-unneeded-static-members.cpp`.
 - [ ] **R24-136 [R] sema2: initializations that do not run.**  A static data member of a class template that only a function
   nothing calls uses, `inline int g() { return C<int>::v; }`: its definition is required ([temp.inst]/4), and clang runs its
   initialization.  And `template <> inline int v<int> = f();`, which is no implicit instantiation, when nothing uses it.  *Validate:*
-  `cxx/run/temp.inst-unneeded-static-members.cpp` without its `-fno-sema2`.
-- [ ] **R24-139 [P, reviewer] C++, first analysis: the virtual table of `W<int>::N::D<char>`**, of a member template of a member
-  class, is left undefined after `extern template struct W<int>;`.  *Validate:* `cxx/abi/extern_template_first`.
-- [ ] **R24-140 [P, read only] C++, first analysis: `unit_local` answers "no" for an entity while it is asking about it**, to end a
-  cycle; another entity of the cycle may keep an answer that rests on that.  *Validate:* a program whose symbols show it.
-- [ ] **R24-141 [R] C++, first analysis: which static members a program needs is not always found.**  `-fsema2` has all three right.
-  A static data member defined outside its class that only a default argument uses, `static int fd(int q = A::d)`, is not
-  defined: a link error.  One used only by the constructor of a member class whose objects nothing needs, or by a virtual function
-  of a class nothing constructs, is initialized; clang's is not.  And `int u = A<int>::x;` reads 0 when `x` is initialized by
-  code, which runs later; clang runs it first (unordered in the standard).  *Validate:* `cxx/run/temp.inst-unneeded-static-members.cpp`.
+  `cxx/run/temp.inst-unneeded-static-members.cpp` as it was at `289b103f21`.
 - [ ] **R24-125 [R] C++: an ABI tag of a variable is missing from the name of a closure in its initializer**:
   `[[gnu::abi_tag("t3")]] inline int iv = ret([] { return 1; });` names the closure `2ivM...`; clang has `2ivB2t3M...`.
   *Validate:* `cxx/mangle/closure-member-initializer.cpp`.
 - [ ] **R24-124 [R] C++: temporaries bound to a member of an extended aggregate are destroyed too early.**  With
-  `struct R { const D &r; };`, first analysis: `const R &l = R{D(9)};` and
+  `struct R { const D &r; };`, `const R &l = R{D(9)};` and
   `static const std::initializer_list<R> &m = {{D(3)}, {D(4)}};`; `static const R (&z)[2] = {{D(8)}, {D(9)}};` crashes the
-  program.  Both analyses: `static R s = c ? R{D(3)} : R{D(4)};`.  *Validate:* `cxx/run/class.temporary-subobject-extends-whole`.
+  program.  Also `static R s = c ? R{D(3)} : R{D(4)};`.  *Validate:* `cxx/run/class.temporary-subobject-extends-whole`.
 - [ ] **R24-142 [R] sema2: three overload and template gaps found in the review of #1638**.  A noexcept function does not match
   `template<class U, auto (*P)(U)> struct I<P>`, and the primary template is taken silently.  Valid code refused: the fold
   `(vc<T>>...)` of a pack of one, and a call with `{C(), D()}` of overloads with `initializer_list<A>` and `initializer_list<B>`
   (B derived from A, C and D from B).  Also `vm<int>=7;` as a statement is refused as "does not analyse this statement yet", where
-  clang asks for a space.  *Validate:* `cxx/run` programs under `-fsema2`; 
+  clang asks for a space.  *Validate:* `cxx/run` programs;
   `diag/cxx-template-argument-list-closed-by-assignment-statement.cpp`.
 - [ ] **R24-143 [R] sema2 at C++17: `<functional>`, `<regex>`, `<unordered_map>` and `<filesystem>` are refused** ("attempt to use a
   deleted function"): access through a class template befriended by a member template declaration, `template<class U> class Bs {
   template<class> friend struct P; Bs() = default; ~Bs() = default; Bs(const Bs &) = default; };` with `struct P : private Bs<U>`,
   copied.  Also `struct G { int *p; G(const G &) = delete; }; G g{&n};` is an aggregate in C++17.  *Validate:* the headers with
-  `-fsema2 -std=gnu++17`.
+  `-std=gnu++17`.
 - [ ] **R24-128 [R] sema2: a trailing-return-type does not see the closure's copies**: `[x]() -> decltype((x))` returns
-  `int &` for `const int &` ([expr.prim.id.unqual]/2).  The first analysis is right.  *Validate:* a `cxx/run` program under `-fsema2`.
-- [ ] **R24-127 [R] C++, first analysis: an unnamed pack of a variadic class template in a lambda is C's ellipsis**:
-  `[]<class... T>(P<T>...) {}` with `template <class... T> struct P;` takes one argument and `...`, so two are refused.
-  With `P<T>... p`, with a one-parameter `P` and in a function template it is right.  *Validate:* a `cxx/run` program.
+  `int &` for `const int &` ([expr.prim.id.unqual]/2).  *Validate:* a `cxx/run` program.
 - [ ] **R24-126 [R] sema2: internal error in `storage/model.cpp:4613`** for a function template whose lambdas capture a local
-  array by copy.  *Validate:* a `cxx/run` program under `-fsema2`.
-- [ ] **R24-112 [R] C++, first analysis: refused or not emitted, clang accepts.**
-  `struct S { template <class T> static inline D a; };` without an initializer is never emitted (link error);
-  `template int s<int>;` of a variable template declared static is refused; so is a friend defined in its class with a
-  function-try-block; and a closure in the initializer of a static data member defined outside its class template, of a
-  static member variable template, or of a member class's constexpr static member (`-fsema2` has all three).
+  array by copy.  *Validate:* a `cxx/run` program.
 - [ ] **R24-82 [R] `sdiv` of the minimum by -1 is the minimum in SPEC-vir.md, but x86-64's `idiv` traps.**  No C program shows
   it, since it is undefined there; a pass that trusts the specification would.  Guard it, or make it undefined.
 
@@ -204,8 +174,6 @@ by its effect, whoever found it and however sure it is.
   parser kept as tokens yet" (`parser/declaration/simple-declaration.cpp`, left over from the first steps).
 - [ ] **R24-37 Modules, coroutine code generation, contracts and reflection** are missing.  sema2 parses and checks a
   module unit but makes no code for it, and no compiled module interface is written or read, so every import fails.
-- [ ] **R24-38 The C++ prefix path** ignores `-fsema2` and `-fcxx-dump` and bypasses the normal diagnostics output
-  (`driver/compile.cpp`); found by reading.
 - [ ] **R24-45 vlink options**: `-Map` and `--fatal-warnings` are accepted and do nothing (`ld/option-parse.cpp`);
   `v++ -s` is refused.
 - [ ] **R24-63 The x86-64 kernel with vcc alone.**  It booted Debian on 2026-11-11, linked by another linker and with 25
@@ -230,13 +198,41 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-119 [P, reviewer] sema2 refuses a `static_cast` to a base's pointer to member that adds const to an array**:
   `static_cast<const int (B::*)[3]>(p)` of an `int (M::*p)[3]`; clang and GCC accept it ([expr.static.cast]/12; the
   `!as_array()` conditions of `member_pointer_cast`, `rules/expression/pointer-to-member.cpp`).
-- [ ] **R24-133 [P] sema2: what the previous analysis already does (#1587).**
+- [ ] **R24-133 [P] sema2: what the first analysis did and sema2 does not, in C++20.**
   `__PRETTY_FUNCTION__` prints the enclosing template's parameters as written, clang what they are in the instantiation
   (`generic-lambda-pretty-function`, `pretty-function-*`).  With `-mcx16` atomics of 16 bytes call `__atomic_load_16`,
-  clang `__atomic_load` (`atomic-sixteen-bytes`; without the flag clang calls `__atomic_load_16`, the previous analysis
-  does not).  Not analysed: `__builtin_bit_cast` of a pointer to member function
-  (`bit-cast-member-pointer`), `sizeof(Z::x)` of an alias the parser cannot look into (`sizeof-member-of-opaque-alias`).
-  Validated by: these tests without their `-fno-sema2`.
+  which needs libatomic; clang `__atomic_load` (`atomic-sixteen-bytes`).  Not analysed: `__builtin_bit_cast` of a pointer
+  to member function (`bit-cast-member-pointer`), `sizeof(Z::x)` of an alias the parser cannot look into
+  (`sizeof-member-of-opaque-alias`).  *Validate:* the named tests, `git show 289b103f21:src/test/cxx/run/NAME.cpp`, without
+  their `-fno-sema2`.
+- [ ] **R24-154 C++ code for Windows and macOS.**  `v++` refuses to make any (`driver/compile.cpp`); the first analysis did,
+  and it is deleted.  Missing for Windows: Microsoft names, vtables with virtual bases (vbptr, vtordisp), RTTI, exceptions,
+  dynamic `thread_local`, the layout of a polymorphic class under `#pragma pack` and of virtual bases.  For macOS: array
+  cookies, constructors that return `this`, dynamic `thread_local`, `__builtin_arm_clz`.  *Validate:* the tests of `289b103f21`:
+  `src/test/cxx/{apple,mangle-ms,target}`, `asm-shape/a64-apple-sema2-packed-aggregates.cpp`,
+  `asm-shape/x64-windows-long-double-libcalls.cpp`; the cross jobs of `msvc.yml`.
+- [ ] **R24-155 A shared header prefix for C++** (`-fcxx-prefix=`, `vbuild --shared-prefix`), on sema2: what made Skia's
+  library build in 6 s (doc/PLAN-cxx-prefix.md).  *Validate:* `src/test/cxx/prefix` and `suite-cxx-prefix.cpp` of `289b103f21`.
+- [ ] **R24-156 Rules of C++98 to C++17 that sema2 lacks.**  A dynamic exception specification that names types is refused
+  (`std::unexpected` is not called); C++98's implicit copies, value-initialization and explicit instantiation in another
+  namespace follow C++20.  `<functional>`, `<regex>` and others are refused at C++17 (R24-143).  Of every tenth program of
+  `cxx/run` with `-fsyntax-only`, 318 of 411 are taken as C++11 (the first analysis: 352), 336 as C++14 (354), 343 as C++17
+  (359).  *Validate:* the tests removed with the first analysis: in `289b103f21`, `src/test/cxx/run/{*cxx98*,*cxx03*,*cxx11*,
+  vir-direct-exception-specification,vir-direct-many-handlers,override-throw-in-specialization,explicit-instantiation-other-scope,
+  bit-field-width-folded-new,temp.class.spec-late-member-partial-template-template}.cpp`, `src/test/eh/cxx_dynamic_spec*.cpp`
+  and the `-std=c++98` to `c++17` cases of `src/test/diag/cxx*`.
+- [ ] **R24-157 C++ warnings that are not given**: `-Wpsabi` of vectors over 16 bytes, and extension warnings before C++11 and
+  C++20.  *Validate:* `src/test/diag/{psabi_x86_vector_cxx*,cxx_new_array_class_bound,cxx_new_array_const_class_bound,
+  cxx-adl-only-template-id-cxx17}.cpp` of `289b103f21`.
+- [ ] **R24-158 The `cxx-sema` suite compared more than `vtest sema2` does**: declaration and expression types, name lookup,
+  layouts and symbols of clang's tests, in every edition, with clang's answers in `src/test/cxx/sema/clang-*.tsv`.  sema2
+  prints `-fcxx-dump=declaration-claims`, `lookup-claims` and `layout-claims`, which nothing compares now.  The review
+  findings against the first analysis's code were in this file too (`git show 289b103f21:TODO.md`); what they say of the language
+  is worth trying on sema2: friend access by overload, unexpanded packs, member classes defined outside their class,
+  `enable_if` redeclarations.
+- [ ] **R24-159 `vtest --check cxx-spec-anchors` reads the parser only.**  In `sema2/rules/` 87 functions of 40 lines or
+  more cite no `[label]` and 34 comments say what clang does without `[impl.clang]`.  Fix these, then add the directory to
+  `check-anchors.cpp`.
 - [ ] **R24-134 [P] sema2: order and lifetime around temporaries (#1628).**  `f()[W().ar]`, `f()[p()]` and `*(f() + p())`
   evaluate the pointer operand first, since pointer + integer is stored with the pointer left ([expr.sub]/1: the first
   operand is sequenced before the second).  Not extended, so the reference dangles ([class.temporary]/6.6, /6.8):
@@ -249,16 +245,6 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-84 [P, reviewer] `struct C::m y;` is not checked for access**, in either analysis.
 - [ ] **R24-85 [P] C: a wrong `-Wreturn-type`** where a call that does not return is inside an expression:
   `int z = ({ die(); 1; });`.
-- [ ] **R24-86 [P, reviewer] What only the default analysis gets wrong; it goes with the switch to sema2.**  Refused though
-  valid: `B f(B *b) { return *b; }` with a private destructor; a constructor template's specialization before its own
-  definition; explicit instantiation of a member conversion function defined outside the class.  Accepted though invalid:
-  `throw B()` and `new B[3]` with a private destructor; `enable_if` that fails on a conversion function; a static member
-  called through private inheritance; undeclared names in templates never instantiated; `= delete`, `noexcept` or
-  `[[noreturn]]` added by a redeclaration; `static` on a member template outside its class; a friend defined in two
-  classes; a `&&` member called on an lvalue; `offsetof` of a private member.
-  Also refused: a constructor of a class with a parameter pack as a deduction guide of it, a static local of a function
-  template as a template argument, an unnamed handler that catches a class by value, `auto &&` deduced from an implicitly
-  movable operand in C++23, an `ext_vector_type` of 3 elements.
 - [ ] **R24-87 [P, reviewer] Assembler errors have two level words** (`vcc: error: e.S:2: error: ...`), which editors cannot
   parse; the VIR parser reads `nsw` on a `call` as `noreturn`, and the verifier accepts `ext.8u` from i64 to i32.
 - [ ] **R24-92 [P, reviewer] sema2 refuses `std::function f = [](int) { ... };`** (deduction, with libstdc++).
@@ -272,9 +258,6 @@ by its effect, whoever found it and however sure it is.
   `std::unique_ptr<Impl>` of an incomplete class.
 - [ ] **R24-96 [P, reviewer] sema2: an aggregate that is part of an element of a constexpr array is not seen as under
   construction** by a constructor of one of its members.
-- What `sema2` lacks before it can be the default: debug information, and the rest of
-  `doc/PLAN-sema2-migration.md`, "Switching".
-
 **Tests** (the gates rest on them: G0)
 
 - [ ] **R24-19 [P] vtest suites ignore `VROOM_WORK`**, while `fetch-testsuites.sh` writes to the main checkout's `work/`.
@@ -307,9 +290,6 @@ by its effect, whoever found it and however sure it is.
   reading.
 - [ ] **R24-40 Dead C++ code**: most of `PreprocessorOptions` (`cplusplus.h`) is filled in and never read since the C++
   preprocessor went; its helpers in `driver/compile.cpp` too.
-- [ ] **R24-41 Before `sema/` is deleted**, seven of its files must move, because the lexer, parser, driver and
-  preprocessor call them: `intro/diagnostics`, `basic/fundamental-types`, `ext/clang/cpp-attribute`,
-  `ext/clang/feature-checks`, `ext/gnu/attribute`, `pragmas` and `pragma-diagnostic`.
 - [ ] **R24-42 Style**: `codegen/` and `arch/` have no namespace yet, and some of their enumerations are not `enum class`.
 
 - [ ] **R24-71 [P, reviewer] No fused multiply-add but in C on arm64**: C for x86-64 with FMA and C++ for arm64 emit two
@@ -547,10 +527,6 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   the default lowering; clang interleaves them in reverse declaration order.
   Validate: a scope with a class object, then a `cleanup` variable.
 - Atomic vector types are not supported by the front end.
-- C++, the old analysis: `c ? a : b` of vectors with a condition whose lanes
-  are not 0 or -1 selects by some of their bits; clang and `-fsema2` test each
-  lane against 0.  Validate: `src/test/cxx/run/sema2-vector-operators.cpp` with
-  `c` of lanes 1 and 2.
 - arm64: no outline atomics (`-moutline-atomics`, clang's Linux default).
 - Darwin: variadic vector arguments.
 - Assembler: `.loc` rows in a subsection > 0 out of address order,
@@ -560,103 +536,6 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   -Wliteral-conversion, -Wbitfield-constant-conversion, -Wextra-tokens,
   -Winvalid-pp-token, `#pragma GCC warning` from `_Pragma`; assignment to a
   multi-component swizzle.
-
-## C++ front end: review findings of PR #1446 not fixed there
-Each was checked against the code; none is a regression of the PR.  Validated
-by a test in src/test/cxx/run or the cxx-sema suite when fixed.
-- Access of a default template argument in a template head is not checked
-  at all (`class C { static const int n = 1; }; template<int = C::n> struct F;`
-  is accepted, clang: private).
-- Cast recovery in constant evaluation (`without_address_casts` retries) repeats an
-  operand's side effects (`(char*)p++ == (char*)(a+1)` in a folded arm), and
-  compares an `IntegralToPointer` result at the integer's width, not the
-  pointer's.
-- `fold_subsumes` (partial-ordering.cpp) ignores the unexpanded packs of a
-  fold ([temp.constr.fold]); the argument hash of a parameter mapping hashes
-  the expression's type, not the converted argument (`X<1,T>` vs `X<1u,T>`).
-- A second definition of an explicit specialization's member that replaced the
-  class pattern's is not rejected as a redefinition (specializations.cpp,
-  first_declaration stays in the pattern).
-
-## C++ front end: review findings of PR #1454 not fixed there
-Each was checked against the code; fix with a test in src/test/cxx/run.
-- Alias template CTAD matches the alias's target against the guide's deduced
-  class, not its parameter types ([over.match.class.deduct]/3): `template<class
-  X, class Y> struct P { P(X, Y); }; template<class T> using A = P<T, int>;
-  A a{2.5, short{3}};` is refused (clang: P<double, int>).
-- An empty explicit template-argument list before C++20's ADL rule
-  (`f<>(N::A())` with no `f` declared) is not an ADL call: `written` is empty
-  there, so postfix-expression.cpp's ADL branch is skipped (also in C++20).
-- A static local of an inline constructor with virtual bases belongs to the
-  base-object variant only (`symbols[function]`): when only the complete-object
-  variant is emitted its unreferenced static and guard are not claimed
-  (definitions.cpp, static-storage.cpp).
-- cxx-sema `inst-failed` (suite-cxx-sema.cpp): a use whose instantiation failed
-  is dropped when clang accepts it, though the inner error may have no analysis
-  record of its own (class instantiation analyses members directly): suppress
-  only when another compared record accounts for it.
-
-## C++ front end: review findings of PR #1478 not fixed there
-
-- [temp.local]/9 at instantiation: "a member of a non-dependent base hides the
-  template parameter's name": `struct B { typedef char T; }; template<class T>
-  struct D : B { T x; }; static_assert(sizeof(D<long>) == 1);` (and `using enum T;`
-  with `enum T` in B, CodeRabbit on #1478) is valid; the instantiation looks the name
-  up as the parameter.  The definition-side check (dependent-using-enum.cpp)
-  resolves it by lookup in the non-dependent bases already.  Validated by the
-  program above in src/test/cxx/run.
-- [enum.udecl]/1: the definition check does not run for a member function
-  template defined outside its class (`struct S { template<class T> struct A{};
-  template<class T> int f(); }; template<class T> int S::f() { using enum A<T>; }`,
-  clang rejects: S::A is dependent), nor for a member of a class template
-  (`template<class T> int W<T>::f() { using enum T; }`); only namespace-scope
-  definitions are checked (CodeRabbit on #1478).  Validated by src/test/diag
-  with the lines.
-- [enum.udecl]/1: a member alias template of the template being defined
-  (`template<class U> using A = U; using enum A<T>;`) is not judged at the
-  definition (clang rejects it: the alias is T); the instantiation analyses it.
-  Validated by src/test/diag with the line.
-- An explicit specialization naming a member the specialization does not have
-  (`template<> struct X<int> { using enum X<int>::F; };`, F only in the primary)
-  is accepted; clang: unknown type name.  Validated by src/test/diag.
-
-## C++ front end: review findings of PR #1469 not fixed there
-Each was checked against the code or the reviewer's trace; none was introduced by
-the typed-handle conversion, and each needs its own test (src/test/cxx/run or diag).
-- Modules: `ItaniumMangler::mangled_name` refuses every name of a unit with any
-  module keyword; only names attached to a named module need the module-name
-  rule (an entity has no attachment mark yet, symbols.cpp).  `export const int x`
-  gets internal linkage (`const_object` ignores `exporting`), and an exported
-  namespace's `static` declaration passes (the head scan stops at the brace).
-- Defaulted comparison (defaulted-comparison.cpp): a defaulted relational
-  operator ignores a direct friend `operator<` that wins once the defaulted
-  member is excluded; its secondary operator accepts an explicit `operator
-  bool` result; a defaulted `auto operator<=>` is synthesized from `==` and `<`
-  (clang deletes it); an explicit `constexpr` on the C++23 success path is
-  cleared by `constexpr_compatible`; an unrelated `<=>` declaration blocks
-  synthesis (the lookup is by name, not by the overload result).
-- Coroutines (coroutine-definition.cpp): a viable deleted `promise_type(int, int)`
-  falls back to `promise_type()`; `get_return_object()` and
-  `get_return_object_on_allocation_failure()` results are not checked against
-  the return type; a `operator delete(void*, int)` passes for the usual
-  deallocation function; the nothrow allocation check compares by spelling,
-  not `std::nothrow_t`'s identity; awaiter members are called on the prvalue
-  (clang: an lvalue); an await-expression in a decltype operand inside a
-  discarded branch is accepted.
-- Constructor and member requires-clauses are evaluated before the
-  parameters are declared (class-specifier.cpp, `member_declarator_constraint`):
-  `A(int x) requires(sizeof(x) == sizeof(int))` sees an outer `x`.
-- Variable templates (variable-template.cpp): redeclarations are merged without
-  comparing requires-clauses.
-- Class template argument deduction (postfix-expression.cpp): the aggregate
-  candidate probes elements with `implicit_conversion` (no conversion
-  functions), and is formed although a written guide exists.
-- `__builtin_strlen(&z)` of a scalar has no extent: `evaluate_builtin_fold`
-  reports `NotConstant`, which `BuiltinFold::String` maps to a rule failure
-  (constant-evaluation.cpp); it should be Unknown.
-- cxx-sema `--by-std` runs the judges unforked (suite-cxx-sema.cpp), so a
-  compiler fault ends the harness; the children would have to hand their
-  tallies back.
 
 ## Tier 1: silent wrong code
 
@@ -850,7 +729,7 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   2026-12-23).  V8's parser built by vcc nests 245 functions in its default
   984 KB of stack; `mjsunit/maglev/regress-569376794-1` needs 250 (it passes
   with `--stack-size=1200`).  `ParseStatement`'s frame is 736 bytes with
-  sema2, 896 with the old analysis; clang's was not measured.  *Validated
+  sema2; clang's was not measured.  *Validated
   by:* that test in `d8` with its default stack.
 
 ### Front end (`src/frontend/c/`)
@@ -1388,89 +1267,6 @@ Validate: `vtest vlink-msvc-cmdline`, a case with such an object.
   member nothing uses, `this` in an implicit constructor and the size of a variable-length array are missing.
   `_BitInt(100)` has no type.  *Validate:* `debug-values/classes.cpp`, each printed as from clang's program.
 
-## C++ layout: Microsoft's vbptr/vtordisp layout for classes with virtual bases (2026-12-13, CodeRabbit on #1315)
-A class with virtual bases keeps the Itanium layout on x86_64-pc-windows-msvc
-(`class_definition_body`): vcc's own sources need it to compile, and the
-lowering's vtables and base offsets follow it, but it is not cl.exe's
-(`struct B { virtual int f(); }; struct D : virtual B { int y; };` is 16 bytes
-here, 24 for clang), so such a class does not interoperate with MSVC-built
-code.  Write the vbptr/vtordisp layout in `abi/microsoft/layout.cpp`, then
-refuse (impl.msvc.layout) what it does not cover.  Validated by
-`vtest cxx-target` fixtures checked against clang's sizeof/offsetof.
-
-## C++ layout: empty-subobject records at provisional virtual base offsets (2026-12-12, CodeRabbit on #1306)
-The Itanium layout's prepass (`abi/itanium/layout.cpp`, `with_primary_chain`)
-records a virtual base's empty subobjects at the offset it has through the
-primary base chain; `place_with` may move that base later without removing
-the records.  Reported case: `struct E{}; struct F:E{}; struct V:E{virtual void
-f(){}}; struct A:virtual V{int x;}; struct N:virtual V{}; struct C:virtual A,
-N, virtual F{};`: clang places V at 8 and F at 0, ours would put F at 20.
-Resolve claim ownership before recording, or update the records on a move.
-Validated: that case in `src/test/cxx/run` (offsets printed as clang++'s), and
-`vtest cxx-sema` layout no worse.
-
-## C++ sema: a friend member function's access is granted by name, not by overload (2026-12-12, CodeRabbit on #1306)
-`friend void A::f(int);` with `A::f(double)` also declared grants the
-parameter types of `void A::f(B::T) {}` (T private, T = double) in
-`has_access` (class-specifier.cpp, `friend_function_head`): the head holds
-the name and scope only, the overload is not resolved yet when the
-parameters are analysed.  clang rejects it.  Resolve the overload first and
-check the tentative access against the selected function.  Validated: a
-`src/test/diag` case with the two overloads (clang: private member), and
-`src/test/cxx/run/friend-member-parameter-access.cpp` still accepted.
-
-## C++ front end: a class template member's syntax error fails its instantiations (2026-12-12)
-`template<class T> struct S { typedef int a b; }; S<int> s;`: the member is
-an `Erroneous` node, its error reported at the definition; an instantiation
-of `S` is ill-formed for it (class_specifier), so `S<int> s` is too, where
-clang drops the member and accepts the use
-(SemaCXX/cxx2d-pack-indexing-template-ext-diags.cpp:44, `TT...[0]<int>`).
-Dropping every `Erroneous` member in an instantiation is wrong the other
-way: a member the parser refuses by a rule on its form
-(`violates_whatever_the_names`, `W operator++(int) = default;`) is one
-clang reports again in each instantiation and its uses fail
-(cxx2d-defaulted-postfix-operators.cpp:51).  Record on the node which kind
-of failure made it and drop only syntax errors.  Validated: both tests'
-declarations as clang's, cxx-sema no worse.
-
-## C++ front end: a lambda in a static member's definition outside its class template (2026-12-24)
-`template <class T> Timer Q<T>::shared = {1, [](auto) { return 1; }};` with
-`shared` declared `static Timer shared;` is refused where it is instantiated
-([temp.inst], caused by [expr.prim.lambda]).  Validated by the form added to
-`src/test/cxx/mangle/closure-member-initializer.cpp`: clang's symbol is
-`_Z3useIN1QIiE6sharedMUlT_E_EEvS3_`.
-
-## C++ front end: unexpanded packs in a template's lambda or block body (2026-12-12)
-`[](Args *...a) { return f(a); }` in a template's definition (the same
-with a block literal, `^(Args *...a) { ... }`): `a` is a pack that no
-expansion covers, which clang reports at the definition ("expression
-contains unexpanded parameter pack", [temp.variadic]/5); the analysis has
-no such check and accepts the template when it is not instantiated
-(CXX/temp/temp.decls/temp.variadic/ext-blocks.cpp:41).  Check each
-full-expression of a template's definition for a pack name outside an
-expansion.  Validated: that test's declaration ill-formed as clang's, a
-gram test with a lambda, cxx-sema no worse.
-
-## C++ front end: out-of-class member classes instantiated with their class (2026-12-12)
-`template<class T> struct A<T>::B::C : A<T> { M m; };` is instantiated
-while `A<char>` itself is (define_template_member from the class's
-instantiation), when `A<char>` is still incomplete: the base is not
-searched, and `M` finds `B::M` instead of `A<char>::M` (an ill-formed
-member where clang accepts, cwg591's `A<T>::B::C` instantiated).  Clang
-instantiates a member class's definition where it is needed complete
-([temp.inst]/2-3); do the same, or attach the base after the class it
-names is complete.  Validated: a cxx-run test of that form (base
-member typedef shadowing an enclosing one), cxx-sema no worse.
-The same holds for the member classes of member class templates
-(`template<class T> template<class U> struct A<T>::B<U>::D { U x; };`,
-CodeRabbit on #1312): `A<int>::B<void> b;` defines `D` and reports its
-void field, which clang does not, as nothing needs `D` complete.  And
-neither form is checked where it is defined: `struct A<T>::B<U>::D {
-void x; };` (or cwg5xx.cpp:1241 and :1246's field of an incomplete
-type of the current instantiation) is accepted until instantiated, where
-clang rejects the definition (the non-dependent checks of
-class-specifier.cpp's member analysis never run on this path).
-
 ## C++ parser: unparsed declarations scanned per name (2026-12-11, CodeRabbit on #1293)
 `Parser::unparsed_may_declare` walks the whole syntax tree for each
 undeclared-for-certain question while one `Unparsed` node exists (up to
@@ -1487,101 +1283,6 @@ its instructions (`perf stat`) no worse on a file without one.
 out of range is shifted by before it is rejected; `Icmp`/`Fcmp` accept operands
 of two types until the verifier.  `SPEC-vir.md` 7.5.1a says `i16x8` is for the
 listed operations "only", which 7.5.1c and the opcode table contradict.
-
-## C++ direct builder: -Wpsabi on calls (2026-12-09)
-`-Wpsabi` for a call that passes or returns a vector over 16 bytes
-(x86-64) is found by `codegen_psabi_warn` walking the C bodies of the C
-lowering; the direct builder has none, and the C lowering is gone (2026-12-13), so
-the call sites, and the definitions of templates, inline functions and
-constructors, are no longer reported.  (2026-12-13: the calls of named and
-virtual functions are reported again, noted by the builder through
-`UnitServices::psabi_call`; a virtual call at the start of its object, not at
-the member name as clang.)  Left: the definitions of templates, inline functions
-and constructors, and the calls of constructors.  `src/test/diag/psabi_x86_vector_cxx.cpp`
-has the out-of-line definition and the calls (git history has the full test).
-
-## C++ direct builder as the default: what it still refuses or changes (2026-12-09)
-Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering before
-`-fvir-cxx=only` plus skip-body became the default.
-- (Done 2026-12-09 for the complete-object destructor with virtual bases and a throwing member or base destructor (vir-direct-throwing-subobject-destructor).  Still refused: a throwing destructor in other positions, `destroying_subobjects` (`vir-build/cleanup.cpp`), array elements.)
-- `src/test/builtins/consistency-failures.txt`: ~110 builtins (long double
-  functions, `__sync_swap`, `__sync_fetch_and_min/max`, `__c11_atomic_fetch_min/max`,
-  `__builtin_setjmp`, ...) are not compiled for C++ by the direct builder;
-  listed so that a new one is an error.
-- `src/test/cxx/sema/clang-failures.txt` rows 118-124: lowering regressions
-  the gate accepts (typeid-ref `_ZTI1X`, ...), to be fixed, not kept.
-- `__builtin_ia32_reduce_fadd_ph128/fmul_ph256` (C++, `vcc-x86intrinsics.py
-  --stride 8`) are refused.
-
-## C++ direct builder: -g without the C body (U2d, slice 1)
-
-- `unavailable` on a function template is accepted (the flag is kept and
-  merged on redeclaration) but a use of a specialization is not diagnosed:
-  `unavailable_use` runs only for a one-function overload set
-  (`sema/expression/postfix-expression.cpp`), not for the specialization a
-  call selects.  Validate with an ill-formed `gram` case once it is diagnosed.
-- `cmake --workflow --preset macos`'s `vlink-macho` step passes the candidate build as
-  `--base`, so it checks that the 80 programs link and run, not that vld's
-  output equals a reference's: build a base from the merge-base there once the macOS job's
-  checkout has history (`vbench.py mkbase` is gone).
-
-## C++ sema: an implicit deduction guide can't see the class's own member alias templates (2026-12-11)
-
-`src/test/cxx/unsupported/ctad-guide-member-alias-template.cpp` (minimal,
-library-independent; found via libc++'s `pair`'s CTAD, `std::pair{...}` or
-`std::copy`'s internal `pair{...}`, discovered on a macOS CI run with a
-different SDK's libc++ than this dev machine's).  An implicit deduction
-guide ([over.match.class.deduct]/1.1) is the primary template's constructor,
-moved to namespace scope.  A default template argument of that constructor
-(`enable_if_t<CheckArgsDep<Dummy>::...>`) names a sibling member alias
-template unqualified (`CheckArgsDep`); once the guide is synthesized, the
-guide's own scope chain no longer runs through the class, so the name
-resolves nowhere (`declared-templates.cpp`'s `template_type`,
-`[temp.names]`).
-- Tried and abandoned: declaring the alias template directly into the
-  guide's scope (`bind_guide_member_types` in `deduction-guide.cpp`) gets
-  past `CheckArgsDep` but then hits the same gap one level down for a
-  nested class the alias template names (`CheckArgs`), and one level down
-  again for that nested class's own member function templates — each is a
-  separate `[temp.mem]`/`[temp.alias]` validity check keyed on walking from
-  `current_scope` up through `Entity::Kind::ClassType` links to a true
-  `Entity::Kind::NamespaceEntity` (`is_namespace`), which a guide's
-  synthetic non-namespace scope chain breaks.
-- A more general attempt: self-instantiate the class template with its own
-  parameters as arguments (as `pattern_class`/`analyse_unused_templates`
-  do, `instantiate_class` with `own_arguments`), then bind the needed names
-  from that real, fully-analysed class by reference instead of
-  re-analysing each member out of context.  This resolves `CheckArgsDep`
-  and `CheckArgs` themselves, but a self-instantiation's own enclosing
-  scope is not reachable to a genuine namespace either (confirmed with
-  `instantiate_class`'s `EntityIndex scope = entity_table[ft.entity].enclosing;`
-  and a debug dump of the `top` walk in `constructor.cpp`'s
-  `member_template_declaration`), so `CheckArgs`'s own nested member
-  function templates still refuse.  Fixing that means touching class
-  instantiation's own scope-chain invariants, not just the deduction-guide
-  code.
-- Worked around for CI: the `macos` job now runs on `xcode-27` (SDK 27.2,
-  matching this dev machine) instead of `macos-15` (Xcode 16.4's older
-  libc++), which does not hit this construct in `copy_move_common.h`.
-  Validate a fix with the three repros in order: the test above,
-  `std::pair{&a, &b}` against a real libc++ `<utility>`, then
-  `std::copy`'s use inside `__algorithm/copy_move_common.h`.
-
-- C++ mangling of `pass_object_size` parameters: clang appends `U17pass_object_sizeN` to the parameter type (`_Z7size_ofPvU17pass_object_size0`); vcc mangles `_Z7size_ofPv` (found with src/test/cxx/sema pass-object-size.cpp; the function is flagged `GnuFlag::PassObjectSize`, per-parameter info is not kept). Validate with vtest cxx-mangle-unit.
-
-- MSVC exceptions in vcc's runtime (`src/runtime/seh-handler.c`, `src/frontend/cplusplus/emit/ms-exceptions.cpp`), found by
-  CodeRabbit on #1316 and not fixed there: (1) a reference catch binds to the copy the handler makes
-  with the registered copy constructor, where it must bind to the thrown object (the handler cannot
-  tell a reference catch from a by-value one: `HandlerType` adjectives carry it, to be read); (2) the
-  original allocation of a thrown object is not released after a vcc handler caught it (cl.exe's
-  `__CxxFrameHandler4` frees its own, vcc's `__cxa_allocate_exception` memory needs the same owner
-  to be known); (3) a bare `throw;` rethrows the handler's copy while the new throw is dispatched
-  (lifetime of the copy); (4) a copy constructor with defaulted parameters (`B(const B&, int = 71)`)
-  is registered directly: the callback needs a thunk taking (to, from).  Validate with
-  the Windows job's cxx/run run (`src/scripts/msvc-run-tests.ps1 -Compile`, doc/PLAN-msvc.md) over `except.*` and a test per item.
-
-- [ ] **T-gcc-optimizer-gaps  gcc-dg / gcc-execute at -O1..3** (`vtest gcc-dg -O 2`, found 2026-12-14; the suites are registered at -O0): (1) constants not folded, so the `link_error`/`link_failure_*` call survives: gcc-dg torture/builtin-cproj-2, builtin-ctype-1, builtin-ctype-2, builtin-wctype-1, gcc-execute ieee/fp-cmp-6 and fp-cmp-9; (2) `__builtin_lceil`/`__builtin_lceill` are not builtins (torture/builtin-convert-1, -2, -3); (3) torture/pr94988 aborts at -O2 and -O3 (a miscompile).  Validated by: those tests passing at -O1..3, then registering the suites at all levels.
-- [ ] **T-gcc-dg-xfail  the 36 gcc-dg xfails** (src/test/gcc-dg/skip.tsv, `xfail` lines): `--param`, `-minline-all-stringops`, C23 features (`_Countof`, digit separators, tag compatibility, `__builtin_stdc_*`, `__builtin_clear_padding`), UCNs in identifiers, VIR slot/inline-asm limits.  Validated by: each line removed from the file with its fix.
 
 ## arm64 under vtest (found running the C suites for aarch64, 2026-12-14; src/test/*/skip-aarch64.tsv)
 
@@ -1601,44 +1302,6 @@ resolves nowhere (`declared-templates.cpp`'s `template_type`,
   the unit tests include them).  Kinds: modernize-use-designated-initializers, modernize-avoid-c-arrays, custom-no-conditional-operator
   (19), modernize-redundant-void-arg, modernize-use-auto, loop-convert, reinterpret_cast.  Fix the code, do not bless.
   *Validate:* `vtest --check lint`.
-
-## CodeRabbit follow-ups of PR #1327 (2026-12-13)
-- Windows x64 `wchar_t` (`emit/basic-type.cpp`): the backend type of a wide character is a four-byte `int` on every target; on Windows x64 (16-bit `wchar_t`) a `wchar_t w[2] = {L'A', L'B'}` raw initializer would be four bytes in an eight-byte object.  Map it to a 16-bit unsigned type when it comes back.
-- Pointer results of `evaluate_value` (`sema/expression/constant-evaluation.cpp`, `sema.h`): it downgrades pointer results, so its success path for pointers is not reached today; a literal-derived pointer must not be written as an absolute address (`ConstantValue::literal` is ignored) when that changes.
-
-## Windows x64 direct builder (2026-12-14)
-The C++ to C lowering is gone, so the direct builder must decline nothing of
-vcc's own sources on Windows x64: it now builds all 661 of
-`msvc-vxx-sources.txt` (`__int128` by the address of a copy, long double as
-double, variadic functions and `va_list` as a `char *`, pointers to data
-members as four bytes and to member functions of one word, vector arguments
-and results, setjmp with the frame).  Still refused there: a pointer to a
-virtual member function, a member function pointer of more than one word
-(multiple or virtual inheritance), a data member pointer of a class with
-virtual bases, `__float128`/Windows `long double` wider than a double.  The
-`msvc` job (link, unit tests, cxx/run) has not run on this yet.
-
-## Narrowing of a bit-field's arithmetic (2026-12-14)
-`signed char b{-s.x}; signed char c{~s.x};` with `int x : 8` is a narrowing
-error in clang ([dcl.init.list]/7.4: only the bit-field itself is as narrow as
-its width); since "a value analysis could not fold is taken not to narrow"
-vcc accepts both.  Test: src/test/diag/cxx_narrowing_unary_bit_field.cpp had
-them; put them back with the fix.
-
-## Microsoft C++ ABI behind `AbiNames` (2026-12-14)
-`AbiNames` (`abi/names/names.cpp`, `sema.h`) is the one place the emitter asks
-for a symbol's name; it picks Microsoft's mangler where it has the rule
-(functions and variables, `microsoft_symbol_name`) and Itanium's elsewhere.
-Each other method is marked "no Microsoft rule" and still returns Itanium's
-name on a Microsoft target.  Left: the Microsoft virtual table (`??_7`, with
-the complete object locator in slot -1), type descriptors and locators
-(`??_R0`..`??_R4`), vbtables (`??_8`; no VTT), thread-safe statics' guards
-(`?$TSS0@`, `_Init_thread_epoch`) and vtordisp/`W` thunks: they differ in
-structure, not only in name.  Then the rest of the Microsoft exception model:
-the throw info and catchable types are emitted (`frontend/cplusplus/emit/ms-exceptions.cpp`),
-but `__CxxFrameHandler4` and the `.xdata` unwind and handler tables are not
-(`codegen/eh-table.cpp` is Itanium-only).  Each is its own PR, checked against clang's output for
-`x86_64-pc-windows-msvc`.
 
 ## Constant evaluation left after long double (2026-12-18)
 - **A constant variable as the control of an SSE4.2 string compare**:
@@ -1671,23 +1334,17 @@ but `__CxxFrameHandler4` and the `.xdata` unwind and handler tables are not
   `cxx2b-consteval-propagate`, `cxx2c-constexpr-placement-new`,
   `labeled-break-continue-constexpr`.
 
-- The old analysis (not `-fsema2`) copies a class object by its implicit copy
-  constructor as a bitwise copy in constant evaluation, also where a member's
-  own copy constructor is user-provided: `struct W { C c; }`, `W y = x;` in a
-  constexpr function gives C's values unchanged (run-time code is right).
-  Checked for sema2 by `src/test/diag/sema2-constexpr-lambda-bodies.cpp`.
-
 ## From CodeRabbit on the combined exceptions PR (#1383)
 - C++ constant evaluation: `locate_element_array` gives a recovered array
   pointer extents but no string-literal identity, so `&"x"[0] == &"x"[0]` of two
   tokens folds to false (clang: not constant); and an array-element pointer
   against a member pointer of the same object (`&a[0]` vs `&a[0].i`) falls to
-  Unknown.  Validate: `vtest cxx-sema`, clang on both.
+  Unknown.  Validate: a `cxx/run` program, clang on both.
 - C++ emitter: asm fixed registers over comma alternatives (`"+a,b"` with an
   rbx clobber) choose the last alternative's register; try the alternatives in
   order.  Validate: `vtest vir-x86`.
 - x86 `__builtin_ia32_lfence` and `__builtin_ia32_sfence` lower to one full VIR
-  fence (`sync_builtin` in `frontend/cplusplus/vir-build/atomic-builtins.cpp`, a
+  fence (a
   stronger barrier, so correct); distinct instructions need VIR fence kinds.
   Validate: assembly check in `vtest vir-x86`.
 - `__builtin_object_size`: a nested array's flexibility is decided by its own
@@ -1697,57 +1354,6 @@ but `__CxxFrameHandler4` and the `.xdata` unwind and handler tables are not
   and arguments apart, against clang for `x86_64-pc-windows-msvc`.
 - MSVC run harness: a separate test should exit a worker thread to check
   thread-exit destruction.  Validate: the runner's msvc job.
-## C++ sema: valid code the unsupported campaign rejects (2026-12-14, #1328)
-The campaign took C++11's unsupported declarations from 1532 to 964 and allowed
-more rejects while doing it.  Each of these is valid code that clang accepts and
-vcc now rejects; each is checked by `vtest cxx-sema` (its row is in
-`src/test/cxx/sema/clang-failures.txt`) and should move back to analysed:
-- A ref-qualified defaulted assignment beside a user-declared one
-  (`X &operator=(const X&) & {..}` with `&& = default`): the defaulted member's
-  type keeps no implicit object parameter, so `static_cast<X&&>(a) = b` picks no
-  candidate (`class/constructor.cpp`, `class/implicit-assignment.cpp`).  Also
-  `X &operator=(const X&) && = default;` accepts an lvalue, and two identical
-  ref-qualified defaulted declarations are not diagnosed.
-- Two function templates equal by `equivalent_template` but distinct by an
-  `enable_if` condition or a lambda in the signature are a redefinition
-  (`template/function-template.cpp`, SemaCXX/enable_if.cpp, lambda-unevaluated.cpp).
-- A pre-C++17 template template argument with nested packs
-  (`template<template<template<class...> class> class TT>` given `template<class> class`),
-  `template/template-argument.cpp`.
-- An ambiguous type name after `~` in a member access whose lookup finds two
-  typedefs (`p->~T()` with `T` in two bases), `expression/destructor-call.cpp`.
-- A class template specialization whose definition was refused, measured by
-  `sizeof` (`expression/unary-expression.cpp`, reported ill-formed, not unsupported).
-- `_BitInt` narrowing in list-initialization ignores the constant's value and a
-  bit-field's width (`declaration/initializer.cpp`); an `enable_if` condition
-  with `__builtin_LINE()` as default argument is taken as holding.
-- `using N::E::a;` of an unscoped enumerator gets the scoped-enumerator warning;
-  `gsl::suppress(1)` on a class is ignored without checking its arguments.
-- From CodeRabbit's last pass on #1328, each a valid-code edge that now gets an
-  error or the wrong overload, to move back to refusals or to analyse properly:
-  a block-scope overload that finds an entity of another block
-  (`basic/translation-unit.cpp`); `struct alignas(4) S;` after a definition that
-  has no `alignas` (`class/class-specifier.cpp`); `T{make()}` with a deleted or
-  private copy constructor before C++17 (`declaration/initializer.cpp`); a C-style
-  `(B&&)D{}` to a private base (`expression/cast-expression.cpp`); a delete
-  operand with a conversion function template (`expression/delete-expression.cpp`);
-  the lifetime of `T{7}.*&T::n` bound to a reference
-  (`vir-build/calls.cpp` `bound_temporary`); the access of a defaulted copy
-  or move constructor passed through `...`, from a nested member or beside a
-  private move (`expression/postfix-expression.cpp`); a friend `constexpr K::K(K&)`
-  with no such constructor (`class/friend.cpp`); the access of two defaulted
-  copy assignments declared with different access (`class/constructor.cpp`);
-  an explicit pack followed by a trailing function parameter pack
-  (`template/argument-deduction.cpp`); function templates told apart by
-  `enable_if` (`template/function-template.cpp`).  Wide bit-fields follow clang's
-  aarch64 layout only (a 128-bit container); x86-64 caps it at 64 bits.
-Left for design work: the exception-specification diagnostics of a class
-specialization (hushed today, clang reports them where needed, with a cycle
-check: SemaCXX/libstdcxx_pair_swap_hack.cpp), a shared backing array for an
-`initializer_list` with a pointer end, the `__invoke` thunk of a variadic
-lambda's function-pointer conversion (generated code is wrong today, so it
-stays refused), alias template equivalence, nested-pack deduction.
-
 ## macOS self-host build and run (off in src/ci-tests.cmake)
 `macos.self-host` and `macos.self-host-run` built vcc with vcc and linked it by
 vld, the Mach-O linker (the vccd server they once went through is gone).  Linked by ld64 instead (clang), v++'s objects
@@ -1798,54 +1404,6 @@ src/ci-tests.cmake with ld64 linking, or with a v++ link driver.
 - C++ covariant returns in constant evaluation: the return path is found by
   scanning the class's primary table, which may pick the wrong one of a
   repeated base (CodeRabbit on #1416).
-
-## enable_if redeclarations (2026-12-16, CodeRabbit on #1430)
-
-- Two member declarations with identical `enable_if` conditions are
-  accepted; clang rejects the second ("class member cannot be
-  redeclared").  Compare the conditions in `class-specifier.cpp`'s
-  redeclaration check.  Validate: the two-line case against clang.
-
-## C++ sema: review follow-ups (CodeRabbit on #1429)
-
-Each found on a small file; validate with `vtest cxx-sema`.
-
-- A constant folded through `reinterpret_cast` in an enumerator or bit-field
-  width gives no `gnu-folding-constant` diagnostic, also under `-Werror`.
-  Validate with a `vtest diag` case (cxx-sema compares no warnings).
-- Two member functions with the same `enable_if` condition are refused as
-  unsupported, not diagnosed as a redeclaration.
-- `explicit(2)` is accepted: the condition is converted to `bool` before
-  narrowing is checked.
-- A static data member's lookup claim names the definition of an explicit
-  specialization declared before it, not the declaration.
-- A null pointer to member or `std::nullptr_t` template argument is not
-  checked to be a constant expression (`X<f()>`).
-- A compound literal is a prvalue only in an unevaluated operand, so
-  `decltype((int){0}) &&r = (int){0};` is refused: make the evaluated one a
-  prvalue too (clang's category), keeping file scope's address constants.
-- Past 1024 atoms or 4096 split disjunctions two constraints are left
-  unordered and the call is ambiguous: refuse as unsupported instead.
-
-- Two function template definitions with one `enable_if` condition that
-  differ only in a parameter's name (`x`, `y`) are accepted; clang rejects
-  the second (`template/function-template.cpp`,
-  `template_parameters_renamed`).  Validate: the two-line case.
-- `__func__` in a function's second and later blocks lacks clang's number
-  (`f_block_invoke_2`; `sema/expression/lambda-expression.cpp`,
-  `block_functions`).  Validate: two blocks in one function against clang
-  `-fblocks`.
-
-## C++ sema: dependent noexcept and rebound aliases (2026-12-17, CodeRabbit on #1434)
-
-- A function type keeps no identity for a value-dependent `noexcept(expr)`
-  that is not a lone parameter, so `noexcept(!B)` and `noexcept(B && true)`
-  declare one template.  Validate: the two declared as overloads stay two, as
-  with clang.
-- In a member constraint's requires-expression `C::A` is not rebound where the
-  unqualified `A` is, so the two can name different types.  Validate:
-  `requires { typename Same<A, typename C::A>::yes; }` holds (today its symbol
-  does not mangle).
 
 ## The C preprocessor under the C++ front end (review of #1442)
 
@@ -1986,3 +1544,11 @@ in `src/test/cxx/run` (or the suite named) that compiles and passes.
 - The x86-64 assembler encodes AVX instructions whose register operands differ
   in size (`vaddpd %xmm1, %xmm2, %ymm3`, `vmovddup %xmm1, %ymm2`) instead of
   refusing them (`src/test/vas-obj`).
+
+## Left of sections on the first C++ analysis (2026-12-25)
+
+- `cmake --workflow --preset macos`'s `vlink-macho` step passes the candidate build as
+  `--base`, so it checks that the 80 programs link and run, not that vld's
+  output equals a reference's: build a base from the merge-base there once the macOS job's
+  checkout has history (`vbench.py mkbase` is gone).
+- C++ mangling of `pass_object_size` parameters: clang appends `U17pass_object_sizeN` to the parameter type (`_Z7size_ofPvU17pass_object_size0`); vcc mangles `_Z7size_ofPv` (found with src/test/cxx/sema pass-object-size.cpp; the function is flagged `GnuFlag::PassObjectSize`, per-parameter info is not kept). Validate with vtest cxx-mangle-unit.

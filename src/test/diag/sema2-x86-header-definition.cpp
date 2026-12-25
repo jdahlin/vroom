@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: a builtin of clang's x86 headers is not the program's to define */
 extern "C" void _mm_pause() {}
 extern "C" unsigned _mm_getcsr();

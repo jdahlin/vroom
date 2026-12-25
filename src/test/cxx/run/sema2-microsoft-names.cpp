@@ -1,4 +1,4 @@
-/* cxx-run-flags: -fsema2 -w -fms-extensions -fms-compatibility */
+/* cxx-run-flags: -w -fms-extensions -fms-compatibility */
 /* [impl.clang] -fms-extensions: __FUNCSIG__, __builtin_FUNCSIG() and, with
    -fms-compatibility, the qualified __FUNCTION__ */
 #line 1 "names.cpp"

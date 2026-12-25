@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.inst]/3: a friend a class template first declares, whose types name members of the class: each specialization's */
 template <class S, class T> struct SlotBase {
     T *address;

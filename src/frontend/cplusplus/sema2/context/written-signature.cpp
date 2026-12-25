@@ -8,7 +8,6 @@
  * followed.
  */
 #include "written-signature.h"
-#include "frontend/cplusplus/syntax-parts.h"
 
 namespace cplusplus::sema2
 {
@@ -18,6 +17,13 @@ static void spelled(Context &context, TokenIndex t, OwnedBuffer &out)
 {
     out.get()->n = 0;
     context.spelling(SyntaxElement::from_token(t), out.get());
+}
+
+/* a node's children in a list, for a walk that looks behind or ahead */
+static void listed_elements(SyntaxElement node, OwnedArray<SyntaxElement> &out)
+{
+    for (SyntaxElement part : node.elements())
+        out.append(part);
 }
 
 static bool token_is(Context &context, TokenIndex t, const char *text)

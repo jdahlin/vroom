@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.typedef]/6: a typedef-name declared twice, of types the template's
    arguments decide, is checked where it is instantiated */
 template <class T, class U> int block()

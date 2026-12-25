@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.dep]/3: in a class template, whether a cast or conversion between
    the class and another is one between a base and a derived class is for its
    dependent base to say in each specialization */

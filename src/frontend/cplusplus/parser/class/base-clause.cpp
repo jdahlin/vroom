@@ -269,10 +269,8 @@ NodeIndex Parser::class_or_decltype(ScopeIndex *region)
     if (kind == NameKind::NotDeclared && !qualifier && !in_mem_initializer_id &&
         undeclared_for_certain(name, true) && !at(PreprocessingOpOrPunc::Less))
         return NodeIndex{};
-    if (kind == NameKind::NotDeclared && (!qualifier || known) && !in_class) {
-        unknown_name = true;
+    if (kind == NameKind::NotDeclared && (!qualifier || known) && !in_class)
         return expected("a class-name", "class.derived");
-    }
     if ((kind == NameKind::TypeName || kind == NameKind::TemplateName) &&
         found && names.kind_of(found) == ScopeKind::Class)
         *region = found;

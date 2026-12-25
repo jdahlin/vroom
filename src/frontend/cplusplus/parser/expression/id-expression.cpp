@@ -533,10 +533,6 @@ NodeIndex Parser::id_expression(bool member)
         size_t id_mark = begin_node();
         TokenIndex id_first = position;
         add_token();
-        /* (a name declared nowhere is analysis's to diagnose) */
-        if (kind == NameKind::NotDeclared && !template_keyword &&
-            (qualifier || member || !known || !undeclared_for_certain(name)))
-            unknown_name = true;
         /* [temp.names]/5: "A name prefixed by the keyword template shall be
            a template-id or the name shall refer to a class template or an
            alias template": after . or -> it names a member, never a class
@@ -618,7 +614,6 @@ NodeIndex Parser::id_expression(bool member)
                           peek().kind == TokenKind::OperatorOrPunctuator) ||
                          (ends_expression && ends_expression_at(0)))) {
                         attempt.commit();
-                        unknown_name = false;
                     }
                 }
             }

@@ -6,9 +6,8 @@ generator, assembler and linker, behind the programs `v++`, `vasm` and `vlink`.
 compile server may come back on `vbuild`.
 
 **What is implemented, with numbers and gaps: `doc/STATUS.md`.**  In short:
-- The C++ front end is the primary focus.  It has two semantic analyses: `sema/`, the
-  default, and `sema2/` (`-fsema2`, C++20 and later), a rewrite that is to replace it.
-  New rules go into sema2.
+- The C++ front end is the primary focus.  Its semantic analysis and lowering are
+  `frontend/cplusplus/sema2/`, written for C++20 and later; older editions work less well.
 - The C front end is legacy: it is kept working, new work goes into C++.
 - All code generation goes through VIR, at every level; what VIR cannot compile is an
   error, there is no fallback.
@@ -83,8 +82,8 @@ build/linux/src/vtest --check all --check       # every source check
 build/linux/src/vtest --gen NAME --check        # a generated file is current
 cd src && cmake --workflow --preset x86         # what one CI job runs
 ```
-- Run the suites a change touches: C `vcc gcc tcc`, C++ `cxx-run cxx-sema`, sema2
-  `sema2 sema2-programs sema2-run sema2-claims`, VIR `vir vir-shape vir-equiv`,
+- Run the suites a change touches: C `vcc gcc tcc`, C++ `cxx-run sema2
+  cxx-spec cxx-mangle-unit`, VIR `vir vir-shape vir-equiv`,
   diagnostics `diag`, assembler and linker `vas-obj vlink-opts vlink-dyn`.
 - A change to code generation runs at `-O 0`, `1`, `2` and `3`, and gets a test that
   fails without it (`asm-shape`, `vir-shape` or a run test).

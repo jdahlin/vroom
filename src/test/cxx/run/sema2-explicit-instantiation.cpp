@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [temp.explicit] explicit instantiation: of a class template
    specialization (its members defined, used or not: /12), of function
    templates by deduction from the declaration ([temp.deduct.decl]) and by

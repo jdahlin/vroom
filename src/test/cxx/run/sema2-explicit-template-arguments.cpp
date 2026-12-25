@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [temp.arg.explicit] a function template's explicit arguments:
    all of them, the leading ones with the rest deduced (an argument then
    converted to its parameter's type, /6), a non-type one of an

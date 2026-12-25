@@ -847,14 +847,10 @@ void mangling_letters(Context &c, Array<char *> *errors)
     Array<char *> files;
     for (int i = 0; i < c.tree.n; i++) {
         const char *path = c.tree[i].path;
-        static constexpr const char *dir =
-            "src/frontend/cplusplus/abi/itanium/mangling/";
-        bool wanted = false;
-        if (starts_with(path, dir) && ends_with(path, ".cpp"))
-            wanted = !strchr(path + strlen(dir), '/');
-        if (!strcmp(path, "src/frontend/cplusplus/abi/itanium/mangling/"
-                          "mangling-internal.h") ||
-            !strcmp(path, "src/frontend/c/mangle.cpp"))
+        bool wanted =
+            starts_with(path, "src/frontend/cplusplus/sema2/lower/mangling") &&
+            ends_with(path, ".cpp");
+        if (!strcmp(path, "src/frontend/c/mangle.cpp"))
             wanted = true;
         if (wanted)
             files.add() = c.tree[i].path;
@@ -862,9 +858,6 @@ void mangling_letters(Context &c, Array<char *> *errors)
     std::sort(files.v, files.v + files.n, string_less);
     for (int fi = 0; fi < files.n; fi++) {
         const char *rel = files[fi];
-        const char *base = strrchr(rel, '/') + 1;
-        if (!strcmp(base, "encoder.cpp"))
-            continue;
         const SourceFile *sf = nullptr;
         for (int i = 0; i < c.tree.n; i++)
             if (!strcmp(c.tree[i].path, rel))

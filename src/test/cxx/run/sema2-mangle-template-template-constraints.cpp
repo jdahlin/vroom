@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* Template template-arguments whose templates have other parameters or
    constraints than the parameter: the mangled names say so. */
 template<class T> concept A = true;

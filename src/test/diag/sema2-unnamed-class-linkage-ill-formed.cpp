@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.static.data]/2, [dcl.typedef]/9: static data members of unnamed
    classes, and a typedef-name given after the linkage was asked */
 typedef struct { static int x; } T;

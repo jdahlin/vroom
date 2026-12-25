@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* a refused declaration suppresses the errors of the names it declares,
    not of those it only uses */
 #define REFUSED __attribute__((matrix_type(2, 2)))

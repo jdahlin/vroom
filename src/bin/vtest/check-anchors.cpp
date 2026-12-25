@@ -5,7 +5,7 @@
  * cites it ([label]/N), and where it follows clang instead of the standard it says so with
  * [ext:NAME] or [impl.clang].  Two findings:
  *
- *   uncited   a function definition of at least 40 lines in the analysis directories whose body
+ *   uncited   a function definition of at least 40 lines in the clause directories whose body
  *             and leading comment cite no [label] at all
  *   clang     a comment that says what clang does ("clang accepts", "as clang", ...) with no
  *             [ext:...] or [impl...] label in the same comment: an unmarked deviation
@@ -27,8 +27,8 @@ namespace
 
 constexpr const char *frontend = "src/frontend/cplusplus/";
 constexpr int default_minimum_lines = 40;
-/* the directories of analysis by the standard's clauses (not the lexer, parser, dumps, ABI or
-   lowering, which have their own references) */
+/* the parser's directories by the standard's clauses.  sema2/rules/ is to follow once its 121
+   findings are gone (TODO.md, R24-159) */
 constexpr std::array<const char *, 9> clause_directories = {
     "basic",  "class",    "declaration", "exception", "expression",
     "module", "overload", "statement",   "template"};
@@ -337,16 +337,12 @@ bool analysed_file(const char *path, const char **relative)
         return false;
     const char *rel = path + n;
     *relative = rel;
-    bool in_parser = !strncmp(rel, "parser/", 7);
-    bool in_sema = !strncmp(rel, "sema/", 5);
-    if (!in_parser && !in_sema)
+    if (strncmp(rel, "parser/", 7))
         return false;
-    const char *below = rel + 5;
-    if (in_parser)
-        below = rel + 7;
+    const char *below = rel + 7;
     const char *slash = strchr(below, '/');
     if (!slash)
-        return in_sema; /* sema's own files; the parser's machinery is not checked */
+        return false; /* the parser's machinery is not checked */
     bool found = false;
     for (const char *d : clause_directories)
         found = found || word_is(below, static_cast<size_t>(slash - below), d);

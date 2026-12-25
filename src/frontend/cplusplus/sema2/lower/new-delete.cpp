@@ -236,6 +236,10 @@ void Lowering::initialize_new_array(Expression e, Value first, Value count,
     if (initializer && initializer->kind() == ExpressionKind::Aggregate &&
         initializer->type().as_array())
         element = initializer->type().as_array()->element();
+    /* (a list for no elements) */
+    if (initializer && initializer->kind() == ExpressionKind::Aggregate &&
+        !initializer->argument_count())
+        return;
     auto c = element.as_class();
     if (!initializer && (!c || c->has_trivial_default_constructor()))
         return;

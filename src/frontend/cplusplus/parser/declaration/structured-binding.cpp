@@ -107,8 +107,7 @@ NodeIndex Parser::structured_binding_identifiers()
     /* ([ext:clang_empty_structured_binding]: none) */
     while (!at(PreprocessingOpOrPunc::RightBracket) || count) {
         /* [ext:clang_structured_binding_packs] */
-        if (tokens.files.behavior.sema2)
-            accept(PreprocessingOpOrPunc::Ellipsis);
+        accept(PreprocessingOpOrPunc::Ellipsis);
         if (!at_identifier())
             return expected("an identifier", "dcl.struct.bind");
         names.declare(tokens.identifier(position), NameKind::Other);

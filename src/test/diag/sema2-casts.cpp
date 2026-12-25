@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: casts of arithmetic types, as clang diagnoses them */
 int f(double d, int i, int *p)
 {

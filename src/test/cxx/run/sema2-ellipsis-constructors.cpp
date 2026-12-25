@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* [class.inhctor.init]/1: a call of an inherited constructor with an ellipsis
    passes its arguments on.  clang makes such a call without a function; vcc
    calls one of the class that has a parameter for each argument, which its

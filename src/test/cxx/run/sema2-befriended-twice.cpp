@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [basic.lookup.argdep]/4.3: one hidden friend befriended by both argument
 // classes is one candidate
 namespace N {

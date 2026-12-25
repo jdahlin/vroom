@@ -54,6 +54,12 @@ void DeclarationRules::dynamic_exceptions(SyntaxElement written,
         list.exception =
             context.exception_specification({.state = ExceptionState::Dependent,
                                              .expression = thrown->index()});
+    /* (one that calls std::unexpected ([diff.cpp14.except]/1) is not made) */
+    if (context.has(LanguageFeature::DynamicExceptionSpecifications)) {
+        context.not_yet(written, "except.spec",
+                        "a dynamic exception specification that names types");
+        return;
+    }
     context.ill_formed(written, "diff.cpp14.except",
                        "ISO C++17 does not allow dynamic exception "
                        "specifications");

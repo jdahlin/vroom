@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.mem]/5, [stmt.return]/2: what a member function may not do */
 struct A {
     int f();

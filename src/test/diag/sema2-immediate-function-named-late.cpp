@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [expr.prim.id]/3: the name of an immediate function in a default argument
    or member initializer is judged where that is used; in a handler of a
    function-try-block, at the handlers' end; in a template, in each

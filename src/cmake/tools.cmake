@@ -16,7 +16,7 @@ list(FILTER vtest_check_files EXCLUDE REGEX "check-forked-") # (the two ways to 
 set(vtest_files bin/vtest/vtest.cpp bin/vtest/fpu-state.cpp bin/vtest/asm-shapes.cpp bin/vtest/suite.cpp bin/vtest/run-record.cpp
     bin/vtest/named-run.cpp bin/vtest/test-list.cpp bin/vtest/text.cpp bin/vtest/cli.cpp bin/vtest/option.cpp bin/vtest/fixture.cpp bin/vtest/collector.cpp bin/vtest/directive.cpp bin/vtest/vir-diff.cpp
     bin/vtest/run-definitions.cpp bin/vtest/collect.cpp bin/vtest/host.cpp bin/vtest/host-cpu.cpp
-  bin/vtest/expect.cpp bin/vtest/gcc-directives.cpp bin/vtest/msvc-run.cpp bin/vtest/snapshot.cpp bin/vtest/snapshot-elf.cpp bin/vtest/object-check.cpp bin/vtest/check.cpp bin/vtest/native.cpp bin/vtest/regex.cpp bin/vtest/source-check.cpp bin/vtest/spec-grammar.cpp bin/vtest/sema-claims.cpp bin/vtest/sema2-inventory.cpp
+  bin/vtest/expect.cpp bin/vtest/gcc-directives.cpp bin/vtest/msvc-run.cpp bin/vtest/snapshot.cpp bin/vtest/snapshot-elf.cpp bin/vtest/object-check.cpp bin/vtest/check.cpp bin/vtest/native.cpp bin/vtest/regex.cpp bin/vtest/source-check.cpp bin/vtest/spec-grammar.cpp bin/vtest/sema2-inventory.cpp
   ${vtest_suite_files} ${vtest_check_files})
 if(MSVC)
   # (vtest reads ELF objects and images through include/host-windows/elf.h; the suites of Linux's process model are left out)
@@ -102,10 +102,6 @@ endif()
 # pp-cxx-token-test: the preprocessor's C++ token call (the test pp-cxx-token)
 vcc_objects(pp_cxx_token_test_main SOURCES test/pp/cxx-token-test.cpp)
 vcc_tool(pp-cxx-token-test HOST_LIBS OBJECTS pp_cxx_token_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
-  LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
-# ambient-analysis-test: isolation, concurrency, longjmp and prefix tests
-vcc_objects(ambient_analysis_test_main SOURCES test/cxx/ambient-analysis-test.cpp)
-vcc_tool(ambient-analysis-test HOST_LIBS OBJECTS ambient_analysis_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # command-lines-test: the driver on command lines that gave a wrong result without a message
 vcc_objects(command_lines_test_main SOURCES test/driver/command-lines-test.cpp)

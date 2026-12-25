@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.mem]/6: a specialization made while the class around its template is incomplete has the default arguments analysed at that class's end */
 struct Flag {
     bool v;

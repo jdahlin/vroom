@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.copy.ctor]/1, /2, [basic.types]/10.5.2: a constructor whose other
    parameters have default arguments, or follows them with an ellipsis, is a
    copy or move constructor, which makes no class a literal type, inherited

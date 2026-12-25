@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [conv.prom], [conv.integral], [conv.bool] accepted: no
    diagnostic */
 char c = 1;

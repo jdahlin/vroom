@@ -1,8 +1,6 @@
 // vbuild: a drop-in ninja (doc/PLAN-build.md).  The manifest reader, the
-// graph and an executor with ninja's semantics.  C++ compiles that share
-// headers fork from one process that has analysed them (prefix.cpp,
-// server.cpp, with the compiler linked in); every other edge runs its
-// command.  There is one mode: nothing selects it.
+// graph and an executor with ninja's semantics; the compiler is linked in
+// (server.cpp).
 //
 // A prototype in hosted C++20 with the standard library, built with the host
 // compiler (cmake --build --preset vbuild).
@@ -73,8 +71,6 @@ inline void name_thread(const char *role, const std::string &file)
     (void)file;
 #endif
 }
-
-class Verified; // scan.h
 
 // A string with $-references, as read from the manifest: literal pieces and
 // variable names alternate.
@@ -207,42 +203,9 @@ struct Options {
     bool dry_run = false;
     bool verbose = false;
     bool explain = false;
-    bool shared_prefix = false;  // --shared-prefix
     bool silent_no_work = false; // the manifest's own update
     std::string report;          // -d report: per-edge time and memory, as TSV
 };
-
-// One compile of a shared-prefix batch (prefix.cpp): argv is the compiler's.
-struct PrefixCompile {
-    Edge *edge = nullptr;
-    std::vector<std::string> argv;
-    std::string cwd;
-};
-
-// A group of compiles that differ only in their files, and the headers enough
-// of their sources include.
-class Scanner;
-
-struct PrefixGroup {
-    std::shared_ptr<Scanner> scanner; // for these options
-    std::vector<std::string> common;  // argv without the per-file words
-    std::string header;               // the prefix file, written and checked
-    struct Member {
-        Edge *edge;
-        std::string source, object, depfile, target;
-    };
-    std::vector<Member> members;
-    std::vector<std::string> headers;
-};
-
-// The groups worth a prefix among the compiles; those not in one are left out.
-std::vector<PrefixGroup> plan_prefixes(const std::vector<PrefixCompile> &all);
-// Writes and checks the group's prefix, then compiles its members forked from
-// it, calling done(member index, ok, output) for each.  Members it cannot
-// compile are not reported.
-void run_prefix_group(PrefixGroup &group, int jobs, Verified &verified,
-                      void (*done)(void *, size_t, bool, std::string),
-                      void *context);
 
 // The prerequisites of a depfile (build.cpp).
 bool read_depfile(const std::string &path, std::vector<std::string> *deps);

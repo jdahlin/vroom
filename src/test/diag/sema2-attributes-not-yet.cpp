@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: attributes that change a symbol or a mangled name, refused until
    their rule is written */
 alignas(16) int b;                                /* [dcl.align] */

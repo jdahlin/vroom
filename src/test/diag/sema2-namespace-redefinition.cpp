@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [namespace.def]: what a namespace-definition may not do */
 int v;
 namespace v {     /* [basic.scope.declarative]: a variable, then a namespace */

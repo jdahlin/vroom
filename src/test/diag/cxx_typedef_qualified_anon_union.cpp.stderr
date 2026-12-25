@@ -1,7 +1,8 @@
-cxx_typedef_qualified_anon_union.cpp:6:16: error: a typedef declarator cannot be qualified ([dcl.meaning])
+cxx_typedef_qualified_anon_union.cpp:6:13: error: typedef declarator cannot be qualified [dcl.typedef]
     6 | typedef int N::type;
-      |                ^
-cxx_typedef_qualified_anon_union.cpp:7:1: error: an anonymous union declared in a namespace shall be declared static ([class.union.anon])
+      |             ^
+cxx_typedef_qualified_anon_union.cpp:7:1: error: anonymous unions at namespace or global scope must be declared 'static' [class.union.anon]
     7 | union { int a; };
       | ^
 2 errors generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

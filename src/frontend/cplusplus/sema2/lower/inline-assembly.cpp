@@ -276,6 +276,32 @@ bool AssemblyLowering::fix_register(uint32_t reg, Operand &made)
     return true;
 }
 
+/* [ext:gnu_asm_labels] (GCC manual 6.48.5.2): an operand that is a local
+   register variable is in its register */
+bool AssemblyLowering::variable_register(const Operand &made, Classes &classes)
+{
+    Expression named = made.expression;
+    if (named.kind() == ExpressionKind::LvalueToRvalue)
+        named = named.operand();
+    auto declared = named.declaration();
+    if (!declared)
+        return true;
+    auto variable = declared->as_variable();
+    if (!variable || variable->storage_duration() != StorageDuration::Automatic)
+        return true;
+    auto label = variable->symbol_attributes().asm_label;
+    if (!label)
+        return true;
+    auto number = lowering.context.general_register(*label);
+    if (!number)
+        return refuse("a register variable not in a general register");
+    if (classes.fixed && *classes.fixed != *number)
+        return refuse("a register variable under a constraint of another "
+                      "register");
+    classes.fixed = *number;
+    return true;
+}
+
 /* the operand's kind, and its register when the constraint names one: before
    any other takes a register, so that none takes that */
 bool AssemblyLowering::constrain(const AssemblyPart &part)
@@ -318,6 +344,8 @@ bool AssemblyLowering::constrain(const AssemblyPart &part)
     /* (the way out of an asm goto stores general registers on x86-64) */
     if (x64 && label_count && made.output && made.kind == Kind::VectorRegister)
         return refuse("a vector output of asm goto");
+    if (made.kind == Kind::Register && !variable_register(made, classes))
+        return false;
     if (classes.fixed && made.kind == Kind::Register &&
         !fix_register(*classes.fixed, made))
         return false;

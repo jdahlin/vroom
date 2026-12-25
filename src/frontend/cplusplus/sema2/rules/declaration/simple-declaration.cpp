@@ -707,6 +707,9 @@ Checked DeclarationRules::variable_effects(Variable variable,
         return context.ill_formed(effects.at, "ext:gnu_asm_labels",
                                   "unknown register name '{}' in asm",
                                   *asked.asm_label);
+    /* (its register, where it is an operand of an asm) */
+    if (automatic)
+        of_symbol.asm_label = none_value;
     if (automatic && !(of_symbol == SymbolAttributes()))
         return no_effects(context, effects);
     if (asked.asks_alignment()) {
@@ -2313,6 +2316,11 @@ Checked DeclarationRules::initialized_in_its_class(Location at, Type type)
         return context.ill_formed(at, "class.static.data",
                                   "non-const static data member must be "
                                   "initialized out of line");
+    /* (before C++11 any const one of integral type, and by
+       [ext:gnu_static_float_init] of floating-point type) */
+    if (!context.has(LanguageFeature::GeneralizedConstantExpressions) &&
+        type.is_arithmetic())
+        return done;
     if (type.is_volatile())
         return context.ill_formed(at, "class.static.data",
                                   "static const volatile data member must be "

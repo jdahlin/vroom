@@ -1,4 +1,0 @@
-sema2-thread-pointer-not-yet.cpp:6:12: error: vcc does not analyse the thread pointer of this target yet [expr.call]
-    6 |     return __builtin_thread_pointer();
-      |            ^
-1 error generated.

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2 [expr.const]/13: immediate invocations, replaced by their values.
    The exit status is the number of wrong values */
 consteval int square(int n)

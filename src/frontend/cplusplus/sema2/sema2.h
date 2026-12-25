@@ -1,8 +1,7 @@
 /*
- * sema2.h: the C++ semantic rules rewritten (doc/PLAN-sema2.md), chosen by
- * -fsema2.  sema2 uses nothing of the old analysis (sema/, sema.h): it reads
- * the parser's syntax tree through the grammar views and answers with its
- * own model.  What it has no rule for yet it refuses, naming the subclause.
+ * sema2.h: the C++ semantic rules (doc/PLAN-sema2.md).  They read the
+ * parser's syntax tree through the grammar views and answer with their own
+ * model.  What it has no rule for yet it refuses, naming the subclause.
  */
 #pragma once
 
@@ -21,7 +20,7 @@ namespace cplusplus::sema2
 
 /* [basic.link]/1: a translation unit's analysis, made once the parse is
    complete; diagnostics go to the sink.  With statistics, the model's sizes
-   and records made follow on errfd (-fcxx-sema2-statistics).  The parser runs on its
+   and records made follow on errfd (-fcxx-analysis-statistics).  The parser runs on its
    own lookup (DeclaredNames) and sema2 stays idle while it parses: the
    analysis is one traversal of the tree (doc/PLAN-sema2.md, "With the
    parser") */

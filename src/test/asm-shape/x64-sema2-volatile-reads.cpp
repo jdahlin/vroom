@@ -7,7 +7,7 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O2
- * FLAGS: -std=c++20 -fsema2
+ * FLAGS: -std=c++20
  * MATCH: _Z4pollv: mov[a-z]*\t\(%rax\)
  * MATCH: _Z4readPVi: mov[a-z]*\t\(%rdi\)
  * MATCH: _Z5localv: movl\t\$1, [0-9]*\(%rsp\)

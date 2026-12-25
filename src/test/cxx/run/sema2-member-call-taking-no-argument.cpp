@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.res]/8, [impl.clang]: a call of non-static members of the current instantiation whose arguments convert to no parameter is an error of the instantiation, if there is one: a discarded statement has none */
 struct Base {
     int of_base(char *) { return 0; }

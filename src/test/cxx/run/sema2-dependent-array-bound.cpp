@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [abi:mangle.array-type]: a value-dependent array bound in a
    function template's signature is written as its expression (a
    template parameter T_, N + 1 as plT_Li1E), as clang (review on #1514:

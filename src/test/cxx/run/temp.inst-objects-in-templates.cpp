@@ -1,6 +1,5 @@
 /* cxx-run-flags: -std=c++20 -fexceptions */
 /* cxx-run-requires: os!=windows */
-/* cxx-run-xfail: TODO.md R24-86, the old analysis refuses an unnamed handler that catches a class by value */
 /* [temp.inst]/4, [class.dtor]/12: an instantiation needs the destructors and virtual functions of the
    classes its new-, delete-, throw-expressions, destructor calls and variables name, also when these
    depend on no template parameter: each class here is named in a template only */
