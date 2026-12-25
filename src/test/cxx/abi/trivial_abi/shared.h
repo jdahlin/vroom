@@ -82,6 +82,17 @@ struct TRIVIAL_ABI HoldsPlain {
     ~HoldsPlain() { event("HoldsPlain destroy", p.id); }
 };
 
+/* dropped likewise, with no special member of its own: passed as its member
+   is, on the stack with bytes that nobody but the function called destroys */
+struct TRIVIAL_ABI AsksPlain {
+    Plain p;
+    long second = 3;
+};
+
+struct HoldsAsksPlain {
+    AsksPlain a;
+};
+
 /* applied or dropped per specialization */
 template <class T> struct TRIVIAL_ABI Box {
     Box(int id) : value(id) {}
@@ -114,6 +125,8 @@ int take_two(Two t);
 int take_own(Own o);
 int take_virtual(Virtual v);
 int take_holds_plain(HoldsPlain h);
+int take_asks_plain(int before, AsksPlain a, int after);
+int take_holds_asks_plain(HoldsAsksPlain h);
 int take_box_int(Box<int> b);
 int take_box_plain(Box<Plain> b);
 int take_owner(Owner o);

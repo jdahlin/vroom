@@ -1408,7 +1408,11 @@ Analysed<Type> DeclarationRules::type_named_in(
                 return given.failure();
             arguments = *given;
         }
-        if (unknown || (found && !template_id && found->as_base_using()))
+        /* (one with typename names the base's type, found_type()) */
+        Optional<BaseUsing> introduced;
+        if (found && !template_id)
+            introduced = found->as_base_using();
+        if (unknown || (introduced && !introduced->typename_))
             return context.dependent_name_type(Type::of_class(of), name,
                                                arguments);
     }

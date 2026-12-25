@@ -262,6 +262,45 @@ bool Parser::names_data_member(const DeclaratorFacts &facts)
     return kind == NameKind::Other || kind == NameKind::VariableTemplate;
 }
 
+/* [basic.lookup.unqual]/13, /14: a name in the definition of a static data
+   member, or of a variable of a namespace defined outside it, is looked up
+   in the class or the namespace of its declarator-id first */
+bool Parser::declared_for_member(const DeclaratorFacts &facts, uint32_t name)
+{
+    if (!facts.has_member_of)
+        return false;
+    ScopeIndex outer = names.current();
+    names.reenter(facts.member_of);
+    ScopeIndex found = {};
+    bool dependent = false;
+    NameKind kind = names.lookup_unqualified(name, found, dependent);
+    names.reenter(outer);
+    return kind != NameKind::NotDeclared;
+}
+
+/* whether the qualified names at the current ( are types without typename:
+   [temp.res]/5's, those of a declarator with a qualified declarator-id, of a
+   function; and outside a template, where a name is never dependent, those
+   that make no initializer */
+bool Parser::parameter_types_implied(const DeclaratorFacts &facts)
+{
+    const bool member = facts.qualified_id && !names_data_member(facts);
+    if (names.within_template())
+        return member && template_scope == names.declaring_scope() &&
+               tokens.files.behavior.has(LanguageFeature::ImplicitTypename);
+    unsigned length = 0;
+    NameClass named = classify_name(1, &length, false);
+    if (member || block_scope || length < 2 ||
+        (named != NameClass::Dependent && named != NameClass::Unknown))
+        return member;
+    TentativeParse attempt(*this);
+    if (!parenthesized_expression_list("')' to close the initializer",
+                                       "dcl.init"))
+        return true;
+    return !at(PreprocessingOpOrPunc::Semicolon) &&
+           !at(PreprocessingOpOrPunc::Comma);
+}
+
 /*
  *     noptr-declarator:
  *         declarator-id attribute-specifier-seq_opt
@@ -416,13 +455,9 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                     /* [temp.res]/5: so are those of a declarator with a
                        qualified declarator-id, of a function: a static data
                        member's S::value is its initializer */
-                    FlagSet implicit(
-                        parameters_implicit_typename,
-                        parameters_implicit_typename ||
-                            (facts.qualified_id && !names_data_member(facts) &&
-                             template_scope == names.declaring_scope() &&
-                             tokens.files.behavior.has(
-                                 LanguageFeature::ImplicitTypename)));
+                    FlagSet implicit(parameters_implicit_typename,
+                                     parameters_implicit_typename ||
+                                         parameter_types_implied(facts));
                     /* a member's parameters are in its class's scope
                        ([basic.scope.class]/1), and so its body */
                     ScopeIndex outer = names.current();
@@ -485,6 +520,8 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                         !at(PreprocessingOpOrPunc::ColonColon, 2) &&
                         !at(PreprocessingOpOrPunc::LeftParenthesis, 2) &&
                         !at(PreprocessingOpOrPunc::Less, 2) &&
+                        !declared_for_member(facts,
+                                             tokens.identifier(position + 1)) &&
                         undeclared_for_certain(tokens.identifier(position + 1),
                                                true)) {
                         failure = failed_with;

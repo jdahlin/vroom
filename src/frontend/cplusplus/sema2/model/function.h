@@ -405,9 +405,6 @@ class Function : public Declaration
     Optional<Scope> parameter_scope() const;
     /* ... and the definition's declarator's */
     Optional<Scope> declarator_scope() const;
-    /* [temp.dep.candidate]/1: the first declaration its definition cannot
-       name */
-    Optional<DeclarationIndex> defined_before() const;
     /* [dcl.fct.def.general]/1: the function-body's compound-statement,
        once a definition gives it one */
     Optional<Statement> body() const;

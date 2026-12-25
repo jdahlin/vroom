@@ -47,6 +47,14 @@ after holds plain 0
 holds plain = 13
 HoldsPlain destroy 13
 Plain destroy 13
+Plain 21
+Plain destroy 21
+after asks plain 0
+asks plain = 27
+Plain 22
+Plain destroy 22
+after holds asks plain 0
+holds asks plain = 22
 Box destroy 0
 after box int 0
 box int = 14

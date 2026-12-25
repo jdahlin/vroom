@@ -206,7 +206,6 @@ void Function::define(Context &context, Statement body,
     record.body = body.index();
     record.definition_parameters = parameters;
     record.parameter_scope = parameter_scope.index();
-    record.defined_before = context.next_declaration();
     /* (its class's virtual tables are used by a constructor or destructor,
        or emitted with its key function; not by a template's pattern: what
        it defines uses them when it is instantiated, [temp.inst]/5) */

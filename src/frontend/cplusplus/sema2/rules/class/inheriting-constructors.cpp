@@ -273,8 +273,8 @@ Checked SpecialMemberRules::define_inherited(Function f)
        default-initialized, as the other subobjects are) */
     if (constructor.parameters().empty() &&
         base.default_constructor_is_implicit()) {
-        if (Checked rest =
-                initialization.default_initialize_subobjects(of, {}, at);
+        if (Checked rest = initialization.default_initialize_subobjects(
+                of, {}, at, InitializationRules::SubobjectsOf::Written, f);
             !rest)
             return rest;
         f.define(context, new (context) CompoundNode(at, none), named,
@@ -294,7 +294,8 @@ Checked SpecialMemberRules::define_inherited(Function f)
     std::array<Declaration, 1> initialized{Declaration(base)};
     std::array<Expression, 1> values{*value};
     if (Checked rest = initialization.default_initialize_subobjects(
-            of, {initialized.data(), 1}, at);
+            of, {initialized.data(), 1}, at,
+            InitializationRules::SubobjectsOf::Written, f);
         !rest)
         return rest;
     /* (the members' default member initializers are in it: [expr.const]/13) */
@@ -308,7 +309,8 @@ Checked SpecialMemberRules::define_inherited(Function f)
                     return used;
     f.set_member_initializers(context, {initialized.data(), 1},
                               {values.data(), 1});
-    if (Checked bound = SourceLocationRules(context).bind_constructor(f);
+    if (Checked bound =
+            SourceLocationRules(context).bind_constructor(f, f.where());
         !bound)
         return bound;
     f.define(context, new (context) CompoundNode(at, none), named,

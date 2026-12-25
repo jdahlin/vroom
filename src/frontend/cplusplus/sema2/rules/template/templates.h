@@ -868,6 +868,9 @@ class TemplateRules
     /* [temp.arg.explicit]/7: P names a parameter in a deduced context
        that is not specified */
     bool names_undeduced(Type p, const ScratchFrame<Deduced> &deduced) const;
+    /* ... a function's parameter names specified ones and no other */
+    bool names_specified_alone(const TemplateArgument &parameter,
+                               const ScratchFrame<Deduced> &deduced) const;
     bool deduce_from_argument(Type parameter, Expression argument,
                               ScratchFrame<Deduced> &deduced);
     /* [temp.deduct.call]/4.3: P against A, a class or a pointer to one, or
@@ -1006,9 +1009,6 @@ class Substitution
     /* what failed in the declaration-statement last made: initializers
        alone, its variables declared */
     bool only_initializers = false;
-    /* [temp.dep.candidate]/1: of a body: the first declaration after the
-       pattern's definition */
-    Optional<DeclarationIndex> definition;
     /* a sizeof... stays as the pattern writes it
        (TemplateRules::alias_as_written) */
     bool keeps_pack_counts = false;
@@ -1301,7 +1301,7 @@ class Substitution
   private:
     Checked operand_of_list(Expression operand, ScratchFrame<Expression> &made);
     Analysed<Expression> fold(Expression pattern);
-    Analysed<Expression> folded(Location at, FoldOperator operation,
+    Analysed<Expression> folded(Expression pattern, FoldOperator operation,
                                 Expression left, Expression right);
     Analysed<Expression> pack_count(Expression pattern);
     Analysed<Expression> dependent(Expression pattern,

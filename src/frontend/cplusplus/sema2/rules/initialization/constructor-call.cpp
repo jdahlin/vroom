@@ -79,7 +79,9 @@ Checked InitializationRules::object_made(Location at, Class c)
     bool member = entity.default_member ||
                   (entity.destination && entity.destination->as_class() == c);
     ObjectUse use = ObjectUse::MadeAndDestroyed;
-    if (allocated)
+    /* [stmt.return]/2: ... nor does a return statement the object it
+       initializes, which its caller has ([impl.clang]) */
+    if (allocated || (entity.returned && *entity.returned == c))
         use = ObjectUse::Made;
     if (!context.within.unevaluated && !elsewhere && !member)
         context.mark_constructed(c, at, use);
@@ -571,34 +573,32 @@ Checked InitializationRules::use_default_constructor(Class c, Location at)
     return ConstantExpressionRules(context).immediate_default(at, c);
 }
 
+/* where the implicit default constructor of `c`, or one defaulted on its
+   first declaration, is */
+static Location implicit_constructor_at(Class c)
+{
+    Location where = Declaration(c).where();
+    for (Declaration d : c.members())
+        if (auto f = d.as_function(); f && f->name().is_constructor() &&
+                                      f->is_defaulted() &&
+                                      f->parameters().empty())
+            where = f->where();
+    return where;
+}
+
 Checked InitializationRules::define_default_constructor(Class c, Location at)
 {
-    if (!context.mark_default_constructed(c)) {
-        /* [ext:clang_source_location]: one call serves every subobject, but
-           its builtins name each one's place */
-        auto construction = c.default_construction();
-        if (construction &&
-            SourceLocationRules(context).names_place(*construction))
-            return context.not_yet(at, "ext:clang_source_location",
-                                   "a source location default argument of a "
-                                   "subobject's default constructor");
+    if (!context.mark_default_constructed(c))
         return done;
-    }
     if (c.default_constructor_is_implicit()) {
         if (c.has_trivial_default_constructor())
             return done;
         if (Checked known = implicit_exception_known(c, at); !known)
             return known;
-        Checked made =
-            default_initialize_subobjects(c, {}, at, SubobjectsOf::Implicit);
-        Location where = Declaration(c).where();
-        for (Declaration d : c.members())
-            if (auto f = d.as_function(); f && f->name().is_constructor() &&
-                                          f->is_defaulted() &&
-                                          f->parameters().empty())
-                where = f->where();
+        Checked made = default_initialize_subobjects(
+            c, {}, at, SubobjectsOf::Implicit, {});
         if (made)
-            defaults_outlive(c, where, at);
+            defaults_outlive(c, implicit_constructor_at(c), at);
         return made;
     }
     auto constructor =
@@ -609,7 +609,7 @@ Checked InitializationRules::define_default_constructor(Class c, Location at)
         return defined;
     if (constructor->is_defaulted()) {
         if (Checked made = default_initialize_subobjects(
-                c, {}, at, SubobjectsOf::Implicit);
+                c, {}, at, SubobjectsOf::Implicit, *constructor);
             !made)
             return made;
         defaults_outlive(c, constructor->where(), at);
@@ -790,7 +790,7 @@ void InitializationRules::defaults_outlive(Class of, Location at, Location use)
    does not name, nor a default member initializer initializes */
 Checked InitializationRules::default_initialize_subobjects(
     Class of, CheckedSpan<const Declaration> initialized, Location at,
-    SubobjectsOf constructor)
+    SubobjectsOf subobjects, Optional<Function> constructor)
 {
     for (Declaration d : of.members())
         if (auto member = d.as_data_member();
@@ -799,7 +799,8 @@ Checked InitializationRules::default_initialize_subobjects(
                     TemplateRules(context).member_initializer(*member);
                 !used)
                 return used;
-    ScratchFrame<Class> made(context.scratch);
+    /* (a base class, a data member) */
+    ScratchFrame<Declaration> made(context.scratch);
     for (BaseClass base : of.bases())
         if (!named_in(initialized, base.base))
             made.append(base.base);
@@ -816,22 +817,35 @@ Checked InitializationRules::default_initialize_subobjects(
         /* [class.union.anon]/1: its members are the class's */
         if (auto inner = member->anonymous_class()) {
             if (Checked used = default_initialize_subobjects(
-                    *inner, initialized, at, constructor);
+                    *inner, initialized, at, subobjects, constructor);
                 !used)
                 return used;
             continue;
         }
-        if (auto inner = member->type().element_type().as_class())
-            made.append(*inner);
+        if (member->type().element_type().as_class())
+            made.append(d);
     }
-    for (Class c : made) {
+    bool implicit = subobjects == SubobjectsOf::Implicit;
+    Location named_at = at;
+    if (implicit && constructor)
+        named_at = constructor->where();
+    else if (implicit)
+        named_at = implicit_constructor_at(of);
+    for (Declaration subobject : made) {
+        auto c = subobject.as_class();
+        if (auto member = subobject.as_data_member())
+            c = member->type().element_type().as_class();
         Checked used = done;
-        if (constructor == SubobjectsOf::Implicit)
-            used = define_default_constructor(c, at);
+        if (implicit)
+            used = define_default_constructor(*c, at);
         else
-            used = use_default_constructor(c, at);
+            used = use_default_constructor(*c, at);
         if (!used)
             return used;
+        if (Checked bound = SourceLocationRules(context).bind_construction(
+                subobject, *c, of, constructor, implicit, named_at);
+            !bound)
+            return bound;
     }
     return done;
 }
@@ -960,6 +974,9 @@ Analysed<Expression> InitializationRules::user_converted(Class c,
                                   "invokes a deleted function",
                                   initializer.type(), destination);
     }
+    /* (before C++17 a temporary, which the returned object is moved from) */
+    if (!context.has(LanguageFeature::GuaranteedCopyElision))
+        entity.returned = none_value;
     if (Checked checked = object_made(initializer.where(), c); !checked)
         return checked.failure();
     if (Checked defined = use_constructor(constructor, initializer.where());
@@ -1070,15 +1087,21 @@ InitializationRules::class_list_initialize(Class c, Expression list, bool copy)
     if (written)
         at = context.location(written);
     ScratchFrame<Expression> arguments(context.scratch);
-    if (list.argument_count() == 0 &&
-        (!c.has_constructors() || c.default_constructor())) {
+    /* (one that inherits constructors has its own default constructor,
+       [class.default.ctor]/1) */
+    if (list.argument_count() == 0) {
+        /* (a specialization of a constructor template, or one of several) */
+        auto constructor =
+            SpecialMemberRules(context).selected_default_constructor(c);
+        if (!constructor && !c.has_several_default_constructors())
+            constructor = c.default_constructor();
         /* [over.match.list]/1, as below */
-        if (auto constructor = c.default_constructor();
-            copy && constructor && constructor->is_explicit())
+        if (copy && constructor && constructor->is_explicit())
             return context.ill_formed(at, "over.match.list",
                                       "chosen constructor is explicit in "
                                       "copy-initialization");
-        return value_initialize(Type::of_class(c), at);
+        if (constructor || c.default_constructor_is_implicit())
+            return value_initialize(Type::of_class(c), at);
     }
     /* [over.match.list]/1: "overload resolution selects the constructor in
        two phases" */

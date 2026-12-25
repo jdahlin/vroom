@@ -114,6 +114,17 @@ bool ConversionSequenceRules::function_pointer_convertible(Type from, Type to)
            context.pointer_to_throwing(*function) == to.unqualified();
 }
 
+/* [over.ics.ref]/2: a reference to a pointer that may be bound to a temporary
+   is bound to the pointer the argument is converted to; else `to` */
+static Type converted_target(Type to)
+{
+    auto reference = to.as_reference();
+    if (reference && reference->referred().as_pointer() &&
+        (!reference->is_lvalue() || reference->referred().is_const()))
+        return reference->referred();
+    return to;
+}
+
 /* [temp.inst]/2: a class is completed ("implicitly instantiated") where
    "the completeness of the class type affects the semantics of the
    program": a conversion between two classes (derived to base, through
@@ -124,6 +135,7 @@ bool ConversionSequenceRules::function_pointer_convertible(Type from, Type to)
 Checked ConversionSequenceRules::complete_inspected(Type from, Type to,
                                                     Location at)
 {
+    to = converted_target(to);
     bool through_pointer = static_cast<bool>(to.as_pointer());
     Optional<Class> target;
     if (auto pointer = to.as_pointer())
@@ -198,7 +210,7 @@ Analysed<Sequence> ConversionSequenceRules::implicit(Expression argument,
        it is the argument's or a base of it */
     Checked made = done;
     if (!user_defined && argument.kind() != ExpressionKind::BracedList &&
-        !parameter.as_pointer())
+        !converted_target(parameter).as_pointer())
         made =
             TemplateRules(context).complete(argument.type(), argument.where());
     else

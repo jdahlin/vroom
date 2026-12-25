@@ -4950,6 +4950,31 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
     case cc::CcBuiltinAssume:
     case cc::CcBuiltinIsConstantEvaluated:
         return codegen_value_constant(0);
+    case cc::CcBuiltinClearCache: {
+        /* (as clang: libgcc's function, and nothing on x86-64, whose
+           instruction cache follows what is written) */
+        if (CODEGEN_IS_X64(c)) {
+            for (uint32_t i = 0; i < 2; i++) {
+                CodegenValue v = walk_value_emit_t<Target>(e, arg[i]);
+                walk_value_free_t<Target>(e, &v);
+            }
+            return codegen_value_none();
+        }
+        std::array<WalkArgument, 2> passed;
+        em_abi(e, 0);
+        for (uint32_t i = 0; i < 2; i++) {
+            Target::op_classify(e, N(arg[i])->ty, &passed[i], false);
+            walk_argument_slot_store_t<Target>(
+                e, &passed[i], N(arg[i])->ty,
+                walk_value_emit_t<Target>(e, arg[i]));
+        }
+        e->has_calls = true;
+        em_abi(e, 0);
+        Target::op_call(e, CODEGEN_FIXED_REFERENCE(CodegenLibraryClearCache),
+                        nullptr, passed.data(), 2, false, nullptr,
+                        codegen_type_primitive(cc::AstTypeVoid));
+        return codegen_value_none();
+    }
     case cc::CcBuiltinPrefetch: {
         CodegenValue v = walk_value_emit_t<Target>(e, arg[0]);
 

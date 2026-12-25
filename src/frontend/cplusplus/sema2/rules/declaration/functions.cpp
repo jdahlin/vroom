@@ -265,6 +265,10 @@ FunctionRules::same_function(const WrittenFunction &written,
        enumeration's */
     if (previous.as_class() || previous.as_enumeration())
         return different;
+    /* [namespace.udecl]/14: functions of a dependent base beside it, which
+       it hides or overloads once they are known */
+    if (previous.as_base_using())
+        return different;
     /* [temp.over.link]/1: a function and a function template of one
        name are always two, overloads of each other */
     if (auto earlier = previous.as_template())

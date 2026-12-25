@@ -51,7 +51,8 @@ Substitution::looked_up_member(ScopedMember member, Location at)
     Optional<Class> of = member.of;
     if (member.address)
         of = none_value;
-    if (!found->empty())
+    /* [class.access.base]/5: E::e is named in no class */
+    if (!found->empty() && member.of)
         if (Checked checked = ExpressionRules(context).qualified_member_access(
                 at, *found, of);
             !checked)

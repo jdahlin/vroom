@@ -1281,6 +1281,56 @@ Value FunctionBuilder::offset(Value p, int64_t bytes)
     return offset(p, integer(vir::Type::I64, bytes));
 }
 
+/* the number of bytes a pointer moves by, when it is known: a constant, a
+   subscript's index times the size of its element */
+bool FunctionBuilder::constant_offset(Value v, uint64_t &bytes) const
+{
+    const vir::Insn &in = f->insns[v.id];
+    if (in.op == vir::Op::Ext) {
+        if (!constant_bits({in.a, f->insns[in.a].type}, bytes))
+            return false;
+        uint32_t unused = 64 - (8u << (in.flags & 3));
+        bytes <<= unused;
+        if (in.flags & vir::VirInsnFlagMs)
+            bytes =
+                static_cast<uint64_t>(static_cast<int64_t>(bytes) >> unused);
+        else
+            bytes >>= unused;
+        return true;
+    }
+    if (in.op != vir::Op::Mul)
+        return constant_bits(v, bytes);
+    uint64_t index = 0, size = 0;
+    if (!constant_offset({in.a, in.type}, index) ||
+        !constant_offset({in.b, in.type}, size))
+        return false;
+    bytes = index * size;
+    return true;
+}
+
+Value FunctionBuilder::constant_address(Value p) const
+{
+    uint64_t bytes = 0;
+    uint32_t base = p.id;
+
+    while (f->insns[base].op == vir::Op::Ptradd) {
+        uint64_t added = 0;
+        if (!constant_offset({f->insns[base].b, vir::Type::I64}, added))
+            return p;
+        bytes += added;
+        base = f->insns[base].a;
+    }
+    const vir::Insn at = f->insns[base];
+    if (base == p.id ||
+        (at.op != vir::Op::Slotaddr && at.op != vir::Op::Symaddr))
+        return p;
+    bytes += uint64_t{at.c} << 32 | at.b;
+    return {vir::constant_add(f, at.op, vir::Type::Ptr, at.a,
+                              static_cast<uint32_t>(bytes),
+                              static_cast<uint32_t>(bytes >> 32)),
+            vir::Type::Ptr};
+}
+
 Value FunctionBuilder::difference(Value a, Value b)
 {
     return emit<vir::Op::Psub>(0, a, b);

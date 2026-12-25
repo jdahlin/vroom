@@ -194,6 +194,8 @@ Analysed<bool> RangeForRules::ends_wait(Expression initializer)
             Optional<Function> f = d.as_function();
             if (auto t = d.as_template(); t && t->pattern())
                 f = t->pattern()->as_function();
+            /* ([namespace.udecl]/20: what a dependent base has of it) */
+            waits = waits || d.as_base_using();
             if (!f || !f->is_templated())
                 continue;
             /* ([temp.dep.type]/9: a class of the current instantiation is

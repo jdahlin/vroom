@@ -41,7 +41,8 @@ static Optional<Class> member_class(Declaration member)
 DeferredAccessCheck::DeferredAccessCheck(Context &context)
     : context(context), used_by(context.used_by, {}),
       deferring(context.defer_access, true),
-      first(context.head_access.value_or(context.deferred_access.size()))
+      first(context.head_access.value_or(context.deferred_access.size())),
+      own(context.deferred_access.size())
 {
     context.head_access = none_value;
 }
@@ -54,7 +55,7 @@ void DeferredAccessCheck::collected()
 void DeferredAccessCheck::waived()
 {
     collected();
-    context.deferred_access.resize(first);
+    context.deferred_access.resize(own);
 }
 
 DeferredAccessCheck::~DeferredAccessCheck()

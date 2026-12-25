@@ -1,0 +1,19 @@
+sema2-access-in-head-of-partial-specialization.cpp:11:37: error: 'number' is a private member of 'Closed' [class.access]
+   11 | template <class T, decltype(Closed::number) N> struct Primary<T *, N> {
+      |                                     ^
+sema2-access-in-head-of-partial-specialization.cpp:5:26: note: implicitly declared private here
+    5 |     static constexpr int number = 1;
+      |                          ^
+sema2-access-in-head-of-partial-specialization.cpp:17:38: error: 'Inner' is a private member of 'Closed' [class.access]
+   17 | template <class T, class U = Closed::Inner> struct Third;
+      |                                      ^
+sema2-access-in-head-of-partial-specialization.cpp:6:12: note: implicitly declared private here
+    6 |     struct Inner {
+      |            ^
+sema2-access-in-head-of-partial-specialization.cpp:18:37: error: 'number' is a private member of 'Closed' [class.access]
+   18 | template <class T, decltype(Closed::number) N> struct Fourth;
+      |                                     ^
+sema2-access-in-head-of-partial-specialization.cpp:5:26: note: implicitly declared private here
+    5 |     static constexpr int number = 1;
+      |                          ^
+3 errors generated.
