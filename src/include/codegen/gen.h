@@ -476,8 +476,10 @@ class FunctionBuilder
     Words shift_words(bool left, bool is_signed, Words x, Value count);
     /* ... of three operands (vir::Op::X86Dot), flag naming which */
     Value x86_dot(vir::Type t, uint32_t flag, Value a, Value b, Value c);
-    /* a lane loaded from base plus each lane of indices (vir::Op::X86Gather) */
-    Value x86_gather(vir::Type t, Value indices, Value base, uint32_t code);
+    /* a lane loaded from base plus each lane of indices (vir::Op::X86Gather); with a mask, the
+       lanes it leaves out are source's */
+    Value x86_gather(vir::Type t, uint32_t flags, Value indices, Value base,
+                     Value source = {}, Value mask = {});
     /* v is a constant of the function (an address of a slot or symbol, a
        number): a landing pad may read it where it stands */
     bool is_constant(Value v) const;

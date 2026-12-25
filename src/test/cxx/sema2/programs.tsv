@@ -1420,6 +1420,7 @@ functional-cast-braced-constructor-template	compiles
 functional-cast-overload-target	compiles
 functional-cast-reference	compiles
 functional-cast-through-conversion-function	compiles
+gathers-by-mask	compiles
 generic-lambda-auto-pack	compiles
 generic-lambda-default-argument-in-specialization	compiles
 generic-lambda-discriminator	compiles

@@ -806,6 +806,54 @@ bool lanes_again(Operators &operators, uint32_t q)
     return replace(operators, q, lanes);
 }
 
+/* v is a vector of zeros */
+bool is_zero_vector(const vir::Function *f, uint32_t v)
+{
+    while (f->insns[v].op == vir::Op::Bitcast)
+        v = f->insns[v].a;
+    const vir::Insn &in = f->insns[v];
+    const vir::Insn &lane = f->insns[in.a];
+
+    return in.op == vir::Op::Vsplat &&
+           (lane.op == vir::Op::Iconst || lane.op == vir::Op::Fconst) &&
+           !lane.b && !lane.c;
+}
+
+/* every bit of vector v is set: a constant, or zeros compared for being equal */
+bool is_all_ones(const vir::Function *f, uint32_t v)
+{
+    while (f->insns[v].op == vir::Op::Bitcast)
+        v = f->insns[v].a;
+    const vir::Insn &in = f->insns[v];
+    int64_t k = 0;
+
+    if (in.op == vir::Op::Vsplat)
+        return integer_constant(f, in.a, &k) && k == -1;
+    return in.op == vir::Op::X86 && (in.c & X64X86Immediate) &&
+           (in.c >> 16 & 0xff) == 0 &&
+           (is_compare(in, "cmpps") || is_compare(in, "cmppd")) &&
+           is_zero_vector(f, in.a) && is_zero_vector(f, in.b);
+}
+
+/* a gather by a mask of all ones loads every lane, and a blend by one takes them all */
+bool all_ones_masked(Operators &operators, uint32_t q)
+{
+    vir::Insn &in = operators.f->insns[q];
+
+    if (in.op == vir::Op::X86GatherMask) {
+        if (!is_all_ones(operators.f, in.c))
+            return false;
+        operators.uses[in.c]--;
+        in.op = vir::Op::X86Gather;
+        in.c = 0;
+        return true;
+    }
+    return in.op == vir::Op::X86Dot &&
+           (in.flags &
+            (vir::VirInsnFlagDotBlend | vir::VirInsnFlagDotBlendPd)) &&
+           is_all_ones(operators.f, in.c) && replace(operators, q, in.b);
+}
+
 /* a blend by a mask register's bits (above) */
 bool blend_by_lanes(Operators &operators, uint32_t q)
 {
@@ -1169,6 +1217,7 @@ static bool operators_combine(vir::Function *f, bool sse41, uint64_t *changes)
         }
     for (uint32_t q = f->constant_count; q < f->insn_count; q++)
         if (floats_join(operators, q) || blend_by_lanes(operators, q) ||
+            all_ones_masked(operators, q) ||
             float_minmax_combine(operators, q) ||
             lane_minmax_combine(operators, q))
             changed++;
