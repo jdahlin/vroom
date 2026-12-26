@@ -332,7 +332,8 @@ Value FunctionLowering::evaluate_associated(Expression *e, Value into)
     Type *t = e->type;
     Type *own = program.implementation_of(e->callee);
     if (!own) {
-        unit.error(e->at, "E0223", "ambiguous associated constant");
+        if (!unit.errors)
+            unit.error(e->at, "E0223", "ambiguous associated constant");
         return anything(t, into);
     }
     if (own->arguments.empty())

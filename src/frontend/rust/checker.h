@@ -153,6 +153,7 @@ class Checker
     /* what an impl of a trait declares against the trait */
     void check_impl(Impl &i);
     void check_coherence(Impl &i);
+    void check_all_given(const Impl *i);
     void check_derives(Adt &a);
     void check_union(Adt &a);
     void check_generics(const Generics &of, const Module &in);
@@ -245,9 +246,15 @@ class Checker
     bool check_comparison(Expression *e);
     bool check_right_operand(Expression *e, const Trait &t, Type *left);
     void require_coherent(Impl &i);
+    void lacks_item(const Impl &i, Name name);
+    bool adds_order(const Impl &i, const Adt &a) const;
+    void check_unspecialized(Impl &i);
+    void refuse_requirement(const Impl &i, Location at);
+    bool check_orphan(const Impl &i, const TraitRef &from);
+    bool check_automatic(const Impl &i, const Type &self);
+    void check_overlaps(Impl &i, const Type &self, bool is_allowed);
     bool check_implementer(const Impl &i, Type *self);
     bool may_be_copy(Location at, Type *t);
-    Type *inside_fundamental(Type *t) const;
     /* t is known at last: a place or a result of it has a size */
     bool require_size(Location at, Type *t);
     bool require_parts(Location at, Type *t);

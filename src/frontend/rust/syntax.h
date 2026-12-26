@@ -1007,13 +1007,22 @@ struct Representation {
     bool is_simd = false; /* repr(simd): lanes, in one field, an array */
 };
 
+/* a trait where #[derive(...)] names it */
+struct Derived {
+    uint32_t flag = 0;
+    Location at;
+};
+
 struct Adt {
     Name name;
     Location at;
+    List<Derived> derived;
     Module *module = nullptr;
     Visibility visibility;
     bool is_enum = false;
     bool is_union = false;
+    /* #[fundamental]: of a type of this crate, it is this crate's too */
+    bool is_fundamental = false;
     /* core's NonNull: Option<it> needs no tag */
     bool is_never_null = false;
     /* ... or what its one field may be */
@@ -1036,6 +1045,13 @@ struct Adt {
     codegen::gen::Scalar tag = codegen::gen::Scalar::U8;
     /* repr(i128): two words are its tag, and `tag` is of what variant that is */
     bool has_wide_tag = false;
+    Location derived_at(uint32_t flag) const
+    {
+        for (const Derived &one : derived)
+            if (one.flag == flag)
+                return one.at;
+        return at;
+    }
 };
 
 /* An associated constant's value may differ by its impl's arguments: it is a
@@ -1131,6 +1147,7 @@ struct Trait {
     bool is_alias = false;       /* `trait A = B + C;` */
     Trait *stands_for = nullptr; /* the library's (Module::has_own_core) */
     bool may_overlap = false;    /* #[marker]: a type may have several impls */
+    bool is_built_in = false;    /* only the compiler says what has it */
     bool is_incoherent = false;  /* its impls may not all be there */
     /* one of its impls is general (Impl::is_default) */
     bool is_specialized = false;
@@ -1157,6 +1174,7 @@ struct Impl {
     /* `default impl`: only items for the more special ones */
     bool is_partial = false;
     bool is_negative = false; /* impl !A for B: in Unit::refusals */
+    bool is_derived = false;  /* written for a #[derive(...)] */
     /* it names a type of a file of core that is not there yet */
     bool names_missing = false;
     /* the type and the trait's arguments, once converted, if there are no

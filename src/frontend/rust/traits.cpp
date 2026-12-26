@@ -39,7 +39,7 @@ bool Program::parts_satisfy(Type *t, const Trait &trait, uint32_t derive)
     return all_do;
 }
 
-static bool is_primitive(const Type &t)
+bool is_primitive(const Type &t)
 {
     switch (t.kind) {
     case Type::Kind::Bool:
@@ -299,6 +299,24 @@ static bool declares_type(const Trait &t, Name name)
     return alias_in(t, name);
 }
 
+/* t or a supertrait of it declares the type */
+bool Program::has_type(const Trait &t, Name name)
+{
+    constexpr uint32_t deepest = 100;
+    if (declares_type(t, name))
+        return true;
+    if (depth > deepest)
+        return false;
+    depth++;
+    bool found = false;
+    for (const Path *super : t.supertraits) {
+        const Trait *of = unit.trait_of_path(*super);
+        found = found || (of && has_type(*of, name));
+    }
+    depth--;
+    return found;
+}
+
 TraitRef Program::declaring(const TraitRef &from, Name name)
 {
     constexpr uint32_t deepest = 100;
@@ -308,9 +326,12 @@ TraitRef Program::declaring(const TraitRef &from, Name name)
         return from;
     depth++;
     TraitRef found;
-    for (const Path *super : from.trait->supertraits)
-        if (!found)
+    /* (`trait A: B + C<Self::Name>`: only B is asked) */
+    for (const Path *super : from.trait->supertraits) {
+        const Trait *of = unit.trait_of_path(*super);
+        if (!found && of && has_type(*of, name))
             found = declaring(super_ref(from, *super), name);
+    }
     depth--;
     return found;
 }
@@ -338,12 +359,15 @@ void Program::collect_bounds(const Bound &from, const Trait &wanted,
                             .count = of.arguments.count - 1},
               .self = of.self(),
               .trait = of});
-    for (const Path *super : of.trait->supertraits)
-        collect_bounds({.trait = super_ref(of, *super),
-                        .path = super,
-                        .in = in,
-                        .by = made},
-                       wanted, out);
+    for (const Path *super : of.trait->supertraits) {
+        const Trait *named = unit.trait_of_path(*super);
+        if (named && extends(*named, wanted))
+            collect_bounds({.trait = super_ref(of, *super),
+                            .path = super,
+                            .in = in,
+                            .by = made},
+                           wanted, out);
+    }
     depth--;
 }
 
@@ -458,6 +482,14 @@ Match Program::match_object(const TraitRef &wanted, Type *self, bool commits,
     return Match::One;
 }
 
+/* whether t is one name: what it means needs no trait */
+static bool is_name(const TypeSyntax &t)
+{
+    return t.kind == TypeSyntax::Kind::Path && !t.path->of &&
+           !t.path->as_trait && t.path->segments.count == 1 &&
+           !t.path->last().has_arguments;
+}
+
 Match Program::match_bounds(const TraitRef &wanted, bool commits,
                             const Bound *&by)
 {
@@ -489,7 +521,8 @@ Match Program::match_bounds(const TraitRef &wanted, bool commits,
         collect_bounds(self->opaque_syntax().bounds, self, *self->bounds_in,
                        *wanted.trait, bounds);
     }
-    /* (a predicate's type may need the ones before it) */
+    /* (a predicate's type may need the ones before it, and T::A one of T that
+       comes later) */
     uint32_t n = 0;
     static const Generics none;
     const Generics *outer = &none, *inner = &none;
@@ -497,9 +530,20 @@ Match Program::match_bounds(const TraitRef &wanted, bool commits,
         outer = &scope->in.outer;
         inner = &scope->in.inner;
     }
-    for (const Generics *generics : {outer, inner})
-        for (const Predicate &p : generics->predicates) {
-            if (n == scope->known_subjects && !scope->is_converting) {
+    struct Round {
+        const Generics *generics;
+        bool is_named;
+    };
+    for (const Round &round : {Round{.generics = outer, .is_named = true},
+                               Round{.generics = inner, .is_named = true},
+                               Round{.generics = outer, .is_named = false},
+                               Round{.generics = inner, .is_named = false}})
+        for (const Predicate &p : round.generics->predicates) {
+            if (is_name(*p.type) != round.is_named)
+                continue;
+            /* (what Self is may be what is being found out) */
+            if (n == scope->known_subjects && !scope->is_converting &&
+                (scope->in.self || !names_self(unit, *p.type))) {
                 scope->is_converting = true;
                 predicate_depth++;
                 scope->subjects[n] =
@@ -747,7 +791,7 @@ TraitRef Program::trait_declaring(const PathSegment &s, Name name,
 Type *Program::metadata_of(Type *t)
 {
     Type *tail = unsized_tail(t);
-    if (!tail)
+    if (!tail || (tail->is(Type::Kind::Parameter) && is_said_sized(tail)))
         return types.unit_type;
     if (!tail->is(Type::Kind::Object))
         return types.usize;
@@ -939,7 +983,11 @@ Type *Program::associated_type(const TraitRef &from, const Associated &named)
     if (!own)
         return nullptr;
     Type *result = nullptr;
-    if (project(own, named, result) != Match::Several)
+    const Match found = project(own, named, result);
+    /* (another crate may say what it is) */
+    if (found == Match::None && coherent_in)
+        return types.unknown();
+    if (found != Match::Several)
         return result;
     result = types.unknown();
     projections.append({.from = own, .named = named, .result = result});
@@ -1185,7 +1233,89 @@ bool Program::match_impl(Impl &i, const TraitRef &wanted,
     return matches;
 }
 
+/* what a trait of its own may be for, of &T, Box<T> and Pin<T>, is T */
+Type *Program::inside_fundamental(Type *t) const
+{
+    for (;;) {
+        t = TypeTable::known(t);
+        if (t->is(Type::Kind::Reference))
+            t = t->element;
+        else if (is_box(*t) || is_lang(*t, "pin") ||
+                 (t->is(Type::Kind::Adt) && t->adt->is_fundamental &&
+                  !t->arguments.empty()))
+            t = t->arguments[0];
+        else
+            return t;
+    }
+}
+
+/* whether t is the crate's */
+bool is_own_type(const Type &t, const Module &root)
+{
+    if (t.is(Type::Kind::Adt))
+        return t.adt->module->root() == &root;
+    return t.is(Type::Kind::Object) && t.trait &&
+           t.trait->module->root() == &root;
+}
+
+/* whether the impls that are there say it all: neither a crate after this one,
+   which has types that something unknown may be, nor a later version of one
+   before it may have another (reference.items.impl.trait.orphan-rule) */
+bool Program::is_knowable(const TraitRef &wanted) const
+{
+    const Trait &trait = *wanted.trait;
+    if (&trait == sized_trait || trait.marker == Marker::Callable)
+        return true;
+    bool is_own = trait.module->root() == coherent_in;
+    for (Type *argument : wanted.arguments) {
+        const Type *t = inside_fundamental(argument);
+        if (t->is(Type::Kind::Unknown))
+            return false;
+        is_own = is_own || is_own_type(*t, *coherent_in);
+    }
+    return is_own;
+}
+
+/* what is known of `wanted` where another crate may have an impl that is not
+   here: `impl !A for T` says that none has, and what does not have a trait's
+   supertraits does not have the trait */
+Match Program::satisfies_unknown(const TraitRef &wanted)
+{
+    if (TypeTable::known(wanted.self())->is_open())
+        return Match::Several;
+    for (const Path *super : wanted.trait->supertraits)
+        if (satisfies(super_ref(wanted, *super), false) == Match::None)
+            return Match::None;
+    return Match::Several;
+}
+
+/* `impl !A for T` is for it */
+bool Program::is_refused(const TraitRef &wanted)
+{
+    if (TypeTable::known(wanted.self())->is_open())
+        return false;
+    bool refuses = false;
+    for (Impl *i = wanted.trait->first_refusal; i && !refuses;
+         i = i->next_of_trait) {
+        List<Type *> arguments;
+        const size_t mark = types.mark();
+        refuses = match_impl(*i, wanted, arguments);
+        types.undo(mark);
+    }
+    return refuses;
+}
+
 bool Program::overlaps(Impl &a, Impl &b)
+{
+    coherent_in = a.module->root();
+    has_negative_coherence =
+        unit.has_feature(*coherent_in, "with_negative_coherence");
+    const bool does = may_overlap(a, b);
+    coherent_in = nullptr;
+    return does;
+}
+
+bool Program::may_overlap(Impl &a, Impl &b)
 {
     OwnedArray<Type *> unknown;
     for (uint32_t n = 0; n < a.generics.count; n++)
@@ -1299,7 +1429,7 @@ static bool is_settled(TypeTable &types, Type *t, uint32_t depth)
 /* where the answer to wanted is or is to be; null: it may still change */
 Program::Answer *Program::answer_for(const TraitRef &wanted)
 {
-    if (!matching || (scope && scope->is_converting))
+    if (!matching || coherent_in || (scope && scope->is_converting))
         return nullptr;
     uint64_t hash = address_of(wanted.trait);
     for (Type *argument : wanted.arguments) {
@@ -1677,6 +1807,10 @@ Match Program::satisfies(const TraitRef &wanted, bool commits)
         matches_cut++;
         return Match::One;
     }
+    if (coherent_in && has_negative_coherence && is_refused(wanted))
+        return Match::None;
+    if (coherent_in && !is_knowable(wanted))
+        return satisfies_unknown(wanted);
     question_depth++;
     const Match found = satisfies_itself(wanted, commits);
     question_depth--;

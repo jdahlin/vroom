@@ -783,10 +783,8 @@ Type *Program::with_parameters(Type *definition)
                     made->in.inner.predicates.count);
     made->subjects = unit.pool.list(subjects);
     if (f.impl) {
-        /* (a predicate's type may be Self, which is not known yet) */
-        made->is_converting = true;
+        made->in.self = nullptr;
         made->in.self = self_of(*f.impl, made->in);
-        made->is_converting = false;
     }
     made->in = environment_of(viewed);
     made->known_subjects = 0;

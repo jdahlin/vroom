@@ -361,8 +361,11 @@ void Parser::written_items(const OwnedArray<uint8_t> &text, Location at)
     tokens = unit.pool.list(made);
     go_to(0);
     expansions++;
+    const uint32_t before = unit.impls.size();
     while (!this->at(TokenKind::End))
         attributed_item();
+    for (uint32_t n = before; n < unit.impls.size(); n++)
+        unit.impls[n]->is_derived = true;
     leave(outside);
 }
 
@@ -382,19 +385,19 @@ void Parser::written_derives(const Adt &a, uint32_t derived,
         ImplText text(unit, a, written.conditions);
         text.begin("::core::default::Default", written.generics);
         text.add_default(*chosen);
-        written_items(text.out, a.at);
+        written_items(text.out, a.derived_at(derive::Default));
     }
     if (derived & derive::Hash) {
         ImplText text(unit, a, written.conditions);
         text.begin("::core::hash::Hash", written.generics);
         text.add_hash();
-        written_items(text.out, a.at);
+        written_items(text.out, a.derived_at(derive::Hash));
     }
     if (derived & derive::ConstParamTy) {
         ImplText text(unit, a, written.conditions);
         text.begin("::core::marker::ConstParamTy_", written.generics);
         text.add("}");
-        written_items(text.out, a.at);
+        written_items(text.out, a.derived_at(derive::ConstParamTy));
     }
     if (derived & derive::From) {
         if (a.is_enum || a.is_union || a.variants[0].fields.count != 1) {

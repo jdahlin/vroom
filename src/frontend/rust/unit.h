@@ -395,7 +395,8 @@ void parse_crate(Unit &unit, uint32_t source, Module *root);
    library has none of the name */
 Module *crate_on_demand(Unit &unit, Name name);
 /* every module's names bound to items, impls to their traits */
-void collect_items(Unit &unit);
+/* whether every module's names are known: an item may still be wrong */
+bool collect_items(Unit &unit);
 
 /* the type is Self::name, or made of it (objects.cpp) */
 bool names_own_type(const Unit &unit, const TypeSyntax *t, Name name);

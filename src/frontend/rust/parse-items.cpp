@@ -347,6 +347,15 @@ void Parser::skip_library_path()
     }
 }
 
+List<Derived> Parser::with_derived(List<Derived> before, Derived last)
+{
+    OwnedArray<Derived> all;
+    for (const Derived &one : before)
+        all.append(one);
+    all.append(last);
+    return unit.pool.list(all);
+}
+
 void Parser::derive_list(Attributes &given)
 {
     expect(TokenKind::LeftParenthesis);
@@ -372,6 +381,8 @@ void Parser::derive_list(Attributes &given)
         /* (the stand-in for core has no Hash) */
         if (found && (found->flag != derive::Hash || unit.alloc)) {
             given.derives |= found->flag;
+            given.derived = with_derived(
+                given.derived, {.flag = found->flag, .at = current.at});
         } else if (!scope->in_core) {
             unsupported("deriving this trait");
             return;
@@ -648,6 +659,10 @@ void Parser::attribute(Attributes &given)
         skip_attribute_arguments();
     } else if (unit.is_named(name, "marker")) {
         given.may_overlap = true;
+    } else if (unit.is_named(name, "rustc_deny_explicit_impl")) {
+        given.is_built_in = true;
+    } else if (unit.is_named(name, "fundamental")) {
+        given.is_fundamental = true;
     } else if (unit.is_named(name, "pointee")) {
         given.is_pointee = true;
     } else if (unit.is_named(name, "rustc_dump_variances")) {
@@ -2054,9 +2069,11 @@ void Parser::structure(Visibility visible, const Attributes &given,
     a->module = scope;
     a->visibility = visible;
     a->derives = given.derives & ~derive::written;
+    a->derived = given.derived;
     a->is_union = is_union;
     a->representation = given.representation;
     a->is_never_null = given.is_never_null;
+    a->is_fundamental = given.is_fundamental;
     a->at = current.at;
     if (a->representation.packed && a->representation.align > 1)
         unit.error(a->at, "E0587",
@@ -2104,6 +2121,7 @@ void Parser::enumeration(Visibility visible, const Attributes &given)
     a->module = scope;
     a->visibility = visible;
     a->derives = given.derives & ~derive::written;
+    a->derived = given.derived;
     a->is_enum = true;
     a->representation = given.representation;
     a->at = current.at;
@@ -2215,6 +2233,7 @@ Alias *Parser::alias(bool declared_only, Visibility visible)
         OwnedArray<Predicate> *implied = &of_generic;
         if (a->generics.empty() && of_types)
             implied = of_types;
+        a->may_be_unsized = scope->root()->has_no_implicit_bounds;
         if (take(TokenKind::Colon)) {
             bounds_of(subject, a->bounds, a->may_be_unsized, *implied);
             a->outlives = bound_lifetimes;
@@ -2783,6 +2802,7 @@ void Parser::trait(Visibility visible, const Attributes &given)
     t->types = unit.pool.list(members.types);
     t->constants = unit.pool.list(members.constants);
     t->may_overlap = given.may_overlap;
+    t->is_built_in = given.is_built_in;
     unit.traits.append(t);
     if (given.lang && scope->root()->has_own_core)
         t->stands_for = unit.lang_trait(given.lang);

@@ -236,6 +236,7 @@ class Program
     /* ... anywhere: null if it is not known, or a function's own */
     Type *revealed_type(Type *opaque);
     /* `from`, or its supertrait that has the type */
+    bool has_type(const Trait &t, Name name);
     TraitRef declaring(const TraitRef &from, Name name);
     /* what a trait's `fn f() -> impl A` gives, by the impl's; null: it is not
        known which, or it is the trait's */
@@ -247,6 +248,10 @@ class Program
     const Environment *kept(const Environment &in);
     /* what is being checked */
     Checker *checker = nullptr;
+    /* the crate whose impls are held against each other */
+    const Module *coherent_in = nullptr;
+    /* ... an `impl !A for T` there says that T never has A */
+    bool has_negative_coherence = false;
     Type *opened_result(const Function &f, Environment &in);
     /* what <T as Trait>::Name stands for */
     Type *projected(const TypeParameter &p);
@@ -359,6 +364,11 @@ class Program
     Match find_impl(const TraitRef &wanted, bool commits, FoundImpl &out);
     /* a type may have the trait by both impls */
     bool overlaps(Impl &a, Impl &b);
+    bool may_overlap(Impl &a, Impl &b);
+    bool is_knowable(const TraitRef &wanted) const;
+    bool is_refused(const TraitRef &wanted);
+    Match satisfies_unknown(const TraitRef &wanted);
+    Type *inside_fundamental(Type *t) const;
     bool is_same_header(Impl &a, Impl &b);
     bool is_part_of(Impl &a, Impl &b);
     void add_implied(const List<Predicate> &all, Type *self,
@@ -696,6 +706,13 @@ class Program
     const Layout &assumed_layout(const Type &t);
     Layout *coroutine_layout(Type *t);
 };
+
+/* whether syntax names Self, or a type of it */
+bool names_self(const Unit &unit, const TypeSyntax &syntax);
+/* whether t is of the crate */
+bool is_own_type(const Type &t, const Module &root);
+/* a number, bool, char, pointer or function */
+bool is_primitive(const Type &t);
 
 } // namespace rust
 #endif

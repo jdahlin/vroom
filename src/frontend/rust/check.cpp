@@ -297,21 +297,6 @@ void Checker::check_impl_function(const Impl &i, Function *own,
                unit.length_of(i.trait->name), unit.text_of(i.trait->name));
 }
 
-/* what t is as to whose it is: &A, Box<A> and Pin<A> are A's
-   (reference.items.impl.trait.fundamental) */
-Type *Checker::inside_fundamental(Type *t) const
-{
-    for (;;) {
-        t = TypeTable::known(t);
-        if (t->is(Type::Kind::Reference))
-            t = t->element;
-        else if (program.is_box(*t) || program.is_lang(*t, "pin"))
-            t = t->arguments[0];
-        else
-            return t;
-    }
-}
-
 /* whether an impl of one of core's traits that say something about the type
    itself may be for self: Drop, Copy, Send, Sync and other auto traits
    (reference.special-types-traits) */
@@ -325,14 +310,8 @@ bool Checker::check_implementer(const Impl &i, Type *self)
                    "structs, enums, and unions");
         return false;
     }
-    if (i.trait->marker == Marker::Always && !is_own) {
-        unit.error(i.at, "E0321",
-                   "`%.*s` can only be implemented for a struct, enum or union "
-                   "of this crate",
-                   unit.length_of(i.trait->name), unit.text_of(i.trait->name));
-        return false;
-    }
-    if (i.trait != program.copy_trait)
+    if (i.trait != program.copy_trait || is_primitive(*self) ||
+        (self->is(Type::Kind::Reference) && !self->is_mutable))
         return true;
     if (!self->is(Type::Kind::Adt)) {
         unit.error(i.self_type->at, "E0206",
@@ -378,79 +357,155 @@ void Checker::check_coherence(Impl &i)
     i.trait->is_incoherent = i.trait->is_incoherent || unit.errors != errors;
 }
 
+/* the traits whose derived impl is not written: Adt::derives has them */
+struct DerivedTrait {
+    uint32_t flag;
+    Trait *Program::*trait;
+};
+static constexpr auto derived_traits = std::to_array<DerivedTrait>({
+    {.flag = derive::Debug, .trait = &Program::debug_trait},
+    {.flag = derive::Clone, .trait = &Program::clone_trait},
+    {.flag = derive::Copy, .trait = &Program::copy_trait},
+    {.flag = derive::PartialEq, .trait = &Program::equal_trait},
+    {.flag = derive::Eq, .trait = &Program::total_trait},
+    {.flag = derive::PartialOrd, .trait = &Program::compare_trait},
+    {.flag = derive::Ord, .trait = &Program::order_trait},
+});
+
 void Checker::require_coherent(Impl &i)
 {
-    if (i.trait->module->in_core) {
-        OwnedArray<Type *> unknown;
-        for (uint32_t n = 0; n < i.generics.count; n++)
-            unknown.append(types.unknown());
-        Environment in{
-            .outer = i.generics,
-            .arguments = {.items = unknown.data(), .count = i.generics.count},
-            .module = i.module};
-        in.self = program.self_of(i, in);
-        in.trait = program.convert_trait(*i.trait_path, in.self, in, false);
-        bool is_own = false, is_open = false;
-        for (Type *t : in.trait.arguments) {
-            t = inside_fundamental(t);
-            is_open = is_open || (t->is(Type::Kind::Unknown) && !is_own);
-            const Module *home = nullptr;
-            if (t->is(Type::Kind::Adt))
-                home = t->adt->module;
-            else if (t->is(Type::Kind::Object) && t->trait)
-                home = t->trait->module;
-            is_own = is_own || (home && !is_open && !home->in_core);
-        }
-        if (is_open)
-            unit.error(i.at, "E0210",
-                       "a type parameter must be used as an argument of a type "
-                       "of this crate");
-        else if (!is_own)
-            unit.error(i.at, "E0117",
-                       "only traits defined in the current crate can be "
-                       "implemented for types defined outside of it");
-        if (is_open || !is_own)
-            return;
-        Type *self = TypeTable::known(in.self);
-        if (!check_implementer(i, self))
-            return;
-        if (i.trait == program.copy_trait && self->is(Type::Kind::Adt) &&
-            (self->adt->derives & derive::Copy)) {
-            unit.error(i.at, "E0119",
-                       "conflicting implementations of trait `Copy`");
-            return;
-        }
-    }
-    const Type *self = nullptr;
-    if (i.generics.empty())
-        self = TypeTable::known(program.self_of(i, {.module = i.module}));
-    if (self && self->is(Type::Kind::Object) && self->trait &&
-        program.extends(*self->trait, *i.trait)) {
+    OwnedArray<Type *> unknown;
+    for (uint32_t n = 0; n < i.generics.count; n++)
+        unknown.append(types.unknown());
+    Environment in{
+        .outer = i.generics,
+        .arguments = {.items = unknown.data(), .count = i.generics.count},
+        .module = i.module};
+    in.self = program.self_of(i, in);
+    in.trait = program.convert_trait(*i.trait_path, in.self, in, false);
+    if (!in.trait)
+        return;
+    Type *self = TypeTable::known(in.self);
+    if (self->is(Type::Kind::Object) && self->trait &&
+        program.extends(*self->trait, *i.trait))
         unit.error(i.at, "E0371",
                    "the object type automatically implements the trait `%.*s`",
                    unit.length_of(i.trait->name), unit.text_of(i.trait->name));
+    if (i.trait->is_built_in)
+        unit.error(i.at, "E0322",
+                   "explicit impls for the `%.*s` trait are not permitted",
+                   unit.length_of(i.trait->name), unit.text_of(i.trait->name));
+    const bool is_allowed =
+        check_orphan(i, in.trait) && check_automatic(i, *self);
+    if (!i.is_negative && !check_implementer(i, self))
         return;
+    check_overlaps(i, *self, is_allowed);
+    if (!is_allowed)
+        return;
+    if ((i.is_negative && i.trait->marker == Marker::Always) ||
+        (!i.is_negative && i.trait == program.drop_trait))
+        check_unspecialized(i);
+    if (!i.is_negative && i.trait == program.copy_trait &&
+        self->is(Type::Kind::Adt) && (self->adt->derives & derive::Copy))
+        unit.error(self->adt->derived_at(derive::Copy), "E0119",
+                   "conflicting implementations of trait `Copy`");
+}
+
+/* reference.items.impl.trait.orphan-rule */
+bool Checker::check_orphan(const Impl &i, const TraitRef &from)
+{
+    const Module *root = i.module->root();
+    if (i.trait->module->root() == root)
+        return true;
+    for (Type *argument : from.arguments) {
+        const Type *t = program.inside_fundamental(argument);
+        if (is_own_type(*t, *root))
+            return true;
+        if (!t->is(Type::Kind::Unknown))
+            continue;
+        unit.error(i.at, "E0210",
+                   "a type parameter must be used as an argument of a type of "
+                   "this crate");
+        return false;
     }
-    if (self && self->is(Type::Kind::Object) &&
-        i.trait->marker == Marker::Always) {
-        unit.error(i.at, "E0321",
-                   "traits with a default impl, like `%.*s`, cannot be "
-                   "implemented for trait object",
+    unit.error(
+        i.at, "E0117",
+        "only traits defined in the current crate can be implemented for "
+        "types defined outside of it");
+    return false;
+}
+
+/* an auto trait says something of a type's parts: which types may say it of
+   themselves */
+bool Checker::check_automatic(const Impl &i, const Type &self)
+{
+    if (i.trait->marker != Marker::Always)
+        return true;
+    const Module *root = i.module->root();
+    const bool is_adt = self.is(Type::Kind::Adt);
+    const char *why = nullptr;
+    if (i.trait->module->root() != root) {
+        if (!is_adt || self.adt->module->root() != root)
+            why = "can only be implemented for a struct, enum or union of this "
+                  "crate";
+    } else if (self.is(Type::Kind::Object)) {
+        why = "cannot be implemented for a trait object";
+    } else if (self.is(Type::Kind::Opaque)) {
+        why = "cannot be implemented for an opaque type";
+    } else if (self.is(Type::Kind::Unknown)) {
+        for (const Generic &g : i.generics)
+            if (g.may_be_unsized && i.self_type->path &&
+                i.self_type->path->last().name == g.name)
+                why = "cannot be implemented for a type parameter that may be "
+                      "a trait object";
+    }
+    if (why)
+        unit.error(i.at, "E0321", "the auto trait `%.*s` %s",
+                   unit.length_of(i.trait->name), unit.text_of(i.trait->name),
+                   why);
+    return !why;
+}
+
+/* (an impl is in the list before those that come before it; one that this crate
+   may not write is only held against the crate's own) */
+void Checker::check_overlaps(Impl &i, const Type &self, bool is_allowed)
+{
+    for (Impl *other = i.next_of_trait; other && !i.trait->may_overlap;
+         other = other->next_of_trait) {
+        if ((!is_allowed && other->module->root() != i.module->root()) ||
+            !program.overlaps(i, *other) ||
+            ((i.is_default || other->is_default) &&
+             (program.is_part_of(i, *other) || program.is_part_of(*other, i))))
+            continue;
+        /* (a derived one comes after what is written) */
+        Location at = i.at;
+        if (other->is_derived)
+            at = other->at;
+        for (const DerivedTrait &row : derived_traits)
+            if (self.is(Type::Kind::Adt) && (self.adt->derives & row.flag) &&
+                i.trait == program.*row.trait)
+                at = self.adt->derived_at(row.flag);
+        unit.error(at, "E0119", "conflicting implementations of trait `%.*s`",
                    unit.length_of(i.trait->name), unit.text_of(i.trait->name));
         return;
     }
-    /* (an impl is in the list before those that come before it) */
-    for (Impl *other = i.next_of_trait; other && !i.trait->may_overlap;
-         other = other->next_of_trait)
-        if (program.overlaps(i, *other) &&
-            !((i.is_default || other->is_default) &&
-              (program.is_part_of(i, *other) ||
-               program.is_part_of(*other, i)))) {
-            unit.error(
-                i.at, "E0119", "conflicting implementations of trait `%.*s`",
-                unit.length_of(i.trait->name), unit.text_of(i.trait->name));
-            return;
-        }
+    Impl *opposite = i.trait->first_refusal;
+    if (i.is_negative)
+        opposite = i.trait->first_impl;
+    for (; opposite; opposite = opposite->next_of_trait) {
+        /* (where both are here, it is said of the one that is written last) */
+        if (opposite->module->root() == i.module->root() &&
+            i.at.at < opposite->at.at)
+            continue;
+        if ((!is_allowed && opposite->module->root() != i.module->root()) ||
+            !program.overlaps(i, *opposite))
+            continue;
+        unit.error(i.at, "E0751",
+                   "found both positive and negative implementation of trait "
+                   "`%.*s`",
+                   unit.length_of(i.trait->name), unit.text_of(i.trait->name));
+        return;
+    }
 }
 
 /* the traits a derive needs of its type */
@@ -485,16 +540,21 @@ static constexpr auto derived_needs = std::to_array<DerivedNeed>({
    (with generics: where the derived function is made) */
 void Checker::check_derives(Adt &a)
 {
+    for (uint32_t n = 0; n < a.derived.count; n++)
+        for (uint32_t before = 0; before < n; before++)
+            if (a.derived[before].flag == a.derived[n].flag) {
+                unit.error(a.derived[n].at, "E0119",
+                           "this trait is derived twice");
+                break;
+            }
     if (!a.derives || !a.generics.empty())
         return;
     Type *t = types.adt(&a, {});
-    const std::array<const Trait *, 7> traits = {
-        program.debug_trait, program.clone_trait, program.copy_trait,
-        program.equal_trait, program.total_trait, program.compare_trait,
-        program.order_trait};
     for (const DerivedNeed &need : derived_needs) {
         const Trait &wanted =
-            *traits[static_cast<size_t>(std::countr_zero(need.needed))];
+            *(program.*
+              derived_traits[static_cast<size_t>(std::countr_zero(need.needed))]
+                  .trait);
         if ((a.derives & need.derived) && !program.satisfies(t, wanted))
             unit.error(a.at, "E0277",
                        "the trait bound `%.*s: %s`, which deriving `%s` "
@@ -516,9 +576,9 @@ void Checker::check_derives(Adt &a)
                                "a trait cannot be derived for the packed "
                                "`%.*s`, whose field is not `Copy`",
                                unit.length_of(a.name), unit.text_of(a.name));
-    for (size_t n = 0; n < traits.size(); n++)
-        if ((a.derives & 1u << n & ~derive::Copy) && !a.is_union)
-            check_parts(t, *traits[n]);
+    for (const DerivedTrait &row : derived_traits)
+        if ((a.derives & row.flag & ~derive::Copy) && !a.is_union)
+            check_parts(t, *(program.*row.trait));
 }
 
 /* a field that nothing drops (reference.items.union.fields) */
@@ -717,9 +777,7 @@ void Checker::check_impl(Impl &i)
     if (unit.errors == before) {
         Environment opened{.module = i.module};
         program.open_generics(i.generics, opened);
-        program.scope->is_converting = true;
         opened.self = program.self_of(i, opened);
-        program.scope->is_converting = false;
         program.scope->in.self = opened.self;
         opened.trait =
             program.convert_trait(*i.trait_path, opened.self, opened, false);

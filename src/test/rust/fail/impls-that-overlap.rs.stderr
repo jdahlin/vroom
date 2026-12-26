@@ -1,0 +1,27 @@
+impls-that-overlap.rs:10:19: error: cannot find type `Vec` in this scope [E0425]
+   10 | impl<T> Shown for Vec<T> {}
+      |                   ^
+impls-that-overlap.rs:10:5: error: conflicting implementations of trait `Shown` [E0119]
+   10 | impl<T> Shown for Vec<T> {}
+      |     ^
+impls-that-overlap.rs:14:5: error: conflicting implementations of trait `Shown` [E0119]
+   14 | impl<T: Own> Shown for &T {}
+      |     ^
+impls-that-overlap.rs:20:5: error: conflicting implementations of trait `First` [E0119]
+   20 | impl<'a> First for &'a u8 {}
+      |     ^
+impls-that-overlap.rs:24:5: error: conflicting implementations of trait `Pair` [E0119]
+   24 | impl<T> Pair<u8> for T {}
+      |     ^
+impls-that-overlap.rs:30:6: error: found both positive and negative implementation of trait `Marked` [E0751]
+   30 | impl Marked for u16 {}
+      |      ^
+impls-that-overlap.rs:31:6: error: the auto trait `Marked` cannot be implemented for a trait object [E0321]
+   31 | impl Marked for dyn Own {}
+      |      ^
+impls-that-overlap.rs:35:6: error: the object type automatically implements the trait `Own` [E0371]
+   35 | impl Own for dyn Below {}
+      |      ^
+impls-that-overlap.rs:28:6: error: found both positive and negative implementation of trait `Marked` [E0751]
+   28 | impl !Marked for Local {}
+      |      ^

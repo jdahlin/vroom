@@ -38,6 +38,7 @@ struct Attributes {
         return name;
     }
     uint32_t derives = 0;
+    List<Derived> derived;
     bool is_pointee = false;  /* #[pointee] */
     Location dumps_variances; /* #[rustc_dump_variances] */
     bool may_dangle = false;
@@ -53,6 +54,7 @@ struct Attributes {
     List<Path *> defines;     /* #[define_opaque(...)] */
     bool no_prelude = false;  /* #[no_implicit_prelude] */
     bool may_overlap = false; /* #[marker] */
+    bool is_fundamental = false;
     /* #[cfg(...)] that does not hold, #[test]: the item is not there */
     bool is_left_out = false;
     /* #[macro_export], #[macro_use] */
@@ -221,6 +223,7 @@ class Parser
     void read_later(UnreadBody made);
     void value_of(Constant *c);
     bool is_for_later();
+    List<Derived> with_derived(List<Derived> before, Derived last);
     void derive_list(Attributes &given);
     void inner_attributes(Attributes &given);
     bool configuration();

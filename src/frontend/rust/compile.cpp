@@ -457,8 +457,7 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     }
     if (unit.errors)
         return false;
-    collect_items(unit);
-    return !unit.errors;
+    return collect_items(unit);
 }
 
 int compile(const CompileOptions &options, pp::Context *p,

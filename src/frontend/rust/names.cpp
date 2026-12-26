@@ -405,7 +405,7 @@ class Collector
     explicit Collector(Unit &crate_unit) : unit(crate_unit)
     {
     }
-    void run();
+    bool run();
 
   private:
     Definitions &item(Module *m, Name name, Location at, Namespace n,
@@ -413,8 +413,6 @@ class Collector
     void adt(Adt *a);
     void impl(Impl *i);
     void refusal(Impl *i);
-    void missing(const Impl &i, Name name);
-    void check_items(const Impl *i);
     void undeclared(const Impl &i, const char *code, const char *what,
                     Location at, Name name);
     void add_method(Function *f);
@@ -517,16 +515,6 @@ void Collector::check_supertraits(Trait *t, uint32_t depth)
     t->state = Trait::State::Checked;
 }
 
-void Collector::missing(const Impl &i, Name name)
-{
-    /* (a more general one has it: specialization) */
-    if (i.module->in_core || i.trait->is_specialized)
-        return;
-    unit.error(i.at, "E0046",
-               "not all trait items implemented, missing: `%.*s`",
-               unit.length_of(name), unit.text_of(name));
-}
-
 /* whether i is for a struct or enum of its crate */
 static bool names_own_type(Unit &unit, const Impl &i)
 {
@@ -604,35 +592,6 @@ void Collector::refusal(Impl *i)
         const PathSegment &named = i->trait_path->last();
         unit.error(named.at, "E0405", "cannot find trait `%.*s`",
                    unit.length_of(named.name), unit.text_of(named.name));
-    }
-}
-
-/* i has all that its trait asks for, once all impls are known.  What is only
-   there for a Self with a size is the checker's (check_impl) */
-void Collector::check_items(const Impl *i)
-{
-    if (!i->trait)
-        return;
-    for (const Constant *wanted : i->trait->constants) {
-        bool given = wanted->value != nullptr;
-        for (const Constant *c : i->constants)
-            given = given || wanted->name == c->name;
-        if (!given)
-            missing(*i, wanted->name);
-    }
-    for (const Alias *wanted : i->trait->types) {
-        bool given = wanted->type != nullptr;
-        for (const Alias *a : i->types)
-            given = given || wanted->name == a->name;
-        if (!given && !unit.asks_size(wanted->generics, unit.intern("Self")))
-            missing(*i, wanted->name);
-    }
-    for (const Function *wanted : i->trait->functions) {
-        bool given = wanted->body != nullptr;
-        for (const Function *f : i->functions)
-            given = given || wanted->name == f->name;
-        if (!given && !unit.asks_size(wanted->generics, unit.intern("Self")))
-            missing(*i, wanted->name);
     }
 }
 
@@ -924,7 +883,7 @@ void Collector::resolve_imports()
         report(*i);
 }
 
-void Collector::run()
+bool Collector::run()
 {
     for (Module *m : unit.modules)
         item(m->parent, m->name, m->at, Namespace::Type, m->visibility)
@@ -966,6 +925,9 @@ void Collector::run()
     resolve_imports();
     for (Trait *t : unit.traits)
         check_supertraits(t, 0);
+    /* (every use of a name that is not known would be another error) */
+    if (unit.errors)
+        return false;
     for (Impl *i : unit.impls)
         impl(i);
     for (Impl *i : unit.refusals)
@@ -975,15 +937,14 @@ void Collector::run()
         if (i->trait || !i->trait_path || i->module->in_core)
             unit.impls[kept++] = i;
     unit.impls.resize(kept);
-    for (const Impl *i : unit.impls)
-        check_items(i);
+    return true;
 }
 
 } // namespace
 
-void collect_items(Unit &unit)
+bool collect_items(Unit &unit)
 {
-    Collector(unit).run();
+    return Collector(unit).run();
 }
 
 } // namespace rust

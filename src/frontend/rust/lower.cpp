@@ -818,9 +818,13 @@ bool CrateLowering::run()
     for (Impl *i : unit.impls)
         if (!i->module->in_core && i->trait)
             checker.check_coherence(*i);
+    for (Impl *i : unit.refusals)
+        if (!i->module->in_core && i->trait)
+            checker.check_coherence(*i);
     for (Impl *i : unit.impls)
         if (!i->module->in_core && !(i->trait && i->trait->is_incoherent)) {
             checker.check_header(*i);
+            checker.check_all_given(i);
             checker.check_impl(*i);
         }
     for (Adt *a : unit.adts)

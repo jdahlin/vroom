@@ -129,14 +129,8 @@ Match Program::satisfies_auto(const TraitRef &wanted, bool commits)
 
 Match Program::search_auto(const TraitRef &wanted, Type *t, bool commits)
 {
-    for (Impl *i = wanted.trait->first_refusal; i; i = i->next_of_trait) {
-        List<Type *> arguments;
-        const size_t mark = types.mark();
-        const bool refuses = match_impl(*i, wanted, arguments);
-        types.undo(mark);
-        if (refuses)
-            return Match::None;
-    }
+    if (is_refused(wanted))
+        return Match::None;
     for (Impl *i = wanted.trait->first_impl; i; i = i->next_of_trait)
         if (is_header_of(*i, wanted)) {
             FoundImpl found;

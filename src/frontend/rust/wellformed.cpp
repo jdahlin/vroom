@@ -157,7 +157,12 @@ void Checker::check_defaults(const Generics &generics, const Environment &in)
         const Generic &g = generics[i];
         if (!g.standard || g.constant)
             continue;
+        /* (a trait's that is of Self says nothing yet: it need not be) */
+        if (in.trait)
+            unit.quiet++;
         Type *t = program.convert(*g.standard, in);
+        if (in.trait)
+            unit.quiet--;
         if (t->has_parameter || !check_written(g.standard->at, t))
             continue;
         if (!g.may_be_unsized && !require_size(g.standard->at, t))
@@ -319,12 +324,13 @@ void Checker::check_supertraits(const Impl &i, const Environment &in)
             unsatisfied(i.self_type->at, missing);
 }
 
-/* whether syntax names Self */
-static bool names_self(const Unit &unit, const TypeSyntax &syntax)
+bool names_self(const Unit &unit, const TypeSyntax &syntax)
 {
     bool names = false;
     if (const Path *path = syntax.path) {
         names = !path->of && unit.is_named(path->segments[0].name, "Self");
+        if (path->of)
+            names = names_self(unit, *path->of);
         for (const PathSegment &s : path->segments)
             for (const TypeSyntax *argument : s.arguments)
                 names = names || names_self(unit, *argument);
@@ -334,6 +340,45 @@ static bool names_self(const Unit &unit, const TypeSyntax &syntax)
     for (const TypeSyntax *element : syntax.elements)
         names = names || names_self(unit, *element);
     return names;
+}
+
+void Checker::lacks_item(const Impl &i, Name name)
+{
+    /* (a more general one has it: specialization) */
+    if (i.module->in_core || i.trait->is_specialized)
+        return;
+    unit.error(i.at, "E0046",
+               "not all trait items implemented, missing: `%.*s`",
+               unit.length_of(name), unit.text_of(name));
+}
+
+/* i has all that its trait asks for, once all impls are known.  What is only
+   there for a Self with a size is the checker's (check_impl) */
+void Checker::check_all_given(const Impl *i)
+{
+    if (!i->trait)
+        return;
+    for (const Constant *wanted : i->trait->constants) {
+        bool given = wanted->value != nullptr;
+        for (const Constant *c : i->constants)
+            given = given || wanted->name == c->name;
+        if (!given)
+            lacks_item(*i, wanted->name);
+    }
+    for (const Alias *wanted : i->trait->types) {
+        bool given = wanted->type != nullptr;
+        for (const Alias *a : i->types)
+            given = given || wanted->name == a->name;
+        if (!given && !unit.asks_size(wanted->generics, unit.intern("Self")))
+            lacks_item(*i, wanted->name);
+    }
+    for (const Function *wanted : i->trait->functions) {
+        bool given = wanted->body != nullptr;
+        for (const Function *f : i->functions)
+            given = given || wanted->name == f->name;
+        if (!given && !unit.asks_size(wanted->generics, unit.intern("Self")))
+            lacks_item(*i, wanted->name);
+    }
 }
 
 /* what i is for, its trait, and the types that it gives */

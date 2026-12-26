@@ -10,9 +10,9 @@ impls-of-core-traits.rs:13:15: error: the trait `Copy` cannot be implemented for
 impls-of-core-traits.rs:14:15: error: the `Drop` trait may only be implemented for local structs, enums, and unions [E0120]
    14 | impl Drop for dyn A { fn drop(&mut self) {} }
       |               ^
-impls-of-core-traits.rs:15:13: error: `Send` can only be implemented for a struct, enum or union of this crate [E0321]
+impls-of-core-traits.rs:15:13: error: the auto trait `Send` can only be implemented for a struct, enum or union of this crate [E0321]
    15 | unsafe impl Send for dyn A {}
       |             ^
-impls-of-core-traits.rs:16:13: error: `Sync` can only be implemented for a struct, enum or union of this crate [E0321]
+impls-of-core-traits.rs:16:13: error: the auto trait `Sync` can only be implemented for a struct, enum or union of this crate [E0321]
    16 | unsafe impl Sync for &L {}
       |             ^
