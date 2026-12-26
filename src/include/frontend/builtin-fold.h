@@ -2,11 +2,12 @@
 #ifndef VCC_FRONTEND_BUILTIN_FOLD_H
 #define VCC_FRONTEND_BUILTIN_FOLD_H
 #include "common/int128.h"
+#include <array>
 #include <bit>
 /*
  * builtin-fold.h: does a builtin fold in a constant expression, and how.
  *
- * One fact, kept in builtin-fold.inc: each spelling that a front end
+ * One fact, kept here (vfold_spelling_rows): each spelling that a front end
  * evaluates in a constant expression, the named operation (vfold_op) it is
  * an instance of, and the languages that evaluate it.  Three things read it:
  *
@@ -130,24 +131,363 @@ struct VfoldRow {
 };
 
 /*
+ * The builtins a constant expression folds, besides integer-builtins.inc's
+ * (which every front end folds).  A row's languages bit is set when that
+ * front end evaluates the builtin, and clear when it does not (yet): a
+ * spelling not listed folds nowhere, and __has_constexpr_builtin says so.
+ * A name where clang's answer differs is the exception that is stated with
+ * it.  Maintained here; tools/gen-builtin-registrations.py reads the rows
+ * as text.
+ */
+inline constexpr auto vfold_spelling_rows = std::to_array<VfoldRow>({
+    /* the integer operations on more spellings than integer-builtins.inc has */
+    {.name = "__builtin_ffs", .op = VfoldFfs, .languages = VFOLD_BOTH},
+    {.name = "__builtin_ffsl", .op = VfoldFfs, .languages = VFOLD_BOTH},
+    {.name = "__builtin_ffsll", .op = VfoldFfs, .languages = VFOLD_BOTH},
+    {.name = "__builtin_abs", .op = VfoldAbsolute, .languages = VFOLD_BOTH},
+    {.name = "__builtin_labs", .op = VfoldAbsolute, .languages = VFOLD_BOTH},
+    {.name = "__builtin_llabs", .op = VfoldAbsolute, .languages = VFOLD_BOTH},
+    {.name = "__builtin_eh_return_data_regno",
+     .op = VfoldExpect,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_expect", .op = VfoldExpect, .languages = VFOLD_BOTH},
+    {.name = "__builtin_expect_with_probability",
+     .op = VfoldExpect,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_bswapg",
+     .op = VfoldBswapGeneric,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_launder", .op = VfoldIdentity, .languages = VFOLD_CXX},
+    {.name = "__builtin_align_up", .op = VfoldAlign, .languages = VFOLD_CXX},
+    {.name = "__builtin_align_down", .op = VfoldAlign, .languages = VFOLD_CXX},
+    {.name = "__builtin_is_aligned", .op = VfoldAlign, .languages = VFOLD_CXX},
+
+    /* no value: the C front end has no constant expression it could be part of,
+       which clang's __has_constexpr_builtin does not tell apart */
+    {.name = "__builtin_assume", .op = VfoldAssume, .languages = VFOLD_CXX},
+
+    /* the type-generic counts */
+    {.name = "__builtin_clzg", .op = VfoldClzGeneric, .languages = VFOLD_BOTH},
+    {.name = "__builtin_ctzg", .op = VfoldCtzGeneric, .languages = VFOLD_BOTH},
+    {.name = "__builtin_popcountg",
+     .op = VfoldPopcountGeneric,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_stdc_count_ones",
+     .op = VfoldStdcCountOnes,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_stdc_trailing_zeros",
+     .op = VfoldStdcTrailingZeros,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_stdc_rotate_left",
+     .op = VfoldStdcRotateLeft,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_stdc_rotate_right",
+     .op = VfoldStdcRotateRight,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_stdc_leading_zeros",
+     .op = VfoldStdcBits,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_stdc_leading_ones",
+     .op = VfoldStdcBits,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_stdc_trailing_ones",
+     .op = VfoldStdcBits,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_stdc_first_leading_zero",
+     .op = VfoldStdcBits,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_stdc_first_leading_one",
+     .op = VfoldStdcBits,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_stdc_first_trailing_zero",
+     .op = VfoldStdcBits,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_stdc_first_trailing_one",
+     .op = VfoldStdcBits,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_stdc_count_zeros",
+     .op = VfoldStdcBits,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_stdc_bit_width",
+     .op = VfoldStdcBits,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_stdc_has_single_bit",
+     .op = VfoldStdcBits,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_stdc_bit_ceil",
+     .op = VfoldStdcBits,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_stdc_bit_floor",
+     .op = VfoldStdcBits,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_bitreverseg",
+     .op = VfoldStdcBits,
+     .languages = VFOLD_CXX},
+
+    /* AArch64's spellings of integer operations (target-builtins.inc maps them
+       to the C front end's nodes of the same operation) */
+    {.name = "__builtin_arm_clz", .op = VfoldClz, .languages = VFOLD_BOTH},
+    {.name = "__builtin_arm_clz64", .op = VfoldClz, .languages = VFOLD_BOTH},
+    {.name = "__builtin_arm_cls", .op = VfoldClrsb, .languages = VFOLD_BOTH},
+    {.name = "__builtin_arm_cls64", .op = VfoldClrsb, .languages = VFOLD_BOTH},
+    {.name = "__builtin_arm_rbit",
+     .op = VfoldBitreverse,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_arm_rbit64",
+     .op = VfoldBitreverse,
+     .languages = VFOLD_BOTH},
+
+    /* queries */
+    {.name = "__builtin_constant_p",
+     .op = VfoldConstantP,
+     .languages = VFOLD_BOTH},
+    {.name = "__atomic_always_lock_free",
+     .op = VfoldLockFree,
+     .languages = VFOLD_BOTH},
+    {.name = "__atomic_is_lock_free",
+     .op = VfoldLockFree,
+     .languages = VFOLD_BOTH},
+    {.name = "__c11_atomic_is_lock_free",
+     .op = VfoldLockFree,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_classify_type",
+     .op = VfoldClassifyType,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_object_size",
+     .op = VfoldObjectSize,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_dynamic_object_size",
+     .op = VfoldObjectSize,
+     .languages = VFOLD_BOTH},
+
+    /* floating values: the sign operations, the constants, the classes and
+       the comparisons of <math.h>; infl and nanl fold as an operand. */
+    {.name = "__builtin_fabs", .op = VfoldFabs, .languages = VFOLD_BOTH},
+    {.name = "__builtin_fabsf", .op = VfoldFabs, .languages = VFOLD_BOTH},
+    {.name = "__builtin_fabsl", .op = VfoldFabs, .languages = VFOLD_BOTH},
+    {.name = "__builtin_copysign",
+     .op = VfoldCopysign,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_copysignf",
+     .op = VfoldCopysign,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_copysignl",
+     .op = VfoldCopysign,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_fmin", .op = VfoldFmin, .languages = VFOLD_CXX},
+    {.name = "__builtin_fminf", .op = VfoldFmin, .languages = VFOLD_CXX},
+    {.name = "__builtin_fminl", .op = VfoldFmin, .languages = VFOLD_CXX},
+    {.name = "__builtin_fmax", .op = VfoldFmax, .languages = VFOLD_CXX},
+    {.name = "__builtin_fmaxf", .op = VfoldFmax, .languages = VFOLD_CXX},
+    {.name = "__builtin_fmaxl", .op = VfoldFmax, .languages = VFOLD_CXX},
+    {.name = "__builtin_fminimum_num",
+     .op = VfoldFminimumNum,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_fminimum_numf",
+     .op = VfoldFminimumNum,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_fminimum_numl",
+     .op = VfoldFminimumNum,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_fmaximum_num",
+     .op = VfoldFmaximumNum,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_fmaximum_numf",
+     .op = VfoldFmaximumNum,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_fmaximum_numl",
+     .op = VfoldFmaximumNum,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_huge_val", .op = VfoldHugeVal, .languages = VFOLD_BOTH},
+    {.name = "__builtin_huge_valf",
+     .op = VfoldHugeVal,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_huge_vall",
+     .op = VfoldHugeVal,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_inf", .op = VfoldHugeVal, .languages = VFOLD_BOTH},
+    {.name = "__builtin_inff", .op = VfoldHugeVal, .languages = VFOLD_BOTH},
+    {.name = "__builtin_infl", .op = VfoldHugeVal, .languages = VFOLD_BOTH},
+    {.name = "__builtin_nan", .op = VfoldNan, .languages = VFOLD_BOTH},
+    {.name = "__builtin_nanf", .op = VfoldNan, .languages = VFOLD_BOTH},
+    {.name = "__builtin_nanl", .op = VfoldNan, .languages = VFOLD_BOTH},
+    {.name = "__builtin_nans", .op = VfoldNan, .languages = VFOLD_BOTH},
+    {.name = "__builtin_nansf", .op = VfoldNan, .languages = VFOLD_BOTH},
+    {.name = "__builtin_nansl", .op = VfoldNan, .languages = VFOLD_BOTH},
+    {.name = "__builtin_isnan", .op = VfoldIsnan, .languages = VFOLD_BOTH},
+    {.name = "__builtin_isinf", .op = VfoldIsinf, .languages = VFOLD_BOTH},
+    {.name = "__builtin_isinf_sign",
+     .op = VfoldIsinfSign,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_isfinite",
+     .op = VfoldIsfinite,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_isnormal",
+     .op = VfoldIsnormal,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_signbit", .op = VfoldSignbit, .languages = VFOLD_BOTH},
+    {.name = "__builtin_signbitf", .op = VfoldSignbit, .languages = VFOLD_BOTH},
+    {.name = "__builtin_signbitl", .op = VfoldSignbit, .languages = VFOLD_BOTH},
+    {.name = "__builtin_fpclassify",
+     .op = VfoldFpclassify,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_isfpclass",
+     .op = VfoldIsfpclass,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_iszero", .op = VfoldIszero, .languages = VFOLD_BOTH},
+    {.name = "__builtin_issubnormal",
+     .op = VfoldIssubnormal,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_issignaling",
+     .op = VfoldIssignaling,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_isgreater",
+     .op = VfoldIsgreater,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_isgreaterequal",
+     .op = VfoldIsgreaterequal,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_isless", .op = VfoldIsless, .languages = VFOLD_BOTH},
+    {.name = "__builtin_islessequal",
+     .op = VfoldIslessequal,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_islessgreater",
+     .op = VfoldIslessgreater,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_isunordered",
+     .op = VfoldIsunordered,
+     .languages = VFOLD_BOTH},
+    /* AArch64's scalar half-precision add and subtract fold as the + and - they
+       lower to; the C++ front end does not yet (a _Float16 operation) */
+    {.name = "__builtin_neon_vaddh_f16",
+     .op = VfoldFp16Arithmetic,
+     .languages = VFOLD_C},
+    {.name = "__builtin_neon_vsubh_f16",
+     .op = VfoldFp16Arithmetic,
+     .languages = VFOLD_C},
+
+    /* the string and memory functions on arrays of constants */
+    {.name = "__builtin_strlen", .op = VfoldStrlen, .languages = VFOLD_BOTH},
+    {.name = "__builtin_strcmp", .op = VfoldStrcmp, .languages = VFOLD_BOTH},
+    {.name = "__builtin_strncmp", .op = VfoldStrncmp, .languages = VFOLD_BOTH},
+    {.name = "__builtin_memcmp", .op = VfoldMemcmp, .languages = VFOLD_BOTH},
+    {.name = "__builtin_memchr", .op = VfoldMemchr, .languages = VFOLD_CXX},
+    {.name = "__builtin_char_memchr",
+     .op = VfoldMemchr,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_wcslen", .op = VfoldWcslen, .languages = VFOLD_CXX},
+    {.name = "__builtin_wmemcmp", .op = VfoldWmemcmp, .languages = VFOLD_CXX},
+    {.name = "__builtin_wmemchr", .op = VfoldWmemchr, .languages = VFOLD_CXX},
+    {.name = "__builtin_bcmp", .op = VfoldMemcmp, .languages = VFOLD_CXX},
+    {.name = "__builtin_wcscmp", .op = VfoldWcscmp, .languages = VFOLD_CXX},
+    {.name = "__builtin_wcsncmp", .op = VfoldWcsncmp, .languages = VFOLD_CXX},
+    {.name = "__builtin_strchr", .op = VfoldStrchr, .languages = VFOLD_CXX},
+    {.name = "__builtin_wcschr", .op = VfoldWcschr, .languages = VFOLD_CXX},
+
+    /* the overflow checks (they write the object the third argument points to) */
+    {.name = "__builtin_add_overflow",
+     .op = VfoldOverflow,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_sub_overflow",
+     .op = VfoldOverflow,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_mul_overflow",
+     .op = VfoldOverflow,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_sadd_overflow",
+     .op = VfoldOverflow,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_saddl_overflow",
+     .op = VfoldOverflow,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_saddll_overflow",
+     .op = VfoldOverflow,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_uadd_overflow",
+     .op = VfoldOverflow,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_uaddl_overflow",
+     .op = VfoldOverflow,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_uaddll_overflow",
+     .op = VfoldOverflow,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_ssub_overflow",
+     .op = VfoldOverflow,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_ssubl_overflow",
+     .op = VfoldOverflow,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_ssubll_overflow",
+     .op = VfoldOverflow,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_usub_overflow",
+     .op = VfoldOverflow,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_usubl_overflow",
+     .op = VfoldOverflow,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_usubll_overflow",
+     .op = VfoldOverflow,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_smul_overflow",
+     .op = VfoldOverflow,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_smull_overflow",
+     .op = VfoldOverflow,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_smulll_overflow",
+     .op = VfoldOverflow,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_umul_overflow",
+     .op = VfoldOverflow,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_umull_overflow",
+     .op = VfoldOverflow,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_umulll_overflow",
+     .op = VfoldOverflow,
+     .languages = VFOLD_CXX},
+
+    /* clang's add and subtract with carry (they write the object the last
+       argument points to) */
+    {.name = "__builtin_addcb", .op = VfoldAddCarry, .languages = VFOLD_CXX},
+    {.name = "__builtin_addcs", .op = VfoldAddCarry, .languages = VFOLD_CXX},
+    {.name = "__builtin_addc", .op = VfoldAddCarry, .languages = VFOLD_CXX},
+    {.name = "__builtin_addcl", .op = VfoldAddCarry, .languages = VFOLD_CXX},
+    {.name = "__builtin_addcll", .op = VfoldAddCarry, .languages = VFOLD_CXX},
+    {.name = "__builtin_subcb", .op = VfoldAddCarry, .languages = VFOLD_CXX},
+    {.name = "__builtin_subcs", .op = VfoldAddCarry, .languages = VFOLD_CXX},
+    {.name = "__builtin_subc", .op = VfoldAddCarry, .languages = VFOLD_CXX},
+    {.name = "__builtin_subcl", .op = VfoldAddCarry, .languages = VFOLD_CXX},
+    {.name = "__builtin_subcll", .op = VfoldAddCarry, .languages = VFOLD_CXX},
+
+    /* x86's add with carry writes through its last argument: no front end
+       evaluates it (clang says it does) */
+    {.name = "__builtin_ia32_addcarryx_u64",
+     .op = VfoldAddCarry,
+     .languages = VFOLD_NEITHER},
+});
+
+/* integer-builtins.inc's spellings: every front end folds them */
+inline constexpr auto vfold_integer_rows = std::to_array<VfoldRow>({
+#define INTEGER_BUILTIN(spelling, id, flags, prototype, operation)             \
+    {.name = spelling, .op = Vfold##operation, .languages = VFOLD_BOTH},
+#include "frontend/integer-builtins.inc"
+#undef INTEGER_BUILTIN
+});
+
+/*
  * The row of a spelling, or NULL when no front end evaluates it.  The rows
  * are in no order; a lookup is a scan, made when a builtin is declared or a
  * feature macro is asked, not per evaluation.
  */
 static inline const VfoldRow *vfold_find(const char *name, size_t length)
 {
-    static constexpr VfoldRow rows[] = {
-#define INTEGER_BUILTIN(spelling, id, flags, prototype, operation)             \
-    {spelling, Vfold##operation, VFOLD_BOTH},
-#include "frontend/integer-builtins.inc"
-#undef INTEGER_BUILTIN
-#define BUILTIN_FOLD(spelling, operation, languages)                           \
-    {spelling, Vfold##operation, languages},
-#include "frontend/builtin-fold.inc"
-#undef BUILTIN_FOLD
-    };
-
-    for (const auto &row : rows)
+    for (const auto &row : vfold_integer_rows)
+        if (!strncmp(row.name, name, length) && !row.name[length])
+            return &row;
+    for (const auto &row : vfold_spelling_rows)
         if (!strncmp(row.name, name, length) && !row.name[length])
             return &row;
     return nullptr;

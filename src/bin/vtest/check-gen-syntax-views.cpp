@@ -20,7 +20,7 @@
  * has at most one of that token; the others are hand-written in syntax.h (SyntaxExtra<T>).
  *
  * The tables (own_names, always_node, extra_members, known_children, alternative_views) are
- * gen-syntax-views-data.inc: choices of the parser the grammar does not say, each with its reason
+ * gen-syntax-views-data.h: choices of the parser the grammar does not say, each with its reason
  * in the C++ front end's documentation.  The standard's text is work/spec/cxx-spec ($VCC_SPEC).
  */
 #include <algorithm>
@@ -30,6 +30,7 @@
 #include <stdio.h>
 #include <host/posix.h>
 #include "common/hash-table.h"
+#include "gen-syntax-views-data.h"
 #include "spec-grammar.h"
 
 namespace vtest_check
@@ -37,13 +38,6 @@ namespace vtest_check
 
 namespace
 {
-
-struct TextPair {
-    const char *first;
-    const char *second;
-};
-
-#include "gen-syntax-views-data.inc"
 
 constexpr size_t kind_words = 16;
 

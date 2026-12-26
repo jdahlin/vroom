@@ -449,14 +449,11 @@ by its effect, whoever found it and however sure it is.
   `em_tail_target_ok`, `em_tail_returns_twice`), `control.cpp`, `mulconst.cpp`, and `arch/x64/codegen/dead.cpp` with its
   flow files.  With each one off, SQLite, zlib, `src/test/vcc` and GCC's torture tests give the same bytes; VIR does the
   same work.  *Validate:* one pass per commit, objects compared, FFmpeg and the kernel as well.
-- [ ] **R24-56 Code nothing uses**: `frontend/cplusplus/ext/clang/feature-checks.inc` (1,793 generated lines;
-  `tools/gen-cplusplus-data.py` writes it there and not to the copy in use, `parser/ext/clang/`),
-  `include/frontend/library-builtins.inc`, `frontend/c/builtin-sema.inc`, the AST nodes `AstNodeCallInto` and
-  `AstNodeResultObject`, and `vcc_catch`.
+- [ ] **R24-56 Code nothing uses**: the AST nodes `AstNodeCallInto` and `AstNodeResultObject`, and `vcc_catch`.
 - [ ] **R24-57 The C header cache costs a single compile a quarter to a third of its instructions** on small files
   (547.8 M against 381.0 M; none on SQLite) and helps only `--batch` (360 M against 594 M for 40 files): turn it off
   outside `--batch`, then decide whether 3,400 lines are worth it.
-- [ ] **R24-58 One answer table for `__has_*`**: `ppdata.inc`, `-x86` and `-win64` repeat each other (3,856 rows, no two
+- [ ] **R24-58 One answer table for `__has_*`**: `ppdata.h`, `-x86` and `-win64` repeat each other (3,856 rows, no two
   answers differ), and C++ has two more sets, for `-E` and for compiling, which disagreed on 1,021 of 3,611 questions.
 - [ ] **R24-59 VEX rows that follow from the SSE row**, 99 of 132 in `arch/x64/as`.  *Validate:* `vtest vas-obj`.
 - [ ] **R24-60 C through the shared VIR library**: the owner's decision of 2026-12-08 (doc/DECISIONS.md), 13,000 to 18,000
@@ -1159,7 +1156,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `-mbranch-protection` and `+sve` define nothing, on purpose where vcc does not implement them.
   *Validate:* a vtest suite, `v++ -dM -E` against clang's recorded answers for targets and flags.
 - [ ] **Hard-coded paths**: Homebrew LLVM 23.1.4 resource dir
-  (`src/frontend/pp/ppdata-predef.inc`, line numbers moved), CommandLineTools
+  (`src/driver/predef-data.h`, line numbers moved), CommandLineTools
   SDK (same file), multiarch dir (`src/driver/searchpath.cpp`).  Discover at run time (`xcrun --show-sdk-path` once,
   cached; resource dir relative to the vcc binary).
   *Validate:* T11 on a machine/CI image with only Xcode, and after moving

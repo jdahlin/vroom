@@ -95,7 +95,7 @@ enum {
     CcBuiltinIslessgreater,
     CcBuiltinIsunordered,
     /* x86-64's CPU queries, expanded by the front end into reads of the C
-       runtime's tables (builtins-x86.cpp, frontend/c/cpu-supports.inc) */
+       runtime's tables (builtins-x86.cpp, frontend/c/cpu-supports.h) */
     CcBuiltinCpuSupports,
     CcBuiltinCpuIs,
     CcBuiltinCpuInit,

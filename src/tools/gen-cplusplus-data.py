@@ -10,16 +10,22 @@ AGENTS.md asks, and checked in:
   diagnostic-messages.inc        every diagnostic of clang's Lex and Common
                                  components: name, class, default mapping,
                                  -W group, message format
-  intro/diagnostic-groups.inc    every -W group with its subgroups
-  lexer/keyword.inc                every keyword spelling in TokenKinds.def with
+  intro/diagnostic-groups.h      every -W group with its subgroups
+  lexer/keyword.h                every keyword spelling in TokenKinds.def with
                                  clang's token name and its KEY* flags
-  lexer/identifier.inc               XID_Start and XID_Continue as code point
+  lexer/identifier.h             XID_Start and XID_Continue as code point
                                  ranges (Unicode of this Python's unicodedata)
-  ../lex/character-names.inc     Unicode's character names and name aliases
+  ../lex/character-name-table.h  Unicode's character names and name aliases
                                  for \\N{...}: the names a rule makes
                                  (CJK UNIFIED IDEOGRAPH-4E00) as ranges, the
                                  others front-coded in blocks; Hangul
                                  syllables are computed (Unicode 3.12)
+  preprocessor/predefined-macros.inc   clang's predefined macros per mode
+  ext/clang/feature-checks.h     clang's nonzero answers to __has_feature,
+                                 __has_builtin, ... per mode
+
+The .h files are whole headers (types and an inline constexpr table); the
+.inc files are rows for the macros of several includers.
 
 Usage: src/tools/gen-cplusplus-data.py [--check] [TD_DIR]
 TD_DIR is work/clang-td/VERSION (src/scripts/clangdiag.py fetch VERSION); it must
@@ -88,12 +94,25 @@ def diagnostics(td):
             c_string(r['group'] or ''), c_string(r['text'])))
     by_def = {d: g for d, g in groups.items()}
     glines = [HEADER % f"clang {version}'s DiagnosticGroups.td",
-              '/* DIAGNOSTIC_GROUP(name, subgroups separated by spaces) */']
+              '#pragma once',
+              '#include <array>',
+              '',
+              'namespace cplusplus',
+              '{',
+              '',
+              '/* a -W group and the groups it turns on with it */',
+              'struct DiagnosticGroupDescription {',
+              '    const char *name;',
+              '    const char *subgroups; /* separated by spaces */',
+              '};',
+              '',
+              'inline constexpr auto diagnostic_groups = std::to_array<DiagnosticGroupDescription>({']
     flag_subs = {}
     for d, (flag, subs) in by_def.items():
         flag_subs.setdefault(flag, set()).update(by_def[s][0] for s in subs if s in by_def)
     for g in group_names:
-        glines.append('DIAGNOSTIC_GROUP(%s, %s)' % (c_string(g), c_string(' '.join(sorted(flag_subs.get(g, ()))))))
+        glines.append('    {.name = %s, .subgroups = %s},' % (c_string(g), c_string(' '.join(sorted(flag_subs.get(g, ()))))))
+    glines += ['});', '', '} // namespace cplusplus']
     return '\n'.join(lines) + '\n', '\n'.join(glines) + '\n'
 
 
@@ -119,12 +138,16 @@ KEYWORD_MACROS = {
 }
 # the flags keyword.cpp models; every other KEY* (OpenCL, HLSL, CUDA, AltiVec,
 # Objective-C, ...) never holds for C++ on our targets
-# (by keyword.cpp's KeywordFlag enumerator)
-KNOWN_FLAGS = {f: f.lower() for f in [
+# (by KeywordFlag's enumerator, in the enumeration's order)
+KNOWN_FLAGS = {f: f.capitalize() for f in [
     'KEYALL', 'KEYC99', 'KEYC23', 'KEYCXX', 'KEYCXX11', 'KEYCXX20', 'KEYGNU', 'KEYMS', 'KEYMSCOMPAT',
     'KEYNOCXX', 'KEYNOMS18', 'KEYCOROUTINES', 'KEYMODULES', 'BOOLSUPPORT', 'WCHARSUPPORT',
     'CHAR8SUPPORT', 'HALFSUPPORT']}
-KNOWN_FLAGS['OPERATOR'] = 'operator_name'
+KNOWN_FLAGS['OPERATOR'] = 'OperatorName'
+KEYWORD_FLAG_COMMENTS = {
+    'OperatorName': '[lex.key]/2, Table 6: an alternative representation of an operator',
+    'Other': 'OpenCL, HLSL, CUDA, AltiVec, Objective-C, ...: never C++ here',
+}
 
 
 def keywords(td):
@@ -145,7 +168,7 @@ def keywords(td):
             continue
         bits = [f for f in re.split(r'[|()\s]+', flags) if f and f != '0']
         mapped = ['KeywordFlag::' + KNOWN_FLAGS.get(f, 'Other') for f in bits]
-        entry = (name, '|'.join(sorted(set(mapped))) or '{}')
+        entry = (name, ' | '.join(sorted(set(mapped), key=str.lower)) or '{}')
         # a spelling that is a keyword and also another language's alias
         # (OpenCL's private for __private): the entry that can hold for C++
         # is the one kept
@@ -154,9 +177,37 @@ def keywords(td):
         out[spelling] = entry
     version = os.path.basename(td.rstrip('/'))
     lines = [HEADER % f"clang {version}'s TokenKinds.def and TransformTypeTraits.def",
-             '/* KEYWORD(spelling, clang token name, flags) in spelling order */']
+             '#pragma once',
+             '#include <array>',
+             '#include <cstdint>',
+             '#include <string_view>',
+             '',
+             '#include "frontend/cplusplus/flags.h"',
+             '',
+             'namespace cplusplus',
+             '{',
+             '',
+             "/* the conditions of TokenKinds.def under which a spelling is a keyword */",
+             'enum class KeywordFlag : uint32_t {']
+    for i, f in enumerate(list(KNOWN_FLAGS.values()) + ['Other']):
+        if f in KEYWORD_FLAG_COMMENTS:
+            lines.append('    /* %s */' % KEYWORD_FLAG_COMMENTS[f])
+        lines.append('    %s = 1u << %d,' % (f, i))
+    lines += ['};',
+              '',
+              'template <> inline constexpr bool is_flag_enum<KeywordFlag> = true;',
+              '',
+              'struct KeywordDescription {',
+              '    std::string_view spelling;',
+              '    const char *clang_name; /* clang\'s token name */',
+              '    Flags<KeywordFlag> flags;',
+              '};',
+              '',
+              '/* in spelling order; an index is the keyword\'s id */',
+              'inline constexpr auto keyword_descriptions = std::to_array<KeywordDescription>({']
     for s in sorted(out):
-        lines.append('KEYWORD(%s, %s, %s)' % (c_string(s), c_string(out[s][0]), out[s][1]))
+        lines.append('    {.spelling = %s, .clang_name = %s, .flags = %s},' % (c_string(s), c_string(out[s][0]), out[s][1]))
+    lines += ['});', '', '} // namespace cplusplus']
     return '\n'.join(lines) + '\n'
 
 
@@ -178,14 +229,24 @@ def xid():
     # str.isidentifier() is XID_Start (plus '_') for the first character and
     # XID_Continue for the others, without normalization
     lines = [HEADER % f"Python's unicodedata (Unicode {unicodedata.unidata_version})",
-             f'#define XID_UNICODE_VERSION "{unicodedata.unidata_version}"']
+             '#pragma once',
+             '#include <array>',
+             '#include <string_view>',
+             '',
+             '#include "../cplusplus-internal.h"',
+             '',
+             'namespace cplusplus',
+             '{',
+             '',
+             f'inline constexpr std::string_view xid_unicode_version = "{unicodedata.unidata_version}";']
     for name, pred in (('xid_start', lambda c: (c < 0xD800 or c > 0xDFFF) and chr(c).isidentifier()),
                        ('xid_continue', lambda c: (c < 0xD800 or c > 0xDFFF) and ('a' + chr(c)).isidentifier())):
         rs = ranges(pred)
-        lines.append('static const code_point_range %s_ranges[%d] = {' % (name, len(rs)))
+        lines.append('inline constexpr auto %s_ranges = std::to_array<CodePointRange>({' % name)
         for i in range(0, len(rs), 4):
             lines.append('    ' + ' '.join('{.first=0x%04X, .last=0x%04X},' % r for r in rs[i:i + 4]))
-        lines.append('};')
+        lines.append('});')
+    lines += ['', '} // namespace cplusplus']
     return '\n'.join(lines) + '\n'
 
 
@@ -255,26 +316,39 @@ def names():
         prev = n
     text = ''.join(blob)
     lines = [HEADER % f"Python's unicodedata and NameAliases.txt (Unicode {unicodedata.unidata_version})",
+             '#pragma once',
+             '#include <array>',
+             '#include <cstddef>',
+             '#include <cstdint>',
+             '#include <string_view>',
+             '',
+             'namespace lex',
+             '{',
+             '',
              '/* names a rule makes: PREFIX-XXXX for each code point of the ranges */',
-             'static constexpr struct named_range {', '    const char *prefix;', '    uint32_t first, last;',
-             '} unicode_named_ranges[] = {']
+             'struct NamedRange {', '    const char *prefix;', '    uint32_t first, last;', '};',
+             'inline constexpr auto unicode_named_ranges = std::to_array<NamedRange>({']
     for prefix in sorted(rules):
         for a, b in rules[prefix]:
             lines.append('    {.prefix="%s", .first=0x%04X, .last=0x%04X},' % (prefix, a, b))
-    lines += ['};', '',
+    lines += ['});', '',
               '/* the other names and the name aliases, sorted; each entry is the length of',
               '   the prefix it shares with the previous one (0 at a block start), in the',
               '   base64 alphabet, the rest of the name, \';\' and the code point in four',
               '   base64 digits */',
-              '#define UNICODE_NAME_COUNT %d' % len(explicit),
-              '#define UNICODE_NAME_BLOCK %d' % block,
-              'static constexpr uint32_t unicode_name_block_offsets[] = {']
+              'inline constexpr size_t unicode_name_count = %d;' % len(explicit),
+              'inline constexpr size_t unicode_name_block = %d;' % block,
+              'inline constexpr auto unicode_name_block_offsets = std::to_array<uint32_t>({']
     for i in range(0, len(offsets), 10):
         lines.append('    ' + ' '.join('%d,' % o for o in offsets[i:i + 10]))
-    lines += ['};', 'static constexpr char unicode_names[] =']
+    lines += ['});',
+              '/* (the length is given: counting it is more steps than a constant expression may take) */',
+              'inline constexpr std::string_view unicode_names(']
     for i in range(0, len(text), 96):
         lines.append('    "%s"' % text[i:i + 96])
-    lines[-1] += ';'
+    lines[-1] += ','
+    lines.append('    %d);' % len(text))
+    lines += ['', '} // namespace lex']
     return '\n'.join(lines) + '\n'
 
 
@@ -369,8 +443,8 @@ def feature_check_queries():
         except Exception:
             continue
         names.update(re.findall(r'\b(__\w+)\b', text))
-    # type traits and other keyword-builtins: the spellings of keyword.inc
-    for m in re.finditer(r'^KEYWORD\("(__\w+)"', open(os.path.join(OUT, 'lexer', 'keyword.inc')).read(), re.M):
+    # type traits and other keyword-builtins: the spellings of keyword.h
+    for m in re.finditer(r'^    \{\.spelling = "(__\w+)"', open(os.path.join(OUT, 'lexer', 'keyword.h')).read(), re.M):
         names.add(m.group(1))
     builtins = sorted(n for n in names if not n.endswith('_'))
     queries += [('builtin', n) for n in builtins]
@@ -413,11 +487,32 @@ def feature_checks(clang='clang-23'):
                             rows[key] = rows.get(key, 0) | (1 << variant)
     version = subprocess_version(clang)
     lines = [HEADER % f'{version}: its answers to __has_feature, __has_builtin, ... ({PREDEFINE_TRIPLE})',
-             '/* FEATURE_CHECK(kind, operand, value, variants): the nonzero answers, in',
-             '   the modes whose bit is set (as preprocessor/predefined-macros.inc), sorted by kind',
-             '   and operand */']
+             '#pragma once',
+             '#include <array>',
+             '#include <cstdint>',
+             '',
+             'namespace cplusplus',
+             '{',
+             '',
+             '/* which feature checking macro asks, in the order the rows are sorted by */',
+             'enum class CheckKind : uint8_t {']
+    lines += [f'    {camel(kind)},' for kind in sorted(macro)]
+    lines += ['};',
+              '',
+              '/* a nonzero answer, in the modes whose bit is set in variants (as',
+              '   preprocessor/predefined-macros.inc) */',
+              'struct FeatureCheck {',
+              '    CheckKind kind;',
+              '    const char *operand;',
+              '    int64_t value;',
+              '    uint64_t variants;',
+              '};',
+              '',
+              '/* sorted by kind and operand */',
+              'inline constexpr auto feature_checks = std::to_array<FeatureCheck>({']
     for (kind, name, value), mask in sorted(rows.items()):
-        lines.append(f'FEATURE_CHECK({'Attribute' if kind == 'attribute' else kind}, {c_string(name)}, {value}, 0x{mask:014x}ull)')
+        lines.append(f'    {{.kind = CheckKind::{camel(kind)}, .operand = {c_string(name)}, .value = {value}, .variants = 0x{mask:014x}ull}},')
+    lines += ['});', '', '} // namespace cplusplus']
     return '\n'.join(lines) + '\n'
 
 
@@ -439,12 +534,12 @@ def main():
     messages, groups = diagnostics(td)
     files = {
         PUBLIC + 'diagnostic-messages.inc': messages,
-        'intro/diagnostic-groups.inc': groups,
-        'lexer/keyword.inc': keywords(td),
-        'lexer/identifier.inc': xid(),
-        '../lex/character-names.inc': names(),
+        'intro/diagnostic-groups.h': groups,
+        'lexer/keyword.h': keywords(td),
+        'lexer/identifier.h': xid(),
+        '../lex/character-name-table.h': names(),
         'preprocessor/predefined-macros.inc': predefined(),
-        'ext/clang/feature-checks.inc': feature_checks(),
+        'ext/clang/feature-checks.h': feature_checks(),
     }
     stale = 0
     for rel, text in files.items():

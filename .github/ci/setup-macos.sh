@@ -40,7 +40,7 @@ case "$($LLVM_PREFIX/bin/clang --version | head -1)" in
 esac
 
 # The Darwin system-directory list vcc's own driver uses at run time
-# (sysdirs_darwin in frontend/pp/ppdata-predef.inc) is generated once from
+# (sysdirs_darwin in driver/predef-data.h) is generated once from
 # gen-ppdata.sh's host and bakes in that host's exact Homebrew llvm Cellar
 # path (.../Cellar/llvm/X.Y.Z/lib/clang/N/include); Homebrew bumps the patch
 # version routinely, so a runner's installed llvm is rarely bit-for-bit the
@@ -49,7 +49,7 @@ esac
 # dir when they differ, so a vcc built here (and later self-hosted) finds
 # stdarg.h and friends where it expects them.
 root=$(cd "$(dirname "$0")/../.." && pwd)
-baked=$(grep -m1 'Cellar/llvm/[0-9.]*/lib/clang/[0-9]*/include' "$root/src/frontend/pp/ppdata-predef.inc" | grep -o '/opt/homebrew/Cellar/llvm/[0-9.]*/lib/clang/[0-9]*/include' || true)
+baked=$(grep -m1 'Cellar/llvm/[0-9.]*/lib/clang/[0-9]*/include' "$root/src/driver/predef-data.h" | grep -o '/opt/homebrew/Cellar/llvm/[0-9.]*/lib/clang/[0-9]*/include' || true)
 real=$("$LLVM_PREFIX/bin/clang" -print-resource-dir)/include
 if [ -n "$baked" ] && [ "$baked" != "$real" ] && [ ! -e "$baked" ]; then
 	mkdir -p "$(dirname "$baked")"

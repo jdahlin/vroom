@@ -14,7 +14,7 @@
  * forbids those of Table 3 initially.  C++23 replaced both tables with
  * Unicode's XID_Start and XID_Continue (P1949R7, "C++ Identifier Syntax using
  * Unicode Standard Annex 31"), and clang applies that paper in every mode as
- * a defect report, so this implementation does too: identifier.inc has the
+ * a defect report, so this implementation does too: identifier.h has the
  * two properties.  An extended character written in UTF-8 is, by
  * [lex.phases]/1.1, the universal-character-name that designates it.
  */
@@ -23,12 +23,11 @@
 #include <stdio.h>
 
 #include "../cplusplus-internal.h"
+#include "identifier.h"
 #include "simd-search.h"
 
 namespace cplusplus
 {
-
-#include "identifier.inc"
 
 /*
  * UAX #31 section 7.1, the Mathematical Compatibility Notation Profile:
@@ -151,12 +150,10 @@ static bool identifier_character_allowed(const Lexer &l, uint32_t code_point,
 static bool in_xid_ranges(uint32_t code_point, bool first)
 {
     if (first)
-        return code_point_in(xid_start_ranges,
-                             sizeof xid_start_ranges / sizeof *xid_start_ranges,
+        return code_point_in(xid_start_ranges.data(), xid_start_ranges.size(),
                              code_point);
-    return code_point_in(
-        xid_continue_ranges,
-        sizeof xid_continue_ranges / sizeof *xid_continue_ranges, code_point);
+    return code_point_in(xid_continue_ranges.data(), xid_continue_ranges.size(),
+                         code_point);
 }
 
 bool Lexer::accept_extended_identifier_character(uint32_t code_point,
@@ -251,9 +248,7 @@ bool Lexer::is_identifier_start(uint32_t code_point) const
                (code_point == '$' && behavior.dollar_in_identifier);
     if (is_mathematical_notation(code_point, true))
         return true;
-    return code_point_in(xid_start_ranges,
-                         sizeof xid_start_ranges / sizeof *xid_start_ranges,
-                         code_point);
+    return in_xid_ranges(code_point, true);
 }
 
 bool Lexer::is_identifier_continue(uint32_t code_point) const
@@ -264,9 +259,7 @@ bool Lexer::is_identifier_continue(uint32_t code_point) const
                (code_point == '$' && behavior.dollar_in_identifier);
     if (is_mathematical_notation(code_point, false))
         return true;
-    return code_point_in(
-        xid_continue_ranges,
-        sizeof xid_continue_ranges / sizeof *xid_continue_ranges, code_point);
+    return in_xid_ranges(code_point, false);
 }
 
 /*

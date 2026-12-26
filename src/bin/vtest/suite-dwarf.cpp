@@ -10,6 +10,7 @@
  *  */
 #include "collect.h"
 #include "collector.h"
+#include "dwarf-corpus.h"
 #include <algorithm>
 #include <array>
 #include <stdio.h>
@@ -21,12 +22,6 @@ namespace vtest_suite
 
 namespace
 {
-
-/* the sources that between them have every DWARF feature of every target (dwarf-corpus.inc: one "TARGET/LABEL/FILE" per line);
-   --coverage FILE with -j 1 writes the list again, --full runs every source */
-std::array corpus = std::to_array<const char *>({
-#include "dwarf-corpus.inc"
-    nullptr});
 
 struct Features {
     std::array<uint64_t, 1 << 14> seen = {}; /* sorted */
@@ -116,9 +111,10 @@ void collect_directory(const Host &h, const Options &o, Collector &collector,
     for (int i = 0; i < n; i++) {
         char *path = text_format("%s/%s", directory, names[i]);
         const char *key = text_format("%s/%s/%s", target, label, names[i]);
-        bool wanted = !corpus[0] || o.full || o.coverage;
-        for (size_t k = 0; corpus[k] && !wanted; k++)
-            wanted = !strcmp(corpus[k], key);
+        /* the corpus (dwarf-corpus.h) unless --full or --coverage, which writes its rows again */
+        bool wanted = o.full || o.coverage;
+        for (size_t k = 0; k < dwarf_corpus.size() && !wanted; k++)
+            wanted = !strcmp(dwarf_corpus[k], key);
         if (!wanted)
             continue;
         Test &test =
