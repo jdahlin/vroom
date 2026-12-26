@@ -2091,8 +2091,12 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
     /* write: a fresh file (a running binary must not be overwritten in place) */
     {
         std::array<char, 4096> tmp{};
-        snprintf(tmp.data(), sizeof tmp, "%s.vld-tmp.%d", out,
-                 port::process_id());
+        const bool in_place = port::path_is_special_at(dirfd, out);
+        if (in_place)
+            snprintf(tmp.data(), sizeof tmp, "%s", out);
+        else
+            snprintf(tmp.data(), sizeof tmp, "%s.vld-tmp.%d", out,
+                     port::process_id());
         int fd = port::file_create_at(dirfd, tmp.data(), 0777);
         if (fd < 0) {
             macho_error_report(ctx, "cannot create %s: %s", tmp.data(),
@@ -2104,6 +2108,8 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
             macho_error_report(ctx, "cannot write %s: %s", tmp.data(),
                                strerror(errno));
         port::file_close(fd);
+        if (in_place)
+            return macho_link_finish(ctx, !written);
         if (!written || port::path_rename_at(dirfd, tmp.data(), out)) {
             if (written)
                 macho_error_report(ctx, "cannot rename to %s: %s", out,

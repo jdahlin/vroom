@@ -24,6 +24,7 @@
  *   file_map_padded                     a file read-only with zero bytes after it (memory_unmap)
  *   file_map_write, file_unmap_write    a file extended and mapped for writing, shared
  *   path_remove_at                    remove a path relative to a Dir
+ *   path_is_special_at                a device, a pipe, ...: written where it is
  *   dprintf (POSIX name; include/host-windows/host/file.h shims it)
  *
  * port/file.h builds whole-file reads, writes and mappings on these.  What a
@@ -70,6 +71,13 @@ inline int file_create_at(Dir dir, const char *path, int mode = 0666)
 {
     return file_open_at(
         dir, path, OPEN_WRITE | OPEN_CREATE | OPEN_TRUNC | OPEN_CLOEXEC, mode);
+}
+/* `path` is there and is no regular file (/dev/null, a pipe, a link to one):
+   an output is written to it, where a rename or a removal would replace it */
+inline bool path_is_special_at(Dir dir, const char *path)
+{
+    FileStat st{};
+    return !path_stat_at(dir, path, &st) && !mode_is_regular(st.st_mode);
 }
 inline int file_create_exclusive(const char *path, int mode = 0666)
 {
