@@ -45,6 +45,10 @@ class Analysis
            on errfd after the analysis */
         bool statistics = false;
         int errfd = 2;
+        /* the syntax of each declaration is given back once the analysis
+           is past it: for a caller that reads no syntax after the
+           analysis */
+        Optional<SyntaxRelease &> release = none_value;
     };
     /* of what `parser` parses; diagnostics go to the sink as each is made,
        with the severities the parser's diagnostics were given */

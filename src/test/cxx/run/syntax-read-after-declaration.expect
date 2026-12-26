@@ -1,0 +1,10 @@
+vtest-expect exit=0
+void Outside::member(int)
+void Outside::pattern(T, int) [T = double]
+4 1
+main caller
+auto generic()::(lambda)::operator()(auto) const [x:auto = int]
+auto generic()::(lambda)::operator()(auto) const [x:auto = char]
+1
+const char *Partial<int *>::name() [T = int *]
+Holds

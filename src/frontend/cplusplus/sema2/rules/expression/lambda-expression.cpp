@@ -18,6 +18,8 @@
  * ([temp.res]/8), and instantiated by each call.  In a template the
  * closure type is the pattern of each instantiation's own.
  */
+#include "../basic/function-name.h"
+#include "../../context/written-signature.h"
 #include "../template/unexpanded-packs.h"
 #include "../class/class-completion.h"
 #include "../declaration/coroutine-definition.h"
@@ -489,6 +491,14 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
         !checked)
         return checked.failure();
     bool generic = !parameters.empty();
+    /* (a call operator that is a template's, or a template: its
+       specializations spell their names from the lambda-declarator and
+       from what the lambda is in) */
+    if (lambda.in_template || generic) {
+        keep_declared_syntax(context, at, written);
+        if (lambda.enclosing)
+            keep_pretty_function_name(context, *lambda.enclosing);
+    }
     if (outer)
         lambda.generic_depth = outer->generic_depth;
     if (generic)

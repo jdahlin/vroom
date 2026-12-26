@@ -49,8 +49,8 @@ NamedRun *named_run_first();
 int named_run_main(int argc, char **argv);
 
 /* the environment variables a step controls: removed from every step's process before its own values go in */
-constexpr std::array<const char *, 3> managed_environment = {
-    "VCC_DR", "VCC_DR_GAIN", "VCC_VMREG_CHECK"};
+constexpr std::array<const char *, 4> managed_environment = {
+    "VCC_DR", "VCC_DR_GAIN", "VCC_VMREG_CHECK", "VCC_SYNTAX_RELEASE_CHECK"};
 
 } // namespace vtest_suite
 

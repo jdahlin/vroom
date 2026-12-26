@@ -173,6 +173,39 @@ void Context::keeps_written_parameters(Type type)
         keeps_written_parameters(parameter);
 }
 
+void Context::declaration_analysed()
+{
+    if (syntax_release && analysed_declaration.is_node())
+        (*syntax_release).release_through(analysed_declaration.index());
+    analysed_declaration = SyntaxElement();
+}
+
+SyntaxElement Context::kept_syntax(SyntaxElement written, bool declaration)
+{
+    if (!syntax_release || !written.is_node())
+        return written;
+    NodeIndex kept = (*syntax_release).keep(written.index(), declaration);
+    return {SyntaxRef(kept)};
+}
+
+Optional<SyntaxElement> Context::kept_declaration(Location where) const
+{
+    return kept_in(kept_declarations, SourceReader::number(where));
+}
+
+void Context::keep_declaration(Location where, SyntaxElement written)
+{
+    (void)kept_declarations.try_emplace(SourceReader::number(where), written);
+}
+
+Optional<Location> Context::open_definition(Function f) const
+{
+    for (size_t i = open_definitions.size(); i-- > 0;)
+        if (open_definitions[i].function == f)
+            return open_definitions[i].body;
+    return none_value;
+}
+
 void *Context::node_slot()
 {
     void *slot = node_slots[next_node_slot].data();
@@ -2339,6 +2372,12 @@ Declaration Context::declare_unresolved_using(Location at, Name name)
 
 void Context::keep_static_assert(Location at, MemberAssertion assertion)
 {
+    /* (each specialization reads the declaration again) */
+    if (assertion.written)
+        assertion.written =
+            kept_syntax(SyntaxElement(SyntaxRef(NodeIndex(assertion.written))))
+                .index()
+                .index();
     VariableRecordIndex record =
         storage.variables.append({.type = assertion.condition.type().stored(),
                                   .initializer = assertion.condition.index(),
@@ -2353,6 +2392,12 @@ void Context::keep_friend(Location at, DependentFriend friend_,
                           CheckedSpan<const TemplateArgument> arguments)
 {
     friend_.arguments = arguments.size();
+    /* (befriend_named reads the declarator-id again) */
+    if (!friend_.written_token)
+        friend_.written =
+            kept_syntax(SyntaxElement(SyntaxRef(NodeIndex(friend_.written))))
+                .index()
+                .index();
     Run<TemplateArgument> run{.first = storage.template_arguments.next(),
                               .count = friend_.arguments};
     for (const TemplateArgument &argument : arguments)

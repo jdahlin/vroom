@@ -65,6 +65,31 @@ inline bool memory_reset(void *p, size_t n)
                 0) != MAP_FAILED;
 }
 
+/* the contents of the range's pages given up: uncharged, and zero when read
+   after all.  For any writable anonymous memory, the C library's heap
+   included, which memory_reset is not for; false where the host has no such
+   call (the contents stay) */
+inline bool memory_forget(void *p, size_t n)
+{
+#ifdef __linux__
+    return madvise(p, n, MADV_DONTNEED) == 0;
+#else
+    (void)p;
+    (void)n;
+    return false;
+#endif
+}
+
+/* the range's pages readable and writable, or neither, so that a read of
+   what was given up is a fault (debugging); false where the host refuses */
+inline bool memory_accessible(void *p, size_t n, bool accessible)
+{
+    int access = PROT_NONE;
+    if (accessible)
+        access = PROT_READ | PROT_WRITE;
+    return mprotect(p, n, access) == 0;
+}
+
 /* a hint that the range will be dense: huge pages where the host has them
    (neither on Darwin, where this is a no-op) */
 inline void memory_advise_huge(void *p, size_t n)
