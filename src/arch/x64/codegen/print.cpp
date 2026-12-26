@@ -1765,8 +1765,12 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             /* Match the final prologue even if alignment was discovered after
 			   setjmp (or inside an inline body). Bypass memory operand rewriting. */
             if (e->walk_state->frame_alignment > 16) {
-                common::vtext_string_append(
-                    b, "\tleaq\t-8(%rbp), %r12\n\tandq\t$");
+                int64_t saved = 8; /* (r12 itself) */
+                if (context->msfn)
+                    saved = context->wsave;
+                common::buffer_format_append(
+                    b, "\tleaq\t-%lld(%%rbp), %%r12\n\tandq\t$",
+                    static_cast<long long>(saved));
                 common::vtext_signed_append(
                     b, -static_cast<int64_t>(e->walk_state->frame_alignment));
                 common::vtext_string_append(b, ", %r12");

@@ -3790,6 +3790,18 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
         walk_argument_slot_store_t<Target>(e, &args[i], at,
                                            walk_value_emit_t<Target>(e, an));
     }
+    /* Windows: _setjmp(buffer) is told its caller's frame too, which longjmp unwinds to, as
+       cl and clang do (MinGW's header passes it itself: two arguments) */
+    if (CODEGEN_IS_WIN64(c) && direct_sym && !musttail && na == 1 &&
+        !c->syms[direct_sym].body &&
+        c->syms[direct_sym].sc != cc::AstStorageStatic &&
+        codegen_name_is_underscore_setjmp(c->syms[direct_sym].name)) {
+        cc::AstQualifiedType buffer = N(c->lists[x->b])->ty;
+        Target::op_classify(e, buffer, &args[na], false);
+        walk_argument_slot_store_t<Target>(e, &args[na], buffer,
+                                           Target::op_frame(e, false, 0));
+        na++;
+    }
     if (rec_) {
         em_abi(e, ft);
         Target::op_classify(e, f->base, &r, false);

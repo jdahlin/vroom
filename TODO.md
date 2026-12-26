@@ -325,9 +325,6 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-175 arm64: a vector under 8 bytes as a parameter or result** (`typedef short v __attribute__((vector_size(4)))`) is
   refused, on Linux and macOS: clang passes it in a general register (1 to 4 bytes, on Apple's stack 4) and returns
   2 lanes of `char` in v0 widened.  *Validate:* `cxx/run/{sema2-vector-operators,vector-lane-operations*}` for arm64.
-- [ ] **R24-172 C's `setjmp` on Windows.**  Microsoft's `_setjmp(buffer)` is told its caller's frame in `%rdx`, which `longjmp`
-  unwinds to; C++ passes it (`sets_jump`, `sema2/lower/lowering.cpp`), C leaves the register as it is.
-  *Validate:* `asm-shape`, as `x64-msvc-exceptions.cpp`'s `jumps`, in C.
 - [ ] **R24-168 A shared header prefix for C++** (`-fcxx-prefix=`, `vbuild --shared-prefix`), on sema2: what made Skia's
   library build in 6 s (doc/PLAN-cxx-prefix.md).  What it stood on has no caller now: `pp::main_enter` and
   the frozen prefix in `frontend/pp/translation-unit.cpp`, `share_from` in the lexer and parser, `stable-array.h`'s

@@ -29,7 +29,9 @@ static void pe_input_reset()
     pe_archives.release();
     pe_inputs.release();
     pe_search_dirs.release();
+    pe_msvc_lib_env.release();
     pe_sysroot = nullptr;
+    pe_machine_name = nullptr;
 }
 
 /* the whole file, mapped read-only; NULL (with an error) when it cannot be read */
