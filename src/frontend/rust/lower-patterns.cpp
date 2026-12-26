@@ -342,6 +342,16 @@ void FunctionLowering::match_pattern(Pattern *p, Type *t, Value address,
     if (t->is(Type::Kind::Str))
         t = types.reference(t, false);
     Value v = load(t, address);
+    if (t->is(Type::Kind::Float) && p->kind == Pattern::Kind::Range) {
+        Compare up_to = Compare::Le;
+        if (p->excludes_last)
+            up_to = Compare::Lt;
+        if (p->first)
+            test(compare_numbers(Compare::Ge, t, v, evaluate(p->first)), no);
+        if (p->last)
+            test(compare_numbers(up_to, t, v, evaluate(p->last)), no);
+        return;
+    }
     if (t->is(Type::Kind::Reference) || t->is(Type::Kind::Float)) {
         test(equals(t, v, evaluate(p->first)), no);
         return;

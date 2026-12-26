@@ -456,6 +456,7 @@ class Checker
     void require_visible(Location at, const char *code, const char *what,
                          Name name, Visibility visibility);
     void finish_pattern(Pattern *p);
+    void check_float_range(const Pattern &p);
     Bits pattern_value(Expression *e, Type *type);
 
     Local *find_local(Name name, uint32_t expansion) const;
