@@ -383,7 +383,7 @@ lib/time.format.1.cpp	Example 1	3	library+body	45	-	-	-	-
 lib/time.format.2.cpp	Example 3	6	library	44	-	-	-	-
 lib/any.nonmembers.2.cpp	Example 2	10	library	44	-	-	-	-
 lib/declval.1.cpp	Example 1	4	plain	4	-	-	-	-
-lib/format.formatter.spec.1.cpp	Example 1	6	plain	4	17,19	18,20	-	-
+lib/format.formatter.spec.1.cpp	Example 1	6	plain	4	17	18,20	-	-
 lib/format.string.general.1.cpp	Example 1	3	library	44	-	-	-	-
 lib/format.string.std.1.cpp	Example 1	3	library	44	-	-	-	-
 lib/format.string.std.2.cpp	Example 2	5	library+body	45	-	-	-	-

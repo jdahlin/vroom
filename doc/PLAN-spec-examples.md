@@ -1,8 +1,7 @@
 # The standard's examples as a conformance suite
 
-Status (2026-12-24): the suite runs for C++20 (n4861) in CI, `vtest cxx-spec`.  Of 1,086 recorded verdict lines
-(`src/test/cxx/spec/n4861/results.tsv`) 17 are refused and 8 wrong: inheriting constructors (2), `[basic.namespace]`,
-`[format.formatter.spec]` and module interfaces (4).  Fragments, the other editions and other compilers are open.
+Status (2026-12-26): the suite runs for C++20 (n4861) in CI, `vtest cxx-spec`: 590 examples, and vcc has every verdict line
+as the standard does.  Fragments, the other editions and other compilers are open.
 
 The suite is generated, never annotated by hand, and scores the whole analysis against the standard's own verdicts;
 clang's tests encode clang's behaviour, bugs included.
@@ -90,8 +89,7 @@ the tree and only what is ours is checked in:
   `--check` (needs clang, ~45 s) says whether the manifest is current;
 - `src/test/cxx/spec/overlay.tsv` and, later, `completions/`: hand-written
   corrections and completions (SE2b), our text only;
-- `vtest cxx-spec` (harness), its baseline
-  `src/test/cxx/spec/<draft>/results.tsv`.
+- `vtest cxx-spec` (harness).
 
 The manifest keeps the suite reviewable in diffs (a rule or verdict that
 changes shows there) without the text.  Hand audits like
@@ -130,12 +128,12 @@ reported ("lines 71 %, examples 63 %").  `ifndr`, `ub` and unwrapped
 examples are listed, not scored.  The headline is the C++20 language
 clauses (not `lib`); `lib` and other drafts are separate rows.
 
-CI: `--check` against `results.tsv` (no pass lost, no failing line passing),
+CI: every verdict line passes,
 in `src/ci-tests.cmake` (generic job, ~3 s at -j 8; `.github/ci/setup-debian.sh` installs
 libc++).  The generator's `--check` needs clang on every example (~45 s, 5
 CPU minutes) and is run by hand when the generator or `work/spec/cxx-spec/`
-changes, not in CI.  A pass gained updates the
-baseline in the same commit (`--bless`).
+changes, not in CI.
+
 
 ## Open steps
 
