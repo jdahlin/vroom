@@ -698,7 +698,7 @@ struct
     int eh; /* exceptions (C++ unless -fno-exceptions, C with -fexceptions; x86-64 ELF, cfi): cleanup
 				   variables run when an exception unwinds their scope (landing pads, .gcc_except_table);
 				   ast_builder_exceptions_ready makes the run-time symbols they need */
-    int ms_eh; /* x86_64-pc-windows-msvc, C++ exceptions on: throw-expressions are lowered (doc/PLAN-msvc.md EW1); try-blocks and unwinding are not yet */
+    int ms_eh; /* x86_64-pc-windows-msvc, C++ exceptions on (doc/PLAN-msvc.md, "Exceptions on the MSVC ABI") */
     int rtti; /* C++: -frtti (clang's default): the type_info objects of [abi:rtti] and the virtual tables' pointers to them */
     int no_exceptions; /* C++: -fno-exceptions */
     int no_seh; /* Windows: -fno-asynchronous-unwind-tables without -funwind-tables: no .seh_* (no .pdata/.xdata) */

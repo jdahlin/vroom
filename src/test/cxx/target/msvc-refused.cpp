@@ -1,21 +1,6 @@
 /* What Microsoft's ABI has another way of and v++ does not make yet: each
    REFUSED is one case, an error and never Linux's code (suite-cxx-target.cpp) */
 #if REFUSED == 1
-struct A {
-    ~A();
-};
-void g();
-void unwinds()
-{
-    A a;
-    g();
-}
-#elif REFUSED == 2
-void raise()
-{
-    throw 1;
-}
-#elif REFUSED == 3
 int f();
 #define FOUR(name)                                                             \
     thread_local int name##0 = f();                                            \
@@ -32,7 +17,7 @@ int call()
 {
     return many();
 }
-#elif REFUSED == 4
+#elif REFUSED == 2
 template <int *P> void f()
 {
 }
@@ -41,14 +26,14 @@ void g()
 {
     f<&a[1]>();
 }
-#elif REFUSED == 5
+#elif REFUSED == 3
 void f(void (*)(int[]))
 {
 }
-#elif REFUSED == 6
+#elif REFUSED == 4
 void f(int *const);
 auto pointer = &f;
-#elif REFUSED == 7
+#elif REFUSED == 5
 struct Moved {
     int x;
     Moved(const Moved &) = default;
@@ -59,7 +44,7 @@ void g(Moved &m)
 {
     f(1, m);
 }
-#elif REFUSED == 8
+#elif REFUSED == 6
 struct Moved {
     int x;
     constexpr Moved(int x) : x(x)
@@ -77,7 +62,7 @@ constexpr int copied()
     return to.x;
 }
 static_assert(copied() == 1);
-#elif REFUSED == 9
+#elif REFUSED == 7
 struct A {
 };
 struct B : virtual A {
@@ -87,7 +72,7 @@ int read(B *b, int B::*member)
 {
     return b->*member;
 }
-#elif REFUSED == 10
+#elif REFUSED == 8
 struct A {
 };
 struct B : virtual A {
@@ -96,13 +81,13 @@ bool any(void (B::*f)())
 {
     return f;
 }
-#elif REFUSED == 11
+#elif REFUSED == 9
 struct Empty {
 };
 struct Shares : Empty {
     [[msvc::no_unique_address]] Empty e;
 };
-#elif REFUSED == 12
+#elif REFUSED == 10
 struct A {
 };
 struct B : virtual A {
@@ -112,23 +97,35 @@ struct Holds {
     int B::*member;
     int after;
 };
-#elif REFUSED == 13
+#elif REFUSED == 11
 struct Declared;
 struct Holds {
     int Declared::*members[2];
     int after;
 };
-#elif REFUSED == 14
+#elif REFUSED == 12
 int limited(int);
 int limited(int n) __attribute__((enable_if(n > 0, "")));
 int both(int n)
 {
     return limited(n) + limited(1);
 }
-#elif REFUSED == 15
+#elif REFUSED == 13
 int f();
 int before = f();
 #pragma init_seg(lib)
 int constant = 3;
 int early = f();
+#elif REFUSED == 14
+void g(char *);
+void f(int n)
+{
+    char *space = nullptr;
+    try {
+        g(space);
+    } catch (int) {
+        space = static_cast<char *>(__builtin_alloca(n));
+    }
+    g(space);
+}
 #endif

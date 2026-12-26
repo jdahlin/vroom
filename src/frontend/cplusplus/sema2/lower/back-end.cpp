@@ -45,13 +45,7 @@ bool BackEnd::rtti() const
 
 bool BackEnd::exceptions() const
 {
-    return cc::ast_builder_exceptions_enabled(&unit) &&
-           !cc::ast_builder_exceptions_ms(&unit);
-}
-
-bool BackEnd::microsoft_exceptions() const
-{
-    return cc::ast_builder_exceptions_ms(&unit);
+    return cc::ast_builder_exceptions_enabled(&unit);
 }
 
 bool BackEnd::no_exceptions() const

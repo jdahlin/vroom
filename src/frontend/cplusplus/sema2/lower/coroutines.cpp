@@ -260,16 +260,21 @@ void Lowering::coroutine_try(Function f, FunctionBuilder &b)
     uint32_t outer = live.size();
     suspending.outer = outer;
     bool guarded = parts.unhandled_exception && back_end.exceptions();
+    uint32_t region = try_regions.size();
     Place started{.address = b.slot(1, 1), .scalar = Scalar::Bool, .align = 1};
     b.store(started, b.integer(vir::Type::I32, 0));
     BlockLabel handler = b.label();
     if (guarded) {
         LiveObject marker{
             .of = none_value, .at = {}, .kind = LiveObject::Kind::Try};
-        marker.action = try_regions.size();
-        try_regions.append({.first = try_handlers.size(), .count = 1});
+        marker.action = region;
+        TryRegion handlers = try_region(b);
+        handlers.count = 1;
+        try_regions.append(handlers);
         try_handlers.append({.type = none_value, .at = handler});
         live.append(marker);
+        if (handlers.stack)
+            keep_stack(b);
     }
     uint32_t mark = live.size();
     Expression resumed = await(parts.initial, b);
@@ -292,18 +297,23 @@ void Lowering::coroutine_try(Function f, FunctionBuilder &b)
     if (reached) {
         b.place(handler);
         Value exception = b.load(pointer_at(*exception_slot));
-        (void)runtime_call("__cxa_begin_catch", {&exception, 1}, Scalar::Ptr,
-                           false, b);
         LiveObject handled{
             .of = none_value, .at = {}, .kind = LiveObject::Kind::Handled};
-        handled.throws = true;
-        live.append(handled);
+        if (context.microsoft_layout()) {
+            handled.at = exception;
+            handled.action = region;
+            begin_microsoft_handler(handled, none_value, false, b);
+        } else {
+            (void)runtime_call("__cxa_begin_catch", {&exception, 1},
+                               Scalar::Ptr, false, b);
+            handled.throws = true;
+            live.append(handled);
+        }
         BlockLabel rethrown = b.label();
         BlockLabel reported = b.label();
         b.branch_if(b.load(started), reported, rethrown);
         b.place(rethrown);
-        runtime_call("__cxa_rethrow", {}, none_value, true, b);
-        b.trap();
+        rethrow(b);
         b.place(reported);
         /* /14: "If the evaluation of the expression promise.unhandled_exception() exits via an
            exception, the coroutine is considered to be suspended at the final suspend point."
@@ -438,6 +448,7 @@ Expression Lowering::await(Expression e, FunctionBuilder &b, bool final)
         return resumed;
     resumption(at, going_on, b);
     b.place(going_on);
+    keep_stack(b);
     awaiter = object;
     return resumed;
 }

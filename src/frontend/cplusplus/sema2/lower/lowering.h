@@ -1221,6 +1221,7 @@ class Lowering
         Optional<codegen::gen::Value> flag;
         /* the function's result object ([class.copy.elision]/1.1) */
         bool is_result = false;
+        /* (Handled: the try block's, try_regions[action]) */
         uint32_t action = 0;
         /* its unwind_nodes[node - 1], once a call unwinds to it */
         uint32_t node = 0;
@@ -1655,8 +1656,8 @@ class Lowering
     void try_statement(Statement s, codegen::gen::FunctionBuilder &b,
                        Optional<Function> whole = none_value,
                        bool complete = false);
-    void handler(Statement s, bool rethrows, codegen::gen::Label done,
-                 codegen::gen::FunctionBuilder &b);
+    void handler(Statement s, uint32_t region, bool rethrows,
+                 codegen::gen::Label done, codegen::gen::FunctionBuilder &b);
     /* ... what a call unwinds to: a node for each cleanup an exception met,
        linked to the one around it, each function's own.  Its block undoes
        the entry and goes on to `outer`'s; its pad is where a call made
@@ -1673,7 +1674,63 @@ class Lowering
     };
     struct TryRegion {
         uint32_t first = 0, count = 0; /* of try_handlers */
+        /* Microsoft's: the slot with the end of the stack in the block */
+        Optional<codegen::gen::Value> stack;
     };
+    TryRegion try_region(codegen::gen::FunctionBuilder &b);
+    Symbol caught_as(Type type);
+    void rethrow(codegen::gen::FunctionBuilder &b);
+    void initialize_exception(Expression operand, Type type,
+                              codegen::gen::Value object,
+                              codegen::gen::FunctionBuilder &b);
+    /* Microsoft's exceptions (microsoft-exceptions.cpp) */
+    struct ExceptionType {
+        static constexpr uint32_t const_pointee = 1, volatile_pointee = 2;
+        Type type;
+        uint32_t qualifiers = 0;
+        bool operator==(const ExceptionType &) const = default;
+    };
+    ExceptionType exception_type(Type type) const;
+    Symbol exception_record(const OwnedBuffer &name, const ObjectData &data,
+                            bool unit_local);
+    Optional<Symbol> exception_copy(Class c, OwnedBuffer &name);
+    Symbol catchable_type(Type type, const MicrosoftBase &where);
+    void catchable_as(Type type, OwnedArray<Symbol> &out);
+    Symbol catchable_list(Type type, uint32_t &count);
+    Symbol throw_information(Type type);
+    Symbol handler_type(Type type);
+    void throw_microsoft(Optional<Expression> operand, Type type,
+                         const ObjectLayout &layout,
+                         codegen::gen::FunctionBuilder &b);
+    void keep_stack(codegen::gen::FunctionBuilder &b);
+    void begin_microsoft_handler(const LiveObject &handled,
+                                 Optional<Variable> variable, bool copied,
+                                 codegen::gen::FunctionBuilder &b);
+    void end_microsoft_handler(const LiveObject &handled,
+                               codegen::gen::FunctionBuilder &b);
+    struct CopyClosure {
+        Class of;
+        Symbol symbol;
+    };
+    void copy_closure(const CopyClosure &closure);
+    struct CatchableType {
+        Type type;
+        MicrosoftBase where;
+        Symbol symbol;
+    };
+    struct CatchableList {
+        Type type;
+        uint32_t count = 0;
+        Symbol symbol;
+    };
+    struct ThrowInformation {
+        ExceptionType of;
+        Symbol symbol;
+    };
+    OwnedArray<CopyClosure> copy_closures;
+    OwnedArray<CatchableType> catchable_types;
+    OwnedArray<CatchableList> catchable_lists;
+    OwnedArray<ThrowInformation> throw_informations, handler_types;
     struct Deallocation {
         Function function;
         codegen::gen::Value storage;
@@ -1706,8 +1763,6 @@ class Lowering
     bool stack_object = false;
     /* [except.terminate]/1.1, /1.5: what is lowered runs while an exception
        is handled: one it throws calls std::terminate */
-    /* Microsoft's exceptions: a call here needs a landing pad */
-    bool pad_missing = false;
     bool cleaning_up = false;
     /* the live entries around what is lowered, when not all of them */
     Optional<uint32_t> unwinding_depth;

@@ -111,7 +111,33 @@ Analysed<Expression> ExpressionRules::throw_value(Location at,
         made = initialization.copy_initialize(object, operand);
     if (!made)
         return made.failure();
+    if (auto c = object.as_class())
+        copied_by_library(*c, at);
     return new (context) ThrowNode(at, *made);
+}
+
+/* [impl.clang], Microsoft's ABI: its run-time library copies the exception
+   object, or the part that is a base class `c`, for a handler and for
+   std::exception_ptr.  A class it cannot copy may be thrown all the same */
+void ExpressionRules::copied_by_library(Class c, Location at)
+{
+    if (!context.microsoft_layout() || context.in_template() ||
+        context.exception_copy(c))
+        return;
+    for (BaseClass base : c.bases())
+        if (base.access == MemberAccess::Public)
+            copied_by_library(base.base, at);
+    Type type = Type::of_class(c);
+    Diagnostics::Trap trap(context);
+    auto made =
+        InitializationRules(context,
+                            {.kind = InitializedEntity::Kind::Temporary,
+                             .written = {},
+                             .place = at})
+            .copy_initialize(type, new (context) CaughtObject(at, type));
+    trap.answered();
+    if (made)
+        context.set_exception_copy(c, *made);
 }
 
 } // namespace cplusplus::sema2
