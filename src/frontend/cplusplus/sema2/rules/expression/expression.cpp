@@ -377,6 +377,10 @@ bool ExpressionRules::names_function(SyntaxElement id)
 {
     if (id.is_token())
         return id.is_identifier();
+    /* ([over.literal]/7 Note 1: "they can be called explicitly",
+       N::operator""_x(1)) */
+    if (LiteralOperatorId::accepts(id.kind()))
+        return true;
     if (!OperatorFunctionId::accepts(id.kind()))
         return false;
     OperatorFunctionId written(id);

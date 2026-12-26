@@ -98,13 +98,16 @@ NameKind Parser::declared_kind(NameKind plain)
  * before it names no template: after a literal, as in
  * R<0 < N<T>::value, T>; after a ')' that is not operator()'s, as in
  * C<sizeof(T) < 4>; after an unqualified name declared as a variable or
- * enumerator, as in C<x < 4>; after a specialization's member that no class
+ * enumerator, as in C<x < 4>; after a template-id, as in C<V<T> < 64>; after a specialization's member that no class
  * declares as a template, as in C<N<T>::value < 4>.
  */
 bool Parser::less_than_operator(unsigned i)
 {
     const Token &before = peek(i - 1);
     if (before.kind == TokenKind::Literal)
+        return true;
+    /* (after a template-id, V<T> < 64: nothing with arguments takes more) */
+    if (is_operator(before, PreprocessingOpOrPunc::Greater))
         return true;
     if (is_operator(before, PreprocessingOpOrPunc::RightParenthesis))
         return !(
