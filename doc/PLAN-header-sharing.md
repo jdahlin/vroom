@@ -12,7 +12,8 @@ point: cold Skia `libskia.a` in 6.1-6.5 s on six cores, which the first analysis
 
 Simplicity first, then speed, each held by a test:
 
-1. **One meaning.**  `-fcxx-prefix=P x.cpp` is `-include P x.cpp`.  Nothing else is defined.
+1. **One meaning.**  A file that takes a prefix P is compiled as `-include P x.cpp`, which
+   clang defines.  There is no option for it and nothing else is defined.
 2. **One mechanism at a time.**  The first one is the one that needs no change to the
    analysis' storage: a process that has analysed the prefix forks a child per file.  A
    second mechanism (threads over sealed tables) is built only if HS6's numbers ask for it.
