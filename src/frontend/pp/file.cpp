@@ -299,4 +299,38 @@ VPRIV uint32_t file_line_of_offset(const lex::File *f, const pp::Skeleton *cfi,
     return lo + 1;
 }
 
+VPRIV uint32_t file_line_start_of_offset(const lex::File *f,
+                                         const pp::Skeleton *cfi, uint32_t off)
+{
+    uint32_t line = pp::file_line_of_offset(f, cfi, off);
+    if (line == 1)
+        return 0;
+    return std::atomic_ref(VUNCONST(pp::Skeleton *, cfi)->line_offsets)
+               .load(std::memory_order_acquire)[line - 2] +
+           1;
+}
+
+void line_tables_complete(const pp::Context *p)
+{
+    for (uint32_t i = 0; i < p->file_count; i++)
+        if (p->files[i].lex_file && p->files[i].skeleton)
+            pp::file_line_of_offset(p->files[i].lex_file, p->files[i].skeleton,
+                                    0);
+}
+
+VPRIV void file_text_need(const pp::FileEntry *e)
+{
+    if (lex::file_bytes_need(e->lex_file) || !e->skeleton)
+        return;
+    const pp::Skeleton *skeleton = e->skeleton;
+    uint32_t *ends =
+        std::atomic_ref(VUNCONST(pp::Skeleton *, skeleton)->line_offsets)
+            .load(std::memory_order_acquire);
+    if (ends)
+        lex::file_lost_text_lines(
+            e->lex_file, ends,
+            std::atomic_ref(VUNCONST(pp::Skeleton *, skeleton)->line_count)
+                .load(std::memory_order_acquire));
+}
+
 } // namespace pp

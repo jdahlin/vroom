@@ -139,6 +139,13 @@ struct File {
         ino; /* the file's identity (0, 0: unknown): #pragma once, as clang */
     /* which of these it has, where a dialect lexes it otherwise */
     IdentifierCharacters dialect_characters;
+    /* when the file was last modified as it was read, in nanoseconds (0:
+       unknown), by which bytes read again are known to be the same */
+    uint64_t modified;
+    /* its bytes were given back and the file is no longer what was read:
+       src is blanks, with the line ends where the caller knows them
+       (file_lost_text_lines) */
+    bool text_lost;
 };
 
 /* clang's name for a token kind (as in -dump-raw-tokens) */
@@ -214,14 +221,23 @@ extern std::atomic<bool> contents_given_back;
 /* f's tokens, lexed again (on any thread) when they were given back; the
    caller lets no other thread read f->tok meanwhile */
 void file_tokens_restore(const lex::File *f);
-/* f's bytes, read again from its path when they were given back */
-void file_bytes_restore(const lex::File *f);
+/* f's bytes, read again from its path when they were given back: for
+   text to show, never for a value (a line number, a column), which must
+   not depend on what the file is by then.  False when the file is not the
+   one that was read (gone, another size or time): src is then f->size
+   blanks and f->text_lost is set. */
+bool file_bytes_restore(const lex::File *f);
+/* ... the line ends of such a file put back among the blanks, so that a
+   line of it is a line */
+void file_lost_text_lines(const lex::File *f, const uint32_t *line_ends,
+                          uint32_t count);
 /* before f->src is read where the cache's contents may have been given
    back: after the translation unit is preprocessed */
-inline void file_bytes_need(const lex::File *f)
+inline bool file_bytes_need(const lex::File *f)
 {
     if (contents_given_back.load(std::memory_order_relaxed)) [[unlikely]]
-        file_bytes_restore(f);
+        return file_bytes_restore(f);
+    return true;
 }
 /* The cache epoch: an answer of an older epoch is checked against the file system once before it is used again. */
 uint32_t vcache_epoch();

@@ -2064,10 +2064,11 @@ struct ReleasableMemory {
             chunk.stale = used;
         }
     }
-    /* `at` is in a chunk (no lock: the chunks only grow in number) */
-    bool holds(const void *at) const
+    /* `at` is in a chunk */
+    bool holds(const void *at)
     {
         const auto *byte = static_cast<const uint8_t *>(at);
+        VLOCK(lock);
         for (size_t i = 0; i < count; i++)
             if (byte >= chunks[i].base &&
                 byte < chunks[i].base + chunks[i].size)
@@ -2111,8 +2112,8 @@ static bool byte_memory_holds(const char *s)
 void cache_contents_release()
 {
     /* an identifier's spelling is where it was first lexed, in a file's
-       bytes (common/intern.h) */
-    common::intern_spellings_keep(byte_memory_holds);
+       bytes (port/intern.h) */
+    port::intern_spellings_keep(byte_memory_holds);
     lex::contents_given_back.store(true, std::memory_order_relaxed);
     lex::token_memory.release(&lex::token_region);
     lex::byte_memory.release(&lex::byte_region);
@@ -2153,33 +2154,68 @@ static char *file_read(int fd, size_t size, size_t *got)
     return b;
 }
 
-void file_bytes_restore(const lex::File *f)
+/* the file at f's path is the one f was read from, unchanged: fd open */
+static int unchanged_file_open(const lex::File *f)
 {
-    if (!f || !f->src)
-        return;
-    VLOCK(lex::restore_lock);
-    if (!lex::byte_memory.stale(f->src))
-        return;
-    /* the file as it is now, in the length it had: one rewritten since it
-       was read gives other text for a diagnostic's line, as a file mapped
-       by another compiler would */
     int fd = -1;
     do
         fd = port::file_open_read(f->path);
     while (fd < 0 && errno == EINTR);
+    if (fd < 0)
+        return -1;
+    port::FileStat st = {};
+    bool same = !port::file_stat(fd, &st) && f->modified != 0 &&
+                st.st_dev == f->dev && st.st_ino == f->ino &&
+                static_cast<uint64_t>(st.st_size) == f->size &&
+                static_cast<uint64_t>(st.st_mtim.tv_sec) * 1000000000u +
+                        static_cast<uint64_t>(st.st_mtim.tv_nsec) ==
+                    f->modified;
+    if (same)
+        return fd;
+    port::file_close(fd);
+    return -1;
+}
+
+bool file_bytes_restore(const lex::File *f)
+{
+    if (!f || !f->src)
+        return true;
+    VLOCK(lex::restore_lock);
+    if (!lex::byte_memory.stale(f->src))
+        return !f->text_lost;
+    /* const_cast: the lexer's own record of the file, whose bytes it read
+       and gave back */
+    auto *file = const_cast<lex::File *>(f);
+    int fd = lex::unchanged_file_open(f);
     size_t got = 0;
     char *b = nullptr;
     if (fd >= 0) {
         b = lex::file_read(fd, f->size, &got);
         port::file_close(fd);
-    } else {
-        b = static_cast<char *>(lex::byte_memory.allocate(
-            &lex::byte_region, size_t{f->size} + 128));
     }
-    memset(b + got, 0, f->size - got + 128);
-    /* const_cast: the lexer's own record of the file, whose bytes it read
-       and gave back */
-    const_cast<lex::File *>(f)->src = b;
+    if (got != f->size) {
+        /* (changed while it was read again, too) */
+        if (!b)
+            b = static_cast<char *>(lex::byte_memory.allocate(
+                &lex::byte_region, size_t{f->size} + 128));
+        memset(b, ' ', f->size);
+        file->text_lost = true;
+    }
+    memset(b + f->size, 0, 128);
+    file->src = b;
+    return !f->text_lost;
+}
+
+void file_lost_text_lines(const lex::File *f, const uint32_t *line_ends,
+                          uint32_t count)
+{
+    if (!f->text_lost)
+        return;
+    /* const_cast: the blanks file_bytes_restore put there */
+    char *text = const_cast<char *>(f->src);
+    for (uint32_t i = 0; i < count; i++)
+        if (line_ends[i] < f->size)
+            text[line_ends[i]] = '\n';
 }
 
 /* open + read: the file's bytes in this thread's arena, false if unreadable */
@@ -2293,6 +2329,7 @@ const lex::File *file_without_digraphs(const lex::File *f)
     nf->path = f->path;
     nf->dev = f->dev;
     nf->ino = f->ino;
+    nf->modified = f->modified;
     lex::source_tokenize_mode(nf, f->src, f->size, false);
     return nf;
 }
@@ -2315,7 +2352,8 @@ const lex::File *file_identifier_characters(const lex::File *f,
         return f;
     auto *nf =
         static_cast<lex::File *>(lex::region_allocate(sizeof(lex::File)));
-    *nf = {.path = f->path, .dev = f->dev, .ino = f->ino};
+    *nf = {
+        .path = f->path, .dev = f->dev, .ino = f->ino, .modified = f->modified};
     lex::identifier_characters = allowed;
     lex::source_tokenize_mode(nf, f->src, f->size, digraphs);
     lex::identifier_characters = usual_characters;
@@ -2367,7 +2405,8 @@ const lex::File *file_dollars_split(const lex::File *f)
               .tok = out,
               .dev = f->dev,
               .ino = f->ino,
-              .dialect_characters = f->dialect_characters};
+              .dialect_characters = f->dialect_characters,
+              .modified = f->modified};
     return split;
 }
 
@@ -2382,6 +2421,7 @@ static bool file_load(lex::File *f, const char *path, uint64_t sm[2])
         return false;
     f->dev = id[0];
     f->ino = id[1];
+    f->modified = id[3];
     sm[0] = id[2];
     sm[1] = id[3];
     lex::source_tokenize_mode(f, src, size, true, true);
@@ -2972,6 +3012,7 @@ static void *prefetch_thread_run(void *arg)
             if (lex::source_read(lex::cache_path(e), &src, &size, id)) {
                 e->f.dev = id[0];
                 e->f.ino = id[1];
+                e->f.modified = id[3];
                 e->sm[0] = id[2];
                 e->sm[1] = id[3];
                 e->f.src = src;

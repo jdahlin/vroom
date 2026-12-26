@@ -296,14 +296,14 @@ size_t intern_spellings_keep(bool (*leaving)(const char *s))
     uint32_t count =
         std::atomic_load_explicit(&nent, std::memory_order_relaxed);
     for (uint32_t id = 1; id < count; id++) {
-        common::Vident &e = common::intern_ents[id];
+        port::Vident &e = port::intern_ents[id];
         if (!leaving(e.s))
             continue;
         size_t off = std::atomic_fetch_add(
             &copy_used, (e.len + 16) & ~static_cast<size_t>(7));
         if (off + e.len + 16 > COPY_MAX) {
             port::mutex_unlock(&table_lock);
-            common::intern_full();
+            port::intern_full();
         }
         memcpy(copy_buf + off, e.s, e.len);
         /* (a lookup on another thread reads the old spelling or this one:

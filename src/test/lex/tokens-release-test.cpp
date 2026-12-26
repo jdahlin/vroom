@@ -1,8 +1,10 @@
 /* tokens-release-test: lex::cache_contents_release gives a cached file's
    bytes and tokens back, lex::file_bytes_need reads the bytes again and
    lex::file_tokens_restore lexes the tokens again, the same; a file lexed
-   after the release is not touched.  The files to read are the
-   arguments: two, the first with pages of tokens. */
+   after the release is not touched; a file changed or removed since it was
+   read comes back as blank lines, never as other text.  The arguments: two
+   files to read, the first with pages of tokens, and a path prefix for
+   files written here. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,10 +25,27 @@ static void restore_elsewhere(const lex::File *file)
     lex::file_tokens_restore(file);
 }
 
+/* a file of a few pages at `path`, read into the cache */
+static const lex::File *scratch_file(const char *path)
+{
+    FILE *out = fopen(path, "wb");
+    if (!out)
+        return nullptr;
+    for (int i = 0; i < 600; i++)
+        fprintf(out, "extern int scratch_line_%d;\n", i);
+    if (fclose(out))
+        return nullptr;
+    return lex::file_get(path, strlen(path));
+}
+
 int main(int argc, char **argv)
 {
-    if (argc != 3)
-        return fail("usage: tokens-release-test FILE OTHER");
+    if (argc != 4)
+        return fail("usage: tokens-release-test FILE OTHER SCRATCH-PREFIX");
+    char kept_path[512], changed_path[512], removed_path[512];
+    snprintf(kept_path, sizeof kept_path, "%s-kept.cpp", argv[3]);
+    snprintf(changed_path, sizeof changed_path, "%s-changed.cpp", argv[3]);
+    snprintf(removed_path, sizeof removed_path, "%s-removed.cpp", argv[3]);
     port::intern_init();
     const lex::File *first = lex::file_get(argv[1], strlen(argv[1]));
     if (!first || first->ntok < 16)
@@ -46,7 +65,42 @@ int main(int argc, char **argv)
     if (first->tok != at)
         return fail("tokens that were not given back were lexed again");
 
+    /* three more: one left alone, one that grows and one that is removed
+       once their bytes are given back */
+    const lex::File *kept = scratch_file(kept_path);
+    const lex::File *changed = scratch_file(changed_path);
+    const lex::File *removed = scratch_file(removed_path);
+    if (!kept || !changed || !removed)
+        return fail("the scratch files are not written and read");
     lex::cache_contents_release();
+    {
+        FILE *more = fopen(changed_path, "ab");
+        if (!more || fputs("extern int added;\n", more) < 0 || fclose(more))
+            return fail("the scratch file is not appended to");
+        if (remove(removed_path))
+            return fail("the scratch file is not removed");
+        if (!lex::file_bytes_need(kept) || kept->text_lost ||
+            memcmp(kept->src, "extern int scratch_line_0;\n", 27) != 0)
+            return fail("an unchanged file's bytes were not read again");
+        /* never other text: blanks, the line ends where the caller says */
+        static const uint32_t ends[2] = {26, 53};
+        for (const lex::File *lost : {changed, removed}) {
+            if (lex::file_bytes_need(lost) || !lost->text_lost)
+                return fail("a changed or removed file was read again");
+            lex::file_lost_text_lines(lost, ends, 2);
+            for (uint32_t i = 0; i < lost->size; i++) {
+                char expected = ' ';
+                if (i == 26 || i == 53)
+                    expected = '\n';
+                if (lost->src[i] != expected)
+                    return fail("a lost file's text is not blank lines");
+            }
+            if (lex::file_bytes_need(lost))
+                return fail("a lost file's text came back");
+        }
+        remove(kept_path);
+        remove(changed_path);
+    }
     /* its bytes went too, and are read again from the file */
     const char *text_at = first->src;
     lex::file_bytes_need(first);
