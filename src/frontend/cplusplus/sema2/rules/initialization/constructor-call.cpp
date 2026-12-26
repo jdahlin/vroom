@@ -8,6 +8,7 @@
 #include "../template/templates.h"
 #include "../expression/constant-expression.h"
 #include "initialization.h"
+#include "../../model/subobject-initializers.h"
 #include "../expression/expressions.h"
 #include "../../context/expression-nodes.h"
 #include "../class/access.h"
@@ -763,22 +764,15 @@ static BoundTemporary bound_in_elements(Type type, Expression value,
     auto of = type.as_class();
     if (!of)
         return BoundTemporary::None;
-    uint32_t place = 0;
-    uint32_t count = value.argument_count();
-    for (BaseClass base : of->bases()) {
-        if (place >= count)
-            return BoundTemporary::None;
-        if (auto found = bound_temporary(Type::of_class(base.base),
-                                         value.argument(place++), elements);
-            found != BoundTemporary::None)
-            return found;
-    }
-    for (Declaration d : of->members()) {
-        auto member = d.as_data_member();
-        if (!member || place >= count)
+    AggregateElements members(*of, value);
+    while (auto element = members.next()) {
+        /* ([impl.clang]: a default member initializer is not of the list) */
+        if (elements == BoundIn::OwnLists && element->by_default())
             continue;
-        if (auto found = bound_temporary(member->type(),
-                                         value.argument(place++), elements);
+        Type to = element->initializer.type();
+        if (element->member)
+            to = element->member->type();
+        if (auto found = bound_temporary(to, element->initializer, elements);
             found != BoundTemporary::None)
             return found;
     }

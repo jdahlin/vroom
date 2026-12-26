@@ -1110,6 +1110,9 @@ class Lowering
     /* the operand, of the expression being lowered, whose temporary a
        reference extends */
     Optional<Expression> extending;
+    /* the list a constructor initializes a base or member from, or one in it:
+       AggregateElement::keeps_temporaries is asked of its elements */
+    Optional<Expression> constructing_from;
     /* where the temporaries begin of the array the next variable copies */
     Optional<uint32_t> copied_array;
     /* the common operand of `conditional`, if it has one, lowered for the

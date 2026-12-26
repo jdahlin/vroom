@@ -500,6 +500,8 @@ void Lowering::initialize_array(Expression aggregate, Value at, bool extended,
                                 FunctionBuilder &b)
 {
     extended = extended && !aggregate.from_parentheses();
+    bool constructs = constructing_from && *constructing_from == aggregate &&
+                      !aggregate.from_parentheses();
     ArrayType array = *aggregate.type().as_array();
     Type element = array.element();
     auto layout = context.layout(element);
@@ -520,6 +522,9 @@ void Lowering::initialize_array(Expression aggregate, Value at, bool extended,
         if (i + 1 < given || rest <= 1) {
             if (rest) {
                 Value place = element_address(at, i * layout->size, b);
+                Restore<Optional<Expression>> outer_list(constructing_from);
+                if (constructs)
+                    constructing_from = initializer;
                 initialize_element(element, initializer, place,
                                    i * layout->size, extended, b);
                 elements_made(made, place, layout->size, b);
@@ -578,7 +583,9 @@ void Lowering::copy_array(Expression copy, Value at, FunctionBuilder &b)
    were made; true when there are any */
 bool Lowering::flag_conditional_temporaries(uint32_t mark, FunctionBuilder &b)
 {
-    for (uint32_t i = mark; i < live.size(); i++) {
+    uint32_t made = live.size();
+    OwnedArray<uint32_t> flagged;
+    for (uint32_t i = mark; i < made; i++) {
         /* (a landing pad before knows it was made) */
         live[i].node = 0;
         if (live[i].flag || live[i].kind == LiveObject::Kind::Done)
@@ -589,8 +596,33 @@ bool Lowering::flag_conditional_temporaries(uint32_t mark, FunctionBuilder &b)
             b.store({.address = flag, .scalar = Scalar::Bool, .align = 1},
                     b.integer(vir::Type::I32, 1));
         live[i].flag = flag;
+        flagged.append(i);
     }
-    return live.size() != mark;
+    /* (a goto out of the arm left before the stores above: what it had made
+       is flagged on its own path) */
+    if (flagged.empty() || pending_gotos.empty() ||
+        pending_gotos[pending_gotos.size() - 1].mark <= mark)
+        return made != mark;
+    codegen::gen::Label rest = b.label();
+    bool reached = !b.is_terminated();
+    if (reached)
+        b.branch(rest);
+    for (PendingGoto &jump : std::views::reverse(pending_gotos)) {
+        if (jump.mark <= mark)
+            break;
+        b.place(jump.at);
+        for (uint32_t i : flagged)
+            if (i < jump.mark)
+                b.store({.address = *live[i].flag,
+                         .scalar = Scalar::Bool,
+                         .align = 1},
+                        b.integer(vir::Type::I32, 1));
+        jump.at = b.label();
+        b.branch(jump.at);
+    }
+    if (reached)
+        b.place(rest);
+    return true;
 }
 
 /* ... on the other path none of them was */
@@ -679,6 +711,8 @@ void Lowering::initialize_aggregate(Expression aggregate, Value at,
                                     bool extended, FunctionBuilder &b)
 {
     extended = extended && !aggregate.from_parentheses();
+    bool constructs = constructing_from && *constructing_from == aggregate &&
+                      !aggregate.from_parentheses();
     Class c = *aggregate.type().as_class();
     uint32_t from = live.size();
     AggregateElements elements(c, aggregate);
@@ -704,6 +738,9 @@ void Lowering::initialize_aggregate(Expression aggregate, Value at,
         }
         if (pointers)
             first = place;
+        Restore<Optional<Expression>> outer_list(constructing_from);
+        if (constructs)
+            constructing_from = element->initializer;
         if (!element->member) {
             initialize_object(element->initializer, place, extended, b);
             constructed(Type::of_class(*element->declaration.as_class()),
@@ -715,8 +752,9 @@ void Lowering::initialize_aggregate(Expression aggregate, Value at,
         this_value = enclosing;
         if (element->by_default())
             this_value = at;
-        initialize_member(*element->member, element->initializer, place,
-                          extended, b);
+        initialize_member(
+            *element->member, element->initializer, place,
+            extended || (constructs && element->keeps_temporaries()), b);
         /* [except.ctor]/3: destroyed if a later element's throws */
         constructed(element->member->type(), place);
     }

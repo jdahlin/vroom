@@ -859,6 +859,8 @@ class Evaluator
        extended itself, whatever is written in it */
     enum class ExtendedIn : uint8_t { Initializer, WrittenObject, Temporary };
     ExtendedIn extended_in = ExtendedIn::Initializer;
+    /* as Lowering::constructing_from */
+    Optional<Expression> constructing_from;
     /* the object an evaluated class prvalue is (evaluate_result) */
     Optional<uint32_t> result_object;
     /* (clang's -fconstexpr-depth and -fconstexpr-steps defaults) */

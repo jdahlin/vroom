@@ -87,6 +87,46 @@ struct Copied {
     Copied() : list({'l'}) { printf("body "); }
 };
 
+/* what a list lacks, and so a member's default member initializer makes:
+   kept too, whether the list is a mem-initializer's, T{} or in another */
+struct Lacks {
+    Holds h = {'d'};
+    char name = h.loud.name;
+};
+struct InMember {
+    Lacks a;
+    InMember() : a{} { printf("body %c ", a.h.loud.name); }
+};
+template <class T> struct Box {
+    T value;
+    Box() : value{} { printf("body %c ", value.h.loud.name); }
+};
+struct InWritten {
+    Lacks a = Lacks{};
+    InWritten() { printf("body %c ", a.h.loud.name); }
+};
+struct InNested {
+    struct {
+        Lacks a;
+    } n[1];
+    InNested() : n{{{}}} { printf("body %c ", n[0].a.h.loud.name); }
+};
+struct InBase : Lacks {
+    InBase() : Lacks{} { printf("body %c ", h.loud.name); }
+};
+/* (each element's end with it) */
+struct InArray {
+    Lacks a[2];
+    InArray() : a{} { printf("body %c%c ", a[0].name, a[1].name); }
+};
+template <class T> void made(int n)
+{
+    {
+        T object;
+    }
+    printf("|made %d\n", n);
+}
+
 struct Value {
     int v;
 };
@@ -112,6 +152,15 @@ constexpr int read_implicitly()
     return one.read + two[1].read + three.read;
 }
 static_assert(read_implicitly() == 21);
+struct InConstant {
+    ImplicitConstant one, many[2];
+    int read;
+    constexpr InConstant()
+        : one{}, many{}, read(one.r.value.v + many[1].r.value.v)
+    {
+    }
+};
+static_assert(InConstant().read == 14);
 
 int main()
 {
@@ -179,4 +228,10 @@ int main()
         List x{'x'};
         printf("|11\n");
     }
+    made<InMember>(1);
+    made<Box<Lacks>>(2);
+    made<InWritten>(3);
+    made<InNested>(4);
+    made<InBase>(5);
+    made<InArray>(6);
 }

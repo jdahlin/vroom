@@ -15,4 +15,9 @@ body g ~g |6
 ~x |9
 ~x |10
 |11
-~x 
+~x body d ~d |made 1
+body d ~d |made 2
+body d ~d |made 3
+body d ~d |made 4
+body d ~d |made 5
+~d ~d body dd |made 6

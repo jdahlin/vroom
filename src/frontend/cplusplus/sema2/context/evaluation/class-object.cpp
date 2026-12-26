@@ -230,6 +230,8 @@ bool Evaluator::aggregate(ConstantAddress place, Class c, Expression init,
                           bool extend)
 {
     extend = extend && !init.from_parentheses();
+    bool constructs = constructing_from && *constructing_from == init &&
+                      !init.from_parentheses();
     AggregateElements elements(c, init);
     bool whole = true;
     bool pointers = init.lists_two_pointers();
@@ -251,6 +253,9 @@ bool Evaluator::aggregate(ConstantAddress place, Class c, Expression init,
         }
         if (pointers)
             first = member_place(place, *element->member);
+        Restore<Optional<Expression>> from(constructing_from);
+        if (constructs)
+            constructing_from = element->initializer;
         if (!element->member) {
             ConstantAddress at =
                 place.moved(static_cast<uint32_t>(element->offset));
@@ -270,8 +275,9 @@ bool Evaluator::aggregate(ConstantAddress place, Class c, Expression init,
         Restore<ConstantAddress> outer(frame.object);
         if (element->by_default())
             frame.object = place;
-        if (!initialize_member(place, *element->member, element->initializer,
-                               extend)) {
+        if (!initialize_member(
+                place, *element->member, element->initializer,
+                extend || (constructs && element->keeps_temporaries()))) {
             if (!overlooked())
                 return false;
             whole = false;
@@ -303,6 +309,8 @@ bool Evaluator::array_elements(ConstantAddress place, ArrayType array,
                                Expression init, bool extend)
 {
     extend = extend && !init.from_parentheses();
+    bool constructs = constructing_from && *constructing_from == init &&
+                      !init.from_parentheses();
     Type element = array.element();
     auto layout = context.layout(element);
     Expression::Arguments elements = init.arguments();
@@ -325,6 +333,9 @@ bool Evaluator::array_elements(ConstantAddress place, ArrayType array,
         if (i == array.bound())
             return whole;
         element_indexes.append(i);
+        Restore<Optional<Expression>> from(constructing_from);
+        if (constructs)
+            constructing_from = given;
         bool made = initialize(place.moved(i * size), element, given, extend);
         element_indexes.resize(element_indexes.size() - 1);
         if (!made && !overlooked())
@@ -351,6 +362,11 @@ bool Evaluator::array_elements(ConstantAddress place, ArrayType array,
             return false;
         }
         element_indexes.append(i);
+        /* ([impl.clang]: these last too, though a constructor called at run
+           time ends the temporaries with each element) */
+        Restore<Optional<Expression>> from(constructing_from);
+        if (constructs)
+            constructing_from = last;
         bool made = initialize(at, element, last, extend);
         element_indexes.resize(element_indexes.size() - 1);
         if (!made)
@@ -501,6 +517,7 @@ bool Evaluator::default_members(ConstantAddress place, Class c,
         if (!initializer)
             initializer = c.base_construction_in(base.base, constructor);
         bool made = false;
+        Restore<Optional<Expression>> from(constructing_from, initializer);
         if (initializer)
             made = initialize(there, type, *initializer) &&
                    end_full_expression(temporaries, *initializer);
@@ -546,6 +563,8 @@ bool Evaluator::initialize_members(ConstantAddress place, Class c,
             beginning,
             Beginning{.object = place, .of = c, .member = member.index()});
         bool made = false;
+        Restore<Optional<Expression>> from(constructing_from,
+                                           found->initializer);
         if (found->initializer)
             made = initialize_member(place, member, *found->initializer,
                                      found->keeps_temporaries()) &&

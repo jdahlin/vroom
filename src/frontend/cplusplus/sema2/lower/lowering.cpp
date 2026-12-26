@@ -1506,6 +1506,7 @@ void Lowering::initialize_base(Class of, Class base, Value at,
     if (!initializer)
         initializer = of.base_construction_in(base, constructor);
     uint32_t mark = live.size();
+    Restore<Optional<Expression>> from(constructing_from, initializer);
     if (initializer)
         initialize_object(*initializer, at, false, b, subobject);
     else
@@ -1619,6 +1620,8 @@ void Lowering::initialize_members(Class c, Value at,
         if (found->by_default)
             this_value = at;
         Type type = member.type();
+        Restore<Optional<Expression>> from(constructing_from,
+                                           found->initializer);
         if (found->initializer)
             initialize_member(member, *found->initializer, place,
                               found->keeps_temporaries(), b);

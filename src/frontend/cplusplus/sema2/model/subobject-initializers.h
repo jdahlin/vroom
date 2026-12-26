@@ -31,6 +31,13 @@ struct AggregateElement {
         auto written = member->default_initializer();
         return written && written->where() == initializer.where();
     }
+    /* [impl.clang] (and GCC): in the list a constructor initializes a member
+       from, what it lacks: the temporaries of a default member initializer
+       that is no T{...} live until the constructor is left */
+    bool keeps_temporaries() const
+    {
+        return by_default() && !initializer.is_written_object();
+    }
 };
 
 /* [dcl.init.aggr]/2: the direct bases, then the members that are not

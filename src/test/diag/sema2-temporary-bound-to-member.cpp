@@ -41,6 +41,19 @@ struct Accepted {
     Accepted() : h({1, 2}), i(List({1, 2})), j({1, 2}), k{H{'a'}} {}
 };
 constexpr List braced = List{1, 2};
+struct Lacks {
+    H h = {'a'};
+    int x = 0;
+};
+struct FromDefaults {
+    Lacks one, two[2];
+    FromDefaults() : one{}, two{} {}
+};
+template <class T> struct Box {
+    T t;
+    Box() : t{} {}
+};
+Box<Lacks> box;
 
 /* a default member initializer's */
 struct Parenthesized {
