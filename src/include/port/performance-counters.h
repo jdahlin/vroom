@@ -18,6 +18,12 @@ namespace port
 
 struct Perf {
     uint64_t ins, cyc;
+    /* Linux: the nanoseconds the thread's counters were enabled, and those
+       they counted in.  The kernel shares a CPU's counters between their
+       users; over an interval in which `running` advanced less than
+       `enabled`, ins and cyc lack what the thread ran meanwhile
+       (performance_counted).  0 elsewhere: the counts are the thread's own */
+    uint64_t enabled = 0, running = 0;
 };
 
 } // namespace port
@@ -27,7 +33,14 @@ namespace port
 
 static inline port::Perf performance_subtract(port::Perf a, port::Perf b)
 {
-    return VCC_LITERAL(port::Perf, a.ins - b.ins, a.cyc - b.cyc);
+    return VCC_LITERAL(port::Perf, a.ins - b.ins, a.cyc - b.cyc,
+                       a.enabled - b.enabled, a.running - b.running);
+}
+
+/* whether the counters counted all the thread ran from `before` to `after` */
+static inline bool performance_counted(port::Perf before, port::Perf after)
+{
+    return after.enabled - before.enabled == after.running - before.running;
 }
 
 } // namespace port
