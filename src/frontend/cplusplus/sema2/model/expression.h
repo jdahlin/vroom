@@ -816,6 +816,7 @@ class Expression : public Handle<ExpressionIndex>
     /* [ext:gnu_offsetof]: the DeclaredValue an offsetof's designator
        starts from */
     Expression designated_object() const;
+    /* ... a MemberPointerAccess with ->* */
     bool through_arrow() const;
     /* [conv]: a Conversion's conversion */
     ConversionKind conversion() const;

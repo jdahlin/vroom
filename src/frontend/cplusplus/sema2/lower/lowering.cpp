@@ -958,6 +958,17 @@ Optional<int64_t> Lowering::constant(Expression e)
     return modelled_value(e, folding.evaluate(e));
 }
 
+bool Lowering::designates_function(Expression e)
+{
+    if (!e.type().as_pointer())
+        return false;
+    /* (the fold of the code's values makes no addresses) */
+    EvaluationResult held = initialization.evaluate(e);
+    return held.status == EvaluationStatus::Value &&
+           ConstantAddress::from_value(held.value.low).base() ==
+               ConstantAddress::Base::Function;
+}
+
 void Lowering::statement(Statement s, FunctionBuilder &b)
 {
     /* (what follows a jump is not reached: not built, but for what a jump

@@ -171,11 +171,11 @@ Checked AllocationRules::implicit_exception(SyntaxElement id, Name name,
         return done;
     /* (each declaration is compared with the one before) */
     bool written = true;
-    bool declared = false;
+    Optional<Function> declared;
     for (Declaration d : context.lookup_in(context.global_scope(), name))
         if (auto f = d.as_function(); f && f->parameters() == parameters) {
             written = f->parameters().declared().noexcept_written;
-            declared = true;
+            declared = f;
         }
     if (name.is_deallocation() && parameters.non_throwing() &&
         written != parameters.declared().noexcept_written) {
@@ -189,6 +189,9 @@ Checked AllocationRules::implicit_exception(SyntaxElement id, Name name,
                         "specification redeclared with an {} exception "
                         "specification",
                         before, now);
+        /* (one with a noexcept-specifier may be the implicit one) */
+        if (declared && !written)
+            context.note(declared->where(), "previous declaration is here");
     }
     if (declared || parameters.non_throwing() == name.is_deallocation())
         return done;
@@ -224,6 +227,7 @@ void AllocationRules::implicit_declaration(Location at, Name name,
                               {.type = type, .where = at, .name = none_value});
     /* [basic.stc.dynamic]/2: the deallocation functions noexcept */
     list.non_throwing = name.is_deallocation();
+    list.noexcept_written = name.is_deallocation();
     ParameterList given = context.parameter_list(list);
     for (Declaration d : context.lookup_in(context.global_scope(), name))
         if (auto f = d.as_function(); f && f->parameters() == given) {

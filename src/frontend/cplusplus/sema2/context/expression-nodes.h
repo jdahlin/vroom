@@ -669,14 +669,17 @@ struct MemberAddress : ExpressionNode {
     }
 };
 
-/* [expr.mptr.oper]/2: `object`.*`pointer`, of `result` and `category` */
+/* [expr.mptr.oper]/2: `object`.*`pointer`, of `result` and `category`
+   (written E1->*E2 when `arrow`) */
 struct MemberPointerAccess : ExpressionNode {
     template <class At>
     MemberPointerAccess(At at, Expression object, Expression pointer,
-                        Type result, ValueCategory category)
-        : ExpressionNode(
-              at, result, category, ExpressionKind::MemberPointerAccess,
-              {.sequenced = {.left = object.index(), .right = pointer.index()}})
+                        Type result, ValueCategory category, bool arrow)
+        : ExpressionNode(at, result, category,
+                         ExpressionKind::MemberPointerAccess,
+                         {.sequenced = {.left = object.index(),
+                                        .right = pointer.index(),
+                                        .arrow = arrow}})
     {
     }
 };

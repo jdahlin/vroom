@@ -642,6 +642,7 @@ class Evaluator
     Evaluated searched(Expression call, Search search);
     [[gnu::cold]] Evaluated not_copied(Violation violation, Expression call,
                                        Type type);
+    Type copied_type(ConstantAddress side, Type other);
     Evaluated copied_bytes(Expression call, bool overlapping, bool counted);
     Optional<Evaluated> library_builtin(Expression call);
     Evaluated extremum(Expression call, bool maximum, bool numbers);

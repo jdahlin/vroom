@@ -340,7 +340,11 @@ void Context::find_value_reads(ExpressionIndex from, uint32_t first)
     for (ExpressionIndex at = from; at.precedes(storage.expressions.next());
          at = storage.expressions.following(at)) {
         Expression read(storage, at);
-        if (read.kind() != ExpressionKind::LvalueToRvalue)
+        /* [basic.def.odr]/4: "an expression of non-volatile-qualified
+           non-class type" (of a class type it stands for a trivial copy
+           constructor's call, whose parameter binds to the object) */
+        if (read.kind() != ExpressionKind::LvalueToRvalue ||
+            read.type().as_class())
             continue;
         read = read.operand();
         while (read.kind() == ExpressionKind::Member)

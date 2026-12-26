@@ -2135,7 +2135,10 @@ Expression Expression::designated_object() const
 
 bool Expression::through_arrow() const
 {
-    return home->expressions[slot].of(ExpressionKind::Member).member.arrow;
+    const Storage::ExpressionRecord &e = home->expressions[slot];
+    if (e.kind == ExpressionKind::MemberPointerAccess)
+        return e.payload.sequenced.arrow;
+    return e.of(ExpressionKind::Member).member.arrow;
 }
 
 bool Expression::spelled_vendor_alignof() const

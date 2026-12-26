@@ -228,6 +228,14 @@ bool encodable(const Context &context, Expression e)
         return encodable_operands(context, e);
     case ExpressionKind::ValueInitialize:
         return encodable(context, e.type());
+    case ExpressionKind::MemberPointerAccess: {
+        Expression object = e.left();
+        if (object.kind() == ExpressionKind::Conversion &&
+            object.conversion() == ConversionKind::DerivedToBase &&
+            object.written_cast() == WrittenCast::Implicit)
+            object = object.operand();
+        return encodable(context, object) && encodable(context, e.right());
+    }
     case ExpressionKind::Noexcept:
     case ExpressionKind::BlockLiteral:
         return encodable(context, e.operand());

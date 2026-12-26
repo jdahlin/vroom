@@ -78,6 +78,10 @@ string(JOIN " " options
     "is_clang=true clang_base_path=\"${toolchain}\" clang_version=\"23\""
     "clang_use_chrome_plugins=false use_clang_modules=false chrome_pgo_phase=0 use_thin_lto=false is_cfi=false"
     "treat_warnings_as_errors=false use_siso=false use_remoteexec=false"
+    # alloc-token's mode is of a newer clang than 23, which refuses it too
+    "use_alloc_token=false"
+    # the nocompile tests compare clang's messages word for word through its -verify
+    "enable_nocompile_tests=false"
 )
 set(GN "${SOURCE_PATH}/buildtools/linux64/gn")
 vcpkg_configure_gn(SOURCE_PATH "${SOURCE_PATH}" OPTIONS_RELEASE "${options}")

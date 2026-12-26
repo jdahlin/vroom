@@ -698,6 +698,8 @@ class Lowering
     codegen::gen::Value initial_value(Type type, Expression initializer,
                                       codegen::gen::FunctionBuilder &b);
     Optional<int64_t> constant(Expression e);
+    /* `e` is a constant pointer to a function */
+    bool designates_function(Expression e);
     Optional<int64_t> modelled_value(Expression e,
                                      const EvaluationResult &result);
     int64_t held_value(Type type, uint64_t value);

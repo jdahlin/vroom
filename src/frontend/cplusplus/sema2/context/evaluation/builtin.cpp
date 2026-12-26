@@ -338,6 +338,19 @@ Evaluated Evaluator::not_copied(Violation violation, Expression call, Type type)
     return {};
 }
 
+/* [impl.clang]: the type of the objects a pointer to void designates, `other`
+   that of the copy's other side: that one if there are such objects there,
+   else the whole object's elements'; void of an address of no object */
+Type Evaluator::copied_type(ConstantAddress side, Type other)
+{
+    FoundSubobject found;
+    if (!other.is_void() && array_of(side, other, found))
+        return other;
+    if (auto root = root_type(side))
+        return root->element_type();
+    return Type::fundamental(FundamentalType::Void);
+}
+
 /* [impl.clang]: memcpy and memmove: a whole number of "trivially copyable"
    objects ([basic.types]/3) of one type; `counted`: wmemcpy's and
    wmemmove's count is of elements */
@@ -370,8 +383,12 @@ Evaluated Evaluator::copied_bytes(Expression call, bool overlapping,
         }
     Type type = pointed_type(destination);
     Type read = pointed_type(source);
+    if (read.is_void())
+        read = copied_type(from.address(), type);
+    if (type.is_void())
+        type = copied_type(to.address(), read);
     if (type.is_void() || read.is_void())
-        return unsupported(call, "a copy of these objects");
+        return violated(Violation::None, call);
     if (!(context.unqualified(type) == context.unqualified(read))) {
         (void)not_copied(Violation::CopyConversion, call, read);
         failure.other = type;
@@ -397,8 +414,10 @@ Evaluated Evaluator::copied_bytes(Expression call, bool overlapping,
     }
     for (ConstantAddress side : {from.address(), to.address()}) {
         FoundSubobject array;
+        /* (the storage of objects of another type, through a cast that is no
+           constant expression: known at run time) */
         if (!array_of(side, type, array))
-            return unsupported(call, "a copy of these objects");
+            return violated(Violation::None, call);
         uint64_t index = (side.offset() - array.first) / layout->size;
         if (!array.count || count > *array.count - index) {
             (void)not_copied(Violation::CopyRange, call, type);

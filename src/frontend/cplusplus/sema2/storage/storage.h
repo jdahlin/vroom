@@ -474,6 +474,8 @@ struct Storage {
             bool and_ = false;
             /* (a Comma: the bounds a size is measured after) */
             bool of_size = false;
+            /* (a MemberPointerAccess: written ->*, `left` *E1) */
+            bool arrow = false;
         };
         /* VectorOperation: the operator and its operands */
         struct VectorOperands {

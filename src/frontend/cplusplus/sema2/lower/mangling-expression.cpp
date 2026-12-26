@@ -1011,6 +1011,23 @@ void Mangler::expression(Expression e)
         member_access(e.object(), e.accessed_member().name(),
                       e.through_arrow());
         return;
+    case ExpressionKind::MemberPointerAccess: {
+        /* (the conversion to the pointer's class is not written) */
+        Expression object = e.left();
+        if (object.kind() == ExpressionKind::Conversion &&
+            object.conversion() == ConversionKind::DerivedToBase &&
+            object.written_cast() == WrittenCast::Implicit)
+            object = object.operand();
+        if (e.through_arrow()) {
+            writer.write(itanium::OperatorName::PmPointerToMember);
+            object = object.operand();
+        } else {
+            writer.write(itanium::OperatorName::DsDotStar);
+        }
+        expression(object);
+        expression(e.right());
+        return;
+    }
     case ExpressionKind::DependentMember:
         dependent_member_access(e);
         return;
