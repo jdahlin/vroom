@@ -403,7 +403,7 @@ static int job_finite_loops(const driver::Job *job)
    its run-time library, and any in C */
 static void warn_of_unchecked_bounds(const driver::Job *job)
 {
-    if (!job->sanitize_array_bounds || job->rust || job->syntax_only)
+    if (!job->sanitize_array_bounds || job->rust || job->syntax_only_given)
         return;
     const char *missing = nullptr;
     if (!job->cxx)
