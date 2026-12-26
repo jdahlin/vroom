@@ -1,5 +1,4 @@
 /* cxx-run-flags: -std=c++20 -fno-exceptions */
-/* cxx-run-requires: os!=windows */
 /* [dcl.fct.def.coroutine]/3, [expr.await]/3: the promise type of an &&
    member function, await_transform a function object, return_void a pointer
    to a function; [temp.names]: a member template of a decltype's type */

@@ -791,6 +791,7 @@ class ExpressionRules
     /* [expr.throw]; ... of the analysed operand */
     Analysed<Expression> throw_expression(ThrowExpression written);
     Analysed<Expression> throw_value(Location at, Expression operand);
+    void copied_by_library(Class c, Location at);
     Analysed<Type> scalar_qualified(Location at, syntax::DestructorName name,
                                     Type object);
     Analysed<Type> second_type_name(syntax::DestructorName name,

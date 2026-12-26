@@ -1,30 +1,41 @@
 /*
  * __vccxx_handler: the language handler of a vcc function with landing pads on x86_64-pc-windows-msvc
- * (doc/PLAN-msvc.md EW2, EW3).  The function's .xdata names it (.seh_handler, UNW_FLAG_UHANDLER |
+ * (doc/PLAN-msvc.md, "Exceptions").  The function's .xdata names it (.seh_handler, UNW_FLAG_UHANDLER |
  * EHANDLER) and holds, as handler data, the RVA of the function's call-site table, the format of an
  * Itanium LSDA: 0xff, 0xff (or 0x9b and the type table's offset), 0x01, length, then per call site
  * (uleb128) the start, the length, the landing pad (0: none) and the action (0: a cleanup; else an
  * offset + 1 into the action table, records of a type index and the offset of the next, sleb128),
  * offsets from the function's first instruction; then the action table and the type table, whose
- * entries are 32-bit offsets, from the entry, of a cell holding the address of the type's descriptor
- * (??_R0: type_info, whose name follows 16 bytes in), 0: catch (...).
+ * entries are 32-bit offsets, from the entry, of a cell holding the address of a HandlerType, 0:
+ * catch (...).
  *
- * An exception of cl.exe's (code 0xe06d7363, ExceptionInformation: the object, its ThrowInfo, the
- * image base) goes through two passes of the unwinder:
- *   - the search: a call site with a catch whose type is one of the ThrowInfo's catchable types
- *     (by name: each module has its own descriptors) copies the object to the heap, and unwinds to the
- *     landing pad (RtlUnwindEx), which gets the copy's header in rax and the type's index in edx, as an
- *     Itanium personality routine's pad does;
+ * An exception is Microsoft's (code 0xe06d7363; ExceptionInformation: a magic number, the object, its
+ * ThrowInfo, the image base), thrown by _CxxThrowException, and goes through the unwinder's two passes:
+ *   - the search: a call site with a handler for one of the ThrowInfo's catchable types unwinds to the
+ *     landing pad;
  *   - the unwind: a frame with a cleanup (a pad whose actions include 0) runs the pad as a function of
  *     its own (__vccxx_run_pad, seh-pad.S) that ends in _Unwind_Resume, a return to the handler.
- * __cxa_begin_catch, __cxa_end_catch and __cxa_rethrow keep the caught copies on a stack per thread;
- * __cxa_throw gives the exception to _CxxThrowException.  An exception of other kinds is only
- * unwound through.  No exception specifications or noexcept (EW4).
+ *
+ * The object is in the frame that threw it and is never moved, so the landing pad that ends in a handler
+ * runs on top of all the frames that were unwound (__vccxx_enter_pad): with its function's registers but
+ * the stack below them.  The function sets its stack back when the handler has ended
+ * (__vccxx_end_catch).  As the pad, rax is the Caught record and edx the type's index.
+ *
+ * What a handler has caught is in the state of Microsoft's library too (_CreateFrameInfo and
+ * __current_exception), where `throw;`, std::current_exception() and the handlers of its own compiler
+ * find it, as this handler finds theirs.
  */
 #include "runtime-internal.h"
 
-/* RUNTIME_FUNCTION and DISPATCHER_CONTEXT, Windows' field names in lower case:
+/* EXCEPTION_RECORD, RUNTIME_FUNCTION and DISPATCHER_CONTEXT, Windows' field names in lower case:
    https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64 */
+typedef struct Record {
+    vccrt_u32 code, flags;
+    struct Record *inner;
+    void *address;
+    vccrt_u32 count;
+    vccrt_u64 information[15];
+} Record;
 typedef struct {
     vccrt_u32 begin_address, end_address, unwind_data;
 } RuntimeFunction;
@@ -40,61 +51,83 @@ typedef struct {
 
 enum { UNWINDING = 2, EXIT_UNWIND = 4, TARGET_UNWIND = 0x20 };
 enum { CONTINUE_SEARCH = 1 };
-enum { CXX_EXCEPTION = 0xe06d7363u, CXX_MAGIC = 0x19930522u };
-/* the record's ExceptionInformation, from the 64-bit word 4; the handler's own words are the last */
-enum { INFO = 4, SELECTOR_WORD = INFO + 10 };
-/* CONTEXT's Rax and Rdx as 64-bit words */
-enum { CONTEXT_RAX = 0x78 / 8, CONTEXT_RDX = 0x88 / 8 };
+/* Microsoft's compiler unwinds with STATUS_UNWIND_CONSOLIDATE, longjmp with STATUS_LONGJUMP */
+enum {
+    CXX_EXCEPTION = 0xe06d7363u,
+    CONSOLIDATE = 0x80000029u,
+    LONGJUMP = 0x80000026u
+};
+enum { FIRST_MAGIC = 0x19930520, LAST_MAGIC = 0x19930522 };
+/* a C++ exception's information; ours when it unwinds has two more */
+enum {
+    MAGIC,
+    OBJECT,
+    THROW_INFO,
+    IMAGE_BASE,
+    THROWN_COUNT,
+    CAUGHT = 4,
+    SELECTOR,
+    UNWIND_COUNT
+};
+/* the stack pointer in longjmp's _JUMP_BUFFER, which its record's first word points to */
+enum { JUMP_RSP = 2 };
+
+typedef struct {
+    vccrt_u32 attributes, destructor, forward, catchable_types;
+} ThrowInfo;
+typedef struct {
+    vccrt_u32 properties, descriptor;
+    vccrt_i32 displacement, base_table, base_entry;
+    vccrt_u32 size, copy;
+} CatchableType;
+enum { IS_SCALAR = 1 };
+/* what a handler's type table has (microsoft-exceptions.cpp): const (1) and volatile (2), of what a
+   pointer points to, as in ThrowInfo's attributes; and the type's descriptor without them */
+typedef struct {
+    vccrt_u32 attributes, descriptor;
+} HandlerType;
+/* a type's name in its descriptor, after two pointers */
+enum { NAME = 16 };
+
+typedef struct FrameInfo {
+    void *object;
+    struct FrameInfo *next;
+} FrameInfo;
+
+/* the exception a handler is entered for, in the frame of the search that found the handler */
+typedef struct Caught {
+    /* the object it is given (the generated code loads it): the exception object or a part of it, or
+       `pointer`, one converted to the handler's type */
+    void *object;
+    void *pointer;
+    struct Caught *outer;
+    /* of the function the handler is in */
+    void *frame;
+    Record *record;
+    void *context;
+    Record *outer_record;
+    void *outer_context;
+    FrameInfo info;
+    /* it is the exception being thrown again, which whoever catches it destroys */
+    int rethrown;
+} Caught;
+/* the handlers of this module that are active */
+static _Thread_local Caught *innermost;
 
 extern void __vccxx_run_pad(vccrt_u64 pad, const vccrt_u64 *context);
-extern void RtlUnwindEx(void *frame, void *target, void *record, void *value,
+extern void __vccxx_enter_pad(vccrt_u64 pad, const vccrt_u64 *context,
+                              Caught *caught, vccrt_u64 selector);
+extern void RtlUnwindEx(void *frame, void *target, Record *record, void *value,
                         void *context, void *history);
-extern void RaiseException(vccrt_u32 code, vccrt_u32 flags, vccrt_u32 count,
-                           const vccrt_u64 *information);
-extern void _CxxThrowException(void *object, const void *info);
-extern void *malloc(vccrt_u64);
-extern void abort(void);
-extern void free(void *);
-
-/* an exception object vcc's own throw built (__cxa_allocate_exception; the object follows): the handlers
-   that catch it take it over, so it is not copied.  refs: the handlers holding it; rethrown: in flight
-   again after `throw;`, so the last holder leaves it alive for whoever catches it next */
-typedef struct Thrown {
-    struct Thrown *next;
-    void *object;
-    vccrt_u32 refs, rethrown;
-} Thrown;
-static _Thread_local Thrown *thrown_live;
-
-static Thrown *thrown_find(const void *object)
-{
-    Thrown *t = thrown_live;
-    while (t && t->object != object)
-        t = t->next;
-    return t;
-}
-
-static void thrown_release(Thrown *t)
-{
-    Thrown **at = &thrown_live;
-    while (*at && *at != t)
-        at = &(*at)->next;
-    if (*at)
-        *at = t->next;
-    free(t);
-}
-
-/* a caught exception; a copy of another runtime's object follows */
-typedef struct Caught {
-    struct Caught *next;
-    void *
-        allocation; /* what malloc returned: the object is aligned past the header */
-    void *adjusted, *object;
-    Thrown *thrown; /* vcc's own object, else 0: the copy */
-    const vccrt_u32 *info;
-    vccrt_u64 image_base;
-} Caught;
-static _Thread_local Caught *caught_top;
+/* vcruntime's */
+extern FrameInfo *_CreateFrameInfo(FrameInfo *info, void *object);
+extern void _FindAndUnlinkFrame(FrameInfo *info);
+extern int _IsExceptionObjectToBeDestroyed(void *object);
+extern void __DestructExceptionObject(Record *record, unsigned char terminates);
+extern void **__current_exception(void);
+extern void **__current_exception_context(void);
+extern int *__processing_throw(void);
+extern void __std_terminate(void);
 
 static vccrt_u64 uleb(const vccrt_u8 **p)
 {
@@ -131,19 +164,6 @@ static int same_name(const char *a, const char *b)
     return *a == *b;
 }
 
-/* whether a handler for the type named `caught` takes a thrown type named `thrown`: the same name, or
-   for a pointer ".PE" cv X the qualification conversion that adds const (A: none, B: const) */
-static int handler_matches(const char *caught, const char *thrown)
-{
-    if (same_name(caught, thrown))
-        return 1;
-    if (caught[0] == '.' && caught[1] == 'P' && caught[2] == 'E' &&
-        thrown[0] == '.' && thrown[1] == 'P' && thrown[2] == 'E' &&
-        thrown[3] == 'A' && caught[3] == 'B')
-        return same_name(caught + 4, thrown + 4);
-    return 0;
-}
-
 /* the call site of an address: its pad and action, and the tables */
 typedef struct {
     vccrt_u64 pad, action;
@@ -154,9 +174,9 @@ static int site_find(const Dispatcher *dispatch, Site *site)
 {
     const vccrt_u8 *table =
         (const vccrt_u8 *)(dispatch->image_base + dispatch->handler_data[0]);
-    vccrt_u64 ip =
-        dispatch->control_pc - 1 -
-        (dispatch->image_base + dispatch->function_entry->begin_address);
+    vccrt_u64 start =
+        dispatch->image_base + dispatch->function_entry->begin_address;
+    vccrt_u64 ip = dispatch->control_pc - 1 - start;
     const vccrt_u8 *p = table + 2;
     const vccrt_u8 *types = 0;
     if (table[0] != 0xff || (table[1] != 0xff && table[1] != 0x9b))
@@ -173,71 +193,68 @@ static int site_find(const Dispatcher *dispatch, Site *site)
         vccrt_u64 begin = uleb(&p), size = uleb(&p), pad = uleb(&p),
                   action = uleb(&p);
         if (ip >= begin && ip < begin + size) {
-            site->pad = pad;
+            site->pad = 0;
+            if (pad)
+                site->pad = start + pad;
             site->action = action;
             site->actions = end;
             site->types = types;
-            return 1;
+            return pad != 0;
         }
     }
     return 0;
 }
 
-/* the descriptor of type index i (1-based) of the table: 0 for catch (...) */
-static const char *type_name(const vccrt_u8 *types, vccrt_i64 i)
+/* the type at index i (1-based) of the table: 0 for catch (...) */
+static const HandlerType *handler_type(const vccrt_u8 *types, vccrt_i64 i)
 {
     const vccrt_u8 *entry = types - 4 * i;
     vccrt_i32 offset = *(const vccrt_i32 *)entry;
     if (!offset)
         return 0;
-    const vccrt_u8 *const *cell = (const vccrt_u8 *const *)(entry + offset);
-    return (const char *)*cell + 16;
+    return *(const HandlerType *const *)(entry + offset);
 }
 
-/* a catch of the site that takes the exception: its type index (0: none), and the catchable type */
-static vccrt_i64 site_catch(const Site *site, const vccrt_u64 *information,
-                            const vccrt_u32 **catchable)
+/* the type of the exception that a handler for `caught` takes it as (each module has its own
+   descriptors, so by name): none unless what a thrown pointer points to is as const as that */
+static const CatchableType *
+caught_as(const Record *thrown, const HandlerType *caught, vccrt_u64 image_base)
 {
-    const vccrt_u32 *info = (const vccrt_u32 *)information[2];
-    vccrt_u64 base = information[3];
-    const vccrt_u32 *array = (const vccrt_u32 *)(base + info[3]);
+    vccrt_u64 base = thrown->information[IMAGE_BASE];
+    const ThrowInfo *info = (const ThrowInfo *)thrown->information[THROW_INFO];
+    const vccrt_u32 *types = (const vccrt_u32 *)(base + info->catchable_types);
+    const char *name = (const char *)(image_base + caught->descriptor) + NAME;
+    if (info->attributes & 3 & ~caught->attributes)
+        return 0;
+    for (vccrt_u32 k = 0; k < types[0]; k++) {
+        const CatchableType *type =
+            (const CatchableType *)(base + types[1 + k]);
+        if (same_name(name, (const char *)(base + type->descriptor) + NAME))
+            return type;
+    }
+    return 0;
+}
+
+/* the handler of the site that takes the exception: its type's index (0: none), and what it takes it
+   as (none: catch (...)) */
+static vccrt_i64 site_catch(const Site *site, const Record *thrown,
+                            vccrt_u64 image_base, const CatchableType **type)
+{
+    if (!site->action)
+        return 0;
     const vccrt_u8 *a = site->actions + site->action - 1;
     for (;;) {
-        const vccrt_u8 *at = a;
         vccrt_i64 filter = sleb(&a);
         const vccrt_u8 *next = a;
         vccrt_i64 displacement = sleb(&a);
+        *type = 0;
         if (filter > 0) {
-            const char *name = type_name(site->types, filter);
-            for (vccrt_u32 k = 0; k < array[0]; k++) {
-                const vccrt_u32 *ct = (const vccrt_u32 *)(base + array[1 + k]);
-                if (!name ||
-                    handler_matches(name, (const char *)(base + ct[1]) + 16)) {
-                    *catchable = ct;
-                    return filter;
-                }
-            }
-        }
-        (void)at;
-        if (filter < 0) {
-            /* an exception specification: the 0-terminated list of the types allowed; a type none of them
-               matches is what the pad is for (it calls the unexpected handler) */
-            const vccrt_u8 *list = site->types + (-filter - 1);
-            int allowed = 0;
-            for (vccrt_u64 t = uleb(&list); t && !allowed; t = uleb(&list)) {
-                const char *name = type_name(site->types, (vccrt_i64)t);
-                for (vccrt_u32 k = 0; k < array[0]; k++) {
-                    const vccrt_u32 *ct =
-                        (const vccrt_u32 *)(base + array[1 + k]);
-                    if (name &&
-                        same_name(name, (const char *)(base + ct[1]) + 16))
-                        allowed = 1;
-                }
-            }
-            if (!allowed) {
-                *catchable = (const vccrt_u32 *)(base + array[1]);
+            const HandlerType *caught = handler_type(site->types, filter);
+            if (!caught)
                 return filter;
-            }
+            *type = caught_as(thrown, caught, image_base);
+            if (*type)
+                return filter;
         }
         if (!displacement)
             return 0;
@@ -263,161 +280,195 @@ static int site_cleanup(const Site *site)
     }
 }
 
-int __vccxx_handler(vccrt_u32 *record, void *frame, vccrt_u64 *context,
+/* where the part of the object at `from` that is caught as `type` is */
+static char *converted(char *from, const CatchableType *type)
+{
+    char *to = from + type->displacement;
+    if (type->base_table >= 0) {
+        const char *table = *(const char **)(from + type->base_table);
+        to += type->base_table + *(const vccrt_i32 *)(table + type->base_entry);
+    }
+    return to;
+}
+
+static void catch_object(Caught *c, char *object, const CatchableType *type)
+{
+    c->object = object;
+    if (!type)
+        return;
+    if (!(type->properties & IS_SCALAR)) {
+        c->object = converted(object, type);
+        return;
+    }
+    if (type->size != sizeof(void *) ||
+        (!type->displacement && type->base_table < 0))
+        return;
+    c->pointer = *(void **)object;
+    if (c->pointer)
+        c->pointer = converted(c->pointer, type);
+    c->object = &c->pointer;
+}
+
+static void end_catch(Caught *c, int unwinding)
+{
+    Caught **at = &innermost;
+    while (*at && *at != c)
+        at = &(*at)->outer;
+    if (*at)
+        *at = c->outer;
+    _FindAndUnlinkFrame(&c->info);
+    if (!(unwinding && c->rethrown) &&
+        _IsExceptionObjectToBeDestroyed(c->info.object))
+        __DestructExceptionObject(c->record, 1);
+    *__current_exception() = c->outer_record;
+    *__current_exception_context() = c->outer_context;
+}
+
+static int is_cxx(const Record *record)
+{
+    return record->code == CXX_EXCEPTION && record->count >= THROWN_COUNT &&
+           record->information[MAGIC] >= FIRST_MAGIC &&
+           record->information[MAGIC] <= LAST_MAGIC;
+}
+
+static void search(Record *record, void *frame, void *context,
+                   const Dispatcher *dispatch, const Site *site)
+{
+    Caught caught;
+    Record unwind;
+    const CatchableType *type = 0;
+    if (!is_cxx(record))
+        return;
+    /* throw; */
+    if (!record->information[THROW_INFO]) {
+        record = *__current_exception();
+        context = *__current_exception_context();
+        if (!record || !is_cxx(record))
+            return;
+    }
+    void *object = (void *)record->information[OBJECT];
+    for (Caught *c = innermost; c; c = c->outer)
+        if (c->frame == frame)
+            c->rethrown = c->info.object == object;
+    vccrt_i64 selector = site_catch(site, record, dispatch->image_base, &type);
+    if (!selector)
+        return;
+    catch_object(&caught, object, type);
+    caught.frame = frame;
+    caught.record = record;
+    caught.context = context;
+    caught.info.object = object;
+    caught.rethrown = 0;
+    unwind.code = CXX_EXCEPTION;
+    unwind.flags = 0;
+    unwind.inner = 0;
+    unwind.address = 0;
+    unwind.count = UNWIND_COUNT;
+    for (int i = 0; i < THROWN_COUNT; i++)
+        unwind.information[i] = record->information[i];
+    unwind.information[CAUGHT] = (vccrt_u64)&caught;
+    unwind.information[SELECTOR] = (vccrt_u64)selector;
+    RtlUnwindEx(frame, (void *)site->pad, &unwind, 0, dispatch->context_record,
+                dispatch->history_table);
+}
+
+/* longjmp to the function at `frame`: the handlers of it that are left */
+static void jumped(const Record *record, const void *frame)
+{
+    const vccrt_u64 *buffer = (const vccrt_u64 *)record->information[0];
+    while (innermost && innermost->frame == frame &&
+           (vccrt_u64)innermost < buffer[JUMP_RSP])
+        end_catch(innermost, 0);
+}
+
+/* the frame's cleanup, for a kind of exception that has one (another destroys nothing, as with /EHsc) */
+static void clean_up(const Record *record, const Dispatcher *dispatch)
+{
+    Site site;
+    if (record->code != CXX_EXCEPTION && record->code != CONSOLIDATE &&
+        record->code != LONGJUMP)
+        return;
+    if (!site_find(dispatch, &site) || !site_cleanup(&site))
+        return;
+    /* std::uncaught_exceptions(), until the cleanup ends */
+    ++*__processing_throw();
+    __vccxx_run_pad(site.pad, dispatch->context_record);
+    --*__processing_throw();
+}
+
+/* the function at `frame` is left: its handlers that no cleanup of it has ended (by another kind of
+   exception, or from an instruction that is no call), whose records are on the stack that goes */
+static void left(const void *frame)
+{
+    Caught *c = innermost;
+    while (c) {
+        Caught *outer = c->outer;
+        if (c->frame == frame)
+            end_catch(c, 1);
+        c = outer;
+    }
+}
+
+int __vccxx_handler(Record *record, void *frame, void *context,
                     const Dispatcher *dispatch)
 {
-    vccrt_u64 *words = (vccrt_u64 *)record;
-    vccrt_u32 flags = record[1];
     Site site;
-    if (!site_find(dispatch, &site))
-        return CONTINUE_SEARCH;
-    if (flags & TARGET_UNWIND) {
-        /* the landing frame: the pad reads the type index in edx, rax is the copy */
-        context[CONTEXT_RDX] = words[SELECTOR_WORD];
+    if (!(record->flags & (UNWINDING | EXIT_UNWIND))) {
+        if (site_find(dispatch, &site))
+            search(record, frame, context, dispatch, &site);
         return CONTINUE_SEARCH;
     }
-    if (!(flags & (UNWINDING | EXIT_UNWIND))) {
-        const vccrt_u32 *ct;
-        if (record[0] != CXX_EXCEPTION || !site.pad || !site.action ||
-            record[6] < 4)
-            return CONTINUE_SEARCH;
-        vccrt_i64 selector = site_catch(&site, words + INFO, &ct);
-        if (!selector)
-            return CONTINUE_SEARCH;
-        /* vcc's own object is taken as it is.  Another's lives in the thrower's frame, which the unwind
-           leaves: the complete object is copied (the first catchable is the thrown type itself), by its
-           copy constructor when it has one; the catch takes the subobject at the catchable's offset */
-        const vccrt_u64 thrown_base = words[INFO + 3];
-        const vccrt_u32 *array =
-            (const vccrt_u32 *)(thrown_base +
-                                ((const vccrt_u32 *)words[INFO + 2])[3]);
-        const vccrt_u32 *whole = (const vccrt_u32 *)(thrown_base + array[1]);
-        vccrt_u64 size = whole[5];
-        char *from = (char *)words[INFO + 1];
-        Thrown *own = thrown_find(from);
-        /* the object is aligned to 16 (what malloc gives) past the header, whatever its size */
-        char *allocation = malloc(sizeof(Caught) + (own ? 0 : size + 16));
-        Caught *c = (Caught *)allocation;
-        c->allocation = allocation;
-        char *copy = (char *)(((vccrt_u64)(c + 1) + 15) & ~(vccrt_u64)15);
-        c->thrown = own;
-        if (own) {
-            own->refs++;
-            own->rethrown = 0;
-            copy = from;
-        } else if (whole[6])
-            ((void *(*)(void *, const void *))(thrown_base + whole[6]))(copy,
-                                                                        from);
-        else
-            for (vccrt_u64 i = 0; i < size; i++)
-                copy[i] = from[i];
-        c->object = copy;
-        c->adjusted = copy + (vccrt_i32)ct[2];
-        if ((vccrt_i32)ct[3] >= 0) {
-            /* a virtual base (a foreign record): the vbtable pointer is at pdisp, the base's offset in it at vdisp */
-            const char *where = copy + (vccrt_i32)ct[2] + (vccrt_i32)ct[3];
-            const vccrt_i32 *vbtable = *(const vccrt_i32 **)where;
-            c->adjusted = (char *)where + vbtable[(vccrt_i32)ct[4] / 4];
-        }
-        /* a handler for a pointer type is given the pointer, not the object that holds it
-           (the descriptor's name is "." and the decorated name: a pointer's starts with P, a class's with ?A) */
-        const char *caught = 0;
-        if (selector > 0)
-            caught = type_name(site.types, selector);
-        if (caught && caught[1] == 'P' && size >= 8) {
-            /* the pointer is read from the object, then adjusted to the base it converts to */
-            char *pointee = *(char **)copy;
-            if (pointee && (vccrt_i32)ct[2])
-                pointee += (vccrt_i32)ct[2];
-            c->adjusted = pointee;
-        }
-        c->info = (const vccrt_u32 *)words[INFO + 2];
-        c->image_base = words[INFO + 3];
-        words[SELECTOR_WORD] = (vccrt_u64)selector;
-        RtlUnwindEx(frame,
-                    (void *)(dispatch->image_base +
-                             dispatch->function_entry->begin_address +
-                             site.pad),
-                    record, c, context, dispatch->history_table);
-        return CONTINUE_SEARCH;
+    /* (only a C++ exception can be the one a handler threw again) */
+    if (record->code != CXX_EXCEPTION && record->code != CONSOLIDATE)
+        for (Caught *c = innermost; c; c = c->outer)
+            if (c->frame == frame)
+                c->rethrown = 0;
+    if (!(record->flags & TARGET_UNWIND)) {
+        clean_up(record, dispatch);
+        left(frame);
+    } else if (record->code == LONGJUMP) {
+        jumped(record, frame);
+    } else if (record->code == CXX_EXCEPTION && record->count == UNWIND_COUNT &&
+               site_find(dispatch, &site)) {
+        /* (until the handler begins) */
+        ++*__processing_throw();
+        __vccxx_enter_pad(site.pad, dispatch->context_record,
+                          (Caught *)record->information[CAUGHT],
+                          record->information[SELECTOR]);
     }
-    if (site.pad && site_cleanup(&site))
-        __vccxx_run_pad(dispatch->image_base +
-                            dispatch->function_entry->begin_address + site.pad,
-                        context);
     return CONTINUE_SEARCH;
 }
 
-/* an exception left a function that does not allow it: the unexpected handler is std::terminate */
-void __cxa_call_unexpected(void *exception)
+void __vccxx_begin_catch(Caught *c)
 {
-    (void)exception;
-    abort();
+    --*__processing_throw();
+    c->outer = innermost;
+    innermost = c;
+    _CreateFrameInfo(&c->info, c->info.object);
+    void **record = __current_exception();
+    void **context = __current_exception_context();
+    c->outer_record = *record;
+    c->outer_context = *context;
+    *record = c->record;
+    *context = c->context;
 }
 
-/* the object is aligned to 16 (what malloc gives) past the header */
-void *__cxa_allocate_exception(vccrt_u64 size)
+/* the handler's end, by any way but an exception */
+void __vccxx_end_catch(Caught *c)
 {
-    Thrown *t = malloc(sizeof(Thrown) + size + 16);
-    if (!t)
-        abort();
-    t->object = (void *)(((vccrt_u64)(t + 1) + 15) & ~(vccrt_u64)15);
-    t->refs = 0;
-    t->rethrown = 0;
-    t->next = thrown_live;
-    thrown_live = t;
-    return t->object;
+    end_catch(c, 0);
 }
 
-/* the object's initialization threw */
-void __cxa_free_exception(void *object)
+/* ... by an exception: this one again, or another */
+void __vccxx_end_catch_unwinding(Caught *c)
 {
-    Thrown *t = thrown_find(object);
-    if (t)
-        thrown_release(t);
+    end_catch(c, 1);
 }
 
-/* the type is the ThrowInfo; the destructor is in it */
-void __cxa_throw(void *object, const void *info, void *destructor)
+/* [except.terminate]: an exception that must not leave where it was thrown is handled, and
+   std::terminate called */
+void __vccxx_terminate(Caught *c)
 {
-    (void)destructor;
-    _CxxThrowException(object, info);
-}
-
-void *__cxa_begin_catch(void *exception)
-{
-    Caught *c = exception;
-    c->next = caught_top;
-    caught_top = c;
-    return c->adjusted;
-}
-
-void __cxa_end_catch(void)
-{
-    Caught *c = caught_top;
-    if (!c)
-        return;
-    caught_top = c->next;
-    Thrown *own = c->thrown;
-    if (own && (--own->refs || own->rethrown)) {
-        free(c->allocation);
-        return;
-    }
-    if (c->info[1])
-        ((void (*)(void *))(c->image_base + c->info[1]))(c->object);
-    if (own)
-        thrown_release(own);
-    free(c->allocation);
-}
-
-void __cxa_rethrow(void)
-{
-    Caught *c = caught_top;
-    if (!c)
-        abort(); /* [except.throw]/4: no exception is being handled */
-    if (c->thrown)
-        c->thrown->rethrown = 1;
-    vccrt_u64 information[4] = {CXX_MAGIC, (vccrt_u64)c->object,
-                                (vccrt_u64)c->info, c->image_base};
-    RaiseException(CXX_EXCEPTION, 1, 4, information);
+    __vccxx_begin_catch(c);
+    __std_terminate();
 }

@@ -206,6 +206,25 @@ The initial `?` of the full symbol precedes these codes. Unary and binary
 forms with the same operator token share the operator code; the function
 signature distinguishes them.
 
+## [msvc.throw] Thrown types
+
+`_CxxThrowException` is given `_TI`, whose name is the number of types a handler may
+catch the exception as, `C` and `V` when a thrown pointer points to a const or
+volatile object, and the type; it has those two bits, the destructor and `_CTA`, the
+list of the types, of the same number and type. A type `_CT` is named by its
+descriptor `??_R0`, the constructor that copies it (none when it is trivial), its
+size and where it is in the object: nothing at 0, else its offset, and of a
+virtual base three numbers. The types are, in this order: the type, its
+unambiguous public bases, each followed by its own, and `PEAX` of an object
+pointer. A copy constructor that has other parameters with defaults or an
+ellipsis is called by the closure `??_O`, a member function `QEAAX` of a
+reference to the class. All are image-relative and shared between objects.
+
+`throw nullptr` is catchable as `$$T` and `PEAX`, as clang's; cl has only
+`PEAX`. The copy of a class with both a `const &` and a `volatile &` copy constructor
+is not named, as clang's; cl names the first.
+`asm-shape/x64-msvc-exceptions.cpp` checks this.
+
 ## [msvc.table] Tables, thunks and type information
 
 `C` is a class's qualified name ([msvc.name], ending in `@`), `N` a number

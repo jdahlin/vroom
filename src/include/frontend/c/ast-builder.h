@@ -289,7 +289,6 @@ struct AstBuilderCatch {
 };
 /* whether the translation unit has exceptions (landing pads are made) */
 bool ast_builder_exceptions_enabled(cc::Unit *unit);
-bool ast_builder_exceptions_ms(cc::Unit *unit);
 /* whether function s may use a population count instruction: false for
    x86-64 without POPCNT */
 bool ast_builder_has_popcount(cc::Unit *unit, uint32_t s);

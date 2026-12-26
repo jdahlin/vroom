@@ -337,6 +337,23 @@ void MicrosoftMangler::table_call_symbol(Function function, uint32_t entry)
     shorten(out, first);
 }
 
+void MicrosoftMangler::thrown_type(Type of)
+{
+    type(of, Qualified::Result);
+}
+
+void MicrosoftMangler::copy_closure_symbol(Class c, Type reference)
+{
+    named_at = c.where();
+    size_t first = out->n;
+    text("??_O");
+    name(c);
+    text("QEAAX");
+    type(reference, Qualified::Drop);
+    text("@Z");
+    shorten(out, first);
+}
+
 void MicrosoftMangler::type_name(Type of)
 {
     text(".");
