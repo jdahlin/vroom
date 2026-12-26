@@ -176,12 +176,17 @@ void Lexer::convert_floating_point_literal(const PpNumberAnalysis &a,
      * for a decimal-floating-point-literal and s x 2^e for a
      * hexadecimal-floating-point-literal."
      */
-    std::array<char, 512> significand_and_exponent;
+    std::array<char, 512> usual;
+    OwnedArray<char> longer; /* a longer one's: no digit is left out */
+    char *significand_and_exponent = usual.data();
+    if (a.suffix_begin > usual.size()) {
+        longer.resize(a.suffix_begin);
+        significand_and_exponent = longer.data();
+    }
     size_t n = 0;
     bool nonzero = false;
     bool in_exponent = false;
-    for (size_t i = 0;
-         i < a.suffix_begin && n + 1 < sizeof significand_and_exponent; i++) {
+    for (size_t i = 0; i < a.suffix_begin; i++) {
         char c = a.spelling[i];
         if (c == '\'')
             continue;
@@ -195,8 +200,6 @@ void Lexer::convert_floating_point_literal(const PpNumberAnalysis &a,
             nonzero = true;
         significand_and_exponent[n++] = c;
     }
-    if (a.suffix_begin >= sizeof significand_and_exponent)
-        return; /* the value of a longer one is left unknown */
 
     /*
      * [lex.fcon]/3: "If the scaled value is not in the range of
@@ -208,8 +211,8 @@ void Lexer::convert_floating_point_literal(const PpNumberAnalysis &a,
      * roundTiesToEven), and, as clang, only warns out of range.
      */
     FloatingPointFormat f = format_of(behavior, out.type());
-    common::UInt128 bits = round_to_format(
-        rounded_literals, significand_and_exponent.data(), n, f);
+    common::UInt128 bits =
+        round_to_format(rounded_literals, significand_and_exponent, n, f);
     /* the literal has no sign: its bits are its magnitude */
     int exponent_at = f.fraction_bits;
     if (f.fraction_bits == VSOFTFLOAT_X87_80)
@@ -235,23 +238,22 @@ void Lexer::convert_floating_point_literal(const PpNumberAnalysis &a,
         if (out.type() == FundamentalType::Float128)
             exact_bits = 112;
         uint64_t narrow = static_cast<uint64_t>(
-            round_to_format(rounded_literals, significand_and_exponent.data(),
-                            n, format_of(behavior, FundamentalType::Double)));
+            round_to_format(rounded_literals, significand_and_exponent, n,
+                            format_of(behavior, FundamentalType::Double)));
         auto d = std::bit_cast<double>(narrow);
         /* (a long double that is a double, as on Windows, rounds, underflows and overflows as a double) */
         bool is_double =
             out.type() == FundamentalType::LongDouble &&
             exact_bits ==
                 format_of(behavior, FundamentalType::Double).fraction_bits;
-        if (is_double ||
-            common::softfloat_of_double(d) ==
-                common::softfloat_parse_with_precision(
-                    significand_and_exponent.data(), n, exact_bits)) {
+        if (is_double || common::softfloat_of_double(d) ==
+                             common::softfloat_parse_with_precision(
+                                 significand_and_exponent, n, exact_bits)) {
             v.long_double_bits = narrow;
             v.long_double_in_double = true;
         } else {
             common::F128U exact = common::softfloat_parse_with_precision(
-                significand_and_exponent.data(), n, exact_bits);
+                significand_and_exponent, n, exact_bits);
             v.long_double_to_double_bits =
                 std::bit_cast<uint64_t>(common::softfloat_to_double(exact));
             v.long_double_to_float_bits =

@@ -157,7 +157,6 @@ static uint32_t literal_number_parse_text(cc::Context *c, const pp::Ptok *t,
     U128 v = 0;
     bool over = false, over128 = false, u = false, isf = false, wb = false;
     int l = 0;
-    std::array<char, 256> buf;
 
     /* floating? */
     if (n > 1 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
@@ -200,8 +199,6 @@ static uint32_t literal_number_parse_text(cc::Context *c, const pp::Ptok *t,
                                              : cc::AstTypeLongDouble);
         else if (k < n)
             ty = cc::type_basic(cc::AstTypeLongDouble);
-        if (k >= sizeof(buf))
-            k = sizeof(buf) - 1;
         if (cc::type_is_float128(c, ty)) {
             U128 q = common::softfloat_parse_with_precision(
                 s, k, cc::float_precision_bits(c, ty));
@@ -211,11 +208,12 @@ static uint32_t literal_number_parse_text(cc::Context *c, const pp::Ptok *t,
                 cc::literal_range_warn(c, t, s, k, ty, ex == 0x7fff);
             return cc::node_float128_new(c, q, ty, t->loc);
         }
-        memcpy(buf.data(), s, k);
-        buf[k] = 0;
+        char *text = VALLOCA(char, k + 1); /* s is not NUL terminated */
+        memcpy(text, s, k);
+        text[k] = 0;
         d = AST_TYPE_KIND(c, ty) == cc::AstTypeFloat
-                ? static_cast<double>(strtof(buf.data(), nullptr))
-                : strtod(buf.data(), nullptr); /* one rounding */
+                ? static_cast<double>(strtof(text, nullptr))
+                : strtod(text, nullptr); /* one rounding */
         if (isinf(d) || d == 0) [[unlikely]]
             cc::literal_range_warn(c, t, s, k, ty, isinf(d));
         return cc::node_float_new(c, d, ty, t->loc);

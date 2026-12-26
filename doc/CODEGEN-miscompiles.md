@@ -65,6 +65,20 @@ Template:
 
 ## Entries
 
+### 2026-12-26 C: a long floating constant loses its last digits and its exponent
+- **Symptom**: `2.47...e-324` with 768 digits is `2.47`, at every level and target; no
+  diagnostic.  Found in GCC's `gcc.dg/float-exact-1.c`, which stood in a skip table as a
+  test that fails, without a reason.
+- **Reduced**: `double d = 1.` and 300 zeros and `e-300;` is `1.0`.
+- **Root cause**: the constant was copied into a buffer of 256 characters for `strtod`
+  and cut to fit, for the parsers of the wider types too, which need no copy.
+- **Why nothing caught it**: no other test has a constant that long.  The C++ front end
+  had a limit too (512), and said that it did not analyse a longer one.
+- **Fix and test**: no limit in either; `test/vcc/float-constant-long.c`,
+  `test/cxx/run/lex.fcon-long-literal.cpp` (exit status 1, and an error, without it).
+- **Class**: input cut to a fixed size.
+- **Structure**: a copy into a fixed buffer that does not fit is an error, never shorter.
+
 ### 2026-12-26 x86-64 assembler: a register of another class or width taken by its number
 - **Symptom**: in `.s` files and inline asm.  Lines clang refuses were encoded with the register's number: `movl %xmm0,%eax` as
   `movl %eax,%eax`, `addl %rax,%eax` as `addl %eax,%eax`.  Valid lines were encoded as another instruction: `movsw %ax,%eax`,
