@@ -292,6 +292,7 @@ struct Module {
        a block's last temporaries outlive its variables */
     uint32_t edition = 2024;
     List<Name> features;             /* a root's, but for the library's */
+    List<Name> tools;                /* a root's: #![register_tool(a)] */
     bool has_deref_patterns = false; /* a root's */
     bool has_fn_traits = false;
     /* its types' constants may name generic parameters (generic_const_exprs) */

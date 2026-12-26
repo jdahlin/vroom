@@ -38,6 +38,18 @@ static constexpr auto lints = std::to_array<LintRow>({
      .lint = Lint::UnusedAssignments,
      .level = LintLevel::Warn,
      .group = "unused"},
+    {.name = "unsafe_attr_outside_unsafe",
+     .lint = Lint::UnsafeAttributes,
+     .level = LintLevel::Allow,
+     .group = "rust_2024_compatibility"},
+    {.name = "ill_formed_attribute_input",
+     .lint = Lint::IllFormedAttributes,
+     .level = LintLevel::Deny,
+     .group = nullptr},
+    {.name = "unused_attributes",
+     .lint = Lint::UnusedAttributes,
+     .level = LintLevel::Warn,
+     .group = "unused"},
     {.name = "unused_mut",
      .lint = Lint::UnusedMut,
      .level = LintLevel::Warn,
@@ -90,7 +102,8 @@ LintLevel Unit::level_of(Lint lint, Location at) const
 
 void Unit::lint(Lint lint, Location at, const char *format, ...)
 {
-    if (quiet || lint_ranges.empty() || is_of_library(at))
+    if (quiet || is_of_library(at) ||
+        (lint_ranges.empty() && level_of(lint, at) < LintLevel::Deny))
         return;
     for (const FoundLint &before : found_lints)
         if (before.lint == lint && before.at.at == at.at &&

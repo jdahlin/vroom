@@ -380,7 +380,7 @@ void Parser::written_derives(const Adt &a, uint32_t derived,
             if (!a.is_enum || v.is_default)
                 chosen = &v;
         if (!chosen) {
-            unit.error(a.at, "E0665",
+            unit.error(a.derived_at(derive::Default), "E0665",
                        "`#[derive(Default)]` on enum with no `#[default]`");
             return;
         }

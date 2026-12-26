@@ -1,0 +1,60 @@
+attribute-hints.rs:14:34: error: type has conflicting packed and align representation hints [E0587]
+   14 | #[repr(packed, align(8))] struct M;
+      |                                  ^
+attribute-hints.rs:15:16: error: type has conflicting packed representation hints [E0634]
+   15 | #[repr(packed, packed(4))] struct N;
+      |                ^
+attribute-hints.rs:2:8: error: attribute should be applied to a struct, enum, or union [E0517]
+    2 | #[repr(C)] fn a() {}
+      |        ^
+attribute-hints.rs:3:8: error: attribute should be applied to an enum [E0517]
+    3 | #[repr(u8)] struct B;
+      |        ^
+attribute-hints.rs:4:8: error: attribute should be applied to a struct or union [E0517]
+    4 | #[repr(packed)] enum C { A }
+      |        ^
+attribute-hints.rs:5:14: error: invalid `repr(align)` attribute: not a power of two [E0589]
+    5 | #[repr(align(3))] struct D;
+      |              ^
+attribute-hints.rs:6:14: error: invalid `repr(align)` attribute: not an unsuffixed integer [E0589]
+    6 | #[repr(align("8"))] struct E;
+      |              ^
+attribute-hints.rs:7:8: error: incorrect `repr(align)` attribute format [E0693]
+    7 | #[repr(align = 8)] struct F;
+      |        ^
+attribute-hints.rs:8:8: error: invalid `repr(align)` attribute: `align` needs an argument [E0589]
+    8 | #[repr(align)] struct G;
+      |        ^
+attribute-hints.rs:9:8: error: unrecognized representation hint [E0552]
+    9 | #[repr(foo)] struct H;
+      |        ^
+attribute-hints.rs:10:8: error: conflicting representation hints [E0566]
+   10 | #[repr(u8, u16)] enum I { A }
+      |        ^
+attribute-hints.rs:11:8: error: conflicting representation hints [E0566]
+   11 | #[repr(C, u8)] enum J { A }
+      |        ^
+attribute-hints.rs:13:8: error: transparent struct cannot have other repr hints [E0692]
+   13 | #[repr(C, transparent)] struct L;
+      |        ^
+attribute-hints.rs:16:8: error: invalid representation hint: `C` does not take a parenthesized argument list [E0552]
+   16 | #[repr(C())] struct O;
+      |        ^
+attribute-hints.rs:17:8: error: meta item in `repr` must be an identifier [E0565]
+   17 | #[repr("C")] struct P;
+      |        ^
+attribute-hints.rs:18:8: error: incorrect `repr(align)` attribute format [E0693]
+   18 | #[repr(align(8, 9))] struct Q;
+      |        ^
+attribute-hints.rs:19:8: error: conflicting representation hints [E0566]
+   19 | #[repr(Rust, C)] struct R;
+      |        ^
+attribute-hints.rs:20:8: error: invalid representation hint: `C` does not take a value [E0552]
+   20 | #[repr(C = "a")] struct S;
+      |        ^
+attribute-hints.rs:21:8: error: unsupported representation for zero-variant enum [E0084]
+   21 | #[repr(u8)] enum T {}
+      |        ^
+attribute-hints.rs:22:8: error: attribute should be applied to a struct, enum, or union [E0517]
+   22 | #[repr(C)] type U = u8;
+      |        ^

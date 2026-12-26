@@ -16,11 +16,11 @@ extern "C" {
     fn c_holder(a: Holder, b: Beside) -> Holder;
     fn c_calls() -> i64;
 }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn rust_add(a: __m128i, n: i32, b: __m128i) -> __m128i {
     unsafe { _mm_add_epi64(_mm_add_epi64(a, b), _mm_set1_epi64x(n as i64)) }
 }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn rust_holder(a: Holder, b: Beside) -> Holder {
     unsafe { Holder { inside: _mm_sub_epi64(_mm_add_epi64(a.inside, b.first), b.second) } }
 }

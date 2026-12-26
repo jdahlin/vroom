@@ -61,7 +61,7 @@ impl Shown for Digit {
     }
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 extern "C" fn main(_: i32, _: *const *const u8) -> i32 {
     let three = Digit(1) + Digit(2);
     three.show();

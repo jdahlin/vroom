@@ -235,7 +235,7 @@ TypeSyntax *Parser::type()
         expect(TokenKind::LeftParenthesis);
         OwnedArray<TypeSyntax *> parameters;
         while (!at(TokenKind::RightParenthesis)) {
-            const bool is_left_out = attributes().is_left_out;
+            const bool is_left_out = attributes(Around::Parameter).is_left_out;
             t->convention.is_variadic = take(TokenKind::DotDotDot);
             if (t->convention.is_variadic)
                 break;
@@ -898,7 +898,8 @@ void Parser::field_patterns(Pattern *p, TokenKind end)
     in_slice_pattern = end == TokenKind::RightBracket;
     while (!at(end) && !at(TokenKind::End)) {
         const uint32_t from = position;
-        const bool is_left_out = named && attributes().is_left_out;
+        const bool is_left_out =
+            named && attributes(Around::PatternField).is_left_out;
         FieldPattern f;
         f.at = current.at;
         /* (`..` is no field) */

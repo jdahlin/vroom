@@ -20,6 +20,9 @@ enum class Lint : uint8_t {
     UnreachableCode,
     UnreachablePatterns,
     UnusedAssignments,
+    UnusedAttributes,
+    UnsafeAttributes,
+    IllFormedAttributes,
     UnusedMut,
     UnusedVariables,
 };

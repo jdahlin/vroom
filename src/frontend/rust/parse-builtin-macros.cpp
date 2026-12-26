@@ -442,8 +442,19 @@ Expression *Parser::built_in_macro(Path *name)
         return made;
     if (unit.is_named(macro, "cfg")) {
         call->kind = Expression::Kind::Bool;
-        call->value = static_cast<uint64_t>(configuration());
-        take(TokenKind::Comma);
+        uint32_t last = position;
+        while (tokens[last].kind != TokenKind::End &&
+               !closes(tokens[last].kind))
+            if (opens(tokens[last].kind))
+                last = closing(last) + 1;
+            else
+                last++;
+        if (!check_condition(call->at, position, last, "cfg!")) {
+            go_to(last);
+        } else {
+            call->value = static_cast<uint64_t>(configuration());
+            take(TokenKind::Comma);
+        }
         expect(end);
         return call;
     }

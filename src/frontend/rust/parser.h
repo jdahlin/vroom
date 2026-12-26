@@ -27,7 +27,57 @@ struct AttributeMacro {
     uint32_t from = 0, to = 0;
 };
 
+struct AttributeRule;
+
+/* one of attributes.cpp's, where it is written */
+struct AttributeUse {
+    const AttributeRule *rule = nullptr;
+    Location at;
+    Name argument; /* the first */
+};
+
+/* what the attributes that are read next belong to */
+enum class Around : uint8_t {
+    Unsaid,
+    Crate,       /* #![...] at its start */
+    InnerModule, /* ... at a module's */
+    Module,
+    Block,
+    Trait,
+    InherentImpl,
+    TraitImpl,
+    Foreign,
+    Field,
+    Variant,
+    Parameter,
+    Generic,
+    Predicate,
+    Expression,
+    Arm,
+    PatternField,
+};
+
+/* one of a #[repr(...)]'s */
+struct ReprHint {
+    enum class Kind : uint8_t {
+        C,
+        Rust,
+        Transparent,
+        Simd,
+        Integer,
+        Align,
+        Packed
+    };
+    Kind kind = Kind::C;
+    Location at;
+};
+
+/* is a word of `choices`, which have a space between them */
+bool is_choice(std::string_view choices, std::string_view word);
+
 struct Attributes {
+    List<AttributeUse> uses;
+    List<ReprHint> hints;
     /* #[stable], #[unstable] */
     bool has_stability = false;
     Stability stability;
@@ -70,6 +120,7 @@ struct Attributes {
     List<Name> macros;
     /* #[path = "..."] */
     List<uint8_t> path;
+    bool has_bad_path = false;
     Representation representation;
     /* #[lang = "..."] or #[rustc_diagnostic_item = "..."] of core */
     Name lang;
@@ -97,9 +148,6 @@ struct Attributes {
     List<AttributeMacro> derived_by;
     /* what they are given: the tokens from the item's first attribute on */
     uint32_t begins = 0;
-    /* #[target_feature] is there */
-    bool names_features = false;
-    Location features_at;
 };
 
 /* a function's body, read once the crate's items are: it may call a macro by
@@ -210,12 +258,40 @@ class Parser
     bool at_box() const;
 
     /* ---- items ---- */
-    Attributes attributes(bool is_parameter = false);
+    Attributes attributes(Around around = Around::Unsaid);
+    /* ... attributes.cpp */
+    const char *ill_formed(const AttributeRule &rule) const;
+    bool check_attribute(Attributes &given, Location at, Name name,
+                         bool is_wrapped);
+    List<AttributeUse> with_use(List<AttributeUse> before, AttributeUse last);
+    uint64_t place_of_item(Around around) const;
+    uint64_t place_of_function(Around around, uint32_t first) const;
+    uint64_t place_here(Around around) const;
+    static bool is_known_attribute(std::string_view name);
+    void check_places(const Attributes &given, uint64_t where);
     void refuse_unknown(const Attributes &given);
     bool at_function() const;
     void misplaced_test();
     void refuse_test(const Attributes &given);
-    void represent(Representation &r);
+    void represent(Attributes &given);
+    /* ---- attribute-arguments.cpp ---- */
+    /* a cfg's condition: the token behind it, and what is wrong */
+    struct Condition {
+        uint32_t end = 0;
+        const char *code = nullptr;
+        Name predicate; /* that is not one, */
+        Location at;    /* and where it is */
+    };
+    Condition condition_from(uint32_t n) const;
+    bool check_condition(Location where, uint32_t n, uint32_t end,
+                         std::string_view of);
+    const char *ill_formed_names(std::string_view names) const;
+    uint64_t represented_bytes(Location where, bool is_align);
+    void check_hints(const List<ReprHint> &hints, bool is_struct, bool is_enum,
+                     bool is_union);
+    void check_lint_names();
+    std::string_view named_text(std::string_view name, bool &is_there) const;
+    void check_link(Location where);
     void target_features(Attributes &given);
     List<uint8_t> test_text(const char *name);
     void linkage(Attributes &given);
@@ -234,7 +310,7 @@ class Parser
     bool is_for_later();
     List<Derived> with_derived(List<Derived> before, Derived last);
     void derive_list(Attributes &given);
-    void inner_attributes(Attributes &given);
+    void inner_attributes(Attributes &given, Around around = Around::Unsaid);
     void lint_level(Attributes &given, LintLevel level);
     /* the levels are for the tokens from first to last */
     void stability(Attributes &given, bool is_stable);

@@ -282,7 +282,7 @@ void Parser::gate(Location at, std::string_view feature, std::string_view what)
 
 void Parser::refuse(Location at, const char *code, std::string_view what)
 {
-    if (!matching && !failed)
+    if (!matching && !failed && !scope->in_core)
         unit.gated.append(
             {.crate = scope->root(), .at = at, .what = what, .code = code});
 }

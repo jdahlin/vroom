@@ -326,7 +326,7 @@ Expression *Parser::unary()
     if (at(TokenKind::Hash)) {
         const bool begins_fragment =
             position && tokens[position - 1].kind == TokenKind::OpenGroup;
-        const Attributes given = attributes();
+        const Attributes given = attributes(Around::Expression);
         if (!begins_fragment && !at(TokenKind::LeftBrace))
             gate(where, "stmt_expr_attributes",
                  "attributes on expressions are experimental");
@@ -491,7 +491,7 @@ Expression *Parser::struct_literal(Path *of)
                 e->left = expression(); /* the fields not named are its */
             break;
         }
-        const bool is_left_out = attributes().is_left_out;
+        const bool is_left_out = attributes(Around::Field).is_left_out;
         const bool was_matching = matching;
         matching = matching || is_left_out;
         FieldValue f;
@@ -676,7 +676,7 @@ Expression *Parser::parenthesized()
 /* one of a call's, a tuple's or an array's; #[cfg] may leave it out */
 void Parser::element(OwnedArray<Expression *> &items)
 {
-    bool is_left_out = attributes().is_left_out;
+    bool is_left_out = attributes(Around::Expression).is_left_out;
     /* ($e:expr, if it is all of the element: with the attributes in it) */
     if (at(TokenKind::OpenGroup) && ahead(1).kind == TokenKind::Hash) {
         const Stream before = here();
@@ -686,7 +686,8 @@ void Parser::element(OwnedArray<Expression *> &items)
         go_back(before);
         if (is_all) {
             advance();
-            is_left_out = attributes().is_left_out || is_left_out;
+            is_left_out =
+                attributes(Around::Expression).is_left_out || is_left_out;
             go_back(before);
         }
     }
@@ -855,7 +856,7 @@ Expression *Parser::match_expression(Expression *of)
     expect(TokenKind::LeftBrace);
     OwnedArray<Arm> arms;
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
-        Attributes given = attributes();
+        Attributes given = attributes(Around::Arm);
         const bool was_matching = matching;
         matching = matching || given.is_left_out;
         Arm arm;
@@ -955,7 +956,7 @@ Expression *Parser::closure()
     if (!take(TokenKind::OrOr)) {
         expect(TokenKind::Or);
         while (!at(TokenKind::Or) && !at(TokenKind::End)) {
-            const bool is_left_out = attributes().is_left_out;
+            const bool is_left_out = attributes(Around::Parameter).is_left_out;
             Parameter p;
             p.pattern = pattern_alternative();
             if (take(TokenKind::Colon))
@@ -1250,7 +1251,7 @@ void Parser::statement(OwnedArray<Statement> &out, Expression *&tail)
 {
     if (take(TokenKind::Semicolon))
         return;
-    Attributes given = attributes();
+    Attributes given = attributes(Around::Block);
     size_t before = out.size();
     if (at(TokenKind::Super) && ahead(1).kind == TokenKind::Let) {
         gate(current.at, "super_let", "`super let` is experimental");

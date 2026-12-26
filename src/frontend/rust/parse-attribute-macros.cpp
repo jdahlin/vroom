@@ -104,7 +104,7 @@ bool Parser::enter_attribute(const Attributes &given, const AttributeMacro &by,
 /* an item with its attributes, and what macros make of it */
 void Parser::attributed_item()
 {
-    const Attributes given = attributes();
+    const Attributes given = attributes(Around::Module);
     Stream outside;
     if (given.is_left_out || matching) {
         item(given);
