@@ -1372,11 +1372,13 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
              {"vcvttpd2dq", "vcvtpd2dq", "vcvtpd2ps"}) {
             if (!narrowing.starts_with(conversion))
                 continue;
+            std::string_view suffix = narrowing;
+            suffix.remove_prefix(conversion.size());
             if (narrowing.size() == conversion.size() && nops == 2)
                 source = o[0].size;
-            else if (narrowing.substr(conversion.size()) == "x")
+            else if (suffix == "x")
                 source = 16;
-            else if (narrowing.substr(conversion.size()) == "y")
+            else if (suffix == "y")
                 source = 32;
             if (source == 0 && nops == 2 &&
                 narrowing.size() == conversion.size())
@@ -3938,7 +3940,8 @@ static bool x64_evex_operands(as::Context *a, const struct X64Evex *in,
             element = 8;
         if (in->decorations != as::X64EvexDecorations::MaskAndBroadcast ||
             in->tuple != 64 || form == as::Load || form == as::VectorStore ||
-            rm->broadcast * element != bytes)
+            rm->broadcast * element != bytes ||
+            (rm->written && rm->written != element))
             return false;
         f->tuple = element;
         f->broadcast = 1;

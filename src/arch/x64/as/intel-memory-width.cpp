@@ -133,7 +133,7 @@ static int x64_vector_memory_width(std::string_view name, int vector,
         if (name[i] == '2' && name.starts_with("cvt"))
             if (name[i - 2] == 's' &&
                 (name[i - 1] == 's' || name[i - 1] == 'd'))
-                return x64_name_element(name.substr(0, i));
+                return x64_name_element({name.data(), i});
     if (!name.starts_with('p') &&
         (name.ends_with("ss") || name.ends_with("sd") || name.ends_with("sh")))
         return x64_name_element(name);
@@ -213,8 +213,9 @@ static const char *x64_memory_suffix(std::string_view name, int bytes)
 /* a string instruction's name ends in its element: d in Intel syntax, l in AT&T's */
 VPRIV bool x64_string_name(std::string_view name)
 {
-    const std::string_view stem = name.substr(0, name.size() - 1);
+    std::string_view stem = name;
 
+    stem.remove_suffix(1);
     return x64_element_bytes(name.back()) != 0 &&
            (stem == "movs" || stem == "cmps" || stem == "scas" ||
             stem == "lods" || stem == "stos" || stem == "ins" ||
@@ -321,6 +322,9 @@ VPRIV int x64_intel_memory_width(as::Context *a, char *mn, size_t capacity,
             return as::x64_operands_refused(a);
         return 0;
     }
+    /* (a broadcast's element is the EVEX row's to know: XOp::written) */
+    if (memory->broadcast)
+        return 0;
     const char *suffix = x64_x87_suffix(name, bytes);
 
     /* (a ymm destination is of a 512-bit source, the only one) */
@@ -342,10 +346,8 @@ VPRIV int x64_intel_memory_width(as::Context *a, char *mn, size_t capacity,
             common::vspan(x64_unsuffixed.data(), x64_unsuffixed.size()), name);
         int expected = bytes;
 
-        if (memory->broadcast) {
-            expected = x64_name_element(name);
-        } else if (vector || mask || name.starts_with("cvt") ||
-                   name.starts_with("vcvt")) {
+        if (vector || mask || name.starts_with("cvt") ||
+            name.starts_with("vcvt")) {
             int width = 8;
 
             if (name.starts_with('v'))

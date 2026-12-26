@@ -1540,6 +1540,11 @@ src/ci-tests.cmake with ld64 linking, or with a v++ link driver.
 - `return ++s->f` on a volatile `_Bool` bit-field reads its unit twice before the store, as clang 23 does at `-O0` to
   `-O2`; gcc reads it once.  Validate: `src/test/volatile/access.c`.
 
+## Intel syntax in the assembler (review of #1707, 2026-12-26)
+
+- Expressions have the precedence of AT&T's operators: `and ecx, 1&2+3` gives 3, `llvm-mc` gives 1, and
+  `[rbp + 1 + 1<<1]` adds 2 for 4.  Intel's `+` binds tighter than `<<` and `&`.  Validate: `vas-obj/x86-intel-operands.s`.
+
 ## MSVC target, from CodeRabbit on PR 1391 (2026-12-15)
 - `__vectorcall` is parsed and dropped (frontend/c/attribute.cpp): the function keeps the default convention, so it does
   not interoperate with cl or clang (decorated name `f@@48`, xmm0-xmm5 for six floats).  Needs the convention in the

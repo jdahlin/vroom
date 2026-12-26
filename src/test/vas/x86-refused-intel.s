@@ -44,6 +44,28 @@ movsb dword ptr [rdi], byte ptr [rsi]
 stosd qword ptr [rdi]
 movsd rax, [rbx]
 mov eax, [rax][rbx][rcx]
-mov eax, [rax
 mov eax, []
 mov eax, 4[]
+# words before a bracket that are no expression
+add eax, fword ptr [rbx]
+movups xmm0, oword ptr [rax]
+mov eax, offset foo[rax]
+mov ecx, foo bar[rax]
+mov ecx, near ptr [rax]
+mov ecx, foo 4
+# registers that are no term of the sum
+mov ecx, [rax 8]
+mov ecx, [rax rbx]
+mov ecx, [fs:0x28]
+# a broadcast of another element
+vpmaxsd zmm1, zmm2, qword ptr [rbx]{1to16}
+vpackssdw zmm1, zmm2, word ptr [rbx]{1to16}
+vpcmpltq k1, zmm2, dword ptr [rbx]{1to8}
+vaddpd zmm1, zmm2, dword ptr [rbx]{1to8}
+# what llvm-mc takes and vasm does not: an error, never another address
+call fword ptr [rax]
+mov ecx, [8 - (rax)]
+mov ecx, [(rax + 1)*2]
+mov ecx, dword ptr (rax)
+mov ecx, (rax)
+mov eax, [rax

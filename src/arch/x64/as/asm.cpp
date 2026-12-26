@@ -1008,7 +1008,12 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
         }
         x64_field_store(p + head, value, dispsz);
         if (dsym) {
-            int type = as::x64_rtype(rm->mod, ripfix, 4, 1, f->w, f->gotx);
+            int relaxes = f->gotx;
+
+            /* sym@GOTPCREL+4 reads beside the GOT entry: no relaxation */
+            if (dv.c)
+                relaxes = 0;
+            int type = as::x64_rtype(rm->mod, ripfix, 4, 1, f->w, relaxes);
             if (ripfix)
                 dv.c = static_cast<int64_t>(static_cast<uint64_t>(dv.c) -
                                             static_cast<uint64_t>(4 + f->isz));

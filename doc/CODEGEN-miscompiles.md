@@ -70,7 +70,8 @@ Template:
   [rax]` read 4; `vcvtpd2ps xmm0, ymmword ptr [rax]` was the 128-bit form; `mov ecx, [rax][rbx*4]` read address 0; `fsub`/`fdiv`
   to a register other than `st`, and `fsubp`/`fdivp`, were the reversed instruction.  AT&T: `faddp %st(3),%st` and its like took
   `%st(0)`; `vptest %xmm1,%xmm2,%xmm3` and other two-operand VEX instructions took a third operand, which is an invalid
-  instruction at run time.
+  instruction at run time.  A word before a bracket was dropped (`lgdt fword ptr [rax]` read at a symbol `fword`), and
+  `[(rax)]` was address 0.  Either syntax: `foo@GOTPCREL+4(%rip)` got a relocation the linker may relax.
 - **Reduced**: `__asm__(".intel_syntax noprefix\n fstp dword ptr [%0]\n .att_syntax" :: "r"(p));`
 - **Root cause**: the Intel parser turns its operands into AT&T's, where the width of memory is in the mnemonic.  It added a
   suffix only where no register was written, and only b, w, l and q; elsewhere the width was read and forgotten.

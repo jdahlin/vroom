@@ -102,6 +102,27 @@
 	vmovshdup ymm0, ymmword ptr [rax]
 	vmovsldup xmm1, xmm2
 	vmovddup ymm1, ymm2
+	lgdt fword ptr [rax]
+	sidt fword ptr [rax]
+	vpmaxsd zmm1, zmm2, dword ptr [rbx]{1to16}
+	vpminsd zmm1, zmm2, dword ptr [rbx]{1to16}
+	vpunpckhdq zmm1, zmm2, dword ptr [rbx]{1to16}
+	vpunpckldq zmm1, zmm2, dword ptr [rbx]{1to16}
+	vpackssdw zmm1, zmm2, dword ptr [rbx]{1to16}
+	vpackusdw zmm1, zmm2, dword ptr [rbx]{1to16}
+	vpdpbusd zmm1, zmm2, dword ptr [rbx]{1to16}
+	vpcmpd k1, zmm2, dword ptr [rbx]{1to16}, 1
+	vpcmpltq k1, zmm2, qword ptr [rbx]{1to8}
+	vaddpd zmm1, zmm2, [rbx]{1to8}
+	mov ecx, [(rax)]
+	xor [rsi + 2*8 + (rbx)], eax
+	mov ecx, [(rax + rbx*4) + 8]
+	mov ecx, [((rax)) - 8]
+	mov ecx, [rax + (4 + 4)*2]
+	mov ecx, [rax + (foo + 4)]
+	mov ecx, ["rax" + rbx]
+	mov ecx, foo@GOTPCREL + 4[rip]
+	mov ecx, foo@GOTPCREL[rip]
 	.att_syntax
 	faddp %st(3), %st
 	fmulp %st(1), %st
@@ -124,3 +145,4 @@
 	nopl 8(%rax)
 	nopq (%rax)
 	nopl %eax
+	movl foo@GOTPCREL+4(%rip), %ecx

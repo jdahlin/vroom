@@ -39,7 +39,8 @@ static int x64_intel_size_parse(const char **pp, const char *e)
         {.word = "dword", .bytes = 4},    {.word = "qword", .bytes = 8},
         {.word = "xmmword", .bytes = 16}, {.word = "ymmword", .bytes = 32},
         {.word = "zmmword", .bytes = 64}, {.word = "tbyte", .bytes = 10},
-        {.word = "xword", .bytes = 10},   {.word = "mmword", .bytes = 8},
+        {.word = "fword", .bytes = 6},    {.word = "xword", .bytes = 10},
+        {.word = "mmword", .bytes = 8},
     };
     const char *p = *pp, *q = x64_intel_word_end(p, e);
 
@@ -117,16 +118,58 @@ static int x64_intel_register_add(as::Context *a, as::XOp *o,
     return 0;
 }
 
-/* an address, "disp[base][index*scale + disp]": what is in brackets and what is
- * beside them is one sum, its registers base and index, the rest an expression */
-static int x64_intel_address(as::Context *a, const char *p, const char *e,
-                             as::XOp *o)
+/* r16 to r31 and their parts, which only APX has: names of registers, not of
+ * symbols */
+static bool x64_intel_is_apx_register(const char *p, const char *e)
 {
-    char expression[256];
-    size_t length = 0;
+    if (e - p > 3 &&
+        strchr("bwd", as::char_to_lower(static_cast<unsigned char>(e[-1]))))
+        e--;
+    if (e - p != 3 ||
+        as::char_to_lower(static_cast<unsigned char>(*p)) != 'r' ||
+        !as::char_is_digit(static_cast<unsigned char>(p[1])) ||
+        !as::char_is_digit(static_cast<unsigned char>(p[2])))
+        return false;
+    int number = (p[1] - '0') * 10 + p[2] - '0';
 
-    o->kind = as::XkMem;
-    o->scale = 1;
+    return number > 15 && number < 32;
+}
+
+/* whether a register is named in p..e; "rax" is a symbol */
+static bool x64_intel_names_register(const char *p, const char *e)
+{
+    while (p < e) {
+        const char *q = x64_intel_word_end(p, e);
+        as::XOp reg = {};
+
+        if (*p == '"') {
+            q = p + 1;
+            while (q < e && *q != '"')
+                q++;
+        } else if (q != p) {
+            if (!as::x64_regname(p, static_cast<size_t>(q - p), &reg) ||
+                x64_intel_is_apx_register(p, q))
+                return true;
+            p = q;
+            continue;
+        }
+        p = q + 1;
+    }
+    return false;
+}
+
+/* what an address has beside its registers: terms with their signs, one sum */
+struct X64Displacement {
+    std::array<char, 256> text;
+    size_t length;
+};
+
+/* an address, "disp[base][index*scale + disp]": what is in brackets and what is
+ * beside them is one sum, its registers base and index, the rest an expression.
+ * (A sum in parentheses that has a register is part of it.) */
+static int x64_intel_sum(as::Context *a, const char *p, const char *e,
+                         as::XOp *o, X64Displacement *rest)
+{
     p = as::whitespace_skip(p, e);
     while (p < e) {
         char sign = '+';
@@ -135,7 +178,6 @@ static int x64_intel_address(as::Context *a, const char *p, const char *e,
             p = as::whitespace_skip(p + 1, e);
             continue;
         }
-
         if (*p == '+' || *p == '-') {
             sign = *p;
             p = as::whitespace_skip(p + 1, e);
@@ -165,22 +207,51 @@ static int x64_intel_address(as::Context *a, const char *p, const char *e,
                 return as::error_report(a, "cannot subtract a register");
             if (x64_intel_register_add(a, o, &reg, scale))
                 return -1;
+        } else if (x64_intel_names_register(p, end)) {
+            /* the term is one pair of parentheses around a sum, or an error */
+            const char *close = p;
+
+            for (depth = 0; close < end; close++) {
+                if (*close == '(')
+                    depth++;
+                if (*close == ')' && --depth == 0)
+                    break;
+            }
+            if (*p != '(' || close + 1 != end || sign == '-')
+                return as::error_report(a,
+                                        "unexpected token in memory operand");
+            if (x64_intel_sum(a, p + 1, close, o, rest))
+                return -1;
         } else {
             auto n = static_cast<size_t>(end - p);
 
-            if (length + n + 1 > sizeof expression)
+            if (rest->length + n + 1 > rest->text.size())
                 return as::error_report(a, "address expression too long");
-            expression[length++] = sign;
-            memcpy(expression + length, p, n);
-            length += n;
+            rest->text[rest->length++] = sign;
+            memcpy(rest->text.data() + rest->length, p, n);
+            rest->length += n;
         }
         p = q;
     }
-    if (length) {
-        const char *x = expression;
+    return 0;
+}
 
-        if (as::x64_expr(a, &x, expression + length, &o->v, &o->mod))
+static int x64_intel_address(as::Context *a, const char *p, const char *e,
+                             as::XOp *o)
+{
+    X64Displacement rest = {};
+
+    o->kind = as::XkMem;
+    o->scale = 1;
+    if (x64_intel_sum(a, p, e, o, &rest))
+        return -1;
+    if (rest.length) {
+        const char *x = rest.text.data(), *end = x + rest.length;
+
+        if (as::x64_expr(a, &x, end, &o->v, &o->mod))
             return -1;
+        if (as::whitespace_skip(x, end) != end)
+            return as::error_report(a, "unexpected token in memory operand");
         o->hasv = 1;
     }
     return 0;
@@ -227,6 +298,7 @@ static int x64_intel_operand_body(as::Context *a, const char *p,
         return as::x64_operands_refused(a);
     if (size)
         *memory_size = size;
+    o->written = static_cast<uint8_t>(size);
     /* segment: */
     if (end - p > 3 && p[2] == ':') {
         as::XOp segment = {};
@@ -279,6 +351,8 @@ static int x64_intel_operand_body(as::Context *a, const char *p,
     }
     const char *x = p;
 
+    if (x64_intel_names_register(p, end))
+        return as::x64_operands_refused(a);
     if (as::x64_expr(a, &x, end, &o->v, &o->mod))
         return -1;
     if (as::whitespace_skip(x, end) != end)
