@@ -294,8 +294,8 @@ VPRIV int x64_decorations(as::Context *a, const char *p, const char *e,
 }
 
 /* a register at p (after %): its name's end */
-static const char *x64_reg(as::Context *a, const char *p, const char *e,
-                           as::XOp *o)
+VPRIV const char *x64_reg(as::Context *a, const char *p, const char *e,
+                          as::XOp *o)
 {
     const char *q = p;
 
@@ -311,7 +311,7 @@ static const char *x64_reg(as::Context *a, const char *p, const char *e,
 
         if (r < e && *r == '(') {
             r = as::whitespace_skip(r + 1, e);
-            if (r >= e || !as::char_is_digit(static_cast<unsigned char>(*r))) {
+            if (r >= e || *r < '0' || *r > '7') {
                 as::error_report(a, "invalid st register");
                 return nullptr;
             }
@@ -328,8 +328,8 @@ static const char *x64_reg(as::Context *a, const char *p, const char *e,
 }
 
 /* an expression with an optional @MOD: [p, e) up to a top-level ( or , */
-static int x64_expr(as::Context *a, const char **pp, const char *e,
-                    as::Value *v, uint8_t *mod)
+VPRIV int x64_expr(as::Context *a, const char **pp, const char *e, as::Value *v,
+                   uint8_t *mod)
 {
     const char *p = *pp, *q = p, *at = nullptr;
     int depth = 0;
@@ -1008,7 +1008,12 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
         }
         x64_field_store(p + head, value, dispsz);
         if (dsym) {
-            int type = as::x64_rtype(rm->mod, ripfix, 4, 1, f->w, f->gotx);
+            int relaxes = f->gotx;
+
+            /* sym@GOTPCREL+4 reads beside the GOT entry: no relaxation */
+            if (dv.c)
+                relaxes = 0;
+            int type = as::x64_rtype(rm->mod, ripfix, 4, 1, f->w, relaxes);
             if (ripfix)
                 dv.c = static_cast<int64_t>(static_cast<uint64_t>(dv.c) -
                                             static_cast<uint64_t>(4 + f->isz));
@@ -1600,11 +1605,11 @@ static int x64_vex_derive(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     static const struct {
         const char *name;
-        bool three;
+        bool three, merge;
     } forms[] = {
-#define VEX_SAME(n) {n, false},
-#define VEX_THREE(n) {n, true},
-#define VEX_MERGE(n) {n, false},
+#define VEX_SAME(n) {n, false, false},
+#define VEX_THREE(n) {n, true, false},
+#define VEX_MERGE(n) {n, false, true},
 #include "arch/x64/vexforms.h"
 #include "common/fail.h"
 #undef VEX_SAME
@@ -1632,6 +1637,8 @@ static int x64_vex_derive(as::Context *a, char *mn, as::XOp *o, int nops)
 
     if (forms[k].three && !extra)
         return as::X64Next;
+    if (registers > 2 && !forms[k].three && !forms[k].merge)
+        return as::x64_operands_refused(a);
     if (!x64_vex_derived_widths(name, common::vspan(o, nops)))
         return as::x64_operands_refused(a);
     /* vmovss and vmovsd merge two registers into a third, or move to or from
@@ -1642,6 +1649,10 @@ static int x64_vex_derive(as::Context *a, char *mn, as::XOp *o, int nops)
             memory = memory || xop.kind != as::XkReg;
         if (memory == extra)
             return as::x64_operands_refused(a);
+    } else if (forms[k].merge && (o[0].kind != as::XkReg) != extra) {
+        /* vmovlps and its like load half of a register beside the other half of
+         * a second one; the store has no such */
+        return as::x64_operands_refused(a);
     }
     for (int i = 0; i < nops; i++) {
         if (o[i].kind == as::XkReg && o[i].cls == as::XrXmm && o[i].size == 32)

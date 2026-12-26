@@ -231,12 +231,18 @@ int elf_expr_op(int op, int64_t p, int64_t q, int64_t *r)
     case '/':
         if (!q)
             return 0;
-        *r = p / q;
+        /* (by -1: the smallest number has no opposite, and traps) */
+        if (q == -1)
+            *r = static_cast<int64_t>(0 - static_cast<uint64_t>(p));
+        else
+            *r = p / q;
         break;
     case '%':
         if (!q)
             return 0;
-        *r = p % q;
+        *r = 0;
+        if (q != -1)
+            *r = p % q;
         break;
     case 'L':
         *r = static_cast<int64_t>(static_cast<uint64_t>(p) << (q & 63));

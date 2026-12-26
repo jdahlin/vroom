@@ -11,6 +11,8 @@
 #include "../../../as/as-internal.h"
 
 #include "operand.h"
+#include "common/span.h"
+#include <string_view>
 
 namespace as
 {
@@ -82,6 +84,12 @@ VPRIV int x64_x87m(as::Context *a, int op, int digit, const as::XOp *m);
 VPRIV int x64_x87r(as::Context *a, int op, int base, int i);
 /* a register's name without its %: 0 and *o filled, -1 for none */
 VPRIV int x64_regname(const char *s, size_t n, as::XOp *o);
+/* a register at p, after its %, "st(3)" too: its end, or null with an error */
+VPRIV const char *x64_reg(as::Context *a, const char *p, const char *e,
+                          as::XOp *o);
+/* an expression with an optional @MOD: [p, e) up to a top-level ( or , */
+VPRIV int x64_expr(as::Context *a, const char **pp, const char *e, as::Value *v,
+                   uint8_t *mod);
 /* one Intel syntax (noprefix) operand; memory_size: its "ptr" size, or 0 */
 /* where the decorations at the end of an operand's text p..e begin,
    {%k1}{z} or {1to16} (Intel: {k1}{z}); e when it has none */
@@ -92,6 +100,11 @@ VPRIV int x64_decorations(as::Context *a, const char *p, const char *e,
 VPRIV int x64_intel_operand(as::Context *a, const char **pp, const char *e,
                             as::XOp *o, int *memory_size);
 /* parsed Intel operands (destination first) as the AT&T mnemonic and order */
+VPRIV char x64_intel_suffix(int bytes);
+VPRIV bool x64_string_name(std::string_view name);
+VPRIV int x64_intel_memory_width(as::Context *a, char *mn, size_t capacity,
+                                 common::VspanRange<const as::XOp> operands,
+                                 int bytes);
 VPRIV int x64_intel_convert(as::Context *a, char *mn, size_t capacity,
                             as::XOp *o, int nops, int memory_size);
 

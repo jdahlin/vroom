@@ -79,6 +79,26 @@ Template:
 - **Class**: input cut to a fixed size.
 - **Structure**: a copy into a fixed buffer that does not fit is an error, never shorter.
 
+### 2026-12-26 x86-64 assembler: Intel syntax's "size ptr" dropped; x87 pops and VEX operands
+- **Symptom**: `.intel_syntax`: `fld dword ptr [rax]` loaded 8 bytes and `fstp dword ptr [rax]` stored 8; `cvtsi2sd xmm0, qword ptr
+  [rax]` read 4; `vcvtpd2ps xmm0, ymmword ptr [rax]` was the 128-bit form; `mov ecx, [rax][rbx*4]` read address 0; `fsub`/`fdiv`
+  to a register other than `st`, and `fsubp`/`fdivp`, were the reversed instruction.  AT&T: `faddp %st(3),%st` and its like took
+  `%st(0)`; `vptest %xmm1,%xmm2,%xmm3` and other two-operand VEX instructions took a third operand, which is an invalid
+  instruction at run time.  A word before a bracket was dropped (`lgdt fword ptr [rax]` read at a symbol `fword`), and
+  `[(rax)]` was address 0.  Either syntax: `foo@GOTPCREL+4(%rip)` got a relocation the linker may relax.
+- **Reduced**: `__asm__(".intel_syntax noprefix\n fstp dword ptr [%0]\n .att_syntax" :: "r"(p));`
+- **Root cause**: the Intel parser turns its operands into AT&T's, where the width of memory is in the mnemonic.  It added a
+  suffix only where no register was written, and only b, w, l and q; elsewhere the width was read and forgotten.
+- **Why nothing caught it**: the one `vas-obj` test of Intel syntax has integer instructions; clang's Intel output was never
+  compared.  Of its files for 300 programs at four settings a quarter assembled, now four fifths, all but one byte for byte (a
+  jump that clang leaves long).
+- **Fix and test**: `src/arch/x64/as/intel-memory-width.cpp`: the width written becomes the suffix or is checked against the one
+  the mnemonic and the registers give.  `vas-obj/x86-intel-operands.s` (the assembler before it refuses 20 of its lines and
+  encodes others wrongly), `vas/x86-refused-intel.s`.  Against `llvm-mc` on 86,000 Intel lines: 25,562 were taken by vcc
+  alone, now 22, none with a wrong meaning.
+- **Class**: a value's representation known only to some of its readers.
+- **Structure**: the same as the entry below: rows that state each operand's class and width.
+
 ### 2026-12-26 x86-64 assembler: a register of another class or width taken by its number
 - **Symptom**: in `.s` files and inline asm.  Lines clang refuses were encoded with the register's number: `movl %xmm0,%eax` as
   `movl %eax,%eax`, `addl %rax,%eax` as `addl %eax,%eax`.  Valid lines were encoded as another instruction: `movsw %ax,%eax`,
