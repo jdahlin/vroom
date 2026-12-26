@@ -1043,6 +1043,16 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
 
 /* ---- derives ---- */
 
+/* a & of whole's i-th field, `of` being one of whole: the last may have no
+   size, and then `of` has what is known of it */
+Value FunctionLowering::borrowed_field(Type *whole, List<FieldLayout> fields,
+                                       uint32_t i, Value of)
+{
+    if (program.unsized_tail(whole))
+        return reference_to(field_of(whole, open_fat(of), i), {});
+    return aligned_field(whole, fields[i], of);
+}
+
 /* the fields of the values at x and y, one after the other, until two
    differ */
 Value FunctionLowering::equal_parts(Type *t, Value x, Value y)
@@ -1080,12 +1090,20 @@ Value FunctionLowering::equal_parts(Type *t, Value x, Value y)
                            b.integer(tag.type, t->adt->variants[n].value),
                            false),
                  next);
-        for (const FieldLayout &field : fields) {
-            const Value a = aligned_field(t, field, x);
-            const Value other = aligned_field(t, field, y);
-            test(equals(field.type, load(field.type, a),
-                        load(field.type, other)),
-                 differs);
+        for (uint32_t i = 0; i < fields.count; i++) {
+            Type *field = fields[i].type;
+            const std::array<Value, 2> parts = {
+                borrowed_field(t, fields, i, x),
+                borrowed_field(t, fields, i, y)};
+            if (program.unsized_tail(field))
+                test(call_function(
+                         program.method_of(*program.equal_trait, 0, field),
+                         parts.data(), {}),
+                     differs);
+            else
+                test(
+                    equals(field, load(field, parts[0]), load(field, parts[1])),
+                    differs);
         }
         b.branch(equal);
         b.place(next);
@@ -1131,11 +1149,12 @@ Value FunctionLowering::order_parts(const Trait &trait, Type *made, Type *t,
                            b.integer(tag.type, t->adt->variants[n].value),
                            false),
                  next);
-        for (const FieldLayout &field : fields) {
-            std::array<Value, 2> parts = {aligned_field(t, field, x),
-                                          aligned_field(t, field, y)};
+        for (uint32_t i = 0; i < fields.count; i++) {
+            const std::array<Value, 2> parts = {
+                borrowed_field(t, fields, i, x),
+                borrowed_field(t, fields, i, y)};
             store(made, found,
-                  call_function(program.method_of(trait, 0, field.type),
+                  call_function(program.method_of(trait, 0, fields[i].type),
                                 parts.data(), {}));
             test(equals(made, load(made, found), equal), end);
         }
@@ -1237,9 +1256,16 @@ Value FunctionLowering::format_parts(Type *t, Value x, Value formatter,
         const Value names = make_slot(size, word),
                     values = make_slot(size, word);
         for (uint32_t i = 0; i < fields.count; i++) {
-            const Value from = aligned_field(t, fields[i], x);
-            unsize(from, fields[i].type, object,
-                   b.offset(values, int64_t{i} * reference));
+            Type *of = fields[i].type;
+            Value from = borrowed_field(t, fields, i, x);
+            /* (what has no size is behind a & of its own) */
+            if (program.unsized_tail(of)) {
+                const Value held = make_slot(reference, word);
+                of = types.reference(of, false);
+                store(of, held, from);
+                from = held;
+            }
+            unsize(from, of, object, b.offset(values, int64_t{i} * reference));
             if (!is_named)
                 continue;
             OwnedArray<uint8_t> field;

@@ -1859,6 +1859,7 @@ void FlowBuilder::let(const Statement &s, bool is_extended)
         annotate(s);
         return;
     }
+    const uint32_t before = scheduled.size();
     if (!s.is_super || is_extended)
         extend_temporaries(s.value);
     if (binds_by_reference(s.pattern))
@@ -1883,9 +1884,18 @@ void FlowBuilder::let(const Statement &s, bool is_extended)
         edge(yes);
         jump(no);
         begin(no);
-        const uint32_t first = scheduled.size();
+        /* (the value's temporaries, the extended ones too, go before what is
+           behind the else) */
+        end(before, scheduled.size(), true);
+        OwnedArray<FlowScheduled> temporaries;
+        for (uint32_t i = before; i < scheduled.size(); i++)
+            temporaries.push_back(scheduled[i]);
+        scheduled.resize(before);
         static_cast<void>(statements(s.otherwise));
-        end_scope(first);
+        end_scope(before);
+        scheduled.resize(before);
+        for (const FlowScheduled &one : temporaries)
+            scheduled.push_back(one);
         begin(yes);
     }
     annotate(s);

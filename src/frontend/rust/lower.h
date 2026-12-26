@@ -713,6 +713,8 @@ class FunctionLowering
     void require_aligned(const Expression &matched, const Pattern &p);
     void require_aligned(const Pattern &p, Type *t, uint32_t packed);
     Value aligned_field(Type *whole, const FieldLayout &field, Value address);
+    Value borrowed_field(Type *whole, List<FieldLayout> fields, uint32_t i,
+                         Value of);
     uint32_t alignment(uint32_t natural) const;
     void refuse_move(Location at);
     void moved_from(const Owned *place);

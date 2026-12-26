@@ -196,12 +196,12 @@ extern "intrinsic" {
     /* where the call is, or in what is #[track_caller] the call of that */
     pub safe fn __location() -> &'static Location<'static>;
     pub safe fn __offset<T>(a: *const T, count: usize) -> *const T;
-    pub safe fn __equal_parts<T>(a: &T, b: &T) -> bool;
-    pub safe fn __variant<T>(a: &T) -> isize;
-    pub safe fn __compare_parts<T, R>(a: &T, b: &T, variants: R, equal: R) -> R;
-    pub safe fn __order_parts<T, R>(a: &T, b: &T, variants: R, equal: R) -> R;
+    pub safe fn __equal_parts<T: ?Sized>(a: &T, b: &T) -> bool;
+    pub safe fn __variant<T: ?Sized>(a: &T) -> isize;
+    pub safe fn __compare_parts<T: ?Sized, R>(a: &T, b: &T, variants: R, equal: R) -> R;
+    pub safe fn __order_parts<T: ?Sized, R>(a: &T, b: &T, variants: R, equal: R) -> R;
     pub safe fn __clone_parts<T>(a: &T) -> T;
-    pub safe fn __format_parts<T>(a: &T, f: &mut Formatter) -> crate::fmt::Result;
+    pub safe fn __format_parts<T: ?Sized>(a: &T, f: &mut Formatter) -> crate::fmt::Result;
 }
 
 extern "C" {
@@ -1055,15 +1055,15 @@ macro_rules! __default_tuples {
     };
 }
 __default_tuples!(A B C D E F G H I J K L);
-impl<T: __EqualParts> PartialEq for T { fn eq(&self, other: &T) -> bool { __equal_parts(self, other) } }
-impl<T: __TotalParts> Eq for T {}
-impl<T: __CompareParts> PartialOrd for T {
+impl<T: ?Sized + __EqualParts> PartialEq for T { fn eq(&self, other: &T) -> bool { __equal_parts(self, other) } }
+impl<T: ?Sized + __TotalParts> Eq for T {}
+impl<T: ?Sized + __CompareParts> PartialOrd for T {
     fn partial_cmp(&self, other: &T) -> Option<Ordering> {
         let variants = Ord::cmp(&__variant(self), &__variant(other));
         __compare_parts(self, other, Some(variants), Some(Ordering::Equal))
     }
 }
-impl<T: __OrderParts> Ord for T {
+impl<T: ?Sized + __OrderParts> Ord for T {
     fn cmp(&self, other: &T) -> Ordering {
         let variants = Ord::cmp(&__variant(self), &__variant(other));
         __order_parts(self, other, variants, Ordering::Equal)
@@ -2249,7 +2249,7 @@ pub mod f32 {
 )rust";
 
 static constexpr std::string_view facade = R"rust(
-impl<T: crate::__library::__DebugParts> crate::fmt::Debug for T {
+impl<T: ?Sized + crate::__library::__DebugParts> crate::fmt::Debug for T {
     fn fmt(&self, f: &mut crate::fmt::Formatter) -> crate::fmt::Result { crate::__library::__format_parts(self, f) }
 }
 pub mod process { pub use crate::__library::exit; }

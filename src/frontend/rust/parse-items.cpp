@@ -3291,6 +3291,9 @@ void Parser::implementation(bool is_partial, bool is_reserved)
     expect(TokenKind::LeftBrace);
     Attributes own;
     inner_attributes(own);
+    is_left_out = is_left_out || own.is_left_out;
+    while (own.is_left_out && !at(TokenKind::RightBrace) && !at(TokenKind::End))
+        skip_tree();
     Members members;
     generics_around = &i->generics;
     implementation_members(i, members);
