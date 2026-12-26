@@ -4,6 +4,7 @@
 #include <array>
 #include "common/attributes.h"
 #include "cc-internal.h"
+#include "frontend/assembly-constraint.h"
 #include "frontend/c/ast-builder.h"
 
 namespace cc
@@ -161,6 +162,54 @@ CC_PRIVATE void attribute_apply_symbol(cc::Context *c, cc::Sym *s,
         s->flags |= cc::AstSymbolFlagAttributeUsed;
     if (a->overloadable)
         s->flags |= cc::AstSymbolFlagOverload;
+}
+
+/* the asm label a gives s, declared again at loc: clang takes the one the
+   first declaration has, or one given before a use */
+static void asm_label_check(cc::Context *c, const cc::Sym *s, const Attrs *a,
+                            uint32_t loc)
+{
+    /* (enable_if makes functions that this table keeps as one symbol) */
+    if (!a->asmname || a->enable_if)
+        return;
+    if (s->attrs && c->attr[s->attrs].asmname) {
+        if (strcmp(c->strs[c->attr[s->attrs].asmname - 1].s,
+                   c->strs[a->asmname - 1].s) == 0)
+            return;
+        cc::report_error(c, loc, "conflicting asm label");
+        cc::report_note(c, s->loc, "previous declaration is here");
+    } else if (s->flags & cc::AstSymbolFlagUsed) {
+        const char *what = "variable";
+        if (s->kind == cc::AstSymbolFunction)
+            what = "function";
+        cc::report_error(
+            c, loc, "cannot apply asm label to %s after its first use", what);
+    }
+}
+
+/* the register in `at` of a register variable of type t declared at loc,
+   which a global one's must be a reserved register and hold ([impl.clang]) */
+static void register_variable_check(cc::Context *c, cc::AstQualifiedType t,
+                                    bool file, uint32_t loc, Attrs *at)
+{
+    if (!file) {
+        at->asmname = cc::asm_register_word(c, at->asmname);
+        return;
+    }
+    const char *name = c->strs[at->asmname - 1].s;
+    const uint32_t bits =
+        frontend::assembly_global_register_bits(CC_X86_64(c), name);
+    if (!bits)
+        cc::report_error(c, loc,
+                         "register '%s' unsuitable for global register "
+                         "variables on this target",
+                         name);
+    else if (cc::type_size(c, t) * 8 != bits)
+        cc::report_error(
+            c, loc, "size of register '%s' does not match variable size", name);
+    else if (!cc::type_is_integer(c, t) && !cc::type_is_pointer(c, t))
+        cc::report_error(c, loc,
+                         "unsupported type for named register variable");
 }
 
 /* -g: the static local s is function fn's (debug-unit.cpp lists it there); a
@@ -477,6 +526,7 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
             if (kind == cc::AstSymbolFunction && file &&
                 (!ds->inline_ || ds->sc == cc::AstStorageExtern))
                 y->flags |= cc::AstSymbolFlagExternalDeclaration;
+            cc::asm_label_check(c, y, &at, d->loc);
             cc::attribute_apply_symbol(c, y, &at);
             if (inner) {
                 /* block-scope extern: a local type, linked to the same entity */
@@ -740,6 +790,8 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
             !cc::asm_register_name_is_known(c, c->strs[d.at.asmname - 1].s))
             cc::report_error(c, label_loc, "unknown register name '%s' in asm",
                              c->strs[d.at.asmname - 1].s);
+        else if (ds.sc == cc::AstStorageRegister && d.at.asmname)
+            cc::register_variable_check(c, t, file, d.loc, &d.at);
         if ((file && (ds.sc == cc::AstStorageAuto ||
                       (ds.sc == cc::AstStorageRegister && !d.at.asmname))) &&
             d.name) [[unlikely]] {

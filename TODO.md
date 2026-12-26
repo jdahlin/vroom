@@ -660,8 +660,21 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   *Validate:* a function's nops and `__patchable_function_entries` against
   clang's.
 
-- [ ] **arm64: asm flag outputs (`"=@cc<cond>"`) are refused** ("an output in no register or memory"); x86-64 has them.
-  *Validate:* `src/test/vcc/asm_flag_out.c` with an arm64 branch.
+- [ ] **x86-64 assembler: registers of another class or width are taken by their number** [P], in inline asm and in `.s`
+  files: `movl %xmm0,%eax` is encoded as `mov %eax,%eax`, `addl %rax,%eax` as `add %eax,%eax`, `addps %eax,%xmm1` as
+  `addps %xmm0,%xmm1`; clang refuses each.  Of 72 such lines 53 are taken: `x64_i_int`, `x64_i_movx`, `x64_i_bits`,
+  `x64_i_setcc`, `x64_i_jump` and the SSE family do not ask for an operand's class (xmm, mm, st, cr, segment) or, with a
+  suffix, its size.  *Validate:* a `vas` refusal test with those lines, against clang.
+- [ ] **C++: asm operands that C takes** [P]: every `__int128` in `"r"` or tied, `"=A"` for a 16-byte type, and 12 tied
+  inputs in one statement on x86-64 ("more asm operands than registers").  *Validate:* `cxx/run/asm-tied-values.cpp`
+  without its `__cplusplus` exclusions.
+- [ ] **C: a global register variable other than the stack pointer** [P] (`register unsigned long s asm("x18")`): the
+  declaration is accepted, a use is an error ("not supported by the shared code generator yet").  *Validate:* a read and a
+  write of `x18`, against clang's code with `-ffixed-x18`.
+- [ ] **asm labels of block-scope externs and after a use** [P].  clang reports `conflicting asm label` for
+  `extern int q asm("q1")` and `asm("q2")` in two functions, which vcc's C front end takes; C++ takes a
+  label given after the function's first use.  *Validate:* `src/test/diag/c_asm_statement_checks.c` and
+  `sema2-asm-statement-checks.cpp`.
 
 - [ ] **A job that fails inside `pp_open` keeps its region set** (CodeRabbit on
   jdahlin/vroom#1234).  Any `job_fail` there (a region or arena that cannot be
@@ -684,8 +697,10 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `r8`), one position here (`x64w_classify`).  C++ refuses, on System V, an `_Atomic` vector of up to 4 bytes or of
   `__int128` as an argument or result; as an argument also one of 8 bytes (clang: 16 bytes of the stack once the registers
   run out) and one of several registers (clang splits it there)
-  (`PassingRules::atomic_vector`).  C has no `_Atomic` vectors, and refuses `va_arg` of `struct { v4 a; }`; C++ refuses
-  `va_arg` of an `_Atomic` vector.
+  (`PassingRules::atomic_vector`).  C has no `_Atomic` vectors; C++ refuses `va_arg` of an `_Atomic` vector.
+  A union of a `__float128` with a member that reaches the second eightbyte (`double b[2]`, `long b[2]`, a vector) is in
+  two eightbytes of SSE here, as in GCC; clang puts the first in a general register, and loses data in its own calls through
+  `...`.  Kept.
   *Validate:* each side compiled by clang, linked with the other by vcc.
 
 ## Tier 3: features general C needs

@@ -123,7 +123,9 @@ void ClassLayout::place_vptr()
     ObjectLayout pointer = context.pointer_layout();
     data_bits = pointer.size * 8;
     size = pointer.size;
-    /* [impl.clang]: #pragma pack caps the pointer's alignment too */
+    /* [impl.clang]: a packed class's is 1, and #pragma pack caps it too */
+    if (c.symbol_attributes().packed)
+        pointer.alignment = 1;
     align_to(limited(pointer.alignment));
 }
 

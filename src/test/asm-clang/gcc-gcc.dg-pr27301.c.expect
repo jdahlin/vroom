@@ -1,3 +1,4 @@
 gcc: accept
-vcc: accept
-verdict: agree
+vcc: reject
+verdict: we-reject
+error: invalid lvalue in asm input for constraint 'm'

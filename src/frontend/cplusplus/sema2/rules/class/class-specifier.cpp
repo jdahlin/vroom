@@ -303,17 +303,6 @@ void ClassRules::note_displacement(SyntaxElement id, Declaration declared)
         context.set_symbol_attributes(declared, asked);
 }
 
-/* what ClassLayout does not place yet: a virtual table pointer of a packed
-   class ([ext:gnu_attributes]) */
-Checked ClassRules::close_layout(Context &context, Class defined)
-{
-    if (defined.symbol_attributes().packed && defined.is_polymorphic() &&
-        !context.microsoft_layout())
-        return context.not_yet(defined.where(), "ext:gnu_attributes",
-                               "a packed polymorphic class");
-    return flexible_array_members(context, defined);
-}
-
 /* [ext:gnu_zero_length_array] [impl.clang]: a member of an array of unknown
    bound, a flexible array member, ends its class (a union's members may all
    be), its elements' destruction runs no code, and the class it ends in has
@@ -671,7 +660,7 @@ Analysed<Class> ClassRules::class_body(syntax::ClassSpecifier written,
             ComparisonRules(context, defined).declare_equality(defined);
         !equality)
         return equality.failure();
-    if (Checked laid_out = close_layout(context, defined); !laid_out)
+    if (Checked laid_out = flexible_array_members(context, defined); !laid_out)
         return laid_out.failure();
     /* [class.mem]/7: "A class is considered a completely-defined object
        type (or complete type) at the closing } of the class-specifier." */

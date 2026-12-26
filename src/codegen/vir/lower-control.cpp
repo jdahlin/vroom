@@ -377,9 +377,9 @@ gen::Passing virbuild_va_passing(CodegenContext *e, cc::AstQualifiedType t)
         else
             p.pieces = a.eightbyte_count;
         for (uint32_t i = 0; i < p.pieces; i++) {
-            p.offsets[i] = static_cast<uint8_t>(8 * i);
+            p.offsets[i] = static_cast<uint8_t>(a.padding_bytes + 8 * i);
             p.classes[i] = vir::VirClassInt;
-            if (a.is_vector)
+            if (a.is_vector || a.piece_bytes == 16)
                 p.classes[i] = vir::VirClassV128;
             else if (a.classes[i] == WalkArgumentSse)
                 p.classes[i] = vir::VirClassF64;
@@ -556,7 +556,8 @@ VPRIV void virbuild_retrec(CodegenContext *e, int raddr, const WalkArgument *r,
                              .register_number = (uint8_t)(raddr),
                              .offset = codegen::virbuild_piece_offset(r, j));
             int bytes = 8;
-            uint64_t left = r->size - 8 * static_cast<uint64_t>(j);
+            uint64_t left = r->size - static_cast<uint64_t>(
+                                          codegen::virbuild_piece_offset(r, j));
 
             /* a piece of 1, 2 or 4 bytes: its own, as for an argument.  A word
              * would read past what was stored and stall */

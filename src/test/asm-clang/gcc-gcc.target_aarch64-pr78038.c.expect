@@ -1,4 +1,4 @@
 gcc: accept
 vcc: reject
 verdict: we-reject
-error: a global register variable other than the stack pointer is not supported by the shared code generator yet
+error: register 'x28' unsuitable for global register variables on this target

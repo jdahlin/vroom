@@ -1,3 +1,4 @@
 gcc: accept
-vcc: accept
-verdict: agree
+vcc: reject
+verdict: we-reject
+error: register 'ebx' unsuitable for global register variables on this target

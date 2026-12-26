@@ -1799,4 +1799,18 @@ Checked same_abi_tag(Context &context, Declaration declared,
     return done;
 }
 
+Checked same_asm_label(Context &context, Declaration declared,
+                       const SymbolAttributes &asked, Location at)
+{
+    if (!asked.asm_label || declared.where() == at)
+        return done;
+    Optional<Name> earlier = declared.symbol_attributes().asm_label;
+    if (!earlier || *earlier == *asked.asm_label)
+        return done;
+    Failed failed =
+        context.ill_formed(at, "ext:gnu_asm_labels", "conflicting asm label");
+    context.note(declared.where(), "previous declaration is here");
+    return failed;
+}
+
 } // namespace cplusplus::sema2

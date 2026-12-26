@@ -83,6 +83,8 @@ X64Argument X64Arguments::next()
             stacked = group_is_stacked();
         if (stacked) {
             out.stack = at.stack + 8 * static_cast<int>(piece);
+            if (VIR_GROUP_FLAGS(w0) & vir::GROUP_SECOND_WORD)
+                out.stack += 8;
             if (memory)
                 out.object_size = VIR_GROUP_SIZE(w1);
         } else if (general) {

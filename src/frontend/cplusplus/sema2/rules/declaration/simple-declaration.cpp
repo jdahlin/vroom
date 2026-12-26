@@ -538,6 +538,16 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
                                     context.location(meaning->id));
         !same)
         return same;
+    if (Checked same =
+            same_asm_label(context, *defined, meaning->effects.symbol,
+                           context.location(meaning->id));
+        !same)
+        return same;
+    if (specifiers.register_ && meaning->effects.symbol.asm_label)
+        if (Checked checked = VariableRules(*this).global_register(
+                *defined, *meaning->effects.symbol.asm_label);
+            !checked)
+            return checked;
     if (Checked checked =
             VariableRules(*this).variable_effects(*defined, meaning->effects);
         !checked)
