@@ -311,6 +311,8 @@ by its effect, whoever found it and however sure it is.
   `asm-shape/x64-windows-long-double-libcalls.cpp`; in `src/tests.cmake` the
   `cxx-run-O*` rows on Windows, `cxx-run-windows-O*` (under Wine) and `windows-unwind-registers-O*` (a value a landing
   pad reads is in no register the unwinder loses: C makes no landing pad there, so nothing checks it now).
+- [ ] **R24-180 `_alloca` in C for `x86_64-pc-windows-msvc`** with `-fms-extensions`, as `<malloc.h>` declares it, is a call
+  of a function `_alloca`, which no library has; clang's is its builtin.  *Validate:* `asm-shape`: no `callq _alloca`.
 - [ ] **R24-173 C++ exceptions on macOS.**  `throw` and `try` are refused for `arm64-apple-macos`, where `v++` starts with
   `-fno-exceptions` and clang does not: the Mach-O writer has no compact unwind, `__eh_frame` or LSDA section, so nothing
   unwinds past our functions and no object of theirs is destroyed on the way.  *Validate:* `src/test/eh` and `cxx/run/except.*` there.

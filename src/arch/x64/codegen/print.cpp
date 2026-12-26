@@ -403,6 +403,8 @@ static uint64_t x64w_saves(CodegenContext *e)
 
     if (e->walk_state->frame_alignment > 16)
         def |= XW_BIT(R12); /* the realigned frame base */
+    if (x64_target_has_no_simd(e))
+        def &= 0xffff; /* (a callee writes no vector register either) */
     return def & (context->msfn ? XW_MS_CS : XW_SYSV_CS);
 }
 
@@ -1766,7 +1768,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
 			   setjmp (or inside an inline body). Bypass memory operand rewriting. */
             if (e->walk_state->frame_alignment > 16) {
                 int64_t saved = 8; /* (r12 itself) */
-                if (context->msfn)
+                if (context->winframe)
                     saved = context->wsave;
                 common::buffer_format_append(
                     b, "\tleaq\t-%lld(%%rbp), %%r12\n\tandq\t$",

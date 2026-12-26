@@ -847,9 +847,9 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     /* __builtin_setjmp: the caller's callee-saved registers as they were, after a longjmp */
     if (builtin_setjmp) {
         context->allocation.callee[0] |= cs & ~(UINT64_C(1) << Rbp);
-        /* (the lowering's own two, which a frame the jump skips may have written) */
+        /* (xmm6 to xmm15, also those this function does not allocate) */
         if (ms)
-            context->allocation.callee[1] |= 3u << 14;
+            context->allocation.callee[1] |= 0x3ffu << 6;
     }
     /* (an asm writes registers that its text need not name, as cpuid does) */
     const bool all_saved = builtin_setjmp || !x64_vir_function_has_no_asm(f);
