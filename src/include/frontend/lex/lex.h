@@ -144,7 +144,7 @@ struct File {
     uint64_t modified;
     /* its bytes were given back and the file is no longer what was read:
        src is blanks, with the line ends where the caller knows them
-       (file_lost_text_lines) */
+       (file_bytes_need) */
     bool text_lost;
 };
 
@@ -226,17 +226,21 @@ void file_tokens_restore(const lex::File *f);
    not depend on what the file is by then.  False when the file is not the
    one that was read (gone, another size or time): src is then f->size
    blanks and f->text_lost is set. */
-bool file_bytes_restore(const lex::File *f);
-/* ... the line ends of such a file put back among the blanks, so that a
-   line of it is a line */
-void file_lost_text_lines(const lex::File *f, const uint32_t *line_ends,
-                          uint32_t count);
+bool file_bytes_restore(const lex::File *f, const uint32_t *line_ends,
+                        uint32_t line_end_count);
 /* before f->src is read where the cache's contents may have been given
-   back: after the translation unit is preprocessed */
-inline bool file_bytes_need(const lex::File *f)
+   back: after the translation unit is preprocessed.  line_ends: where the
+   lines of f end, for the blank lines of a file that is lost; only the
+   call that finds it lost places them, so what shows text asks with them
+   first (pp::file_text_need, by which a diagnostic gets its file before it
+   quotes or colours a line; the line table's own scan needs none: the
+   tables are made before the bytes go). */
+inline bool file_bytes_need(const lex::File *f,
+                            const uint32_t *line_ends = nullptr,
+                            uint32_t line_end_count = 0)
 {
     if (contents_given_back.load(std::memory_order_relaxed)) [[unlikely]]
-        return file_bytes_restore(f);
+        return file_bytes_restore(f, line_ends, line_end_count);
     return true;
 }
 /* The cache epoch: an answer of an older epoch is checked against the file system once before it is used again. */
