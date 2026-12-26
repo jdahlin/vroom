@@ -2112,7 +2112,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     abi_signature(shape, abi);
     if (abi.described != Described::Whole) {
         refuse(e.where(), "abi:calls", "lowering a call of this signature");
-        return b.integer(vir::Type::I32, 0);
+        return no_value(e.type(), b);
     }
     bool has_result = abi.has_result;
     Passed &result = abi.result;

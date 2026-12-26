@@ -1589,6 +1589,11 @@ InitializationRules::bind_reference(ReferenceType reference,
     bool related = similar_types(t1, t2);
     bool to_base = !related && derived_to_base(t2, t1);
     related = related || to_base;
+    if (related && context.one_of_narrow_pointer(t1, t2))
+        return context.not_yet(initializer.where(),
+                               "ext:microsoft_calling_convention",
+                               "a reference to what a __ptr32 pointer points "
+                               "to");
     /* (a function that does not throw is one that may) */
     bool compatible = false;
     if (to_base)

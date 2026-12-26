@@ -78,6 +78,22 @@ bool reinterpret_from = ByReinterpret<P, int *>;
 bool const_to = ByConst<int *, P>;
 bool to_wide = __is_convertible(P, int *);
 bool to_narrow = __is_constructible(P, int *);
+struct Class {
+    void member();
+};
+struct Arrow {
+    Class *__ptr32 operator->();
+};
+template <class T>
+concept HasMember = requires(T object) { object->member(); };
+bool has_member = HasMember<Arrow>;
+using Element = Pointee<P>::type;
+void take(Element &);
+template <class T>
+concept Taken = requires(T &object) { take(object); };
+bool taken = Taken<int>;
+bool bound_to_wide = __is_constructible(int &, Element &);
+bool bound_to_narrow = __is_convertible(int &, const Element &);
 
 /* a template's */
 template <class T> struct Holds {

@@ -138,4 +138,12 @@ void *__ptr32 to_narrow(const void *p)
 {
     return (void *__ptr32)(unsigned long)(unsigned long long)p;
 }
+#elif REFUSED == 17
+struct Converts {
+    operator int *__ptr32() const;
+};
+long long difference(Converts c)
+{
+    return c - c;
+}
 #endif

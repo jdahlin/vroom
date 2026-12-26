@@ -115,17 +115,35 @@ sema2-ptr32-refused.cpp:79:16: error: vcc does not analyse a conversion of a __p
 sema2-ptr32-refused.cpp:80:18: error: vcc does not analyse a conversion of a __ptr32 pointer yet [ext:microsoft_calling_convention]
    80 | bool to_narrow = __is_constructible(P, int *);
       |                  ^
-sema2-ptr32-refused.cpp:84:16: error: vcc does not analyse a __ptr32 pointer to this type yet [ext:microsoft_calling_convention]
-   84 |     T *__ptr32 p;
+sema2-ptr32-refused.cpp:88:50: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   88 | concept HasMember = requires(T object) { object->member(); };
+      |                                                  ^
+   89 | bool has_member = HasMember<Arrow>;
+      |                   - while checking the satisfaction of concept 'HasMember' requested here
+sema2-ptr32-refused.cpp:89:19: note: while checking the satisfaction of concept 'HasMember' requested here
+sema2-ptr32-refused.cpp:93:44: error: vcc does not analyse a reference to what a __ptr32 pointer points to yet [ext:microsoft_calling_convention]
+   93 | concept Taken = requires(T &object) { take(object); };
+      |                                            ^
+   94 | bool taken = Taken<int>;
+      |              - while checking the satisfaction of concept 'Taken' requested here
+sema2-ptr32-refused.cpp:94:14: note: while checking the satisfaction of concept 'Taken' requested here
+sema2-ptr32-refused.cpp:95:22: error: vcc does not analyse a reference to what a __ptr32 pointer points to yet [ext:microsoft_calling_convention]
+   95 | bool bound_to_wide = __is_constructible(int &, Element &);
+      |                      ^
+sema2-ptr32-refused.cpp:96:24: error: vcc does not analyse a reference to what a __ptr32 pointer points to yet [ext:microsoft_calling_convention]
+   96 | bool bound_to_narrow = __is_convertible(int &, const Element &);
+      |                        ^
+sema2-ptr32-refused.cpp:100:16: error: vcc does not analyse a __ptr32 pointer to this type yet [ext:microsoft_calling_convention]
+  100 |     T *__ptr32 p;
       |                ^
-   85 | };
-   86 | int of_function = sizeof(Holds<int()>);
+  101 | };
+  102 | int of_function = sizeof(Holds<int()>);
       |                   - in instantiation of template class 'Holds<int ()>' requested here
-sema2-ptr32-refused.cpp:86:19: note: in instantiation of template class 'Holds<int ()>' requested here
-sema2-ptr32-refused.cpp:88:23: error: vcc does not analyse a __ptr32 pointer to this type yet [ext:microsoft_calling_convention]
-   88 | int of_alias = sizeof(Narrow<void()>);
+sema2-ptr32-refused.cpp:102:19: note: in instantiation of template class 'Holds<int ()>' requested here
+sema2-ptr32-refused.cpp:104:23: error: vcc does not analyse a __ptr32 pointer to this type yet [ext:microsoft_calling_convention]
+  104 | int of_alias = sizeof(Narrow<void()>);
       |                       ^
-sema2-ptr32-refused.cpp:91:12: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
-   91 |     return (T)0x100000000ull;
+sema2-ptr32-refused.cpp:107:12: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+  107 |     return (T)0x100000000ull;
       |            ^
-36 errors generated.
+40 errors generated.

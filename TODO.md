@@ -294,9 +294,11 @@ by its effect, whoever found it and however sure it is.
   A `__ptr32` pointer is named, sized, laid out and mangled as cl's; every expression with one in its type is refused,
   but for a null initializer and the casts of `<basetsd.h>`'s inline functions; C defines the word
   away (`driver/predef.cpp`), so its size is wrong there.  The `_Interlocked*` intrinsics (`<winnt.h>`) are not
-  built in, so a program that calls one does not link.  `static` after a declaration that is
-  not is accepted of a function at namespace scope, not of a template, a variable, or a function first declared by a friend
-  or in a block, which cl accepts too (C4211).  Overloads that differ in an `enable_if` alone, `trivial_abi`
+  built in, so a program that calls one does not link.  A plain `<windows.h>`, without
+  `WIN32_LEAN_AND_MEAN`, is refused: `__declspec(dllimport)` on a typedef (`wincrypt.h:22394`) and on any variable
+  (`winscard.h:71`), and `__uuidof` in the inline members of `unknwnbase.h`, `objidlbase.h` and `servprov.h`.
+  `static` after a declaration that is not is accepted of a function at namespace scope, not of a template, a variable, or
+  a function first declared by a friend or in a block, which cl accepts too (C4211).  Overloads that differ in an `enable_if` alone, `trivial_abi`
   and a `musttail` call with a class in memory are refused.
   In `runtime/seh-handler.c`: `__uncaught_exceptions()` stays one too high once a foreign exception (an access violation)
   has left a destructor that ran during unwinding, and an object rethrown with `throw;` that only a `__except` then
