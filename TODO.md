@@ -663,6 +663,9 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   *Validate:* a function's nops and `__patchable_function_entries` against
   clang's.
 
+- [ ] **C: a global register variable other than the stack pointer** [P] (`register unsigned long s asm("x18")`): the
+  declaration is accepted, a use is an error ("not supported by the shared code generator yet").  *Validate:* a read and a
+  write of `x18`, against clang's code with `-ffixed-x18`.
 - [ ] **asm labels of block-scope externs and after a use** [P].  clang reports `conflicting asm label` for
   `extern int q asm("q1")` and `asm("q2")` in two functions, which vcc's C front end takes; C++ takes a
   label given after the function's first use.  *Validate:* `src/test/diag/c_asm_statement_checks.c` and

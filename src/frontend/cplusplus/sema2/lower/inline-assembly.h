@@ -108,6 +108,7 @@ class AssemblyLowering
     bool immediate_operand(Operand &made);
     bool register_operand(Operand &made);
     bool bytes_operand(Operand &made);
+    codegen::gen::Value value_in_memory(Expression expression);
     bool vector_operand(Operand &made);
     codegen::gen::Value read_place(const Operand &o);
     codegen::gen::Value slot_value(const Operand &o);

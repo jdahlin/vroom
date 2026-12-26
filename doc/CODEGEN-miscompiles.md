@@ -58,10 +58,26 @@ Template:
 | Which bytes of a value an instruction reads is one question, answered from the reader's own type, for every rule that leaves bytes unmade | 2026-12-25 (upper half of a splat) | open |
 | Each reason a pass has to refuse has a fixture that was seen to change without it | 2026-12-25 (byte and int latches) | open |
 | What is alive is one list; each way out (return, exception, a suspended coroutine's destruction) says what it skips, and recording an entry never depends on which ways out exist | 2026-12-25 (coroutine destroyed inside) | open |
+| Whether a value is its bytes or the address of them is part of its type, not something each reader has to ask | 2026-12-26 (tied asm input) | open |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
 
 ## Entries
+
+### 2026-12-26 A tied asm input that is a struct or an __int128: its address in the register
+- **Symptom**: C, every level, both targets: an input `"0"(x)` where `x` is a struct or union of up to 8 bytes gives the asm
+  its address.  So does an `__int128` tied to a `long`.  On arm64 an `__int128` tied to an `__int128` is loaded into a pair of
+  its own, not the output's.  `asm goto` stored the slot's address into a struct output, and `"X"` or `"g"` of a struct value
+  (a compound literal) stored its address into the operand's memory.
+- **Reduced**: `struct S { int a, b; } i = {5, -6}, o; __asm__("" : "=r"(o) : "0"(i));`
+- **Root cause**: the walker's value of a record or an `__int128` is its address.  The untied `"r"` input loaded from it; the
+  tied input returned before that code and used a helper written for vectors and scalars.  The register pairs were given out
+  per operand, and no operand said that it was tied.
+- **Why nothing caught it**: `vtest asm-random` ties only integer variables, and no test of ours tied a struct or an `__int128`; C++, which has its own lowering, was right.
+- **Fix and test**: `asm_register_value` for both kinds of input, `AsmPlan::tied`; `vcc/asm-tied-values.c`, also as
+  `cxx/run/asm-tied-values.cpp`.  It exits with 1 on the compiler before it.
+- **Class**: a value's representation known only to some of its readers.
+- **Structure**: a type for "address of the value's bytes" that does not convert to a register's value.
 
 ### 2026-12-26 x86-64: records whose class is clang's choice, in another place than clang's
 - **Symptom**: a call between an object of vcc's and one of clang's reads garbage or crashes, every level.
