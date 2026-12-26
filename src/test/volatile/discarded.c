@@ -23,7 +23,8 @@ extern volatile _Complex double vc;
 /* ld 2 st 0 */ void comma_to_void(int c, volatile struct P *s) { (void)(c, *s); }
 /* ld 2 st 0 */ void in_statement_expression(volatile struct P *s) { ({ *s; }); }
 /* ld 2 st 0 */ void chosen(int c, volatile struct P *s, volatile struct P *t) { c ? *s : *t; }
-/* ld 2 st 0 */ void complex_chosen(int c, volatile _Complex double *s, volatile _Complex double *t) { c ? *s : *t; }
+/* (two on each path) */
+/* ld 4 st 0 */ void complex_chosen(int c, volatile _Complex double *s, volatile _Complex double *t) { c ? *s : *t; }
 static long first(struct P p) { return p.a; }
 /* ld 2 st 0 */ long argument(volatile struct P *s) { return first(*s); }
 /* ld 2 st 0 */ struct P returned(volatile struct P *s) { return *s; }

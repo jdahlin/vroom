@@ -68,6 +68,8 @@ Template:
 - **Symptom**: `volatile S *p; p->n;` makes no load; nor do `(void)v;`, `k, v;`, `k ? v : w;`, `for (;; v)`, in C++ at every level.
   In C, `*p;` of a volatile record or `_Complex` makes none, nor in `c ? *p : *q;`, `c, *p;` and `({ *p; });`; `x = *p;` none
   where nothing reads `x`; `S a = *p, b = *p;` reads once and `*p = a; *p = b;` stores once.
+  `return *s = 5;` on a volatile `__int128`, `_BitInt`, `_Complex` or `long double` gives what the object holds
+  afterwards, and `(*s)++` reads it twice; `(struct P)*s;` reads nothing.
   The initializer of a volatile local is dropped when nothing reads it: zeros, arrays, strings, in C and C++.
 - **Reduced**: `volatile/discarded.{cpp,c}`.  Found by a review of another change.
 - **Root cause**: C++ applied [expr.context]/2 to an expression statement that is a name or an indirection, not to the other forms,

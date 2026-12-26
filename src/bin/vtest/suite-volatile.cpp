@@ -4,7 +4,8 @@
  * the loads and stores in its arm64 and x86-64 -S output (callee-save traffic aside) must be those
  * counts at every level.  Counts are clang's at -O2: a bit-field store reads its unit first.  At -O0
  * an access of the frame is not counted, where every variable is; "ld N st M frame" is a function
- * whose volatile object is in the frame, which -O0 leaves out.
+ * whose volatile object is in the frame, which -O0 leaves out.  On arm64 an access of a floating-point
+ * register is not seen (-S writes some as .inst): x86-64's count is the one that shows it.
  */
 #include "check.h"
 #include "collector.h"

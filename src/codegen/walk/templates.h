@@ -326,6 +326,9 @@ template <class Target>
 void walk_value_free_t(CodegenContext *e, const CodegenValue *v);
 template <class Target>
 void walk_discarded_emit_t(CodegenContext *e, uint32_t n);
+/* the value of expression n, a volatile record read into a temporary */
+template <class Target>
+static CodegenValue walk_record_value_t(CodegenContext *e, uint32_t n);
 template <class Target> static CodegenValue walk_value_from_register_t(int r)
 {
     return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
