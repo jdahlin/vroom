@@ -65,6 +65,16 @@ Template:
 
 ## Entries
 
+### 2026-12-26 x86-64 assembler: `{vex}` drops what only EVEX encodes
+- **Symptom**: `{vex} vpmadd52luq %xmm17,%xmm2,%xmm3` was assembled with `%xmm1`; `%xmm3{%k1}` lost its mask and
+  `(%rax){1to4}` its broadcast.  The same for the VNNI instructions once they had a VEX form.
+- **Reduced**: `vas-obj/x86-err-vex-operands.s`; found by review of the change that added the VNNI forms.
+- **Why nothing caught it**: the tests of `{vex}` had operands it takes.
+- **Fix and test**: under `{vex}` an operand or mnemonic that needs EVEX is an error, as clang's; the mnemonics whose VEX
+  form is had only by `{vex}` are a list of their own.
+- **Class**: input cut to what the encoding holds.
+- **Structure**: a prefix that picks the encoding asks the same question as the choice without it.
+
 ### 2026-12-26 C++: a constexpr local returned by value leaves the result uninitialized
 - **Symptom**: `constexpr T made(...); return made;` gave the caller an object of whatever bytes were there.  All levels and targets.
 - **Reduced**: `cxx/run/constexpr-local-returned.cpp`; found by Chromium's `ImmutableStringTest.LargeStringAtCompileTimeCopy`.
