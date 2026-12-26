@@ -1010,8 +1010,9 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
         if (dsym) {
             int relaxes = f->gotx;
 
-            /* sym@GOTPCREL+4 reads beside the GOT entry: no relaxation */
-            if (dv.c)
+            /* sym@GOTPCREL+4 reads beside the GOT entry, and without %rip it is
+               no address of one: no relaxation */
+            if (dv.c || !ripfix)
                 relaxes = 0;
             int type = as::x64_rtype(rm->mod, ripfix, 4, 1, f->w, relaxes);
             if (ripfix)

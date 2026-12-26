@@ -407,10 +407,28 @@ VPRIV char x64_intel_suffix(int bytes)
     }
 }
 
+/* "jne qword ptr foo", "loop byte ptr foo": these have no memory
+ * operand, so a symbol written as one is the target.  (jmp and call read it.) */
+static void x64_intel_branch_target(std::string_view mn, int bytes, as::XOp *o)
+{
+    bool conditional = mn.starts_with('j') && mn != "jmp" && mn != "jrcxz" &&
+                       mn != "jecxz" && mn != "jcxz";
+    bool loop = mn.starts_with("loop") && bytes == 1;
+
+    if (!conditional && !loop)
+        return;
+    if (o->kind == as::XkMem && o->hasv && o->v.add && o->base < 0 &&
+        o->index < 0 && !o->seg)
+        o->kind = as::XkExpr;
+}
+
 VPRIV int x64_intel_convert(as::Context *a, char *mn, size_t capacity,
                             as::XOp *o, int nops, int memory_size)
 {
     bool branch = *mn == 'j' || !strcmp(mn, "call") || !strncmp(mn, "loop", 4);
+
+    if (nops == 1)
+        x64_intel_branch_target(mn, memory_size, &o[0]);
 
     for (const auto &xop : common::vspan(o, nops)) {
         if (xop.kind == as::XkExpr && !branch)

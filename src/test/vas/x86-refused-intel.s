@@ -62,6 +62,11 @@ vpmaxsd zmm1, zmm2, qword ptr [rbx]{1to16}
 vpackssdw zmm1, zmm2, word ptr [rbx]{1to16}
 vpcmpltq k1, zmm2, dword ptr [rbx]{1to8}
 vaddpd zmm1, zmm2, dword ptr [rbx]{1to8}
+# branch targets that are no symbol
+jne qword ptr [rax]
+jne qword ptr 16
+jrcxz qword ptr foo
+loop qword ptr foo
 # what llvm-mc takes and vasm does not: an error, never another address
 call fword ptr [rax]
 mov ecx, [8 - (rax)]
