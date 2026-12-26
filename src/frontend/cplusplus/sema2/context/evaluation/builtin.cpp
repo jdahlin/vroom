@@ -397,9 +397,9 @@ Evaluated Evaluator::copied_bytes(Expression call, bool overlapping,
     auto layout = context.layout(type);
     if (!layout)
         return not_copied(Violation::CopyIncomplete, call, type);
-    /* (asked by ExpressionRules::builtin_call, or after this) */
     if (auto c = type.element_type().as_class();
-        c && !c->is_trivially_copyable())
+        c && context.is_trivially_copyable &&
+        !(*context.is_trivially_copyable)(context, *c))
         return not_copied(Violation::CopyNontrivial, call, type);
     if (!layout->size)
         return violated(Violation::None, call);

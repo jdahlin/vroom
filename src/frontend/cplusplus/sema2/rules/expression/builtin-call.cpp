@@ -646,21 +646,6 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
             return made.failure();
         return Optional<Expression>(*made);
     }
-    /* ([impl.clang]: a constant evaluation of it asks) */
-    case BuiltinId::MemCpy:
-    case BuiltinId::MemMove: {
-        for (Expression side : {arguments[0], arguments[1]}) {
-            while (side.kind() == ExpressionKind::Conversion &&
-                   side.operand().type().as_pointer())
-                side = side.operand();
-            Type copied = side.type().element_type();
-            if (auto pointer = copied.as_pointer())
-                copied = pointer->pointee().element_type();
-            if (auto c = copied.as_class(); c && c->is_defined())
-                (void)SpecialMemberRules(context).is_trivially_copyable(*c);
-        }
-        break;
-    }
     /* [impl.clang]: a CPU's or a system register's name */
     case BuiltinId::CpuInit:
         if (!context.is_x86_64())

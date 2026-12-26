@@ -985,6 +985,10 @@ class Context : public Diagnostics
        layer above, which sets this */
     using DefineFunction = Checked (*)(Context &context, Function function);
     Optional<DefineFunction> define_function;
+    /* [class.prop]/1: ... and whether a class is trivially copyable, which
+       memcpy in a constant expression asks of the objects it finds */
+    using IsTriviallyCopyable = bool (*)(Context &context, Class c);
+    Optional<IsTriviallyCopyable> is_trivially_copyable;
     /* [temp.inst]/8: ... and a static data member's initializer, which a
        constant expression in an unevaluated operand reads */
     using DefineVariable = Checked (*)(Context &context, Variable variable);

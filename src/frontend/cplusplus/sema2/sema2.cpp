@@ -32,6 +32,12 @@ static Checked define_function(Context &context, Function function)
     return TemplateRules(context).define(function);
 }
 
+/* Context::is_trivially_copyable */
+static bool is_trivially_copyable(Context &context, Class c)
+{
+    return SpecialMemberRules(context).is_trivially_copyable(c);
+}
+
 /* Context::define_initializer */
 static Checked define_initializer(Context &context, Variable variable)
 {
@@ -45,6 +51,7 @@ Analysis::Analysis(const Parser &parser, DiagnosticSink &sink, Options options)
     context.syntax_release = options.release;
     context.define_function = define_function;
     context.define_initializer = define_initializer;
+    context.is_trivially_copyable = is_trivially_copyable;
     context.severities_from(parser.diagnostics);
     context.after_syntax_errors = parser.diagnostics.error_count != 0;
 }

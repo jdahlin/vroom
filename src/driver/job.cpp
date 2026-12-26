@@ -401,7 +401,7 @@ static int job_finite_loops(const driver::Job *job)
 
 /* -fsanitize=array-bounds asks for checks that are not made: clang's calls of
    its run-time library, and any in C */
-static void warn_of_unchecked_bounds(const driver::Job *job)
+static void warn_of_unchecked_bounds(const driver::Job *job, pp::Context *p)
 {
     if (!job->sanitize_array_bounds || job->rust || job->syntax_only_given)
         return;
@@ -410,10 +410,12 @@ static void warn_of_unchecked_bounds(const driver::Job *job)
         missing = "in C";
     else if (!job->sanitize_trap_array_bounds)
         missing = "without -fsanitize-trap=array-bounds";
-    if (missing)
-        dprintf(job->errfd,
-                "vcc: warning: -fsanitize=array-bounds checks nothing %s\n",
-                missing);
+    if (!missing)
+        return;
+    diag::Info at = {.what = "warning"};
+    diag::warning_report(pp::diagnostics(p), "unused-command-line-argument",
+                         true, nullptr, &at,
+                         "-fsanitize=array-bounds checks nothing %s", missing);
 }
 
 /* Build the code generator and front-end options from the parsed job. */
@@ -580,7 +582,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
         unsigned long long t1 = driver::clock_nanoseconds();
         port::Perf v1 = port::performance_now();
 
-        driver::warn_of_unchecked_bounds(job);
+        driver::warn_of_unchecked_bounds(job, p);
         if (job->rust)
             job->status = driver::job_compile_rust(job, p, env, co);
         else if (job->cxx)

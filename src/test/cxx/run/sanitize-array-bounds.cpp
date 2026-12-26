@@ -108,6 +108,8 @@ int store_function(int i)
     return 0;
 }
 int after_comma(int i) { return (0, a[i]); }
+int through_cast(int i) { return (const int &)a[i]; }
+int through_static_cast(int i) { return static_cast<const int &>(a[i]); }
 template <int N> int in_template(int i)
 {
     int t[N] = {};
@@ -229,7 +231,7 @@ Case cases[] = {{load, 10},    {swapped, 10},        {store, 10},
                 {row_element, 3}, {assigned_class, 3}, {read_wide, 3},
                 {store_wide, 3}, {read_extended, 3}, {read_atomic, 3},
                 {read_lane, 3}, {store_lanes, 3},    {store_function, 3},
-                {after_comma, 10}};
+                {after_comma, 10}, {through_cast, 10}, {through_static_cast, 10}};
 int (*no_checks[])(int) = {last_member, pointer, unchecked, unchecked_gnu};
 
 int main()

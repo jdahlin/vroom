@@ -45,8 +45,16 @@ Value Lowering::accessed_address(Expression e, FunctionBuilder &b)
     if (!checks_bounds)
         return address(e, b);
     Expression accessed = e;
-    while (accessed.kind() == ExpressionKind::Comma)
-        accessed = accessed.right();
+    while (true) {
+        if (accessed.kind() == ExpressionKind::Comma)
+            accessed = accessed.right();
+        else if (accessed.kind() == ExpressionKind::Conversion &&
+                 (accessed.conversion() == ConversionKind::Identity ||
+                  accessed.conversion() == ConversionKind::Qualification))
+            accessed = accessed.operand();
+        else
+            break;
+    }
     if (!accessed.is_array_element())
         return address(e, b);
     Restore<Optional<Expression>> now(accessed_sum, accessed.operand());

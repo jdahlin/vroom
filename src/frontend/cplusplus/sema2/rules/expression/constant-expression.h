@@ -109,7 +109,6 @@ class ConstantExpressionRules
   private:
     Analysed<Optional<ConstantValue>>
     answered(Expression e, const EvaluationResult &result, Report report);
-    bool is_copyable_after_all(const EvaluationResult &result);
     Optional<uint32_t> lost_initializer(const EvaluationResult &result) const;
     /* whether what is not constant is so for an error diagnosed in the
        function called */

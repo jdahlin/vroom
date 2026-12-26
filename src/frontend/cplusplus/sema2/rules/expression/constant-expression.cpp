@@ -3,7 +3,6 @@
  */
 #include "source-location.h"
 #include "constant-expression.h"
-#include "../class/special-members.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 
@@ -24,44 +23,22 @@ static unsigned note_digits(FundamentalType type)
     return 2 + 53 * 59 / 196;
 }
 
-/* memcpy between pointers to void met objects of a class of which nobody had
-   asked whether it is trivially copyable, and it is: now that is known, the
-   evaluation is done again */
-bool ConstantExpressionRules::is_copyable_after_all(
-    const EvaluationResult &result)
-{
-    if (result.status != EvaluationStatus::NotConstant ||
-        result.violation != Violation::CopyNontrivial)
-        return false;
-    Class copied = *result.type->element_type().as_class();
-    return SpecialMemberRules(context).is_trivially_copyable(copied);
-}
-
 Analysed<Optional<ConstantValue>>
 ConstantExpressionRules::evaluate(Expression prvalue, Report report)
 {
-    EvaluationResult result = evaluator.evaluate(prvalue);
-    while (is_copyable_after_all(result))
-        result = evaluator.evaluate(prvalue);
-    return answered(prvalue, result, report);
+    return answered(prvalue, evaluator.evaluate(prvalue), report);
 }
 
 Analysed<Optional<ConstantValue>>
 ConstantExpressionRules::evaluate_operand(Expression prvalue, Report report)
 {
-    EvaluationResult result = evaluator.evaluate_operand(prvalue);
-    while (is_copyable_after_all(result))
-        result = evaluator.evaluate_operand(prvalue);
-    return answered(prvalue, result, report);
+    return answered(prvalue, evaluator.evaluate_operand(prvalue), report);
 }
 
 Analysed<Optional<ConstantValue>> ConstantExpressionRules::result(Expression e,
                                                                   Report report)
 {
-    EvaluationResult result = evaluator.evaluate_result(e);
-    while (is_copyable_after_all(result))
-        result = evaluator.evaluate_result(e);
-    return answered(e, result, report);
+    return answered(e, evaluator.evaluate_result(e), report);
 }
 
 /* [impl.sema2] the refusal that lost the initializer of the variable
@@ -112,8 +89,6 @@ bool ConstantExpressionRules::probe(Expression operand)
 {
     failed = none_value;
     EvaluationResult result = evaluator.probe_operand(operand);
-    while (is_copyable_after_all(result))
-        result = evaluator.probe_operand(operand);
     refused = refused || result.status == EvaluationStatus::Unsupported;
     return result.status == EvaluationStatus::Value;
 }

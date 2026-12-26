@@ -65,6 +65,17 @@ Template:
 
 ## Entries
 
+### 2026-12-26 C++: a constant initializer with memcpy between pointers to void is run at start-up
+- **Symptom**: `int early = late; int late = f(9);`, where `f` copies a class through two `void *`, gave `early` 0; it is 9.  The same
+  cause refused `constexpr int v = f();`.  All levels and targets.
+- **Reduced**: `cxx/run/constexpr-memcpy-contexts.cpp`; found by review of the change that first evaluated such copies.
+- **Root cause**: the evaluator read whether the class is trivially copyable from a record that is only made once somebody asks; no
+  answer yet was taken for "no", so the initializer was not constant ([basic.start.static]/3).
+- **Why nothing caught it**: the test's `static_assert` came first, and asking there settled the class for the rest of the file.
+- **Fix and test**: the evaluator asks through `Context::is_trivially_copyable`.  The test has a class of its own for each context.
+- **Class**: "not known yet" read as "no".
+- **Structure**: the evaluator asks for an answer it lacks; its callers do not evaluate again.
+
 ### 2026-12-26 x86-64 assembler: `{vex}` drops what only EVEX encodes
 - **Symptom**: `{vex} vpmadd52luq %xmm17,%xmm2,%xmm3` was assembled with `%xmm1`; `%xmm3{%k1}` lost its mask and
   `(%rax){1to4}` its broadcast.  The same for the VNNI instructions once they had a VEX form.

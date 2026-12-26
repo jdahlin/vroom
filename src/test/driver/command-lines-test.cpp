@@ -375,6 +375,14 @@ void unchecked_bounds()
     CHECK(run({LINUX, "-c", "-fsanitize=undefined", "-fsanitize-trap=undefined",
                "a.c"}) == 0);
     CHECK(contains("messages", said));
+    /* it is an ordinary warning */
+    CHECK(run({LINUX, "-c", "-fsanitize=undefined", "-w", "a.c"}) == 0);
+    CHECK(!contains("messages", said));
+    CHECK(run({LINUX, "-c", "-fsanitize=undefined", "-Werror", "a.c"}) != 0);
+    CHECK(run({LINUX, "-x", "c++", "-c", "-fsanitize=undefined", "-Werror",
+               "a.c"}) != 0);
+    CHECK(run({LINUX, "-c", "-fsanitize=undefined", "-Werror",
+               "-Wno-unused-command-line-argument", "a.c"}) == 0);
     for (const char *trap :
          {"-fsanitize-trap", "-fsanitize-trap=all",
           "-fsanitize-trap=array-bounds", "-fsanitize-undefined-trap-on-error"}) {
