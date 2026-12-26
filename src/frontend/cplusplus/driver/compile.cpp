@@ -22,6 +22,7 @@
 #include "../sema2/sema2.h"
 #include "common/span.h"
 #include "frontend/cplusplus/print.h"
+#include "port/reserve.h"
 
 namespace cplusplus
 {
@@ -353,11 +354,20 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
     Reporter reporter(p, tokens.files);
     reporter.messages(diagnostics);
 
-    /* the preprocessor read its last file: what the lexer keeps for the
-       jobs after this one is given back when there are none (a twelfth of
-       what the analysis of a large unit then peaks at) */
-    if (process_ends_after_job)
-        lex::thread_tokens_release();
+    /* the preprocessor read its last file: what the lexer keeps of every
+       file for the jobs after this one is given back when there are none
+       (an eighth of what the analysis of a large unit then peaks at); a
+       diagnostic's line and a location's line number read a file again.
+       And the parser's own lookup, which nothing asks again: a region and
+       its few declarations per scope, small blocks all over the heap that
+       the analysis does not allocate in place of, so their pages go back
+       too (html_element.cc of Blink: 56 MB of 902) */
+    if (process_ends_after_job) {
+        pp::line_tables_complete(p);
+        lex::cache_contents_release();
+        (*parse.names).release();
+        port::heap_freed_pages_drop();
+    }
 
     /* 2: the analysis */
     sema2::Analysis analysis(

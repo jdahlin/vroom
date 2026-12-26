@@ -23,11 +23,39 @@ namespace cplusplus
 
 DeclaredNames::DeclaredNames()
 {
+    start();
+}
+
+void DeclaredNames::start()
+{
     /* [basic.scope.namespace]/3: "The outermost declarative region of a
        translation unit is also a namespace, called the global namespace." */
     Scope &global = scopes.make();
     global.kind = ScopeKind::Namespace;
     global.enclosing = global_namespace;
+}
+
+void DeclaredNames::release()
+{
+    scopes.release();
+    name_indexes.release();
+    lookups = {};
+    journal = {};
+    answers = {};
+    member_template_names = {};
+    missed = {};
+    template_parameters_in_effect = {};
+    current_scope = global_namespace;
+    dependent_found = 0;
+    complete_contexts = 0;
+    befriended = {};
+    ignoring_non_types = false;
+    ignoring_dependent_bases = false;
+    ignoring_non_scopes = false;
+    namespaces_only = false;
+    epoch++;
+    /* (it stays a table to use: the global namespace, with nothing in it) */
+    start();
 }
 
 /* a region with more declarations than this is indexed by name */

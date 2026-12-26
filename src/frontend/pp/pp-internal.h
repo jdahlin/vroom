@@ -580,6 +580,13 @@ extern std::atomic<size_t> shared_region_used;
 VPRIV void *shared_allocate(size_t n);
 VPRIV const char *shared_base();
 VPRIV const pp::Skeleton *skeleton_get(const lex::File *f, bool *fresh);
+/* the offset at which the line of `off` starts, from the line table alone */
+VPRIV uint32_t file_line_start_of_offset(const lex::File *f,
+                                         const pp::Skeleton *cfi, uint32_t off);
+/* before e's text is read to be shown, where the lexer may have given it
+   back (lex::cache_contents_release): read again, or blank lines when the
+   file is no longer what was read */
+VPRIV void file_text_need(const pp::FileEntry *e);
 VPRIV uint32_t file_line_of_offset(const lex::File *f, const pp::Skeleton *cfi,
                                    uint32_t off);
 /* header-cache-store.c */
