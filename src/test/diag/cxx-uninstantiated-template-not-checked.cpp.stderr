@@ -1,8 +1,14 @@
-cxx-uninstantiated-template-not-checked.cpp:10:12: error: use of undeclared identifier 'also_undeclared' [basic.lookup.unqual]
-   10 |     return also_undeclared(2);
+cxx-uninstantiated-template-not-checked.cpp:11:12: error: use of undeclared identifier 'also_undeclared' [basic.lookup.unqual]
+   11 |     return also_undeclared(2);
       |            ^
+cxx-uninstantiated-template-not-checked.cpp:19:12: note: in instantiation of function template specialization 'used' requested here
+   19 |     return used(0) + S<int>().needed();
+      |            ^
+cxx-uninstantiated-template-not-checked.cpp:15:27: error: use of undeclared identifier 'member_also_undeclared' [basic.lookup.unqual]
+   15 |     int needed() { return member_also_undeclared(4); }
+      |                           ^
   ...
-   14 |     return used(0);
-      |            - in instantiation of function template specialization 'used' requested here
-cxx-uninstantiated-template-not-checked.cpp:14:12: note: in instantiation of function template specialization 'used' requested here
-1 error generated.
+   19 |     return used(0) + S<int>().needed();
+      |                               - in instantiation of member function 'S::needed' requested here
+cxx-uninstantiated-template-not-checked.cpp:19:31: note: in instantiation of member function 'S::needed' requested here
+2 errors generated.

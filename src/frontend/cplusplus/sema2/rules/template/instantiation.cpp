@@ -539,9 +539,12 @@ void TemplateRules::analyse_waiting(Function pattern)
     Restore<uint32_t> use(context.defining_use, 0);
     EnteredScope in(context, waiting.around);
     DeclarationRules declarations(context);
-    (void)FunctionDefinitionRules(declarations)
-        .function_body(syntax::FunctionBody(waiting.body), waiting.return_type,
-                       waiting.parameters, waiting.function, waiting.at);
+    auto body = FunctionDefinitionRules(declarations)
+                    .function_body(syntax::FunctionBody(waiting.body),
+                                   waiting.return_type, waiting.parameters,
+                                   waiting.function, waiting.at);
+    if (!body)
+        waiting.function.body_not_analysed(context);
 }
 
 void TemplateRules::analyse_waiting_origins(Function used)
@@ -1270,6 +1273,7 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
         return ComparisonRules(context, *used.object_class())
             .define_after_declaration(used, *used.object_class(), pattern);
     }
+    analyse_waiting(pattern);
     Optional<Statement> body = pattern.body();
     /* (a template defined after its use: not yet, [temp.point]/7 would
        define it at the end of the translation unit) */

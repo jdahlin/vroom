@@ -590,8 +590,11 @@ class Function : public Declaration
     /* [abi:vtable-components]: its function slot in its class's virtual
        table */
     void assign_vtable_slot(Context &context, uint32_t given);
-    /* defined, its body to be analysed later (Context::waiting_bodies) */
-    void await_body(Context &context);
+    /* defined, its body to be analysed later (Context::waiting_bodies):
+       `placeholder` until then */
+    void await_body(Context &context, Statement placeholder);
+    /* ... and its analysis failed: it has none */
+    void body_not_analysed(Context &context);
     /* [dcl.fct.def.general]: defined, with this body */
     void define(Context &context, Statement body, FunctionParameters parameters,
                 Scope parameter_scope);

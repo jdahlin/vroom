@@ -846,10 +846,33 @@ Analysed<Function> FunctionDefinitionRules::defaulted_after_declaration(
     return function;
 }
 
+/* `from` and the scopes around it are namespaces, classes that are no
+   closure types and template parameter scopes: no function's */
+static bool outside_functions(Scope from)
+{
+    for (Optional<Scope> s = from; s; s = s->enclosing()) {
+        switch (s->kind()) {
+        case ScopeKind::Namespace:
+        case ScopeKind::TemplateParameters:
+            break;
+        case ScopeKind::Class: {
+            auto owner = s->owner();
+            if (!owner || !owner->as_class() || owner->as_class()->closure())
+                return false;
+            break;
+        }
+        default:
+            return false;
+        }
+    }
+    return true;
+}
+
 /* [temp.res]/8: "The program is ill-formed, no diagnostic required, if: no
    valid specialization can be generated for a template ... and the template
-   is not instantiated": the body of a function template of a namespace is
-   analysed for its first specialization that needs it (TemplateRules::
+   is not instantiated": the body of a templated function that is in no
+   function (a function template, a member of a class template) is analysed
+   for its first specialization that needs it (TemplateRules::
    analyse_waiting), unless -fcheck-uninstantiated-templates */
 bool FunctionDefinitionRules::waits(syntax::FunctionBody written,
                                     Function defined) const
@@ -858,12 +881,10 @@ bool FunctionDefinitionRules::waits(syntax::FunctionBody written,
         return false;
     if (written.defaulted() || written.deleted() || written.unparsed())
         return false;
-    if (!defined.scope().is_template_parameters() || !defined.is_templated())
+    if (!defined.is_templated())
         return false;
-    return defined.scope().outside_template_parameters().kind() ==
-               ScopeKind::Namespace &&
-           context.scope().outside_template_parameters().kind() ==
-               ScopeKind::Namespace;
+    return outside_functions(defined.scope()) &&
+           outside_functions(context.scope());
 }
 
 Analysed<Statement> FunctionDefinitionRules::function_body(
@@ -886,9 +907,10 @@ Analysed<Statement> FunctionDefinitionRules::function_body(
                                  .around = context.scope(),
                                  .at = where,
                                  .next = context.next_declaration()});
-        Function(*defined).await_body(context);
-        return Statement(new (context) CompoundNode(
+        Statement placeholder(new (context) CompoundNode(
             where, ScratchFrame<Statement>(context.scratch)));
+        Function(*defined).await_body(context, placeholder);
+        return placeholder;
     }
     /* (written_signature reads the declarator this body is of) */
     if (defined)

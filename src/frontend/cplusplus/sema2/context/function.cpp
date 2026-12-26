@@ -207,9 +207,15 @@ void Function::assign_vtable_slot(Context &context, uint32_t given)
     mutable_rare(context).vtable_slot = given;
 }
 
-void Function::await_body(Context &context)
+void Function::await_body(Context &context, Statement placeholder)
 {
     context.get_declaration(*this).defined = true;
+    mutable_record(context).body = placeholder.index();
+}
+
+void Function::body_not_analysed(Context &context)
+{
+    mutable_record(context).body = {};
 }
 
 void Function::define(Context &context, Statement body,
