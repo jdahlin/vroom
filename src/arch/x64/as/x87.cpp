@@ -11,6 +11,11 @@
 namespace as
 {
 
+static bool x64_is_stack(const as::XOp *o)
+{
+    return o->kind == as::XkReg && o->cls == as::XrSt;
+}
+
 VPRIV int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     std::array<char, 32> stem;
@@ -70,8 +75,8 @@ VPRIV int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
             {.n = "fnstsww", .op = 0xdd, .d = 7},
         };
 
-        if (nops == 1 && o[0].kind == as::XkReg && o[0].size == 2 &&
-            o[0].reg == 0 && (!strcmp(mn, "fnstsw") || !strcmp(mn, "fnstsww")))
+        if (nops == 1 && as::x64_is_general(&o[0], 2) && o[0].reg == 0 &&
+            (!strcmp(mn, "fnstsw") || !strcmp(mn, "fnstsww")))
             return as::x64_x87r(a, 0xdf, 0xe0, 0); /* %ax */
         if (nops == 1 && o[0].kind != as::XkReg) {
             if (o[0].kind == as::XkExpr)
@@ -85,7 +90,11 @@ VPRIV int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
                 if (!strcmp(mn, entry.n))
                     return as::x64_x87m(a, entry.op, entry.d, &o[0]);
         }
-        if (o[0].kind == as::XkReg && o[0].cls == as::XrSt) {
+        /* an instruction on two registers has %st as one of them */
+        if (nops == 2 && (!x64_is_stack(&o[0]) || !x64_is_stack(&o[1]) ||
+                          (o[0].reg && o[1].reg)))
+            return as::x64_operands_refused(a);
+        if (nops && x64_is_stack(&o[0])) {
             int i = o[0].reg;
 
             if (!strcmp(mn, "fstp") && nops == 1)
@@ -99,6 +108,8 @@ VPRIV int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
             if (!strcmp(mn, "fucomip") || !strcmp(mn, "fucomi") ||
                 !strcmp(mn, "fcomip") || !strcmp(mn, "fcomi") ||
                 !strcmp(mn, "fucompi") || !strcmp(mn, "fcompi")) {
+                if (nops == 2 && o[1].reg)
+                    return as::x64_operands_refused(a);
                 int u = mn[1] == 'u', pop = strchr(mn + 4, 'p') != nullptr;
 
                 int selected;
@@ -215,7 +226,7 @@ VPRIV int x64_i_x87ar(as::Context *a, char *mn, as::XOp *o, int nops)
                         return as::x64_x87m(a, entry.op, entry.d, &o[0]);
             }
         }
-        if (!strncmp(mn, "fcmov", 5) && nops == 2 && o[0].cls == as::XrSt) {
+        if (!strncmp(mn, "fcmov", 5) && nops == 2 && !o[1].reg) {
             static const struct {
                 const char *n;
                 uint8_t op, base;

@@ -57,6 +57,8 @@ struct XOp {
         vsib; /* the index is a vector register of this many bytes (gathers) */
     obj::ElfVal v; /* immediate / displacement / target */
     int hasv;
+    bool
+        port; /* (%dx), the port of in and out: written as memory, a register */
 };
 
 /* Encode already parsed operands using the assembler's instruction families.

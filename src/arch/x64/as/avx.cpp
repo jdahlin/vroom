@@ -15,26 +15,59 @@ namespace as
 
 static int x64_gather(as::Context *a, const char *mn, as::XOp *o, int nops);
 
-/* the registers of a three-operand VEX instruction are of one width, but for
-   shifts by the count in an xmm register, insertions of an xmm register, and
-   permutations across the halves of a ymm register, which have no other form */
+static bool x64_is_vector(const as::XOp *o)
+{
+    return o->kind == as::XkReg && (o->cls == as::XrXmm || o->cls == as::XrZmm);
+}
+
+/* a vector register of that many bytes, without a writemask */
+static bool x64_is_plain_vector(const as::XOp *o, int bytes)
+{
+    return x64_is_vector(o) && o->size == bytes && !o->mask;
+}
+
+/* o as memory, or else a plain vector register of that many bytes */
+static bool x64_vector_or_memory(as::XOp *o, int bytes)
+{
+    if (o->kind == as::XkExpr)
+        o->kind = as::XkMem;
+    if (o->kind == as::XkMem)
+        return !o->mask;
+    return x64_is_plain_vector(o, bytes);
+}
+
+/* the registers of a VEX instruction are of one width, but for shifts by the
+   count in an xmm register, insertions of an xmm register, and sources that
+   widen into the destination; what works on the halves of a ymm register has
+   no other form */
 static bool x64_vex_widths(const char *mn, const as::XOp *rm,
                            const as::XOp *source, const as::XOp *dst)
 {
+    static constexpr auto widening = std::to_array<const char *>(
+        {"vbroadcast", "vpbroadcast", "vpmovsx", "vpmovzx", "vcvtph2ps"});
     static constexpr auto counted =
         std::to_array<const char *>({"vpsllw", "vpslld", "vpsllq", "vpsrlw",
                                      "vpsrld", "vpsrlq", "vpsraw", "vpsrad"});
     static constexpr auto across = std::to_array<const char *>(
-        {"vpermd", "vpermps", "vperm2i128", "vperm2f128"});
-    static constexpr auto scalar =
-        std::to_array<const char *>({"vcmpss", "vcmpsd"});
+        {"vpermd", "vpermps", "vpermq", "vpermpd", "vperm2i128", "vperm2f128",
+         "vbroadcastsd", "vbroadcasti128", "vbroadcastf128"});
+    static constexpr auto scalar = std::to_array<const char *>(
+        {"vcmpss", "vcmpsd", "vaesimc", "vaeskeygenassist"});
     int width = dst->size, narrow = width;
 
-    if (source->size != width)
+    if (source && source->size != width)
         return false;
-    for (const char *name : counted)
-        if (!strcmp(mn, name))
+    if (source)
+        for (const char *name : counted)
+            if (!strcmp(mn, name))
+                narrow = 16;
+    for (const char *stem : widening)
+        if (!strncmp(mn, stem, strlen(stem)))
             narrow = 16;
+    /* (two lanes from memory only) */
+    if (rm->kind == as::XkReg &&
+        (!strcmp(mn, "vbroadcasti128") || !strcmp(mn, "vbroadcastf128")))
+        return false;
     for (const char *name : across)
         if (!strcmp(mn, name) && width != 32)
             return false;
@@ -1280,7 +1313,7 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                     (src1 &&
                      (src1->kind != as::XkReg || src1->cls != as::XrXmm)))
                     continue;
-                if (src1 && !x64_vex_widths(mn, rm, src1, dst))
+                if (!x64_vex_widths(mn, rm, src1, dst))
                     return as::error_report(a, "unsupported operands for '%s'",
                                             mn);
                 /* (vinserti128/vperm2i128/broadcasts: L from the destination) */
@@ -1376,10 +1409,8 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             }
             uint8_t ops[2] = {0x0f, static_cast<uint8_t>(selected_2)};
 
-            if (r->kind != as::XkReg || r->cls != as::XrXmm)
-                return as::error_report(a, "invalid operand for instruction");
-            if (m->kind == as::XkExpr)
-                m->kind = as::XkMem;
+            if (!x64_is_vector(r) || !x64_vector_or_memory(m, r->size))
+                return as::x64_operands_refused(a);
             /* MC: a register move whose source needs VEX.B takes the store form (2-byte VEX) */
             if (!store && m->kind == as::XkReg && (m->reg & 8) &&
                 !(r->reg & 8)) {
@@ -1416,6 +1447,10 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
 
             if (g->kind == as::XkExpr)
                 g->kind = as::XkMem;
+            if (!x64_is_plain_vector(x, 16) ||
+                (g->kind != as::XkMem && !x64_is_plain_vector(g, 16) &&
+                 !as::x64_is_general(g, g->size)))
+                return as::x64_operands_refused(a);
             /* (MC: vmovd of a 64-bit register is vmovq) */
             if (g->kind == as::XkReg && g->cls == as::XrGpr) {
                 if (g->size != 8 && (q || g->size != 4))
@@ -1464,8 +1499,9 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             as::XForm f = F(.opsz16 = 1, .op = ops, .nop = 3, .reg = o[1].reg,
                             .rm = &o[2], .isz = 1, .vex = 1, .vl = 1);
 
-            if (o[2].kind == as::XkExpr)
-                o[2].kind = as::XkMem;
+            if (!x64_is_plain_vector(&o[1], 32) ||
+                !x64_vector_or_memory(&o[2], 16))
+                return as::x64_operands_refused(a);
             as::x64_imm(a, &o[0], &f, &c);
             f.imm = c;
             return as::x64_emit(a, &f);
@@ -1493,14 +1529,26 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             as::XForm f = F(.w = k == 'q', .opsz16 = 1, .op = ops, .nop = 3,
                             .isz = 1, .vex = 1);
 
-            if (ins && nops == 4)
-                f.reg = o[3].reg, f.rm = &o[1], f.vvvv = o[2].reg;
-            else if (!ins && nops == 3)
-                f.reg = o[1].reg, f.rm = &o[2];
-            else
-                return as::error_report(a, "invalid operand for instruction");
-            if (f.rm->kind == as::XkExpr)
-                VUNCONST(as::XOp *, f.rm)->kind = as::XkMem;
+            if (nops != 3 + int{ins})
+                return as::x64_operands_refused(a);
+            as::XOp *general = &o[2];
+            const as::XOp *vector = &o[1];
+            if (ins) {
+                general = &o[1], vector = &o[3];
+                f.vvvv = o[2].reg;
+                if (!x64_is_plain_vector(&o[2], 16))
+                    return as::x64_operands_refused(a);
+            }
+            int size = 4;
+            if (k == 'q')
+                size = 8;
+            /* (a 64-bit register for a byte is its 32-bit one, MC) */
+            if (!x64_is_plain_vector(vector, 16) ||
+                (!as::x64_general_or_memory(general, size) &&
+                 (k != 'b' || !as::x64_is_general(general, 8))))
+                return as::x64_operands_refused(a);
+            f.reg = vector->reg;
+            f.rm = general;
             as::x64_imm(a, &o[0], &f, &c);
             f.imm = c;
             return as::x64_emit(a, &f);
@@ -1522,8 +1570,8 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
 
             if (!as::isconst(a, &o[0].v, &value))
                 return as::error_report(a, "invalid operand for instruction");
-            if (o[2].kind == as::XkExpr)
-                o[2].kind = as::XkMem;
+            if (!x64_vector_or_memory(&o[2], 16))
+                return as::x64_operands_refused(a);
             f.imm = value;
             return as::x64_emit(a, &f);
         }
@@ -1542,8 +1590,12 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                             .rm = &o[1], .isz = 1, .vex = 1, .vvvv = o[2].reg,
                             .vl = o[3].size == 32);
 
-            if (o[1].kind == as::XkExpr)
-                o[1].kind = as::XkMem;
+            int width = o[3].size;
+            if (!x64_is_plain_vector(&o[0], width) ||
+                !x64_vector_or_memory(&o[1], width) ||
+                !x64_is_plain_vector(&o[2], width) ||
+                !x64_is_plain_vector(&o[3], width))
+                return as::x64_operands_refused(a);
             f.imm = static_cast<int64_t>(o[0].reg << 4);
             return as::x64_emit(a, &f);
         }
@@ -3779,27 +3831,6 @@ static const auto x64_evex_instructions = std::to_array<const struct X64Evex>({
      .tuple = 16},
 });
 
-static bool x64_is_vector(const as::XOp *o)
-{
-    return o->kind == as::XkReg && (o->cls == as::XrXmm || o->cls == as::XrZmm);
-}
-
-/* a vector register of that many bytes, without a writemask */
-static bool x64_is_plain_vector(const as::XOp *o, int bytes)
-{
-    return x64_is_vector(o) && o->size == bytes && !o->mask;
-}
-
-/* o as memory, or else a plain vector register of that many bytes */
-static bool x64_vector_or_memory(as::XOp *o, int bytes)
-{
-    if (o->kind == as::XkExpr)
-        o->kind = as::XkMem;
-    if (o->kind == as::XkMem)
-        return !o->mask;
-    return x64_is_plain_vector(o, bytes);
-}
-
 static bool x64_is_mask(const as::XOp *o)
 {
     return o->kind == as::XkReg && o->cls == as::XrMask;
@@ -4032,8 +4063,11 @@ static int x64_mask_move(as::Context *a, char letter, as::XOp *o)
             return as::error_report(a, "invalid operand for instruction");
         if (opcode[1] == 0x93 && !x64_is_plain_mask(source))
             return as::error_report(a, "invalid operand for instruction");
-        if (reg->size != 4 && !(letter == 'q' && reg->size == 8))
-            return as::error_report(a, "invalid operand for instruction");
+        int size = 4;
+        if (letter == 'q')
+            size = 8;
+        if (reg->size != size)
+            return as::x64_operands_refused(a);
         f.reg = to->reg;
         f.rm = source;
         return as::x64_emit(a, &f);

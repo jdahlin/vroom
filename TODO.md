@@ -676,11 +676,6 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   *Validate:* a function's nops and `__patchable_function_entries` against
   clang's.
 
-- [ ] **x86-64 assembler: registers of another class or width are taken by their number** [P], in inline asm and in `.s`
-  files: `movl %xmm0,%eax` is encoded as `mov %eax,%eax`, `addl %rax,%eax` as `add %eax,%eax`, `addps %eax,%xmm1` as
-  `addps %xmm0,%xmm1`; clang refuses each.  Of 72 such lines 53 are taken: `x64_i_int`, `x64_i_movx`, `x64_i_bits`,
-  `x64_i_setcc`, `x64_i_jump` and the SSE family do not ask for an operand's class (xmm, mm, st, cr, segment) or, with a
-  suffix, its size.  *Validate:* a `vas` refusal test with those lines, against clang.
 - [ ] **C++: asm operands that C takes** [P]: every `__int128` in `"r"` or tied, `"=A"` for a 16-byte type, and 12 tied
   inputs in one statement on x86-64 ("more asm operands than registers").  *Validate:* `cxx/run/asm-tied-values.cpp`
   without its `__cplusplus` exclusions.

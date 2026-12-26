@@ -480,6 +480,7 @@ mem:
                 /* in/out (%dx): the port register */
                 *o = r;
                 o->kind = as::XkReg, o->base = o->index = -1;
+                o->port = true;
                 *pp = as::whitespace_skip(q, e) + 1;
                 return 0;
             }
@@ -763,6 +764,8 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
 
     std::array<uint8_t, 24> bytes;
     const as::XOp *rm = f->rm;
+    if (rm && rm->kind == as::XkImm)
+        return as::x64_operands_refused(a);
     int rex = 0x40 | (f->w ? 8 : 0) | (f->reg & 8 ? 4 : 0) |
               (f->oreg && (f->oreg - 1) & 8 ? 1 : 0);
     int seg;
@@ -1087,6 +1090,37 @@ VPRIV int opsize(const as::XOp *o)
     return 0;
 }
 
+VPRIV int x64_operands_refused(as::Context *a)
+{
+    return as::error_report(a, "invalid operand for instruction");
+}
+
+VPRIV bool x64_is_general(const as::XOp *o, int size)
+{
+    return o->kind == as::XkReg && o->cls == as::XrGpr && o->size == size;
+}
+
+VPRIV bool x64_general_or_memory(as::XOp *o, int size)
+{
+    if (o->kind == as::XkExpr)
+        o->kind = as::XkMem;
+    return o->kind == as::XkMem || x64_is_general(o, size);
+}
+
+VPRIV bool x64_is_sse_register(const as::Context *a, const as::XOp *o, int cls)
+{
+    if (o->kind != as::XkReg || o->cls != cls)
+        return false;
+    return cls == as::XrMm || o->size == 16 || a->x64_vex_derived;
+}
+
+VPRIV bool x64_sse_or_memory(const as::Context *a, as::XOp *o, int cls)
+{
+    if (o->kind == as::XkExpr)
+        o->kind = as::XkMem;
+    return o->kind == as::XkMem || as::x64_is_sse_register(a, o, cls);
+}
+
 VPRIV int x64_imm(as::Context *a, const as::XOp *o, as::XForm *f, int64_t *k)
 {
     as::Value v = o->v;
@@ -1247,6 +1281,91 @@ VPRIV int x64_x87r(as::Context *a, int op, int base, int i)
     return as::x64_raw(a, b, 2);
 }
 
+/* whether o is what a string instruction addresses by reg, %rsi (6) or %rdi
+ * (7): that register alone, %rdi's in %es */
+static bool x64_is_string_memory(const as::XOp *o, int reg)
+{
+    return o->kind == as::XkMem && o->base == reg && o->index < 0 && !o->hasv &&
+           (reg == 6 || !o->seg || o->seg == 0x26);
+}
+
+/* a string instruction with its implicit operands written out: the bytes it has
+ * without them, behind the prefixes of its addresses; X64Next for operands that
+ * are not a string instruction's (movsb is also a sign extension's name) */
+static int x64_string_operands(as::Context *a, std::string_view mn,
+                               common::VspanRange<const as::XOp> o)
+{
+    static constexpr int accumulator = 0, source = 6, destination = 7;
+    struct String {
+        std::string_view name;
+        uint8_t opcode;
+        std::array<int, 2> operands;
+    };
+    static constexpr auto strings = std::to_array<String>(
+        {{.name = "movs", .opcode = 0xa4, .operands = {source, destination}},
+         {.name = "cmps", .opcode = 0xa6, .operands = {destination, source}},
+         {.name = "stos",
+          .opcode = 0xaa,
+          .operands = {accumulator, destination}},
+         {.name = "lods", .opcode = 0xac, .operands = {source, accumulator}},
+         {.name = "scas",
+          .opcode = 0xae,
+          .operands = {destination, accumulator}}});
+
+    if (mn.size() != 5)
+        return as::X64Next;
+    const int size = as::sfxsize(mn[4]);
+    for (const String &string : strings) {
+        if (!size || !mn.starts_with(string.name))
+            continue;
+        const as::XOp *memory = nullptr, *segmented = nullptr;
+        size_t at = 0;
+        bool elsewhere = false;
+        for (const int operand : string.operands) {
+            if (operand == accumulator) {
+                /* (may be left out) */
+                if (at < o.size() && o[at].kind == as::XkReg) {
+                    if (!as::x64_is_general(&o[at], size) || o[at].reg)
+                        return as::x64_operands_refused(a);
+                    at++;
+                }
+                continue;
+            }
+            if (at >= o.size() || o[at].kind != as::XkMem)
+                return as::X64Next;
+            if (memory && memory->addr32 != o[at].addr32)
+                return as::x64_operands_refused(a);
+            elsewhere = elsewhere || !x64_is_string_memory(&o[at], operand);
+            memory = &o[at++];
+            if (operand == source)
+                segmented = memory;
+        }
+        if (at != o.size())
+            return as::X64Next;
+        /* another address only gives the segment and the address size, where
+         * the accumulator is not written (MC warns) */
+        if (elsewhere)
+            for (const auto &xop : o)
+                if (xop.kind == as::XkReg)
+                    return as::x64_operands_refused(a);
+        std::array<uint8_t, 4> bytes = {};
+        int n = 0;
+        /* (%ds is where %rsi points without a prefix) */
+        if (segmented && segmented->seg && segmented->seg != 0x3e)
+            bytes[static_cast<size_t>(n++)] = segmented->seg;
+        if (memory->addr32)
+            bytes[static_cast<size_t>(n++)] = 0x67;
+        if (size == 2)
+            bytes[static_cast<size_t>(n++)] = 0x66;
+        if (size == 8)
+            bytes[static_cast<size_t>(n++)] = 0x48;
+        bytes[static_cast<size_t>(n++)] =
+            static_cast<uint8_t>(string.opcode + (size != 1));
+        return as::x64_raw(a, bytes.data(), n);
+    }
+    return as::X64Next;
+}
+
 VPRIV int x64_as_instruction_assemble(as::Context *a, const char *p,
                                       const char *e, size_t wn)
 {
@@ -1398,41 +1517,10 @@ VPRIV int x64_as_instruction_assemble(as::Context *a, const char *p,
     if (a->x64_intel_syntax &&
         as::x64_intel_convert(a, mn.data(), sizeof mn, o, nops, memory_size))
         return -1;
-    /* string instructions with their implicit operands written out: as without */
-    if (nops &&
-        (!strncmp(mn.data(), "movs", 4) || !strncmp(mn.data(), "stos", 4) ||
-         !strncmp(mn.data(), "lods", 4) || !strncmp(mn.data(), "cmps", 4) ||
-         !strncmp(mn.data(), "scas", 4)) &&
-        strlen(mn.data()) == 5 && as::sfxsize(mn[4])) {
-        int implicit = 1;
-
-        for (const auto &xop : common::vspan(o, nops))
-            if (xop.kind != as::XkMem &&
-                !(xop.kind == as::XkReg && xop.reg == 0))
-                implicit = 0;
-        if (implicit) {
-            int z = as::sfxsize(mn[4]);
-            uint8_t base;
-            if (!strncmp(mn.data(), "movs", 4)) {
-                base = 0xa4;
-            } else if (!strncmp(mn.data(), "stos", 4)) {
-                base = 0xaa;
-            } else if (!strncmp(mn.data(), "lods", 4)) {
-                base = 0xac;
-            } else if (!strncmp(mn.data(), "cmps", 4)) {
-                base = 0xa6;
-            } else {
-                base = 0xae;
-            }
-            uint8_t b[2] = {0x48, static_cast<uint8_t>(base + (z != 1))};
-
-            if (z == 2)
-                b[0] = 0x66;
-            if (z == 8 || z == 2) {
-                return as::x64_raw(a, b, 2);
-            }
-            return as::x64_raw(a, b + 1, 1);
-        }
+    if (nops) {
+        int string = x64_string_operands(a, mn.data(), common::vspan(o, nops));
+        if (string != as::X64Next)
+            return string;
     }
     return as::x64_insn(a, mn.data(), o, nops);
 }
@@ -1469,6 +1557,45 @@ static int x64_family_assemble(as::Context *a, char *mn, as::XOp *o, int nops)
 /* v<sse> with no row of its own: the SSE instruction's encoding under a VEX
  * prefix.  The extra register operand goes to VEX.vvvv; a shift by an
  * immediate names its destination there. */
+/* whether the vector registers of v<name> have the widths of a VEX form: all of
+ * them xmm, or for an instruction on whole vectors all ymm, but for the sources
+ * that widen into a ymm register */
+static bool x64_vex_derived_widths(std::string_view name,
+                                   common::VspanRange<const as::XOp> o)
+{
+    static constexpr auto narrow = std::to_array<std::string_view>(
+        {"cvtdq2pd", "cvtps2pd", "pmovsx", "pmovzx"});
+    /* the 128-bit ones whose names do not end in ss or sd */
+    static constexpr auto xmm_only = std::to_array<std::string_view>(
+        {"aesimc", "aeskeygenassist", "comis", "cvtpd2", "cvtsi2", "cvttpd2",
+         "dppd", "insertps", "movd", "movhlps", "movhp", "movlhps", "movlp",
+         "movq", "pcmpestr", "pcmpistr", "phminposuw", "pinsr"});
+    bool widens = false;
+    /* (the doublewords of pabsd and pmaxsd are whole vectors) */
+    bool only = !name.starts_with('p') &&
+                (name.ends_with("ss") || name.ends_with("sd"));
+
+    for (std::string_view stem : narrow)
+        widens = widens || name.starts_with(stem);
+    for (std::string_view stem : xmm_only)
+        only = only || (name.starts_with(stem) && !name.starts_with("movdq") &&
+                        !name.starts_with("movddup"));
+    int width = 0;
+    for (const auto &xop : o)
+        if (xop.kind == as::XkReg && xop.cls == as::XrXmm)
+            width = xop.size; /* the last one's: the destination's */
+    for (size_t i = 0; i < o.size(); i++) {
+        if (o[i].kind != as::XkReg || o[i].cls != as::XrXmm)
+            continue;
+        int expected = width;
+        if (only || (widens && i + 1 < o.size()))
+            expected = 16;
+        if (o[i].size != expected)
+            return false;
+    }
+    return true;
+}
+
 static int x64_vex_derive(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     static const struct {
@@ -1505,6 +1632,17 @@ static int x64_vex_derive(as::Context *a, char *mn, as::XOp *o, int nops)
 
     if (forms[k].three && !extra)
         return as::X64Next;
+    if (!x64_vex_derived_widths(name, common::vspan(o, nops)))
+        return as::x64_operands_refused(a);
+    /* vmovss and vmovsd merge two registers into a third, or move to or from
+     * memory */
+    if (!strcmp(name, "movss") || !strcmp(name, "movsd")) {
+        bool memory = false;
+        for (const auto &xop : common::vspan(o, nops))
+            memory = memory || xop.kind != as::XkReg;
+        if (memory == extra)
+            return as::x64_operands_refused(a);
+    }
     for (int i = 0; i < nops; i++) {
         if (o[i].kind == as::XkReg && o[i].cls == as::XrXmm && o[i].size == 32)
             wide = true;
@@ -1718,6 +1856,19 @@ static int x64_carryless_alias(as::Context *a, const char *mn, as::XOp *o,
     return x64_insn(a, whole.data() + int{!vex}, operands.data(), nops + 1);
 }
 
+/* in and out, with or without a size */
+static bool x64_takes_port(const char *mn)
+{
+    std::string_view name = mn;
+    if (name.starts_with("in"))
+        name.remove_prefix(2);
+    else if (name.starts_with("out"))
+        name.remove_prefix(3);
+    else
+        return false;
+    return name.empty() || (name.size() == 1 && as::sfxsize(name[0]));
+}
+
 int x64_insn(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     const int carryless = x64_carryless_alias(a, mn, o, nops);
@@ -1730,9 +1881,17 @@ int x64_insn(as::Context *a, char *mn, as::XOp *o, int nops)
         as::dwarf_line_row_append(a);
     a->x64_operand_size = 0;
     a->x64_high_byte = 0;
-    for (auto &xop : common::vspan(o, nops))
-        if (xop.kind == as::XkReg && xop.cls == as::XrGpr && xop.hi8)
+    const bool port_operand = x64_takes_port(mn);
+    for (auto &xop : common::vspan(o, nops)) {
+        if (xop.kind != as::XkReg)
+            continue;
+        if (xop.cls == as::XrGpr && xop.hi8)
             a->x64_high_byte = xop.reg;
+        /* a ymm register is an operand of v... only */
+        const bool wide = xop.cls == as::XrXmm && xop.size == 32;
+        if ((xop.port && !port_operand) || (wide && *mn != 'v'))
+            return as::x64_operands_refused(a);
+    }
     int scalar = as::x64_scalar_sized(a, mn, o, nops);
     if (scalar != as::X64Next)
         return scalar;
