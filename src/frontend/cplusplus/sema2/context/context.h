@@ -426,6 +426,24 @@ class Context : public Diagnostics
     {
         return Type::qualified_in(storage, type, added);
     }
+    /* [ext:microsoft_calling_convention]: `type` as what a pointer declared
+       __ptr32 points to */
+    Type of_narrow_pointer(Type type)
+    {
+        storage.narrow_pointers = true;
+        return qualified(type, {.space = CvQualifiers::narrow});
+    }
+    /* ... `type` is such a pointer, what one points to, or a pointer, a
+       reference or an array of one */
+    bool involves_narrow_pointer(Type type) const;
+    /* ... one of `a` and `b` is what such a pointer points to, and the other
+       is not: whether a reference binds is not known yet */
+    bool one_of_narrow_pointer(Type a, Type b) const
+    {
+        return storage.narrow_pointers &&
+               (a.qualifiers().space == CvQualifiers::narrow) !=
+                   (b.qualifiers().space == CvQualifiers::narrow);
+    }
     /* [basic.type.qualifier]/1, /3: `type` without its cv-qualifiers, an
        array's its elements' */
     Type unqualified(Type type);
@@ -1241,6 +1259,7 @@ class Context : public Diagnostics
        end_constant: the answer found, or none to leave it unknown */
     void refuse_constant(Variable variable);
     void refuse_initializer(Variable variable);
+    void keep_temporaries(Variable variable);
     bool begin_constant(Variable variable);
     void end_constant(Variable variable, Optional<Optional<uint64_t>> found);
     /* [dcl.array]/7 ([basic.link]/11): a later declaration's array bound

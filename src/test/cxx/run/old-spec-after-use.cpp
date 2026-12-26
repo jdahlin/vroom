@@ -1,7 +1,7 @@
 // an explicit specialization declared after its class was named (std::char_traits<char> through
 // string_view's default argument), static_cast to a class, T(x) through x's conversion function
 // to T (no copy)
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 template <class C> struct Tr;
 template <class C, class T = Tr<C>> struct SV;
 typedef SV<char> sv;

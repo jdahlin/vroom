@@ -150,10 +150,12 @@ static void declaration_specifier(Context &context, SyntaxElement specifier,
     case StandardKeyword::Constexpr:
         constant_specifier(context, specifier, ConstexprKind::Constexpr,
                            specifiers.constexpr_);
+        specifiers.effects.constexpr_specifier = specifier;
         return;
     case StandardKeyword::Consteval:
         constant_specifier(context, specifier, ConstexprKind::Consteval,
                            specifiers.constexpr_);
+        specifiers.effects.constexpr_specifier = specifier;
         return;
     case StandardKeyword::Constinit:
         if (specifiers.constinit_)

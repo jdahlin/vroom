@@ -65,12 +65,8 @@ jobs:
           name: msvc-headers
           path: msvc-win.tgz
           retention-days: 1
-  # Off while the C++ front end makes no code for Windows (TODO.md, R24-167): cross compiles
-  # vcc's own sources with v++, whose analysis refuses parts of the C++ library they use.  windows and
-  # judge need it and are skipped with it.  Remove the `if: false` to turn self-hosting back on.
   cross:
     needs: headers
-    if: false
     runs-on: ubuntu-24.04
     container:
       image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ inputs.image }}-amd64

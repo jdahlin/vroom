@@ -111,8 +111,9 @@ int location_describe(const pp::Context *p, uint32_t loc, const char **name,
         return 0;
     }
     off = loc - e->location_base;
-    for (b = off; b > 0 && e->lex_file->src[b - 1] != '\n'; b--)
-        ;
+    /* (from the line table, never the text: a value, which what the file
+       has become must not change) */
+    b = pp::file_line_start_of_offset(e->lex_file, e->skeleton, off);
     *line = pp::location_line(p, loc);
     *col = off - b + 1;
     *name = pp::location_presumed_name(p, static_cast<uint32_t>(e - p->files),
@@ -124,8 +125,12 @@ VPRIV bool location_is_valid(const pp::Context *p, uint32_t loc,
                              const pp::FileEntry **e)
 {
     *e = pp::location_file_entry(p, loc);
-    return *e && loc >= (*e)->location_base &&
-           loc - (*e)->location_base <= (*e)->lex_file->size;
+    if (!*e || loc < (*e)->location_base ||
+        loc - (*e)->location_base > (*e)->lex_file->size)
+        return false;
+    /* (its callers read the text there) */
+    pp::file_text_need(*e);
+    return true;
 }
 
 /* ---------------- what the diagnostics engine asks ---------------- */
@@ -143,6 +148,8 @@ static bool diagnostic_file(const void *context, uint32_t loc,
 
     if (!e)
         return false;
+    /* (a diagnostic quotes its line) */
+    pp::file_text_need(e);
     *file = {.lex_file = e->lex_file,
              .location_base = e->location_base,
              .index = static_cast<uint32_t>(e - p->files),

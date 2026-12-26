@@ -378,10 +378,20 @@ Checked FunctionRules::redeclared_function(const WrittenFunction &written,
     /* [dcl.stc]/6: "each declaration declaring ... the same
        overloading of a function name shall imply the same linkage"
        (one without static keeps the earlier's: [basic.link]/3.1) */
-    if (written.static_ && !earlier.has_internal_linkage())
-        return context.ill_formed(id, "dcl.stc",
-                                  "a static declaration after a "
-                                  "non-static one");
+    if (written.static_ && !earlier.has_internal_linkage()) {
+        if (!context.microsoft_layout())
+            return context.ill_formed(id, "dcl.stc",
+                                      "a static declaration after a "
+                                      "non-static one");
+        /* [impl.msvc]: internal from here on, for the uses before it too
+           (cl's C4211) */
+        context.pedantic_extension(context.location(id),
+                                   "microsoft-redeclare-static",
+                                   "redeclaring non-static '{}' as static is "
+                                   "a Microsoft extension",
+                                   Declaration(earlier));
+        Declaration(earlier).mark_internal(context);
+    }
     /* [basic.def]/1: a redeclaration of the function (its parameters
        are kept: a definition's names are its own) */
     if (Checked merged = merge_default_arguments(context, earlier,

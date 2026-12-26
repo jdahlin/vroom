@@ -1345,6 +1345,8 @@ struct Storage {
         bool initialized_outside = false;
         /* [temp.dep.expr]/3: declared as an array of unknown bound */
         bool completed_array = false;
+        /* Variable::keeps_temporaries */
+        bool keeps_temporaries = false;
         /* Variable::is_initializer_refused */
         bool initializer_refused = false;
         /* [temp.inst]/3: such a member's definition, instantiated */
@@ -1422,6 +1424,9 @@ struct Storage {
     Table<RareFunctionIndex, RareFunctionRecord> rare_functions;
     Table<ParameterIndex, ParameterRecord> parameters;
     Table<VariableRecordIndex, VariableRecord> variables;
+    /* [ext:microsoft_calling_convention]: a type of a __ptr32 pointer was
+       made: what CvQualifiers::narrow stands for */
+    bool narrow_pointers = false;
     /* [ext:microsoft_declspec]: a property: its type and its accessors'
        names (none: not given) */
     struct PropertyRecord {

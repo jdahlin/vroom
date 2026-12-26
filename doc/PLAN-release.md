@@ -7,8 +7,8 @@ user, not the product.
 
 **Scope update (2026-12-08):** 1.0 covers C and C++; the C++ front end is the
 primary focus.  WebAssembly is removed.  Windows x64 is back (2026-12-17): vcc's
-own build with MSVC runs in premerge (`windows.yml`); the jobs that cross-compile and run
-programs for x86_64-pc-windows-msvc (`msvc.yml`) and MinGW-w64 (`win64.yml`) are off.  There is no compile server (vccd is gone;
+own build with MSVC (`windows.yml`) and its self-hosting for x86_64-pc-windows-msvc (`msvc.yml`)
+run in premerge; the jobs for MinGW-w64 (`win64.yml`) are off.  There is no compile server (vccd is gone;
 one may come back on `vbuild`), so G8 is dropped.  The gate criteria for C++, and G5's metric now that every level goes
 through VIR, are to be defined.
 

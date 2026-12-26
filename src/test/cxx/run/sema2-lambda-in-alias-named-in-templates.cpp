@@ -1,4 +1,6 @@
 /* cxx-run-flags: -std=c++20 */
+/* cxx-run-requires: os!=windows */
+/* (a name that is refused there) */
 /* [temp.alias]/2, [expr.prim.lambda.closure]: lambda-expressions of alias
    templates: named with known arguments in a template, through another alias
    or a member alias template, three templates deep, with a static local, a

@@ -122,6 +122,8 @@ LANGUAGE_FEATURE(UnknownReferencesInConstantExpressions, "unknown_references_in_
                  "P2280R4: a reference whose referent is unknown may be named in a constant expression")
 LANGUAGE_FEATURE(RangeForInitStatement, "range_for_init_statement", Cplusplus20, Never,
                  "P0614R1: an init-statement in the range-based for statement")
+LANGUAGE_FEATURE(RangeForTemporaries, "range_for_temporaries", Cplusplus23, Never,
+                 "P2718R0: the temporaries of a for-range-initializer live as long as the loop")
 LANGUAGE_FEATURE(LabelsAnywhere, "labels_anywhere", Cplusplus23, Never,
                  "P2324R2: a label at the end of a compound-statement")
 /* [expr] */

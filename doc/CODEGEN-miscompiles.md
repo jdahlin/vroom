@@ -173,6 +173,40 @@ Template:
 - **Class**: an ABI rule of clang's that the psABI does not state.
 - **Structure**: two classifiers for one ABI, C's and C++'s.
 
+### 2026-12-26 A goto out of a conditional operand leaves its temporaries undestroyed
+- **Symptom**: `c ? f(X(), ({ if (n) goto out; 1; })) : 0`, `c && f(...)`: `X()` was not destroyed when the goto was taken; every
+  level and target.  Found by the review of PR 1694.
+- **Reduced**: `cxx/run/sema2-goto-out-of-conditional-operand.cpp`.
+- **Root cause**: whether an operand's temporaries were made is a flag stored at the operand's end, which the goto never reaches; its own
+  path read the flag before anything had stored it.
+- **Why nothing caught it**: no test left a conditional operand by a goto with a temporary alive.
+- **Fix and test**: the flags are stored on the goto's path too.  The test's output differs without it.
+- **Class**: a fact recorded at the end of a region that has another way out.
+- **Structure**: "what is alive is one list", in the table above.
+
+### 2026-12-25 C++23: the temporaries of a for-range-initializer end before the loop
+- **Symptom**: `for (auto &c : range(X()))`, where `range` returns something that refers to its argument, read a destroyed object in
+  C++23 and later; every level and target.
+- **Reduced**: `cxx/run/sema2-range-for-temporaries.cpp`.
+- **Root cause**: P2718R0 ([class.temporary]/7) was not implemented, though `__cpp_range_based_for` had its value.
+- **Why nothing caught it**: the values of the feature macros are clang's, and no test compares them with what is implemented.
+- **Fix and test**: the range's variable keeps every temporary of its initializer, in lowering and in the constant evaluator; not a
+  parameter object.  The test's output differs without it.
+- **Class**: a feature that is advertised and not implemented.
+- **Structure**: none known.
+
+### 2026-12-25 The temporaries of a default member initializer's list end before the constructor's body
+- **Symptom**: with `H h = {'a'};`, `H` an aggregate with a reference member, the body of a constructor the user wrote read a destroyed
+  temporary; every level and target.
+- **Reduced**: `cxx/run/sema2-default-member-initializer-temporaries.cpp`; found by the review of PR 1685, whose refusal of the form hid it.
+- **Root cause**: each member's initialization ended its temporaries as a full-expression, as a mem-initializer's does.  clang and GCC
+  keep those of a default member initializer's own list, and of the default member initializers of what any list of a member lacks
+  (`a{}`), until the constructor is left.
+- **Why nothing caught it**: the front end refused the program.
+- **Fix and test**: they are extended, in lowering and in the constant evaluator.  The test's output differs without it.
+- **Class**: a rule stated for one of two sources of an initializer and applied to both.
+- **Structure**: none known.
+
 ### 2026-12-25 The temporaries of `T({x})` live too long
 - **Symptom**: `H h({'a'});` and `H h = H({'a'});` of an aggregate with a reference member destroyed the temporary at the end of `h`'s scope,
   not of the declaration; every level and target.

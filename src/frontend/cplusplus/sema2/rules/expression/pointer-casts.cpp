@@ -323,7 +323,7 @@ Analysed<Expression> ExpressionRules::pointer_integer_cast(Location at, Type to,
         return new (context) ConversionExpression(
             at, value, result, ConversionKind::IntegralToPointer, kinds);
     const bool loses =
-        context.layout(result)->size < context.pointer_layout().size;
+        context.layout(result)->size < context.layout(value.type())->size;
     /* ([impl.clang]: a warning with -fms-extensions) */
     if (result.representation() == FundamentalType::Bool ||
         (loses && !context.microsoft_extensions()))

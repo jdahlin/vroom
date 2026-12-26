@@ -6,6 +6,7 @@
  * so the internal error VBUG reports comes back here; no record is
  * allocated to reach the end of a table's positions.  ctest sema2-model-test.
  */
+#include "port/intern.h"
 #include <array>
 #include <bit>
 #include <setjmp.h>
@@ -936,6 +937,32 @@ void anothers_function_asked(TwoAnalyses &two)
 } // namespace
 } // namespace cplusplus::sema2
 
+/* DeclaredNames::release: what the unit declared is forgotten, and the
+   table is one to declare in again */
+static void released_names_check()
+{
+    using cplusplus::DeclaredNames;
+    using cplusplus::NameKind;
+    uint32_t f = port::intern_cstr("released_f");
+    uint32_t g = port::intern_cstr("released_g");
+    cplusplus::OwnedObject<DeclaredNames> table;
+    DeclaredNames &names = *table;
+    names.declare(f, NameKind::Function);
+    for (int i = 0; i < 40; i++) {
+        names.enter(cplusplus::ScopeKind::Block);
+        names.declare(g, NameKind::Other);
+    }
+    VCHECK(names.lookup_unqualified(f) == NameKind::Function);
+    VCHECK(names.lookup_unqualified(g) == NameKind::Other);
+    names.release();
+    VCHECK(names.current() == DeclaredNames::global_namespace);
+    VCHECK(names.lookup_unqualified(f) == NameKind::NotDeclared);
+    VCHECK(names.lookup_unqualified(g) == NameKind::NotDeclared);
+    names.declare(g, NameKind::Other);
+    VCHECK(names.lookup_unqualified(g) == NameKind::Other);
+    VCHECK(names.lookup_unqualified(f) == NameKind::NotDeclared);
+}
+
 int main()
 {
     using namespace cplusplus::sema2;
@@ -1025,6 +1052,7 @@ int main()
            "the instance of another context's pattern");
     expect(fails(analyses, anothers_function_asked), true,
            "the instance in another context's function");
+    released_names_check();
     printf("sema2-model-test: %d failures\n", failures);
     return failures != 0;
 }

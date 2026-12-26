@@ -1,7 +1,7 @@
 // [over.match.class.deduct]: a guide's parameter of non-deduced type takes
 // an argument by a user-defined conversion, as a function template's does
 // (LLVM's ArrayRef(base() + off, EShdr->sh_size), a packed endian integer).
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 template <class T> struct AR {
   AR(const T *d, size_t n) : d(d), n(n) {}
   template <size_t N> AR(const T (&a)[N]) : d(a), n(N) {}

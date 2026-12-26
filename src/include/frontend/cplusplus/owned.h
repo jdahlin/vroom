@@ -388,12 +388,18 @@ template <typename T, typename Index = size_t> class OwnedObjects
     {
         if (process_ends_after_job)
             return;
+        release();
+    }
+    /* every object destroyed now, before the owner: none is left */
+    void release()
+    {
         for (size_t i = pointers.size(); i-- > 0;) {
             if (!pointers[i])
                 continue;
             pointers[i]->~T();
             heap_free(pointers[i]);
         }
+        pointers = {};
     }
     OwnedObjects(const OwnedObjects &) = delete;
     OwnedObjects &operator=(const OwnedObjects &) = delete;

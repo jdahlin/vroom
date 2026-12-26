@@ -1,7 +1,8 @@
 /* cxx-run-flags: -std=c++20 -Wno-dangling */
 /* T({x}) of an aggregate copies the object that the constructor's parameter
    is bound to: what a reference in that is bound to ends with the
-   full-expression ([class.temporary]/6.9), where T{x}'s lives on */
+   full-expression ([class.temporary]/6.9).  A variable's own list {x} makes
+   it live as long as the variable */
 extern "C" int printf(const char *, ...);
 
 struct Loud {

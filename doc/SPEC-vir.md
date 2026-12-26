@@ -743,7 +743,7 @@ argument groups. A group is two words:
 - word 0: `kind` (bits 0-3), `n` pieces (4-7), four piece classes of 4 bits
   each (8-23; pieces 4 to 7 have the class of piece 3), flags (24-31: bit 0
   unnamed/variadic argument, bit 1 a result on the x87 stack, 7.6.3,
-  bit 2 one piece, the second word of its object, whose first is padding);
+  bit 2 one piece, the second word of its object, whose first is padding: `pad:int`);
 - word 1: for memory kinds, `size` (bits 0-27) and log2 `align` (28-31).
 
 | Kind | Meaning | Values in a `call`, `ret` or `param` |
@@ -841,7 +841,7 @@ unit      = "vir" INT NL "target" TARGET NL { decl } .
 TARGET    = "x86_64-linux" | "arm64-linux" | "arm64-darwin" .
 decl      = sigdecl | asmdecl | datadecl | externdecl | func .
 sigdecl   = "sig" SIG "=" "(" [ group { "," group } [ "," "..." ] ] ")" "->" group NL .
-group     = "none" | "empty" | piece { ":" piece } | "mem" INT "align" INT | "sret" .
+group     = "none" | "empty" | [ "pad" ":" ] piece { ":" piece } | "mem" INT "align" INT | "sret" .
 piece     = "int" | "f32" | "f64" .
 asmdecl   = "asm" ASM STRING "outs" "(" [ strs ] ")" "ins" "(" [ strs ] ")"
             "clobber" "(" [ strs ] ")" [ "labels" INT ] NL .

@@ -17,8 +17,8 @@ C++ analysis, which is deleted; with it a self-hosted `v++` was made (last at co
 What is left is in TODO.md, R24-167.
 The stages below record what was done then.
 
-This extends the MinGW target in [PLAN-win64.md](PLAN-win64.md).  In CI only the header check runs: the
-cross, run and judge jobs of `msvc.yml` are `if: false`.  `windows.yml` tests something else, vcc built by MSVC
+This extends the MinGW target in [PLAN-win64.md](PLAN-win64.md).  `msvc.yml` compiles vcc's own
+sources with v++ in CI, links and runs them (below).  `windows.yml` tests something else, vcc built by MSVC
 ([PLAN-msvc-host.md](PLAN-msvc-host.md)).  Scripts named below that are not in `src/scripts/` are in the git history.
 
 ## Stages
@@ -146,14 +146,15 @@ tests of `src/test/common` and `src/test/port` there (`src/scripts/msvc-unit-tes
   `vcc` linking MSVC executables itself (vlink takes link.exe's command line since M3; the driver does not call it yet), the harnesses that need
   Python, clang or POSIX tools on Windows.
 
-## CI on a Windows runner (`.github/workflows/msvc.yml`, status 2026-12-13: written, first run pending)
+## CI on a Windows runner (`.github/workflows/msvc.yml`)
 
-Status 2026-12-21: `cross`, `windows` and `judge` are `if: false` while sema2
-replaces the C++ front end's analysis: v++ refused libc++'s `zip_view` in
-vcc's own sources (a noexcept-specifier naming a later member).  `headers`
-still runs.  Turn them back on when sema2 compiles vcc's sources.
+Status 2026-12-26: all of its jobs run again, with sema2 (they were off from 2026-12-21).  All 818 sources compile and
+`vxx-self.exe` links with no symbol missing.  Under Wine it compiles the selected programs of `cxx/run`, and they pass; of
+all 3396 selectable ones, compiled on Linux at the job's flags and linked by lld-link, one fails, on a function that Wine
+does not have (`csqrtl`).  A new program shifts the selection, so run them all after changing one:
+`vtest --msvc-run emit TGZ -n 1000000`.
 
-Three jobs in `premerge.yml` (and `gate`'s needs), the same scripts as the local VM flow:
+Its jobs run in `premerge.yml`, the same scripts as the local VM flow:
 
 1. `headers` (windows-2025): `src/scripts/msvc-export-headers.ps1 -Out` copies the first five of vcvars' INCLUDE directories
    (MSVC, its VS include, UCRT, um, shared) into a one-day artifact (never committed: not redistributable).  The job
@@ -172,7 +173,6 @@ The scripts take `-Work/-Archive/-Root/-Self` (defaults: the VM's paths) and fin
 
 There is no list of known failures: any result but `PASS` fails the job.  The selection is the `cxx-run` suite's: a program whose values
 are the Microsoft ABI's has a twin in `src/test/cxx/run-msvc`, one the target has no form of says `cxx-run-requires: os!=windows`.
-On 2026-12-16 all 2504 selectable programs passed under Wine, compiled with the job's flags and linked with lld-link.
 
 Not covered by CI: `-n 150` of the 2350 programs (the VM runs all), the EH/interop tests that need cl.exe-built
 objects (`vcc-msvc-throw.py`, `vcc-msvc-interop.py`: cl.exe is on the runner, not yet driven), the diagnostics
@@ -208,7 +208,7 @@ entry of a pad is `seh-pad.S`).  A frame needs nothing else of the frames around
   does not (TODO.md R24-172).
 
 Checked by hand under Wine, at `-O0` to `-O2`: the programs of `cxx/run` that throw; three files, each by v++ or cl, in all 27
-mixes; the records of 30 types against cl's.  In the tree: `cxx/run` (on Linux; the Windows jobs of `msvc.yml` are off),
+mixes; the records of 30 types against cl's.  In the tree: `cxx/run` (on Linux, and a selection in the Windows jobs of `msvc.yml`),
 `asm-shape/x64-msvc-exceptions.cpp`, and `test/runtime/seh-handler-test.c`, the handler itself on Linux against a stand-in
 for the unwinder.  Not tried: `/MDd`, and exceptions between DLLs.
 

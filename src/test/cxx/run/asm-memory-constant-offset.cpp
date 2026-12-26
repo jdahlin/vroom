@@ -3,7 +3,7 @@
 extern char bytes[8];
 char bytes[8];
 struct Pair {
-    long first, second;
+    long long first, second;
 } pair = {1, 2};
 int called;
 int count()
@@ -11,9 +11,9 @@ int count()
     return called++;
 }
 #if defined(__x86_64__)
-static long far(char *at)
+static long long far(char *at)
 {
-    return reinterpret_cast<long>(at) - reinterpret_cast<long>(bytes);
+    return reinterpret_cast<long long>(at) - reinterpret_cast<long long>(bytes);
 }
 #endif
 int main()
@@ -32,7 +32,7 @@ int main()
     asm("leaq %1, %0" : "=r"(at) : "m"(bytes[(count(), static_cast<unsigned short>(0xfff0))]));
     if (far(at) != 0xfff0)
         return 4;
-    long value = 0;
+    long long value = 0;
     Pair local = {3, 4};
     asm("movq %H1, %0" : "=r"(value) : "m"(pair));
     if (value != 2)

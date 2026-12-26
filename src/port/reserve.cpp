@@ -42,6 +42,16 @@ static void vaddress_malloc_threshold()
 } // namespace port
 #endif
 
+namespace port
+{
+void heap_freed_pages_drop()
+{
+#if defined(__GLIBC__)
+    malloc_trim(0);
+#endif
+}
+} // namespace port
+
 #if defined(__SANITIZE_THREAD__)
 #define VRESERVE_SANITIZED true
 #elif defined(__has_feature)

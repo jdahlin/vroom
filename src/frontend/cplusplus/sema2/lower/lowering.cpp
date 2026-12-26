@@ -33,6 +33,8 @@ Optional<Scalar> Lowering::scalar_of(Type type) const
 {
     /* [ext:clang_atomic]: an atomic value is its T's */
     type = type.atomic_value();
+    if (type.is_narrow_pointer())
+        return none_value;
     /* [basic.fundamental]/14: std::nullptr_t has a pointer's size */
     if (type.as_pointer() || type.as_reference() || type.as_block_pointer() ||
         type.fundamental_type() == FundamentalType::StdNullptrT)
@@ -374,6 +376,8 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
     } else {
         initialize_subobjects(member.of, *this_value, none_value,
                               member.complete, b);
+        /* (the temporaries the default member initializers keep) */
+        destroy_live(0, live.size(), b);
     }
     (void)finish_void_body(member.of.where(), built, b);
 }
@@ -1299,6 +1303,11 @@ void Lowering::automatic_variable(Variable v, FunctionBuilder &b)
         b.fill(slot, scalar_bytes(*scalar), 0, scalar_bytes(*scalar));
     if (auto initializer = v.initializer())
         initialize(v.type(), *initializer, slot, !v.is_copied_array(), b);
+    /* (a parameter object is no temporary) */
+    if (v.keeps_temporaries())
+        for (uint32_t i = mark; i < live.size(); i++)
+            live[i].extended = live[i].extended ||
+                               (!live[i].unwinding_only && !live[i].parameter);
     if (v.is_copied_array())
         copied_array = mark;
     else
@@ -1503,6 +1512,7 @@ void Lowering::initialize_base(Class of, Class base, Value at,
     if (!initializer)
         initializer = of.base_construction_in(base, constructor);
     uint32_t mark = live.size();
+    Restore<Optional<Expression>> from(constructing_from, initializer);
     if (initializer)
         initialize_object(*initializer, at, false, b, subobject);
     else
@@ -1551,7 +1561,6 @@ void Lowering::initialize_subobjects(Class c, Value at,
     /* (Microsoft's: one constructor, told which it is, and so what an
        exception destroys) */
     Optional<codegen::gen::Label> others;
-    Optional<Value> made_here;
     OwnedArray<Value> places;
     for (Class base : order)
         places.append(
@@ -1559,12 +1568,6 @@ void Lowering::initialize_subobjects(Class c, Value at,
     uint32_t first_virtual = live.size();
     if (most_derived) {
         complete = true;
-        if (guards_parts()) {
-            made_here = b.slot(1, 1);
-            b.store({.address = *made_here, .scalar = Scalar::Bool, .align = 1},
-                    b.compare(codegen::gen::Compare::Ne, *most_derived,
-                              b.integer(vir::Type::I32, 0), false));
-        }
         others = b.label();
         codegen::gen::Label whole = b.label();
         b.branch_if(b.compare(codegen::gen::Compare::Ne, *most_derived,
@@ -1581,12 +1584,13 @@ void Lowering::initialize_subobjects(Class c, Value at,
                             constructor, false, b);
     }
     if (others) {
-        b.branch(*others);
+        (void)flag_conditional_temporaries(first_virtual, b);
+        codegen::gen::Label joined = b.label();
+        b.branch(joined);
         b.place(*others);
-        for (uint32_t i = first_virtual; i < live.size(); i++) {
-            live[i].flag = made_here;
-            live[i].node = 0;
-        }
+        clear_conditional_flags(first_virtual, live.size(), b);
+        b.branch(joined);
+        b.place(joined);
     }
     for (BaseClass base : c.bases()) {
         if (base.virtual_)
@@ -1633,8 +1637,11 @@ void Lowering::initialize_members(Class c, Value at,
         if (found->by_default)
             this_value = at;
         Type type = member.type();
+        Restore<Optional<Expression>> from(constructing_from,
+                                           found->initializer);
         if (found->initializer)
-            initialize_member(member, *found->initializer, place, false, b);
+            initialize_member(member, *found->initializer, place,
+                              found->keeps_temporaries(), b);
         else
             default_initialize(type, place, b);
         this_value = object;
@@ -2110,7 +2117,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     abi_signature(shape, abi);
     if (abi.described != Described::Whole) {
         refuse(e.where(), "abi:calls", "lowering a call of this signature");
-        return b.integer(vir::Type::I32, 0);
+        return no_value(e.type(), b);
     }
     bool has_result = abi.has_result;
     Passed &result = abi.result;
@@ -2278,7 +2285,7 @@ void Lowering::pass_argument(Expression argument, Type type, const Passed &p,
                      .unwinding_only = true,
                      .argument = true});
     else if (p.by_address && !trivially_destructible(type))
-        live.append({.of = type, .at = object});
+        live.append({.of = type, .at = object, .parameter = true});
     if (p.by_address)
         object = b.to_piece(object, Scalar::Ptr);
     append_pieces(object, type, p, arguments, b);
@@ -2502,6 +2509,12 @@ Symbol Lowering::function_symbol(Function f)
     if (auto builtin = f.builtin_descriptor();
         builtin && !f.symbol_attributes().asm_label) {
         const char *library = builtin->library;
+        /* ([impl.clang]: Microsoft's library has these two inline, in
+           <math.h>, and a long double there is a double) */
+        if (context.microsoft_layout() && !strcmp(library, "ceill"))
+            library = "ceil";
+        else if (context.microsoft_layout() && !strcmp(library, "floorl"))
+            library = "floor";
         Symbol made = back_end.library_function(library);
         symbols[f.index()] = made;
         return made;
@@ -2780,7 +2793,7 @@ Value Lowering::loaded(Expression e, FunctionBuilder &b)
     Optional<Scalar> scalar = scalar_of(e.type());
     if (!scalar) {
         refuse(e.where(), "conv.lval", "reading an object of this type");
-        return b.integer(vir::Type::I32, 0);
+        return no_value(e.type(), b);
     }
     /* [basic.def.odr]/4: o.v, v a static data member usable in constant
        expressions, needs no object v */

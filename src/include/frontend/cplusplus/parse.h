@@ -561,6 +561,10 @@ class DeclaredNames
     DeclaredNames();
     DeclaredNames(const DeclaredNames &) = delete;
     DeclaredNames &operator=(const DeclaredNames &) = delete;
+    /* everything declared is forgotten and its memory freed, as when it
+       was made: when the translation unit is parsed (the analysis has its
+       own lookup) */
+    void release();
     void share_from(const DeclaredNames &base)
     {
         scopes.copy_on_access(base.scopes, [](Scope &dst, const Scope &src) {
@@ -868,6 +872,8 @@ class DeclaredNames
     bool declared_since(ScopeIndex region, size_t count, uint32_t name) const;
 
   private:
+    /* the global namespace, made */
+    void start();
     struct Declaration {
         uint32_t name;
         NameKind kind;
