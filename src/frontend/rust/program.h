@@ -332,6 +332,8 @@ class Program
     /* a function is checked that is not made: `()` stands for each T, though it
        has not T's bounds, so no type of it has a layout */
     bool is_for_any = false;
+    /* `type A<T> = <T as B>::C`: what it asks for is asked where it is used */
+    bool is_of_alias = false;
     Environment environment_of(Type *definition);
     SignatureTypes signature_of(Type *definition);
     /* a trait's function as the impl for its Self has it, or itself (its

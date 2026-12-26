@@ -12,12 +12,30 @@
 namespace rust
 {
 
-/* the types that `dyn A<B = C>` gives have what A asks of its B */
+/* trait A: B<name = C>, or a supertrait of A's is so */
+static bool says_type(Unit &unit, const Trait &of, Name name, uint32_t nested)
+{
+    constexpr uint32_t deepest = 20;
+    for (const Path *super : of.supertraits) {
+        for (const TypeBinding &b : super->last().bindings)
+            if (b.name == name && b.type)
+                return true;
+        const Trait *t = unit.trait_of_path(*super);
+        if (t && nested < deepest && says_type(unit, *t, name, nested + 1))
+            return true;
+    }
+    return false;
+}
+
+/* the types that `dyn A<B = C>` gives have what A asks of its B.  (it is not
+   asked of one that A gives itself) */
 bool Checker::check_object(Location at, Type *t)
 {
     const List<ObjectType> names = program.object_types(*t->trait);
     const TraitRef principal = program.principal_of(*t, t);
     for (uint32_t i = 0; i < names.count; i++) {
+        if (says_type(unit, *t->trait, names[i].name, 0))
+            continue;
         Type *given = t->arguments[t->trait->generics.count + i];
         const TraitRef owner = program.owner_of(principal, names[i]);
         const Environment of{.outer = owner.trait->generics,
@@ -26,10 +44,8 @@ bool Checker::check_object(Location at, Type *t)
                              .self = t,
                              .trait = owner,
                              .module = owner.trait->module};
-        /* (`type A: B<Self> where Self: Sized` is not the object's) */
         for (const Alias *declared : owner.trait->types)
-            if (declared->name == names[i].name &&
-                !unit.asks_size(declared->generics, unit.intern("Self")))
+            if (declared->name == names[i].name)
                 for (const Path *bound : declared->bounds) {
                     Unmet missing;
                     if (program.bound_holds(*bound, given, of, missing))
@@ -322,7 +338,9 @@ void Checker::check_trait(Trait &t)
     for (const Alias *a : t.types) {
         for (const Path *bound : a->bounds) {
             Type *any = nullptr;
-            if (a->generics.empty() && a->generics.lifetimes.empty())
+            /* (`where Self: Sized`: B<Self> may be asked for) */
+            if (a->generics.empty() && a->generics.lifetimes.empty() &&
+                !unit.asks_size(a->generics, unit.intern("Self")))
                 any = program.associated_type(in.trait, {.name = a->name});
             if (!any)
                 break;
@@ -771,9 +789,11 @@ void Checker::check_all_given(const Impl *i)
 void Checker::check_alias(const Alias &a)
 {
     program.is_for_any = true;
+    program.is_of_alias = true;
     Environment in{.module = a.module};
     program.open_generics(a.generics, in);
     static_cast<void>(program.convert(*a.type, in));
+    program.is_of_alias = false;
     program.scope = nullptr;
     program.is_for_any = false;
 }

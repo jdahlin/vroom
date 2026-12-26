@@ -720,6 +720,8 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
                     is_named = is_named || a->name == last.name;
             if (is_named && !self->has_unknown &&
                 satisfies(wanted, false) == Match::None) {
+                if (is_of_alias)
+                    return types.unknown();
                 const Name name = wanted.trait->name;
                 unit.error(path.as_trait->last().at, "E0277",
                            "the trait bound `%s: %.*s` is not satisfied",

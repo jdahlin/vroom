@@ -83,6 +83,8 @@ void Program::object_supers(Type *object, OwnedArray<TraitRef> &out)
         add_supers(principal_of(*object, object), out);
 }
 
+/* (an object, which has no size, has no `type A where Self: Sized`; one with
+   parameters makes the trait no object's at all) */
 List<ObjectType> Program::object_types(const Trait &of)
 {
     OwnedArray<ObjectTrait> all;
@@ -90,8 +92,10 @@ List<ObjectType> Program::object_types(const Trait &of)
     OwnedArray<ObjectType> found;
     for (uint32_t i = 0; i < all.size(); i++)
         for (const Alias *a : all[i].trait->types)
-            found.push_back(
-                {.trait = all[i].trait, .name = a->name, .number = i});
+            if (a->generics.empty() && a->generics.lifetimes.empty() &&
+                !unit.asks_size(a->generics, unit.intern("Self")))
+                found.push_back(
+                    {.trait = all[i].trait, .name = a->name, .number = i});
     return unit.pool.list(found);
 }
 
@@ -111,15 +115,18 @@ TraitRef Program::owner_of(const TraitRef &from, const ObjectType &which)
 const Trait *Program::type_owner(const Trait &of, Name name)
 {
     const Trait *owner = nullptr;
-    for (const ObjectType &t : object_types(of)) {
-        if (t.name != name)
-            continue;
-        if (t.trait == &of)
-            return &of;
-        if (owner && owner != t.trait)
-            return nullptr;
-        owner = t.trait;
-    }
+    OwnedArray<ObjectTrait> all;
+    collect_traits(unit, of, all);
+    for (const ObjectTrait &t : all)
+        for (const Alias *a : t.trait->types) {
+            if (a->name != name)
+                continue;
+            if (t.trait == &of)
+                return &of;
+            if (owner && owner != t.trait)
+                return nullptr;
+            owner = t.trait;
+        }
     return owner;
 }
 
@@ -370,6 +377,8 @@ void Program::require_dispatched(const Trait &of, Location at)
             which = f;
         }
     }
+    if (is_of_alias)
+        return;
     if (which)
         unit.error(at, "E0038",
                    "the trait `%.*s` is not dyn compatible: its function "
@@ -461,13 +470,6 @@ Type *Program::converted_object(const TypeSyntax &syntax, const Environment &in)
                 found = convert(*binding.type, in);
         if (!found)
             found = bound_by_super(from, t, owner);
-        /* (an object, which has no size, has none of that name; one with
-           parameters makes the trait no object's at all) */
-        for (const Alias *a : t.trait->types)
-            if (!found && a->name == name &&
-                (!a->generics.empty() || !a->generics.lifetimes.empty() ||
-                 unit.asks_size(a->generics, unit.intern("Self"))))
-                found = types.unit_type;
         if (!found) {
             unit.error(principal->last().at, "E0191",
                        "the value of the associated type `%.*s` in `%.*s` must "

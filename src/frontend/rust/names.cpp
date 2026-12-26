@@ -246,7 +246,7 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
         /* reference.paths.qualifiers.global-root.edition2018: until then from
            the crate's root, and only what that does not have is a crate */
         const Definitions *crate = crate_named(path.scope, first);
-        if (path.scope->edition == 2015) {
+        if (edition_at(path.at, *path.scope) == 2015) {
             const Definitions *own = definitions(path.scope->root(), first);
             if (!crate || (own && own->has(namespace_at(0, segments, n))) ||
                 is_undecided(*this, path)) {

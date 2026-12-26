@@ -1458,7 +1458,9 @@ void Checker::finish_cast(Expression *e)
     if (from.is(Type::Kind::Pointer) && to.is(Type::Kind::Pointer)) {
         const Type *has = program.unsized_tail(from.element);
         const Type *wants = program.unsized_tail(to.element);
-        if (has && wants && has->is(Type::Kind::Object))
+        /* (one of auto traits alone may become any other) */
+        if (has && wants && has->is(Type::Kind::Object) && has->trait &&
+            wants->trait)
             for (const Trait *one : wants->autos)
                 if (!program.object_has(*has, *one)) {
                     unit.error(e->at, "E0804",
