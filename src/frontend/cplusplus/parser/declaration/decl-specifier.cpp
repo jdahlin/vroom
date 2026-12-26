@@ -639,10 +639,13 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                 return 0;
             continue;
         }
+        /* (an extension's keyword is looked up once for the tests below) */
+        ExtensionKeyword extension = extension_keyword_of(peek());
         /* [ext:gnu_restrict] a cv-qualifier ([dcl.decl]) */
-        if (accept(ExtensionKeyword::Restrict) ||
-            accept(ExtensionKeyword::Unaligned) ||
-            accept(ExtensionKeyword::Nullability))
+        if (extension != ExtensionKeyword::None &&
+            (accept(ExtensionKeyword::Restrict) ||
+             accept(ExtensionKeyword::Unaligned) ||
+             accept(ExtensionKeyword::Nullability)))
             continue;
         /* [ext:clang_ptrauth_qualifier] */
         if (at_ptrauth_qualifier()) {
@@ -658,7 +661,8 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
          *     storage-class-specifier:
          *         __thread
          */
-        if (!type_specifiers_only && at(ExtensionKeyword::C11ThreadLocal)) {
+        if (!type_specifiers_only &&
+            extension == ExtensionKeyword::C11ThreadLocal) {
             other_specifier = position;
             has_other_specifier = true;
             add_token();
@@ -792,7 +796,7 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                 return 0;
             facts.type_region = last_type_region;
             facts.has_defining_type_specifier = true;
-        } else if (at(ExtensionKeyword::TypeTransformation)) {
+        } else if (extension == ExtensionKeyword::TypeTransformation) {
             /* [ext.clang] a simple-type-specifier */
             if (facts.has_defining_type_specifier)
                 break;
@@ -800,15 +804,15 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
             if (failed())
                 return 0;
             facts.has_defining_type_specifier = true;
-        } else if (at(ExtensionKeyword::Atomic) &&
+        } else if (extension == ExtensionKeyword::Atomic &&
                    !at(PreprocessingOpOrPunc::LeftParenthesis, 1)) {
             /* [ext:clang_atomic] C's atomic type qualifier, not a
                defining-type-specifier */
             add_token();
             facts.count++;
             continue;
-        } else if (at(ExtensionKeyword::Atomic) ||
-                   at(ExtensionKeyword::BitInt)) {
+        } else if (extension == ExtensionKeyword::Atomic ||
+                   extension == ExtensionKeyword::BitInt) {
             /* [ext:clang_atomic], [ext:clang_bit_int] a
                simple-type-specifier; signed or unsigned _BitInt(N) is one
                ([ext:clang_bit_int]) */
@@ -823,7 +827,7 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
             if (failed())
                 return 0;
             facts.has_defining_type_specifier = true;
-        } else if (at(ExtensionKeyword::Typeof)) {
+        } else if (extension == ExtensionKeyword::Typeof) {
             /* [ext:gnu_typeof] a simple-type-specifier */
             if (facts.has_defining_type_specifier)
                 break;
@@ -831,19 +835,19 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
             if (failed())
                 return 0;
             facts.has_defining_type_specifier = true;
-        } else if (at(ExtensionKeyword::Int128) ||
-                   at(ExtensionKeyword::Int64)) {
+        } else if (extension == ExtensionKeyword::Int128 ||
+                   extension == ExtensionKeyword::Int64) {
             /* [ext:gnu_int128], [ext:microsoft_type_keywords] a simple-type-specifier */
             add_token();
             facts.has_defining_type_specifier = true;
-        } else if (at(ExtensionKeyword::Float128) ||
-                   at(ExtensionKeyword::Float16) ||
-                   at(ExtensionKeyword::Bfloat16) ||
-                   at(ExtensionKeyword::Fp16)) {
+        } else if (extension == ExtensionKeyword::Float128 ||
+                   extension == ExtensionKeyword::Float16 ||
+                   extension == ExtensionKeyword::Bfloat16 ||
+                   extension == ExtensionKeyword::Fp16) {
             /* [ext:gnu_float128], [ext:clang_float16] a simple-type-specifier */
             add_token();
             facts.has_defining_type_specifier = true;
-        } else if (at(ExtensionKeyword::Complex)) {
+        } else if (extension == ExtensionKeyword::Complex) {
             /* [ext:gnu_complex] a modifier of float and double, as signed
                is of int; what it combines with is analysis's */
             add_token();
