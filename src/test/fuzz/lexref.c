@@ -27,6 +27,8 @@
 #define identifier_escape_length vlex_identifier_escape_length_ref
 #define file_identifier_characters vlex_identifier_characters_ref
 #define dialect_characters vlex_dialect_characters_ref
-#define thread_tokens_release vlex_tokens_release_ref
+#define cache_contents_release vlex_contents_release_ref
+#define contents_given_back vlex_contents_given_back_ref
+#define file_bytes_restore vlex_bytes_restore_ref
 #define file_tokens_restore vlex_tokens_restore_ref
 #include "../../frontend/lex/lex.cpp"

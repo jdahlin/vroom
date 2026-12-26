@@ -290,6 +290,32 @@ uint32_t intern_copy(const char *s, size_t len)
     return common::vintern(d, len, h);
 }
 
+size_t intern_spellings_keep(bool (*leaving)(const char *s))
+{
+    size_t moved = 0;
+    port::mutex_lock(&table_lock);
+    uint32_t count =
+        std::atomic_load_explicit(&nent, std::memory_order_relaxed);
+    for (uint32_t id = 1; id < count; id++) {
+        common::Vident &e = common::intern_ents[id];
+        if (!leaving(e.s))
+            continue;
+        size_t off = std::atomic_fetch_add(
+            &copy_used, (e.len + 16) & ~static_cast<size_t>(7));
+        if (off + e.len + 16 > COPY_MAX) {
+            port::mutex_unlock(&table_lock);
+            common::intern_full();
+        }
+        memcpy(copy_buf + off, e.s, e.len);
+        /* (a lookup on another thread reads the old spelling or this one:
+           the same bytes) */
+        std::atomic_ref(e.s).store(copy_buf + off, std::memory_order_release);
+        moved += e.len;
+    }
+    port::mutex_unlock(&table_lock);
+    return moved;
+}
+
 uint32_t intern_cstr(const char *s)
 {
     std::array<char, 80> b = {0};

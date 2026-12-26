@@ -25,6 +25,8 @@ VPRIV const pp::FileEntry *location_file_entry(const pp::Context *p,
                 .lex_file) /* a dependency-only entry (pp_dependency_add) */
         lo--;
     if (p->file_count) {
+        /* (every reader of a location's text comes through here) */
+        lex::file_bytes_need(p->files[lo].lex_file);
         return &p->files[lo];
     }
     return nullptr;

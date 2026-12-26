@@ -263,6 +263,7 @@ VPRIV uint32_t file_line_of_offset(const lex::File *f, const pp::Skeleton *cfi,
     if (!l) {
         uint32_t *z = nullptr, c = 0;
 
+        lex::file_bytes_need(f);
         const char *end = f->src + f->size;
         for (const char *p = f->src;
              (p = static_cast<const char *>(

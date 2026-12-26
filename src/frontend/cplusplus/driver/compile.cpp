@@ -353,11 +353,12 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
     Reporter reporter(p, tokens.files);
     reporter.messages(diagnostics);
 
-    /* the preprocessor read its last file: what the lexer keeps for the
-       jobs after this one is given back when there are none (a twelfth of
-       what the analysis of a large unit then peaks at) */
+    /* the preprocessor read its last file: what the lexer keeps of every
+       file for the jobs after this one is given back when there are none
+       (an eighth of what the analysis of a large unit then peaks at); a
+       diagnostic's line and a location's line number read a file again */
     if (process_ends_after_job)
-        lex::thread_tokens_release();
+        lex::cache_contents_release();
 
     /* 2: the analysis */
     sema2::Analysis analysis(

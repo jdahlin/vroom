@@ -1,6 +1,7 @@
-/* tokens-release-test: lex::thread_tokens_release gives a cached file's
-   tokens back and lex::file_tokens_restore lexes them again, the same; a
-   file lexed after the release is not touched.  The files to read are the
+/* tokens-release-test: lex::cache_contents_release gives a cached file's
+   bytes and tokens back, lex::file_bytes_need reads the bytes again and
+   lex::file_tokens_restore lexes the tokens again, the same; a file lexed
+   after the release is not touched.  The files to read are the
    arguments: two, the first with pages of tokens. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,13 +36,28 @@ int main(int argc, char **argv)
     if (!before)
         return fail("out of memory");
     memcpy(before, first->tok, bytes);
+    auto *text = static_cast<char *>(malloc(first->size));
+    if (!text)
+        return fail("out of memory");
+    memcpy(text, first->src, first->size);
     /* not given back: restoring changes nothing */
     const lex::Token *at = first->tok;
     lex::file_tokens_restore(first);
     if (first->tok != at)
         return fail("tokens that were not given back were lexed again");
 
-    lex::thread_tokens_release();
+    lex::cache_contents_release();
+    /* its bytes went too, and are read again from the file */
+    const char *text_at = first->src;
+    lex::file_bytes_need(first);
+    if (first->src == text_at)
+        return fail("the first file's bytes were not given back");
+    if (memcmp(text, first->src, first->size) != 0)
+        return fail("the bytes read again differ");
+    text_at = first->src;
+    lex::file_bytes_need(first);
+    if (first->src != text_at)
+        return fail("bytes that are there were read a second time");
     const lex::File *second = lex::file_get(argv[2], strlen(argv[2]));
     if (!second || second->ntok < 16)
         return fail("the second file is not read");
@@ -64,7 +80,7 @@ int main(int argc, char **argv)
         return fail("restored tokens were lexed a second time");
     /* a second release takes the second file's and the restored ones; a
        code generation worker prints a diagnostic on its own thread */
-    lex::thread_tokens_release();
+    lex::cache_contents_release();
     const lex::Token *second_at = second->tok;
     at = first->tok;
     port::OwnedThread worker(restore_elsewhere, first);
@@ -74,6 +90,9 @@ int main(int argc, char **argv)
     lex::file_tokens_restore(second);
     if (memcmp(before, first->tok, bytes) != 0 || second->tok == second_at)
         return fail("the tokens restored after a second release differ");
+    if (memcmp(text, first->src, first->size) != 0)
+        return fail("the bytes after a second release differ");
+    free(text);
     free(before);
     puts("tokens-release-test: ok");
     return 0;

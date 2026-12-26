@@ -18,6 +18,7 @@
  * the preprocessor compares identifiers by id.
  */
 #include <stdbool.h>
+#include <atomic>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -202,15 +203,26 @@ const lex::File *file_identifier_characters(const lex::File *f,
  * f itself when it has none in a name or number */
 const lex::File *file_dollars_split(const lex::File *f);
 void cache_flush(); /* only with no lookups in flight */
-/* The token arrays of the files this thread lexed for the cache, given back
-   to the system: their bytes stay.  For a process that reads no file again
-   (its one translation unit is preprocessed); a File's tok then reads as
-   zeroes until file_tokens_restore lexes it again, and so do a macro's
-   body and parameter list (frontend/pp), which nothing restores. */
-void thread_tokens_release();
+/* What the cache holds of every file, its bytes and its tokens, given back
+   to the system; the records of the files stay.  For a process that reads
+   no file again (its one translation unit is preprocessed): a File's src
+   and tok then read as zeroes until file_bytes_need and file_tokens_restore
+   make them again, and so do a macro's body and parameter list
+   (frontend/pp), which nothing restores. */
+void cache_contents_release();
+extern std::atomic<bool> contents_given_back;
 /* f's tokens, lexed again (on any thread) when they were given back; the
    caller lets no other thread read f->tok meanwhile */
 void file_tokens_restore(const lex::File *f);
+/* f's bytes, read again from its path when they were given back */
+void file_bytes_restore(const lex::File *f);
+/* before f->src is read where the cache's contents may have been given
+   back: after the translation unit is preprocessed */
+inline void file_bytes_need(const lex::File *f)
+{
+    if (contents_given_back.load(std::memory_order_relaxed)) [[unlikely]]
+        file_bytes_restore(f);
+}
 /* The cache epoch: an answer of an older epoch is checked against the file system once before it is used again. */
 uint32_t vcache_epoch();
 /* A new epoch: files may have changed since the last one (a build ran a generator).  Any time, lookups in flight or not.

@@ -40,6 +40,10 @@ uint32_t intern_long(const char *s, size_t len);
 uint32_t intern_find(const char *s, size_t len, uint32_t hash);
 /* copies s unless interned (for spellings that are not immortal; s readable to s[16]) */
 uint32_t intern_copy(const char *s, size_t len);
+/* before memory that spellings were interned from goes away: every
+   identifier whose spelling `leaving` says is there gets a copy of its own;
+   the bytes copied.  The memory must stay readable until this returns. */
+size_t intern_spellings_keep(bool (*leaving)(const char *s));
 /* vintern_copy of a NUL-terminated string with no padding (< 64 bytes) */
 uint32_t intern_cstr(const char *s);
 uint32_t intern_count();
