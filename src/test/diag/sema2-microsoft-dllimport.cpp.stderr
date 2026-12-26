@@ -29,4 +29,26 @@ sema2-microsoft-dllimport.cpp:18:16: error: constexpr variable 'address' must be
       |                ^         - pointer to 'imported' is not a constant expression
 sema2-microsoft-dllimport.cpp:18:26: note: pointer to 'imported' is not a constant expression
 sema2-microsoft-dllimport.cpp:17:34: note: declared here
-3 warnings and 6 errors generated.
+sema2-microsoft-dllimport.cpp:19:47: error: dllimport cannot be applied to non-inline function definition [ext:microsoft_declspec]
+   19 | template <class T> __declspec(dllimport) void generic(T)
+      |                                               ^
+sema2-microsoft-dllimport.cpp:22:46: error: definition of dllimport data [ext:microsoft_declspec]
+   22 | template <class T> __declspec(dllimport) int variable = 3;
+      |                                              ^
+sema2-microsoft-dllimport.cpp:24:47: error: redeclaration of 'redeclared' cannot add 'dllimport' attribute [ext:microsoft_declspec]
+   23 | template <class T> void redeclared(T);
+      |                         - previous declaration is here
+   24 | template <class T> __declspec(dllimport) void redeclared(T);
+      |                                               ^
+sema2-microsoft-dllimport.cpp:23:25: note: previous declaration is here
+sema2-microsoft-dllimport.cpp:28:12: error: definition of dllimport static field not allowed [ext:microsoft_declspec]
+   26 |     __declspec(dllimport) static int field;
+      |                                      - attribute is here
+   27 | };
+   28 | int Class::field = 3;
+      |            ^
+sema2-microsoft-dllimport.cpp:26:38: note: attribute is here
+sema2-microsoft-dllimport.cpp:31:28: error: invalid operand for inline asm constraint 'i' [ext:gnu_asm_statements]
+   31 |     __asm__("# %0" : : "i"(&imported));
+      |                            ^
+3 warnings and 11 errors generated.

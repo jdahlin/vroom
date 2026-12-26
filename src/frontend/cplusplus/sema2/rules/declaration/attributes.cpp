@@ -1884,6 +1884,9 @@ Checked same_import(Context &context, Declaration declared,
         asked.asks(SymbolRequest::Imported) == imported)
         return done;
     auto f = declared.as_function();
+    /* (an explicit specialization says it for itself) */
+    if (f && f->specialization())
+        return done;
     if (!imported) {
         /* (a builtin's first declaration is the compiler's) */
         if (f && f->builtin_descriptor())
@@ -1893,6 +1896,14 @@ Checked same_import(Context &context, Declaration declared,
                                            "'dllimport' attribute",
                                            declared.name());
         context.note(declared.where(), "previous declaration is here");
+        return failed;
+    }
+    /* (clang's words; for cl.exe a warning, and it defines nothing) */
+    if (declared.as_variable() && declared.scope().kind() == ScopeKind::Class) {
+        Failed failed = context.ill_formed(at, "ext:microsoft_declspec",
+                                           "definition of dllimport static "
+                                           "field not allowed");
+        context.note(declared.where(), "attribute is here");
         return failed;
     }
     /* ([impl.clang]: an inline definition is for the calls here) */

@@ -131,6 +131,18 @@ Checked FunctionRules::noreturn_declared(const DeclaratorMeaning &meaning,
     return done;
 }
 
+/* [ext:microsoft_declspec] (clang's words) */
+Checked FunctionRules::import_defined(const DeclaratorMeaning &meaning,
+                                      Function defined)
+{
+    if (!context.is_windows() || defined.is_inline() ||
+        !meaning.effects.symbol.asks(SymbolRequest::Imported))
+        return done;
+    return context.ill_formed(meaning.id, "ext:microsoft_declspec",
+                              "dllimport cannot be applied to non-inline "
+                              "function definition");
+}
+
 /* [dcl.inline]/2: "A function declaration ... with an inline specifier
    declares an inline function" */
 Analysed<Function>

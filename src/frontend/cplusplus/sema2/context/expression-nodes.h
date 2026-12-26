@@ -1341,7 +1341,8 @@ struct ThrowNode : ExpressionNode {
    static type const std::type_info" (`information`): of `identified`, or
    of the dynamic type of `object` when `dynamic` (in a template also an
    `object` whose type is dependent); [ext:microsoft_uuidof] `guid`: in a
-   template, __uuidof of a dependent operand (`information`: const _GUID) */
+   template, __uuidof of a dependent operand (`information`: a dependent
+   type, as what the specialization finds may be ill-formed) */
 struct TypeIdentity : ExpressionNode {
     template <class At>
     TypeIdentity(At at, Type information, Type identified,

@@ -95,6 +95,16 @@ template <class T> bool has_guid(...)
     return false;
 }
 
+/* the operand decides whether sizeof and noexcept of it are valid */
+template <class T> char measured(char (*)[sizeof(__uuidof(T))]);
+template <class T> long measured(...);
+template <class T> char throwing(char (*)[noexcept(__uuidof(T)) + 1]);
+template <class T> long throwing(...);
+static_assert(sizeof(measured<Later>(nullptr)) == 1);
+static_assert(sizeof(measured<None>(nullptr)) == sizeof(long));
+static_assert(sizeof(throwing<Later>(nullptr)) == 1);
+static_assert(sizeof(throwing<None>(nullptr)) == sizeof(long));
+
 struct Object : IUnknown {
     long QueryInterface(const GUID &id, void **out) override
     {
@@ -125,7 +135,7 @@ int main()
     check(&Pointer<Later>::id() == from_data);
     /* the GUID of zeros */
     const GUID &zero = __uuidof(0);
-    check(&zero == &__uuidof(nullptr) && !zero.Data1 && !zero.Data4[7]);
+    check(&zero == &__uuidof(1 - 1) && &zero == &__uuidof(nullptr) && !zero.Data1 && !zero.Data4[7]);
     check(has_guid<Later>(nullptr) && !has_guid<None>(nullptr));
     /* the operand is not evaluated */
     int evaluated = 0;

@@ -511,6 +511,9 @@ class Declaration : public Handle<DeclarationIndex>
     /* [dcl.link]/1: a function or variable declared with C language
        linkage */
     bool has_c_language_linkage() const;
+    /* ... whose symbol is its name ([impl.clang]: an operator function's is
+       mangled all the same) */
+    bool has_c_symbol() const;
     /* [ext:gnu_attributes]: what is asked of a function's or variable's
        symbol */
     SymbolAttributes symbol_attributes() const;

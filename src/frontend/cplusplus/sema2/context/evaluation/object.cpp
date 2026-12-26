@@ -1729,11 +1729,16 @@ Evaluated Evaluator::constant_address(uint64_t bits, Expression at,
    immediate function" one */
 Evaluated Evaluator::constant_member(uint64_t bits, Expression at)
 {
-    if (bits)
-        if (auto f = context.member_of_value(bits).as_function();
-            f && f->constexpr_kind() == ConstexprKind::Consteval)
-            return stated(at, "pointer to a consteval declaration is not a "
-                              "constant expression");
+    if (!bits)
+        return value(bits);
+    auto f = context.member_of_value(bits).as_function();
+    if (f && f->constexpr_kind() == ConstexprKind::Consteval)
+        return stated(at, "pointer to a consteval declaration is not a "
+                          "constant expression");
+    /* (a virtual one's is a thunk of this unit's) */
+    if (f && in_initializer && !f->is_virtual() && context.is_imported(*f))
+        return stated(at, "the address of an imported function is not a "
+                          "constant expression");
     return value(bits);
 }
 

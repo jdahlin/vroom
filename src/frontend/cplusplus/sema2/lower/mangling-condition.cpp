@@ -224,7 +224,7 @@ void Mangler::condition(Expression converted)
         /* (a function of C language linkage, as a built-in one, has no
            parameter types) */
         if (e.called().builtin() != BuiltinId::None ||
-            e.called().has_c_language_linkage()) {
+            e.called().has_c_symbol()) {
             writer.write(itanium::Terminal::UnderscoreZMangledName);
             source_name(e.called().name());
         } else {

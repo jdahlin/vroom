@@ -16,6 +16,13 @@
  * MATCH: "?same@@YA_NP6AXXZ@Z": "__imp_\?function@@YAXXZ"\(%rip\)
  * MATCH: "??__Epointer@@YAXXZ": \tmovq\t"?__imp_c_value"?\(%rip\), %r\w+\n
  * MATCH: "??__Eaddress@@YAXXZ": \tmovq\t"__imp_\?function@@YAXXZ"\(%rip\), %r\w+\n
+ * MATCH: "?templates@@YAHXZ": "__imp_\?\?\$variable@H@@3HA"\(%rip\)
+ * MATCH: "?templates@@YAHXZ": "__imp_\?\?\$generic@H@@YAHH@Z"\(%rip\)
+ * MATCH: "?templates@@YAHXZ": \tcallq\t"\?\?\$generic@D@@YAHD@Z"\n
+ * MATCH: "?templates@@YAHXZ": "__imp_\?\?\$elsewhere@H@@YAHH@Z"\(%rip\)
+ * MATCH: "?templates@@YAHXZ": "__imp_\?get@\?\$Holder@H@@SAHXZ"\(%rip\)
+ * MATCH: "?attribute@@YAHXZ": "__imp_\?gnu_value@@3HA"\(%rip\)
+ * MATCH: "??__Emember_pointer@@YAXXZ": \tmovq\t"__imp_\?method@S@@QEAAXXZ"\(%rip\), %r\w+\n
  */
 extern "C" __declspec(dllimport) int c_value;
 extern __declspec(dllimport) const int constant;
@@ -55,3 +62,26 @@ void (*address)() = &function;
 template <int *> struct Named {
 };
 Named<&c_value> named;
+
+template <class T> __declspec(dllimport) int variable;
+template <class T> __declspec(dllimport) int generic(T);
+template <> int generic(char);
+template <class T> int elsewhere(T)
+{
+    return 1;
+}
+extern template __declspec(dllimport) int elsewhere(int);
+template <class T> struct Holder {
+    __declspec(dllimport) static int get();
+};
+int templates()
+{
+    return variable<int> + generic(1) + generic('a') + elsewhere(1) +
+           Holder<int>::get();
+}
+[[gnu::dllimport]] extern int gnu_value;
+int attribute()
+{
+    return gnu_value;
+}
+void (S::*member_pointer)() = &S::method;

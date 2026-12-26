@@ -1,0 +1,13 @@
+sema2-extern-c-operator.cpp:8:17: error: conflicting types for 'operator==' [dcl.link]
+    7 | extern "C" bool operator==(A, A);
+      |                 - previous declaration is here
+    8 | extern "C" bool operator==(B, B);
+      |                 ^
+sema2-extern-c-operator.cpp:7:17: note: previous declaration is here
+sema2-extern-c-operator.cpp:10:17: error: declaration of 'operator<' has a different language linkage [dcl.link]
+    9 | bool operator<(A, A);
+      |      - previous declaration is here
+   10 | extern "C" bool operator<(A, A);
+      |                 ^
+sema2-extern-c-operator.cpp:9:6: note: previous declaration is here
+2 errors generated.

@@ -713,7 +713,24 @@ bool SourceReader::is_windows() const
 
 bool SourceReader::is_imported(Declaration declared) const
 {
-    return is_windows() && declared.asks(SymbolRequest::Imported);
+    if (!is_windows())
+        return false;
+    if (declared.asks(SymbolRequest::Imported))
+        return true;
+    /* (a template's specializations are, but for an explicit one) */
+    Optional<Specialization> made;
+    Explicitly explicitly = Explicitly::No;
+    if (auto f = declared.as_function()) {
+        made = f->specialization();
+        explicitly = f->explicitly();
+    } else if (auto v = declared.as_variable()) {
+        made = v->specialization();
+        explicitly = v->explicitly();
+    }
+    if (!made || explicitly == Explicitly::Specialized)
+        return false;
+    auto pattern = made->of().pattern();
+    return pattern && pattern->asks(SymbolRequest::Imported);
 }
 
 bool SourceReader::exceptions() const

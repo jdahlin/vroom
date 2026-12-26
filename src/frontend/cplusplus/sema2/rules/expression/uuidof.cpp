@@ -17,6 +17,7 @@
 #include "../../context/restore.h"
 #include "../declaration/declarations.h"
 #include "../template/templates.h"
+#include "constant-expression.h"
 #include "expressions.h"
 
 namespace cplusplus::sema2
@@ -143,12 +144,19 @@ Analysed<Expression> ExpressionRules::guid_of(Location at, Type type,
                                   "you need to include <guiddef.h> before "
                                   "using the '__uuidof' operator");
     if (type.is_dependent() || (operand && operand->is_type_dependent()))
-        return new (context)
-            TypeIdentity(at, Type::of_class(*guid).qualified({.const_ = true}),
-                         type, operand, false, true);
+        return new (context) TypeIdentity(at, context.dependent_type(), type,
+                                          operand, false, true);
     FoundGuids found;
+    bool zero = operand && operand->is_null_pointer_constant();
+    if (operand && !zero && type.is_integral()) {
+        auto value = ConstantExpressionRules(context).evaluate(
+            *operand, ConstantExpressionRules::Report::Nothing);
+        if (!value)
+            return value.failure();
+        zero = *value && **value == ConstantValue{};
+    }
     /* (__uuidof(0) and __uuidof(nullptr): the GUID of zeros) */
-    if (operand && operand->is_null_pointer_constant())
+    if (zero)
         found.add(
             context.name_of("_GUID_00000000_0000_0000_0000_000000000000"));
     else

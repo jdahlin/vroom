@@ -255,6 +255,19 @@ Substitution::variable_bound(ExpressionIndex from)
     return held;
 }
 
+Analysed<Optional<Substitution::VariableBound>>
+Substitution::signature_bound(ExpressionIndex from)
+{
+    Diagnostics::Trap trap(context);
+    auto held = variable_bound(from);
+    if (held)
+        return Optional<VariableBound>(*held);
+    if (held.failure().why != Failure::Diagnosed || !trap.sprung())
+        return held.failure();
+    trap.answered();
+    return Optional<VariableBound>();
+}
+
 /* [dcl.array]/1, [ext:clang_vla]: as the bound of a declarator outside a
    template is converted; a bound of no integral type is left to be the
    converted constant expression's error */

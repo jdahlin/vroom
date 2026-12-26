@@ -182,7 +182,7 @@ void Mangler::entity_reference(Declaration named)
     writer.write(itanium::Terminal::LZExternalName);
     /* (a built-in function's too, whatever declares it) */
     auto function = named.as_function();
-    if (named.has_c_language_linkage() ||
+    if (named.has_c_symbol() ||
         (function && function->builtin() != BuiltinId::None))
         source_name(named.name());
     else
