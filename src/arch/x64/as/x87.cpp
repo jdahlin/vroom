@@ -90,13 +90,26 @@ VPRIV int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
                 if (!strcmp(mn, entry.n))
                     return as::x64_x87m(a, entry.op, entry.d, &o[0]);
         }
+        struct OneRegister {
+            const char *n;
+            uint8_t op, base;
+        };
+        static constexpr auto one = std::to_array<OneRegister>({
+            {.n = "fcom", .op = 0xd8, .base = 0xd0},
+            {.n = "fcomp", .op = 0xd8, .base = 0xd8},
+            {.n = "fucom", .op = 0xdd, .base = 0xe0},
+            {.n = "fucomp", .op = 0xdd, .base = 0xe8},
+            {.n = "ffree", .op = 0xdd, .base = 0xc0},
+        });
         /* an instruction on two registers has %st as one of them */
         if (nops == 2 && (!x64_is_stack(&o[0]) || !x64_is_stack(&o[1]) ||
                           (o[0].reg && o[1].reg)))
             return as::x64_operands_refused(a);
         if (nops && x64_is_stack(&o[0])) {
-            int i = o[0].reg;
+            int i = o[0].reg, both = i;
 
+            if (nops == 2)
+                both |= o[1].reg;
             if (!strcmp(mn, "fstp") && nops == 1)
                 return as::x64_x87r(a, 0xdd, 0xd8, i);
             if (!strcmp(mn, "fst") && nops == 1)
@@ -105,6 +118,10 @@ VPRIV int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
                 return as::x64_x87r(a, 0xd9, 0xc0, i);
             if (!strcmp(mn, "fxch") && nops == 1)
                 return as::x64_x87r(a, 0xd9, 0xc8, i);
+            if (nops == 1)
+                for (auto entry : one)
+                    if (!strcmp(mn, entry.n))
+                        return as::x64_x87r(a, entry.op, entry.base, i);
             if (!strcmp(mn, "fucomip") || !strcmp(mn, "fucomi") ||
                 !strcmp(mn, "fcomip") || !strcmp(mn, "fcomi") ||
                 !strcmp(mn, "fucompi") || !strcmp(mn, "fcompi")) {
@@ -126,7 +143,7 @@ VPRIV int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
                 }
                 return as::x64_x87r(a, selected, base_2, i);
             }
-            if (nops == 2 && o[1].kind == as::XkReg && o[1].cls == as::XrSt) {
+            {
                 /* faddp %st, %st(i) ... (AT&T keeps the swapped fsub/fdiv names) */
                 static const struct {
                     const char *n;
@@ -142,7 +159,7 @@ VPRIV int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
 
                 for (auto entry : fp2)
                     if (!strcmp(mn, entry.n))
-                        return as::x64_x87r(a, entry.op, entry.base, o[1].reg);
+                        return as::x64_x87r(a, entry.op, entry.base, both);
             }
         }
     }
@@ -166,10 +183,9 @@ VPRIV int x64_i_x87ar(as::Context *a, char *mn, as::XOp *o, int nops)
             size_t l = strlen(ar[static_cast<size_t>(k)]);
 
             if (!strncmp(mn, ar[static_cast<size_t>(k)], l) && mn[l] == 'r' &&
-                !mn[l + 1] && nops == 2 && o[0].cls == as::XrSt &&
-                o[1].cls == as::XrSt) {
+                !mn[l + 1] && nops && x64_is_stack(&o[0])) {
                 /* fsubr/fdivr %st(i), %st and %st, %st(i) */
-                if (o[1].reg == 0)
+                if (nops == 1 || o[1].reg == 0)
                     return as::x64_x87r(
                         a, 0xd8, base0[static_cast<size_t>(k)] + 8, o[0].reg);
                 return as::x64_x87r(a, 0xdc, base0[static_cast<size_t>(k)] + 8,
@@ -204,6 +220,16 @@ VPRIV int x64_i_x87ar(as::Context *a, char *mn, as::XOp *o, int nops)
                 {.n = "fimuls", .op = 0xde, .d = 1},
                 {.n = "fisubs", .op = 0xde, .d = 4},
                 {.n = "fidivs", .op = 0xde, .d = 6},
+                {.n = "fisubrs", .op = 0xde, .d = 5},
+                {.n = "fidivrs", .op = 0xde, .d = 7},
+                {.n = "ficoms", .op = 0xde, .d = 2},
+                {.n = "ficoml", .op = 0xda, .d = 2},
+                {.n = "ficomps", .op = 0xde, .d = 3},
+                {.n = "ficompl", .op = 0xda, .d = 3},
+                {.n = "fists", .op = 0xdf, .d = 2},
+                {.n = "fistl", .op = 0xdb, .d = 2},
+                {.n = "fbld", .op = 0xdf, .d = 4},
+                {.n = "fbstp", .op = 0xdf, .d = 6},
                 {.n = "fsubrs", .op = 0xd8, .d = 5},
                 {.n = "fsubrl", .op = 0xdc, .d = 5},
                 {.n = "fdivrs", .op = 0xd8, .d = 7},

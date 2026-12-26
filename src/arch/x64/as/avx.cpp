@@ -1112,6 +1112,22 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
              .w = 0,
              .imm = 0,
              .d = 0},
+            {.n = "vmovsldup",
+             .pp = 2,
+             .map = 1,
+             .op = 0x12,
+             .form = 1,
+             .w = 0,
+             .imm = 0,
+             .d = 0},
+            {.n = "vmovshdup",
+             .pp = 2,
+             .map = 1,
+             .op = 0x16,
+             .form = 1,
+             .w = 0,
+             .imm = 0,
+             .d = 0},
             {.n = "vaddpd",
              .pp = 1,
              .map = 1,
@@ -1348,12 +1364,28 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             return as::x64_emit_form(a, F(.op = OPB("\x0f\x50"), .nop = 2,
                                           .reg = dst->reg, .rm = o, .vex = 1,
                                           .vl = o[0].size == 32));
-        /* vcvttpd2dq/vcvtpd2dq/vcvtpd2ps %ymm, %xmm: L from the source */
-        if ((!strcmp(mn, "vcvttpd2dq") || !strcmp(mn, "vcvtpd2dq") ||
-             !strcmp(mn, "vcvtpd2ps")) &&
-            nops == 2 && o[0].kind == as::XkReg && o[0].cls == as::XrXmm &&
-            o[0].size == 32 && dst->kind == as::XkReg &&
-            dst->cls == as::XrXmm && dst->size == 16) {
+        /* vcvttpd2dq/vcvtpd2dq/vcvtpd2ps to %xmm: L from the source, which in
+         * memory needs an x or y behind the name */
+        const std::string_view narrowing = mn;
+        int source = 0;
+        for (std::string_view conversion :
+             {"vcvttpd2dq", "vcvtpd2dq", "vcvtpd2ps"}) {
+            if (!narrowing.starts_with(conversion))
+                continue;
+            if (narrowing.size() == conversion.size() && nops == 2)
+                source = o[0].size;
+            else if (narrowing.substr(conversion.size()) == "x")
+                source = 16;
+            else if (narrowing.substr(conversion.size()) == "y")
+                source = 32;
+            if (source == 0 && nops == 2 &&
+                narrowing.size() == conversion.size())
+                return as::x64_operands_refused(a);
+        }
+        if (source == 16 || source == 32) {
+            if (nops != 2 || !x64_is_plain_vector(dst, 16) ||
+                !x64_vector_or_memory(&o[0], source))
+                return as::x64_operands_refused(a);
             uint8_t rep = 0;
             uint8_t op = 0xe6;
             bool opsz16 = false;
@@ -1366,9 +1398,9 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                 op = 0x5a;
             }
             uint8_t ops[2] = {0x0f, op};
-            return as::x64_emit_form(a, F(.opsz16 = opsz16, .rep = rep,
-                                          .op = ops, .nop = 2, .reg = dst->reg,
-                                          .rm = o, .vex = 1, .vl = 1));
+            return as::x64_emit_form(
+                a, F(.opsz16 = opsz16, .rep = rep, .op = ops, .nop = 2,
+                     .reg = dst->reg, .rm = o, .vex = 1, .vl = source == 32));
         }
         /* moves: vmovdqa/vmovdqu/vmovaps/vmovups (load 6f/28/10, store 7f/29/11), vmovd/vmovq */
         if (nops == 2 && (!strcmp(mn, "vmovdqa") || !strcmp(mn, "vmovdqu") ||
