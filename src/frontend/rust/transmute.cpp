@@ -388,7 +388,7 @@ bool TransmuteSearch::read_adt(Machine &m, Type *t, uint32_t from, uint32_t to)
         }
         return true;
     }
-    uint64_t tag_size = codegen::gen::scalar_size(a.tag);
+    uint64_t tag_size = codegen::gen::scalar_size(layout.own_tag);
     if (a.has_wide_tag)
         tag_size *= 2;
     for (const Variant &v : a.variants) {

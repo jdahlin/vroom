@@ -178,7 +178,7 @@ static uint32_t variant_of(const Type &t, const Layout &layout, uint64_t at,
                 return v.index;
         return t.adt->variants.count;
     }
-    const uint64_t size = codegen::gen::scalar_size(t.adt->tag);
+    const uint64_t size = codegen::gen::scalar_size(layout.own_tag);
     constexpr uint32_t bits_per_byte = 8;
     uint64_t mask = UINT64_MAX;
     if (size < sizeof mask)

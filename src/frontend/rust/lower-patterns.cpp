@@ -20,7 +20,7 @@ Value FunctionLowering::load_tag(Type *t, Value address)
 {
     const Layout &layout = program.layout_of(t);
     if (layout.is_single)
-        return b.integer(codegen::gen::scalar_type(t->adt->tag),
+        return b.integer(codegen::gen::scalar_type(layout.own_tag),
                          t->adt->variants[layout.largest].value);
     if (t->adt->has_wide_tag) {
         Value index = size_constant(0);
@@ -32,7 +32,7 @@ Value FunctionLowering::load_tag(Type *t, Value address)
         return index;
     }
     if (!layout.is_tagless)
-        return load_scalar(t->adt->tag, address);
+        return load_scalar(layout.own_tag, address);
     const Scalar scalar = layout.tag.scalar;
     const auto at = static_cast<int64_t>(layout.tag.offset);
     Value value = load_scalar(scalar, b.offset(address, at));
@@ -81,7 +81,7 @@ Value FunctionLowering::discriminant(Type *t, Value address)
     if (layout.is_single)
         return size_constant(
             static_cast<uint64_t>(t->adt->variants[layout.largest].value));
-    Scalar tag = t->adt->tag;
+    Scalar tag = layout.own_tag;
     if (layout.is_tagless)
         tag = Scalar::I32;
     return b.convert(load_tag(t, address), tag, Scalar::I64);

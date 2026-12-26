@@ -450,7 +450,7 @@ void FunctionLowering::set_tag(Type *t, const Variant &v, Value address)
                      size_constant(static_cast<uint64_t>(v.bits >> 64)));
         return;
     }
-    Scalar tag = t->adt->tag;
+    const Scalar tag = layout.own_tag;
     store_scalar(tag, address,
                  b.integer(codegen::gen::scalar_type(tag), v.value));
 }

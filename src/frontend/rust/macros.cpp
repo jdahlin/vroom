@@ -69,7 +69,7 @@ Name word_of(Unit &unit, const Token &token)
 
 bool same_token(const Unit &unit, const Token &a, const Token &b)
 {
-    if (a.kind != b.kind || a.name != b.name)
+    if (a.kind != b.kind || a.name != b.name || a.is_raw != b.is_raw)
         return false;
     switch (a.kind) {
     case TokenKind::Integer:

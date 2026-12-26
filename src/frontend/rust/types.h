@@ -78,6 +78,10 @@ struct Layout {
     /* an enum that is its variant `largest` alone, without a tag: no value of
        another one can be made */
     bool is_single = false;
+    /* what an enum's tag is stored as: Adt::tag, or wider where there is room */
+    codegen::gen::Scalar own_tag = codegen::gen::Scalar::U8;
+    /* of the fields that leave as many values the last one is `niche` */
+    bool is_at_end = false;
     Niche tag;
     uint64_t first_value = 0;
     uint32_t largest = 0, first_empty = 0, empty_count = 0;

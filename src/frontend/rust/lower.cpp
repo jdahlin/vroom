@@ -145,7 +145,7 @@ void CrateLowering::scalar_fields(Type *t, uint64_t at, OwnedArray<Field> &out)
     }
     if (t->is(Type::Kind::Adt) && t->adt->is_enum && !layout.is_tagless &&
         !layout.is_single)
-        out.push_back({.offset = at, .scalar = t->adt->tag});
+        out.push_back({.offset = at, .scalar = layout.own_tag});
     if (t->is(Type::Kind::Adt) && t->adt->has_wide_tag && !layout.is_single)
         out.push_back({.offset = at + 8, .scalar = t->adt->tag});
     for (const List<FieldLayout> &variant : layout.variants)

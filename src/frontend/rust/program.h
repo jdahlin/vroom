@@ -757,16 +757,35 @@ class Program
     void lay_out_coroutine(Type *t, const List<FieldLayout> &captures,
                            Layout &made);
     Niche niche_of_scalar(const Adt &a, Type *field);
-    Niche niche_among(const List<FieldLayout> &fields);
+    Niche niche_among(const FieldLayout *fields, size_t count, bool last);
     Niche niche_of(Type *t, const Layout &layout);
     bool fill_niche(Type *t, Layout &made,
                     OwnedArray<List<FieldLayout>> &variants);
-    void place_fields(OwnedArray<FieldLayout> &fields, uint64_t from,
-                      Layout &in, FieldOrder order);
-    void order_fields(const OwnedArray<FieldLayout> &fields, FieldOrder order,
-                      OwnedArray<uint32_t> &out);
+    /* how a struct's or a variant's fields are placed */
+    struct Placing {
+        FieldOrder order = FieldOrder::AlignedFirst;
+        uint64_t from = 0;        /* a tag's size */
+        uint32_t packed = 0;      /* as a Layout's */
+        uint32_t least_align = 1; /* #[repr(align)] */
+    };
+    struct Placed {
+        uint64_t end = 0;
+        uint32_t align = 1;
+        /* that of the first field that takes room, by its offset */
+        uint32_t first_align = 0;
+        bool is_at_end = false; /* as a Layout's */
+    };
+    Placed place_fields(OwnedArray<FieldLayout> &fields, const Placing &how);
+    void place_whole(OwnedArray<FieldLayout> &fields, const Placing &how,
+                     Layout &made);
+    Placed place_once(OwnedArray<FieldLayout> &fields, const Placing &how,
+                      bool at_end);
+    void order_fields(const OwnedArray<FieldLayout> &fields, const Placing &how,
+                      bool at_end, OwnedArray<uint32_t> &out);
+    bool has_no_value(Type *t, const Variant &v, uint32_t level = 0);
+    bool is_absent(Type *t, const Variant &v);
     bool is_uninhabited(Type *t, uint32_t level);
-    static Niche tag_values(const Adt &a);
+    Niche tag_values(Type *t, codegen::gen::Scalar stored);
     bool is_single(Type *t, uint32_t &present);
     static bool may_lose_size(const Adt &a);
     Type *stated_type(const Expression &e, const Environment &in);
