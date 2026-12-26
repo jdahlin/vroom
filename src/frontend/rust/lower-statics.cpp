@@ -184,11 +184,11 @@ bool CrateLowering::write_fields(Expression &e, Type *t, uint64_t at,
 bool CrateLowering::write_static(Expression &e, Type *t, uint64_t at,
                                  StaticData &out)
 {
-    const uint32_t errors = program.unit.errors;
+    const uint32_t errors = program.unit.failures();
     const size_t addresses = out.addresses.size();
     if (write_adjusted(e, t, at, out))
         return true;
-    if (!out.is_run || program.unit.errors != errors)
+    if (!out.is_run || program.unit.failures() != errors)
         return false;
     out.addresses.resize(addresses);
     for (uint64_t i = 0; i < program.layout_of(t).size; i++)
@@ -652,8 +652,8 @@ Symbol CrateLowering::evaluated(Expression &e, Type *t)
     StaticData data;
     data.is_run = true;
     resize_to_zeros(data, layout.size);
-    const uint32_t errors = program.unit.errors;
-    if (!write_static(e, t, 0, data) && program.unit.errors == errors)
+    const uint32_t errors = program.unit.failures();
+    if (!write_static(e, t, 0, data) && program.unit.failures() == errors)
         program.unit.unsupported(e.at, "this expression as a constant's value");
     if (!layout.size)
         return 0;
@@ -694,12 +694,12 @@ bool CrateLowering::evaluate_used(const Checker &by)
 Evaluation CrateLowering::run_checked(Type *own, Type *t, StaticData &out)
 {
     Function &f = *own->function;
-    const uint32_t errors = program.unit.errors;
+    const uint32_t errors = program.unit.failures();
     Checker with(program);
     if (!with.check_function(own))
         return Evaluation::Done;
     if (evaluate_used(with)) {
-        if (program.unit.errors != errors)
+        if (program.unit.failures() != errors)
             return Evaluation::Done;
         Checker again(program);
         if (!again.check_function(own))
@@ -736,14 +736,14 @@ void CrateLowering::run_associated(Type *own, Type *t, StaticData &out)
         is_too_deep = true;
         return;
     }
-    const uint32_t errors = unit.errors;
+    const uint32_t errors = unit.failures();
     const Type *outer = instance;
     instance = own;
     run_depth++;
     const Evaluation done = run_checked(own, t, out);
     run_depth--;
     instance = outer;
-    if (unit.errors != errors)
+    if (unit.failures() != errors)
         return;
     if (done == Evaluation::NotConstant)
         unit.unsupported(f.body->at, "this expression as a constant's value");

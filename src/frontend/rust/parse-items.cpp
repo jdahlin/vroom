@@ -2205,7 +2205,6 @@ Alias *Parser::alias(bool declared_only, Visibility visible)
     a->name = identifier();
     a->generics = generics();
     if (declared_only) {
-        bool unused = false;
         /* (type A: B<C: D> says it of <Self::A as B>::C) */
         PathSegment self{.name = unit.intern("Self"), .at = a->at};
         const std::array<PathSegment, 2> own{
@@ -2217,7 +2216,7 @@ Alias *Parser::alias(bool declared_only, Visibility visible)
         if (a->generics.empty() && of_types)
             implied = of_types;
         if (take(TokenKind::Colon)) {
-            bounds_of(subject, a->bounds, unused, *implied);
+            bounds_of(subject, a->bounds, a->may_be_unsized, *implied);
             a->outlives = bound_lifetimes;
         }
         /* (associated_type_defaults: an impl's that does not say) */
@@ -3014,6 +3013,7 @@ void Parser::implementation_members(Impl *i, Members &out)
         }
         if (take(TokenKind::Type)) {
             Alias *a = associated_alias(false);
+            a->is_default = is_default;
             if (end_item(start))
                 continue;
             if (!i->trait_path)

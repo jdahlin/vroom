@@ -131,7 +131,7 @@ class Checking
 bool Checker::check_body(Type *of)
 {
     const Checking now(program, this);
-    uint32_t before = unit.errors;
+    uint32_t before = unit.failures();
     const Function &f = *of->function;
     if (f.body->refused) {
         unit.unsupported(f.at, f.body->refused);
@@ -200,7 +200,7 @@ bool Checker::check_value(Constant &c, const Environment &in)
         return false;
     }
     const Checking now(program, this);
-    uint32_t before = unit.errors;
+    uint32_t before = unit.failures();
     c.state = Constant::State::Checking;
     enter(in);
     program.open_scope(environment);
@@ -371,6 +371,14 @@ bool Checker::may_be_copy(Location at, Type *t)
    may be anything (reference.items.impl.trait.orphan-rule), and no impl
    before it is for the same type */
 void Checker::check_coherence(Impl &i)
+{
+    const uint32_t errors = unit.errors;
+    require_coherent(i);
+    /* (what is wrong with the header of any of them is not said then) */
+    i.trait->is_incoherent = i.trait->is_incoherent || unit.errors != errors;
+}
+
+void Checker::require_coherent(Impl &i)
 {
     if (i.trait->module->in_core) {
         OwnedArray<Type *> unknown;
@@ -592,6 +600,7 @@ void Checker::check_fields(Adt &a)
             check_written(field.type->at, t);
         }
     check_written(a.generics, 0, in);
+    check_defaults(a.generics, in);
     check_formed(program, a, in);
     program.scope = nullptr;
 }
@@ -708,14 +717,15 @@ void Checker::check_impl(Impl &i)
     if (unit.errors == before) {
         Environment opened{.module = i.module};
         program.open_generics(i.generics, opened);
+        program.scope->is_converting = true;
         opened.self = program.self_of(i, opened);
+        program.scope->is_converting = false;
+        program.scope->in.self = opened.self;
         opened.trait =
             program.convert_trait(*i.trait_path, opened.self, opened, false);
         check_formed(program, i, opened);
     }
     program.scope = nullptr;
-    if (unit.errors == before)
-        check_coherence(i);
 }
 
 /* ---- once the types are known ---- */
@@ -974,7 +984,7 @@ void Checker::finish_cast(Expression *e)
 
 void Checker::finish_operator(Expression *e)
 {
-    if (e->callee)
+    if (e->callee || e->is_refused)
         return;
     Type *left = used_type(e->left);
     const char *spelling = "-";
@@ -1005,12 +1015,29 @@ void Checker::finish_operator(Expression *e)
         return;
     Spelled spelled(types, left);
     const char *code = "E0369";
+    if (e->right && operator_shifts(e->op) && left->is(Type::Kind::Integer)) {
+        refuse_operands(e, left, used_type(e->right));
+        return;
+    }
+    /* (-1 is a number that is found to be unsigned) */
+    if (e->kind == Expression::Kind::Negate && left->is_number() &&
+        e->left->kind == Expression::Kind::Integer && !e->left->suffix) {
+        unit.error(e->at, "E0277", "the trait bound `%s: Neg` is not satisfied",
+                   spelled.c_str());
+        return;
+    }
     if (e->kind == Expression::Kind::Negate || e->kind == Expression::Kind::Not)
         code = "E0600";
     else if (e->kind == Expression::Kind::CompoundAssign)
         code = "E0368";
+    refuse_operator(e, left, code, spelling);
+}
+
+void Checker::refuse_operator(const Expression *e, Type *of, const char *code,
+                              const char *spelling)
+{
     unit.error(e->at, code, "operator `%s` cannot be applied to type `%s`",
-               spelling, spelled.c_str());
+               spelling, Spelled(types, of).c_str());
 }
 
 void Checker::finish_expression(Expression *e)
@@ -1509,6 +1536,28 @@ Type *Checker::own_opened_type(const Type *opaque)
     return hidden[first + number].type;
 }
 
+static bool names_opaque(const Type &t, const Function &alias)
+{
+    if (t.is(Type::Kind::Opaque) && t.function == &alias)
+        return true;
+    bool found = t.element && names_opaque(*t.element, alias);
+    for (const Type *argument : t.arguments)
+        found = found || names_opaque(*argument, alias);
+    return found;
+}
+
+/* type A = impl B, which the body says is Option<A> */
+bool Checker::refuse_endless(Type *is, const Function &alias)
+{
+    const Type &t = *types.resolve(is, true);
+    const bool is_itself = t.is(Type::Kind::Opaque) && t.function == &alias;
+    if (is_itself || !names_opaque(t, alias) || !checked)
+        return false;
+    unit.error(checked->function->result->at, "E0720",
+               "cannot resolve opaque type");
+    return true;
+}
+
 /* the types that this body says the aliases' are */
 void Checker::reveal_aliases()
 {
@@ -1520,13 +1569,22 @@ void Checker::reveal_aliases()
         const bool outer = of->is_revealing, is_first = of->hidden.empty();
         of->is_revealing = true;
         OwnedArray<Type *> found;
-        bool is_known = true;
-        for (uint32_t n = 0; n < count && is_first; n++) {
+        for (uint32_t n = 0; n < count; n++)
+            if (refuse_endless(hidden[i + n].type, *of->function))
+                hidden[i + n].type = types.unit_type;
+        bool is_known = true, is_same = true;
+        for (uint32_t n = 0; n < count; n++) {
             Type *t = types.resolve(hidden[i + n].type, true);
             is_known = is_known && !t->has_unknown;
             if (is_known)
                 found.append(types.erase(t));
+            is_same =
+                is_same && (!is_known || is_first || found[n] == of->hidden[n]);
         }
+        if (!is_same && checked && checked->function->result)
+            unit.error(checked->function->result->at, nullptr,
+                       "concrete type differs from previous defining opaque "
+                       "type use");
         if (is_known && is_first)
             of->hidden = unit.pool.list(found);
         of->is_revealing = outer;
@@ -1906,11 +1964,68 @@ void Checker::check_lifetimes()
     rust::check_lifetimes(program, body, expressions);
 }
 
+/* whether what the expression is, and what it is made of, has been found */
+bool Checker::is_known(const Expression &e)
+{
+    OwnedArray<Type *> all;
+    all.append(e.type);
+    if (e.callee)
+        all.append(e.callee);
+    for (const Expression *part : {e.left, e.right}) {
+        if (part)
+            all.append(part->type);
+        if (part && part->adjusted)
+            all.append(part->adjusted);
+    }
+    for (const Expression *item : e.items)
+        all.append(item->type);
+    bool known = true;
+    for (Type *t : all)
+        known = known && t && !t->has_unknown;
+    return known;
+}
+
+/* a body with an error: what does not hang on it is checked still */
+void Checker::finish_known()
+{
+    settle();
+    settle_casts();
+    for (Expression *e : expressions) {
+        if (e->type)
+            e->type = revealed(e->type);
+        if (e->adjusted)
+            e->adjusted = revealed(e->adjusted);
+        if (e->callee)
+            e->callee = revealed(e->callee);
+    }
+    for (Expression *e : expressions) {
+        const bool is_operator = e->kind == Expression::Kind::Negate ||
+                                 e->kind == Expression::Kind::Not ||
+                                 e->kind == Expression::Kind::Binary ||
+                                 e->kind == Expression::Kind::CompoundAssign;
+        const bool is_method =
+            e->kind == Expression::Kind::MethodCall && e->callee;
+        if ((!is_operator && !is_method && e->kind != Expression::Kind::Path &&
+             e->kind != Expression::Kind::Cast) ||
+            !is_known(*e))
+            continue;
+        if (is_method)
+            check_bounds(e->at, e->callee);
+        else
+            finish_expression(e);
+    }
+    for (const Local *local : locals)
+        if (!types.resolve(local->type, true)->has_unknown)
+            require_size(local->at, revealed(local->type));
+}
+
 bool Checker::finish(uint32_t errors_before)
 {
     check_lifetimes();
-    if (unit.errors != errors_before)
+    if (unit.failures() != errors_before) {
+        finish_known();
         return false;
+    }
     settle();
     settle_casts();
     settle_results();
@@ -1923,11 +2038,13 @@ bool Checker::finish(uint32_t errors_before)
     }
     for (Type *definition : open_instances)
         for (const Expression *e : expressions)
-            if (unit.errors == errors_before &&
+            if (unit.failures() == errors_before &&
                 (e->type == definition || e->callee == definition))
                 check_bounds(e->at, types.resolve(definition, false));
-    if (unit.errors != errors_before)
+    if (unit.failures() != errors_before) {
+        finish_known();
         return false;
+    }
     const Expression *open = nullptr;
     for (Expression *e : expressions) {
         e->type = revealed(e->type);
@@ -1973,7 +2090,7 @@ bool Checker::finish(uint32_t errors_before)
         finish_pattern(p);
     for (const Local *local : locals)
         require_size(local->at, local->type);
-    if (unit.errors != errors_before)
+    if (unit.failures() != errors_before)
         return false;
     for (Expression *e : expressions)
         finish_expression(e);
@@ -1992,9 +2109,9 @@ bool Checker::finish(uint32_t errors_before)
     }
     /* (most of them are a bound's too, which says more) */
     for (const Contradiction &c : contradictions)
-        if (unit.errors == errors_before)
+        if (unit.failures() == errors_before)
             mismatch(c.at, c.expected, c.found);
-    if (unit.errors != errors_before)
+    if (unit.failures() != errors_before)
         return false;
     if (!check_flow())
         return false;
@@ -2006,14 +2123,14 @@ bool Checker::finish(uint32_t errors_before)
        the middle of its own: one of its coroutines cannot be made yet) */
     if (program.is_for_any || program.is_laying_out() ||
         program.is_checking_apart())
-        return unit.errors == errors_before;
+        return unit.failures() == errors_before;
     for (const Expression *e : expressions) {
         Type *t = e->type;
         while (t->is(Type::Kind::Reference) || t->is(Type::Kind::Pointer))
             t = t->element;
         program.layout_of(t);
     }
-    return unit.errors == errors_before;
+    return unit.failures() == errors_before;
 }
 
 } // namespace rust

@@ -147,6 +147,98 @@ void Checker::check_written(const Generics &generics, uint32_t first,
     }
 }
 
+/* struct A<T: B = C>: what is known of any A is asked of C */
+void Checker::check_defaults(const Generics &generics, const Environment &in)
+{
+    OwnedArray<Type *> arguments;
+    bool has_any = false;
+    for (uint32_t i = 0; i < in.arguments.count; i++) {
+        arguments.append(in.arguments[i]);
+        const Generic &g = generics[i];
+        if (!g.standard || g.constant)
+            continue;
+        Type *t = program.convert(*g.standard, in);
+        if (t->has_parameter || !check_written(g.standard->at, t))
+            continue;
+        if (!g.may_be_unsized && !require_size(g.standard->at, t))
+            continue;
+        arguments.back() = t;
+        has_any = true;
+    }
+    if (!has_any)
+        return;
+    Environment of = in;
+    of.arguments = unit.pool.list(arguments);
+    for (uint32_t i = 0; i < generics.count; i++) {
+        Type *t = of.arguments[i];
+        if (t->has_parameter || t->is_constant())
+            continue;
+        for (const Path *bound : generics[i].bounds) {
+            const TraitRef wanted = program.convert_trait(*bound, t, of, false);
+            bool is_known = wanted.trait != nullptr;
+            for (const Type *argument : wanted.arguments)
+                is_known = is_known && !argument->has_parameter;
+            Unmet missing;
+            if (is_known && !program.bound_holds(*bound, t, of, missing))
+                unsatisfied(bound->at, missing);
+        }
+    }
+    for (const Predicate &p : generics.predicates) {
+        if (p.has_binder || !program.convert(*p.type, in)->has_parameter)
+            continue;
+        Type *t = program.convert(*p.type, of);
+        for (const Path *bound : p.bounds) {
+            if (t->has_parameter)
+                break;
+            Unmet missing;
+            if (!program.bound_holds(*bound, t, of, missing))
+                unsatisfied(bound->at, missing);
+        }
+    }
+}
+
+/* what a trait asks of itself: its supertraits, and its types with what they
+   are if an impl does not say */
+/* trait A: B<Self::C>, where B has a C too: which of them that is needs what
+   B is of */
+bool Checker::is_cyclic(const Trait &t)
+{
+    bool found = false;
+    for (const Path *super : t.supertraits)
+        if (const Trait *of = unit.trait_of_path(*super))
+            for (const Trait *one : unit.traits)
+                for (const Alias *type : one->types)
+                    found = found ||
+                            (program.type_owner(*of, type->name) == one &&
+                             names_own_type(unit, super->last(), type->name));
+    return found;
+}
+
+void Checker::check_trait(Trait &t)
+{
+    if (t.module->root()->has_own_core)
+        return;
+    if (is_cyclic(t)) {
+        unit.error(t.at, "E0391",
+                   "cycle detected when computing the super traits of `%.*s`",
+                   unit.length_of(t.name), unit.text_of(t.name));
+        t.supertraits = {};
+        return;
+    }
+    program.is_for_any = true;
+    const Environment in = program.open_trait(t);
+    check_written(t.generics, 0, in);
+    check_defaults(t.generics, in);
+    for (const Path *super : t.supertraits)
+        if (const TraitRef of =
+                program.convert_trait(*super, in.self, in, false))
+            check_written(super->at, of);
+    for (const Alias *a : t.types)
+        check_given(*a, in);
+    program.is_for_any = false;
+    program.scope = nullptr;
+}
+
 /* f's signature, as any type its parameters stand for has it */
 void Checker::check_signature(Function &f)
 {
@@ -184,6 +276,12 @@ void Checker::check_given(const Alias &given, const Environment &in)
     if (!given.type || !given.generics.empty())
         return;
     Type *t = program.convert(*given.type, in);
+    bool may_be_unsized = false;
+    for (const Alias *declared : in.trait.trait->types)
+        may_be_unsized = may_be_unsized || (declared->name == given.name &&
+                                            declared->may_be_unsized);
+    if (!may_be_unsized && !require_size(given.type->at, t))
+        return;
     if (!check_written(given.type->at, t))
         return;
     const Environment of{.outer = in.trait.trait->generics,

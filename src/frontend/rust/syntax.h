@@ -822,6 +822,8 @@ struct Expression {
     /* #[allow(overflowing_literals)]: an integer's is cut to its type */
     bool may_overflow = false;
     bool is_negated = false;
+    /* its operator has been said not to be there for what it is of */
+    bool is_refused = false;
     bool is_known = false;
     /* a const parameter of a type that is no number: its value, a Constant */
     Type *known = nullptr;
@@ -1080,9 +1082,11 @@ struct Alias {
     Visibility visibility;
     Generics generics;
     TypeSyntax *type = nullptr;
-    List<Path *> bounds;        /* of a trait's: type Name: A + B */
-    List<Lifetime> outlives;    /* ... : 'a */
-    Function *opaque = nullptr; /* what has the `impl A`s of its type */
+    List<Path *> bounds;         /* of a trait's: type Name: A + B */
+    bool may_be_unsized = false; /* ... + ?Sized */
+    bool is_default = false;     /* default type, which an impl may replace */
+    List<Lifetime> outlives;     /* ... : 'a */
+    Function *opaque = nullptr;  /* what has the `impl A`s of its type */
     /* 1 and Program::predicate_depth while it is; else 0 */
     uint32_t converting = 0;
 };
@@ -1127,6 +1131,7 @@ struct Trait {
     bool is_alias = false;       /* `trait A = B + C;` */
     Trait *stands_for = nullptr; /* the library's (Module::has_own_core) */
     bool may_overlap = false;    /* #[marker]: a type may have several impls */
+    bool is_incoherent = false;  /* its impls may not all be there */
     /* one of its impls is general (Impl::is_default) */
     bool is_specialized = false;
     bool is_auto = false;          /* `auto trait` */

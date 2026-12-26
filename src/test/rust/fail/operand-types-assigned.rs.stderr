@@ -1,0 +1,39 @@
+operand-types-assigned.rs:4:41: error: cannot find type `String` in this scope [E0425]
+    4 | fn c(mut x: i32, y: i64, f: f32, mut s: String) {
+      |                                         ^
+operand-types-assigned.rs:5:10: error: mismatched types: expected `i32`, found `i64` [E0308]
+    5 |     x += y;
+      |          ^
+operand-types-assigned.rs:5:7: error: no implementation for `i32 += i64` [E0277]
+    5 |     x += y;
+      |       ^
+operand-types-assigned.rs:6:7: error: no implementation for `i32 += f32` [E0277]
+    6 |     x += f;
+      |       ^
+operand-types-assigned.rs:7:7: error: no implementation for `i32 += &str` [E0277]
+    7 |     x += "a";
+      |       ^
+operand-types-assigned.rs:9:7: error: no implementation for `i32 &= bool` [E0277]
+    9 |     x &= true;
+      |       ^
+operand-types-assigned.rs:11:7: error: no implementation for `i32 += {float}` [E0277]
+   11 |     x += 1.0;
+      |       ^
+operand-types-assigned.rs:8:7: error: no implementation for `i32 <<= f32` [E0277]
+    8 |     x <<= f;
+      |       ^
+operand-types-assigned.rs:14:18: error: mismatched types: expected `T`, found `U` [E0308]
+   14 |     let _ = a == b;
+      |                  ^
+operand-types-assigned.rs:17:19: error: mismatched types: expected `&T`, found `T` [E0308]
+   17 |     let _ = &a == a;
+      |                   ^
+operand-types-assigned.rs:18:18: error: mismatched types: expected `&T`, found `T` [E0308]
+   18 |     let _ = c == a;
+      |                  ^
+operand-types-assigned.rs:19:18: error: mismatched types: expected `T`, found `&T` [E0308]
+   19 |     let _ = a == c;
+      |                  ^
+operand-types-assigned.rs:20:18: error: mismatched types: expected `T`, found `i32` [E0308]
+   20 |     let _ = a == i;
+      |                  ^

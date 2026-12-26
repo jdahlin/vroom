@@ -334,8 +334,24 @@ const Expression *Program::overflowing(const Expression *e,
          e->kind == Expression::Kind::Negate) &&
         evaluate(*e, e->type, in, bits) == Evaluation::Overflow)
         found = e;
+    if (!found && e->kind == Expression::Kind::Index && e->right->type &&
+        e->left->type && is_past_end(*e, in))
+        found = e;
     depth--;
     return found;
+}
+
+/* a[i], where both the length and i are known */
+bool Program::is_past_end(const Expression &e, const Environment &in)
+{
+    const Type *of = TypeTable::known(e.left->type);
+    const Type *by = TypeTable::known(e.right->type);
+    if (!of->is(Type::Kind::Array) || !by->is_size ||
+        !TypeTable::known(of->arguments[0])->is(Type::Kind::Constant))
+        return false;
+    Bits bits = 0;
+    return evaluate(*e.right, types.usize, in, bits) == Evaluation::Done &&
+           bits >= of->length;
 }
 
 Evaluation Program::evaluate(const Expression &e, Type *type,
@@ -789,7 +805,10 @@ Type *Program::constant_of(Expression &e, Type *of, const Environment &asked)
     }
     uses_parameter = false;
     Bits value = 0;
+    const uint32_t failures = unit.failures();
     Evaluation done = evaluate_whole(e, of, in, value);
+    if (done == Evaluation::Done && unit.failures() != failures)
+        return types.unknown();
     if (uses_parameter) {
         unit.error(e.at, nullptr,
                    "generic parameters may not be used in const operations");

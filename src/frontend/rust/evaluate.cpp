@@ -370,7 +370,7 @@ Evaluation CrateLowering::run(Expression *e, Type *called, Type *t,
                               StaticData &out, uint64_t at)
 {
     Unit &unit = program.unit;
-    const uint32_t errors = unit.errors;
+    const uint32_t errors = unit.failures();
     const uint64_t size = program.layout_of(t).size;
     Run run{.crate = *this, .type = t, .out = out, .at = at, .addresses = {}};
     vir::Unit kept{};
@@ -398,12 +398,12 @@ Evaluation CrateLowering::run(Expression *e, Type *called, Type *t,
                             .name = run_name,
                             .finish = run_finish};
     vir::RunReport report{};
-    if (unit.errors == errors)
+    if (unit.failures() == errors)
         report = vir::run_program(&kept.functions[0], host, most_steps,
                                   out.bytes.data() + at, size);
     vir::unit_free(&kept);
     /* (reported: whatever the value, nothing is written) */
-    if (unit.errors != errors)
+    if (unit.failures() != errors)
         return Evaluation::Done;
     Location where{};
     if (e)
@@ -709,11 +709,11 @@ Evaluation CrateLowering::run_scalar(Expression *e, Type *called, Type *t,
 void CrateLowering::evaluate(Constant &c)
 {
     Bits bits = 0;
-    const uint32_t errors = program.unit.errors;
+    const uint32_t errors = program.unit.failures();
     Evaluation done = program.evaluate_constant(c, bits);
     if (done == Evaluation::NotConstant && !c.is_static)
         constant_symbol(c);
-    if (done == Evaluation::Overflow && program.unit.errors == errors)
+    if (done == Evaluation::Overflow && program.unit.failures() == errors)
         program.unit.error(c.value->at, "E0080",
                            "evaluation of constant value failed");
 }
@@ -797,9 +797,9 @@ Pattern *Program::constant_pattern(Constant *c, Type *definition, Type *t,
     cc::RawData data{};
     if (layout_of(t).size && (!symbol || !lowering->object.data(symbol, data)))
         return nullptr;
-    const uint32_t errors = unit.errors;
+    const uint32_t errors = unit.failures();
     Pattern *made = lowering->pattern_in(t, 0, data, at);
-    if (made && unit.errors == errors &&
+    if (made && unit.failures() == errors &&
         satisfies(standard_ref(*equal_trait, t), false) != Match::One)
         lowering->not_structural(t, at);
     return made;
@@ -829,7 +829,7 @@ Type *Program::constant_of_parts(Expression &e, Type *of, const Environment &in)
         unit.unsupported(e.at, "this expression as a type's constant");
         return nullptr;
     }
-    const uint32_t errors = unit.errors;
+    const uint32_t errors = unit.failures();
     Type *made = nullptr;
     bool is_generic = false;
     {
@@ -849,7 +849,7 @@ Type *Program::constant_of_parts(Expression &e, Type *of, const Environment &in)
         if (is_good && !is_generic && !of->has_unknown) {
             const Symbol symbol = lowering->evaluated(e, of);
             cc::RawData data{};
-            if (unit.errors == errors &&
+            if (unit.failures() == errors &&
                 (!layout_of(of).size ||
                  (symbol && lowering->object.data(symbol, data))))
                 made = lowering->part_in(of, 0, data);
@@ -857,10 +857,10 @@ Type *Program::constant_of_parts(Expression &e, Type *of, const Environment &in)
                 made->value_symbol = symbol;
         }
     }
-    if (is_generic && unit.errors == errors)
+    if (is_generic && unit.failures() == errors)
         unit.error(e.at, nullptr,
                    "generic parameters may not be used in const operations");
-    else if (!made && unit.errors == errors)
+    else if (!made && unit.failures() == errors)
         unit.unsupported(e.at, "this expression as a type's constant");
     return made;
 }

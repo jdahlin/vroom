@@ -108,6 +108,11 @@ struct WrittenType {
 class Checker
 {
   public:
+    /* the function whose body this is checking; null: a constant's */
+    const Type *own_body() const
+    {
+        return checked;
+    }
     explicit Checker(Program &of) : program(of), unit(of.unit), types(of.types)
     {
     }
@@ -147,11 +152,14 @@ class Checker
     OwnedArray<Constant *> named_constants() const;
     /* what an impl of a trait declares against the trait */
     void check_impl(Impl &i);
+    void check_coherence(Impl &i);
     void check_derives(Adt &a);
     void check_union(Adt &a);
     void check_generics(const Generics &of, const Module &in);
     void check_fields(Adt &a);
     void check_signature(Function &f);
+    bool is_cyclic(const Trait &t);
+    void check_trait(Trait &t);
     void check_header(Impl &i);
     void check_static(Constant &c);
     bool may_be_in_union(Type *t) const;
@@ -173,10 +181,17 @@ class Checker
     const Environment *environment_of(const Hidden &h) const;
     void reveal();
     void reveal_aliases();
+    bool refuse_endless(Type *is, const Function &alias);
     bool finish(uint32_t errors_before);
     void finish_expression(Expression *e);
+    void finish_known();
+    static bool is_known(const Expression &e);
     void finish_cast(Expression *e);
     void finish_operator(Expression *e);
+    void refuse_operands(const Expression *e, Type *left, Type *right);
+    void refuse_operator(const Expression *e, Type *of, const char *code,
+                         const char *spelling);
+    void refuse_comparison(Expression *e, Type *left);
     void finish_call(Expression *e);
     void check_bounds(Location at, Type *definition);
     void unsatisfied(Location at, const Unmet &missing);
@@ -190,6 +205,7 @@ class Checker
     void check_written(const Generics &generics, uint32_t first,
                        const Environment &in);
     void check_given(const Alias &given, const Environment &in);
+    void check_defaults(const Generics &generics, const Environment &in);
     bool check_object(Location at, Type *t);
     void check_supertraits(const Impl &i, const Environment &in);
     void check_parameters_used(Impl &i);
@@ -228,7 +244,7 @@ class Checker
     Type *operator_result(Expression *e, const Trait &t);
     bool check_comparison(Expression *e);
     bool check_right_operand(Expression *e, const Trait &t, Type *left);
-    void check_coherence(Impl &i);
+    void require_coherent(Impl &i);
     bool check_implementer(const Impl &i, Type *self);
     bool may_be_copy(Location at, Type *t);
     Type *inside_fundamental(Type *t) const;
@@ -403,6 +419,9 @@ class Checker
     /* a let's, parameter's or for's: they must match every value */
     OwnedArray<Pattern *> irrefutable;
     OpenLoop *loops = nullptr;
+    /* those around the closure or constant block: a label of theirs is known,
+       but not to be left from here */
+    OpenLoop *loops_around = nullptr;
     /* where the pattern being checked began to add to scope; its
        alternatives share their variables */
     size_t pattern_scope = 0;

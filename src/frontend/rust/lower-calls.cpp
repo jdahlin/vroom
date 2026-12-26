@@ -470,6 +470,7 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
     consume(first);
     for (uint32_t i = named; i < e->items.count; i++)
         unnamed.append(e->items[i]);
+    calling = e->at;
     if (!f.is_variadic) {
         const Value made = call_function(e->callee, arguments.data(), into);
         release_arguments(since, e->callee, arguments, made);
@@ -520,6 +521,7 @@ Value FunctionLowering::evaluate_method_call(Expression *e, Value into)
     }
     evaluate_arguments(*e, e->items, arguments);
     consume(first);
+    calling = e->at;
     const Value made = call_function(e->callee, arguments.data(), into);
     release_arguments(since, e->callee, arguments, made);
     return made;
@@ -810,6 +812,10 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
     case Intrinsic::CountOnes:
     case Intrinsic::LeadingZeros:
     case Intrinsic::TrailingZeros:
+        if (!t->is(Type::Kind::Integer)) {
+            static_cast<void>(refuse_intrinsic("expected basic integer type"));
+            return anything(signature_types.result, into);
+        }
         /* (core's are of the type counted in) */
         return convert_number(
             count_bits(definition->function->intrinsic, t, arguments[0]),

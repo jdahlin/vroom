@@ -816,7 +816,10 @@ bool CrateLowering::run()
     Unit &unit = program.unit;
     check_lifetimes(program);
     for (Impl *i : unit.impls)
-        if (!i->module->in_core) {
+        if (!i->module->in_core && i->trait)
+            checker.check_coherence(*i);
+    for (Impl *i : unit.impls)
+        if (!i->module->in_core && !(i->trait && i->trait->is_incoherent)) {
             checker.check_header(*i);
             checker.check_impl(*i);
         }
@@ -850,10 +853,13 @@ bool CrateLowering::run()
             checker.check_generics(f->generics, *f->module);
             checker.check_signature(*f);
         }
-    for (const Trait *t : unit.traits)
+    for (Trait *t : unit.traits) {
+        if (t->module->in_core)
+            continue;
+        checker.check_trait(*t);
         for (Function *f : t->functions)
-            if (!t->module->in_core)
-                checker.check_signature(*f);
+            checker.check_signature(*f);
+    }
     is_sound = !unit.errors;
     for (Constant *c : unit.constants)
         if (!c->module->in_core && !c->function) {

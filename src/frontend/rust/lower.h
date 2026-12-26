@@ -582,6 +582,15 @@ class FunctionLowering
                      Value address);
     void lane_memory(const LaneIntrinsic &row, Type *definition,
                      const Value *arguments, const Lanes &to);
+    /* the call that is being made, for what is wrong with an intrinsic's */
+    Location calling;
+    bool refuse_intrinsic(const char *why);
+    bool lanes_fit(const LaneIntrinsic &row, const SignatureTypes &signature);
+    bool memory_fits(const LaneIntrinsic &row, const SignatureTypes &signature);
+    bool shuffle_fits(const Lanes &x, const SignatureTypes &signature);
+    bool reduction_fits(const LaneIntrinsic &row, const Lanes &x,
+                        const Type *made);
+    bool atomic_fits(const Type &t);
     Value lanes_intrinsic(Type *definition, const Value *arguments, Value into);
 
     /* ---- control flow (lower-control.cpp) ---- */

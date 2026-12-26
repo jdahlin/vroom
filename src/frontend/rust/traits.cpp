@@ -608,6 +608,12 @@ Type *Program::bounded_type(const Bound &by, const Associated &named)
                        .next = scope->projected};
     const Alias &declared = *alias_in(*by.trait.trait, name);
     made.bounds = declared.bounds;
+    made.may_be_unsized = declared.may_be_unsized;
+    for (const Path *bound : declared.bounds) {
+        const Trait *of = unit.trait_of_path(*bound);
+        if (of && extends(*of, *sized_trait))
+            made.may_be_unsized = false;
+    }
     const List<Type *> of_trait{.items = made.from.arguments.items + 1,
                                 .count = arguments.size() - 1};
     made.bounds_in = kept({.outer = by.trait.trait->generics,
@@ -622,7 +628,7 @@ Type *Program::bounded_type(const Bound &by, const Associated &named)
 Type *Program::projected(const TypeParameter &p)
 {
     constexpr uint32_t deepest = 100;
-    if (projection_depth > deepest)
+    if (projection_depth > deepest || !p.from)
         return types.unit_type;
     projection_depth++;
     OwnedArray<Type *> arguments;
@@ -905,6 +911,17 @@ Match Program::project_itself(const TraitRef &from, const Associated &named,
                                 .arguments = joined(of_trait, named.arguments),
                                 .self = from.self(),
                                 .trait = from});
+        return Match::One;
+    }
+    /* (another impl may say otherwise of what a parameter stands for) */
+    bool is_open_type = false;
+    for (Type *argument : from.arguments)
+        is_open_type =
+            is_open_type || types.resolve(argument, false)->has_parameter;
+    if ((is->is_default || own->is_partial) && is_open_type) {
+        auto *made = unit.pool.make<Bound>();
+        made->trait = from;
+        result = bounded_type(*made, named);
         return Match::One;
     }
     result = convert(*is->type,
@@ -1821,7 +1838,8 @@ bool Program::fails(const Generics &generics, uint32_t first,
     for (uint32_t i = 0; i < generics.count; i++) {
         const Generic &g = generics[i];
         Type *argument = in.arguments[first + i];
-        if (!g.may_be_unsized && unsized_tail(argument)) {
+        if (!g.may_be_unsized && unsized_tail(argument) &&
+            !is_said_sized(argument)) {
             missing = {.trait = standard_ref(*sized_trait, argument)};
             return true;
         }

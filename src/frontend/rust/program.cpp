@@ -546,6 +546,24 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
             names_missing = true;
             return types.unknown();
         }
+        if (path.as_trait && path.of) {
+            Type *self = convert(*path.of, in);
+            const TraitRef wanted =
+                convert_trait(*path.as_trait, self, in, false);
+            bool is_named = false;
+            if (wanted)
+                for (const Alias *a : wanted.trait->types)
+                    is_named = is_named || a->name == last.name;
+            if (is_named && !self->has_unknown &&
+                satisfies(wanted, false) == Match::None) {
+                const Name name = wanted.trait->name;
+                unit.error(path.as_trait->last().at, "E0277",
+                           "the trait bound `%s: %.*s` is not satisfied",
+                           Spelled(types, self).c_str(), unit.length_of(name),
+                           unit.text_of(name));
+                return types.unknown();
+            }
+        }
         if (of || path.as_trait)
             unit.error(last.at, "E0220", "associated type `%.*s` not found",
                        unit.length_of(last.name), unit.text_of(last.name));
@@ -638,6 +656,27 @@ bool Program::is_transparent(const List<Path *> &bounds) const
     return is_marked;
 }
 
+/* in the trait t: Self is any type that has it */
+Environment Program::open_trait(Trait &t)
+{
+    const Name name = unit.intern("Self");
+    const bool is_sized =
+        extends(t, *sized_trait) || unit.asks_size(t.generics, name);
+    Environment in{.module = t.module};
+    open_generics(t.generics, in);
+    in.self = types.parameter(
+        {.name = name, .is_self = true, .may_be_unsized = !is_sized});
+    OwnedArray<Type *> all;
+    all.append(in.self);
+    for (Type *argument : in.arguments)
+        all.append(argument);
+    in.trait = {.trait = &t, .arguments = unit.pool.list(all)};
+    scope->in.self = in.self;
+    scope->in.trait = in.trait;
+    in.self->parameter->bounds_in = &scope->in;
+    return in;
+}
+
 void Program::open_scope(const Environment &in)
 {
     scope = unit.pool.make<GenericScope>();
@@ -707,9 +746,14 @@ Type *Program::with_parameters(Type *definition)
             continue;
         }
         if (!g) {
-            arguments.append(types.parameter({.name = unit.intern("Self"),
+            const Name self = unit.intern("Self");
+            const bool is_sized = extends(*f.trait, *sized_trait) ||
+                                  unit.asks_size(f.trait->generics, self) ||
+                                  unit.asks_size(f.generics, self);
+            arguments.append(types.parameter({.name = self,
                                               .stands_for = argument,
-                                              .is_self = true}));
+                                              .is_self = true,
+                                              .may_be_unsized = !is_sized}));
             continue;
         }
         argument = parameter_for(*g, argument);

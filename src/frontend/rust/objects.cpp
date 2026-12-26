@@ -210,6 +210,49 @@ static bool names_self(const Unit &unit, const TypeSyntax *t)
     return found;
 }
 
+/* the type is Self::name, or made of it */
+bool names_own_type(const Unit &unit, const TypeSyntax *t, Name name)
+{
+    if (!t)
+        return false;
+    bool found = names_own_type(unit, t->element, name);
+    for (const TypeSyntax *element : t->elements)
+        found = found || names_own_type(unit, element, name);
+    if (!t->path)
+        return found;
+    const List<PathSegment> &segments = t->path->segments;
+    if (!t->path->of && segments.count == 2 &&
+        unit.is_named(segments[0].name, "Self") && segments[1].name == name)
+        return true;
+    for (const PathSegment &s : segments)
+        found = found || names_own_type(unit, s, name);
+    return found;
+}
+
+bool names_own_type(const Unit &unit, const PathSegment &s, Name name)
+{
+    bool found = false;
+    for (const TypeSyntax *argument : s.arguments)
+        found = found || names_own_type(unit, argument, name);
+    for (const TypeBinding &binding : s.bindings)
+        found = found || names_own_type(unit, binding.type, name);
+    return found;
+}
+
+/* the bound says Self of what the trait's parameters are, or leaves one to
+   its default, which does */
+static bool names_self_beside(const Unit &unit, const Path &bound,
+                              const Trait &trait)
+{
+    const PathSegment &last = bound.last();
+    bool found = false;
+    for (const TypeSyntax *argument : last.arguments)
+        found = found || names_self(unit, argument);
+    for (uint32_t i = last.arguments.count; i < trait.generics.count; i++)
+        found = found || names_self(unit, trait.generics[i].standard);
+    return found;
+}
+
 /* self: Box<Self>, self: Pin<&mut Self>, self: &Rc<Self>: not Self or a
    reference to it */
 bool Program::is_wrapped(const Function &f) const
@@ -249,8 +292,14 @@ void Program::require_dispatched(const Trait &of, Location at)
     for (const Constant *c : of.constants)
         if (!c->is_of_type)
             why = "it has associated constants";
+    for (const Alias *type : of.types)
+        if (!type->generics.empty() &&
+            !unit.asks_size(type->generics, unit.intern("Self")))
+            why = "it has generic associated types";
     for (const Path *super : of.supertraits) {
         const Trait *t = unit.trait_of_path(*super);
+        if (t && names_self_beside(unit, *super, *t))
+            why = "it uses `Self` as a type parameter";
         if (t && t->marker == Marker::Sized)
             why = "it requires `Self: Sized`";
         else if (t && t->marker != Marker::Always)

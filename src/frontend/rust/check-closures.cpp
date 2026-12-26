@@ -191,7 +191,9 @@ Type *Checker::check_closure(Expression *e, Type *expected)
         wanted = {};
     c.most = wanted.called_by;
     Type *outer_result = result, *outer_closure = closure;
-    OpenLoop *outer_loops = loops;
+    OpenLoop *outer_loops = loops, *outer_around = loops_around;
+    if (loops)
+        loops_around = loops;
     const size_t outer_scope = scope.size();
     const bool was_ended = ended, was_alternative = in_alternative;
     const size_t outer_pattern = pattern_scope;
@@ -241,6 +243,7 @@ Type *Checker::check_closure(Expression *e, Type *expected)
     result = outer_result;
     closure = outer_closure;
     loops = outer_loops;
+    loops_around = outer_around;
     ended = was_ended;
     in_alternative = was_alternative;
     pattern_scope = outer_pattern;
@@ -965,6 +968,23 @@ void CaptureWalk::value(Expression *e)
         block(e->block);
 }
 
+/* whether t is made of part, or a closure in it has taken one */
+static bool is_made_of(Type *t, const Type *part)
+{
+    t = TypeTable::known(t);
+    if (t == part)
+        return true;
+    if (!t->has_closure)
+        return false;
+    bool found = t->element && is_made_of(t->element, part);
+    for (Type *argument : t->arguments)
+        found = found || is_made_of(argument, part);
+    if (t->is(Type::Kind::Closure))
+        for (const Capture &capture : t->closure->captures)
+            found = found || is_made_of(capture.type, part);
+    return found;
+}
+
 void CaptureWalk::run()
 {
     ClosureType &c = *closure->closure;
@@ -995,6 +1015,7 @@ void CaptureWalk::run()
         if (parts > 1 && is_moved)
             append_capture(whole, captures);
     }
+    bool holds_itself = false;
     for (Capture &capture : captures) {
         capture.held = capture.local;
         Type *t = capture.local->type;
@@ -1017,6 +1038,17 @@ void CaptureWalk::run()
         if (capture.is_reference)
             capture.type =
                 program.types.reference(t, capture.use == Use::Write);
+        holds_itself = holds_itself || is_made_of(capture.type, closure);
+    }
+    const Type *body = program.checker->own_body();
+    if (holds_itself && body && !body->function->opaques.empty()) {
+        program.unit.error(body->function->result->at, "E0720",
+                           "cannot resolve opaque type");
+        captures.resize(0);
+    } else if (holds_itself) {
+        program.unit.error(c.expression->at, "E0308",
+                           "mismatched types: a closure type of infinite size");
+        captures.resize(0);
     }
     c.captures = program.unit.pool.list(captures);
     c.has_captures = true;

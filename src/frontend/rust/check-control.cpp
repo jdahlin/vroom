@@ -471,7 +471,13 @@ Type *Checker::check_jump(Expression *e)
         const char *code = "E0268";
         if (closure)
             code = "E0267";
-        if (e->name)
+        const OpenLoop *around = loops_around;
+        while (e->name && around && !is_label(*e, *around->loop))
+            around = around->outer;
+        if (e->name && around)
+            unit.error(e->at, "E0767", "use of unreachable label `%.*s`",
+                       unit.length_of(e->name), unit.text_of(e->name));
+        if (e->name && !around)
             unit.error(e->at, "E0426", "use of undeclared label `%.*s`",
                        unit.length_of(e->name), unit.text_of(e->name));
         else

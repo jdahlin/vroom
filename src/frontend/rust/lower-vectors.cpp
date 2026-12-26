@@ -456,6 +456,8 @@ Value FunctionLowering::lanes_intrinsic(Type *definition,
     const LaneIntrinsic &row = *definition->function->lanes;
     const SignatureTypes signature = program.signature_of(definition);
     Type *made_type = signature.result;
+    if (!lanes_fit(row, signature))
+        return anything(made_type, into);
     const Lanes x = lanes_of(signature.parameters[0], arguments[0]);
     switch (row.does) {
     case OnLanes::Extract:
@@ -514,11 +516,6 @@ Value FunctionLowering::lanes_intrinsic(Type *definition,
     if (!into.id)
         into = slot_of(made_type);
     const Lanes to = lanes_of(made_type, into);
-    if (!to.count) {
-        unit.error(definition->function->at, "E0511",
-                   "this intrinsic takes vectors");
-        return anything(made_type, into);
-    }
     switch (row.does) {
     case OnLanes::Insert:
         store(made_type, into, arguments[0]);

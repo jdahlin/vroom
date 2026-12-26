@@ -253,6 +253,7 @@ void check_formed(Program &program, const Adt &a, const Environment &in)
     RegionTable table(program);
     table.is_item = true;
     RegionScope own{.in = in};
+    table.body = &own;
     table.open(own, a.generics);
     own.self = table.fresh(in.self);
     OwnedArray<RegionType> fields;
@@ -282,6 +283,7 @@ void check_formed(Program &program, const Impl &i, const Environment &in)
     RegionTable table(program);
     table.is_item = true;
     RegionScope own{.in = in};
+    table.body = &own;
     table.open(own, i.generics);
     program.unit.quiet++;
     own.self = table.convert(*i.self_type, in.self, own);

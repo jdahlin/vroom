@@ -271,6 +271,7 @@ class Program
     Type *any_instance(Function &f);
     /* ... or the one of what is not generic */
     void open_scope(const Environment &in);
+    Environment open_trait(Trait &t);
     /* of the function being checked; null: nothing generic is */
     GenericScope *scope = nullptr;
     /* a function is checked that is not made: `()` stands for each T, though it
@@ -412,6 +413,7 @@ class Program
     /* an integer, bool or char constant's bits */
     /* the part of the checked e that is reached and overflows, or null */
     const Expression *overflowing(const Expression *e, const Environment &in);
+    bool is_past_end(const Expression &e, const Environment &in);
     Evaluation evaluate(const Expression &e, Type *type, const Environment &in,
                         Bits &bits);
     /* the constant or static a path names, or null */

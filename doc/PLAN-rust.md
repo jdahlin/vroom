@@ -282,6 +282,9 @@ Not done:
 - `&{ f(); 8 }` is there for good in Rust, and refused here: a block is only
   promoted if a value is all that is in it;
 - loans held by `static mut`, of a guard (E0510), and across a `yield` (E0626).
+- valid code that is still refused, of rustc's own tests: `borrowck/alias-liveness/rtn-static.rs`
+  (E0505), `closures/2229_closure_analysis/deref-mut-in-pattern.rs` (E0506),
+  `reachable/type_ascribe_never_field.rs` (E0381).
 
 An item of an inner block does not hide a variable of the same name outside it, as it
 does in Rust.

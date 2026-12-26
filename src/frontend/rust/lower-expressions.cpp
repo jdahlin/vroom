@@ -331,8 +331,10 @@ Value FunctionLowering::evaluate_associated(Expression *e, Value into)
 {
     Type *t = e->type;
     Type *own = program.implementation_of(e->callee);
-    if (!own)
-        VBUG("no impl has a constant that was checked");
+    if (!own) {
+        unit.error(e->at, "E0223", "ambiguous associated constant");
+        return anything(t, into);
+    }
     if (own->arguments.empty())
         return evaluate_constant(*own->function->constant, t, into);
     Bits bits = 0;

@@ -329,6 +329,12 @@ class Unit
     /* while it is not 0, errors are not reported: what is looked at was
        looked at before */
     uint32_t quiet = 0;
+    uint32_t hushed = 0; /* the errors that were not said for that */
+    /* to know, by what it was before, whether something had an error */
+    [[nodiscard]] uint32_t failures() const
+    {
+        return errors + hushed;
+    }
     /* a part of the language this front end does not have yet */
     void unsupported(Location at, const char *what);
 
@@ -390,6 +396,10 @@ void parse_crate(Unit &unit, uint32_t source, Module *root);
 Module *crate_on_demand(Unit &unit, Name name);
 /* every module's names bound to items, impls to their traits */
 void collect_items(Unit &unit);
+
+/* the type is Self::name, or made of it (objects.cpp) */
+bool names_own_type(const Unit &unit, const TypeSyntax *t, Name name);
+bool names_own_type(const Unit &unit, const PathSegment &s, Name name);
 
 } // namespace rust
 #endif

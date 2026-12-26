@@ -536,6 +536,46 @@ bool Checker::check_comparison(Expression *e)
     return true;
 }
 
+/* two numbers of the same kind are said to be mismatched too */
+void Checker::refuse_operands(const Expression *e, Type *left, Type *right)
+{
+    left = TypeTable::known(left);
+    right = TypeTable::known(right);
+    if (left->is_number() && right->is_number() &&
+        left->is_integral() == right->is_integral())
+        mismatch(e->right->at, left, right);
+    const char *assigns = "";
+    if (e->kind == Expression::Kind::CompoundAssign)
+        assigns = "=";
+    unit.error(e->at, "E0277", "no implementation for `%s %s%s %s`",
+               Spelled(types, left).c_str(), operator_spelling(e->op), assigns,
+               Spelled(types, right).c_str());
+}
+
+/* what is on the right is only wanted to be one type if there is one impl */
+void Checker::refuse_comparison(Expression *e, Type *left)
+{
+    const Trait *t = program.compare_trait;
+    if (e->op == Operator::Equal || e->op == Operator::NotEqual)
+        t = program.equal_trait;
+    left = TypeTable::known(left);
+    const Type *right = TypeTable::known(e->right->type);
+    std::array<Type *, 2> arguments = {left, types.unknown()};
+    const TraitRef any{.trait = t,
+                       .arguments = {.items = arguments.data(), .count = 2}};
+    const Match found = program.satisfies(any, false);
+    if (found == Match::None) {
+        finish_operator(e);
+        return;
+    }
+    if (found == Match::One || (left->is_number() && right->is_number()))
+        mismatch(e->right->at, left, e->right->type);
+    if (found == Match::Several)
+        unit.error(e->at, "E0277", "can't compare `%s` with `%s`",
+                   Spelled(types, left).c_str(),
+                   Spelled(types, e->right->type).c_str());
+}
+
 /* 2.0 * v, x += v: a number on the left, and an impl of t for a right operand
    that is none */
 bool Checker::check_right_operand(Expression *e, const Trait &t, Type *left)
@@ -573,7 +613,7 @@ Type *Checker::check_binary(Expression *e)
         if (check_comparison(e))
             return types.boolean;
         if (!coerce(e->right, left))
-            mismatch(e->right->at, left, e->right->type);
+            refuse_comparison(e, left);
         return types.boolean;
     }
     const Trait &t = *program.operators[static_cast<size_t>(e->op)];
@@ -583,7 +623,10 @@ Type *Checker::check_binary(Expression *e)
         return operator_result(e, t);
     /* (2.0 * v: what the right one is decides) */
     hint = left;
-    if (count || operator_shifts(e->op))
+    /* (nor does the left one say that -1 is no number of its type) */
+    const bool is_negative = e->right->kind == Expression::Kind::Negate &&
+                             e->right->left->kind == Expression::Kind::Integer;
+    if (count || operator_shifts(e->op) || is_negative)
         hint = nullptr;
     check(e->right, hint);
     if (check_right_operand(e, t, left))
@@ -597,7 +640,7 @@ Type *Checker::check_binary(Expression *e)
     if (TypeTable::known(right)->is(Type::Kind::Never))
         adjust(e->right, Adjustment::Diverges, left);
     else if (!types.unify(left, right))
-        mismatch(e->right->at, left, right);
+        refuse_operands(e, left, right);
     return left;
 }
 
@@ -639,7 +682,7 @@ Type *Checker::check_compound(Expression *e)
         return types.unit_type;
     read_operand(e->right);
     if (wanted && !types.unify(wanted, used_type(e->right)))
-        mismatch(e->right->at, wanted, used_type(e->right));
+        refuse_operands(e, wanted, used_type(e->right));
     return types.unit_type;
 }
 
@@ -984,7 +1027,10 @@ Type *Checker::check_array(Expression *e, Type *expected)
 Type *Checker::check_constant_block(Expression *e, Type *expected)
 {
     Type *outer_result = result;
-    OpenLoop *outer_loops = loops;
+    OpenLoop *outer_loops = loops, *outer_around = loops_around;
+    if (loops)
+        loops_around = loops;
+    Type *outer_closure = std::exchange(closure, nullptr);
     const size_t was_outside = outside_constant;
     const bool was_constant = is_constant, was_ended = ended;
     result = nullptr;
@@ -994,6 +1040,8 @@ Type *Checker::check_constant_block(Expression *e, Type *expected)
     Type *t = check(e->left, expected);
     result = outer_result;
     loops = outer_loops;
+    loops_around = outer_around;
+    closure = outer_closure;
     outside_constant = was_outside;
     is_constant = was_constant;
     ended = was_ended;
@@ -1199,6 +1247,7 @@ Type *Checker::check(Expression *e, Type *expected)
     e->is_known = false;
     e->known = nullptr;
     e->is_reborrowed = false;
+    e->is_refused = false;
     e->is_lent_again = false;
     if (depth > deepest_nesting || port::stack_guard_low()) {
         unit.unsupported(e->at, "an expression nested this deep");
@@ -1272,6 +1321,12 @@ Type *Checker::check_kind(Expression *e, Type *expected)
             if (!has_operators(*peel(e->left->type, count)))
                 return operator_result(e, *t);
             read_operand(e->left);
+            Type *of = used_type(e->left);
+            if (e->kind == Expression::Kind::Negate &&
+                of->is(Type::Kind::Integer) && !of->is_signed) {
+                refuse_operator(e, of, "E0600", "-");
+                e->is_refused = true;
+            }
             return used_type(e->left);
         }
     case Expression::Kind::Dereference: {

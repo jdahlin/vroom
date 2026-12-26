@@ -1,0 +1,135 @@
+operand-types.rs:9:51: error: cannot find type `String` in this scope [E0425]
+    9 | fn a(x: i32, y: i64, r: &i32, f: f32, b: bool, s: String, t: S, v: Vec<u8>, o: Option<u8>, u: usize) {
+      |                                                   ^
+operand-types.rs:9:68: error: cannot find type `Vec` in this scope [E0425]
+    9 | fn a(x: i32, y: i64, r: &i32, f: f32, b: bool, s: String, t: S, v: Vec<u8>, o: Option<u8>, u: usize) {
+      |                                                                    ^
+operand-types.rs:10:18: error: mismatched types: expected `i32`, found `i64` [E0308]
+   10 |     let _ = x == y;
+      |                  ^
+operand-types.rs:11:18: error: mismatched types: expected `i32`, found `&i32` [E0308]
+   11 |     let _ = x == r;
+      |                  ^
+operand-types.rs:12:18: error: mismatched types: expected `&i32`, found `i32` [E0308]
+   12 |     let _ = r == x;
+      |                  ^
+operand-types.rs:13:18: error: mismatched types: expected `i32`, found `f32` [E0308]
+   13 |     let _ = x == f;
+      |                  ^
+operand-types.rs:15:18: error: mismatched types: expected `{integer}`, found `&i32` [E0308]
+   15 |     let _ = 1 == r;
+      |                  ^
+operand-types.rs:16:18: error: mismatched types: expected `{integer}`, found `&str` [E0308]
+   16 |     let _ = 1 == "a";
+      |                  ^
+operand-types.rs:17:20: error: mismatched types: expected `{float}`, found `i32` [E0308]
+   17 |     let _ = 1.0 == x;
+      |                    ^
+operand-types.rs:18:18: error: mismatched types: expected `i32`, found `{float}` [E0308]
+   18 |     let _ = x == 1.0;
+      |                  ^
+operand-types.rs:20:18: error: mismatched types: expected `S`, found `{integer}` [E0308]
+   20 |     let _ = t == 1;
+      |                  ^
+operand-types.rs:22:18: error: mismatched types: expected `Option<u8>`, found `{integer}` [E0308]
+   22 |     let _ = o == 1;
+      |                  ^
+operand-types.rs:23:18: error: mismatched types: expected `bool`, found `{integer}` [E0308]
+   23 |     let _ = b == 1;
+      |                  ^
+operand-types.rs:24:17: error: mismatched types: expected `{integer}`, found `&str` [E0308]
+   24 |     let _ = 1 < "a";
+      |                 ^
+operand-types.rs:25:17: error: mismatched types: expected `S`, found `{integer}` [E0308]
+   25 |     let _ = t < 1;
+      |                 ^
+operand-types.rs:26:17: error: mismatched types: expected `i32`, found `i64` [E0308]
+   26 |     let _ = x + y;
+      |                 ^
+operand-types.rs:26:15: error: no implementation for `i32 + i64` [E0277]
+   26 |     let _ = x + y;
+      |               ^
+operand-types.rs:27:15: error: no implementation for `i32 + f32` [E0277]
+   27 |     let _ = x + f;
+      |               ^
+operand-types.rs:28:15: error: no implementation for `i32 + &str` [E0277]
+   28 |     let _ = x + "a";
+      |               ^
+operand-types.rs:29:15: error: no implementation for `{integer} + {float}` [E0277]
+   29 |     let _ = 1 + 1.0;
+      |               ^
+operand-types.rs:30:17: error: no implementation for `{float} * i32` [E0277]
+   30 |     let _ = 2.0 * x;
+      |                 ^
+operand-types.rs:31:15: error: no implementation for `i32 * {float}` [E0277]
+   31 |     let _ = x * 2.0;
+      |               ^
+operand-types.rs:32:15: error: no implementation for `f32 * {integer}` [E0277]
+   32 |     let _ = f * 2;
+      |               ^
+operand-types.rs:33:17: error: mismatched types: expected `i32`, found `i64` [E0308]
+   33 |     let _ = x & y;
+      |                 ^
+operand-types.rs:33:15: error: no implementation for `i32 & i64` [E0277]
+   33 |     let _ = x & y;
+      |               ^
+operand-types.rs:34:15: error: no implementation for `bool & {integer}` [E0277]
+   34 |     let _ = b & 1;
+      |               ^
+operand-types.rs:38:17: error: mismatched types: expected `usize`, found `i32` [E0308]
+   38 |     let _ = u + x;
+      |                 ^
+operand-types.rs:38:15: error: no implementation for `usize + i32` [E0277]
+   38 |     let _ = u + x;
+      |               ^
+operand-types.rs:39:13: error: operator `-` cannot be applied to type `usize` [E0600]
+   39 |     let _ = -u;
+      |             ^
+operand-types.rs:40:20: error: operator `-` cannot be applied to type `usize` [E0600]
+   40 |     let _: usize = -1;
+      |                    ^
+operand-types.rs:42:17: error: mismatched types: expected `i32`, found `i64` [E0308]
+   42 |     let _ = r + y;
+      |                 ^
+operand-types.rs:42:15: error: no implementation for `i32 + i64` [E0277]
+   42 |     let _ = r + y;
+      |               ^
+operand-types.rs:43:25: error: mismatched types: expected `[u8; 4]`, found `&[u8; 4]` [E0308]
+   43 |     let _ = [1u8; 4] == &[1u8; 4];
+      |                         ^
+operand-types.rs:44:25: error: mismatched types: expected `[u8; 4]`, found `[u8; 5]` [E0308]
+   44 |     let _ = [1u8; 4] == [1u8; 5];
+      |                         ^
+operand-types.rs:45:20: error: mismatched types: expected `&str`, found `char` [E0308]
+   45 |     let _ = "a" == 'a';
+      |                    ^
+operand-types.rs:46:20: error: mismatched types: expected `char`, found `&str` [E0308]
+   46 |     let _ = 'a' == "a";
+      |                    ^
+operand-types.rs:47:20: error: mismatched types: expected `N`, found `{integer}` [E0308]
+   47 |     let _ = N(1) + 1;
+      |                    ^
+operand-types.rs:48:15: error: no implementation for `usize / f32` [E0277]
+   48 |     let _ = u / f;
+      |               ^
+operand-types.rs:49:15: error: no implementation for `i32 + S` [E0277]
+   49 |     let _ = x + t;
+      |               ^
+operand-types.rs:51:19: error: mismatched types: expected `&{integer}`, found `{integer}` [E0308]
+   51 |     let _ = &s == 1;
+      |                   ^
+operand-types.rs:52:15: error: no implementation for `i32 + Option<_>` [E0277]
+   52 |     let _ = x + None;
+      |               ^
+operand-types.rs:35:15: error: no implementation for `i32 << f32` [E0277]
+   35 |     let _ = x << f;
+      |               ^
+operand-types.rs:36:15: error: no implementation for `i32 << &str` [E0277]
+   36 |     let _ = x << "a";
+      |               ^
+operand-types.rs:37:15: error: no implementation for `i32 << f64` [E0277]
+   37 |     let _ = 1 << 1.0;
+      |               ^
+operand-types.rs:41:17: error: the trait bound `usize: Neg` is not satisfied [E0277]
+   41 |     let _ = u + -1;
+      |                 ^
