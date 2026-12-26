@@ -478,11 +478,73 @@ class SyntaxTree
     }
 
   private:
+    friend class SyntaxRelease;
     void retire_unparsed(NodeIndex at);
     OwnedArray<SyntaxNode> nodes;
     OwnedArray<SyntaxChild> child_lists;
     OwnedArray<NodeIndex> unparsed_nodes;
     EnumArray<SyntaxKind, size_t> kind_counts;
+};
+
+/* ---- syntax given back behind its reader -------------------------------- */
+
+/*
+ * The syntax a reader is past, given back to the host while the reader goes
+ * on: the pages of the tree's nodes and child lists up to the declaration
+ * it has analysed.  What it reads again later (a template's static_assert,
+ * the declarator a function's name is spelled from) it keeps first, as a
+ * copy after the tree's own nodes; the copy's index is what it stores.
+ * Tokens and their spellings stay.  With no room left for a copy, nothing
+ * more is given back.  VCC_SYNTAX_RELEASE_CHECK=1 makes what is given back
+ * unreadable, and fills what is less than a page with 0xa5, so that a read
+ * that breaks the rule is a fault at the reader, or garbage, and not a
+ * silent zero.
+ */
+class SyntaxRelease
+{
+  public:
+    explicit SyntaxRelease(SyntaxTree &tree);
+    ~SyntaxRelease();
+    SyntaxRelease(const SyntaxRelease &) = delete;
+    SyntaxRelease &operator=(const SyntaxRelease &) = delete;
+    /* a copy of the tree under n, which stays; `declaration`: all but its
+       body, which is a node without children there */
+    NodeIndex keep(NodeIndex n, bool declaration = false);
+    /* the reader is past the declaration `last`: of it and of what is
+       before it, only the copies are read again */
+    void release_through(NodeIndex last);
+    /* as VCC_SYNTAX_RELEASE_CHECK=1 */
+    void check_reads()
+    {
+        check = true;
+    }
+
+  private:
+    /* one array's bytes: [first_page, pages) are given back, whole pages;
+       a check has filled up to `filled` */
+    struct Released {
+        size_t first_page = 0, pages = 0, filled = 0;
+    };
+    /* where the next copy goes, and where the room for copies ends */
+    struct Room {
+        SyntaxNode *nodes = {};
+        SyntaxChild *children = {};
+    };
+    NodeIndex copy(NodeIndex n, bool declaration);
+    NodeIndex append(const SyntaxNode &made);
+    bool moved() const;
+    void release(void *base, Released &of, size_t end);
+    static void restore(void *base, const Released &of);
+    void start(const void *base, Released &of, size_t kept_bytes);
+    SyntaxTree &tree;
+    Released nodes, child_lists;
+    Room free, limit;
+    /* the arrays, which have not moved since */
+    const SyntaxNode *nodes_at = {};
+    const SyntaxChild *child_lists_at = {};
+    /* no room, or an array moved: nothing more is copied or given back */
+    bool full = false;
+    bool check = false;
 };
 
 /* ---- the names the grammar depends on ----------------------------------- */

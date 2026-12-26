@@ -581,9 +581,10 @@ Checked annotation(Context &context, const syntax::SyntaxAttribute &a,
             context.class_head_assertions.append(waits);
         else if (context.scope().kind() == ScopeKind::Class)
             context.keep_static_assert(at, kept);
-        else if (context.scope().is_block())
+        else if (context.scope().is_block()) {
+            waits.written = context.kept_syntax(a.arguments).index().index();
             context.statement_assertions.append(waits);
-        else
+        } else
             failed.add(context.not_yet(items[i], "ext:gnu_attributes",
                                        "a dependent argument of this "
                                        "declaration's annotate attribute"));

@@ -105,6 +105,16 @@ static void append_place(DiagnosticText &out, const TemplateParameter &of)
     out.append_integer(of.position.index, false);
 }
 
+/* whether the place `at` is in the declaration of the translation unit's
+   sequence that is being analysed: the syntax before it was given back */
+static bool in_analysed_declaration(Context &context, Location at)
+{
+    SyntaxElement whole = context.analysed_declaration;
+    return whole.is_node() &&
+           !SourceReader::precedes(at, context.location(whole)) &&
+           SourceReader::precedes(at, context.location_after(whole));
+}
+
 /* the last child of `node` that begins no later than the place `at` */
 static SyntaxElement child_at(Context &context, SyntaxElement node, Location at)
 {
@@ -122,7 +132,14 @@ static SyntaxElement child_at(Context &context, SyntaxElement node, Location at)
 /* the simple-template-id whose name is at `at` */
 static Optional<SyntaxElement> template_id_at(Context &context, Location at)
 {
-    auto node = SyntaxElement(context.translation_unit);
+    if (auto kept = context.kept_declaration(at)) {
+        if (!*kept)
+            return none_value;
+        return kept;
+    }
+    if (!in_analysed_declaration(context, at))
+        return none_value;
+    SyntaxElement node = context.analysed_declaration;
     while (node && node.is_node()) {
         if (node.is(SyntaxKind::SimpleTemplateId) &&
             context.location(node) == at)
@@ -523,10 +540,18 @@ static bool written_parameters(Context &context, SyntaxElement list,
     return true;
 }
 
-/* the innermost declaration or lambda-expression around the place `at` */
+/* the innermost declaration or lambda-expression around the place `at`:
+   one a template kept, or one of the declaration being analysed */
 static Optional<SyntaxElement> declaration_at(Context &context, Location at)
 {
-    auto node = SyntaxElement(context.translation_unit);
+    if (auto kept = context.kept_declaration(at)) {
+        if (!*kept)
+            return none_value;
+        return kept;
+    }
+    if (!in_analysed_declaration(context, at))
+        return none_value;
+    SyntaxElement node = context.analysed_declaration;
     Optional<SyntaxElement> found;
     while (node.is_node()) {
         if (node.is(SyntaxKind::FunctionDefinition) ||
@@ -595,6 +620,10 @@ static bool declared_syntax(Context &context, Function f, DeclaredSyntax &out)
     Location at = f.where();
     if (lambda)
         at = owner->where();
+    /* (a function whose body is being analysed: that definition's
+       declarator, as clang prints it, and not an earlier declaration's) */
+    else if (auto body = context.open_definition(f))
+        at = *body;
     auto found = declaration_at(context, at);
     if (!found)
         return false;
@@ -686,6 +715,34 @@ static bool declared_syntax(Context &context, Function f, DeclaredSyntax &out)
         }
     }
     return static_cast<bool>(out.parameters);
+}
+
+void keep_written_signature(Context &context, Function function)
+{
+    auto owner = function.member_of();
+    bool lambda = owner && owner->is_closure();
+    Location where = function.where();
+    Location at = where;
+    if (lambda) {
+        where = owner->where();
+        at = where;
+    } else if (auto body = context.open_definition(function)) {
+        at = *body;
+    }
+    if (context.kept_declaration(where))
+        return;
+    if (auto found = declaration_at(context, at))
+        keep_declared_syntax(context, where, *found);
+}
+
+void keep_declared_syntax(Context &context, Location where,
+                          SyntaxElement declaration)
+{
+    if (context.kept_declaration(where))
+        return;
+    /* (what declared_syntax and written_signature read of it: all but a
+       body) */
+    context.keep_declaration(where, context.kept_syntax(declaration, true));
 }
 
 bool written_signature(Context &context, Function function,

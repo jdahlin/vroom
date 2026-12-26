@@ -1903,8 +1903,38 @@ class Context : public Diagnostics
         return return_type;
     }
     /* ... the function itself, when the body is a declared one's */
-    /* the translation-unit's syntax (written_signature reads it) */
+    /* the translation-unit's syntax */
     SyntaxRef translation_unit;
+    /* [basic.link]/1: the declaration of the translation unit's sequence
+       that is being analysed, none before the first and after the last.
+       The syntax of those before it is not read again (SyntaxRelease,
+       parse.h), but what keeps_syntax was told of */
+    SyntaxElement analysed_declaration;
+    Optional<SyntaxRelease &> syntax_release;
+    /* the analysis is past analysed_declaration */
+    void declaration_analysed();
+    /* the syntax under `written` is read after its declaration was
+       analysed, as an instantiation reads what its template kept as
+       written: what to read then, `written` or a copy of it that stays.
+       `declaration`: a function-definition, a declaration or a
+       lambda-expression, read but for its body */
+    SyntaxElement kept_syntax(SyntaxElement written, bool declaration = false);
+    /* the declarations whose syntax written_signature reads after they
+       were analysed, a template's or a defaulted function's: each by where
+       it is declared; an element that is none for what was asked about and
+       has no such syntax */
+    unordered_map<uint32_t, SyntaxElement> kept_declarations;
+    Optional<SyntaxElement> kept_declaration(Location where) const;
+    void keep_declaration(Location where, SyntaxElement written);
+    /* [dcl.fct.def.general]: the functions whose bodies are being
+       analysed from their syntax, the innermost last, each with where its
+       function-body begins */
+    struct OpenDefinition {
+        Function function;
+        Location body;
+    };
+    OwnedArray<OpenDefinition> open_definitions;
+    Optional<Location> open_definition(Function f) const;
     Optional<Function> enclosing_function() const
     {
         return function_;

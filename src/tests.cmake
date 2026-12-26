@@ -329,6 +329,11 @@ if(vtest_dep)
     if(NOT MSVC AND level EQUAL 0) # (Windows has no mincore; -O0 alone exercises every job region's release path)
       vcc_test_properties(cxx-run-O${level} PROPERTIES ENVIRONMENT "VCC_VMREG_CHECK=1")
     endif()
+    # VCC_SYNTAX_RELEASE_CHECK: the syntax the analysis is past is unreadable, so that reading it again is a fault
+    # (parse.h's SyntaxRelease); at one level, where the other check is not on
+    if(NOT MSVC AND level EQUAL 1)
+      vcc_test_properties(cxx-run-O${level} PROPERTIES ENVIRONMENT "VCC_SYNTAX_RELEASE_CHECK=1")
+    endif()
     vtest_suite(eh-O${level} "x86;vtest;fast" eh -O ${level} -d ${OUT}/vtest-out/eh-O${level})
     if(NOT MSVC) # (the handlers are compared with clang++'s Itanium LSDA: no such table on Windows)
       vtest_suite(eh-lsda-O${level} "x86;vtest;fast" eh-lsda -O ${level} -d ${OUT}/vtest-out/eh-lsda-O${level})

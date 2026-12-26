@@ -10,6 +10,16 @@
 namespace cplusplus::sema2
 {
 
+/* `in`, a template's function or what is declared in one: each of its
+   specializations spells its name from the syntax of `in` and of what it
+   is declared in, which stays for them (Context::keeps_syntax) */
+void keep_pretty_function_name(Context &context, Declaration in);
+/* [temp.inst], [dcl.fct.def.default]: `function`, which `definition`
+   defines, is a template's, or `defaulted`: a specialization, or the
+   definition made where the function is first needed, spells its name from
+   this declarator, later */
+void keep_function_declarator(Context &context, Function function,
+                              SyntaxElement definition, bool defaulted);
 /* (of an implicit constructor: `in` is its class) */
 void append_function_name(Context &context, DiagnosticText &out,
                           Declaration in);

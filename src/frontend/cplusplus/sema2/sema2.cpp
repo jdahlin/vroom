@@ -42,6 +42,7 @@ Analysis::Analysis(const Parser &parser, DiagnosticSink &sink, Options options)
     : state(parser, sink, options)
 {
     Context &context = (*state).context;
+    context.syntax_release = options.release;
     context.define_function = define_function;
     context.define_initializer = define_initializer;
     context.severities_from(parser.diagnostics);

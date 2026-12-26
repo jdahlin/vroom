@@ -528,6 +528,23 @@ static void append_implicit_parameter(Context &context,
     }
 }
 
+void keep_pretty_function_name(Context &context, Declaration in)
+{
+    for (Optional<Declaration> d = in; d; d = declared_in(*d))
+        if (auto f = d->as_function())
+            keep_written_signature(context, *f);
+}
+
+void keep_function_declarator(Context &context, Function function,
+                              SyntaxElement definition, bool defaulted)
+{
+    if (!function.is_templated() && !defaulted)
+        return;
+    /* (a definition is the first to keep its function's syntax) */
+    context.keep_declaration(function.where(),
+                             context.kept_syntax(definition, true));
+}
+
 bool append_pretty_function_name(Context &context, DiagnosticText &out,
                                  Declaration in, FunctionSpelling spelling)
 {

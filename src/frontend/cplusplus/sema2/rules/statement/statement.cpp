@@ -104,8 +104,9 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
             /* [temp.res]/8: a value-dependent one waits for each
                instantiation */
             if (kept && *kept)
-                return new (context) StaticAssertNode(
-                    context.location(s), **kept, SyntaxRef(s).index().index());
+                return new (context)
+                    StaticAssertNode(context.location(s), **kept,
+                                     context.kept_syntax(s).index().index());
             ScratchFrame<Variable> none(context.scratch);
             return new (context) DeclarationNode(context.location(s), none);
         },

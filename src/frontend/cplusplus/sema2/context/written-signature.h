@@ -28,6 +28,13 @@ struct WrittenSignature {
    whose injected-class-name clang prints with the template's parameters */
 bool written_signature(Context &context, Function function,
                        Optional<Class> injected, WrittenSignature &out);
+/* `function`, a template's, is declared by syntax that written_signature
+   reads again for each specialization: it stays (Context::keeps_syntax) */
+void keep_written_signature(Context &context, Function function);
+/* ... `declaration`, the function-definition, declaration or
+   lambda-expression that declares what is declared at `where` */
+void keep_declared_syntax(Context &context, Location where,
+                          SyntaxElement declaration);
 /* the name clang prints for the `place`th invented template parameter of
    `function`'s declaration ([dcl.fct]/19): "x:auto" for the parameter x;
    false: an unnamed one */

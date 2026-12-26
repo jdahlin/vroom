@@ -2,6 +2,7 @@
  * members.cpp: [class.mem], [class.bit] a class definition's
  * member-declarations.
  */
+#include "../basic/function-name.h"
 #include "../template/unexpanded-packs.h"
 #include "../basic/linkage.h"
 #include "anonymous-unions.h"
@@ -1001,6 +1002,8 @@ void MemberRules::member_function_definition(
                                "redefinition of a function");
             return;
         }
+        keep_function_declarator(context, *befriended, written,
+                                 written.function_body().defaulted());
         if (written.function_body().defaulted()) {
             /* [class.compare.default]/1: "shall be the first declaration of
                that function" (clang reports that once it is defined) */
@@ -1054,6 +1057,7 @@ void MemberRules::member_function_definition(
        declaration: [class.mem]/5 declares a member once) has no body to
        analyse once the class is complete */
     syntax::FunctionBody body = written.function_body();
+    keep_function_declarator(context, *declared, written, body.defaulted());
     if (body.deleted()) {
         (void)FunctionDefinitionRules(rules).deleted_definition(body, *declared,
                                                                 false);

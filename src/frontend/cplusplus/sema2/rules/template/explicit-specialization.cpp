@@ -2,6 +2,7 @@
  * sema2: [temp.expl.spec] explicit specializations of class and function
  * templates.
  */
+#include "../basic/function-name.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 #include "../class/access.h"
@@ -644,6 +645,7 @@ Checked SpecializationRules::explicit_function_specialization(
             return deleted.failure();
         return done;
     }
+    keep_function_declarator(context, *chosen, written, false);
     /* [class.mem]/7: a complete-class context */
     if (in_class) {
         deferred = MemberFunctionBody{.function = *chosen,
