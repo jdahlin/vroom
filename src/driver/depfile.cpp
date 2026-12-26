@@ -12,6 +12,7 @@
 #include "common/scoped-cleanup.h"
 #include "port/path.h"
 #include "driver-internal.h"
+#include "port/fd.h"
 
 namespace driver
 {

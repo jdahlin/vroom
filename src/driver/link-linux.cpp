@@ -16,10 +16,11 @@
  * are ignored: the linker is vlink.  -v prints the line.  The linker is the caller's, as for MinGW.
  */
 #include "common/attributes.h"
-#include "common/response-files.h"
+#include "port/response-files.h"
 #include "driver-internal.h"
 #include "port/fd.h"
 #include "port/path.h"
+#include "port/file.h"
 
 #include <array>
 #include <limits.h>
@@ -124,8 +125,8 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
     bool cxx = called_as_cxx(argv[0]);
     /* an @file's words go through the same -Wl, and input handling */
     common::Owned<common::BlockArena<>> response_memory;
-    common::response_files_expand(&argc, &argv, port::CURRENT_DIR,
-                                  &response_memory);
+    port::response_files_expand(&argc, &argv, port::CURRENT_DIR,
+                                &response_memory);
     int errfd = 2;
     if (env->errfd >= 0)
         errfd = env->errfd;

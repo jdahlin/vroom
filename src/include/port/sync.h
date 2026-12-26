@@ -107,6 +107,33 @@ inline void mutexes_release(int count)
             held_mutexes.mutexes[static_cast<size_t>(held_mutexes.count - 1)]);
 }
 
+/* the lock is held to the end of the block; unlock() drops it early
+   (the rules of scoped resources: common/scoped-cleanup.h) */
+class Lock
+{
+  public:
+    explicit Lock(Mutex &m) : m_(&m)
+    {
+        mutex_lock(m_);
+    }
+    Lock(const Lock &) = delete;
+    Lock &operator=(const Lock &) = delete;
+    ~Lock()
+    {
+        unlock();
+    }
+    void unlock()
+    {
+        if (m_) {
+            mutex_unlock(m_);
+            m_ = nullptr;
+        }
+    }
+
+  private:
+    Mutex *m_;
+};
+
 inline void cond_init(Cond *c)
 {
     host::cond_init(&c->h);
@@ -163,4 +190,13 @@ inline unsigned online_cpus()
 }
 
 } // namespace port
+
+#define VLOCK_NAME2(a, b) a##b
+#define VLOCK_NAME(a, b) VLOCK_NAME2(a, b)
+/* VLOCK(mu): the lock is held to the end of the block (a name is made up) */
+#define VLOCK(mu)                                                              \
+    port::Lock VLOCK_NAME(vlock_, __LINE__)                                    \
+    {                                                                          \
+        mu                                                                     \
+    }
 #endif

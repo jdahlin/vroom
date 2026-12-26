@@ -4,6 +4,7 @@
 #include "port/fd.h"
 #include "common/literal.h"
 #include "diag-internal.h"
+#include "port/file.h"
 
 /*
  * vcc's text diagnostics: the default look.  The first line of

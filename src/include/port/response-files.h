@@ -8,18 +8,18 @@
  *       Returns whether any argument started with @ (argc/argv unchanged if not).
  *       The new vector and its words are in keep, for its owner to release.
  */
-#ifndef VCC_COMMON_RESPONSE_FILES_H
-#define VCC_COMMON_RESPONSE_FILES_H
+#ifndef VCC_PORT_RESPONSE_FILES_H
+#define VCC_PORT_RESPONSE_FILES_H
 
 #include "common/block-arena.h"
 #include "port/fd.h"
 #include <stdbool.h>
 
-namespace common
+namespace port
 {
 
 bool response_files_expand(int *pargc, char ***pargv, port::Dir dirfd,
                            common::BlockArena<> *keep);
 
-} // namespace common
+} // namespace port
 #endif

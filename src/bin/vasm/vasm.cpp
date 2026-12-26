@@ -11,6 +11,7 @@
 #include "port/fd.h"
 #include "as/as.h"
 #include "common/cmdlib.h"
+#include "port/command-line-help.h"
 #include "common/vector.h"
 #include "obj/obj.h"
 #include "port/performance-counters.h"
@@ -190,7 +191,7 @@ int main(int argc, char **argv)
         int option =
             common::cmdlib_match(vasm_options, argc - i, argv + i, &value);
         if (!strcmp(argv[i], "--help")) {
-            common::cmdlib_print_help(
+            port::cmdlib_print_help(
                 "Usage: vasm [OPTIONS] INPUT\n       vasm --bench N FILE...",
                 vasm_options);
             return 0;

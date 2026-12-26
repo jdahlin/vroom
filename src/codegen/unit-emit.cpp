@@ -31,6 +31,7 @@
 #include "codegen/gen.h"
 #include "common/buffer.h"
 #include "common/scoped-cleanup.h"
+#include "port/buffer-regions.h"
 #include "port/task.h"
 #include "port/reserve.h"
 #include "common/span.h"
@@ -133,12 +134,12 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *unit,
     e->records = static_cast<A64Record *>(port::job_region_acquire(
         &r[0], static_cast<size_t>(e->record_capacity) * sizeof(A64Record),
         "emit.in"));
-    common::vtext_region_init(&e->raw, &r[1], static_cast<size_t>(1) << 28,
-                              "emit.raw");
-    common::vtext_region_init(&e->out, &r[2], static_cast<size_t>(1) << 31,
-                              "emit.out");
-    common::vtext_region_init(&e->data, &r[3], static_cast<size_t>(1) << 28,
-                              "emit.data");
+    port::vtext_region_init(&e->raw, &r[1], static_cast<size_t>(1) << 28,
+                            "emit.raw");
+    port::vtext_region_init(&e->out, &r[2], static_cast<size_t>(1) << 31,
+                            "emit.out");
+    port::vtext_region_init(&e->data, &r[3], static_cast<size_t>(1) << 28,
+                            "emit.data");
     e->relocations =
         static_cast<CodegenDataRelocation *>(port::job_region_acquire(
             &r[4], static_cast<size_t>(1) << 26, "emit.rel"));
@@ -539,7 +540,7 @@ static int codegen_chunks_commit(cc::Unit *c, const cc::Options *o,
         static_cast<uint32_t *>(port::job_region_acquire(
             &rr[0], CODEGEN_LABEL_CAPACITY * sizeof(uint32_t),
             "emit.loff")); /* labels of one function */
-    common::vtext_region_init(&context.name_buffer, &rr[1], 1 << 20, "emit.nb");
+    port::vtext_region_init(&context.name_buffer, &rr[1], 1 << 20, "emit.nb");
     cache = static_cast<uint32_t *>(port::job_region_acquire(
         &rr[2], need * sizeof(uint32_t), "emit.rcache"));
     context.symbol_cache = cache;
@@ -921,8 +922,8 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                   return x.key < y.key;
               });
     codegen::function_chunks_order(&unit, c);
-    common::vtext_region_init(&hdr, &er[12], static_cast<size_t>(1) << 26,
-                              "emit.hdr");
+    port::vtext_region_init(&hdr, &er[12], static_cast<size_t>(1) << 26,
+                            "emit.hdr");
     if (CODEGEN_IS_X64(c) && (o->xcf & 1))
         /* -fcf-protection=branch: GNU_PROPERTY_X86_FEATURE_1_AND = IBT, as clang's start of file */
         common::vtext_string_append(
@@ -994,8 +995,8 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                    sizeof(port::FileChunk)));
         int k = 0;
 
-        common::vtext_region_init(&tail, &er[13], static_cast<size_t>(1) << 26,
-                                  "emit.tail");
+        port::vtext_region_init(&tail, &er[13], static_cast<size_t>(1) << 26,
+                                "emit.tail");
         {
             /* .weak for weak undefined syms, .hidden/.protected for undefined ones with that
                visibility, in symbol order whatever the threads did */
@@ -1144,7 +1145,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                 const char *msg = nullptr;
 
                 if (!all.p)
-                    common::vtext_init(&all, static_cast<size_t>(1) << 32);
+                    port::vtext_init(&all, static_cast<size_t>(1) << 32);
                 all.n = 0;
                 for (const auto &entry : common::vspan(iov, k))
                     common::vtext_append(&all,
@@ -1168,8 +1169,8 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
             if (CODEGEN_IS_DARWIN(c)) {
                 /* -S for Mach-O: the text in Apple's dialect (darwin.c) */
                 if (!all.p) {
-                    common::vtext_init(&all, static_cast<size_t>(1) << 32);
-                    common::vtext_init(&mo, static_cast<size_t>(1) << 32);
+                    port::vtext_init(&all, static_cast<size_t>(1) << 32);
+                    port::vtext_init(&mo, static_cast<size_t>(1) << 32);
                 }
                 all.n = mo.n = 0;
                 for (const auto &entry : common::vspan(iov, k))

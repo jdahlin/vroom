@@ -185,7 +185,7 @@ CC_PRIVATE void attribute_table_init()
             } else {
                 selected = l;
             }
-            uint32_t id = common::intern_copy(b[k], selected);
+            uint32_t id = port::intern_copy(b[k], selected);
 
             if (!cc::attribute_directory[id >> CC_DIRECTORY_BITS])
                 cc::attribute_directory[id >> CC_DIRECTORY_BITS] =
@@ -537,14 +537,14 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                     "'__clang__' is a predefined macro name, not an attribute "
                     "scope specifier; did you mean '_Clang' instead?");
                 t->kind = lex::LexTokenIdentifier,
-                t->id = common::intern_cstr("_Clang");
+                t->id = port::intern_cstr("_Clang");
             }
             if (t->kind != lex::LexTokenIdentifier &&
                 !(std && cc::token_keyword(t)))
                 cc::token_expect(c, close, cs); /* clang: expected ']' or ')' */
             if (std && cc::token_peek(c, 1)->kind == lex::LexTokenColonColon) {
                 /* vendor::name: gnu and clang name GNU attributes, others are ignored */
-                const common::Vident *ns = &common::intern_ents[t->id];
+                const port::Vident *ns = &port::intern_ents[t->id];
                 bool cl = (ns->len == 5 && !memcmp(ns->s, "clang", 5)) ||
                           (ns->len == 6 && !memcmp(ns->s, "_Clang", 6));
                 bool gnu = (ns->len == 3 && !memcmp(ns->s, "gnu", 3)) ||
@@ -567,8 +567,8 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                     cc::report_fatal(c, loc, "expected attribute name");
                 if (!gnu) { /* other vendors: ignored, with clang's warning */
                     uint32_t end = t->loc;
-                    const common::Vident *sn = &common::intern_ents[sid],
-                                         *nm = &common::intern_ents[t->id];
+                    const port::Vident *sn = &port::intern_ents[sid],
+                                       *nm = &port::intern_ents[t->id];
 
                     cc::next(c);
                     if (cc::token_is(c, lex::LexTokenLeftParen))
@@ -590,9 +590,8 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
             aid = t->id; /* t is gone after next() */
             an = cc::attribute_lookup(aid);
             /* cl's __declspec(align(N)) is __attribute__((aligned(N))) (predef.cpp's __declspec macro passes the name on) */
-            if (!an && c->o->microsoft_abi &&
-                common::intern_ents[aid].len == 5 &&
-                !memcmp(common::intern_ents[aid].s, "align", 5))
+            if (!an && c->o->microsoft_abi && port::intern_ents[aid].len == 5 &&
+                !memcmp(port::intern_ents[aid].s, "align", 5))
                 an = cc::CcAttributeAligned;
             if (!an && cc::token_keyword(t) == cc::KW_const)
                 an = cc::CcAttributeNone;
@@ -600,8 +599,8 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                 t->id; /* t is the queue head: stale after next() */
 
             if (an >= cc::CcAttributeGccStruct &&
-                !cc::attribute_is_known(c, scope, common::intern_ents[tid].s,
-                                        common::intern_ents[tid].len))
+                !cc::attribute_is_known(c, scope, port::intern_ents[tid].s,
+                                        port::intern_ents[tid].len))
                 an = cc::
                     CcAttributeNone; /* (dllimport on Linux, ms_abi on arm64: clang's unknown attribute) */
             cc::next(c);
@@ -959,7 +958,7 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
             case cc::CcAttributePascal:
                 /* x86-64: 32-bit conventions; Windows ignores all but pascal silently (clang) */
                 if (an == cc::CcAttributePascal || !CC_WIN64(c)) {
-                    const common::Vident *nm = &common::intern_ents[tid];
+                    const port::Vident *nm = &port::intern_ents[tid];
                     diag::Span r = {.b = loc,
                                     .e = pp::token_end_find(c->p, loc)};
 
@@ -1097,7 +1096,7 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
             }
             {
                 uint32_t end = loc;
-                const common::Vident *nm = &common::intern_ents[tid];
+                const port::Vident *nm = &port::intern_ents[tid];
 
                 if (cc::token_is(c, lex::LexTokenLeftParen))
                     end = cc::token_skip_balanced(c);

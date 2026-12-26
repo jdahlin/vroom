@@ -3,8 +3,8 @@
  * (common/buffer.h): the printer calls them for every operand.  They check the
  * bound and nothing else, and leave no NUL after the bytes.
  *
- * The generator's buffers are fixed, over a reservation of gigabytes (an mmap,
- * or a reused region of port/job-regions.h): one that is full fails the job.
+ * The generator's buffers are fixed, over a reservation of gigabytes
+ * (port/buffer-regions.h makes them): one that is full fails the job.
  */
 #ifndef VCC_COMMON_TEXT_BUFFER_H
 #define VCC_COMMON_TEXT_BUFFER_H
@@ -15,29 +15,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "port/memory.h"
 #include "common/attributes.h"
 #include "common/buffer.h"
-#include "port/job-regions.h"
 
 namespace common
 {
-
-static inline void vtext_init(common::Buffer *b, size_t cap)
-{
-    *b = {.p = static_cast<char *>(port::vreserve(cap, "vcc: mmap")),
-          .cap = cap,
-          .flags = common::VbufferFixed};
-}
-
-/* a buffer in a reused region (port/job-regions.h) */
-static inline void vtext_region_init(common::Buffer *b, port::JobRegion *r,
-                                     size_t cap, const char *name)
-{
-    *b = {.p = static_cast<char *>(port::job_region_acquire(r, cap, name)),
-          .cap = cap,
-          .flags = common::VbufferFixed};
-}
 
 static inline VNONNULL(1) void vtext_need(common::Buffer *b, size_t n)
 {
