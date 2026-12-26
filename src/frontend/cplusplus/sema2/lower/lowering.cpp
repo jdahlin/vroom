@@ -1327,14 +1327,15 @@ bool Lowering::stores_each_element(Type type, Expression initializer)
 /* [intro.execution]/7: a volatile object, made at `at` by plain stores, is
    written by volatile ones, but not what a constructor or a function made
    ([class.ctor]/5: "const and volatile semantics (9.2.8.1) are not applied
-   on an object under construction") */
+   on an object under construction"); at -O0 no store is dropped */
 void Lowering::write_volatile(Type type, Expression initializer, Value at,
                               FunctionBuilder &b)
 {
     Type element = type;
     while (auto array = element.as_array())
         element = array->element();
-    if (!element.is_volatile() || initializer.is_call() ||
+    if (!element.is_volatile() || back_end.is_unoptimized() ||
+        initializer.is_call() ||
         initializer.kind() == ExpressionKind::Construct ||
         stores_each_element(type, initializer))
         return;

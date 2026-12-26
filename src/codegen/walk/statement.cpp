@@ -461,9 +461,9 @@ void walk_initializer_emit_t(CodegenContext *e, const CodegenLvalue *d,
             x->op == cc::AstNodeString)
             Target::op_zero(e, rd, codegen_type_size(c, t));
         walk_initializer_elements_store_t<Target>(e, d, t, init);
-        if (is_volatile) {
+        if (is_volatile && e->unit->options->opt) {
             /* a volatile object is written by volatile stores, once: over what was made of
-               it, whose stores and zeros may go */
+               it, whose stores and zeros may go (at -O0 none does) */
             int from = walk_lvalue_address_get_t<Target>(e, d);
             WalkVolatileCopy target(e, false, true);
             Target::op_copy(e, rd, from, codegen_type_size(c, t));
