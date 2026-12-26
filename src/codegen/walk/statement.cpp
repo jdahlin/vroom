@@ -422,6 +422,7 @@ walk_initializer_elements_store_t(CodegenContext *e, const CodegenLvalue *d,
         }
         if (codegen_type_is_vector(c, ty))
             e->copied_vector = ty;
+        WalkVolatileCopy source(e, walk_volatile_object(c, init), false);
         Target::op_copy(e, rd, rs, bytes);
         e->copied_vector = 0;
         Target::op_tfree(e, rs);
@@ -1898,6 +1899,8 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
                     }
                     if (walk_type_is_in_memory_t<Target>(e,
                                                          call->return_type)) {
+                        WalkVolatileCopy source(
+                            e, walk_volatile_object(c, x->a), false);
                         v = walk_lvalue_store_memory_t<Target>(
                             e, &t, call->return_type, v);
                         walk_value_free_t<Target>(e, &v);
@@ -1926,11 +1929,14 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
             /* the object's address; a size not a multiple of 8 through a slot of whole words */
             CodegenValue v = walk_value_emit_t<Target>(e, x->a);
             int r = walk_value_to_register_t<Target>(e, &v);
+            const bool is_volatile = walk_volatile_object(c, x->a);
 
-            if (!state->cleanups.empty()) {
+            if (!state->cleanups.empty() || is_volatile) {
                 /* the cleanups run after the value is taken: a copy, except of a local
-				   itself (clang returns it in place: the cleanups' changes are seen) */
-                if (!(N(x->a)->op == cc::AstNodeVariable &&
+				   itself (clang returns it in place: the cleanups' changes are seen); a
+				   volatile object is read once, into a copy too */
+                if (is_volatile ||
+                    !(N(x->a)->op == cc::AstNodeVariable &&
                       codegen_symbol_is_local_variable(c, N(x->a)->a))) {
                     CodegenLvalue t = {
                         .kind = CodegenLvalueFrame,
@@ -1939,6 +1945,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
                             e, codegen_type_size(c, state->return_type), 16)};
                     int rt = Target::op_laddr(e, &t);
 
+                    WalkVolatileCopy source(e, is_volatile, false);
                     Target::op_copy(e, rt, r,
                                     codegen_type_size(c, state->return_type));
                     Target::op_tfree(e, r);
@@ -2358,6 +2365,10 @@ CodegenValue walk_call_inline_t(CodegenContext *e, uint32_t n, uint32_t s)
 
                 as[i] = l.offset;
                 if (walk_type_is_in_memory_t<Target>(e, pt)) {
+                    WalkVolatileCopy source(
+                        e,
+                        i < x->c && walk_volatile_object(c, c->lists[x->b + i]),
+                        false);
                     v = walk_lvalue_store_memory_t<Target>(e, &l, pt, v);
                     walk_value_free_t<Target>(e, &v);
                 } else {

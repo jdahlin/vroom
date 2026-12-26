@@ -1340,6 +1340,12 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
                 VIR_PARSE_ERROR(p, t, "`tag` is not allowed on %s", oi->name);
             continue;
         }
+        if (in->op == vir::Op::Memcpy &&
+            vir::parse_token_is_identifier(t, "volatile")) {
+            in->flags |= vir::VirInsnFlagCopyVolatile;
+            p->position++;
+            continue;
+        }
         for (auto entry : F)
             if (vir::parse_token_is_identifier(t, entry.n)) {
                 if (entry.low && vir::parse_form_has_low_bit_fields(oi->form))

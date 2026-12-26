@@ -1901,8 +1901,18 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Memcpy:
     case vir::Op::Memset: {
         uint64_t n = c.lo;
-        if (in->op == vir::Op::Memcpy)
+        if (in->op == vir::Op::Memcpy) {
+            if (vir::is_volatile(*in)) {
+                common::buffer_string_append(log_, "volatile memcpy ");
+                log_hex(log_, a.lo, 1);
+                common::buffer_string_append(log_, " ");
+                log_hex(log_, b.lo, 1);
+                common::buffer_string_append(log_, " ");
+                log_decimal(log_, static_cast<uint32_t>(n));
+                common::buffer_string_append(log_, "\n");
+            }
             return copy_bytes(a.lo, b.lo, n);
+        }
         if (!bulk_allowed(oi.name, n))
             return false;
         for (uint64_t k = 0; k < n; k++) {

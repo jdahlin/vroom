@@ -1011,6 +1011,33 @@ static void walk_bitfield_wide_store_t(CodegenContext *e,
     Target::op_tfree(e, part);
 }
 
+/* the field's bits at bit pos of v, extended as its type; v is consumed */
+template <class Target>
+static CodegenValue walk_bitfield_extract_t(CodegenContext *e,
+                                            const CodegenLvalue *l,
+                                            CodegenValue v, int pos)
+{
+    const int w = l->width;
+
+    if (l->is_signed) {
+        if (64 - pos - w)
+            v = Target::op_bin(e, lex::LexTokenLessLess, 8, false, v,
+                               codegen_value_constant(64 - pos - w));
+        if (64 - w)
+            v = Target::op_bin(e, lex::LexTokenGreaterGreater, 8, true, v,
+                               codegen_value_constant(64 - w));
+        return v;
+    }
+    if (pos)
+        v = Target::op_bin(e, lex::LexTokenGreaterGreater, 8, false, v,
+                           codegen_value_constant(pos));
+    if (w < 64)
+        v = Target::op_bin(e, lex::LexTokenAmpersand, 8, false, v,
+                           codegen_value_constant(static_cast<I128>(
+                               (static_cast<uint64_t>(1) << w) - 1)));
+    return v;
+}
+
 /* a bit-field's value in a new register (l stays) */
 template <class Target>
 static CodegenValue walk_bitfield_load_t(CodegenContext *e,
@@ -1052,23 +1079,23 @@ static CodegenValue walk_bitfield_load_t(CodegenContext *e,
                         .register_number = (uint8_t)Target::op_treg(e));
         Target::op_load(e, v.register_number, &u, us, false);
     }
-    if (l->is_signed) {
-        if (64 - pos - w)
-            v = Target::op_bin(e, lex::LexTokenLessLess, 8, false, v,
-                               codegen_value_constant(64 - pos - w));
-        if (64 - w)
-            v = Target::op_bin(e, lex::LexTokenGreaterGreater, 8, true, v,
-                               codegen_value_constant(64 - w));
-        return v;
+    return walk_bitfield_extract_t<Target>(e, l, v, pos);
+}
+
+/* the field's value once r was stored to it, r's low bits; r is consumed */
+template <class Target>
+static CodegenValue walk_bitfield_stored_value_t(CodegenContext *e,
+                                                 const CodegenLvalue *l,
+                                                 cc::AstQualifiedType t, int r)
+{
+    if (l->dynamic_bit_slot ||
+        walk_type_is_wide_t<Target>(e->compile_context, t) ||
+        codegen_type_is_bitint_big(e->compile_context, t)) {
+        Target::op_tfree(e, r);
+        return walk_bitfield_load_t<Target>(e, l, t);
     }
-    if (pos)
-        v = Target::op_bin(e, lex::LexTokenGreaterGreater, 8, false, v,
-                           codegen_value_constant(pos));
-    if (w < 64)
-        v = Target::op_bin(e, lex::LexTokenAmpersand, 8, false, v,
-                           codegen_value_constant(static_cast<I128>(
-                               (static_cast<uint64_t>(1) << w) - 1)));
-    return v;
+    return walk_bitfield_extract_t<Target>(
+        e, l, walk_value_from_register_t<Target>(r), 0);
 }
 
 /* the low bits of rv into the bit-field (rv stays) */
@@ -1307,6 +1334,27 @@ static int walk_atomic_record_size_t(CodegenContext *e, cc::AstQualifiedType t)
     return static_cast<int>(size);
 }
 
+/* the address of a temporary with the vector at l, which is volatile, read once: unlike a
+   record's, its value is computed with where its address is known */
+template <class Target>
+static CodegenValue walk_volatile_vector_load_t(CodegenContext *e,
+                                                const CodegenLvalue *l,
+                                                cc::AstQualifiedType t)
+{
+    const uint64_t size = codegen_type_size(e->compile_context, t);
+    const uint32_t align = codegen_type_alignment(e->compile_context, t);
+    CodegenLvalue copy = {.kind = CodegenLvalueFrame,
+                          .align = align,
+                          .offset =
+                              walk_slot_temporary_t<Target>(e, size, align)};
+    int from = Target::op_laddr(e, l), to = Target::op_laddr(e, &copy);
+    WalkVolatileCopy source(e, true, false);
+
+    Target::op_copy(e, to, from, size);
+    Target::op_tfree(e, from);
+    return walk_value_from_register_t<Target>(to);
+}
+
 /* (a volatile access: e->novtag, so the lowering keeps it as it is) */
 template <class Target>
 static CodegenValue walk_lvalue_load_t(CodegenContext *e,
@@ -1377,6 +1425,8 @@ static CodegenValue walk_lvalue_load_t(CodegenContext *e,
     }
     if (codegen_type_is_function(c, t) ||
         walk_type_is_in_memory_t<Target>(e, t)) {
+        if (vol && codegen_type_is_vector(c, t))
+            return walk_volatile_vector_load_t<Target>(e, l, t);
         /* the object itself: its address (arrays and functions decay; records, x87 long double) */
         if (l->kind == CodegenLvalueSymbol)
             return VCC_LITERAL(CodegenValue, .kind = CodegenValueAddress,
@@ -1487,6 +1537,45 @@ CodegenValue walk_value_convert_t(CodegenContext *e, CodegenValue v,
     return v;
 }
 
+/* whether expression n, whose value is passed by its address, is or may be a volatile
+   object: its bytes are still to be read, by whoever copies them (a vector's are read
+   where it is loaded) */
+bool walk_volatile_object(cc::Unit *c, uint32_t n)
+{
+    for (;;) {
+        const cc::Node *x = N(n);
+
+        if (x->flags & cc::AstNodeFlagLvalue)
+            return (AST_QUALIFIED_TYPE_QUALIFIERS(x->ty) &
+                    cc::AstQualifierVolatile) &&
+                   !codegen_type_is_vector(c, x->ty);
+        switch (x->op) {
+        case cc::AstNodeComma:
+            n = x->b;
+            break;
+        case cc::AstNodeConditional:
+            if (!x->b)
+                return false;
+            if (walk_volatile_object(c, x->b))
+                return true;
+            n = x->c;
+            break;
+        case cc::AstNodeStatementExpression: {
+            const cc::Node *block = N(x->a);
+            if (!block->c)
+                return false;
+            const cc::Node *last = N(c->lists[block->b + block->c - 1]);
+            if (last->op != cc::AstNodeExpression || !last->a)
+                return false;
+            n = last->a;
+            break;
+        }
+        default:
+            return false;
+        }
+    }
+}
+
 /* An expression whose value is dropped (6.8.3p2, 6.5.17p2, 6.3.2.2).  An object
    passed by its address, a record or a complex, is read all the same when it is
    volatile, as clang does: into a temporary */
@@ -1497,19 +1586,17 @@ void walk_discarded_emit_t(CodegenContext *e, uint32_t n)
     cc::AstQualifiedType t = N(n)->ty;
     CodegenValue v = walk_value_emit_t<Target>(e, n);
 
-    if ((N(n)->flags & cc::AstNodeFlagLvalue) &&
-        (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) &&
-        !codegen_type_is_array(c, t) &&
-        walk_type_is_in_memory_t<Target>(e, t)) {
+    if (KIND(c, t) != cc::AstTypeVoid && !codegen_type_is_array(c, t) &&
+        walk_type_is_in_memory_t<Target>(e, t) && walk_volatile_object(c, n)) {
         uint32_t align = codegen_type_alignment(c, t);
         CodegenLvalue copy = {.kind = CodegenLvalueFrame,
                               .align = align,
                               .offset = walk_slot_temporary_t<Target>(
                                   e, codegen_type_size(c, t), align)};
 
-        e->volatile_untag_depth++;
-        v = walk_lvalue_store_memory_t<Target>(e, &copy, t, v);
-        e->volatile_untag_depth--;
+        WalkVolatileCopy source(e, true, false);
+        v = walk_lvalue_store_memory_t<Target>(
+            e, &copy, AST_QUALIFIED_TYPE_UNQUALIFIED(t), v);
     }
     walk_value_free_t<Target>(e, &v);
 }
@@ -2682,6 +2769,9 @@ CodegenValue walk_lvalue_reload_t(CodegenContext *e, const CodegenLvalue *l,
             t2.register_number = static_cast<uint8_t>(Target::op_treg(e));
             Target::op_mov(e, t2.register_number, l->register_number);
         }
+        if ((AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) &&
+            codegen_type_is_vector(e->compile_context, t))
+            return walk_volatile_vector_load_t<Target>(e, &t2, t);
         return walk_value_from_register_t<Target>(Target::op_laddr(e, &t2));
     }
     r = walk_register_temporary_new_t<Target>(e, t);
@@ -2742,6 +2832,8 @@ CodegenValue walk_lvalue_store_memory_t(CodegenContext *e, CodegenLvalue *l,
     }
     if (codegen_type_is_vector(e->compile_context, t))
         e->copied_vector = t;
+    WalkVolatileCopy target(
+        e, false, AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile);
     Target::op_copy(e, rd, rs, codegen_type_size(e->compile_context, t));
     e->copied_vector = 0;
     Target::op_tfree(e, rs);
@@ -2871,12 +2963,8 @@ static CodegenValue walk_assignment_emit_inner_t(CodegenContext *e, uint32_t n)
         l = walk_lvalue_emit_t<Target>(e, x->a);
         /* a volatile right side (a complex volatile taken whole into a temporary): its
            bytes are read as volatile accesses, as clang's two loads */
-        int source_vol = (AST_QUALIFIED_TYPE_QUALIFIERS(N(x->b)->ty) &
-                          cc::AstQualifierVolatile) != 0;
-        e->volatile_untag_depth += source_vol;
-        CodegenValue result = walk_lvalue_store_memory_t<Target>(e, &l, lt, s);
-        e->volatile_untag_depth -= source_vol;
-        return result;
+        WalkVolatileCopy source(e, walk_volatile_object(c, x->b), false);
+        return walk_lvalue_store_memory_t<Target>(e, &l, lt, s);
     }
     if (x->aux && (T(c, lt)->flags & cc::AstTypeFlagAtomic)) [[unlikely]]
         return walk_atomic_read_modify_write_t<Target>(e, n);
@@ -2962,8 +3050,7 @@ static CodegenValue walk_assignment_emit_inner_t(CodegenContext *e, uint32_t n)
                               -1); /* a sequentially consistent store */
         if (l.is_bitfield) {
             /* the value is the field's (truncated to its width) */
-            Target::op_tfree(e, r);
-            v = walk_bitfield_load_t<Target>(e, &l, lt);
+            v = walk_bitfield_stored_value_t<Target>(e, &l, lt, r);
             walk_lvalue_free_t<Target>(e, &l);
             return v;
         }
@@ -3210,8 +3297,7 @@ static CodegenValue walk_increment_emit_kept_t(CodegenContext *e, uint32_t n,
         return codegen_value_constant(0);
     }
     if (l.is_bitfield && !post) {
-        Target::op_tfree(e, r);
-        nv = walk_bitfield_load_t<Target>(e, &l, t);
+        nv = walk_bitfield_stored_value_t<Target>(e, &l, t, r);
         walk_lvalue_free_t<Target>(e, &l);
         return nv;
     }
@@ -3814,8 +3900,9 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
         em_abi(e, ft);
         Target::op_classify(e, at, &args[i],
                             (f->flags & cc::AstTypeFlagVariadic) && i >= f->n);
-        walk_argument_slot_store_t<Target>(e, &args[i], at,
-                                           walk_value_emit_t<Target>(e, an));
+        CodegenValue v = walk_value_emit_t<Target>(e, an);
+        WalkVolatileCopy source(e, walk_volatile_object(c, an), false);
+        walk_argument_slot_store_t<Target>(e, &args[i], at, v);
     }
     if (rec_) {
         em_abi(e, ft);

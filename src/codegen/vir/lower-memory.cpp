@@ -928,14 +928,27 @@ VPRIV vir::Type virbuild_wide_type(CodegenContext *e, uint64_t bytes)
     return type;
 }
 
-/* a volatile copy: volatile loads and stores of words, then of the 4, 2 and 1
-   bytes left, which no pass drops as it does a memcpy into a slot that nothing
-   reads.  Past 128 words a memcpy, as clang calls one */
+/* past this a volatile copy is a memcpy: clang's own limit for a copy it does not call */
+inline constexpr uint64_t VOLATILE_COPY_BYTES = 128;
+
+/* a copy one of whose sides is a volatile object: loads and stores of words, then of
+   the 4, 2 and 1 bytes left, that side's volatile, which no pass drops as it does
+   a memcpy into a slot that nothing reads.  A larger one is a volatile memcpy */
 static bool virbuild_volatile_copy(CodegenContext *e, uint32_t d, uint32_t s,
                                    uint64_t n)
 {
-    if (!e->volatile_untag_depth || n > 1024)
+    const bool reads = e->copy_reads_volatile || e->volatile_untag_depth;
+    const bool writes = e->copy_writes_volatile || e->volatile_untag_depth;
+
+    if (!reads && !writes)
         return false;
+    if (n > VOLATILE_COPY_BYTES) {
+        virbuild_insn_append(e, vir::Op::Memcpy, vir::Type::Void,
+                             vir::VirInsnFlagCopyVolatile, d, s,
+                             virbuild_constant_integer(
+                                 e, vir::Type::I64, static_cast<int64_t>(n)));
+        return true;
+    }
     uint64_t size = 8;
     for (uint64_t at = 0; at < n; at += size) {
         while (size > n - at)
@@ -943,9 +956,13 @@ static bool virbuild_volatile_copy(CodegenContext *e, uint32_t d, uint32_t s,
         vir::Type type = vir::Type::I64;
         if (size < 8)
             type = vir::Type::I32;
-        uint32_t fl =
-            virbuild_memory_flags_make(static_cast<int>(size), 1, false) |
-            vir::VirInsnFlagVol;
+        const uint32_t plain =
+            virbuild_memory_flags_make(static_cast<int>(size), 1, false);
+        uint32_t load = plain, store = plain;
+        if (reads)
+            load |= vir::VirInsnFlagVol;
+        if (writes)
+            store |= vir::VirInsnFlagVol;
         uint32_t from = s, to = d;
         if (at)
             from = virbuild_insn_append(
@@ -954,15 +971,15 @@ static bool virbuild_volatile_copy(CodegenContext *e, uint32_t d, uint32_t s,
                                           static_cast<int64_t>(at)),
                 0);
         uint32_t word =
-            virbuild_insn_append(e, vir::Op::Load, type, fl, from, 0, 0);
+            virbuild_insn_append(e, vir::Op::Load, type, load, from, 0, 0);
         if (at)
             to = virbuild_insn_append(
                 e, vir::Op::Ptradd, vir::Type::Ptr, 0, d,
                 virbuild_constant_integer(e, vir::Type::I64,
                                           static_cast<int64_t>(at)),
                 0);
-        virbuild_insn_append(e, vir::Op::Store, vir::Type::Void, fl, to, word,
-                             0);
+        virbuild_insn_append(e, vir::Op::Store, vir::Type::Void, store, to,
+                             word, 0);
     }
     return true;
 }
@@ -977,7 +994,7 @@ VPRIV void virbuild_copy(CodegenContext *e, int rdst, int rsrc, uint64_t n)
     vir::Type wide = virbuild_wide_type(e, n);
 
     if ((n == 16 || wide != vir::Type::Void) && e->copied_vector &&
-        !e->volatile_untag_depth && CODEGEN_IS_X64(e->compile_context) &&
+        CODEGEN_IS_X64(e->compile_context) &&
         codegen_type_size(e->compile_context, e->copied_vector) == n &&
         !codegen_type_is_bool_vector(e->compile_context, e->copied_vector)) {
         /* a vector: one value, which slot promotion can keep in a register */
@@ -994,8 +1011,8 @@ VPRIV void virbuild_copy(CodegenContext *e, int rdst, int rsrc, uint64_t n)
         virbuild_insn_append(
             e, vir::Op::Store, vir::Type::Void, fl, d,
             virbuild_insn_append(e, vir::Op::Load, type, fl, s, 0, 0), 0);
-    } else if (e->copied_vector && !e->volatile_untag_depth &&
-               CODEGEN_IS_X64(e->compile_context) && n > 64 && n <= 512 &&
+    } else if (e->copied_vector && CODEGEN_IS_X64(e->compile_context) &&
+               n > 64 && n <= 512 &&
                !codegen_type_is_bool_vector(e->compile_context,
                                             e->copied_vector) &&
                codegen_type_size(e->compile_context, e->copied_vector) == n &&

@@ -513,7 +513,8 @@ bool slots_only(const Pass *pass, uint32_t q)
     case vir::Op::Memset:
         return !(in.flags & vir::VirInsnFlagVol) && private_slot(in.a);
     case vir::Op::Memcpy:
-        return private_slot(in.a) && private_slot(in.b);
+        return !vir::is_volatile(in) && private_slot(in.a) &&
+               private_slot(in.b);
     default:
         /* (nor a read: a gather could read D's early bytes) */
         return !vir::alias::may_write(in.op) &&
@@ -911,7 +912,7 @@ bool copy_splits(const vir::Function *f, const vir::Insn &in)
 {
     int64_t length = 0;
 
-    return in.op == vir::Op::Memcpy &&
+    return in.op == vir::Op::Memcpy && !vir::is_volatile(in) &&
            vir::alias::integer_constant(f, in.c, &length) && length > 0 &&
            length <= split_bytes_max(f) &&
            (split_side(f, in.a) || split_side(f, in.b)) &&
