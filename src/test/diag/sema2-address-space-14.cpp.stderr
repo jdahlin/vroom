@@ -1,0 +1,4 @@
+sema2-address-space-14.cpp:9:20: error: vcc does not analyse an address space of a number above 14 yet [ext:clang_address_space]
+    9 | int __attribute__((address_space(15))) *too_large;
+      |                    ^
+1 error generated.

@@ -147,8 +147,15 @@ struct AttributeEffects {
         SyntaxElement at, number;
     };
     AddressSpace space;
+    /* [ext:microsoft_calling_convention] __ptr32 of a ptr-operator, whose
+       effects alone are asked for sizes_only */
+    bool narrow = false;
     /* cleanup(f)'s f */
     SyntaxElement cleanup;
+    /* msvc::constexpr's name, and the declaration's constexpr or consteval,
+       which it cannot be with */
+    SyntaxElement microsoft_constexpr;
+    SyntaxElement constexpr_specifier;
     /* a thread-safety attribute's arguments, where it is a variable's */
     SyntaxElement locks;
     bool returns_lock = false;
@@ -222,6 +229,8 @@ struct AttributeEffects {
             space = other.space;
         if (other.cleanup)
             cleanup = other.cleanup;
+        if (other.microsoft_constexpr)
+            microsoft_constexpr = other.microsoft_constexpr;
         if (other.locks)
             locks = other.locks;
         returns_lock = returns_lock || other.returns_lock;

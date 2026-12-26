@@ -31,7 +31,7 @@ static void fixit_edit_add(const diag::Engine *engine, FixitEditList *x,
         if ((machine && k->app != diag::ApplicabilityMachine) ||
             !diag::location_is_valid(engine, k->b, &f) || f.is_system ||
             k->e < k->b || k->e - f.location_base > f.lex_file->size ||
-            !f.lex_file->path)
+            !f.lex_file->path || f.lex_file->text_lost)
             continue;
         x->push_back({.f = f.lex_file,
                       .b = k->b - f.location_base,

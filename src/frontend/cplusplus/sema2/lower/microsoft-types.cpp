@@ -26,12 +26,14 @@ void MicrosoftMangler::pointer_letter(CvQualifiers cv)
     text(letters.substr(size_t{cv.const_} | size_t{cv.volatile_} << 1, 1));
 }
 
-/* E of a 64-bit pointer (none before a function), I of a restrict one, F
+/* E of a 64-bit pointer (none before a function or of a __ptr32 one), I of a restrict one, F
    where __unaligned is */
 void MicrosoftMangler::pointer_extension(CvQualifiers cv,
                                          Optional<Type> pointee)
 {
-    if (!pointee || !pointee->as_function_type())
+    if (!pointee ||
+        (!pointee->as_function_type() &&
+         pointee->element_type().qualifiers().space != CvQualifiers::narrow))
         text("E");
     if (cv.restrict_)
         text("I");

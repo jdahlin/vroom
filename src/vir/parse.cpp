@@ -686,8 +686,15 @@ static uint32_t parse_group(vir::ParseState *p, uint32_t *w1)
     }
     {
         std::array<uint32_t, 8> cl = {0, 0, 0, 0, 0, 0, 0, 0};
-        uint32_t n = 0;
+        uint32_t n = 0, flags = 0;
 
+        if (vir::parse_token_is_identifier(t, "pad")) {
+            p->position++;
+            if (!vir::parse_punctuation_accept(p, ':'))
+                VIR_PARSE_ERROR(p, vir::parse_token_current(p),
+                                "expected ':' after pad");
+            flags = vir::GROUP_SECOND_WORD;
+        }
         for (;;) {
             vir::ParseToken *pt = vir::parse_token_current(p);
             uint32_t c = 0;
@@ -708,9 +715,9 @@ static uint32_t parse_group(vir::ParseState *p, uint32_t *w1)
             }
 
             if (!c)
-                VIR_PARSE_ERROR(
-                    p, pt,
-                    "expected a group (none, empty, int, f32, f64, mem, sret)");
+                VIR_PARSE_ERROR(p, pt,
+                                "expected a group (none, empty, pad, int, f32, "
+                                "f64, mem, sret)");
             if (n == 8)
                 VIR_PARSE_ERROR(p, pt, "at most 8 pieces in a group");
             if (n > 3 && c != cl[3])
@@ -720,13 +727,16 @@ static uint32_t parse_group(vir::ParseState *p, uint32_t *w1)
             p->position++;
             if (!vir::parse_punctuation_accept(p, ':'))
                 break;
+            if (flags)
+                VIR_PARSE_ERROR(p, vir::parse_token_current(p),
+                                "one piece after pad");
         }
         t = vir::parse_token_current(p);
-        if (n == 1 && cl[0] == vir::VirClassInt &&
+        if (n == 1 && !flags && cl[0] == vir::VirClassInt &&
             t->kind == vir::VirParseTokenInt)
             *w1 = vir::parse_unsigned_expect(p, "the bytes of the group", 4);
         return VIR_GROUP_WORD0(vir::VirGroupReg, n, cl[0], cl[1], cl[2], cl[3],
-                               0);
+                               flags);
     }
 }
 

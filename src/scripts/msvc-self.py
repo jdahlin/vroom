@@ -38,8 +38,12 @@ def system_includes(root):
 R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SRC = f'{R}/src'
 SCP = ['-P', '2222', '-o', 'UserKnownHostsFile=run/known_hosts', '-o', 'LogLevel=ERROR']
-LIBRARY = ['common/fail.cpp', 'port/failure.cpp', 'common/constant-arithmetic.cpp', 'port/reserve.cpp', 'port/task.cpp',
-           'port/windows/directory.cpp']
+
+
+def sources():
+    """v++'s sources, as the build lists them"""
+    listing = subprocess.run(['cmake', '-P', f'{SRC}/print-sources.cmake'], capture_output=True, text=True, check=True).stderr  # (message() writes to stderr)
+    return [l.strip() for l in listing.splitlines() if l.strip().endswith('.cpp')]
 
 
 LEVEL = '-O1'
@@ -52,7 +56,8 @@ def compile_command(vxx, source, out, extra):
     cmd = [vxx, '--target=x86_64-pc-windows-msvc', '-resource-dir=/usr/lib/llvm-23/lib/clang/23', '-x', 'c++',
            '-std=gnu++23', '-fno-exceptions', '-fno-rtti', LEVEL, '-I', 'include', '-I', 'include/host-vcc', '-I',
            'include/host-windows', '-include', 'host/posix.h', '-I', f'{R}/build/linux/src/generated/include', '-I', '.',
-           '-DVLEX_SCALAR=1', '-DVCC_INCDIR="/x"', '-DNOMINMAX', '-DWIN32_LEAN_AND_MEAN', '-D_CRT_SECURE_NO_WARNINGS']
+           '-DVLEX_SCALAR=1', '-DVCC_INCDIR="/x"', '-DNOMINMAX', '-DWIN32_LEAN_AND_MEAN', '-D_CRT_SECURE_NO_WARNINGS',
+           '-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()']  # (libc++'s own is in its library, which is not linked)
     for h in headers:
         cmd += ['-isystem', h]
     return cmd + extra + ['-c', source, '-o', out]
@@ -136,9 +141,7 @@ def main():
         if a.sources:
             objs = f'{tmp}/msvc'
             os.makedirs(objs)
-            listing = subprocess.run(['cmake', '-P', f'{SRC}/print-sources.cmake'], capture_output=True, text=True, check=True).stderr  # (message() writes to stderr)
-            names = [l.strip() for l in listing.splitlines() if l.strip().endswith('.cpp')]
-            if compile_all(a.vxx, names, objs, a.j):
+            if compile_all(a.vxx, sources(), objs, a.j):
                 sys.exit(1)
             vccrt(a.vxx, objs)
             subprocess.run(['tar', 'czf', f'{tmp}/objs.tgz', '-C', tmp, 'msvc'], check=True)
@@ -148,11 +151,12 @@ def main():
             os.makedirs(objs)
             tests = [f'test/{d}/{f}' for d in ('common', 'port') for f in sorted(os.listdir(f'{SRC}/test/{d}'))
                      if '-test.' in f]
-            if compile_all(a.vxx, LIBRARY, objs, a.j, ['-I', 'test/common']) or compile_all(
+            library = [n for n in sources() if n.startswith(('common/', 'port/'))]
+            if compile_all(a.vxx, library, objs, a.j, ['-I', 'test/common']) or compile_all(
                     a.vxx, tests, objs, a.j, ['-I', 'test/common']):
                 sys.exit(1)
             for f in os.listdir(objs):
-                if f.startswith(tuple(n.replace('/', '_') for n in LIBRARY)):
+                if f.startswith(tuple(n.replace('/', '_') for n in library)):
                     os.rename(f'{objs}/{f}', f'{objs}/lib_{f}')
             vccrt(a.vxx, objs)
             subprocess.run(['tar', 'czf', f'{tmp}/ut.tgz', '-C', objs, '.'], check=True)

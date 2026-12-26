@@ -1,3 +1,5 @@
+/* cxx-run-requires: os!=windows */
+/* (a name that is refused there) */
 // [temp.arg.nontype]/2, [expr.const]/10: an address argument converted to
 // the parameter's type by a qualification or function pointer conversion;
 // the symbols are clang's.

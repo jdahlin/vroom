@@ -245,6 +245,8 @@ Analysed<Expression> ExpressionRules::arrow_operand(Location op,
         if (!called)
             return called.failure();
         object = *called;
+        if (Checked known = no_narrow_pointer(context, op, object); !known)
+            return known.failure();
     }
     return object;
 }

@@ -476,6 +476,10 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
         return dependent;
     if (found.empty() && class_->has_lost_members())
         return Failed{Failure::Diagnosed};
+    /* [impl.clang]: a local class of a template is dependent */
+    if (found.empty() && Declaration(*class_).scope().is_block() &&
+        Declaration(*class_).scope().is_templated())
+        return dependent;
     if (found.empty())
         return context.ill_formed(member, "expr.ref",
                                   "no member named '{}' in '{}'", name,

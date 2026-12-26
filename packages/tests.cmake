@@ -26,14 +26,17 @@ if(VCPKG AND NOT MSVC)
   endfunction()
 
   # the installs: the libraries first (the programs of the next ports link them), then the
-  # projects; nlohmann-json-tests, openttd, postgresql, skia, v8, webkit-jsc and webkit-wpe test inside their install (the port runs the project's
-  # tests / `openttd -h` / `make check-world` / `dm` / `d8 -e` / `jsc -e` / a page in a headless view)
+  # projects; nlohmann-json-tests, openttd, postgresql, skia, v8, webkit-jsc, webkit-wpe and chromium test inside their install (the port runs the project's
+  # tests / `openttd -h` / `make check-world` / `dm` / `d8 -e` / `jsc -e` / a page in a headless view;
+  # chromium loads one in headless_shell)
   set(libraries zlib liblzma libpng lzo sqlite3)
-  foreach(port ${libraries} stockfish nlohmann-json-tests openttd postgresql skia v8 webkit-jsc webkit-wpe)
+  foreach(port ${libraries} stockfish nlohmann-json-tests openttd postgresql skia v8 webkit-jsc webkit-wpe chromium)
     package_install(${port} ${port} ${pkg_arch}-linux-vcc)
   endforeach()
   # (2,900 files, 20 minutes on six processors, and its libraries)
   vcc_test_properties(packages.webkit-wpe.${pkg_arch}-linux-vcc PROPERTIES TIMEOUT 7200)
+  # (39,000 steps, 4.3 hours on six processors)
+  vcc_test_properties(packages.chromium.${pkg_arch}-linux-vcc PROPERTIES TIMEOUT 36000)
   # the ffmpeg program is a feature (the default ones are the libraries)
   package_install(ffmpeg "ffmpeg[ffmpeg]" ${pkg_arch}-linux-vcc)
   vcc_test_properties(packages.libpng.${pkg_arch}-linux-vcc packages.openttd.${pkg_arch}-linux-vcc

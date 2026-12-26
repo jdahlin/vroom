@@ -65,6 +65,8 @@ Checked RangeForRules::begin(Expression initializer)
     if (!held)
         return held.failure();
     range = *held;
+    if (context.has(LanguageFeature::RangeForTemporaries))
+        context.keep_temporaries(*held);
     Expression object = named(*held);
     Type type = object.type();
     if (auto array = type.as_array())

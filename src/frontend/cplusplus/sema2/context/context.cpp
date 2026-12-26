@@ -1509,6 +1509,14 @@ void Context::refuse_initializer(Variable variable)
         .initializer_refused = true;
 }
 
+void Context::keep_temporaries(Variable variable)
+{
+    storage
+        .variables[storage.declarations[variable.index()]
+                       .detail.variable_record()]
+        .keeps_temporaries = true;
+}
+
 bool Context::begin_constant(Variable variable)
 {
     Storage::VariableRecord &record =
@@ -2793,8 +2801,29 @@ Optional<uint64_t> Context::flexible_extent(Type type,
     return found;
 }
 
+bool Context::involves_narrow_pointer(Type type) const
+{
+    if (!storage.narrow_pointers)
+        return false;
+    while (type.qualifiers().space != CvQualifiers::narrow) {
+        if (auto pointer = type.as_pointer())
+            type = pointer->pointee();
+        else if (auto reference = type.as_reference())
+            type = reference->referred();
+        else if (auto array = type.as_array())
+            type = array->element();
+        else if (auto member = type.as_member_pointer())
+            type = member->member_type();
+        else
+            return false;
+    }
+    return true;
+}
+
 Optional<ObjectLayout> Context::layout(Type type) const
 {
+    if (type.is_narrow_pointer())
+        return ObjectLayout{.size = 4, .alignment = 4};
     if (type.as_pointer() || type.as_reference() || type.as_block_pointer())
         return pointer_layout();
     /* [abi:member-pointers]: a pointer to data member is a ptrdiff_t; to

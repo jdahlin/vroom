@@ -419,6 +419,18 @@ entity_attributes(Context &context, SyntaxElement leading,
                              effects.symbol.asks(SymbolRequest::NoDestroy)))
         return context.ill_formed(effects.at, "ext:gnu_attributes",
                                   "this attribute applies only to variables");
+    /* ([impl.clang]: from _MSC_VER 1933 on, which the target's is) */
+    if (context.microsoft_layout() && effects.microsoft_constexpr &&
+        effects.constexpr_specifier) {
+        const char *word = "constexpr";
+        if (effects.constexpr_specifier.is(StandardKeyword::Consteval))
+            word = "consteval";
+        return context.ill_formed(effects.microsoft_constexpr,
+                                  "dcl.attr.grammar",
+                                  "attribute 'msvc::constexpr' cannot be "
+                                  "applied to the {} function '{}'",
+                                  word, context.name(meaning.id));
+    }
     if (effects.object_size)
         context.warning(context.location(effects.at), "ignored-attributes",
                         "'pass_object_size' attribute only applies to "
@@ -1221,6 +1233,17 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
         return context.reference_to(operand,
                                     syntax::ptr_operator_token(written).is(
                                         PreprocessingOpOrPunc::Ampersand));
+    }
+    /* [ext:microsoft_calling_convention]: a pointer of 4 bytes */
+    if (of_pointer.narrow) {
+        if (block || of_class || operand.is_placeholder() ||
+            operand.as_function_type() ||
+            operand.element_type().qualifiers().space)
+            return context.not_yet(written, "ext:microsoft_calling_convention",
+                                   "a __ptr32 pointer to this type");
+        operand = context.of_narrow_pointer(operand);
+        if (parameter)
+            parameter->narrow = true;
     }
     if (block)
         pointer = context.block_pointer_to(operand);

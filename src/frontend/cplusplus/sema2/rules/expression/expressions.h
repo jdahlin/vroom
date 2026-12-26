@@ -174,10 +174,19 @@ class ExpressionRules
        overload set: an operand of an initialization, an assignment, a
        call, a return, an explicit conversion or a template argument */
     Analysed<Expression> operand_of_target(SyntaxElement written);
+    Analysed<Expression> known_operand(SyntaxElement written,
+                                       Analysed<Expression> analysed);
+    /* the operand of a cast to `to` */
+    Analysed<Expression> operand_of_cast(SyntaxElement written, Type to);
     /* [ext:microsoft_declspec]: the same, but that a property named is left
        unread: an operand of an assignment, an increment or a subscript */
     Analysed<Expression> unconverted_operand(SyntaxElement written);
     Analysed<Expression> place_operand(SyntaxElement written);
+    /* [ext:microsoft_calling_convention]: an expression of a type with a
+       __ptr32 pointer in it, whatever is done with it, is not done yet */
+    static Failed narrow_pointer(Context &context, Location at);
+    static Checked no_narrow_pointer(Context &context, Location at,
+                                     Expression e);
     /* (property.cpp) */
     Expression property_node(Location at, Property property, Expression object);
     Expression property_subscripted(Expression property, Expression index);

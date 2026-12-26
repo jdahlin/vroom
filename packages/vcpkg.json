@@ -16,6 +16,7 @@
     "skia",
     "v8",
     "webkit-jsc",
-    "webkit-wpe"
+    "webkit-wpe",
+    "chromium"
   ]
 }

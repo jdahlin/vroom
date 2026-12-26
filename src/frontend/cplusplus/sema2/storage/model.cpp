@@ -1749,6 +1749,11 @@ Optional<Specialization> Variable::parameter_object() const
     return none_value;
 }
 
+bool Variable::keeps_temporaries() const
+{
+    return record().keeps_temporaries;
+}
+
 bool Variable::is_initializer_refused() const
 {
     return record().initializer_refused;
@@ -4646,6 +4651,19 @@ Optional<Class> Type::as_class() const
     if (!declared)
         return none_value;
     return Declaration(*home, *declared).as_class();
+}
+
+bool Type::is_narrow_pointer() const
+{
+    auto pointer = as_pointer();
+    return pointer && home->narrow_pointers &&
+           pointer->pointee().element_type().qualifiers().space ==
+               CvQualifiers::narrow;
+}
+
+bool Type::changes_width(Type other) const
+{
+    return is_narrow_pointer() != other.is_narrow_pointer();
 }
 
 Optional<PointerType> Type::compound_as_pointer() const

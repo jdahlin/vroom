@@ -56,6 +56,10 @@ void *vaddress_reserve(size_t n);
 void vaddress_touch(const void *p, size_t n);
 /* pages [p, p + n) of a reservation are given back and read as zero again */
 void vaddress_drop(void *p, size_t n);
+/* the pages of the C library's heap that hold only freed blocks, given
+   back: after a phase frees many small objects that the next one does not
+   allocate in place of (a no-op where the library has no such call) */
+void heap_freed_pages_drop();
 
 } // namespace port
 #endif

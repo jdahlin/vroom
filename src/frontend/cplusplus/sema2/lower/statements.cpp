@@ -45,9 +45,16 @@ void Lowering::destroy_live(uint32_t first, uint32_t last, FunctionBuilder &b,
    a label not reached yet, which destroys them on a path of its own */
 void Lowering::end_scope(uint32_t mark, FunctionBuilder &b)
 {
-    using codegen::gen::Label;
     if (!b.is_terminated())
         destroy_live(mark, live.size(), b);
+    leave_by_gotos(mark, b);
+    live.resize(mark);
+}
+
+/* ... the paths of those gotos */
+void Lowering::leave_by_gotos(uint32_t mark, FunctionBuilder &b)
+{
+    using codegen::gen::Label;
     /* (each goto's mark is at most the live objects', so they are in the
        order of their marks) */
     if (!pending_gotos.empty() &&
@@ -68,7 +75,6 @@ void Lowering::end_scope(uint32_t mark, FunctionBuilder &b)
         if (reached)
             b.place(rest);
     }
-    live.resize(mark);
 }
 
 /* (a function's body is lowered once for each of its symbols, its labels

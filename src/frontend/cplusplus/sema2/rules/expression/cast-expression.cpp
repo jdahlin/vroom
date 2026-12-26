@@ -438,6 +438,10 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
                               static_cast<uint8_t>(kinds),
                               CheckedSpan<const Expression>(&operand, 1), to);
     }
+    /* [ext:microsoft_calling_convention]: only an integer becomes one here
+       (operand_of_cast has the way back) */
+    if (context.involves_narrow_pointer(to) && !operand.type().is_integral())
+        return narrow_pointer(context, at);
     if (Checked complete = enumeration_complete(at, to); !complete)
         return complete.failure();
     LambdaEscapes(context).converted(at, operand.type(), to);
@@ -580,7 +584,7 @@ Analysed<Expression> ExpressionRules::written_cast(SyntaxElement at,
         return also(to.failure(), written);
     Optional<Expression> written_bounds =
         bounds.take(context.location(type_id));
-    auto operand = operand_of_target(written);
+    auto operand = operand_of_cast(written, *to);
     if (!operand)
         return operand.failure();
     return with_bounds(written_bounds,

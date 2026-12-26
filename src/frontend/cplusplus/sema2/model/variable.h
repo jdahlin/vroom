@@ -124,6 +124,9 @@ class Variable : public Declaration
     /* its initializer's constant value, once evaluated: constant_value()
        is read only when Constant */
     ConstantState constant_state() const;
+    /* [class.temporary]/7: a for-range-initializer's variable, for as long
+       as which every temporary of its initializer lives */
+    bool keeps_temporaries() const;
     /* whether it was written with an initializer that is ill-formed, and
        reported: it has no initializer() */
     bool is_initializer_refused() const;

@@ -1,3 +1,5 @@
+/* cxx-run-requires: os!=windows */
+/* (trivial_abi for Microsoft's ABI is refused) */
 /* [abi:calls]: a class passed by its bytes is passed as its bases and members are, also those that declare an assignment
    operator, or ask for trivial_abi, and that nothing else asked about */
 template <class T> class TimeBase {

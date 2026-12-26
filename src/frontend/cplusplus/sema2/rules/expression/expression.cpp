@@ -43,21 +43,57 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
 
 /* [ext:clang_matrix_type]: the types are known, what is done with their
    values is not */
-static Checked no_matrix(Context &context, SyntaxElement written, Expression e)
+static Checked known_type(Context &context, SyntaxElement written, Expression e)
 {
     if (e.type().matrix_column())
         return context.not_yet(written, "ext:clang_matrix_type",
                                "an expression of matrix type");
+    return ExpressionRules::no_narrow_pointer(context,
+                                              context.location(written), e);
+}
+
+Failed ExpressionRules::narrow_pointer(Context &context, Location at)
+{
+    return context.not_yet(at, "ext:microsoft_calling_convention",
+                           "an expression with a __ptr32 pointer in its "
+                           "type");
+}
+
+Checked ExpressionRules::no_narrow_pointer(Context &context, Location at,
+                                           Expression e)
+{
+    if (context.involves_narrow_pointer(e.type()))
+        return narrow_pointer(context, at);
     return done;
+}
+
+/* [ext:microsoft_calling_convention]: one that names a __ptr32 pointer may be
+   cast to an integer, as <basetsd.h> does in Ptr32ToPtr */
+Analysed<Expression> ExpressionRules::operand_of_cast(SyntaxElement written,
+                                                      Type to)
+{
+    if (!to.is_integral())
+        return operand_of_target(written);
+    auto analysed = unconverted_operand(written);
+    if (analysed && analysed->kind() == ExpressionKind::Name &&
+        analysed->type().is_narrow_pointer())
+        return analysed;
+    return known_operand(written, analysed);
 }
 
 Analysed<Expression> ExpressionRules::operand_of_target(SyntaxElement written)
 {
-    auto analysed = unconverted_operand(written);
+    return known_operand(written, unconverted_operand(written));
+}
+
+Analysed<Expression>
+ExpressionRules::known_operand(SyntaxElement written,
+                               Analysed<Expression> analysed)
+{
     if (analysed && analysed->kind() == ExpressionKind::Property)
-        return property_read(*analysed);
+        analysed = property_read(*analysed);
     if (analysed)
-        if (Checked known = no_matrix(context, written, *analysed); !known)
+        if (Checked known = known_type(context, written, *analysed); !known)
             return known.failure();
     return analysed;
 }
@@ -69,7 +105,7 @@ Analysed<Expression> ExpressionRules::place_operand(SyntaxElement written)
         !analysed->is_type_dependent())
         return OverloadedAddress(context).without_target(*analysed);
     if (analysed)
-        if (Checked known = no_matrix(context, written, *analysed); !known)
+        if (Checked known = known_type(context, written, *analysed); !known)
             return known.failure();
     return analysed;
 }

@@ -4,7 +4,7 @@
    __builtin_coro_noop (void *); none runs here: the calls are in a
    function main does not reach. */
 //% flags -fvir-cxx=only
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 
 static void drive(void *h, bool go)
 {

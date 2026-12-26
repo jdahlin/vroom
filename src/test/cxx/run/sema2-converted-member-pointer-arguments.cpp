@@ -1,4 +1,6 @@
 /* cxx-run-flags: -std=c++20 */
+/* cxx-run-requires: os!=windows */
+/* (a name that is refused there) */
 /* a template argument that points to a member of another class than its
    parameter says: "mc" and the offset between the two */
 struct Pad { long p; };

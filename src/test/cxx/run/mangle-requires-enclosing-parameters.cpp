@@ -1,7 +1,7 @@
 /* [abi:mangle.template-param] in a requires-clause of a member template: the
    class template's parameters (T_, T0_), the member's own (TL0__, TL0_0_),
    a variable of the scope as L_Z <encoding> E. */
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 constexpr size_t dynamic = (size_t)-1;
 template <class T, class C> concept compatible = sizeof(C) > 0;
 template <class C> constexpr size_t computed = dynamic;

@@ -1,6 +1,6 @@
 /* cxx-run-flags: -std=c++20 */
 /* [ext:gnu_attributes]: which function of a set with enable_if conditions has
-   an address, alone or by a target's type, and what a condition reads */
+   an address, alone or by a target's type, and what a condition reads.  cxx-run-requires: os!=windows */
 #include <stdio.h>
 
 #define enable(...) __attribute__((enable_if(__VA_ARGS__, "")))

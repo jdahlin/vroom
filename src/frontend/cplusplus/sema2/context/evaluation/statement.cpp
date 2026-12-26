@@ -228,6 +228,9 @@ Evaluator::Flow Evaluator::declare(Variable variable, Location at,
         memory.truncate(mark);
         return {};
     }
+    if (variable.keeps_temporaries())
+        for (uint32_t i = mark; i < memory.top(); i++)
+            memory[i].extended = memory[i].extended || memory[i].temporary;
     if (init && variable.is_copied_array())
         copied_array = TemporaryRange{.first = mark, .end = memory.top()};
     else if (init && !end_full_expression(mark, *init))

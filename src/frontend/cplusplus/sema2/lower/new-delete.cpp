@@ -178,7 +178,8 @@ Value Lowering::allocate(Expression e, Value size, uint64_t alignment,
                 live.append({.of = type,
                              .at = value,
                              .unwinding_only = handed,
-                             .argument = handed});
+                             .argument = handed,
+                             .parameter = !handed});
         } else {
             value = initial_value(type, argument, b);
         }
