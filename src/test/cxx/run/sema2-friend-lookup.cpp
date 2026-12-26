@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 // [basic.lookup.argdep]/2, /4: a friend first declared in a class is called
 // with a temporary of it, of a class derived from it and of its member class;
 // [temp.dep.type]/5: X::n of a class the template's argument turns out to be;

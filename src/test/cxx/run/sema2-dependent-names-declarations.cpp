@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.base.init], [namespace.udecl], [class.friend], [temp.arg.template],
    [temp.dep.candidate], [temp.nondep]: dependent names in declarations, and
    names bound at the definition */

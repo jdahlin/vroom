@@ -1,4 +1,3 @@
 gcc: accept
-vcc: refused
-verdict: refused
-refused: cannot compile function 'h': VIR: inline asm: an output in no register or memory
+vcc: accept
+verdict: agree

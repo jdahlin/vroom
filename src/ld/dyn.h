@@ -25,16 +25,15 @@ struct DynamicExecutable {
     uint32_t def_nph;
     uint32_t interp_isec, plt_isec, gotplt_isec, relaplt_isec, verneed_isec,
         copy_isec;
-    VVEC(uint32_t) plts, xdsyms; /* PLT order and .dynsym order */
-    VVEC(ld::DynIfunc) ifuncs;   /* PLT entries after plts' (ifunc.cpp) */
+    ld::Vector<uint32_t> plts, xdsyms; /* PLT order and .dynsym order */
+    ld::Vector<ld::DynIfunc> ifuncs;   /* PLT entries after plts' (ifunc.cpp) */
     uint32_t xsymndx, xgh_nb, xgh_mw;
-    VVEC(char) xstr;             /* .dynstr bytes */
-    VVEC(uint32_t) xstr_offsets; /* the strings in it, for xstr_index */
-    common::StringIndex xstr_index;
+    ld::Vector<char> xstr;        /* .dynstr bytes */
+    common::HashIndex xstr_index; /* the strings' offsets in it, by content */
     uint32_t *xname, *xhash;
     uint16_t *xver;
-    VVEC(ld::NeedVer) needvers;
-    VVEC(uint32_t) needed;
+    ld::Vector<ld::NeedVer> needvers;
+    ld::Vector<uint32_t> needed;
     uint32_t nverneed, nxdyn;
     uint32_t rpath; /* the DT_RUNPATH string */
     uint8_t *xexport;

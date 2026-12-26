@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [expr.new]/7: the bound of an array new-expression may be of unscoped
    enumeration type */
 enum { kOutside = 3 };

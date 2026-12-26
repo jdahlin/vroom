@@ -30,6 +30,8 @@
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "../template/templates.h"
+#include "../declaration/structured-binding.h"
+#include "../declaration/variables.h"
 
 namespace cplusplus::sema2
 {
@@ -42,12 +44,14 @@ Expression RangeForRules::named(Variable variable)
 /* a variable without a name, `auto` (or auto &&) as `type` says */
 Analysed<Variable> RangeForRules::exposition(Expression initializer, Type type)
 {
-    return DeclarationRules(context).initialized_variable({.at = where,
-                                                           .id = {},
-                                                           .name = Name(0),
-                                                           .type = type,
-                                                           .placeholder = true},
-                                                          initializer);
+    DeclarationRules declarations(context);
+    return VariableRules(declarations)
+        .initialized_variable({.at = where,
+                               .id = {},
+                               .name = Name(0),
+                               .type = type,
+                               .placeholder = true},
+                              initializer);
 }
 
 Checked RangeForRules::begin(Expression initializer)
@@ -61,6 +65,8 @@ Checked RangeForRules::begin(Expression initializer)
     if (!held)
         return held.failure();
     range = *held;
+    if (context.has(LanguageFeature::RangeForTemporaries))
+        context.keep_temporaries(*held);
     Expression object = named(*held);
     Type type = object.type();
     if (auto array = type.as_array())
@@ -190,6 +196,8 @@ Analysed<bool> RangeForRules::ends_wait(Expression initializer)
             Optional<Function> f = d.as_function();
             if (auto t = d.as_template(); t && t->pattern())
                 f = t->pattern()->as_function();
+            /* ([namespace.udecl]/20: what a dependent base has of it) */
+            waits = waits || d.as_base_using();
             if (!f || !f->is_templated())
                 continue;
             /* ([temp.dep.type]/9: a class of the current instantiation is
@@ -301,19 +309,19 @@ Analysed<Variable> RangeForRules::element(const NamedDeclaration &declared)
         where, true, named(*first));
     if (!designated)
         return designated.failure();
-    return DeclarationRules(context).initialized_variable(declared,
-                                                          *designated);
+    DeclarationRules declarations(context);
+    return VariableRules(declarations)
+        .initialized_variable(declared, *designated);
 }
 
-Checked
-RangeForRules::bindings(Location at, Type declared,
-                        const ScratchFrame<DeclarationRules::BoundName> &names)
+Checked RangeForRules::bindings(Location at, Type declared,
+                                const ScratchFrame<BoundName> &names)
 {
     auto designated = ExpressionRules(context).address_or_indirection(
         where, true, named(*first));
     if (!designated)
         return designated.failure();
-    return DeclarationRules(context).bind(
+    return StructuredBindingRules(context).bind(
         at, declared, *designated,
         {.duration = StorageDuration::Automatic,
          .constexpr_ = false,

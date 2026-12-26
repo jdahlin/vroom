@@ -55,12 +55,12 @@ struct CommentLine {
     char *s = nullptr;
 };
 
-Array<CommentLine> comment_lines(const Lines &file)
+common::vector<CommentLine> comment_lines(const Lines &file)
 {
-    Array<CommentLine> out;
+    common::vector<CommentLine> out;
     bool inside = false;
     Lines copy = file;
-    for (int i = 0; i < copy.v.n; i++) {
+    for (int i = 0; i < std::ssize(copy.v); i++) {
         const char *s = copy.v[i];
         char *work = nullptr;
         if (!inside) {
@@ -86,7 +86,7 @@ Array<CommentLine> comment_lines(const Lines &file)
                 p++;
             work = vtest_suite::text_dup(p);
         }
-        CommentLine &c = out.add();
+        CommentLine &c = out.emplace_back();
         c.n = i + 1;
         c.s = work;
         if (ended)
@@ -98,7 +98,7 @@ Array<CommentLine> comment_lines(const Lines &file)
 struct QuotedProduction {
     int line = 0;
     char *name = nullptr;
-    Array<char *> alternatives;
+    common::vector<char *> alternatives;
 };
 
 bool head_four(const char *s, char **name, bool *one_of)
@@ -130,27 +130,28 @@ bool head_four(const char *s, char **name, bool *one_of)
     return true;
 }
 
-Array<QuotedProduction> quoted_productions(Array<CommentLine> lines)
+common::vector<QuotedProduction>
+quoted_productions(common::vector<CommentLine> lines)
 {
-    Array<QuotedProduction> found;
+    common::vector<QuotedProduction> found;
     int i = 0;
-    while (i < lines.n) {
+    while (i < std::ssize(lines)) {
         char *name = nullptr;
         bool one_of = false;
         if (!head_four(lines[i].s, &name, &one_of)) {
             i++;
             continue;
         }
-        Array<char *> alternatives;
+        common::vector<char *> alternatives;
         int j = i + 1;
-        while (j < lines.n && !strncmp(lines[j].s, "        ", 8) &&
+        while (j < std::ssize(lines) && !strncmp(lines[j].s, "        ", 8) &&
                lines[j].s[8] && !space_at(lines[j].s + 8) &&
                lines[j].n == lines[j - 1].n + 1) {
             if (one_of) {
-                Array<char *> words;
+                common::vector<char *> words;
                 split_words(normalize(lines[j].s), &words);
-                for (int k = 0; k < words.n; k++)
-                    alternatives.add() = words[k];
+                for (int k = 0; k < std::ssize(words); k++)
+                    alternatives.push_back(words[k]);
             } else {
                 char *t = norm_ws(lines[j].s);
                 /* strip(): the line's own leading and trailing space only */
@@ -164,12 +165,12 @@ Array<QuotedProduction> quoted_productions(Array<CommentLine> lines)
                                  a[e - 1] == '\r'))
                     e--;
                 (void)t;
-                alternatives.add() = dup_n(a + b, e - b);
+                alternatives.push_back(dup_n(a + b, e - b));
             }
             j++;
         }
-        if (alternatives.n) {
-            QuotedProduction &q = found.add();
+        if (!alternatives.empty()) {
+            QuotedProduction &q = found.emplace_back();
             q.line = lines[i].n;
             q.name = name;
             q.alternatives = alternatives;
@@ -274,8 +275,8 @@ struct Group {
     char *label = nullptr;
     int para = 0;
     int order = 0;
-    Array<char *> sentences;
-    Array<unsigned char> hit;
+    common::vector<char *> sentences;
+    common::vector<unsigned char> hit;
 };
 
 char *plain(const char *text)
@@ -379,28 +380,29 @@ bool group_less(const Group &a, const Group &b)
     return a.order < b.order;
 }
 
-void add_sentence(Array<Group> *groups, const char *label, int para, char *text)
+void add_sentence(common::vector<Group> *groups, const char *label, int para,
+                  char *text)
 {
-    for (int i = groups->n - 1; i >= 0 && !strcmp(groups->v[i].label, label);
-         i--) {
-        if (groups->v[i].para == para) {
-            groups->v[i].sentences.add() = text;
-            groups->v[i].hit.add() = 0;
+    for (int i = static_cast<int>(groups->size()) - 1;
+         i >= 0 && !strcmp((*groups)[i].label, label); i--) {
+        if ((*groups)[i].para == para) {
+            (*groups)[i].sentences.push_back(text);
+            (*groups)[i].hit.push_back(0);
             return;
         }
     }
-    Group &g = groups->add();
+    Group &g = groups->emplace_back();
     g.label = vtest_suite::text_dup(label);
     g.para = para;
-    g.order = groups->n;
-    g.sentences.add() = text;
-    g.hit.add() = 0;
+    g.order = static_cast<int>(groups->size());
+    g.sentences.push_back(text);
+    g.hit.push_back(0);
 }
 
-void spec_rules(Spec &spec, Array<Group> *groups)
+void spec_rules(Spec &spec, common::vector<Group> *groups)
 {
-    for (int i = 0; i < spec.subclauses.n; i++) {
-        Subclause &sc = spec.subclauses.v[i];
+    for (int i = 0; i < std::ssize(spec.subclauses); i++) {
+        Subclause &sc = spec.subclauses[i];
         bool wanted = false;
         for (const char *c : rule_clauses)
             wanted = wanted || !strcmp(sc.top, c);
@@ -475,7 +477,7 @@ void spec_rules(Spec &spec, Array<Group> *groups)
         }
         t2[w] = 0;
         /* paragraphs: line-start **N** */
-        Array<size_t> marks;
+        common::vector<size_t> marks;
         for (size_t at = 0; at < w; at++) {
             if ((at == 0 || t2[at - 1] == '\n') && t2[at] == '*' &&
                 t2[at + 1] == '*') {
@@ -484,11 +486,11 @@ void spec_rules(Spec &spec, Array<Group> *groups)
                     while (t2[d] >= '0' && t2[d] <= '9')
                         d++;
                     if (t2[d] == '*' && t2[d + 1] == '*')
-                        marks.add() = at;
+                        marks.push_back(at);
                 }
             }
         }
-        for (int m = 0; m < marks.n; m++) {
+        for (int m = 0; m < std::ssize(marks); m++) {
             size_t at = marks[m];
             size_t d = at + 2;
             int para = 0;
@@ -496,7 +498,7 @@ void spec_rules(Spec &spec, Array<Group> *groups)
                 para = para * 10 + (t2[d++] - '0');
             size_t body_start = d + 2;
             size_t body_end = w;
-            if (m + 1 < marks.n)
+            if (m + 1 < std::ssize(marks))
                 body_end = marks[m + 1];
             char *body = dup_n(t2 + body_start, body_end - body_start);
             /* up to the first line that starts with # */
@@ -528,12 +530,12 @@ void spec_rules(Spec &spec, Array<Group> *groups)
     }
 }
 
-Group *find_group(Array<Group> &groups, const char *label, int para)
+Group *find_group(common::vector<Group> &groups, const char *label, int para)
 {
-    int lo = 0, hi = groups.n;
+    int lo = 0, hi = static_cast<int>(groups.size());
     while (lo < hi) {
         int mid = (lo + hi) / 2;
-        Group &g = groups.v[mid];
+        Group &g = groups[mid];
         int c = strcmp(g.label, label);
         if (!c) {
             if (g.para < para)
@@ -546,7 +548,7 @@ Group *find_group(Array<Group> &groups, const char *label, int para)
         else if (c > 0)
             hi = mid;
         else
-            return &groups.v[mid];
+            return &groups[mid];
     }
     return nullptr;
 }
@@ -564,24 +566,26 @@ bool mark_nearer(const Mark &a, const Mark &b, size_t q)
     return da < db;
 }
 
-void quoted_rules(const Array<CommentLine> &comments, Array<Group> &groups)
+void quoted_rules(const common::vector<CommentLine> &comments,
+                  common::vector<Group> &groups)
 {
-    Array<CommentLine> lines = comments;
-    Array<char *> blocks;
-    Array<char *> block;
+    common::vector<CommentLine> lines = comments;
+    common::vector<char *> blocks;
+    common::vector<char *> block;
     int start = 0;
-    for (int i = 0; i <= lines.n; i++) {
-        if (i < lines.n && block.n && lines[i].n == start + block.n) {
-            block.add() = lines[i].s;
+    for (int i = 0; i <= std::ssize(lines); i++) {
+        if (i < std::ssize(lines) && !block.empty() &&
+            lines[i].n == start + static_cast<int>(block.size())) {
+            block.push_back(lines[i].s);
             continue;
         }
-        if (block.n) {
+        if (!block.empty()) {
             size_t total = 1;
-            for (int k = 0; k < block.n; k++)
+            for (int k = 0; k < std::ssize(block); k++)
                 total += strlen(block[k]) + 1;
             char *joined = static_cast<char *>(malloc(total));
             size_t at = 0;
-            for (int k = 0; k < block.n; k++) {
+            for (int k = 0; k < std::ssize(block); k++) {
                 if (k)
                     joined[at++] = ' ';
                 size_t l = strlen(block[k]);
@@ -589,26 +593,26 @@ void quoted_rules(const Array<CommentLine> &comments, Array<Group> &groups)
                 at += l;
             }
             joined[at] = 0;
-            blocks.add() = norm_ws(joined);
+            blocks.push_back(norm_ws(joined));
         }
-        if (i == lines.n)
+        if (i == std::ssize(lines))
             break;
-        block = Array<char *>{};
-        block.add() = lines[i].s;
+        block = common::vector<char *>{};
+        block.push_back(lines[i].s);
         start = lines[i].n;
     }
     char *last_label = nullptr;
-    for (int bi = 0; bi < blocks.n; bi++) {
+    for (int bi = 0; bi < std::ssize(blocks); bi++) {
         const char *text = blocks[bi];
         size_t n = strlen(text);
-        Array<Mark> marks;
+        common::vector<Mark> marks;
         for (size_t i = 0; i < n;) {
             Citation c;
             size_t after = 0;
             if (citation_at(text, i, &c, &after)) {
                 if (!not_subclause(c.label)) {
                     last_label = c.label;
-                    Mark &m = marks.add();
+                    Mark &m = marks.emplace_back();
                     m.start = c.start;
                     m.label = c.label;
                     m.para = c.para;
@@ -646,19 +650,19 @@ void quoted_rules(const Array<CommentLine> &comments, Array<Group> &groups)
             if (!last_label)
                 continue;
             bool covered = false;
-            Array<Mark> copy = marks;
-            for (int k = 0; k < copy.n; k++)
+            common::vector<Mark> copy = marks;
+            for (int k = 0; k < std::ssize(copy); k++)
                 covered =
                     covered || (i >= copy[k].start &&
                                 i < copy[k].start + strlen(copy[k].label) + 4);
             if (!covered) {
-                Mark &m = marks.add();
+                Mark &m = marks.emplace_back();
                 m.start = i;
                 m.label = last_label;
                 m.para = v;
             }
         }
-        if (!marks.n)
+        if (marks.empty())
             continue;
         for (size_t i = 0; i < n; i++) {
             if (text[i] != '"')
@@ -699,10 +703,10 @@ void quoted_rules(const Array<CommentLine> &comments, Array<Group> &groups)
             if (code_points(quote) < 8)
                 continue;
             /* the citations nearest the quote first (a stable selection) */
-            Array<int> order;
-            for (int k = 0; k < marks.n; k++)
-                order.add() = k;
-            for (int x = 1; x < order.n; x++) {
+            common::vector<int> order;
+            for (int k = 0; k < std::ssize(marks); k++)
+                order.push_back(k);
+            for (int x = 1; x < std::ssize(order); x++) {
                 int moving = order[x];
                 int y = x;
                 while (y > 0 && mark_nearer(marks[moving], marks[order[y - 1]],
@@ -712,17 +716,17 @@ void quoted_rules(const Array<CommentLine> &comments, Array<Group> &groups)
                 }
                 order[y] = moving;
             }
-            for (int x = 0; x < order.n; x++) {
-                Mark &m = marks.v[order[x]];
+            for (int x = 0; x < std::ssize(order); x++) {
+                Mark &m = marks[order[x]];
                 Group *g = find_group(groups, m.label, m.para);
                 if (!g)
                     continue;
                 bool any = false;
-                for (int s = 0; s < g->sentences.n; s++) {
+                for (int s = 0; s < std::ssize(g->sentences); s++) {
                     char *sentence = g->sentences[s];
                     char *trimmed = strip_chars(sentence, " .");
                     if (strstr(sentence, quote) || strstr(quote, trimmed)) {
-                        g->hit.v[s] = 1;
+                        g->hit[s] = 1;
                         any = true;
                     }
                 }
@@ -742,7 +746,7 @@ struct AbiAlt {
 
 struct AbiSection {
     char *label = nullptr;
-    Array<AbiAlt> alts;
+    common::vector<AbiAlt> alts;
 };
 
 struct AbiKey {
@@ -784,30 +788,30 @@ bool nonterminal_shape(const char *s)
 bool ext_pair_has(const ExtSet &set, const char *nt, const char *alt)
 {
     ExtSet copy = set;
-    for (int i = 0; i < copy.pairs.n; i++)
+    for (int i = 0; i < std::ssize(copy.pairs); i++)
         if (!strcmp(copy.pairs[i].nonterminal, nt) &&
             !strcmp(copy.pairs[i].alternative, alt))
             return true;
     return false;
 }
 
-ExtSet *ext_set(Array<ExtSet> *sets, const char *name, bool create)
+ExtSet *ext_set(common::vector<ExtSet> *sets, const char *name, bool create)
 {
-    for (int i = 0; i < sets->n; i++)
-        if (!strcmp(sets->v[i].name, name))
-            return &sets->v[i];
+    for (int i = 0; i < std::ssize(*sets); i++)
+        if (!strcmp((*sets)[i].name, name))
+            return &(*sets)[i];
     if (!create)
         return nullptr;
-    ExtSet &s = sets->add();
+    ExtSet &s = sets->emplace_back();
     s.name = vtest_suite::text_dup(name);
-    return &sets->v[sets->n - 1];
+    return &sets->back();
 }
 
 /* ---- the mangler's letters ---- */
 
-void mangling_letters(Context &c, Array<char *> *errors)
+void mangling_letters(Context &c, common::vector<char *> *errors)
 {
-    Array<char *> codes;
+    common::vector<char *> codes;
     static constexpr std::array<const char *, 3> tables = {
         "productions.inc", "operators.inc", "builtin-types.inc"};
     for (const char *name : tables) {
@@ -844,31 +848,24 @@ void mangling_letters(Context &c, Array<char *> *errors)
                 add_unique(&codes, dup_n(p, static_cast<size_t>(e - p)));
         }
     }
-    Array<char *> files;
-    for (int i = 0; i < c.tree.n; i++) {
+    common::vector<char *> files;
+    for (int i = 0; i < std::ssize(c.tree); i++) {
         const char *path = c.tree[i].path;
-        static constexpr const char *dir =
-            "src/frontend/cplusplus/abi/itanium/mangling/";
-        bool wanted = false;
-        if (starts_with(path, dir) && ends_with(path, ".cpp"))
-            wanted = !strchr(path + strlen(dir), '/');
-        if (!strcmp(path, "src/frontend/cplusplus/abi/itanium/mangling/"
-                          "mangling-internal.h") ||
-            !strcmp(path, "src/frontend/c/mangle.cpp"))
+        bool wanted =
+            starts_with(path, "src/frontend/cplusplus/sema2/lower/mangling") &&
+            ends_with(path, ".cpp");
+        if (!strcmp(path, "src/frontend/c/mangle.cpp"))
             wanted = true;
         if (wanted)
-            files.add() = c.tree[i].path;
+            files.push_back(c.tree[i].path);
     }
-    std::sort(files.v, files.v + files.n, string_less);
-    for (int fi = 0; fi < files.n; fi++) {
+    std::sort(files.begin(), files.end(), string_less);
+    for (int fi = 0; fi < std::ssize(files); fi++) {
         const char *rel = files[fi];
-        const char *base = strrchr(rel, '/') + 1;
-        if (!strcmp(base, "encoder.cpp"))
-            continue;
         const SourceFile *sf = nullptr;
-        for (int i = 0; i < c.tree.n; i++)
+        for (int i = 0; i < std::ssize(c.tree); i++)
             if (!strcmp(c.tree[i].path, rel))
-                sf = &c.tree.v[i];
+                sf = &c.tree[i];
         if (!sf)
             continue;
         /* comments out, newlines kept */
@@ -899,7 +896,7 @@ void mangling_letters(Context &c, Array<char *> *errors)
             i++;
         }
         Lines lines = split_lines(code, sf->size);
-        for (int n = 0; n < lines.v.n; n++) {
+        for (int n = 0; n < std::ssize(lines.v); n++) {
             const char *line = lines.v[n];
             for (const char *p = line; *p;) {
                 if (*p != '"') {
@@ -928,10 +925,10 @@ void mangling_letters(Context &c, Array<char *> *errors)
                 }
                 char *content = dup_n(s, static_cast<size_t>(e - s));
                 if (has(codes, content))
-                    errors->add() = vtest_suite::text_format(
+                    errors->push_back(vtest_suite::text_format(
                         "%s:%d: \"%s\" is a terminal of the mangler's tables: "
                         "name it, the encoder writes it",
-                        rel, n + 1, content);
+                        rel, n + 1, content));
                 p = e + 1;
             }
             bool writes = false;
@@ -957,25 +954,25 @@ void mangling_letters(Context &c, Array<char *> *errors)
                 }
             }
             if (writes)
-                errors->add() =
+                errors->push_back(
                     vtest_suite::text_format("%s:%d: the builder writes no "
                                              "byte itself (itanium_encoder)",
-                                             rel, n + 1);
+                                             rel, n + 1));
         }
     }
 }
 
 struct Clause {
     char *name = nullptr;
-    Array<char *> names;
+    common::vector<char *> names;
 };
 
 int run_refs(Context &c)
 {
     const char *missing = nullptr, *rules_clause = nullptr,
                *abi_missing = nullptr, *ext_missing = nullptr;
-    Array<char *> named;
-    for (int i = 0; i < c.files.n; i++) {
+    common::vector<char *> named;
+    for (int i = 0; i < std::ssize(c.files); i++) {
         const char *a = c.files[i];
         const char **target = nullptr;
         if (!strcmp(a, "--missing"))
@@ -986,10 +983,10 @@ int run_refs(Context &c)
             target = &abi_missing;
         else if (!strcmp(a, "--ext-missing"))
             target = &ext_missing;
-        if (target && i + 1 < c.files.n)
+        if (target && i + 1 < std::ssize(c.files))
             *target = c.files[++i];
         else
-            named.add() = c.files[i];
+            named.push_back(c.files[i]);
     }
     const char *spec_root = getenv("VCC_SPEC");
     char *spec_dir = nullptr;
@@ -1007,19 +1004,19 @@ int run_refs(Context &c)
         return 1;
     }
     load_spec(spec);
-    Array<Group> groups;
+    common::vector<Group> groups;
     spec_rules(spec, &groups);
-    std::sort(groups.v, groups.v + groups.n, group_less);
+    std::sort(groups.begin(), groups.end(), group_less);
 
     /* the ABI */
-    Array<char *> abi_sections;
+    common::vector<char *> abi_sections;
     char *abi_index =
         vtest_suite::text_format("%s/itanium-abi-index.tsv", spec_dir);
     size_t length = 0;
     char *text = vtest_suite::file_text(abi_index, &length);
     if (text) {
         Lines l = split_lines(text, length);
-        for (int i = 0; i < l.v.n; i++) {
+        for (int i = 0; i < std::ssize(l.v); i++) {
             char *line = l.v[i];
             if (!*line || line[0] == '#')
                 continue;
@@ -1031,16 +1028,16 @@ int run_refs(Context &c)
             char *tab = strchr(line, '\t');
             if (tab)
                 *tab = 0;
-            abi_sections.add() = line;
+            abi_sections.push_back(line);
         }
     }
-    Array<AbiSection> abi;
+    common::vector<AbiSection> abi;
     char *abi_grammar =
         vtest_suite::text_format("%s/itanium-abi-grammar.tsv", spec_dir);
     text = vtest_suite::file_text(abi_grammar, &length);
     if (text) {
         Lines l = split_lines(text, length);
-        for (int i = 0; i < l.v.n; i++) {
+        for (int i = 0; i < std::ssize(l.v); i++) {
             char *line = l.v[i];
             if (!*line || line[0] == '#')
                 continue;
@@ -1053,49 +1050,49 @@ int run_refs(Context &c)
             *t1 = 0;
             *t2 = 0;
             AbiSection *s = nullptr;
-            for (int k = 0; k < abi.n; k++)
+            for (int k = 0; k < std::ssize(abi); k++)
                 if (!strcmp(abi[k].label, line))
-                    s = &abi.v[k];
+                    s = &abi[k];
             if (!s) {
-                AbiSection &n = abi.add();
+                AbiSection &n = abi.emplace_back();
                 n.label = line;
-                s = &abi.v[abi.n - 1];
+                s = &abi.back();
             }
-            AbiAlt &a = s->alts.add();
+            AbiAlt &a = s->alts.emplace_back();
             a.nonterminal = t1 + 1;
             a.alternative = t2 + 1;
         }
     }
-    Array<AbiKey> abi_quoted;
+    common::vector<AbiKey> abi_quoted;
 
     /* the extensions */
-    Array<ExtName> extensions;
+    common::vector<ExtName> extensions;
     char *ext_index_path =
-        c.path("src/frontend/cplusplus/parser/ext/extensions.inc");
+        c.path("src/include/frontend/cplusplus/extensions.inc");
     text = vtest_suite::file_text(ext_index_path, &length);
     if (text)
         extension_index(text, &extensions);
-    Array<ExtRow> rows;
+    common::vector<ExtRow> rows;
     text = vtest_suite::file_text(
         c.path("src/frontend/cplusplus/parser/ext/grammar.inc"), &length);
     if (text)
         extension_grammar(text, &rows);
-    Array<ExtSet> ext_productions;
+    common::vector<ExtSet> ext_productions;
     const char *ext_rel = "src/frontend/cplusplus/parser/ext/grammar.inc";
     int errors = 0;
     {
-        Array<char *> defined, used;
-        for (int i = 0; i < rows.n; i++)
+        common::vector<char *> defined, used;
+        for (int i = 0; i < std::ssize(rows); i++)
             add_unique(&defined, rows[i].nonterminal);
-        for (int i = 0; i < rows.n; i++) {
+        for (int i = 0; i < std::ssize(rows); i++) {
             ExtRow r = rows[i];
             char *where = vtest_suite::text_format("%s:%d", ext_rel, r.line);
             const char *vendor = nullptr;
-            for (int k = 0; k < extensions.n; k++)
+            for (int k = 0; k < std::ssize(extensions); k++)
                 if (!strcmp(extensions[k].name, r.extension))
                     vendor = extensions[k].vendor;
             if (!vendor) {
-                c.print("%s: %s is no extension of ext/extensions.inc", where,
+                c.print("%s: %s is no extension of extensions.inc", where,
                         r.extension);
                 errors++;
                 continue;
@@ -1116,7 +1113,7 @@ int run_refs(Context &c)
             char *a = normalize(r.alternative);
             ExtSet *set = ext_set(&ext_productions, r.extension, true);
             if (!ext_pair_has(*set, r.nonterminal, a)) {
-                ExtPair &pair = set->pairs.add();
+                ExtPair &pair = set->pairs.emplace_back();
                 pair.nonterminal = r.nonterminal;
                 pair.alternative = a;
             }
@@ -1125,9 +1122,9 @@ int run_refs(Context &c)
                         r.nonterminal, r.alternative);
                 errors++;
             }
-            Array<char *> symbols;
+            common::vector<char *> symbols;
             split_words(a, &symbols);
-            for (int k = 0; k < symbols.n; k++) {
+            for (int k = 0; k < std::ssize(symbols); k++) {
                 char *symbol = symbols[k];
                 size_t sl = strlen(symbol);
                 if (sl >= 4 && !strcmp(symbol + sl - 4, "_opt"))
@@ -1145,25 +1142,25 @@ int run_refs(Context &c)
                 }
             }
         }
-        Array<char *> unused;
-        for (int i = 0; i < defined.n; i++)
+        common::vector<char *> unused;
+        for (int i = 0; i < std::ssize(defined); i++)
             if (!find_production(spec, defined[i]) && !has(used, defined[i]))
-                unused.add() = defined[i];
-        std::sort(unused.v, unused.v + unused.n, string_less);
-        for (int i = 0; i < unused.n; i++) {
+                unused.push_back(defined[i]);
+        std::sort(unused.begin(), unused.end(), string_less);
+        for (int i = 0; i < std::ssize(unused); i++) {
             c.print("%s: %s is defined but no other production uses it",
                     ext_rel, unused[i]);
             errors++;
         }
     }
-    Array<ExtKey> ext_quoted;
+    common::vector<ExtKey> ext_quoted;
 
     /* the files */
-    Array<char *> files;
-    if (named.n) {
+    common::vector<char *> files;
+    if (!named.empty()) {
         files = named;
     } else {
-        for (int i = 0; i < c.tree.n; i++) {
+        for (int i = 0; i < std::ssize(c.tree); i++) {
             const char *p = c.tree[i].path;
             bool wanted = false;
             if (starts_with(p, "src/frontend/cplusplus/"))
@@ -1173,18 +1170,18 @@ int run_refs(Context &c)
                 wanted =
                     !strchr(p + strlen("src/include/frontend/itanium/"), '/');
             if (wanted)
-                files.add() = c.tree[i].path;
+                files.push_back(c.tree[i].path);
         }
-        std::sort(files.v, files.v + files.n, string_less);
+        std::sort(files.begin(), files.end(), string_less);
     }
     int citations = 0, productions = 0, abi_citations = 0, abi_quotes = 0,
         ext_citations = 0;
-    Array<char *> quoted_names;
-    for (int fi = 0; fi < files.n; fi++) {
+    common::vector<char *> quoted_names;
+    for (int fi = 0; fi < std::ssize(files); fi++) {
         const char *rel = files[fi];
         const char *content = nullptr;
         size_t size = 0;
-        for (int i = 0; i < c.tree.n && !content; i++) {
+        for (int i = 0; i < std::ssize(c.tree) && !content; i++) {
             if (!strcmp(c.tree[i].path, rel)) {
                 content = c.tree[i].text;
                 size = c.tree[i].size;
@@ -1224,7 +1221,7 @@ int run_refs(Context &c)
             }
         }
         Lines lines = split_lines(content, size);
-        Array<CommentLine> comments = comment_lines(lines);
+        common::vector<CommentLine> comments = comment_lines(lines);
         quoted_rules(comments, groups);
         LineCounter abi_lines;
         abi_lines.text = content;
@@ -1248,7 +1245,7 @@ int run_refs(Context &c)
             char *section = nullptr;
             char *nonterminal = nullptr;
             int last = 0;
-            for (int i = 0; i < comments.n; i++) {
+            for (int i = 0; i < std::ssize(comments); i++) {
                 int n = comments[i].n;
                 const char *s = comments[i].s;
                 {
@@ -1303,13 +1300,13 @@ int run_refs(Context &c)
                     continue;
                 }
                 int sec = -1;
-                for (int k = 0; k < abi.n; k++)
+                for (int k = 0; k < std::ssize(abi); k++)
                     if (!strcmp(abi[k].label, section))
                         sec = k;
                 bool present = false;
                 if (sec >= 0) {
-                    AbiSection &as = abi.v[sec];
-                    for (int k = 0; k < as.alts.n; k++)
+                    AbiSection &as = abi[sec];
+                    for (int k = 0; k < std::ssize(as.alts); k++)
                         present =
                             present ||
                             (!strcmp(as.alts[k].nonterminal, nonterminal) &&
@@ -1317,14 +1314,14 @@ int run_refs(Context &c)
                 }
                 if (present) {
                     bool seen = false;
-                    for (int k = 0; k < abi_quoted.n; k++)
+                    for (int k = 0; k < std::ssize(abi_quoted); k++)
                         seen =
                             seen ||
                             (abi_quoted[k].section == sec &&
                              !strcmp(abi_quoted[k].nonterminal, nonterminal) &&
                              !strcmp(abi_quoted[k].alternative, alt));
                     if (!seen) {
-                        AbiKey &key = abi_quoted.add();
+                        AbiKey &key = abi_quoted.emplace_back();
                         key.section = sec;
                         key.nonterminal = nonterminal;
                         key.alternative = alt;
@@ -1334,9 +1331,9 @@ int run_refs(Context &c)
                                 nonterminal, alt, section);
                 } else {
                     const char *elsewhere = nullptr;
-                    for (int k = 0; k < abi.n && !elsewhere; k++) {
-                        AbiSection &as = abi.v[k];
-                        for (int m = 0; m < as.alts.n; m++)
+                    for (int k = 0; k < std::ssize(abi) && !elsewhere; k++) {
+                        AbiSection &as = abi[k];
+                        for (int m = 0; m < std::ssize(as.alts); m++)
                             if (!strcmp(as.alts[m].nonterminal, nonterminal) &&
                                 !strcmp(as.alts[m].alternative, alt)) {
                                 elsewhere = as.label;
@@ -1365,23 +1362,22 @@ int run_refs(Context &c)
             while (const char *m = find_tag(p, 1, &name, &after)) {
                 ext_citations++;
                 bool known = false;
-                for (int k = 0; k < extensions.n; k++)
+                for (int k = 0; k < std::ssize(extensions); k++)
                     known = known || !strcmp(extensions[k].name, name);
                 if (!known) {
-                    c.print(
-                        "%s:%d: [ext:%s] is no extension of ext/extensions.inc",
-                        rel, el.at(static_cast<size_t>(m - content)), name);
+                    c.print("%s:%d: [ext:%s] is no extension of extensions.inc",
+                            rel, el.at(static_cast<size_t>(m - content)), name);
                     errors++;
                 }
                 p = after;
             }
         }
         /* the extension of each comment line */
-        Array<char *> contexts;
+        common::vector<char *> contexts;
         {
             bool inside = false;
             char *current = nullptr;
-            for (int i = 0; i < lines.v.n; i++) {
+            for (int i = 0; i < std::ssize(lines.v); i++) {
                 const char *line = lines.v[i];
                 const char *start = strstr(line, "/*");
                 if (!inside && start) {
@@ -1404,39 +1400,39 @@ int run_refs(Context &c)
                     if (strstr(from, "*/"))
                         inside = false;
                 }
-                contexts.add() = marker;
+                contexts.push_back(marker);
             }
         }
-        Array<QuotedProduction> quoted = quoted_productions(comments);
-        for (int qi = 0; qi < quoted.n; qi++) {
-            QuotedProduction &q = quoted.v[qi];
+        common::vector<QuotedProduction> quoted = quoted_productions(comments);
+        for (int qi = 0; qi < std::ssize(quoted); qi++) {
+            QuotedProduction &q = quoted[qi];
             productions++;
             char *extension = nullptr;
-            if (q.line >= 1 && q.line <= contexts.n)
+            if (q.line >= 1 && q.line <= std::ssize(contexts))
                 extension = contexts[q.line - 1];
             bool ext_known = false;
             if (extension)
-                for (int k = 0; k < extensions.n; k++)
+                for (int k = 0; k < std::ssize(extensions); k++)
                     ext_known =
                         ext_known || !strcmp(extensions[k].name, extension);
             if (ext_known) {
                 ExtSet *added = ext_set(&ext_productions, extension, false);
                 Production *std_production = find_production(spec, q.name);
-                for (int k = 0; k < q.alternatives.n; k++) {
+                for (int k = 0; k < std::ssize(q.alternatives); k++) {
                     char *x = q.alternatives[k];
                     if (!strcmp(x, "..."))
                         continue;
                     char *nx = normalize(x);
                     if (added && ext_pair_has(*added, q.name, nx)) {
                         bool seen = false;
-                        for (int m = 0; m < ext_quoted.n; m++)
+                        for (int m = 0; m < std::ssize(ext_quoted); m++)
                             seen =
                                 seen ||
                                 (!strcmp(ext_quoted[m].extension, extension) &&
                                  !strcmp(ext_quoted[m].nonterminal, q.name) &&
                                  !strcmp(ext_quoted[m].alternative, nx));
                         if (!seen) {
-                            ExtKey &key = ext_quoted.add();
+                            ExtKey &key = ext_quoted.emplace_back();
                             key.extension = extension;
                             key.nonterminal = q.name;
                             key.alternative = nx;
@@ -1454,7 +1450,7 @@ int run_refs(Context &c)
             Production *prod = find_production(spec, q.name);
             if (!prod) {
                 bool paper = false;
-                for (int k = 0; k < comments.n && !paper; k++) {
+                for (int k = 0; k < std::ssize(comments) && !paper; k++) {
                     if (comments[k].n < q.line - 15 ||
                         comments[k].n > q.line + 15)
                         continue;
@@ -1483,21 +1479,21 @@ int run_refs(Context &c)
                 continue;
             }
             add_unique(&quoted_names, prod->name);
-            Array<char *> wrong;
-            for (int k = 0; k < q.alternatives.n; k++) {
+            common::vector<char *> wrong;
+            for (int k = 0; k < std::ssize(q.alternatives); k++) {
                 char *x = q.alternatives[k];
                 if (!strcmp(x, "..."))
                     continue;
                 if (!has(prod->alternatives, normalize(x)))
-                    wrong.add() = x;
+                    wrong.push_back(x);
             }
-            if (prod->one_of && wrong.n) {
+            if (prod->one_of && !wrong.empty()) {
                 size_t total = 1;
-                for (int k = 0; k < q.alternatives.n; k++)
+                for (int k = 0; k < std::ssize(q.alternatives); k++)
                     total += strlen(q.alternatives[k]);
                 char *joined = static_cast<char *>(malloc(total));
                 size_t at = 0;
-                for (int k = 0; k < q.alternatives.n; k++) {
+                for (int k = 0; k < std::ssize(q.alternatives); k++) {
                     size_t l = strlen(q.alternatives[k]);
                     memcpy(joined + at, q.alternatives[k], l);
                     at += l;
@@ -1505,62 +1501,64 @@ int run_refs(Context &c)
                 joined[at] = 0;
                 const char *want = one_of_text(spec, q.name);
                 if (want && !strcmp(joined, want))
-                    wrong = Array<char *>{};
+                    wrong = common::vector<char *>{};
             }
-            for (int k = 0; k < wrong.n; k++) {
+            for (int k = 0; k < std::ssize(wrong); k++) {
                 c.print("%s:%d: %s: \"%s\" is none of the alternatives of [%s]",
                         rel, q.line, q.name, wrong[k], prod->label);
                 errors++;
             }
-            if (c.verbose && !wrong.n)
+            if (c.verbose && wrong.empty())
                 c.print("%s:%d: %s [%s]: %d of %d alternatives", rel, q.line,
-                        q.name, prod->label, q.alternatives.n,
-                        prod->alternatives.n);
+                        q.name, prod->label,
+                        static_cast<int>(q.alternatives.size()),
+                        static_cast<int>(prod->alternatives.size()));
         }
     }
     /* coverage per clause */
-    Array<Clause> by_clause;
-    for (int i = 0; i < spec.grammar.n; i++) {
-        Production &p = spec.grammar.v[i];
+    common::vector<Clause> by_clause;
+    for (int i = 0; i < std::ssize(spec.grammar); i++) {
+        Production &p = spec.grammar[i];
         Subclause *sc = find_subclause(spec, p.label);
         const char *dir = "?";
         if (sc)
             dir = sc->dir;
         Clause *cl = nullptr;
-        for (int k = 0; k < by_clause.n; k++)
+        for (int k = 0; k < std::ssize(by_clause); k++)
             if (!strcmp(by_clause[k].name, dir))
-                cl = &by_clause.v[k];
+                cl = &by_clause[k];
         if (!cl) {
-            Clause &n = by_clause.add();
+            Clause &n = by_clause.emplace_back();
             n.name = vtest_suite::text_dup(dir);
-            cl = &by_clause.v[by_clause.n - 1];
+            cl = &by_clause.back();
         }
         add_unique(&cl->names, p.name);
     }
-    Array<char *> clause_names;
-    for (int i = 0; i < by_clause.n; i++)
-        clause_names.add() = by_clause[i].name;
-    std::sort(clause_names.v, clause_names.v + clause_names.n, string_less);
+    common::vector<char *> clause_names;
+    for (int i = 0; i < std::ssize(by_clause); i++)
+        clause_names.push_back(by_clause[i].name);
+    std::sort(clause_names.begin(), clause_names.end(), string_less);
     c.print("%d citations, %d of the ABI, %d of extensions, %d quoted "
             "productions, %d of the ABI's grammar, %d wrong",
             citations, abi_citations, ext_citations, productions, abi_quotes,
             errors);
     {
         char *row = vtest_suite::text_dup("");
-        for (int i = 0; i < clause_names.n; i++) {
+        for (int i = 0; i < std::ssize(clause_names); i++) {
             Clause *cl = nullptr;
-            for (int k = 0; k < by_clause.n; k++)
+            for (int k = 0; k < std::ssize(by_clause); k++)
                 if (!strcmp(by_clause[k].name, clause_names[i]))
-                    cl = &by_clause.v[k];
+                    cl = &by_clause[k];
             int have = 0;
-            for (int k = 0; k < cl->names.n; k++)
+            for (int k = 0; k < std::ssize(cl->names); k++)
                 if (has(quoted_names, cl->names[k]))
                     have++;
             const char *sep = ", ";
             if (i == 0)
                 sep = "";
             row = vtest_suite::text_format("%s%s%s %d/%d", row, sep,
-                                           clause_names[i], have, cl->names.n);
+                                           clause_names[i], have,
+                                           static_cast<int>(cl->names.size()));
         }
         c.print("nonterminals quoted, by clause: %s", row);
     }
@@ -1569,12 +1567,12 @@ int run_refs(Context &c)
         bool first = true;
         for (const char *clause : rule_clauses) {
             int total = 0, have = 0;
-            for (int i = 0; i < groups.n; i++) {
+            for (int i = 0; i < std::ssize(groups); i++) {
                 Subclause *sc = find_subclause(spec, groups[i].label);
                 if (!sc || strcmp(sc->top, clause))
                     continue;
-                total += groups[i].sentences.n;
-                for (int k = 0; k < groups[i].hit.n; k++)
+                total += static_cast<int>(groups[i].sentences.size());
+                for (int k = 0; k < std::ssize(groups[i].hit); k++)
                     have += groups[i].hit[k];
             }
             const char *sep = ", ";
@@ -1590,12 +1588,12 @@ int run_refs(Context &c)
         char *row = vtest_suite::text_dup("");
         int total = 0;
         bool first = true;
-        for (int s = 0; s < abi.n; s++) {
+        for (int s = 0; s < std::ssize(abi); s++) {
             int have = 0;
-            AbiSection &as = abi.v[s];
-            total += as.alts.n;
-            for (int k = 0; k < as.alts.n; k++) {
-                for (int m = 0; m < abi_quoted.n; m++)
+            AbiSection &as = abi[s];
+            total += static_cast<int>(as.alts.size());
+            for (int k = 0; k < std::ssize(as.alts); k++) {
+                for (int m = 0; m < std::ssize(abi_quoted); m++)
                     if (abi_quoted[m].section == s &&
                         !strcmp(abi_quoted[m].nonterminal,
                                 as.alts[k].nonterminal) &&
@@ -1610,28 +1608,30 @@ int run_refs(Context &c)
                 if (first)
                     sep = "";
                 first = false;
-                row = vtest_suite::text_format("%s%s%s %d/%d", row, sep,
-                                               as.label, have, as.alts.n);
+                row = vtest_suite::text_format(
+                    "%s%s%s %d/%d", row, sep, as.label, have,
+                    static_cast<int>(as.alts.size()));
             }
         }
         if (first)
-            c.print("ABI alternatives quoted: %d/%d", abi_quoted.n, total);
+            c.print("ABI alternatives quoted: %d/%d",
+                    static_cast<int>(abi_quoted.size()), total);
         else
             c.print("ABI alternatives quoted: %d/%d, by section: %s",
-                    abi_quoted.n, total, row);
+                    static_cast<int>(abi_quoted.size()), total, row);
     }
     {
-        Array<char *> names;
-        for (int i = 0; i < ext_productions.n; i++)
-            names.add() = ext_productions[i].name;
-        std::sort(names.v, names.v + names.n, string_less);
+        common::vector<char *> names;
+        for (int i = 0; i < std::ssize(ext_productions); i++)
+            names.push_back(ext_productions[i].name);
+        std::sort(names.begin(), names.end(), string_less);
         char *row = vtest_suite::text_dup("");
         int total = 0;
-        for (int i = 0; i < names.n; i++) {
+        for (int i = 0; i < std::ssize(names); i++) {
             ExtSet *set = ext_set(&ext_productions, names[i], false);
             int have = 0;
-            for (int k = 0; k < set->pairs.n; k++)
-                for (int m = 0; m < ext_quoted.n; m++)
+            for (int k = 0; k < std::ssize(set->pairs); k++)
+                for (int m = 0; m < std::ssize(ext_quoted); m++)
                     if (!strcmp(ext_quoted[m].extension, names[i]) &&
                         !strcmp(ext_quoted[m].nonterminal,
                                 set->pairs[k].nonterminal) &&
@@ -1640,24 +1640,26 @@ int run_refs(Context &c)
                         have++;
                         break;
                     }
-            total += set->pairs.n;
+            total += static_cast<int>(set->pairs.size());
             const char *sep = ", ";
             if (i == 0)
                 sep = "";
             row = vtest_suite::text_format("%s%s%s %d/%d", row, sep, names[i],
-                                           have, set->pairs.n);
+                                           have,
+                                           static_cast<int>(set->pairs.size()));
         }
-        if (!names.n)
-            c.print("extension productions quoted: %d/%d", ext_quoted.n, total);
+        if (names.empty())
+            c.print("extension productions quoted: %d/%d",
+                    static_cast<int>(ext_quoted.size()), total);
         else
             c.print("extension productions quoted: %d/%d, by extension: %s",
-                    ext_quoted.n, total, row);
+                    static_cast<int>(ext_quoted.size()), total, row);
     }
     if (ext_missing) {
         ExtSet *set = ext_set(&ext_productions, ext_missing, false);
         if (set) {
-            Array<ExtPair> sorted = set->pairs;
-            for (int i = 1; i < sorted.n; i++) {
+            common::vector<ExtPair> sorted = set->pairs;
+            for (int i = 1; i < std::ssize(sorted); i++) {
                 ExtPair moving = sorted[i];
                 int k = i;
                 while (
@@ -1672,9 +1674,9 @@ int run_refs(Context &c)
                 }
                 sorted[k] = moving;
             }
-            for (int i = 0; i < sorted.n; i++) {
+            for (int i = 0; i < std::ssize(sorted); i++) {
                 bool seen = false;
-                for (int m = 0; m < ext_quoted.n; m++)
+                for (int m = 0; m < std::ssize(ext_quoted); m++)
                     seen = seen ||
                            (!strcmp(ext_quoted[m].extension, ext_missing) &&
                             !strcmp(ext_quoted[m].nonterminal,
@@ -1688,12 +1690,12 @@ int run_refs(Context &c)
         }
     }
     if (abi_missing) {
-        for (int s = 0; s < abi.n; s++) {
+        for (int s = 0; s < std::ssize(abi); s++) {
             if (strcmp(abi[s].label, abi_missing))
                 continue;
-            for (int k = 0; k < abi[s].alts.n; k++) {
+            for (int k = 0; k < std::ssize(abi[s].alts); k++) {
                 bool seen = false;
-                for (int m = 0; m < abi_quoted.n; m++)
+                for (int m = 0; m < std::ssize(abi_quoted); m++)
                     seen = seen || (abi_quoted[m].section == s &&
                                     !strcmp(abi_quoted[m].nonterminal,
                                             abi[s].alts[k].nonterminal) &&
@@ -1706,11 +1708,11 @@ int run_refs(Context &c)
         }
     }
     if (rules_clause) {
-        for (int i = 0; i < groups.n; i++) {
+        for (int i = 0; i < std::ssize(groups); i++) {
             Subclause *sc = find_subclause(spec, groups[i].label);
             if (!sc || strcmp(sc->top, rules_clause))
                 continue;
-            for (int k = 0; k < groups[i].sentences.n; k++) {
+            for (int k = 0; k < std::ssize(groups[i].sentences); k++) {
                 if (groups[i].hit[k])
                     continue;
                 const char *s = groups[i].sentences[k];
@@ -1728,22 +1730,22 @@ int run_refs(Context &c)
         }
     }
     if (missing) {
-        for (int k = 0; k < by_clause.n; k++) {
+        for (int k = 0; k < std::ssize(by_clause); k++) {
             if (strcmp(by_clause[k].name, missing))
                 continue;
-            Array<char *> names = by_clause[k].names;
-            std::sort(names.v, names.v + names.n, string_less);
-            for (int i = 0; i < names.n; i++)
+            common::vector<char *> names = by_clause[k].names;
+            std::sort(names.begin(), names.end(), string_less);
+            for (int i = 0; i < std::ssize(names); i++)
                 if (!has(quoted_names, names[i]))
                     c.print("  %s [%s]", names[i],
                             find_production(spec, names[i])->label);
         }
     }
-    Array<char *> letters;
+    common::vector<char *> letters;
     mangling_letters(c, &letters);
-    for (int i = 0; i < letters.n; i++)
+    for (int i = 0; i < std::ssize(letters); i++)
         c.print("%s", letters[i]);
-    return verdict(errors || letters.n);
+    return verdict(errors || !letters.empty());
 }
 
 Check spec_refs = {

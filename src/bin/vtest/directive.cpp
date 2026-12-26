@@ -1,4 +1,6 @@
 #include "directive.h"
+#include "check.h"
+#include <algorithm>
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -41,7 +43,7 @@ const char *marker_rest(const char *marker, const Line &line, size_t *length)
     return line.text + i + m;
 }
 
-void words(const char *text, size_t length, Array<char *> *out)
+void words(const char *text, size_t length, common::vector<char *> *out)
 {
     size_t i = 0;
     while (i < length) {
@@ -51,8 +53,8 @@ void words(const char *text, size_t length, Array<char *> *out)
         while (i < length && !is_blank(text[i]))
             i++;
         if (i > start)
-            out->add() =
-                text_format("%.*s", static_cast<int>(i - start), text + start);
+            out->push_back(
+                text_format("%.*s", static_cast<int>(i - start), text + start));
     }
 }
 
@@ -61,17 +63,47 @@ char *fail(const char *path, int line, const char *what)
     return text_format("%s:%d: %s", path, line, what);
 }
 
+/* every condition of WHEN, which '+' joins, is of a kind there is */
 bool known_when(const char *when)
 {
-    return !strncmp(when, "opt:", 4) || !strncmp(when, "os:", 3) ||
-           !strncmp(when, "arch:", 5);
+    for (const char *at = when; at; at = strchr(at, '+')) {
+        if (at != when)
+            at++;
+        if (strncmp(at, "opt:", 4) && strncmp(at, "os:", 3) &&
+            strncmp(at, "arch:", 5))
+            return false;
+    }
+    return true;
+}
+
+bool known_stage(const char *stage)
+{
+    static constexpr std::array<const char *, 8> stages = {
+        "compile", "link",    "load",   "exit",
+        "output",  "symbols", "signal", "timeout"};
+    return std::ranges::any_of(
+        stages, [&](const char *known) { return !strcmp(stage, known); });
+}
+
+/* the text after "why=" to the end of the line, which is LENGTH long, or null */
+char *why_text(const char *text, size_t length)
+{
+    char *line = text_format("%.*s", static_cast<int>(length), text);
+    char *why = strstr(line, "why=");
+    if (!why || (why != line && !is_blank(why[-1])))
+        return nullptr;
+    why += strlen("why=");
+    size_t end = strlen(why);
+    while (end && is_blank(why[end - 1]))
+        why[--end] = 0;
+    return why;
 }
 
 bool in_list(const char *list, const char *value)
 {
     size_t n = strlen(value);
-    for (const char *at = list; *at;) {
-        size_t k = strcspn(at, ",");
+    for (const char *at = list; *at && *at != '+';) {
+        size_t k = strcspn(at, ",+");
         if (k == n && !strncmp(at, value, n))
             return true;
         at += k;
@@ -89,13 +121,21 @@ const char *level_digit(const Options &o)
     return digit.data();
 }
 
+bool condition_holds(const char *condition, const Host &h, const Options &o)
+{
+    if (!strncmp(condition, "opt:", 4))
+        return in_list(condition + 4, level_digit(o));
+    if (!strncmp(condition, "os:", 3))
+        return in_list(condition + 3, h.os);
+    return in_list(condition + 5, h.cpu);
+}
+
 bool when_holds(const char *when, const Host &h, const Options &o)
 {
-    if (!strncmp(when, "opt:", 4))
-        return in_list(when + 4, level_digit(o));
-    if (!strncmp(when, "os:", 3))
-        return in_list(when + 3, h.os);
-    return in_list(when + 5, h.cpu);
+    if (!condition_holds(when, h, o))
+        return false;
+    const char *more = strchr(when, '+');
+    return !more || when_holds(more + 1, h, o);
 }
 
 } // namespace
@@ -134,7 +174,7 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
             spaces++;
         if (spaces == length)
             continue;
-        Array<char *> w;
+        common::vector<char *> w;
         words(rest, length, &w);
         if (spaces >= 2) {
             if (!in_rows) {
@@ -142,15 +182,16 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
                               "a continuation line outside parametrize");
                 return false;
             }
-            if (w.n != out->columns.n) {
+            if (std::ssize(w) != std::ssize(out->columns)) {
                 *error = fail(
                     path, number,
                     text_format("a parametrize row of %d cells, %d columns",
-                                w.n, out->columns.n));
+                                static_cast<int>(w.size()),
+                                static_cast<int>(out->columns.size())));
                 return false;
             }
             for (char *cell : w)
-                out->cells.add() = cell;
+                out->cells.push_back(cell);
             continue;
         }
         in_rows = false;
@@ -158,7 +199,7 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
         const char *text = rest + spaces + strlen(key);
         const size_t text_length = length - spaces - strlen(key);
         if (!strcmp(key, "test")) {
-            if (w.n != 2) {
+            if (std::ssize(w) != 2) {
                 *error = fail(path, number, "test takes one word");
                 return false;
             }
@@ -176,30 +217,30 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
             }
             out->kind = w[1];
         } else if (!strcmp(key, "tags")) {
-            for (int i = 1; i < w.n; i++)
-                out->tags.add() = w[i];
+            for (int i = 1; i < std::ssize(w); i++)
+                out->tags.push_back(w[i]);
         } else if (!strcmp(key, "parametrize")) {
             if (seen_parametrize) {
                 *error = fail(path, number, "a second parametrize");
                 return false;
             }
             seen_parametrize = true;
-            Array<char *> names;
+            common::vector<char *> names;
             char *copy =
                 text_format("%.*s", static_cast<int>(text_length), text);
             for (char *c = copy; *c; c++)
                 if (*c == '(' || *c == ')' || *c == ',')
                     *c = ' ';
             words(copy, strlen(copy), &names);
-            if (!names.n) {
+            if (names.empty()) {
                 *error = fail(path, number, "parametrize names no column");
                 return false;
             }
             for (char *n : names)
-                out->columns.add() = n;
+                out->columns.push_back(n);
             in_rows = true;
         } else if (!strcmp(key, "requires")) {
-            for (int i = 1; i < w.n; i++) {
+            for (int i = 1; i < std::ssize(w); i++) {
                 char *eq = strchr(w[i], '=');
                 if (!eq || eq == w[i] || !eq[1]) {
                     *error = fail(path, number,
@@ -208,7 +249,7 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
                                               w[i]));
                     return false;
                 }
-                DirectiveRequire &r = out->requires_.add();
+                DirectiveRequire &r = out->requires_.emplace_back();
                 r.key = text_format("%.*s", static_cast<int>(eq - w[i]), w[i]);
                 r.values = text_dup(eq + 1);
                 r.line = number;
@@ -221,17 +262,20 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
                 }
             }
         } else if (!strcmp(key, "units")) {
-            for (int i = 1; i < w.n; i++)
-                out->units.add() = w[i];
+            for (int i = 1; i < std::ssize(w); i++)
+                out->units.push_back(w[i]);
         } else if (!strcmp(key, "flags")) {
-            for (int i = 1; i < w.n; i++) {
-                out->flags.add() = w[i];
-                out->flag_lines.add() = number;
+            for (int i = 1; i < std::ssize(w); i++) {
+                out->flags.push_back(w[i]);
+                out->flag_lines.push_back(number);
             }
         } else if (!strcmp(key, "xfail")) {
-            DirectiveXfail &x = out->xfails.add();
+            DirectiveXfail &x = out->xfails.emplace_back();
             x.line = number;
-            for (int i = 1; i < w.n; i++) {
+            x.why = why_text(text, text_length);
+            for (int i = 1; i < std::ssize(w); i++) {
+                if (!strncmp(w[i], "why=", 4))
+                    break;
                 char *eq = strchr(w[i], '=');
                 if (!eq) {
                     *error = fail(path, number,
@@ -263,8 +307,15 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
                 }
                 *slot = eq + 1;
             }
-            if (!x.bug || !x.bug[0]) {
-                *error = fail(path, number, "xfail needs bug=ID");
+            const bool named = text_or_empty(x.bug)[0] != 0;
+            const bool explained = text_or_empty(x.why)[0] != 0;
+            if (named == explained) {
+                *error = fail(path, number, "xfail needs bug=ID or why=TEXT");
+                return false;
+            }
+            if (x.stage && !known_stage(x.stage)) {
+                *error = fail(path, number,
+                              text_format("unknown stage '%s'", x.stage));
                 return false;
             }
             if (x.when && !known_when(x.when)) {
@@ -274,18 +325,43 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
                                           x.when));
                 return false;
             }
+        } else if (!strcmp(key, "skip")) {
+            DirectiveSkip &skip = out->skips.emplace_back();
+            skip.why = why_text(text, text_length);
+            for (int i = 1; i < std::ssize(w) && strncmp(w[i], "why=", 4);
+                 i++) {
+                if (strncmp(w[i], "when=", 5) || skip.when) {
+                    *error = fail(path, number,
+                                  text_format("skip takes when= and why=, "
+                                              "not '%s'",
+                                              w[i]));
+                    return false;
+                }
+                skip.when = w[i] + 5;
+                if (!known_when(skip.when)) {
+                    *error = fail(path, number,
+                                  text_format("unknown when '%s' (opt:, os: "
+                                              "or arch:)",
+                                              skip.when));
+                    return false;
+                }
+            }
+            if (!text_or_empty(skip.why)[0]) {
+                *error = fail(path, number, "skip needs why=TEXT");
+                return false;
+            }
         } else {
             *error =
                 fail(path, number, text_format("unknown directive '%s'", key));
             return false;
         }
     }
-    if (seen_parametrize && out->cells.n == 0) {
+    if (seen_parametrize && out->cells.empty()) {
         *error = fail(path, 1, "parametrize has no rows");
         return false;
     }
     /* every ${name} of the flags is a column */
-    for (int t = 0; t < out->flags.n; t++)
+    for (int t = 0; t < std::ssize(out->flags); t++)
         for (const char *token = out->flags[t], *p = token;
              (p = strstr(p, "${")); p += 2) {
             const char *close = strchr(p, '}');
@@ -306,24 +382,26 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
 
 char *directive_row_suffix(const DirectiveSpec &spec, int row)
 {
-    if (!spec.columns.n)
+    if (spec.columns.empty())
         return text_dup("");
     char *text = text_dup("[");
-    for (int c = 0; c < spec.columns.n; c++) {
+    for (int c = 0; c < std::ssize(spec.columns); c++) {
         const char *comma = ",";
         if (!c)
             comma = "";
-        text = text_format("%s%s%s=%s", text, comma, spec.columns[c],
-                           spec.cells[row * spec.columns.n + c]);
+        text = text_format(
+            "%s%s%s=%s", text, comma, spec.columns[c],
+            spec.cells[row * static_cast<int>(spec.columns.size()) + c]);
     }
     return text_format("%s]", text);
 }
 
-void directive_row_flags(const DirectiveSpec &spec, int row, Array<char *> *out)
+void directive_row_flags(const DirectiveSpec &spec, int row,
+                         common::vector<char *> *out)
 {
     /* one pass over each token: a value that contains "${name}" is not scanned again */
     for (char *token : spec.flags) {
-        Array<char> text;
+        common::vector<char> text;
         for (const char *at = token; *at;) {
             const char *value = nullptr;
             size_t name_length = 0;
@@ -331,23 +409,26 @@ void directive_row_flags(const DirectiveSpec &spec, int row, Array<char *> *out)
                 const char *close = strchr(at, '}');
                 if (close) {
                     name_length = static_cast<size_t>(close - at - 2);
-                    for (int c = 0; c < spec.columns.n; c++)
+                    for (int c = 0; c < std::ssize(spec.columns); c++)
                         if (strlen(spec.columns[c]) == name_length &&
                             !strncmp(spec.columns[c], at + 2, name_length))
                             if (!value) /* a repeated column name: the first cell */
-                                value = spec.cells[row * spec.columns.n + c];
+                                value =
+                                    spec.cells[row * static_cast<int>(
+                                                         spec.columns.size()) +
+                                               c];
                 }
             }
             if (value) {
                 for (const char *v = value; *v; v++)
-                    text.add() = *v;
+                    text.push_back(*v);
                 at += name_length + 3;
             } else {
-                text.add() = *at++;
+                text.push_back(*at++);
             }
         }
-        text.add() = 0;
-        out->add() = text_dup(text.v);
+        text.push_back(0);
+        out->push_back(text_dup(text.data()));
     }
 }
 
@@ -369,15 +450,18 @@ char *directive_unmet(const DirectiveSpec &spec, const Host &h,
             return text_format("requires %s=%s, this is %s", r.key, r.values,
                                have);
     }
+    for (const DirectiveSkip &skip : spec.skips)
+        if (!skip.when || when_holds(skip.when, h, o))
+            return skip.why;
     return nullptr;
 }
 
-const char *directive_xfail(const DirectiveSpec &spec, const Host &h,
-                            const Options &o)
+const DirectiveXfail *directive_xfail(const DirectiveSpec &spec, const Host &h,
+                                      const Options &o)
 {
     for (const DirectiveXfail &x : spec.xfails)
         if (!x.when || when_holds(x.when, h, o))
-            return x.bug;
+            return &x;
     return nullptr;
 }
 

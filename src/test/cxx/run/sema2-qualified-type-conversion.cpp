@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [expr.type.conv]/1: X::value_type(e), where X's class comes of an argument
    of a template template-parameter: the parser does not know the name for a
    type's, analysis finds that it is one (nlohmann/json's object_t). */

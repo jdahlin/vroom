@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++23 -fsema2 */
+/* cxx-run-flags: -std=c++23 */
 /* P0847R7: an operator= with an explicit object parameter: the object is its first argument, which a template's parameter is deduced from too */
 struct Value {
     int v = 0;

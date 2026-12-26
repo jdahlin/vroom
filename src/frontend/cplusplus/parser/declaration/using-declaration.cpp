@@ -26,8 +26,6 @@ namespace cplusplus
    has its own after the identifier ([dcl.pre]/1) */
 NodeIndex Parser::attributed_using_declaration(unsigned using_)
 {
-    if (!tokens.files.behavior.sema2)
-        return beyond_this_step();
     if (at(StandardKeyword::Enum, using_ + 1) ||
         (at_identifier(using_ + 1) &&
          (at(PreprocessingOpOrPunc::Equal, using_ + 2) ||

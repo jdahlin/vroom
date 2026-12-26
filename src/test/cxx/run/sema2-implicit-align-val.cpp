@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* [impl.clang]: std::align_val_t, which the program declares only later, for an
    object of new-extended alignment */
 struct alignas(256) Z { int a = 3; ~Z() {} };

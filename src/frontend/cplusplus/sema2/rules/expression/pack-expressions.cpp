@@ -5,6 +5,7 @@
  * dependent expressions an instantiation makes the elements of
  * (rules/template/pack-expansion.cpp).
  */
+#include "../template/implied-checks.h"
 #include "../../syntax/packs.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/unexpanded.h"
@@ -16,6 +17,13 @@
 namespace cplusplus::sema2
 {
 
+Failed ExpressionRules::no_unexpanded_pack(SyntaxElement ellipsis)
+{
+    return context.ill_formed(ellipsis, "temp.variadic",
+                              "pack expansion does not contain any unexpanded "
+                              "parameter packs");
+}
+
 /* [temp.variadic]/5: `pattern` ..., an element of an expression-list; /8:
    "The pattern of a pack expansion shall name one or more packs that are
    not expanded by a nested pack expansion" */
@@ -23,9 +31,7 @@ Analysed<Expression> ExpressionRules::pack_expansion(SyntaxElement ellipsis,
                                                      Expression pattern)
 {
     if (!has_unexpanded_pack(context, pattern))
-        return context.ill_formed(ellipsis, "temp.variadic",
-                                  "pack expansion does not contain any "
-                                  "unexpanded parameter packs");
+        return no_unexpanded_pack(ellipsis);
     const std::array operand = {pattern};
     return made_dependent(pattern.where(), DependentForm::Expansion, 0,
                           {operand.data(), operand.size()}, none_value);
@@ -110,6 +116,7 @@ static Optional<FoldOperator> fold_operator(SyntaxElement op)
 Analysed<Expression> ExpressionRules::fold_expression(FoldExpression written)
 {
     SyntaxElement op;
+    SyntaxElement ellipsis = syntax::fold_ellipsis(written);
     ScratchFrame<SyntaxElement> parts(context.scratch);
     bool ellipsis_first = syntax::fold_parts(written, &parts);
     ScratchFrame<SyntaxElement> operands(context.scratch);
@@ -128,11 +135,18 @@ Analysed<Expression> ExpressionRules::fold_expression(FoldExpression written)
     FoldOperator operation = *found;
     ScratchFrame<Expression> values(context.scratch);
     Failures failures;
+    ExpansionChecks checks(context);
     for (SyntaxElement operand : operands) {
+        context.lambda_without_packs = false;
+        checks.begin();
         auto value = expression(operand);
         failures.add(value);
-        if (value)
-            values.append(*value);
+        if (!value && context.lambda_without_packs)
+            (void)no_unexpanded_pack(ellipsis);
+        if (!value)
+            continue;
+        values.append(*value);
+        checks.expanded(operand, *value);
     }
     if (failures)
         return failures.failed();
@@ -156,7 +170,7 @@ Analysed<Expression> ExpressionRules::fold_expression(FoldExpression written)
         }
     }
     if (!has_unexpanded_pack(context, values[0]))
-        return context.ill_formed(written, "expr.prim.fold",
+        return context.ill_formed(ellipsis, "expr.prim.fold",
                                   "pack expansion does not contain any "
                                   "unexpanded parameter packs");
     return made_dependent(context.location(written), DependentForm::Fold,

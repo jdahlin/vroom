@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [dcl.struct.bind]/1: a structured binding of static storage duration
    copies the array a call returns, the call made once */
 int calls;

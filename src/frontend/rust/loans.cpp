@@ -176,7 +176,7 @@ void LoanCheck::find_carriers()
     shorter.resize(table.constraints.size());
     OwnedArray<uint32_t> next;
     for (uint32_t i = 0; i < regions; i++)
-        next.append(first[i]);
+        next.push_back(first[i]);
     for (uint32_t i = table.first_constraint; i < constraints; i++) {
         const RegionConstraint &c = table.constraints[i];
         shorter[next[c.longer]++] = c.shorter;
@@ -193,11 +193,11 @@ void LoanCheck::find_carriers()
     for (uint32_t i = 1; i < loans; i++) {
         uint64_t *own = reached.of(i);
         BitTable::add(own, flow.loans[i].region);
-        open.append(flow.loans[i].region);
+        open.push_back(flow.loans[i].region);
         escapes[i] = false;
         while (!open.empty()) {
             const uint32_t region = open.back();
-            open.resize(open.size() - 1);
+            open.pop_back();
             is_wanted[region] = true;
             if (table.is_outer(region))
                 escapes[i] = true;
@@ -205,14 +205,14 @@ void LoanCheck::find_carriers()
                 if (BitTable::has(own, shorter[n]))
                     continue;
                 BitTable::add(own, shorter[n]);
-                open.append(shorter[n]);
+                open.push_back(shorter[n]);
             }
         }
     }
 
     const uint32_t places = flow.places.size();
     number_of.resize(places);
-    carriers.append(0);
+    carriers.push_back(0);
     for (uint32_t id = 0; id < places; id++) {
         number_of[id] = 0;
         const FlowPlace &p = flow.places[id];
@@ -222,7 +222,7 @@ void LoanCheck::find_carriers()
         if (!is_one || p.parent || p.step == Step::Static)
             continue;
         number_of[id] = carriers.size();
-        carriers.append(id);
+        carriers.push_back(id);
     }
     carries.size(loans, carriers.size());
     carries_dropped.size(loans, carriers.size());
@@ -257,7 +257,7 @@ void LoanCheck::order_blocks()
     targets.resize(flow.edges.size());
     OwnedArray<uint32_t> next;
     for (uint32_t i = 0; i < blocks; i++)
-        next.append(first_out[i]);
+        next.push_back(first_out[i]);
     for (const FlowEdge &edge : flow.edges)
         targets[next[edge.from]++] = edge.to;
 }
@@ -375,9 +375,9 @@ bool LoanCheck::conflicts(uint32_t lent, uint32_t used, Reach reach) const
 {
     OwnedArray<uint32_t> of_lent, of_used;
     for (uint32_t id = lent; id; id = flow.places[id].parent)
-        of_lent.append(id);
+        of_lent.push_back(id);
     for (uint32_t id = used; id; id = flow.places[id].parent)
-        of_used.append(id);
+        of_used.push_back(id);
     uint32_t common = 0;
     while (common < of_lent.size() && common < of_used.size()) {
         const uint32_t a = of_lent[of_lent.size() - 1 - common];
@@ -433,7 +433,7 @@ const RegionConstraint *LoanCheck::way_out(uint32_t loan) const
     for (uint32_t &one : by)
         one = 0;
     const uint32_t start = flow.loans[loan].region;
-    open.append(start);
+    open.push_back(start);
     for (uint32_t i = 0; i < open.size(); i++) {
         const uint32_t region = open[i];
         if (table.is_outer(region)) {
@@ -457,7 +457,7 @@ const RegionConstraint *LoanCheck::way_out(uint32_t loan) const
             if (c.longer != region || by[c.shorter] || c.shorter == start)
                 continue;
             by[c.shorter] = n + 1;
-            open.append(c.shorter);
+            open.push_back(c.shorter);
         }
     }
     return nullptr;
@@ -489,7 +489,7 @@ void LoanCheck::report_dead(uint32_t at, uint32_t loan)
         out = way_out(loan);
     OwnedArray<char> name;
     const bool has_name = describe(lent.place, name);
-    name.append('\0');
+    name.push_back('\0');
     /* (what is behind a destructor that is not run yet) */
     for (uint32_t id = lent.place; id != e.place; id = flow.places[id].parent) {
         const FlowPlace &part = flow.places[id];
@@ -564,7 +564,7 @@ void LoanCheck::report(uint32_t at, uint32_t loan)
             (e.kind == Event::Dead && other.loan == loan &&
              flow.places[e.place].step != Step::Static))
             return;
-    reported.append(
+    reported.push_back(
         {.place = e.place, .loan = loan, .at = e.at, .kind = e.kind});
     if (e.kind == Event::Dead) {
         report_dead(at, loan);
@@ -572,11 +572,11 @@ void LoanCheck::report(uint32_t at, uint32_t loan)
     }
     OwnedArray<char> name;
     if (!describe(e.place, name)) {
-        name.resize(0);
+        name.clear();
         for (const char *text = "value"; *text; text++)
-            name.append(*text);
+            name.push_back(*text);
     }
-    name.append('\0');
+    name.push_back('\0');
     const char *code = "E0503";
     const char *text = "cannot use `%s` because it was mutably borrowed";
     switch (e.kind) {

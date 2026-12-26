@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.res]/8: whether a braced initializer's value narrows waits for the
    template arguments that decide it */
 template <class T> int local()

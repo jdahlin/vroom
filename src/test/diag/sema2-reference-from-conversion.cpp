@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.init.ref]/5.4: a conversion function that yields an lvalue gives an
    rvalue reference no binding */
 typedef unsigned long u64;

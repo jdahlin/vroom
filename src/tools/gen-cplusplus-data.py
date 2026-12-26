@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Generate the C++ front end's data tables (src/frontend/cplusplus/).
+"""Generate the C++ front end's data tables (src/frontend/cplusplus/, and
+src/include/frontend/cplusplus/ for those its public headers include).
 
 The front end is written against the C++ standard (work/spec/cxx-spec); where it
 needs clang's own choices (the text of a diagnostic, which spellings clang
 treats as keywords in which mode) the data is taken from clang once, here, as
 AGENTS.md asks, and checked in:
 
-  intro/diagnostic-messages.inc  every diagnostic of clang's Lex and Common
+  diagnostic-messages.inc        every diagnostic of clang's Lex and Common
                                  components: name, class, default mapping,
                                  -W group, message format
   intro/diagnostic-groups.inc    every -W group with its subgroups
@@ -14,7 +15,7 @@ AGENTS.md asks, and checked in:
                                  clang's token name and its KEY* flags
   lexer/identifier.inc               XID_Start and XID_Continue as code point
                                  ranges (Unicode of this Python's unicodedata)
-  lexer/character-names.inc      Unicode's character names and name aliases
+  ../lex/character-names.inc     Unicode's character names and name aliases
                                  for \\N{...}: the names a rule makes
                                  (CJK UNIFIED IDEOGRAPH-4E00) as ranges, the
                                  others front-coded in blocks; Hangul
@@ -427,17 +428,21 @@ def subprocess_version(clang):
     return f'clang {m.group(1)}' if m else clang
 
 
+# from OUT: the tables that the public headers include
+PUBLIC = '../../include/frontend/cplusplus/'
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     check = '--check' in sys.argv
     td = args[0] if args else clangdiag.td_dir()
     messages, groups = diagnostics(td)
     files = {
-        'intro/diagnostic-messages.inc': messages,
+        PUBLIC + 'diagnostic-messages.inc': messages,
         'intro/diagnostic-groups.inc': groups,
         'lexer/keyword.inc': keywords(td),
         'lexer/identifier.inc': xid(),
-        'lexer/character-names.inc': names(),
+        '../lex/character-names.inc': names(),
         'preprocessor/predefined-macros.inc': predefined(),
         'ext/clang/feature-checks.inc': feature_checks(),
     }

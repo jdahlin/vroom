@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-requires: cpu=x86_64, feature=avx2 */
 /* [ext:clang_pragma_attribute]: the features reach each kind of instance, a
    member template of a class template's specialization too */

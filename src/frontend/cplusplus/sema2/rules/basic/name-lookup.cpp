@@ -93,11 +93,15 @@ Analysed<LookupResult> NameLookup::resolved(Context &context,
     if (!found)
         return found;
     auto first = found->first();
-    if (first && first->kind() == DeclarationKind::UnresolvedUsing)
-        return context.ill_formed(at, "namespace.udecl",
-                                  "reference to unresolved using declaration "
-                                  "'{}'",
-                                  name);
+    if (first && first->kind() == DeclarationKind::UnresolvedUsing) {
+        Failed failed = context.ill_formed(at, "namespace.udecl",
+                                           "reference to unresolved using "
+                                           "declaration '{}'",
+                                           name);
+        context.note(first->where(), "using declaration annotated with "
+                                     "'using_if_exists' here");
+        return failed;
+    }
     if (first) {
         auto position = first->template_parameter_position();
         if ((position && position->pack) || names_pack(*first))

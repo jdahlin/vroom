@@ -66,7 +66,7 @@ void Parser::assigned_fields(Pattern *p, List<Expression *> operands,
         f.at = e->at;
         f.position = fields.size();
         f.pattern = assigned_pattern(e, out);
-        fields.append(f);
+        fields.push_back(f);
     }
     if (p->has_rest)
         for (size_t i = before_rest; i < fields.size(); i++)
@@ -102,7 +102,7 @@ Pattern *Parser::assigned_pattern(Expression *e, OwnedArray<Statement> &out)
         s.value = make(Expression::Kind::Assign, e->at);
         s.value->left = e;
         s.value->right = name_expression(p->name, e->at);
-        out.append(s);
+        out.push_back(s);
         return p;
     }
     inner_depth++;
@@ -130,7 +130,7 @@ Pattern *Parser::assigned_pattern(Expression *e, OwnedArray<Statement> &out)
             f.name = given.name;
             f.at = given.at;
             f.pattern = assigned_pattern(given.value, out);
-            fields.append(f);
+            fields.push_back(f);
         }
         p->fields = unit.pool.list(fields);
         break;
@@ -160,9 +160,9 @@ Expression *Parser::assignment(Expression *e)
     let.has_semicolon = true;
     let.pattern = assigned_pattern(e->left, assignments);
     let.value = e->right;
-    statements.append(let);
+    statements.push_back(let);
     for (const Statement &s : assignments)
-        statements.append(s);
+        statements.push_back(s);
     Expression *made = make(Expression::Kind::Block, e->at);
     /* (it needs a ; after it, as the assignment does) */
     made->is_parenthesized = true;

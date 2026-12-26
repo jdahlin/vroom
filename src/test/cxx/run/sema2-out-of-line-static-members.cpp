@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.static], [class.static.data]/4, [temp.type]/4: static data members of
 // class templates defined outside them, their types with dependent bounds and
 // decltypes; [depr.static.constexpr]: a constexpr one declared again

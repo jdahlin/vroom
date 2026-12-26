@@ -185,20 +185,21 @@ char *judge_tail(void *, const Instance &instance)
     char *problem = nullptr;
     for (int i = 0; i < 12 && !problem; i++) {
         const Variant &v = variants[static_cast<size_t>(i)];
-        Array<char *> args;
-        args.add() = text_format("--target=%s", name);
-        args.add() = text_dup("-std=c23");
-        args.add() = text_dup("-ffreestanding");
-        args.add() = text_dup("-fno-stack-protector");
+        common::vector<char *> args;
+        args.push_back(text_format("--target=%s", name));
+        args.push_back(text_dup("-std=c23"));
+        args.push_back(text_dup("-ffreestanding"));
+        args.push_back(text_dup("-fno-stack-protector"));
         for (int k = 0; k < v.flag_count; k++)
-            args.add() = text_dup(v.flags[static_cast<size_t>(k)]);
-        args.add() = text_dup("-S");
-        args.add() = text_dup(source);
-        args.add() = text_dup("-o");
-        args.add() = text_dup("-");
+            args.push_back(text_dup(v.flags[static_cast<size_t>(k)]));
+        args.push_back(text_dup("-S"));
+        args.push_back(text_dup(source));
+        args.push_back(text_dup("-o"));
+        args.push_back(text_dup("-"));
         char *diagnostics = nullptr, *assembly = nullptr;
         int status =
-            compile_capture(made, args.v, args.n, &diagnostics, &assembly);
+            compile_capture(made, args.data(), static_cast<int>(args.size()),
+                            &diagnostics, &assembly);
         if (status) {
             problem = text_format("%s, replay=%d, job=%d: %s", name, replay, i,
                                   diagnostics);

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [dcl.type.decltype], [class.temporary]: a call that is a decltype's
    operand, parenthesized or the right of a comma, materializes no
    temporary: its class may be incomplete or have a deleted destructor */

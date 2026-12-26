@@ -1,3 +1,4 @@
 gcc: accept
-vcc: accept
-verdict: agree
+vcc: reject
+verdict: we-reject
+error: invalid input constraint '{eax}m,{ebx}' in asm

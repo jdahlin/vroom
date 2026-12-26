@@ -1,10 +1,11 @@
-cxx_variable_template_other_kind.cpp:5:22: error: a variable template's name is already declared in the scope as another kind of entity ([basic.scope.declarative])
+cxx_variable_template_other_kind.cpp:5:45: error: redefinition as a different kind of entity [basic.scope.declarative]
     5 | namespace a { int v; template<typename T> T v; }
-      |                      ^
-cxx_variable_template_other_kind.cpp:6:45: error: declarations of the same name in a declarative region shall refer to the same entity: a variable template's name ([basic.scope.declarative])
+      |                                             ^
+cxx_variable_template_other_kind.cpp:6:45: error: redefinition as a different kind of entity [basic.scope.declarative]
     6 | namespace b { template<typename T> T v; int v; }
       |                                             ^
-cxx_variable_template_other_kind.cpp:7:60: error: declarations of the same name in a declarative region shall refer to the same entity: a variable template's name ([basic.scope.declarative])
+cxx_variable_template_other_kind.cpp:7:60: error: redefinition as a different kind of entity [basic.scope.declarative]
     7 | namespace c { template<typename T> T var = T(); extern int var; }
       |                                                            ^
 3 errors generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

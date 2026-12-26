@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [expr.prim.lambda.closure]/7: a closure type that is no templated entity's
    has its conversion to a pointer to function in a template too: a default
    argument of a specialization called with known arguments, a namespace-scope

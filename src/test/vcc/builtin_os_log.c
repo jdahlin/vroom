@@ -53,6 +53,13 @@ int main(void)
 	{ static const unsigned char W[] = {2, 1, 0x60, 0}; T("%m"); }
 	{ static const unsigned char W[] = {0, 2, 0, 4, 2, 0, 0, 0, 0, 4, 1, 0, 0, 0}; T("%2$d %1$d", 1, 2); }
 	{ static const unsigned char W[] = {0, 1, 0, 4, 1, 0, 0, 0}; T("%d %d", 1); }
+	/* a character that is no conversion is read with what is before it, '%' too: the "d" after it is text (clang) */
+	{ static const unsigned char W[] = {0, 1, 0, 4, 1, 0, 0, 0}; T("%5%d %d", 1, 2); }
+	{ static const unsigned char W[] = {0, 1, 0, 4, 1, 0, 0, 0}; T("%l%d %d", 1, 2); }
+	{ static const unsigned char W[] = {0, 1, 0, 4, 1, 0, 0, 0}; T("%-%d %d", 1, 2); }
+	{ static const unsigned char W[] = {0, 1, 0, 4, 1, 0, 0, 0}; T("%.3%d %d", 1, 2); }
+	{ static const unsigned char W[] = {0, 1, 0, 4, 1, 0, 0, 0}; T("%{public}5%d %d", 1, 2); }
+	{ static const unsigned char W[] = {0, 1, 0, 4, 1, 0, 0, 0}; T("%y%d", 1); }
 	/* an argument without a conversion is not evaluated (clang) */
 	{ static const unsigned char W[] = {0, 1, 0, 4, 1, 0, 0, 0}; T("%d", side(), side()); }
 	if (calls != 1) { printf("FAIL calls %d\n", calls); fails++; }

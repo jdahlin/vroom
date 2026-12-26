@@ -47,14 +47,16 @@ Class Context::declare_closure(Location at, Optional<Function> enclosing)
     hide(declared);
     Class made(storage, declared);
     ClosureRecord record{.type = made.index()};
+    if (auto of = enclosing_initializer_class())
+        record.initializer_class = of->index();
     if (enclosing) {
         /* (one list a function: a name counts the earlier ones in it) */
         record.context = enclosing->index();
-        record.previous = get_record(*enclosing).last_closure;
+        record.previous = rare_record(*enclosing).last_closure;
     }
     ClosureIndex index = storage.closures.append(record);
     if (enclosing)
-        get_record(*enclosing).last_closure = index;
+        rare_record(*enclosing).last_closure = index;
     get_record(made).closure = index;
     return made;
 }
@@ -146,6 +148,15 @@ void Context::closure_names_pack(Closure closure, const ClosurePack &pack)
         storage.closure_packs.append(record);
 }
 
+ClosurePack Context::named_pack(uint32_t i) const
+{
+    const ClosurePackRecord &record = storage.closure_packs.begin()[i];
+    ClosurePack pack{.parameter = record.parameter, .variable = none_value};
+    if (record.variable)
+        pack.variable = declaration(*record.variable);
+    return pack;
+}
+
 void Context::capture_expands(CaptureIndex at)
 {
     storage.captures[at].expansion = true;
@@ -179,9 +190,10 @@ Expression Context::keep_written_values(Expression id, uint32_t first)
 {
     for (uint32_t i = first; i < written_values.size(); i++) {
         Storage::ArgumentPosition at{written_values[i].position};
-        storage.written_values.add(id.index(), at, written_values[i].value);
-        storage.first_written_values.add(id.written_variable(), at,
-                                         written_values[i].value);
+        storage.written_values.try_emplace({id.index(), at},
+                                           written_values[i].value);
+        storage.first_written_values.try_emplace({id.written_variable(), at},
+                                                 written_values[i].value);
     }
     written_values.resize(first);
     return id;
@@ -192,16 +204,15 @@ Expression Context::copy_written_values(Expression made, Expression id)
     uint32_t count = specialization(id.written_variable()).argument_count();
     for (uint32_t i = 0; i < count; i++)
         if (auto value = written_value(id, i))
-            storage.written_values.add(
-                made.index(), Storage::ArgumentPosition{i}, value->index());
+            storage.written_values.try_emplace({made.index(), {i}},
+                                               value->index());
     return made;
 }
 
 Optional<Expression> Context::written_value(Expression id,
                                             uint32_t position) const
 {
-    if (auto kept = storage.written_values.find(
-            id.index(), Storage::ArgumentPosition{position}))
+    if (auto kept = kept_in(storage.written_values, {id.index(), {position}}))
         return Expression(storage, *kept);
     return none_value;
 }
@@ -209,8 +220,7 @@ Optional<Expression> Context::written_value(Expression id,
 Optional<Expression> Context::written_value(SpecializationIndex id,
                                             uint32_t position) const
 {
-    if (auto kept = storage.first_written_values.find(
-            id, Storage::ArgumentPosition{position}))
+    if (auto kept = kept_in(storage.first_written_values, {id, {position}}))
         return Expression(storage, *kept);
     return none_value;
 }
@@ -218,7 +228,8 @@ Optional<Expression> Context::written_value(SpecializationIndex id,
 Optional<Expression> Context::closure_argument(Expression pattern,
                                                Function of) const
 {
-    if (auto kept = storage.closure_arguments.find(pattern.index(), of.index()))
+    if (auto kept =
+            kept_in(storage.closure_arguments, {pattern.index(), of.index()}))
         return Expression(storage, *kept);
     return none_value;
 }
@@ -226,7 +237,8 @@ Optional<Expression> Context::closure_argument(Expression pattern,
 void Context::keep_closure_argument(Expression pattern, Function of,
                                     Expression value)
 {
-    storage.closure_arguments.add(pattern.index(), of.index(), value.index());
+    storage.closure_arguments.try_emplace({pattern.index(), of.index()},
+                                          value.index());
 }
 
 ClosureIndex Context::next_closure() const
@@ -293,7 +305,7 @@ void Context::closures_before(ClosureIndex first, Closure outer)
     auto around = declaration(*moved.context).as_function();
     if (!around)
         return;
-    Optional<ClosureIndex> &last = get_record(*around).last_closure;
+    Optional<ClosureIndex> &last = rare_record(*around).last_closure;
     for (ClosureIndex at = first; at.precedes(storage.closures.next());
          at = storage.closures.following(at)) {
         ClosureRecord &record = storage.closures[at];
@@ -341,6 +353,49 @@ void Context::find_value_reads(ExpressionIndex from, uint32_t first)
         if (found != end && found->name == read)
             found->value_read = true;
     }
+}
+
+void Context::find_dependent_names(ExpressionIndex from, uint32_t first)
+{
+    /* the expressions of one full-expression are one tree: each expression,
+       in the order they were made, and one that stands for its tree */
+    struct Node {
+        ExpressionIndex expression;
+        uint32_t up = 0;
+        bool dependent = false;
+    };
+    OwnedArray<Node, uint32_t> nodes;
+    auto root = [&](ExpressionIndex e) {
+        const Node *at =
+            std::lower_bound(nodes.data(), nodes.data() + nodes.size(), e,
+                             [](const Node &a, ExpressionIndex b) {
+                                 return a.expression.precedes(b);
+                             });
+        auto i = static_cast<uint32_t>(at - nodes.data());
+        while (nodes[i].up != i) {
+            nodes[i].up = nodes[nodes[i].up].up;
+            i = nodes[i].up;
+        }
+        return i;
+    };
+    for (ExpressionIndex at = from; at.precedes(storage.expressions.next());
+         at = storage.expressions.following(at)) {
+        uint32_t own = nodes.size();
+        nodes.append({.expression = at, .up = own});
+        Expression e(storage, at);
+        bool dependent = e.is_type_dependent() || e.is_value_dependent();
+        for (Expression operand : e.operands()) {
+            if (operand.index().precedes(from))
+                continue;
+            uint32_t other = root(operand.index());
+            dependent = dependent || nodes[other].dependent;
+            nodes[other].up = own;
+        }
+        nodes[own].dependent = dependent;
+    }
+    for (uint32_t i = first; i < constant_names.size(); i++)
+        constant_names[i].dependent =
+            nodes[root(constant_names[i].name.index())].dependent;
 }
 
 void Context::name_captured(Expression e, Expression as)

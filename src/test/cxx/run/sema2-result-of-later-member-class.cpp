@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -w */
+/* cxx-run-flags: -std=c++20  -w */
 /* [temp.res]/8: a member function of a class template returns a member class
    of it that is defined later (libc++'s filter_view::begin) */
 struct P { int v; };

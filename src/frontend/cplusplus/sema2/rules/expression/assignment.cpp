@@ -4,6 +4,7 @@
  * analysis's assignment-expression.cpp, its rules on sema2's model;
  * a class's assignment operator is overload resolution's, not yet here).
  */
+#include "../overload/enable-if.h"
 #include "constant-expression.h"
 #include "expressions.h"
 #include "lambda.h"
@@ -373,13 +374,17 @@ Analysed<Expression> ExpressionRules::class_assignment(Location at,
     /* P0847R7: the object is its first argument, as an operand of a
        non-member function */
     if (best->has_explicit_object())
-        return operator_call(at, *best, operands, attempt.sequences, false);
+        return operator_call(at, resolution.chosen(), operands,
+                             attempt.sequences);
     AccessRules access(context);
     if (!base_of || !access.subobject_member_usable(*base_of, *best, true))
-        if (Checked checked = access.accessible(at, *best); !checked)
+        if (Checked checked = access.accessible(
+                at, *best, c, resolution.chosen().introduction);
+            !checked)
             return checked.failure();
     Type parameter = (*best->parameters().begin()).type;
-    if (best->is_defaulted() && best->is_trivial() && !best->is_virtual())
+    if (best->is_defaulted() && best->is_trivial() && !best->is_virtual() &&
+        !InitializationRules(context).call_measured(*best))
         return trivial_assignment(at, left, right, parameter);
     ScratchFrame<Type> parameters(context.scratch);
     parameters.append(parameter);
@@ -391,6 +396,10 @@ Analysed<Expression> ExpressionRules::class_assignment(Location at,
     if (!passed)
         return passed.failure();
     Expression object = to_member_class(left, *best);
+    if (Checked checked =
+            EnableIfRules(context).diagnose(at, *best, converted, object);
+        !checked)
+        return checked.failure();
     Expression pointer = new (context) AddressOf(object.where(), object);
     Expression call = new (context)
         MemberCall(at, *best, pointer, converted, qualified, true);
@@ -413,10 +422,8 @@ Analysed<Expression> ExpressionRules::trivial_assignment(Location at,
         *parameter.as_reference(), right);
     if (!bound)
         return bound.failure();
-    if (right.kind() == ExpressionKind::BracedList)
-        right = *bound;
     return new (context)
-        AssignmentExpression(at, left, right, *bound, none_value);
+        AssignmentExpression(at, left, *bound, *bound, none_value);
 }
 
 /* [expr.pre.incr]/1: "The operand of prefix ++ is modified by adding 1.
@@ -500,12 +507,15 @@ Analysed<Expression> ExpressionRules::increment_values(Location at, uint8_t how,
                                   "cannot {} value of type '{}'", what, type);
     }
     if (type.atomic_value() == Type::fundamental(FundamentalType::Bool)) {
-        if (adds)
+        if (!adds)
+            return context.ill_formed(
+                at, "expr.pre.incr",
+                "cannot decrement expression of type bool");
+        /* ([diff.cpp14.expr]/1) */
+        if (!context.has(LanguageFeature::BoolIncrement))
             return context.ill_formed(at, "expr.pre.incr",
                                       "ISO C++17 does not allow incrementing "
                                       "expression of type bool");
-        return context.ill_formed(at, "expr.pre.incr",
-                                  "cannot decrement expression of type bool");
     }
     if (!operand.is_lvalue() || type.is_const() || type.as_array() ||
         type.as_function_type())

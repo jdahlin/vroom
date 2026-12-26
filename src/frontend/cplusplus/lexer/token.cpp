@@ -67,6 +67,17 @@ Token Lexer::convert_from(const PreprocessingToken &pp,
     return out;
 }
 
+/* whether an identifier's spelling has a character outside ASCII, itself or
+   as a universal-character-name */
+static bool has_extended_character(const char *s, size_t n)
+{
+    bool found = false;
+    for (size_t i = 0; i < n; i++)
+        found =
+            found || s[i] == '\\' || static_cast<unsigned char>(s[i]) >= 0x80;
+    return found;
+}
+
 /* OPTIMIZATION: written in place, in the caller's slot, and its bit-fields
    together: they share a word, and one set after another in memory each
    waits for the store before it, as does whoever reads the token next */
@@ -91,7 +102,9 @@ void Lexer::convert_from_into(Token &out, const PreprocessingToken &pp,
     case PreprocessingTokenKind::Identifier: {
         /* [lex.key]/1: an identifier of Table 5 is a keyword; [lex.key]/2:
            one of Table 6 is the operator it represents ([lex.digraph]/2).
-           (Once per identifier: its number keys the answer.) */
+           (Once per identifier: its number keys the answer; `extended` is
+           that of an identifier with characters beyond the basic ones.) */
+        static constexpr int extended = -3;
         int k = -2;
         if (pp.identifier) {
             uint32_t id = pp.identifier - 1;
@@ -104,6 +117,9 @@ void Lexer::convert_from_into(Token &out, const PreprocessingToken &pp,
             spelled(source, 0, spelling_buffer.get());
             k = lookup_keyword(behavior, spelling_buffer.data(),
                                spelling_buffer.size());
+            if (k < 0 && has_extended_character(spelling_buffer.data(),
+                                                spelling_buffer.size()))
+                k = extended;
             if (pp.identifier)
                 keyword_by_identifier[pp.identifier - 1] =
                     static_cast<int16_t>(k + 2);
@@ -145,6 +161,12 @@ void Lexer::convert_from_into(Token &out, const PreprocessingToken &pp,
                 out.value_known = true;
             }
         } else {
+            if (k == extended) [[unlikely]] {
+                OwnedBuffer written;
+                spelled(source, 0, written.get());
+                check_extended_characters(written.data(), written.size(),
+                                          pp.location);
+            }
             made.kind = TokenKind::Identifier;
             made.identifier = pp.identifier;
             out = made;

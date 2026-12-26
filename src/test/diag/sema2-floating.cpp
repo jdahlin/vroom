@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: floating-point operands and conversions, as clang diagnoses them */
 int a = 1.5;
 int b = 0.1;

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-units: sema2-object-of-a-class-never-completed-other.cpp */
 /* [basic.types]/5: an object of a class this unit only declares is named, referred to and its address kept, in a default argument (V8's kNoOOMDetails), a call, a constant table and a lambda */
 struct Details;

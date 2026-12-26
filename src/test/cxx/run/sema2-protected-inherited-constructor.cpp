@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [namespace.udecl]/19, [class.protected]/1: a protected constructor a class
    inherits, through one base or two, is called by its members */
 struct Base {

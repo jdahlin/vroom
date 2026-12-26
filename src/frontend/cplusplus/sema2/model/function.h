@@ -39,6 +39,10 @@ enum class ConstexprKind : uint8_t {
 
 /* [dcl.fct]/3: a parameter of the parameter-type-list: its type, after
    /5's adjustments, and where it is declared */
+/* [dcl.fct]/5: what a parameter was declared as, "adjusted to be" a
+   pointer */
+enum class ParameterAdjustment : uint8_t { None, Array, Function };
+
 struct Parameter {
     Type type;
     Location where;
@@ -47,6 +51,8 @@ struct Parameter {
        once analysed (a member's: when its class is complete), converted
        where a call uses it (/5) */
     bool has_default = false;
+    /* (a syntax error, reported, is all there is after its =) */
+    bool default_refused = false;
     Optional<Expression> default_argument;
     /* [ext:gnu_attributes]: the object size of its argument is
        passed after it (0: none) */
@@ -59,6 +65,7 @@ struct Parameter {
        named through an alias template with arguments that do
        (Context::written_parameter) */
     bool written_by_alias = false;
+    ParameterAdjustment adjustment = ParameterAdjustment::None;
     /* P0847R7 (C++23's [dcl.fct]/6): `this T self`, the first of a member
        function's */
     bool explicit_object = false;
@@ -132,6 +139,11 @@ struct EnableIf {
     Optional<ScopeIndex> parameters;
     /* a template's, substituted when a call needs it */
     bool dependent = false;
+    /* a diagnose_if's that names a parameter or `this`: judged at a call
+       alone, not wherever the function is named */
+    bool of_call = false;
+    /* ... one in a class that is not complete yet */
+    bool unparsed = false;
     Optional<EnableIfIndex> next;
 };
 
@@ -148,6 +160,8 @@ struct FunctionParameters {
     /* a noexcept-specifier was written ([except.spec]/8: a destructor
        without one has its subobjects') */
     bool noexcept_written = false;
+    /* a dynamic-exception-specification that names types, before C++17 */
+    bool dynamic_exceptions = false;
     /* [dcl.fct]/2: declared with a trailing-return-type, which follows the
        parameters in lexical order ([temp.deduct]/7) */
     bool trailing_return = false;
@@ -176,6 +190,7 @@ struct FunctionParameters {
         variadic = other.variadic;
         non_throwing = other.non_throwing;
         noexcept_written = other.noexcept_written;
+        dynamic_exceptions = other.dynamic_exceptions;
         trailing_return = other.trailing_return;
         exception = other.exception;
         conditions = other.conditions;
@@ -397,9 +412,6 @@ class Function : public Declaration
     Optional<Scope> parameter_scope() const;
     /* ... and the definition's declarator's */
     Optional<Scope> declarator_scope() const;
-    /* [temp.dep.candidate]/1: the first declaration its definition cannot
-       name */
-    Optional<DeclarationIndex> defined_before() const;
     /* [dcl.fct.def.general]/1: the function-body's compound-statement,
        once a definition gives it one */
     Optional<Statement> body() const;
@@ -418,10 +430,14 @@ class Function : public Declaration
     bool is_defaulted_later() const;
     /* whether it was defined, by a body that failed */
     bool has_failed_body() const;
+    /* [impl.clang]: a coroutine whose promise lacks something is no function
+       a later declaration conflicts with */
+    bool is_failed_coroutine() const;
     /* [dcl.constexpr]/3, [impl.clang]: ... since it defines a variable of
-       non-literal type: the function is not constexpr after all, and what
-       needs it to be is not diagnosed again */
-    bool has_non_literal_variable() const;
+       non-literal type, or has no return statement that returns a value: the
+       function is not constexpr after all, and what needs it to be is not
+       diagnosed again */
+    bool has_diagnosed_body() const;
     /* its declaration says virtual, or override */
     bool is_virtual_written() const;
     bool is_override_written() const;
@@ -430,8 +446,6 @@ class Function : public Declaration
     bool is_ill_formed_comparison() const;
     /* ... whose errors are reported: it stays undefined */
     bool is_comparison_reported() const;
-    /* a defaulted friend comparison declared again after its class */
-    bool is_comparison_redeclared() const;
     Optional<Name> deleted_message() const;
     /* [special]/1: implicitly declared, as defaulted */
     bool is_implicit() const;
@@ -446,7 +460,10 @@ class Function : public Declaration
        move member "defined as deleted", ignored; its analysis refused */
     bool is_trivial() const;
     bool is_ignored() const;
+    /* (... or an operator function reported ill-formed: a use of it is no
+       error of its own) */
     bool is_refused() const;
+    void mark_refused(Context &context);
     bool copies_atomic_class() const;
     /* [basic.start.main]/1: the function is the program's main function */
     bool is_main() const;
@@ -581,10 +598,10 @@ class Function : public Declaration
     void mark_deleted(Context &context, Optional<Name> message = none_value);
     void mark_defaulted_later(Context &context);
     void body_failed(Context &context);
-    void mark_non_literal_variable(Context &context);
+    void mark_failed_coroutine(Context &context);
+    void mark_diagnosed_body(Context &context);
     void mark_virtual_written(Context &context, bool virtual_, bool override_);
     void mark_comparison_reported(Context &context);
-    void mark_comparison_redeclared(Context &context);
     void mark_ill_formed_comparison(Context &context, bool ill_formed);
     /* [class.ctor]: a constructor of `of` */
     void mark_constructor_of(Context &context, Class of, bool eligible = true);
@@ -662,6 +679,11 @@ class Function : public Declaration
     auto &mutable_record(Context &context);
     /* its record, read (storage/model.cpp, where its queries are) */
     inline const auto &record() const;
+    friend class Declaration;
+    /* what few functions have: read, and to change in place (made when
+       there is none) */
+    inline const auto &rare() const;
+    auto &mutable_rare(Context &context);
 };
 
 } // namespace cplusplus::sema2

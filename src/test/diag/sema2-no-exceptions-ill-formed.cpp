@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fno-exceptions */
+/* diag-vxx-flags: -std=c++20  -fno-exceptions */
 /* sema2: [ext:gnu_no_exceptions]: try and throw are errors with
    -fno-exceptions, unevaluated and unused too, a template's in each
    specialization, and a system header's are not */

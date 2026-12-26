@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* The symbols of templates whose signatures name ([impl.clang]) the class
    template they are members of in a constraint (Tg<T> and its candidate
    after it, In as a member of the template's name), pointers to members as

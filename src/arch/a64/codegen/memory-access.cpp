@@ -1,5 +1,6 @@
 /* vcc arm64 code generator: frame slots, addresses and typed loads and stores that VIR's lowering shares with the walker */
 #include <algorithm>
+#include "common/bytes.h"
 #include "common/keep-extremum.h"
 
 #include "port/jump.h"
@@ -26,9 +27,8 @@ VPRIV int64_t a64_frame_slot_allocate(CodegenContext *e, uint64_t size,
            e->slot_allocations[e->live_slots[e->live_slot_count - 1]].offset <
                -e->frame_offset)
         e->live_slot_count--;
-    e->frame_offset = static_cast<int64_t>(
-        (static_cast<uint64_t>(e->frame_offset) + size + align - 1) &
-        ~static_cast<uint64_t>(align - 1));
+    e->frame_offset = static_cast<int64_t>(common::align_up_power(
+        static_cast<uint64_t>(e->frame_offset) + size, align));
     common::keep_max(e->frame_maximum, e->frame_offset);
     if (e->slot_allocation_count < CODEGEN_SLOT_ALLOCATION_CAPACITY) {
         e->slot_allocations[e->slot_allocation_count] =
@@ -89,7 +89,7 @@ VPRIV void a64_record_slot_tag(CodegenContext *e, A64Record *i, int64_t off,
 VPRIV void a64_reference_address_emit(CodegenContext *e, int rd, uint32_t ref,
                                       int64_t off)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     codegen_reference_note(e, ref);
     if (codegen_symbol_needs_got(c, ref)) {
@@ -148,7 +148,7 @@ VPRIV int a64_size_log2(uint64_t n)
 static uint32_t a64_reference_alignment(CodegenContext *e,
                                         const CodegenLvalue *l)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     uint32_t a = 0;
 
     switch (CODEGEN_REFERENCE_KIND(l->reference)) {

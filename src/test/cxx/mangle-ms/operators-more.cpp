@@ -42,24 +42,24 @@ int Ops::operator%=(int) { return 0; }
 int Ops::operator|=(int) { return 0; }
 int Ops::operator^=(int) { return 0; }
 int Ops::operator>>=(int) { return 0; }
-// MSVC: ??LOps@@QEAAHH@Z
-// MSVC: ??UOps@@QEAAHH@Z
-// MSVC: ??IOps@@QEAAHH@Z
-// MSVC: ??TOps@@QEAAHH@Z
-// MSVC: ??SOps@@QEAAHXZ
-// MSVC: ??7Ops@@QEAAHXZ
-// MSVC: ??9Ops@@QEAAHH@Z
-// MSVC: ??MOps@@QEAAHH@Z
-// MSVC: ??OOps@@QEAAHH@Z
-// MSVC: ??NOps@@QEAAHH@Z
-// MSVC: ??POps@@QEAAHH@Z
-// MSVC: ??6Ops@@QEAAHH@Z
-// MSVC: ??5Ops@@QEAAHH@Z
-// MSVC: ??FOps@@QEAAHXZ
-// MSVC: ??FOps@@QEAAHH@Z
-// MSVC: ??ZOps@@QEAAHH@Z
-// MSVC: ??XOps@@QEAAHH@Z
-// MSVC: ??_1Ops@@QEAAHH@Z
-// MSVC: ??_5Ops@@QEAAHH@Z
-// MSVC: ??_6Ops@@QEAAHH@Z
-// MSVC: ??_2Ops@@QEAAHH@Z
+// MANGLE: ??LOps@@QEAAHH@Z
+// MANGLE: ??UOps@@QEAAHH@Z
+// MANGLE: ??IOps@@QEAAHH@Z
+// MANGLE: ??TOps@@QEAAHH@Z
+// MANGLE: ??SOps@@QEAAHXZ
+// MANGLE: ??7Ops@@QEAAHXZ
+// MANGLE: ??9Ops@@QEAAHH@Z
+// MANGLE: ??MOps@@QEAAHH@Z
+// MANGLE: ??OOps@@QEAAHH@Z
+// MANGLE: ??NOps@@QEAAHH@Z
+// MANGLE: ??POps@@QEAAHH@Z
+// MANGLE: ??6Ops@@QEAAHH@Z
+// MANGLE: ??5Ops@@QEAAHH@Z
+// MANGLE: ??FOps@@QEAAHXZ
+// MANGLE: ??FOps@@QEAAHH@Z
+// MANGLE: ??ZOps@@QEAAHH@Z
+// MANGLE: ??XOps@@QEAAHH@Z
+// MANGLE: ??_1Ops@@QEAAHH@Z
+// MANGLE: ??_5Ops@@QEAAHH@Z
+// MANGLE: ??_6Ops@@QEAAHH@Z
+// MANGLE: ??_2Ops@@QEAAHH@Z

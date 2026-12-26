@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.dep.type]/6, [basic.lookup.unqual]/8: a nested class names what a
    using-declaration of the enclosing template brings from a dependent base */
 template <int I> struct Layout {

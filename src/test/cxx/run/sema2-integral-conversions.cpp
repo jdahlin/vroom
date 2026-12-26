@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [conv.prom] and [conv.integral] at run time and in constants.
    A static unsigned char initialized by 300 holds 44 ([conv.integral]/3:
    congruent modulo 2^8); its value goes through a local, an int

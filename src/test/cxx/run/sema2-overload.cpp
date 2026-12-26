@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [over.match.best] by [over.ics.rank]: exact match over
    promotion over conversion, qualification and reference binding
    tie-breakers, pointer to bool last, the ellipsis worst */

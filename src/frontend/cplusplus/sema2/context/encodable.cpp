@@ -224,10 +224,12 @@ bool encodable(const Context &context, Expression e)
     case ExpressionKind::VariableBound:
     case ExpressionKind::Comma:
     case ExpressionKind::Conditional:
+    case ExpressionKind::ConstantProbe:
         return encodable_operands(context, e);
     case ExpressionKind::ValueInitialize:
         return encodable(context, e.type());
     case ExpressionKind::Noexcept:
+    case ExpressionKind::BlockLiteral:
         return encodable(context, e.operand());
     case ExpressionKind::TypeTrait: {
         bool all = !e.trait_operand();
@@ -314,11 +316,11 @@ bool encodable(const Context &context, Expression e)
         return !e.designator().array && encodable(context, e.operand());
     case ExpressionKind::BracedList:
         return encodable_operands(context, e);
-    /* (T(...), an implicit one and a list whose clauses are not the
-       elements one for one: the model does not say how it is written) */
+    /* (an implicit one and a list whose clauses are not the elements one for
+       one: the model does not say how it is written) */
     case ExpressionKind::Construct:
-        return e.written_clauses() && encodable(context, e.type()) &&
-               encodable_operands(context, e);
+        return e.written_construction() != WrittenCast::Implicit &&
+               encodable(context, e.type()) && encodable_operands(context, e);
     case ExpressionKind::Aggregate: {
         auto clauses = e.written_clauses();
         if (!clauses || *clauses > e.argument_count() ||

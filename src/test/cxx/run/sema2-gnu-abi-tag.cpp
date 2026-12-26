@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [ext:gnu_attributes] abi_tag in names (its own and those of a
    type it has), using_if_exists, clang's nullability qualifiers, and member
    templates declared with leading attributes */

@@ -143,6 +143,12 @@ PRODUCTION(clang_nullability, "cv-qualifier", "_Nullable_result")
 PRODUCTION(clang_nullability, "cv-qualifier", "_Null_unspecified")
 PRODUCTION(clang_nullability, "class-key", "class-key _Nullable")
 
+/* ---- clang Pointer Authentication, __ptrauth qualifier ---- */
+
+PRODUCTION(clang_ptrauth_qualifier, "decl-specifier", "clang-ptrauth-qualifier")
+PRODUCTION(clang_ptrauth_qualifier, "ptr-operator", "* attribute-specifier-seq_opt cv-qualifier-seq_opt clang-ptrauth-qualifier cv-qualifier-seq_opt")
+PRODUCTION(clang_ptrauth_qualifier, "clang-ptrauth-qualifier", "__ptrauth ( expression-list )")
+
 /* ---- GCC manual 6.48, Alternate Keywords: __extension__ ---- */
 
 PRODUCTION(gnu_extension_keyword, "declaration", "__extension__ declaration")
@@ -160,6 +166,7 @@ PRODUCTION(gnu_float128, "simple-type-specifier", "__float128")
 
 PRODUCTION(clang_float16, "simple-type-specifier", "_Float16")
 PRODUCTION(clang_float16, "simple-type-specifier", "__bf16")
+PRODUCTION(clang_float16, "simple-type-specifier", "__fp16")
 
 /* ---- GCC manual 6.7, Referring to a Type with typeof ---- */
 

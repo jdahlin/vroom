@@ -28,7 +28,7 @@ struct EmSiblingState {
     EmValueKey last_key, target_key;
 };
 
-static uint32_t em_sibling_value(cc::Context *c, EmSiblingState *s, uint32_t n)
+static uint32_t em_sibling_value(cc::Unit *c, EmSiblingState *s, uint32_t n)
 {
     const cc::Node *x = nullptr;
     EmValueKey key = {.operation = 0};
@@ -118,7 +118,7 @@ static uint32_t em_sibling_value(cc::Context *c, EmSiblingState *s, uint32_t n)
     return s->next++;
 }
 
-static VNOINLINE bool em_sibling_match(cc::Context *c, uint32_t a, uint32_t b)
+static VNOINLINE bool em_sibling_match(cc::Unit *c, uint32_t a, uint32_t b)
 {
     EmSiblingState s{};
     uint32_t left = 0, right = 0;
@@ -132,7 +132,7 @@ static VNOINLINE bool em_sibling_match(cc::Context *c, uint32_t a, uint32_t b)
 
 VPRIV bool em_sibling_values(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n), *a = nullptr, *b = nullptr;
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
         x->op != cc::AstNodeBinary ||
@@ -155,7 +155,7 @@ VPRIV bool em_sibling_values(CodegenContext *e, uint32_t n)
 /* Reuse an ordinary initialized local in a later pure expression. The
  * consumer must already reference that local, so unused-init elimination
  * cannot remove its definition. The value-numbering scan fails closed. */
-static VNOINLINE bool em_decl_reuse_match(cc::Context *c, uint32_t init,
+static VNOINLINE bool em_decl_reuse_match(cc::Unit *c, uint32_t init,
                                           uint32_t ret, uint32_t symbol,
                                           const uint32_t *killed,
                                           uint32_t nkilled, uint32_t *from,
@@ -187,7 +187,7 @@ VPRIV bool em_decl_reuse_values(CodegenContext *e, uint32_t decl,
                                 uint32_t consumer, const uint32_t *killed,
                                 uint32_t nkilled, uint32_t *from, uint32_t *to)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *d = nullptr, *r = nullptr;
     const cc::Sym *s = nullptr;
     uint32_t expr = 0;
@@ -280,7 +280,7 @@ VPRIV bool em_decl_reuse_values(CodegenContext *e, uint32_t decl,
  * change an earlier local value. Used only while scanning a short block suffix. */
 static VNOINLINE bool em_value_pure_decl(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *d = N(n);
     const cc::Sym *y = nullptr;
     EmSiblingState s{};
@@ -316,7 +316,7 @@ static VNOINLINE bool em_value_pure_decl(CodegenContext *e, uint32_t n)
 static bool em_value_local_write(CodegenContext *e, uint32_t n,
                                  uint32_t *written)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *stmt = N(n), *a = nullptr, *lhs = nullptr;
     const cc::Sym *y = nullptr;
     bool increment = false;
@@ -361,7 +361,7 @@ static bool em_value_local_write(CodegenContext *e, uint32_t n,
 /* Only a surviving candidate pays for the bounded purity proof. */
 static VNOINLINE bool em_value_local_assignment(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *a = N(N(n)->a);
     EmSiblingState s{};
     if (a->op != cc::AstNodeAssign)
@@ -378,7 +378,7 @@ VPRIV bool em_block_value_reuse(CodegenContext *e, const cc::Node *block,
                                 uint32_t first, uint32_t i, uint32_t *from,
                                 uint32_t *to)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     uint32_t consumer = 0;
     uint32_t count = 0;
     std::array<uint32_t, 8> killed;

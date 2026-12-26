@@ -67,7 +67,7 @@ Label FunctionLowering::unwinds_to()
         const Scheduled &one = scheduled[i];
         if ((!one.value && !one.rest) || one.is_gone)
             continue;
-        order.append(i);
+        order.push_back(i);
         size_t to = order.size() - 1;
         for (; to > 0 && scheduled[order[to - 1]].scope > one.scope; to--)
             order[to] = order[to - 1];
@@ -89,7 +89,7 @@ Label FunctionLowering::unwinds_to()
             if (one.value)
                 pad.value = copy_of(unit, *one.value, nullptr);
             one.pad = pads.size();
-            pads.append(pad);
+            pads.push_back(pad);
         }
         next = one.cleans.id;
         last = &one;
@@ -137,7 +137,7 @@ size_t FunctionLowering::leave(const Rest &rest)
         return first;
     auto *kept = unit.pool.make<Rest>();
     *kept = rest;
-    scheduled.append({.rest = kept, .scope = scope});
+    scheduled.push_back({.rest = kept, .scope = scope});
     return first;
 }
 

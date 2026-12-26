@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [dcl.fct.default]/4 of a lambda-expression, a friend and a friend function template; a friend's parameters are given default arguments by a later declaration */
 auto l = [](int a = 1, int b) { return a; };
 struct A { friend void f(A, int = 1, int) {} };

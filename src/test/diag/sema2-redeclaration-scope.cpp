@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [basic.scope.declarative]/4, [over.load]: a declaration redeclares or
    overloads only the declarations of its name in its own scope; one of
    an enclosing scope it hides ([basic.scope.hiding]), whatever its kind

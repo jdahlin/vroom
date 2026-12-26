@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.default.ctor]/1: an inherited default constructor that is a
    template's specialization, of a class with a constructor of its own */
 struct Base {

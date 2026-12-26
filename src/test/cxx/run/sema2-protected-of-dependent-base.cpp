@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -w */
+/* cxx-run-flags: -std=c++20  -w */
 /* [class.protected]/1: a protected member of a dependent base named Base<T>::m
    in a member function is (*this).Base<T>::m (libc++'s list, __base::__end_) */
 template <class T> class Imp {

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [temp.mem]/1: several template-heads before what is no member of a class
    template; what it would declare is reported once */
 template <class> template <class T> constexpr bool variable = true;

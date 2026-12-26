@@ -1,4 +1,4 @@
 clang: accept
 vcc: reject
 verdict: we-reject
-error: no translation unit shall contain more than one definition of any variable or function ([basic.def.odr])
+error: vcc does not analyse a function of several versions yet [ext:gnu_attributes]

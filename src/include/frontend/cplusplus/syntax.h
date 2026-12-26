@@ -59,7 +59,7 @@ struct SyntaxContext {
     TokenStream &tokens;
     const Parser &p;
     /* the tree's two arrays, read directly (the tree is complete when a
-       context is made: it must not grow while one is in use) */
+       context is made: its arrays must not move while one is in use) */
     const SyntaxNode *nodes;
     const SyntaxChild *child_lists;
 };
@@ -448,6 +448,14 @@ class SyntaxElements
     Iterator end() const
     {
         return Iterator(run.end());
+    }
+    uint32_t size() const
+    {
+        return run.size();
+    }
+    SyntaxElement operator[](uint32_t i) const
+    {
+        return SyntaxElement(run[i]);
     }
 
   private:

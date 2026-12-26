@@ -1,0 +1,28 @@
+sema2-constant-polymorphic.cpp:23:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   21 | constexpr bool own() { P *p = new Q; delete p; return true; }
+      |                                      - call to a class-specific 'operator delete'
+   22 | static_assert(global());
+   23 | static_assert(own());
+      |               ^ in call to 'own()'
+sema2-constant-polymorphic.cpp:21:38: note: call to a class-specific 'operator delete'
+sema2-constant-polymorphic.cpp:23:15: note: in call to 'own()'
+sema2-constant-polymorphic.cpp:26:16: error: constexpr function never produces a constant expression [dcl.constexpr]
+   26 | constexpr bool given() { delete new (std::align_val_t{64}) O; return true; }
+      |                ^                - this placement new expression is not supported in constant expressions
+sema2-constant-polymorphic.cpp:26:33: note: this placement new expression is not supported in constant expressions
+sema2-constant-polymorphic.cpp:28:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   26 | constexpr bool given() { delete new (std::align_val_t{64}) O; return true; }
+      |                                 - this placement new expression is not supported in constant expressions
+   27 | static_assert(aligned());
+   28 | static_assert(given());
+      |               ^ in call to 'given()'
+sema2-constant-polymorphic.cpp:26:33: note: this placement new expression is not supported in constant expressions
+sema2-constant-polymorphic.cpp:28:15: note: in call to 'given()'
+sema2-constant-polymorphic.cpp:34:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   33 | constexpr U copied() { U u; u.x = 1; U v = u; return v; }
+      |                                            - subobject is not initialized
+   34 | static_assert(copied().x == 1);
+      |               ^ in call to 'copied()'
+sema2-constant-polymorphic.cpp:33:44: note: subobject is not initialized
+sema2-constant-polymorphic.cpp:34:15: note: in call to 'copied()'
+4 errors generated.

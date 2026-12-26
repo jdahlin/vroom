@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [dcl.init.ref]/5.4.1: the temporary a reference binds is made by a
    converting constructor; an explicit conversion function is considered
    ([over.match.copy]/1.2), and T{a} is a list-initialization of its own */

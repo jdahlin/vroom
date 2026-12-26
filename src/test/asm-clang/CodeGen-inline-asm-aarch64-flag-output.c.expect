@@ -1,4 +1,3 @@
 clang: accept
-vcc: refused
-verdict: refused
-refused: cannot compile function 'test_cceq': VIR: inline asm: an output in no register or memory
+vcc: accept
+verdict: agree

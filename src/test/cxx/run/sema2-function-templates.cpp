@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [temp.deduct.call] function templates called with deduced
    arguments: T by value, by reference and through a pointer to const,
    recursion into the same specialization, specializations of int, long

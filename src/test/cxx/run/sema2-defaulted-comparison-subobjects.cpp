@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fno-rtti */
+/* cxx-run-flags: -std=c++20  -fno-rtti */
 /* [class.compare.default]/6: arrays of any size, a virtual <=> and the
    == declared with it (/5); each comparison stops at the first difference */
 /* ([cmp.categories], the part used here) */

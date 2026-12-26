@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [expr.const]/13 with P2564R3: what makes a function immediate, before and
    after its definition; the operands of attributes and builtins */
 consteval int id(int i) { return i; }

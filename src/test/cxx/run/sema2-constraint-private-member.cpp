@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.access]/1: a member's trailing requires-clause may name the
    class's private members, wherever its satisfaction is asked (libstdc++'s
    std::pair does) */

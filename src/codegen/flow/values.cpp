@@ -1,5 +1,6 @@
 /* A fixed-size direct-mapped table; collisions discard opportunities only. */
 #include <bit>
+#include "common/hash.h"
 #include "common/literal.h"
 #include "../codegen-internal.h"
 namespace codegen
@@ -11,10 +12,8 @@ static_assert(std::has_single_bit(static_cast<unsigned>(EM_VALUES_SLOTS)),
 static uint32_t em_values_hash(EmValueKey k)
 {
     uint64_t h = (static_cast<uint64_t>(k.operation) << 32) | k.type;
-    h ^= static_cast<uint64_t>(k.left) * UINT64_C(0x9e3779b185ebca87);
-    h ^= static_cast<uint64_t>(k.right) * UINT64_C(0xc2b2ae3d27d4eb4f);
-    h ^= k.immediate * UINT64_C(0x165667b19e3779f9);
-    h ^= h >> 33;
+    h = common::hash_combine(h, common::pair_key(k.left, k.right));
+    h = common::hash_combine(h, k.immediate);
     return static_cast<uint32_t>(h) & (EM_VALUES_SLOTS - 1);
 }
 

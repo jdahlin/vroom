@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* [temp.expl.spec]/3 (CWG727): explicit specializations a class template
    keeps of its member templates, chosen for each of its specializations */
 extern "C" int printf(const char *, ...);

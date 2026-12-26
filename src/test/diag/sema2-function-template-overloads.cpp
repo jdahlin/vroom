@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: function templates: two equivalent definitions ([basic.def.odr]/1)
    and a call no partial ordering decides ([over.match.best]/3), clang's
    words and notes */

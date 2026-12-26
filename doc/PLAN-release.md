@@ -7,8 +7,8 @@ user, not the product.
 
 **Scope update (2026-12-08):** 1.0 covers C and C++; the C++ front end is the
 primary focus.  WebAssembly is removed.  Windows x64 is back (2026-12-17): vcc's
-own build with MSVC runs in premerge (`windows.yml`); the jobs that cross-compile and run
-programs for x86_64-pc-windows-msvc (`msvc.yml`) and MinGW-w64 (`win64.yml`) are off.  There is no compile server (vccd is gone;
+own build with MSVC (`windows.yml`) and its self-hosting for x86_64-pc-windows-msvc (`msvc.yml`)
+run in premerge; the jobs for MinGW-w64 (`win64.yml`) are off.  There is no compile server (vccd is gone;
 one may come back on `vbuild`), so G8 is dropped.  The gate criteria for C++, and G5's metric now that every level goes
 through VIR, are to be defined.
 
@@ -108,5 +108,5 @@ Windows and the sanitizer builds were not run for this table.
 | G7 | nothing published | the measurements, against tcc and clang |
 | G9 | - | packages, tarballs, the licence review of generated tables |
 
-The largest open decision is the C++ analysis: when `sema2/` replaces `sema/`, and
-whether C++11 to C++17 stay on the old one (PLAN-sema2-migration.md, "Switching").
+The largest open question is C++: how much of C++11 to C++17 and of the Windows and
+macOS targets 1.0 needs (PLAN-sema2-migration.md, "What went with sema1").

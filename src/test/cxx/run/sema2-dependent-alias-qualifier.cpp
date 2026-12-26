@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [class.qual], [temp.dep.expr]/5: x.B::m where B is a typedef-name of a
 // dependent type, in a class template
 template<class K> struct Eq { K obj; };

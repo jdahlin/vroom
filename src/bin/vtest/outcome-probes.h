@@ -12,5 +12,5 @@ struct OutcomeProbe {
 };
 
 const char *collect_outcome_probes(const Host &host,
-                                   Array<OutcomeProbe> &probes);
+                                   common::vector<OutcomeProbe> &probes);
 } // namespace vtest_suite

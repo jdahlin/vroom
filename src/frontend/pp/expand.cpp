@@ -47,16 +47,17 @@ VPRIV void macro_note_at(pp::Context *p, const pp::Macro *m, uint32_t before,
                 src = f->src + q[k].off;
     }
     if (src) {
-        pp::DiagInfo d = {.what = "note",
-                          .loc = loc,
-                          .r = nullptr,
-                          .nr = 0,
-                          .fx = nullptr,
-                          .nfx = 0,
-                          .ms = nullptr,
-                          .mlen = 0};
+        diag::Info d = {.what = "note",
+                        .loc = loc,
+                        .r = nullptr,
+                        .nr = 0,
+                        .fx = nullptr,
+                        .nfx = 0,
+                        .ms = nullptr,
+                        .mlen = 0};
 
-        pp::diag_report_extended(p, &d, msg, static_cast<int>(len), src);
+        diag::report_extended(&p->diagnostics, &d, msg, static_cast<int>(len),
+                              src);
     }
 }
 
@@ -80,7 +81,7 @@ static bool macro_arguments_collect_inner(pp::Context *p, const pp::Macro *m,
     a->variadic_elided = false;
     /* pre, then st, ln, preln, then prest: one allocation */
     {
-        char *b = static_cast<char *>(common::arena_alloc(
+        char *b = static_cast<char *>(common::region_alloc(
             &p->temporary_region,
             slots * (sizeof(*a->preexpanded) + 3 * sizeof(uint32_t) + 1)));
 
@@ -445,14 +446,14 @@ static void macro_argument_stringify(pp::Context *p, const pp::Ptok *t,
     /* one spelling buffer for every string literal: a VALLOCA per token would
        keep all of them on the stack until the function returns */
     char *spelling = static_cast<char *>(
-        common::arena_alloc(&p->temporary_region, longest + 1));
+        common::region_alloc(&p->temporary_region, longest + 1));
     /* __COUNTER__ digit runs, in order: (run, its offset in the result) */
     std::array<uint16_t, 64> runs;
     std::array<uint32_t, 64> roff;
     uint32_t nr = 0;
 
     b = w = static_cast<char *>(
-        common::arena_alloc(&p->temporary_region, cap + 16));
+        common::region_alloc(&p->temporary_region, cap + 16));
     *w++ = '"';
     for (uint32_t i = 0; i < n; i++) {
         uint16_t rc = t[i].ctr && p->recording.on ? t[i].ctr : 0;
@@ -601,32 +602,9 @@ const common::IndexedTable<uint8_t, 256> identifier_character_table =
                                          {0x80, 0xff, 1}});
 #undef PP_IDENTIFIER_CHARACTER_ROW
 
-/* a UCN (\\uXXXX, \\UXXXXXXXX) at s[i]: its length, else 0 */
-static VNOINLINE VCOLD size_t ucn_length(const char *s, size_t n, size_t i)
-{
-    size_t d;
-    if (i + 1 < n && s[i] == '\\') {
-        if (s[i + 1] == 'u') {
-            d = 4;
-        } else if (s[i + 1] == 'U') {
-            d = 8;
-        } else {
-            d = 0;
-        }
-    } else {
-        d = 0;
-    }
-
-    if (!d || i + 2 + d > n)
-        return 0;
-    for (size_t k = i + 2; k < i + 2 + d; k++)
-        if (!isxdigit(static_cast<unsigned char>(s[k])))
-            return 0;
-    return 2 + d;
-}
-
 /* the kind of the single token spelled s[0..n), or -1 */
-static int paste_result_classify(const char *s, size_t n, int rkind, bool raw)
+static int paste_result_classify(const char *s, size_t n, int rkind, bool raw,
+                                 lex::IdentifierCharacters allowed)
 {
     size_t i;
 
@@ -634,13 +612,14 @@ static int paste_result_classify(const char *s, size_t n, int rkind, bool raw)
         return -1;
     if ((pp::character_is_identifier(static_cast<unsigned char>(s[0])) &&
          !(s[0] >= '0' && s[0] <= '9')) ||
-        (s[0] == '\\' && pp::ucn_length(s, n, 0))) {
+        lex::identifier_escape_length(s, n, true, allowed)) {
         for (i = 0; i < n;) {
             size_t u;
 
             if (pp::character_is_identifier(static_cast<unsigned char>(s[i])))
                 i++;
-            else if (s[i] == '\\' && (u = pp::ucn_length(s, n, i)))
+            else if ((u = lex::identifier_escape_length(s + i, n - i, !i,
+                                                        allowed)))
                 i += u;
             else
                 break;
@@ -692,8 +671,9 @@ static int paste_result_classify(const char *s, size_t n, int rkind, bool raw)
 
             if ((c == '+' || c == '-') && strchr("eEpP", s[i - 1]))
                 continue;
-            if (c == '\\' && pp::ucn_length(s, n, i)) {
-                i += pp::ucn_length(s, n, i) - 1;
+            if (size_t escape = lex::identifier_escape_length(s + i, n - i,
+                                                              false, allowed)) {
+                i += escape - 1;
                 continue;
             }
             /* a digit separator, kept in the spelling */
@@ -713,21 +693,27 @@ static int paste_result_classify(const char *s, size_t n, int rkind, bool raw)
     return -1;
 }
 
-static bool paste_is_valid(const pp::Ptok *l, const pp::Ptok *r)
+static bool paste_is_valid(const pp::Context *p, const pp::Ptok *l,
+                           const pp::Ptok *r)
 {
+    /* ('$' alone: the assembler's, split_dollars) */
+    if ((l->kind == lex::LexTokenUnknown && l->s[0] == '$') ||
+        (r->kind == lex::LexTokenUnknown && r->s[0] == '$'))
+        return false;
     char *b = VALLOCA(char, l->len + r->len + 1), *w = pp::token_spell_to(b, l);
 
     w = pp::token_spell_to(w, r);
-    return pp::paste_result_classify(b, static_cast<size_t>(w - b), r->kind,
-                                     (r->flags & lex::LexTokenFlagRawString) !=
-                                         0) >= 0;
+    return pp::paste_result_classify(
+               b, static_cast<size_t>(w - b), r->kind,
+               (r->flags & lex::LexTokenFlagRawString) != 0,
+               pp::identifier_characters(p->options)) >= 0;
 }
 
 static pp::Ptok paste_tokens(pp::Context *p, uint32_t eloc, const pp::Ptok *l,
                              const pp::Ptok *r)
 {
     char *b = static_cast<char *>(
-             common::arena_alloc(&p->temporary_region, l->len + r->len + 24)),
+             common::region_alloc(&p->temporary_region, l->len + r->len + 24)),
          *w;
     pp::Ptok t = *l;
     int k;
@@ -738,7 +724,8 @@ static pp::Ptok paste_tokens(pp::Context *p, uint32_t eloc, const pp::Ptok *l,
     w = pp::token_spell_to_padded(w, r);
     memset(w, 0, 17);
     bool raw = (r->flags & lex::LexTokenFlagRawString) != 0;
-    k = pp::paste_result_classify(b, static_cast<size_t>(w - b), r->kind, raw);
+    k = pp::paste_result_classify(b, static_cast<size_t>(w - b), r->kind, raw,
+                                  pp::identifier_characters(p->options));
     if (p->options->no_digraphs &&
         ((w - b == 2 && ((b[0] == '<' && (b[1] == ':' || b[1] == '%')) ||
                          (b[0] == ':' && b[1] == '>') ||
@@ -763,7 +750,7 @@ static pp::Ptok paste_tokens(pp::Context *p, uint32_t eloc, const pp::Ptok *l,
         (lex::LexTokenFlagLineStart | lex::LexTokenFlagSpaceBefore |
          pp::PpTokenFlagFromMacro); /* (PP_TOKEN_FLAG_FROM_MACRO: diagnostics) */
     if (k == lex::LexTokenIdentifier) {
-        t.id = common::intern_copy(b, t.len);
+        t.id = port::intern_copy(b, t.len);
     } else {
         t.id = 0;
     }
@@ -989,7 +976,7 @@ static void scratch_tokens_paste(pp::Context *p, size_t base, uint32_t eloc)
             pp::Ptok r2;
 
             if (p->options->asm_mode &&
-                !pp::paste_is_valid(&cur, &p->scratch_tokens[i + 1])) {
+                !pp::paste_is_valid(p, &cur, &p->scratch_tokens[i + 1])) {
                 /* assembler: an invalid paste leaves both tokens */
                 p->scratch_tokens[w++] = cur;
                 cur = p->scratch_tokens[i + 1];
@@ -1160,7 +1147,7 @@ static void macro_body_substitute_simple(pp::Context *p, const pp::Macro *m,
         return;
     }
     r = w = static_cast<pp::Ptok *>(
-        common::arena_alloc(&p->temporary_region, n * sizeof(pp::Ptok)));
+        common::region_alloc(&p->temporary_region, n * sizeof(pp::Ptok)));
     for (uint32_t i = 0; i < nb; i++) {
         const lex::Token *cur = &body[i];
         uint32_t k;
@@ -1349,7 +1336,7 @@ VPRIV int macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
         p->line_start_location = t->loc, p->line_start_name_active = 1,
         p->line_start_context_depth = p->context_depth;
 
-    if (p->unused_macro_count) [[unlikely]]
+    if (!p->unused_macros.empty()) [[unlikely]]
         pp::unused_macro_used(p, m->name);
     if (p->prefix) [[unlikely]]
         pp::prefix_macro_used(p, m->name);

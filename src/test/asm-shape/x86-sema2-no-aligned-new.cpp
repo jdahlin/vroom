@@ -6,7 +6,7 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O2
- * FLAGS: -std=c++20 -fsema2 -fno-aligned-new
+ * FLAGS: -std=c++20  -fno-aligned-new
  * MATCH: _Z4makev: _Znwm@
  * MATCH: _Z4freeP1S: _ZdlPvm@
  */

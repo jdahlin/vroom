@@ -6,6 +6,7 @@
  * vir-build's fields_of and argument passing (layout.cpp, calls.cpp,
  * function-body.cpp).
  */
+#include "common/bytes.h"
 #include "lowering.h"
 #include "vectors.h"
 #include "../model/class.h"
@@ -29,6 +30,12 @@ using codegen::gen::Value;
    scalar the lowering has none for */
 bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
 {
+    /* ([impl.clang]: SysV has no class for _Atomic; passed_as takes the
+       whole objects of such a type, this is a member's or an element's) */
+    if (type.as_atomic() && back_end.target() == vir::Target::X8664linux) {
+        out.append({.offset = base, .memory = true});
+        return true;
+    }
     if (auto scalar = scalar_of(type)) {
         out.append({.offset = base, .scalar = *scalar});
         return true;
@@ -103,6 +110,11 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
         auto whole = context.layout(type);
         if (!element || !whole)
             return false;
+        /* ([impl.clang], SysV: over 16 bytes, of several elements, it gives
+           its class nothing: a union's vector may still be in a register) */
+        if (back_end.target() == vir::Target::X8664linux && whole->size > 16 &&
+            whole->size != element->size)
+            return true;
         for (uint64_t at = 0; at < whole->size; at += element->size)
             if (!fields_of(array->element(), base + at, out))
                 return false;
@@ -111,10 +123,59 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
     auto class_ = type.as_class();
     if (!class_)
         return false;
-    for (BaseClass b : class_->bases())
+    if (back_end.target() != vir::Target::X8664linux)
+        return class_fields_of(*class_, base, out);
+    /* [abi:calls], SysV's: "If a C++ object is non-trivial for the purpose
+       of calls", class MEMORY (a subobject of a class that trivial_abi was
+       dropped from, settle_trivial_abi) */
+    auto nontrivial = class_->is_nontrivial_for_calls();
+    auto whole = context.layout(type);
+    if (!nontrivial || !whole)
+        return false;
+    bool memory = *nontrivial || sysv_in_memory(*class_, whole->size);
+    uint32_t first = out.size();
+    if (!memory && !class_fields_of(*class_, base, out))
+        return false;
+    /* SysV 3.2.3, "post merger cleanup": over 16 bytes, SSE and SSEUPs (a
+       vector at its start), or in memory, a member's class too */
+    if (!memory && whole->size > 16) {
+        memory = true;
+        for (uint32_t i = first; i < out.size(); i++)
+            memory = memory && (out[i].vector < 16 || out[i].offset != base);
+    }
+    if (memory)
+        out.append({.offset = base, .memory = true});
+    return true;
+}
+
+/* [impl.clang], SysV: a class of class MEMORY for its form alone: one that ends
+   in a flexible array member; one of over 16 bytes, no union, with a member
+   of another size, an empty one too */
+bool Lowering::sysv_in_memory(Class c, uint64_t size) const
+{
+    if (c.has_flexible_array_member())
+        return true;
+    if (size <= 16 || c.key() == ClassKey::Union)
+        return false;
+    bool other_size = false;
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member || (member->bit_width() && member->name() == Name(0)))
+            continue;
+        auto layout = context.layout(member->type());
+        other_size = other_size || !layout || layout->size != size;
+    }
+    return other_size;
+}
+
+/* ... those of the bases and members of `c` */
+bool Lowering::class_fields_of(Class c, uint64_t base,
+                               OwnedArray<Field> &out) const
+{
+    for (BaseClass b : c.bases())
         if (!fields_of(Type::of_class(b.base), base + b.offset, out))
             return false;
-    for (Declaration d : class_->members()) {
+    for (Declaration d : c.members()) {
         auto member = d.as_data_member();
         /* (an unnamed bit-field is ignored, as clang does) */
         if (member && member->bit_width() && member->name() == Name(0))
@@ -129,6 +190,12 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
         }
         if (member && !fields_of(member->type(), base + member->offset(), out))
             return false;
+        /* (the padding bits of one wider than its type are of its class) */
+        if (member)
+            for (uint32_t bit = 64; bit < member->declared_bit_width();
+                 bit += 64)
+                out.append({.offset = base + member->offset() + bit / 8,
+                            .scalar = Scalar::U8});
     }
     return true;
 }
@@ -168,17 +235,23 @@ static bool assigns_nontrivially(Class c)
 
 /* [impl.clang], the Microsoft ABI: a class is returned in a register only
    if it is an aggregate as C++14 has it and copied by its bytes: no base
-   class, virtual function, private or protected member, or constructor or
-   assignment operator the user provided */
+   class, virtual function, private or protected member, non-trivial
+   destructor, or constructor (a template's too) or assignment operator the
+   user provided */
 static bool returned_in_memory(Class c)
 {
     if (!c.bases().empty() || c.is_polymorphic() ||
+        c.has_nontrivial_destructor() ||
         (c.data_member_access() & ~static_cast<uint8_t>(MemberAccess::Public)))
         return true;
-    for (Declaration d : c.members())
+    for (Declaration d : c.members()) {
+        if (auto generic = d.as_template())
+            if (auto pattern = generic->pattern())
+                d = *pattern;
         if (auto f = d.as_function();
-            f && f->is_constructor() && !f->is_defaulted())
+            f && f->is_constructor() && !f->is_defaulted() && !f->is_deleted())
             return true;
+    }
     return assigns_nontrivially(c);
 }
 
@@ -197,13 +270,16 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
         return true;
     }
     if (auto vector = type.as_vector())
-        return vector_passed_as(*vector, result, out.passing);
+        return vector_passed_as(*vector, false, result, out.passing);
     auto layout = context.layout(type);
     if (!layout)
         return false;
     codegen::gen::Extent extent = {.size = layout->size,
                                    .align = layout->alignment,
                                    .natural_align = layout->alignment};
+    if (type.as_atomic())
+        if (auto vector = type.atomic_value().as_vector())
+            return vector_passed_as(*vector, true, result, out.passing);
     if (type.as_atomic())
         return rules.atomic_aggregate(extent, result, out.passing);
     if (auto complex = type.as_complex();
@@ -266,6 +342,28 @@ void Lowering::AbiSignature::add(const Passed &passed, bool unnamed)
         signature.parameter(passed.scalar, unnamed);
 }
 
+bool Lowering::structor_returns_object(bool destructor) const
+{
+    return back_end.target() == vir::Target::A64Darwin ||
+           (context.microsoft_layout() && !destructor);
+}
+
+bool Lowering::returns_object(Function f) const
+{
+    bool destructor = f.name().is_destructor();
+    return (destructor || f.is_constructor()) &&
+           structor_returns_object(destructor);
+}
+
+bool Lowering::itanium_alone(Location at, const char *subclause,
+                             const char *what)
+{
+    if (!context.microsoft_layout())
+        return false;
+    refuse(at, subclause, what);
+    return true;
+}
+
 void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
 {
     out.has_result = !shape.returns.is_void();
@@ -273,7 +371,18 @@ void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
         out.described = Described::Nothing;
         return;
     }
-    if (out.has_result && out.result.aggregate)
+    if (shape.returns_object) {
+        out.has_result = true;
+        out.result = {.scalar = Scalar::Ptr};
+    }
+    if (context.microsoft_layout() && shape.member &&
+        shape.returns.as_class()) {
+        out.result_after_object = true;
+        auto layout = context.layout(shape.returns);
+        out.result.passing = PassingRules::in_memory(
+            {.size = layout->size, .align = layout->alignment}, true);
+        out.signature.result(Scalar::Ptr);
+    } else if (out.has_result && out.result.aggregate)
         out.signature.result(out.result.passing);
     else if (out.has_result)
         out.signature.result(out.result.scalar);
@@ -282,15 +391,28 @@ void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
     const Passed pointer{.scalar = Scalar::Ptr};
     if (shape.member)
         out.add(pointer, false);
-    if (shape.vtt)
+    if (out.result_after_object)
         out.add(pointer, false);
+    using Hidden = CallShape::Hidden;
+    bool last = shape.hidden == Hidden::MostDerived && !shape.variadic;
+    Passed hidden = pointer;
+    if (shape.hidden != Hidden::Vtt)
+        hidden.scalar = Scalar::I32;
+    if (shape.hidden != Hidden::None && !last) {
+        out.hidden_group = out.groups.size();
+        out.add(hidden, false);
+    }
     OwnedArray<Passed> parameters;
     for (const CallShape::Taken &taken : shape.parameters) {
         Passed p;
         if (!passed_as(taken.type, false, p)) {
             out.described = Described::WithoutParameters;
+            if (last)
+                out.described = Described::Nothing;
             return;
         }
+        if (taken.unnamed)
+            p.passing = codegen::gen::PassingRules::unnamed(p.passing);
         parameters.append(p);
     }
     uint32_t i = 0;
@@ -299,6 +421,10 @@ void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
         out.add(parameters[i++], taken.unnamed);
         if (taken.object_size)
             out.add({.scalar = Scalar::U64}, taken.unnamed);
+    }
+    if (last) {
+        out.hidden_group = out.groups.size();
+        out.add(hidden, false);
     }
 }
 
@@ -336,7 +462,7 @@ bool Lowering::ignores_parameters(const CallShape &shape) const
 Value Lowering::block_slot(uint64_t size, uint32_t alignment,
                            FunctionBuilder &b)
 {
-    uint64_t at = (block_bytes + alignment - 1) / alignment * alignment;
+    uint64_t at = valign_up(block_bytes, alignment);
     block_bytes = at + size;
     stack_object = true;
     return b.slot(size, alignment, static_cast<int64_t>(at));
@@ -542,6 +668,10 @@ void Lowering::initialize_unextended(Expression initializer, Value at,
     case ExpressionKind::Comma:
         discarded(initializer.left(), b);
         initialize_object(initializer.right(), at, false, b, base, overlapping);
+        return;
+    case ExpressionKind::Await:
+        initialize_object(await(initializer, b), at, false, b, base,
+                          overlapping);
         return;
     case ExpressionKind::Conditional:
         initialize_conditional(initializer, at, b, base, overlapping);

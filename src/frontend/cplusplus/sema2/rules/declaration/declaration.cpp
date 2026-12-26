@@ -20,8 +20,17 @@
  * alternatives themselves)
  */
 #include "declarations.h"
+#include "../expression/constant-expression.h"
+#include "enumerations.h"
+#include "function-definition.h"
+#include "../module/modules.h"
+#include "static-assert.h"
 #include "symbol-pragmas.h"
+#include "../basic/qualified-lookup.h"
+#include "../template/specializations.h"
+#include "../template/template-declaration.h"
 #include "../template/unexpanded-packs.h"
+#include "using-declaration.h"
 
 namespace cplusplus::sema2
 {
@@ -43,7 +52,7 @@ static bool holds_declarations(SyntaxKind kind)
 
 void DeclarationRules::declaration(syntax::Declaration written)
 {
-    if (module_missing)
+    if (context.lost_module())
         return;
     /* after syntax errors, a declaration the parser did not finish is
        reported already; a use of what it declares is no second error */
@@ -59,6 +68,8 @@ void DeclarationRules::declaration(syntax::Declaration written)
     PackNames own(context);
     SymbolPragmaRules(context).before(written);
     analyse_declaration(written);
+    (void)ConstantExpressionRules(context).check_invocations(
+        context.enclosing_function());
     if (holds)
         return;
     /* (an ill-formed one that declared nothing: its name is not reported
@@ -71,7 +82,7 @@ void DeclarationRules::declaration(syntax::Declaration written)
     /* (what __extension__ is before is looked at as a declaration itself) */
     if (context.exports() &&
         written.kind() != SyntaxKind::GnuExtensionDeclaration)
-        exported_names(last);
+        ModuleRules(context).exported_names(last);
 }
 
 void DeclarationRules::analyse_declaration(syntax::Declaration written)
@@ -82,6 +93,8 @@ void DeclarationRules::analyse_declaration(syntax::Declaration written)
             /* (the parser reported it) */
             if (d.kind() == SyntaxKind::Erroneous)
                 return;
+            if (!QualifiedNameRules(context).kept_names(d))
+                return;
             context.not_yet(d, "dcl.pre",
                             "a declaration the parser kept as "
                             "tokens");
@@ -91,14 +104,20 @@ void DeclarationRules::analyse_declaration(syntax::Declaration written)
         /* (a recovery point: a declaration that fails is reported, and
            the next declaration is analysed) */
         [&](FunctionDefinition d) {
-            if (!abbreviated_template(d).declared)
-                (void)function_definition(d);
+            if (!TemplateDeclarationRules(*this)
+                     .abbreviated_template(d)
+                     .declared)
+                (void)FunctionDefinitionRules(*this).function_definition(d);
         },
         [&](SimpleDeclaration d) {
-            if (!abbreviated_template(d).declared)
+            if (!TemplateDeclarationRules(*this)
+                     .abbreviated_template(d)
+                     .declared)
                 (void)simple_declaration(d);
         },
-        [&](StaticAssertDeclaration d) { (void)static_assert_declaration(d); },
+        [&](StaticAssertDeclaration d) {
+            (void)StaticAssertRules(context).static_assert_declaration(d);
+        },
         /* [dcl.pre]/3: "Except where otherwise specified, the meaning of
            an attribute-declaration is implementation-defined": its
            attributes appertain to nothing */
@@ -107,8 +126,12 @@ void DeclarationRules::analyse_declaration(syntax::Declaration written)
                              AttributeSubject::Nothing);
         },
         [&](AliasDeclaration d) { (void)alias_declaration(d); },
-        [&](OpaqueEnumDeclaration d) { (void)opaque_enum_declaration(d); },
-        [&](UsingEnumDeclaration d) { (void)using_enum_declaration(d); },
+        [&](OpaqueEnumDeclaration d) {
+            (void)EnumerationRules(*this).opaque_enum_declaration(d);
+        },
+        [&](UsingEnumDeclaration d) {
+            (void)EnumerationRules(*this).using_enum_declaration(d);
+        },
         [&](AsmDeclaration d) {
             /* [dcl.asm]/1: "its meaning is implementation-defined":
                ([ext:gnu_asm_statements]) assembled with the translation unit */
@@ -120,22 +143,32 @@ void DeclarationRules::analyse_declaration(syntax::Declaration written)
         [&](UnnamedNamespaceDefinition d) { unnamed_namespace_definition(d); },
         [&](NestedNamespaceDefinition d) { nested_namespace_definition(d); },
         [&](NamespaceAliasDefinition d) {
-            (void)namespace_alias_definition(d);
+            (void)UsingRules(context).namespace_alias_definition(d);
         },
-        [&](UsingDirective d) { (void)using_directive(d); },
-        [&](UsingDeclaration d) { (void)using_declaration(d); },
-        [&](TemplateDeclaration d) { template_declaration(d); },
-        [&](ExplicitInstantiation d) { (void)explicit_instantiation(d); },
+        [&](UsingDirective d) { (void)UsingRules(context).using_directive(d); },
+        [&](UsingDeclaration d) {
+            (void)UsingRules(context).using_declaration(d);
+        },
+        [&](TemplateDeclaration d) {
+            TemplateDeclarationRules(*this).template_declaration(d);
+        },
+        [&](ExplicitInstantiation d) {
+            (void)TemplateDeclarationRules(*this).explicit_instantiation(d);
+        },
         [&](ExplicitSpecialization d) {
             Optional<MemberFunctionBody> none;
-            (void)explicit_specialization(d, none);
+            (void)SpecializationRules(*this).explicit_specialization(d, none);
         },
         [&](DeductionGuide d) {
             ScratchFrame<TemplateParameter> none(context.scratch);
-            deduction_guide(d, none, {});
+            TemplateDeclarationRules(*this).deduction_guide(d, none, {});
         },
-        [&](ExportDeclaration d) { export_declaration(d); },
-        [&](ModuleImportDeclaration d) { module_import(d); },
+        [&](ExportDeclaration d) {
+            ModuleRules(context).export_declaration(d);
+        },
+        [&](ModuleImportDeclaration d) {
+            ModuleRules(context).import_declaration(d);
+        },
         [&](GnuExtensionDeclaration d) {
             /* [ext:gnu_extension_keyword]: it silences warnings of
                extensions, else the declaration alone */
@@ -175,8 +208,8 @@ void DeclarationRules::linkage_specification(LinkageSpecification written)
         declaration(syntax::Declaration(body.contained));
         return;
     }
-    for (SyntaxElement d : syntax::declaration_seq_items(body.contained))
-        declaration(syntax::Declaration(d));
+    for (syntax::Declaration d : DeclarationSeq(body.contained).declarations())
+        declaration(d);
 }
 
 } // namespace cplusplus::sema2

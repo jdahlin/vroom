@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [expr.mptr.oper], [conv.mem], [expr.eq]/4: pointers to members of classes with one and several bases: held, converted, compared, passed */
 extern "C" int printf(const char *, ...);
 struct A { int i, j; int f() { return i; } int g() const { return j; } };

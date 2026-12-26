@@ -3,6 +3,8 @@
  * xmm0-xmm3), else at 16 + 8g above the frame base (the caller's 32 bytes of shadow space below it). */
 
 #include <algorithm>
+#include "common/bytes.h"
+#include "common/literal.h"
 #include "common/keep-extremum.h"
 
 #include "lowering-internal.h"
@@ -38,7 +40,7 @@ bool X64Arguments::group_is_stacked()
     int align = 1 << VIR_GROUP_ALIGN_LOG2(w1);
     common::keep_max(stack_alignment, static_cast<uint32_t>(align));
     /* (from the area's start) */
-    at.stack = ((at.stack - 16 + align - 1) & -align) + 16;
+    at.stack = common::align_up_power(at.stack - 16, align) + 16;
     return true;
 }
 
@@ -81,6 +83,8 @@ X64Argument X64Arguments::next()
             stacked = group_is_stacked();
         if (stacked) {
             out.stack = at.stack + 8 * static_cast<int>(piece);
+            if (VIR_GROUP_FLAGS(w0) & vir::GROUP_SECOND_WORD)
+                out.stack += 8;
             if (memory)
                 out.object_size = VIR_GROUP_SIZE(w1);
         } else if (general) {
@@ -104,13 +108,9 @@ VPRIV void x64_vir_parameters_place(VirbuildContext *builder,
                                     X64VirContext *context)
 {
     const vir::Function *f = context->function;
-    builder->lowering_parameters =
-        static_cast<X64ArgumentPosition *>(common::vector_reserve(
-            builder->lowering_parameters,
-            &builder->lowering_parameters_capacity,
-            VIR_SIGNATURE_GROUP_COUNT(f->extra[f->signature]) + 1,
-            sizeof(X64ArgumentPosition)));
-    context->parameters = builder->lowering_parameters;
+    builder->lowering_parameters.resize_for_overwrite(
+        VIR_SIGNATURE_GROUP_COUNT(f->extra[f->signature]) + 1);
+    context->parameters = builder->lowering_parameters.data();
     X64Arguments arguments(f, f->signature, context->ms);
     while (arguments.more()) {
         if (arguments.begins_group())
@@ -303,8 +303,8 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     } else if (vir::op_is_call(i->op)) {
         uint32_t n = f->extra[i->c];
         bool callms = vir::signature_is_ms(f->extra[i->b]);
-        /* (arguments past the constraint's operands are all on the stack:
-           x64_vir_function_lower checks it) */
+        /* (arguments past the constraint's operands are in memory: the call's
+           lowering loads one that has a register) */
         if (n + 1 > VIR_REGISTER_CONSTRAINT_MAX) {
             n = VIR_REGISTER_CONSTRAINT_MAX - 1;
             x->flags |= vir::VirConstraintFlagRestMemory;

@@ -18,7 +18,7 @@ bool Program::is_header_of(Impl &i, const TraitRef &wanted)
 {
     OwnedArray<Type *> unknown;
     for (uint32_t n = 0; n < i.generics.count; n++)
-        unknown.append(types.unknown());
+        unknown.push_back(types.unknown());
     Environment in{
         .outer = i.generics,
         .arguments = {.items = unknown.data(), .count = i.generics.count},
@@ -120,7 +120,7 @@ Match Program::satisfies_auto(const TraitRef &wanted, bool commits)
     /* (what is true if t has it is kept until the first question is answered:
        a type may be a part of the others many times) */
     const size_t own = asking.size();
-    asking.append({.trait = wanted.trait, .type = t});
+    asking.push_back({.trait = wanted.trait, .type = t});
     const Match found = search_auto(wanted, t, commits);
     if (!own || found != Match::One)
         asking.resize(own);

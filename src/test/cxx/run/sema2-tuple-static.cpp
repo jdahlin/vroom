@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [dcl.struct.bind]/4: a tuple-like structured binding of static storage
    duration, initialized once; [expr.type.conv]/2: void{}; [basic.link]: a
    function of a closure type */

@@ -107,7 +107,7 @@ void AmbiguousNames::library_macros(Name name, bool in_core)
             continue;
         const MacroRules *macro = exported_macro(unit, m, name);
         if (macro) {
-            found.append({.is = macro});
+            found.push_back({.is = macro});
             return;
         }
     }
@@ -118,7 +118,7 @@ void AmbiguousNames::library_macros(Name name, bool in_core)
          "include_str", "module_path", "option_env", "stringify"});
     for (const char *const &one : built_in)
         if (unit.is_named(name, one) && !in_core)
-            found.append({.is = &one});
+            found.push_back({.is = &one});
 }
 
 void AmbiguousNames::macros_of(const MacroCall &call, Name name)
@@ -126,21 +126,21 @@ void AmbiguousNames::macros_of(const MacroCall &call, Name name)
     const Path &path = *call.path;
     for (const MacroRules *m = call.textual; m; m = m->before)
         if (m->name == name)
-            found.append({.is = m,
-                          .inside = m->inside,
-                          .is_textual = true,
-                          .module = m->scope});
+            found.push_back({.is = m,
+                             .inside = m->inside,
+                             .is_textual = true,
+                             .module = m->scope});
     for (const Module *m = path.scope; m; m = m->parent) {
-        givers.resize(0);
+        givers.clear();
         macro_givers(unit, m, name, givers);
         for (const MacroGiver &g : givers) {
             /* (a `*` that something written here hides) */
             if (g.is_glob && !givers[0].is_glob && !givers[0].inside)
                 continue;
-            found.append({.is = g.macro,
-                          .inside = g.inside,
-                          .is_glob = g.is_glob,
-                          .module = m});
+            found.push_back({.is = g.macro,
+                             .inside = g.inside,
+                             .is_glob = g.is_glob,
+                             .module = m});
         }
         if (!m->is_block)
             break;
@@ -154,7 +154,7 @@ void AmbiguousNames::macros_of(const MacroCall &call, Name name)
         if (is_named)
             m = exported_macro(unit, c->crate, name);
         if (m)
-            found.append({.is = m});
+            found.push_back({.is = m});
     }
     /* (ambiguous_panic_imports: core's instead of std's is only a lint yet) */
     if (!found.empty() && unit.is_named(name, "panic") &&
@@ -172,7 +172,7 @@ void AmbiguousNames::check(const MacroCall &call)
         first_segment(path, call.inside, nullptr);
         return;
     }
-    found.resize(0);
+    found.clear();
     macros_of(call, path.segments[0].name);
     judge(path.segments[0], call.inside);
 }
@@ -189,10 +189,10 @@ void AmbiguousNames::glob_modules(const Module &m, Name name)
         if (r.in && r.next == i->path->segments.count)
             d = unit.definitions(r.in, name);
         if (d && d->submodule && sees(&m, d->type.visibility))
-            found.append({.is = d->submodule,
-                          .inside = i->inside,
-                          .is_glob = true,
-                          .module = &m});
+            found.push_back({.is = d->submodule,
+                             .inside = i->inside,
+                             .is_glob = true,
+                             .module = &m});
     }
 }
 
@@ -204,7 +204,7 @@ void AmbiguousNames::first_segment(const Path &path, uint32_t use,
     if (unit.is_named(first, "crate") || unit.is_named(first, "self") ||
         unit.is_named(first, "super"))
         return;
-    found.resize(0);
+    found.clear();
     for (const Module *m = path.scope; m; m = m->parent) {
         const Definitions *d = unit.definitions(m, first);
         if (d && d->submodule && own && d->type.by == own) {
@@ -217,14 +217,14 @@ void AmbiguousNames::first_segment(const Path &path, uint32_t use,
             } else {
                 c.inside = d->submodule->inside;
             }
-            found.append(c);
+            found.push_back(c);
         }
         if (!m->is_block)
             break;
     }
     if (const Definitions *d = unit.crate_named(path.scope, first))
         if (d->submodule)
-            found.append({.is = d->submodule});
+            found.push_back({.is = d->submodule});
     judge(path.segments[0], use);
 }
 

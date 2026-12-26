@@ -228,10 +228,10 @@ Value FunctionLowering::lane_library(const char *name, Type *t, const Value *of,
     constexpr uint32_t single = 32;
     OwnedArray<char> symbol;
     for (const char *c = name; *c; c++)
-        symbol.append(*c);
+        symbol.push_back(*c);
     if (t->bits == single)
-        symbol.append('f');
-    symbol.append('\0');
+        symbol.push_back('f');
+    symbol.push_back('\0');
     const Scalar s = scalar_of(*t);
     Signature signature;
     signature.result(s);

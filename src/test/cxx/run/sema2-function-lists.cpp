@@ -1,4 +1,4 @@
-/* cxx-run-flags: -fsema2 -w */
+/* cxx-run-flags: -w */
 extern "C" int printf(const char *, ...);
 /* [dcl.init.list]/3.9: a reference to a function from a list of its name */
 double twice(double x) { return 2 * x; }

@@ -8,6 +8,7 @@
 #include "member-pointer-value.h"
 #include "../model/lookup.h"
 #include "common/fail.h"
+#include "common/hash.h"
 #include "frontend/sema2-x86-builtins.h"
 #include <ranges>
 
@@ -65,7 +66,8 @@ Expression Expression::operand() const
         record.kind == ExpressionKind::PostIncrement ||
         record.kind == ExpressionKind::DynamicCast ||
         record.kind == ExpressionKind::Indirection ||
-        record.kind == ExpressionKind::VariableBound)
+        record.kind == ExpressionKind::VariableBound ||
+        record.kind == ExpressionKind::BlockLiteral)
         return {*home, record.payload.unary.glvalue};
     if (record.kind == ExpressionKind::Unary)
         return {*home, record.payload.unary_operation.operand};
@@ -218,9 +220,20 @@ Optional<uint32_t> Expression::written_clauses() const
     const Storage::ExpressionRecord &record = home->expressions[slot];
     if ((record.kind != ExpressionKind::Construct &&
          record.kind != ExpressionKind::Aggregate) ||
-        record.payload.call.clauses == 0)
+        record.payload.call.written != WrittenCast::Braced)
         return none_value;
-    return record.payload.call.clauses - 1u;
+    return record.payload.call.clauses;
+}
+
+WrittenCast Expression::written_construction() const
+{
+    return home->expressions[slot].of(ExpressionKind::Construct).call.written;
+}
+
+bool Expression::written_of_one() const
+{
+    return home->expressions[slot].of(ExpressionKind::Construct).call.clauses ==
+           1;
 }
 
 Function Expression::called() const
@@ -245,6 +258,8 @@ FunctionType Expression::callee_type() const
     Type type = callee().type();
     if (auto pointer = type.as_pointer())
         type = pointer->pointee();
+    else if (auto block = type.as_block_pointer())
+        type = *block;
     return *type.as_function_type();
 }
 
@@ -287,6 +302,11 @@ Expression Expression::argument(uint32_t i) const
     i += arguments_after_object(*home, slot);
     check_element(i < arguments.count);
     return {*home, home->expression_lists[arguments.first.after(i)]};
+}
+
+CoroutineValue Expression::coroutine_value() const
+{
+    return home->expressions[slot].of(ExpressionKind::Assigned).coroutine;
 }
 
 DesignatedElement Expression::designator() const
@@ -345,10 +365,10 @@ WrittenAlias Expression::scoped_alias() const
 {
     const auto &scoped =
         home->expressions[slot].of(ExpressionKind::DependentScopeName).scoped;
-    if (scoped.alias_members != scoped.NoTemplateId)
+    if (scoped.alias_template)
         return {.template_id = scoped.alias_id,
                 .members = scoped.alias_members};
-    return {.name = scoped.alias};
+    return {.name = scoped.alias, .members = scoped.alias_members};
 }
 
 Type Expression::written_variable_type() const
@@ -499,6 +519,13 @@ bool Expression::overload_address() const
     return home->expressions[slot]
         .of(ExpressionKind::OverloadSet)
         .overloads.address;
+}
+
+LookupPoint Expression::operator_lookup_point() const
+{
+    const auto &written =
+        home->expressions[slot].of(ExpressionKind::Dependent).dependent;
+    return {.scope = {*home, written.scope}, .before = written.before};
 }
 
 Scope Expression::unresolved_scope() const
@@ -703,10 +730,11 @@ bool Expression::is_value_dependent() const
             return false;
         return counts_pack() || measured_type().is_instantiation_dependent();
     /* [temp.dep.constexpr]/2.2: an enumerator of a template's definition
-       (its enumeration is another in each instantiation; a body's own, whose
-       values depend on no parameter, is one for all) */
+       (its enumeration is another in each instantiation; a body's own by its
+       value, which may depend on no parameter) */
     case ExpressionKind::Enumerator:
-        return !named().scope().is_block() && named().is_pattern();
+        return named().as_enumerator()->is_dependent() ||
+               (!named().scope().is_block() && named().is_pattern());
     /* [temp.dep.constexpr] ([impl.clang]): a type trait of a dependent
        type */
     case ExpressionKind::TypeTrait: {
@@ -718,6 +746,8 @@ bool Expression::is_value_dependent() const
     }
     /* /2: or it calls a function whose exception specification is
        value-dependent */
+    case ExpressionKind::BlockLiteral:
+        return operand().is_value_dependent();
     case ExpressionKind::Noexcept:
         /* ([impl.clang]: typeid of a type never throws) */
         if (operand().kind() == ExpressionKind::TypeId &&
@@ -785,6 +815,15 @@ bool Expression::from_parentheses() const
     return home->expressions[slot].parenthesized_aggregate;
 }
 
+bool Expression::is_written_object() const
+{
+    const Storage::ExpressionRecord &record = home->expressions[slot];
+    return (record.kind == ExpressionKind::Aggregate ||
+            record.kind == ExpressionKind::Conditional ||
+            record.kind == ExpressionKind::Dependent) &&
+           record.array_element;
+}
+
 bool Expression::lists_two_pointers() const
 {
     if (argument_count() != 2 || argument(1).kind() != ExpressionKind::Literal)
@@ -795,6 +834,11 @@ bool Expression::lists_two_pointers() const
             member && member->type().as_pointer())
             pointers++;
     return pointers == 2 && argument(1).type().is_integral();
+}
+
+bool Expression::is_assigning_call() const
+{
+    return home->expressions[slot].operator_syntax;
 }
 
 bool Expression::is_subscript() const
@@ -816,7 +860,8 @@ Optional<Expression> Expression::subscripted_array() const
 
 bool Expression::is_array_element() const
 {
-    return home->expressions[slot].array_element;
+    const Storage::ExpressionRecord &record = home->expressions[slot];
+    return record.kind == ExpressionKind::Indirection && record.array_element;
 }
 
 bool Expression::involves_template_parameter() const
@@ -1215,7 +1260,7 @@ const auto &DataMember::record() const
 
 Type Function::declared_return_type() const
 {
-    if (auto declared = record().declared_return)
+    if (auto declared = rare().declared_return)
         return Type::bound(*home, *declared);
     return return_type();
 }
@@ -1227,7 +1272,7 @@ bool Function::deduces_return() const
 
 bool Function::has_undeduced_return() const
 {
-    return !record().declared_return && return_type().has_placeholder();
+    return !rare().declared_return && return_type().has_placeholder();
 }
 
 /* `scope` is the function parameter scope of an instantiation's body (in
@@ -1261,9 +1306,12 @@ bool Function::is_templated() const
     if (!kept && (specialization() || instantiated_from()))
         return false;
     for (Optional<Scope> s = scope(); s; s = s->enclosing()) {
-        if (s->kind() == ScopeKind::TemplateParameters)
+        ScopeKind kind = s->kind();
+        if (kind == ScopeKind::TemplateParameters)
             return true;
-        if (instantiated_body(*s) || known_closure(*s))
+        if (kind == ScopeKind::FunctionParameters && instantiated_body(*s))
+            return false;
+        if (kind == ScopeKind::Class && known_closure(*s))
             return false;
         auto owner = s->owner();
         if (!owner)
@@ -1292,11 +1340,6 @@ ParameterList Function::definition_parameters() const
     return {*home, record().definition_parameters};
 }
 
-Optional<DeclarationIndex> Function::defined_before() const
-{
-    return record().defined_before;
-}
-
 Optional<Scope> Function::parameter_scope() const
 {
     return handle<Scope>(*home, record().parameter_scope);
@@ -1314,9 +1357,11 @@ Parameter ParameterList::Iterator::operator*() const
                         .where = stored.where,
                         .name = stored.name,
                         .has_default = stored.has_default,
+                        .default_refused = stored.default_refused,
                         .object_size = stored.object_size,
                         .alias_alignment = stored.alias_alignment,
                         .written_by_alias = stored.written_by_alias,
+                        .adjustment = stored.adjustment,
                         .explicit_object = stored.explicit_object};
     if (stored.default_argument)
         parameter.default_argument =
@@ -1452,7 +1497,7 @@ SymbolAttributes Declaration::symbol_attributes() const
     const DeclarationDetail &detail = home->declarations[slot].detail;
     Optional<SymbolAttributesIndex> asked;
     if (kind() == DeclarationKind::Function)
-        asked = home->functions[detail.function_record()].symbol;
+        asked = as_function()->rare().symbol;
     else if (kind() == DeclarationKind::Variable ||
              kind() == DeclarationKind::DataMember ||
              kind() == DeclarationKind::TypeAlias)
@@ -1516,7 +1561,7 @@ bool Function::is_nonnull() const
 
 Optional<Expression> Function::explicit_condition() const
 {
-    if (auto condition = record().explicit_condition)
+    if (auto condition = rare().explicit_condition)
         return Expression(*home, *condition);
     return none_value;
 }
@@ -1524,7 +1569,7 @@ Optional<Expression> Function::explicit_condition() const
 Optional<Expression> Function::trailing_requires_clause() const
 {
     Function declared = *this;
-    while (!declared.record().trailing_requires_clause) {
+    while (!declared.rare().trailing_requires_clause) {
         Optional<Function> from = declared.inherited_from();
         if (!from)
             if (auto member = declared.instantiated_from())
@@ -1533,7 +1578,7 @@ Optional<Expression> Function::trailing_requires_clause() const
             return none_value;
         declared = *from;
     }
-    return Expression(*home, *declared.record().trailing_requires_clause);
+    return Expression(*home, *declared.rare().trailing_requires_clause);
 }
 
 bool Function::is_inline_out_of_class() const
@@ -1578,7 +1623,7 @@ bool Function::is_pure() const
 
 uint32_t Function::vtable_slot() const
 {
-    return record().vtable_slot;
+    return rare().vtable_slot;
 }
 
 bool Function::is_final() const
@@ -1593,7 +1638,7 @@ bool Function::is_constructor() const
 
 Optional<Expression> Function::member_initializer(Declaration target) const
 {
-    const auto &stored = record();
+    const auto &stored = rare();
     if (stored.initialized.count == 0)
         return none_value;
     for (auto [variable, initializer] :
@@ -1608,7 +1653,7 @@ Optional<Expression> Function::member_initializer(Declaration target) const
 
 Optional<Expression> Function::direct_base_initializer(Declaration target) const
 {
-    const auto &stored = record();
+    const auto &stored = rare();
     Optional<Expression> found;
     if (stored.initialized.count == 0)
         return found;
@@ -1631,7 +1676,7 @@ Optional<Class> Function::class_of_instance() const
 
 Optional<Class> Function::friend_of_instance() const
 {
-    auto found = record().friend_of_instance;
+    auto found = rare().friend_of_instance;
     if (!found)
         return none_value;
     return Declaration(*home, *found).as_class();
@@ -1705,6 +1750,16 @@ Optional<Specialization> Variable::parameter_object() const
     if (auto values = record().parameter_object)
         return Specialization(*home, *values);
     return none_value;
+}
+
+bool Variable::keeps_temporaries() const
+{
+    return record().keeps_temporaries;
+}
+
+bool Variable::is_initializer_refused() const
+{
+    return record().initializer_refused;
 }
 
 ConstantState Variable::constant_state() const
@@ -1848,7 +1903,7 @@ bool Function::is_deleted() const
 
 Optional<Function> Function::inherited_from() const
 {
-    auto from = record().inherited_from;
+    auto from = rare().inherited_from;
     if (!from)
         return none_value;
     return Declaration(*home, *from).as_function();
@@ -1894,7 +1949,7 @@ bool Function::is_defaulted() const
 
 Optional<Name> Function::deleted_message() const
 {
-    return record().deleted_message;
+    return rare().deleted_message;
 }
 
 bool Function::is_virtual_written() const
@@ -1912,24 +1967,24 @@ bool Function::is_comparison_reported() const
     return record().comparison_reported;
 }
 
-bool Function::is_comparison_redeclared() const
-{
-    return record().comparison_redeclared;
-}
-
 bool Function::is_ill_formed_comparison() const
 {
     return record().ill_formed_comparison;
 }
 
-bool Function::has_non_literal_variable() const
+bool Function::has_diagnosed_body() const
 {
-    return record().non_literal_variable;
+    return record().diagnosed_body;
 }
 
 bool Function::has_failed_body() const
 {
     return record().body_failed;
+}
+
+bool Function::is_failed_coroutine() const
+{
+    return record().failed_coroutine;
 }
 
 bool Function::is_defaulted_later() const
@@ -1939,7 +1994,7 @@ bool Function::is_defaulted_later() const
 
 Optional<const BuiltinDescriptor &> Function::builtin_descriptor() const
 {
-    uint16_t row = record().builtin;
+    uint16_t row = rare().builtin;
     if (row == 0)
         return none_value;
     if (row > builtin_table.size())
@@ -1949,12 +2004,12 @@ Optional<const BuiltinDescriptor &> Function::builtin_descriptor() const
 
 bool Function::is_replaceable_allocation() const
 {
-    return record().replaceable_allocation != ReplaceableAllocation::None;
+    return rare().replaceable_allocation != ReplaceableAllocation::None;
 }
 
 bool Function::is_implicitly_declared_allocation() const
 {
-    return record().replaceable_allocation == ReplaceableAllocation::Implicit;
+    return rare().replaceable_allocation == ReplaceableAllocation::Implicit;
 }
 
 BuiltinId Function::library_builtin() const
@@ -1966,14 +2021,14 @@ BuiltinId Function::library_builtin() const
     }
     if (body())
         return BuiltinId::None;
-    return record().library_builtin;
+    return rare().library_builtin;
 }
 
 X86Operation Function::header_instruction() const
 {
     if (body())
         return X86Operation::None;
-    return record().header_instruction;
+    return rare().header_instruction;
 }
 
 BuiltinId Function::builtin() const
@@ -2242,9 +2297,13 @@ Scope Scope::namespace_or_block() const
 bool Scope::is_templated() const
 {
     for (Optional<Scope> region = *this; region; region = region->enclosing()) {
-        if (region->is_template_parameters())
+        /* (each test is of one kind of scope: most are of neither) */
+        ScopeKind kind = region->kind();
+        if (kind == ScopeKind::TemplateParameters)
             return true;
-        if (instantiated_body(*region) || known_closure(*region))
+        if (kind == ScopeKind::FunctionParameters && instantiated_body(*region))
+            return false;
+        if (kind == ScopeKind::Class && known_closure(*region))
             return false;
     }
     return false;
@@ -2497,7 +2556,7 @@ Optional<FriendIndex> Class::first_friend() const
 
 uint32_t Class::required_alignment() const
 {
-    return record().required_alignment;
+    return uint32_t{1} << record().required_alignment;
 }
 
 bool Class::ends_with_empty() const
@@ -2508,6 +2567,17 @@ bool Class::ends_with_empty() const
 bool Class::leads_with_empty() const
 {
     return record().leads_with_empty;
+}
+
+bool Class::has_leading_table_pointer() const
+{
+    return record().leading_table_pointer;
+}
+
+uint32_t Class::base_table_pointer() const
+{
+    check_element(has_virtual_bases());
+    return home->bases[record().first_virtual_base].base_table_pointer;
 }
 
 Optional<UnnamedBitFieldIndex> Class::first_unnamed_bit_field() const
@@ -2652,18 +2722,45 @@ Optional<Template> Class::class_template() const
     return of;
 }
 
+Storage::HiddenKey Storage::hidden_key(Name name) const
+{
+    return {.number = name.packed()};
+}
+
+/* (what two functions' parameters are compared by, ParameterList's ==,
+   gives one key; the walk of the key compares the rest) */
+Storage::HiddenKey Storage::hidden_key(Name name, ParameterList types) const
+{
+    uint32_t number = name.packed();
+    for (Parameter parameter : types)
+        number = common::hash_u64(common::pair_key(
+            number, parameter.type.unqualified().stored().hashed()));
+    return {.number = number};
+}
+
+Storage::HiddenKey Storage::hidden_key(Declaration hidden) const
+{
+    if (auto function = hidden.as_function())
+        return hidden_key(hidden.name(), function->parameters());
+    return hidden_key(hidden.name());
+}
+
 Optional<Class> Scope::hidden_class(Name name) const
 {
-    if (!home->hidden_names.first(slot, name))
-        return none_value;
-    for (Optional<DeclarationIndex> d = home->scopes[slot].hidden; d;
-         d = home->declarations[*d].next) {
+    for (Optional<DeclarationIndex> d =
+             home->newest_hidden(slot, home->hidden_key(name));
+         d; d = home->declarations[*d].next) {
         Declaration declared(*home, *d);
         if (declared.name() == name)
             if (auto c = declared.as_class())
                 return c;
     }
     return none_value;
+}
+
+bool Variable::is_completed_array() const
+{
+    return record().completed_array;
 }
 
 bool Variable::is_defined_outside() const
@@ -2739,14 +2836,12 @@ bool Function::initializes_member_of(Class c) const
 
 uint32_t Function::initializer_count() const
 {
-    return home->functions[home->declarations[slot].detail.function_record()]
-        .initialized.count;
+    return rare().initialized.count;
 }
 
 MemberInitializer Function::initializer(uint32_t i) const
 {
-    const Storage::FunctionRecord &record =
-        home->functions[home->declarations[slot].detail.function_record()];
+    const Storage::RareFunctionRecord &record = rare();
     check_element(i < record.initialized.count &&
                   i < record.initializers.count);
     return {
@@ -2760,23 +2855,34 @@ Optional<Declaration> Declaration::instantiated_from() const
 {
     const DeclarationDetail &detail = home->declarations[slot].detail;
     Optional<DeclarationIndex> pattern;
-    if (as_function())
+    switch (kind()) {
+    case DeclarationKind::Function:
         pattern = home->functions[detail.function_record()].instantiated_from;
-    else if (as_data_member() || as_variable())
+        break;
+    case DeclarationKind::DataMember:
+    case DeclarationKind::Variable:
         pattern = home->variables[detail.variable_record()].instantiated_from;
-    else if (as_template())
+        break;
+    case DeclarationKind::Template:
         pattern = home->templates[detail.template_record()].instantiated_from;
-    else if (auto c = as_class()) {
+        break;
+    case DeclarationKind::Class:
         /* (a specialization is instantiated from its template) */
-        if (!c->specialization())
+        if (!as_class()->specialization())
             pattern =
                 home->classes[detail.class_record()].instantiation_pattern;
-    } else if (as_enumeration())
+        break;
+    case DeclarationKind::Enumeration:
         pattern =
             home->enumerations[detail.enumeration_record()].instantiated_from;
-    else if (as_enumerator())
+        break;
+    case DeclarationKind::Enumerator:
         pattern =
             home->enumerators[detail.enumerator_record()].instantiated_from;
+        break;
+    default:
+        break;
+    }
     if (!pattern)
         return none_value;
     return Declaration(*home, *pattern);
@@ -2803,9 +2909,10 @@ bool Declaration::is_pattern() const
     if (auto c = as_class(); c && c->is_closure())
         return !c->is_defined();
     for (Optional<Scope> s = scope(); s; s = s->enclosing()) {
-        if (s->is_template_parameters())
+        ScopeKind kind = s->kind();
+        if (kind == ScopeKind::TemplateParameters)
             return true;
-        if (instantiated_body(*s))
+        if (kind == ScopeKind::FunctionParameters && instantiated_body(*s))
             return false;
         /* (the body of an instantiation is in the template's scope) */
         auto owner = s->owner();
@@ -2949,6 +3056,7 @@ BaseClass BaseList::Iterator::operator*() const
             .access = stored.access,
             .virtual_ = stored.virtual_,
             .offset = stored.offset,
+            .construction_displacement = stored.construction_displacement,
             .record = at};
 }
 
@@ -3088,9 +3196,9 @@ uint32_t Class::union_objects() const
     return record().union_objects;
 }
 
-bool Class::holds_empty() const
+uint32_t Class::largest_empty() const
 {
-    return record().holds_empty;
+    return record().largest_empty;
 }
 
 bool Class::is_pod_for_layout() const
@@ -3118,6 +3226,11 @@ bool Class::has_constructors() const
     return record().constructors != 0 || record().inherits_constructors;
 }
 
+bool Class::inherits_constructors() const
+{
+    return record().inherits_constructors;
+}
+
 Optional<Function> Class::default_constructor() const
 {
     auto found = record().default_constructor;
@@ -3128,8 +3241,13 @@ Optional<Function> Class::default_constructor() const
 
 Optional<Function> Class::selected_default_constructor() const
 {
-    return handle<Function>(*home,
-                            home->selected_default_constructors.find(index()));
+    return handle<Function>(
+        *home, kept_in(home->selected_default_constructors, index()));
+}
+
+bool Class::default_construction_refused() const
+{
+    return record().default_construction_refused;
 }
 
 Optional<Expression> Class::default_construction() const
@@ -3138,6 +3256,18 @@ Optional<Expression> Class::default_construction() const
     if (!found)
         return none_value;
     return Expression(*home, *found);
+}
+
+Optional<Expression>
+Class::base_construction_in(Class base, Optional<Function> constructor) const
+{
+    DeclarationIndex in = index();
+    if (constructor)
+        in = constructor->index();
+    auto bound = kept_in(home->bound_initializers, {base.index(), in});
+    if (!bound)
+        return none_value;
+    return Expression(*home, *bound);
 }
 
 bool Class::default_constructor_is_implicit() const
@@ -3276,7 +3406,9 @@ bool Class::is_aggregate() const
     /* ([expr.prim.lambda.closure]/1: "The closure type is not an aggregate
        type") */
     bool aggregate =
-        !is_closure() && !has_constructors() && !is_polymorphic() &&
+        !is_closure() &&
+        (!has_constructors() || record().aggregate_despite_constructors) &&
+        !is_polymorphic() &&
         (data_member_access() & ~static_cast<uint8_t>(MemberAccess::Public)) ==
             0;
     for (BaseClass base : bases())
@@ -3299,10 +3431,20 @@ Optional<bool> Class::is_nontrivial_for_calls() const
     case ClassCalls::Unsettled:
         break;
     }
+    /* (no answer, which lowering refuses: one that asked for trivial_abi is
+       not passed as its copies and destructor say) */
+    if (Declaration(*this).symbol_attributes().trivial_abi)
+        return none_value;
+    return is_nontrivially_copied();
+}
+
+Optional<bool> Class::is_nontrivially_copied() const
+{
+    const auto &stored = record();
     if (stored.nontrivial_destructor)
         return true;
     if (stored.copies_declared)
-        return false;
+        return stored.nontrivially_copied;
     if (stored.copy_constructor_declared || stored.nontrivial_copy ||
         stored.assignment_declared)
         return none_value;
@@ -3316,9 +3458,15 @@ bool Class::declares_assignment() const
 
 Optional<bool> Class::is_plain() const
 {
-    if (!record().plain_known)
+    if (record().copies == ClassCopies::Unsettled)
         return none_value;
-    return record().plain;
+    return record().copies == ClassCopies::Plain;
+}
+
+bool Class::is_trivially_copyable() const
+{
+    return record().copies == ClassCopies::Plain ||
+           record().copies == ClassCopies::Trivial;
 }
 
 Optional<bool> Class::is_default_constructible() const
@@ -3343,6 +3491,11 @@ bool Class::copies_declared() const
     return record().copies_declared;
 }
 
+bool Class::has_nontrivial_assignment() const
+{
+    return record().nontrivial_assignment;
+}
+
 bool Class::has_nontrivial_copy() const
 {
     return record().nontrivial_copy;
@@ -3363,6 +3516,40 @@ bool Class::lacks_subobject() const
     return record().lacks_subobject;
 }
 
+bool Class::is_instantiated(Explicitly &how) const
+{
+    how = Explicitly::No;
+    for (Optional<Declaration> d = *this; d;) {
+        auto of = d->as_class();
+        /* (a member class may be specialized, of a class that is not) */
+        if (of && of->explicitly() == Explicitly::Specialized)
+            return false;
+        if (of && how == Explicitly::No)
+            how = of->explicitly();
+        if (of && of->specialization())
+            return true;
+        Optional<Scope> around = d->scope();
+        d = around->owner();
+    }
+    return false;
+}
+
+Optional<Function> Class::key_function(bool later_counts) const
+{
+    Explicitly how = Explicitly::No;
+    if (!is_polymorphic() || is_instantiated(how))
+        return none_value;
+    for (Declaration d : members()) {
+        auto f = d.as_function();
+        if (!f || !f->is_virtual() || f->is_pure() ||
+            f->constexpr_kind() != ConstexprKind::None)
+            continue;
+        if (!f->is_inline() || (f->is_inline_out_of_class() && !later_counts))
+            return f;
+    }
+    return none_value;
+}
+
 bool Class::is_destroyed_elsewhere() const
 {
     auto provided = provided_destructor();
@@ -3375,7 +3562,14 @@ bool Class::is_destroyed_elsewhere() const
 
 bool Class::is_constructed_elsewhere() const
 {
-    return has_constructors() && !default_constructor_is_implicit();
+    if (!has_constructors() || !default_constructor_is_implicit())
+        return has_constructors();
+    /* (one written `= default` makes its subobjects where it is used) */
+    bool written = false;
+    for (Declaration d : members())
+        if (auto f = d.as_function(); f && f->is_constructor())
+            written |= !f->is_defaulted() && !f->is_deleted();
+    return written;
 }
 
 bool Class::has_constexpr_destructor() const
@@ -3438,17 +3632,6 @@ bool Class::primary_base_is_virtual() const
     return record().primary_virtual;
 }
 
-Optional<Class> Class::primary_virtual_base() const
-{
-    Class of = *this;
-    while (auto primary = of.primary_base()) {
-        if (of.primary_base_is_virtual())
-            return primary;
-        of = *primary;
-    }
-    return none_value;
-}
-
 uint64_t Class::nonvirtual_size() const
 {
     return record().nonvirtual_size;
@@ -3479,6 +3662,12 @@ bool Class::has_trivial_default_constructor() const
     return !record().nontrivial_default_constructor;
 }
 
+bool Class::has_trivial_default() const
+{
+    return has_trivial_default_constructor() &&
+           (default_constructor() || default_constructor_is_implicit());
+}
+
 uint64_t Class::size() const
 {
     return record().size;
@@ -3502,6 +3691,14 @@ bool DataMember::is_mutable() const
 uint8_t DataMember::bit_width() const
 {
     return record().bit_width;
+}
+
+uint32_t DataMember::declared_bit_width() const
+{
+    uint32_t width = bit_width();
+    if (width)
+        width = std::max(width, symbol_attributes().declared_width);
+    return width;
 }
 
 uint8_t DataMember::bit_shift() const
@@ -3564,8 +3761,8 @@ bool DataMember::is_pod_for_layout() const
 {
     auto inner = element_type().as_class();
     /* C++03's POD-struct has no "non-static data members of type ...
-       reference" */
-    return !element_type().as_reference() &&
+       reference".  [impl.clang]: an _Atomic type is no POD of C++03's */
+    return !element_type().as_reference() && !element_type().as_atomic() &&
            (!inner || inner->is_pod_for_layout());
 }
 
@@ -3636,17 +3833,20 @@ bool designates_lane(Expression glvalue)
 
 Optional<Expression> DataMember::default_initializer() const
 {
+    if (!record().initializer &&
+        initializer_instantiation() != Instantiation::NotBegun)
+        if (auto origin = Declaration(*this).instantiated_from())
+            return origin->as_data_member()->default_initializer();
     return handle<Expression>(*home, record().initializer);
 }
 
 Optional<Expression>
 DataMember::initializer_in(Optional<Function> constructor) const
 {
-    Optional<ExpressionIndex> bound;
+    DeclarationIndex in;
     if (constructor)
-        bound = home->bound_initializers.find(index(), constructor->index());
-    else
-        bound = home->bound_initializers.find(index());
+        in = constructor->index();
+    auto bound = kept_in(home->bound_initializers, {index(), in});
     if (bound)
         return Expression(*home, *bound);
     return default_initializer();
@@ -4151,7 +4351,8 @@ Optional<BaseUsing> Declaration::as_base_using() const
     return BaseUsing{.qualifier = Type::bound(*home, record.type),
                      .typename_ = (record.value & 1) != 0,
                      .constructors = (record.value & 2) != 0,
-                     .resolved = (record.value & 4) != 0};
+                     .resolved = (record.value & 4) != 0,
+                     .if_exists = (record.value & 8) != 0};
 }
 
 Optional<BaseUsing> LookupResult::base_using() const
@@ -4312,6 +4513,29 @@ Type Type::without_reference() const
     return *this;
 }
 
+Type Type::matrix_of(Storage &storage, Type column, uint32_t columns)
+{
+    VCHECK(!column.home || column.home == &storage);
+    CompoundTypeIndex made = storage.compound_types.intern(
+        CompoundTypeRecord{.kind = CompoundKind::Matrix,
+                           .element = column.stored_,
+                           .bound = columns});
+    return bound(storage, StoredType::compound(made));
+}
+
+Optional<Type> Type::matrix_column() const
+{
+    auto record = stored_.compound_record();
+    if (!record || home->compound_types[*record].kind != CompoundKind::Matrix)
+        return none_value;
+    return bound(*home, home->compound_types[*record].element);
+}
+
+uint32_t Type::matrix_columns() const
+{
+    return home->compound_types[*stored_.compound_record()].bound;
+}
+
 Type Type::vector_of(Storage &storage, Type element, uint32_t lanes,
                      bool extended)
 {
@@ -4446,6 +4670,19 @@ Optional<Class> Type::as_class() const
     if (!declared)
         return none_value;
     return Declaration(*home, *declared).as_class();
+}
+
+bool Type::is_narrow_pointer() const
+{
+    auto pointer = as_pointer();
+    return pointer && home->narrow_pointers &&
+           pointer->pointee().element_type().qualifiers().space ==
+               CvQualifiers::narrow;
+}
+
+bool Type::changes_width(Type other) const
+{
+    return is_narrow_pointer() != other.is_narrow_pointer();
 }
 
 Optional<PointerType> Type::compound_as_pointer() const
@@ -4906,6 +5143,25 @@ Optional<Type> Enumeration::dependent_base() const
     if (!record.dependent_base)
         return none_value;
     return Type::bound(*home, *record.dependent_base);
+}
+
+Location Enumeration::base_where() const
+{
+    return enumeration_record(*home, slot).base_where.value_or(where());
+}
+
+Optional<Enumeration::RedeclaredBase>
+Enumeration::redeclared_base(uint32_t i) const
+{
+    auto at = enumeration_record(*home, slot).redeclared_bases;
+    for (; at && i; i--)
+        at = home->redeclared_bases[*at].next;
+    if (!at)
+        return none_value;
+    const RedeclaredBaseRecord &found = home->redeclared_bases[*at];
+    return RedeclaredBase{.type = Type::bound(*home, found.type),
+                          .where = found.where,
+                          .defines = found.defines};
 }
 
 Type Enumerator::type() const

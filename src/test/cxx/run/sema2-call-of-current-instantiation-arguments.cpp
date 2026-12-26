@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.dep]/2, [temp.dep.expr]: a template-id called with an object of the
    current instantiation waits for the specialization */
 namespace ns {

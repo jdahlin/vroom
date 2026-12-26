@@ -1,7 +1,7 @@
 /* [replacement.functions]/2: <new> declares no deallocation function with
    both a size and a std::nothrow_t: a program's is an ordinary placement
    one, inline if it likes */
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 namespace std
 {
 using size_t = decltype(sizeof 0);

@@ -9,7 +9,7 @@
 
 #include "implicit-conversion-sequence.h"
 #include "../../model/index-set.h"
-#include "../../model/index-map.h"
+#include "frontend/cplusplus/hash-table.h"
 
 namespace cplusplus::sema2
 {
@@ -84,6 +84,26 @@ class UserConversionRules
     /* what a call of the conversion function `f` for `a` yields: its type and
        value category are what is read, it is no call of the program's */
     Analysed<Expression> result(Expression a, Function f);
+    /* ... its record given back (Context::give_back) once the candidate
+       it was made for is settled */
+    class Read
+    {
+      public:
+        Read(Context &context, Expression result)
+            : context(context), result(result)
+        {
+        }
+        ~Read()
+        {
+            context.give_back(result);
+        }
+        Read(const Read &) = delete;
+        Read &operator=(const Read &) = delete;
+
+      private:
+        Context &context;
+        Expression result;
+    };
     /* the type a conversion function yields, reference or not, cv apart */
     static Type yielded(Context &context, Function f);
     /* [class.conv.fct]/4: the conversion functions of `c`, and those of its
@@ -102,7 +122,7 @@ class UserConversionRules
             uint32_t count = 0;
         };
         IndexSet<DeclarationIndex> without;
-        IndexMap<Run> runs;
+        unordered_map<DeclarationIndex, Run> runs;
         OwnedArray<Declaration> declared;
     };
     Checked visible(Class c, OwnedArray<Declaration> &out,

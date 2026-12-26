@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [class.access]/4 of a defaulted constructor or assignment
    operator, and [over.match.viable] of a defaulted operator's declared
    parameter, which the implicit implementation does not replace; on

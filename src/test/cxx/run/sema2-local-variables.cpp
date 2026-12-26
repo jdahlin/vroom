@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [stmt.dcl] functions whose blocks declare variables compile and
    run (nothing reads a variable yet) */
 struct S {

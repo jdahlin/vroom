@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [stmt.break], [stmt.cont], [stmt.label], [stmt.switch],
    [expr.pre.incr] misuses, on clang's lines and with its messages */
 void outside()

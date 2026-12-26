@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -fsema2 -std=c++20 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20 -fsyntax-only */
 /* [class.default.ctor]/2.7: overload resolution to find M's default
    constructor results in an ambiguity */
 struct M { M(int = 3); M(long = 4, int = 1); };

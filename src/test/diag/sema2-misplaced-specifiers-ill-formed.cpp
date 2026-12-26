@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.fct.spec], [dcl.stc], [dcl.constinit]: each form of declaration
    refuses the specifiers its plain counterpart does */
 struct Fields {

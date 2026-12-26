@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 T7: abstract declarators ([dcl.name]) as unnamed parameters;
    accepted, as clang does */
 void a(int *, int **, int (*)[2], int &, int (*));

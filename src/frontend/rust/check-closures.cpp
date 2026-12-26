@@ -197,7 +197,7 @@ Type *Checker::check_closure(Expression *e, Type *expected)
 {
     Type *made = closure_type(e);
     ClosureType &c = *made->closure;
-    closures.append(made);
+    closures.push_back(made);
     c.has_captures = c.is_erased = false;
     c.captures = {};
     c.once = nullptr;
@@ -249,9 +249,9 @@ Type *Checker::check_closure(Expression *e, Type *expected)
             t = wanted.parameters[i];
         if (!t)
             t = types.unknown();
-        parameters.append(t);
+        parameters.push_back(t);
         check_whole_pattern(p.pattern, t);
-        destructured.append({.pattern = p.pattern});
+        destructured.push_back({.pattern = p.pattern});
     }
     c.parameters = unit.pool.list(parameters);
     c.yielded = c.resumed = types.unit_type;
@@ -359,7 +359,7 @@ class CaptureWalk
     void note(const Expression *e)
     {
         if (moves && e->is_whole() && program.needs_drop(e->type))
-            moves->moved.append(e);
+            moves->moved.push_back(e);
     }
     void value(Expression *e);
     void part(Expression *e, Use use);
@@ -479,12 +479,12 @@ void CaptureWalk::capture(Local *local, const PlaceStep *steps, uint32_t count,
         length = last_shared;
     OwnedArray<PlaceStep> kept;
     for (uint32_t i = 0; i < length; i++)
-        kept.append(steps[i]);
-    found.append({.local = local,
-                  .steps = program.unit.pool.list(kept),
-                  .use = use,
-                  .at = at,
-                  .is_unique = is_unique});
+        kept.push_back(steps[i]);
+    found.push_back({.local = local,
+                     .steps = program.unit.pool.list(kept),
+                     .use = use,
+                     .at = at,
+                     .is_unique = is_unique});
 }
 
 /* how many steps two places have in common */
@@ -540,7 +540,7 @@ void CaptureWalk::append_capture(const Capture &added,
     }
     captures.resize(kept);
     at = std::min(at, kept);
-    captures.append(whole);
+    captures.push_back(whole);
     for (size_t i = kept; i > at; i--)
         captures[i] = captures[i - 1];
     captures[at] = whole;
@@ -559,16 +559,16 @@ Local *place_of(Program &program, const Expression &e, uint32_t peeled,
     if (!local)
         return nullptr;
     if (is_part)
-        steps.append({.is_dereference = e.kind != Expression::Kind::Field,
-                      .field = e.field,
-                      .type = e.type});
+        steps.push_back({.is_dereference = e.kind != Expression::Kind::Field,
+                         .field = e.field,
+                         .type = e.type});
     Type *t = TypeTable::known(e.type);
     for (uint32_t i = 0; i < peeled; i++) {
         if (program.is_box(*t))
             t = TypeTable::known(t->arguments[0]);
         else
             t = TypeTable::known(t->element);
-        steps.append({.is_dereference = true, .type = t});
+        steps.push_back({.is_dereference = true, .type = t});
     }
     return local;
 }
@@ -582,7 +582,7 @@ bool CaptureWalk::leaves_part(Type *t,
     for (const Pattern *p : patterns) {
         if (p->kind == Pattern::Kind::Or) {
             for (const Pattern *alternative : p->alternatives)
-                parts.append(alternative);
+                parts.push_back(alternative);
             continue;
         }
         if (p->kind == Pattern::Kind::Binding && p->binds_reference &&
@@ -593,7 +593,7 @@ bool CaptureWalk::leaves_part(Type *t,
             return false;
         is_enum = is_enum || (p->variant && t->adt->is_enum);
         if (p->kind != Pattern::Kind::Wildcard)
-            parts.append(p);
+            parts.push_back(p);
     }
     if (parts.empty())
         return program.needs_drop(t);
@@ -610,7 +610,7 @@ bool CaptureWalk::leaves_part(Type *t,
                 return false;
             for (const FieldPattern &f : p->fields)
                 if (f.position == i)
-                    fields.append(f.pattern);
+                    fields.push_back(f.pattern);
         }
         Type *field = nullptr;
         if (t->is(Type::Kind::Adt))
@@ -763,9 +763,9 @@ Use CaptureWalk::pattern_use(const Pattern *p)
 void CaptureWalk::condition_pattern(Expression *matched, const Pattern *p)
 {
     if (moves)
-        moves->matched.append({.value = matched, .pattern = p});
+        moves->matched.push_back({.value = matched, .pattern = p});
     OwnedArray<const Pattern *> patterns;
-    patterns.append(p);
+    patterns.push_back(p);
     capture_matched(matched, patterns);
 }
 
@@ -816,9 +816,9 @@ void CaptureWalk::capture_parts(Local *local, OwnedArray<PlaceStep> &steps,
             of = program.field_type(t, t->adt->variants[0], f.position);
         else
             of = t->arguments[f.position];
-        steps.append({.field = f.position, .type = of});
+        steps.push_back({.field = f.position, .type = of});
         capture_parts(local, steps, f.pattern, at);
-        steps.resize(steps.size() - 1);
+        steps.pop_back();
     }
 }
 
@@ -839,10 +839,10 @@ void CaptureWalk::capture_matched(Expression *matched,
         return;
     if (local && use != Use::Move && !closure->closure->expression->is_move) {
         if (!is_own(*local))
-            parted.append({.local = local,
-                           .steps = program.unit.pool.list(steps),
-                           .use = use,
-                           .at = matched->at});
+            parted.push_back({.local = local,
+                              .steps = program.unit.pool.list(steps),
+                              .use = use,
+                              .at = matched->at});
         for (const Pattern *p : patterns)
             capture_parts(local, steps, p, matched->at);
         return;
@@ -894,7 +894,7 @@ void CaptureWalk::value(Expression *e)
                 use = Use::Read;
             capture(c.local, c.steps.items, c.steps.count, use, c.at);
             if (moves && !c.is_reference && program.needs_drop(c.type))
-                moves->captured.append({.capture = &c, .at = e->at});
+                moves->captured.push_back({.capture = &c, .at = e->at});
         }
         return;
     case Expression::Kind::Borrow:
@@ -962,9 +962,9 @@ void CaptureWalk::value(Expression *e)
     case Expression::Kind::Match: {
         OwnedArray<const Pattern *> patterns;
         for (const Arm &arm : e->arms) {
-            patterns.append(arm.pattern);
+            patterns.push_back(arm.pattern);
             if (moves)
-                moves->matched.append(
+                moves->matched.push_back(
                     {.value = e->left, .pattern = arm.pattern});
             if (arm.guard)
                 value(arm.guard);
@@ -978,7 +978,7 @@ void CaptureWalk::value(Expression *e)
         if (!e->left || !is_place(e->left))
             break;
         if (moves)
-            moves->bases.append(e);
+            moves->bases.push_back(e);
         else
             require_base(*e);
         place(e->left, Use::Move);
@@ -1082,11 +1082,11 @@ void CaptureWalk::run()
     if (holds_itself && body && !body->function->opaques.empty()) {
         program.unit.error(body->function->result->at, "E0720",
                            "cannot resolve opaque type");
-        captures.resize(0);
+        captures.clear();
     } else if (holds_itself) {
         program.unit.error(c.expression->at, "E0308",
                            "mismatched types: a closure type of infinite size");
-        captures.resize(0);
+        captures.clear();
     }
     c.captures = program.unit.pool.list(captures);
     c.has_captures = true;
@@ -1106,10 +1106,10 @@ List<Capture> Program::captures_of_once(const Type *closure,
 {
     OwnedArray<Capture> all;
     for (const Capture &capture : closure->closure->captures)
-        all.append(capture);
+        all.push_back(capture);
     for (const Capture &capture : made.captures)
         if (capture.local->closure == closure)
-            all.append(capture);
+            all.push_back(capture);
     return unit.pool.list(all);
 }
 

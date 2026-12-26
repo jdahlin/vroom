@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [over.match.class.deduct]/1: the aggregate deduction candidate of a
    designated-initializer-list, and of a class whose bases are a trailing pack
    (deduced by an earlier element, it may have more than the list) */

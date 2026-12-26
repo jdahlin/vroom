@@ -8,6 +8,8 @@
  * time, relative to the context's directory (as_include_directory_set) unless the path is absolute.
  * as_data_relocation_type is thread-local state that carries an x86 sym@MOD relocation type from the
  * operand parser to as_value_emit.  Bad operands fail the assembly through as_error_report. */
+#include "common/bytes.h"
+#include "common/format.h"
 #include "port/strings.h"
 #include "common/int128.h"
 #include <array>
@@ -53,8 +55,7 @@ VPRIV int value_emit(as::Context *a, int size, as::Value *v)
             if (x < lo || x > hi)
                 return as::error_report(a, "out of range literal value");
         }
-        for (int i = 0; i < size; i++)
-            p[i] = static_cast<uint8_t>(static_cast<uint64_t>(x) >> 8 * i);
+        common::bytes_store(p, static_cast<uint64_t>(x), size);
         return 0;
     }
     memset(p, 0, static_cast<size_t>(size));
@@ -108,13 +109,7 @@ VPRIV int directive_octa(as::Context *a, const char *p, const char *e)
             const char *s = p += 2;
             while (p < e &&
                    as::char_is_hex_digit(static_cast<unsigned char>(*p))) {
-                x = x * 16 +
-                    static_cast<unsigned>(
-                        as::char_is_digit(static_cast<unsigned char>(*p))
-                            ? *p - '0'
-                            : as::char_to_lower(
-                                  static_cast<unsigned char>(*p)) -
-                                  'a' + 10);
+                x = x * 16 + static_cast<unsigned>(common::hex_digit_value(*p));
                 p++;
             }
             if (p == s)
@@ -128,8 +123,7 @@ VPRIV int directive_octa(as::Context *a, const char *p, const char *e)
             x = -x;
         obj::elf_data(a->object, a->fragment_current);
         uint8_t *q = obj::elf_grow(a->object, a->fragment_current, 16);
-        for (int i = 0; i < 16; i++)
-            q[i] = static_cast<uint8_t>(x >> 8 * i);
+        common::bytes_store(q, x, 16);
         p = as::whitespace_skip(p, e);
         if (p >= e)
             break;
@@ -408,12 +402,7 @@ VPRIV int string_parse(as::Context *a, const char **pp, const char *e,
                 int v = 0;
                 while (p < e &&
                        as::char_is_hex_digit(static_cast<unsigned char>(*p))) {
-                    v = v * 16 +
-                        (as::char_is_digit(static_cast<unsigned char>(*p))
-                             ? *p - '0'
-                             : as::char_to_lower(
-                                   static_cast<unsigned char>(*p)) -
-                                   'a' + 10);
+                    v = v * 16 + common::hex_digit_value(*p);
                     p++;
                 }
                 c = static_cast<char>(v);
@@ -904,8 +893,8 @@ VPRIV int directive_fill(as::Context *a, const char *p, const char *e)
     for (int64_t i = 0; i < n; i++) {
         uint8_t *q = obj::elf_grow(a->object, a->fragment_current,
                                    static_cast<size_t>(size));
-        for (int k = 0; k < size; k++)
-            q[k] = static_cast<uint8_t>(static_cast<uint64_t>(val) >> 8 * k);
+        common::bytes_store(q, static_cast<uint64_t>(val),
+                            static_cast<int>(size));
     }
     return 0;
 }

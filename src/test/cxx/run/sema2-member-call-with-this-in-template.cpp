@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.dep]/2: a member function template of another object called with
    `this` in a template waits for the specialization */
 void *operator new(decltype(sizeof 0), void *p) noexcept

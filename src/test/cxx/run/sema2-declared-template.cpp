@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.class], [temp.inst]/2: specializations of a template declared
    only are incomplete types; one defined later is instantiated where it
    is needed complete */

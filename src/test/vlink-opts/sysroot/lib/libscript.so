@@ -1,0 +1,2 @@
+/* an absolute name in a script below --sysroot is below it */
+GROUP ( /lib/libbelow.a )

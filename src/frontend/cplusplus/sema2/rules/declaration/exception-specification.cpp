@@ -10,6 +10,7 @@
  * (C++20 has no dynamic-exception-specification; [diff.cpp17.except]/1
  * removed throw ( ), which clang still takes as noexcept(true) [impl.clang])
  */
+#include "../class/deferred-members.h"
 #include "../template/unexpanded-packs.h"
 #include "declarations.h"
 #include "../expression/expressions.h"
@@ -50,6 +51,13 @@ void DeclarationRules::dynamic_exceptions(SyntaxElement written,
                 LogicalExpression(one.type, true, *thrown, potentially);
         thrown = potentially;
     }
+    /* (a potentially throwing function: its definition, which calls
+       std::unexpected, is refused by unexpected_exceptions) */
+    if (context.has(LanguageFeature::DynamicExceptionSpecifications)) {
+        list.noexcept_written = true;
+        list.dynamic_exceptions = true;
+        return;
+    }
     if (thrown)
         list.exception =
             context.exception_specification({.state = ExceptionState::Dependent,
@@ -59,13 +67,26 @@ void DeclarationRules::dynamic_exceptions(SyntaxElement written,
                        "specifications");
 }
 
+/* [diff.cpp14.except]/1: before C++17 a function calls std::unexpected for
+   an exception its dynamic-exception-specification does not allow */
+Checked DeclarationRules::unexpected_exceptions(Location at,
+                                                const FunctionParameters &list)
+{
+    if (!list.dynamic_exceptions)
+        return done;
+    return context.not_yet(at, "except.spec",
+                           "a definition with a dynamic exception "
+                           "specification that names types");
+}
+
 /* [except.spec]/2: "The noexcept-specifier noexcept without a
    constant-expression is equivalent to the noexcept-specifier
    noexcept(true)."  [class.mem]/6: of a member function, a complete-class
    context */
 Checked DeclarationRules::noexcept_specifier(SyntaxElement written,
                                              FunctionParameters &list,
-                                             bool declares)
+                                             bool declares,
+                                             DeclaratorPlace place)
 {
     list.noexcept_written = true;
     /* (noexcept alone; [diff.cpp17.except]/1: throw ( ), which clang still
@@ -78,21 +99,21 @@ Checked DeclarationRules::noexcept_specifier(SyntaxElement written,
     Scope region = *context.parameter_list(list).declarator_scope();
     Optional<Type> object;
     if (declares)
-        object = declarator_object(list);
-    if (declares && declarator_of != DeclaratorOf::Other &&
-        declarator_of != DeclaratorOf::Typedef && pending_exceptions) {
+        object = declarator_object(list, place);
+    if (declares && place.of != DeclaratorOf::Other &&
+        place.of != DeclaratorOf::Parameter &&
+        place.of != DeclaratorOf::Typedef && place.deferred) {
         list.exception = context.exception_specification({});
-        pending_exceptions->append({.specification = *list.exception,
-                                    .argument = argument,
-                                    .parameters = region,
-                                    .object = object,
-                                    .id = {},
-                                    .earlier = none_value,
-                                    .later = {}});
+        place.deferred->await({.specification = *list.exception,
+                               .argument = argument,
+                               .parameters = region,
+                               .object = object,
+                               .id = {},
+                               .earlier = none_value,
+                               .later = {}});
         return done;
     }
     DeclaratorScope in(context, region, object);
-    Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Other);
     /* [temp.deduct]/8: no part of the template's immediate context */
     Restore<bool> signature(context.collecting_obligations, false);
     /* (instantiated when needed, [temp.inst]/15: no check is kept) */
@@ -187,25 +208,6 @@ void DeclarationRules::declared_explicit(Function declared,
         declared.explicit_if(context, *specifiers.explicit_condition);
     else if (specifiers.explicit_ && !specifiers.explicit_false)
         declared.mark_explicit(context);
-}
-
-/* [class.mem]/6: each a recovery point, as the members' bodies */
-void DeclarationRules::deferred_exceptions(
-    const OwnedArray<DeferredException> &deferred)
-{
-    for (const DeferredException &pending : deferred) {
-        DeclaratorScope in(context, pending.parameters, pending.object);
-        ExceptionSpecification known;
-        if (auto found = exception_specification(pending.argument))
-            known = *found;
-        else
-            known.state = failed_exception(found.failure());
-        context.set_exception_specification(pending.specification, known);
-        if (pending.earlier)
-            (void)same_exception_specification(
-                pending.id, *pending.earlier,
-                context.parameter_list(pending.later));
-    }
 }
 
 ExceptionState failed_exception(Failed failed)

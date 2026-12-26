@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-requires: os!=windows */
 /* sema2: [abi:expressions], [impl.clang]: a dependent call's qualified name
    that lookup found one function of is that function in the signature (L_Z),

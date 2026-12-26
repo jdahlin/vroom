@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [temp.deduct.type]/9: a template argument list with an expansion that is not the last argument is a non-deduced context */
 template <class A> struct Z {};
 template <class T, class... U> struct Z<U..., T> {};

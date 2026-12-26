@@ -1,5 +1,4 @@
 // std: c++20
-/* cxx-run-flags: -fsema2 */
 /* [basic.fundamental]: both words of a 128-bit constant survive what is
    evaluated between a value and its use: another wide operand, a
    destructor, a statement, an assignment's right side */

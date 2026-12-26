@@ -234,7 +234,12 @@ Substituted<Type> Substitution::type(Type pattern)
         if (!*pointee || (*pointee)->as_reference() ||
             of_object_function(**pointee))
             return invalid();
-        return made(context.pointer_to(**pointee).qualified(cv));
+        Type pointer_made = context.pointer_to(**pointee);
+        if (unqualified.is_narrow_pointer() &&
+            !pointer_made.is_narrow_pointer())
+            return context.not_yet(point, "ext:microsoft_calling_convention",
+                                   "a __ptr32 pointer to this type");
+        return made(pointer_made.qualified(cv));
     }
     if (unqualified.is_dependent_bit_int())
         return bit_int_type_of(unqualified, cv);
@@ -497,8 +502,7 @@ Analysed<Class> Substitution::object_class_member(Location at,
     if (auto c = type.as_class()) {
         if (Checked complete = TemplateRules(context).complete(*c); !complete)
             return complete.failure();
-        auto found =
-            MemberLookupRules(context).lookup(*c, name, SyntaxElement());
+        auto found = MemberLookupRules(context).lookup(*c, name, at);
         if (!found)
             return found.failure();
         if (auto first = found->found.first()) {
@@ -530,7 +534,7 @@ Substituted<TemplateArgument> Substitution::dependent_template(Type named,
     if (Checked complete = TemplateRules(context).complete(*c); !complete)
         return complete.failure();
     auto found = QualifiedNameRules(context).lookup(
-        QualifiedRegion::of_class(*c), parts->name, SyntaxElement());
+        QualifiedRegion::of_class(*c), parts->name, point);
     if (!found)
         return found.failure();
     Optional<Template> of;
@@ -578,7 +582,7 @@ Substituted<Type> Substitution::member_type(Type written)
     if (Checked complete = TemplateRules(context).complete(*c); !complete)
         return complete.failure();
     auto found = QualifiedNameRules(context).lookup(
-        QualifiedRegion::of_class(*c), parts->name, SyntaxElement());
+        QualifiedRegion::of_class(*c), parts->name, point);
     if (!found)
         return found.failure();
     Optional<Declaration> first = found->first();
@@ -596,7 +600,7 @@ Substituted<Type> Substitution::member_type(Type written)
        substitution process.": a member the substitution's context may not
        name makes the type invalid (reported by none of this; the trap
        keeps the access rule's message out) */
-    if (diagnoses_access && !context.is_trapping()) {
+    if (diagnoses_failures && !context.is_trapping()) {
         if (Checked checked =
                 AccessRules(context).accessible_found(point, *found);
             !checked)
@@ -711,7 +715,12 @@ Substituted<Type> Substitution::specialization_type(SpecializationIndex written)
     Template of = *from.as_template();
     /* (a template template-parameter is no member of the class whose
        constructor's head declares it) */
-    if (!of.parameter_position())
+    /* (a member alias template kept as written in a deduction guide of its
+       class, whose parameters are the guide's) */
+    bool of_guide = outside_of && outside_of->named.is_dependent() &&
+                    of.templated() == DeclarationKind::TypeAlias &&
+                    within_outside(from);
+    if (!of.parameter_position() && !of_guide)
         of = *declaration(from)->as_template();
     /* [temp.arg.template]: a template template-parameter's argument */
     Optional<Template> named;
@@ -765,6 +774,22 @@ Substituted<Type> Substitution::specialization_type(SpecializationIndex written)
     return template_type(of, given);
 }
 
+Optional<Specialization> Substitution::guided_class(Template of) const
+{
+    auto owner = of.scope().owner();
+    if (!owner || !owner->as_class() || !owner->as_class()->is_pattern())
+        return none_value;
+    auto class_template = owner->as_class()->class_template();
+    if (!class_template || class_template->depth() != depth ||
+        !arguments.size())
+        return none_value;
+    OwnedArray<TemplateArgument> given;
+    for (uint32_t i = 0; i < arguments.size(); i++)
+        given.append(arguments[i]);
+    return context.elements(
+        Specializations(context).pack({given.data(), given.size()}));
+}
+
 Substituted<Type>
 Substitution::template_type(Template of, ScratchFrame<TemplateArgument> &given)
 {
@@ -800,8 +825,8 @@ Substitution::template_type(Template of, ScratchFrame<TemplateArgument> &given)
                 return invalid();
         }
         AliasAlignment named;
-        auto aliased =
-            TemplateRules(context).aliased_type(of, given.span(), point, named);
+        auto aliased = TemplateRules(context).aliased_type(
+            of, given.span(), point, named, guided_class(of));
         if (aliased && *aliased)
             if (Checked reached = reached_alias(named); !reached)
                 return reached.failure();
@@ -814,6 +839,16 @@ Substitution::template_type(Template of, ScratchFrame<TemplateArgument> &given)
        dependent, [temp.dep.type]/9.6) */
     if (TemplateRules(context).is_dependent(of, given))
         return made(TemplateRules(context).dependent_class(of, given.span()));
+    /* [temp.names]/7, [temp.deduct]/8: a class template whose constraints
+       the arguments do not satisfy names no type */
+    if (!diagnoses_failures) {
+        auto holds = TemplateRules(context).satisfies_constraints(
+            of, given.span(), point);
+        if (!holds)
+            return holds.failure();
+        if (!*holds)
+            return invalid();
+    }
     auto instance =
         TemplateRules(context).class_specialization(of, given.span(), point);
     if (!instance)
@@ -832,14 +867,24 @@ Substituted<FunctionParameters> Substitution::parameters(Function pattern)
         uint32_t of_this = 0;
         {
             ScratchFrame<Type> types(context.scratch);
+            mixed = false;
             auto valid = expand_parameter(parameter.type, types);
             if (!valid)
                 return valid.failure();
-            if (!*valid)
+            /* (an expansion of a pack of the class and one of its member
+               template: kept as written, both substituted with the
+               template's arguments) */
+            if (!*valid && mixed) {
+                mixed = false;
+                parameter_types.append(parameter.type);
+                of_this = 1;
+            } else if (!*valid) {
                 return Optional<FunctionParameters>();
-            for (Type type : types) {
-                parameter_types.append(type);
-                of_this++;
+            } else {
+                for (Type type : types) {
+                    parameter_types.append(type);
+                    of_this++;
+                }
             }
         }
         for (uint32_t i = parameter_types.size() - of_this;
@@ -878,6 +923,7 @@ Substituted<Type> Substitution::function_type(FunctionType pattern)
     if ((*returns)->as_array() || (*returns)->as_function_type())
         return invalid();
     ScratchFrame<Type> parameters(context.scratch);
+    Restore<bool> of_this(array_adjusted, false);
     for (Type parameter : pattern.parameter_types()) {
         auto valid = expand_parameter(parameter, parameters);
         if (!valid)
@@ -912,6 +958,9 @@ Substituted<Type> Substitution::function_type(FunctionType pattern)
             list, {.type = parameter, .where = point, .name = none_value});
     Type built = context.function_type(**returns, list);
     context.drop_parameters(list);
+    context.written_as(pattern, *built.as_function_type());
+    if (array_adjusted)
+        context.parameters_written_apart(*built.as_function_type());
     return made(built);
 }
 
@@ -996,6 +1045,7 @@ Substituted<Type> Substitution::parameter_type(Type pattern)
     if ((*substituted)->is_void())
         return invalid();
     /* [dcl.fct]/5: an argument's array or function type, adjusted */
+    array_adjusted = array_adjusted || (*substituted)->as_array();
     return made(context.adjusted_parameter(**substituted));
 }
 

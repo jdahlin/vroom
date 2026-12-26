@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.base.init]/9, [class.default.ctor]/2 and [class.copy.assign]/7
    decided by one rule per subobject (rules/class/special-members.cpp):
    a written constructor that leaves a reference, a const member or a

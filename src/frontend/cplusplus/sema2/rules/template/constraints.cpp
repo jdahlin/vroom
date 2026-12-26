@@ -20,8 +20,10 @@
  */
 
 #include "port/stack-guard.h"
+#include "../class/access.h"
 #include "templates.h"
 #include "constraint-order.h"
+#include "../class/access.h"
 #include "../overload/overloaded-address.h"
 #include "../expression/decltype-operand.h"
 #include "../expression/decltype-type.h"
@@ -133,7 +135,8 @@ Analysed<bool> TemplateRules::satisfies(Function f, Location at)
     EnteredScope member(context, made->members());
     uint32_t errors = context.errors();
     uint32_t diagnosed = context.constraint_failures.on_diagnosed;
-    auto result = substitution.satisfied(*constraint);
+    Diagnostics::Question satisfaction(context);
+    auto result = satisfaction.settled(substitution.satisfied(*constraint));
     if (!result && context.errors() != errors)
         context.note(at,
                      "while checking constraint satisfaction for function "
@@ -422,7 +425,8 @@ Analysed<Satisfaction> TemplateRules::constraint_satisfied(
         enclosed = *within;
     (void)enclose(enclosed, substitution);
     uint32_t diagnosed = context.constraint_failures.on_diagnosed;
-    auto result = substitution.satisfied(constraint);
+    Diagnostics::Question satisfaction(context);
+    auto result = satisfaction.settled(substitution.satisfied(constraint));
     context.active_constraints.truncate(context.active_constraints.size() - 1);
     /* (nor an answer an error before gave) */
     if (result && !member &&
@@ -457,13 +461,17 @@ Substitution::partly_invalid_concept(Expression constraint)
             concept_.parameter(i).pack)
             return Optional<Satisfaction>();
         used_invalid = false;
+        Diagnostics::Trap trap(context);
         auto argument = substituted_argument(given, ArgumentMatching::Matched);
-        if (!argument)
-            return argument.failure();
-        if (*argument && !used_invalid) {
+        if (argument && *argument && !used_invalid) {
             made.append(**argument);
             continue;
         }
+        if (!argument &&
+            (argument.failure().why != Failure::Diagnosed || !trap.sprung()))
+            return argument.failure();
+        if (!argument)
+            trap.answered();
         invalid_here |= uint64_t{1} << i;
         made.append(TemplateArgument::of_type(
             Type::fundamental(FundamentalType::Void)));
@@ -482,6 +490,9 @@ Substitution::partly_invalid_concept(Expression constraint)
 
 Analysed<Satisfaction> Substitution::satisfied(Expression constraint)
 {
+    /* (access is part of the answer, also where a base-specifier's names are
+       checked later) */
+    ImmediateAccess immediate(context);
     if (auto parts = connective(constraint)) {
         /* [temp.constr.op]/2: "To determine if a conjunction is
            satisfied, the satisfaction of the first operand is checked.
@@ -559,6 +570,10 @@ Analysed<Satisfaction> Substitution::satisfied(Expression constraint)
             "substitution into constraint expression resulted in a "
             "non-constant expression");
         initialization.explain_not_constant(*value, type);
+        /* ([impl.clang]: the requires-expression around a nested-requirement
+           is false all the same) */
+        if (in_nested_requirement)
+            return Satisfaction::Unsatisfied;
         return failed;
     }
     if (!(**constant == ConstantValue{}))
@@ -794,6 +809,7 @@ Substitution::nested_requirement(Expression pattern,
 {
     Expression constraint = pattern.requirement_expression();
     Restore<bool> waiting(may_wait, true);
+    Restore<bool> nested(in_nested_requirement, true);
     auto held = satisfied(constraint);
     if (!held || !holds(*held) || !rebuilt)
         return held;
@@ -850,6 +866,8 @@ Analysed<Satisfaction>
 Substitution::requirement(Expression pattern,
                           Optional<RebuiltRequires &> rebuilt)
 {
+    if (!AccessRules(context).requirement_allowed(pattern))
+        return Satisfaction::Unsatisfied;
     switch (pattern.requirement_kind()) {
     /* [expr.prim.req.type]/1: "The enclosing requires-expression will
        evaluate to false if substitution of template arguments fails." */
@@ -1030,6 +1048,23 @@ Checked TemplateRules::parameter_constraints_hold(
                                    "template-parameter that names an "
                                    "enclosing template's parameter");
     return constraints_hold(parameter, arguments.span(), at);
+}
+
+Analysed<bool> TemplateRules::satisfies_constraints(
+    Template of, CheckedSpan<const TemplateArgument> arguments, Location at)
+{
+    Optional<Expression> constraint = origin(of).constraint();
+    if (!constraint)
+        return true;
+    /* (kept: the evaluation may grow the caller's scratch frame) */
+    OwnedArray<TemplateArgument> kept;
+    for (TemplateArgument argument : arguments)
+        kept.append(argument);
+    auto satisfied =
+        constraint_satisfied(*constraint, of, {kept.data(), kept.size()}, at);
+    if (!satisfied)
+        return satisfied.failure();
+    return holds(*satisfied);
 }
 
 Checked TemplateRules::constraints_hold(

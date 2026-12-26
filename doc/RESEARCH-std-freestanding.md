@@ -69,6 +69,11 @@ What stays banned, and why:
     link: use `operator[]`, `find`, `starts_with`, `remove_prefix`.  Include
     it where it is used: Apple's libc++ only declares it elsewhere.
 
+14. `<variant>`: a value that is one of several kinds
+    (`sema2/lower/symbol-name.h`: Itanium's mangler or Microsoft's).  It
+    never allocates.  `std::get` and `visit` throw `bad_variant_access`,
+    which needs the C++ library at the link: use `get_if`.
+
 C++23's `std::byteswap` (in `<bit>`) replaces `__builtin_bswap*`; v++
 compiles it against libc++.  Not allowed yet: `<span>` (v++ parses it
 since 2026-12; `CheckedSpan` checks its index, span does not),
@@ -77,9 +82,7 @@ since 2026-12; `CheckedSpan` checks its index, span does not),
 would be harmless).
 
 Banned: `<vector>`, `<string>`, `<map>`, `<set>`,
-`<unordered_*>`, `<memory>`, `<functional>`, `<variant>` (not
-allocating, but it wants exceptions for `bad_variant_access`), `<iostream>` and
-the streams, `<regex>`, `<filesystem>`, `<thread>`, `<mutex>`, `<chrono>`,
+`<unordered_*>`, `<memory>`, `<functional>`, `<iostream>` and the streams, `<regex>`, `<filesystem>`, `<thread>`, `<mutex>`, `<chrono>`,
 `<coroutine>`, `<stdexcept>`, and `<cstdio>`-style wrappers of C
 headers (use `<stdio.h>`).
 

@@ -28,6 +28,17 @@ const char *or_text(const char *value, const char *fallback)
     return fallback;
 }
 
+/* BUG or WHY, and @STAGE when it names one */
+const char *describe_xfail(const DirectiveXfail *xfail)
+{
+    if (!xfail)
+        return "none";
+    const char *reason = or_text(xfail->bug, xfail->why);
+    if (!xfail->stage)
+        return reason;
+    return text_format("%s@%s", reason, xfail->stage);
+}
+
 char *describe(const DirectiveSpec &spec)
 {
     const Host h = {
@@ -35,7 +46,7 @@ char *describe(const DirectiveSpec &spec)
     const Options at2 = {.level = "-O2"};
     const Options at0 = {.level = "-O0"};
     char *text = text_format("kind=%s\ntags=", or_text(spec.kind, ""));
-    for (int i = 0; i < spec.tags.n; i++) {
+    for (int i = 0; i < std::ssize(spec.tags); i++) {
         const char *comma = ",";
         if (!i)
             comma = "";
@@ -43,7 +54,7 @@ char *describe(const DirectiveSpec &spec)
     }
     text = text_format("%s\nrows=%d\n", text, spec.rows());
     for (int r = 0; r < spec.rows() || r == 0; r++) {
-        Array<char *> flags;
+        common::vector<char *> flags;
         directive_row_flags(spec, r, &flags);
         text = text_format("%scase%s:", text, directive_row_suffix(spec, r));
         for (char *f : flags)
@@ -52,10 +63,9 @@ char *describe(const DirectiveSpec &spec)
     }
     char *unmet = directive_unmet(spec, h, at2);
     text = text_format("%sunmet=%s\n", text, or_text(unmet, "none"));
-    const char *x2 = directive_xfail(spec, h, at2);
-    const char *x0 = directive_xfail(spec, h, at0);
     return text_format("%sxfail-O2=%s\nxfail-O0=%s\n", text,
-                       or_text(x2, "none"), or_text(x0, "none"));
+                       describe_xfail(directive_xfail(spec, h, at2)),
+                       describe_xfail(directive_xfail(spec, h, at0)));
 }
 
 char *judge(void *context, const Instance &instance)

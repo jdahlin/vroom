@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: asm statements clang rejects */
 struct Bits { int f : 3; };
 const int k = 1;

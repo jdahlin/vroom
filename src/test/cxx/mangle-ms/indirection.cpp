@@ -5,11 +5,11 @@ void e(const int&) {}
 void f(int&&) {}
 void g(int*, int*) {}
 
-// MSVC: ?a@@YAXPEAH@Z
-// MSVC: ?b@@YAXPEBH@Z
-// MSVC: ?d@@YAXAEAH@Z
-// MSVC: ?e@@YAXAEBH@Z
-// MSVC: ?f@@YAX$$QEAH@Z
-// MSVC: ?g@@YAXPEAH0@Z
+// MANGLE: ?a@@YAXPEAH@Z
+// MANGLE: ?b@@YAXPEBH@Z
+// MANGLE: ?d@@YAXAEAH@Z
+// MANGLE: ?e@@YAXAEBH@Z
+// MANGLE: ?f@@YAX$$QEAH@Z
+// MANGLE: ?g@@YAXPEAH0@Z
 void repeated(bool, bool, int*, int*) {}
-// MSVC: ?repeated@@YAX_N0PEAH1@Z
+// MANGLE: ?repeated@@YAX_N0PEAH1@Z

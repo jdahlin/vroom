@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 T5: references the standard forbids, on clang's lines */
 int x = 1;
 const int cx = 2;

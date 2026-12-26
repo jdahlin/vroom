@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2 T14: [abi:mangling-type] of compound types: pointers, references,
    arrays, functions, cv-qualifiers and the substitutions between them;
    each function is defined, its symbol checked against clang's (the

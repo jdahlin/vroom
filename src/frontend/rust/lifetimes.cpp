@@ -151,7 +151,7 @@ void LifetimeCheck::named(const Lifetime &one, const Declared *in)
 {
     if (unit.is_named(one.name, "static")) {
         if (candidates)
-            candidates->append({.name = one.name});
+            candidates->push_back({.name = one.name});
         return;
     }
     bool is_beyond = false, is_inside = candidates_in != nullptr;
@@ -166,7 +166,7 @@ void LifetimeCheck::named(const Lifetime &one, const Declared *in)
                            "`impl Trait` cannot capture higher-ranked "
                            "lifetime from outer `impl Trait`");
             if (candidates && !(is_inside && around->is_binder))
-                candidates->append({.name = one.name});
+                candidates->push_back({.name = one.name});
             return;
         }
     }
@@ -180,7 +180,7 @@ void LifetimeCheck::left_out(Location at, const char *how_written)
     case LeftOut::Any:
     case LeftOut::AnyButIn:
         if (candidates)
-            candidates->append({.number = ++own});
+            candidates->push_back({.number = ++own});
         break;
     case LeftOut::Missing:
         if (is_result) {
@@ -225,7 +225,7 @@ void LifetimeCheck::in_path(const PathSegment &s, uint32_t missing)
     switch (how) {
     case LeftOut::Any:
         for (uint32_t i = 0; i < missing && candidates; i++)
-            candidates->append({.number = ++own});
+            candidates->push_back({.number = ++own});
         break;
     case LeftOut::Implicit:
         implicit(s.at);
@@ -395,7 +395,7 @@ void LifetimeCheck::bound(const Path &p, const Declared *in)
         OwnedArray<Lifetime> given;
         for (const List<Lifetime> *some : {&s.lifetimes, &b.lifetimes})
             for (const Lifetime &one : *some)
-                given.append(one);
+                given.push_back(one);
         require_bound(p.binder, s.arguments, unit.pool.list(given), *b.type,
                       "E0582", b.name);
     }
@@ -604,7 +604,7 @@ void LifetimeCheck::generics(const Generics &all, const Declared &in)
 static void references_in(const TypeSyntax &t, OwnedArray<Lifetime> &out)
 {
     if (t.kind == TypeSyntax::Kind::Reference)
-        out.append(t.lifetime);
+        out.push_back(t.lifetime);
     if (t.element)
         references_in(*t.element, out);
     for (const TypeSyntax *element : t.elements)
@@ -650,7 +650,7 @@ void LifetimeCheck::function(const Function &f, const Declared *outer)
         type(*f.parameters[i].type, &in);
         if (i || !f.has_self)
             continue;
-        found.resize(0);
+        found.clear();
         references_in(*f.parameters[0].type, of_self);
     }
     candidates = nullptr;
@@ -659,12 +659,12 @@ void LifetimeCheck::function(const Function &f, const Declared *outer)
     if (!f.result)
         return;
     if (!of_self.empty())
-        found.resize(0);
+        found.clear();
     for (const Lifetime &one : of_self) {
         Candidate made{.name = one.name};
         if (!one.name || unit.is_named(one.name, "_"))
             made = {.number = ++own};
-        found.append(made);
+        found.push_back(made);
     }
     result_of(*f.result, &in, found);
 }
@@ -807,7 +807,7 @@ void LifetimeCheck::body(const FlowBody &of,
     OwnedArray<LifetimeParameter> bound;
     for (const Expression *e : all)
         for (const LifetimeParameter &p : e->binder)
-            bound.append(p);
+            bound.push_back(p);
     const Declared outer{.names = *of_item};
     const Declared in{.names = *of_function, .outer = &outer};
     const List<LifetimeParameter> binders{.items = bound.data(),

@@ -10,14 +10,14 @@ int **pp;
 int * volatile pv;
 const volatile int *pointee;
 
-// MSVC: ?ret@@YAPEAHXZ
-// MSVC: ?ref@@YAAEAHAEAH@Z
-// MSVC: ?ptrptr@@YAXPEAPEAH@Z
-// MSVC: ?cvptr@@YAXPEBQEAH@Z
-// MSVC: ?refs@@YAXAEAPEAHAEAPEBH@Z
-// MSVC: ?p@@3PEAHEA
-// MSVC: ?q@@3PEBHEB
-// MSVC: ?pc@@3QEAHEA
-// MSVC: ?pp@@3PEAPEAHEA
-// MSVC: ?pv@@3REAHEA
-// MSVC: ?pointee@@3PEDHED
+// MANGLE: ?ret@@YAPEAHXZ
+// MANGLE: ?ref@@YAAEAHAEAH@Z
+// MANGLE: ?ptrptr@@YAXPEAPEAH@Z
+// MANGLE: ?cvptr@@YAXPEBQEAH@Z
+// MANGLE: ?refs@@YAXAEAPEAHAEAPEBH@Z
+// MANGLE: ?p@@3PEAHEA
+// MANGLE: ?q@@3PEBHEB
+// MANGLE: ?pc@@3QEAHEA
+// MANGLE: ?pp@@3PEAPEAHEA
+// MANGLE: ?pv@@3REAHEA
+// MANGLE: ?pointee@@3PEDHED

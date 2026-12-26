@@ -1,5 +1,4 @@
 // std: c++20
-/* cxx-run-flags: -fsema2 */
 /* [ext:clang_atomic]: a compare-exchange writes `expected` only when it
    fails: here it is in read-only memory, where any store ends the program */
 struct Three {

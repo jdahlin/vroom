@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [class.copy.assign]/2: an implicit assignment operator overrides a base's
    virtual one of its signature: refused until its virtual table has it (it
    was left out, and a call through the base found the base's) */

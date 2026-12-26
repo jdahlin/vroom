@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: a variable read in its own initializer, directly or around a
    cycle, is no constant: the evaluation ends with clang's notes (it used
    to recurse until the stack ran out) */

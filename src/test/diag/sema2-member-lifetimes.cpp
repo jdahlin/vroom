@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 // [class.base.init]/8, /11: a reference member bound to a temporary by a
 // mem-initializer or a default member initializer; [basic.link]/8,
 // [basic.def.odr]/10: used, not defined, of a type without linkage;

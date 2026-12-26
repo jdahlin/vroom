@@ -89,7 +89,7 @@ bool reference_compatible(Context &context, Type t1, Type t2)
         t1.unqualified() == t2.unqualified()) {
         CvQualifiers cv1 = t1.qualifiers();
         CvQualifiers cv2 = t2.qualifiers();
-        return (!cv2.const_ || cv1.const_) && (!cv2.volatile_ || cv1.volatile_);
+        return cv2.within(cv1);
     }
     if (!similar_types(t1, t2))
         return false;
@@ -132,10 +132,9 @@ static Optional<Combined> combine(Context &context, Type a, Type b)
     }
     CvQualifiers x = a.qualifiers();
     CvQualifiers y = b.qualifiers();
-    CvQualifiers cv{.const_ = x.const_ || y.const_,
-                    .volatile_ = x.volatile_ || y.volatile_,
-                    .restrict_ = x.restrict_ || y.restrict_,
-                    .unaligned_ = x.unaligned_ || y.unaligned_};
+    if (x.space != y.space)
+        return none_value;
+    CvQualifiers cv = x | y;
     Type type = a.unqualified();
     bool below = false;
     auto pa = a.as_pointer();
@@ -229,10 +228,9 @@ static Analysed<Optional<Type>> composite_of_pointers(Context &context, Type x,
     Type b = y.as_pointer()->pointee();
     CvQualifiers p = a.qualifiers();
     CvQualifiers q = b.qualifiers();
-    CvQualifiers cv{.const_ = p.const_ || q.const_,
-                    .volatile_ = p.volatile_ || q.volatile_,
-                    .restrict_ = p.restrict_ || q.restrict_,
-                    .unaligned_ = p.unaligned_ || q.unaligned_};
+    if (p.space != q.space)
+        return Optional<Type>();
+    CvQualifiers cv = p | q;
     /* "pointer to cv1 void" and a pointer to an object type or void */
     if ((a.is_void() && !b.as_function_type()) ||
         (b.is_void() && !a.as_function_type()))

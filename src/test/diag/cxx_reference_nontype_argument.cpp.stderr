@@ -1,7 +1,0 @@
-cxx_reference_nontype_argument.cpp:6:32: error: a reference non-type parameter does not bind this parameter ([temp.arg.nontype])
-    6 | template <const int &R> struct B<0, R> {};
-      |                                ^
-cxx_reference_nontype_argument.cpp:9:25: error: a reference non-type parameter does not bind this parameter ([temp.arg.nontype])
-    9 | template <int N> struct D<0, N> {};
-      |                         ^
-2 errors generated.

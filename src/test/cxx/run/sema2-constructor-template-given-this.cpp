@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.dep.expr]/2: this is type-dependent in a class template: a constructor template of another class takes the specialization's, in every form of initialization */
 struct Block {
     int id;

@@ -10,6 +10,7 @@
 #include "../../context/expression-nodes.h"
 #include "../basic/qualified-lookup.h"
 #include "../class/access.h"
+#include "../declaration/cleanup-attribute.h"
 #include "../declaration/coroutine-definition.h"
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
@@ -17,6 +18,11 @@
 #include "../overload/overloaded-address.h"
 #include "../statement/range-for.h"
 #include "../statement/statements.h"
+#include "../declaration/functions.h"
+#include "../declaration/placeholder-deduction.h"
+#include "../declaration/static-assert.h"
+#include "../declaration/structured-binding.h"
+#include "../declaration/variables.h"
 
 namespace cplusplus::sema2
 {
@@ -225,7 +231,7 @@ Analysed<Substitution::Deduced> Substitution::deduced(Variable pattern)
         value = OverloadedAddress(context).settled(*value);
     if (!value)
         return value.failure();
-    auto found = DeclarationRules(context).deduced_type(at, pattern.name(),
+    auto found = PlaceholderRules(context).deduced_type(at, pattern.name(),
                                                         **written, *value);
     if (!found)
         return found.failure();
@@ -255,6 +261,11 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         for (Statement s : pattern.statements()) {
             only_initializers = false;
             auto one = statement(s);
+            if (Checked checked =
+                    ConstantExpressionRules(context).check_invocations(
+                        context.enclosing_function());
+                !checked)
+                failed.add(checked.failure());
             if (!one) {
                 failed.add(one.failure());
                 /* (what a declaration's implied check found invalid is
@@ -276,8 +287,11 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         bool of_function = context.scope().enclosing()->kind() ==
                            ScopeKind::FunctionParameters;
         if (of_function)
-            ConstantExpressionRules(context).check_addressed(
-                context.enclosing_function());
+            if (Checked checked =
+                    ConstantExpressionRules(context).check_addressed(
+                        context.enclosing_function());
+                !checked)
+                failed.add(checked.failure());
         if (failed)
             return failed.failed();
         Statement compound = new (context) CompoundNode(at, made);
@@ -311,7 +325,12 @@ Analysed<Statement> Substitution::statement(Statement pattern)
                 return made;
             return StatementRules(context).tail_return(*made);
         }
-        return new (context) ExpressionStatementNode(at, *operand);
+        if (!*operand)
+            return new (context) ExpressionStatementNode(at, none_value);
+        auto discarded = ExpressionRules(context).discarded(**operand);
+        if (!discarded)
+            return discarded.failure();
+        return new (context) ExpressionStatementNode(at, *discarded);
     }
     case StatementKind::Declaration:
         return declaration_statement(pattern);
@@ -382,6 +401,12 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         auto increment = optional(pattern.increment());
         if (!increment)
             return increment.failure();
+        if (*increment) {
+            auto discarded = ExpressionRules(context).discarded(**increment);
+            if (!discarded)
+                return discarded.failure();
+            increment = Optional<Expression>(*discarded);
+        }
         auto body = substatement(pattern.body(), ScopeEntry::Free);
         if (!body)
             return body.failure();
@@ -457,8 +482,11 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         bool of_function =
             context.scope().kind() == ScopeKind::FunctionParameters;
         if (of_function)
-            ConstantExpressionRules(context).check_addressed(
-                context.enclosing_function());
+            if (Checked checked =
+                    ConstantExpressionRules(context).check_addressed(
+                        context.enclosing_function());
+                !checked)
+                failed.add(checked.failure());
         if (failed)
             return failed.failed();
         if (of_function)
@@ -585,7 +613,7 @@ Analysed<Statement> Substitution::statement(Statement pattern)
                 StaticAssertNode(at, *condition, pattern.assertion_written());
         Checked held = done;
         if (condition)
-            held = DeclarationRules(context).instantiated_assertion(
+            held = StaticAssertRules(context).instantiated_assertion(
                 pattern.assertion_written(), *condition, at);
         else
             held = condition.failure();
@@ -612,7 +640,7 @@ Analysed<Expression> Substitution::initializer(Expression pattern)
         if (held->is_value_dependent())
             kept = *held;
         else if (Checked holds =
-                     DeclarationRules(context).instantiated_assertion(
+                     StaticAssertRules(context).instantiated_assertion(
                          0, *held, pattern.where());
                  !holds)
             return holds.failure();
@@ -656,7 +684,7 @@ static bool has_placeholder(Type type)
         return has_placeholder(reference->referred());
     if (auto pointer = type.as_pointer())
         return has_placeholder(pointer->pointee());
-    return type.is_placeholder();
+    return type.is_placeholder() || type.as_deduced_class();
 }
 
 /* [stmt.ranged]: what the statement is equivalent to, of the range the
@@ -702,7 +730,7 @@ Analysed<Statement> Substitution::range_for(Statement pattern)
         if (following)
             bound.append(*binding);
     }
-    ScratchFrame<DeclarationRules::BoundName> names(context.scratch);
+    ScratchFrame<BoundName> names(context.scratch);
     for (Variable binding : bound)
         names.append({.name = binding.name(),
                       .where = binding.where(),
@@ -753,7 +781,7 @@ Checked Substitution::bind(Statement pattern, Variable e)
     auto initial = expression(*e.initializer());
     if (!initial)
         return initial.failure();
-    ScratchFrame<DeclarationRules::BoundName> names(context.scratch);
+    ScratchFrame<BoundName> names(context.scratch);
     bool after = false;
     for (Variable variable : pattern.variables()) {
         if (after && !variable.binding())
@@ -766,13 +794,13 @@ Checked Substitution::bind(Statement pattern, Variable e)
     }
     Scope block = context.scope();
     Optional<Declaration> before = block.last();
-    if (Checked bound =
-            DeclarationRules(context).bind(e.where(), **declared, *initial,
-                                           {.duration = e.storage_duration(),
-                                            .constexpr_ = false,
-                                            .internal = false,
-                                            .defined = true},
-                                           names);
+    if (Checked bound = StructuredBindingRules(context).bind(
+            e.where(), **declared, *initial,
+            {.duration = e.storage_duration(),
+             .constexpr_ = false,
+             .internal = false,
+             .defined = true},
+            names);
         !bound)
         return bound.failure();
     /* (the pattern's binding of each new one, by its name) */
@@ -837,6 +865,8 @@ Variable Substitution::declared_instance(Variable pattern, Type type)
                                   .defined = true,
                                   .constinit_ = pattern.is_constinit(),
                                   .thread_ = pattern.thread_storage()});
+    if (pattern.keeps_temporaries())
+        context.keep_temporaries(instance);
     rename(pattern, instance);
     record_local(pattern, instance);
     return instance;
@@ -886,8 +916,9 @@ Checked Substitution::block_function(Function pattern)
         return context.ill_formed(at, "temp.inst",
                                   "a function's type invalid with the "
                                   "template's arguments");
-    auto function = DeclarationRules(context).instantiated_block_function(
-        pattern, **returns, *made);
+    DeclarationRules declarations(context);
+    auto function = FunctionRules(declarations)
+                        .instantiated_block_function(pattern, **returns, *made);
     if (!function)
         return function.failure();
     bindings.append({.from = pattern, .to = *function});
@@ -932,17 +963,17 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
                     *this, variable, instance, found->type);
                 !aligned)
                 return aligned.failure();
-            if (Checked carried =
-                    DeclarationRules(context).cleanup_instantiated(variable,
-                                                                   instance);
+            if (Checked carried = CleanupRules(context).cleanup_instantiated(
+                    variable, instance);
                 !carried)
                 return carried.failure();
             if (Checked made = initialized(instance, found->initializer); !made)
                 return made.failure();
             if (Checked checked = destroyed(instance); !checked)
                 return checked.failure();
+            DeclarationRules declarations(context);
             if (Checked kept =
-                    DeclarationRules(context).deduced_alias(instance);
+                    VariableRules(declarations).deduced_alias(instance);
                 !kept)
                 return kept.failure();
             continue;
@@ -993,8 +1024,8 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
                 instance, *declared, named);
             !kept)
             return kept.failure();
-        if (Checked carried = DeclarationRules(context).cleanup_instantiated(
-                variable, instance);
+        if (Checked carried =
+                CleanupRules(context).cleanup_instantiated(variable, instance);
             !carried)
             return carried.failure();
         if (Checked checked = destroyed(instance); !checked)
@@ -1004,6 +1035,9 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
                       .place = variable.where()});
         if (auto initializer = variable.initializer()) {
             auto value = expression(*initializer);
+            if (value.diagnosed())
+                initialization.check_omitted_elements(instance,
+                                                      instance.where());
             /* (the variable is declared all the same: what names it is
                analysed; a constexpr one's value is asked for) */
             if (!value && !instance.is_constexpr()) {
@@ -1041,6 +1075,9 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
                     return checked.failure();
                 context.initialize_variable(instance, *value);
             }
+        } else if (auto c = declared->element_type().as_class()) {
+            /* (chosen in the template, which made no object) */
+            context.mark_default_constructor_used(*c, variable.where());
         }
     }
     if (not_initialized) {

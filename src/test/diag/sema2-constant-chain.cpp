@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: a chain of const variables whose first initializer is not a
    constant expression: each is evaluated once, and a read of the last
    still has clang's note */

@@ -58,7 +58,7 @@ bool Checker::only_in_tail(const Type &t, uint32_t i)
 {
     OwnedArray<Type *> arguments;
     for (Type *argument : t.arguments)
-        arguments.append(argument);
+        arguments.push_back(argument);
     Type *any = types.unknown();
     arguments[i] = any;
     Type *own = types.adt(t.adt, unit.pool.list(arguments));
@@ -193,7 +193,7 @@ bool Checker::coerce_reference(Expression *e, Type *from, Type *to)
             endless_dereference(e->at);
             return false;
         }
-        steps.append({.reads = count, .callee = callee});
+        steps.push_back({.reads = count, .callee = callee});
         count = 0;
         bool good = types.unify(element, wanted);
         while (!good && element->is(Type::Kind::Reference)) {
@@ -314,7 +314,7 @@ void Checker::demand(Expression *e, Type *to)
         e->kind == Expression::Kind::Match ||
         e->kind == Expression::Kind::Loop) {
         /* (their parts are coerced, each where it is) */
-        expressions.append(e);
+        expressions.push_back(e);
         e->adjustment = Adjustment::None;
         e->adjusted = nullptr;
         depth++;
@@ -415,7 +415,7 @@ bool Checker::dereference(Expression *&e, uint32_t &peeled, Type *&t)
     made->peeled = peeled;
     made->callee = callee;
     made->type = t = target;
-    expressions.append(made);
+    expressions.push_back(made);
     e = made;
     peeled = 0;
     return true;
@@ -736,7 +736,7 @@ Type *Checker::check_cast(Expression *e, Type *wanted)
             types.undo(mark);
         else if (TypeTable::known(to->element)->is_open()) {
             check(e->left, types.usize);
-            open_casts.append({.value = e->left, .to = to});
+            open_casts.push_back({.value = e->left, .to = to});
             return to;
         }
     }
@@ -783,7 +783,7 @@ Type *Checker::check_cast(Expression *e, Type *wanted)
         is_later = TypeTable::known(from->element)->is(Type::Kind::Unknown) ||
                    TypeTable::known(to->element)->is(Type::Kind::Unknown);
     if (is_later) {
-        open_casts.append({.value = e->left, .to = to});
+        open_casts.push_back({.value = e->left, .to = to});
         return to;
     }
     /* (a number's type is not decided by what it is cast to) */
@@ -931,7 +931,7 @@ Type *Checker::check_index(Expression *e)
             t->is(Type::Kind::Array) || t->is(Type::Kind::Slice);
         if (has_elements && is_range && !index) {
             Expression *range = e->right;
-            expressions.append(range);
+            expressions.push_back(range);
             range->type = types.unit_type;
             range->adjusted = nullptr;
             range->adjustment = Adjustment::None;
@@ -1023,9 +1023,9 @@ Type *Checker::check_tuple(Expression *e, Type *expected)
     for (uint32_t i = 0; i < e->items.count; i++) {
         if (fits) {
             demand(e->items[i], expected->arguments[i]);
-            elements.append(expected->arguments[i]);
+            elements.push_back(expected->arguments[i]);
         } else {
-            elements.append(check(e->items[i], nullptr));
+            elements.push_back(check(e->items[i], nullptr));
         }
     }
     return types.tuple(unit.pool.list(elements));
@@ -1116,11 +1116,9 @@ Type *Checker::check_struct(Expression *e, Type *expected)
                    "union expressions should have exactly one field");
     OwnedArray<bool> given;
     given.resize(v.fields.count);
-    for (bool &g : given)
-        g = false;
     bool has_unknown = false;
     bounds_decide(t);
-    open_values.append(t);
+    open_values.push_back(t);
     for (const FieldValue &f : e->fields) {
         uint32_t at = 0;
         while (at < v.fields.count && v.fields[at].name != f.name)
@@ -1140,7 +1138,7 @@ Type *Checker::check_struct(Expression *e, Type *expected)
         require_field(f.at, "E0451", v, v.fields[at]);
         demand(f.value, program.field_type(t, v, at));
     }
-    open_values.resize(open_values.size() - 1);
+    open_values.pop_back();
     if (e->left) {
         demand(e->left, t);
         return t;
@@ -1304,7 +1302,7 @@ Type *Checker::check(Expression *e, Type *expected)
         e->type = types.unknown();
         return e->type;
     }
-    expressions.append(e);
+    expressions.push_back(e);
     e->called_from = called_from;
     reached = e->at;
     depth++;

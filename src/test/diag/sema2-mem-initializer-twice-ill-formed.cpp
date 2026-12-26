@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [class.base.init]/4: two mem-initializers of one base, which a
    specialization makes of two dependent ones */
 struct X {};

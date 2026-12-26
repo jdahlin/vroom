@@ -38,6 +38,11 @@ bool Closure::has_lambda_capture() const
     return home->closures[at].lambda_capture;
 }
 
+Optional<Class> Closure::initializer_class() const
+{
+    return handle<Class>(*home, home->closures[at].initializer_class);
+}
+
 bool Closure::is_written_constexpr() const
 {
     return home->closures[at].constexpr_;

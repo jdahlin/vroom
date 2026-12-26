@@ -29,7 +29,8 @@ class DeferredAccessCheck
     DeferredAccessCheck &operator=(const DeferredAccessCheck &) = delete;
     ~DeferredAccessCheck();
     void collected();
-    /* ... not checked at all ([temp.spec]/6) */
+    /* ... not checked at all ([temp.spec]/6): a template-head's before it
+       are */
     void waived();
     /* no use was deferred */
     bool empty() const;
@@ -38,7 +39,9 @@ class DeferredAccessCheck
     Context &context;
     Restore<Context::UsedBy> used_by;
     Restore<bool> deferring;
+    /* the first kept, with the template-head's; the first of its own */
     uint32_t first;
+    uint32_t own;
 };
 
 /* a class's members and an instantiation made while a declaration's names
@@ -56,6 +59,11 @@ class ImmediateAccess
     Restore<bool> deferring;
 };
 
+/* [class.friend]/2, [temp.friend]/1, [class.access.nest]/1: the members of
+   `from` may use the private members of `n`: it is `n`, a friend class of it
+   or a specialization of a friend template, or a class nested in one */
+bool class_in_member_or_friend(Class from, Class n);
+
 class AccessRules
 {
   public:
@@ -68,6 +76,10 @@ class AccessRules
     /* `made`, being instantiated from `pattern`: the uses only some of the
        template's specializations are allowed */
     Checked check_specialization(Function made, Function pattern);
+    Checked check_specialization(Class made, Class pattern);
+    /* ... that the requirement `pattern`, analysed in a template, uses,
+       where it is substituted */
+    bool requirement_allowed(Expression pattern) const;
     /* [class.access]/4: "the access to a name is checked": the entry's
        introduction (a using-declaration has its own access,
        [namespace.udecl]/19) named at `at` from the scope of the use, in
@@ -124,9 +136,19 @@ class AccessRules
        of the invocation": of a variable, a member subobject or a base
        class subobject (whose protected destructor a derived class's may
        call, [class.protected]) of class `c`, at `at` */
-    enum class Destroyed : uint8_t { Variable, Temporary, Field, Base };
+    enum class Destroyed : uint8_t {
+        Variable,
+        Temporary,
+        Field,
+        Base,
+        Deleted, /* by a delete-expression */
+    };
     Checked destructor_accessible(SyntaxElement at, Class c, Destroyed what);
     Checked destructor_accessible(Location at, Class c, Destroyed what);
+    /* CWG7: a destructor of `c` names the virtual base classes, those its
+       bases inherit too, as base classes of `c`: each is an accessible one
+       ([class.access.base]/4).  Asked once of a class */
+    Checked virtual_bases_accessible(Class c);
     /* [class.default.ctor]/2.8, [class.base.init]/9: a subobject's special
        member `member` (of the subobject's class) usable by the implicit or
        a written constructor of `of`: from a member of `of`, a base's
@@ -157,6 +179,11 @@ class AccessRules
         Optional<Function> function;
         Optional<Declaration> template_ = none_value;
     };
+    bool use_allowed(const Site &site,
+                     const Context::DeferredAccess &use) const;
+    bool left_to_instance(Location at, Declaration member, Class naming,
+                          Optional<Declaration> pattern);
+    Checked check_kept(const Site &site, Declaration pattern);
     Site here() const;
     /* [class.access.base]/1: the access of `declared`, a member of
        `owner`, as a member of `n` (the most permissive path; none when

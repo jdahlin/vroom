@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:clang_source_location], [impl.clang]: the name of a function is whole
    however long: __PRETTY_FUNCTION__ and std::source_location's */
 namespace std

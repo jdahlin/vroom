@@ -1,6 +1,7 @@
 /*
  * types.cpp: making, finding and spelling types (types.h).
  */
+#include "common/hash.h"
 #include "types.h"
 
 #include "program.h"
@@ -52,7 +53,6 @@ static constexpr auto integer_names = std::to_array<IntegerName>({
 TypeTable::TypeTable(Unit &crate_unit, Program &crate_program)
     : unit(crate_unit), program(crate_program)
 {
-    grow();
     boolean = make({.kind = Type::Kind::Bool});
     character = make({.kind = Type::Kind::Character});
     str = make({.kind = Type::Kind::Str});
@@ -76,46 +76,41 @@ TypeTable::TypeTable(Unit &crate_unit, Program &crate_program)
 
 void TypeTable::name_type(const char *name, Type *type)
 {
-    named_types.append({.name = unit.intern(name), .type = type});
+    named_types.push_back({.name = unit.intern(name), .type = type});
 }
 
 /* ---- making ---- */
-
-uint64_t mixed(uint64_t hash, uint64_t value)
-{
-    constexpr uint64_t multiplier = 0x9e3779b97f4a7c15;
-    hash = (hash ^ value) * multiplier;
-    return hash ^ (hash >> 29);
-}
 
 uint64_t address_of(const void *p)
 {
     return std::bit_cast<uintptr_t>(p); /* hashed alone */
 }
 
-static uint64_t hash_of(const Type &t)
+uint64_t TypeTable::Interned::hashed() const
 {
-    uint64_t hash =
-        mixed(static_cast<uint64_t>(t.kind),
-              t.bits + (uint64_t{t.is_signed} << 8) +
-                  (uint64_t{t.is_size} << 9) + (uint64_t{t.is_mutable} << 10) +
-                  (uint64_t{t.convention.is_unsafe} << 11) +
-                  (uint64_t{t.convention.is_c} << 12) +
-                  (uint64_t{t.convention.is_variadic} << 13) +
-                  (uint64_t{t.convention.is_unwinding} << 14));
-    hash = mixed(hash, t.length);
-    hash = mixed(hash, address_of(t.element));
-    hash = mixed(hash, address_of(t.adt));
-    hash = mixed(hash, address_of(t.function));
-    hash = mixed(hash, address_of(t.closure));
-    hash = mixed(hash, address_of(t.trait));
+    const Type &t = *type;
+    uint64_t hash = common::hash_combine(
+        static_cast<uint64_t>(t.kind),
+        t.bits + (uint64_t{t.is_signed} << 8) + (uint64_t{t.is_size} << 9) +
+            (uint64_t{t.is_mutable} << 10) +
+            (uint64_t{t.convention.is_unsafe} << 11) +
+            (uint64_t{t.convention.is_c} << 12) +
+            (uint64_t{t.convention.is_variadic} << 13) +
+            (uint64_t{t.convention.is_unwinding} << 14));
+    hash = common::hash_combine(hash, t.length);
+    hash = common::hash_combine(hash, address_of(t.element));
+    hash = common::hash_combine(hash, address_of(t.adt));
+    hash = common::hash_combine(hash, address_of(t.function));
+    hash = common::hash_combine(hash, address_of(t.closure));
+    hash = common::hash_combine(hash, address_of(t.trait));
     for (const Type *argument : t.arguments)
-        hash = mixed(hash, address_of(argument));
+        hash = common::hash_combine(hash, address_of(argument));
     return hash;
 }
 
-static bool is_same(const Type &a, const Type &b)
+bool TypeTable::Interned::operator==(const Interned &other) const
 {
+    const Type &a = *type, &b = *other.type;
     if (a.kind != b.kind || a.bits != b.bits || a.is_signed != b.is_signed ||
         a.is_size != b.is_size || a.is_mutable != b.is_mutable ||
         a.convention != b.convention || a.length != b.length ||
@@ -127,30 +122,6 @@ static bool is_same(const Type &a, const Type &b)
         if (a.arguments[i] != b.arguments[i])
             return false;
     return true;
-}
-
-static Type **bucket_of(List<Type *> &buckets, uint64_t hash)
-{
-    return &buckets[static_cast<uint32_t>(hash) & (buckets.count - 1)];
-}
-
-void TypeTable::grow()
-{
-    constexpr uint32_t least = 1024;
-    List<Type *> old = buckets;
-    OwnedArray<Type *> none;
-    none.resize(std::max(old.count * 2, least));
-    for (Type *&bucket : none)
-        bucket = nullptr;
-    buckets = unit.pool.list(none);
-    for (Type *t : old)
-        while (t) {
-            Type *next = t->next_of_hash;
-            Type **bucket = bucket_of(buckets, t->hash);
-            t->next_of_hash = *bucket;
-            *bucket = t;
-            t = next;
-        }
 }
 
 Type *TypeTable::make(const Type &given)
@@ -175,13 +146,9 @@ Type *TypeTable::make(const Type &given)
         has_closure = has_closure || argument->has_closure;
         parts += argument->parts;
     }
-    uint64_t hash = 0;
-    if (!has_unknown) {
-        hash = hash_of(from);
-        for (Type *t = *bucket_of(buckets, hash); t; t = t->next_of_hash)
-            if (t->hash == hash && is_same(*t, from))
-                return t;
-    }
+    if (!has_unknown)
+        if (auto known = interned.find({&from}); known != interned.end())
+            return known->type;
     Type *made = unit.pool.make<Type>();
     *made = from;
     /* (the caller's list may be its own, short-lived one) */
@@ -190,7 +157,6 @@ Type *TypeTable::make(const Type &given)
     made->has_unknown = has_unknown;
     made->has_parameter = has_parameter;
     made->has_closure = has_closure;
-    made->next_of_hash = nullptr;
     made->layout = nullptr;
     made->symbol = 0;
     made->asked_by = nullptr;
@@ -199,14 +165,8 @@ Type *TypeTable::make(const Type &given)
     made->bounds_in = nullptr;
     made->parts =
         static_cast<uint32_t>(std::min<uint64_t>(parts, Type::most_parts));
-    made->hash = hash;
-    if (!has_unknown) {
-        if (hashed++ >= buckets.count)
-            grow();
-        Type **bucket = bucket_of(buckets, hash);
-        made->next_of_hash = *bucket;
-        *bucket = made;
-    }
+    if (!has_unknown)
+        interned.insert({made});
     return made;
 }
 
@@ -380,7 +340,7 @@ Type *TypeTable::erase(Type *t)
         made.element = erase(t->element);
     OwnedArray<Type *> arguments;
     for (Type *argument : t->arguments)
-        arguments.append(erase(argument));
+        arguments.push_back(erase(argument));
     made.arguments = {.items = arguments.data(), .count = arguments.size()};
     if (t->is(Type::Kind::Opaque))
         return program.hidden_type(make(made));
@@ -399,7 +359,7 @@ Type *TypeTable::replaced(Type *t, const Type *from, Type *to)
         made.element = replaced(t->element, from, to);
     OwnedArray<Type *> arguments;
     for (Type *argument : t->arguments)
-        arguments.append(replaced(argument, from, to));
+        arguments.push_back(replaced(argument, from, to));
     made.arguments = {.items = arguments.data(), .count = arguments.size()};
     return make(made);
 }
@@ -423,7 +383,7 @@ Type *TypeTable::resolve(Type *t, bool defaults)
         made.element = resolve(t->element, defaults);
     OwnedArray<Type *> arguments;
     for (Type *argument : t->arguments)
-        arguments.append(resolve(argument, defaults));
+        arguments.push_back(resolve(argument, defaults));
     made.arguments = {.items = arguments.data(), .count = arguments.size()};
     return make(made);
 }
@@ -431,7 +391,7 @@ Type *TypeTable::resolve(Type *t, bool defaults)
 void TypeTable::bind(Type *variable, Type *to)
 {
     variable->found = to;
-    trail.append(variable);
+    trail.push_back(variable);
 }
 
 void TypeTable::undo(size_t to)
@@ -445,7 +405,7 @@ List<TypeTable::Found> TypeTable::found_since(size_t since)
 {
     OwnedArray<Found> found;
     for (size_t i = since; i < trail.size(); i++)
-        found.append({.variable = trail[i], .to = trail[i]->found});
+        found.push_back({.variable = trail[i], .to = trail[i]->found});
     return unit.pool.list(found);
 }
 
@@ -544,13 +504,13 @@ bool TypeTable::unify(Type *a, Type *b)
 void TypeTable::write(OwnedArray<char> &out, const char *text)
 {
     for (const char *c = text; *c; c++)
-        out.append(*c);
+        out.push_back(*c);
 }
 
 void TypeTable::write(OwnedArray<char> &out, Name name)
 {
     for (int i = 0; i < unit.length_of(name); i++)
-        out.append(unit.text_of(name)[i]);
+        out.push_back(unit.text_of(name)[i]);
 }
 
 void TypeTable::write_list(List<Type *> list, OwnedArray<char> &out)
@@ -568,14 +528,14 @@ void TypeTable::spell_parts(const Type &constant, OwnedArray<char> &out)
     const Type &of = *constant.element;
     const char *after = "]";
     if (of.is(Type::Kind::Reference) && of.element->is(Type::Kind::Str)) {
-        out.append('"');
+        out.push_back('"');
         for (const Type *byte : constant.arguments)
-            out.append(static_cast<char>(byte->length));
-        out.append('"');
+            out.push_back(static_cast<char>(byte->length));
+        out.push_back('"');
         return;
     }
     if (of.is(Type::Kind::Reference))
-        out.append('&');
+        out.push_back('&');
     if (of.is(Type::Kind::Adt)) {
         const Variant &v =
             of.adt->variants[static_cast<uint32_t>(constant.length)];
@@ -600,11 +560,11 @@ void TypeTable::spell_parts(const Type &constant, OwnedArray<char> &out)
         }
     }
     if (of.is(Type::Kind::Adt) || of.is(Type::Kind::Tuple)) {
-        out.append('(');
+        out.push_back('(');
         after = ")";
     } else if (!of.is(Type::Kind::Reference) ||
                of.element->is(Type::Kind::Slice)) {
-        out.append('[');
+        out.push_back('[');
     } else {
         after = "";
     }
@@ -647,19 +607,19 @@ void TypeTable::spell(const TraitRef &t, OwnedArray<char> &out)
 {
     OwnedArray<Type *> given;
     for (uint32_t i = 1; i < t.arguments.count; i++)
-        given.append(resolve(t.arguments[i], false));
+        given.push_back(resolve(t.arguments[i], false));
     /* (the default ones are not written) */
     while (!given.empty() && t.trait->generics[given.size() - 1].standard &&
            known(given[given.size() - 1]) == known(t.self()))
-        given.resize(given.size() - 1);
+        given.pop_back();
     spell(resolve(t.self(), false), out);
     write(out, ": ");
     write(out, t.trait->name);
     if (given.empty())
         return;
-    out.append('<');
+    out.push_back('<');
     write_list({.items = given.data(), .count = given.size()}, out);
-    out.append('>');
+    out.push_back('>');
 }
 
 void TypeTable::spell_paths(Type *t, OwnedArray<char> &out)
@@ -683,19 +643,19 @@ void TypeTable::write_function(const Function &f, OwnedArray<char> &out)
     }
     OwnedArray<Type *> open;
     for (uint32_t i = 0; i < f.impl->generics.count; i++)
-        open.append(unknown());
+        open.push_back(unknown());
     Type *self = program.convert(
         *f.impl->self_type,
         {.inner = f.impl->generics,
          .arguments = {.items = open.data(), .count = open.size()},
          .module = f.impl->module});
     if (f.impl->trait) {
-        out.append('<');
+        out.push_back('<');
         spell(self, out);
         write(out, " as ");
         write_module(f.impl->trait->module, out);
         write(out, f.impl->trait->name);
-        out.append('>');
+        out.push_back('>');
     } else {
         spell(self, out);
     }
@@ -775,18 +735,18 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
             write(out, "f64");
         return;
     case Type::Kind::Tuple:
-        out.append('(');
+        out.push_back('(');
         write_list(t->arguments, out);
         if (t->arguments.count == 1)
-            out.append(',');
-        out.append(')');
+            out.push_back(',');
+        out.push_back(')');
         return;
     case Type::Kind::Array: {
-        out.append('[');
+        out.push_back('[');
         spell(t->element, out);
         write(out, "; ");
         spell(t->arguments[0], out);
-        out.append(']');
+        out.push_back(']');
         return;
     }
     case Type::Kind::Constant: {
@@ -815,12 +775,12 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
         return;
     }
     case Type::Kind::Slice:
-        out.append('[');
+        out.push_back('[');
         spell(t->element, out);
-        out.append(']');
+        out.push_back(']');
         return;
     case Type::Kind::Reference:
-        out.append('&');
+        out.push_back('&');
         if (t->is_mutable)
             write(out, "mut ");
         spell(t->element, out);
@@ -845,18 +805,18 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
             write_module(t->function->module, out);
         }
         for (int i = 0; i < unit.length_of(name); i++)
-            out.append(unit.text_of(name)[i]);
+            out.push_back(unit.text_of(name)[i]);
         uint32_t lifetimes = 0;
         if (writes_paths && t->adt)
             lifetimes = t->adt->generics.lifetimes.count;
         const List<Type *> given = without_defaults(*t);
         if (!given.empty() || lifetimes) {
-            out.append('<');
+            out.push_back('<');
             write_lifetimes(lifetimes, out);
             if (lifetimes && !given.empty())
                 write(out, ", ");
             write_list(given, out);
-            out.append('>');
+            out.push_back('>');
         }
         return;
     }
@@ -871,7 +831,7 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
         write_list(t->arguments, out);
         if (t->convention.is_variadic)
             write(out, ", ...");
-        out.append(')');
+        out.push_back(')');
         if (!t->element->is_unit()) {
             write(out, " -> ");
             spell(t->element, out);
@@ -879,7 +839,7 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
         return;
     case Type::Kind::Parameter:
         if (t->parameter->from) {
-            out.append('<');
+            out.push_back('<');
             spell(t->parameter->from.self(), out);
             write(out, " as ");
             write(out, t->parameter->from.trait->name);
@@ -887,9 +847,9 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
         }
         write(out, t->parameter->name);
         if (!t->parameter->own.empty()) {
-            out.append('<');
+            out.push_back('<');
             write_list(t->parameter->own, out);
-            out.append('>');
+            out.push_back('>');
         }
         return;
     case Type::Kind::Closure:
@@ -904,9 +864,9 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
         const uint32_t given = t->trait->generics.count;
         if (t->trait->marker == Marker::Callable && t->arguments.count == 2 &&
             known(t->arguments[0])->is(Type::Kind::Tuple)) {
-            out.append('(');
+            out.push_back('(');
             write_list(known(t->arguments[0])->arguments, out);
-            out.append(')');
+            out.push_back(')');
             if (known(t->arguments[1])->is_unit())
                 return;
             write(out, " -> ");
@@ -918,7 +878,7 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
         if (writes_paths)
             lifetimes = t->trait->generics.lifetimes.count;
         if (lifetimes || !t->arguments.empty())
-            out.append('<');
+            out.push_back('<');
         write_lifetimes(lifetimes, out);
         for (uint32_t i = 0; i < t->arguments.count; i++) {
             if (i || lifetimes)
@@ -930,7 +890,7 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
             spell(t->arguments[i], out);
         }
         if (lifetimes || !t->arguments.empty())
-            out.append('>');
+            out.push_back('>');
         return;
     }
     case Type::Kind::Opaque: {

@@ -115,7 +115,7 @@ void Parser::returns_coroutine(Function *f, OwnedArray<TypeSyntax *> &found)
     t->function = f;
     t->number = found.size();
     t->bounds = unit.pool.list(&path, 1);
-    found.append(t);
+    found.push_back(t);
     f->result = t;
     /* (a trait's function without a body has no use of its patterns) */
     OwnedArray<Pattern *> taken;
@@ -125,7 +125,7 @@ void Parser::returns_coroutine(Function *f, OwnedArray<TypeSyntax *> &found)
         const List<char> kept = unit.pool.list(
             name.data(), static_cast<uint32_t>(strlen(name.data())) + 1);
         Parameter &p = f->parameters[i];
-        taken.append(p.pattern);
+        taken.push_back(p.pattern);
         p.pattern = binding_of(unit.intern(kept.items), p.pattern->at);
     }
     f->taken = unit.pool.list(taken);
@@ -164,14 +164,14 @@ void Parser::coroutine_body(Block &into, const Function &f)
         own->is_mutable = true;
         if (pattern->kind != Pattern::Kind::Binding || pattern->element ||
             pattern->by_reference)
-            statements.append({.pattern = own,
-                               .value = path_to(name, at),
-                               .has_semicolon = true,
-                               .at = at});
-        statements.append({.pattern = pattern,
-                           .value = path_to(name, at),
-                           .has_semicolon = true,
-                           .at = at});
+            statements.push_back({.pattern = own,
+                                  .value = path_to(name, at),
+                                  .has_semicolon = true,
+                                  .at = at});
+        statements.push_back({.pattern = pattern,
+                              .value = path_to(name, at),
+                              .has_semicolon = true,
+                              .at = at});
     }
     auto *whole = unit.pool.make<Block>();
     whole->at = into.at;

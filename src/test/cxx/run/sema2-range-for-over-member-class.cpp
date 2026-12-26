@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.dep.type]/9, [stmt.ranged]/1: a range whose iterator is a class of the
    current instantiation compares with its friend operator!= as instantiated */
 template <class T> struct It { T *p; friend bool operator==(const It &a, const It &b) { return a.p == b.p; } };

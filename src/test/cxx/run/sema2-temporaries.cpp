@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [expr.type.conv] T(expression-list) of a class, its result
    object made by a constructor; [class.temporary] temporaries
    materialized for a member call and a reference parameter, destroyed at

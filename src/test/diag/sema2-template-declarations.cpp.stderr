@@ -1,4 +1,4 @@
-sema2-template-declarations.cpp:5:1: error: a template with C language linkage [temp.pre]
+sema2-template-declarations.cpp:5:1: error: templates must have C++ linkage [temp.pre]
     5 | template <class T> void with_c_linkage(T);
       | ^
 sema2-template-declarations.cpp:8:38: error: default arguments cannot be added to a function template already declared [dcl.fct.default]

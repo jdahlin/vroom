@@ -103,11 +103,22 @@ class OverloadResolution
     {
         object = implied;
     }
+    /* ... no candidate is one */
+    void without_object()
+    {
+        objectless = true;
+    }
     /* [over.best.ics]/4: the constructors of `c` are called with the one
        element of an initializer list, itself an initializer list */
     void nested_list_for(Class c)
     {
         listed = c;
+    }
+    /* [impl.clang]: the constructor that copies a subobject for its class's
+       is found without user-defined conversions of the argument */
+    void no_user_conversions()
+    {
+        converts_by_user = false;
     }
     /* [over.match.oper]/7: "The argument list contains all of the
        operands of the operator": a member candidate's implicit object
@@ -209,11 +220,10 @@ class OverloadResolution
     Failed unexplained(Failed failed);
     Analysed<Optional<Function>> choose(Attempt &attempt);
     Checked rank(Attempt &attempt);
-    /* [over.match.best]/2: the built-in candidate against the best of
-       those considered, whose sequences are `sequences`' first row */
-    Analysed<bool>
-    built_in_is_better(Function best,
-                       const ScratchFrame<ConversionSequence> &sequences);
+    /* [over.match.best]/2: the built-in candidate against the viable one of
+       `row` */
+    enum class BuiltIn : uint8_t { Worse, Better, Ambiguous };
+    Analysed<BuiltIn> built_in_against(const Attempt &attempt, uint32_t row);
     bool viable_by_count(Function f) const;
     /* each argument, and the implied object, is of the type the unconstrained
        `f` takes: a value, or bound by a reference of its value category */
@@ -283,6 +293,9 @@ class OverloadResolution
        'float *' to 'int *' for 1st argument", of row `row` */
     [[gnu::cold, gnu::noinline]] void
     conversion_note(const Candidate &c, const Attempt &attempt, uint32_t row);
+    [[gnu::cold, gnu::noinline]] bool
+    address_space_note(const Candidate &c, Type parameter, Type from,
+                       ModelInteger ordinal, const char *suffix);
     /* [dcl.fct.def.delete]/2: the best viable function is deleted */
     [[gnu::cold, gnu::noinline]] Failed deleted_chosen(Function chosen,
                                                        const Attempt &attempt);
@@ -301,7 +314,9 @@ class OverloadResolution
     /* `parameter` is `listed` or a reference to it */
     bool takes_listed(Type parameter) const;
     Optional<Class> listed;
+    bool converts_by_user = true;
     Optional<Expression> object;
+    bool objectless = false;
     Optional<Location> closing;
     const ScratchFrame<SyntaxElement> *written_arguments = {};
     bool operator_form = false;

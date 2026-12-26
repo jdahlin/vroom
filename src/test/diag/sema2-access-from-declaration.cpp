@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.access]/7, /8: base-specifiers and default arguments are checked from their class; what it has no access to is still refused */
 class G {
     class S {};

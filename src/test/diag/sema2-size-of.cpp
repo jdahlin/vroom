@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [expr.sizeof]/1 and [expr.alignof]/1, what they may not be
    applied to, and a failed static_assert's operands spelled as clang
    spells them, as clang diagnoses them */

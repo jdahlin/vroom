@@ -2,18 +2,18 @@
  * LEB128 (DWARF, WebAssembly): variable-length integers, 7 bits per byte,
  * low bits first, the high bit of a byte says another follows.
  *
- *   vleb128_unsigned_store(p, v), vleb128_signed_store(p, v)
+ *   leb128_unsigned_store(p, v), leb128_signed_store(p, v)
  *       write the shortest form at p (at most 10 bytes) and return its length
- *   vleb128_unsigned_store_padded(p, v, n), vleb128_signed_store_padded(p, v, n)
+ *   leb128_unsigned_store_padded(p, v, n), leb128_signed_store_padded(p, v, n)
  *       write exactly n bytes (a value patched in later); v must fit in 7 * n bits, as a signed value for the
  *       signed form
- *   vleb128_unsigned_load(&p, end, &v), vleb128_signed_load(&p, end, &v)
+ *   leb128_unsigned_load(&p, end, &v), leb128_signed_load(&p, end, &v)
  *       read one value and advance p past it; false (p at end) when the bytes
  *       end before the last one.  Bits beyond 64 are dropped
- *   vleb128_unsigned_length(v), vleb128_signed_length(v)
+ *   leb128_unsigned_length(v), leb128_signed_length(v)
  *       the length of the shortest form
  *
- * Stores take a byte pointer; to append to a vbuffer, store into a 10-byte
+ * Stores take a byte pointer; to append to a Buffer, store into a 10-byte
  * temporary and append that many bytes.
  */
 #ifndef VCC_COMMON_LEB128_H

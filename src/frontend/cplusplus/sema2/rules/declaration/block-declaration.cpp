@@ -16,6 +16,8 @@
 #include "../basic/linkage.h"
 #include "declarations.h"
 #include "../basic/name-lookup.h"
+#include "functions.h"
+#include "variables.h"
 
 namespace cplusplus::sema2
 {
@@ -57,8 +59,8 @@ static Checked block_name(Context &context, Location id, Declaration entity)
     return done;
 }
 
-Optional<Function> DeclarationRules::earlier_function(Scope target, Name name,
-                                                      ParameterList parameters)
+Optional<Function> FunctionRules::earlier_function(Scope target, Name name,
+                                                   ParameterList parameters)
 {
     Optional<Function> earlier;
     for (Declaration previous : context.lookup_in(target, name))
@@ -96,6 +98,13 @@ Checked same_constexpr(Context &context, SyntaxElement id, Function earlier,
                        ConstexprKind written)
 {
     ConstexprKind before = earlier.constexpr_kind();
+    /* (a defaulted default constructor, by what it calls:
+       [dcl.fct.def.default]/3) */
+    if (auto of = earlier.object_class();
+        before == ConstexprKind::None && of && earlier.is_constructor() &&
+        earlier.is_defaulted() && earlier.parameters().empty() &&
+        of->is_defined() && of->has_constexpr_default_constructor())
+        before = ConstexprKind::Constexpr;
     if (before == written)
         return done;
     Failed failed = context.ill_formed(
@@ -106,9 +115,9 @@ Checked same_constexpr(Context &context, SyntaxElement id, Function earlier,
     return failed;
 }
 
-Checked DeclarationRules::redeclares(SyntaxElement id, Function earlier,
-                                     Type returns, ParameterList parameters,
-                                     ConstexprKind constexpr_)
+Checked FunctionRules::redeclares(SyntaxElement id, Function earlier,
+                                  Type returns, ParameterList parameters,
+                                  ConstexprKind constexpr_)
 {
     if (Checked same = LinkageRules(context).redeclared(id, earlier); !same)
         return same;
@@ -130,7 +139,7 @@ Checked DeclarationRules::redeclares(SyntaxElement id, Function earlier,
 }
 
 /* [temp.dep.type]/9: whether the function's type is dependent */
-bool DeclarationRules::has_dependent_type(Function function)
+bool FunctionRules::has_dependent_type(Function function)
 {
     bool dependent = function.declared_return_type().is_dependent();
     for (Parameter parameter : function.parameters())
@@ -139,7 +148,7 @@ bool DeclarationRules::has_dependent_type(Function function)
 }
 
 /* whether a declaration of the current block is `function`'s */
-bool DeclarationRules::declared_here(Function function) const
+bool FunctionRules::declared_here(Function function) const
 {
     bool found = false;
     LookupResult here = context.declarations_here(function.name());
@@ -150,8 +159,8 @@ bool DeclarationRules::declared_here(Function function) const
 }
 
 Analysed<Function>
-DeclarationRules::block_function(const DeclaratorMeaning &meaning, Type returns,
-                                 const DeclSpecifiers &specifiers)
+FunctionRules::block_function(const DeclaratorMeaning &meaning, Type returns,
+                              const DeclSpecifiers &specifiers)
 {
     SyntaxElement id = meaning.id;
     if (specifiers.inline_)
@@ -172,7 +181,7 @@ DeclarationRules::block_function(const DeclaratorMeaning &meaning, Type returns,
        instantiation makes its own) */
     bool pattern = defaulted && context.scope().is_templated();
     Scope target = innermost_namespace(context.scope());
-    Name name = declared_name(meaning);
+    Name name = rules.declared_name(meaning);
     Optional<Function> earlier = earlier_function(target, name, parameters);
     if (pattern && earlier && !declared_here(*earlier))
         earlier = none_value;
@@ -207,8 +216,8 @@ DeclarationRules::block_function(const DeclaratorMeaning &meaning, Type returns,
 }
 
 Analysed<Function>
-DeclarationRules::instantiated_block_function(Function pattern, Type returns,
-                                              const FunctionParameters &made)
+FunctionRules::instantiated_block_function(Function pattern, Type returns,
+                                           const FunctionParameters &made)
 {
     Location at = pattern.where();
     ParameterList parameters = context.parameter_list(made);
@@ -236,11 +245,13 @@ DeclarationRules::instantiated_block_function(Function pattern, Type returns,
     return *function;
 }
 
-Analysed<Variable> DeclarationRules::block_variable(SyntaxElement id, Type type)
+Analysed<Variable>
+VariableRules::block_variable(SyntaxElement id, Type type,
+                              const DeclSpecifiers &specifiers)
 {
     Name name = context.name(id);
     Scope target = innermost_namespace(context.scope());
-    if (Checked checked = parameter_not_redeclared(id); !checked)
+    if (Checked checked = rules.parameter_not_redeclared(id); !checked)
         return checked.failure();
     if (type.is_void())
         return incomplete_variable(id, type);
@@ -250,6 +261,9 @@ Analysed<Variable> DeclarationRules::block_variable(SyntaxElement id, Type type)
     if (!earlier)
         earlier = context.hidden_variable(target, name);
     if (earlier) {
+        if (Checked checked = thread_redeclared(specifiers, id, *earlier);
+            !checked)
+            return checked.failure();
         auto again =
             variable_redeclaration(id, *earlier, type, false, false, false);
         if (!again)
@@ -261,7 +275,8 @@ Analysed<Variable> DeclarationRules::block_variable(SyntaxElement id, Type type)
              .constexpr_ = false,
              .internal = false,
              .defined = false,
-             .inline_ = false});
+             .inline_ = false,
+             .thread_ = specifiers.thread_storage()});
     }
     if (auto array = type.as_array(); array && !array->is_variable())
         context.block_arrays.append({.scope = context.scope(),

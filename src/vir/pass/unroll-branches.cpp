@@ -593,9 +593,9 @@ void copy_debug_values(const Copier *copier, uint32_t q)
             if (loop_value(*copier, v))
                 v = copier->value[v];
             copier->ed->debug_value_add(d.variable, v);
-        } else if (f->debug_value_count < VIR_MAX_DEBUG_VALUE) {
+        } else {
             d.before = f->insn_count;
-            f->debug_values[f->debug_value_count++] = d;
+            vir::debug_value_push(f, d);
         }
     }
 }

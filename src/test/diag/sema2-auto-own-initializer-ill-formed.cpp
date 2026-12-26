@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [dcl.spec.auto]/11, a deduced variable named in its own
    initializer; [dcl.spec.auto]/7, the type that replaces auto in each
    declarator; on clang's lines and with its messages */

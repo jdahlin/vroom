@@ -6,7 +6,7 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O2
- * FLAGS: -std=c++20 -fsema2
+ * FLAGS: -std=c++20
  * MATCH: _Z11indirectionv: (call|jmp).*_Z4nextv
  * MATCH: _Z7addressv: (call|jmp).*_Z4nextv
  */

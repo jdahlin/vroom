@@ -14,6 +14,10 @@ namespace cplusplus::sema2
 struct UnexpandedPack {
     Optional<TemplateParameterPosition> parameter;
     Optional<Declaration> variable;
+    /* the type or the value that names it (none: a template
+       template-parameter's, a function parameter pack) */
+    Optional<Type> type = none_value;
+    Optional<Expression> value = none_value;
 };
 
 /* those found by a walk; with `every`, instead each template parameter
@@ -37,6 +41,11 @@ void unexpanded_packs(const Context &context, const TemplateArgument &pattern,
 
 void unexpanded_packs(const Context &context, Statement pattern,
                       UnexpandedPacks &packs);
+
+/* those a generic lambda's or a template template-parameter's template-head
+   and requires-clauses name, but for the head's own */
+void unexpanded_in_head(const Context &context, Template of,
+                        UnexpandedPacks &packs);
 
 /* whether `named` is a function parameter pack, or a closure type's member
    that captures one */

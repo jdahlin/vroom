@@ -16,6 +16,7 @@
 #include "../initialization/initialization.h"
 #include "access.h"
 #include "special-members.h"
+#include "../template/templates.h"
 
 namespace cplusplus::sema2
 {
@@ -117,8 +118,18 @@ bool SpecialMemberRules::is_plain(Class c)
     for (BaseClass base : c.bases())
         plain = plain && is_plain(base.base);
     for (Declaration d : c.members()) {
+        if (!plain)
+            break;
+        /* (a member defaulted with an exception specification of its own that
+           may throw is asked for it) */
+        if (auto f = d.as_function(); f && f->is_defaulted()) {
+            ParameterList parameters = f->parameters();
+            plain = !parameters.noexcept_written() ||
+                    (parameters.exception_state() == ExceptionState::Known &&
+                     parameters.non_throwing());
+        }
         auto member = d.as_data_member();
-        if (!member || !plain)
+        if (!member)
             continue;
         Type element = member->element_type();
         auto inner = element.as_class();
@@ -161,7 +172,8 @@ SpecialMemberRules::selected(Class of, Class inner, CopyMember kind,
                 argument, false, base_of);
         InitializedEntity entity{.kind = InitializedEntity::Kind::Return,
                                  .written = {},
-                                 .place = at};
+                                 .place = at,
+                                 .copied_subobject = true};
         if (base)
             entity.kind = InitializedEntity::Kind::Base;
         ScratchFrame<Expression> arguments(context.scratch);
@@ -472,17 +484,33 @@ void SpecialMemberRules::declare_copies(Class c)
        or destructor, or no copy or move constructor that is not deleted */
     uint32_t usable = 0;
     bool nontrivial = c.has_nontrivial_destructor();
+    bool assigned = false;
     for (Declaration d : c.members()) {
         auto f = d.as_function();
         auto kind = Optional<CopyMember>();
-        if (f && f->is_constructor() && !f->is_deleted() && !f->is_ineligible())
+        if (f && !f->is_deleted() && !f->is_ineligible())
             kind = copy_member(*f, c);
         if (!kind)
             continue;
+        bool provided = !f->is_defaulted() || !f->is_trivial();
+        if (!f->is_constructor()) {
+            assigned = assigned || provided;
+            continue;
+        }
         usable++;
-        nontrivial = nontrivial || !f->is_defaulted() || !f->is_trivial();
+        nontrivial = nontrivial || provided;
     }
     nontrivial = nontrivial || !usable;
+    context.set_copied(c, nontrivial, assigned);
+    if (context.microsoft_layout()) {
+        MicrosoftCalls found = microsoft_calls(c);
+        if (found.in_register) {
+            context.set_class_calls(c, ClassCalls::Trivial);
+            return;
+        }
+        nontrivial = !found.trivial;
+        usable = static_cast<uint32_t>(found.copyable);
+    }
     if (context.has_trivial_abi && nontrivial) {
         settle_trivial_abi(c, usable != 0);
         return;
@@ -491,6 +519,33 @@ void SpecialMemberRules::declare_copies(Class c)
     if (nontrivial)
         calls = ClassCalls::Nontrivial;
     context.set_class_calls(c, calls);
+}
+
+/* [impl.clang], Microsoft's x64 ABI: a class is passed by its bytes if a copy
+   constructor that is not deleted is trivial, and the destructor is or the
+   class is no wider than a register: a move constructor says nothing */
+SpecialMemberRules::MicrosoftCalls SpecialMemberRules::microsoft_calls(Class c)
+{
+    MicrosoftCalls out;
+    bool trivial_copy = false;
+    for (Declaration d : c.members()) {
+        auto f = d.as_function();
+        if (!f || !f->is_constructor() || f->is_deleted() ||
+            f->is_ineligible() ||
+            copy_member(*f, c) !=
+                Optional<CopyMember>(CopyMember::CopyConstructor))
+            continue;
+        out.copyable = true;
+        trivial_copy = trivial_copy || (f->is_defaulted() && f->is_trivial());
+    }
+    auto destructor = c.destructor();
+    bool destroys = c.has_nontrivial_destructor() ||
+                    (destructor && destructor->is_deleted());
+    out.trivial = trivial_copy && !destroys;
+    auto layout = context.layout(Type::of_class(c));
+    out.in_register =
+        trivial_copy && layout && layout->size <= context.pointer_layout().size;
+    return out;
 }
 
 /* the class passes by its bytes for trivial_abi, its own or that of a class
@@ -561,13 +616,15 @@ void SpecialMemberRules::settle_trivial_abi(Class c, bool usable)
                         Type::of_class(c));
     ClassCalls calls = ClassCalls::Nontrivial;
     if (!provided && may_be_trivial) {
-        if (applies && subobjects.by_attribute)
-            calls = ClassCalls::Trivial;
-        else if (asked || subobjects.unknown)
-            /* ([impl.clang]: the members it was given before the attribute
-               was dropped are trivial for calls, and it is passed as its
-               subobjects are: a call that passes one is refused) */
+        /* (`asked`, [impl.clang]: the members it was given before the
+           attribute was dropped are trivial for calls; it is passed by its
+           bytes, its non-trivial subobjects having class MEMORY) */
+        bool by_attribute = applies && subobjects.by_attribute;
+        if (!by_attribute && context.microsoft_layout() &&
+            (asked || subobjects.unknown))
             calls = ClassCalls::Unknown;
+        else if (by_attribute || asked)
+            calls = ClassCalls::Trivial;
     }
     context.set_class_calls(c, calls);
 }
@@ -598,8 +655,19 @@ void SpecialMemberRules::prepare_calls(Type type)
         return;
     }
     if (!c->is_nontrivial_for_calls() ||
-        (context.has_trivial_abi && c->has_nontrivial_destructor()))
+        ((context.has_trivial_abi || context.microsoft_layout()) &&
+         c->has_nontrivial_destructor()))
         declare_copies(*c);
+    /* (one passed by its bytes is passed as its subobjects are, whose own
+       answers `c` may not have needed: [abi:calls]) */
+    if (c->is_nontrivial_for_calls().value_or(true) ||
+        !context.mark_subobject_calls_settled(*c))
+        return;
+    for (BaseClass base : c->bases())
+        prepare_calls(Type::of_class(base.base));
+    for (Declaration d : c->members())
+        if (auto member = d.as_data_member())
+            prepare_calls(member->element_type());
 }
 
 void SpecialMemberRules::prepare_calls(Function f)
@@ -615,6 +683,14 @@ void SpecialMemberRules::prepare_calls(Function f)
    too, one defined as deleted when its subobjects' are, and none has to be
    left */
 bool SpecialMemberRules::is_trivially_copyable(Class c)
+{
+    bool copyable = c.is_trivially_copyable() || copies_bytes(c);
+    if (copyable && c.is_defined())
+        context.mark_trivially_copyable(c);
+    return copyable;
+}
+
+bool SpecialMemberRules::copies_bytes(Class c)
 {
     if (c.has_nontrivial_destructor())
         return false;
@@ -948,6 +1024,9 @@ Checked SpecialMemberRules::define_addressed(Function f)
 
 Checked SpecialMemberRules::define_memberwise(Function f, CopyMember kind)
 {
+    /* [except.spec]/13.4: needed where the function is defined */
+    if (Checked known = TemplateRules(context).exception_needed(f); !known)
+        return known;
     Class of = *f.object_class();
     Location at = f.where();
     Parameter parameter = *f.parameters().begin();
@@ -955,6 +1034,7 @@ Checked SpecialMemberRules::define_memberwise(Function f, CopyMember kind)
     FunctionParameters named = context.parameters_start();
     named.non_throwing = declared.non_throwing;
     named.noexcept_written = declared.noexcept_written;
+    named.exception = declared.exception;
     named.object_cv = declared.object_cv;
     context.add_parameter(
         named,

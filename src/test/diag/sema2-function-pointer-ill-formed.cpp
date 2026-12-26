@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 T9: function declarators around others, on clang's lines */
 int a(int (int));
 void a(int (*)(int));          /* [dcl.fct]/5: the same parameter */

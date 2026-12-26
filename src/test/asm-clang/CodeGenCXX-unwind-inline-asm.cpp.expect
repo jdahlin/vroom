@@ -1,4 +1,4 @@
 clang: accept
-vcc: refused
-verdict: refused
-refused: C++ code generation does not handle an asm that may unwind yet
+vcc: reject
+verdict: we-reject
+error: vcc does not analyse an asm that may unwind yet [ext:gnu_asm_statements]

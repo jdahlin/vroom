@@ -6,11 +6,13 @@
  * values at any address (the formats of the targets, ELF and Mach-O, are little-endian);
  * the `_be` forms are big-endian (archive headers).  Both are correct on
  * either host byte order; the compiler turns them into one load or store.
+ * common::bytes_store(p, v, n) writes the low n bytes of v, little-endian.
  *
  * valign_up(v, a) rounds v up to a multiple of a.  valign_skew(v, a, skew)
  * rounds v up to the next value that is skew modulo a (a segment whose file
  * offset and address must agree modulo the page size).  Both are defined for
  * every a: 0 and 1 mean no alignment, and a need not be a power of two.
+ * common::align_up_power(v, a), for an a that is one, divides nothing.
  */
 #ifndef VCC_COMMON_BYTES_H
 #define VCC_COMMON_BYTES_H
@@ -18,6 +20,7 @@
 #include <bit>
 #include <stdint.h>
 #include <string.h>
+#include <type_traits>
 
 /* v as stored in little-endian (big-endian) byte order, and back */
 template <class T> static inline T vbytes_little_(T v)
@@ -73,7 +76,25 @@ VBYTES_ACCESS_(32)
 VBYTES_ACCESS_(64)
 #undef VBYTES_ACCESS_
 
-static inline uint64_t valign_up(uint64_t v, uint64_t a)
+namespace common
+{
+
+/* the low n bytes of v, of any unsigned type (past its last: zeros) */
+template <class T> static inline void bytes_store(uint8_t *p, T v, int n)
+{
+    for (int i = 0; i < n; i++, v = static_cast<T>(v >> 8))
+        p[i] = static_cast<uint8_t>(v);
+}
+
+/* v rounded up to a multiple of a, a power of two */
+template <class T> constexpr T align_up_power(T v, std::type_identity_t<T> a)
+{
+    return (v + a - 1) & ~(a - 1);
+}
+
+} // namespace common
+
+constexpr uint64_t valign_up(uint64_t v, uint64_t a)
 {
     if (a <= 1) {
         return v;
@@ -81,7 +102,7 @@ static inline uint64_t valign_up(uint64_t v, uint64_t a)
     return (v + a - 1) / a * a;
 }
 
-static inline uint64_t valign_skew(uint64_t v, uint64_t a, uint64_t skew)
+constexpr uint64_t valign_skew(uint64_t v, uint64_t a, uint64_t skew)
 {
     if (a <= 1)
         return v;

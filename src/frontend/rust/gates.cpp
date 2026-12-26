@@ -226,7 +226,7 @@ void Unit::gate(const Module &in, Location at, std::string_view feature,
                 std::string_view what)
 {
     if (!in.in_core && !is_in_core(at))
-        gated.append(
+        gated.push_back(
             {.crate = in.root(), .at = at, .feature = feature, .what = what});
 }
 
@@ -244,7 +244,7 @@ std::string_view Unit::joined(std::string_view before, std::string_view name,
     OwnedArray<char> text;
     for (const std::string_view part : {before, name, after})
         for (const char c : part)
-            text.append(c);
+            text.push_back(c);
     const List<char> kept = pool.list(text);
     return {kept.items, kept.count};
 }
@@ -277,7 +277,7 @@ void Unit::report_gates()
         if (!has_feature(*g.crate, g.feature))
             error(g.at, g.code, "%.*s", static_cast<int>(g.what.size()),
                   g.what.data());
-    gated.resize(0);
+    gated.clear();
 }
 
 /* ---- the parser's ---- */
@@ -292,7 +292,7 @@ void Parser::gate(Location at, std::string_view feature, std::string_view what)
 void Parser::refuse(Location at, const char *code, std::string_view what)
 {
     if (!matching && !failed && !scope->in_core)
-        unit.gated.append(
+        unit.gated.push_back(
             {.crate = scope->root(), .at = at, .what = what, .code = code});
 }
 

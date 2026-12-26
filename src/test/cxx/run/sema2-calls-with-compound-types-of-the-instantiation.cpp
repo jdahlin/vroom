@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.dep.type]/9: a compound type constructed from a member class of the
    current instantiation is dependent, and a call of a template with an
    argument of it is the instantiation's (V8's AsAtomicPointer) */

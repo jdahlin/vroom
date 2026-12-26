@@ -1,0 +1,4 @@
+sema2-defaulted-comparison-redeclared.cpp:10:15: error: static assertion failed due to requirement 'operator==({1}, {2})' [dcl.pre]
+   10 | static_assert(A{1} == A{2});
+      |               ^
+1 error generated.

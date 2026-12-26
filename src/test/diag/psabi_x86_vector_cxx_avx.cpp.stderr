@@ -1,4 +1,0 @@
-psabi_x86_vector_cxx_avx.cpp:9:38: warning: AVX vector argument of type '__attribute__((__vector_size__(16 * sizeof(int)))) int' (vector of 16 'int' values) without 'avx512f' enabled changes the ABI [-Wpsabi]
-    9 | void quiet_and_loud(v8 *p, v16 *q) { sink(*p, *q); }
-      |                                      ^
-1 warning generated.

@@ -28,7 +28,11 @@ static bool scratch_directory(char *dir, size_t size)
 	_mkdir(dir);
 	return true;
 #else
-	snprintf(dir, size, "/tmp/vcc-file-test-XXXXXX");
+	const char *temp = getenv("TMPDIR"); /* vtest --tests removes its own */
+
+	if (!temp || !*temp)
+		temp = "/tmp";
+	snprintf(dir, size, "%s/vcc-file-test-XXXXXX", temp);
 	return mkdtemp(dir) != NULL;
 #endif
 }

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.inst]/2: the class of a pointer to member is instantiated where a conversion asks for its bases ([conv.mem]/2, [expr.static.cast]/12); diag/sema2-member-pointer-named-ill-formed has the class only named */
 struct B {
     int b;

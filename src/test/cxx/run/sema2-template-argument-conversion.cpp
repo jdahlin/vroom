@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [temp.arg.nontype]/2: a converted constant expression of the
    parameter's type: 255 as unsigned char, -1 as long, a char as int */
 template <unsigned char N> int f() { return N; }

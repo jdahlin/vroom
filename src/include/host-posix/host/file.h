@@ -6,6 +6,7 @@
  * (include/host-windows/host/file.h is the other).  Thin inline wrappers: the
  * descriptor is the kernel's, a Dir is a descriptor of a directory.
  */
+#include "common/bytes.h"
 #include "port/file-chunk.h"
 #include <sys/uio.h>
 #include <algorithm>
@@ -276,7 +277,7 @@ inline const void *file_map_padded(int fd, size_t length, size_t total)
     if (at == MAP_FAILED)
         return nullptr;
     auto page = static_cast<size_t>(sysconf(_SC_PAGESIZE));
-    size_t pages = (length + page - 1) / page * page;
+    size_t pages = common::align_up_power(length, page);
     if (mmap(at, pages, PROT_READ, MAP_PRIVATE | MAP_FIXED, fd, 0) ==
         MAP_FAILED) {
         munmap(at, total);

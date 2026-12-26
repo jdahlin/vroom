@@ -91,8 +91,8 @@ Layout *Program::coroutine_layout(Type *t)
 {
     const size_t n = open_coroutines.size();
     if (!n)
-        laid.resize(0);
-    open_coroutines.append({.type = t});
+        laid.clear();
+    open_coroutines.push_back({.type = t});
     Layout *made = laid_out(t);
     const OpenCoroutine c = open_coroutines[n];
     if (c.assumed && !has_infinite_type) {
@@ -142,7 +142,7 @@ void CrateLowering::make_coroutine(Type *coroutine, vir::CoroutineFrame &frame)
        variables are where they are) */
     OwnedArray<Local> saved;
     for (const Capture &capture : c.captures)
-        saved.append(*capture.held);
+        saved.push_back(*capture.held);
     c.is_made = true;
     lower_body(coroutine, closure_symbol(coroutine), Role::Coroutine, {},
                c.expression->at, &frame);
@@ -168,10 +168,10 @@ Type *FunctionLowering::resumed_type(Type *coroutine)
     else if (coroutine->closure->coroutine == Coroutine::AsyncGen)
         t = program.async_iterator_trait;
     OwnedArray<Type *> arguments;
-    arguments.append(coroutine);
+    arguments.push_back(coroutine);
     if (coroutine->closure->coroutine == Coroutine::Yielding) {
         t = program.coroutine_trait;
-        arguments.append(coroutine->closure->resumed);
+        arguments.push_back(coroutine->closure->resumed);
     }
     Type *definition =
         types.definition(t->functions[0], unit.pool.list(arguments));
@@ -392,7 +392,7 @@ void FunctionLowering::suspend()
     OwnedArray<Value> over;
     for (const Slot &slot : slots)
         if (slot.is_free)
-            over.append(slot.address);
+            over.push_back(slot.address);
     b.suspend(next, over.data(), over.size());
     b.place(next);
     Label drops = b.label(), runs = b.label();

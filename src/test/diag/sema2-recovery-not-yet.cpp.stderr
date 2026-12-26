@@ -1,176 +1,176 @@
-sema2-recovery-not-yet.cpp:9:36: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-    9 |     typedef float A __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:9:36: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+    9 |     typedef float A __attribute__((objc_gc(2, 2)));
       |                                    ^
-sema2-recovery-not-yet.cpp:11:36: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-   11 |     typedef float B __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:11:36: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+   11 |     typedef float B __attribute__((objc_gc(2, 2)));
       |                                    ^
-sema2-recovery-not-yet.cpp:15:36: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-   15 |     typedef float C __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:15:36: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+   15 |     typedef float C __attribute__((objc_gc(2, 2)));
       |                                    ^
-sema2-recovery-not-yet.cpp:22:40: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-   22 |         typedef float A __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:22:40: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+   22 |         typedef float A __attribute__((objc_gc(2, 2)));
       |                                        ^
-sema2-recovery-not-yet.cpp:23:40: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-   23 |         typedef float B __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:23:40: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+   23 |         typedef float B __attribute__((objc_gc(2, 2)));
       |                                        ^
-sema2-recovery-not-yet.cpp:25:40: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-   25 |         typedef float C __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:25:40: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+   25 |         typedef float C __attribute__((objc_gc(2, 2)));
       |                                        ^
-sema2-recovery-not-yet.cpp:28:40: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-   28 |         typedef float D __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:28:40: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+   28 |         typedef float D __attribute__((objc_gc(2, 2)));
       |                                        ^
-sema2-recovery-not-yet.cpp:30:36: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-   30 |     typedef float E __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:30:36: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+   30 |     typedef float E __attribute__((objc_gc(2, 2)));
       |                                    ^
-sema2-recovery-not-yet.cpp:38:36: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-   38 |     typedef float A __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:38:36: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+   38 |     typedef float A __attribute__((objc_gc(2, 2)));
       |                                    ^
-sema2-recovery-not-yet.cpp:40:40: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-   40 |         typedef float B __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:40:40: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+   40 |         typedef float B __attribute__((objc_gc(2, 2)));
       |                                        ^
-sema2-recovery-not-yet.cpp:48:36: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-   48 |     typedef float A __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:48:36: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+   48 |     typedef float A __attribute__((objc_gc(2, 2)));
       |                                    ^
 sema2-recovery-not-yet.cpp:50:13: error: use of undeclared identifier 'nothing' [basic.lookup.unqual]
    50 | int wrong = nothing;
       |             ^
-sema2-recovery-not-yet.cpp:58:9: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:58:9: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
    58 |     if (REFUSED) {
       |         ^
-sema2-recovery-not-yet.cpp:59:40: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-   59 |         typedef float A __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:59:40: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+   59 |         typedef float A __attribute__((objc_gc(2, 2)));
       |                                        ^
-sema2-recovery-not-yet.cpp:61:40: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-   61 |         typedef float B __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:61:40: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+   61 |         typedef float B __attribute__((objc_gc(2, 2)));
       |                                        ^
-sema2-recovery-not-yet.cpp:63:12: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:63:12: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
    63 |     while (REFUSED) {
       |            ^
-sema2-recovery-not-yet.cpp:64:40: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-   64 |         typedef float D __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:64:40: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+   64 |         typedef float D __attribute__((objc_gc(2, 2)));
       |                                        ^
-sema2-recovery-not-yet.cpp:66:12: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:66:12: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
    66 |     for (; REFUSED;) {
       |            ^
-sema2-recovery-not-yet.cpp:67:40: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-   67 |         typedef float E __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:67:40: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+   67 |         typedef float E __attribute__((objc_gc(2, 2)));
       |                                        ^
-sema2-recovery-not-yet.cpp:69:21: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:69:21: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
    69 |     for (; c; (void)REFUSED) {
       |                     ^
-sema2-recovery-not-yet.cpp:70:40: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-   70 |         typedef float K __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:70:40: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+   70 |         typedef float K __attribute__((objc_gc(2, 2)));
       |                                        ^
-sema2-recovery-not-yet.cpp:73:40: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-   73 |         typedef float F __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:73:40: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+   73 |         typedef float F __attribute__((objc_gc(2, 2)));
       |                                        ^
-sema2-recovery-not-yet.cpp:75:40: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-   75 |         typedef float G __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:75:40: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+   75 |         typedef float G __attribute__((objc_gc(2, 2)));
       |                                        ^
-sema2-recovery-not-yet.cpp:83:40: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-   83 |         typedef float A __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:83:40: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+   83 |         typedef float A __attribute__((objc_gc(2, 2)));
       |                                        ^
-sema2-recovery-not-yet.cpp:84:57: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-   84 |         (__extension__({ typedef float B __attribute__((matrix_type(2, 2))); 1; }));
+sema2-recovery-not-yet.cpp:84:57: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+   84 |         (__extension__({ typedef float B __attribute__((objc_gc(2, 2))); 1; }));
       |                                                         ^
-sema2-recovery-not-yet.cpp:92:40: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-   92 |         typedef float A __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:92:40: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+   92 |         typedef float A __attribute__((objc_gc(2, 2)));
       |                                        ^
-sema2-recovery-not-yet.cpp:94:40: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-   94 |         typedef float B __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:94:40: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+   94 |         typedef float B __attribute__((objc_gc(2, 2)));
       |                                        ^
-sema2-recovery-not-yet.cpp:104:40: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-  104 |         typedef float A __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:104:40: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+  104 |         typedef float A __attribute__((objc_gc(2, 2)));
       |                                        ^
-sema2-recovery-not-yet.cpp:106:40: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-  106 |         typedef float B __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:106:40: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+  106 |         typedef float B __attribute__((objc_gc(2, 2)));
       |                                        ^
-sema2-recovery-not-yet.cpp:108:12: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:108:12: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   108 |     for (; REFUSED; (void)REFUSED) {
       |            ^
-sema2-recovery-not-yet.cpp:108:27: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:108:27: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   108 |     for (; REFUSED; (void)REFUSED) {
       |                           ^
-sema2-recovery-not-yet.cpp:110:50: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-  110 |     __extension__ typedef float C __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:110:50: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+  110 |     __extension__ typedef float C __attribute__((objc_gc(2, 2)));
       |                                                  ^
-sema2-recovery-not-yet.cpp:117:36: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-  117 |     typedef float A __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:117:36: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+  117 |     typedef float A __attribute__((objc_gc(2, 2)));
       |                                    ^
 sema2-recovery-not-yet.cpp:118:5: error: 'break' statement not in loop or switch statement [stmt.break]
   118 |     break;
       |     ^
-sema2-recovery-not-yet.cpp:119:36: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-  119 |     typedef float B __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:119:36: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+  119 |     typedef float B __attribute__((objc_gc(2, 2)));
       |                                    ^
-sema2-recovery-not-yet.cpp:126:13: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:126:13: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   126 |     switch (REFUSED) {
       |             ^
-sema2-recovery-not-yet.cpp:128:40: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-  128 |         typedef float A __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:128:40: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+  128 |         typedef float A __attribute__((objc_gc(2, 2)));
       |                                        ^
-sema2-recovery-not-yet.cpp:130:21: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:130:21: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   130 |     switch (int s = REFUSED) {
       |                     ^
-sema2-recovery-not-yet.cpp:134:17: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:134:17: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   134 |     if (int t = REFUSED)
       |                 ^
-sema2-recovery-not-yet.cpp:136:20: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:136:20: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   136 |     while (int w = REFUSED)
       |                    ^
-sema2-recovery-not-yet.cpp:138:41: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-  138 |     for (typedef float B __attribute__((matrix_type(2, 2))); REFUSED;
+sema2-recovery-not-yet.cpp:138:41: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+  138 |     for (typedef float B __attribute__((objc_gc(2, 2))); REFUSED;
       |                                         ^
-sema2-recovery-not-yet.cpp:138:62: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-  138 |     for (typedef float B __attribute__((matrix_type(2, 2))); REFUSED;
-      |                                                              ^
-sema2-recovery-not-yet.cpp:139:16: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:138:58: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+  138 |     for (typedef float B __attribute__((objc_gc(2, 2))); REFUSED;
+      |                                                          ^
+sema2-recovery-not-yet.cpp:139:16: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   139 |          (void)REFUSED) {
       |                ^
-sema2-recovery-not-yet.cpp:140:40: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-  140 |         typedef float C __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:140:40: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+  140 |         typedef float C __attribute__((objc_gc(2, 2)));
       |                                        ^
-sema2-recovery-not-yet.cpp:143:40: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-  143 |         typedef float D __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:143:40: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+  143 |         typedef float D __attribute__((objc_gc(2, 2)));
       |                                        ^
-sema2-recovery-not-yet.cpp:144:14: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:144:14: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   144 |     } while (REFUSED);
       |              ^
-sema2-recovery-not-yet.cpp:145:20: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:145:20: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   145 |     for (auto x : (REFUSED, a))
       |                    ^
-sema2-recovery-not-yet.cpp:147:25: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:147:25: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   147 |     for (auto [y, z] : (REFUSED, a))
       |                         ^
-sema2-recovery-not-yet.cpp:151:37: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-  151 | typedef float Matrix __attribute__((matrix_type(2, 2)));
+sema2-recovery-not-yet.cpp:151:37: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+  151 | typedef float Matrix __attribute__((objc_gc(2, 2)));
       |                                     ^
-sema2-recovery-not-yet.cpp:157:13: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:157:13: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   157 |     REFUSE(A);
       |             ^
-sema2-recovery-not-yet.cpp:159:13: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:159:13: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   159 |     REFUSE(B);
       |             ^
-sema2-recovery-not-yet.cpp:161:13: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:161:13: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   161 |     REFUSE(C);
       |             ^
-sema2-recovery-not-yet.cpp:167:23: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:167:23: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   167 |     Initialized() : a(REFUSED), b(REFUSED)
       |                       ^
-sema2-recovery-not-yet.cpp:167:35: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:167:35: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   167 |     Initialized() : a(REFUSED), b(REFUSED)
       |                                   ^
-sema2-recovery-not-yet.cpp:169:17: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:169:17: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   169 |         REFUSE(A);
       |                 ^
-sema2-recovery-not-yet.cpp:174:38: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-  174 | void parameters(int a __attribute__((matrix_type(2, 2))),
+sema2-recovery-not-yet.cpp:174:38: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+  174 | void parameters(int a __attribute__((objc_gc(2, 2))),
       |                                      ^
-sema2-recovery-not-yet.cpp:175:38: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-  175 |                 int b __attribute__((matrix_type(2, 2))));
+sema2-recovery-not-yet.cpp:175:38: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+  175 |                 int b __attribute__((objc_gc(2, 2))));
       |                                      ^
-sema2-recovery-not-yet.cpp:176:16: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-  176 | __attribute__((matrix_type(2, 2), diagnose_if(true, "", "error"))) int both;
+sema2-recovery-not-yet.cpp:176:16: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+  176 | __attribute__((objc_gc(2, 2), diagnose_if(true, "", "error"))) int both;
       |                ^
 sema2-recovery-not-yet.cpp:180:22: error: a data member's type invalid with the template's arguments [temp.inst]
   180 |     typename T::nope a;
@@ -185,13 +185,13 @@ sema2-recovery-not-yet.cpp:186:18: note: in instantiation of template class 'Mem
 sema2-recovery-not-yet.cpp:194:1: error: 'virtual' can only be specified inside the class definition [dcl.fct.spec]
   194 | virtual void Owner::member()
       | ^
-sema2-recovery-not-yet.cpp:196:13: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:196:13: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   196 |     REFUSE(A);
       |             ^
 sema2-recovery-not-yet.cpp:198:1: error: 'explicit' can only be specified inside the class definition [dcl.fct.spec]
   198 | explicit void stray()
       | ^
-sema2-recovery-not-yet.cpp:200:13: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:200:13: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   200 |     REFUSE(B);
       |             ^
 sema2-recovery-not-yet.cpp:207:25: error: expected class name [class.derived]
@@ -247,10 +247,10 @@ sema2-recovery-not-yet.cpp:236:29: error: invalid lvalue in asm output [ext:gnu_
 sema2-recovery-not-yet.cpp:236:39: error: invalid input constraint '=r' in asm [ext:gnu_asm_statements]
   236 |     asm("" : "bad"(a), "=r"(1) : "=r"(b), "r"(nothing_here));
       |                                       ^
-sema2-recovery-not-yet.cpp:238:17: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:238:17: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   238 |         REFUSE(A);
       |                 ^
-sema2-recovery-not-yet.cpp:240:17: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:240:17: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   240 |         REFUSE(B);
       |                 ^
 sema2-recovery-not-yet.cpp:252:11: error: 'hidden' is a private member of 'Sealed' [class.access]

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [temp.res], [temp.names], [temp.arg.template], [temp.local]: dependent
    names that clang rejects too */
 struct S {

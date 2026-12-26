@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only -pedantic-errors */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only -pedantic-errors */
 /* [basic.lookup.qual]/6: the names of a qualified destructor;
    [class.friend]/9: a friend that is not accessible; [temp.local]/6 */
 namespace n1

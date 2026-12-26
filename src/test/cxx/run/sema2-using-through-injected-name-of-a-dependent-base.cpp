@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.dep.type]/6: So::Op names the injected-class-name of a dependent base,
    a member of an unknown specialization */
 template <class T> struct Op { int value() const { return 3; } int operator*() const { return 4; } };

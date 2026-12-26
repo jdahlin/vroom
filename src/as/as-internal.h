@@ -12,12 +12,14 @@
 #ifndef VCC_AS_INTERNAL_H
 #define VCC_AS_INTERNAL_H
 
+#include "common/leb128.h"
 #include "common/indexed-table.h"
 #include "port/memory.h"
 #include "common/attributes.h"
 #include "as/as.h"
 #include "port/job-regions.h"
-#include "common/hash.h"
+#include "common/hash-table.h"
+#include "common/vector.h"
 #include "common/region.h"
 #include "arch/a64/a64.h"
 #include <stdarg.h>
@@ -70,7 +72,6 @@ struct Macro {
     uint32_t invocation_count;
     as::Template
         asm_template; /* compiled at the first instantiation (template.pieces == 0 before) */
-    as::Macro *next;
 };
 
 struct Frame {
@@ -90,16 +91,26 @@ struct Condition {
     uint8_t kind, is_met, is_ignored;
 }; /* kind: 1 if, 2 elseif, 3 else */
 
+template <typename T> using Vector = common::vector<T, common::RegionAllocator>;
+
+/* .symver: symbol, its versioned name, and whether the plain one goes */
+struct SymbolVersion {
+    uint32_t orig, ver, rm;
+};
+struct RegisterName {
+    uint32_t sym;
+    char reg[8];
+};
+
 struct NumericLabel {
-    uint32_t number, current, forward;
+    uint32_t current, forward;
 };
 
 struct RegisterAlias {
     as::Text name;
     as::Text register_name;
-    uint32_t older;
-}; /* next: older entry in the bucket, index + 1 */
-inline constexpr auto AS_ALIAS_BUCKETS = 64;
+    uint32_t older; /* the alias of this name it hides, index + 1, or 0 */
+};
 
 using Value = obj::ElfVal;
 
@@ -178,21 +189,26 @@ struct Context {
         uint32_t cur, prev;
     } section_stack[AS_SECTION_STACK_MAX];
     int section_stack_count;
-    common::Region expansion_text;   /* expansion text stack */
-    common::Region definitions;      /* macro definitions etc. (per run) */
-    common::Region statement_buffer; /* current statement */
-    as::Macro **macro_table;
-    uint32_t macro_mask, macro_count;
-    as::NumericLabel *numeric_labels;
-    uint32_t numeric_label_mask, numeric_label_count;
-    as::RegisterAlias *aliases;
-    uint32_t alias_count, alias_capacity;
-    uint32_t alias_buckets
-        [AS_ALIAS_BUCKETS]; /* .req buckets: newest entry, index + 1 */
-    as::Variable *variables;
-    uint32_t variable_mask, variable_count;
-    struct PoolS *literal_pools;
-    uint32_t literal_pool_count, literal_pool_capacity;
+    common::Region expansion_text; /* expansion text stack */
+    common::Region definitions;    /* macro definitions etc. (per run) */
+    static constexpr size_t StatementBytes = size_t{1} << 24;
+    char *statement_buffer; /* the current statement, StatementBytes */
+    common::unordered_map<
+        common::StringKey, as::Macro *, common::hash<common::StringKey>,
+        common::equal_to<common::StringKey>, common::RegionAllocator>
+        macros;
+    /* by its number */
+    common::unordered_map<uint32_t, as::NumericLabel, common::hash<uint32_t>,
+                          common::equal_to<uint32_t>, common::RegionAllocator>
+        numeric_labels;
+    as::Vector<as::RegisterAlias> aliases;
+    common::BasicHashIndex<common::IndexSlot, common::RegionAllocator>
+        alias_index; /* the newest .req of each name, in any case */
+    /* in the order they were first set, and by symbol */
+    as::Vector<as::Variable> variables;
+    common::BasicHashIndex<common::IndexSlot, common::RegionAllocator>
+        variable_index;
+    as::Vector<struct PoolS> literal_pools;
     uint32_t macro_instance_count; /* \@ */
     uint64_t statement_count,
         statement_bytes; /* statistics: statements and their bytes */
@@ -202,46 +218,34 @@ struct Context {
     int altmacro_mode;  /* .altmacro mode */
     uint32_t end_line; /* the line after the input's last (errors at the end) */
     /* .cfi_*: instructions of all FDEs, the FDEs, the open one */
-    as::CfiInstruction *cfi_instructions;
-    uint32_t cfi_instruction_count, cfi_instruction_capacity;
-    as::FrameDescription *frame_descriptions;
-    uint32_t frame_description_count, frame_description_capacity;
+    as::Vector<as::CfiInstruction> cfi_instructions;
+    as::Vector<as::FrameDescription> frame_descriptions;
     int cfi_debug_frame_selected; /* .cfi_sections named .debug_frame */
     int in_frame_description,
         cfi_eh_frame_selected; /* inside .cfi_startproc; .cfi_sections without .eh_frame: 1 */
-    struct {
-        uint32_t orig, ver, rm;
-    } *symvers;
-    uint32_t symver_count, symver_capacity; /* .symver */
-    uint32_t *addrsig_symbols;
-    uint32_t addrsig_symbol_count, addrsig_symbol_capacity; /* .addrsig_sym */
+    as::Vector<as::SymbolVersion> symvers; /* .symver */
+    as::Vector<uint32_t> addrsig_symbols;  /* .addrsig_sym */
     /* .file N / .loc: DWARF line table (MC's MCDwarfLineTable, version 4 or 5) */
     int dwarf_version_option; /* -gdwarf-N (as_dwarf_version_set; 0: the target's default) */
     const char *
         debug_directory; /* -g: the compilation directory (as_debug_directory_set; NULL without -g) */
     int dwarf_version; /* this run's: the option, else 4 for COFF and 5 otherwise; .file 0 makes it 5 */
-    as::DwarfFile *dwarf_files;
-    uint32_t dwarf_file_count,
-        dwarf_file_capacity; /* file slots by number (0 = root) */
-    as::Text *dwarf_directories;
-    uint32_t dwarf_directory_count,
-        dwarf_directory_capacity; /* directories; [0] is the root file's */
-    as::DwarfRow *dwarf_rows, dwarf_row_pending;
-    uint32_t dwarf_row_count, dwarf_row_capacity;
-    int dwarf_row_is_pending, dwarf_table_is_due;
+    as::Vector<as::DwarfFile> dwarf_files;  /* slots by number (0 = root) */
+    as::Vector<as::Text> dwarf_directories; /* [0] is the root file's */
+    as::Vector<as::DwarfRow> dwarf_rows;
+    as::DwarfRow dwarf_row_pending;
+    int dwarf_row_is_pending,
+        dwarf_table_is_due; /* a .loc waits for its instruction; a table is due */
     /* -g on an assembler source (MC's GenDwarfForAssembly): on from as_begin while debug_directory is
 	   set and no .file N was seen; a row per instruction and a DW_TAG_label per label in its sections */
     int is_coff; /* object->format == OBJ_COFF, set by as_begin: the per-statement tests read this one flag */
     int gen_dwarf; /* 0 off, 1 on, 2 on and the main file still to register (first snippet) */
     uint32_t gen_file; /* the file number of its rows and labels */
-    uint32_t *gen_sections, gen_section_count,
-        gen_section_capacity; /* in order: .text first */
-    uint8_t
-        *gen_section_code; /* per gen_sections entry: it has an instruction */
-    as::GenLabel *gen_labels;
-    uint32_t gen_label_count, gen_label_capacity;
-    as::GenName *gen_names; /* cpp files given a number */
-    uint32_t gen_name_count, gen_name_capacity;
+    as::Vector<uint32_t> gen_sections; /* in order: .text first */
+    as::Vector<uint8_t>
+        gen_section_code; /* per gen_sections entry: it has an instruction */
+    as::Vector<as::GenLabel> gen_labels;
+    as::Vector<as::GenName> gen_names; /* cpp files given a number */
     const char
         *cpp_file; /* the last cpp line marker's file (NULL: none seen) */
     int64_t
@@ -250,18 +254,13 @@ struct Context {
         dwarf_producer; /* DW_AT_producer (as_dwarf_producer_set; NULL: "vcc") */
     /* variable-size items at the end of a split frag (.prefalign, alignment
 	   after one, .uleb128/.sleb128 of a label difference), relaxed at the end */
-    as::VariableItem *variable_items;
-    uint32_t variable_item_count,
-        variable_item_capacity; /* a .loc waits for its instruction; a table is due */
+    as::Vector<as::VariableItem> variable_items;
     uint32_t *variable_rank,
         variable_rank_count; /* section-order ranks during relaxation */
     uint64_t *variable_size_tree,
         *variable_offsets_previous; /* live sizes (Fenwick), previous-pass offsets */
-    struct {
-        uint32_t sym;
-        char reg[8];
-    } *register_aliases; /* x86: name = %reg, the register by another name */
-    uint32_t register_alias_count, register_alias_capacity;
+    as::Vector<as::RegisterName>
+        register_aliases; /* x86: name = %reg, the register by another name */
     uint32_t
         coff_symbol_definition; /* COFF: the symbol of the open .def, 0 none */
     int x64_lock_prefix,
@@ -279,19 +278,6 @@ static inline void *region_reserve(size_t n)
 {
     return port::vreserve(n, "vcc: as: mmap");
 }
-static inline void *region_alloc(common::Region *r, size_t n)
-{
-    size_t u = (r->used + 7) & ~static_cast<size_t>(7);
-    if (u + n > r->cap || u + n < u)
-        common::job_fail(
-            "assembly too large (expansion or statement buffer full)");
-    r->used = u + n;
-#if VCC_ASAN
-    (void)common::region_take(r, u, n);
-#endif
-    return r->base + u;
-}
-
 /* ASCII classes without libc's locale lookups (hot in the scanner) */
 enum {
     AsCharDigit = 1,
@@ -379,22 +365,6 @@ static inline int text_equals_ignore_case(const char *p, size_t n,
     return 1;
 }
 
-/* .req names are case-insensitive; buckets chain entries newest first, so
- * the first match is the newest, as a scan from the end of a->aliases */
-static inline uint32_t alias_hash(const char *s, size_t n)
-{
-    if (!n)
-        return 0;
-    uint32_t h = static_cast<uint32_t>(n) * 0x9e3779b1u ^
-                 static_cast<uint32_t>(
-                     as::char_to_lower(static_cast<unsigned char>(s[0]))) *
-                     0x85ebca6bu ^
-                 static_cast<uint32_t>(
-                     as::char_to_lower(static_cast<unsigned char>(s[n - 1]))) *
-                     0xc2b2ae35u;
-    return (h ^ h >> 15) & (AS_ALIAS_BUCKETS - 1);
-}
-
 /* as.c */
 VPRIV as::Text text_duplicate(as::Context *a, const char *s, size_t n);
 VPRIV uint32_t line_current(as::Context *a);
@@ -441,7 +411,8 @@ static inline int names_have_at(const as::Context *a)
     return a->is_coff;
 }
 /* arch/<cpu>/as/parse.c */
-VPRIV void alias_rehash(as::Context *a);
+/* the newest .req of the name (hash: alias_hash's), or common::no_index */
+VPRIV uint32_t alias_find(const as::Context *a, const char *s, size_t n);
 VPRIV int a64_as_pools_flush(as::Context *a);
 VPRIV int a64_as_pools_ltorg(as::Context *a);
 VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
@@ -480,23 +451,11 @@ struct ByteSpan {
 /* LEB128 into a caller's bytes */
 static inline void leb128_unsigned_append(as::ByteSpan *b, uint64_t v)
 {
-    do {
-        uint8_t c = v & 0x7f;
-        v >>= 7;
-        b->p[b->n++] = static_cast<uint8_t>(c | (v ? 0x80 : 0));
-    } while (v);
+    b->n += common::leb128_unsigned_store(b->p + b->n, v);
 }
 static inline void leb128_signed_append(as::ByteSpan *b, int64_t v)
 {
-    for (;;) {
-        uint8_t c = v & 0x7f;
-        v >>= 7;
-        if ((v == 0 && !(c & 0x40)) || (v == -1 && (c & 0x40))) {
-            b->p[b->n++] = c;
-            return;
-        }
-        b->p[b->n++] = static_cast<uint8_t>(c | 0x80);
-    }
+    b->n += common::leb128_signed_store(b->p + b->n, v);
 }
 
 /* as.c */
@@ -574,7 +533,6 @@ VPRIV int directive_symbol_attribute(as::Context *a, const char *p,
 VPRIV int directive_symver(as::Context *a, const char *p, const char *e);
 VPRIV int directive_type(as::Context *a, const char *p, const char *e);
 VPRIV uint32_t label_temporary_define(as::Context *a);
-VPRIV as::NumericLabel *numeric_label_find(as::Context *a, uint32_t num);
 VPRIV uint32_t symbol_intern(as::Context *a, const char *s, size_t n);
 VPRIV void symver_finish(as::Context *a);
 VPRIV as::Variable *variable_slot_find(as::Context *a, uint32_t y, int create);

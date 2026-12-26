@@ -163,7 +163,9 @@ unsigned Parser::template_id_length(unsigned ahead)
     unsigned depth = 0, i = ahead;
     for (; !tokens.at_end(position + i) &&
            !at(PreprocessingOpOrPunc::Semicolon, i) &&
-           !at(PreprocessingOpOrPunc::LeftBrace, i);
+           !at(PreprocessingOpOrPunc::LeftBrace, i) &&
+           !at(PreprocessingOpOrPunc::RightParenthesis, i) &&
+           !at(PreprocessingOpOrPunc::RightBracket, i);
          i++) {
         if (at(PreprocessingOpOrPunc::LeftParenthesis, i)) {
             const unsigned after = group_end(i);

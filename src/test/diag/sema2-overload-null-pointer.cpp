@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [over.ics.rank]/3.2.5 orders sequences that differ only in their
    qualification conversion: two null pointer conversions do not, so
    neither f is better (as clang) */

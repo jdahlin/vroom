@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>page</title>
+<style>
+#box { width: 120px; padding: 10px; border: 1px solid; float: left; }
+#grid { display: grid; grid-template-columns: 1fr 2fr; width: 300px; }
+</style></head>
+<body><div id="box">box</div><div id="grid"><i>a</i><i id="wide">b</i></div>
+<canvas id="canvas" width="8" height="8"></canvas><svg width="40" height="20"><rect id="rect" width="30" height="7"/></svg>
+<pre id="result"></pre>
+<script>
+const result = [];
+const check = (name, value) => result.push(name + "=" + value);
+check("layout", document.getElementById("box").offsetWidth);
+check("grid", document.getElementById("wide").getBoundingClientRect().width);
+const context = document.getElementById("canvas").getContext("2d");
+context.fillStyle = "rgb(10, 200, 30)";
+context.fillRect(2, 2, 4, 4);
+check("canvas", Array.from(context.getImageData(3, 3, 1, 1).data) + "/" + context.getImageData(0, 0, 1, 1).data[3]);
+check("svg", document.getElementById("rect").getBBox().height);
+check("regexp", "2026-12-25".replace(/(\d+)-(\d+)-(\d+)/u, "$3.$2.$1"));
+check("sort", [5, 3, 9, 1].toSorted((a, b) => a - b));
+check("double", 0.1 + 0.2);
+check("bigint", 2n ** 70n);
+check("intl", new Intl.NumberFormat("en-US").format(1234567.5));
+check("json", JSON.stringify({ a: [1, { b: null }] }));
+let sum = 0;
+for (let i = 0; i < 3000000; i++) sum = (sum + i * i) % 1000003;
+check("loop", sum);
+// (func (export "f") (param i32) (result i32) local.get 0 i32.const 7 i32.mul)
+const code = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 6, 1, 96, 1, 127, 1, 127, 3, 2, 1, 0, 7, 5, 1, 1, 102, 0, 0,
+                             10, 9, 1, 7, 0, 32, 0, 65, 7, 108, 11]);
+check("wasm", new WebAssembly.Instance(new WebAssembly.Module(code)).exports.f(6));
+Promise.resolve().then(() => check("promise", "ran"));
+setTimeout(() => {
+    check("timer", "ran");
+    document.getElementById("result").textContent = result.join("\n");
+}, 10);
+</script></body></html>

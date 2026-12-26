@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [dcl.attr.fallthrough]/1, a fallthrough statement as an if's
    substatement, followed by a statement that is not a case label (a file
    of its own: see sema2-fallthrough-nested-ill-formed.cpp) */

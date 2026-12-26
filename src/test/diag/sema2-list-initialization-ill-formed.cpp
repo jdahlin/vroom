@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.init.list], [dcl.init.aggr]: lists of classes ill-formed */
 
 struct Point {

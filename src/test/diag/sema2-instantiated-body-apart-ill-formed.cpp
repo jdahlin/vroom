@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [temp.inst]: a definition instantiated because an operand, a requirement,
    a default argument or a default member initializer needs it is in none of
    them: what is wrong in it is an error, of its own */

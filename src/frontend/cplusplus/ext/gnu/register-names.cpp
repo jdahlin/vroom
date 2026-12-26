@@ -1,6 +1,6 @@
 /*
  * register-names.cpp: [ext:gnu_asm_labels] the machine registers a local
- * register variable's asm label may name, for both analyses and code
+ * register variable's asm label may name, for the analysis and code
  * generation.
  */
 #include "../../cplusplus-internal.h"

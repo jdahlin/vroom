@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [temp.mem.func]/1: a member of a class template defined outside it, on
    clang's lines */
 template<class T> struct B {

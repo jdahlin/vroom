@@ -56,7 +56,7 @@ Analysed<Type> DeclarationRules::atomic_type(SyntaxElement written, Type value)
 Analysed<Type>
 DeclarationRules::atomic_specifier(ClangAtomicTypeSpecifier written)
 {
-    auto value = type_id(written.type_id());
+    auto value = only_type_id(written.type_id());
     if (!value)
         return value;
     return atomic_type(written, *value);

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [temp.expl.spec]/7: an explicit specialization after an explicit
    instantiation declaration; [basic.def.odr]/1: two definitions of one
    explicit specialization; /3: declared in a namespace not enclosing

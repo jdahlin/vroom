@@ -1,0 +1,19 @@
+sema2-members-wait-for-the-class.cpp:36:26: error: use of undeclared identifier 'zz' [basic.lookup.unqual]
+   36 |     using F = void(int = zz());
+      |                          ^
+sema2-members-wait-for-the-class.cpp:37:27: error: use of undeclared identifier 'zz' [basic.lookup.unqual]
+   37 |     void g(void (*)(int = zz()));
+      |                           ^
+sema2-members-wait-for-the-class.cpp:40:22: error: use of undeclared identifier 'zy' [basic.lookup.unqual]
+   40 |         void h(int = zy()) noexcept(noexcept(zy()));
+      |                      ^
+sema2-members-wait-for-the-class.cpp:40:46: error: use of undeclared identifier 'zy' [basic.lookup.unqual]
+   40 |         void h(int = zy()) noexcept(noexcept(zy()));
+      |                                              ^
+sema2-members-wait-for-the-class.cpp:39:17: error: use of undeclared identifier 'zy' [basic.lookup.unqual]
+   39 |         int a = zy();
+      |                 ^
+sema2-members-wait-for-the-class.cpp:55:19: error: use of undeclared identifier 'nowhere' [basic.lookup.unqual]
+   55 |     B(char, int = nowhere) -> B<char>;
+      |                   ^
+6 errors generated.

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [dcl.attr.fallthrough]/1: the next statement executed after a
    fallthrough statement is a case or default label of its switch, on
    clang's lines and with its messages (clang checks one function of

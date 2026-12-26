@@ -1481,7 +1481,7 @@ VectorLowering::Value VectorLowering::math_call(VectorOperator op, Scalar s,
     std::array<Value, 2> given{x, y};
     for (uint32_t i = 0; i < count; i++)
         signature.parameter(s);
-    Symbol library = lowering.back_end.declared_function(name.data(), length);
+    Symbol library = lowering.back_end.library_function({name.data(), length});
     return b.call(b.symbol_address(library.reference()), signature,
                   given.data(), count, s, true);
 }
@@ -1497,6 +1497,23 @@ Optional<VectorLowering::Value> VectorLowering::elementwise(Expression e,
             e.vector_operator() < VectorOperator::Canonicalize)
             return math_call(e.vector_operator(), s, x, y);
         switch (e.vector_operator()) {
+        case VectorOperator::ReduceMinimum:
+        case VectorOperator::ReduceMaximum: {
+            /* the lane that is a number, when the other is none */
+            if (s != Scalar::F32 && s != Scalar::F64)
+                break;
+            Compare wins = Compare::Lt;
+            if (e.vector_operator() == VectorOperator::ReduceMaximum)
+                wins = Compare::Gt;
+            Value first = op(Binary::Or, b.compare(wins, x, y, true),
+                             b.compare(Compare::Ne, y, y, true));
+            vir::Type bits = vir::Type::I64;
+            if (s == Scalar::F32)
+                bits = vir::Type::I32;
+            return b.bitcast(
+                choose(first, b.bitcast(x, bits), b.bitcast(y, bits)),
+                codegen::gen::scalar_type(s));
+        }
         case VectorOperator::Absolute:
             return b.absolute(x);
         case VectorOperator::SquareRoot:
@@ -1701,7 +1718,7 @@ Value Lowering::assign_vector(Expression e, FunctionBuilder &b)
 
 /* ---- how a vector is passed ---- */
 
-bool Lowering::vector_passed_as(VectorType vector, bool result,
+bool Lowering::vector_passed_as(VectorType vector, bool atomic, bool result,
                                 codegen::gen::Passing &out) const
 {
     using Lane = codegen::gen::VectorShape::Lane;
@@ -1718,9 +1735,15 @@ bool Lowering::vector_passed_as(VectorType vector, bool result,
         lane = Lane::Double;
     else if (!scalar || scalar_is_float(*scalar))
         lane = Lane::Floating;
-    return passing_rules().vector(
-        {.size = layout->size, .align = layout->alignment, .lane = lane},
-        result, out);
+    const codegen::gen::VectorShape shape = {
+        .size = layout->size, .align = layout->alignment, .lane = lane};
+    if (!atomic)
+        return passing_rules().vector(shape, result, out);
+    /* (one lane of integers is LLVM's integer: not yet) */
+    auto element = context.layout(vector.element());
+    if (lane == Lane::Integer && element && element->size == layout->size)
+        return false;
+    return passing_rules().atomic_vector(shape, result, out);
 }
 
 } // namespace cplusplus::sema2

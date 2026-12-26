@@ -1,0 +1,59 @@
+sema2-conversion-function-names-ill-formed.cpp:8:21: error: 'A::S' cannot be defined in a type specifier [dcl.type]
+    8 |     operator struct S { int n; } ();
+      |                     ^
+sema2-conversion-function-names-ill-formed.cpp:10:6: error: no viable conversion from 'A' to 'A::S' [dcl.init]
+   10 | A::S s = a;
+      |      ^
+sema2-conversion-function-names-ill-formed.cpp:17:32: error: ambiguous conversion from derived class 'Both' to base class 'Base' [conv.ptr]
+   17 | int converted(Both b) { return b; }
+      |                                ^
+sema2-conversion-function-names-ill-formed.cpp:18:53: error: ambiguous conversion from derived class 'Named' to base class 'Base' [conv.ptr]
+   18 | struct Named : Both { int f() { return sizeof(Base::n) + Base::n; } };
+      |                                                     ^
+sema2-conversion-function-names-ill-formed.cpp:18:64: error: ambiguous conversion from derived class 'Named' to base class 'Base' [conv.ptr]
+   18 | struct Named : Both { int f() { return sizeof(Base::n) + Base::n; } };
+      |                                                                ^
+sema2-conversion-function-names-ill-formed.cpp:19:30: error: ambiguous conversion from derived class 'Both' to base class 'Base' [conv.ptr]
+   19 | Base &cast(Both &b) { return static_cast<Base &>(b); }
+      |                              ^
+sema2-conversion-function-names-ill-formed.cpp:28:15: error: reference to overloaded function could not be resolved; did you mean to call it? [over.over]
+   23 |     operator int();
+      |     - possible target for call
+   24 |     template <class U> operator U();
+      |                        - possible target for call
+  ...
+   28 | auto either = &T::operator int;
+      |               ^
+sema2-conversion-function-names-ill-formed.cpp:24:24: note: possible target for call
+sema2-conversion-function-names-ill-formed.cpp:23:5: note: possible target for call
+sema2-conversion-function-names-ill-formed.cpp:29:22: error: address of overloaded function 'operator' does not match required type 'char ()' [over.over]
+   24 |     template <class U> operator U();
+      |                        - candidate function
+  ...
+   29 | char (T::*other)() = &T::operator int;
+      |                      ^
+sema2-conversion-function-names-ill-formed.cpp:24:24: note: candidate function
+sema2-conversion-function-names-ill-formed.cpp:23:5: note: candidate function
+   23 |     operator int();
+      |     ^
+sema2-conversion-function-names-ill-formed.cpp:30:44: error: reference to overloaded function could not be resolved; did you mean to call it? [over.over]
+   30 | template <class U> auto address() { return &T::operator U; }
+      |                                            ^
+   31 | auto one = address<char>();
+   32 | auto two = address<int>();
+      |            - in instantiation of function template specialization 'address' requested here
+sema2-conversion-function-names-ill-formed.cpp:24:24: note: possible target for call
+   24 |     template <class U> operator U();
+      |                        ^
+sema2-conversion-function-names-ill-formed.cpp:23:5: note: possible target for call
+   23 |     operator int();
+      |     ^
+sema2-conversion-function-names-ill-formed.cpp:32:12: note: in instantiation of function template specialization 'address' requested here
+sema2-conversion-function-names-ill-formed.cpp:37:5: error: a member function's type invalid with the template's arguments [temp.inst]
+   37 |     *
+      |     ^
+  ...
+   40 | R<int &> r;
+      |          - in instantiation of template class 'R<int &>' requested here
+sema2-conversion-function-names-ill-formed.cpp:40:10: note: in instantiation of template class 'R<int &>' requested here
+10 errors generated.

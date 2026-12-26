@@ -14,6 +14,7 @@
 #include "../template/templates.h"
 #include "best-choice.h"
 #include "overload-resolution.h"
+#include "../declaration/placeholder-deduction.h"
 
 namespace cplusplus::sema2
 {
@@ -78,7 +79,9 @@ Checked UserConversionRules::visible(Class c, OwnedArray<Declaration> &out,
                                      BaseConversions &known)
 {
     if (c.is_closure()) {
-        LambdaRules(context).declare_conversion(c);
+        if (Checked declared = LambdaRules(context).declare_conversion(c);
+            !declared)
+            return declared;
         /* (a generic one's are a template's specializations: functions()) */
         if (auto call = c.closure()->call_operator();
             !call || call->as_template())
@@ -92,7 +95,7 @@ Checked UserConversionRules::visible(Class c, OwnedArray<Declaration> &out,
         DeclarationIndex index = base.base.index();
         if (known.without.contains(index))
             continue;
-        auto run = known.runs.find(index);
+        auto run = kept_in(known.runs, index);
         if (!run) {
             OwnedArray<Declaration> inherited;
             if (Checked found = visible(base.base, inherited, known); !found)
@@ -105,7 +108,7 @@ Checked UserConversionRules::visible(Class c, OwnedArray<Declaration> &out,
                                        .count = inherited.size()};
             for (Declaration d : inherited)
                 known.declared.append(d);
-            known.runs.replace(index, *run);
+            known.runs.try_emplace(index, *run);
         }
         for (uint32_t i = 0; i < run->count; i++)
             if (Declaration d = known.declared[run->first + i];
@@ -123,7 +126,7 @@ Checked UserConversionRules::deduced_return(Location at, Function f)
         return done;
     if (Checked defined = TemplateRules(context).define(f); !defined)
         return defined;
-    return DeclarationRules(context).return_deduced(at, f);
+    return PlaceholderRules(context).return_deduced(at, f);
 }
 
 Analysed<Expression> UserConversionRules::result(Expression a, Function f)
@@ -181,6 +184,7 @@ Checked UserConversionRules::functions(Expression a, Type to, Yields yields,
         if (!yielded)
             return yielded.failure();
         Expression result = *yielded;
+        Read read(context, result);
         ConversionSequence first = ranking.implicit_object(a, *f);
         if (first.form == ConversionSequence::Form::Bad)
             continue;
@@ -364,11 +368,15 @@ Analysed<Expression> UserConversionRules::converted(Expression a, Function f)
         !checked)
         return checked.failure();
     Class owner = *f.scope().owner()->as_class();
-    if (!(owner == of) && of.find_base(owner).count > 1)
-        return context.not_yet(a.where(), "class.conv.fct",
-                               "a conversion function of an ambiguous base "
-                               "class");
+    if (Checked checked = InitializationRules(context).base_conversion(
+            a.where(), of, owner, false);
+        !checked)
+        return checked.failure();
     Expression object = ExpressionRules(context).to_member_class(a, f);
+    if (Checked checked =
+            EnableIfRules(context).diagnose(a.where(), f, none, object);
+        !checked)
+        return checked.failure();
     Expression pointer = new (context) AddressOf(a.where(), object);
     Expression call = new (context) MemberCall(a.where(), f, pointer, none);
     if (f.constexpr_kind() != ConstexprKind::Consteval)

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* friend templates naming a namespace's and a class's function template in a
    class template: each specialization's friends ([temp.friend]) */
 namespace detail {

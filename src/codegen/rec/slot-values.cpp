@@ -11,15 +11,7 @@ VPRIV bool record_slot_values_begin(RecordSlotValues *s, uint32_t cells)
 {
     if (!cells || cells > UINT32_MAX / 2)
         return false;
-    if (cells > s->capacity) {
-        s->capacity = cells * 2;
-        s->values = static_cast<RecordSlotValue *>(realloc(
-            s->values, static_cast<size_t>(s->capacity) * sizeof(*s->values)));
-        if (!s->values)
-            common::out_of_memory();
-    }
-    s->count = cells;
-    memset(s->values, 0, static_cast<size_t>(cells) * sizeof(*s->values));
+    s->values.assign(cells, {});
     return true;
 }
 

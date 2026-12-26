@@ -1,8 +1,9 @@
 # PLAN-sema2-declarations: split DeclarationRules by ownership
 
-Status: D0 and D1 done
-(2026-12-22, "D0 results" and "D1 results" below); D2-D7 not started.  D1 brought
-`declarations.h` from 1,435 lines to 1,187; on 2026-12-24 it has 1,436 again.
+Status (2026-12-25): D0-D7 done.  `DeclarationRules` holds `Context &` alone
+and has no friends; `vtest --check cxx-record-writers` keeps it so.
+`declarations.h`: 1,435 lines before D1, 1,187 after it, 1,793 on 2026-12-25
+before D3, 570 now.
 
 ## Problem
 
@@ -130,7 +131,7 @@ initializers are per class today.
 | C++ compiles that include it | 82 of 1,122 (53 files outside its directory name it) |
 | rebuild after touching it, `-j 6`, CPUs 2-7, no ccache | 14.0 s wall, 72 s CPU |
 
-The front end, `-std=c++20 -fsema2 -fsyntax-only`, on the 20 largest
+The front end, `-std=c++20 -fsyntax-only`, on the 20 largest
 programs of `test/cxx/run` that sema2 compiles (112,508 tokens, 4,194
 declarations):
 
@@ -143,9 +144,9 @@ declarations):
 | deepest stack (drd) | 192,903 bytes |
 
 Region bytes are not reported for sema2 (`-fcxx-dump=stats` prints
-nothing with `-fsema2`); the resident set stands in for them.
+nothing); the resident set stands in for them.
 
-Suites: `cxx-layering`, `std-headers` and `sema2-model` pass; `sema2` 978
+Suites: `layering`, `std-headers` and `sema2-model` pass; `sema2` 978
 passed; `sema2-programs` 3,376 passed (2,910 compile, 465 not yet, 1
 rejected); `sema2-run -O2` 2,910 passed.  Already failing before any
 change, so compare by name: `sema2-run -O0` 33 failures (symbol
@@ -171,6 +172,139 @@ Left in the class:
 - The stateless methods other files call (the virtual-function and
   function-definition checks): they have no existing owner yet; D4 makes
   one for the former.
+
+## D3 and D4 so far
+
+- `DeferredMembers` (`rules/class/deferred-members.h`) owns what one class
+  definition defers: default arguments, exception specifications, default
+  member initializers and nested classes' bodies.  Four optional references
+  of `DeclarationRules` became one, to the definition under way.
+- `VirtualFunctionRules` (`rules/class/virtual-functions.h`) owns overriding.
+  It has only `Context &`; `DeclarationRules` had six methods for it.
+- `anonymous_body` is gone: what its one reader asked was decided by
+  whether the class is nested.
+- Objects and diagnostics of the 5,996 C++ tests are byte for byte as
+  before, at `-O0` and `-O2`.
+
+## The owners
+
+A rule that needs only the context has an owner holding `Context &`:
+`PlaceholderRules`, `StructuredBindingRules`, `StaticAssertRules`,
+`CleanupRules`, `OperatorFunctionRules`, `UsingRules`, `EnumeratorRules`
+(`rules/declaration/`), `AnonymousUnionRules`, `BaseClassRules`,
+`BitFieldRules` (`rules/class/`).
+
+An owner that calls the declaration rules holds `DeclarationRules &` (their
+friend until D7):
+
+| directory | owners |
+|---|---|
+| `declaration/` | `VariableRules`, `FunctionRules`, `FunctionDefinitionRules`, `EnumerationRules` |
+| `class/` | `ClassRules`, `MemberRules`, `FriendRules`, `ConstructorInitializerRules`, `ConversionFunctionRules` |
+| `template/` | `TemplateDeclarationRules`, `TemplateParameterRules`, `TemplateArgumentRules`, `SpecializationRules`, `VariableTemplateRules`, `ConstraintRules` |
+
+- Each has a header of its name's topic.  `variables.cpp`, `functions.cpp` and
+  `members.cpp` are new: `simple-declaration.cpp` went from 2,466 lines to
+  under 600, `class-specifier.cpp` from 2,782 to under 1,400.
+- `DeclarationRules` keeps the sequence of declarations, specifiers,
+  declarators, parameters, namespaces and modules.
+- Six fields are gone: `definition_at`, `class_among`,
+  `imported_declaration`, `destruction_omitted` and `copies_elements` became
+  arguments; `guide_access` was a copy of `Context::specified_access`.
+- `UsingRules` and `AnonymousUnionRules` make a `DeclarationRules` of their
+  own for a conversion-type-id and for a union's destructor: neither is part
+  of the declaration around it, whose fields it must not inherit.
+- Objects and diagnostics of 5,994 C++ tests are byte for byte as before, at
+  `-O0` and `-O2`.
+- The tree grew by 1,100 lines: 25 headers, their includes, and calls
+  that name the owner.
+
+## D5 results
+
+- `DeclaratorPlace` (`declarator-meaning.h`) is what a declaration knows of
+  its declarator before it is read: whose it is, whether its declarator-id
+  is qualified, whether it may declare a pack, whether it is an immediate
+  function's, and what takes a parameter's attributes.  It is an argument of
+  `declarator`; six fields are gone, and the 31 guards that set them.
+- A nested declarator starts from the defaults.  Nothing has to be reset for
+  a parameter's, a trailing return type's or a conversion-type-id.
+- `DeclaratorMeaning::place` keeps it for what is read after the declarator:
+  the trailing requires-clause, and the checks of qualified declarations.
+- One rule had depended on when a field was restored: a friend has no `this`
+  in its trailing requires-clause.  It is written out now
+  (`sema2-friend-template-qualified`).
+- One message changed: an attribute in a template argument of a parameter's
+  type is refused as in any type; it had been taken for the parameter's.
+- Objects and diagnostics of 5,994 C++ tests are byte for byte as before, at
+  `-O0` and `-O2`.
+- Front end, the 20 largest programs of `test/cxx/run` that compile: 1,448.9 M
+  instructions before, 1,449.2 M after (+0.02 %).  Allocations, stack and the
+  rebuild were not measured.
+
+## D6 results
+
+- `SpecifiersPlace` (`decl-specifiers.h`) is what a declaration knows of its
+  specifiers before they are read; `deduces` is an argument of the functions
+  that name a type.  `DeclaratorPlace` has the specifiers a function declarator
+  is checked against.  Six fields are gone.
+- Two messages changed: a placeholder in a template argument of a parameter or
+  an alias is refused as in any type, and one in a template parameter's nested
+  function type is refused, as clang does.
+
+## D2 results
+
+- `DeclarationPlace` (`declaration-place.h`) has the template-heads around a
+  declaration, its `template <>`s and whether it specializes a member template.
+  The owners in `template/`, `ClassRules`, `EnumerationRules`, `FriendRules` and
+  `FunctionDefinitionRules` are given one and never change it: what is inside
+  another head is an operation of its own.  Nine fields are gone, and the guards
+  that set them; a class's members start from the defaults.
+- `instantiating` was two questions: `DeclaratorPlace::template_id`, that the
+  declarator-id may be a template-id, and
+  `DeclarationPlace::explicit_instantiation`.
+- The template parameter that the next `auto` invents is a local of its
+  parameter-declaration-clause.
+- A static data member's circumstances are `VariableRules::MemberPlace`.
+- Found by its test (`sema2-members-of-several-heads`) and fixed apart: an
+  enumeration of a member template class could not be defined outside it.
+
+## D7 results
+
+- What waits for the outermost class is an argument, `deferred` in the three
+  places.  While it moved, the field stayed and each reader compared the two:
+  no test met a difference but the one below.
+- A module that is not found is a fact of the `Context`.
+- What other clauses had defined of `DeclarationRules` is theirs:
+  `ModuleRules` (`module/modules.h`), `analyse_translation_unit`
+  (`basic/translation-unit.h`), and file-local functions of the
+  new-expression, the lambda-expression and the handler.
+- The 17 friends are gone.  What others call is public; the steps are private.
+- `vtest --check cxx-record-writers` reports a field beside the context, and a method defined
+  outside `rules/declaration/`.  There is no exception to record.  Nine other
+  pairs of a class and a directory have such methods (`CoroutineRules`,
+  `UsingRules`, `Substitution`, `FriendRules`, `StatementRules`, ...); the check
+  is for `DeclarationRules` alone.
+- One behaviour changed: a default argument in a type inside a class
+  (`using F = void(int = f());`, ill-formed) is analysed where it is written, as
+  clang does.  It had waited for the class and was then dropped.
+- The review of its pull request found two uses of a removed field that the
+  5,994 tests do not have: the invented parameters of an abbreviated function
+  template are of its own parameter clause (`AbbreviatedHead::clause`), not of a
+  function type it returns; and a deduction guide's default argument waits for
+  the class as a member function's does.
+
+D2, D6 and D7 together, against D4:
+
+- Objects and diagnostics of 5,994 C++ tests are byte for byte as before, at
+  `-O0` and `-O2`.  4,680 of the tests, those of the lifetimes among them, are
+  clean under ASan and UBSan.
+- Front end, the 20 largest programs of `test/cxx/run` that compile: 4,871.9 M
+  instructions before D5, 4,877.7 M after D7 (+0.12 %).  Page faults are the
+  same.  Allocations and region bytes were not measured.
+- Stack: 298 classes nested in each other fit in 1 MiB before D5, 275 after D7:
+  the places are arguments of recursive functions.
+- After touching `declarations.h`, 94 build steps: 19 s without ccache, `-j 6`
+  (not measured before).
 
 ## D1 — Narrow the interface
 
@@ -271,7 +405,7 @@ decisions revealed by D0.
 `DeclarationRules` should now hold only `Context &`. If the remaining
 functions need no class, remove it.
 
-Extend `vtest --check cxx-layering` to catch methods defined outside
+Extend `vtest --check cxx-record-writers` to catch methods defined outside
 their owning clause and the return of per-operation state to
 `DeclarationRules`. Record the exceptions and why they exist.
 
@@ -281,7 +415,7 @@ One mechanical move at a time. Review changes of lifetime separately.
 Fix semantic defects in their own changes. No manifest updates to
 accommodate a refactoring.
 
-At each step build unity and file by file. Run `cxx-layering`,
+At each step build unity and file by file. Run `layering`, `cxx-record-writers`,
 `std-headers`, `sema2-model`, `sema2`, `sema2-programs`, `sema2-claims`
 and `sema2-run` at `-O0` and `-O2`. Compare individual outcomes with
 the parent revision, including refusals and diagnostic locations.

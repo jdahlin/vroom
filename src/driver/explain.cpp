@@ -10,6 +10,7 @@
 #include <array>
 #include "common/attributes.h"
 #include "driver-internal.h"
+#include "port/file.h"
 
 namespace driver
 {
@@ -55,9 +56,8 @@ VPRIV VNOINLINE VCOLD int explain_run(int argc, char **argv,
 
         if (!strncmp(id, driver::explain_pages[i].id, l) &&
             (!id[l] || id[l] == ']')) {
-            if (driver::output_write_all(
-                    outfd, driver::explain_pages[i].text,
-                    strlen(driver::explain_pages[i].text))) {
+            if (!port::file_write_all(outfd, driver::explain_pages[i].text,
+                                      strlen(driver::explain_pages[i].text))) {
                 return 1;
             }
             return 0;

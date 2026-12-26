@@ -1,14 +1,11 @@
 /* Display width of source text in terminal columns. */
-#include "../frontend/pp/pp-internal.h"
-#include "common/buffer.h"
-#include <ctype.h>
-#include <errno.h>
+#include "diag-internal.h"
 
-namespace pp
+namespace diag
 {
 
 /* the display width of code point c: 2 for East Asian wide and emoji, 0 for combining marks */
-static uint32_t diag_codepoint_width(uint32_t c)
+static uint32_t codepoint_width(uint32_t c)
 {
     if ((c >= 0x300 && c <= 0x36f) || (c >= 0x200b && c <= 0x200f) ||
         (c >= 0xfe00 && c <= 0xfe0f))
@@ -25,8 +22,8 @@ static uint32_t diag_codepoint_width(uint32_t c)
 
 /* display columns of src[b, e) from col: tabs to the next multiple of 8, UTF-8 by its
    code point's width (a malformed byte is one column) */
-VPRIV uint32_t diag_columns_width(const char *s, uint32_t b, uint32_t e,
-                                  uint32_t col)
+VPRIV uint32_t columns_width(const char *s, uint32_t b, uint32_t e,
+                             uint32_t col)
 {
     for (uint32_t i = b; i < e; i++) {
         auto ch = static_cast<unsigned char>(s[i]);
@@ -56,7 +53,7 @@ VPRIV uint32_t diag_columns_width(const char *s, uint32_t b, uint32_t e,
                                   s[i + 1 + static_cast<uint32_t>(k)]) &
                               0x3f);
             if (k == n) {
-                col += diag_codepoint_width(c);
+                col += codepoint_width(c);
             } else {
                 col += 1;
             }
@@ -66,4 +63,4 @@ VPRIV uint32_t diag_columns_width(const char *s, uint32_t b, uint32_t e,
     return col;
 }
 
-} // namespace pp
+} // namespace diag

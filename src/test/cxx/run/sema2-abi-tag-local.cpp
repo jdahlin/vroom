@@ -1,4 +1,4 @@
-//% flags -fsema2 -std=c++20
+//% flags  -std=c++20
 // [impl.clang]: a static variable, a member of a local class and a closure's call operator have the ABI
 // tags of their types that the enclosing function's encoding does not spell: a namespace's (libstdc++'s
 // __cxx11) is not spelled there.  Two compilers that disagree make two of one variable.

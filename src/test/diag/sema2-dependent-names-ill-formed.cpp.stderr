@@ -1,4 +1,3 @@
-vcc: note: -fsema2: analysed what parsed, after syntax errors
 sema2-dependent-names-ill-formed.cpp:51:41: error: expected ';' after the expression ([stmt.expr])
    51 | template <class T> int untyped() { T::T y; return 0; }
       |                                         ^

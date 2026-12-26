@@ -1,0 +1,14 @@
+_ZN1AIiE1NIiE1gIlEET_v weak comdat
+_ZN1AIiE1NIiE1hEv weak comdat
+_ZN1AIiE1NIiEC2Ev weak comdat
+_ZN1AIiE1fIsEET_v weak comdat
+_ZN1AIiEC2Ev weak comdat
+_ZN1D1fIiEET_v weak comdat
+_ZN1DC2Ev weak comdat
+_ZN1EIcE1fEv weak comdat
+_ZN1EIcEC2Ev weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZZN1D1fIiEET_vEN5Local1gEv weak comdat
+_ZZN1D1fIiEET_vEN5LocalC2Ev weak comdat
+main global
+wrong global

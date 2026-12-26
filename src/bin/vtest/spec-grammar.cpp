@@ -51,7 +51,7 @@ char *dup_n(const char *s, size_t n)
     return r;
 }
 
-void split_words(const char *s, Array<char *> *out)
+void split_words(const char *s, common::vector<char *> *out)
 {
     const char *p = s;
     while (*p) {
@@ -63,7 +63,7 @@ void split_words(const char *s, Array<char *> *out)
         const char *start = p;
         while (*p && !space_at(p))
             p++;
-        out->add() = dup_n(start, static_cast<size_t>(p - start));
+        out->push_back(dup_n(start, static_cast<size_t>(p - start)));
     }
 }
 
@@ -131,19 +131,19 @@ size_t code_points(const char *s)
     return n;
 }
 
-bool has(const Array<char *> &list, const char *s)
+bool has(const common::vector<char *> &list, const char *s)
 {
-    Array<char *> copy = list;
-    for (int i = 0; i < copy.n; i++)
+    common::vector<char *> copy = list;
+    for (int i = 0; i < std::ssize(copy); i++)
         if (!strcmp(copy[i], s))
             return true;
     return false;
 }
 
-void add_unique(Array<char *> *list, char *s)
+void add_unique(common::vector<char *> *list, char *s)
 {
     if (!has(*list, s))
-        list->add() = s;
+        list->push_back(s);
 }
 
 bool string_less(char *a, char *b)
@@ -170,24 +170,24 @@ bool is_directory(const char *path)
     return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
 }
 
-void walk(const char *dir, const char *suffix, Array<char *> *out)
+void walk(const char *dir, const char *suffix, common::vector<char *> *out)
 {
     port::DirList entries(dir);
     if (!entries)
         return;
-    Array<char *> names;
+    common::vector<char *> names;
     while (const char *name = entries.next()) {
         if (name[0] == '.')
             continue;
-        names.add() = vtest_suite::text_dup(name);
+        names.push_back(vtest_suite::text_dup(name));
     }
-    std::sort(names.v, names.v + names.n, string_less);
-    for (int i = 0; i < names.n; i++) {
+    std::sort(names.begin(), names.end(), string_less);
+    for (int i = 0; i < std::ssize(names); i++) {
         char *path = vtest_suite::text_format("%s/%s", dir, names[i]);
         if (is_directory(path))
             walk(path, suffix, out);
         else if (ends_with(path, suffix))
-            out->add() = path;
+            out->push_back(path);
     }
 }
 
@@ -202,7 +202,7 @@ Lines split_lines(const char *text, size_t size)
         size_t n = e - i;
         if (n && text[i + n - 1] == '\r')
             n--;
-        l.v.add() = dup_n(text + i, n);
+        l.v.push_back(dup_n(text + i, n));
         i = e + 1;
     }
     return l;
@@ -212,17 +212,17 @@ Lines split_lines(const char *text, size_t size)
 
 Subclause *find_subclause(Spec &s, const char *label)
 {
-    for (int i = 0; i < s.subclauses.n; i++)
+    for (int i = 0; i < std::ssize(s.subclauses); i++)
         if (!strcmp(s.subclauses[i].label, label))
-            return &s.subclauses.v[i];
+            return &s.subclauses[i];
     return nullptr;
 }
 
 Production *find_production(Spec &s, const char *name)
 {
-    for (int i = 0; i < s.grammar.n; i++)
+    for (int i = 0; i < std::ssize(s.grammar); i++)
         if (!strcmp(s.grammar[i].name, name))
-            return &s.grammar.v[i];
+            return &s.grammar[i];
     return nullptr;
 }
 
@@ -245,11 +245,11 @@ bool paragraph_exists(Subclause *sc, int para)
                 while (text[k] >= '0' && text[k] <= '9')
                     v = v * 10 + (text[k++] - '0');
                 if (text[k] == '*' && text[k + 1] == '*')
-                    sc->paragraphs.add() = v;
+                    sc->paragraphs.push_back(v);
             }
         }
     }
-    for (int i = 0; i < sc->paragraphs.n; i++)
+    for (int i = 0; i < std::ssize(sc->paragraphs); i++)
         if (sc->paragraphs[i] == para)
             return true;
     return false;
@@ -290,38 +290,38 @@ static bool bnf_head(const char *s, bool leading, char **name, bool *one_of)
 }
 
 static void commit_production(Spec &spec, const char *name, const char *label,
-                              bool one_of, const Array<char *> &alts)
+                              bool one_of, const common::vector<char *> &alts)
 {
     Production *p = find_production(spec, name);
     if (!p) {
-        Production &n = spec.grammar.add();
+        Production &n = spec.grammar.emplace_back();
         n.name = vtest_suite::text_dup(name);
         n.label = vtest_suite::text_dup(label);
         n.one_of = one_of;
-        p = &spec.grammar.v[spec.grammar.n - 1];
+        p = &spec.grammar.back();
     }
-    Array<char *> copy = alts;
-    for (int i = 0; i < copy.n; i++)
+    common::vector<char *> copy = alts;
+    for (int i = 0; i < std::ssize(copy); i++)
         add_unique(&p->alternatives, copy[i]);
 }
 
 static void note_one_of_text(Spec &spec, const char *name, const char *text)
 {
-    for (int i = 0; i < spec.one_of_texts.n; i++) {
+    for (int i = 0; i < std::ssize(spec.one_of_texts); i++) {
         if (!strcmp(spec.one_of_texts[i].name, name)) {
             spec.one_of_texts[i].text = vtest_suite::text_format(
                 "%s%s", spec.one_of_texts[i].text, text);
             return;
         }
     }
-    OneOfText &t = spec.one_of_texts.add();
+    OneOfText &t = spec.one_of_texts.emplace_back();
     t.name = vtest_suite::text_dup(name);
     t.text = vtest_suite::text_dup(text);
 }
 
 const char *one_of_text(Spec &spec, const char *name)
 {
-    for (int i = 0; i < spec.one_of_texts.n; i++)
+    for (int i = 0; i < std::ssize(spec.one_of_texts); i++)
         if (!strcmp(spec.one_of_texts[i].name, name))
             return spec.one_of_texts[i].text;
     return nullptr;
@@ -330,14 +330,14 @@ const char *one_of_text(Spec &spec, const char *name)
 static void block_productions(Spec &spec, const char *label, char *block)
 {
     Lines lines = split_lines(block, strlen(block));
-    lines.v.add() = vtest_suite::text_dup("");
+    lines.v.push_back(vtest_suite::text_dup(""));
     char *name = nullptr;
     bool one_of = false;
-    Array<char *> alternatives;
+    common::vector<char *> alternatives;
     /* split('\n') of a block that ends in a newline: the empty tail is a line too */
     if (strlen(block) && block[strlen(block) - 1] == '\n')
-        lines.v.add() = vtest_suite::text_dup("");
-    for (int i = 0; i < lines.v.n; i++) {
+        lines.v.push_back(vtest_suite::text_dup(""));
+    for (int i = 0; i < std::ssize(lines.v); i++) {
         char *line = lines.v[i];
         char *head_name = nullptr;
         bool head_one = false;
@@ -357,39 +357,39 @@ static void block_productions(Spec &spec, const char *label, char *block)
             if (name)
                 commit_production(spec, name, label, one_of, alternatives);
             name = head_name;
-            alternatives = Array<char *>{};
+            alternatives = common::vector<char *>{};
             one_of = head_one;
         } else if (line[0] == ' ' && !blank && name) {
             if (one_of) {
                 char *n = normalize(line);
-                Array<char *> words;
+                common::vector<char *> words;
                 split_words(n, &words);
-                for (int k = 0; k < words.n; k++)
-                    alternatives.add() = words[k];
+                for (int k = 0; k < std::ssize(words); k++)
+                    alternatives.push_back(words[k]);
                 char *joined = replace_all(n, " ", "");
                 note_one_of_text(spec, name, joined);
             } else {
-                alternatives.add() = normalize(line);
+                alternatives.push_back(normalize(line));
             }
         } else if (blank && name) {
             commit_production(spec, name, label, one_of, alternatives);
             name = nullptr;
-            alternatives = Array<char *>{};
+            alternatives = common::vector<char *>{};
         }
     }
 }
 
 void load_spec(Spec &spec)
 {
-    Array<char *> files;
+    common::vector<char *> files;
     walk(spec.dir, ".md", &files);
     size_t dir_length = strlen(spec.dir);
-    for (int i = 0; i < files.n; i++) {
+    for (int i = 0; i < std::ssize(files); i++) {
         char *path = files[i];
         const char *rel = path + dir_length + 1;
         const char *slash = strchr(rel, '/');
         const char *base = strrchr(path, '/') + 1;
-        Subclause &sc = spec.subclauses.add();
+        Subclause &sc = spec.subclauses.emplace_back();
         sc.label = dup_n(base, strlen(base) - 3);
         sc.path = path;
         if (slash)
@@ -402,8 +402,8 @@ void load_spec(Spec &spec)
             prev--;
         sc.dir = dup_n(prev, static_cast<size_t>(last - prev));
     }
-    for (int i = 0; i < spec.subclauses.n; i++) {
-        Subclause &sc = spec.subclauses.v[i];
+    for (int i = 0; i < std::ssize(spec.subclauses); i++) {
+        Subclause &sc = spec.subclauses[i];
         if (!strcmp(sc.top, "gram") || !strcmp(sc.top, "lib"))
             continue;
         size_t length = 0;
@@ -442,7 +442,7 @@ static bool word_char_at(const char *p)
     return is_word(*p);
 }
 
-void extension_index(const char *text, Array<ExtName> *out)
+void extension_index(const char *text, common::vector<ExtName> *out)
 {
     for (const char *p = text; *p; p++) {
         if (p != text && p[-1] != '\n')
@@ -479,21 +479,21 @@ void extension_index(const char *text, Array<ExtName> *out)
         if (q == vendor || *q != ',')
             continue;
         bool found = false;
-        for (int i = 0; i < out->n; i++)
-            if (!strcmp(out->v[i].name, n)) {
-                out->v[i].vendor =
+        for (int i = 0; i < std::ssize(*out); i++)
+            if (!strcmp((*out)[i].name, n)) {
+                (*out)[i].vendor =
                     dup_n(vendor, static_cast<size_t>(q - vendor));
                 found = true;
             }
         if (!found) {
-            ExtName &e = out->add();
+            ExtName &e = out->emplace_back();
             e.name = n;
             e.vendor = dup_n(vendor, static_cast<size_t>(q - vendor));
         }
     }
 }
 
-void extension_grammar(const char *text, Array<ExtRow> *rows)
+void extension_grammar(const char *text, common::vector<ExtRow> *rows)
 {
     LineCounter lc;
     lc.text = text;
@@ -570,7 +570,7 @@ void extension_grammar(const char *text, Array<ExtRow> *rows)
             p++;
             continue;
         }
-        ExtRow &r = rows->add();
+        ExtRow &r = rows->emplace_back();
         r.line = lc.at(static_cast<size_t>(p - text));
         r.extension = extension;
         r.nonterminal = nonterminal;

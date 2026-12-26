@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [dcl.fct.spec]/3: explicit-specifiers, evaluated before the constructor is
    declared */
 struct A { int n; template<int a> struct E { explicit(1 << a) E(int); }; };

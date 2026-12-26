@@ -5,7 +5,9 @@
  * specializations.
  */
 #include "../class/access.h"
+#include "../class/classes.h"
 #include "../declaration/attributes.h"
+#include "template-declaration.h"
 #include "templates.h"
 #include "../../context/equivalence.h"
 #include "../../context/restore.h"
@@ -13,6 +15,7 @@
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 #include "../declaration/declarations.h"
+#include "../class/friends.h"
 
 namespace cplusplus::sema2
 {
@@ -22,13 +25,27 @@ friend_template_defaults(Context &context,
                          const ScratchFrame<TemplateParameter> &parameters,
                          bool definition);
 
+/* [temp.param]/14: the first of a friend declaration's parameters that needs
+   a default template-argument, one before it having one */
+static Optional<Location>
+missing_default(const ScratchFrame<TemplateParameter> &parameters)
+{
+    bool defaulted = false;
+    for (TemplateParameter parameter : parameters) {
+        if (defaulted && !parameter.default_argument && !parameter.pack)
+            return parameter.where;
+        defaulted = defaulted || parameter.default_argument;
+    }
+    return none_value;
+}
+
 /* [temp.friend]/3: "When a friend declaration refers to a class template,
    all specializations of that class template, whether implicitly
    instantiated, partially specialized or explicitly specialized, are
    friends"; [namespace.memdef]/3: the lookup for an earlier declaration
    considers the classes around it and the innermost enclosing namespace,
    which else gets the template, its name found by no lookup */
-void DeclarationRules::friend_class_template(
+void FriendRules::friend_class_template(
     syntax::DeclSpecifierSeq specifiers,
     const ScratchFrame<TemplateParameter> &parameters,
     const TemplateConstraints &constraints)
@@ -71,12 +88,9 @@ void DeclarationRules::friend_class_template(
                            "friend type templates must use an elaborated type");
         return;
     }
-    /* ([impl.clang]: not looked at in a class template) */
+    /* ([impl.clang]: looked at in a class template's instantiations) */
     if (!parameters.empty() && parameters[0].position.depth == 0)
-        if (Checked checked =
-                friend_template_defaults(context, parameters, false);
-            !checked)
-            return;
+        (void)friend_template_defaults(context, parameters, false);
     SyntaxElement id = elaborated->identifier();
     Name name = context.name(id);
     Scope of_class = context.scope().outside_template_parameters();
@@ -86,8 +100,9 @@ void DeclarationRules::friend_class_template(
                                         constraints);
         return;
     }
-    if (first_member_head) {
-        (void)extraneous_member_head();
+    if (place.first_member_head) {
+        (void)TemplateDeclarationRules(rules, place)
+            .extraneous_member_head(place.first_member_head);
         return;
     }
     Optional<Template> found;
@@ -108,14 +123,24 @@ void DeclarationRules::friend_class_template(
             context.declare_hidden_template(region, context.location(id), name,
                                             DeclarationKind::Class, parameters);
         declared.constrain(context, constraints);
+        ClassRules(rules, place).note_displacement(id, declared);
         context.friend_templates.append(declared.index());
         context.befriend(befriending, declared);
+        if (auto missing = missing_default(parameters))
+            context.friend_defaults.append({.befriending = befriending,
+                                            .declared = declared,
+                                            .missing = *missing});
         return;
     }
     befriend_class_template(befriending, *found, id, parameters, constraints);
+    if (auto missing = missing_default(parameters))
+        context.friend_defaults.append({.befriending = befriending,
+                                        .declared = *found,
+                                        .missing = *missing,
+                                        .declared_before = true});
 }
 
-void DeclarationRules::befriend_class_template(
+void FriendRules::befriend_class_template(
     Class befriending, Template found, SyntaxElement id,
     const ScratchFrame<TemplateParameter> &parameters,
     const TemplateConstraints &constraints)
@@ -123,8 +148,10 @@ void DeclarationRules::befriend_class_template(
     /* (a friend declaration in a class template wrote its parameters below
        that template's) */
     ComparedDepths compared(context, found, parameters);
-    if (same_template_head(found, parameters) != Equivalence::Same) {
-        (void)other_template_head(id, found, parameters);
+    if (TemplateDeclarationRules(rules, place)
+            .same_template_head(found, parameters) != Equivalence::Same) {
+        (void)TemplateDeclarationRules(rules, place)
+            .other_template_head(id, found, parameters);
         return;
     }
     Equivalence same =
@@ -135,19 +162,23 @@ void DeclarationRules::befriend_class_template(
                         "dependent expression");
         return;
     }
-    /* ([impl.clang]: in a class template a member template's is compared for
-       each specialization of the class) */
-    if (same == Equivalence::Different &&
-        !(befriending.is_pattern() &&
-          found.scope().kind() == ScopeKind::Class)) {
-        Location clause = context.location(id);
-        if (constraints.requires_clause)
-            clause = constraints.requires_clause->where();
-        context.ill_formed(clause, "temp.over.link",
-                           "requires clause differs in template "
-                           "redeclaration");
-        return;
+    if (same == Equivalence::Different) {
+        Context::OtherConstraints differ =
+            TemplateDeclarationRules(rules, place)
+                .other_constraints(id, found, parameters, constraints);
+        if (!befriending.is_pattern()) {
+            (void)TemplateDeclarationRules::constraints_differ(context, found,
+                                                               differ);
+            return;
+        }
+        /* ([impl.clang]: compared for each specialization of the class; a
+           member template's with its arguments) */
+        if (found.scope().kind() != ScopeKind::Class)
+            context.friend_constraints.append({.befriending = befriending,
+                                               .declared = found,
+                                               .differ = differ});
     }
+    ClassRules(rules, place).note_displacement(id, found);
     context.befriend(befriending, found);
 }
 
@@ -155,7 +186,7 @@ void DeclarationRules::befriend_class_template(
    `of` a friend template befriends are not told from others: the class has
    no access control, or, for a member class template (whose own head
    follows that of `of`'s template-id), no such friend */
-void DeclarationRules::unsupported_friend(
+void FriendRules::unsupported_friend(
     SyntaxElement at, Type of,
     const ScratchFrame<TemplateParameter> &parameters, bool is_class)
 {
@@ -187,7 +218,7 @@ void DeclarationRules::unsupported_friend(
 /* [temp.friend]/3, [dcl.type.elab]/1: a class template declared before in
    the namespace or class the qualified name is of; a member of the current
    instantiation is found in the pattern */
-void DeclarationRules::qualified_friend_class_template(
+void FriendRules::qualified_friend_class_template(
     Class befriending, syntax::ElaboratedClassSpecifier written,
     const ScratchFrame<TemplateParameter> &parameters,
     const TemplateConstraints &constraints)
@@ -205,8 +236,9 @@ void DeclarationRules::qualified_friend_class_template(
         }
         region = QualifiedRegion::of_class(*current);
     }
-    if (first_member_head) {
-        (void)extraneous_member_head();
+    if (place.first_member_head) {
+        (void)TemplateDeclarationRules(rules, place)
+            .extraneous_member_head(place.first_member_head);
         return;
     }
     SyntaxElement id = written.identifier();
@@ -291,13 +323,13 @@ static bool signature_names_enclosing(const Context &context,
    the same one for each specialization of a class template it is written in
    (of a dependent class's member, `friend void A<T>::f();`, not analysed
    yet) */
-void DeclarationRules::qualified_friend_template(
+void FriendRules::qualified_friend_template(
     const DeclaratorMeaning &meaning, Scope region,
     const ScratchFrame<TemplateParameter> &parameters,
     const TemplateConstraints &constraints, bool definition, bool of_template)
 {
     Class befriending = *context.scope().enclosing()->owner()->as_class();
-    Name name = declared_name(meaning);
+    Name name = rules.declared_name(meaning);
     /* (one a specialization's arguments make another: not told apart) */
     if (of_template &&
         signature_names_enclosing(context, meaning, constraints,
@@ -324,8 +356,9 @@ void DeclarationRules::qualified_friend_template(
         auto t = d.as_template();
         if (!t || t->templated() != DeclarationKind::Function)
             continue;
-        Equivalence same =
-            equivalent_function_template(*t, meaning, parameters, constraints);
+        Equivalence same = TemplateDeclarationRules(rules, place)
+                               .equivalent_function_template(
+                                   *t, meaning, parameters, constraints);
         if (same == Equivalence::Unknown) {
             context.drop_parameters(meaning.parameters);
             context.not_yet(meaning.id, "temp.over.link",
@@ -352,7 +385,7 @@ void DeclarationRules::qualified_friend_template(
    only argument-dependent lookup finds ([namespace.memdef]/3); of a class
    template, one for each of its specializations (TemplateRules::
    instantiate_friend_template), recorded with the class template */
-Optional<MemberFunctionBody> DeclarationRules::friend_function_template(
+Optional<MemberFunctionBody> FriendRules::friend_function_template(
     const DeclaratorMeaning &meaning, Optional<Scope> region,
     const ScratchFrame<TemplateParameter> &parameters,
     const TemplateConstraints &constraints, const DeclSpecifiers &specifiers,
@@ -400,11 +433,14 @@ Optional<MemberFunctionBody> DeclarationRules::friend_function_template(
         /* one equivalent to a template declared in the namespace names
            nothing of the classes around the friend declaration */
         Optional<Template> matched;
-        for (Declaration d : context.lookup_in(target, declared_name(meaning)))
+        for (Declaration d :
+             context.lookup_in(target, rules.declared_name(meaning)))
             if (auto t = d.as_template();
                 t && t->templated() == DeclarationKind::Function &&
-                equivalent_function_template(*t, meaning, parameters,
-                                             constraints) == Equivalence::Same)
+                TemplateDeclarationRules(rules, place)
+                        .equivalent_function_template(*t, meaning, parameters,
+                                                      constraints) ==
+                    Equivalence::Same)
                 matched = t;
         if (matched) {
             context.drop_parameters(meaning.parameters);
@@ -417,15 +453,17 @@ Optional<MemberFunctionBody> DeclarationRules::friend_function_template(
     Optional<Template> declared;
     if (of_template) {
         declared = context.declare_hidden_template(
-            target, context.location(meaning.id), declared_name(meaning),
+            target, context.location(meaning.id), rules.declared_name(meaning),
             DeclarationKind::Function, parameters);
         declared->constrain(context, constraints);
         context.redeclare_template(*declared, parameters, definition);
         context.collecting_obligations = false;
         context.set_obligations(*declared);
     } else {
-        auto named = function_template_named(meaning, parameters, constraints,
-                                             definition, target);
+        auto named =
+            TemplateDeclarationRules(rules, place)
+                .function_template_named(meaning, parameters, constraints,
+                                         definition, target);
         if (!named) {
             context.drop_parameters(meaning.parameters);
             return none_value;
@@ -433,8 +471,10 @@ Optional<MemberFunctionBody> DeclarationRules::friend_function_template(
         declared = *named;
     }
     bool first = !declared->pattern();
-    Function pattern = function_pattern(*declared, meaning,
-                                        specifiers.constexpr_.kind, definition);
+    Function pattern =
+        TemplateDeclarationRules(rules, place)
+            .function_pattern(*declared, meaning, specifiers.constexpr_.kind,
+                              definition);
     if (first)
         pattern.mark_befriended_pattern(context);
     /* [ext:gnu_attributes]: what the friend declaration asks of the

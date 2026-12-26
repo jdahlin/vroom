@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [over.match.funcs]/4: the implicit object parameter of a base class's
 // member refers to the base, so binding a derived object to it is a
 // derived-to-base conversion ([over.ics.ref]/1), ranked against the other

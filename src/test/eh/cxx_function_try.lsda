@@ -1,6 +1,5 @@
 _Z1fi: catch _ZTIi
 _Z1gRi: catch _ZTIi
-_Z3dynv: filter(_ZTIi)
 _ZN1CC2Ei: catch _ZTId, catch _ZTIi
 _ZN1DD2Ev: catch _ZTIi
 main: catch _ZTId, catch _ZTIi

@@ -1,5 +1,0 @@
-if-constexpr-refused-condition-in-instantiation.cpp:9:26: error: the rules of [ext.gnu] are not implemented yet: a compound literal of a type that is not a vector, scalar or aggregate without a destructor: ( _Complex double ) { }
-    9 |     if constexpr (sizeof((_Complex double){}) == 1)
-      |                          ^ refused by vcc's frontend/cplusplus/sema/ext/gnu/compound-literal.cpp:N (gnu_compound_literal)
-if-constexpr-refused-condition-in-instantiation.cpp:9:26: note: refused by vcc's frontend/cplusplus/sema/ext/gnu/compound-literal.cpp:N (gnu_compound_literal)
-1 error generated.

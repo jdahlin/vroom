@@ -24,10 +24,11 @@ char *judge(void *, const Instance &)
 int run_suite(const Host &, const Options &o)
 {
     Collector collector;
-    Array<const char *> numbers;
+    common::vector<const char *> numbers;
     for (int i = 0; i < noop_cases; i++)
-        numbers.add() = text_format("%05d", i);
-    collector.test("case").parametrize("n", numbers.v, numbers.n);
+        numbers.push_back(text_format("%05d", i));
+    collector.test("case").parametrize("n", numbers.data(),
+                                       static_cast<int>(numbers.size()));
     return collector_run("noop", collector, judge, nullptr, o);
 }
 

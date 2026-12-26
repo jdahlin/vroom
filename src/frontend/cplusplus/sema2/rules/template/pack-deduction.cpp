@@ -182,7 +182,11 @@ bool TemplateRules::deduce_list(CheckedSpan<const TemplateArgument> pattern,
         TemplateArgument p = pattern[i];
         if (declared_parameters)
             p = adjusted_parameter(p, actual[i]);
-        if (actual[i].expansion || !deduce_argument(p, actual[i], deduced))
+        if (actual[i].expansion)
+            return false;
+        if (declared_parameters && names_specified_alone(p, deduced))
+            continue;
+        if (!deduce_argument(p, actual[i], deduced))
             return false;
     }
     if (!expands)
@@ -197,7 +201,9 @@ bool TemplateRules::deduce_list(CheckedSpan<const TemplateArgument> pattern,
         TemplateArgument p = repeated;
         if (declared_parameters)
             p = adjusted_parameter(p, element);
-        if (!deduce_argument(p, element, deduced))
+        bool specified =
+            declared_parameters && names_specified_alone(p, deduced);
+        if (!specified && !deduce_argument(p, element, deduced))
             return false;
         pack.end_element(actual[i].expansion);
     }

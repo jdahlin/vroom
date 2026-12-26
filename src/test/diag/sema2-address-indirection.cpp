@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 T13: & and * ([expr.unary.op]), array-to-pointer and
    function-to-pointer ([conv.array], [conv.func]); accepted, as clang */
 int x;

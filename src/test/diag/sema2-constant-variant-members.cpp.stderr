@@ -1,0 +1,85 @@
+sema2-constant-variant-members.cpp:5:16: error: constexpr function never produces a constant expression [dcl.constexpr]
+    5 | constexpr void f() { As as; as.a.n = 1; as.a.~A(); as.b.~A(); }
+      |                ^                                      - destruction of member 'b' of union with active member 'a' is not allowed in a constant expression
+sema2-constant-variant-members.cpp:5:55: note: destruction of member 'b' of union with active member 'a' is not allowed in a constant expression
+sema2-constant-variant-members.cpp:6:16: error: constexpr function never produces a constant expression [dcl.constexpr]
+    6 | constexpr void g() { As as; as.a.n = 1; as.b.~A(); }
+      |                ^                           - destruction of member 'b' of union with active member 'a' is not allowed in a constant expression
+sema2-constant-variant-members.cpp:6:44: note: destruction of member 'b' of union with active member 'a' is not allowed in a constant expression
+sema2-constant-variant-members.cpp:10:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   10 | constexpr int h() { R3 r = {.a = {.r = {.a = 1}}}; r.b.r.b = 2; return r.b.r.b; }
+      |               ^                                      - read of member 'b' of union with active member 'a' is not allowed in a constant expression
+sema2-constant-variant-members.cpp:10:54: note: read of member 'b' of union with active member 'a' is not allowed in a constant expression
+sema2-constant-variant-members.cpp:11:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   11 | constexpr int h2() { R3 r = {.a = {.r = {.a = 1}}}; return r.b.r.b; }
+      |               ^                                              - read of member 'b' of union with active member 'a' is not allowed in a constant expression
+sema2-constant-variant-members.cpp:11:62: note: read of member 'b' of union with active member 'a' is not allowed in a constant expression
+sema2-constant-variant-members.cpp:12:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   12 | constexpr int h3() { R3 r = {.a = {.r = {.a = 1}}}; return r.a.r.b; }
+      |               ^                                            - read of member 'b' of union with active member 'a' is not allowed in a constant expression
+sema2-constant-variant-members.cpp:12:60: note: read of member 'b' of union with active member 'a' is not allowed in a constant expression
+sema2-constant-variant-members.cpp:17:15: error: constexpr variable 'i' must be initialized by a constant expression [dcl.constexpr]
+   17 | constexpr int i = h();
+      |               ^   - in call to 'h()'
+sema2-constant-variant-members.cpp:10:54: note: read of member 'b' of union with active member 'a' is not allowed in a constant expression
+   10 | constexpr int h() { R3 r = {.a = {.r = {.a = 1}}}; r.b.r.b = 2; return r.b.r.b; }
+      |                                                      ^
+sema2-constant-variant-members.cpp:17:19: note: in call to 'h()'
+sema2-constant-variant-members.cpp:18:15: error: constexpr variable 'i3' must be initialized by a constant expression [dcl.constexpr]
+   18 | constexpr int i3 = h3();
+      |               ^    - in call to 'h3()'
+sema2-constant-variant-members.cpp:12:60: note: read of member 'b' of union with active member 'a' is not allowed in a constant expression
+   12 | constexpr int h3() { R3 r = {.a = {.r = {.a = 1}}}; return r.a.r.b; }
+      |                                                            ^
+sema2-constant-variant-members.cpp:18:20: note: in call to 'h3()'
+sema2-constant-variant-members.cpp:22:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   22 | constexpr int m2() { Q2 u = {.n = 1}; u.q.operator=(Q{2}); return u.q.n; }
+      |               ^                         - member call on member 'q' of union with active member 'n' is not allowed in a constant expression
+sema2-constant-variant-members.cpp:22:41: note: member call on member 'q' of union with active member 'n' is not allowed in a constant expression
+sema2-constant-variant-members.cpp:24:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   22 | constexpr int m2() { Q2 u = {.n = 1}; u.q.operator=(Q{2}); return u.q.n; }
+      |                                         - member call on member 'q' of union with active member 'n' is not allowed in a constant expression
+   23 | static_assert(m1() == 2);
+   24 | static_assert(m2() == 2);
+      |               ^ in call to 'm2()'
+sema2-constant-variant-members.cpp:22:41: note: member call on member 'q' of union with active member 'n' is not allowed in a constant expression
+sema2-constant-variant-members.cpp:24:15: note: in call to 'm2()'
+sema2-constant-variant-members.cpp:26:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   25 | template <class T> constexpr int m3() { Q2 u = {.n = 1}; u.q.operator=(T{2}); return u.q.n; }
+      |                                                            - member call on member 'q' of union with active member 'n' is not allowed in a constant expression
+   26 | static_assert(m3<Q>() == 2);
+      |               ^
+sema2-constant-variant-members.cpp:25:60: note: member call on member 'q' of union with active member 'n' is not allowed in a constant expression
+sema2-constant-variant-members.cpp:29:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   29 | constexpr int m4() { N2 u = {.n = 1}; u.q.x = 2; return 1; }
+      |               ^                         - assignment to member 'q' of union with active member 'n' is not allowed in a constant expression
+sema2-constant-variant-members.cpp:29:41: note: assignment to member 'q' of union with active member 'n' is not allowed in a constant expression
+sema2-constant-variant-members.cpp:30:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   29 | constexpr int m4() { N2 u = {.n = 1}; u.q.x = 2; return 1; }
+      |                                         - assignment to member 'q' of union with active member 'n' is not allowed in a constant expression
+   30 | static_assert(m4());
+      |               ^ in call to 'm4()'
+sema2-constant-variant-members.cpp:29:41: note: assignment to member 'q' of union with active member 'n' is not allowed in a constant expression
+sema2-constant-variant-members.cpp:30:15: note: in call to 'm4()'
+sema2-constant-variant-members.cpp:31:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   31 | constexpr int m5() { N2 u = {.n = 1}; return u.q.f(); }
+      |               ^                                - member call on member 'q' of union with active member 'n' is not allowed in a constant expression
+sema2-constant-variant-members.cpp:31:48: note: member call on member 'q' of union with active member 'n' is not allowed in a constant expression
+sema2-constant-variant-members.cpp:32:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   31 | constexpr int m5() { N2 u = {.n = 1}; return u.q.f(); }
+      |                                                - member call on member 'q' of union with active member 'n' is not allowed in a constant expression
+   32 | static_assert(m5());
+      |               ^ in call to 'm5()'
+sema2-constant-variant-members.cpp:31:48: note: member call on member 'q' of union with active member 'n' is not allowed in a constant expression
+sema2-constant-variant-members.cpp:32:15: note: in call to 'm5()'
+sema2-constant-variant-members.cpp:41:18: error: variable does not have a constant initializer [dcl.constinit]
+   37 |     constexpr V(Tag2) : a(b = 1) {}
+      |                           - assignment would change active union member during the initialization of a different member
+  ...
+   41 | constinit V v2 = Tag2();
+      | -                ^
+      | |
+      | required by 'constinit' specifier here
+sema2-constant-variant-members.cpp:41:1: note: required by 'constinit' specifier here
+sema2-constant-variant-members.cpp:37:27: note: assignment would change active union member during the initialization of a different member
+15 errors generated.

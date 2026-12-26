@@ -544,8 +544,9 @@ static bool constexpr_subobject(cc::Context *c, uint32_t n,
 
 /* Read-only aggregate initializer selection for static data. This does not
    certify an ordinary const variable as constexpr or permit inactive unions. */
-bool initializer_subobject_find(cc::Context *c, uint32_t n, uint32_t *init)
+bool initializer_subobject_find(cc::Unit *unit, uint32_t n, uint32_t *init)
 {
+    cc::Context *c = cc::context_of(unit);
     cc::ConstexprObject obj;
     bool ice = true, indexed = false;
     uint32_t root = n;

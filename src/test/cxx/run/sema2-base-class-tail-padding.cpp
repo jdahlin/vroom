@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [abi:class-types]: a base that is no POD for layout has its tail
    padding reused (the Itanium ABI) */
 class Hidden {

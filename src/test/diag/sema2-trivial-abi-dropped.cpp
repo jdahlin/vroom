@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [ext:gnu_attributes] trivial_abi is dropped, with a warning, from a class
    that is dynamic, holds an object not trivial for calls or cannot be
    copied or moved; clang then passes one without copy, move or destructor

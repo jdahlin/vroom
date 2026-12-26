@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: the jumps [stmt.dcl]/3 and [stmt.if]/2 do not allow, labels
    ([stmt.label]), case ranges and the ranges of [stmt.ranged] */
 struct S { S(); ~S(); };

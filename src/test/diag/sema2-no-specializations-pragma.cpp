@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [impl.clang]: -Winvalid-specialization, an error by default, is what the
    options and the pragmas make of it: libc++ specializes its own enable_if
    so */

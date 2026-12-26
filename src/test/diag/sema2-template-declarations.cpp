@@ -1,6 +1,6 @@
 /* [temp.pre], [temp.param], [dcl.fct.default]: template declarations that
    are ill-formed */
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 extern "C" {
 template <class T> void with_c_linkage(T);
 }

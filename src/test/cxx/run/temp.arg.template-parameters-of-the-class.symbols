@@ -1,0 +1,11 @@
+_Z6nestedIJiEJciiEEvDpT0_ weak comdat
+_Z7swallowz global
+_Z9by_lambdaIJicEEiv weak comdat
+_ZN4EachIJicEE3sumITtTnPiETtTnPcEJ5OfInt3AnyEEEiv weak comdat
+_ZN4EachIJicEE3sumITtTnPiETtTnPcEJ5OfInt6OfCharEEEiv weak comdat
+_ZZ6nestedIJiEJciiEEvDpT0_ENKUlvE0_clEv weak comdat
+_ZZ6nestedIJiEJciiEEvDpT0_ENKUlvE1_clEv weak comdat
+_ZZ6nestedIJiEJciiEEvDpT0_ENKUlvE_clEv weak comdat
+_ZZ9by_lambdaIJicEEivENKUlTtTnPiETtTnPcEvE_clIJ5OfInt6OfCharEEEDav weak comdat
+main global
+uses global

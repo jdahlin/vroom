@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-units: sema2-class-objects-c.c */
 /* sema2: objects of class type without bases or member functions:
    [class.copy.ctor]/14 copies, [class.copy.assign]/12 assignments, the

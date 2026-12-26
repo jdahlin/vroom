@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [abi:mangle.template-arg]: what a constrained alias template's use
    requires is in no name, and no substitution candidate */
 template <class T>

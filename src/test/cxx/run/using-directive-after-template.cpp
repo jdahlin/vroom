@@ -1,4 +1,4 @@
-// [temp.res.general], [namespace.udir]: a using-directive appearing after a
+// [temp.res], [namespace.udir]: a using-directive appearing after a
 // template definition does not pollute unqualified lookup during instantiation
 // of that template.
 

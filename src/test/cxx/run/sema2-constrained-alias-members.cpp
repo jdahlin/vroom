@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [temp.names]/7: a constrained alias template with dependent
    arguments in the members of a class template and in a template's body */
 template <class T> concept Small = sizeof(T) <= 4;

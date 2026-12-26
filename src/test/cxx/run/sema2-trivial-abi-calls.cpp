@@ -1,8 +1,9 @@
+/* cxx-run-requires: os!=windows */
+/* (trivial_abi for Microsoft's ABI is refused) */
 /* [ext:gnu_attributes] trivial_abi, sema2: an object with a destructor passed
    and returned by its bytes, which the function called destroys: named and
    unnamed parameters, a class that holds one, default arguments, virtual
-   calls, pointers, placement arguments and a constructor's.
-   cxx-run-requires: os!=windows */
+   calls, pointers, placement arguments and a constructor's. */
 extern "C" int printf(const char *, ...);
 struct [[clang::trivial_abi]] Owner {
     int *p;

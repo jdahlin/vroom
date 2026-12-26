@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.mem]/6: a nested class's default member initializer is analysed
    when the enclosing class is complete, so what needs it before that, outside
    a complete-class context, is ill-formed (clang's words) */

@@ -68,9 +68,9 @@ struct Target {
 struct Object {
     char *bytes = nullptr;
     size_t size = 0;
-    Array<Section> sections;
-    Array<Symbol> symbols;
-    Array<Relocation> relocations;
+    common::vector<Section> sections;
+    common::vector<Symbol> symbols;
+    common::vector<Relocation> relocations;
 };
 
 struct Bytes {
@@ -186,7 +186,7 @@ bool object_read(const char *path, Object *o)
         if (at + sizeof(Elf64_Shdr) > o->size)
             return false;
         auto sh = load_at<Elf64_Shdr>(o->bytes, at);
-        Section &s = o->sections.add();
+        Section &s = o->sections.emplace_back();
         s.name_offset = sh.sh_name;
         s.type = sh.sh_type;
         s.offset = sh.sh_offset;
@@ -197,24 +197,23 @@ bool object_read(const char *path, Object *o)
             (s.offset > o->size || s.size > o->size - s.offset))
             return false;
     }
-    if (header.e_shstrndx >= o->sections.n)
+    if (header.e_shstrndx >= std::ssize(o->sections))
         return false;
     const Section &names = o->sections[header.e_shstrndx];
-    for (int i = 0; i < o->sections.n; i++) {
+    for (int i = 0; i < std::ssize(o->sections); i++) {
         uint64_t at = o->sections[i].name_offset;
         o->sections[i].name = const_cast<char *>("");
         if (at < names.size)
             o->sections[i].name = o->bytes + names.offset + at;
     }
-    for (int i = 0; i < o->sections.n; i++) {
+    for (int i = 0; i < std::ssize(o->sections); i++) {
         const Section &s = o->sections[i];
-        if (s.type == SHT_SYMTAB &&
-            s.link < static_cast<uint32_t>(o->sections.n)) {
+        if (s.type == SHT_SYMTAB && s.link < o->sections.size()) {
             const Section &strings = o->sections[static_cast<int>(s.link)];
             for (uint64_t k = 0; k < s.size / sizeof(Elf64_Sym); k++) {
                 auto sym = load_at<Elf64_Sym>(o->bytes,
                                               s.offset + k * sizeof(Elf64_Sym));
-                Symbol &out = o->symbols.add();
+                Symbol &out = o->symbols.emplace_back();
                 out.name = const_cast<char *>("");
                 if (sym.st_name < strings.size)
                     out.name = o->bytes + strings.offset + sym.st_name;
@@ -224,7 +223,7 @@ bool object_read(const char *path, Object *o)
             }
         }
     }
-    for (int i = 0; i < o->sections.n; i++) {
+    for (int i = 0; i < std::ssize(o->sections); i++) {
         const Section &s = o->sections[i];
         if (s.type != SHT_RELA)
             continue;
@@ -233,7 +232,7 @@ bool object_read(const char *path, Object *o)
                                          s.offset + k * sizeof(Elf64_Rela));
             if (ELF64_R_TYPE(r.r_info) == 0)
                 continue;
-            Relocation &out = o->relocations.add();
+            Relocation &out = o->relocations.emplace_back();
             out.section = static_cast<int>(s.info);
             out.offset = r.r_offset;
             out.symbol = ELF64_R_SYM(r.r_info);
@@ -245,7 +244,7 @@ bool object_read(const char *path, Object *o)
 
 const Relocation *relocation_at(const Object &o, int section, uint64_t offset)
 {
-    for (int i = 0; i < o.relocations.n; i++) {
+    for (int i = 0; i < std::ssize(o.relocations); i++) {
         if (o.relocations[i].section == section &&
             o.relocations[i].offset == offset)
             return &o.relocations[i];
@@ -258,7 +257,7 @@ Target target_of(const Object &o, int section, uint64_t offset)
 {
     Target t;
     const Relocation *r = relocation_at(o, section, offset);
-    if (!r || r->symbol >= static_cast<uint32_t>(o.symbols.n))
+    if (!r || r->symbol >= o.symbols.size())
         return t;
     const Symbol &sym = o.symbols[static_cast<int>(r->symbol)];
     bool place =
@@ -278,7 +277,7 @@ Target target_of(const Object &o, int section, uint64_t offset)
 char *function_at(const Object &o, int section, uint64_t offset)
 {
     const Symbol *named = nullptr;
-    for (int i = 0; i < o.symbols.n; i++) {
+    for (int i = 0; i < std::ssize(o.symbols); i++) {
         const Symbol &s = o.symbols[i];
         bool here = s.section == section && s.value == offset &&
                     s.type != STT_SECTION && *s.name;
@@ -290,7 +289,7 @@ char *function_at(const Object &o, int section, uint64_t offset)
     if (named)
         return named->name;
     const char *sec = "";
-    if (section >= 0 && section < o.sections.n)
+    if (section >= 0 && section < std::ssize(o.sections))
         sec = o.sections[section].name;
     return text_format("%s+%#llx", sec,
                        static_cast<unsigned long long>(offset));
@@ -299,7 +298,7 @@ char *function_at(const Object &o, int section, uint64_t offset)
 struct Action {
     enum class Kind { Catch, Filter, Cleanup } kind = Kind::Cleanup;
     char *type = nullptr; /* Catch: the _ZTI symbol, null for catch (...) */
-    Array<char *> types;  /* Filter */
+    common::vector<char *> types; /* Filter */
 };
 
 /* whether the landing pad at function+pad only terminates: __clang_call_terminate, or __cxa_begin_catch then
@@ -313,7 +312,7 @@ bool terminates(const Object &o, int section, uint64_t function, uint64_t pad)
     bool first = true;
     while (count < 2) {
         const Relocation *best = nullptr;
-        for (int i = 0; i < o.relocations.n; i++) {
+        for (int i = 0; i < std::ssize(o.relocations); i++) {
             const Relocation &r = o.relocations[i];
             bool later = first || r.offset > last;
             if (r.section == section && r.offset >= from && later &&
@@ -325,7 +324,7 @@ bool terminates(const Object &o, int section, uint64_t function, uint64_t pad)
         first = false;
         last = best->offset;
         const char *name = "";
-        if (best->symbol < static_cast<uint32_t>(o.symbols.n))
+        if (best->symbol < o.symbols.size())
             name = o.symbols[static_cast<int>(best->symbol)].name;
         calls[static_cast<size_t>(count++)] = name;
     }
@@ -368,28 +367,29 @@ char *type_entry(const Lsda &l, uint64_t index)
     return name;
 }
 
-void filter_clause(Action &a, Array<char *> *out)
+void filter_clause(Action &a, common::vector<char *> *out)
 {
-    Array<char *> names;
-    for (int k = 0; k < a.types.n; k++) {
+    common::vector<char *> names;
+    for (int k = 0; k < std::ssize(a.types); k++) {
         if (a.types[k])
-            names.add() = a.types[k];
+            names.push_back(a.types[k]);
         else
-            names.add() = const_cast<char *>("?");
+            names.push_back(const_cast<char *>("?"));
     }
-    qsort(names.v, static_cast<size_t>(names.n), sizeof(char *), compare_text);
+    qsort(names.data(), names.size(), sizeof(char *), compare_text);
     char *list = text_dup("");
-    for (int k = 0; k < names.n; k++) {
+    for (int k = 0; k < std::ssize(names); k++) {
         const char *separator = ", ";
         if (!k)
             separator = "";
         list = text_format("%s%s%s", list, separator, names[k]);
     }
-    out->add() = text_format("filter(%s)", list);
+    out->push_back(text_format("filter(%s)", list));
 }
 
 /* the chain of actions that starts at the action table's byte `action` (1 based) */
-void chain_read(Lsda &l, size_t actions, uint64_t action, Array<Action> *chain)
+void chain_read(Lsda &l, size_t actions, uint64_t action,
+                common::vector<Action> *chain)
 {
     Bytes &s = l.bytes;
     size_t q = actions + action - 1;
@@ -397,7 +397,7 @@ void chain_read(Lsda &l, size_t actions, uint64_t action, Array<Action> *chain)
         int64_t filter = sleb(s, q);
         size_t next_at = q;
         int64_t next = sleb(s, q);
-        Action &a = chain->add();
+        Action &a = chain->emplace_back();
         if (filter > 0) {
             a.kind = Action::Kind::Catch;
             a.type = type_entry(l, static_cast<uint64_t>(filter));
@@ -408,7 +408,7 @@ void chain_read(Lsda &l, size_t actions, uint64_t action, Array<Action> *chain)
                 uint64_t index = uleb(s, t);
                 if (!index)
                     break;
-                a.types.add() = type_entry(l, index);
+                a.types.push_back(type_entry(l, index));
             }
         }
         if (!next)
@@ -419,7 +419,8 @@ void chain_read(Lsda &l, size_t actions, uint64_t action, Array<Action> *chain)
 
 /* the handlers of the LSDA at section+offset of a function: `catch T`, `catch ...`, `filter(T, ...)` */
 void lsda_clauses(const Object &o, int section, uint64_t offset,
-                  int function_section, uint64_t function, Array<char *> *out)
+                  int function_section, uint64_t function,
+                  common::vector<char *> *out)
 {
     const Section &sec = o.sections[section];
     Lsda l;
@@ -445,31 +446,31 @@ void lsda_clauses(const Object &o, int section, uint64_t offset,
         uint64_t action = uleb(s, p);
         if (!pad || !action)
             continue;
-        Array<Action> chain;
+        common::vector<Action> chain;
         chain_read(l, table_end, action, &chain);
-        bool only_catch_all = chain.n == 1 &&
+        bool only_catch_all = std::ssize(chain) == 1 &&
                               chain[0].kind == Action::Kind::Catch &&
                               !chain[0].type;
         if (only_catch_all && terminates(o, function_section, function,
                                          static_cast<uint64_t>(pad)))
             continue;
-        for (int i = 0; i < chain.n; i++) {
+        for (int i = 0; i < std::ssize(chain); i++) {
             Action &a = chain[i];
             if (a.kind == Action::Kind::Filter)
                 filter_clause(a, out);
             if (a.kind != Action::Kind::Catch)
                 continue;
             if (a.type)
-                out->add() = text_format("catch %s", a.type);
+                out->push_back(text_format("catch %s", a.type));
             else
-                out->add() = text_dup("catch ...");
+                out->push_back(text_dup("catch ..."));
         }
     }
 }
 
 struct Function {
     char *name = nullptr;
-    Array<char *> clauses;
+    common::vector<char *> clauses;
 };
 
 struct Cie {
@@ -478,9 +479,9 @@ struct Cie {
     unsigned pointer = 0;
 };
 
-const Cie *cie_find(const Array<Cie> &cies, uint64_t at)
+const Cie *cie_find(const common::vector<Cie> &cies, uint64_t at)
 {
-    for (int i = 0; i < cies.n; i++) {
+    for (int i = 0; i < std::ssize(cies); i++) {
         if (cies[i].at == at)
             return &cies[i];
     }
@@ -518,36 +519,36 @@ Cie cie_read(Bytes &s, size_t start)
     return c;
 }
 
-void function_set(Array<Function> *out, char *name, Array<char *> &clauses)
+void function_set(common::vector<Function> *out, char *name,
+                  common::vector<char *> &clauses)
 {
-    qsort(clauses.v, static_cast<size_t>(clauses.n), sizeof(char *),
-          compare_text);
+    qsort(clauses.data(), clauses.size(), sizeof(char *), compare_text);
     Function *f = nullptr;
-    for (int i = 0; i < out->n && !f; i++) {
+    for (int i = 0; i < std::ssize(*out) && !f; i++) {
         if (!strcmp((*out)[i].name, name))
             f = &(*out)[i];
     }
     if (!f) {
-        f = &out->add();
+        f = &out->emplace_back();
         f->name = name;
     }
-    f->clauses.n = 0;
-    for (int i = 0; i < clauses.n; i++) {
+    f->clauses.clear();
+    for (int i = 0; i < std::ssize(clauses); i++) {
         if (!i || strcmp(clauses[i], clauses[i - 1]))
-            f->clauses.add() = clauses[i];
+            f->clauses.push_back(clauses[i]);
     }
 }
 
 /* every function that has an LSDA: its FDE (in .eh_frame, whose CIE has an 'L' augmentation) points, by
    relocations, at the function and at its table */
-void functions_read(const Object &o, Array<Function> *out)
+void functions_read(const Object &o, common::vector<Function> *out)
 {
-    for (int i = 0; i < o.sections.n; i++) {
+    for (int i = 0; i < std::ssize(o.sections); i++) {
         const Section &sec = o.sections[i];
         if (strcmp(sec.name, ".eh_frame"))
             continue;
         Bytes s = section_bytes(o, sec);
-        Array<Cie> cies;
+        common::vector<Cie> cies;
         size_t p = 0;
         while (p + 4 <= s.size && !s.bad) {
             auto length = load_at<uint32_t>(o.bytes + sec.offset, p);
@@ -559,7 +560,7 @@ void functions_read(const Object &o, Array<Function> *out)
                 break;
             auto cie_id = load_at<uint32_t>(o.bytes + sec.offset, start);
             if (cie_id == 0) {
-                cies.add() = cie_read(s, start);
+                cies.push_back(cie_read(s, start));
             } else {
                 const Cie *cie = cie_find(cies, start - cie_id);
                 if (cie && cie->lsda != 0xff) {
@@ -571,7 +572,7 @@ void functions_read(const Object &o, Array<Function> *out)
                     bool places = pc.kind == Target::Kind::Place &&
                                   lsda.kind == Target::Kind::Place;
                     if (places) {
-                        Array<char *> clauses;
+                        common::vector<char *> clauses;
                         lsda_clauses(o, lsda.section, lsda.offset, pc.section,
                                      pc.offset, &clauses);
                         function_set(out, function_at(o, pc.section, pc.offset),
@@ -596,17 +597,16 @@ char *lsda_text(const char *path)
     Object o;
     if (!object_read(path, &o))
         return nullptr;
-    Array<Function> functions;
+    common::vector<Function> functions;
     functions_read(o, &functions);
-    qsort(functions.v, static_cast<size_t>(functions.n), sizeof(Function),
-          function_order);
+    qsort(functions.data(), functions.size(), sizeof(Function), function_order);
     char *text = text_dup("");
-    for (int i = 0; i < functions.n; i++) {
+    for (int i = 0; i < std::ssize(functions); i++) {
         const Function &f = functions[i];
-        if (!f.clauses.n)
+        if (f.clauses.empty())
             continue;
         char *line = text_format("%s: ", f.name);
-        for (int k = 0; k < f.clauses.n; k++) {
+        for (int k = 0; k < std::ssize(f.clauses); k++) {
             const char *separator = ", ";
             if (!k)
                 separator = "";
@@ -619,7 +619,8 @@ char *lsda_text(const char *path)
 }
 
 /* `// NAME: TEXT` lines of a source, TEXT of each */
-void lines_after(const char *source, const char *name, Array<char *> *out)
+void lines_after(const char *source, const char *name,
+                 common::vector<char *> *out)
 {
     char *prefix = text_format("// %s:", name);
     size_t k = strlen(prefix);
@@ -632,7 +633,7 @@ void lines_after(const char *source, const char *name, Array<char *> *out)
             size_t n = strlen(from);
             if (end)
                 n = static_cast<size_t>(end - from);
-            out->add() = text_format("%.*s", static_cast<int>(n), from);
+            out->push_back(text_format("%.*s", static_cast<int>(n), from));
         }
         if (!end)
             break;
@@ -644,9 +645,9 @@ void lines_after(const char *source, const char *name, Array<char *> *out)
 /* the text of the first `// NAME: TEXT` line, or null */
 char *line_after(const char *source, const char *name)
 {
-    Array<char *> found;
+    common::vector<char *> found;
     lines_after(source, name, &found);
-    if (!found.n)
+    if (found.empty())
         return nullptr;
     return found[0];
 }
@@ -660,60 +661,61 @@ struct Run {
 Run run;
 
 /* the flags both compiles share: the target's, the runtime's headers, exceptions on */
-void flags_common(Array<char *> *flags)
+void flags_common(common::vector<char *> *flags)
 {
     const Host &h = *run.host;
-    flags->add() = text_format("--target=%s", h.triple);
-    flags->add() = text_dup("-nostdinc");
-    flags->add() = text_dup("-I");
-    flags->add() = text_format("%s/src/test/rt/include", h.source_root);
-    flags->add() = text_dup("-isystem");
-    flags->add() = text_format("%s/freestanding", h.headers);
-    flags->add() = text_dup("-fno-PIE");
-    flags->add() = text_dup("-x");
-    flags->add() = text_dup("c++");
-    flags->add() = text_dup("-w");
-    flags->add() = text_dup("-fexceptions");
+    flags->push_back(text_format("--target=%s", h.triple));
+    flags->push_back(text_dup("-nostdinc"));
+    flags->push_back(text_dup("-I"));
+    flags->push_back(text_format("%s/src/test/rt/include", h.source_root));
+    flags->push_back(text_dup("-isystem"));
+    flags->push_back(text_format("%s/freestanding", h.headers));
+    flags->push_back(text_dup("-fno-PIE"));
+    flags->push_back(text_dup("-x"));
+    flags->push_back(text_dup("c++"));
+    flags->push_back(text_dup("-w"));
+    flags->push_back(text_dup("-fexceptions"));
 }
 
 /* -fvir-report names each function the front end built directly (`// eh-prebuilt: SYMBOL`) or declined
    (`// eh-refused: NAME`); the report goes to the process's standard error, so this runs in a child */
 char *judge_markers(const char *path, const char *source, const char *stem)
 {
-    Array<char *> built;
+    common::vector<char *> built;
     lines_after(source, "eh-prebuilt", &built);
-    Array<char *> refused;
+    common::vector<char *> refused;
     lines_after(source, "eh-refused", &refused);
-    if (!built.n && !refused.n)
+    if (built.empty() && refused.empty())
         return nullptr;
-    Array<char *> args;
+    common::vector<char *> args;
     flags_common(&args);
-    args.add() = text_dup("-std=c++20");
+    args.push_back(text_dup("-std=c++20"));
     char *std = line_after(source, "eh-std");
     if (std)
-        args.add() = std;
-    args.add() = text_dup(run.options->level);
+        args.push_back(std);
+    args.push_back(text_dup(run.options->level));
     char *vflags = line_after(source, "eh-vflags");
     for (char *w = vflags; w && *w;) {
         char *end = w + strcspn(w, " \t\n");
         if (*end)
             *end++ = 0;
         if (*w)
-            args.add() = w;
+            args.push_back(w);
         w = end;
     }
-    for (int v = 0; v < run.options->vflags.n; v++)
-        args.add() = run.options->vflags.v[v];
-    args.add() = text_dup("-fvir-report");
-    args.add() = text_dup("-c");
-    args.add() = text_dup(path);
-    args.add() = text_dup("-o");
-    args.add() =
-        text_format("%s/%s.report.o", run.options->out_directory, stem);
+    for (int v = 0; v < std::ssize(run.options->vflags); v++)
+        args.push_back(run.options->vflags[v]);
+    args.push_back(text_dup("-fvir-report"));
+    args.push_back(text_dup("-c"));
+    args.push_back(text_dup(path));
+    args.push_back(text_dup("-o"));
+    args.push_back(
+        text_format("%s/%s.report.o", run.options->out_directory, stem));
     Capture streams;
     capture_begin(&streams);
     char *err = nullptr;
-    int status = compile_capture(run.host->source_root, args.v, args.n, &err);
+    int status = compile_capture(run.host->source_root, args.data(),
+                                 static_cast<int>(args.size()), &err);
     char *unused = nullptr;
     char *report = nullptr;
     size_t unused_length = 0, report_length = 0;
@@ -721,12 +723,12 @@ char *judge_markers(const char *path, const char *source, const char *stem)
     if (status)
         return text_format("vcc: exit %d: %s", status, err);
     char *all = text_format("%s%s", text_or_empty(err), text_or_empty(report));
-    for (int k = 0; k < built.n; k++) {
+    for (int k = 0; k < std::ssize(built); k++) {
         char *needle = text_format("vir: %s: prebuilt", built[k]);
         if (!strstr(all, needle))
             return text_format("no \"%s\" in -fvir-report", needle);
     }
-    for (int k = 0; k < refused.n; k++) {
+    for (int k = 0; k < std::ssize(refused); k++) {
         char *needle = text_format("vir: %s: not prebuilt", refused[k]);
         if (!strstr(all, needle))
             return text_format("no \"%s\" in -fvir-report", needle);
@@ -754,20 +756,21 @@ char *judge_lsda(void *, const Instance &instance)
     char *why = judge_markers(path, source, stem);
     if (why)
         return why;
-    Array<char *> args;
+    common::vector<char *> args;
     flags_common(&args);
     char *std = line_after(source, "eh-std");
     if (!std)
         std = text_dup("-std=c++20");
-    args.add() = std;
-    args.add() = text_dup("-O0");
-    args.add() = text_dup("-c");
-    args.add() = path;
-    args.add() = text_dup("-o");
+    args.push_back(std);
+    args.push_back(text_dup("-O0"));
+    args.push_back(text_dup("-c"));
+    args.push_back(path);
+    args.push_back(text_dup("-o"));
     char *object = text_format("%s/%s.o", run.options->out_directory, stem);
-    args.add() = object;
+    args.push_back(object);
     char *err = nullptr;
-    int status = compile_capture(run.host->source_root, args.v, args.n, &err);
+    int status = compile_capture(run.host->source_root, args.data(),
+                                 static_cast<int>(args.size()), &err);
     if (status)
         return text_format("vcc: exit %d: %s", status, err);
     char *got = lsda_text(object);
@@ -794,11 +797,11 @@ int run_eh_lsda(const Host &h, const Options &o)
     run.host = &h;
     run.options = &o;
     mkdir(o.out_directory, 0777);
-    Array<char *> all;
+    common::vector<char *> all;
     const std::array<const char *, 1> suffixes = {".cpp"};
     files_below(run.directory, suffixes.data(), 1, &all);
     Collector collector;
-    for (int i = 0; i < all.n; i++) {
+    for (int i = 0; i < std::ssize(all); i++) {
         if (!strncmp(all[i], "cxx_", 4))
             collector.test(all[i]);
     }

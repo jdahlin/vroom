@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-requires: cpu=x86_64, os!=windows */
 /* sema2: [ext:gnu_asm] asm statements: operands in registers, in memory and
    constant, matching and fixed ones, flag outputs, asm goto, in a template;

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [over.call.object]/2-/3: several surrogate call functions, and beside
    operator()s; using-declarators expanded ([namespace.udecl]) */
 extern "C" int printf(const char *, ...);

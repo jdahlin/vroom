@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.dep.expr]/3, [dcl.init.aggr]: a list-initialization of the current
    instantiation is made in each specialization, its omitted elements from
    that specialization's default member initializers */

@@ -30,7 +30,7 @@ constexpr auto op_or_punc_descriptions =
     enum_table<PreprocessingOpOrPunc, OpOrPuncDescription>({
 #define PREPROCESSING_OP_OR_PUNC(name, spelling, primary, clang_name)          \
     {spelling, PreprocessingOpOrPunc::primary, clang_name},
-#include "operator-or-punctuator.inc"
+#include "frontend/cplusplus/operator-or-punctuator.inc"
 #undef PREPROCESSING_OP_OR_PUNC
     });
 

@@ -240,7 +240,7 @@ int run_vir(const Host &h, const Options &o)
                                                                  FixtureSuite);
     char *directory = text_format("%s/src/test/vir", h.source_root);
     const std::array<const char *, 1> suffixes = {".vir"};
-    Array<char *> files;
+    common::vector<char *> files;
     files_below(directory, suffixes.data(), 1, &files);
     for (char *file : files)
         collector.test(file).uses({workspace});

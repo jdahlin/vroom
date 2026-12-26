@@ -50,6 +50,12 @@ where
 {
 }
 
+/* right: a trait's own Self, in its bounds */
+trait Elaborate: Into<Self::Made> {
+    type Made;
+}
+trait Above: Named + PartialEq<Self::Name> {}
+
 fn main() {
     let _ = S::Name::MAX;
 }

@@ -1,5 +1,5 @@
 cxx-bcmp-mixed-element-types.cpp:6:15: error: static assertion expression is not an integral constant expression [dcl.pre]
     6 | static_assert(__builtin_bcmp(a, b, 2) != 0);
-      |               ^ only arrays of narrow character types can be read as bytes in a constant expression
-cxx-bcmp-mixed-element-types.cpp:6:15: note: only arrays of narrow character types can be read as bytes in a constant expression
+      |               ^ constant evaluation of '__builtin_bcmp' between arrays of types 'const char' and 'const int' is not supported; only arrays of narrow character types can be compared
+cxx-bcmp-mixed-element-types.cpp:6:15: note: constant evaluation of '__builtin_bcmp' between arrays of types 'const char' and 'const int' is not supported; only arrays of narrow character types can be compared
 1 error generated.

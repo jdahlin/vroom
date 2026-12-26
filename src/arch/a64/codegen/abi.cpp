@@ -21,7 +21,7 @@ enum { A64AbiHfaVector = 0x100 };
 
 /* a C++ empty class: it overlaps ([[no_unique_address]]) or pads, and is no
    member of a homogeneous aggregate (clang) */
-static bool a64_abi_no_data(cc::Context *c, cc::AstQualifiedType t)
+static bool a64_abi_no_data(cc::Unit *c, cc::AstQualifiedType t)
 {
     const cc::Ctype *y = T(c, t);
 
@@ -29,7 +29,7 @@ static bool a64_abi_no_data(cc::Context *c, cc::AstQualifiedType t)
            (c->types.tags[y->aux].flags & cc::AstRecordFlagNoData);
 }
 
-static int a64_abi_hfa_scan(cc::Context *c, cc::AstQualifiedType t, int *base,
+static int a64_abi_hfa_scan(cc::Unit *c, cc::AstQualifiedType t, int *base,
                             uint64_t *n)
 {
     const cc::Ctype *y = T(c, t);
@@ -91,7 +91,7 @@ static int a64_abi_hfa_scan(cc::Context *c, cc::AstQualifiedType t, int *base,
     return 0;
 }
 
-VPRIV int a64_abi_hfa_classify(cc::Context *c, cc::AstQualifiedType t, int *n)
+VPRIV int a64_abi_hfa_classify(cc::Unit *c, cc::AstQualifiedType t, int *n)
 {
     int base = 0;
     uint64_t m = 0;
@@ -108,7 +108,7 @@ VPRIV int a64_abi_hfa_classify(cc::Context *c, cc::AstQualifiedType t, int *n)
 
 /* a homogeneous aggregate of float or double members (no vectors, no
    half or quad precision): the member size (4 or 8), else 0 */
-VPRIV int a64_abi_hfa_float_classify(cc::Context *c, cc::AstQualifiedType t,
+VPRIV int a64_abi_hfa_float_classify(cc::Unit *c, cc::AstQualifiedType t,
                                      int *n)
 {
     int base = 0;
@@ -124,7 +124,7 @@ VPRIV int a64_abi_hfa_float_classify(cc::Context *c, cc::AstQualifiedType t,
 /* the alignment AAPCS64 passes t by: clang's unadjusted alignment (a
  * record's fields without its own aligned(), a scalar's without a typedef's);
  * Apple's ABI takes the type's alignment */
-VPRIV uint32_t a64_abi_type_alignment(cc::Context *c, cc::AstQualifiedType t)
+VPRIV uint32_t a64_abi_type_alignment(cc::Unit *c, cc::AstQualifiedType t)
 {
     const cc::Ctype *ct = T(c, t);
 

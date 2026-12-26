@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.inst]/4: delete of an object of the class template's own type, in a member of it, uses the destructor and the operator delete of the class instantiated */
 int total;
 int released;

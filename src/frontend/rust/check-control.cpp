@@ -64,7 +64,7 @@ void Checker::join(Join &j, Expression *e, Type *expected)
             if (!coerce(callable, pointer))
                 mismatch(callable->at, pointer, callable->type);
         j.type = pointer;
-        j.callables.resize(0);
+        j.callables.clear();
     }
     /* (a function's name, then a pointer to one) */
     if (!j.callables.empty() &&
@@ -73,7 +73,7 @@ void Checker::join(Join &j, Expression *e, Type *expected)
             if (!coerce(callable, e->type))
                 mismatch(callable->at, e->type, callable->type);
         j.type = TypeTable::known(e->type);
-        j.callables.resize(0);
+        j.callables.clear();
     }
     /* (a *mut T, then a *const T: both are a *const T) */
     const Type *later = TypeTable::known(e->type);
@@ -81,15 +81,15 @@ void Checker::join(Join &j, Expression *e, Type *expected)
         later->is(Type::Kind::Pointer) && !later->is_mutable)
         j.type = types.pointer(j.type->element, false);
     if (TypeTable::known(e->type)->is(Type::Kind::Never))
-        j.endless.append(e);
+        j.endless.push_back(e);
     else if (!j.type)
         j.type = TypeTable::known(e->type);
     else if (!coerce(e, j.type) && !join_references(j, e))
         mismatch(e->at, j.type, e->type);
     if (later->is(Type::Kind::Reference))
-        j.references.append(e);
+        j.references.push_back(e);
     if (pointer && j.type == TypeTable::known(e->type))
-        j.callables.append(e);
+        j.callables.push_back(e);
 }
 
 Type *Checker::joined(Join &j)
@@ -148,7 +148,7 @@ void Checker::check_statement(Statement &s)
     if (s.defines) {
         auto *place = unit.pool.make<Local>();
         place->macro = s.defines;
-        scope.append(place);
+        scope.push_back(place);
         return;
     }
     if (!s.pattern) {
@@ -164,7 +164,7 @@ void Checker::check_statement(Statement &s)
         t = types.unknown();
         if (s.annotation)
             t = written_type(*s.annotation);
-        destructured.append({.pattern = s.pattern});
+        destructured.push_back({.pattern = s.pattern});
         pattern_scope = scope.size();
         check_whole_pattern(s.pattern, t);
         for (size_t i = pattern_scope; i < scope.size(); i++)
@@ -196,9 +196,9 @@ void Checker::check_statement(Statement &s)
                        "`else` clause of `let...else` does not diverge");
         ended = before;
     }
-    destructured.append({.pattern = s.pattern,
-                         .value = s.value,
-                         .may_fail = s.otherwise != nullptr});
+    destructured.push_back({.pattern = s.pattern,
+                            .value = s.value,
+                            .may_fail = s.otherwise != nullptr});
     pattern_scope = scope.size();
     check_matched(s.value, s.pattern, t);
     for (size_t i = pattern_scope; i < scope.size(); i++)
@@ -219,7 +219,7 @@ void Checker::check_condition(Expression *e)
         unit.unsupported(e->at, "a condition of this many parts");
         return;
     }
-    expressions.append(e);
+    expressions.push_back(e);
     e->adjustment = Adjustment::None;
     e->adjusted = nullptr;
     e->type = types.boolean;
@@ -350,7 +350,7 @@ Type *Checker::for_element(Expression *e)
     e->peeled = 0;
     if (over->kind == Expression::Kind::Range && over->left &&
         (over->right || !over->is_inclusive)) {
-        expressions.append(over);
+        expressions.push_back(over);
         over->type = types.unit_type;
         over->adjustment = Adjustment::None;
         over->adjusted = nullptr;
@@ -401,7 +401,7 @@ Type *Checker::check_for(Expression *e)
     Type *element = for_element(e);
     pattern_scope = outer;
     check_whole_pattern(e->pattern, element);
-    destructured.append({.pattern = e->pattern});
+    destructured.push_back({.pattern = e->pattern});
     OpenLoop open{.loop = e, .outer = loops};
     e->broken = false;
     loops = &open;

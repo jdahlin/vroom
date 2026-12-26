@@ -1,4 +1,3 @@
-vcc: note: -fsema2: analysed what parsed, after syntax errors
 sema2-never-constant-ill-formed.cpp:93:21: error: an attribute list cannot appear here
    93 | namespace Misplaced [[deprecated]]
       |                     ^

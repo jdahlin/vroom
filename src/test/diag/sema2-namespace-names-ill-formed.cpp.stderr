@@ -1,0 +1,17 @@
+sema2-namespace-names-ill-formed.cpp:7:17: error: a nested-name-specifier's first name that lookup finds ([basic.lookup.qual])
+    7 | using namespace A::B;
+      |                 ^
+sema2-namespace-names-ill-formed.cpp:8:15: error: expected a namespace-name ([namespace.alias])
+    8 | namespace Z = Missing;
+      |               ^
+sema2-namespace-names-ill-formed.cpp:11:21: error: expected a namespace-name ([namespace.udir])
+   11 |     using namespace A;
+      |                     ^
+sema2-namespace-names-ill-formed.cpp:17:18: error: redefinition of 'c' [basic.def.odr]
+   14 | extern "C" { int c; }
+      |                  - previous definition is here
+  ...
+   17 | extern "C" { int c; }
+      |                  ^
+sema2-namespace-names-ill-formed.cpp:14:18: note: previous definition is here
+4 errors generated.

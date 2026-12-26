@@ -3,8 +3,8 @@
 Status (2026-12-24): a vcc PCH is a *recipe*, not analysed state.  A use checks the
 recipe and then reads and analyses the header again, so a build with PCH works but is
 no faster.  The two things that made it faster are gone: vccd's workers (2026-12-14)
-and a memory image, which never reached the tree.  Sharing a header's analysis is
-what `vbuild --shared-prefix` does ([PLAN-build.md](PLAN-build.md), B5).
+and a memory image, which never reached the tree.  Sharing a header's analysis was
+what `vbuild --shared-prefix` did, until 2026-12-25 ([PLAN-cxx-prefix.md](PLAN-cxx-prefix.md)).
 
 No test covers PCH: `src/test/pch` holds cases that no suite reads.  Either a vtest
 suite runs them or the feature goes (TODO.md, R24-32).
@@ -24,7 +24,12 @@ clang's `.pch` format is neither read nor written.
   read.
 - **Use**: `-include-pch F` (last wins) validates after the whole command
   line is parsed, then puts `#include "HEADER"` before every `-include` (the
-  textual meaning: a recipe re-run).  Errors with clang's text: missing
+  textual meaning: a recipe re-run).  A C++ unit that sema2 analyses is
+  always read so; the old analysis has the header as a prefix.  The header
+  means what it did when it was built: the recipe's own `#define`/`#undef`
+  text comes before its `#include`, and what the unit's command line adds (its
+  `-D`, `-U` and `-imacros`) after it.  A chained build records the same: its
+  parent, then its own macros.  Errors with clang's text: missing
   file (2 errors), not a PCH, language differs (`C++20 was disabled in
   precompiled file ... but is currently enabled`), `OptimizationLevel differs`,
   `is pie differs`, fast-math, `definition of macro 'M' differs between the

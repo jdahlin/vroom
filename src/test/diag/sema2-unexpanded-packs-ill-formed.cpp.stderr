@@ -178,6 +178,9 @@ sema2-unexpanded-packs-ill-formed.cpp:62:58: error: expression contains unexpand
 sema2-unexpanded-packs-ill-formed.cpp:64:56: error: expression contains unexpanded parameter pack 'x' [temp.variadic]
    64 | template<class...T> void a(T...t) { sw([&](auto...x) { sw(x); }...); }
       |                                                        ^
+sema2-unexpanded-packs-ill-formed.cpp:64:64: error: pack expansion does not contain any unexpanded parameter packs [temp.variadic]
+   64 | template<class...T> void a(T...t) { sw([&](auto...x) { sw(x); }...); }
+      |                                                                ^
 sema2-unexpanded-packs-ill-formed.cpp:70:37: error: expression contains unexpanded parameter pack 't' [temp.variadic]
    70 | template<class...T> void e(T...t) { sw([&] { return [=] { return t; }(); }()); }
       |                                     ^
@@ -187,4 +190,4 @@ sema2-unexpanded-packs-ill-formed.cpp:71:60: error: expression contains unexpand
 sema2-unexpanded-packs-ill-formed.cpp:73:64: error: pack expansion does not contain any unexpanded parameter packs [temp.variadic]
    73 | template<class...T> void j(T...t) { sw([&] { return ({ t; }); }...); }
       |                                                                ^
-63 errors generated.
+64 errors generated.

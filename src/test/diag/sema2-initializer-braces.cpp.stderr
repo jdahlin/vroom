@@ -1,4 +1,3 @@
-vcc: note: -fsema2: analysed what parsed, after syntax errors
 sema2-initializer-braces.cpp:109:7: error: a type-name that lookup finds declared, not an undeclared name ([basic.lookup.unqual])
   109 | int f(nope);
       |       ^

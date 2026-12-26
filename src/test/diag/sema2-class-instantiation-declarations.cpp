@@ -1,5 +1,5 @@
 /* [temp.inst]/3: what instantiating a class's member declarations rejects */
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 template <class T> struct Collapse {
     void f(T);
     void f(int);

@@ -1,5 +1,5 @@
 /* cxx-run-requires: os!=windows */
-/* (sema2 refuses, for the Microsoft ABI, a call that returns a closure object that holds a class with virtual bases) */
+/* (its std::type_info is the Itanium run time's) */
 /* [class.mi]/4, [expr.dynamic.cast], [expr.typeid], [expr.delete],
    [except.handle]/3: objects of classes with virtual bases; [except.spec]:
    exception specifications that depend on template arguments */

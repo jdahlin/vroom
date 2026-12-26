@@ -1,5 +1,4 @@
 // std: c++20
-/* cxx-run-flags: -fsema2 */
 /* [ext:clang_atomic] the atomic fetch operations of a _Float16 */
 extern "C" int printf(const char*, ...);
 typedef _Float16 H; typedef __bf16 B;

@@ -53,24 +53,23 @@ bool read_at(const char *file, size_t length, uint64_t offset, T *out)
 }
 
 /* behind what text holds already: an object may have thousands of symbols, so no text is made anew per piece */
-void text_add(Array<char> *text, const char *piece)
+void text_add(common::vector<char> *text, const char *piece)
 {
     for (; *piece; piece++)
-        text->add() = *piece;
+        text->push_back(*piece);
 }
 
-char *lines_text(Array<char *> *lines)
+char *lines_text(common::vector<char *> *lines)
 {
-    qsort(lines->v, static_cast<size_t>(lines->n), sizeof(char *),
-          compare_lines);
-    Array<char> text;
-    for (int i = 0; i < lines->n; i++)
-        if (!i || strcmp(lines->v[i], lines->v[i - 1])) {
-            text_add(&text, lines->v[i]);
+    qsort(lines->data(), lines->size(), sizeof(char *), compare_lines);
+    common::vector<char> text;
+    for (int i = 0; i < std::ssize(*lines); i++)
+        if (!i || strcmp((*lines)[i], (*lines)[i - 1])) {
+            text_add(&text, (*lines)[i]);
             text_add(&text, "\n");
         }
-    text.add() = 0;
-    return text.v;
+    text.push_back(0);
+    return text.data();
 }
 
 bool skipped_name(const char *name)
@@ -90,18 +89,17 @@ char *elf_data_text(const char *path, bool x87_padding_masked)
     if (!file || !read_at(file, length, 0, &header) ||
         memcmp(file, ELFMAG, SELFMAG))
         return text_dup("(not an ELF64 object)\n");
-    Array<Elf64_Shdr> sections;
+    common::vector<Elf64_Shdr> sections;
     for (int i = 0; i < header.e_shnum; i++) {
         Elf64_Shdr s = {};
         read_at(file, length,
                 header.e_shoff + static_cast<uint64_t>(i) * sizeof s, &s);
-        sections.add() = s;
+        sections.push_back(s);
     }
-    Array<char *> lines;
-    for (int i = 0; i < sections.n; i++) {
+    common::vector<char *> lines;
+    for (int i = 0; i < std::ssize(sections); i++) {
         const Elf64_Shdr &table = sections[i];
-        if (table.sh_type != SHT_SYMTAB ||
-            table.sh_link >= static_cast<uint32_t>(sections.n))
+        if (table.sh_type != SHT_SYMTAB || table.sh_link >= sections.size())
             continue;
         const Elf64_Shdr &strings = sections[static_cast<int>(table.sh_link)];
         for (uint64_t k = 1; k < table.sh_size / sizeof(Elf64_Sym); k++) {
@@ -109,7 +107,7 @@ char *elf_data_text(const char *path, bool x87_padding_masked)
             if (!read_at(file, length, table.sh_offset + k * sizeof sym, &sym))
                 break;
             if (ELF64_ST_TYPE(sym.st_info) != STT_OBJECT || !sym.st_shndx ||
-                sym.st_shndx >= sections.n)
+                sym.st_shndx >= std::ssize(sections))
                 continue;
             const Elf64_Shdr &data = sections[sym.st_shndx];
             if (data.sh_type != SHT_PROGBITS ||
@@ -125,7 +123,7 @@ char *elf_data_text(const char *path, bool x87_padding_masked)
                     value = 0;
                 hex = text_format("%s%02x", hex, value);
             }
-            lines.add() = text_format("%s %s", name, hex);
+            lines.push_back(text_format("%s %s", name, hex));
         }
     }
     free(file);
@@ -134,7 +132,7 @@ char *elf_data_text(const char *path, bool x87_padding_masked)
 
 /* A local label (.L...) without its numbers (.LCPI88_0, .L.str.91): they count the function's symbol index or the
    strings before it, which depend on the declarations before them */
-static void pool_label_add(Array<char> *text, const char *name)
+static void pool_label_add(common::vector<char> *text, const char *name)
 {
     if (strncmp(name, ".L", 2)) {
         text_add(text, name);
@@ -144,12 +142,12 @@ static void pool_label_add(Array<char> *text, const char *name)
     for (const char *at = name; *at; at++) {
         if (*at >= '0' && *at <= '9') {
             if (!in_number)
-                text->add() = '#';
+                text->push_back('#');
             in_number = true;
             continue;
         }
         in_number = false;
-        text->add() = *at;
+        text->push_back(*at);
     }
 }
 
@@ -165,17 +163,17 @@ char *elf_canonical_text(const char *path)
         free(file);
         return text_dup("(not an ELF64 object)\n");
     }
-    Array<Elf64_Shdr> sections;
+    common::vector<Elf64_Shdr> sections;
     for (int i = 0; i < header.e_shnum; i++) {
         Elf64_Shdr s = {};
         read_at(file, length,
                 header.e_shoff + static_cast<uint64_t>(i) * sizeof s, &s);
-        sections.add() = s;
+        sections.push_back(s);
     }
     const Elf64_Shdr &names = sections[header.e_shstrndx];
-    Array<char> text;
+    common::vector<char> text;
     std::array<char, 128> numbers = {};
-    for (int i = 0; i < sections.n; i++) {
+    for (int i = 0; i < std::ssize(sections); i++) {
         const Elf64_Shdr &s = sections[i];
         if (s.sh_type == SHT_STRTAB && i != header.e_shstrndx)
             continue;
@@ -214,8 +212,8 @@ char *elf_canonical_text(const char *path)
         text_add(&text, "\n");
     }
     free(file);
-    text.add() = 0;
-    return text.v;
+    text.push_back(0);
+    return text.data();
 }
 
 char *elf_section_digest(const char *path, const char *section)
@@ -260,19 +258,18 @@ char *elf_summary_text(const char *path, bool sections_only)
     if (!file || !read_at(file, length, 0, &header) ||
         memcmp(file, ELFMAG, SELFMAG))
         return text_dup("(not an ELF64 object)\n");
-    Array<Elf64_Shdr> sections;
+    common::vector<Elf64_Shdr> sections;
     for (int i = 0; i < header.e_shnum; i++) {
         Elf64_Shdr s = {};
         read_at(file, length,
                 header.e_shoff + static_cast<uint64_t>(i) * sizeof s, &s);
-        sections.add() = s;
+        sections.push_back(s);
     }
     const Elf64_Shdr &names = sections[header.e_shstrndx];
-    Array<char *> lines;
-    for (int i = 0; i < sections.n; i++) {
+    common::vector<char *> lines;
+    for (int i = 0; i < std::ssize(sections); i++) {
         const Elf64_Shdr &table = sections[i];
-        if (table.sh_type != SHT_SYMTAB ||
-            table.sh_link >= static_cast<uint32_t>(sections.n))
+        if (table.sh_type != SHT_SYMTAB || table.sh_link >= sections.size())
             continue;
         const Elf64_Shdr &strings = sections[static_cast<int>(table.sh_link)];
         for (uint64_t k = 1; k < table.sh_size / sizeof(Elf64_Sym); k++) {
@@ -284,25 +281,24 @@ char *elf_summary_text(const char *path, bool sections_only)
             if (type == STT_SECTION || type == STT_FILE || skipped_name(name))
                 continue;
             if (!sections_only) {
-                lines.add() =
-                    text_format("sym %s %d %d %d", name, type,
-                                ELF64_ST_BIND(sym.st_info), sym.st_other & 3);
+                lines.push_back(text_format("sym %s %d %d %d", name, type,
+                                            ELF64_ST_BIND(sym.st_info),
+                                            sym.st_other & 3));
                 continue;
             }
             if (type == STT_OBJECT && sym.st_shndx &&
-                sym.st_shndx < sections.n) {
+                sym.st_shndx < std::ssize(sections)) {
                 const Elf64_Shdr &target = sections[sym.st_shndx];
-                lines.add() = text_format(
+                lines.push_back(text_format(
                     "%s %s %d", name, file + names.sh_offset + target.sh_name,
-                    static_cast<int>(target.sh_flags & SHF_WRITE));
+                    static_cast<int>(target.sh_flags & SHF_WRITE)));
             }
         }
     }
     if (!sections_only) {
-        for (int i = 0; i < sections.n; i++) {
+        for (int i = 0; i < std::ssize(sections); i++) {
             const Elf64_Shdr &rela = sections[i];
-            if (rela.sh_type != SHT_RELA ||
-                rela.sh_link >= static_cast<uint32_t>(sections.n))
+            if (rela.sh_type != SHT_RELA || rela.sh_link >= sections.size())
                 continue;
             const Elf64_Shdr &table = sections[static_cast<int>(rela.sh_link)];
             const Elf64_Shdr &strings =
@@ -324,7 +320,7 @@ char *elf_summary_text(const char *path, bool sections_only)
                 if (ELF64_ST_TYPE(sym.st_info) == STT_SECTION)
                     name =
                         file + names.sh_offset + sections[sym.st_shndx].sh_name;
-                lines.add() = text_format("reloc %u %s", type, name);
+                lines.push_back(text_format("reloc %u %s", type, name));
             }
         }
     }

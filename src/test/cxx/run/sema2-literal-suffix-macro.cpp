@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [lex.ext], [cpp.concat]: a suffix touching a literal is part of it, no
    macro's name; apart from it, the name expands */
 using size_t = decltype(sizeof 0);

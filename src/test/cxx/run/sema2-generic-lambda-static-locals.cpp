@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.inst], [expr.prim.lambda.capture]/7: a generic lambda of a function
 // template names, without capturing them, the static locals and constants
 // of its own instantiation of the body around it

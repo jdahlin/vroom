@@ -37,7 +37,7 @@ WideKind Lowering::wide_kind(Type type) const
             return WideKind::SignedBits;
         return WideKind::UnsignedBits;
     }
-    if (which == FundamentalType::Float16)
+    if (which == FundamentalType::Float16 || which == FundamentalType::Fp16)
         return WideKind::Half;
     if (which == FundamentalType::Bfloat16)
         return WideKind::Bfloat;

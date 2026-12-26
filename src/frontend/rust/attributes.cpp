@@ -908,8 +908,8 @@ List<AttributeUse> Parser::with_use(List<AttributeUse> before,
 {
     OwnedArray<AttributeUse> all;
     for (const AttributeUse &one : before)
-        all.append(one);
-    all.append(last);
+        all.push_back(one);
+    all.push_back(last);
     return unit.pool.list(all);
 }
 

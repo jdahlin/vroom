@@ -1,4 +1,4 @@
 gcc: reject
-vcc: refused
-verdict: refused
-refused: cannot compile function 'f': VIR: inline asm: an output in no register or memory
+vcc: reject
+verdict: agree
+error: invalid output constraint '' in asm

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [basic.scope.pdecl]/12: a template template parameter is not yet declared
    in its own default argument: `class And = And` names the template
    outside */

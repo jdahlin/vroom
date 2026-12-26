@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.res]/8, [impl.clang]: a call no member of the current instantiation
    takes is an error of the instantiation alone (Abseil's raw_hash_set) */
 template <class T> struct S

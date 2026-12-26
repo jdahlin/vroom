@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.arg]/2, [temp.deduct]/2: explicit arguments of another kind than a
 // template's parameters drop that candidate: true, false, nullptr, this and
 // the name of a value for a type parameter, a type for a value parameter

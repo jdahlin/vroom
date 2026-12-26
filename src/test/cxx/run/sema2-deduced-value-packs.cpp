@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* [temp.param]/17, [temp.deduct.type]/17: the values deduced for template <T... V>
    have the types of the enclosing pack, one each */
 template <class... T> struct A { template <T... V> void f(int (&... a)[V]) {  } template <T... V> static constexpr int g(int (&... a)[V]) { return (0 + ... + (int)V); }

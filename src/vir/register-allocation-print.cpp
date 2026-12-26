@@ -65,7 +65,7 @@ static void alloc_print_value_name(const vir::AllocPrinter *d, char *o,
         break;
     case vir::Op::Symaddr: {
         const char *selected_2 = nullptr;
-        if (d->unit && in->a < d->unit->symbol_count) {
+        if (d->unit && in->a < d->unit->symbols.size()) {
             selected_2 = d->unit->symbols[in->a].name;
         } else {
             selected_2 = "?";

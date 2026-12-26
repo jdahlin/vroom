@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [basic.def.odr], [abi:closure-types]: the closure types of an inline
    function, in the order clang numbers them: one in the default argument of a
    lambda-expression's parameter, or in its init-capture, before that lambda's;

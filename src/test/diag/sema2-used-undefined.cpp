@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [basic.link], [basic.def.odr]: the used entities only this translation unit
    can define (clang says so of a unit without other errors) */
 typedef struct {

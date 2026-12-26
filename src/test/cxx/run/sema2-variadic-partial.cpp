@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.class.spec], [temp.deduct.type]/9: partial specializations of a
    template parameter pack, taking the rest of the arguments */
 template<class... T> struct Count { static int of() { return 0; } };

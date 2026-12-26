@@ -1,0 +1,10 @@
+sema2-bit-field-too-wide-microsoft.cpp:5:9: error: width of bit-field 'n' (40 bits) exceeds the size of its type (32 bits) [class.bit]
+    5 |     int n : 40;
+      |         ^
+sema2-bit-field-too-wide-microsoft.cpp:6:11: error: width of anonymous bit-field (33 bits) exceeds the size of its type (32 bits) [class.bit]
+    6 |     int : 33;
+      |           ^
+sema2-bit-field-too-wide-microsoft.cpp:8:10: error: width of bit-field 'c' (9 bits) exceeds the size of its type (8 bits) [class.bit]
+    8 |     bool c : 9;
+      |          ^
+3 errors generated.

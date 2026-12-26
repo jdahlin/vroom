@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.protected]/1: an object of the base class, also one cast to it, gives no access to its protected members */
 struct Segment {
   protected:

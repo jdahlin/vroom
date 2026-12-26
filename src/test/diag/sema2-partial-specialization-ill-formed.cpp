@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [temp.class.spec] partial specializations that are ill-formed
    (as clang: the redefinition's template-id is printed canonically) */
 template <class T, class U> struct A {};

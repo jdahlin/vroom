@@ -1,4 +1,4 @@
 gcc: accept
 vcc: reject
 verdict: we-reject
-error: 'arm_neon.h' file not found
+error: unknown type name 'mfloat8_t'

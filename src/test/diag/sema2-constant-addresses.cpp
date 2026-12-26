@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 [expr.const]/11: addresses in constant expressions, and what the
    builtins read through them ([impl.clang]) */
 int x = 1;

@@ -7,7 +7,7 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O2
- * FLAGS: -std=c++20 -fsema2
+ * FLAGS: -std=c++20
  * MATCH: _Z3getRK7Members: movq	12\(%rdi\)
  * MATCH: _Z3getRK7Members: movzbl	20\(%rdi\)
  * MATCH: _Z3setR7Membersy: movb	%[a-z]+, 20\(%rdi\)

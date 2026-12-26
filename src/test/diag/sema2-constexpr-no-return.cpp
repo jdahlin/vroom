@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fexceptions -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fexceptions -fsyntax-only */
 /* sema2: [dcl.constexpr]/6 a constexpr function without a return statement */
 constexpr int f1(){}
 constexpr int f2(bool b){ if(b) return 1; else return 2; }

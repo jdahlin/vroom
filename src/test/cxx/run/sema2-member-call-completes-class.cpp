@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.inst]/2: a call through a pointer completes the member class, whose
    function is the specialization's */
 template <class V> struct Contextual {

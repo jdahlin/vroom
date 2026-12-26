@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fno-rtti */
+/* cxx-run-flags: -std=c++20  -fno-rtti */
 /* [class.copy.ctor]/15, [class.copy.assign]/13: the implicit copy members of
    a union copy its object representation; default member initializers of
    variant members; constructors of anonymous structs in unions */

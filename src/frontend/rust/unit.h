@@ -11,7 +11,6 @@
 #include <string_view>
 
 #include "common/attributes.h"
-#include "common/string-index.h"
 #include "lints.h"
 #include "stability.h"
 #include "syntax.h"
@@ -49,7 +48,7 @@ struct Binding {
 struct Definitions {
     Name name;
     Module *module = nullptr;
-    Definitions *next_of_hash = nullptr, *next_in_module = nullptr;
+    Definitions *next_in_module = nullptr;
 
     Adt *adt = nullptr;
     Alias *alias = nullptr;
@@ -176,7 +175,6 @@ class Unit
     Unit() = default;
     Unit(const Unit &) = delete;
     Unit &operator=(const Unit &) = delete;
-    ~Unit();
 
     Pool pool;
     /* by their bases */
@@ -389,8 +387,6 @@ class Unit
   private:
     const SourceText *place_of_source(Location at) const;
     bool written_level(Lint lint, Location at, LintLevel &level) const;
-    void grow_definitions();
-    Definitions **definitions_at(const Module *m, Name name) const;
 
     void report(Location at, const char *code, const char *format,
                 va_list arguments);
@@ -405,10 +401,17 @@ class Unit
     };
     OwnedArray<Reported> reported;
     OwnedArray<NameEntry> names;
-    /* by module and name */
-    OwnedArray<Definitions *> definition_buckets;
-    uint32_t definition_count = 0;
-    common::StringIndex index{};
+    OwnedMap<common::StringKey, uint32_t> index; /* of names */
+    struct NameInModule {
+        const Module *module = nullptr;
+        Name name;
+        bool operator==(const NameInModule &) const = default;
+        uint64_t hashed() const
+        {
+            return std::bit_cast<uintptr_t>(module) + name.id;
+        }
+    };
+    OwnedMap<NameInModule, Definitions *> definitions_by_name;
 };
 
 /* whether code in `from` may name what is visible so */

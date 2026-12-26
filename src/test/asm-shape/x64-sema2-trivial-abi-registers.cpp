@@ -5,7 +5,7 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O2
- * FLAGS: -std=c++20 -fsema2
+ * FLAGS: -std=c++20
  * TEXT: _Z4read5Owner: \tmovl\t\(%rdi\)
  * TEXT: _Z4read5Owner: \tcallq\tdrop
  * TEXT: _Z4callPi: \tjmp\t_Z4read5Owner

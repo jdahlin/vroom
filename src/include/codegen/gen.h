@@ -4,7 +4,7 @@
  * values, places (addresses with a memory type) and labels; the builder
  * writes VIR's builder form (SPEC-vir.md 2) and canonicalises it at the end.
  * It knows VIR's types and the target's signatures, never a front end's
- * AST: the C++ front end (frontend/cplusplus/vir-build/) is its first client,
+ * AST: the C++ front end (frontend/cplusplus/sema2/lower/) is its first client,
  * the C walker its second (CV9).
  *
  * Blocks: instructions go to the last block VIR has (vir::insn_add), so a
@@ -17,48 +17,25 @@
 
 #include <array>
 #include <atomic>
+#include <optional>
 #include <stdint.h>
 
+#include "common/vector.h"
 #include "vir/build.h"
 #include "vir/vir.h"
+
+namespace cc
+{
+struct Unit;
+} // namespace cc
 
 namespace codegen::gen
 {
 
-/* a growable array of trivially copyable elements, freed with its owner */
-template <class T> class Array
-{
-  public:
-    Array() = default;
-    Array(const Array &) = delete;
-    Array &operator=(const Array &) = delete;
-    ~Array();
-    void push(const T &x);
-    void clear()
-    {
-        count = 0;
-    }
-    uint32_t size() const
-    {
-        return count;
-    }
-    T &operator[](uint32_t i)
-    {
-        return items[i];
-    }
-    const T &operator[](uint32_t i) const
-    {
-        return items[i];
-    }
-    T *data()
-    {
-        return items;
-    }
-
-  private:
-    T *items = nullptr;
-    uint32_t count = 0, capacity = 0;
-};
+/* coroutine-frame.cpp: FunctionBuilder::frame_in, and vir::canon */
+bool frame_conversion(vir::Function *f, uint64_t header,
+                      const common::vector<uint32_t> &on_stack,
+                      uint64_t *frame_size);
 
 /* how a scalar is kept in memory and computed with */
 enum class Scalar : uint8_t {
@@ -116,7 +93,7 @@ struct SwitchArm {
    is taken: the code generator's reference to each, in the order of the
    computed gotos' targets; dispatches: the function has a goto * */
 struct NamedBlocks {
-    Array<uint32_t> references;
+    common::Owned<common::vector<uint32_t>> references;
     bool dispatches = false;
     /* an array or class object among the function's variables */
     bool stack_object = false;
@@ -126,7 +103,7 @@ struct NamedBlocks {
        (DebugEnter), left (DebugLeave), a variable declared (DebugLocal: its
        symbol), a statement at a location (DebugPosition), each as
        kind << 28 | payload */
-    Array<uint32_t> debug_events;
+    common::Owned<common::vector<uint32_t>> debug_events;
 };
 namespace DebugEvent
 {
@@ -179,6 +156,12 @@ bool asm_clobber(vir::Target target, const char *name, uint32_t &integer,
 /* the descriptor bits (builder.h's VIR_ASM_STAND_IN) of an operand bound to
    general register reg when the allocator may not hold reg, 0 when it may */
 uint32_t asm_stand_in_bits(vir::Target target, uint32_t reg);
+/* ... of one bound to vector register reg */
+uint32_t asm_vector_stand_in_bits(vir::Target target, uint32_t reg);
+/* the number of the vector register a register variable's name has, none if
+   it names no such register */
+std::optional<uint32_t> asm_vector_register(vir::Target target,
+                                            const char *name);
 /* [impl.clang] whether a letter of constraint takes an inline asm's integer
    constant value, of a type of bits bits (_Bool: 1), as an immediate; printed:
    what its text has, the bits sign-extended (an unsigned type's too), or for
@@ -252,6 +235,8 @@ struct PassingRules {
        unaligned) */
     bool aggregate(Field *fields, uint32_t count, const Extent &of, bool result,
                    Passing &out) const;
+    /* [impl.clang] an _Atomic vector */
+    bool atomic_vector(const VectorShape &of, bool result, Passing &out) const;
     /* [impl.clang] an _Atomic class */
     bool atomic_aggregate(const Extent &of, bool result, Passing &out) const;
 };
@@ -280,10 +265,11 @@ class Signature
     const uint32_t *words(uint32_t *count);
 
   private:
-    static void group(Array<uint32_t> &out, Scalar s, uint32_t flags);
-    static void group(Array<uint32_t> &out, const Passing &p, bool result,
-                      uint32_t flags = 0);
-    Array<uint32_t> argument_words, built;
+    static void group(common::Owned<common::vector<uint32_t>> &out, Scalar s,
+                      uint32_t flags);
+    static void group(common::Owned<common::vector<uint32_t>> &out,
+                      const Passing &p, bool result, uint32_t flags = 0);
+    common::Owned<common::vector<uint32_t>> argument_words, built;
     std::array<uint32_t, 2> result_words = {};
     uint32_t groups = 0;
     bool has_result = false, is_variadic = false, is_microsoft = false;
@@ -436,6 +422,20 @@ class FunctionBuilder
        may share bytes, so the caller guarantees they never live at once
        (SPEC-vir.md 6.8) */
     Value slot(uint64_t size, uint32_t align, int64_t hint = INT64_MIN);
+    /* a coroutine's body (coroutine-frame.cpp), whose one parameter is its
+       frame: finish() moves the slots, and the values used after a
+       suspension, there, behind the first `header` bytes; its size is
+       frame_size() then.  A slot made while `on_stack` is set stays out of
+       it: not used after a suspension */
+    void frame_in(uint64_t header)
+    {
+        frame_header = header;
+    }
+    uint64_t frame_size() const
+    {
+        return frame_bytes;
+    }
+    bool on_stack = false;
     Value integer(vir::Type t, int64_t value);
     Value floating(vir::Type t, double value);
     Value symbol_address(uint32_t symbol);
@@ -457,6 +457,10 @@ class FunctionBuilder
     Value inline_assembly(uint32_t statement, const uint32_t *words,
                           uint32_t count, vir::Type t);
     Value asm_result(Value statement, vir::Type t, uint32_t k);
+    /* x86-64: an asm statement's memory operand at `address` takes no
+       register (`names_r12`: the statement names that register) */
+    bool asm_address_is_direct(cc::Unit *c, Value address,
+                               bool names_r12) const;
     /* an x86 builtin's stencil asm (the back end's record of the call), the
        block of its result and operands at block */
     void stencil(uint32_t record, Value block);
@@ -515,6 +519,9 @@ class FunctionBuilder
     /* size bytes (a constant) from src to dst: the same or disjoint */
     void copy(Value dst, uint32_t dst_align, Value src, uint32_t src_align,
               uint64_t size);
+    /* the size bytes at object, just made, written once more, by volatile stores: a volatile
+       object's initialization, which nothing drops */
+    void write_volatile(Value object, uint32_t align, uint64_t size);
     /* size bytes at dst set to byte */
     void fill(Value dst, uint32_t align, uint8_t byte, uint64_t size);
 
@@ -536,6 +543,13 @@ class FunctionBuilder
     Value offset(Value p, int64_t bytes);
     /* a - b in bytes, an i64 */
     Value difference(Value a, Value b);
+    /* p as a constant when it is a slot's or symbol's address and a known
+       offset, else p */
+    Value constant_address(Value p) const;
+    /* whether p is a number made a pointer and known offsets from it
+       (&((T *)0)->member), and that address */
+    bool pointer_number(Value p, uint64_t &number) const;
+    bool constant_offset(Value v, uint64_t &bytes) const;
     /* an i32 0 or 1 */
     Value compare(Compare c, Value a, Value b, bool is_signed);
     /* yes where condition, an i32, is not 0 */
@@ -728,14 +742,20 @@ class FunctionBuilder
                            const Value *arguments, uint32_t count);
 
     vir::Function *f;
-    Array<uint32_t> label_blocks; /* label id - 1 -> block + 1 (0: unplaced) */
+    common::Owned<common::vector<uint32_t>>
+        label_blocks; /* label id - 1 -> block + 1 (0: unplaced) */
     uint32_t unshared_block =
         0; /* block_count while that block takes no other label */
-    Array<uint32_t> terminators;    /* branch instructions to remap */
-    Array<uint32_t> argument_words; /* scratch for call and br extras */
+    common::Owned<common::vector<uint32_t>>
+        terminators; /* branch instructions to remap */
+    common::Owned<common::vector<uint32_t>>
+        argument_words; /* scratch for call and br extras */
     Label unwind;
     NamedBlocks named;
-    Array<uint32_t> named_labels; /* label ids, as named.references */
+    uint64_t frame_header = 0, frame_bytes = 0;
+    common::Owned<common::vector<uint32_t>> stack_slots;
+    common::Owned<common::vector<uint32_t>>
+        named_labels; /* label ids, as named.references */
     /* every goto * goes through one block: SPEC-vir.md's ibr */
     Label dispatch;
     Value dispatch_address; /* the slot holding where to */
@@ -852,19 +872,24 @@ class PrebuiltFunctions
 
   private:
     vir::Unit unit{};
-    bool always_inline;              /* always_inline_note */
-    bool are_reduced;                /* reduce_note */
-    Array<uint8_t> stack_objects;    /* by symbol: 1 an object, 2
+    bool always_inline; /* always_inline_note */
+    bool are_reduced;   /* reduce_note */
+    common::Owned<common::vector<uint8_t>>
+        stack_objects; /* by symbol: 1 an object, 2
                                      no_stack_protector */
-    Array<uint32_t> by_symbol;       /* symbol -> function + 1 */
-    Array<uint32_t> inline_costs;    /* by function: vir::inline_cost */
-    Array<uint32_t> optimized_costs; /* by function: optimized_cost */
-    Array<uint8_t> returns_twice;    /* by function: returns_twice_state */
+    common::Owned<common::vector<uint32_t>>
+        by_symbol; /* symbol -> function + 1 */
+    common::Owned<common::vector<uint32_t>>
+        inline_costs; /* by function: vir::inline_cost */
+    common::Owned<common::vector<uint32_t>>
+        optimized_costs; /* by function: optimized_cost */
+    common::Owned<common::vector<uint8_t>>
+        returns_twice; /* by function: returns_twice_state */
     /* the functions that name labels: symbol, count, dispatches, then the
        references */
-    Array<uint32_t> labels;
+    common::Owned<common::vector<uint32_t>> labels;
     /* the debug events: symbol, count, then the events */
-    Array<uint32_t> events;
+    common::Owned<common::vector<uint32_t>> events;
     /* where s's entry starts in labels, plus 1; 0: none */
     uint32_t label_entry(uint32_t s) const;
 };

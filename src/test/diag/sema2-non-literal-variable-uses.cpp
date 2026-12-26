@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [dcl.constexpr]/3, [impl.clang]: a function reported for a variable of
    non-literal type is no constexpr function: its uses are not reported
    again */

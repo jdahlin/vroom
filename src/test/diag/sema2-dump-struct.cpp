@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [ext:clang_builtin_functions] __builtin_dump_struct: its arguments, and
    the printing function's call when it is ill-formed */
 int printf(const char *, ...);

@@ -6,6 +6,7 @@
 #include "port/fd.h"
 #include "port/process.h"
 #include "port/tree.h"
+#include "common/hash-table.h"
 #include <host/posix.h>
 #include <algorithm>
 #include <errno.h>
@@ -27,10 +28,11 @@ enum class Outcome { None, Passed, Failed, Skipped, Disabled, NotRun };
 
 struct Test {
     char *name = nullptr;
-    Array<char *> command;
+    common::vector<char *> command;
     char *directory = nullptr;
-    Array<char *> labels, environment, pass, skip_patterns, setups, required,
-        locks, depends;
+    char *temporary = nullptr; /* its TMPDIR, removed when it ends */
+    common::vector<char *> labels, environment, pass, skip_patterns, setups,
+        required, locks, depends;
     double timeout = default_timeout;
     int skip_code = -1;
     bool will_fail = false, disabled = false, selected = false;
@@ -93,40 +95,40 @@ constexpr std::array<Preset, 18> presets = {{
 }};
 
 struct Filters {
-    Array<const char *> labels, labels_out, names, names_out;
+    common::vector<const char *> labels, labels_out, names, names_out;
     const char *preset = "vcc";
 };
 
 /* a CMake regular expression in regex.h's syntax: CMake's `.` matches a newline too */
 char *pattern_from_cmake(const char *p)
 {
-    Array<char> out;
+    common::vector<char> out;
     while (*p) {
         if (*p == '\\' && p[1]) {
-            out.add() = *p++;
-            out.add() = *p++;
+            out.push_back(*p++);
+            out.push_back(*p++);
             continue;
         }
         if (*p == '[') {
-            out.add() = *p++;
+            out.push_back(*p++);
             if (*p == '^')
-                out.add() = *p++;
+                out.push_back(*p++);
             if (*p == ']')
-                out.add() = *p++;
+                out.push_back(*p++);
             while (*p && *p != ']')
-                out.add() = *p++;
+                out.push_back(*p++);
             continue;
         }
         if (*p == '.') {
             for (const char *s = "(?:.|\\n)"; *s; s++)
-                out.add() = *s;
+                out.push_back(*s);
             p++;
             continue;
         }
-        out.add() = *p++;
+        out.push_back(*p++);
     }
-    out.add() = 0;
-    return out.v;
+    out.push_back(0);
+    return out.data();
 }
 
 Regex *pattern_compile(const char *pattern, const char *what)
@@ -190,25 +192,25 @@ bool truth(const char *s)
 void property_set(Test *t, const char *key, char *value)
 {
     if (!strcmp(key, "command"))
-        t->command.add() = value;
+        t->command.push_back(value);
     else if (!strcmp(key, "WORKING_DIRECTORY"))
         t->directory = value;
     else if (!strcmp(key, "LABELS"))
-        t->labels.add() = value;
+        t->labels.push_back(value);
     else if (!strcmp(key, "ENVIRONMENT"))
-        t->environment.add() = value;
+        t->environment.push_back(value);
     else if (!strcmp(key, "PASS_REGULAR_EXPRESSION"))
-        t->pass.add() = value;
+        t->pass.push_back(value);
     else if (!strcmp(key, "SKIP_REGULAR_EXPRESSION"))
-        t->skip_patterns.add() = value;
+        t->skip_patterns.push_back(value);
     else if (!strcmp(key, "FIXTURES_SETUP"))
-        t->setups.add() = value;
+        t->setups.push_back(value);
     else if (!strcmp(key, "FIXTURES_REQUIRED"))
-        t->required.add() = value;
+        t->required.push_back(value);
     else if (!strcmp(key, "RESOURCE_LOCK"))
-        t->locks.add() = value;
+        t->locks.push_back(value);
     else if (!strcmp(key, "DEPENDS"))
-        t->depends.add() = value;
+        t->depends.push_back(value);
     else if (!strcmp(key, "TIMEOUT"))
         t->timeout = number(value);
     else if (!strcmp(key, "SKIP_RETURN_CODE"))
@@ -227,7 +229,7 @@ void property_set(Test *t, const char *key, char *value)
     }
 }
 
-bool list_read(const char *path, Array<Test> *tests)
+bool list_read(const char *path, common::vector<Test> *tests)
 {
     size_t length = 0;
     char *text = file_text(path, &length);
@@ -247,7 +249,7 @@ bool list_read(const char *path, Array<Test> *tests)
             *tab = 0;
             char *value = unescape(tab + 1, static_cast<size_t>(end - tab - 1));
             if (!strcmp(line, "test")) {
-                t = &tests->add();
+                t = &tests->emplace_back();
                 t->name = value;
             } else if (t)
                 property_set(t, line, value);
@@ -257,7 +259,7 @@ bool list_read(const char *path, Array<Test> *tests)
     return true;
 }
 
-Test *test_named(Array<Test> &tests, const char *name)
+Test *test_named(common::vector<Test> &tests, const char *name)
 {
     for (Test &t : tests)
         if (!strcmp(t.name, name))
@@ -266,7 +268,7 @@ Test *test_named(Array<Test> &tests, const char *name)
 }
 
 /* the word in the list; null: it is not there */
-const char *find_word(const Array<char *> &list, const char *word)
+const char *find_word(const common::vector<char *> &list, const char *word)
 {
     for (const char *w : list)
         if (!strcmp(w, word))
@@ -286,7 +288,7 @@ const Preset &preset_named(const char *name)
     exit(4);
 }
 
-void select_tests(Array<Test> &tests, const Filters &f)
+void select_tests(common::vector<Test> &tests, const Filters &f)
 {
     const Preset *preset = &preset_named(f.preset);
     for (Test &t : tests) {
@@ -327,7 +329,7 @@ void select_tests(Array<Test> &tests, const Filters &f)
 
 /* every selected setup of a fixture this test requires, and every selected test it DEPENDS on, has run */
 enum class Readiness { Wait, Ready, Blocked };
-Readiness readiness(Array<Test> &tests, const Test &t)
+Readiness readiness(common::vector<Test> &tests, const Test &t)
 {
     for (const char *fixture : t.required)
         for (const Test &s : tests) {
@@ -347,7 +349,7 @@ Readiness readiness(Array<Test> &tests, const Test &t)
 }
 
 /* a running test that holds one of this test's locks; null: none */
-const Test *lock_holder(Array<Test> &tests, const Test &t)
+const Test *lock_holder(common::vector<Test> &tests, const Test &t)
 {
     for (const Test &r : tests)
         if (r.state == State::Running)
@@ -396,14 +398,102 @@ const char *program_path(const char *command)
     return command;
 }
 
-bool start(Test &t, const char *log_dir)
+/* The files below the directories the tests run in, by path.  A run that ends with more of them wrote
+   where the sources are.  (Hidden ones are an editor's or git's; tests may write to build/, and
+   work/ holds what they fetch.) */
+struct SourceFiles {
+    common::vector<char *> paths;
+    common::Owned<common::unordered_set<common::StringKey>> known;
+};
+
+bool is_directory(const char *path)
 {
-    Array<Saved> saved;
-    for (const char *entry : t.environment) {
+    port::FileStat st = {};
+    return !port::path_stat_link(path, &st) &&
+           port::mode_is_directory(st.st_mode);
+}
+
+void source_files_read(const char *directory, SourceFiles *files)
+{
+    port::DirList names(directory);
+    while (const char *name = names.next()) {
+        if (name[0] == '.' || !strcmp(name, "build") || !strcmp(name, "work") ||
+            !strcmp(name, "__pycache__"))
+            continue;
+        char *path = text_format("%s/%s", directory, name);
+        const common::StringKey key =
+            common::string_key(path, static_cast<uint32_t>(strlen(path)));
+        if (files->known.contains(key)) {
+            free(path);
+            continue;
+        }
+        files->known.insert(key);
+        files->paths.push_back(path);
+        if (is_directory(path))
+            source_files_read(path, files);
+    }
+}
+
+/* the directories the selected tests run in, once each */
+common::vector<const char *> run_directories(const common::vector<Test> &tests)
+{
+    common::vector<const char *> directories;
+    for (const Test &t : tests) {
+        if (!t.selected)
+            continue;
+        const char *directory = t.directory;
+        if (!directory)
+            directory = ".";
+        bool known = false;
+        for (const char *d : directories)
+            known = known || !strcmp(d, directory);
+        if (!known)
+            directories.push_back(directory);
+    }
+    return directories;
+}
+
+/* the files the run added, each named: how many */
+int leftovers_report(const common::vector<const char *> &directories,
+                     const SourceFiles &before)
+{
+    SourceFiles after;
+    int count = 0;
+    for (const char *directory : directories)
+        source_files_read(directory, &after);
+    for (const char *path : after.paths) {
+        if (before.known.contains(
+                common::string_key(path, static_cast<uint32_t>(strlen(path)))))
+            continue;
+        count++;
+        printf("left behind: %s\n", path);
+    }
+    return count;
+}
+
+/* the test's temporary directory, for whatever it does not remove itself (it may be killed) */
+void temporary_remove(Test &t)
+{
+    if (t.temporary && !port::tree_remove(t.temporary))
+        fprintf(stderr, "vtest: cannot remove %s\n", t.temporary);
+}
+
+bool start(Test &t, const char *log_dir, const char *temporary_dir)
+{
+    common::vector<Saved> saved;
+    common::vector<const char *> environment;
+    t.temporary = text_format("%s/%s", temporary_dir, t.name);
+    if (port::tree_make(t.temporary))
+        for (const char *name : {"TMPDIR", "TMP", "TEMP"})
+            environment.push_back(text_format("%s=%s", name, t.temporary));
+    environment.push_back("PYTHONDONTWRITEBYTECODE=1"); /* (no __pycache__) */
+    for (const char *entry : t.environment) /* (last: the test's own win) */
+        environment.push_back(entry);
+    for (const char *entry : environment) {
         const char *eq = strchr(entry, '=');
         if (!eq)
             continue;
-        Saved &s = saved.add();
+        Saved &s = saved.emplace_back();
         s.name = text_format("%.*s", static_cast<int>(eq - entry), entry);
         const char *old = getenv(s.name);
         if (old)
@@ -416,22 +506,24 @@ bool start(Test &t, const char *log_dir)
     /* argv[0] is the program as started, as CTest gave it: a program that
        starts itself again (process-test, vtest's workers) uses it */
     const char *program = program_path(t.command[0]);
-    Array<char *> argv;
+    common::vector<char *> argv;
     for (char *a : t.command)
-        argv.add() = a;
+        argv.push_back(a);
     argv[0] = const_cast<char *>(program);
-    argv.add() = nullptr;
+    argv.push_back(nullptr);
     bool ok = false;
     if (out < 0)
         t.why = text_format("cannot create %s: %s", t.log, strerror(errno));
-    else if (!port::process_start(program, argv.v, &t.child, t.directory, in,
-                                  out, out))
+    else if (!port::process_start(program, argv.data(), &t.child, t.directory,
+                                  in, out, out))
         t.why = text_format("could not start %s (%s)", program, start_error());
     else
         ok = true;
     port::file_close(out);
     port::file_close(in);
-    for (const Saved &s : saved) {
+    for (size_t i = saved.size();
+         i-- > 0;) { /* (a name set twice: the first is the old) */
+        const Saved &s = saved[i];
         if (s.value)
             setenv(s.name, s.value, 1);
         else
@@ -469,7 +561,7 @@ void judge(Test &t, const port::ChildExit &how, bool timed_out)
             return;
         }
     bool passed = how.code == 0;
-    if (t.pass.n) {
+    if (!t.pass.empty()) {
         passed = false;
         for (const char *p : t.pass)
             if (text_matches(p, output, "PASS_REGULAR_EXPRESSION"))
@@ -567,13 +659,13 @@ int test_list_main(int argc, char **argv)
         if (!strcmp(a, "--preset") && operand)
             f.preset = operand;
         else if (!strcmp(a, "-L") && operand)
-            f.labels.add() = operand;
+            f.labels.push_back(operand);
         else if (!strcmp(a, "-LE") && operand)
-            f.labels_out.add() = operand;
+            f.labels_out.push_back(operand);
         else if (!strcmp(a, "-R") && operand)
-            f.names.add() = operand;
+            f.names.push_back(operand);
         else if (!strcmp(a, "-E") && operand)
-            f.names_out.add() = operand;
+            f.names_out.push_back(operand);
         else if (!strcmp(a, "-j") && operand)
             jobs = atoi(operand);
         else if (!strcmp(a, "--list") && operand)
@@ -609,7 +701,7 @@ int test_list_main(int argc, char **argv)
             *slash = 0;
         list = text_format("%s/vtest-tests.list", self.data());
     }
-    Array<Test> tests;
+    common::vector<Test> tests;
     if (!list_read(list, &tests)) {
         fprintf(stderr,
                 "vtest: no test list %s (it is written by configuring: cmake "
@@ -648,6 +740,17 @@ int test_list_main(int argc, char **argv)
         log_dir = text_format("%s/vtest-tests-out", log_dir);
     }
     port::tree_make(log_dir);
+    /* absolute: a test may run elsewhere.  What a killed run left goes first. */
+    std::array<char, 4096> here = {};
+    if (log_dir[0] != '/' && !strchr(log_dir, ':') &&
+        getcwd(here.data(), here.size()))
+        log_dir = text_format("%s/%s", here.data(), log_dir);
+    const char *temporary_dir = text_format("%s/tmp", log_dir);
+    port::tree_remove(temporary_dir);
+    const common::vector<const char *> directories = run_directories(tests);
+    SourceFiles before;
+    for (const char *directory : directories)
+        source_files_read(directory, &before);
 
     int done = 0, used = 0, running = 0;
     while (done < total) {
@@ -681,7 +784,8 @@ int test_list_main(int argc, char **argv)
             }
             if (!best)
                 break;
-            if (!start(*best, log_dir)) {
+            if (!start(*best, log_dir, temporary_dir)) {
+                temporary_remove(*best);
                 best->state = State::Done;
                 best->outcome = Outcome::NotRun;
                 report(*best, ++done, total, verbose);
@@ -721,6 +825,7 @@ int test_list_main(int argc, char **argv)
                 timed_out = true;
             }
             judge(t, how, timed_out);
+            temporary_remove(t);
             used -= t.slots;
             running--;
             ended = true;
@@ -730,6 +835,7 @@ int test_list_main(int argc, char **argv)
             port::ChildExit how;
             if (port::process_wait(&first->child, 5, &how)) {
                 judge(*first, how, false);
+                temporary_remove(*first);
                 used -= first->slots;
                 running--;
                 report(*first, ++done, total, verbose);
@@ -737,6 +843,8 @@ int test_list_main(int argc, char **argv)
         }
     }
 
+    port::tree_remove(temporary_dir);
+    const int left = leftovers_report(directories, before);
     int failed = 0, passed = 0, skipped = 0;
     for (const Test &t : tests) {
         if (!t.selected)
@@ -758,7 +866,10 @@ int test_list_main(int argc, char **argv)
                 printf("  %s (%s; log %s)\n", t.name, t.why,
                        choose_text(t.log != nullptr, t.log, "none"));
     }
-    if (failed)
+    if (left)
+        printf("%d files or directories left among the sources by the tests\n",
+               left);
+    if (failed || left)
         return 8;
     return 0;
 }

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [expr.cond]: the operand forms: glvalues that differ in qualification,
 // bit-fields, class operands converted to each other or to a built-in
 // type, composite pointer types and the

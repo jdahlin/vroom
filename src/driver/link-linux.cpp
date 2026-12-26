@@ -16,10 +16,11 @@
  * are ignored: the linker is vlink.  -v prints the line.  The linker is the caller's, as for MinGW.
  */
 #include "common/attributes.h"
-#include "common/response-files.h"
+#include "port/response-files.h"
 #include "driver-internal.h"
 #include "port/fd.h"
 #include "port/path.h"
+#include "port/file.h"
 
 #include <array>
 #include <limits.h>
@@ -123,9 +124,9 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
     size_t commas = 0;
     bool cxx = called_as_cxx(argv[0]);
     /* an @file's words go through the same -Wl, and input handling */
-    common::ResponseMemory *response_memory = nullptr;
-    common::response_files_expand(&argc, &argv, port::CURRENT_DIR,
-                                  &response_memory);
+    common::Owned<common::BlockArena<>> response_memory;
+    port::response_files_expand(&argc, &argv, port::CURRENT_DIR,
+                                &response_memory);
     int errfd = 2;
     if (env->errfd >= 0)
         errfd = env->errfd;
@@ -208,7 +209,6 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
         dprintf(errfd, "vcc: error: no GCC installation with crtbeginS.o and "
                        "no libc start files (crt1.o) found; "
                        "-nostdlib links without them\n");
-        common::response_files_free(response_memory);
         return 1;
     }
     if (nostdlib || nostartfiles) { /* the directories, when there are any */
@@ -233,7 +233,6 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
         free(compile);
         free(made);
         free(objects);
-        common::response_files_free(response_memory);
         return 1;
     }
     /* a string made here, kept until the end: printf-style */
@@ -288,6 +287,8 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
     line[nl++] = const_cast<char *>("relro");
     line[nl++] = const_cast<char *>("--hash-style=gnu");
     line[nl++] = const_cast<char *>("--build-id");
+    if (*sysroot)
+        line[nl++] = own("--sysroot=%s", sysroot);
     line[nl++] = const_cast<char *>("--eh-frame-hdr");
     line[nl++] = const_cast<char *>("-m");
     line[nl++] = const_cast<char *>("elf_x86_64");
@@ -339,6 +340,8 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
     }
     if (gcc[0])
         line[nl++] = own("-L%s", gcc.data());
+    /* (a root whose /lib is not /usr/lib: Debian's libgcc_s.so.1) */
+    line[nl++] = own("-L%s/lib/x86_64-linux-gnu", sysroot);
     if (libc[0])
         line[nl++] = own("-L%s", libc.data());
     line[nl++] = own("-L%s/lib", sysroot);
@@ -474,8 +477,8 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
 
             if (i + 1 < nl)
                 separator = " ";
-            port::file_write_bytes(errfd, line[i], strlen(line[i]));
-            port::file_write_bytes(errfd, separator, 1);
+            port::file_write_all(errfd, line[i], strlen(line[i]));
+            port::file_write_all(errfd, separator, 1);
         }
     }
     if (!status)
@@ -492,7 +495,6 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
     free(compile);
     free(made);
     free(objects);
-    common::response_files_free(response_memory);
     return status;
 }
 

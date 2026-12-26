@@ -1,0 +1,14 @@
+cxx-virtual-base-inaccessible-destructor.cpp:9:7: error: inherited virtual base class 'A' has private destructor [class.access.base]
+    8 | class B : virtual private A {};
+      |           - constrained by private inheritance here
+    9 | class C : public B {} c;
+      |       ^
+cxx-virtual-base-inaccessible-destructor.cpp:8:11: note: constrained by private inheritance here
+cxx-virtual-base-inaccessible-destructor.cpp:19:35: error: call to implicitly-deleted default constructor of 'Stranger' [class.default.ctor]
+   17 | class Middle : virtual public Private {};
+      |                - default constructor of 'Stranger' is implicitly deleted because base class 'Private' has an inaccessible destructor
+   18 | class Friend : public Middle {} accessible;
+   19 | class Stranger : public Middle {} inaccessible;
+      |                                   ^
+cxx-virtual-base-inaccessible-destructor.cpp:17:16: note: default constructor of 'Stranger' is implicitly deleted because base class 'Private' has an inaccessible destructor
+2 errors generated.

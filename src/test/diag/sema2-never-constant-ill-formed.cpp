@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.constexpr]/6: a constexpr function no invocation of which is constant,
    as far as clang looks: no call is made, a parameter is no object, and what
    follows a failure reads no object of the function */

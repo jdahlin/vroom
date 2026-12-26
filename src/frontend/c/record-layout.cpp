@@ -1,5 +1,6 @@
 /* vcc front end: record layout (clang's ItaniumRecordLayoutBuilder, AArch64) */
 #include <algorithm>
+#include "common/bytes.h"
 #include "common/keep-extremum.h"
 #include <bit>
 #include "cc-internal.h"
@@ -8,14 +9,6 @@ namespace cc
 {
 
 /* ---------------- record layout (clang ItaniumRecordLayoutBuilder, AArch64) ---------------- */
-
-static uint64_t layout_align_to(uint64_t v, uint64_t a)
-{
-    if (a) {
-        return (v + a - 1) / a * a;
-    }
-    return v;
-}
 
 struct RecordLayout {
     bool is_union, packed, ms_struct;
@@ -94,7 +87,7 @@ static void layout_bitfield_place(cc::Context *c, cc::RecordLayout *l,
     ufoff = off;
     if (l->ms_struct) {
         if (!fsize || fsize > l->unfilled) {
-            off = cc::layout_align_to(off, falign);
+            off = valign_up(off, falign);
             l->unfilled = 0;
         }
     } else {
@@ -105,13 +98,13 @@ static void layout_bitfield_place(cc::Context *c, cc::RecordLayout *l,
                     explicit_align <= mfa); /* useExplicitBitFieldAlignment */
 
         if (fsize == 0 || (allow_pad && (off & (falign - 1)) + fsize > unit))
-            off = cc::layout_align_to(off, falign);
+            off = valign_up(off, falign);
         else if (exp)
-            off = cc::layout_align_to(off, explicit_align);
+            off = valign_up(off, explicit_align);
         if (fsize == 0 || (allow_pad && (ufoff & (ufalign - 1)) + fsize > unit))
-            ufoff = cc::layout_align_to(ufoff, ufalign);
+            ufoff = valign_up(ufoff, ufalign);
         else if (exp)
-            ufoff = cc::layout_align_to(ufoff, explicit_align);
+            ufoff = valign_up(ufoff, explicit_align);
     }
     f->off = off;
     f->align = static_cast<uint32_t>((falign + 7) / 8);
@@ -124,7 +117,7 @@ static void layout_bitfield_place(cc::Context *c, cc::RecordLayout *l,
                 rs = 8;
             }
         } else {
-            rs = cc::layout_align_to(fsize, 8);
+            rs = valign_up(fsize, 8);
         }
 
         common::keep_max(l->data_size, rs);
@@ -138,7 +131,7 @@ static void layout_bitfield_place(cc::Context *c, cc::RecordLayout *l,
 
         l->last_unit = 0;
 
-        l->data_size = cc::layout_align_to(ns, 8);
+        l->data_size = valign_up(ns, 8);
         l->unfilled = l->data_size - ns;
     }
     common::keep_max(l->size, l->data_size);
@@ -216,7 +209,7 @@ static void layout_field_place(cc::Context *c, cc::RecordLayout *l,
     } else {
         falign = ualign;
     }
-    off = cc::layout_align_to(off, falign);
+    off = valign_up(off, falign);
     if (off >= record_size_limit || fsize >= record_size_limit - off) {
         l->too_large = true;
         off = fsize = 0;
@@ -257,7 +250,7 @@ CC_PRIVATE void layout_record(cc::Context *c, cc::Tag *r, const uint32_t *fa,
         cc::layout_update(&l, static_cast<uint64_t>(r->maxalign) * 8,
                           static_cast<uint64_t>(r->maxalign) * 8);
     common::keep_max(l.size, l.padded_field_size);
-    l.size = cc::layout_align_to(l.size, l.align);
+    l.size = valign_up(l.size, l.align);
     if (l.too_large || l.size >= record_size_limit) {
         cc::report_error(
             c, r->loc,

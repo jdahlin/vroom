@@ -1,5 +1,0 @@
-ctad-guide-member-alias-template.cpp:42:26: error: the rules of [temp.names] are not implemented yet: CheckArgsDep has no declaration the analysis knows: no scope has it
-   42 |              enable_if_t<CheckArgsDep<Dummy>::template is_pair_constructible<
-      |                          ^ refused by vcc's frontend/cplusplus/sema/template/declared-templates.cpp:N (template_type)
-ctad-guide-member-alias-template.cpp:42:26: note: refused by vcc's frontend/cplusplus/sema/template/declared-templates.cpp:N (template_type)
-1 error generated.

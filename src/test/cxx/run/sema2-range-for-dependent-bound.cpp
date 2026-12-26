@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fno-rtti */
+/* cxx-run-flags: -std=c++20  -fno-rtti */
 /* [dcl.array], [temp.dep.type]/8: an array whose bound is a template
    parameter keeps it where a member access or a const object qualifies its
    type, and has the argument's value in the instantiation */

@@ -84,10 +84,10 @@ char *judge(void *, const Instance &instance)
     if (!m)
         return text_dup("cannot write the manifest");
     static constexpr std::array<const char *, 1> suffixes = {".c"};
-    Array<char *> files;
+    common::vector<char *> files;
     files_below(dir, suffixes.data(), 1, &files);
-    Array<char *> names, status, codes;
-    for (int i = 0; i < files.n; i++) {
+    common::vector<char *> names, status, codes;
+    for (int i = 0; i < std::ssize(files); i++) {
         char *path = text_format("%s/%s", dir, files[i]);
         size_t n = 0;
         char *text = file_text(path, &n);
@@ -97,9 +97,9 @@ char *judge(void *, const Instance &instance)
             return text_format("%s: no `vtest: STATUS CODE` comment", files[i]);
         char *name = text_dup(files[i]);
         name[strlen(name) - 2] = 0;
-        names.add() = name;
-        status.add() = text_dup(st.data());
-        codes.add() = text_dup(code.data());
+        names.push_back(name);
+        status.push_back(text_dup(st.data()));
+        codes.push_back(text_dup(code.data()));
         fprintf(m,
                 "%s\x1f%s\x1f--target=x86_64-linux-gnu\x1f-fPIE\x1f-O2\x1f-"
                 "fexceptions\x1f%s\n",
@@ -124,7 +124,7 @@ char *judge(void *, const Instance &instance)
     if (!results)
         return text_dup("no results.tsv");
     char *bad = nullptr;
-    for (int i = 0; i < names.n; i++) {
+    for (int i = 0; i < std::ssize(names); i++) {
         char *line = text_format("%s\t%s\t%s", names[i], status[i], codes[i]);
         bool found = false;
         for (const char *p = results; *p;) {

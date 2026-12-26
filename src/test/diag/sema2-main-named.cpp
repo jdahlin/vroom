@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only -pedantic-errors */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only -pedantic-errors */
 /* [basic.start.main]/3 */
 int main() { return 0; }
 int again() { return main(); }

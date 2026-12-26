@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.conv.fct], [over.match.conv], [over.match.ref], [conv]/5: what no
    conversion function converts, ambiguous, explicit, deleted and
    inaccessible ones, and declarations of conversion functions that are

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.type.decltype]/2: the operand's own call (the right operand of its
    comma) may have an incomplete type or a deleted destructor, whatever the
    conversions of its arguments call after it was chosen; every other call

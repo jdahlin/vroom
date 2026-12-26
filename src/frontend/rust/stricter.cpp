@@ -23,7 +23,7 @@ List<Type *> Checker::declared_parameters(const Generics &own,
                         .bounds = declared[n].bounds};
         if (own[n].constant)
             p.constant = program.constant_kind(own[n]);
-        made.append(types.parameter(p));
+        made.push_back(types.parameter(p));
     }
     return unit.pool.list(made);
 }

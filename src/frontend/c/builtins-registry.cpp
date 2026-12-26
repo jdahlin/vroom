@@ -1,4 +1,4 @@
-/* vcc front end: the builtin table (name, id, signature), its name directory and the library-signature decoder. A new builtin's other facts: its BI_ id in ccint.h, its row in builtin-table.c, its typing in builtin-call.c, its folding in builtin-fold.c, and its code in the two generator switches (gen_builtin in arch/a64/codegen/builtin.cpp, wk_builtin in codegen/walk/expr.c) */
+/* vcc front end: the builtin table (name, id, signature), its name directory and the library-signature decoder. A new builtin's other facts: its id in frontend/c/builtin-ids.h, its typing in builtins-call.cpp or builtins-atomic.cpp, its folding in builtins-fold.cpp, and its code in codegen/walk/expression.cpp */
 #include <atomic>
 #include <array>
 #include "common/startup.h"
@@ -11,12 +11,12 @@ namespace cc
 CC_PRIVATE void builtin_arity_check(cc::Context *c, uint32_t loc, unsigned want,
                                     const cc::IdList *args)
 {
-    pp::DiagSpan r = {.b = loc, .e = pp::token_end_find(c->p, loc)};
-    unsigned have = args->n;
+    diag::Span r = {.b = loc, .e = pp::token_end_find(c->p, loc)};
+    unsigned have = args->size();
 
     if (have &&
         AST_NODE_IS_ERROR(
-            args->v
+            args->data()
                 [have -
                  1])) /* the ')' was missing (cc_builtin_arguments_parse): said */
         return;
@@ -57,39 +57,39 @@ static constexpr cc::Builtin builtin_table[] = {
      .flags = 1,
      .sig = "BBBB"},
     {.name = "__builtin_elementwise_fma",
-     .id = cc::CcBuiltinX86Generic,
+     .id = cc::CcBuiltinLaneGeneric,
      .flags = 1,
      .sig = "i."},
     {.name = "__builtin_elementwise_sqrt",
-     .id = cc::CcBuiltinX86Generic,
+     .id = cc::CcBuiltinLaneGeneric,
      .flags = 1,
      .sig = "i."},
     {.name = "__builtin_elementwise_fshl",
-     .id = cc::CcBuiltinX86Generic,
+     .id = cc::CcBuiltinLaneGeneric,
      .flags = 1,
      .sig = "i."},
     {.name = "__builtin_elementwise_fshr",
-     .id = cc::CcBuiltinX86Generic,
+     .id = cc::CcBuiltinLaneGeneric,
      .flags = 1,
      .sig = "i."},
     {.name = "__builtin_elementwise_popcount",
-     .id = cc::CcBuiltinX86Generic,
+     .id = cc::CcBuiltinLaneGeneric,
      .flags = 1,
      .sig = "i."},
     {.name = "__builtin_elementwise_bitreverse",
-     .id = cc::CcBuiltinX86Generic,
+     .id = cc::CcBuiltinLaneGeneric,
      .flags = 1,
      .sig = "i."},
     {.name = "__builtin_elementwise_clzg",
-     .id = cc::CcBuiltinX86Generic,
+     .id = cc::CcBuiltinLaneGeneric,
      .flags = 1,
      .sig = "i."},
     {.name = "__builtin_elementwise_ctzg",
-     .id = cc::CcBuiltinX86Generic,
+     .id = cc::CcBuiltinLaneGeneric,
      .flags = 1,
      .sig = "i."},
     {.name = "__builtin_reduce_mul",
-     .id = cc::CcBuiltinX86Generic,
+     .id = cc::CcBuiltinLaneGeneric,
      .flags = 1,
      .sig = "i."},
     {.name = "__builtin_reduce_add",
@@ -344,6 +344,10 @@ static constexpr cc::Builtin builtin_table[] = {
      .id = cc::CcBuiltinExpect,
      .flags = 1,
      .sig = "lll"},
+    {.name = "__builtin_unpredictable",
+     .id = cc::CcBuiltinExpect,
+     .flags = 1,
+     .sig = "ll"},
     {.name = "__builtin_expect_with_probability",
      .id = cc::CcBuiltinExpectProb,
      .flags = 1,
@@ -440,6 +444,10 @@ static constexpr cc::Builtin builtin_table[] = {
      .id = cc::CcBuiltinDebugtrap,
      .flags = 0,
      .sig = "v"},
+    {.name = "__builtin___clear_cache",
+     .id = cc::CcBuiltinClearCache,
+     .flags = 0,
+     .sig = "vpp"},
     {.name = "__builtin_setjmp",
      .id = cc::CcBuiltinSetjmp,
      .flags = 0,
@@ -1737,6 +1745,7 @@ static int builtin_is_known(const char *n)
 {
     /* The target snapshots answer these architecture-specific queries. */
     if (!strncmp(n, "__builtin_ms_va_", 16) ||
+        !strcmp(n, "__builtin_cpu_init") || !strcmp(n, "__builtin_cpu_is") ||
         !strcmp(n, "__builtin_ia32_sfence") ||
         !strcmp(n, "__builtin_ia32_lfence") ||
         !strcmp(n, "__builtin_ia32_mfence") ||
@@ -1783,7 +1792,7 @@ CC_PRIVATE void builtin_table_init()
 
         memcpy(s, cc::builtin_table[i].name, l);
         memset(s + l, 0, 17);
-        id = common::intern_copy(s, l);
+        id = port::intern_copy(s, l);
         if (!cc::builtin_directory[id >> CC_DIRECTORY_BITS]) {
             auto *pg = static_cast<uint32_t *>(
                 common::allocated(calloc(CC_DIRECTORY_PAGE, sizeof(uint32_t))));
@@ -1879,12 +1888,14 @@ CC_PRIVATE bool builtin_stub_known(cc::Context *c, uint32_t id)
     return false;
 }
 
-bool eval(cc::Context *c, uint32_t n, cc::Value *v)
+bool eval(cc::Unit *unit, uint32_t n, cc::Value *v)
 {
+    cc::Context *c = cc::context_of(unit);
     return cc::constant_eval(c, n, v);
 }
-bool cc_is_signed(cc::Context *c, cc::AstQualifiedType t)
+bool cc_is_signed(cc::Unit *unit, cc::AstQualifiedType t)
 {
+    cc::Context *c = cc::context_of(unit);
     return cc::type_is_signed(c, t);
 }
 

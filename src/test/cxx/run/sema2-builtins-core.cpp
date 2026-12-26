@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [impl.clang] __builtin_expect (both arguments evaluated, the
    first the value), __builtin_addressof (the built-in &, past an overload),
    __builtin_constant_p (its operand unevaluated) and __builtin_alloca (a

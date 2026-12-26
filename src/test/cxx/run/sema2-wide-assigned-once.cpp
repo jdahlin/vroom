@@ -1,5 +1,4 @@
 // std: c++20
-/* cxx-run-flags: -fsema2 */
 /* cxx-run-requires: cpu=x86_64, os!=windows */
 /* An assignment to an object of a 16-byte type evaluates its right operand
    once, a call too.  Returns the number of the check that fails. */

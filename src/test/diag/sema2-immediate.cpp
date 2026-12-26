@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 [expr.const]/13, [expr.prim.id]: a consteval function's address
    outside an immediate function context */
 consteval int one()

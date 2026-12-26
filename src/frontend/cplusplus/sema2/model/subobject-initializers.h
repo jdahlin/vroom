@@ -31,6 +31,13 @@ struct AggregateElement {
         auto written = member->default_initializer();
         return written && written->where() == initializer.where();
     }
+    /* [impl.clang] (and GCC): in the list a constructor initializes a member
+       from, what it lacks: the temporaries of a default member initializer
+       that is no T{...} live until the constructor is left */
+    bool keeps_temporaries() const
+    {
+        return by_default() && !initializer.is_written_object();
+    }
 };
 
 /* [dcl.init.aggr]/2: the direct bases, then the members that are not
@@ -98,6 +105,13 @@ struct ConstructedMember {
     bool by_default = false;
     /* the default member initializer it takes is not instantiated */
     bool uninstantiated = false;
+    /* [impl.clang] (and GCC): the temporaries that a default member
+       initializer's own list binds a member's references to live until the
+       constructor is left; not those of T{...} (clang alone) */
+    bool keeps_temporaries() const
+    {
+        return by_default && !initializer->is_written_object();
+    }
 };
 
 /* [class.base.init]/9, /13: the non-static data members of `c` that

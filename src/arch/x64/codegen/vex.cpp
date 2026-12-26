@@ -48,7 +48,7 @@ VPRIV bool x64_vex_three_operands(const char *text)
 
 /* one line [line, end) appended to b, rewritten when it is an SSE instruction
    on xmm registers */
-static void x64_vex_line(common::Tbuf *b, const char *line, const char *end)
+static void x64_vex_line(common::Buffer *b, const char *line, const char *end)
 {
     const char *name = line, *stop = end;
 
@@ -123,7 +123,7 @@ static void x64_vex_line(common::Tbuf *b, const char *line, const char *end)
 }
 
 /* the assembly b holds from `from`, in VEX forms */
-VPRIV void x64_vex_rewrite(common::Tbuf *b, size_t from)
+VPRIV void x64_vex_rewrite(common::Buffer *b, size_t from)
 {
     size_t length = b->n - from;
 

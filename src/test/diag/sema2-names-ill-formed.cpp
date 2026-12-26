@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [basic.lookup.unqual], [dcl.constexpr]: what a name may not do */
 int f()
 {

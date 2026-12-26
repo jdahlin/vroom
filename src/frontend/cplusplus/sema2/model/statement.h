@@ -268,19 +268,22 @@ template <class Visit> void each_case(Statement s, Visit &visit)
     each_substatement(s, inner);
 }
 
-/* whether a jump may lead into `s`: a label is in it */
-inline bool holds_label(Statement s)
+/* whether a jump may lead into `s`: a label is in it (not a case of a switch
+   within it, `in_switch`, which that switch alone leads to) */
+inline bool holds_label(Statement s, bool in_switch = false)
 {
     struct Inner {
+        bool in_switch = false;
         bool found = false;
         void operator()(Statement inner)
         {
-            found = found || holds_label(inner);
+            found = found || holds_label(inner, in_switch);
         }
     };
-    if (s.kind() == StatementKind::Case || s.kind() == StatementKind::Label)
+    if ((s.kind() == StatementKind::Case && !in_switch) ||
+        s.kind() == StatementKind::Label)
         return true;
-    Inner inner;
+    Inner inner{.in_switch = in_switch || s.kind() == StatementKind::Switch};
     each_substatement(s, inner);
     return inner.found;
 }

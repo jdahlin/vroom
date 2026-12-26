@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.constr.order], [temp.alias]: a partial specialization more
 // constrained than a primary template whose constraint's arguments pass
 // through an alias template, which requires them to be valid in both

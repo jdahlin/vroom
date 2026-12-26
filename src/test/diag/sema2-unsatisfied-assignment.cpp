@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [temp.constr.atomic]/3: a constraint that an assignability made
    false is explained where it is found and where its satisfaction is
    remembered; another false static member is an error, whatever the unit

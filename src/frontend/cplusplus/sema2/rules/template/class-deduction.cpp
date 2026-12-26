@@ -438,6 +438,25 @@ Checked ClassDeduction::renumbered(Template of, Location at, Class pattern,
     return renumber(substitution, at, position, parameter);
 }
 
+/* ... `written` substituted; [temp.param]/17: of a pack that expands the
+   class template's, its pattern */
+Analysed<StoredType> ClassDeduction::parameter_type(Substitution &substitution,
+                                                    Location at,
+                                                    StoredType written)
+{
+    Type type = context.bound_type(written);
+    auto pattern = type.as_pack_expansion();
+    auto made = substitution.type(pattern.value_or(type));
+    if (!made)
+        return made.failure();
+    if (!*made)
+        return context.not_yet(at, "over.match.class.deduct",
+                               "deduction with a parameter of this type");
+    if (pattern)
+        return context.pack_expansion(**made).stored();
+    return (*made)->stored();
+}
+
 /* [temp.param]: its type and default argument substituted; a type-constraint
    is checked on the constructor template's or the alias's own declaration */
 Checked ClassDeduction::renumber(Substitution &substitution, Location at,
@@ -453,17 +472,33 @@ Checked ClassDeduction::renumber(Substitution &substitution, Location at,
                                    "deduction with a constrained template "
                                    "template-parameter");
         ScratchFrame<TemplateParameter> own(context.scratch);
+        OwnedArray<TemplateArgument> named;
         for (TemplateParameter one : inner.parameters()) {
-            if (one.kind == TemplateParameterKind::Template ||
-                one.default_argument || one.type_constraint ||
-                (one.kind == TemplateParameterKind::NonType &&
-                 context.value_type(one).is_dependent()))
+            uint16_t depth = one.position.depth;
+            one.position.depth = static_cast<uint16_t>(position.depth + 1);
+            /* (its type may name the parameters around it and those before
+               it) */
+            if (one.kind == TemplateParameterKind::NonType &&
+                !one.default_argument && !one.type_constraint &&
+                context.value_type(one).is_dependent()) {
+                auto around = parameter_type(substitution, at, one.type);
+                if (!around)
+                    return around.failure();
+                Substitution before(context, at, depth,
+                                    CheckedSpan<const TemplateArgument>(
+                                        named.data(), named.size()));
+                auto made = parameter_type(before, at, *around);
+                if (!made)
+                    return made.failure();
+                one.type = *made;
+            } else if (one.kind == TemplateParameterKind::Template ||
+                       one.default_argument || one.type_constraint)
                 return context.not_yet(at, "over.match.class.deduct",
                                        "deduction with a template "
                                        "template-parameter of these "
                                        "parameters");
-            one.position.depth = static_cast<uint16_t>(position.depth + 1);
             own.append(one);
+            named.append(Specializations(context).naming(one));
         }
         Name name(0);
         if (parameter.name)
@@ -479,13 +514,10 @@ Checked ClassDeduction::renumber(Substitution &substitution, Location at,
         type = &parameter.type;
     if (parameter.kind == TemplateParameterKind::NonType ||
         parameter.default_argument) {
-        auto made = substitution.type(context.bound_type(*type));
+        auto made = parameter_type(substitution, at, *type);
         if (!made)
             return made.failure();
-        if (!*made)
-            return context.not_yet(at, "over.match.class.deduct",
-                                   "deduction with a parameter of this type");
-        *type = (*made)->stored();
+        *type = *made;
     }
     if (parameter.default_value) {
         auto value = substitution.expression(

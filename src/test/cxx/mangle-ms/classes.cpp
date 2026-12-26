@@ -7,17 +7,17 @@ namespace ns { struct E {}; void f(E) {} E x; }
 namespace ndup { struct ndup {}; void f(ndup) {} }
 struct f {}; void f(struct f) {}
 
-// MSVC: ?value@@3UA@@A
-// MSVC: ?a@@YAXUA@@@Z
-// MSVC: ?b@@YAXVB@@@Z
-// MSVC: ?u@@YAXTU@@@Z
-// MSVC: ?d@@YAXUD@ns@@@Z
-// MSVC: ?p@@YAXPEAUA@@@Z
-// MSVC: ?r@@YAXAEBUA@@@Z
-// MSVC: ?repeat@@YAXUA@@0@Z
-// MSVC: ?make@@YA?AUA@@XZ
-// MSVC: ?mixed@@YAXVMixed@@@Z
-// MSVC: ?f@ns@@YAXUE@1@@Z
-// MSVC: ?x@ns@@3UE@1@A
-// MSVC: ?f@ndup@@YAXU11@@Z
-// MSVC: ?f@@YAXU0@@Z
+// MANGLE: ?value@@3UA@@A
+// MANGLE: ?a@@YAXUA@@@Z
+// MANGLE: ?b@@YAXVB@@@Z
+// MANGLE: ?u@@YAXTU@@@Z
+// MANGLE: ?d@@YAXUD@ns@@@Z
+// MANGLE: ?p@@YAXPEAUA@@@Z
+// MANGLE: ?r@@YAXAEBUA@@@Z
+// MANGLE: ?repeat@@YAXUA@@0@Z
+// MANGLE: ?make@@YA?AUA@@XZ
+// MANGLE: ?mixed@@YAXVMixed@@@Z
+// MANGLE: ?f@ns@@YAXUE@1@@Z
+// MANGLE: ?x@ns@@3UE@1@A
+// MANGLE: ?f@ndup@@YAXU11@@Z
+// MANGLE: ?f@@YAXU0@@Z

@@ -16,9 +16,6 @@ namespace cplusplus::sema2
    width share theirs (/1.6) */
 unsigned integer_rank(FundamentalType type);
 
-/* [ext:clang_float16] _Float16 or __bf16 */
-bool is_half(FundamentalType type);
-
 /* [conv.qual]/3: whether a prvalue of the pointer type `from` converts to
    the pointer type `to` by a qualification conversion (or is the same
    type); none through an array level of a variable or dependent bound */
@@ -179,6 +176,9 @@ class ConversionRules
     /* [conv.prom]/3, /4: a prvalue of unscoped enumeration type
        converted to the type it promotes to; another prvalue as it is */
     Expression promote_enumeration(Expression prvalue);
+    /* [ext:clang_float16]: an __fp16 converted to float, as any arithmetic
+       on it is; another prvalue as it is */
+    Expression promote_half(Expression prvalue);
     /* `prvalue` of integral type converted to the integral type `to` */
     Expression integral(Expression prvalue, FundamentalType to);
     /* [ext:gnu_complex]: the conversion between `source` and `destination`,

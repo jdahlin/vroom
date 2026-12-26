@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [impl.clang]: an object of static storage duration that no constant
    expression initializes is data when its initializer folds: numbers as
    pointers, addresses as integers, offsetof's idiom through a null pointer,

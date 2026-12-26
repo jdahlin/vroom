@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.deduct.type]: a partial specialization's `T const` matches no
    reference type */
 template <class Tag, class Op, class... A> constexpr int chosen = 0;

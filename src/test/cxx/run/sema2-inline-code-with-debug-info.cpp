@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* rounds of inlining: which calls go in is decided by the caller's
    size, which -g once counted differently (vtest dwarf compares the code) */
 int counted;

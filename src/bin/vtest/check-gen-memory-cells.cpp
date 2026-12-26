@@ -289,8 +289,8 @@ int run_memory_cells(Context &c)
     if (c.check) {
         size_t length = 0;
         char *current = vtest_suite::file_text(target, &length);
-        if (!current || length != out.out_size ||
-            memcmp(current, out.out, length)) {
+        if (!current || length != out.out.n ||
+            memcmp(current, out.out.p, length)) {
             c.print("generated_memory_cells.c differs; rerun vtest --gen "
                     "memory-cells");
             return 1;
@@ -299,7 +299,7 @@ int run_memory_cells(Context &c)
         FILE *f = fopen(target, "w");
         if (!f)
             return 2;
-        fwrite(out.out, 1, out.out_size, f);
+        fwrite(out.out.p, 1, out.out.n, f);
         fclose(f);
     }
     c.print("generated memory cells: 12 functions, 384 operation groups, 24 "

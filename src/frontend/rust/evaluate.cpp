@@ -59,12 +59,12 @@ bool run_data(void *context, uint32_t symbol, vir::RunData *out)
         run.crate.refuse_open(symbol);
         return false;
     }
-    run.addresses.resize(0);
+    run.addresses.clear();
     for (uint32_t i = 0; i < data.relocation_count; i++) {
         const cc::RawRelocation &r = data.relocations[i];
-        run.addresses.append({.offset = r.offset,
-                              .symbol = r.reference,
-                              .addend = static_cast<uint64_t>(r.addend)});
+        run.addresses.push_back({.offset = r.offset,
+                                 .symbol = r.reference,
+                                 .addend = static_cast<uint64_t>(r.addend)});
     }
     *out = {.bytes = data.bytes,
             .size = data.size,
@@ -100,7 +100,7 @@ void CrateLowering::has_other_in_constant(Type *f, Type *in_constant)
     if (!in_constant->is(Type::Kind::Definition))
         return;
     while (others_in_constant.size() <= symbol)
-        others_in_constant.append(nullptr);
+        others_in_constant.push_back(nullptr);
     others_in_constant[symbol] = in_constant;
 }
 
@@ -115,12 +115,12 @@ Symbol CrateLowering::symbol_in_constant(Symbol symbol)
 void CrateLowering::make_now(Symbol symbol)
 {
     vir::ContextScope inner;
-    for (size_t i = 0; i < pending_drops.size(); i++) {
-        Type *found = pending_drops[i];
+    for (Type *&slot : pending_drops) {
+        Type *found = slot;
         if (found->drop_symbol != symbol)
             continue;
-        pending_drops[i] = pending_drops[pending_drops.size() - 1];
-        pending_drops.resize(pending_drops.size() - 1);
+        slot = pending_drops[pending_drops.size() - 1];
+        pending_drops.pop_back();
         make_drop(found);
         return;
     }
@@ -131,7 +131,7 @@ void CrateLowering::make_now(Symbol symbol)
                 continue;
             for (size_t k = i + 1; k < waiting->size(); k++)
                 (*waiting)[k - 1] = (*waiting)[k];
-            waiting->resize(waiting->size() - 1);
+            waiting->pop_back();
             if (found->is(Type::Kind::Closure)) {
                 make_closure(found);
                 return;
@@ -252,18 +252,18 @@ bool CrateLowering::keep_address(const vir::RunMemory &memory, const Type &t,
                 return false;
             place.symbol = constant_data(data, align,
                                          t.is_mutable || program.has_cell(to));
-            interned.append({.address = address,
-                             .type = to,
-                             .size = size,
-                             .symbol = place.symbol});
+            interned.push_back({.address = address,
+                                .type = to,
+                                .size = size,
+                                .symbol = place.symbol});
         }
     }
     write_bytes(out, at, 0, 8);
-    out.addresses.append({.offset = static_cast<uint32_t>(at),
-                          .reference = place.symbol,
-                          .addend = static_cast<int64_t>(place.offset),
-                          .size = 8,
-                          .image_relative = false});
+    out.addresses.push_back({.offset = static_cast<uint32_t>(at),
+                             .reference = place.symbol,
+                             .addend = static_cast<int64_t>(place.offset),
+                             .size = 8,
+                             .image_relative = false});
     return true;
 }
 
@@ -345,7 +345,7 @@ bool CrateLowering::keep(const vir::RunMemory &memory, Type *t, uint64_t at,
 bool CrateLowering::finish_run(const vir::RunMemory &memory, Type *t,
                                uint64_t at, StaticData &out)
 {
-    interned.resize(0);
+    interned.clear();
     return keep(memory, t, at, out, 0);
 }
 
@@ -459,9 +459,9 @@ Pattern *CrateLowering::elements_in(Type *t, uint64_t count, uint64_t at,
         Pattern *part = pattern_in(t->element, at + i * stride, data, where);
         if (!part)
             return nullptr;
-        fields.append({.position = static_cast<uint32_t>(i),
-                       .at = where,
-                       .pattern = part});
+        fields.push_back({.position = static_cast<uint32_t>(i),
+                          .at = where,
+                          .pattern = part});
     }
     auto *made = program.unit.pool.make<Pattern>();
     made->kind = Pattern::Kind::Slice;
@@ -513,7 +513,7 @@ Pattern *CrateLowering::referred_in(Type *t, uint64_t at,
     if (to->is(Type::Kind::Str)) {
         OwnedArray<uint8_t> text;
         for (uint64_t i = 0; i < led.count; i++)
-            text.append(led.data.bytes[led.start + i]);
+            text.push_back(led.data.bytes[led.start + i]);
         made->kind = Pattern::Kind::Literal;
         made->first = unit.pool.make<Expression>();
         made->first->kind = Expression::Kind::String;
@@ -573,7 +573,7 @@ Type *CrateLowering::part_in(Type *t, uint64_t at, const cc::RawData &data)
             Type *part = part_in(f.type, at + f.offset, data);
             if (!part)
                 return nullptr;
-            parts.append(part);
+            parts.push_back(part);
         }
         return program.types.constant_of_parts(
             t, number, {.items = parts.data(), .count = parts.size()});
@@ -585,7 +585,7 @@ Type *CrateLowering::part_in(Type *t, uint64_t at, const cc::RawData &data)
         Type *part = part_in(element, at + i * stride, *in);
         if (!part)
             return nullptr;
-        parts.append(part);
+        parts.push_back(part);
     }
     return program.types.constant_of_parts(
         t, number, {.items = parts.data(), .count = parts.size()});
@@ -690,7 +690,7 @@ Pattern *CrateLowering::pattern_in(Type *t, uint64_t at,
             pattern_in(parts[i].type, at + parts[i].offset, data, where);
         if (!part)
             return nullptr;
-        fields.append({.position = i, .at = where, .pattern = part});
+        fields.push_back({.position = i, .at = where, .pattern = part});
     }
     made->fields = unit.pool.list(fields);
     return made;
@@ -701,8 +701,6 @@ Evaluation CrateLowering::run_scalar(Expression *e, Type *called, Type *t,
 {
     StaticData data;
     data.bytes.resize(program.layout_of(t).size);
-    for (uint8_t &b : data.bytes)
-        b = 0;
     const Evaluation done = run(e, called, t, data, 0);
     bits = number_of(data.bytes.data(), data.bytes.size());
     bits = integer_wrapped(bits, *t);

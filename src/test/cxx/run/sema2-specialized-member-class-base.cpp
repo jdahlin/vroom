@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [basic.lookup.unqual]/7: the base-clause of an explicitly specialized member class template names what the class or namespace around the template declares */
 struct Message {
     template <class F, F> struct Field;

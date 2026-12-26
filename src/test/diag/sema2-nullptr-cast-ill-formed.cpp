@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [expr.static.cast], [expr.reinterpret.cast]/4: std::nullptr_t converts to no floating-point type */
 double s = static_cast<double>(nullptr);
 double c = (double)nullptr;

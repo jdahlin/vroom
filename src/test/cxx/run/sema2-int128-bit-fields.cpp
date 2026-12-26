@@ -1,5 +1,4 @@
 // std: c++20
-/* cxx-run-flags: -fsema2 */
 /* cxx-run-requires: os!=windows */
 /* [class.bit] bit-fields of __int128: layout, constant evaluation, static
    data, reads and writes in the bytes that hold them */

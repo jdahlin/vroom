@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.fct.def.coroutine]: a template's coroutine finds its promise in each
    instantiation, where what is wrong with it is said */
 namespace std

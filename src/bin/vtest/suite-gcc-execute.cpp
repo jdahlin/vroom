@@ -5,8 +5,8 @@
  * ieee runs with -fno-inline, builtins with -fno-inline-functions, each builtin with its -lib.c and
  * lib/main.c.  A NAME.x script (legacy DejaGnu) may replace those flags; one this reader does
  * not understand drops the test.  Optimized builtins configurations need GCC's pass controls: at
- * -O1 and up the builtins are not collected.  skip.tsv lists what clang, the oracle that made it,
- * could not build or run.
+ * -O1 and up the builtins are not collected.  A test that is known to fail has a copy in
+ * src/test/gcc-execute that says so in its first lines (directive.h), and that runs in its place.
  */
 #include "collect.h"
 #include "collector.h"
@@ -23,13 +23,13 @@ namespace
 {
 
 void one_execute(const Host &h, const Options &o, Collector &collector,
-                 Array<SkipEntry> &table, const char *root, const char *kind,
-                 const char *file)
+                 const char *root, const char *kind, const char *file)
 {
     char *stem = text_dup(file);
     stem[strlen(stem) - 2] = 0;
     char *name = text_format("%s/%s", kind, stem);
-    char *path = text_format("%s/%s/%s", root, kind, file);
+    char *path = marked_copy(h, "gcc-execute", text_format("%s.c", name),
+                             text_format("%s/%s/%s", root, kind, file));
     bool builtins = !strcmp(kind, "builtins");
     if (builtins && strcmp(o.level, "-O0")) {
         collector.drop(text_format(
@@ -37,7 +37,7 @@ void one_execute(const Host &h, const Options &o, Collector &collector,
         return;
     }
     char *script = text_format("%s/%s/%s.x", root, kind, stem);
-    Array<char *> legacy;
+    common::vector<char *> legacy;
     bool present = false;
     if (const char *why =
             dg_legacy_options(script, o.level + 2, &legacy, &present)) {
@@ -55,42 +55,41 @@ void one_execute(const Host &h, const Options &o, Collector &collector,
         collector.drop(text_format("%s: %s", name, why));
         return;
     }
-    const SkipEntry *skip = skip_find(table, name);
-    if (skip && !strcmp(skip->verb, "drop")) {
-        collector.drop(text_format("%s: %s", name, skip->why));
+    DirectiveSpec spec;
+    if (!source_directives(h, o, collector, name, path, source, &spec))
         return;
-    }
-    Array<char *> flags;
-    flags.add() = text_dup("-std=gnu17");
-    flags.add() = text_dup("-fno-pie");
-    Array<char *> defaults;
-    if (legacy.n)
+    common::vector<char *> flags;
+    flags.push_back(text_dup("-std=gnu17"));
+    flags.push_back(text_dup("-fno-pie"));
+    /* a copy's includes */
+    flags.push_back(text_format("-iquote%s/%s", root, kind));
+    common::vector<char *> defaults;
+    if (!legacy.empty())
         defaults = legacy;
     else if (builtins)
-        defaults.add() = text_dup("-fno-inline-functions");
+        defaults.push_back(text_dup("-fno-inline-functions"));
     else
-        defaults.add() = text_dup("-fno-inline");
+        defaults.push_back(text_dup("-fno-inline"));
     if (dg_replaces_default_options(source))
-        defaults.n = 0;
-    for (int i = 0; i < defaults.n; i++)
-        flags.add() = defaults[i];
-    for (int i = 0; i < conf.flags.n; i++)
-        flags.add() = conf.flags[i];
+        defaults.clear();
+    for (int i = 0; i < std::ssize(defaults); i++)
+        flags.push_back(defaults[i]);
+    for (int i = 0; i < std::ssize(conf.flags); i++)
+        flags.push_back(conf.flags[i]);
     Test &test =
         collector.test(name)
             .source(path)
             .native({})
             .native_hosted()
             .expectation(text_format("%s/src/test/gcc-execute/%s.expect",
-                                     h.source_root, name));
+                                     h.source_root, name))
+            .xfail(spec, h, o);
     for (char *flag : flags)
         test.native_flag(flag);
     if (builtins) {
-        test.native_companion(text_format("%s-lib.c", stem));
+        test.native_companion(text_format("%s/%s/%s-lib.c", root, kind, stem));
         test.native_companion(text_format("%s/%s/lib/main.c", root, kind));
     }
-    if (skip)
-        test.xfail(skip->why);
 }
 
 void collect_execute(const Host &h, const Options &o, Collected *out)
@@ -104,9 +103,6 @@ void collect_execute(const Host &h, const Options &o, Collected *out)
             "needs work/testsuites/gcc (src/scripts/fetch-testsuites.sh gcc)");
         return;
     }
-    Array<SkipEntry> table;
-    char *skip = text_format("%s/src/test/gcc-execute/skip.tsv", h.source_root);
-    skip_table_read(skip, &table);
     Collector collector;
     static constexpr std::array<const char *, 2> kinds = {"ieee", "builtins"};
     for (const char *kind : kinds) {
@@ -117,7 +113,7 @@ void collect_execute(const Host &h, const Options &o, Collected *out)
             size_t l = strlen(names[i]);
             if (l > 6 && !strcmp(names[i] + l - 6, "-lib.c"))
                 continue;
-            one_execute(h, o, collector, table, root, kind, names[i]);
+            one_execute(h, o, collector, root, kind, names[i]);
         }
     }
     collector_cases("gcc-execute", collector, h, o, out);

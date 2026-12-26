@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.spaceship]/2: a defaulted <=> of any declared return type R, its
    value static_cast<R> of the first unequal comparison; and comparisons of
    block-scope operators a template declares */

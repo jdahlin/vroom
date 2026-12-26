@@ -1,7 +1,7 @@
 /* [dcl.type.decltype]/2: only the operand's own call, the last of a fold
    over the comma, may have a result whose destructor is deleted: the other
    calls of the expansion are at the same place, of the same function */
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 struct D {
     ~D() = delete;
 };

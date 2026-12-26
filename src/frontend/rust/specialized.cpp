@@ -19,7 +19,7 @@ static void orders_of(const Generics &generics, OwnedArray<Outlives> &out)
          {&generics.lifetimes, &generics.orders})
         for (const LifetimeParameter &l : *all)
             for (const Lifetime &bound : l.bounds)
-                out.append({.longer = l.name, .shorter = bound.name});
+                out.push_back({.longer = l.name, .shorter = bound.name});
 }
 
 /* the place of `name` among those; their number: it is none of them */
@@ -76,7 +76,7 @@ bool Checker::adds_order(const Impl &i, const Adt &a) const
                 is_there = is_there || (other.longer == longer.longer &&
                                         other.shorter == shorter.shorter);
             if (!is_there)
-                declared.append(
+                declared.push_back(
                     {.longer = longer.longer, .shorter = shorter.shorter});
         }
     for (const Outlives &one : own) {
@@ -99,7 +99,7 @@ void Checker::check_unspecialized(Impl &i)
 {
     OwnedArray<Type *> unknown;
     for (uint32_t n = 0; n < i.generics.count; n++)
-        unknown.append(types.unknown());
+        unknown.push_back(types.unknown());
     Environment in{
         .outer = i.generics,
         .arguments = {.items = unknown.data(), .count = i.generics.count},

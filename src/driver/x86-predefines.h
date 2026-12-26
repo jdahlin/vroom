@@ -13,7 +13,7 @@
 
 namespace driver
 {
-static inline void x86_macro_line_append(driver::Buffer *pre, const char *name,
+static inline void x86_macro_line_append(common::Buffer *pre, const char *name,
                                          const char *value)
 {
     const char *selected;
@@ -22,15 +22,15 @@ static inline void x86_macro_line_append(driver::Buffer *pre, const char *name,
     } else {
         selected = "#undef ";
     }
-    driver::buffer_append_string(pre, selected);
-    driver::buffer_append_string(pre, name);
+    common::buffer_string_append(pre, selected);
+    common::buffer_string_append(pre, name);
     if (value) {
-        driver::buffer_append_string(pre, " ");
-        driver::buffer_append_string(pre, value);
+        common::buffer_string_append(pre, " ");
+        common::buffer_string_append(pre, value);
     }
-    driver::buffer_append_string(pre, "\n");
+    common::buffer_string_append(pre, "\n");
 }
-static inline void x86_feature_predefines_append(driver::Buffer *pre,
+static inline void x86_feature_predefines_append(common::Buffer *pre,
                                                  X86Features features,
                                                  const char *cpu)
 {

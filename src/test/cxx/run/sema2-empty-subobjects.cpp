@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-requires: os!=windows */
 /* sema2: [abi:class-types]: no two empty subobjects of one type at one
    offset (review on #1514): an empty base moved past one of its type

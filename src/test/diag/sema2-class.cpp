@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.pre]: classes sema2 analyses: definitions with non-static data
    members, access-specifiers, nested classes, forward declarations */
 struct A {

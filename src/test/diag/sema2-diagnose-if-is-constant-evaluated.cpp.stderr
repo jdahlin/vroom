@@ -1,0 +1,7 @@
+sema2-diagnose-if-is-constant-evaluated.cpp:11:30: warning: D2 [-Wuser-defined-warnings]
+   11 | int i(int n) { return k(n) + k2(n) + k3(n) + k4(n); }
+      |                              ^
+sema2-diagnose-if-is-constant-evaluated.cpp:11:46: warning: D4 [-Wuser-defined-warnings]
+   11 | int i(int n) { return k(n) + k2(n) + k3(n) + k4(n); }
+      |                                              ^
+2 warnings generated.

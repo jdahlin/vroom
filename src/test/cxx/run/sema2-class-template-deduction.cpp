@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [over.match.class.deduct], [dcl.type.class.deduct], [temp.deduct.guide]:
    the class deduced is seen by which specialization's value() answers */
 extern "C" int printf(const char *, ...);

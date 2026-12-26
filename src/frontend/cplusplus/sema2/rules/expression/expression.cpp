@@ -2,6 +2,7 @@
  * expression.cpp: [expr.pre] the expressions by their form.
  */
 #include "../class/defaulted-comparison.h"
+#include "../basic/dependent-base-lookup.h"
 #include "source-location.h"
 #include "../overload/enable-if.h"
 #include "../declaration/coroutine-definition.h"
@@ -21,10 +22,12 @@
 #include "../initialization/initialization.h"
 #include "../declaration/declarations.h"
 #include "../statement/statements.h"
+#include "../template/template-arguments.h"
 #include "../template/templates.h"
 #include "../overload/overloaded-address.h"
 #include "port/stack-guard.h"
 #include "../../context/specializations.h"
+#include "../declaration/placeholder-deduction.h"
 
 namespace cplusplus::sema2
 {
@@ -38,11 +41,60 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
     return analysed;
 }
 
+/* [ext:clang_matrix_type]: the types are known, what is done with their
+   values is not */
+static Checked known_type(Context &context, SyntaxElement written, Expression e)
+{
+    if (e.type().matrix_column())
+        return context.not_yet(written, "ext:clang_matrix_type",
+                               "an expression of matrix type");
+    return ExpressionRules::no_narrow_pointer(context,
+                                              context.location(written), e);
+}
+
+Failed ExpressionRules::narrow_pointer(Context &context, Location at)
+{
+    return context.not_yet(at, "ext:microsoft_calling_convention",
+                           "an expression with a __ptr32 pointer in its "
+                           "type");
+}
+
+Checked ExpressionRules::no_narrow_pointer(Context &context, Location at,
+                                           Expression e)
+{
+    if (context.involves_narrow_pointer(e.type()))
+        return narrow_pointer(context, at);
+    return done;
+}
+
+/* [ext:microsoft_calling_convention]: one that names a __ptr32 pointer may be
+   cast to an integer, as <basetsd.h> does in Ptr32ToPtr */
+Analysed<Expression> ExpressionRules::operand_of_cast(SyntaxElement written,
+                                                      Type to)
+{
+    if (!to.is_integral())
+        return operand_of_target(written);
+    auto analysed = unconverted_operand(written);
+    if (analysed && analysed->kind() == ExpressionKind::Name &&
+        analysed->type().is_narrow_pointer())
+        return analysed;
+    return known_operand(written, analysed);
+}
+
 Analysed<Expression> ExpressionRules::operand_of_target(SyntaxElement written)
 {
-    auto analysed = unconverted_operand(written);
+    return known_operand(written, unconverted_operand(written));
+}
+
+Analysed<Expression>
+ExpressionRules::known_operand(SyntaxElement written,
+                               Analysed<Expression> analysed)
+{
     if (analysed && analysed->kind() == ExpressionKind::Property)
-        return property_read(*analysed);
+        analysed = property_read(*analysed);
+    if (analysed)
+        if (Checked known = known_type(context, written, *analysed); !known)
+            return known.failure();
     return analysed;
 }
 
@@ -52,6 +104,9 @@ Analysed<Expression> ExpressionRules::place_operand(SyntaxElement written)
     if (analysed && analysed->kind() == ExpressionKind::OverloadSet &&
         !analysed->is_type_dependent())
         return OverloadedAddress(context).without_target(*analysed);
+    if (analysed)
+        if (Checked known = known_type(context, written, *analysed); !known)
+            return known.failure();
     return analysed;
 }
 
@@ -197,7 +252,7 @@ Analysed<Expression> ExpressionRules::unconverted_operand(SyntaxElement written)
             return pack_index_expression(e);
         },
         [&](ClangBlockLiteral e) -> Result {
-            return context.not_yet(e, "ext:clang_blocks", "a block literal");
+            return LambdaRules(context).block(e);
         },
     });
 }
@@ -220,6 +275,35 @@ Analysed<Expression> ExpressionRules::template_id(SimpleTemplateId written)
     return variable_template_id(written, *looked_up, WrittenQualifier());
 }
 
+/* [dcl.spec.auto]/11: a specialization of `of` named in the initializer its
+   declaration deduces its type from */
+Checked ExpressionRules::specialization_not_being_deduced(
+    SimpleTemplateId written, Template of,
+    CheckedSpan<const TemplateArgument> arguments)
+{
+    Optional<Context::DeducingSpecialization> deducing =
+        context.deducing_specialization;
+    if (!deducing || !(Declaration(deducing->of) == Declaration(of)) ||
+        deducing->arguments.size() != arguments.size())
+        return done;
+    TemplateRules templates(context);
+    OwnedArray<TemplateArgument> named;
+    for (TemplateArgument argument : arguments)
+        named.append(argument);
+    for (uint32_t i = 0; i < named.size(); i++)
+        if (templates.equivalent(deducing->arguments[i], named[i]) !=
+            Equivalence::Same)
+            return done;
+    const char *what = "explicit";
+    if (deducing->partial)
+        what = "partial";
+    return context.ill_formed(written, "dcl.spec.auto",
+                              "variable template {} specialization of '{}' "
+                              "declared with deduced type 'auto' cannot appear "
+                              "in its own initializer",
+                              what, of.name());
+}
+
 /* ... of the templates `found` names */
 Analysed<Expression> ExpressionRules::variable_template_id(
     SimpleTemplateId written, LookupResult found, WrittenQualifier qualifier)
@@ -235,13 +319,19 @@ Analysed<Expression> ExpressionRules::variable_template_id(
         template_argument_items(list, &items);
     ScratchFrame<TemplateArgument> given(context.scratch);
     uint32_t values = context.written_values.size();
-    if (Checked checked = DeclarationRules(context).template_arguments(
-            *of, items, written, &given, false);
+    DeclarationRules declarations(context);
+    if (Checked checked =
+            TemplateArgumentRules(declarations)
+                .template_arguments(*of, items, written, &given, false);
         !checked)
         return checked.failure();
     bool dependent = false;
     for (TemplateArgument argument : given)
         dependent = dependent || context.is_dependent(argument);
+    if (Checked checked =
+            specialization_not_being_deduced(written, *of, given.span());
+        !checked)
+        return checked.failure();
     /* [temp.names]/8: a concept-id is a bool prvalue, its satisfaction */
     if (of->is_concept()) {
         Type bool_ = Type::fundamental(FundamentalType::Bool);
@@ -250,7 +340,7 @@ Analysed<Expression> ExpressionRules::variable_template_id(
                 written, bool_,
                 Specializations(context).written(
                     *of, given.span(),
-                    DeclarationRules::defaulted_arguments(*of, items)),
+                    TemplateArgumentRules::defaulted_arguments(*of, items)),
                 ValueCategory::Prvalue, qualifier);
             return context.keep_written_values(id, values);
         }
@@ -268,7 +358,7 @@ Analysed<Expression> ExpressionRules::variable_template_id(
             written, context.dependent_type(),
             Specializations(context).written(
                 *of, given.span(),
-                DeclarationRules::defaulted_arguments(*of, items)),
+                TemplateArgumentRules::defaulted_arguments(*of, items)),
             ValueCategory::Lvalue, qualifier);
     }
     auto variable = TemplateRules(context).variable_specialization(
@@ -318,9 +408,43 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
     if (!found && context.is_builtin_of_clang(name))
         return context.not_yet(identifier, "lex.name",
                                "a builtin of the implementation");
-    if (!found)
+    if (!found) {
+        if (auto member = unknown_base_member(identifier, name))
+            return *member;
         return undeclared(identifier, name);
+    }
+    if (context.is_refused_parameter(*found))
+        return context.refused_quietly(context.last_report());
     return named_entity(identifier, *looked_up, true);
+}
+
+/* [impl.clang]: with -fms-compatibility, the undeclared `name` is a member of
+   a dependent base of the class: (*this).name, or the class's where there is
+   no object */
+Optional<Expression> ExpressionRules::unknown_base_member(SyntaxElement id,
+                                                          Name name)
+{
+    DependentBaseLookup bases(context);
+    if (!context.microsoft_compatible() || bases.names_known_type(name))
+        return none_value;
+    Optional<Class> of;
+    auto object = this_object();
+    if (object)
+        of = object->as_class();
+    else if (auto function = context.enclosing_function())
+        of = function->member_of();
+    if (!of || !of->is_pattern() || !of->dependent_base_count())
+        return none_value;
+    bases.warn_undeclared(id, *of);
+    Location at = context.location(id);
+    if (object)
+        if (auto pointer = this_expression(at))
+            return Expression(new (context) DependentMemberNode(
+                at, *pointer,
+                context.dependent_name_type(Type::placeholder(), name), true));
+    return Expression(new (context) DependentScopeNameNode(
+        id, context.dependent_name_type(Type::of_class(*of), name),
+        WrittenQualifier()));
 }
 
 /* [basic.scope.pdecl]/1: "The point of declaration for a name is
@@ -565,7 +689,7 @@ Analysed<Expression> ExpressionRules::function_value(Location at,
                                                 function.name()),
                     WrittenQualifier()));
     if (Checked deduced =
-            DeclarationRules(context).return_deduced(at, function);
+            PlaceholderRules(context).return_deduced(at, function);
         !deduced)
         return deduced.failure();
     /* [temp.inst]/4: named where its definition is needed */
@@ -659,7 +783,7 @@ Analysed<Expression> ExpressionRules::overload_set(
         if (SyntaxElement list = syntax::unqualified_name(*written).arguments)
             template_argument_items(list, &items);
     ScratchFrame<TemplateArgument> given(context.scratch);
-    ExplicitEnds ends{};
+    ExplicitEnds ends;
     Optional<SyntaxElement> specified;
     if (written)
         specified = at;
@@ -805,17 +929,32 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
        at instantiation */
     if (named->dependent) {
         if (parts.template_id)
-            if (Checked keyword =
-                    DeclarationRules(context).after_template_keyword(
-                        parts.name);
+            if (Checked keyword = TemplateArgumentRules::after_template_keyword(
+                    context, parts.name);
                 !keyword)
                 return keyword.failure();
-        auto member = DeclarationRules(context).written_member_name(
-            *named->dependent, parts);
+        DeclarationRules declarations(context);
+        auto member = TemplateArgumentRules(declarations)
+                          .written_member_name(*named->dependent, parts);
         if (!member)
             return member.failure();
         return new (context) DependentScopeNameNode(
             parts.name, *member, named->written, named->alias);
+    }
+    /* [temp.dep.expr]/3: a conversion-function-id of a dependent type */
+    if (ConversionFunctionId conversion =
+            syntax::conversion_declarator_id(unqualified);
+        conversion && named->region->kind() == QualifiedRegion::Kind::Class) {
+        DeclarationRules declarations(context);
+        auto member =
+            TemplateArgumentRules(declarations)
+                .written_member_name(
+                    Type::of_class(*named->region->owner()->as_class()), parts);
+        if (!member)
+            return member.failure();
+        if (member->dependent_name_arguments()->argument_type(0).is_dependent())
+            return new (context) DependentScopeNameNode(
+                parts.name, *member, named->written, named->alias);
     }
     /* [temp.names]/1: N::v<A>, a variable template of a namespace */
     SyntaxElement identifier = written.identifier();
@@ -843,8 +982,12 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
             return found.failure();
         /* [temp.dep.type]/6: a member of an unknown specialization */
         if (found->empty() && is_unknown_specialization(*named->region)) {
-            auto member = DeclarationRules(context).written_member_name(
-                Type::of_class(*named->region->owner()->as_class()), parts);
+            DeclarationRules declarations(context);
+            auto member =
+                TemplateArgumentRules(declarations)
+                    .written_member_name(
+                        Type::of_class(*named->region->owner()->as_class()),
+                        parts);
             if (!member)
                 return member.failure();
             return new (context) DependentScopeNameNode(
@@ -871,7 +1014,11 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
         return found.failure();
     /* [temp.dep.type]/9: a member class of a template that is only declared
        so far: "a member of an unknown specialization" */
-    if (found->empty() && is_unknown_specialization(*region))
+    /* ([namespace.udecl]/1: so is what a using-declaration of a dependent
+       base names) */
+    bool of_dependent_base = !found->empty() && found->first()->as_base_using();
+    if (of_dependent_base ||
+        (found->empty() && is_unknown_specialization(*region)))
         return new (context) DependentScopeNameNode(
             identifier,
             context.dependent_name_type(
@@ -882,10 +1029,13 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
     Optional<Class> qualifying;
     if (region->kind() == QualifiedRegion::Kind::Class)
         qualifying = *region->owner()->as_class();
-    if (Checked checked = qualified_member_access(context.location(identifier),
-                                                  *found, qualifying);
-        !checked)
-        return checked.failure();
+    /* [class.access.base]/5: E::e of an enumeration that is a member is named
+       in no class */
+    if (region->kind() != QualifiedRegion::Kind::Enumeration)
+        if (Checked checked = qualified_member_access(
+                context.location(identifier), *found, qualifying);
+            !checked)
+            return checked.failure();
     /* [class.static]/1: a static member is named X::s; a class's other
        members named so wait */
     if (region->kind() == QualifiedRegion::Kind::Class &&
@@ -931,9 +1081,10 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
         Declaration of = *object->type().as_class();
         if (of != Declaration(naming) &&
             object->type().as_class()->derives_from(naming)) {
-            if (object->type().as_class()->find_base(naming).count > 1)
-                return context.not_yet(written, "expr.ref",
-                                       "a member of an ambiguous base class");
+            if (Checked checked = InitializationRules(context).base_conversion(
+                    place, *object->type().as_class(), naming, false);
+                !checked)
+                return checked.failure();
             Expression base = new (context) BaseSubobject(*object, naming);
             return data_member_access(place, base, *data_member, false);
         }
@@ -944,6 +1095,7 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
 /* clang: "use of undeclared identifier 'x'" */
 Failed ExpressionRules::undeclared(SyntaxElement identifier, Name name)
 {
+    context.undeclared = context.location(identifier);
     return context.ill_formed(identifier, "basic.lookup.unqual",
                               "use of undeclared identifier '{}'", name);
 }
@@ -953,7 +1105,8 @@ ExpressionRules::made_dependent(Location at, DependentForm form, uint8_t op,
                                 CheckedSpan<const Expression> operands,
                                 Optional<Type> type)
 {
-    return new (context) DependentOperationNode(at, form, op, operands, type);
+    return new (context)
+        DependentOperationNode(at, form, op, operands, type, template_wrote);
 }
 
 /* the punctuator of a unary operator */
@@ -963,13 +1116,14 @@ ExpressionRules::made_dependent(Location at, DependentForm form, uint8_t op,
 Expression ExpressionRules::variable_name(Expression name, Variable variable)
 {
     auto array = variable.type().as_array();
-    if (!array || array->has_bound())
+    if (!array || (array->has_bound() && !variable.is_completed_array()))
         return name;
     auto initializer = variable.initializer();
     Optional<Class> member_of;
     if (auto owner = variable.scope().owner())
         member_of = owner->as_class();
-    if ((!initializer || initializer->kind() != ExpressionKind::Dependent) &&
+    if ((array->has_bound() || !initializer ||
+         initializer->kind() != ExpressionKind::Dependent) &&
         !(member_of && member_of->is_pattern()))
         return name;
     return context.rebuilt(name, {}, context.dependent_type(), variable);
@@ -1235,7 +1389,8 @@ ExpressionRules::unary_values(Location at, UnaryOperator op, Expression operand)
     /* [ext:gnu_complex]: + - and ~, the conjugate, of a complex value */
     if (type.as_complex())
         return new (context) UnaryExpression(at, op, *value, type);
-    Expression operand_value = conversions.promote_enumeration(*value);
+    Expression operand_value =
+        conversions.promote_half(conversions.promote_enumeration(*value));
     type = operand_value.type().unqualified();
     /* /8: "The operand of the unary - operator shall have arithmetic or
        unscoped enumeration type"; /10: "The operand of ~ shall have

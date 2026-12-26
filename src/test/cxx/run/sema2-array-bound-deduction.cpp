@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.deduct.type]/3: an array type includes its bound: T[] is not deduced from int[4], so T (&)[N] is the one overload (std::ranges::begin) */
 template <class T> int f(T (&)[]) { return 1; }
 template <class T, int N> int f(T (&)[N]) { return 10 + N; }

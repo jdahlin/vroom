@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [dcl.fct.def.delete] a deleted function referred to, called or
    redeclared as deleted, on clang's lines and with its notes */
 void f(int) = delete;

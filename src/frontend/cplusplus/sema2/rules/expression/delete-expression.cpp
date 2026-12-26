@@ -115,7 +115,7 @@ Analysed<Expression> ExpressionRules::delete_value(Location at, bool global,
             "'{}'",
             type);
     if (!pointee.is_void())
-        if (Checked made = TemplateRules(context).complete(pointee); !made)
+        if (Checked made = TemplateRules(context).complete(pointee, at); !made)
             return made.failure();
     bool complete = !pointee.is_void() && pointee.is_complete();
     Type object = pointee.element_type();
@@ -164,10 +164,10 @@ Analysed<Expression> ExpressionRules::delete_value(Location at, bool global,
             return failed;
         }
         if (Checked checked = AccessRules(context).destructor_accessible(
-                at, *c, AccessRules::Destroyed::Variable);
+                at, *c, AccessRules::Destroyed::Deleted);
             !checked)
             return checked.failure();
-        form.virtual_ = !array && virtual_destructor(*c);
+        form.virtual_ = !array && dispatches_destructor(*c);
     }
     /* [expr.delete]/10: the destroying function is given the operand
        converted to its parameter's type, whose access is checked */

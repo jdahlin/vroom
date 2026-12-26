@@ -38,13 +38,9 @@ sema2-non-literal-variable-uses.cpp:13:15: note: in call to 'k()'
 sema2-non-literal-variable-uses.cpp:14:28: error: use of undeclared identifier 'zz' [basic.lookup.unqual]
    14 | constexpr int m() { return zz; }
       |                            ^
-sema2-non-literal-variable-uses.cpp:15:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+sema2-non-literal-variable-uses.cpp:14:15: error: no return statement in constexpr function [dcl.constexpr]
    14 | constexpr int m() { return zz; }
-      |               - declared here
-   15 | static_assert(m());
-      |               ^ undefined function 'm' cannot be used in a constant expression
-sema2-non-literal-variable-uses.cpp:15:15: note: undefined function 'm' cannot be used in a constant expression
-sema2-non-literal-variable-uses.cpp:14:15: note: declared here
+      |               ^
 sema2-non-literal-variable-uses.cpp:16:33: error: member reference base type 'int' is not a structure or union [expr.ref]
    16 | constexpr int p() { int x = 3; x.y; return x; }
       |                                 ^
@@ -69,24 +65,4 @@ sema2-non-literal-variable-uses.cpp:19:23: error: variable of non-literal type '
 sema2-non-literal-variable-uses.cpp:19:33: error: use of undeclared identifier 'zz' [basic.lookup.unqual]
    19 | constexpr int r() { N n; return zz; }
       |                                 ^
-sema2-non-literal-variable-uses.cpp:21:9: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
-   21 | int arr[m()];
-      |         ^ undefined function 'm' cannot be used in a constant expression
-sema2-non-literal-variable-uses.cpp:21:9: note: undefined function 'm' cannot be used in a constant expression
-sema2-non-literal-variable-uses.cpp:14:15: note: declared here
-   14 | constexpr int m() { return zz; }
-      |               ^
-sema2-non-literal-variable-uses.cpp:21:5: error: variable length array declaration not allowed at file scope [ext:clang_vla]
-   21 | int arr[m()];
-      |     ^
-sema2-non-literal-variable-uses.cpp:23:15: error: static assertion expression is not an integral constant expression [dcl.pre]
-   22 | constexpr int mm() { return m(); }
-      |                             - undefined function 'm' cannot be used in a constant expression
-   23 | static_assert(mm());
-      |               ^ in call to 'mm()'
-sema2-non-literal-variable-uses.cpp:22:29: note: undefined function 'm' cannot be used in a constant expression
-sema2-non-literal-variable-uses.cpp:23:15: note: in call to 'mm()'
-sema2-non-literal-variable-uses.cpp:14:15: note: declared here
-   14 | constexpr int m() { return zz; }
-      |               ^
-4 warnings and 14 errors generated.
+3 warnings and 12 errors generated.

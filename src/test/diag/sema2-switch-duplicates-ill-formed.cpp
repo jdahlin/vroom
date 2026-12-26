@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [stmt.switch]/2, case values and default labels repeated: in
    clang's order (the defaults, then the values sorted in the switch
    type's order), each noting the duplicate before it */

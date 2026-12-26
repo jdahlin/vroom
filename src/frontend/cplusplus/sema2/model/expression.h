@@ -22,6 +22,7 @@ class ExpressionNode;
 class Label;
 class Statement;
 class Scope;
+struct LookupPoint;
 struct FunctionParameters;
 
 /* [expr.prim.id.qual]/1: a nested-name-specifier as written: how many
@@ -44,7 +45,7 @@ struct WrittenQualifier {
 struct WrittenAlias {
     Name name{0};
     Optional<SpecializationIndex> template_id;
-    /* how many names are written after the template-id */
+    /* how many names are written after it */
     uint8_t members = 0;
     explicit operator bool() const
     {
@@ -170,6 +171,8 @@ enum class ExpressionKind : uint8_t {
                      (vector_operator(), arguments()), a prvalue */
     LabelAddress,        /* [ext:gnu_labels_as_values]: && of the label(), a
                      prvalue of type void * */
+    BlockLiteral,        /* [ext:clang_blocks]: ^{ ... }, of the closure
+                     object operand(), a prvalue of block pointer type */
     /* [temp.dep.expr], [temp.dep.constexpr]: what a template's definition
        cannot decide, kept for its instantiation to make again
        ([temp.inst]) */
@@ -360,6 +363,25 @@ enum class DependentForm : uint8_t {
 };
 
 enum class CoroutineKeyword : uint8_t { Await, Yield, Return };
+
+/* [dcl.fct.def.coroutine], [expr.await]/3: what a DeclaredValue stands for in
+   the calls a coroutine makes: the promise p, the awaiter e, the address of
+   the coroutine's frame (h's) and its size, *this and the parameter
+   `number` or its copy, and the result of get_return_object() */
+struct CoroutineValue {
+    enum class Kind : uint8_t {
+        None,
+        Promise,
+        Awaiter,
+        Frame,
+        Size,
+        This,
+        Parameter,
+        ReturnObject
+    };
+    Kind kind = Kind::None;
+    uint32_t number = 0;
+};
 
 /* [expr.prim.fold]/1: a fold-operator, the operation of `form` and `op`,
    and whether the fold is a left one ((... op pattern)) */
@@ -637,6 +659,9 @@ struct DesignatedElement {
     uint32_t first = 0;
     uint32_t last = 0;
     bool array = false;
+    /* its brace-or-equal-initializer is a braced-init-list without the =:
+       [dcl.init]/16's direct-initialization */
+    bool direct = false;
 };
 
 class Expression : public Handle<ExpressionIndex>
@@ -667,6 +692,8 @@ class Expression : public Handle<ExpressionIndex>
        nothing to do); [expr.new]/12: the allocation function, and with
        Delete the deallocation function, where the form has one */
     NewForm new_form() const;
+    /* Assigned */
+    CoroutineValue coroutine_value() const;
     Optional<Expression> element_count() const;
     Optional<Expression> object_initializer() const;
     /* the number of operands before the new-placement's */
@@ -710,6 +737,8 @@ class Expression : public Handle<ExpressionIndex>
     /* [over.match.oper]/2, [expr.ass]/1: a call written as an assignment
        operator: its right operand is evaluated first */
     bool right_first() const;
+    /* an Assignment written as a call of the assignment operator */
+    bool is_assigning_call() const;
     /* where it was written */
     inline Location where() const;
     /* [expr.prim.literal]: an integer literal's value */
@@ -719,6 +748,13 @@ class Expression : public Handle<ExpressionIndex>
     ConstantValue constant() const;
     /* [expr.prim.paren]: how many parentheses it is written in */
     uint32_t parentheses() const;
+    /* [temp.deduct.type]/8: a non-type template parameter's name alone, `i`,
+       which its value is deduced from ([impl.clang]: `(i)` is not) */
+    bool is_parameter_alone() const
+    {
+        return kind() == ExpressionKind::TemplateParameterValue &&
+               parentheses() == 0;
+    }
     /* a TypeTrait's keyword (TypeTraitKeyword's spelling) and the types
        it asks about, one or two */
     TypeTraitKind trait() const;
@@ -830,6 +866,10 @@ class Expression : public Handle<ExpressionIndex>
        operands */
     inline DependentForm dependent_form() const;
     uint8_t dependent_operator() const;
+    /* [temp.dep.candidate]/1: where a Dependent was written: "For the part of
+       the lookup using unqualified name lookup, only function declarations
+       from the template definition context are found." */
+    LookupPoint operator_lookup_point() const;
     /* a DependentMember's or DependentScopeName's name as written, a
        DependentName type */
     Type dependent_named() const;
@@ -923,6 +963,12 @@ class Expression : public Handle<ExpressionIndex>
     /* the clauses of the braced-init-list a Construct or an Aggregate was
        written with, T{...} */
     Optional<uint32_t> written_clauses() const;
+    /* how a Construct was written, T{...}, T(...), (T)e or static_cast<T>(e);
+       Implicit when that is not known */
+    WrittenCast written_construction() const;
+    /* ... and whether of one clause or argument (its others are default
+       arguments) */
+    bool written_of_one() const;
     /* [expr.call]/1: the function a Call or a MemberCall calls */
     Function called() const;
     /* [expr.call]/2: a MemberCall's object, as a pointer to it (the value
@@ -944,6 +990,8 @@ class Expression : public Handle<ExpressionIndex>
     bool is_implicit_construction() const;
     /* an Aggregate's: initialized from parentheses */
     bool from_parentheses() const;
+    /* ... or a dependent expression's: written T{...} */
+    bool is_written_object() const;
     /* [dcl.init.list]/5: an AggregateInitialization of a std::initializer_list
        of two pointers (Microsoft's): its array and the number of elements,
        after which the second one points */

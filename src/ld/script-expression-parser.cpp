@@ -17,9 +17,9 @@ VPRIV ld::Expression *script_expression_create(uint8_t op)
 static void script_symbol_reference_note(ld::Context *ctx, uint32_t g)
 {
     if (ctx->script.current_provide)
-        VVEC_PUSH(ctx->script.current_provide->references, g, ld::region_alloc);
+        ctx->script.current_provide->references.push_back(g);
     else
-        VVEC_PUSH(ctx->script.referenced_symbols, g, ld::region_alloc);
+        ctx->script.referenced_symbols.push_back(g);
 }
 
 static int script_operator_precedence(const char *op)
@@ -319,13 +319,13 @@ VPRIV ld::Expression *script_primary_expression_parse(ld::Context *ctx)
     if (!strcmp(tok, "ADDR")) {
         e = ld::script_expression_create(ld::LdExpressionAddress);
         e->symbol = ld::script_parenthesized_output_section_parse(ctx);
-        ctx->script.sections.v[e->symbol].used_in_expression = true;
+        ctx->script.sections[e->symbol].used_in_expression = true;
         return e;
     }
     if (!strcmp(tok, "LOADADDR")) {
         e = ld::script_expression_create(ld::LdExpressionLoadAddress);
         e->symbol = ld::script_parenthesized_output_section_parse(ctx);
-        ctx->script.sections.v[e->symbol].used_in_expression = true;
+        ctx->script.sections[e->symbol].used_in_expression = true;
         return e;
     }
     if (!strcmp(tok, "SIZEOF")) {

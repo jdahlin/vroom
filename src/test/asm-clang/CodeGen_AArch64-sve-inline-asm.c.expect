@@ -1,4 +1,3 @@
 clang: accept
-vcc: refused
-verdict: refused
-refused: cannot compile function 'test_sve_asm': VIR: inline asm: a clobber of x18, fp, lr, sp, d8-d15 or an unknown register
+vcc: accept
+verdict: agree

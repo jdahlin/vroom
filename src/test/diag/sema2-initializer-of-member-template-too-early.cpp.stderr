@@ -1,0 +1,7 @@
+sema2-initializer-of-member-template-too-early.cpp:4:13: error: default member initializer for 'value' needed within definition of enclosing class 'A' outside of member functions [class.mem]
+    4 |         int value = later;
+      |             ^
+sema2-initializer-of-member-template-too-early.cpp:11:21: error: use of undeclared identifier 'missing' [basic.lookup.unqual]
+   11 |         int value = missing;
+      |                     ^
+2 errors generated.

@@ -1,0 +1,7 @@
+vtest-expect exit=0
+lvalue 42
+return_void
+rvalue 24
+return_void
+templated 10 1
+return_void

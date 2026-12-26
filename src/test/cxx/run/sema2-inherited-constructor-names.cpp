@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* [support.srcloc.cons]/2: a source_location in an inherited constructor's
    default member initializers names the constructor of the base */
 namespace std { struct source_location { struct __impl { const char *_M_file_name, *_M_function_name; unsigned _M_line, _M_column; };

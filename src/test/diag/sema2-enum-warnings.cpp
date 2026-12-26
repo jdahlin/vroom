@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: clang's -Wenum-too-large and -Wredeclared-class-member on
    well-formed enumerations ([dcl.enum]/2, /7, [class.mem]/5) */
 enum Wraps { w1 = 0xFFFFFFFFFFFFFFFEull, w2, w3 };

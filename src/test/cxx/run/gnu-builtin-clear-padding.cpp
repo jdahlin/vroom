@@ -2,7 +2,7 @@
    T a trivially copyable class): the bytes of the object that no member
    holds are zeroed.  libc++'s atomic compare-exchange of such a class uses
    it where __has_builtin says it exists (answered 0 here). */
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 
 struct P {
     char c;

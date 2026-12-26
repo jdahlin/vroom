@@ -1,4 +1,4 @@
-/* vcc front end: lazy bodies (see lztok in ccint.h) */
+/* vcc front end: lazy bodies (cc::LazyToken in context.h) */
 #include <array>
 #include "common/literal.h"
 #include <atomic>
@@ -63,7 +63,8 @@ CC_PRIVATE bool lazy_body_eligible(cc::Context *c, uint32_t s,
         std::atomic_ref(cc::lazy_body_disabled)
             .store(off = getenv("VCC_EAGER") != nullptr,
                    std::memory_order_relaxed);
-    if (c->nptag) /* (its parameter list declared tags the body sees: cc_function_definition_parse binds them) */
+    if (!c->prototype_tags
+             .empty()) /* (its parameter list declared tags the body sees: cc_function_definition_parse binds them) */
         return false;
     if (off || y->kind != cc::AstSymbolFunction ||
         y->sc != cc::AstStorageStatic ||
@@ -91,7 +92,7 @@ CC_PRIVATE void lazy_body_token_append(cc::Context *c, const pp::Ptok *t)
             t->flags &
             ~lex::
                 LexTokenFlagSpliced; /* (the interned spelling has no splices) */
-        z->len = common::intern_ents[t->id].len;
+        z->len = port::intern_ents[t->id].len;
     } else {
         z->v = c->nlzs;
         z->flags = t->flags;

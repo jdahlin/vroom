@@ -1,7 +1,6 @@
 /*
  * vtest --check type-names: types and enumerators are CamelCase (doc/STYLE.md), on the
- * text; the names that are not today are in src/scripts/type-names.baseline, `file name` per line, and
- * none may be added.  FILE... checks only those (the pre-commit hook); --bless rewrites the list.
+ * text.  FILE... checks only those (the pre-commit hook).
  *
  * vtest --check cxx-nullptr: no nullptr in the C++ front end (Optional, CheckedSpan or "" instead);
  * it stays in the containers and where it names the null pointer type.
@@ -27,17 +26,22 @@ constexpr std::array<const char *, 2> type_suffixes = {".cpp", ".h"};
 constexpr std::array<const char *, 5> protocol = {
     "difference_type", "iterator_concept", "value_type", "native_handle_type",
     "type_"};
+/* the standard library's, which a type of common/ that stands in for one of its has (doc/STYLE.md) */
+constexpr std::array<const char *, 13> standard = {
+    "vector",      "unordered_map", "unordered_set",  "hash",
+    "equal_to",    "iterator",      "const_iterator", "key_type",
+    "mapped_type", "size_type",     "allocator_type", "hasher",
+    "key_equal"};
 
 struct ProtocolOf {
     const char *path;
     const char *name;
 };
 /* port/thread.h names `type` and `decay` after the traits; `using type =` is a trait's; ssize_t is POSIX's */
-constexpr std::array<ProtocolOf, 4> protocol_of = {{
+constexpr std::array<ProtocolOf, 3> protocol_of = {{
     {.path = "src/include/host-windows/host/posix.h", .name = "ssize_t"},
     {.path = "src/include/port/thread.h", .name = "type"},
     {.path = "src/include/port/thread.h", .name = "decay"},
-    {.path = "src/include/frontend/cplusplus/sema.h", .name = "type"},
 }};
 
 bool camel(const char *name, size_t length)
@@ -74,7 +78,7 @@ bool name_less(const Name &a, const Name &b)
 }
 
 struct Names {
-    Array<Name> list;
+    common::vector<Name> list;
     const char *file = nullptr;
     void note(const char *name, size_t length)
     {
@@ -83,10 +87,15 @@ struct Names {
         for (const char *p : protocol)
             if (word_is(name, length, p))
                 return;
+        if (starts_with(file, "src/include/common/") ||
+            ends_with(file, "/hash-table.h"))
+            for (const char *p : standard)
+                if (word_is(name, length, p))
+                    return;
         for (const ProtocolOf &p : protocol_of)
             if (!strcmp(p.path, file) && word_is(name, length, p.name))
                 return;
-        Name &n = list.add();
+        Name &n = list.emplace_back();
         n.file = vtest_suite::text_dup(file);
         n.name = static_cast<char *>(malloc(length + 1));
         memcpy(n.name, name, length);
@@ -274,13 +283,13 @@ int run_type_names(Context &c)
                 .skips = skipped.data(),
                 .skip_count = skipped.size()};
     Names found;
-    bool only_some = c.files.n > 0 && !c.bless;
-    for (int i = 0; i < c.tree.n; i++) {
+    bool only_some = !c.files.empty() && !c.bless;
+    for (int i = 0; i < std::ssize(c.tree); i++) {
         const SourceFile &f = c.tree[i];
         if (!selected(s, f.path))
             continue;
         bool wanted = !only_some;
-        for (int k = 0; k < c.files.n && !wanted; k++) {
+        for (int k = 0; k < std::ssize(c.files) && !wanted; k++) {
             char *relative = nullptr;
             relative_path(c, c.files[k], &relative);
             wanted = !strcmp(relative, f.path);
@@ -289,43 +298,18 @@ int run_type_names(Context &c)
         if (wanted)
             names_of(f, &found);
     }
-    std::sort(found.list.v, found.list.v + found.list.n, name_less);
+    std::sort(found.list.begin(), found.list.end(), name_less);
     int distinct = 0;
-    for (int i = 0; i < found.list.n; i++)
+    for (int i = 0; i < std::ssize(found.list); i++)
         if (i == 0 || compare_names(found.list[i - 1], found.list[i]))
             found.list[distinct++] = found.list[i];
-    found.list.n = distinct;
-    if (c.bless) {
-        char *path = c.path("src/scripts/type-names.baseline");
-        FILE *f = fopen(path, "w");
-        free(path);
-        if (!f)
-            return 2;
-        for (int i = 0; i < distinct; i++)
-            fprintf(f, "%s %s\n", found.list[i].file, found.list[i].name);
-        fclose(f);
-        c.print("type-names: %d names listed", distinct);
-        return 0;
-    }
-    Array<char *> known;
-    baseline_read(c, "type-names", &known);
-    int fresh = 0;
-    for (int i = 0; i < distinct; i++) {
-        char *key = vtest_suite::text_format("%s %s", found.list[i].file,
-                                             found.list[i].name);
-        bool listed = false;
-        for (int k = 0; k < known.n && !listed; k++)
-            listed = !strcmp(known[k], key);
-        free(key);
-        if (listed)
-            continue;
+    found.list.resize(static_cast<size_t>(distinct));
+    for (const auto &name : found.list)
         c.print("%s: %s: a type or enumerator is CamelCase (FooBar, "
                 "Foo::BazBoz)",
-                found.list[i].file, found.list[i].name);
-        fresh++;
-    }
-    c.print("type-names: %d not CamelCase, %d new", distinct, fresh);
-    return verdict(fresh > 0);
+                name.file, name.name);
+    c.print("type-names: %d not CamelCase", distinct);
+    return verdict(distinct > 0);
 }
 
 /* ---- cxx-nullptr ---- */
@@ -496,22 +480,22 @@ bool path_less(const SourceFile *a, const SourceFile *b)
 
 int run_nullptr(Context &c)
 {
-    Array<const SourceFile *> files;
+    common::vector<const SourceFile *> files;
     Selection s{.prefix = "src/",
                 .suffixes = nullptr_suffixes.data(),
                 .suffix_count = nullptr_suffixes.size(),
                 .skips = nullptr_allowed.data(),
                 .skip_count = nullptr_allowed.size()};
-    for (int i = 0; i < c.tree.n; i++) {
+    for (int i = 0; i < std::ssize(c.tree); i++) {
         const SourceFile &f = c.tree[i];
         if (selected(s, f.path) &&
             (starts_with(f.path, "src/frontend/cplusplus/") ||
              starts_with(f.path, "src/include/frontend/cplusplus/")))
-            files.add() = &f;
+            files.push_back(&f);
     }
-    std::sort(files.v, files.v + files.n, path_less);
+    std::sort(files.begin(), files.end(), path_less);
     int found = 0;
-    for (int i = 0; i < files.n; i++) {
+    for (int i = 0; i < std::ssize(files); i++) {
         const SourceFile &f = *files[i];
         LineState state;
         char *code = static_cast<char *>(malloc(f.size + 1));

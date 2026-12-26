@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:gnu_attributes], [ext:clang_diagnose_if]: as glibc's fortified
    headers write them, pass_object_size of a constant expression and
    diagnose_if's message in parentheses */

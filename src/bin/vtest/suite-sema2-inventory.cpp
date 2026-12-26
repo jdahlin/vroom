@@ -44,15 +44,15 @@ char *in_checkout(const char *text)
     return text_format("%s%s", out, text);
 }
 
-void read_in_vtest(const char *text, Array<Refusal> *out)
+void read_in_vtest(const char *text, common::vector<Refusal> *out)
 {
     refusals_read(in_checkout(text), in_checkout("CHECKOUT/src/bin/vtest"),
                   checkout, out);
 }
 
-Array<const InventoryUnit *> units_make()
+common::vector<const InventoryUnit *> units_make()
 {
-    Array<const InventoryUnit *> units;
+    common::vector<const InventoryUnit *> units;
     const std::array<const char *, 2> names = {"a", "b"};
     const std::array<const char *, 2> texts = {first_unit, second_unit};
     for (size_t i = 0; i < names.size(); i++) {
@@ -61,32 +61,33 @@ Array<const InventoryUnit *> units_make()
         u->name = names[i];
         u->program = names[i];
         read_in_vtest(texts[i], &u->refusals);
-        u->status = unit_status(1, texts[i], u->refusals.n != 0);
-        units.add() = u;
+        u->status = unit_status(1, texts[i], !u->refusals.empty());
+        units.push_back(u);
     }
     return units;
 }
 
 char *collects()
 {
-    Array<const InventoryUnit *> units = units_make();
-    const Array<Refusal> &a = units.v[0]->refusals;
-    if (a.n != 2 || units.v[1]->refusals.n != 1)
-        return text_format("%d and %d refusals", a.n, units.v[1]->refusals.n);
+    common::vector<const InventoryUnit *> units = units_make();
+    const common::vector<Refusal> &a = units[0]->refusals;
+    if (std::ssize(a) != 2 || std::ssize(units[1]->refusals) != 1)
+        return text_format("%d and %d refusals", static_cast<int>(a.size()),
+                           static_cast<int>(units[1]->refusals.size()));
     const Refusal &header = a[0];
     if (strcmp(header.file, "src/bin/vtest/suite.h") || header.line != 3 ||
         header.column != 5 || strcmp(header.subclause, "temp.dep") ||
         strcmp(header.description, "this"))
         return text_format("header: %s:%d:%d [%s] %s", header.file, header.line,
                            header.column, header.subclause, header.description);
-    if (strcmp(units.v[1]->refusals[0].file, header.file))
+    if (strcmp(units[1]->refusals[0].file, header.file))
         return text_format("two names of one header: %s",
-                           units.v[1]->refusals[0].file);
+                           units[1]->refusals[0].file);
     if (strcmp(a[1].file, "t/a.cpp") || strcmp(a[1].description, "an [x]"))
         return text_format("own file: %s, %s", a[1].file, a[1].description);
-    Array<Refusal> marked;
+    common::vector<Refusal> marked;
     read_in_vtest(line_marker_unit, &marked);
-    if (marked.n != 1 || strcmp(marked[0].file, "no/such.cpp"))
+    if (std::ssize(marked) != 1 || strcmp(marked[0].file, "no/such.cpp"))
         return text_dup("a #line name is not kept as written");
     return nullptr;
 }
@@ -94,7 +95,7 @@ char *collects()
 /* the header's site, seen by both programs, comes first; the order of the units changes nothing */
 char *ranks()
 {
-    Array<const InventoryUnit *> units = units_make();
+    common::vector<const InventoryUnit *> units = units_make();
     char *report = inventory_report(inventory_rows("sema2", units), 0);
     const char *header =
         strstr(report, "      2        2  src/bin/vtest/suite.h:3:5");
@@ -103,7 +104,7 @@ char *ranks()
         return text_format("ranking:\n%s", report);
     if (!strstr(report, "3 occurrences at 2 distinct sites in 2 subclauses"))
         return text_format("totals:\n%s", report);
-    std::swap(units.v[0], units.v[1]);
+    std::swap(units[0], units[1]);
     char *reversed = inventory_report(inventory_rows("sema2", units), 0);
     if (strcmp(report, reversed))
         return text_format("depends on order:\n%s", reversed);

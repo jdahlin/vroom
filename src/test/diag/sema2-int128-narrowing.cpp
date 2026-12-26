@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.init.list]/7.4 of [ext:gnu_int128] the 128-bit types: a constant
    that the target holds narrows nothing */
 constexpr __int128 big = (__int128)1 << 80;

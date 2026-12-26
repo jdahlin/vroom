@@ -60,11 +60,17 @@ sema2-declaration-mismatches.cpp:34:26: error: too many template parameters in t
       |                          ^
 sema2-declaration-mismatches.cpp:33:25: note: previous template declaration is here
 sema2-declaration-mismatches.cpp:39:45: error: requires clause differs in template redeclaration [temp.over.link]
+   38 | template <class T> requires true struct F {};
+      |                                         - previous template declaration is here
    39 | struct A { template <class T> friend struct F; };
       |                                             ^
+sema2-declaration-mismatches.cpp:38:41: note: previous template declaration is here
 sema2-declaration-mismatches.cpp:44:51: error: requires clause differs in template redeclaration [temp.over.link]
+   43 | namespace N { template <class T> requires true struct F {}; }
+      |                                                       - previous template declaration is here
    44 | struct A { template <class T> requires (sizeof(T) == 1) friend struct N::F; };
       |                                                   ^
+sema2-declaration-mismatches.cpp:43:55: note: previous template declaration is here
 sema2-declaration-mismatches.cpp:56:37: error: too many template arguments for template 'foo' [temp.arg]
    56 | void func() { bar f; f.foo<10>(); f.foo<10, 10>(); }
       |                                     ^

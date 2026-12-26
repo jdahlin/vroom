@@ -8,6 +8,7 @@
 #include "../template/templates.h"
 #include "../expression/constant-expression.h"
 #include "initialization.h"
+#include "../../model/subobject-initializers.h"
 #include "../expression/expressions.h"
 #include "../../context/expression-nodes.h"
 #include "../class/access.h"
@@ -78,8 +79,13 @@ Checked InitializationRules::object_made(Location at, Class c)
        the class is, as one named in no T()) */
     bool member = entity.default_member ||
                   (entity.destination && entity.destination->as_class() == c);
+    ObjectUse use = ObjectUse::MadeAndDestroyed;
+    /* [stmt.return]/2: ... nor does a return statement the object it
+       initializes, which its caller has ([impl.clang]) */
+    if (allocated || (entity.returned && *entity.returned == c))
+        use = ObjectUse::Made;
     if (!context.within.unevaluated && !elsewhere && !member)
-        context.mark_constructed(c, at, !allocated);
+        context.mark_constructed(c, at, use);
     /* [class.dtor]/15: a temporary's destructor is accessible and not
        deleted, of one that the member is too; that one's is not used here */
     if (entity.kind == InitializedEntity::Kind::Temporary) {
@@ -138,7 +144,8 @@ Optional<Expression> InitializationRules::same_class_object(Class c,
         return argument.argument(0);
     if (of_class(argument.type(), c) &&
         (argument.is_prvalue() || (SpecialMemberRules(context).is_plain(c) &&
-                                   !argument.type().is_volatile())))
+                                   !argument.type().is_volatile() &&
+                                   !argument.type().qualifiers().space)))
         return argument;
     return none_value;
 }
@@ -182,6 +189,19 @@ Analysed<Optional<Expression>> InitializationRules::construct_by_conversion(
     return Optional<Expression>();
 }
 
+/* T({x}): a copy of what the copy constructor's parameter is bound to, made
+   as the object itself.  A temporary that a member of that is bound to, and a
+   std::initializer_list's array, ends with the full-expression all the same
+   ([class.temporary]/6.9) */
+Analysed<Expression> InitializationRules::copy_of_listed(Type type,
+                                                         Expression list)
+{
+    auto made = copy_initialize(type, list);
+    if (made)
+        context.mark_from_parentheses(*made);
+    return made;
+}
+
 /* [dcl.init]/8, /17.6.2: an object of a class with no constructor written to
    call, or default-constructed by an implicit one */
 Analysed<Expression> InitializationRules::construct_implicitly(
@@ -203,7 +223,7 @@ Analysed<Expression> InitializationRules::construct_implicitly(
     bool listed = arguments.size() == 1 &&
                   arguments[0].kind() == ExpressionKind::BracedList;
     if (listed && !c.is_aggregate() && !list_arguments)
-        return list_initialize(type, arguments[0], true);
+        return copy_of_listed(type, arguments[0]);
     /* ([dcl.init]/17.6.2.2: one that no constructor's parameter takes
        initializes the aggregate's first element) */
     bool from_list = listed && c.is_aggregate();
@@ -216,9 +236,13 @@ Analysed<Expression> InitializationRules::construct_implicitly(
     }
     if (arguments.size() == 1 &&
         (from_list || (arguments[0].type().as_class() &&
-                       derived_to_base(arguments[0].type(), type))))
+                       derived_to_base(arguments[0].type(), type)))) {
+        if (from_list)
+            return copy_of_listed(type, arguments[0]);
         return copy_initialize(type, arguments[0]);
-    if (c.is_aggregate())
+    }
+    if (c.is_aggregate() &&
+        context.has(LanguageFeature::ParenthesizedAggregateInitialization))
         return parenthesized_aggregate(c, at, arguments);
     return context.ill_formed(at, "over.match.viable",
                               "no matching constructor for initialization "
@@ -315,6 +339,7 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
     /* [dcl.init]/17.6.2.2: where no constructor takes a volatile object, an
        aggregate's first member may be made from it by a conversion function */
     if (direct && arguments.size() == 1 && c.is_aggregate() &&
+        context.has(LanguageFeature::ParenthesizedAggregateInitialization) &&
         arguments[0].type().is_volatile() &&
         (of_class(arguments[0].type(), c) ||
          derived_to_base(arguments[0].type(), type)) &&
@@ -348,6 +373,8 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
     if (list_arguments && arguments.size() == 1 &&
         arguments[0].kind() == ExpressionKind::BracedList)
         resolution.nested_list_for(c);
+    if (entity.copied_subobject)
+        resolution.no_user_conversions();
     if (Checked found = consider_constructors(resolution, at, c, arguments);
         !found)
         return found.failure();
@@ -360,13 +387,36 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
         if (!viable)
             return viable.failure();
         if (!*viable)
-            return list_initialize(type, arguments[0], true);
+            return copy_of_listed(type, arguments[0]);
     }
     auto best = resolution.best_viable_function(attempt);
     if (!best)
         return best.failure();
     return constructor_call(written, at, c, *best, arguments, attempt.sequences,
                             list_arguments);
+}
+
+/* [dcl.fct.default]/5: the parameters after the first `given` of a
+   constructor chosen but not accessible initialized from their default
+   arguments, whose own errors are reported too ([impl.clang]) */
+void InitializationRules::initialize_defaults(Location at, Class c,
+                                              Function constructor,
+                                              uint32_t given)
+{
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::ConstructorArgument,
+                  .written = {},
+                  .place = at,
+                  .constructed = c});
+    for (auto [i, parameter] :
+         std::views::zip(std::views::iota(0u), constructor.parameters())) {
+        if (i < given)
+            continue;
+        auto value =
+            ExpressionRules(context).default_argument_of(constructor, i, at);
+        if (value)
+            (void)initialization.copy_initialize(parameter.type, *value);
+    }
 }
 
 Analysed<Expression> InitializationRules::constructor_call(
@@ -381,12 +431,14 @@ Analysed<Expression> InitializationRules::constructor_call(
         (entity.kind != InitializedEntity::Kind::Base ||
          constructor.member_access() != MemberAccess::Protected))
         if (Checked checked = AccessRules(context).accessible(at, constructor);
-            !checked)
+            !checked) {
+            initialize_defaults(at, c, constructor, arguments.size());
             return checked.failure();
+        }
     /* [class.copy.ctor]/11, /14: a trivial copy or move constructor (the
        default constructor's is handled above) copies the object's bytes */
     if (constructor.is_defaulted() && constructor.is_trivial() &&
-        !arguments.empty()) {
+        !arguments.empty() && !call_measured(constructor)) {
         Type parameter = (*constructor.parameters().begin()).type;
         InitializationRules binding(context, entity);
         /* ([over.ics.list]: a list makes the temporary bound) */
@@ -495,11 +547,24 @@ Analysed<Expression> InitializationRules::constructor_call(
         at, construction, constructor);
 }
 
-Checked InitializationRules::use_constructor(Function constructor)
+Checked InitializationRules::use_constructor(Function constructor, Location at)
 {
+    /* ([temp.inst]/8: an unevaluated operand needs no definition) */
+    if (context.within.unevaluated && !constructor.inherited_from())
+        return TemplateRules(context).exception_needed(constructor);
     if (constructor.inherited_from())
         return SpecialMemberRules(context).define_inherited(constructor);
-    return TemplateRules(context).define(constructor);
+    /* [temp.point]/7: at the end of the unit, but one a constant expression
+       may evaluate */
+    if (constructor.constexpr_kind() == ConstexprKind::None) {
+        if (!context.scope().is_templated())
+            return TemplateRules(context).use(constructor, at);
+        /* (a subobject's, which is used once for every object of its class:
+           a template's body may hold the first) */
+        TemplateRules(context).define_later(constructor, at);
+        return done;
+    }
+    return TemplateRules(context).define_at(constructor, at);
 }
 
 /* [except.spec]/8: the implicit default constructor's exception specification
@@ -540,50 +605,53 @@ Checked InitializationRules::use_default_constructor(Class c, Location at)
        that does is the first */
     if (context.within.unevaluated != 0)
         return done;
+    /* ([class.base.init]/12) */
+    context.mark_default_constructor_used(c, at);
     if (Checked defined = define_default_constructor(c, at); !defined)
         return defined;
     return ConstantExpressionRules(context).immediate_default(at, c);
 }
 
+/* where the implicit default constructor of `c`, or one defaulted on its
+   first declaration, is */
+static Location implicit_constructor_at(Class c)
+{
+    Location where = Declaration(c).where();
+    for (Declaration d : c.members())
+        if (auto f = d.as_function(); f && f->name().is_constructor() &&
+                                      f->is_defaulted() &&
+                                      f->parameters().empty())
+            where = f->where();
+    return where;
+}
+
 Checked InitializationRules::define_default_constructor(Class c, Location at)
 {
-    if (!context.mark_default_constructed(c)) {
-        /* [ext:clang_source_location]: one call serves every subobject, but
-           its builtins name each one's place */
-        auto construction = c.default_construction();
-        if (construction &&
-            SourceLocationRules(context).names_place(*construction))
-            return context.not_yet(at, "ext:clang_source_location",
-                                   "a source location default argument of a "
-                                   "subobject's default constructor");
+    if (!context.mark_default_constructed(c))
         return done;
-    }
     if (c.default_constructor_is_implicit()) {
         if (c.has_trivial_default_constructor())
             return done;
         if (Checked known = implicit_exception_known(c, at); !known)
             return known;
-        Checked made =
-            default_initialize_subobjects(c, {}, at, SubobjectsOf::Implicit);
-        Location where = Declaration(c).where();
-        for (Declaration d : c.members())
-            if (auto f = d.as_function(); f && f->name().is_constructor() &&
-                                          f->is_defaulted() &&
-                                          f->parameters().empty())
-                where = f->where();
+        Checked made = default_initialize_subobjects(
+            c, {}, at, SubobjectsOf::Implicit, {});
         if (made)
-            defaults_outlive(c, where, at);
+            defaults_outlive(c, implicit_constructor_at(c), at);
         return made;
     }
     auto constructor =
         SpecialMemberRules(context).selected_default_constructor(c);
     if (!constructor)
         return done;
-    if (Checked defined = use_constructor(*constructor); !defined)
+    if (Checked defined = use_constructor(*constructor, at); !defined)
         return defined;
+    /* (its default arguments are passed, and no overload resolution chose
+       it) */
+    SpecialMemberRules(context).prepare_calls(*constructor);
     if (constructor->is_defaulted()) {
         if (Checked made = default_initialize_subobjects(
-                c, {}, at, SubobjectsOf::Implicit);
+                c, {}, at, SubobjectsOf::Implicit, *constructor);
             !made)
             return made;
         defaults_outlive(c, constructor->where(), at);
@@ -593,8 +661,15 @@ Checked InitializationRules::define_default_constructor(Class c, Location at)
     InitializationRules initialization(context,
                                        {.kind = InitializedEntity::Kind::Base});
     initialization.access_checked = true;
+    uint32_t errors = context.errors();
     auto call = initialization.constructor_call(
         SyntaxElement(), at, c, *constructor, none, unranked, false);
+    /* (a default argument reported where it is written: the constructor of
+       the class around is what it was, one that is not constant) */
+    if (call.diagnosed() && context.errors() == errors) {
+        context.refuse_default_construction(c);
+        return done;
+    }
     if (!call)
         return call.failure();
     context.set_default_construction(c, *call);
@@ -635,47 +710,116 @@ static bool binds_temporary(Expression value)
     }
 }
 
+/* whether the aggregate `value` is a std::initializer_list with elements */
+static bool holds_backing_array(Expression value)
+{
+    if (!value.argument_count())
+        return false;
+    Expression first = value.argument(0);
+    return first.kind() == ExpressionKind::Conversion &&
+           first.conversion() == ConversionKind::BackingArray;
+}
+
+/* which of an object's elements are asked for a temporary: all, or those
+   whose temporaries do not end with the full-expression */
+enum class BoundIn : uint8_t { Every, OwnLists };
+
+static BoundTemporary bound_in_elements(Type type, Expression value,
+                                        BoundIn elements);
+
 /* ... `value` the initializer of a `type`, its elements' too */
-static BoundTemporary bound_temporary(Type type, Expression value)
+static BoundTemporary bound_temporary(Type type, Expression value,
+                                      BoundIn elements)
 {
     if (type.as_reference()) {
         if (binds_temporary(value))
             return BoundTemporary::Reference;
         return BoundTemporary::None;
     }
-    auto of = type.as_class();
-    if (!of || value.kind() != ExpressionKind::Aggregate)
+    if (value.kind() == ExpressionKind::Conversion &&
+        value.conversion() == ConversionKind::BackingArray)
+        return BoundTemporary::BackingArray;
+    if (value.kind() != ExpressionKind::Aggregate)
         return BoundTemporary::None;
-    BoundTemporary found = BoundTemporary::None;
-    uint32_t place = of->bases().size();
-    for (Declaration d : of->members()) {
-        auto member = d.as_data_member();
-        if (!member || place >= value.argument_count())
-            continue;
-        Expression one = value.argument(place++);
-        if (one.kind() == ExpressionKind::Conversion &&
-            one.conversion() == ConversionKind::BackingArray)
-            found = BoundTemporary::BackingArray;
-        else if (found == BoundTemporary::None)
-            found = bound_temporary(member->type(), one);
+    /* [impl.clang]: only what the mem-initializer's own braced-init-list
+       binds; a temporary of T(x) or T{x} ends with the full-expression */
+    if (elements == BoundIn::OwnLists && type.as_class() &&
+        (value.from_parentheses() || value.is_written_object()))
+        return BoundTemporary::None;
+    return bound_in_elements(type, value, elements);
+}
+
+/* ... of the aggregate `value`: a class's bases and members, an array's
+   elements */
+static BoundTemporary bound_in_elements(Type type, Expression value,
+                                        BoundIn elements)
+{
+    if (auto array = type.as_array()) {
+        for (Expression one : value.arguments())
+            if (auto found = bound_temporary(array->element(), one, elements);
+                found != BoundTemporary::None)
+                return found;
+        return BoundTemporary::None;
     }
-    return found;
+    auto of = type.as_class();
+    if (!of)
+        return BoundTemporary::None;
+    AggregateElements members(*of, value);
+    while (auto element = members.next()) {
+        /* ([impl.clang]: a default member initializer is not of the list) */
+        if (elements == BoundIn::OwnLists && element->by_default())
+            continue;
+        Type to = element->initializer.type();
+        if (element->member)
+            to = element->member->type();
+        if (auto found = bound_temporary(to, element->initializer, elements);
+            found != BoundTemporary::None)
+            return found;
+    }
+    return BoundTemporary::None;
+}
+
+/* ... `value` a default member initializer.  [impl.clang]: the temporaries
+   of its own list of an aggregate, or of T{x}, are let through, not those of
+   T(x) and of a conditional's operands, nor a std::initializer_list's array */
+static BoundTemporary bound_by_default(Type type, Expression value)
+{
+    if (type.as_reference())
+        return bound_temporary(type, value, BoundIn::Every);
+    if (!type.as_class())
+        return BoundTemporary::None;
+    if (value.kind() == ExpressionKind::Comma)
+        return bound_by_default(type, value.right());
+    if (value.kind() == ExpressionKind::Conditional) {
+        if (value.is_written_object())
+            return BoundTemporary::None;
+        auto found = bound_temporary(type, value.if_true(), BoundIn::Every);
+        if (found != BoundTemporary::None)
+            return found;
+        return bound_temporary(type, value.if_false(), BoundIn::Every);
+    }
+    if (value.kind() != ExpressionKind::Aggregate)
+        return BoundTemporary::None;
+    bool listed = !value.from_parentheses() || value.is_written_object();
+    if (listed && !holds_backing_array(value))
+        return BoundTemporary::None;
+    return bound_in_elements(type, value, BoundIn::Every);
 }
 
 static Failed dangling_member(Context &context, DataMember member, Location at,
-                              BoundTemporary bound)
+                              BoundTemporary bound, bool subobject)
 {
     Declaration named(member);
+    const char *what = "member";
+    if (subobject)
+        what = "subobject of member";
     if (bound == BoundTemporary::BackingArray)
         return context.ill_formed(
             at, "class.base.init",
-            "backing array for 'std::initializer_list' member '{}' is a "
+            "backing array for 'std::initializer_list' {} '{}' is a "
             "temporary object whose lifetime would be shorter than the "
             "lifetime of the constructed object",
-            named.name());
-    const char *what = "member";
-    if (!member.type().as_reference())
-        what = "subobject of member";
+            what, named.name());
     return context.ill_formed(
         at, "class.base.init",
         "reference {} '{}' binds to a temporary object whose lifetime would "
@@ -688,12 +832,21 @@ static Failed dangling_member(Context &context, DataMember member, Location at,
 Checked InitializationRules::no_temporary_bound(DataMember member,
                                                 Expression value)
 {
-    BoundTemporary bound = bound_temporary(member.type(), value);
+    BoundTemporary bound =
+        bound_temporary(member.type(), value, BoundIn::OwnLists);
     if (bound == BoundTemporary::None)
         return done;
-    Failed failed = dangling_member(context, member, value.where(), bound);
+    bool subobject = !member.type().as_reference() &&
+                     !initializer_list_element(member.type());
+    Failed failed =
+        dangling_member(context, member, value.where(), bound, subobject);
     Location where = Declaration(member).where();
-    if (bound == BoundTemporary::BackingArray)
+    if (bound == BoundTemporary::BackingArray && subobject)
+        context.note(where, "member with 'std::initializer_list' subobject "
+                            "declared here");
+    else if (subobject)
+        context.note(where, "member with reference subobject declared here");
+    else if (bound == BoundTemporary::BackingArray)
         context.note(where, "'std::initializer_list' member declared here");
     else
         context.note(where, "reference member declared here");
@@ -708,10 +861,10 @@ Checked InitializationRules::no_temporary_bound_by_default(DataMember member,
     auto value = member.default_initializer();
     if (!value || context.scope().is_templated())
         return done;
-    BoundTemporary bound = bound_temporary(member.type(), *value);
+    BoundTemporary bound = bound_by_default(member.type(), *value);
     if (bound == BoundTemporary::None)
         return done;
-    Failed failed = dangling_member(context, member, at, bound);
+    Failed failed = dangling_member(context, member, at, bound, false);
     context.note(Declaration(member).where(),
                  "initializing field '{}' with default member initializer",
                  Declaration(member).name());
@@ -764,7 +917,7 @@ void InitializationRules::defaults_outlive(Class of, Location at, Location use)
    does not name, nor a default member initializer initializes */
 Checked InitializationRules::default_initialize_subobjects(
     Class of, CheckedSpan<const Declaration> initialized, Location at,
-    SubobjectsOf constructor)
+    SubobjectsOf subobjects, Optional<Function> constructor)
 {
     for (Declaration d : of.members())
         if (auto member = d.as_data_member();
@@ -773,7 +926,8 @@ Checked InitializationRules::default_initialize_subobjects(
                     TemplateRules(context).member_initializer(*member);
                 !used)
                 return used;
-    ScratchFrame<Class> made(context.scratch);
+    /* (a base class, a data member) */
+    ScratchFrame<Declaration> made(context.scratch);
     for (BaseClass base : of.bases())
         if (!named_in(initialized, base.base))
             made.append(base.base);
@@ -790,22 +944,35 @@ Checked InitializationRules::default_initialize_subobjects(
         /* [class.union.anon]/1: its members are the class's */
         if (auto inner = member->anonymous_class()) {
             if (Checked used = default_initialize_subobjects(
-                    *inner, initialized, at, constructor);
+                    *inner, initialized, at, subobjects, constructor);
                 !used)
                 return used;
             continue;
         }
-        if (auto inner = member->type().element_type().as_class())
-            made.append(*inner);
+        if (member->type().element_type().as_class())
+            made.append(d);
     }
-    for (Class c : made) {
+    bool implicit = subobjects == SubobjectsOf::Implicit;
+    Location named_at = at;
+    if (implicit && constructor)
+        named_at = constructor->where();
+    else if (implicit)
+        named_at = implicit_constructor_at(of);
+    for (Declaration subobject : made) {
+        auto c = subobject.as_class();
+        if (auto member = subobject.as_data_member())
+            c = member->type().element_type().as_class();
         Checked used = done;
-        if (constructor == SubobjectsOf::Implicit)
-            used = define_default_constructor(c, at);
+        if (implicit)
+            used = define_default_constructor(*c, at);
         else
-            used = use_default_constructor(c, at);
+            used = use_default_constructor(*c, at);
         if (!used)
             return used;
+        if (Checked bound = SourceLocationRules(context).bind_construction(
+                subobject, *c, of, constructor, implicit, named_at);
+            !bound)
+            return bound;
     }
     return done;
 }
@@ -851,7 +1018,8 @@ Checked InitializationRules::one_argument_constructors(
         if (!candidate || candidate->parameters().required() > 1 ||
             takes_itself_by_value(*candidate, c))
             continue;
-        if (which == OneArgument::Converting && candidate->is_explicit())
+        if ((which == OneArgument::Converting || converting) &&
+            candidate->is_explicit())
             continue;
         /* [over.match.viable]/3 */
         auto satisfied = templates.satisfies(*candidate, argument.where());
@@ -912,9 +1080,9 @@ Analysed<Expression> InitializationRules::user_converted(Class c,
                                                          Type destination,
                                                          Expression initializer)
 {
+    /* ([class.mem]/7: it has no constructors that could convert) */
     if (!destination.is_complete())
-        return context.not_yet(initializer.where(), "dcl.init",
-                               "a conversion to an incomplete class");
+        return no_conversion(destination, initializer);
     UserConversionRules conversions(context, direct);
     conversions.by_converting_constructor = reference_temporary;
     reference_temporary = false;
@@ -933,9 +1101,13 @@ Analysed<Expression> InitializationRules::user_converted(Class c,
                                   "invokes a deleted function",
                                   initializer.type(), destination);
     }
+    /* (before C++17 a temporary, which the returned object is moved from) */
+    if (!context.has(LanguageFeature::GuaranteedCopyElision))
+        entity.returned = none_value;
     if (Checked checked = object_made(initializer.where(), c); !checked)
         return checked.failure();
-    if (Checked defined = use_constructor(constructor); !defined)
+    if (Checked defined = use_constructor(constructor, initializer.where());
+        !defined)
         return defined.failure();
     ScratchFrame<Expression> arguments(context.scratch);
     arguments.append(initializer);
@@ -1042,15 +1214,22 @@ InitializationRules::class_list_initialize(Class c, Expression list, bool copy)
     if (written)
         at = context.location(written);
     ScratchFrame<Expression> arguments(context.scratch);
-    if (list.argument_count() == 0 &&
-        (!c.has_constructors() || c.default_constructor())) {
+    /* (one that inherits constructors has its own default constructor,
+       [class.default.ctor]/1) */
+    if (list.argument_count() == 0) {
+        /* (a specialization of a constructor template, or one of several) */
+        auto constructor =
+            SpecialMemberRules(context).selected_default_constructor(c);
+        if (!constructor && !c.has_several_default_constructors())
+            constructor = c.default_constructor();
         /* [over.match.list]/1, as below */
-        if (auto constructor = c.default_constructor();
-            copy && constructor && constructor->is_explicit())
+        if (copy && constructor && constructor->is_explicit())
             return context.ill_formed(at, "over.match.list",
                                       "chosen constructor is explicit in "
                                       "copy-initialization");
-        return value_initialize(Type::of_class(c), at);
+        if (constructor || c.default_constructor_is_implicit() ||
+            SpecialMemberRules(context).chooses_deleted_default(c))
+            return value_initialize(Type::of_class(c), at);
     }
     /* [over.match.list]/1: "overload resolution selects the constructor in
        two phases" */
@@ -1074,7 +1253,8 @@ InitializationRules::class_list_initialize(Class c, Expression list, bool copy)
                                       Declaration(c));
         if (Checked checked = object_made(at, c); !checked)
             return checked.failure();
-        if (Checked defined = use_constructor(*from_list->function); !defined)
+        if (Checked defined = use_constructor(*from_list->function, at);
+            !defined)
             return defined.failure();
         arguments.append(list);
         ScratchFrame<ConversionSequence> unranked(context.scratch);
@@ -1089,7 +1269,9 @@ InitializationRules::class_list_initialize(Class c, Expression list, bool copy)
         return made;
     /* /1: "In copy-list-initialization, if an explicit constructor is
        chosen, the initialization is ill-formed." */
-    if (copy && made->called().is_explicit()) {
+    bool elided =
+        !from_list->function && arguments.size() == 1 && *made == arguments[0];
+    if (copy && !elided && made->called().is_explicit()) {
         Failed failed = context.ill_formed(at, "over.match.list",
                                            "chosen constructor is explicit in "
                                            "copy-initialization");

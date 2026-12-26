@@ -11,7 +11,7 @@ namespace ld
 static void got_find(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
-    const ld::InputSection *is = &ctx->inputs.sections.v[i];
+    const ld::InputSection *is = &ctx->inputs.sections[i];
     if (is->kind == ld::LdSectionKindNone ||
         std::atomic_load_explicit(&ctx->relocations.got_seen,
                                   std::memory_order_relaxed))
@@ -28,7 +28,7 @@ VPRIV bool got_is_needed(ld::Context *ctx)
 {
     std::atomic_store(&ctx->relocations.got_seen, false);
     if (!ctx->options.relocatable)
-        ld::parallel_for(ctx->inputs.sections.n,
+        ld::parallel_for(ctx->inputs.sections.size(),
                          ctx->inputs.x86 ? ld::x64_ld_got_find : ld::got_find,
                          ctx);
     return std::atomic_load(&ctx->relocations.got_seen);

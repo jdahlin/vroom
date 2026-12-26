@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* [expr.const]/13: a subobject made by a consteval default constructor, and
    by one a default member initializer makes an immediate function (P2564R3),
    has the value of the immediate invocation: no such constructor is emitted */

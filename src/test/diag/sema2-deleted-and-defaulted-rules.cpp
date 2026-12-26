@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.fct.def.delete], [dcl.fct.def.default]: what may not be deleted or
    defaulted, and the words for the use of what is deleted */
 int main() = delete;

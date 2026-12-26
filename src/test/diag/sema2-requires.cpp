@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: a requires-expression whose type requirement is invalid with
    the arguments is false ([expr.prim.req.general]/5), and the constraint
    it makes is not satisfied */

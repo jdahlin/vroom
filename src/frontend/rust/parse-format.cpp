@@ -175,7 +175,7 @@ uint32_t FormatParser::named(uint32_t start, uint32_t length)
     for (uint32_t i = names.size(); i < arguments.size(); i++)
         if (arguments[i]->path->last().name == name)
             return i;
-    arguments.append(parser.name_expression(name, string.at));
+    arguments.push_back(parser.name_expression(name, string.at));
     return arguments.size() - 1;
 }
 
@@ -288,31 +288,29 @@ bool FormatParser::run()
         const char c = peek();
         at++;
         if ((c == '{' || c == '}') && peek() == c) {
-            text.append(static_cast<uint8_t>(c));
+            text.push_back(static_cast<uint8_t>(c));
             at++;
         } else if (c == '}') {
             fail("unmatched `}` found");
         } else if (c == '{') {
             FormatPiece piece;
             piece.text = unit.pool.list(text);
-            text.resize(0);
+            text.clear();
             argument(piece);
-            pieces.append(piece);
+            pieces.push_back(piece);
         } else {
-            text.append(static_cast<uint8_t>(c));
+            text.push_back(static_cast<uint8_t>(c));
         }
     }
     OwnedArray<bool> used;
     used.resize(arguments.size());
-    for (bool &u : used)
-        u = false;
     bool is_missing = false;
     for (const FormatPiece &p : pieces) {
         OwnedArray<uint32_t> uses;
-        uses.append(p.argument);
+        uses.push_back(p.argument);
         for (const FormatCount &n : {p.width, p.precision})
             if (n.kind == FormatCount::Kind::Argument)
-                uses.append(n.value);
+                uses.push_back(n.value);
         for (uint32_t i : uses) {
             if (i < arguments.size())
                 used[i] = true;
@@ -341,7 +339,7 @@ static bool is_written_as(const Unit &unit, const Expression *e,
         e = e->left;
     if (e->kind == Expression::Kind::String) {
         for (const uint8_t c : e->text)
-            out.append(c);
+            out.push_back(c);
         return true;
     }
     if (e->kind != Expression::Kind::Integer || e->offset ||
@@ -361,13 +359,13 @@ void FormatParser::inline_literals()
         place = 0;
     for (FormatPiece &p : pieces) {
         for (const uint8_t c : p.text)
-            before.append(c);
+            before.push_back(c);
         if (p.is_plain() && std::string_view(p.trait) == "Display" &&
             is_written_as(unit, arguments[p.argument], before))
             continue;
         p.text = unit.pool.list(before);
-        before.resize(0);
-        kept.append(p);
+        before.clear();
+        kept.push_back(p);
         places[p.argument] = 1;
         for (const FormatCount &n : {p.width, p.precision})
             if (n.kind == FormatCount::Kind::Argument)
@@ -376,10 +374,10 @@ void FormatParser::inline_literals()
     if (kept.size() == pieces.size())
         return;
     for (const uint8_t c : text)
-        before.append(c);
-    text.resize(0);
+        before.push_back(c);
+    text.clear();
     for (const uint8_t c : before)
-        text.append(c);
+        text.push_back(c);
     uint32_t count = 0;
     for (uint32_t i = 0; i < arguments.size(); i++) {
         if (!places[i])
@@ -388,13 +386,13 @@ void FormatParser::inline_literals()
         places[i] = count;
     }
     arguments.resize(count);
-    pieces.resize(0);
+    pieces.clear();
     for (FormatPiece &p : kept) {
         p.argument = places[p.argument] - 1;
         for (FormatCount *n : {&p.width, &p.precision})
             if (n->kind == FormatCount::Kind::Argument)
                 n->value = places[n->value] - 1;
-        pieces.append(p);
+        pieces.push_back(p);
     }
 }
 
@@ -420,10 +418,10 @@ Path *Parser::library_path(std::string_view text, Location where)
     p->macro_crate = unit.core;
     p->is_made = true;
     OwnedArray<PathSegment> segments;
-    segments.append({.name = unit.intern("crate"), .at = where});
+    segments.push_back({.name = unit.intern("crate"), .at = where});
     while (!text.empty()) {
         const size_t end = std::min(text.find("::"), text.size());
-        segments.append(
+        segments.push_back(
             {.name = unit.intern(text.data(), static_cast<uint32_t>(end)),
              .at = where});
         text.remove_prefix(std::min(end + 2, text.size()));
@@ -526,7 +524,7 @@ class FormatSpecs
             value = counts[n.value];
         }
         OwnedArray<Expression *> items;
-        items.append(parser.number_expression(value, at));
+        items.push_back(parser.number_expression(value, at));
         return parser.library_call(path, at, items);
     }
 
@@ -550,13 +548,13 @@ class FormatTemplate
             while (from + n < s.count && is_inside(s[from + n]))
                 n--;
             if (n > most_in_byte) {
-                bytes.append(long_text);
+                bytes.push_back(long_text);
                 number(n, 2);
             } else {
-                bytes.append(static_cast<uint8_t>(n));
+                bytes.push_back(static_cast<uint8_t>(n));
             }
             for (uint32_t i = 0; i < n; i++)
-                bytes.append(s[from + i]);
+                bytes.push_back(s[from + i]);
             from += n;
         }
     }
@@ -573,7 +571,7 @@ class FormatTemplate
             static_cast<uint32_t>(has_precision) << 28 | align_of(p.align);
         const size_t first = bytes.size();
         uint8_t has = 0xc0;
-        bytes.append(has);
+        bytes.push_back(has);
         if (flags != (' ' | unknown)) {
             has |= 1;
             number(flags, 4);
@@ -590,7 +588,7 @@ class FormatTemplate
     }
     void end()
     {
-        bytes.append(uint8_t{0});
+        bytes.push_back(uint8_t{0});
     }
     OwnedArray<uint8_t> bytes;
 
@@ -615,7 +613,7 @@ class FormatTemplate
     {
         constexpr uint32_t bits = 8;
         for (uint32_t i = 0; i < size; i++)
-            bytes.append(static_cast<uint8_t>(n >> i * bits));
+            bytes.push_back(static_cast<uint8_t>(n >> i * bits));
     }
     /* the bits that say it is there and, if so, that it is an argument's */
     uint8_t count(const FormatCount &n, const OwnedArray<uint32_t> &counts,
@@ -686,8 +684,8 @@ Expression *Parser::format_arguments(Location call, bool ends_line)
             name = identifier();
             advance();
         }
-        names.append(name);
-        arguments.append(expression());
+        names.push_back(name);
+        arguments.push_back(expression());
     }
     if (failed)
         return failure;
@@ -696,13 +694,14 @@ Expression *Parser::format_arguments(Location call, bool ends_line)
         return failure;
     format.inline_literals();
     if (ends_line)
-        format.text.append('\n');
+        format.text.push_back('\n');
 
     OwnedArray<Expression *> texts;
     for (const FormatPiece &p : format.pieces)
-        texts.append(string_expression(p.text, string.at));
+        texts.push_back(string_expression(p.text, string.at));
     if (!format.text.empty())
-        texts.append(string_expression(unit.pool.list(format.text), string.at));
+        texts.push_back(
+            string_expression(unit.pool.list(format.text), string.at));
 
     /* what is written: an argument by a trait, or as a count (no trait) */
     struct Written {
@@ -720,15 +719,15 @@ Expression *Parser::format_arguments(Location call, bool ends_line)
                 written[i].trait == p.trait)
                 found = std::min(found, i);
         is_plain = is_plain && p.is_plain() && found == written.size();
-        positions.append(found);
+        positions.push_back(found);
         if (found == written.size())
-            written.append({.argument = p.argument, .trait = p.trait});
+            written.push_back({.argument = p.argument, .trait = p.trait});
     }
     for (const FormatPiece &p : format.pieces)
         for (const FormatCount &n : {p.width, p.precision})
             if (n.kind == FormatCount::Kind::Argument) {
                 counts[n.value] = written.size();
-                written.append({.argument = n.value, .trait = nullptr});
+                written.push_back({.argument = n.value, .trait = nullptr});
             }
     bool in_order = written.size() == arguments.size();
     for (uint32_t i = 0; i < written.size(); i++)
@@ -740,36 +739,38 @@ Expression *Parser::format_arguments(Location call, bool ends_line)
         const Location where = arguments[w.argument]->at;
         OwnedArray<Expression *> items;
         if (in_order) {
-            items.append(borrowed(arguments[w.argument]));
+            items.push_back(borrowed(arguments[w.argument]));
         } else {
             Expression *field = make(Expression::Kind::Field, where);
             field->left = name_expression(variable, call);
             field->value = w.argument;
-            items.append(field);
+            items.push_back(field);
         }
         if (!w.trait) {
             const char *maker = "fmt::ArgumentV1::from_usize";
             if (unit.has_newer_library)
                 maker = "fmt::rt::Argument::from_usize";
-            values.append(library_call(maker, where, items));
+            values.push_back(library_call(maker, where, items));
             continue;
         }
         if (unit.has_newer_library) {
-            values.append(library_call(argument_maker(w.trait), where, items));
+            values.push_back(
+                library_call(argument_maker(w.trait), where, items));
             continue;
         }
         std::array<char, 32> name{};
         snprintf(name.data(), name.size(), "fmt::%s::fmt", w.trait);
         Expression *function = make(Expression::Kind::Path, where);
         function->path = library_path(name.data(), where);
-        items.append(function);
-        values.append(library_call("fmt::ArgumentV1::new", where, items));
+        items.push_back(function);
+        values.push_back(library_call("fmt::ArgumentV1::new", where, items));
     }
     OwnedArray<Expression *> parts;
     const char *maker = "fmt::Arguments::new_v1";
     if (unit.has_newer_library && format.pieces.empty()) {
         maker = "fmt::Arguments::from_str";
-        parts.append(string_expression(unit.pool.list(format.text), string.at));
+        parts.push_back(
+            string_expression(unit.pool.list(format.text), string.at));
     } else if (unit.has_newer_library) {
         maker = "__library::__format";
         FormatTemplate all;
@@ -783,19 +784,19 @@ Expression *Parser::format_arguments(Location call, bool ends_line)
         all.end();
         Expression *bytes = make(Expression::Kind::ByteString, call);
         bytes->text = unit.pool.list(all.bytes);
-        parts.append(bytes);
-        parts.append(borrowed_array(values, call));
+        parts.push_back(bytes);
+        parts.push_back(borrowed_array(values, call));
     } else {
-        parts.append(borrowed_array(texts, call));
-        parts.append(borrowed_array(values, call));
+        parts.push_back(borrowed_array(texts, call));
+        parts.push_back(borrowed_array(values, call));
     }
     if (!is_plain && !unit.has_newer_library) {
         maker = "fmt::Arguments::new_v1_formatted";
         OwnedArray<Expression *> specs;
         for (uint32_t i = 0; i < format.pieces.size(); i++)
-            specs.append(FormatSpecs(*this, call)
-                             .of(format.pieces[i], positions[i], counts));
-        parts.append(borrowed_array(specs, call));
+            specs.push_back(FormatSpecs(*this, call)
+                                .of(format.pieces[i], positions[i], counts));
+        parts.push_back(borrowed_array(specs, call));
     }
     Expression *made = library_call(maker, call, parts);
     if (in_order)

@@ -33,7 +33,7 @@ namespace codegen
 /* ---------------- types and values ---------------- */
 
 template <class Target>
-int walk_type_size_t(cc::Context *c, cc::AstQualifiedType t)
+int walk_type_size_t(cc::Unit *c, cc::AstQualifiedType t)
 {
     uint64_t n = KIND(c, t) == cc::AstTypeVoid ? 0 : codegen_type_size(c, t);
 
@@ -44,7 +44,7 @@ int walk_type_size_t(cc::Context *c, cc::AstQualifiedType t)
 }
 
 template <class Target>
-bool walk_type_is_signed_t(cc::Context *c, cc::AstQualifiedType t)
+bool walk_type_is_signed_t(cc::Unit *c, cc::AstQualifiedType t)
 {
     return !codegen_type_is_pointer(c, t) && codegen_type_is_integer(c, t) &&
            codegen_type_is_signed(c, t);
@@ -52,7 +52,7 @@ bool walk_type_is_signed_t(cc::Context *c, cc::AstQualifiedType t)
 
 /* the width an integer operation of type t runs at */
 template <class Target>
-static int walk_operation_width_t(cc::Context *c, cc::AstQualifiedType t)
+static int walk_operation_width_t(cc::Unit *c, cc::AstQualifiedType t)
 {
     if (walk_type_size_t<Target>(c, t) > 4) {
         return 8;
@@ -63,7 +63,7 @@ static int walk_operation_width_t(cc::Context *c, cc::AstQualifiedType t)
 static VNOINLINE VCOLD VNORETURN void
 walk_unsupported_fail(CodegenContext *e, uint32_t n, const char *what)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     codegen_fatal_report(e, N(n)->loc,
                          "%s is not supported by the shared code generator yet",
@@ -137,7 +137,7 @@ template <class Target>
 static void walk_scalar_check_t(CodegenContext *e, uint32_t n,
                                 cc::AstQualifiedType t)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     int k = KIND(c, t);
 
     if ((k == cc::AstTypeInt128 || k == cc::AstTypeUint128) &&
@@ -146,7 +146,7 @@ static void walk_scalar_check_t(CodegenContext *e, uint32_t n,
 }
 
 template <class Target>
-bool walk_type_is_wide_t(cc::Context *c, cc::AstQualifiedType t)
+bool walk_type_is_wide_t(cc::Unit *c, cc::AstQualifiedType t)
 {
     return KIND(c, t) == cc::AstTypeInt128 || KIND(c, t) == cc::AstTypeUint128;
 }
@@ -154,7 +154,7 @@ bool walk_type_is_wide_t(cc::Context *c, cc::AstQualifiedType t)
 template <class Target>
 bool walk_type_is_in_memory_t(CodegenContext *e, cc::AstQualifiedType t)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     switch (KIND(c, t)) {
     case cc::AstTypeBitint:
@@ -180,7 +180,7 @@ bool walk_type_is_in_memory_t(CodegenContext *e, cc::AstQualifiedType t)
 
 /* t is IEEE binary128: __float128, or long double off x86-64 (arm64 Linux; x86-64's is x87) */
 template <class Target>
-static bool walk_type_is_quad_t(cc::Context *c, cc::AstQualifiedType t)
+static bool walk_type_is_quad_t(cc::Unit *c, cc::AstQualifiedType t)
 {
     return KIND(c, t) == cc::AstTypeFloat128 ||
            (KIND(c, t) == cc::AstTypeLongDouble && !CODEGEN_IS_X64(c) &&
@@ -224,7 +224,7 @@ void walk_value_free_t(CodegenContext *e, const CodegenValue *v)
 
 /* an address that may be 0 at run time: an undefined weak symbol's */
 template <class Target>
-bool walk_symbol_address_may_be_zero_t(cc::Context *c, CodegenValue v)
+bool walk_symbol_address_may_be_zero_t(cc::Unit *c, CodegenValue v)
 {
     const cc::Sym *y = nullptr;
 
@@ -238,7 +238,7 @@ bool walk_symbol_address_may_be_zero_t(cc::Context *c, CodegenValue v)
 
 /* v as a value of type t (truncated as an integer of t) */
 template <class Target>
-static CodegenValue walk_value_constant_t(cc::Context *c, I128 v,
+static CodegenValue walk_value_constant_t(cc::Unit *c, I128 v,
                                           cc::AstQualifiedType t)
 {
     return codegen_value_constant(codegen_integer_truncate(c, v, t));
@@ -253,7 +253,7 @@ static bool walk_operator_is_comparison(int op)
 }
 
 template <class Target>
-static bool walk_integer_fold_t(cc::Context *c, int op, cc::AstQualifiedType t,
+static bool walk_integer_fold_t(cc::Unit *c, int op, cc::AstQualifiedType t,
                                 I128 a, I128 b, I128 *r)
 {
     common::IntegerOperation operation{};
@@ -290,7 +290,7 @@ template <class Target>
 static CodegenLvalue walk_lvalue_from_value_t(CodegenContext *e, CodegenValue v,
                                               cc::AstQualifiedType t)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     CodegenLvalue l = {.kind = 0};
 
     if (v.kind == CodegenValueAddress) {
@@ -331,7 +331,7 @@ static int64_t walk_local_storage_t(CodegenContext *e, uint64_t size,
 template <class Target> int64_t walk_local_slot_t(CodegenContext *e, uint32_t s)
 {
     WalkState *state = e->walk_state;
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     if (state->symbol_generations[s] != state->generation) {
         state->symbol_generations[s] = state->generation;
@@ -378,9 +378,9 @@ template <class Target> int64_t walk_local_slot_t(CodegenContext *e, uint32_t s)
             /* (-g: a VLA's slot starts with its address) */
             bool vla = T(c, c->syms[s].ty)->flags & cc::AstTypeFlagVla;
             codegen_debug_local_add(e, s, state->symbol_offsets[s], false, vla);
-            if (e->debug_local_count &&
-                e->debug_locals[e->debug_local_count - 1].symbol == s)
-                e->debug_locals[e->debug_local_count - 1].slot_limit =
+            if (!e->debug_locals.empty() &&
+                e->debug_locals[e->debug_locals.size() - 1].symbol == s)
+                e->debug_locals[e->debug_locals.size() - 1].slot_limit =
                     codegen::virbuild_slot_count(e);
         }
     }
@@ -392,7 +392,7 @@ template <class Target>
 static bool walk_array_element_of_t(CodegenContext *e, uint32_t n, uint32_t *s,
                                     int64_t *k)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     uint32_t a = 0;
     const cc::Ctype *at = nullptr;
@@ -476,12 +476,12 @@ static bool walk_parameter_constant_get_t(CodegenContext *e, uint32_t s,
 
 template <class Target>
 static CodegenLvalue walk_lvalue_emit_node_t(CodegenContext *e, uint32_t n);
-static bool walk_reaches_union_member(cc::Context *c, uint32_t n);
+static bool walk_reaches_union_member(cc::Unit *c, uint32_t n);
 
 template <class Target>
 CodegenLvalue walk_lvalue_emit_t(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     CodegenLvalue l = codegen::walk_lvalue_emit_node_t<Target>(e, n);
     const cc::Node *x = N(n);
 
@@ -494,7 +494,7 @@ CodegenLvalue walk_lvalue_emit_t(CodegenContext *e, uint32_t n)
 template <class Target>
 static CodegenLvalue walk_lvalue_emit_node_t(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     CodegenLvalue l = {.kind = 0};
     {
@@ -615,10 +615,9 @@ static CodegenLvalue walk_lvalue_emit_node_t(CodegenContext *e, uint32_t n)
             b->op == cc::AstNodeIndex || b->op == cc::AstNodeString ||
             b->op == cc::AstNodeCompoundLiteral)
             l = walk_lvalue_emit_t<Target>(e, x->a);
-        else
+        else /* a record rvalue is its address */
             l = walk_lvalue_from_value_t<Target>(
-                e, walk_value_emit_t<Target>(e, x->a),
-                b->ty); /* a record rvalue is its address */
+                e, walk_record_value_t<Target>(e, x->a), b->ty);
         if (KIND(c, b->ty) == cc::AstTypeUnion)
             l.may_alias = 1;
         codegen_lvalue_advance(&l, f->off / 8);
@@ -1003,12 +1002,42 @@ static void walk_bitfield_wide_store_t(CodegenContext *e,
     for (unsigned done = 0; done < l->width; done += 64) {
         unsigned bits = l->width - done;
         bits = std::min<unsigned int>(bits, 64);
+        /* (the value's word: not the volatile object) */
+        const auto depth = std::exchange(e->volatile_untag_depth, 0);
         Target::op_load(e, part, &src, 8, false);
+        e->volatile_untag_depth = depth;
         walk_bitfield_split_store_t<Target>(e, dst, l->bit_offset,
                                             static_cast<int>(bits), part);
         codegen_lvalue_advance(&src, 8), codegen_lvalue_advance(&dst, 8);
     }
     Target::op_tfree(e, part);
+}
+
+/* the field's bits at bit pos of v, extended as its type; v is consumed */
+template <class Target>
+static CodegenValue walk_bitfield_extract_t(CodegenContext *e,
+                                            const CodegenLvalue *l,
+                                            CodegenValue v, int pos)
+{
+    const int w = l->width;
+
+    if (l->is_signed) {
+        if (64 - pos - w)
+            v = Target::op_bin(e, lex::LexTokenLessLess, 8, false, v,
+                               codegen_value_constant(64 - pos - w));
+        if (64 - w)
+            v = Target::op_bin(e, lex::LexTokenGreaterGreater, 8, true, v,
+                               codegen_value_constant(64 - w));
+        return v;
+    }
+    if (pos)
+        v = Target::op_bin(e, lex::LexTokenGreaterGreater, 8, false, v,
+                           codegen_value_constant(pos));
+    if (w < 64)
+        v = Target::op_bin(e, lex::LexTokenAmpersand, 8, false, v,
+                           codegen_value_constant(static_cast<I128>(
+                               (static_cast<uint64_t>(1) << w) - 1)));
+    return v;
 }
 
 /* a bit-field's value in a new register (l stays) */
@@ -1052,23 +1081,23 @@ static CodegenValue walk_bitfield_load_t(CodegenContext *e,
                         .register_number = (uint8_t)Target::op_treg(e));
         Target::op_load(e, v.register_number, &u, us, false);
     }
-    if (l->is_signed) {
-        if (64 - pos - w)
-            v = Target::op_bin(e, lex::LexTokenLessLess, 8, false, v,
-                               codegen_value_constant(64 - pos - w));
-        if (64 - w)
-            v = Target::op_bin(e, lex::LexTokenGreaterGreater, 8, true, v,
-                               codegen_value_constant(64 - w));
-        return v;
+    return walk_bitfield_extract_t<Target>(e, l, v, pos);
+}
+
+/* the field's value once r was stored to it, r's low bits; r is consumed */
+template <class Target>
+static CodegenValue walk_bitfield_stored_value_t(CodegenContext *e,
+                                                 const CodegenLvalue *l,
+                                                 cc::AstQualifiedType t, int r)
+{
+    if (l->dynamic_bit_slot ||
+        walk_type_is_wide_t<Target>(e->compile_context, t) ||
+        codegen_type_is_bitint_big(e->compile_context, t)) {
+        Target::op_tfree(e, r);
+        return walk_bitfield_load_t<Target>(e, l, t);
     }
-    if (pos)
-        v = Target::op_bin(e, lex::LexTokenGreaterGreater, 8, false, v,
-                           codegen_value_constant(pos));
-    if (w < 64)
-        v = Target::op_bin(e, lex::LexTokenAmpersand, 8, false, v,
-                           codegen_value_constant(static_cast<I128>(
-                               (static_cast<uint64_t>(1) << w) - 1)));
-    return v;
+    return walk_bitfield_extract_t<Target>(
+        e, l, walk_value_from_register_t<Target>(r), 0);
 }
 
 /* the low bits of rv into the bit-field (rv stays) */
@@ -1155,7 +1184,7 @@ static void walk_bitfield_store_t(CodegenContext *e, const CodegenLvalue *l,
  * unsigned variants share one, an enum is its underlying type, all pointers are one class;
  * character types, records, unions, vectors, atomics and what is not listed alias
  * everything (0) */
-static uint32_t walk_type_alias_class(cc::Context *c, cc::AstQualifiedType t)
+static uint32_t walk_type_alias_class(cc::Unit *c, cc::AstQualifiedType t)
 {
     for (int hop = 0; hop < 8; hop++) {
         const cc::Ctype *y = T(c, t);
@@ -1212,17 +1241,17 @@ static uint32_t walk_type_alias_class(cc::Context *c, cc::AstQualifiedType t)
 static uint32_t walk_alias_class(CodegenContext *e, const CodegenLvalue *l,
                                  cc::AstQualifiedType t)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     if (!e->unit->options->optimize.strict_aliasing || l->may_alias ||
-        c->may_alias_count || c->built || e->volatile_untag_depth ||
+        c->may_alias_count || c->from_ast_builder || e->volatile_untag_depth ||
         (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile))
         return 0; /* (VIR's verifier, M2: a volatile access has no tag) */
     return walk_type_alias_class(c, t);
 }
 
 /* expression n's object is (part of) a union member: an index into a member array */
-static bool walk_reaches_union_member(cc::Context *c, uint32_t n)
+static bool walk_reaches_union_member(cc::Unit *c, uint32_t n)
 {
     for (int hop = 0; hop < 64; hop++) {
         const cc::Node *x = N(n);
@@ -1307,13 +1336,44 @@ static int walk_atomic_record_size_t(CodegenContext *e, cc::AstQualifiedType t)
     return static_cast<int>(size);
 }
 
+/* whether a value of type t, held in memory, is computed with where its address is known: a
+   vector, a wide integer, a long double or a complex, but not a record or an array */
+static bool walk_value_is_computed(cc::Unit *c, cc::AstQualifiedType t)
+{
+    if (codegen_type_is_record(c, t))
+        return (c->types.tags[T(c, t)->aux].flags & cc::AstRecordFlagComplex) !=
+               0;
+    return !codegen_type_is_array(c, t) && !codegen_type_is_function(c, t);
+}
+
+/* the address of a temporary with the value at l, which is volatile, read once
+   (walk_value_is_computed: a record is read by who copies it) */
+template <class Target>
+static CodegenValue walk_volatile_value_load_t(CodegenContext *e,
+                                               const CodegenLvalue *l,
+                                               cc::AstQualifiedType t)
+{
+    const uint64_t size = codegen_type_size(e->compile_context, t);
+    const uint32_t align = codegen_type_alignment(e->compile_context, t);
+    CodegenLvalue copy = {.kind = CodegenLvalueFrame,
+                          .align = align,
+                          .offset =
+                              walk_slot_temporary_t<Target>(e, size, align)};
+    int from = Target::op_laddr(e, l), to = Target::op_laddr(e, &copy);
+    WalkVolatileCopy source(e, true, false);
+
+    Target::op_copy(e, to, from, size);
+    Target::op_tfree(e, from);
+    return walk_value_from_register_t<Target>(to);
+}
+
 /* (a volatile access: e->novtag, so the lowering keeps it as it is) */
 template <class Target>
 static CodegenValue walk_lvalue_load_t(CodegenContext *e,
                                        const CodegenLvalue *l,
                                        cc::AstQualifiedType t)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     int r = 0, vol = (AST_QUALIFIED_TYPE_QUALIFIERS(t) &
                       cc::AstQualifierVolatile) != 0;
 
@@ -1377,6 +1437,8 @@ static CodegenValue walk_lvalue_load_t(CodegenContext *e,
     }
     if (codegen_type_is_function(c, t) ||
         walk_type_is_in_memory_t<Target>(e, t)) {
+        if (vol && walk_value_is_computed(c, t))
+            return walk_volatile_value_load_t<Target>(e, l, t);
         /* the object itself: its address (arrays and functions decay; records, x87 long double) */
         if (l->kind == CodegenLvalueSymbol)
             return VCC_LITERAL(CodegenValue, .kind = CodegenValueAddress,
@@ -1439,7 +1501,7 @@ CodegenValue walk_value_convert_t(CodegenContext *e, CodegenValue v,
                                   cc::AstQualifiedType from,
                                   cc::AstQualifiedType to)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     int fs = walk_type_size_t<Target>(c, from),
         ts = walk_type_size_t<Target>(c, to);
 
@@ -1487,10 +1549,84 @@ CodegenValue walk_value_convert_t(CodegenContext *e, CodegenValue v,
     return v;
 }
 
+/* whether expression n, whose value is passed by its address, is or may be a volatile
+   object: its bytes are still to be read, by whoever copies them (those of a value that is
+   computed with are read where it is loaded) */
+bool walk_volatile_object(cc::Unit *c, uint32_t n)
+{
+    for (;;) {
+        const cc::Node *x = N(n);
+
+        if (x->flags & cc::AstNodeFlagLvalue)
+            return (AST_QUALIFIED_TYPE_QUALIFIERS(x->ty) &
+                    cc::AstQualifierVolatile) &&
+                   !walk_value_is_computed(c, x->ty);
+        switch (x->op) {
+        case cc::AstNodeCast: /* (GNU: a record cast to its own type) */
+            if (!codegen_type_is_record(c, x->ty))
+                return false;
+            n = x->a;
+            break;
+        case cc::AstNodeComma:
+            n = x->b;
+            break;
+        case cc::AstNodeConditional:
+            if (!x->b)
+                return false;
+            if (walk_volatile_object(c, x->b))
+                return true;
+            n = x->c;
+            break;
+        case cc::AstNodeStatementExpression: {
+            const cc::Node *block = N(x->a);
+            if (!block->c)
+                return false;
+            const cc::Node *last = N(c->lists[block->b + block->c - 1]);
+            if (last->op != cc::AstNodeExpression || !last->a)
+                return false;
+            n = last->a;
+            break;
+        }
+        default:
+            return false;
+        }
+    }
+}
+
+/* the value of expression n; a volatile object that is one, passed by its address, is
+   read into a temporary here, for a use that does not copy it */
+template <class Target>
+static CodegenValue walk_record_value_t(CodegenContext *e, uint32_t n)
+{
+    cc::Unit *c = e->compile_context;
+    cc::AstQualifiedType t = AST_QUALIFIED_TYPE_UNQUALIFIED(N(n)->ty);
+    CodegenValue v = walk_value_emit_t<Target>(e, n);
+
+    if (!codegen_type_is_record(c, t) || !walk_volatile_object(c, n))
+        return v;
+    const uint32_t align = codegen_type_alignment(c, t);
+    CodegenLvalue copy = {.kind = CodegenLvalueFrame,
+                          .align = align,
+                          .offset = walk_slot_temporary_t<Target>(
+                              e, codegen_type_size(c, t), align)};
+    WalkVolatileCopy source(e, true, false);
+    return walk_lvalue_store_memory_t<Target>(e, &copy, t, v);
+}
+
+/* An expression whose value is dropped (6.8.3p2, 6.5.17p2, 6.3.2.2).  A volatile record is
+   read all the same, as clang does */
+template <class Target>
+void walk_discarded_emit_t(CodegenContext *e, uint32_t n)
+{
+    CodegenValue v = walk_record_value_t<Target>(e, n);
+
+    walk_value_free_t<Target>(e, &v);
+}
+
 template <class Target>
 static CodegenValue walk_cast_emit_t(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     cc::AstQualifiedType from = N(x->a)->ty;
 
@@ -1588,6 +1724,10 @@ static CodegenValue walk_cast_emit_t(CodegenContext *e, uint32_t n)
             } else {
                 int rs = Target::op_laddr(e, &src),
                     rd = Target::op_laddr(e, &d);
+                WalkVolatileCopy source(e,
+                                        AST_QUALIFIED_TYPE_QUALIFIERS(from) &
+                                            cc::AstQualifierVolatile,
+                                        false);
                 Target::op_copy(e, rd, rs, codegen_type_size(c, from));
                 Target::op_tfree(e, rs);
                 Target::op_tfree(e, rd);
@@ -1712,7 +1852,7 @@ static CodegenValue walk_arithmetic_emit_t(CodegenContext *e, int op,
                                            cc::AstQualifiedType t,
                                            CodegenValue a, CodegenValue b)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     I128 r = 0;
 
     if (codegen_type_is_bitint_big(c, t))
@@ -1875,7 +2015,7 @@ static CodegenValue walk_pointer_add_t(CodegenContext *e, CodegenValue p,
                                        CodegenValue i, cc::AstQualifiedType it,
                                        int64_t es, bool sub)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     if (codegen_type_is_bitint_big(c, it) ||
         walk_type_is_wide_t<Target>(c, it)) {
@@ -1911,7 +2051,7 @@ template <class Target>
 static CodegenValue walk_vla_length_t(CodegenContext *e, uint32_t sn)
 {
     WalkState *state = e->walk_state;
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     if (state->vla_generations[sn] == state->generation &&
         state->vla_instances[sn] == state->instance) {
@@ -1932,7 +2072,7 @@ void walk_vla_sizes_evaluate_t(CodegenContext *e, cc::AstQualifiedType t,
                                bool pure)
 {
     WalkState *state = e->walk_state;
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     for (;;) {
         const cc::Ctype *a = T(c, t);
@@ -1974,7 +2114,7 @@ void walk_vla_sizes_evaluate_t(CodegenContext *e, cc::AstQualifiedType t,
 template <class Target>
 static CodegenValue walk_vla_bytes_t(CodegenContext *e, cc::AstQualifiedType t)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Ctype *a = T(c, t);
     CodegenValue n, b;
 
@@ -1993,7 +2133,7 @@ static CodegenValue walk_pointer_add_vla_t(CodegenContext *e, CodegenValue p,
                                            cc::AstQualifiedType it,
                                            cc::AstQualifiedType pt, bool sub)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     if (codegen_type_is_bitint_big(c, it) ||
         walk_type_is_wide_t<Target>(c, it)) {
         i = walk_value_convert_t<Target>(e, i, it,
@@ -2015,7 +2155,7 @@ static CodegenValue walk_pointer_add_vla_t(CodegenContext *e, CodegenValue p,
 template <class Target>
 void walk_vla_declare_t(CodegenContext *e, uint32_t s, bool zero)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     int64_t off = walk_local_slot_t<Target>(e, s);
     CodegenLvalue la = {.kind = CodegenLvalueFrame, .align = 8, .offset = off},
                   lsp = la, ln = la;
@@ -2150,7 +2290,7 @@ static CodegenValue walk_comparison_value_t(CodegenContext *e, int op,
                                             cc::AstQualifiedType t,
                                             CodegenValue a, CodegenValue b)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     if (codegen_type_is_float(c, t))
         return Target::op_fcmp(e, op, t, a, b);
@@ -2174,7 +2314,7 @@ template <class Target>
 static CodegenValue
 walk_vector_lane_t(CodegenContext *e, cc::AstQualifiedType t, int r, unsigned i)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     if (codegen_type_is_vector(c, t)) {
         cc::AstQualifiedType et = T(c, t)->base;
@@ -2210,7 +2350,7 @@ walk_vector_lanes_emit_t(CodegenContext *e, int op, cc::AstQualifiedType at,
                          CodegenValue a, cc::AstQualifiedType bt,
                          CodegenValue b, cc::AstQualifiedType rt, bool unary)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     cc::AstQualifiedType vt = codegen_type_is_vector(c, at) ? at : bt,
                          et = T(c, vt)->base, re = T(c, rt)->base;
     uint64_t es = codegen_type_size(c, re);
@@ -2313,7 +2453,7 @@ walk_vector_lanes_emit_t(CodegenContext *e, int op, cc::AstQualifiedType at,
 template <class Target>
 static CodegenValue walk_binary_emit_t(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     int op = x->aux;
     cc::AstQualifiedType lt = N(x->a)->ty, rt = N(x->b)->ty;
@@ -2501,7 +2641,7 @@ static CodegenValue walk_condition_value_t(CodegenContext *e, uint32_t n)
 template <class Target>
 static CodegenValue walk_ternary_emit_t(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     cc::AstQualifiedType t = x->ty;
     bool vd = KIND(c, t) == cc::AstTypeVoid;
@@ -2655,6 +2795,9 @@ CodegenValue walk_lvalue_reload_t(CodegenContext *e, const CodegenLvalue *l,
             t2.register_number = static_cast<uint8_t>(Target::op_treg(e));
             Target::op_mov(e, t2.register_number, l->register_number);
         }
+        if ((AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) &&
+            walk_value_is_computed(e->compile_context, t))
+            return walk_volatile_value_load_t<Target>(e, &t2, t);
         return walk_value_from_register_t<Target>(Target::op_laddr(e, &t2));
     }
     r = walk_register_temporary_new_t<Target>(e, t);
@@ -2672,16 +2815,29 @@ CodegenValue walk_lvalue_reload_t(CodegenContext *e, const CodegenLvalue *l,
     return walk_value_from_register_t<Target>(r);
 }
 
-/* the bytes of the object at v (type t, held by address) into l; l's address is the value */
+/* the bytes of the object at v (type t, held by address) into l; l's address is the value,
+   or v's when l is volatile and t is computed with: it is not read again */
 template <class Target>
 CodegenValue walk_lvalue_store_memory_t(CodegenContext *e, CodegenLvalue *l,
                                         cc::AstQualifiedType t, CodegenValue v)
 {
     int rs = walk_value_to_register_t<Target>(e, &v);
+    const bool is_volatile =
+        (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) != 0;
+
     if (l->is_bitfield) {
+        e->volatile_untag_depth += is_volatile;
         walk_bitfield_store_t<Target>(e, l, t, rs);
+        e->volatile_untag_depth -= is_volatile;
+        /* the value is the field's: the low bits of the one at rs */
+        CodegenLvalue low = {.kind = CodegenLvalueRegister,
+                             .register_number = static_cast<uint8_t>(rs),
+                             .is_bitfield = l->is_bitfield,
+                             .is_signed = l->is_signed,
+                             .align = 8,
+                             .width = l->width};
+        CodegenValue result = walk_bitfield_load_t<Target>(e, &low, t);
         Target::op_tfree(e, rs);
-        CodegenValue result = walk_bitfield_load_t<Target>(e, l, t);
         walk_lvalue_free_t<Target>(e, l);
         return result;
     }
@@ -2715,15 +2871,20 @@ CodegenValue walk_lvalue_store_memory_t(CodegenContext *e, CodegenLvalue *l,
     }
     if (codegen_type_is_vector(e->compile_context, t))
         e->copied_vector = t;
+    WalkVolatileCopy target(e, false, is_volatile);
     Target::op_copy(e, rd, rs, codegen_type_size(e->compile_context, t));
     e->copied_vector = 0;
+    if (is_volatile && walk_value_is_computed(e->compile_context, t)) {
+        Target::op_tfree(e, rd);
+        return walk_value_from_register_t<Target>(rs);
+    }
     Target::op_tfree(e, rs);
     return walk_value_from_register_t<Target>(rd);
 }
 
 /* the type l op r is computed in, for l of type lt op= r of type rt */
 template <class Target>
-static cc::AstQualifiedType walk_operation_type_t(cc::Context *c, int op,
+static cc::AstQualifiedType walk_operation_type_t(cc::Unit *c, int op,
                                                   cc::AstQualifiedType lt,
                                                   cc::AstQualifiedType rt)
 {
@@ -2779,7 +2940,7 @@ static CodegenValue walk_bitint_value_normalize_t(CodegenContext *e,
                                                   CodegenValue v,
                                                   cc::AstQualifiedType t)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     {
         unsigned bits = T(c, t)->n;
 
@@ -2802,7 +2963,7 @@ static CodegenValue walk_bitint_value_normalize_t(CodegenContext *e,
 template <class Target>
 static CodegenValue walk_assignment_emit_t(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     uint32_t as = 0;
     int64_t ak = 0;
@@ -2830,7 +2991,7 @@ static CodegenValue walk_assignment_emit_t(CodegenContext *e, uint32_t n)
 template <class Target>
 static CodegenValue walk_assignment_emit_inner_t(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     cc::AstQualifiedType lt = N(x->a)->ty;
     CodegenLvalue l;
@@ -2844,12 +3005,8 @@ static CodegenValue walk_assignment_emit_inner_t(CodegenContext *e, uint32_t n)
         l = walk_lvalue_emit_t<Target>(e, x->a);
         /* a volatile right side (a complex volatile taken whole into a temporary): its
            bytes are read as volatile accesses, as clang's two loads */
-        int source_vol = (AST_QUALIFIED_TYPE_QUALIFIERS(N(x->b)->ty) &
-                          cc::AstQualifierVolatile) != 0;
-        e->volatile_untag_depth += source_vol;
-        CodegenValue result = walk_lvalue_store_memory_t<Target>(e, &l, lt, s);
-        e->volatile_untag_depth -= source_vol;
-        return result;
+        WalkVolatileCopy source(e, walk_volatile_object(c, x->b), false);
+        return walk_lvalue_store_memory_t<Target>(e, &l, lt, s);
     }
     if (x->aux && (T(c, lt)->flags & cc::AstTypeFlagAtomic)) [[unlikely]]
         return walk_atomic_read_modify_write_t<Target>(e, n);
@@ -2935,8 +3092,7 @@ static CodegenValue walk_assignment_emit_inner_t(CodegenContext *e, uint32_t n)
                               -1); /* a sequentially consistent store */
         if (l.is_bitfield) {
             /* the value is the field's (truncated to its width) */
-            Target::op_tfree(e, r);
-            v = walk_bitfield_load_t<Target>(e, &l, lt);
+            v = walk_bitfield_stored_value_t<Target>(e, &l, lt, r);
             walk_lvalue_free_t<Target>(e, &l);
             return v;
         }
@@ -2951,7 +3107,7 @@ static CodegenValue walk_increment_value_t(CodegenContext *e,
                                            cc::AstQualifiedType t, bool dec,
                                            CodegenValue a)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     if (KIND(c, t) == cc::AstTypeBool) {
         /* ++ gives 1; -- gives a - 1 != 0, which is !a */
@@ -2993,7 +3149,7 @@ template <class Target>
 static CodegenValue walk_atomic_read_modify_write_t(CodegenContext *e,
                                                     uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     bool asg = x->op == cc::AstNodeAssign,
          post = x->op == cc::AstNodePostIncrement ||
@@ -3113,7 +3269,7 @@ template <class Target>
 static CodegenValue walk_increment_emit_kept_t(CodegenContext *e, uint32_t n,
                                                CodegenLvalue *kept)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     cc::AstQualifiedType t = N(x->a)->ty;
     bool post = x->op == cc::AstNodePostIncrement ||
@@ -3149,10 +3305,11 @@ static CodegenValue walk_increment_emit_kept_t(CodegenContext *e, uint32_t n,
             .offset = walk_slot_temporary_t<Target>(
                 e, codegen_type_size(c, t), codegen_type_alignment(c, t))};
 
+        cc::AstQualifiedType kept_type = AST_QUALIFIED_TYPE_UNQUALIFIED(t);
         old = walk_lvalue_store_memory_t<Target>(
-            e, &cp, t, walk_lvalue_reload_t<Target>(e, &l, t));
+            e, &cp, kept_type, walk_lvalue_reload_t<Target>(e, &l, t));
         nv = walk_increment_value_t<Target>(
-            e, t, dec, walk_lvalue_reload_t<Target>(e, &l, t));
+            e, t, dec, walk_lvalue_reload_t<Target>(e, &cp, kept_type));
     } else {
         nv = walk_lvalue_reload_t<Target>(e, &l, t);
         if (post) {
@@ -3183,8 +3340,7 @@ static CodegenValue walk_increment_emit_kept_t(CodegenContext *e, uint32_t n,
         return codegen_value_constant(0);
     }
     if (l.is_bitfield && !post) {
-        Target::op_tfree(e, r);
-        nv = walk_bitfield_load_t<Target>(e, &l, t);
+        nv = walk_bitfield_stored_value_t<Target>(e, &l, t, r);
         walk_lvalue_free_t<Target>(e, &l);
         return nv;
     }
@@ -3199,7 +3355,7 @@ static CodegenValue walk_increment_emit_kept_t(CodegenContext *e, uint32_t n,
 template <class Target>
 static CodegenValue walk_unary_emit_t(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     uint32_t operand = em_double_unary(e, n);
     CodegenValue a;
@@ -3294,7 +3450,7 @@ template <class Target>
 static void walk_argument_slot_store_t(CodegenContext *e, WalkArgument *a,
                                        cc::AstQualifiedType t, CodegenValue v)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     CodegenLvalue l;
 
     uint64_t size_2 = 0;
@@ -3338,7 +3494,7 @@ static bool walk_fabs_call_t(CodegenContext *e, uint32_t n, uint32_t s,
                              CodegenValue *out)
 {
     {
-        cc::Context *c = e->compile_context;
+        cc::Unit *c = e->compile_context;
         const cc::Node *x = N(n);
         uint32_t id = c->syms[s].name;
 
@@ -3369,7 +3525,7 @@ static bool walk_fabs_call_t(CodegenContext *e, uint32_t n, uint32_t s,
 template <class Target>
 static int walk_library_call_shrink_t(CodegenContext *e, uint32_t n, uint32_t s)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n), *a = nullptr;
     uint32_t id = c->syms[s].name;
 
@@ -3398,7 +3554,7 @@ template <class Target>
 static bool walk_memory_call_inline_t(CodegenContext *e, uint32_t n, int kind,
                                       CodegenValue *out)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     cc::Value cv;
     int64_t limit = 64;
@@ -3511,7 +3667,7 @@ static bool walk_memory_call_inline_t(CodegenContext *e, uint32_t n, int kind,
 template <class Target>
 static CodegenValue walk_alloca_t(CodegenContext *e, uint32_t an)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     CodegenValue v =
         walk_value_convert_t<Target>(e, walk_value_emit_t<Target>(e, an),
                                      N(an)->ty, e->compile_context->t_size);
@@ -3561,7 +3717,7 @@ static CodegenValue walk_alloca_t(CodegenContext *e, uint32_t an)
 template <class Target>
 VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     const cc::Node *fx = N(x->a);
     cc::AstQualifiedType pt = fx->ty, ft = codegen_type_is_pointer(c, pt)
@@ -3593,7 +3749,7 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
         codegen_musttail_check(e, n, e->walk_state->function_symbol);
         if (e->walk_state->inline_call || e->walk_state->instance)
             codegen_musttail_refuse(e, "the function is inlined");
-        if (e->walk_state->cleanup_count)
+        if (!e->walk_state->cleanups.empty())
             codegen_musttail_refuse(e, "an object to destroy after the call");
     }
     if (KIND(c, f->base) != cc::AstTypeVoid)
@@ -3714,8 +3870,7 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
 			   __bad_copy_to): clang -O2 removed it with value ranges vcc lacks.  The kernel's
 			   own -O0 fallback drops it (arm64's call.c does the same); elsewhere an error */
             if (!e->unit->options->vcc_kernel) {
-                const common::Vident *nm =
-                    &common::intern_ents[c->syms[s].name];
+                const port::Vident *nm = &port::intern_ents[c->syms[s].name];
                 const Attrs *at = codegen_symbol_attributes(c, s);
 
                 const char *selected_4 = nullptr;
@@ -3788,8 +3943,21 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
         em_abi(e, ft);
         Target::op_classify(e, at, &args[i],
                             (f->flags & cc::AstTypeFlagVariadic) && i >= f->n);
-        walk_argument_slot_store_t<Target>(e, &args[i], at,
-                                           walk_value_emit_t<Target>(e, an));
+        CodegenValue v = walk_value_emit_t<Target>(e, an);
+        WalkVolatileCopy source(e, walk_volatile_object(c, an), false);
+        walk_argument_slot_store_t<Target>(e, &args[i], at, v);
+    }
+    /* Windows: _setjmp(buffer) is told its caller's frame too, which longjmp unwinds to, as
+       cl and clang do (MinGW's header passes it itself: two arguments) */
+    if (CODEGEN_IS_WIN64(c) && direct_sym && !musttail && na == 1 &&
+        !c->syms[direct_sym].body &&
+        c->syms[direct_sym].sc != cc::AstStorageStatic &&
+        codegen_name_is_underscore_setjmp(c->syms[direct_sym].name)) {
+        cc::AstQualifiedType buffer = N(c->lists[x->b])->ty;
+        Target::op_classify(e, buffer, &args[na], false);
+        walk_argument_slot_store_t<Target>(e, &args[na], buffer,
+                                           Target::op_frame(e, false, 0));
+        na++;
     }
     if (rec_) {
         em_abi(e, ft);
@@ -3809,7 +3977,7 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
         e->musttail = musttail;
         e->sibling = false;
         if (!musttail && em_tail_site(e, n) && !e->walk_state->inline_call &&
-            !e->walk_state->instance && !e->walk_state->cleanup_count &&
+            !e->walk_state->instance && e->walk_state->cleanups.empty() &&
             !e->walk_state->eh_fn)
             e->sibling =
                 !ref ||
@@ -3855,10 +4023,10 @@ template <class Target>
 static CodegenValue walk_statement_expression_emit_t(CodegenContext *e,
                                                      uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *b = N(N(n)->a);
 
-    int cmark = e->walk_state->cleanup_count;
+    uint32_t cmark = e->walk_state->cleanups.size();
     CodegenValue v = codegen_value_constant(0);
     /* (as an inlined call's body: walk_call_inline) */
     bool condition_jumped = e->walk_state->condition_jumped;
@@ -3876,14 +4044,14 @@ static CodegenValue walk_statement_expression_emit_t(CodegenContext *e,
             e->walk_state->condition_jumped = condition_jumped;
         }
     }
-    if (e->walk_state->cleanup_count > cmark) {
+    if (e->walk_state->cleanups.size() > cmark) {
         /* (a register value survives the calls: they save the live temporaries) */
         if (v.kind == CodegenValueRegister || v.kind == CodegenValueConstant)
             walk_cleanups_run_t<Target>(e, cmark);
         else
             walk_unsupported_fail(
                 e, n, "a statement expression's value with cleanups");
-        e->walk_state->cleanup_count = cmark;
+        e->walk_state->cleanups.resize(cmark);
     }
     return v;
 }
@@ -3896,7 +4064,7 @@ template <class Target>
 static bool walk_const_object_find_t(CodegenContext *e, uint32_t n,
                                      uint32_t *init, cc::AstQualifiedType *ty)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
 
     switch (x->op) {
@@ -3995,7 +4163,7 @@ template <class Target>
 static bool walk_const_object_read_t(CodegenContext *e, uint32_t n,
                                      CodegenValue *out, bool probe)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     uint32_t init = 0;
     cc::AstQualifiedType ty = 0;
@@ -4035,7 +4203,7 @@ static bool walk_const_object_read_t(CodegenContext *e, uint32_t n,
 template <class Target>
 bool walk_expression_is_constant_t(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     CodegenValue k;
 
@@ -4089,7 +4257,7 @@ bool walk_expression_is_constant_t(CodegenContext *e, uint32_t n)
 template <class Target>
 static int walk_valist_emit_t(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     /* System V's va_list is an array (a parameter's decays to a pointer to it); the Microsoft one
 	   is a char * variable, so its address */
@@ -4126,7 +4294,7 @@ static int walk_register_duplicate_t(CodegenContext *e, int r)
 template <class Target>
 static CodegenValue walk_atomic_emit_t(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     const uint32_t *arg = &c->lists[x->b];
     int id = x->aux,
@@ -4410,7 +4578,7 @@ static CodegenValue walk_float_pattern_t(CodegenContext *e,
                                          cc::AstQualifiedType t, int64_t sl,
                                          int *eb)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     CodegenLvalue l = {.kind = CodegenLvalueFrame, .align = 16, .offset = sl},
                   h = l;
     int k = KIND(c, t), r = Target::op_treg(e);
@@ -4521,7 +4689,7 @@ static CodegenValue walk_float_class_test_t(CodegenContext *e, int bi,
 template <class Target>
 static CodegenValue walk_float_class_emit_t(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     const uint32_t *arg = &c->lists[x->b];
     uint32_t vn = 0;
@@ -4635,7 +4803,7 @@ static CodegenValue walk_float_constant_t(CodegenContext *e,
                                           cc::AstQualifiedType t, double d,
                                           U128 q)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     if (walk_type_is_in_memory_t<Target>(e, t)) {
         /* a long double constant: its bytes stored to a new object */
@@ -4757,7 +4925,7 @@ template <class Target>
 static CodegenValue walk_overflow_wide_emit_t(CodegenContext *e,
                                               const uint32_t *arg, int op)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     cc::AstQualifiedType ta = N(arg[0])->ty, tb = N(arg[1])->ty,
                          tr = T(c, N(arg[2])->ty)->base;
     int64_t as = walk_overflow_extend_t<Target>(
@@ -4873,7 +5041,7 @@ static CodegenValue walk_overflow_wide_emit_t(CodegenContext *e,
 template <class Target>
 static int walk_builtin_constant_p_t(CodegenContext *e, uint32_t arg)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     cc::Value cv;
 
     if (cc::eval(c, arg, &cv) &&
@@ -4904,7 +5072,7 @@ static int walk_builtin_constant_p_t(CodegenContext *e, uint32_t arg)
 template <class Target>
 static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     const uint32_t *arg = &c->lists[x->b];
     std::array<char, 64> b{};
@@ -4950,6 +5118,31 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
     case cc::CcBuiltinAssume:
     case cc::CcBuiltinIsConstantEvaluated:
         return codegen_value_constant(0);
+    case cc::CcBuiltinClearCache: {
+        /* (as clang: libgcc's function, and nothing on x86-64, whose
+           instruction cache follows what is written) */
+        if (CODEGEN_IS_X64(c)) {
+            for (uint32_t i = 0; i < 2; i++) {
+                CodegenValue v = walk_value_emit_t<Target>(e, arg[i]);
+                walk_value_free_t<Target>(e, &v);
+            }
+            return codegen_value_none();
+        }
+        std::array<WalkArgument, 2> passed;
+        em_abi(e, 0);
+        for (uint32_t i = 0; i < 2; i++) {
+            Target::op_classify(e, N(arg[i])->ty, &passed[i], false);
+            walk_argument_slot_store_t<Target>(
+                e, &passed[i], N(arg[i])->ty,
+                walk_value_emit_t<Target>(e, arg[i]));
+        }
+        e->has_calls = true;
+        em_abi(e, 0);
+        Target::op_call(e, CODEGEN_FIXED_REFERENCE(CodegenLibraryClearCache),
+                        nullptr, passed.data(), 2, false, nullptr,
+                        codegen_type_primitive(cc::AstTypeVoid));
+        return codegen_value_none();
+    }
     case cc::CcBuiltinPrefetch: {
         CodegenValue v = walk_value_emit_t<Target>(e, arg[0]);
 
@@ -5915,7 +6108,7 @@ template <class Target>
 static bool walk_global_constant_value_t(CodegenContext *e, uint32_t s,
                                          cc::Value *cv)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Sym *y = nullptr;
 
     s = codegen_symbol_canonical(c, s);
@@ -5943,7 +6136,7 @@ CodegenValue walk_value_emit_t(CodegenContext *e, uint32_t n)
 {
     if (n && n == e->reuse_from)
         n = e->reuse_to;
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     cc::AstQualifiedType t = N(n)->ty;
 
     if (codegen_type_is_bitint_big(c, t))
@@ -5958,7 +6151,7 @@ CodegenValue walk_value_emit_t(CodegenContext *e, uint32_t n)
 template <class Target>
 static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
 
     if (port::stack_guard_low()) [[unlikely]]
@@ -6116,6 +6309,10 @@ static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n)
     case cc::AstNodeCast: {
         if (x->c)
             return walk_value_emit_t<Target>(e, x->c);
+        if (KIND(c, x->ty) == cc::AstTypeVoid) {
+            walk_discarded_emit_t<Target>(e, x->a);
+            return codegen_value_constant(0);
+        }
         cc::Value cv;
 
         /* (int)k for a const double k = 1.0: folded, as clang -O2 */
@@ -6152,9 +6349,7 @@ static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n)
     case cc::AstNodeConditional:
         return walk_ternary_emit_t<Target>(e, n);
     case cc::AstNodeComma: {
-        CodegenValue v = walk_value_emit_t<Target>(e, x->a);
-
-        walk_value_free_t<Target>(e, &v);
+        walk_discarded_emit_t<Target>(e, x->a);
         return walk_value_emit_t<Target>(e, x->b);
     }
     case cc::AstNodeCall:
@@ -6282,7 +6477,7 @@ static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n)
 template <class Target>
 static int walk_pointer_nullness_t(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     cc::Value cv = {};
     CodegenValue v = {};
 
@@ -6316,7 +6511,7 @@ template <class Target>
 static bool walk_integer_value_evaluate_t(CodegenContext *e, uint32_t n,
                                           I128 *out)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     cc::Value cv;
     I128 a = 0, b = 0, v = 0;
@@ -6521,7 +6716,7 @@ template <class Target>
 void walk_condition_emit_t(CodegenContext *e, uint32_t n, bool jump_if,
                            uint32_t lbl)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     int known = walk_condition_fold_t<Target>(e, n);
 
@@ -6722,20 +6917,22 @@ template void walk_lvalue_store_t<VirbuildWalkTarget>(CodegenContext *e,
                                                       const CodegenLvalue *l,
                                                       cc::AstQualifiedType t,
                                                       CodegenValue *v);
+template void walk_discarded_emit_t<VirbuildWalkTarget>(CodegenContext *e,
+                                                        uint32_t n);
 template CodegenValue walk_lvalue_store_memory_t<VirbuildWalkTarget>(
     CodegenContext *e, CodegenLvalue *l, cc::AstQualifiedType t,
     CodegenValue v);
 template bool
-walk_symbol_address_may_be_zero_t<VirbuildWalkTarget>(cc::Context *c,
+walk_symbol_address_may_be_zero_t<VirbuildWalkTarget>(cc::Unit *c,
                                                       CodegenValue v);
 template bool
 walk_type_is_in_memory_t<VirbuildWalkTarget>(CodegenContext *e,
                                              cc::AstQualifiedType t);
-template bool walk_type_is_signed_t<VirbuildWalkTarget>(cc::Context *c,
+template bool walk_type_is_signed_t<VirbuildWalkTarget>(cc::Unit *c,
                                                         cc::AstQualifiedType t);
-template bool walk_type_is_wide_t<VirbuildWalkTarget>(cc::Context *c,
+template bool walk_type_is_wide_t<VirbuildWalkTarget>(cc::Unit *c,
                                                       cc::AstQualifiedType t);
-template int walk_type_size_t<VirbuildWalkTarget>(cc::Context *c,
+template int walk_type_size_t<VirbuildWalkTarget>(cc::Unit *c,
                                                   cc::AstQualifiedType t);
 template CodegenValue
 walk_value_convert_t<VirbuildWalkTarget>(CodegenContext *e, CodegenValue v,
@@ -6797,12 +6994,12 @@ VPRIV bool virbuild_walk_parameter_constant_get(CodegenContext *e, uint32_t s,
     return walk_parameter_constant_get_t<VirbuildWalkTarget>(e, s, v);
 }
 
-VPRIV bool virbuild_walk_type_is_signed(cc::Context *c, cc::AstQualifiedType t)
+VPRIV bool virbuild_walk_type_is_signed(cc::Unit *c, cc::AstQualifiedType t)
 {
     return walk_type_is_signed_t<VirbuildWalkTarget>(c, t);
 }
 
-VPRIV int virbuild_walk_type_size(cc::Context *c, cc::AstQualifiedType t)
+VPRIV int virbuild_walk_type_size(cc::Unit *c, cc::AstQualifiedType t)
 {
     return walk_type_size_t<VirbuildWalkTarget>(c, t);
 }
@@ -6817,12 +7014,12 @@ VPRIV int virbuild_walk_value_to_register(CodegenContext *e, CodegenValue *v)
     return walk_value_to_register_t<VirbuildWalkTarget>(e, v);
 }
 
-VPRIV bool walk_type_is_signed(cc::Context *c, cc::AstQualifiedType t)
+VPRIV bool walk_type_is_signed(cc::Unit *c, cc::AstQualifiedType t)
 {
     return walk_type_is_signed_t<VirbuildWalkTarget>(c, t);
 }
 
-VPRIV bool walk_type_is_wide(cc::Context *c, cc::AstQualifiedType t)
+VPRIV bool walk_type_is_wide(cc::Unit *c, cc::AstQualifiedType t)
 {
     return walk_type_is_wide_t<VirbuildWalkTarget>(c, t);
 }

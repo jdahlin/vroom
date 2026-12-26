@@ -10,6 +10,7 @@
 #pragma once
 
 #include <array>
+#include "common/hash.h"
 #include "frontend/cplusplus/cplusplus.h"
 #include "frontend/cplusplus/optional.h"
 #include "declaration.h"
@@ -50,9 +51,25 @@ struct CvQualifiers {
     /* [ext:microsoft_unaligned] __unaligned: part of the type, converted to
        and from as if it were not; its objects are of alignment 1 */
     bool unaligned_ : 1 = false;
+    /* [ext:clang_address_space] address_space(N) as N + 1; 0: none (what
+       address_space(0) names is not that) */
+    uint8_t space : 4 = 0;
+    static constexpr uint32_t spaces = 14;
+    /* [ext:microsoft_calling_convention] ... what a pointer declared
+       __ptr32, of 4 bytes, points to, where there is one
+       (Storage::narrow_pointers): another space as in clang, instead of
+       address_space(14) */
+    static constexpr uint8_t narrow = spaces + 1;
     constexpr bool any() const
     {
-        return const_ || volatile_ || restrict_ || unaligned_;
+        return const_ || volatile_ || restrict_ || unaligned_ || space;
+    }
+    /* [conv.qual]/3, [dcl.init.ref]/4: what these qualify is, by adding
+       qualifiers, what `more` do: no address space is another's */
+    constexpr bool within(CvQualifiers more) const
+    {
+        return (!const_ || more.const_) && (!volatile_ || more.volatile_) &&
+               space == more.space;
     }
     /* [basic.type.qualifier]/1: both sets together (a cv-qualifier added
        twice through a typedef-name is one: [dcl.type.cv]/1) */
@@ -61,7 +78,23 @@ struct CvQualifiers {
         return {.const_ = const_ || other.const_,
                 .volatile_ = volatile_ || other.volatile_,
                 .restrict_ = restrict_ || other.restrict_,
-                .unaligned_ = unaligned_ || other.unaligned_};
+                .unaligned_ = unaligned_ || other.unaligned_,
+                .space = common_space(other)};
+    }
+    /* [temp.deduct.type]: the address space `taken`, a parameter's
+       qualifiers, leaves T */
+    constexpr uint8_t left_space(CvQualifiers taken) const
+    {
+        if (taken.space)
+            return 0;
+        return space;
+    }
+    /* (of both sets: the one a set has) */
+    constexpr uint8_t common_space(CvQualifiers other) const
+    {
+        if (space)
+            return space;
+        return other.space;
     }
     friend constexpr bool operator==(CvQualifiers, CvQualifiers) = default;
 };
@@ -173,6 +206,20 @@ struct StoredType {
         if (form != TypeForm::Compound)
             return none_value;
         return reference.compound;
+    }
+    /* what a hash takes of it: equal types give equal numbers */
+    uint32_t hashed() const
+    {
+        uint32_t parts =
+            static_cast<uint32_t>(form) | static_cast<uint32_t>(which) << 8 |
+            uint32_t{cv.const_} << 30 | uint32_t{cv.volatile_} << 31;
+        if (auto record = compound_record())
+            return common::hash_u64(
+                common::pair_key(parts, (*record).hashed()));
+        if (form != TypeForm::Fundamental && reference.class_)
+            return common::hash_u64(
+                common::pair_key(parts, (*reference.class_).hashed()));
+        return parts;
     }
     /* one storage's types: the same exactly when the forms and what they
        refer to are, interning having made one record per compound type */
@@ -292,6 +339,9 @@ enum class CompoundKind : uint8_t {
        [ext:clang_ext_vector_type] ext_vector_type: likewise */
     Vector,
     ExtendedVector,
+    /* [ext:clang_matrix_type] matrix_type(R, C): `bound` C columns, each the
+       element, an array of R elements */
+    Matrix,
     /* ... whose size in bytes, or number of lanes, is value-dependent (or,
        of vector_size, whose T is dependent): `bound` its expression as
        VariableLengthArray's */
@@ -434,6 +484,7 @@ class Type
     static Type atomic_of(Storage &storage, Type value);
     /* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: `lanes` of
        `element` (cv-unqualified) */
+    static Type matrix_of(Storage &storage, Type column, uint32_t columns);
     static Type vector_of(Storage &storage, Type element, uint32_t lanes,
                           bool extended);
     /* ... of the value-dependent `size`: a GNU vector's bytes, an extended
@@ -673,6 +724,10 @@ class Type
     }
     /* [dcl.ptr]: the pointer type's view, for a pointer type */
     inline Optional<PointerType> as_pointer() const;
+    /* [ext:microsoft_calling_convention]: a pointer declared __ptr32 */
+    bool is_narrow_pointer() const;
+    /* ... that this one or `other` is, a pointer both, and not both are */
+    bool changes_width(Type other) const;
     /* [dcl.mptr]: the pointer to member type's view, for one */
     inline Optional<MemberPointerType> as_member_pointer() const;
     /* [ext:gnu_complex]: the complex type's view, for one */
@@ -680,6 +735,11 @@ class Type
     /* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: the vector
        type's view, for one */
     inline Optional<VectorType> as_vector() const;
+    /* [ext:clang_matrix_type]: what one is an array of columns of, which are
+       arrays of its elements */
+    Optional<Type> matrix_column() const;
+    /* ... and how many */
+    uint32_t matrix_columns() const;
     /* [ext:clang_atomic]: the atomic type's view, for one */
     inline Optional<AtomicType> as_atomic() const;
     /* ... T of _Atomic(T); another type as it is */
@@ -1149,6 +1209,7 @@ constexpr bool Type::is_floating_point() const
     /* [basic.extended.fp]: the extended ones ([ext:clang_float16]) */
     case FundamentalType::Float16:
     case FundamentalType::Bfloat16:
+    case FundamentalType::Fp16:
     case FundamentalType::Float128:
         return true;
     default:

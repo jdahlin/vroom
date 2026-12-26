@@ -13,6 +13,7 @@
 #include "../conversion/composite-types.h"
 #include "../expression/constant-expression.h"
 #include "../expression/expressions.h"
+#include "../expression/literal-type.h"
 #include "../../context/restore.h"
 #include "../overload/user-conversion.h"
 #include "../overload/implicit-conversion-sequence.h"
@@ -58,7 +59,9 @@ InitializationRules::initialize(Type destination, const SyntaxElement &written)
             auto value = expressions.operand_of_target(clause);
             if (!value)
                 return value.failure();
-            return copy_initialize(destination, *value);
+            auto converted = copy_initialize(destination, *value);
+            conversion_refused = !converted;
+            return converted;
         },
         [&](ParenthesizedInitializer list) -> Result {
             return direct_initialize(destination, list);
@@ -158,6 +161,14 @@ InitializationRules::direct_initialize(Type destination, Location at,
                                   "cannot initialize non-class type '{}' with "
                                   "a parenthesized initializer list",
                                   destination);
+    /* [temp.dep.expr]: direct-initialized at instantiation too, where an
+       explicit conversion function is a candidate ([over.match.conv]/1) */
+    if (values[0].is_type_dependent() ||
+        ExpressionRules(context).converts_at_instantiation(values[0].type(),
+                                                           destination))
+        return ExpressionRules(context).made_dependent(
+            values[0].where(), DependentForm::Construct,
+            static_cast<uint8_t>(form), values.span(), destination);
     Restore<bool> directly(direct, true);
     return copy_initialize(destination, values[0]);
 }
@@ -496,7 +507,8 @@ Failed InitializationRules::excess_elements(Location at)
 Checked InitializationRules::check_narrowing(Type destination,
                                              Expression source)
 {
-    if (tried)
+    /* ([diff.cpp03.dcl.dcl]: narrowing is an error since C++11) */
+    if (tried || !context.has(LanguageFeature::ListInitialization))
         return done;
     Type from_type = source.type().unqualified();
     Type to_type = destination.unqualified();
@@ -539,29 +551,17 @@ Checked InitializationRules::check_narrowing(Type destination,
             (f == FundamentalType::Float128 &&
              t == FundamentalType::LongDouble) ||
             (f == FundamentalType::Double && t == FundamentalType::Float) ||
-            (is_half(t) && !is_half(f));
+            (is_half_format(t) && !is_half_format(f));
     } else if (to_type.is_floating_point()) {
         may_narrow = true;
     } else {
         unsigned wf = context.width(f);
-        unsigned wt = context.width(t);
         /* (CWG2627: a bit-field's values are those of its width) */
         if (source.kind() == ExpressionKind::LvalueToRvalue)
             if (auto field = designated_bit_field(source.operand());
                 field && field->bit_width() < wf)
                 wf = field->bit_width();
-        bool sf = context.is_signed(f);
-        bool st = context.is_signed(t);
-        bool all = false;
-        if (f == FundamentalType::Bool)
-            all = true;
-        else if (t == FundamentalType::Bool)
-            all = !sf && wf == 1;
-        else if (sf == st)
-            all = wt >= wf;
-        else if (!sf && st)
-            all = wt > wf;
-        may_narrow = !all;
+        may_narrow = !context.represents_all(t, f, wf);
     }
     /* [temp.dep.constexpr]: a value-dependent one's value is each
        specialization's to check */
@@ -799,7 +799,8 @@ Analysed<Expression> InitializationRules::class_copy(Class c, Expression from)
             from.where(), DependentForm::Initialize,
             static_cast<uint8_t>(entity.kind),
             CheckedSpan<const Expression>(&from, 1), Type::of_class(c));
-    if (SpecialMemberRules(context).is_plain(c) && !from.type().is_volatile())
+    if (SpecialMemberRules(context).is_plain(c) && !from.type().is_volatile() &&
+        !from.type().qualifiers().space)
         return new (context) LvalueToRvalue{from};
     ScratchFrame<Expression> arguments(context.scratch);
     arguments.append(from);
@@ -852,6 +853,30 @@ Expression InitializationRules::moved(Context &context, Expression operand)
         ConversionKind::Identity, WrittenCast::Implicit);
 }
 
+/* [except.spec]/6: whether the call of a trivial copy or move member stays one
+   in an unevaluated operand: a noexcept-expression asks for the exception
+   specification it was defaulted with */
+bool InitializationRules::call_measured(Function trivial) const
+{
+    ParameterList parameters = trivial.parameters();
+    return context.within.unevaluated && parameters.noexcept_written() &&
+           (parameters.exception_state() != ExceptionState::Known ||
+            !parameters.non_throwing());
+}
+
+/* [impl.clang]: before C++11 an implicit move is made only by a constructor
+   that takes an rvalue reference (a trivial one, the bytes, by any) */
+static bool takes_rvalue(Expression copied)
+{
+    if (copied.kind() != ExpressionKind::Construct)
+        return true;
+    ParameterList parameters = copied.called().parameters();
+    if (parameters.empty())
+        return false;
+    auto reference = (*parameters.begin()).type.as_reference();
+    return reference && !reference->is_lvalue();
+}
+
 /* [stmt.return]/2, [class.copy.elision]/3: an implicitly movable entity
    returned by value: "overload resolution to select the constructor for the
    copy ... is first performed as if the expression or operand were an
@@ -862,8 +887,10 @@ Analysed<Expression> InitializationRules::returned_value(Type returns,
                                                          Expression operand)
 {
     auto of = returns.as_class();
+    auto named = operand.type().as_class();
+    /* (a reference to the current instantiation is bound when it is made) */
     if (returns.is_dependent() || operand.is_type_dependent() ||
-        (of && of->is_pattern()))
+        (of && of->is_pattern()) || (named && named->is_pattern()))
         return copy_initialize(returns, operand);
     /* [temp.inst]/2: its constructors are asked about below */
     if (Checked made = complete(returns); !made)
@@ -882,15 +909,18 @@ Analysed<Expression> InitializationRules::returned_value(Type returns,
         /* ("If the first overload resolution fails": one that chose a deleted
            or an inaccessible function did not) */
         bool deleted = false;
+        bool moves = true;
         auto made = well_formed(context, [&] {
             Diagnostics::Trap trap(context);
             auto result = copy_initialize(returns, xvalue);
             deleted = trap.chose_deleted();
+            if (result && !context.has(LanguageFeature::RvalueReferences))
+                moves = takes_rvalue(*result);
             return result;
         });
         if (!made)
             return made.failure();
-        if (*made || deleted)
+        if ((*made && moves) || deleted)
             operand = xvalue;
     }
     return copy_initialize(returns, operand);
@@ -1017,6 +1047,10 @@ Failed InitializationRules::incompatible_assignment(Type destination,
     Type source = initializer.type().unqualified();
     Optional<PointerType> to = destination.as_pointer();
     Optional<PointerType> from = source.as_pointer();
+    if (destination.changes_width(source))
+        return context.not_yet(initializer.where(),
+                               "ext:microsoft_calling_convention",
+                               "a conversion of a __ptr32 pointer");
     const char *pattern = "assigning to '{}' from incompatible type '{}'";
     if (to && from && !from->pointee().is_void()) {
         pattern = "incompatible pointer types assigning to '{}' from '{}'";
@@ -1489,6 +1523,11 @@ Failed InitializationRules::unbound_reference(Type t1, Expression initializer,
     bool lvalue = initializer.category() == ValueCategory::Lvalue;
     CvQualifiers cv1 = t1.qualifiers();
     CvQualifiers cv2 = t2.qualifiers();
+    if (related && cv1.space != cv2.space)
+        return context.ill_formed(at, "ext:clang_address_space",
+                                  "binding reference of type '{}' to value "
+                                  "of type '{}' changes address space",
+                                  t1, t2);
     if (lvalue && related) {
         bool const_ = cv2.const_ && !cv1.const_;
         bool volatile_ = cv2.volatile_ && !cv1.volatile_;
@@ -1550,11 +1589,15 @@ InitializationRules::bind_reference(ReferenceType reference,
     bool related = similar_types(t1, t2);
     bool to_base = !related && derived_to_base(t2, t1);
     related = related || to_base;
+    if (related && context.one_of_narrow_pointer(t1, t2))
+        return context.not_yet(initializer.where(),
+                               "ext:microsoft_calling_convention",
+                               "a reference to what a __ptr32 pointer points "
+                               "to");
     /* (a function that does not throw is one that may) */
     bool compatible = false;
     if (to_base)
-        compatible =
-            (!cv2.const_ || cv1.const_) && (!cv2.volatile_ || cv1.volatile_);
+        compatible = cv2.within(cv1);
     else
         compatible = reference_compatible(context, t1, t2);
     if (compatible && t2.as_function_type())
@@ -1636,7 +1679,10 @@ InitializationRules::bind_reference(ReferenceType reference,
                                   "an rvalue reference bound to an lvalue");
     /* 5.4.3: "cv1 shall be the same cv-qualification as, or greater
        cv-qualification than, cv2" */
-    if (related && !compatible)
+    if (related && cv1.space != cv2.space)
+        return unbound_reference(t1, initializer, related);
+    if (related &&
+        ((cv2.const_ && !cv1.const_) || (cv2.volatile_ && !cv1.volatile_)))
         return context.ill_formed(initializer.where(), "dcl.init.ref",
                                   "binding reference of type '{}' to value "
                                   "of type '{}' drops qualifiers",
@@ -1846,7 +1892,8 @@ InitializationRules::converted_constant(Type destination, Expression value,
         value = *called;
     }
     constants.constant_evaluated(value);
-    Type from = value.type().unqualified();
+    /* (an array's too, whose elements' cv-qualifiers are its own) */
+    Type from = context.unqualified(value.type());
     Type to = destination.unqualified();
     if (from.is_floating_point() && to.is_integral())
         return context.ill_formed(value.where(), "expr.const",
@@ -1855,7 +1902,8 @@ InitializationRules::converted_constant(Type destination, Expression value,
                                   from, to);
     /* (narrowing judged on the value before it is converted, so the
        conversion's own change-of-value warning is not given too) */
-    if (from.is_integral() && to.is_integral()) {
+    if (context.has(LanguageFeature::ListInitialization) &&
+        from.is_integral() && to.is_integral()) {
         FundamentalType f = from.fundamental_type();
         FundamentalType t = to.fundamental_type();
         auto own = copy_initialize(from, value);
@@ -1881,6 +1929,22 @@ InitializationRules::converted_constant(Type destination, Expression value,
     return constant_value(*converted);
 }
 
+Checked InitializationRules::literal_type(Location at, Type type)
+{
+    /* (an incomplete class is the definition's to say) */
+    if (type.is_dependent() || type.has_placeholder() ||
+        type.as_deduced_class())
+        return done;
+    if (!type.element_type().as_class() || !type.element_type().is_complete())
+        return done;
+    if (is_literal(type))
+        return done;
+    return context.ill_formed(
+        at, "dcl.constexpr",
+        "constexpr variable cannot have non-literal type '{}'",
+        context.qualified(type, {.const_ = true}));
+}
+
 /* (the message is clang's, and so are the notes of why) */
 Checked InitializationRules::check_constexpr(Location at, Variable variable,
                                              Expression initializer)
@@ -1891,6 +1955,8 @@ Checked InitializationRules::check_constexpr(Location at, Variable variable,
     constants.initializes(variable, initializer);
     if (!variable.is_constexpr())
         return done;
+    if (Checked literal = literal_type(at, variable.type()); !literal)
+        return literal;
     auto constant = constants.variable(variable, initializer);
     if (!constant)
         return constant.failure();
@@ -1904,12 +1970,37 @@ Checked InitializationRules::check_constexpr(Location at, Variable variable,
         explain_not_constant(initializer, variable.type());
         return failed;
     }
-    Failed failed = context.ill_formed(
+    Failed failed =
+        not_constant(constants.variable_size().value_or(at), variable);
+    explain_not_constant(initializer, variable.type());
+    return failed;
+}
+
+Failed InitializationRules::not_constant(Location at, Variable variable)
+{
+    return context.ill_formed(
         at, "dcl.constexpr",
         "constexpr variable '{}' must be initialized by a constant expression",
         variable.name());
-    explain_not_constant(initializer, variable.type());
+}
+
+Failed InitializationRules::not_constinit(Location at, Location specifier)
+{
+    Failed failed = context.ill_formed(
+        at, "dcl.constinit", "variable does not have a constant initializer");
+    context.note(specifier, "required by 'constinit' specifier here");
     return failed;
+}
+
+void InitializationRules::check_omitted_elements(Variable variable,
+                                                 Location constinit_at)
+{
+    if (context.refused_omissions() == refused_omissions)
+        return;
+    if (variable.is_constexpr())
+        (void)not_constant(variable.where(), variable);
+    else if (variable.is_constinit())
+        (void)not_constinit(variable.where(), constinit_at);
 }
 
 Checked InitializationRules::fold_static_member(Variable member,
@@ -1961,10 +2052,7 @@ Checked InitializationRules::check_constinit(Location at, Variable variable,
         explain_not_constant(initializer, variable.type());
         return failed;
     }
-    Failed failed = context.ill_formed(
-        reported.value_or(initializer.where()), "dcl.constinit",
-        "variable does not have a constant initializer");
-    context.note(at, "required by 'constinit' specifier here");
+    Failed failed = not_constinit(reported.value_or(initializer.where()), at);
     explain_not_constant(initializer, variable.type());
     return failed;
 }
@@ -2012,6 +2100,7 @@ Optional<ConstantValue> InitializationRules::warn_operations(Expression e)
     /* (its statements' expressions were each checked) */
     case ExpressionKind::StatementExpression:
     case ExpressionKind::LabelAddress:
+    case ExpressionKind::BlockLiteral:
     case ExpressionKind::VariableBound:
     case ExpressionKind::VariableSize:
         return none_value;

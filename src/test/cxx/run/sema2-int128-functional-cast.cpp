@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -w */
+/* cxx-run-flags: -std=c++20  -w */
 /* [impl.clang]: __int128's predeclared typedef-names in an explicit type
    conversion of functional notation ([expr.type.conv]) */
 __uint128_t powers[] = {__uint128_t(10ull) * 10000000000000000000ull};

@@ -51,9 +51,9 @@ void PlaceholderCheck::add(uint32_t constraint)
 {
     const RegionConstraint &c =
         table.constraints[table.first_constraint + constraint];
-    next_shorter.append(shorter[c.longer]);
+    next_shorter.push_back(shorter[c.longer]);
     shorter[c.longer] = constraint;
-    next_longer.append(longer[c.shorter]);
+    next_longer.push_back(longer[c.shorter]);
     longer[c.shorter] = constraint;
 }
 
@@ -62,19 +62,19 @@ void PlaceholderCheck::open(uint32_t region, uint32_t constraint)
     if (by[region] != none)
         return;
     by[region] = constraint;
-    opened.append(region);
+    opened.push_back(region);
 }
 
 void PlaceholderCheck::close()
 {
     for (const uint32_t region : opened)
         by[region] = none;
-    opened.resize(0);
+    opened.clear();
 }
 
 uint32_t PlaceholderCheck::follow(uint32_t placeholder)
 {
-    opened.append(placeholder);
+    opened.push_back(placeholder);
     by[placeholder] = 0;
     uint32_t next = 0;
     while (next < opened.size()) {
@@ -91,7 +91,7 @@ uint32_t PlaceholderCheck::follow(uint32_t placeholder)
 
 uint32_t PlaceholderCheck::raise(uint32_t placeholder)
 {
-    opened.append(placeholder);
+    opened.push_back(placeholder);
     by[placeholder] = 0;
     uint32_t next = 0;
     while (next < opened.size()) {
@@ -107,10 +107,10 @@ uint32_t PlaceholderCheck::raise(uint32_t placeholder)
             continue;
         const RegionConstraint &why =
             table.constraints[table.first_constraint + by[region]];
-        table.constraints.append({.longer = region,
-                                  .shorter = static_region,
-                                  .at = why.at,
-                                  .cause = why.cause});
+        table.constraints.push_back({.longer = region,
+                                     .shorter = static_region,
+                                     .at = why.at,
+                                     .cause = why.cause});
         add(table.constraints.size() - 1 - table.first_constraint);
     }
     return none;
@@ -144,7 +144,7 @@ void PlaceholderCheck::report(uint32_t placeholder, Location at)
     for (const Location &other : reported)
         if (other.at == at.at && other.expansion == at.expansion)
             return;
-    reported.append(at);
+    reported.push_back(at);
     unit.error(at, nullptr, "implementation of `%.*s` is not general enough",
                unit.length_of(of->name), unit.text_of(of->name));
 }
@@ -155,7 +155,7 @@ void PlaceholderCheck::run()
     OwnedArray<uint32_t> placeholders;
     for (uint32_t i = 0; i < count; i++)
         if (table.regions[i].kind == Region::Kind::Placeholder)
-            placeholders.append(i);
+            placeholders.push_back(i);
     if (placeholders.empty())
         return;
     longer.resize(count);

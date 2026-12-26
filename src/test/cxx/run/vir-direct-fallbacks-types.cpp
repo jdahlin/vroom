@@ -2,6 +2,7 @@
 // reductions and bit casts), volatile objects of 16 bytes, atomics narrower
 // than an int, and a constant long double through an ellipsis.
 //% flags -fvir-cxx=only
+//% xfail when=os:darwin bug=T-darwin-vtest
 extern "C" int printf(const char *, ...);
 typedef int v8i __attribute__((ext_vector_type(8)));
 typedef bool v8b __attribute__((ext_vector_type(8)));

@@ -1,6 +1,9 @@
 sema2-coroutine-template.cpp:61:5: error: return statement not allowed in coroutine; did you mean 'co_return'? [stmt.return.coroutine]
+   60 |     co_return 1;
+      |     - function is a coroutine due to use of 'co_return' here
    61 |     return {};
       |     ^
+sema2-coroutine-template.cpp:60:5: note: function is a coroutine due to use of 'co_return' here
 sema2-coroutine-template.cpp:73:45: error: no matching function for call [over.match.viable]
    73 |     auto generic = [](auto value) -> task { co_return value; };
       |                                             ^

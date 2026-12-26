@@ -14,6 +14,7 @@
 #include "../expression/expressions.h"
 #include "../expression/decltype-operand.h"
 #include "../template/templates.h"
+#include "../declaration/placeholder-deduction.h"
 #include <ranges>
 
 namespace cplusplus::sema2
@@ -106,6 +107,8 @@ bool OverloadResolution::takes_exactly(Function f) const
 void OverloadResolution::consider(Function candidate,
                                   Optional<Declaration> introduction)
 {
+    if (objectless && candidate.is_called_on_object())
+        return;
     consider(Candidate{.function = candidate, .introduction = introduction});
 }
 
@@ -230,6 +233,55 @@ void OverloadResolution::count_note(Function f)
                  candidate_kind(), at_least, required, noun, have, were);
 }
 
+/* "address space '1'", "generic address space" */
+static void append_space(Context &context, DiagnosticText &out, uint8_t space)
+{
+    if (space)
+        context.format(out, "address space '{}'", space - 1);
+    else
+        out.append("generic address space");
+}
+
+/* [ext:clang_address_space]: ... of an argument in an address space the
+   parameter, a reference or a pointer, is not to; false: it is */
+bool OverloadResolution::address_space_note(const Candidate &c, Type parameter,
+                                            Type from, ModelInteger ordinal,
+                                            const char *suffix)
+{
+    auto reference = parameter.as_reference();
+    auto pointer = parameter.as_pointer();
+    auto pointed = from.as_pointer();
+    uint8_t here = 0;
+    uint8_t there = 0;
+    if (reference) {
+        here = from.qualifiers().space;
+        there = reference->referred().qualifiers().space;
+    } else if (pointer && pointed) {
+        here = pointed->pointee().qualifiers().space;
+        there = pointer->pointee().qualifiers().space;
+    }
+    if (here == there)
+        return false;
+    DiagnosticText from_space;
+    DiagnosticText to_space;
+    append_space(context, from_space, here);
+    append_space(context, to_space, there);
+    if (pointer) {
+        context.note(c.function.where(),
+                     "candidate {} not viable: cannot pass pointer to {} as a "
+                     "pointer to {} in {}{} argument",
+                     candidate_kind(), from_space.text(), to_space.text(),
+                     ordinal, suffix);
+        return true;
+    }
+    context.note(c.function.where(),
+                 "candidate {} not viable: cannot bind reference in {} to "
+                 "object in {} in {}{} argument",
+                 candidate_kind(), from_space.text(), to_space.text(), ordinal,
+                 suffix);
+    return true;
+}
+
 void OverloadResolution::conversion_note(const Candidate &c,
                                          const Attempt &attempt, uint32_t row)
 {
@@ -246,6 +298,14 @@ void OverloadResolution::conversion_note(const Candidate &c,
         CvQualifiers declared = f.object_qualifiers();
         missing.const_ = missing.const_ && !declared.const_;
         missing.volatile_ = missing.volatile_ && !declared.volatile_;
+        if (missing.space != declared.space) {
+            context.note(f.where(),
+                         "candidate function not viable: 'this' object is in "
+                         "address space '{}', but method expects object in "
+                         "generic address space",
+                         missing.space - 1);
+            return;
+        }
         if (!missing.any()) {
             const char *expected = "lvalue";
             if (f.ref_qualifier() == RefQualifier::Rvalue)
@@ -297,6 +357,8 @@ void OverloadResolution::conversion_note(const Candidate &c,
     /* (clang: a reference to the argument's class less qualified than
        the argument) */
     Type from = given->type();
+    if (address_space_note(c, (*parameter).type, from, ordinal, suffix))
+        return;
     if (auto reference = (*parameter).type.as_reference()) {
         Type referred = reference->referred();
         CvQualifiers lost = from.qualifiers();
@@ -364,6 +426,12 @@ Failed OverloadResolution::none_viable(const char *message,
             at, "over.match.oper",
             "invalid operands to binary expression ('{}' and '{}')",
             arguments[0].type(), arguments[1].type());
+    else if (operator_form &&
+             name.operator_token() == PreprocessingOpOrPunc::Star)
+        operator_failed = context.ill_formed(
+            at, "expr.unary.op",
+            "indirection requires pointer operand ('{}' invalid)",
+            arguments[0].type());
     else if (operator_form)
         operator_failed =
             context.ill_formed(at, "over.match.oper",
@@ -469,6 +537,9 @@ void OverloadResolution::disabled_note(const Candidate &c)
 void OverloadResolution::candidate_note(Function f)
 {
     if (BetterFunction::template_of(f)) {
+        /* (an inherited constructor is its base's) */
+        if (f.is_constructor())
+            f = f.original_constructor();
         context.note(f.where(), "candidate {} [with {}]", candidate_kind(),
                      TemplateBindings{*f.specialization()});
         return;
@@ -489,6 +560,14 @@ Failed OverloadResolution::object_not_bound(Function f)
     CvQualifiers declared = f.object_qualifiers();
     missing.const_ = missing.const_ && !declared.const_;
     missing.volatile_ = missing.volatile_ && !declared.volatile_;
+    if (missing.space != declared.space)
+        return context.ill_formed(
+            object->where(), "ext:clang_address_space",
+            "cannot initialize object parameter of type '{}' with an "
+            "expression of type '{}'",
+            Type::of_class(*Declaration(f).scope().owner()->as_class())
+                .qualified(declared),
+            object->type());
     if (!missing.any()) {
         const char *category = "an rvalue";
         const char *takes = "non-const lvalue";
@@ -744,11 +823,11 @@ Analysed<Optional<Function>> OverloadResolution::best_operator(Attempt &attempt)
     if (!found || !*found)
         return found;
     Function chosen = **found;
-    if (Checked usable = available(context, at, chosen); !usable)
-        return usable.failure();
     /* [impl.sema2]: what a defaulted member is was refused */
     if (chosen.is_refused())
         return context.refused_quietly();
+    if (Checked usable = available(context, at, chosen); !usable)
+        return usable.failure();
     if (chosen.is_main())
         MainFunction(context).used(at);
     /* (a comparison's body is defined with its class) */
@@ -803,7 +882,7 @@ Analysed<Optional<Function>> OverloadResolution::best_operator(Attempt &attempt)
     if (Checked defined = TemplateRules(context).use(chosen, at);
         !defined && defined.failure().why != Failure::Diagnosed)
         return defined.failure();
-    if (Checked deduced = DeclarationRules(context).return_deduced(at, chosen);
+    if (Checked deduced = PlaceholderRules(context).return_deduced(at, chosen);
         !deduced)
         return deduced.failure();
     /* (one defined for its return type alone gets no symbol) */
@@ -846,11 +925,11 @@ void OverloadResolution::name_closures_early(TemplateArgument argument)
     }
 }
 
-Analysed<bool> OverloadResolution::built_in_is_better(
-    Function best, const ScratchFrame<ConversionSequence> &sequences)
+Analysed<OverloadResolution::BuiltIn>
+OverloadResolution::built_in_against(const Attempt &attempt, uint32_t row)
 {
     if ((*built_in_types)[0].is_void())
-        return false;
+        return BuiltIn::Worse;
     bool best_better = false;
     bool other_better = false;
     for (uint32_t i = 0; i < arguments.size(); i++) {
@@ -858,25 +937,25 @@ Analysed<bool> OverloadResolution::built_in_is_better(
         if (!converted)
             return converted.failure();
         if (converted->form == ConversionSequence::Form::Bad)
-            return false;
-        int c = ranking.compare(sequences[i], *converted);
+            return BuiltIn::Worse;
+        int c =
+            ranking.compare(attempt.sequences[row * width() + i], *converted);
         best_better = best_better || c < 0;
         other_better = other_better || c > 0;
     }
     if (best_better && other_better)
-        return context.ill_formed(
-            at, "over.match.oper",
-            "use of overloaded operator '{}' is ambiguous (with operand types "
-            "'{}' and '{}')",
-            preprocessing_op_or_punc_spelling(name.operator_token()),
-            arguments[0].type(), arguments[1].type());
-    if (best_better || other_better)
-        return other_better;
+        return BuiltIn::Ambiguous;
+    if (best_better)
+        return BuiltIn::Worse;
+    if (other_better)
+        return BuiltIn::Better;
     /* [over.match.oper]/3.3.4: a built-in candidate is not one that "has the
        same parameter-type-list as any non-member candidate that is not a
        function template specialization"; [over.match.best]/2.4: of
        another, the function that is no specialization is better */
-    return static_cast<bool>(BetterFunction::template_of(best));
+    if (BetterFunction::template_of(candidate_at(attempt, row).function))
+        return BuiltIn::Better;
+    return BuiltIn::Worse;
 }
 
 bool OverloadResolution::takes_listed(Type parameter) const
@@ -899,7 +978,8 @@ OverloadResolution::to_parameter(Expression argument, Type parameter,
                                  bool first)
 {
     Restore<bool> considered(ranking.user_defined,
-                             !(first && takes_listed(parameter)));
+                             converts_by_user &&
+                                 !(first && takes_listed(parameter)));
     return ranking.implicit(argument, parameter);
 }
 
@@ -1088,19 +1168,26 @@ Analysed<Optional<Function>> OverloadResolution::choose(Attempt &attempt)
     if (!best)
         return this->none_viable(none_viable, attempt);
     bool unique = choice->unique;
-    /* (chosen only when it is better than the built-in one) */
-    if (unique && built_in_types) {
-        uint32_t width = this->width();
-        ScratchFrame<ConversionSequence> row(context.scratch);
-        for (uint32_t i = 0; i < width; i++)
-            row.append(attempt.sequences[*best * width + i]);
-        auto other =
-            built_in_is_better(candidate_at(attempt, *best).function, row);
-        if (!other)
-            return other.failure();
-        if (*other)
-            return Optional<Function>();
+    /* (the built-in one is chosen when it is better than the best, or than
+       each of those none of which is) */
+    bool built_in = built_in_types.has_value();
+    for (uint32_t row = 0; built_in && row < viable_count; row++) {
+        if (!order.candidate(row) || (unique && row != *best))
+            continue;
+        auto against = built_in_against(attempt, row);
+        if (!against)
+            return against.failure();
+        built_in = *against == BuiltIn::Better;
+        if (unique && *against == BuiltIn::Ambiguous)
+            return context.ill_formed(
+                at, "over.match.oper",
+                "use of overloaded operator '{}' is ambiguous (with operand "
+                "types '{}' and '{}')",
+                preprocessing_op_or_punc_spelling(name.operator_token()),
+                arguments[0].type(), arguments[1].type());
     }
+    if (built_in)
+        return Optional<Function>();
     if (unique && operator_form)
         warn_ambiguous_reversed(*best, attempt);
     if (unique && candidate_at(attempt, *best).function.is_deleted())

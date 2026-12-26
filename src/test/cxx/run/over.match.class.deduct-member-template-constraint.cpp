@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* [over.match.class.deduct]/1: a constructor's constraint that names a member
    template of its class asks the specialization deduced, not the template
    (std::tuple{} of libstdc++) */

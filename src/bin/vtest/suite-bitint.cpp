@@ -36,15 +36,15 @@ void collect_bitint(const Host &h, const Options &o, Collected *out)
         char *stem = text_dup(file);
         stem[strlen(stem) - 2] = 0;
         char *path = text_format("%s/%s", generated, file);
-        Array<char *> flags;
-        flags.add() = text_dup("-std=c23");
+        common::vector<char *> flags;
+        flags.push_back(text_dup("-std=c23"));
         if (!strncmp(stem, "ops-", 4)) {
             char *name = text_format("ops/%s", stem + 4);
             Test &test = collector.test(name).source(path).native({});
             for (char *f : flags)
                 test.native_flag(f);
-            Array<char *> more = flags;
-            more.add() = text_format("-DWIDTH=%s", stem + 4);
+            common::vector<char *> more = flags;
+            more.push_back(text_format("-DWIDTH=%s", stem + 4));
             char *operations = text_format("%s/operations.c", fixtures);
             test.native_source(more, operations);
             test.native_source(flags, counts);
@@ -69,9 +69,9 @@ void collect_bitint(const Host &h, const Options &o, Collected *out)
             if (!x86 && !strcmp(format, "long double"))
                 test.xfail("TODO.md arm64 under vtest: _BitInt <-> "
                            "binary128 long double conversions");
-            Array<char *> more = flags;
-            more.add() = text_format("-DWIDTH=%s", width);
-            more.add() = text_format("-DFP=%s", format);
+            common::vector<char *> more = flags;
+            more.push_back(text_format("-DWIDTH=%s", width));
+            more.push_back(text_format("-DFP=%s", format));
             char *runtime = text_format("%s/float-runtime.c", fixtures);
             test.native_source(more, runtime);
         } else if (!strcmp(stem, "constants-caller")) {
@@ -79,8 +79,8 @@ void collect_bitint(const Host &h, const Options &o, Collected *out)
             for (char *f : flags)
                 test.native_flag(f);
             char *values = text_format("%s/constants-values.c", generated);
-            Array<char *> more = flags;
-            more.add() = text_dup("-w");
+            common::vector<char *> more = flags;
+            more.push_back(text_dup("-w"));
             test.native_source(more, values);
         }
     }
@@ -90,10 +90,10 @@ void collect_bitint(const Host &h, const Options &o, Collected *out)
     char *extint_callee = text_format("%s/callee.c", extint);
     for (int width : {6, 14, 29, 58, 120, 310}) {
         char *name = text_format("extint/%d", width);
-        Array<char *> flags;
-        flags.add() = text_dup("-std=gnu17");
-        flags.add() = text_dup("-Wno-deprecated-type");
-        flags.add() = text_format("-DWIDTH=%d", width);
+        common::vector<char *> flags;
+        flags.push_back(text_dup("-std=gnu17"));
+        flags.push_back(text_dup("-Wno-deprecated-type"));
+        flags.push_back(text_format("-DWIDTH=%d", width));
         Test &test = collector.test(name).source(extint_caller).native({});
         for (char *f : flags)
             test.native_flag(f);
@@ -121,11 +121,11 @@ void collect_bitint(const Host &h, const Options &o, Collected *out)
     char *c90 = text_format("%s/src/test/c90/modes.c", h.source_root);
     for (const Mode &m : modes) {
         char *name = text_format("c90/%s", m.name);
-        Array<char *> flags;
-        flags.add() = text_format("-std=%s", m.standard);
-        flags.add() = text_dup("-pedantic-errors");
-        flags.add() = text_format("-DDIGRAPHS=%d", m.digraphs);
-        flags.add() = text_format("-DC99=%d", m.c99);
+        common::vector<char *> flags;
+        flags.push_back(text_format("-std=%s", m.standard));
+        flags.push_back(text_dup("-pedantic-errors"));
+        flags.push_back(text_format("-DDIGRAPHS=%d", m.digraphs));
+        flags.push_back(text_format("-DC99=%d", m.c99));
         Test &test = collector.test(name).source(c90).native({});
         for (char *f : flags)
             test.native_flag(f);
@@ -147,13 +147,13 @@ void collect_bitint(const Host &h, const Options &o, Collected *out)
                     signedness = "signed";
                 char *name =
                     text_format("abi/%d-%s-align%d", width, signedness, align);
-                Array<char *> flags;
-                flags.add() = text_dup("-std=c23");
-                flags.add() = text_format("-DWIDTH=%d", width);
-                flags.add() = text_format("-DSIGNED=%d", sign);
-                flags.add() = text_format("-DTYPE_ALIGN=%d", align);
-                flags.add() = text_dup("-I");
-                flags.add() = text_dup(abi);
+                common::vector<char *> flags;
+                flags.push_back(text_dup("-std=c23"));
+                flags.push_back(text_format("-DWIDTH=%d", width));
+                flags.push_back(text_format("-DSIGNED=%d", sign));
+                flags.push_back(text_format("-DTYPE_ALIGN=%d", align));
+                flags.push_back(text_dup("-I"));
+                flags.push_back(text_dup(abi));
                 Test &test = collector.test(name).source(caller).native({});
                 for (char *f : flags)
                     test.native_flag(f);

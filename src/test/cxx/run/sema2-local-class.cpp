@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fno-rtti */
+/* cxx-run-flags: -std=c++20  -fno-rtti */
 /* [class.local]: classes of blocks: their members, scopes, linkage and the
    names of the enclosing function they may use */
 extern "C" int printf(const char *, ...);

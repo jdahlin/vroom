@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -w */
+/* cxx-run-flags: -std=c++20  -w */
 /* [ext:clang_diagnose_if]: a warning's group as a fourth argument */
 template <class C> struct View {
     View(const C *s, int n) __attribute__((diagnose_if(

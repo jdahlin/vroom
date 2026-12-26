@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [abi:mangle.abi-tag]: a redeclaration adds no abi_tag */
 int added();
 __attribute__((abi_tag("x"))) int added() { return 1; }

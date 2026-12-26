@@ -3,7 +3,7 @@
    argument is the class being defined (CRTP): the member class is defined
    when the array is list-initialized at its use (libc++abi's
    AbstractManglingParser<Derived, Alloc>::Ops[] in cxa_demangle.cpp) */
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 struct Node { enum class Prec : unsigned char { Primary, Unary, Assign }; };
 template <class D, class A> struct Parser {
   struct Info {

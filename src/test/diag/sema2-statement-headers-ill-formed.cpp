@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* each part of a statement's header (init-statement, the condition or its
    declaration, increment, range) is met by what walks statements: whether a
    noexcept's statement expression throws ([except.spec]), the enclosing

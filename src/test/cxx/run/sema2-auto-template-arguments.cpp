@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.param]/6.4 with partial specializations, packs and defaults;
    [temp.arg.nontype]/1 the deduced types; [dcl.type.decltype]/1.2 */
 template <auto> struct S { static constexpr int v = 0; };

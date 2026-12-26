@@ -8,7 +8,7 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O2
- * FLAGS: -std=c++20 -fsema2
+ * FLAGS: -std=c++20
  * NO-MATCH: _Z5plainPvPKv: memcpy
  * NO-MATCH: _Z6globalPvPKv: memcpy
  * NO-MATCH: _Z7builtinPvPKv: memcpy

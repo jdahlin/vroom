@@ -13,7 +13,7 @@ keeps how the pieces fit and what is open.
 | E4 | VIR's `invoke`, `landingpad`, `resume`, `ehtypeid`; verifier rules | `vir/` |
 | E5, E6 | the builder and both lowerings | `codegen/vir/exceptions.cpp`, `arch/*/vir/` |
 | E7 | inlining at an `invoke`: the copy's calls unwind to the caller's pad | `vir/inline.cpp` |
-| E8 | C++: throw, handlers, function try blocks, destructors on unwind, exception specifications | `frontend/cplusplus/{sema,emit,vir-build}`, `sema2/lower/exceptions.cpp` |
+| E8 | C++: throw, handlers, function try blocks, destructors on unwind, exception specifications | `frontend/cplusplus/sema2/`, its `lower/exceptions.cpp` |
 
 Tests: `vtest eh` (43 cases, C and C++, `-O0` to `-O3`), and the C++ run tests
 that throw.  Windows x64 has its own tables (`platform/win/unwind.cpp`,

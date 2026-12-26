@@ -37,30 +37,31 @@ bool step_pins_level(const RunStep &step)
 }
 
 /* the command of a step as an argument vector (the first element is this tool) */
-Array<char *> step_command(const Plan &plan, const RunStep &step, size_t index,
-                           const char *self)
+common::vector<char *> step_command(const Plan &plan, const RunStep &step,
+                                    size_t index, const char *self)
 {
-    Array<char *> v;
-    v.add() = text_dup(self);
-    v.add() = text_dup("--internal");
-    v.add() = text_dup("suite");
-    v.add() = text_dup(step.suite);
+    common::vector<char *> v;
+    v.push_back(text_dup(self));
+    v.push_back(text_dup("--internal"));
+    v.push_back(text_dup("suite"));
+    v.push_back(text_dup(step.suite));
     for (const char *a : step.arguments)
         if (a)
-            v.add() = text_dup(a);
+            v.push_back(text_dup(a));
     if (plan.level && !step_pins_level(step)) {
-        v.add() = text_dup("-O");
-        v.add() = text_dup(plan.level);
+        v.push_back(text_dup("-O"));
+        v.push_back(text_dup(plan.level));
     }
     if (plan.jobs > 0) {
-        v.add() = text_dup("-j");
-        v.add() = text_format("%d", plan.jobs);
+        v.push_back(text_dup("-j"));
+        v.push_back(text_format("%d", plan.jobs));
     }
     if (plan.record) {
-        v.add() = text_dup("--record");
-        v.add() = text_format("%s/%02zu-%s", plan.record, index + 1, step.name);
+        v.push_back(text_dup("--record"));
+        v.push_back(
+            text_format("%s/%02zu-%s", plan.record, index + 1, step.name));
     }
-    v.add() = nullptr;
+    v.push_back(nullptr);
     return v;
 }
 
@@ -76,18 +77,18 @@ bool managed(const char *entry)
 }
 
 /* the step's environment: the parent's, the managed names removed, then the step's values */
-Array<char *> step_environment(const RunStep &step)
+common::vector<char *> step_environment(const RunStep &step)
 {
-    Array<char *> env;
+    common::vector<char *> env;
 #ifndef _WIN32
     for (char **e = environ; e && *e; e++)
         if (!managed(*e))
-            env.add() = *e;
+            env.push_back(*e);
 #endif
     for (const EnvSetting &s : step.environment)
         if (s.name)
-            env.add() = text_format("%s=%s", s.name, s.value);
-    env.add() = nullptr;
+            env.push_back(text_format("%s=%s", s.name, s.value));
+    env.push_back(nullptr);
     return env;
 }
 
@@ -104,9 +105,9 @@ int explain(const Plan &plan, const char *self)
     for (size_t i = 0; i < plan.run->step_count; i++) {
         const RunStep &step = plan.run->steps[i];
         printf("  step %zu %s: suite %s\n", i + 1, step.name, step.suite);
-        Array<char *> v = step_command(plan, step, i, self);
+        common::vector<char *> v = step_command(plan, step, i, self);
         printf("    command:");
-        for (int k = 0; k < v.n && v[k]; k++)
+        for (int k = 0; k < std::ssize(v) && v[k]; k++)
             printf(" %s", v[k]);
         printf("\n    removed from the environment:");
         for (const char *name : managed_environment)
@@ -129,14 +130,14 @@ int explain(const Plan &plan, const char *self)
 int run_step(const Plan &plan, const RunStep &step, size_t index,
              const char *self)
 {
-    Array<char *> command = step_command(plan, step, index, self);
-    Array<char *> env = step_environment(step);
+    common::vector<char *> command = step_command(plan, step, index, self);
+    common::vector<char *> env = step_environment(step);
     fflush(nullptr);
     pid_t child = fork();
     if (child < 0)
         return 127;
     if (child == 0) {
-        execve(self, command.v, env.v);
+        execve(self, command.data(), env.data());
         _exit(127);
     }
     int status = 0;

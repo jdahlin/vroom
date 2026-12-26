@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: concepts ([temp.concept]), concept-ids ([temp.names]/8),
    type-constraints ([temp.param]/4), requires-clauses and trailing ones
    ([temp.constr.decl]/3), satisfaction ([temp.constr.constr]) choosing

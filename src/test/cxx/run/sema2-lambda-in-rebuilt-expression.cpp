@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.alias]/2, [expr.prim.req]: a generic lambda in an alias template's or
    a default argument's expression that another template names with its own
    parameters: the body is instantiated twice, with the arguments of each */

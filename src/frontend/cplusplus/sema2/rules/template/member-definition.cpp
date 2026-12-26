@@ -9,6 +9,8 @@
 #include "../basic/qualified-lookup.h"
 #include "../declaration/declarations.h"
 #include "../../context/specializations.h"
+#include "specializations.h"
+#include "template-declaration.h"
 #include "templates.h"
 
 namespace cplusplus::sema2
@@ -26,6 +28,15 @@ bool TemplateRules::constrained_as_written(Template of)
             return equivalent(of.constraints(), head->constraints) !=
                    Equivalence::Different;
     return true;
+}
+
+/* [temp.expl.spec]/16: whether `of` is a member template of a class
+   template's implicit specialization, not specialized for it: its members
+   are the class template's to define */
+static bool undefined_member_template(Template of)
+{
+    return of.instantiated_from() &&
+           of.pattern() == TemplateRules::origin(of).pattern();
 }
 
 /* [temp.mem.func]/1: "the template arguments ... in the template-name in
@@ -56,7 +67,7 @@ Optional<Class> TemplateRules::defined_class(Type named)
     /* (no head of these constraints: own_head says so) */
     if (own && !pattern)
         pattern = of.pattern();
-    if (!pattern)
+    if (!pattern || undefined_member_template(of))
         return none_value;
     return pattern->as_class();
 }
@@ -65,12 +76,12 @@ Optional<Class> TemplateRules::defined_class(Type named)
    context.nesting.member_defined is that class, for the caller to restore
    (its names' access is checked where the member is declared) */
 Analysed<QualifiedRegion>
-DeclarationRules::member_region(NestedNameSpecifier written)
+TemplateDeclarationRules::member_region(NestedNameSpecifier written)
 {
     uint32_t kept = context.deferred_access.size();
     Restore<bool> deferring(context.defer_access, true);
     Restore<Optional<const TemplateHeads &>> defining(
-        context.nesting.member_heads, heads);
+        context.nesting.member_heads, place.heads);
     auto named = qualifier(context, written);
     context.deferred_access.resize(kept);
     if (!named)
@@ -80,6 +91,11 @@ DeclarationRules::member_region(NestedNameSpecifier written)
     if (named->dependent)
         if (auto written_as = named->dependent->as_dependent_specialization()) {
             Template of = context.specialization(*written_as).of();
+            if (undefined_member_template(of))
+                return context.ill_formed(written, "temp.expl.spec",
+                                          "out-of-line definition of a member "
+                                          "of class '{}' without definition",
+                                          *named->dependent);
             if (!TemplateRules::origin(of).first_partial()) {
                 if (!of.pattern())
                     return context.ill_formed(written, "temp.mem.func",
@@ -105,7 +121,7 @@ DeclarationRules::member_region(NestedNameSpecifier written)
     return *named->region;
 }
 
-Failures DeclarationRules::no_member_defaults(
+Failures TemplateDeclarationRules::no_member_defaults(
     const ScratchFrame<TemplateParameter> &parameters)
 {
     Failures defaulted;
@@ -150,12 +166,12 @@ uint32_t TemplateRules::heads_around(Scope members)
    the class template followed by the template-parameters of the member
    template": whether the innermost template-head is the member's own; the
    others each the class template's ([temp.mem.func]/1) */
-Analysed<bool> DeclarationRules::own_head(QualifiedRegion region,
-                                          SyntaxElement at)
+Analysed<bool> TemplateDeclarationRules::own_head(QualifiedRegion region,
+                                                  SyntaxElement at)
 {
     uint32_t levels = TemplateRules::heads_around(region.members());
     uint32_t written = 0;
-    for (auto head = heads; head; head = head->outer)
+    for (auto head = place.heads; head; head = head->outer)
         written++;
     if (written > levels + 1)
         return context.ill_formed(at, "temp.mem",
@@ -167,8 +183,15 @@ Analysed<bool> DeclarationRules::own_head(QualifiedRegion region,
                                   "too few template parameter lists in the "
                                   "definition of a member of '{}'",
                                   *region.owner());
+    if (place.heads && region.kind() == QualifiedRegion::Kind::Class) {
+        if (Checked counted =
+                SpecializationRules(rules, place)
+                    .template_headers(region.members(), false, at);
+            !counted)
+            return counted.failure();
+    }
     bool own = written > levels;
-    auto head = heads;
+    auto head = place.heads;
     /* [temp.param]/12: "A default template-argument shall not be specified in
        the template-parameter-lists of the definition of a member of a class
        template that appears outside of the member's class." */
@@ -218,13 +241,25 @@ Analysed<bool> DeclarationRules::own_head(QualifiedRegion region,
     return own;
 }
 
+/* [temp.local]/9: "for each non-dependent base class ..., if the name of the
+   base class or the name of a member of the base class is the same as the
+   name of a template-parameter, the base class name or member name hides the
+   template-parameter name" */
+static bool in_a_base(Class c, Name name)
+{
+    return std::ranges::any_of(c.bases(), [&](BaseClass base) {
+        return Declaration(base.base).name() == name ||
+               base.base.members().find(name) || in_a_base(base.base, name);
+    });
+}
+
 /* [temp.local]/8, /9: whether the class whose members are `target`, or one
    around it up to the class template of the template-head at `depth`,
    declares `name` */
 static bool hidden_by_member(Scope target, Name name, uint16_t depth)
 {
     for (Scope s = target; s.kind() == ScopeKind::Class;) {
-        if (s.find(name))
+        if (s.find(name) || in_a_base(*s.owner()->as_class(), name))
             return true;
         s = s.owner()->scope();
         if (!s.is_template_parameters())
@@ -244,15 +279,15 @@ static bool hidden_by_member(Scope target, Name name, uint16_t depth)
    name of a template-parameter of any enclosing class templates (but not a
    template-parameter of the member if the member is a class or function
    template)" */
-Scope DeclarationRules::head_scope(Scope target)
+Scope TemplateDeclarationRules::head_scope(Scope target)
 {
     ScratchFrame<TemplateParameter> visible(context.scratch);
     bool own = false;
     uint16_t levels = 0;
-    for (auto head = heads; head; head = head->outer)
+    for (auto head = place.heads; head; head = head->outer)
         levels++;
     own = levels > TemplateRules::heads_around(target);
-    for (auto head = heads; head; head = head->outer) {
+    for (auto head = place.heads; head; head = head->outer) {
         for (TemplateParameter parameter : head->parameters) {
             if (!own && parameter.name &&
                 hidden_by_member(target, *parameter.name,

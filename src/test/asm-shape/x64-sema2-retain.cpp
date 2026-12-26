@@ -9,7 +9,7 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O2
- * FLAGS: -std=c++20 -fsema2
+ * FLAGS: -std=c++20
  * MATCH: _Z5firstv: \.section\t\.text\._ZL8functionv,"Rax"
  * MATCH: _ZL8functionv: \.section\t\.data\._ZL5local,"Raw"
  * MATCH: _ZL5local: \.section\t"mine","Raw"

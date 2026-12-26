@@ -6,7 +6,7 @@ namespace vtest_suite
 
 void run_forked(Pool *pool, int)
 {
-    for (int slot = 0; slot < pool->picked.n; slot++) {
+    for (int slot = 0; slot < static_cast<int>(pool->picked.size()); slot++) {
         pool->verdicts[slot].why =
             pool->cases->judge(pool->cases->context, pool->picked[slot]);
         pool->verdicts[slot].judged = true;

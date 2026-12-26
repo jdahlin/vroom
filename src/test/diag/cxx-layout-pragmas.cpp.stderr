@@ -1,0 +1,40 @@
+cxx-layout-pragmas.cpp:3:17: warning: extra tokens at end of '#pragma pack' - ignored [-Wignored-pragmas]
+    3 | #pragma pack(1) junk
+      |                 ^
+cxx-layout-pragmas.cpp:6:15: warning: missing ')' after '#pragma pack' - ignoring [-Wignored-pragmas]
+    6 | #pragma pack(1
+      |               ^
+cxx-layout-pragmas.cpp:7:14: warning: missing '(' after '#pragma pack' - ignoring [-Wignored-pragmas]
+    7 | #pragma pack 1
+      |              ^
+cxx-layout-pragmas.cpp:8:9: warning: expected #pragma pack parameter to be '1', '2', '4', '8', or '16' [-Wignored-pragmas]
+    8 | #pragma pack(3)
+      |         ^
+cxx-layout-pragmas.cpp:9:14: warning: unknown action for '#pragma pack' - ignored [-Wignored-pragmas]
+    9 | #pragma pack(other)
+      |              ^
+cxx-layout-pragmas.cpp:10:19: warning: expected integer or identifier in '#pragma pack' - ignored [-Wignored-pragmas]
+   10 | #pragma pack(push,)
+      |                   ^
+cxx-layout-pragmas.cpp:11:9: warning: #pragma pack(pop, ...) failed: stack empty [-Wignored-pragmas]
+   11 | #pragma pack(pop)
+      |         ^
+cxx-layout-pragmas.cpp:15:25: warning: expected ')' or ',' in '#pragma vtordisp' [-Wignored-pragmas]
+   15 | #pragma vtordisp(push, 0
+      |                         ^
+cxx-layout-pragmas.cpp:17:23: warning: extra tokens at end of '#pragma vtordisp' - ignored [-Wignored-pragmas]
+   17 | #pragma vtordisp(pop) junk
+      |                       ^
+cxx-layout-pragmas.cpp:19:18: warning: expected integer between 0 and 2 inclusive in '#pragma vtordisp' - ignored [-Wignored-pragmas]
+   19 | #pragma vtordisp(3)
+      |                  ^
+cxx-layout-pragmas.cpp:20:18: warning: unknown action for '#pragma vtordisp' - ignored [-Wignored-pragmas]
+   20 | #pragma vtordisp(other)
+      |                  ^
+cxx-layout-pragmas.cpp:21:18: warning: missing '(' after '#pragma vtordisp' - ignoring [-Wignored-pragmas]
+   21 | #pragma vtordisp 0
+      |                  ^
+cxx-layout-pragmas.cpp:22:9: warning: #pragma vtordisp(pop, ...) failed: stack empty [-Wignored-pragmas]
+   22 | #pragma vtordisp(pop)
+      |         ^
+13 warnings generated.

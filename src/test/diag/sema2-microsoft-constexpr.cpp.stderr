@@ -1,0 +1,13 @@
+sema2-microsoft-constexpr.cpp:4:9: error: attribute 'msvc::constexpr' cannot be applied to the constexpr function 'both' [dcl.attr.grammar]
+    4 | [[msvc::constexpr]] constexpr int both();
+      |         ^
+sema2-microsoft-constexpr.cpp:5:9: error: attribute 'msvc::constexpr' cannot be applied to the consteval function 'immediate' [dcl.attr.grammar]
+    5 | [[msvc::constexpr]] consteval int immediate()
+      |         ^
+sema2-microsoft-constexpr.cpp:10:13: error: attribute 'msvc::constexpr' cannot be applied to the constexpr function 'member' [dcl.attr.grammar]
+   10 |     [[msvc::constexpr]] constexpr int member();
+      |             ^
+sema2-microsoft-constexpr.cpp:12:28: error: attribute 'msvc::constexpr' cannot be applied to the constexpr function 'of_template' [dcl.attr.grammar]
+   12 | template <class T> [[msvc::constexpr]] constexpr int of_template();
+      |                            ^
+4 errors generated.

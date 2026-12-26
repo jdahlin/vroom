@@ -28,6 +28,7 @@
 #include "port/clock.h"
 #include <array>
 #include "common/cmdlib.h"
+#include "port/command-line-help.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -97,7 +98,7 @@ void viralloc_debug_locations_print(common::Buffer *out, vir::Function *f,
     vir::DebugLocations d;
 
     vir::debug_locations_build(f, regs, o, &d);
-    for (const auto &r : common::vspan(d.runs, d.run_count)) {
+    for (const auto &r : d.runs) {
         std::array<char, 16> where;
 
         switch (r.kind) {
@@ -425,6 +426,59 @@ void mutants_of_slots(Mutants *m)
     free(o.slot_sizes);
 }
 
+/* a call's operand past the ones its constraint describes, in the register an
+   earlier operand of the same value is in, not in its slot */
+void mutants_of_rest(Mutants *m)
+{
+    vir::Function *f = m->function;
+    vir::AllocOut o = *m->out;
+    uint32_t last = o.block_offsets[f->block_count];
+
+    o.operand_registers = mutant_copy(m->out->operand_registers, last, 1);
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const vir::Block &k = f->blocks[b];
+        uint32_t at = o.block_offsets[b] + k.parameter_count;
+
+        for (uint32_t i = k.first + k.parameter_count;
+             i < k.first + k.insn_count; i++) {
+            vir::Insn &in = f->insns[i];
+            vir::OperandIterator it = {};
+            vir::RegisterConstraint fixed = {};
+            std::array<uint32_t, VIR_REGISTER_CONSTRAINT_MAX> placed{};
+            uint32_t first = at, n = 0;
+
+            vir::fix_clear(&fixed);
+            m->registers->fixed(f, i, &fixed, m->registers->context);
+            vir::operand_iterator_init(&it, f, &in, false);
+            while (const uint32_t *p = vir::operand_iterator_next(&it)) {
+                if (f->insns[*p].type == vir::Type::Multi)
+                    continue;
+                uint32_t j = n++;
+                uint8_t &r = o.operand_registers[at++];
+                if (j < fixed.operand_count) {
+                    placed[j] = *p;
+                    continue;
+                }
+                if (!(fixed.flags & vir::VirConstraintFlagRestMemory))
+                    continue;
+                for (uint32_t early = 0; early < fixed.operand_count; early++) {
+                    uint8_t holds = o.operand_registers[first + early];
+                    if (placed[early] != *p || holds == vir::VirRegisterNone)
+                        continue;
+                    uint8_t was = r;
+                    r = holds;
+                    mutant_check(m, &o);
+                    r = was;
+                    break;
+                }
+            }
+            if (in.type != vir::Type::Void && in.type != vir::Type::Multi)
+                at++;
+        }
+    }
+    free(o.operand_registers);
+}
+
 /* every mutant of each kind; the number the checker passed */
 uint32_t viralloc_mutants_run(vir::Function *f, const vir::Unit *u,
                               const vir::Loops *lp, const uint32_t *regs,
@@ -443,7 +497,7 @@ uint32_t viralloc_mutants_run(vir::Function *f, const vir::Unit *u,
         return 1;
     common::buffer_format_append(out,
                                  "; mutants @%s:", vir::function_name(u, f));
-    for (uint32_t kind = 0; kind < 6; kind++) {
+    for (uint32_t kind = 0; kind < 7; kind++) {
         Mutants m = {.function = f,
                      .registers = &t.registers,
                      .out = &o,
@@ -475,6 +529,10 @@ uint32_t viralloc_mutants_run(vir::Function *f, const vir::Unit *u,
         default:
             mutants_of_slots(&m);
             mutant_kind_report(&m, "slot");
+            break;
+        case 6:
+            mutants_of_rest(&m);
+            mutant_kind_report(&m, "rest");
         }
         missed += m.tried - m.caught;
     }
@@ -543,8 +601,8 @@ static const auto viralloc_options = std::to_array<const common::CmdlibOption>(
 int main(int argc, char **argv)
 {
     if (common::cmdlib_wants_help(argc, argv)) {
-        common::cmdlib_print_help("Usage: viralloc [OPTIONS] FILE",
-                                  viralloc_options.data());
+        port::cmdlib_print_help("Usage: viralloc [OPTIONS] FILE",
+                                viralloc_options.data());
         return 0;
     }
 
@@ -627,7 +685,7 @@ int main(int argc, char **argv)
                                      perr.col, perr.message);
         goto done;
     }
-    for (uint32_t fi = 0; fi < u.function_count; fi++) {
+    for (uint32_t fi = 0; fi < u.functions.size(); fi++) {
         vir::Function f;
         vir::Loops lp;
         common::Buffer ver = {.p = nullptr};

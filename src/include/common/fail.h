@@ -62,6 +62,18 @@ struct JobContext {
 JobContext job_context_get();
 void job_context_set(const JobContext &context);
 
+/*
+ * What a failure needs from the host, which this module does not know: port
+ * installs it before main (port/failure.cpp).  Until then a failure prints
+ * nothing and ends with its status.
+ */
+struct FailureHost {
+    void (*print)(int fd, const char *label, const char *message); /* a line */
+    int (*locks_held)();              /* how many locks this thread holds */
+    void (*locks_release)(int count); /* the ones taken since it held `count` */
+};
+void failure_host_set(const FailureHost &host);
+
 using JobPart = void(void *arg);
 bool job_try(JobPart *part, void *arg);
 VNORETURN VCOLD void job_leave();

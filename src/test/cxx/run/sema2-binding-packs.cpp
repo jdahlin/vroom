@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* [dcl.struct.bind] with a pack among the names (P1061R10), of arrays,
    tuple-like classes and classes, captured and expanded */
 extern "C" int printf(const char *, ...);

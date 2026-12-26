@@ -95,7 +95,7 @@ void BitFieldDivision::gather()
         auto of = member->type().as_class();
         if (placed.is_bit_field) {
             placed.bit += member->bit_shift();
-            placed.width = member->bit_width();
+            placed.width = member->declared_bit_width();
         } else if (!of || !of->is_empty()) {
             /* (a flexible array member has no layout: it is storage) */
             placed.bytes = 1;
@@ -138,7 +138,7 @@ void BitFieldDivision::divide_run(uint32_t &at)
     for (uint32_t next = first + 1;; next++) {
         bool ended = next == members.size() || !members[next].is_bit_field;
         if (!ended && members[next].bit % 8) {
-            bits += members[next].width;
+            bits = members[next].bit + members[next].width - start * 8;
             continue;
         }
         uint64_t bytes = (bits + 7) / 8;
@@ -176,8 +176,9 @@ ByteRange BitFieldDivision::container(const PlacedMember &field) const
     uint64_t bytes = context.layout(field.member->type())->size;
     uint64_t start = field.bit / (bytes * 8) * bytes;
     uint64_t end = start + bytes;
-    if (c.alignment() < bytes || field.bit + field.width > end * 8 ||
-        end > size || start < bases_end)
+    if (c.alignment() < bytes ||
+        field.bit + field.member->bit_width() > end * 8 || end > size ||
+        start < bases_end)
         return {};
     /* ([impl.clang]: a unit of that size which the field begins stays) */
     ByteRange unit = units[field.member->index()].access;
@@ -221,7 +222,7 @@ void BitFieldDivision::run()
             uint64_t start = m.member->offset();
             uint64_t whole = context.layout(m.member->type())->size;
             if (in_union)
-                whole = std::bit_ceil((m.width + 7) / 8);
+                whole = std::bit_ceil((m.member->bit_width() + 7U) / 8);
             units[m.member->index()].access = {
                 .start = start, .bytes = std::min(whole, size - start)};
         }

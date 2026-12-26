@@ -8,6 +8,7 @@
  *         decimal-literal integer-suffix_opt
  *         hexadecimal-literal integer-suffix_opt
  */
+#include "common/format.h"
 #include "common/int128.h"
 #include <algorithm>
 #include "common/keep-extremum.h"
@@ -96,9 +97,7 @@ void Lexer::convert_integer_literal(const PpNumberAnalysis &a, Token &out)
         auto c = static_cast<unsigned char>(a.spelling[i]);
         if (c == '\'')
             continue;
-        auto digit = static_cast<unsigned>((c | 32) - 'a' + 10);
-        if (is_digit(c))
-            digit = c - '0';
+        const auto digit = static_cast<unsigned>(common::hex_digit_value(c));
         if (value > (~static_cast<common::UInt128>(0) - digit) / a.base)
             beyond_128_bits = true;
         value = value * a.base + digit;

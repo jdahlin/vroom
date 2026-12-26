@@ -21,6 +21,16 @@ inline const auto &Function::record() const
     return home->functions[home->declarations[slot].detail.function_record()];
 }
 
+/* ... what few functions have: its record of those, or one with nothing
+   set */
+inline const Storage::RareFunctionRecord no_rare_function{};
+inline const auto &Function::rare() const
+{
+    if (auto index = record().rare)
+        return home->rare_functions[*index];
+    return no_rare_function;
+}
+
 inline const auto &Class::record() const
 {
     return home->classes[home->declarations[slot].detail.class_record()];
@@ -129,7 +139,7 @@ inline ParameterList Function::parameters() const
 
 inline Optional<Satisfaction> Function::satisfied() const
 {
-    return record().satisfied;
+    return rare().satisfied;
 }
 
 inline bool Scope::has_inline_namespaces() const

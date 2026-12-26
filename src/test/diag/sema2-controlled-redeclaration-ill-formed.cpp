@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [basic.scope.block]/3, a controlling statement's names
    redeclared in the outermost block of its controlled statement; on
    clang's lines and with its messages */

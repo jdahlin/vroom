@@ -1,5 +1,6 @@
 /* arm64 lowering of VIR: the ABI (AAPCS64, Apple's), the fixed operands of calls, parameters and returns, and the registers offered to the allocator. */
 
+#include "common/bytes.h"
 #include "common/indexed-table.h"
 #include <array>
 #include "common/literal.h"
@@ -165,8 +166,8 @@ VPRIV uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
                     al = piece;
                 else if (VIR_GROUP_ALIGN_LOG2(w1) >= 4 || piece == 16)
                     al = 16;
-                s = static_cast<int32_t>((static_cast<uint32_t>(s) + al - 1) &
-                                         ~(al - 1));
+                s = static_cast<int32_t>(
+                    common::align_up_power(static_cast<uint32_t>(s), al));
                 for (uint32_t j = 0; j < n; j++)
                     put(A64VirArgument{
                         .reg = vir::VirRegisterNone,
@@ -191,8 +192,8 @@ VPRIV uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
             }
             if (in_registers)
                 ngr = 8;
-            s = static_cast<int32_t>((static_cast<uint32_t>(s) + al - 1) &
-                                     ~(al - 1));
+            s = static_cast<int32_t>(
+                common::align_up_power(static_cast<uint32_t>(s), al));
             for (uint32_t j = 0; j < n; j++) {
                 put(A64VirArgument{
                     .reg = vir::VirRegisterNone, .size = 8, .stack_offset = s});
@@ -223,8 +224,8 @@ VPRIV uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
                 al = 8;
             }
 
-            s = static_cast<int32_t>((static_cast<uint32_t>(s) + al - 1) &
-                                     ~(al - 1));
+            s = static_cast<int32_t>(
+                common::align_up_power(static_cast<uint32_t>(s), al));
             a.stack_offset = s;
             uint8_t selected = 0;
             if (al == 8 || al == 16) {

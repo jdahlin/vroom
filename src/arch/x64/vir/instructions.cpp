@@ -1,4 +1,6 @@
 /* x86-64 lowering of VIR: one instruction. */
+#include "common/bytes.h"
+#include "common/literal.h"
 #include "common/indexed-table.h"
 #include <array>
 #include <bit>
@@ -301,6 +303,30 @@ static void x64_vir_frame_lower(X64VirContext *context, const vir::Insn *i,
         x64_record_emit_three_registers(e, X64OpFrameaddr, 8, d,
                                         X64RegisterNone, X64RegisterNone);
     }
+}
+
+/* result = the number of operand's bit that `scan` (bsf, bsr) finds, or
+   `none` for an operand of 0, whose result the scan leaves undefined, with
+   the flag z set */
+static void x64_vir_bit_scan(X64VirContext *context, const vir::Insn &in,
+                             uint8_t scan, int none, int result, int operand)
+{
+    CodegenContext *e = context->context;
+    const int size = x64_vir_type_size(in.type);
+
+    if (in.flags & vir::VirInsnFlagNz) {
+        x64_record_emit_three_registers(e, scan, size, result, operand,
+                                        X64RegisterNone);
+        return;
+    }
+    const int found = context->general_temporary;
+    x64_record_emit_three_registers(e, scan, size, found, operand,
+                                    X64RegisterNone);
+    x64_record_emit_three_registers(e, X64OpMovi, 4, result, X64RegisterNone,
+                                    X64RegisterNone)
+        ->immediate = none;
+    x64_record_emit_three_registers(e, X64OpCmov, size, result, result, found)
+        ->condition = X64ConditionNe;
 }
 
 /* setjmp: rbp, the resume address and rsp to the buffer at a (x64_setjmp's layout); 0 in d,
@@ -1852,7 +1878,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         Landingpad: /* (its mark is the block's first: x64_vir_landing_pad_enter) */
         return;
     case vir::Op::Resume: { /* _Unwind_Resume(exception) */
-        cc::Context *c2 = e->compile_context;
+        cc::Unit *c2 = e->compile_context;
         uint32_t ref =
             CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, c2->eh_resume_sym);
 
@@ -1890,6 +1916,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         bool callms = vir::signature_is_ms(context->function->extra[i->b]);
         int total = 0, nf = 0;
         bool stacked = false; /* (an argument on the stack) */
+        bool late = false;    /* (one in memory whose place is a register) */
         X64Arguments counted(context->function, i->b, callms);
         for (uint32_t k = 0; k < ng; k++) {
             X64Argument argument = counted.next();
@@ -1908,8 +1935,11 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                             ->insns[context->function->extra[i->c + 1 + k]]
                             .type));
                 total = argument.stack - 16 + word_bytes;
-            } else if (VIR_REGISTER_CLASS(argument.reg))
-                nf++;
+            } else {
+                late = late || k + 1 >= VIR_REGISTER_CONSTRAINT_MAX;
+                if (VIR_REGISTER_CLASS(argument.reg))
+                    nf++;
+            }
         }
         if (callms && total < 32)
             total = 32; /* the shadow space */
@@ -1917,7 +1947,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64::vir_stack_argument_alignment(context->function, i->b));
         if (callms)
             outgoing_align = 16;
-        total = (total + outgoing_align - 1) & -outgoing_align;
+        total = common::align_up_power(total, outgoing_align);
         /* (x86-64 System V and Windows x64: a musttail call jumps past the
            epilogue as clang's; stack arguments are staged below rsp and copied
            to the caller's own incoming argument slots at (%rbp + off)) */
@@ -1946,9 +1976,22 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             uint8_t r = p[k + 1];
             uint32_t bytes = argument.object_size;
             if (bytes) {
+                /* (past the constraint's operands: the record's address is in
+                   memory, read again before each part of the copy, which may
+                   take the one free register) */
+                bool reload =
+                    r == vir::VirRegisterNone &&
+                    context->function->insns[value].op != vir::Op::Slotaddr;
+                if (reload)
+                    r = static_cast<uint8_t>(context->general_temporary);
                 for (uint32_t pos = 0; pos < bytes;) {
                     uint32_t left = bytes - pos;
                     int width = 0;
+                    if (reload && value < context->function->constant_count)
+                        x64_vir_constant_materialize(context, r, value);
+                    else if (reload)
+                        x64_vir_slot_access(context, true, r,
+                                            context->allocation->slot[value]);
                     /* (-mgeneral-regs-only, -mno-sse: no vector register) */
                     if (left >= 16 && !x64_target_has_no_simd(e)) {
                         width = 16;
@@ -2053,11 +2096,11 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         /* the callee's own register, as clang's callq *%rax; r11 when al is set for a variadic
            call (the callee may be in rax) or for a tail call */
         int callee_register = R11;
-        if (indirect &&
+        if (indirect && !late &&
             !VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b]) &&
             !musttail && !sibling)
             callee_register = a;
-        else if (indirect &&
+        else if (indirect && !late &&
                  !VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b]) &&
                  !callms) {
             /* (a tail call: a register that the epilogue leaves alone; Windows' unwinder knows
@@ -2068,6 +2111,25 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_mov(e, callee_register, a);
         } else if (indirect)
             x64_mov(e, R11, a);
+        /* (last: nothing else is read from an argument's register now) */
+        X64Arguments loaded(context->function, i->b, callms);
+        /* (a constant may be built in the temporary, which can be r11, the
+           callee's now; rax is no argument's, and al is set below) */
+        int temporary = context->general_temporary;
+        context->general_temporary = Rax;
+        for (uint32_t k = 0; late && k < ng; k++) {
+            uint8_t r = loaded.next().reg;
+            if (k + 1 < VIR_REGISTER_CONSTRAINT_MAX ||
+                r == vir::VirRegisterNone)
+                continue;
+            uint32_t value = context->function->extra[i->c + 1 + k];
+            if (value < context->function->constant_count)
+                x64_vir_constant_materialize(context, r, value);
+            else
+                x64_vir_slot_access(context, true, r,
+                                    context->allocation->slot[value]);
+        }
+        context->general_temporary = temporary;
         if (callms &&
             VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b])) {
             X64Arguments arguments(context->function, i->b, true);
@@ -3387,20 +3449,13 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                                         X64RegisterNone);
         return;
     case vir::Op::Ctz:
-    case vir::Op::Clz: {
-        int selected_25 = 0;
-        if (i->op == vir::Op::Ctz) {
-            selected_25 = X64OpBsf;
-        } else {
-            selected_25 = X64OpBsr;
-        }
-        x64_record_emit_three_registers(e, selected_25, sz, d, a,
-                                        X64RegisterNone);
-    }
-        if (i->op == vir::Op::Clz)
-            x64_record_emit_three_registers(e, X64OpXori, 4, d, d,
-                                            X64RegisterNone)
-                ->immediate = sz * 8 - 1;
+        x64_vir_bit_scan(context, *i, X64OpBsf, sz * 8, d, a);
+        return;
+    case vir::Op::Clz:
+        /* (the bit's distance from the top: 2n-1 ^ n-1 is n) */
+        x64_vir_bit_scan(context, *i, X64OpBsr, sz * 16 - 1, d, a);
+        x64_record_emit_three_registers(e, X64OpXori, 4, d, d, X64RegisterNone)
+            ->immediate = sz * 8 - 1;
         return;
     case vir::Op::Longjmp: { /* (the buffer as x64_longjmp reads it) */
         CodegenLvalue b0 = {.kind = CodegenLvalueRegister,

@@ -12,53 +12,26 @@
 namespace ld
 {
 
-static const char *xstr_entry_name(const void *entries, uint32_t index,
-                                   uint32_t *length)
-{
-    const auto *ctx = static_cast<const struct ld::Context *>(entries);
-    const char *s = ctx->dyn.xstr.v + ctx->dyn.xstr_offsets.v[index];
-
-    *length = static_cast<uint32_t>(strlen(s));
-    return s;
-}
-
 /* a string's offset in .dynstr, each string once (as lld dedups) */
 VPRIV uint32_t xstr_add(ld::Context *ctx, const char *str)
 {
     auto n = static_cast<uint32_t>(strlen(str));
-    uint32_t hash = common::hash_string(str, n);
-    uint32_t found = common::string_index_find_hashed(
-        &ctx->dyn.xstr_index, ctx, xstr_entry_name, str, n, hash);
+    auto [o, added] = ctx->dyn.xstr_index.try_emplace(
+        common::hash_string(str, n), ctx->dyn.xstr.size(),
+        [&](uint32_t at) { return !strcmp(ctx->dyn.xstr.data() + at, str); });
 
-    if (found != VSTRING_INDEX_NONE)
-        return ctx->dyn.xstr_offsets.v[found];
-    uint32_t o = ctx->dyn.xstr.n;
+    if (!added)
+        return o;
 
     /* the name and its NUL appended at once (a push per byte was most of .dynstr's
        39 MB for V8's mksnapshot) */
-    if (ctx->dyn.xstr.n + n + 1 > ctx->dyn.xstr.cap) {
-        uint32_t cap = ctx->dyn.xstr.cap;
-        if (!cap)
-            cap = 8;
-        while (cap < ctx->dyn.xstr.n + n + 1)
-            cap *= 2;
-        char *grown = static_cast<char *>(ld::region_alloc(cap));
-        if (ctx->dyn.xstr.n)
-            memcpy(grown, ctx->dyn.xstr.v, ctx->dyn.xstr.n);
-        ctx->dyn.xstr.v = grown;
-        ctx->dyn.xstr.cap = cap;
-    }
-    memcpy(ctx->dyn.xstr.v + ctx->dyn.xstr.n, str, static_cast<size_t>(n) + 1);
-    ctx->dyn.xstr.n += n + 1;
-    VVEC_PUSH(ctx->dyn.xstr_offsets, o, ld::region_alloc);
-    common::string_index_add_hashed(&ctx->dyn.xstr_index, ctx, xstr_entry_name,
-                                    ctx->dyn.xstr_offsets.n - 1, hash);
+    memcpy(ctx->dyn.xstr.extend(size_t{n} + 1), str, size_t{n} + 1);
     return o;
 }
 
 VPRIV const ld::ElfSymbol *g_dsosym(ld::Context *ctx, const ld::GlobalSymbol *s)
 {
-    return &ctx->dso.dsos.v[s->dso1 - 1]->dsym[s->dsym];
+    return &ctx->dso.dsos[s->dso1 - 1]->dsym[s->dsym];
 }
 
 VPRIV uint32_t dyn_reloc_type(ld::Context *ctx, ld::DynRelocKind kind)
@@ -120,7 +93,7 @@ VPRIV uint64_t dyn_plt_offset(ld::Context *ctx, uint32_t index)
 
 VPRIV uint32_t dyn_plt_count(ld::Context *ctx)
 {
-    return ctx->dyn.plts.n + ctx->dyn.ifuncs.n;
+    return ctx->dyn.plts.size() + ctx->dyn.ifuncs.size();
 }
 
 VPRIV uint64_t dyn_plt_size(ld::Context *ctx, uint32_t count)
@@ -145,18 +118,18 @@ VPRIV void dyn_add_sections(ld::Context *ctx)
         ctx->dyn.interp_isec = ld::input_section_create(
             ctx, ".interp", ld::LdSectionKindInterpreter, ld::ShtProgbits,
             ld::ShfAlloc, 1);
-        ctx->inputs.sections.v[ctx->dyn.interp_isec].data = d;
-        ctx->inputs.sections.v[ctx->dyn.interp_isec].size = n;
+        ctx->inputs.sections[ctx->dyn.interp_isec].data = d;
+        ctx->inputs.sections[ctx->dyn.interp_isec].size = n;
     }
     ctx->output.dynsym_section = ld::input_section_create(
         ctx, ".dynsym", ld::LdSectionKindDynamicSymbols, ld::ShtDynsym,
         ld::ShfAlloc, 8);
-    ctx->inputs.sections.v[ctx->output.dynsym_section].entry_size =
+    ctx->inputs.sections[ctx->output.dynsym_section].entry_size =
         sizeof(ld::ElfSymbol);
     ctx->output.versym_section = ld::input_section_create(
         ctx, ".gnu.version", ld::LdSectionKindSymbolVersions,
         0x6fffffffu /* SHT_GNU_versym */, ld::ShfAlloc, 2);
-    ctx->inputs.sections.v[ctx->output.versym_section].entry_size = 2;
+    ctx->inputs.sections[ctx->output.versym_section].entry_size = 2;
     ctx->dyn.verneed_isec = ld::input_section_create(
         ctx, ".gnu.version_r", ld::LdSectionKindVersionRequirements,
         0x6ffffffeu, ld::ShfAlloc, 4);
@@ -169,19 +142,19 @@ VPRIV void dyn_add_sections(ld::Context *ctx)
         0x6ffffff6u /* SHT_GNU_HASH */, ld::ShfAlloc, 8);
     ctx->output.hash_section = ld::input_section_create(
         ctx, ".hash", ld::LdSectionKindHashTable, ld::ShtHash, ld::ShfAlloc, 4);
-    ctx->inputs.sections.v[ctx->output.hash_section].entry_size = 4;
+    ctx->inputs.sections[ctx->output.hash_section].entry_size = 4;
     ctx->output.dynstr_section = ld::input_section_create(
         ctx, ".dynstr", ld::LdSectionKindDynamicStrings, ld::ShtStrtab,
         ld::ShfAlloc, 1);
     ctx->output.rela_dyn_section = ld::input_section_create(
         ctx, ".rela.dyn", ld::LdSectionKindDynamicRelocations, ld::ShtRela,
         ld::ShfAlloc, 8);
-    ctx->inputs.sections.v[ctx->output.rela_dyn_section].entry_size =
+    ctx->inputs.sections[ctx->output.rela_dyn_section].entry_size =
         sizeof(ld::ElfRela);
     ctx->dyn.relaplt_isec = ld::input_section_create(
         ctx, ".rela.plt", ld::LdSectionKindPltRelocations, ld::ShtRela,
         ld::ShfAlloc, 8);
-    ctx->inputs.sections.v[ctx->dyn.relaplt_isec].entry_size =
+    ctx->inputs.sections[ctx->dyn.relaplt_isec].entry_size =
         sizeof(ld::ElfRela);
     ctx->dyn.plt_isec = ld::input_section_create(
         ctx, ".plt", ld::LdSectionKindPlt, ld::ShtProgbits,
@@ -189,7 +162,7 @@ VPRIV void dyn_add_sections(ld::Context *ctx)
     ctx->output.dynamic_section = ld::input_section_create(
         ctx, ".dynamic", ld::LdSectionKindDynamic, ld::ShtDynamic,
         ld::ShfAlloc | ld::ShfWrite, 8);
-    ctx->inputs.sections.v[ctx->output.dynamic_section].entry_size = 16;
+    ctx->inputs.sections[ctx->output.dynamic_section].entry_size = 16;
     ctx->dyn.copy_isec =
         ld::input_section_create(ctx, ".bss", ld::LdSectionKindNormal,
                                  ld::ShtNobits, ld::ShfAlloc | ld::ShfWrite, 1);
@@ -227,7 +200,7 @@ VPRIV void dyn_add_gotplt(ld::Context *ctx)
         ctx->dyn.relaplt_isec = ld::input_section_create(
             ctx, ".rela.iplt", ld::LdSectionKindPltRelocations, ld::ShtRela,
             ld::ShfAlloc, 8);
-        ctx->inputs.sections.v[ctx->dyn.relaplt_isec].entry_size =
+        ctx->inputs.sections[ctx->dyn.relaplt_isec].entry_size =
             sizeof(ld::ElfRela);
     }
 }
@@ -294,7 +267,7 @@ VPRIV void define_reserved(ld::Context *ctx)
 VPRIV uint32_t osec_named(ld::Context *ctx, const char *n)
 {
     for (auto output_section : ctx->layout.output_sections)
-        if (!strcmp(ctx->script.sections.v[output_section].name, n))
+        if (!strcmp(ctx->script.sections[output_section].name, n))
             return output_section;
     return LD_NONE;
 }
@@ -307,7 +280,7 @@ VPRIV void patch_reserved(ld::Context *ctx)
     bool have_bss = false;
 
     for (auto output_section : ctx->layout.output_sections) {
-        ld::OutputSection *os = &ctx->script.sections.v[output_section];
+        ld::OutputSection *os = &ctx->script.sections[output_section];
 
         if (!(os->flags & ld::ShfAlloc))
             continue;
@@ -327,7 +300,7 @@ VPRIV void patch_reserved(ld::Context *ctx)
     }
     if (first == LD_NONE)
         return;
-    uint64_t base = ctx->script.sections.v[first].address;
+    uint64_t base = ctx->script.sections[first].address;
 
     for (uint32_t i = 0; i < NRESERVED; i++) {
         if (ctx->dyn.reserved_g[i] == LD_NONE)
@@ -361,15 +334,15 @@ VPRIV void patch_reserved(ld::Context *ctx)
             uint32_t o = ld::osec_named(ctx, sn.data());
 
             if (o != LD_NONE)
-                v = ctx->script.sections.v[o].address +
-                    (strstr(n, "_end") ? ctx->script.sections.v[o].size : 0);
+                v = ctx->script.sections[o].address +
+                    (strstr(n, "_end") ? ctx->script.sections[o].size : 0);
         } else if (i <= 10) {
             v = base; /* no .rela.iplt: empty */
             if (!ctx->dyn.dynexe && ctx->dyn.relaplt_isec != LD_NONE &&
                 ld::input_section_is_live(ctx, ctx->dyn.relaplt_isec)) {
                 v = ld::input_section_address(ctx, ctx->dyn.relaplt_isec, 0);
                 if (i == 10)
-                    v += ctx->inputs.sections.v[ctx->dyn.relaplt_isec].size;
+                    v += ctx->inputs.sections[ctx->dyn.relaplt_isec].size;
             }
         } else if (i <= 12)
             v = etext;
@@ -624,7 +597,7 @@ static void dyn_sort_key(void *arg, size_t i)
 
 static void dyn_symbols_sort(ld::Context *ctx, uint32_t first, uint32_t n)
 {
-    uint32_t *a = ctx->dyn.xdsyms.v + first;
+    uint32_t *a = ctx->dyn.xdsyms.data() + first;
     auto *keys = static_cast<uint64_t *>(
         ld::region_alloc(static_cast<size_t>(n) * sizeof(uint64_t)));
     DynSortKeys k = {.ctx = ctx, .symbols = a, .keys = keys};
@@ -639,15 +612,10 @@ VPRIV void drop_isec(ld::Context *ctx, uint32_t si)
     if (si == LD_NONE || !ld::input_section_is_live(ctx, si))
         return;
     ld::InputSectionDescription *d =
-        &ctx->script.input_descriptions
-             .v[ctx->inputs.sections.v[si].input_description];
-    uint32_t w = 0;
-
-    for (auto section : d->sections)
-        if (section != si)
-            d->sections.v[w++] = section;
-    d->sections.n = w;
-    ctx->inputs.sections.v[si].output_section = LD_NONE;
+        &ctx->script
+             .input_descriptions[ctx->inputs.sections[si].input_description];
+    erase(d->sections, si);
+    ctx->inputs.sections[si].output_section = LD_NONE;
 }
 
 /* the imported symbols that became local definitions (copies, canonical PLTs): before the .got is counted */
@@ -660,7 +628,7 @@ VPRIV void dyn_localize(ld::Context *ctx)
     uint32_t calign = 1;
 
     /* (in symbol table order: ids depend on the threads' interning order) */
-    ctx->dyn.plts.n = 0;
+    ctx->dyn.plts.clear();
     for (auto entry : ctx->symbols.order) {
         uint32_t g = entry;
         ld::GlobalSymbol *s = &ctx->symbols.globals[g];
@@ -669,12 +637,12 @@ VPRIV void dyn_localize(ld::Context *ctx)
             !ld::symbol_is_preemptible(ctx, s))
             continue;
         if (s->needplt) {
-            s->pltidx = ctx->dyn.plts.n;
-            VVEC_PUSH(ctx->dyn.plts, g, ld::region_alloc);
+            s->pltidx = ctx->dyn.plts.size();
+            ctx->dyn.plts.push_back(g);
         }
     }
-    for (uint32_t i = 0, n0 = ctx->symbols.order.n; i < n0; i++) {
-        uint32_t g = ctx->symbols.order.v[i];
+    for (uint32_t i = 0, n0 = ctx->symbols.order.size(); i < n0; i++) {
+        uint32_t g = ctx->symbols.order[i];
         ld::GlobalSymbol *s = &ctx->symbols.globals[g];
 
         if (!s->dso1 || s->state != ld::LdSymbolStateUndefined)
@@ -702,12 +670,12 @@ VPRIV void dyn_localize(ld::Context *ctx)
             }
 
             a = std::min<uint32_t>(a, 32);
-            coff = ld::value_align_up(coff, a);
+            coff = valign_up(coff, a);
             common::keep_max(calign, a);
             /* the same object under other names (environ, __environ): one copy, all of them
 			 * exported (the shared object's own references bind to the copy) */
             {
-                const ld::Dso *so = ctx->dso.dsos.v[s->dso1 - 1];
+                const ld::Dso *so = ctx->dso.dsos[s->dso1 - 1];
 
                 for (uint32_t k = 1; k < so->ndsym; k++) {
                     const ld::ElfSymbol *z = &so->dsym[k];
@@ -725,7 +693,7 @@ VPRIV void dyn_localize(ld::Context *ctx)
                         continue; /* defined here, or imported: handled below */
                     if (h == LD_NONE) {
                         h = ld::global_name_intern(ctx, an);
-                        VVEC_PUSH(ctx->symbols.order, h, ld::region_alloc);
+                        ctx->symbols.order.push_back(h);
                         ng = std::atomic_load(&ctx->symbols.count);
                     }
                     ld::GlobalSymbol *q = &ctx->symbols.globals[h];
@@ -794,15 +762,15 @@ VPRIV void dyn_localize(ld::Context *ctx)
         s->visibility = ld::StvDefault;
         s->object = LD_NONE;
     }
-    ctx->inputs.sections.v[ctx->dyn.copy_isec].size = coff;
-    ctx->inputs.sections.v[ctx->dyn.copy_isec].alignment = calign;
+    ctx->inputs.sections[ctx->dyn.copy_isec].size = coff;
+    ctx->inputs.sections[ctx->dyn.copy_isec].alignment = calign;
 }
 
 static void dyn_name_hash(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
     ctx->dyn.xhash[i] =
-        ld::symbol_name_gnu_hash(ld::global_name(ctx, ctx->dyn.xdsyms.v[i]));
+        ld::symbol_name_gnu_hash(ld::global_name(ctx, ctx->dyn.xdsyms[i]));
 }
 
 /* --dynamic-list: matched[g] = 1 for the definitions its names (globs) match */
@@ -810,12 +778,12 @@ VPRIV void dynamic_list_match(ld::Context *ctx, uint8_t *matched)
 {
     ld::PatternSubject subject{};
     for (uint32_t v = ctx->script.dynamic_list_first;
-         v < ctx->script.version_nodes.n; v++)
+         v < ctx->script.version_nodes.size(); v++)
         for (uint32_t g : ctx->symbols.order) {
             if (ctx->symbols.globals[g].state != ld::LdSymbolStateObject)
                 continue;
             ld::pattern_subject_set(&subject, ld::global_name(ctx, g));
-            for (const auto &pattern : ctx->script.version_nodes.v[v].patterns)
+            for (const auto &pattern : ctx->script.version_nodes[v].patterns)
                 if (ld::name_pattern_match(pattern, &subject)) {
                     matched[g] = 1;
                     break;
@@ -833,8 +801,8 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
     /* exported definitions: -E, or named by a shared object's undefined symbol */
     ctx->dyn.xexport = static_cast<uint8_t *>(ld::region_alloc(ng + 1));
     memset(ctx->dyn.xexport, 0, ng + 1);
-    for (uint32_t d = 0; d < ctx->dso.dsos.n; d++) {
-        const ld::Dso *so = ctx->dso.dsos.v[d];
+    for (uint32_t d = 0; d < ctx->dso.dsos.size(); d++) {
+        const ld::Dso *so = ctx->dso.dsos[d];
 
         for (uint32_t k = 1; k < so->ndsym; k++)
             if (so->dsym[k].st_shndx == ld::ShnUndef) {
@@ -849,19 +817,19 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
     }
     ld::dynamic_list_match(ctx, ctx->dyn.xexport);
     /* .dynsym: imported (undefined), then the hashed definitions by .gnu.hash bucket */
-    ctx->dyn.xdsyms.n = 0;
+    ctx->dyn.xdsyms.clear();
     uint32_t nund = 0;
 
-    for (uint32_t i = 0; i < ctx->symbols.order.n; i++) {
-        uint32_t g = ctx->symbols.order.v[i];
+    for (uint32_t i = 0; i < ctx->symbols.order.size(); i++) {
+        uint32_t g = ctx->symbols.order[i];
         ld::GlobalSymbol *s = &ctx->symbols.globals[g];
 
         if ((s->dso1 || (ctx->dyn.shlib && s->visibility == ld::StvDefault)) &&
             s->state == ld::LdSymbolStateUndefined && !s->reference_dropped &&
             ld::global_symbol_is_referenced(ctx, g))
-            VVEC_PUSH(ctx->dyn.xdsyms, g, ld::region_alloc);
+            ctx->dyn.xdsyms.push_back(g);
     }
-    nund = ctx->dyn.xdsyms.n;
+    nund = ctx->dyn.xdsyms.size();
     for (auto entry : ctx->symbols.order) {
         uint32_t g = entry;
         ld::GlobalSymbol *s = &ctx->symbols.globals[g];
@@ -874,9 +842,9 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
                     s->binding != ld::StbLocal && s->version != 0);
 
         if (def)
-            VVEC_PUSH(ctx->dyn.xdsyms, g, ld::region_alloc);
+            ctx->dyn.xdsyms.push_back(g);
     }
-    uint32_t n = ctx->dyn.xdsyms.n, nh = n - nund;
+    uint32_t n = ctx->dyn.xdsyms.size(), nh = n - nund;
 
     if (nh / 4 > 1) {
         ctx->dyn.xgh_nb = nh / 4;
@@ -889,13 +857,11 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
     if (nh)
         dyn_symbols_sort(ctx, nund, nh);
     ctx->dyn.xsymndx = nund + 1;
-    ctx->dyn.xstr.n = 0;
-    ctx->dyn.xstr_offsets.n = 0;
-    common::string_index_free(&ctx->dyn.xstr_index);
+    ctx->dyn.xstr.clear();
+    ctx->dyn.xstr_index.clear();
     /* every .dynsym name, the sonames and versions besides: sized once */
-    common::string_index_reserve(&ctx->dyn.xstr_index, ctx, xstr_entry_name,
-                                 n + ctx->dso.dsos.n + 64);
-    VVEC_PUSH(ctx->dyn.xstr, 0, ld::region_alloc);
+    ctx->dyn.xstr_index.reserve(n + ctx->dso.dsos.size() + 64);
+    ctx->dyn.xstr.push_back(0);
     ctx->dyn.xname =
         static_cast<uint32_t *>(ld::region_alloc((n + 1) * sizeof(uint32_t)));
     ctx->dyn.xhash =
@@ -903,20 +869,20 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
     ctx->dyn.xver =
         static_cast<uint16_t *>(ld::region_alloc((n + 1) * sizeof(uint16_t)));
     /* DT_NEEDED: every shared object, an --as-ctx->dyn.needed one only when used */
-    ctx->dyn.needed.n = 0;
-    for (uint32_t d = 0; d < ctx->dso.dsos.n; d++)
-        if (!ctx->dso.dsos.v[d]->as_needed ||
-            std::atomic_load(&ctx->dso.dsos.v[d]->used)) {
-            uint32_t name = ld::xstr_add(ctx, ctx->dso.dsos.v[d]->soname);
+    ctx->dyn.needed.clear();
+    for (uint32_t d = 0; d < ctx->dso.dsos.size(); d++)
+        if (!ctx->dso.dsos[d]->as_needed ||
+            std::atomic_load(&ctx->dso.dsos[d]->used)) {
+            uint32_t name = ld::xstr_add(ctx, ctx->dso.dsos[d]->soname);
             bool listed = false;
 
             /* one DT_NEEDED a soname, however often it was named */
-            for (uint32_t k = 0; k < ctx->dyn.needed.n && !listed; k++)
-                listed = ctx->dyn.needed.v[k] == name;
+            for (uint32_t k = 0; k < ctx->dyn.needed.size() && !listed; k++)
+                listed = ctx->dyn.needed[k] == name;
             if (!listed)
-                VVEC_PUSH(ctx->dyn.needed, name, ld::region_alloc);
+                ctx->dyn.needed.push_back(name);
         }
-    ctx->dyn.needvers.n = 0;
+    ctx->dyn.needvers.clear();
     ctx->dyn.nverneed = 0;
     /* (version indexes: this library's definitions first, then the needed) */
     uint32_t own_versions = 0;
@@ -928,7 +894,7 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
     ld::parallel_for(n, dyn_name_hash, ctx);
 
     for (uint32_t i = 0; i < n; i++) {
-        uint32_t g = ctx->dyn.xdsyms.v[i];
+        uint32_t g = ctx->dyn.xdsyms[i];
         ld::GlobalSymbol *s = &ctx->symbols.globals[g];
 
         s->dynamic_index = i + 1;
@@ -939,7 +905,7 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
             ctx->dyn.xver[i] = s->version;
         if (!s->dso1)
             continue;
-        const ld::Dso *so = ctx->dso.dsos.v[s->dso1 - 1];
+        const ld::Dso *so = ctx->dso.dsos[s->dso1 - 1];
         const char *vn = ld::dso_vername(so, s->dsym);
 
         if (!vn)
@@ -947,34 +913,33 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
         /* one Vernaux per (file, version) */
         uint32_t k = 0;
 
-        for (k = 0; k < ctx->dyn.needvers.n; k++)
-            if (ctx->dyn.needvers.v[k].dso == s->dso1 - 1 &&
-                !strcmp(ctx->dyn.xstr.v + ctx->dyn.needvers.v[k].name, vn))
+        for (k = 0; k < ctx->dyn.needvers.size(); k++)
+            if (ctx->dyn.needvers[k].dso == s->dso1 - 1 &&
+                !strcmp(ctx->dyn.xstr.data() + ctx->dyn.needvers[k].name, vn))
                 break;
-        if (k == ctx->dyn.needvers.n) {
+        if (k == ctx->dyn.needvers.size()) {
             ld::NeedVer nv = {.dso = s->dso1 - 1,
                               .name = ld::xstr_add(ctx, vn),
                               .hash = ld::symbol_name_elf_hash(vn),
                               .other = nextver++};
-            uint32_t at = ctx->dyn.needvers.n;
+            uint32_t at = ctx->dyn.needvers.size();
 
-            VVEC_PUSH(ctx->dyn.needvers, nv, ld::region_alloc);
+            ctx->dyn.needvers.push_back(nv);
             /* keep the entries of one file together (sorted insertion by dso) */
-            while (at > 0 && ctx->dyn.needvers.v[at - 1].dso > nv.dso) {
-                ctx->dyn.needvers.v[at] = ctx->dyn.needvers.v[at - 1];
+            while (at > 0 && ctx->dyn.needvers[at - 1].dso > nv.dso) {
+                ctx->dyn.needvers[at] = ctx->dyn.needvers[at - 1];
                 at--;
             }
-            ctx->dyn.needvers.v[at] = nv;
+            ctx->dyn.needvers[at] = nv;
             k = at;
         }
-        ctx->dyn.xver[i] = ctx->dyn.needvers.v[k].other;
+        ctx->dyn.xver[i] = ctx->dyn.needvers[k].other;
     }
-    for (uint32_t k = 0; k < ctx->dyn.needvers.n; k++)
-        if (!k ||
-            ctx->dyn.needvers.v[k].dso != ctx->dyn.needvers.v[k - 1].dso) {
+    for (uint32_t k = 0; k < ctx->dyn.needvers.size(); k++)
+        if (!k || ctx->dyn.needvers[k].dso != ctx->dyn.needvers[k - 1].dso) {
             ctx->dyn.nverneed++;
-            (void)ld::xstr_add(
-                ctx, ctx->dso.dsos.v[ctx->dyn.needvers.v[k].dso]->soname);
+            (void)ld::xstr_add(ctx,
+                               ctx->dso.dsos[ctx->dyn.needvers[k].dso]->soname);
         }
     if (ctx->dyn.shlib) {
         const char *soname = ctx->options.output_path;
@@ -986,11 +951,12 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
             ctx->dynamic.version_name_offsets =
                 static_cast<uint32_t *>(ld::region_alloc(
                     ctx->script.version_definition_count * sizeof(uint32_t)));
-            for (uint32_t v = 0, k = 0; v < ctx->script.version_nodes.n; v++)
-                if (*ctx->script.version_nodes.v[v].name)
+            for (uint32_t v = 0, k = 0; v < ctx->script.version_nodes.size();
+                 v++)
+                if (*ctx->script.version_nodes[v].name)
                     ctx->dynamic.version_name_offsets[k++] =
-                        ld::xstr_add(ctx, ctx->script.version_nodes.v[v].name);
-            ctx->inputs.sections.v[ctx->output.verdef_section].size =
+                        ld::xstr_add(ctx, ctx->script.version_nodes[v].name);
+            ctx->inputs.sections[ctx->output.verdef_section].size =
                 static_cast<uint64_t>(ctx->script.version_definition_count +
                                       1) *
                 28;
@@ -1009,54 +975,55 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
     ctx->dyn.rpath = 0;
     if (ctx->options.rpath)
         ctx->dyn.rpath = ld::xstr_add(ctx, ctx->options.rpath);
-    ctx->dyn.nxdyn = ctx->dyn.needed.n + (ctx->options.rpath != nullptr) +
+    ctx->dyn.nxdyn = ctx->dyn.needed.size() + (ctx->options.rpath != nullptr) +
                      1 /* DEBUG */ + 3 /* RELA */ + 4 /* PLT */ +
                      4 /* SYMTAB.. */ + 2 /* hashes */ + 3 /* versions */ +
                      (init ? 1 : 0) + (fini ? 1 : 0) +
                      6 /* (pre)init/fini arrays */ + 2 /* FLAGS, FLAGS_1 */ +
                      1 /* NULL */ + 3 /* SONAME, VERDEF, VERDEFNUM */;
 
-    ctx->inputs.sections.v[ctx->output.dynsym_section].size =
+    ctx->inputs.sections[ctx->output.dynsym_section].size =
         static_cast<uint64_t>(n + 1) * sizeof(ld::ElfSymbol);
-    ctx->inputs.sections.v[ctx->output.versym_section].size =
+    ctx->inputs.sections[ctx->output.versym_section].size =
         static_cast<uint64_t>(n + 1) * 2;
-    ctx->inputs.sections.v[ctx->dyn.verneed_isec].size =
+    ctx->inputs.sections[ctx->dyn.verneed_isec].size =
         static_cast<uint64_t>(ctx->dyn.nverneed) * 16 +
-        static_cast<uint64_t>(ctx->dyn.needvers.n) * 16;
-    ctx->inputs.sections.v[ctx->output.hash_section].size =
+        static_cast<uint64_t>(ctx->dyn.needvers.size()) * 16;
+    ctx->inputs.sections[ctx->output.hash_section].size =
         static_cast<uint64_t>(2 + 2 * (n + 1)) * 4;
-    ctx->inputs.sections.v[ctx->output.gnu_hash_section].size =
+    ctx->inputs.sections[ctx->output.gnu_hash_section].size =
         16 + static_cast<uint64_t>(ctx->dyn.xgh_mw) * 8 +
         static_cast<uint64_t>(ctx->dyn.xgh_nb) * 4 +
         static_cast<uint64_t>(nh) * 4;
-    ctx->inputs.sections.v[ctx->output.dynstr_section].size = ctx->dyn.xstr.n;
-    ctx->inputs.sections.v[ctx->dyn.relaplt_isec].size =
+    ctx->inputs.sections[ctx->output.dynstr_section].size =
+        ctx->dyn.xstr.size();
+    ctx->inputs.sections[ctx->dyn.relaplt_isec].size =
         static_cast<uint64_t>(ld::dyn_plt_count(ctx)) * sizeof(ld::ElfRela);
-    ctx->inputs.sections.v[ctx->dyn.plt_isec].size =
+    ctx->inputs.sections[ctx->dyn.plt_isec].size =
         ld::dyn_plt_size(ctx, ld::dyn_plt_count(ctx));
-    ctx->inputs.sections.v[ctx->dyn.gotplt_isec].size =
+    ctx->inputs.sections[ctx->dyn.gotplt_isec].size =
         8 * (3 + static_cast<uint64_t>(ld::dyn_plt_count(ctx)));
-    ctx->inputs.sections.v[ctx->output.dynamic_section].size =
+    ctx->inputs.sections[ctx->output.dynamic_section].size =
         static_cast<uint64_t>(ctx->dyn.nxdyn) * 16;
     /* copy relocations go in .rela.dyn with the copy section's address */
     uint32_t nc = 0;
 
-    for (auto entry : common::vspan(ctx->dyn.xdsyms.v, n))
+    for (auto entry : common::vspan(ctx->dyn.xdsyms.data(), n))
         if (ctx->symbols.globals[entry].needcopy == 1 &&
             ctx->symbols.globals[entry].state == ld::LdSymbolStateScript)
             nc++;
-    ctx->inputs.sections.v[ctx->dyn.copy_isec].dynamic_relocation_count = nc;
+    ctx->inputs.sections[ctx->dyn.copy_isec].dynamic_relocation_count = nc;
     if (!ld::dyn_plt_count(ctx)) {
         ld::drop_isec(ctx, ctx->dyn.plt_isec);
         ld::drop_isec(ctx, ctx->dyn.relaplt_isec);
     }
-    if (!ctx->dyn.needvers.n) {
+    if (ctx->dyn.needvers.empty()) {
         ld::drop_isec(ctx, ctx->dyn.verneed_isec);
         /* (the indices of versions there are none of: ld.so crashes on them) */
         if (!ctx->dyn.shlib || !ctx->script.version_definition_count)
             ld::drop_isec(ctx, ctx->output.versym_section);
     }
-    if (!ctx->inputs.sections.v[ctx->dyn.copy_isec].size)
+    if (!ctx->inputs.sections[ctx->dyn.copy_isec].size)
         ld::drop_isec(ctx, ctx->dyn.copy_isec);
 }
 
@@ -1065,67 +1032,77 @@ VPRIV void dyn_shdrs(ld::Context *ctx)
 {
     if (!ctx->dyn.dynexe)
         return;
-    uint32_t ds = ctx->script.sections
-                      .v[ld::input_section_output_section(
+    uint32_t ds = ctx->script
+                      .sections[ld::input_section_output_section(
                           ctx, ctx->output.dynsym_section)]
                       .section_header_index,
-             dstr = ctx->script.sections
-                        .v[ld::input_section_output_section(
+             dstr = ctx->script
+                        .sections[ld::input_section_output_section(
                             ctx, ctx->output.dynstr_section)]
                         .section_header_index;
 
-    ctx->script.sections
-        .v[ld::input_section_output_section(ctx, ctx->output.dynsym_section)]
+    ctx->script
+        .sections[ld::input_section_output_section(ctx,
+                                                   ctx->output.dynsym_section)]
         .link = dstr;
-    ctx->script.sections
-        .v[ld::input_section_output_section(ctx, ctx->output.dynsym_section)]
+    ctx->script
+        .sections[ld::input_section_output_section(ctx,
+                                                   ctx->output.dynsym_section)]
         .info = 1;
-    ctx->script.sections
-        .v[ld::input_section_output_section(ctx, ctx->output.hash_section)]
+    ctx->script
+        .sections[ld::input_section_output_section(ctx,
+                                                   ctx->output.hash_section)]
         .link = ds;
-    ctx->script.sections
-        .v[ld::input_section_output_section(ctx, ctx->output.gnu_hash_section)]
+    ctx->script
+        .sections[ld::input_section_output_section(
+            ctx, ctx->output.gnu_hash_section)]
         .link = ds;
     if (ld::input_section_is_live(ctx, ctx->output.versym_section))
-        ctx->script.sections
-            .v[ld::input_section_output_section(ctx,
-                                                ctx->output.versym_section)]
+        ctx->script
+            .sections[ld::input_section_output_section(
+                ctx, ctx->output.versym_section)]
             .link = ds;
     if (ctx->dyn.shlib && ctx->script.version_definition_count) {
         ld::OutputSection *os =
-            &ctx->script.sections.v[ld::input_section_output_section(
+            &ctx->script.sections[ld::input_section_output_section(
                 ctx, ctx->output.verdef_section)];
         os->link = dstr;
         os->info = ctx->script.version_definition_count + 1;
     }
     if (ld::input_section_is_live(ctx, ctx->dyn.verneed_isec)) {
-        ctx->script.sections
-            .v[ld::input_section_output_section(ctx, ctx->dyn.verneed_isec)]
+        ctx->script
+            .sections[ld::input_section_output_section(ctx,
+                                                       ctx->dyn.verneed_isec)]
             .link = dstr;
-        ctx->script.sections
-            .v[ld::input_section_output_section(ctx, ctx->dyn.verneed_isec)]
+        ctx->script
+            .sections[ld::input_section_output_section(ctx,
+                                                       ctx->dyn.verneed_isec)]
             .info = ctx->dyn.nverneed;
     }
-    ctx->script.sections
-        .v[ld::input_section_output_section(ctx, ctx->output.dynamic_section)]
+    ctx->script
+        .sections[ld::input_section_output_section(ctx,
+                                                   ctx->output.dynamic_section)]
         .link = dstr;
     if (ld::input_section_is_live(ctx, ctx->output.rela_dyn_section))
-        ctx->script.sections
-            .v[ld::input_section_output_section(ctx,
-                                                ctx->output.rela_dyn_section)]
+        ctx->script
+            .sections[ld::input_section_output_section(
+                ctx, ctx->output.rela_dyn_section)]
             .link = ds;
     if (ld::input_section_is_live(ctx, ctx->dyn.relaplt_isec)) {
-        ctx->script.sections
-            .v[ld::input_section_output_section(ctx, ctx->dyn.relaplt_isec)]
+        ctx->script
+            .sections[ld::input_section_output_section(ctx,
+                                                       ctx->dyn.relaplt_isec)]
             .link = ds;
-        ctx->script.sections
-            .v[ld::input_section_output_section(ctx, ctx->dyn.relaplt_isec)]
-            .info =
-            ctx->script.sections
-                .v[ld::input_section_output_section(ctx, ctx->dyn.gotplt_isec)]
-                .section_header_index;
-        ctx->script.sections
-            .v[ld::input_section_output_section(ctx, ctx->dyn.relaplt_isec)]
+        ctx->script
+            .sections[ld::input_section_output_section(ctx,
+                                                       ctx->dyn.relaplt_isec)]
+            .info = ctx->script
+                        .sections[ld::input_section_output_section(
+                            ctx, ctx->dyn.gotplt_isec)]
+                        .section_header_index;
+        ctx->script
+            .sections[ld::input_section_output_section(ctx,
+                                                       ctx->dyn.relaplt_isec)]
             .flags |= 0x40; /* SHF_INFO_LINK */
     }
 }
@@ -1136,7 +1113,7 @@ VPRIV void dyn_shdrs(ld::Context *ctx)
    FIRST on */
 static void x64_ifunc_plt_write(ld::Context *ctx, uint8_t *got, uint32_t first)
 {
-    if (!ctx->dyn.ifuncs.n)
+    if (ctx->dyn.ifuncs.empty())
         return;
     uint64_t got_address =
                  ld::input_section_address(ctx, ctx->dyn.gotplt_isec, 0),
@@ -1145,17 +1122,17 @@ static void x64_ifunc_plt_write(ld::Context *ctx, uint8_t *got, uint32_t first)
     auto *rela = static_cast<ld::ElfRela *>(
         static_cast<void *>(ld::isec_out(ctx, ctx->dyn.relaplt_isec)));
 
-    for (uint32_t k = 0; k < ctx->dyn.ifuncs.n; k++) {
-        uint32_t entry = ctx->dyn.plts.n + k;
+    for (uint32_t k = 0; k < ctx->dyn.ifuncs.size(); k++) {
+        uint32_t entry = ctx->dyn.plts.size() + k;
         uint64_t offset = ld::dyn_plt_offset(ctx, entry),
                  slot = got_address + 8 * (static_cast<uint64_t>(first) + k);
         uint8_t *e = plt + offset;
 
         memset(e, 0xcc, 16);
         e[0] = 0xff, e[1] = 0x25; /* jmp *slot(%rip) */
-        ld::u32_store(e + 2,
-                      static_cast<uint32_t>(slot - (plt_address + offset + 6)));
-        ld::ifunc_slot_write(ctx, ctx->dyn.ifuncs.v[k],
+        vbytes_store_u32(
+            e + 2, static_cast<uint32_t>(slot - (plt_address + offset + 6)));
+        ld::ifunc_slot_write(ctx, ctx->dyn.ifuncs[k],
                              got + 8 * (static_cast<size_t>(first) + k), slot,
                              &rela[entry]);
     }
@@ -1169,16 +1146,16 @@ VPRIV void dyn_write_gotplt(ld::Context *ctx)
     uint8_t *gp = ld::isec_out(ctx, ctx->dyn.gotplt_isec);
 
     if (!ctx->inputs.x86 && !ctx->dyn.dynexe) {
-        if (ctx->dyn.ifuncs.n)
+        if (!ctx->dyn.ifuncs.empty())
             ld::a64_dyn_plt_write(ctx);
         return;
     }
-    if (!ctx->dyn.dynexe && ctx->dyn.ifuncs.n) {
+    if (!ctx->dyn.dynexe && !ctx->dyn.ifuncs.empty()) {
         x64_ifunc_plt_write(ctx, gp, 3);
         return;
     }
     if (ctx->dyn.dynexe)
-        ld::u64_store(
+        vbytes_store_u64(
             gp, ld::input_section_address(ctx, ctx->output.dynamic_section, 0));
     if (!ctx->dyn.dynexe || !ld::dyn_plt_count(ctx))
         return;
@@ -1194,33 +1171,32 @@ VPRIV void dyn_write_gotplt(ld::Context *ctx)
 
     /* PLT0: pushq GOTPLT+8(%rip); jmp *GOTPLT+16(%rip); nopl 0(%rax) */
     p[0] = 0xff, p[1] = 0x35;
-    ld::u32_store(p + 2, static_cast<uint32_t>(gva + 8 - (pva + 6)));
+    vbytes_store_u32(p + 2, static_cast<uint32_t>(gva + 8 - (pva + 6)));
     p[6] = 0xff, p[7] = 0x25;
-    ld::u32_store(p + 8, static_cast<uint32_t>(gva + 16 - (pva + 12)));
+    vbytes_store_u32(p + 8, static_cast<uint32_t>(gva + 16 - (pva + 12)));
     memcpy(p + 12, "\x0f\x1f\x40\x00", 4);
-    for (uint32_t i = 0; i < ctx->dyn.plts.n; i++) {
+    for (uint32_t i = 0; i < ctx->dyn.plts.size(); i++) {
         uint8_t *e = p + 16 * (i + 1);
         uint64_t eva = pva + 16 * (static_cast<uint64_t>(i) + 1),
                  slot = gva + 8 * (3 + static_cast<uint64_t>(i));
 
         e[0] = 0xff, e[1] = 0x25; /* jmp *slot(%rip) */
-        ld::u32_store(e + 2, static_cast<uint32_t>(slot - (eva + 6)));
+        vbytes_store_u32(e + 2, static_cast<uint32_t>(slot - (eva + 6)));
         e[6] = 0x68; /* pushq $i */
-        ld::u32_store(e + 7, i);
+        vbytes_store_u32(e + 7, i);
         e[11] = 0xe9; /* jmp PLT0 */
-        ld::u32_store(e + 12, static_cast<uint32_t>(pva - (eva + 16)));
-        ld::u64_store(
+        vbytes_store_u32(e + 12, static_cast<uint32_t>(pva - (eva + 16)));
+        vbytes_store_u64(
             gp + 8 * (3 + i),
             eva + 6); /* lazy: back to the push (ld.so adds the load bias) */
         jr[i].r_offset = slot;
-        jr[i].r_info =
-            static_cast<uint64_t>(
-                ctx->symbols.globals[ctx->dyn.plts.v[i]].dynamic_index)
-                << 32 |
-            ld::dyn_reloc_type(ctx, ld::DynRelocKind::JumpSlot);
+        jr[i].r_info = static_cast<uint64_t>(
+                           ctx->symbols.globals[ctx->dyn.plts[i]].dynamic_index)
+                           << 32 |
+                       ld::dyn_reloc_type(ctx, ld::DynRelocKind::JumpSlot);
         jr[i].r_addend = 0;
     }
-    x64_ifunc_plt_write(ctx, gp, 3 + ctx->dyn.plts.n);
+    x64_ifunc_plt_write(ctx, gp, 3 + ctx->dyn.plts.size());
 }
 
 VPRIV void dyn_write(ld::Context *ctx)
@@ -1228,17 +1204,17 @@ VPRIV void dyn_write(ld::Context *ctx)
     ld::dyn_write_gotplt(ctx);
     if (!ctx->dyn.dynexe)
         return;
-    uint32_t n = ctx->dyn.xdsyms.n;
+    uint32_t n = ctx->dyn.xdsyms.size();
     auto *ds = static_cast<ld::ElfSymbol *>(
         static_cast<void *>(ld::isec_out(ctx, ctx->output.dynsym_section)));
 
     if (ctx->dyn.interp_isec != LD_NONE &&
         ld::input_section_is_live(ctx, ctx->dyn.interp_isec))
         memcpy(ld::isec_out(ctx, ctx->dyn.interp_isec),
-               ctx->inputs.sections.v[ctx->dyn.interp_isec].data,
-               ctx->inputs.sections.v[ctx->dyn.interp_isec].size);
+               ctx->inputs.sections[ctx->dyn.interp_isec].data,
+               ctx->inputs.sections[ctx->dyn.interp_isec].size);
     for (uint32_t i = 0; i < n; i++) {
-        uint32_t g = ctx->dyn.xdsyms.v[i];
+        uint32_t g = ctx->dyn.xdsyms[i];
         ld::GlobalSymbol *s = &ctx->symbols.globals[g];
         ld::ElfSymbol *d = &ds[i + 1];
 
@@ -1281,54 +1257,55 @@ VPRIV void dyn_write(ld::Context *ctx)
             d->st_size = s->size;
         }
     }
-    memcpy(ld::isec_out(ctx, ctx->output.dynstr_section), ctx->dyn.xstr.v,
-           ctx->dyn.xstr.n);
+    memcpy(ld::isec_out(ctx, ctx->output.dynstr_section), ctx->dyn.xstr.data(),
+           ctx->dyn.xstr.size());
     if (ld::input_section_is_live(ctx, ctx->output.versym_section)) {
         uint8_t *vs = ld::isec_out(ctx, ctx->output.versym_section);
 
         for (uint32_t i = 0; i < n; i++)
             memcpy(vs + 2 * (i + 1), &ctx->dyn.xver[i], 2);
     }
-    if (ctx->dyn.needvers.n) {
+    if (!ctx->dyn.needvers.empty()) {
         uint8_t *vn = ld::isec_out(ctx, ctx->dyn.verneed_isec);
         uint32_t at = 0;
 
-        for (uint32_t k = 0; k < ctx->dyn.needvers.n;) {
-            uint32_t d = ctx->dyn.needvers.v[k].dso, c = 0;
+        for (uint32_t k = 0; k < ctx->dyn.needvers.size();) {
+            uint32_t d = ctx->dyn.needvers[k].dso, c = 0;
 
-            while (k + c < ctx->dyn.needvers.n &&
-                   ctx->dyn.needvers.v[k + c].dso == d)
+            while (k + c < ctx->dyn.needvers.size() &&
+                   ctx->dyn.needvers[k + c].dso == d)
                 c++;
             uint8_t *e = vn + at;
             uint16_t ver = 1, cnt = static_cast<uint16_t>(c);
-            bool last = k + c == ctx->dyn.needvers.n;
+            bool last = k + c == ctx->dyn.needvers.size();
 
             memcpy(e, &ver, 2);
             memcpy(e + 2, &cnt, 2);
-            ld::u32_store(e + 4, ld::xstr_add(ctx, ctx->dso.dsos.v[d]->soname));
-            ld::u32_store(e + 8, 16);
+            vbytes_store_u32(e + 4,
+                             ld::xstr_add(ctx, ctx->dso.dsos[d]->soname));
+            vbytes_store_u32(e + 8, 16);
             uint32_t selected = 0;
             if (last) {
                 selected = 0;
             } else {
                 selected = 16 + 16 * c;
             }
-            ld::u32_store(e + 12, selected);
+            vbytes_store_u32(e + 12, selected);
             for (uint32_t j = 0; j < c; j++) {
                 uint8_t *a = e + 16 + 16 * j;
-                uint16_t fl = 0, oth = ctx->dyn.needvers.v[k + j].other;
+                uint16_t fl = 0, oth = ctx->dyn.needvers[k + j].other;
 
-                ld::u32_store(a, ctx->dyn.needvers.v[k + j].hash);
+                vbytes_store_u32(a, ctx->dyn.needvers[k + j].hash);
                 memcpy(a + 4, &fl, 2);
                 memcpy(a + 6, &oth, 2);
-                ld::u32_store(a + 8, ctx->dyn.needvers.v[k + j].name);
+                vbytes_store_u32(a + 8, ctx->dyn.needvers[k + j].name);
                 uint32_t selected_2 = 0;
                 if (j + 1 == c) {
                     selected_2 = 0;
                 } else {
                     selected_2 = 16;
                 }
-                ld::u32_store(a + 12, selected_2);
+                vbytes_store_u32(a + 12, selected_2);
             }
             at += 16 + 16 * c;
             k += c;
@@ -1341,11 +1318,11 @@ VPRIV void dyn_write(ld::Context *ctx)
                  *bk = static_cast<uint32_t *>(static_cast<void *>(h + 8)),
                  *ch = bk + nb;
 
-        ld::u32_store(h, nb);
-        ld::u32_store(h + 4, nb);
+        vbytes_store_u32(h, nb);
+        vbytes_store_u32(h + 4, nb);
         for (uint32_t i = 0; i < n; i++) {
             uint32_t b = ld::symbol_name_elf_hash(
-                             ld::global_name(ctx, ctx->dyn.xdsyms.v[i])) %
+                             ld::global_name(ctx, ctx->dyn.xdsyms[i])) %
                          nb;
 
             ch[i + 1] = bk[b];
@@ -1360,10 +1337,10 @@ VPRIV void dyn_write(ld::Context *ctx)
                      static_cast<void *>(gh + 16 + ctx->dyn.xgh_mw * 8)),
                  *gv = gb + ctx->dyn.xgh_nb, old = LD_NONE;
 
-        ld::u32_store(gh, ctx->dyn.xgh_nb);
-        ld::u32_store(gh + 4, ctx->dyn.xsymndx);
-        ld::u32_store(gh + 8, ctx->dyn.xgh_mw);
-        ld::u32_store(gh + 12, 26);
+        vbytes_store_u32(gh, ctx->dyn.xgh_nb);
+        vbytes_store_u32(gh + 4, ctx->dyn.xsymndx);
+        vbytes_store_u32(gh + 8, ctx->dyn.xgh_mw);
+        vbytes_store_u32(gh + 12, 26);
         for (uint32_t i = ctx->dyn.xsymndx - 1; i < n; i++) {
             uint32_t hv = ctx->dyn.xhash[i], b = hv % ctx->dyn.xgh_nb;
             bool last =
@@ -1385,20 +1362,19 @@ VPRIV void dyn_write(ld::Context *ctx)
     }
     /* copy relocations */
     if (ctx->dyn.copy_isec != LD_NONE &&
-        ctx->inputs.sections.v[ctx->dyn.copy_isec].dynamic_relocation_count &&
+        ctx->inputs.sections[ctx->dyn.copy_isec].dynamic_relocation_count &&
         ctx->relocations.rela_dyn_buffer) {
         ld::ElfRela *r =
             ctx->relocations.rela_dyn_buffer +
-            ctx->inputs.sections.v[ctx->dyn.copy_isec].first_dynamic_relocation;
+            ctx->inputs.sections[ctx->dyn.copy_isec].first_dynamic_relocation;
         uint32_t k = 0;
 
         for (uint32_t i = 0; i < n; i++) {
-            ld::GlobalSymbol *s = &ctx->symbols.globals[ctx->dyn.xdsyms.v[i]];
+            ld::GlobalSymbol *s = &ctx->symbols.globals[ctx->dyn.xdsyms[i]];
 
             if (s->needcopy != 1 || s->state != ld::LdSymbolStateScript)
                 continue;
-            r[k].r_offset =
-                ld::global_symbol_address(ctx, ctx->dyn.xdsyms.v[i]);
+            r[k].r_offset = ld::global_symbol_address(ctx, ctx->dyn.xdsyms[i]);
             r[k].r_info = static_cast<uint64_t>(s->dynamic_index) << 32 |
                           ld::dyn_reloc_type(ctx, ld::DynRelocKind::Copy);
             r[k].r_addend = 0;
@@ -1410,12 +1386,12 @@ VPRIV void dyn_write(ld::Context *ctx)
     uint32_t at = 0;
 #define XDYN(tag, v)                                                           \
     do {                                                                       \
-        ld::u64_store(dy + 16 * at, (uint64_t)(tag));                          \
-        ld::u64_store(dy + 16 * at + 8, (uint64_t)(v));                        \
+        vbytes_store_u64(dy + 16 * at, (uint64_t)(tag));                       \
+        vbytes_store_u64(dy + 16 * at + 8, (uint64_t)(v));                     \
         at++;                                                                  \
     } while (0)
-    for (uint32_t k = 0; k < ctx->dyn.needed.n; k++)
-        XDYN(1, ctx->dyn.needed.v[k]); /* DT_NEEDED */
+    for (auto needed : ctx->dyn.needed)
+        XDYN(1, needed); /* DT_NEEDED */
     if (ctx->options.rpath) {
         uint64_t tag = 29; /* DT_RUNPATH */
         if (ctx->options.old_dtags)
@@ -1439,18 +1415,19 @@ VPRIV void dyn_write(ld::Context *ctx)
         XDYN(21, 0); /* DT_DEBUG */
     }
     if (ld::input_section_is_live(ctx, ctx->output.rela_dyn_section) &&
-        ctx->inputs.sections.v[ctx->output.rela_dyn_section].size) {
+        ctx->inputs.sections[ctx->output.rela_dyn_section].size) {
         XDYN(7, ld::input_section_address(ctx, ctx->output.rela_dyn_section,
                                           0)); /* DT_RELA */
-        XDYN(8, ctx->inputs.sections.v[ctx->output.rela_dyn_section]
+        XDYN(8, ctx->inputs.sections[ctx->output.rela_dyn_section]
                     .size);           /* DT_RELASZ */
         XDYN(9, sizeof(ld::ElfRela)); /* DT_RELAENT */
     }
     if (ld::dyn_plt_count(ctx)) {
         XDYN(23, ld::input_section_address(ctx, ctx->dyn.relaplt_isec,
                                            0)); /* DT_JMPREL */
-        XDYN(2, ctx->inputs.sections.v[ctx->dyn.relaplt_isec]
-                    .size); /* DT_PLTRELSZ */
+        XDYN(
+            2,
+            ctx->inputs.sections[ctx->dyn.relaplt_isec].size); /* DT_PLTRELSZ */
         XDYN(3, ld::input_section_address(ctx, ctx->dyn.gotplt_isec,
                                           0)); /* DT_PLTGOT */
         XDYN(20, 7);                           /* DT_PLTREL: DT_RELA */
@@ -1460,7 +1437,7 @@ VPRIV void dyn_write(ld::Context *ctx)
     XDYN(11, sizeof(ld::ElfSymbol));       /* DT_SYMENT */
     XDYN(5, ld::input_section_address(ctx, ctx->output.dynstr_section,
                                       0)); /* DT_STRTAB */
-    XDYN(10, ctx->dyn.xstr.n);             /* DT_STRSZ */
+    XDYN(10, ctx->dyn.xstr.size());        /* DT_STRSZ */
     XDYN(0x6ffffef5, /* DT_GNU_HASH */ ld::input_section_address(
              ctx, ctx->output.gnu_hash_section, 0));
     XDYN(4, ld::input_section_address(ctx, ctx->output.hash_section,
@@ -1468,7 +1445,7 @@ VPRIV void dyn_write(ld::Context *ctx)
     if (ld::input_section_is_live(ctx, ctx->output.versym_section))
         XDYN(0x6ffffff0, /* DT_VERSYM */ ld::input_section_address(
                  ctx, ctx->output.versym_section, 0));
-    if (ctx->dyn.needvers.n) {
+    if (!ctx->dyn.needvers.empty()) {
         XDYN(0x6ffffffe, ld::input_section_address(ctx, ctx->dyn.verneed_isec,
                                                    0)); /* DT_VERNEED */
         XDYN(0x6fffffff, ctx->dyn.nverneed);            /* DT_VERNEEDNUM */
@@ -1492,9 +1469,9 @@ VPRIV void dyn_write(ld::Context *ctx)
     for (auto entry : arr) {
         uint32_t o = ld::osec_named(ctx, entry.name);
 
-        if (o != LD_NONE && ctx->script.sections.v[o].size) {
-            XDYN(entry.tag, ctx->script.sections.v[o].address);
-            XDYN(entry.sz, ctx->script.sections.v[o].size);
+        if (o != LD_NONE && ctx->script.sections[o].size) {
+            XDYN(entry.tag, ctx->script.sections[o].address);
+            XDYN(entry.sz, ctx->script.sections[o].size);
         }
     }
     uint32_t dt_flags = 0;
@@ -1523,11 +1500,11 @@ VPRIV void dyn_write(ld::Context *ctx)
  * next page at the same page offset (and PT_TLS's start to its alignment) */
 VPRIV uint64_t deflayout_dot(ld::Context *ctx, uint32_t oi, uint64_t d)
 {
-    ld::OutputSection *os = &ctx->script.sections.v[oi];
+    ld::OutputSection *os = &ctx->script.sections[oi];
     uint64_t pg = ctx->options.max_page_size;
 
     if (ctx->dyn.dl_prev != LD_NONE) {
-        ld::OutputSection *pv = &ctx->script.sections.v[ctx->dyn.dl_prev];
+        ld::OutputSection *pv = &ctx->script.sections[ctx->dyn.dl_prev];
         bool split = ld::output_section_segment_flags(pv) !=
                          ld::output_section_segment_flags(os) ||
                      (!ctx->options.no_relro &&
@@ -1536,10 +1513,9 @@ VPRIV uint64_t deflayout_dot(ld::Context *ctx, uint32_t oi, uint64_t d)
 
         if (split) {
             if (os->flags & ld::ShfTls)
-                d = ld::value_align_up(d, pg) +
-                    ld::value_align_up(d % pg, os->address_alignment);
+                d = valign_up(d, pg) + valign_up(d % pg, os->address_alignment);
             else
-                d = ld::value_align_up(d, pg) + d % pg;
+                d = valign_up(d, pg) + d % pg;
         }
     }
     ctx->dyn.dl_prev = oi;
@@ -1549,8 +1525,8 @@ VPRIV uint64_t deflayout_dot(ld::Context *ctx, uint32_t oi, uint64_t d)
 VPRIV uint8_t *isec_out(ld::Context *ctx, uint32_t si)
 {
     uint32_t oi = ld::input_section_output_section(ctx, si);
-    return ctx->output.image + ctx->script.sections.v[oi].offset +
-           ctx->inputs.sections.v[si].offset;
+    return ctx->output.image + ctx->script.sections[oi].offset +
+           ctx->inputs.sections[si].offset;
 }
 
 } // namespace ld

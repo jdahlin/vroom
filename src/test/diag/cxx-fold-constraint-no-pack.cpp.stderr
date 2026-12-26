@@ -1,5 +1,4 @@
-cxx-fold-constraint-no-pack.cpp:3:31: error: pack expansion does not contain any unexpanded parameter packs [expr.prim.fold]
+cxx-fold-constraint-no-pack.cpp:3:40: error: pack expansion does not contain any unexpanded parameter packs [expr.prim.fold]
     3 | template<class T> concept C = (true || ...);
-      |                               ^
+      |                                        ^
 1 error generated.
-vcc: note: -fno-sema2 selects vcc's previous C++ analysis, which may or may not take this code

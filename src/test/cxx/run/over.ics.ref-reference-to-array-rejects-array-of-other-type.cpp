@@ -1,4 +1,4 @@
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 typedef unsigned short uint16_t;
 template <class T> struct Ref {
     const T *Data = nullptr;

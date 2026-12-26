@@ -192,10 +192,9 @@ NodeIndex Parser::statement_alternative()
         return with_attributes(*this, [&] { return compound_statement(); });
     if (at(PreprocessingOpOrPunc::Semicolon, after))
         return with_attributes(*this, [&] { return expression_statement(); });
-    /* (a name alone that is no known type: sema2 says what it is) */
+    /* (a name alone that is no known type: the analysis says what it is) */
     Reading reading = reading_at(after);
-    if (reading == Reading::Unknown && tokens.files.behavior.sema2 &&
-        at_identifier(after) && at(PreprocessingOpOrPunc::Semicolon, after + 1))
+    if (reading == Reading::Unknown && name_alone(after))
         reading = Reading::Expression;
     return declaration_or_expression(
         reading, [&] { return block_declaration(); },
@@ -203,6 +202,23 @@ NodeIndex Parser::statement_alternative()
             return with_attributes(*this,
                                    [&] { return expression_statement(); });
         });
+}
+
+/* a statement at `position`, or how it does not parse and whether that is for
+   a name the parser cannot classify */
+Optional<NodeIndex> Parser::statement_attempt(FailureState &failed_with)
+{
+    unsigned level = recovery_level;
+    TentativeParse attempt(*this);
+    recovery_level = speculation;
+    NodeIndex n = statement_alternative();
+    recovery_level = level;
+    if (!failed()) {
+        attempt.commit();
+        return n;
+    }
+    failed_with = failure;
+    return none_value;
 }
 
 /*
@@ -222,24 +238,26 @@ NodeIndex Parser::statement()
     if (speculation != recovery_level)
         return statement_alternative();
     TokenIndex first = position;
-    bool unknown_before = unknown_name;
-    unknown_name = false;
-    unsigned level = recovery_level;
     FailureState failed_with;
-    {
-        TentativeParse attempt(*this);
-        recovery_level = speculation;
-        NodeIndex n = statement_alternative();
-        recovery_level = level;
-        if (!failed()) {
-            attempt.commit();
-            unknown_name = unknown_before || unknown_name;
-            return n;
+    if (auto n = statement_attempt(failed_with))
+        return *n;
+    /* ([impl.clang]: a ';' missing before the block's } is reported after the
+       expression, which is analysed) */
+    if (!nesting_limit_exceeded && !failed_with.beyond_step &&
+        failed_with.at > first && !strcmp(failed_with.subclause, "stmt.expr") &&
+        is_operator(tokens[failed_with.at],
+                    PreprocessingOpOrPunc::RightBrace)) {
+        FailureState again;
+        without_semicolon = failed_with.at;
+        auto n = statement_attempt(again);
+        without_semicolon = 0;
+        if (n) {
+            diagnostics.issue(failed_with.id,
+                              tokens.location(failed_with.at - 1))
+                << failed_with.expected << failed_with.subclause;
+            return *n;
         }
-        failed_with = failure;
     }
-    bool unknown = unknown_name;
-    unknown_name = unknown_before;
     if (nesting_limit_exceeded) {
         /* [implimits]: the declaration's diagnostic (simple-declaration.cpp) */
         failure = failed_with;
@@ -259,9 +277,7 @@ NodeIndex Parser::statement()
        error even when it names something the parser does not know, as for
        a declaration) */
     if (!unterminated && !failed_with.whatever_the_names &&
-        (failed_with.beyond_step ||
-         (!tokens.files.behavior.sema2 &&
-          (unknown || statement_uses_later_grammar(*this, first, position))))) {
+        failed_with.beyond_step) {
         counters.beyond_step++;
         return n;
     }

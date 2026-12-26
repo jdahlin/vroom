@@ -1,4 +1,4 @@
 gcc: reject
-vcc: refused
-verdict: refused
-refused: cannot compile function 'f': VIR: inline asm: an input in no register, memory or immediate
+vcc: reject
+verdict: agree
+error: invalid input constraint '

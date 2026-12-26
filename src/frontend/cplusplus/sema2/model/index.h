@@ -20,8 +20,6 @@ template <typename Tag> inline constexpr bool made_in_runs = false;
 
 template <typename I, typename Record> class Table;
 class DeclarationDetail;
-template <typename Declared> class RegionNames;
-template <typename Value> class IndexMap;
 class TypeInterner;
 struct TemplateArgument;
 class ConstantAddress;
@@ -65,8 +63,6 @@ template <typename Tag> class Index
        declaration's detail (storage.h) */
     template <typename I, typename Record> friend class Table;
     friend class DeclarationDetail;
-    template <typename Declared> friend class RegionNames;
-    template <typename Value> friend class IndexMap;
     friend class TypeInterner;
     friend class SpecializationKeys;
     friend struct TemplateArgument;
@@ -110,12 +106,16 @@ using DependentFriendIndex = Index<struct DependentFriendTag>;
 using UnnamedBitFieldIndex = Index<struct UnnamedBitFieldTag>;
 using UsingDirectiveIndex = Index<struct UsingDirectiveTag>;
 struct DependentBaseTag;
+struct RedeclaredBaseTag;
+struct RedeclaredBaseTag;
 using DependentBaseIndex = Index<DependentBaseTag>;
+using RedeclaredBaseIndex = Index<RedeclaredBaseTag>;
 struct TemplateParameterTag;
 using TemplateParameterIndex = Index<TemplateParameterTag>;
 struct ObligationTag;
 using ObligationIndex = Index<ObligationTag>;
 using FunctionRecordIndex = Index<struct FunctionRecordTag>;
+using RareFunctionIndex = Index<struct RareFunctionTag>;
 using VariableRecordIndex = Index<struct VariableRecordTag>;
 using NamespaceRecordIndex = Index<struct NamespaceRecordTag>;
 using ClassRecordIndex = Index<struct ClassRecordTag>;
@@ -149,6 +149,21 @@ template <> inline constexpr bool made_in_runs<ObligationTag> = true;
 template <typename Element> struct Run {
     ListIndex<Element> first;
     uint32_t count = 0;
+};
+
+/* two records together, as a unordered_map's key */
+template <typename A, typename B> struct IndexPair {
+    A first;
+    B second;
+    constexpr IndexPair() = default;
+    constexpr IndexPair(A a, B b) : first(a), second(b)
+    {
+    }
+    friend constexpr bool operator==(IndexPair, IndexPair) = default;
+    constexpr uint64_t hashed() const
+    {
+        return uint64_t{first.hashed()} << 32 | second.hashed();
+    }
 };
 
 } // namespace cplusplus::sema2

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: GNU __null, a null pointer constant of the
    pointer's width: long, or Windows's long long */
 struct M { long a; void *q; } m = { 0, __null };

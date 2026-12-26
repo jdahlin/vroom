@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:clang_bit_int] [abi:calls]: _BitInt as parameters, results, members
    of classes passed and returned, variable arguments, bit-fields and
    static objects */

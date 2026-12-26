@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 T5: lvalue and rvalue references ([dcl.ref]), bound directly
    ([dcl.init.ref]/5.1); accepted, as clang does */
 int x = 1;

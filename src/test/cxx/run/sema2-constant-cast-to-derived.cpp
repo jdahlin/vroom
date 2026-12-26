@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [expr.static.cast]/11 in a constant expression: the object cast to the
    derived class may be a member or an element of the complete object */
 struct B {

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 T12: null pointer, qualification and void pointer conversions
    ([conv.ptr], [conv.qual]); accepted, as clang does */
 int *p = 0;                        /* [conv.ptr]/1: null pointer constants */

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:clang_atomic]: an object of four bytes whose type is two
    aligned is accessed inline where the address expression shows its
    alignment, as clang does: a libatomic call would not link here */

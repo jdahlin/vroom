@@ -1,5 +1,6 @@
 /* vcc front end: expression semantic actions (operators, members) and primary and postfix parsing */
 #include <array>
+#include "common/format.h"
 #include "common/attributes.h"
 #include "common/literal.h"
 #include <ctype.h>
@@ -60,13 +61,14 @@ static bool vector_scalar_is_ok(cc::Context *c, uint32_t s,
         if (cc::type_is_float(c, st))
             return false;
         if (k && v.kind == cc::CcValueInteger) {
+            if (b >= 128)
+                return true; /* (clang: whatever the signedness) */
             if (cc::type_is_signed(c, et))
                 return v.i >= -(static_cast<I128>(1) << (b - 1)) &&
                        v.i < (static_cast<I128>(1) << (b - 1));
+            /* (clang: -18 into unsigned lanes) */
             return v.i >= -(static_cast<I128>(1) << (b - 1)) &&
-                   (b >= 128 ||
-                    v.i < (static_cast<I128>(1)
-                           << b)); /* (clang: -18 into unsigned lanes) */
+                   v.i < (static_cast<I128>(1) << b);
         }
         /* Signed-to-unsigned at the same width preserves every source bit.
 		 * The reverse conversion can lose the unsigned scalar's top bit. */
@@ -120,7 +122,7 @@ static int swizzle_index(char ch, int set)
 static void swizzle_range_error(cc::Context *c, uint32_t loc,
                                 cc::AstQualifiedType vt)
 {
-    pp::DiagSpan r = {
+    diag::Span r = {
         .b = loc,
         .e = pp::token_end_find(
             c->p, c->prevloc)}; /* (loc: the '.', the name just consumed) */
@@ -163,14 +165,9 @@ static uint32_t vector_swizzle_build(cc::Context *c, uint32_t n, uint32_t id,
             ix[static_cast<size_t>(k++)] = i;
     } else if ((s[0] == 's' || s[0] == 'S') && len > 1) {
         for (int i = 1; i < len && k < 16; i++) {
-            int d = 0;
-            if (isdigit(static_cast<unsigned char>(s[i]))) {
-                d = s[i] - '0';
-            } else if (isxdigit(static_cast<unsigned char>(s[i]))) {
-                d = (s[i] | 32) - 'a' + 10;
-            } else {
+            int d = common::hex_digit_value(s[i]);
+            if (d < 0)
                 d = 99;
-            }
 
             if (d >= ne) {
                 cc::swizzle_range_error(c, loc, vt);
@@ -238,11 +235,11 @@ static uint32_t vector_swizzle_build(cc::Context *c, uint32_t n, uint32_t id,
         rv = *AST_TYPE(c, cc::type_vector(c, et, (uint32_t)p));
         rv.ext = static_cast<uint16_t>(k);
         rt = AST_QUALIFIED_TYPE(cc::type_intern(c, &rv), 0);
-        cc::id_list_init(&args);
-        cc::id_list_append(c, &args, a);
-        cc::id_list_append(c, &args, a);
+        cc::id_list_init(c, &args);
+        cc::id_list_append(&args, a);
+        cc::id_list_append(&args, a);
         for (uint64_t i = 0; i < p / es; i++)
-            cc::id_list_append(c, &args,
+            cc::id_list_append(&args,
                                cc::node_integer_new(
                                    c, i < static_cast<uint64_t>(k) ? ix[i] : -1,
                                    cc::type_basic(cc::AstTypeInt), loc));
@@ -557,8 +554,8 @@ CC_PRIVATE uint32_t conditional_build(cc::Context *c, uint32_t cond, uint32_t a,
         }
         if (!cc::expression_is_null_pointer_constant(
                 c, selected)) { /* (clang: not for a null pointer constant) */
-            std::array<pp::DiagSpan, 2> r = {cc::node_range(c, ra),
-                                             cc::node_range(c, rb)};
+            std::array<diag::Span, 2> r = {cc::node_range(c, ra),
+                                           cc::node_range(c, rb)};
             std::array<char, 256> an;
 
             snprintf(an.data(), sizeof an, "%s", cc::tyname(c, at));
@@ -634,7 +631,7 @@ static VNOINLINE uint32_t member_build_slow(cc::Context *c, uint32_t base,
     int d = 0;
 
     if (!cc::type_is_record(c, bt)) {
-        std::array<pp::DiagSpan, 2> r = {
+        std::array<diag::Span, 2> r = {
             cc::node_range(c, base),
             {.b = loc, .e = pp::token_end_find(c->p, c->prevloc)}};
 
@@ -650,7 +647,7 @@ static VNOINLINE uint32_t member_build_slow(cc::Context *c, uint32_t base,
             (c->syms[AST_NODE(base)->a].flags & cc::AstSymbolFlagInvalid))
             return cc::node_error_new(c, loc); /* (already reported) */
         {
-            pp::DiagSpan r = cc::node_range(c, base);
+            diag::Span r = cc::node_range(c, base);
 
             cc::report(c, "error", loc, &r, 1, nullptr, 0,
                        "incomplete definition of type '%s'", cc::tyname(c, bt));
@@ -660,7 +657,7 @@ static VNOINLINE uint32_t member_build_slow(cc::Context *c, uint32_t base,
     }
     d = cc::member_find(c, ti, name, path.data(), 0);
     if (d < 0) {
-        pp::DiagSpan r = cc::node_range(c, base);
+        diag::Span r = cc::node_range(c, base);
 
         cc::report(c, "error", c->prevloc, &r, 1, nullptr, 0,
                    "no member named '%.*s' in '%s'", CC_IDENTIFIER(name),
@@ -743,7 +740,7 @@ CC_PRIVATE uint32_t dereference_build(cc::Context *c, uint32_t p, uint32_t loc)
 
     p = cc::node_rvalue(c, p);
     if (!cc::type_is_pointer(c, AST_NODE(p)->ty)) {
-        pp::DiagSpan r = cc::node_range(c, p);
+        diag::Span r = cc::node_range(c, p);
 
         cc::report(c, "error", loc, &r, 1, nullptr, 0,
                    "indirection requires pointer operand ('%s' invalid)",
@@ -778,7 +775,7 @@ CC_PRIVATE uint32_t address_of_build(cc::Context *c, uint32_t n, uint32_t loc)
     if (!(AST_NODE(n)->flags & cc::AstNodeFlagLvalue) &&
         AST_TYPE_KIND(c, t) != cc::AstTypeFunction &&
         AST_NODE(n)->op != cc::AstNodeCompoundLiteral) {
-        pp::DiagSpan sp = cc::node_range(c, n);
+        diag::Span sp = cc::node_range(c, n);
 
         cc::report(c, "error", loc, &sp, 1, nullptr, 0,
                    "cannot take the address of an rvalue of type '%s'",
@@ -792,7 +789,7 @@ CC_PRIVATE uint32_t address_of_build(cc::Context *c, uint32_t n, uint32_t loc)
         if (AST_NODE(b)->op == cc::AstNodeVariable &&
             c->syms[AST_NODE(b)->a].sc == cc::AstStorageRegister &&
             c->syms[AST_NODE(b)->a].kind == cc::AstSymbolVariable) {
-            pp::DiagSpan sp = cc::node_range(c, n);
+            diag::Span sp = cc::node_range(c, n);
 
             cc::report(c, "error", loc, &sp, 1, nullptr, 0,
                        "address of register variable requested");
@@ -886,7 +883,7 @@ static uint32_t generic_selection_parse(cc::Context *c, uint32_t loc)
         return cc::node_error_new(c, loc);
     }
     if (!chosen) {
-        pp::DiagSpan r = cc::node_range(c, ctl);
+        diag::Span r = cc::node_range(c, ctl);
 
         if (!AST_NODE_IS_ERROR(
                 ctl)) /* (clang: nothing more for an invalid operand; the result is invalid) */
@@ -1080,23 +1077,24 @@ static VCOLD VNOINLINE void
 primary_implicit_call_report(cc::Context *c, uint32_t id, uint32_t loc)
 {
     const char *h = cc::library_header(c, id);
-    pp::DiagRecord *d = nullptr;
+    diag::Record *d = nullptr;
 
-    pp::diag_report_site_pc = port::return_address();
+    diag::report_site_pc = port::return_address();
     cc::report_error_limit(c), c->errors++, c->ndiag++;
-    d = pp::diag_record_begin(
-        c->p, pp::DiagLevelError, loc,
+    d = diag::record_begin(
+        pp::diagnostics(c->p), diag::LevelError, loc,
         "call to undeclared function '%.*s'; ISO C99 and later do not support "
         "implicit function declarations",
         CC_IDENTIFIER(id));
-    pp::diag_record_flag_set(d, "implicit-function-declaration");
+    diag::record_flag_set(d, "implicit-function-declaration");
     cc::typo_c23_word_help(c, d, id);
     if (h) {
-        pp::diag_record_help_set(c->p, d, "'%.*s' is declared in <%s>",
-                                 CC_IDENTIFIER(id), h);
+        diag::record_help_set(pp::diagnostics(c->p), d,
+                              "'%.*s' is declared in <%s>", CC_IDENTIFIER(id),
+                              h);
         cc::library_include_fixit(c, d, loc, h);
     }
-    pp::diag_record_emit(c->p, d);
+    diag::record_emit(pp::diagnostics(c->p), d);
 }
 
 /* an identifier without a binding (already consumed): builtins, __func__, errors */
@@ -1178,9 +1176,9 @@ static VNOINLINE uint32_t primary_unbound_parse(cc::Context *c, uint32_t id,
         if (cc::identifier_length(id) == 6 &&
             !memcmp(cc::identifier_string(id), "alloca", 6)) {
             /* clang: an implicitly declared library builtin is the builtin */
-            uint32_t bid = common::intern_find(
-                "__builtin_alloca", 16,
-                common::intern_hash("__builtin_alloca", 16));
+            uint32_t bid =
+                port::intern_find("__builtin_alloca", 16,
+                                  port::intern_hash("__builtin_alloca", 16));
             const cc::Builtin *b = nullptr;
             if (bid) {
                 b = cc::builtin_lookup(bid);
@@ -1432,14 +1430,15 @@ CC_PRIVATE VNOINLINE uint32_t overload_pick(cc::Context *c, uint32_t head,
     for (uint32_t s = head; s; s = c->syms[s].ovl) {
         const cc::Ctype *f = AST_TYPE(c, c->syms[s].ty);
         std::array<int, 64> r;
-        bool ok = args->n <= 64 &&
-                  (args->n == f->n ||
-                   (args->n > f->n && (f->flags & cc::AstTypeFlagVariadic)));
+        bool ok =
+            args->size() <= 64 &&
+            (args->size() == f->n ||
+             (args->size() > f->n && (f->flags & cc::AstTypeFlagVariadic)));
         bool better = false, worse = false;
 
-        for (uint32_t i = 0; ok && i < args->n; i++) {
+        for (uint32_t i = 0; ok && i < args->size(); i++) {
             if (i < f->n) {
-                r[i] = cc::overload_rank(c, args->v[i],
+                r[i] = cc::overload_rank(c, (*args)[i],
                                          c->types.params[f->aux + i]);
             } else {
                 r[i] = 5;
@@ -1450,14 +1449,14 @@ CC_PRIVATE VNOINLINE uint32_t overload_pick(cc::Context *c, uint32_t head,
             continue;
         if (!best) {
             best = s, nbest = 1;
-            memcpy(br.data(), r.data(), args->n * sizeof(int));
+            memcpy(br.data(), r.data(), args->size() * sizeof(int));
             continue;
         }
-        for (uint32_t i = 0; i < args->n; i++)
+        for (uint32_t i = 0; i < args->size(); i++)
             better |= r[i]<br[i], worse |= r[i]> br[i];
         if (better && !worse) {
             best = s, nbest = 1;
-            memcpy(br.data(), r.data(), args->n * sizeof(int));
+            memcpy(br.data(), r.data(), args->size() * sizeof(int));
         } else if (better == worse) {
             /* clang: equal conversions, the one with more enable_if attributes wins (glibc's "prefer this overload") */
             int have = c->attr[c->syms[s].attrs].enable_if,
@@ -1465,7 +1464,7 @@ CC_PRIVATE VNOINLINE uint32_t overload_pick(cc::Context *c, uint32_t head,
 
             if (!better && have > held) {
                 best = s, nbest = 1;
-                memcpy(br.data(), r.data(), args->n * sizeof(int));
+                memcpy(br.data(), r.data(), args->size() * sizeof(int));
             } else if (have == held) {
                 nbest++;
             }
@@ -1574,8 +1573,8 @@ CC_PRIVATE VNOINLINE uint32_t postfix_operators_parse(cc::Context *c,
                 at = AST_NODE(n)->ty, it = AST_NODE(ix)->ty;
             }
             if (!cc::type_is_pointer(c, at) || !cc::type_is_integer(c, it)) {
-                std::array<pp::DiagSpan, 2> r4 = {cc::node_range(c, n),
-                                                  cc::node_range(c, ix)};
+                std::array<diag::Span, 2> r4 = {cc::node_range(c, n),
+                                                cc::node_range(c, ix)};
 
                 if (!cc::type_is_pointer(c, at))
                     cc::report(c, "error", loc, r4.data(), 2, nullptr, 0,
@@ -1588,7 +1587,7 @@ CC_PRIVATE VNOINLINE uint32_t postfix_operators_parse(cc::Context *c,
                 continue;
             }
             if (cc::type_is_function(c, AST_TYPE(c, at)->base)) {
-                pp::DiagSpan r3 = cc::node_range(c, n);
+                diag::Span r3 = cc::node_range(c, n);
 
                 cc::report(c, "error", r3.b, &r3, 1, nullptr, 0,
                            "subscript of pointer to function type '%s'",
@@ -1598,7 +1597,7 @@ CC_PRIVATE VNOINLINE uint32_t postfix_operators_parse(cc::Context *c,
             }
             if (!cc::type_is_void(c, AST_TYPE(c, at)->base) &&
                 !cc::type_complete(c, AST_TYPE(c, at)->base)) {
-                pp::DiagSpan r2 = cc::node_range(c, n);
+                diag::Span r2 = cc::node_range(c, n);
 
                 cc::report(c, "error", loc, &r2, 1, nullptr, 0,
                            "subscript of pointer to incomplete type '%s'",
@@ -1648,12 +1647,12 @@ CC_PRIVATE VNOINLINE uint32_t postfix_operators_parse(cc::Context *c,
                 if (cc::type_is_pointer(c, AST_NODE(n)->ty) &&
                     cc::type_is_record(c, AST_TYPE(c, AST_NODE(n)->ty)->base)) {
                     /* clang: fix-it '->', then go on as if it were there */
-                    pp::DiagSpan r = cc::node_range(c, n);
-                    pp::DiagFixit fx = {.b = loc,
-                                        .e = loc + 1,
-                                        .s = "->",
-                                        .app = pp::DiagApplicabilityMachine};
-                    pp::DiagSpan b = c->span[n];
+                    diag::Span r = cc::node_range(c, n);
+                    diag::Fixit fx = {.b = loc,
+                                      .e = loc + 1,
+                                      .s = "->",
+                                      .app = diag::ApplicabilityMachine};
+                    diag::Span b = c->span[n];
 
                     c->dms = ".";
                     cc::report(
@@ -1678,12 +1677,12 @@ CC_PRIVATE VNOINLINE uint32_t postfix_operators_parse(cc::Context *c,
                 cc::next(c);
                 if (cc::type_is_record(c, AST_NODE(n)->ty)) {
                     /* clang: fix-it '.', then go on as if it were there */
-                    std::array<pp::DiagSpan, 2> r = {cc::node_range(c, n),
-                                                     {.b = loc, .e = loc + 2}};
-                    pp::DiagFixit fx = {.b = loc,
-                                        .e = loc + 2,
-                                        .s = ".",
-                                        .app = pp::DiagApplicabilityMachine};
+                    std::array<diag::Span, 2> r = {cc::node_range(c, n),
+                                                   {.b = loc, .e = loc + 2}};
+                    diag::Fixit fx = {.b = loc,
+                                      .e = loc + 2,
+                                      .s = ".",
+                                      .app = diag::ApplicabilityMachine};
 
                     c->dms = "->";
                     cc::report(
@@ -1693,7 +1692,7 @@ CC_PRIVATE VNOINLINE uint32_t postfix_operators_parse(cc::Context *c,
                         cc::tyname(c, AST_NODE(n)->ty));
                     n = cc::member(c, n, id, loc);
                 } else {
-                    pp::DiagSpan b = c->span[n];
+                    diag::Span b = c->span[n];
 
                     n = cc::dereference_build(c, n, loc);
                     if (b.e && !c->span[n].e)

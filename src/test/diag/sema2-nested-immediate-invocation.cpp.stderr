@@ -1,0 +1,23 @@
+sema2-nested-immediate-invocation.cpp:24:5: error: call to consteval function 'made' is not a constant expression [expr.const]
+   24 |     made();
+      |     ^ pointer to temporary is not a constant expression
+sema2-nested-immediate-invocation.cpp:24:5: note: pointer to temporary is not a constant expression
+sema2-nested-immediate-invocation.cpp:26:5: error: call to consteval function 'second' is not a constant expression [expr.const]
+   26 |     second(n, read(made()));
+      |     ^      - function parameter 'n' with unknown value cannot be used in a constant expression
+sema2-nested-immediate-invocation.cpp:26:12: note: function parameter 'n' with unknown value cannot be used in a constant expression
+sema2-nested-immediate-invocation.cpp:20:15: note: declared here
+   20 | void body(int n)
+      |               ^
+sema2-nested-immediate-invocation.cpp:25:18: warning: expression result unused [-Wunused-value]
+   25 |     read(made()) + n;
+      |                  ^
+sema2-nested-immediate-invocation.cpp:28:14: error: call to consteval function 'made' is not a constant expression [expr.const]
+   28 | int object = made().read();
+      |              ^ pointer to temporary is not a constant expression
+sema2-nested-immediate-invocation.cpp:28:14: note: pointer to temporary is not a constant expression
+sema2-nested-immediate-invocation.cpp:29:65: error: call to consteval function 'made' is not a constant expression [expr.const]
+   29 | template <class T> int instantiated() { return read(made()) + T(made().read()); }
+      |                                                                 ^ pointer to temporary is not a constant expression
+sema2-nested-immediate-invocation.cpp:29:65: note: pointer to temporary is not a constant expression
+1 warning and 4 errors generated.

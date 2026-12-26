@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [over.literal], [lex.ext]: literal operators and the calls
    user-defined literals are: cooked integer, floating, character and string
    operators, a numeric literal operator template, and a namespace's

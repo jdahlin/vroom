@@ -262,6 +262,7 @@ OperandEffects Effects::operand_effects(Expression e)
     case ExpressionKind::VariableSize:
     case ExpressionKind::OffsetOf:
     case ExpressionKind::LabelAddress:
+    case ExpressionKind::BlockLiteral:
     /* (a dependent operand is decided at instantiation: the
        noexcept-expression is value-dependent then) */
     case ExpressionKind::TemplateParameterValue:

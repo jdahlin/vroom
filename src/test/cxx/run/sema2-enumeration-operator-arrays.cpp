@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [over.match.oper]/3.2: with no operand of class type, a
    candidate's parameters are compared with the enumeration operands alone:
    array operands and references to arrays beside them */

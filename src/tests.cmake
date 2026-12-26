@@ -61,14 +61,22 @@ vcc_test_properties(driver-preprocess-cxx-errors PROPERTIES LABELS fast PASS_REG
 vcc_add_test(NAME driver-preprocess-cxx-paste COMMAND ${OUT}/v++ -x c++ -std=c++20 -fno-operator-names -E -P ${SRC}/test/driver/preprocess-cxx-paste.cpp)
 vcc_test_properties(driver-preprocess-cxx-paste PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
   "int x = 1'000\;\n\"foo bar-Bz\"\na ## b\nb\nint not_is_a_name\;\n$")
+# a claim names a _BitInt by its width, also below another type
+vcc_add_test(NAME driver-claims-bit-int COMMAND ${OUT}/v++ -x c++ -std=c++20 -fsyntax-only -fcxx-dump=declaration-claims ${SRC}/test/driver/claims-bit-int.cpp)
+vcc_test_properties(driver-claims-bit-int PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
+  "x\t_BitInt\\(33\\)\t.*pointer_to<unsigned _BitInt\\(7\\)>")
 vcc_add_test(NAME driver-preprocess-c-trigraph COMMAND ${OUT}/v++ -E -P -xc -std=c17 ${SRC}/test/driver/preprocess-cxx-trigraph.c)
 vcc_test_properties(driver-preprocess-c-trigraph PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION "\\(#\\)")
 vcc_add_test(NAME driver-preprocess-cxx-paste-status COMMAND ${OUT}/v++ -x c++ -std=c++20 -fno-operator-names -E -P ${SRC}/test/driver/preprocess-cxx-paste.cpp)
 vcc_test_properties(driver-preprocess-cxx-paste-status PROPERTIES LABELS fast)
 vcc_add_test(NAME pp-cxx-token COMMAND ${OUT}/pp-cxx-token-test)
 vcc_test_properties(pp-cxx-token PROPERTIES LABELS "x86;fast")
-vcc_add_test(NAME ambient-analysis COMMAND ${OUT}/ambient-analysis-test)
-vcc_test_properties(ambient-analysis PROPERTIES LABELS "x86;fast")
+vcc_add_test(NAME lex-tokens-release COMMAND ${OUT}/lex-tokens-release-test ${SRC}/frontend/lex/lex.cpp ${SRC}/test/lex/tokens-release-test.cpp ${OUT}/lex-tokens-release-scratch)
+vcc_test_properties(lex-tokens-release PROPERTIES LABELS fast)
+# ... in v++ itself: an error found after the parse quotes a line with its colours
+vcc_add_test(NAME lex-tokens-release-colour COMMAND ${OUT}/v++ -fsyntax-only -fcolor-diagnostics ${SRC}/test/lex/tokens-release-colour.cpp)
+vcc_test_properties(lex-tokens-release-colour PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
+  "0;34mstatic.*0;34mreturn.*0;33m// not a pointer")
 vcc_add_test(NAME driver-command-lines COMMAND ${OUT}/command-lines-test ${OUT}/command-lines)
 vcc_test_properties(driver-command-lines PROPERTIES LABELS "x86;fast")
 # a target v++ has no link step for: an error, not some other output
@@ -84,15 +92,6 @@ vcc_test_properties(sema2-model-test PROPERTIES LABELS "x86;fast")
 vcc_add_test(NAME driver-preprocess-cxx-skip COMMAND ${OUT}/v++ -x c++ -std=c++20 -E -P ${SRC}/test/driver/preprocess-cxx-skip.cpp)
 vcc_test_properties(driver-preprocess-cxx-skip PROPERTIES LABELS "x86;fast" PASS_REGULAR_EXPRESSION
   "^int reached;\nint taken;\nint after;\n$")
-# -fcxx-prefix= with a prefix of no tokens, and one that includes the guarded
-# main file
-file(WRITE ${OUT}/cxx-prefix-empty.h "")
-file(WRITE ${OUT}/cxx-prefix-main.cpp "#ifndef MAIN\n#define MAIN\nint main() {}\n#endif\n")
-file(WRITE ${OUT}/cxx-prefix-main.h "#include \"cxx-prefix-main.cpp\"\n")
-foreach(prefix empty main)
-  vcc_add_test(NAME driver-cxx-prefix-${prefix} COMMAND ${OUT}/v++ -x c++ -fsyntax-only -fcxx-prefix=${OUT}/cxx-prefix-${prefix}.h ${OUT}/cxx-prefix-main.cpp)
-  vcc_test_properties(driver-cxx-prefix-${prefix} PROPERTIES LABELS "x86;fast")
-endforeach()
 # -v's link line names a linker that CMake reads the implicit link directories from (ld.*)
 vcc_add_test(NAME driver-link-line COMMAND ${OUT}/v++ -v -x c++ ${SRC}/test/driver/stdin.cpp -o ${OUT}/link-line)
 vcc_test_properties(driver-link-line PROPERTIES PASS_REGULAR_EXPRESSION "ld\\.vlink " LABELS "x86;fast")
@@ -112,12 +111,6 @@ vcc_add_test(NAME driver-cxx-fifo COMMAND sh -c
   sh ${OUT}/v++ ${OUT}/cxx-fifo)
 vcc_test_properties(driver-cxx-fifo PROPERTIES LABELS "x86;fast" TIMEOUT 30)
 endif()
-# what a landing pad reads on Windows is in no register the unwinder loses: the allocation checker refuses it else
-foreach(level 0 2)
-  vcc_add_test(NAME windows-unwind-registers-O${level} COMMAND ${OUT}/v++ --target=x86_64-pc-windows-msvc -std=c++14 -fexceptions -O${level}
-           -c ${SRC}/test/cxx/run/unwind-past-microsoft-call.cpp -o ${OUT}/windows-unwind-registers-O${level}.o)
-  vcc_test_properties(windows-unwind-registers-O${level} PROPERTIES LABELS "checks;fast")
-endforeach()
 # an allocation the checker refuses ends the compile with an internal error (status 70, no object), on both targets
 foreach(target x86_64 aarch64)
   if(MSVC) # (the command is sh's)
@@ -155,6 +148,21 @@ if(NOT MSVC) # (the command is sh's)
     sh ${OUT}/v++ ${SRC}/test/driver/lowering-refusal.cpp ${OUT}/lowering-refusal.o)
   vcc_test_properties(lowering-refusal PROPERTIES LABELS "checks;fast")
 endif()
+# the assembler refuses each instruction of a file, one a run (it stops after some errors)
+if(NOT MSVC) # (the command is sh's)
+  foreach(refused IN ITEMS "vasm-refused|x86-refused.s|.att_syntax" "vasm-refused-intel|x86-refused-intel.s|.intel_syntax noprefix")
+    string(REPLACE "|" ";" refused "${refused}")
+    list(GET refused 0 name)
+    list(GET refused 1 file)
+    list(GET refused 2 syntax)
+    vcc_add_test(NAME ${name} COMMAND sh -c
+      [=[grep -v '^#' "$2" | { bad=0; while read -r line; do printf '%s\n%s\n' "$4" "$line" > "$3.s"
+        if "$1" --target=x86_64-linux-gnu "$3.s" -o "$3.o" 2> "$3.err" || ! grep -q 'error: ' "$3.err"; then echo "accepted: $line"; bad=1; fi
+        done; exit $bad; }]=]
+      sh ${OUT}/vasm ${SRC}/test/vas/${file} ${OUT}/${name} ${syntax})
+    vcc_test_properties(${name} PROPERTIES LABELS "x86;fast")
+  endforeach()
+endif()
 # virtest --equiv-dump on the dumps of two made-up pipelines (src/test/vir-equiv): one that drops a slot and keeps what
 # the function does, and one whose `simplify` adds 2 for 1, which it must name
 vcc_add_test(NAME equiv-dump-right COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/right.txt)
@@ -177,6 +185,10 @@ vcc_test_properties(equiv-dump-lost-width PROPERTIES LABELS "passes;vir;fast"
 vcc_add_test(NAME equiv-dump-unwritten-unused COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/unwritten-unused.txt)
 vcc_test_properties(equiv-dump-unwritten-unused PROPERTIES LABELS "passes;vir;fast"
   PASS_REGULAR_EXPRESSION "@f: after pair-loads: differs")
+# a volatile store of a double's bits, from an i64 loaded from a slot and then from the double itself: the same store
+vcc_add_test(NAME equiv-dump-stored-bits COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/stored-bits.txt)
+vcc_test_properties(equiv-dump-stored-bits PROPERTIES LABELS "passes;vir;fast"
+  PASS_REGULAR_EXPRESSION "slot-forwarding: 1 functions, 1 changed, 1 equal, 0 not compared, 0 failed")
 # the simplifier's rules on small made-up functions (bin/virtest/rule-units.cpp): as many of each shape as it says are
 # rewritten, and do the same afterwards in the interpreter; virprove-rules below proves them
 if(NOT MSVC) # (the command is sh's)
@@ -193,6 +205,12 @@ if(NOT MSVC) # (the list's commands are sh, true, false and sleep)
     --out ${OUT}/vtest-tests-selftest -j 4)
   vcc_test_properties(vtest-tests-selftest PROPERTIES LABELS "x86;fast" TIMEOUT 60 PASS_REGULAR_EXPRESSION
     "user +\\*\\*\\*Not run.*slow +\\*\\*\\*Failed.*\n4 passed, 4 failed, 1 skipped or disabled, of 9 tests")
+  # a run leaves nothing: a test's TMPDIR goes when it ends, killed or not, and a file among the sources fails the run
+  vcc_add_test(NAME vtest-tests-leftovers COMMAND sh -c
+    [=[rm -rf "$2" && mkdir -p "$2" && cd "$2" && "$1/vtest" --tests --list "$3" --out build/out -j 3 > log; test $? = 8 &&
+      grep -q "^2 passed, 1 failed" log && grep -q "^left behind: ./sub/left-behind" log && test -d build/out && test ! -e build/out/tmp]=]
+    sh ${OUT} ${OUT}/vtest-tests-leftovers ${SRC}/test/test-list/leftovers.list)
+  vcc_test_properties(vtest-tests-leftovers PROPERTIES LABELS "x86;fast" TIMEOUT 60)
 endif()
 set(BENCH "${SRC}/scripts")
 cmake_host_system_information(RESULT vcc_cores QUERY NUMBER_OF_LOGICAL_CORES)
@@ -205,6 +223,19 @@ function(vcc_test name labels)
     vcc_test_properties(${name} PROPERTIES RESOURCE_LOCK vtest-directory) # (they share one output directory)
   endif()
 endfunction()
+
+# '$' in an assembler source: a token of its own, or with the option a part of names (clang's -E of the same)
+vcc_test(pp-assembler-dollars "x86;fast" ${OUT}/v++ -E -P ${SRC}/test/pp/assembler-dollars.S)
+vcc_test_properties(pp-assembler-dollars PROPERTIES PASS_REGULAR_EXPRESSION
+  "\\[.p.q\\] \\[a.p\\] \\[..p\\] \\[.p.q\\] \\[.1.q\\] .4.4 a.4\n")
+vcc_test(pp-assembler-dollars-digit-separator "x86;fast" ${OUT}/v++ -std=gnu23 -fdollars-in-identifiers
+  -fno-dollars-in-identifiers -E -P ${SRC}/test/pp/assembler-dollars.S)
+vcc_test_properties(pp-assembler-dollars-digit-separator PROPERTIES PASS_REGULAR_EXPRESSION
+  "\\[.p.q\\] \\[a.p\\] \\[..p\\] \\[.p.q\\] \\[.1.q\\] .4.4 a.4\n")
+vcc_test(pp-assembler-dollars-in-identifiers "x86;fast" ${OUT}/v++ -fdollars-in-identifiers -E -P
+  ${SRC}/test/pp/assembler-dollars.S)
+vcc_test_properties(pp-assembler-dollars-in-identifiers PROPERTIES PASS_REGULAR_EXPRESSION
+  "\\[.name.x\\] \\[a.name\\] \\[..name\\] \\[.name.x\\] \\[.1.x\\] .FOUR.FOUR a.FOUR\n")
 
 # -shared: a library and its program built and linked by v++ and vlink, then run (x86-64 Linux)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
@@ -219,6 +250,19 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
   vcc_test(vlink-shared-run "x86;fast" ${OUT}/vlink-shared-program)
   vcc_test_properties(vlink-shared-run PROPERTIES FIXTURES_REQUIRED vlink-shared-program PASS_REGULAR_EXPRESSION
     "lib ctor\ntls=7\n123 len=3 hook=1 data=11/11 app=42 weak=0 s=1\n11\nlib dtor")
+  # an output section's place is by the flags of all its inputs
+  vcc_test(vlink-relro-read-only-program "x86;fast" ${OUT}/v++ -O1 -fPIE -pie ${shared_dir}/relro-read-only.s
+    ${shared_dir}/relro-read-only.c -o ${OUT}/vlink-relro-read-only-program)
+  vcc_test_properties(vlink-relro-read-only-program PROPERTIES FIXTURES_SETUP vlink-relro-read-only-program)
+  vcc_test(vlink-relro-read-only-run "x86;fast" ${OUT}/vlink-relro-read-only-program)
+  vcc_test_properties(vlink-relro-read-only-run PROPERTIES FIXTURES_REQUIRED vlink-relro-read-only-program
+    PASS_REGULAR_EXPRESSION "started\none\ntwo\n41\n")
+  vcc_test(vlink-init-array-types-program "x86;fast" ${OUT}/v++ -O1 -fPIE -pie ${shared_dir}/init-array-types.c
+    ${shared_dir}/init-array-types.s -o ${OUT}/vlink-init-array-types-program)
+  vcc_test_properties(vlink-init-array-types-program PROPERTIES FIXTURES_SETUP vlink-init-array-types-program)
+  vcc_test(vlink-init-array-types-run "x86;fast" ${OUT}/vlink-init-array-types-program)
+  vcc_test_properties(vlink-init-array-types-run PROPERTIES FIXTURES_REQUIRED vlink-init-array-types-program
+    PASS_REGULAR_EXPRESSION "array\nprogbits\n1\nend\n")
   # extern "C++" in a version script
   vcc_test(vlink-names-library "x86;fast" ${OUT}/v++ -O1 -fPIC -ffunction-sections -shared ${shared_dir}/names.cpp
     -o ${OUT}/libvlink-names.so -Wl,--version-script=${shared_dir}/names.version -Wl,--gc-sections -Wl,--no-undefined)
@@ -257,7 +301,7 @@ function(vtest_suite name labels)
   vcc_test_properties(${name} PROPERTIES LABELS "${labels}" TIMEOUT 1800 PROCESSORS ${JOBS})
   if(suite STREQUAL "cxx-run" OR suite STREQUAL "stress")
     vcc_test_properties(${name} PROPERTIES COST 100)
-  elseif(suite STREQUAL "x86-objects" OR suite STREQUAL "x86-intrinsics" OR suite STREQUAL "vcc" OR suite STREQUAL "cxx-prefix" OR suite STREQUAL "cfi" OR suite STREQUAL "vir-run-check")
+  elseif(suite STREQUAL "x86-objects" OR suite STREQUAL "x86-intrinsics" OR suite STREQUAL "vcc" OR suite STREQUAL "cfi" OR suite STREQUAL "vir-run-check")
     vcc_test_properties(${name} PROPERTIES COST 50)
   elseif(suite STREQUAL "gcc" OR suite STREQUAL "gcc-dg" OR suite STREQUAL "gcc-execute" OR suite STREQUAL "contracts")
     vcc_test_properties(${name} PROPERTIES COST 30)
@@ -270,23 +314,6 @@ function(vtest_suite name labels)
   endif()
 endfunction()
 
-# the Windows target's programs, built on x86-64 Linux and run by Wine, when an msvc-wine install is here
-set(VCC_MSVC_ROOT "" CACHE PATH "msvc-wine install for the Windows target's tests (empty: found by its msvcenv.sh on PATH)")
-set(vcc_msvc_root "")
-if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
-  find_program(vcc_wine_program NAMES wine64 wine)
-  set(vcc_msvc_root "${VCC_MSVC_ROOT}")
-  if(NOT vcc_msvc_root)
-    # ROOT/bin/x64/msvcenv.sh
-    find_file(vcc_msvcenv msvcenv.sh PATHS ENV PATH NO_DEFAULT_PATH)
-    if(vcc_msvcenv)
-      get_filename_component(vcc_msvc_root "${vcc_msvcenv}/../../.." ABSOLUTE)
-    endif()
-  endif()
-  if(NOT vcc_wine_program)
-    set(vcc_msvc_root "")
-  endif()
-endif()
 if(vtest_dep)
   foreach(level 0 1 2 3)
     if(NOT MSVC) # (the C suites are not ported to the Windows target yet: doc/PLAN-msvc.md)
@@ -296,22 +323,16 @@ if(vtest_dep)
     endif()
     # the C++ front end's programs (src/test/cxx/run), expectations next to them; VCC_VMREG_CHECK: regions
     # handed back to the pool are filled with 0xa5 (the compiles share one process)
-    vtest_suite(cxx-run-O${level} "x86;vtest" cxx-run -O ${level} -d ${OUT}/vtest-out/cxx-run-O${level})
-    # the same programs for the Windows target (COFF objects linked by vlink against the MSVC libraries), built
-    # here natively with all the I/O, only the images run by Wine
-    if(vcc_msvc_root)
-      vtest_suite(cxx-run-windows-O${level} "x86;vtest;windows" cxx-run -O ${level} --msvc-root "${vcc_msvc_root}" -d ${OUT}/vtest-out/cxx-run-windows-O${level})
-      # (one at a time: they share one wineserver, which hung under several)
-      vcc_test_properties(cxx-run-windows-O${level} PROPERTIES RESOURCE_LOCK wine)
-    endif()
-    # ... and by the previous C++ analysis, which still compiles the editions before C++20 and the
-    # Windows and Apple targets (doc/PLAN-sema2-migration.md): one level, until it is deleted; not -O0,
-    # whose symbol lists are sema2's
-    if(NOT MSVC AND level EQUAL 2)
-      vtest_suite(cxx-run-previous-O${level} "x86;vtest" cxx-run -O ${level} --vflags -fno-sema2 -d ${OUT}/vtest-out/cxx-run-previous-O${level})
+    if(NOT MSVC) # (no C++ code is made for Windows: TODO.md R24-167)
+      vtest_suite(cxx-run-O${level} "x86;vtest" cxx-run -O ${level} -d ${OUT}/vtest-out/cxx-run-O${level})
     endif()
     if(NOT MSVC AND level EQUAL 0) # (Windows has no mincore; -O0 alone exercises every job region's release path)
       vcc_test_properties(cxx-run-O${level} PROPERTIES ENVIRONMENT "VCC_VMREG_CHECK=1")
+    endif()
+    # VCC_SYNTAX_RELEASE_CHECK: the syntax the analysis is past is unreadable, so that reading it again is a fault
+    # (parse.h's SyntaxRelease); at one level, where the other check is not on
+    if(NOT MSVC AND level EQUAL 1)
+      vcc_test_properties(cxx-run-O${level} PROPERTIES ENVIRONMENT "VCC_SYNTAX_RELEASE_CHECK=1")
     endif()
     vtest_suite(eh-O${level} "x86;vtest;fast" eh -O ${level} -d ${OUT}/vtest-out/eh-O${level})
     if(NOT MSVC) # (the handlers are compared with clang++'s Itanium LSDA: no such table on Windows)
@@ -319,7 +340,7 @@ if(vtest_dep)
     endif()
   endforeach()
   # the source checks (vtest check): one process each, no Python
-  foreach(check std-headers type-names conditional-operator cxx-nullptr cxx-layering cxx-spec-anchors host-portability)
+  foreach(check std-headers type-names conditional-operator arenas arrays buffers bytes hash-tables hashes cxx-nullptr cxx-record-writers layering cxx-spec-anchors host-portability)
     vcc_add_test(NAME check-${check} COMMAND ${OUT}/vtest --check ${check} --check WORKING_DIRECTORY "${SRC}/..")
     vcc_test_properties(check-${check} PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
   endforeach()
@@ -344,6 +365,10 @@ if(vtest_dep)
   vcc_test_properties(check-gen-parse-examples-selftest PROPERTIES LABELS "x86;check;fast" TIMEOUT 60)
   vcc_add_test(NAME process-test COMMAND ${OUT}/process-test WORKING_DIRECTORY "${SRC}/..")
   vcc_test_properties(process-test PROPERTIES LABELS "x86;check;fast" TIMEOUT 60)
+  if(TARGET seh-handler-test)
+    vcc_add_test(NAME seh-handler COMMAND ${OUT}/seh-handler-test)
+    vcc_test_properties(seh-handler PROPERTIES LABELS "x86;check;fast" TIMEOUT 60)
+  endif()
   vcc_add_test(NAME check-selftest COMMAND ${OUT}/vtest --check all --selftest WORKING_DIRECTORY "${SRC}/..")
   vcc_test_properties(check-selftest PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
   vtest_suite(vtest-self "x86;vtest" vtest-self)
@@ -415,7 +440,6 @@ if(vtest_dep)
   vtest_suite(vlink-bad "x86;vtest;fast" vlink-bad -d ${OUT}/vtest-out/vlink-bad)
   vtest_suite(vlink-pe-bad "x86;vtest;fast" vlink-pe-bad -d ${OUT}/vtest-out/vlink-pe-bad)
   vtest_suite(embed-search "x86;vtest;fast" embed-search -d ${OUT}/vtest-out/embed-search)
-  vtest_suite(cxx-prefix "x86;vtest;fast" cxx-prefix -d ${OUT}/vtest-out/cxx-prefix)
   vtest_suite(cfi "x86;vtest;fast" cfi -d ${OUT}/vtest-out/cfi)
   vtest_suite(dwarf "x86;vtest;fast" dwarf -d ${OUT}/vtest-out/dwarf)
   vtest_suite(debug-info "x86;vtest;fast" debug-info -d ${OUT}/vtest-out/debug-info)
@@ -466,7 +490,7 @@ if(vtest_dep)
     endforeach()
   endif()
   # VIR: units, shape tests, vectorizer, random mutants (no Python)
-  foreach(suite vir vir-shape vir-vectorize vir-mutate vir-slots asm-shape vir-roundtrip vir-roundtrip-x86 tail-controls switch-bitsets constant-control slot-observable opt-rules-compile interrupt host-dispatch vlink-dyn x86features x86target opt-debug x86-leaf-frame vir-x86 vir-run-check volatile explain)
+  foreach(suite vir vir-shape vir-vectorize vir-mutate vir-slots vir-random asm-shape vir-roundtrip vir-roundtrip-x86 tail-controls switch-bitsets constant-control slot-observable opt-rules-compile interrupt host-dispatch vlink-dyn x86features x86target opt-debug x86-leaf-frame vir-x86 vir-run-check volatile explain)
     if(MSVC AND suite MATCHES "^vir-roundtrip") # (they dump the functions of the C suites, not ported to Windows yet: 200 s there)
       continue()
     endif()
@@ -495,7 +519,7 @@ foreach(source ${vir_compile_fail})
     foreach(dir ${CMAKE_CXX_STANDARD_INCLUDE_DIRECTORIES})
       list(APPEND system_includes /I${dir})
     endforeach()
-    set(compile ${CMAKE_CXX_COMPILER} /nologo ${cxx_dialect} /Zs /FIhost/posix.h ${system_includes}
+    set(compile ${CMAKE_CXX_COMPILER} /nologo ${cxx_dialect} /Zs ${msvc_host_flags} ${system_includes}
         -I${SRC}/include -I${SRC}/include/host-${host_layer} ${source})
     set(wrong /DWRONG)
   else()
@@ -524,7 +548,7 @@ if(MSVC) # the tests that link programs find the MSVC libraries (and headers) on
 endif()
 
 # generated-code speed against clang (needs work/testsuites/llvm-test-suite, perf, clang; not in CI): the
-# instructions of llvm-test-suite's benchmarks under src/test/llvm-test-suite/limits-OL.tsv, a ratchet
+# instructions of llvm-test-suite's benchmarks under the limits in the suite's PROGRAMS, a ratchet
 if(vtest_dep)
   vtest_suite(llvm-test-suite-O1 "vtest;speed" llvm-test-suite -O 1 -d ${OUT}/vtest-out/llvm-test-suite-O1)
   # opt-in: the suite needs work/testsuites, perf and clang, so ordinary presets leave it out

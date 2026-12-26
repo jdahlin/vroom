@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.mfct]: member functions sema2 analyses: declared, defined in the
    class, a body analysed once the class is complete */
 struct S {

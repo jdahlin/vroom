@@ -104,9 +104,11 @@ NodeIndex Parser::template_declaration(NodeIndex (Parser::*declaration)())
     }
     DeclarativeRegion parameters(names, ScopeKind::TemplateParameter);
     TemplateParametersInEffect in_effect(names, names.current());
+    undeclared_constraint = none_value;
     template_head();
     if (failed())
         return 0;
+    Optional<TokenIndex> undeclared = undeclared_constraint;
     /* [temp.pre]/2: the declaration of a template-declaration declares
        something: a static_assert-declaration does not (clang: "a
        static_assert declaration cannot be a template") */
@@ -118,12 +120,21 @@ NodeIndex Parser::template_declaration(NodeIndex (Parser::*declaration)())
                                             names.declaring_scope());
     ScopedValue<Optional<ScopeIndex>> single(single_declarator_scope,
                                              names.declaring_scope());
-    FlagSet not_explicit(explicit_declaration, false);
+    /* (after template <>, the explicit specialization of a class template's
+       member template, [temp.expl.spec]/15) */
+    FlagSet not_explicit(explicit_declaration, explicit_declaration);
     FlagSet not_instantiation(explicit_instantiation_, false);
     if (at(StandardKeyword::Concept))
         concept_definition();
     else
         (this->*declaration)();
+    /* ([impl.clang]: what follows a requires-clause in error is not read) */
+    if (failed() && undeclared) {
+        failure = {};
+        return violates_whatever_the_names(
+            "a declared name in a requires-clause, not an undeclared name",
+            "basic.lookup.unqual", *undeclared);
+    }
     if (failed())
         return 0;
     return finish_node(SyntaxKind::TemplateDeclaration, mark, first);
@@ -227,14 +238,22 @@ NodeIndex Parser::template_parameter_list()
     size_t mark = begin_node();
     TokenIndex first = position;
     unsigned count = 0;
+    bool pack_before = false;
     for (;;) {
         template_parameter();
         if (failed())
             return 0;
         count++;
+        TokenIndex last = position - 1;
+        if (tokens[last].kind == TokenKind::Identifier)
+            last--;
+        bool pack = is_operator(tokens[last], PreprocessingOpOrPunc::Ellipsis);
         if (!accept(PreprocessingOpOrPunc::Comma))
             break;
+        pack_before = pack_before || pack;
     }
+    /* (a template template-parameter's own list is read before) */
+    pack_not_last = pack_before;
     if (count == 1)
         return 0;
     return finish_node(SyntaxKind::TemplateParameterList, mark, first);
@@ -270,6 +289,9 @@ NodeIndex Parser::constraint_logical_or_expression()
     auto primary = [&]() -> NodeIndex {
         TokenIndex at_first = position;
         unsigned length = 0;
+        if (at_identifier() && at(PreprocessingOpOrPunc::Less, 1) &&
+            undeclared_for_certain(tokens.identifier(position), true, true))
+            undeclared_constraint = position;
         /* a dependent qualified name without typename names a value
            ([temp.res]/5), so T::v { is no braced-init-list of a type */
         bool type = at_identifier() &&

@@ -146,7 +146,7 @@ void VarianceWalk::path(const Path &p, uint8_t how)
     List<uint8_t> of_alias;
     if (r.found->adt) {
         of = &r.found->adt->generics;
-        met.append(r.found->adt);
+        met.push_back(r.found->adt);
         own = &variances_of(unit, *r.found->adt);
     } else if (r.found->alias && r.found->alias->type) {
         const Alias &a = *r.found->alias;
@@ -244,12 +244,12 @@ static void vary(Unit &unit, Adt &a)
 {
     VaryingAdts &all = unit.varying;
     a.varied_in = all.round;
-    all.visited.append(&a);
+    all.visited.push_back(&a);
     const uint32_t lifetimes = a.generics.lifetimes.count;
     if (!a.variances.items) {
         OwnedArray<uint8_t> none;
         for (uint32_t i = 0; i < lifetimes + a.generics.count; i++)
-            none.append(0);
+            none.push_back(0);
         a.variances = unit.pool.list(none);
     }
     if ((a.is_phantom || is_lang(unit, a, "phantom_data")) && a.generics.count)
@@ -278,7 +278,7 @@ const List<uint8_t> &variances_of(Unit &unit, Adt &a)
     while (all.changes) {
         all.round++;
         all.changes = false;
-        all.visited.resize(0);
+        all.visited.clear();
         vary(unit, a);
     }
     for (Adt *one : all.visited)
@@ -292,7 +292,7 @@ void dump_variances(Unit &unit, Adt &a)
     static constexpr std::array<const char *, 4> signs{"*", "+", "-", "o"};
     const List<uint8_t> &how = variances_of(unit, a);
     OwnedArray<char> text;
-    text.append('[');
+    text.push_back('[');
     for (uint32_t i = 0; i < how.count; i++) {
         const uint32_t lifetimes = a.generics.lifetimes.count;
         Name name{};
@@ -302,19 +302,19 @@ void dump_variances(Unit &unit, Adt &a)
             name = a.generics[i - lifetimes].name;
         if (i)
             for (const char *c = ", "; *c; c++)
-                text.append(*c);
+                text.push_back(*c);
         if (i < lifetimes)
-            text.append('\'');
+            text.push_back('\'');
         const std::string_view own(unit.text_of(name),
                                    static_cast<size_t>(unit.length_of(name)));
         for (const char c : own)
-            text.append(c);
-        text.append(':');
-        text.append(' ');
-        text.append(*signs[how[i]]);
+            text.push_back(c);
+        text.push_back(':');
+        text.push_back(' ');
+        text.push_back(*signs[how[i]]);
     }
-    text.append(']');
-    text.append('\0');
+    text.push_back(']');
+    text.push_back('\0');
     unit.error(a.at, nullptr, "%s", text.data());
 }
 
@@ -322,7 +322,7 @@ static List<uint8_t> none_used(Unit &unit, const Generics &all)
 {
     OwnedArray<uint8_t> none;
     for (uint32_t i = 0; i < all.lifetimes.count + all.count; i++)
-        none.append(0);
+        none.push_back(0);
     return unit.pool.list(none);
 }
 
@@ -330,7 +330,7 @@ static List<uint8_t> none_used(Unit &unit, const Generics &all)
 static bool is_cyclical(Unit &unit, const Adt &a)
 {
     OwnedArray<const Adt *> open;
-    open.append(&a);
+    open.push_back(&a);
     for (uint32_t i = 0; i < open.size(); i++) {
         const Adt &one = *open[i];
         List<uint8_t> found = none_used(unit, one.generics);
@@ -345,7 +345,7 @@ static bool is_cyclical(Unit &unit, const Adt &a)
             for (const Adt *known : open)
                 is_known = is_known || known == met;
             if (!is_known)
-                open.append(met);
+                open.push_back(met);
         }
     }
     return false;

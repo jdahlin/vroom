@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [class.friend]: where friend stands in a declaration that is no function, and
    redeclared constructors */
 class C; typedef C Ct;

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [impl.clang] the memory and string builtins are calls of the C
    library's functions, beside the program's own declarations of them;
    memmove of overlapping bytes.  The exit status is the number of wrong

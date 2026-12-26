@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:gnu_conditional_omitted]: a ?: b of vectors, lane by lane; a is
    evaluated once */
 typedef int v4 __attribute__((vector_size(16)));

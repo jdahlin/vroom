@@ -1,4 +1,4 @@
 gcc: reject
 vcc: reject
 verdict: agree
-error: use of undeclared identifier 'non_existing_var'
+error: invalid output constraint '={2}' in asm

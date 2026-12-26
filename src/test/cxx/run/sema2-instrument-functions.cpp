@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -finstrument-functions */
+/* cxx-run-flags: -std=c++20  -finstrument-functions */
 /* sema2: the hooks at each function's entry and returns, implicit
    constructors and destructors, deleting destructors and results of class
    type among them, and not of a function declared no_instrument_function. */

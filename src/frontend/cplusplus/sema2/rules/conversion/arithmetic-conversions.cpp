@@ -186,8 +186,8 @@ Analysed<Type> ConversionRules::usual_arithmetic(Expression &left,
        have the same type, the expression is ill-formed." (the callers'
        question); /1.2, /1.5: an unscoped enumeration operand is promoted
        with the integral operands ([conv.prom]) */
-    left = promote_enumeration(left);
-    right = promote_enumeration(right);
+    left = promote_half(promote_enumeration(left));
+    right = promote_half(promote_enumeration(right));
     Type a = left.type().unqualified();
     Type b = right.type().unqualified();
     if (a.as_complex() || b.as_complex())

@@ -5,14 +5,12 @@
  * cites it ([label]/N), and where it follows clang instead of the standard it says so with
  * [ext:NAME] or [impl.clang].  Two findings:
  *
- *   uncited   a function definition of at least 40 lines in the analysis directories whose body
+ *   uncited   a function definition of at least 40 lines in the clause directories whose body
  *             and leading comment cite no [label] at all
  *   clang     a comment that says what clang does ("clang accepts", "as clang", ...) with no
  *             [ext:...] or [impl...] label in the same comment: an unmarked deviation
  *
- * What is there today is src/scripts/cxx-spec-anchors.baseline, one "check file function" per line.
- * --check fails on a finding not listed and on a listed one that is gone (a fix removes its
- * line); --bless rewrites the list.
+ * There is none, and --check fails on one.
  */
 #include <algorithm>
 #include <array>
@@ -27,8 +25,8 @@ namespace
 
 constexpr const char *frontend = "src/frontend/cplusplus/";
 constexpr int default_minimum_lines = 40;
-/* the directories of analysis by the standard's clauses (not the lexer, parser, dumps, ABI or
-   lowering, which have their own references) */
+/* the parser's directories by the standard's clauses.  sema2/rules/ is to follow once its 121
+   findings are gone (TODO.md, R24-165) */
 constexpr std::array<const char *, 9> clause_directories = {
     "basic",  "class",    "declaration", "exception", "expression",
     "module", "overload", "statement",   "template"};
@@ -179,9 +177,9 @@ bool continues_comment(const Line &l)
 }
 
 /* each function defined at the start of a line, with its leading comment */
-void functions_of(Array<Line> &lines, Array<Function> *out)
+void functions_of(common::vector<Line> &lines, common::vector<Function> *out)
 {
-    int count = lines.n;
+    int count = static_cast<int>(lines.size());
     int i = 0;
     while (i < count) {
         const Line &line = lines[i];
@@ -218,7 +216,7 @@ void functions_of(Array<Line> &lines, Array<Function> *out)
             start--;
         int next = end + 1;
         if (!parser_scope) {
-            Function &f = out->add();
+            Function &f = out->emplace_back();
             f.name = static_cast<char *>(malloc(length + 1));
             memcpy(f.name, line.p + name, length);
             f.name[length] = 0;
@@ -337,30 +335,26 @@ bool analysed_file(const char *path, const char **relative)
         return false;
     const char *rel = path + n;
     *relative = rel;
-    bool in_parser = !strncmp(rel, "parser/", 7);
-    bool in_sema = !strncmp(rel, "sema/", 5);
-    if (!in_parser && !in_sema)
+    if (strncmp(rel, "parser/", 7))
         return false;
-    const char *below = rel + 5;
-    if (in_parser)
-        below = rel + 7;
+    const char *below = rel + 7;
     const char *slash = strchr(below, '/');
     if (!slash)
-        return in_sema; /* sema's own files; the parser's machinery is not checked */
+        return false; /* the parser's machinery is not checked */
     bool found = false;
     for (const char *d : clause_directories)
         found = found || word_is(below, static_cast<size_t>(slash - below), d);
     return found;
 }
 
-void split_lines(const SourceFile &f, Array<Line> *lines)
+void split_lines(const SourceFile &f, common::vector<Line> *lines)
 {
     const char *p = f.text;
     const char *end = f.text + f.size;
     for (;;) {
         const char *newline = static_cast<const char *>(
             memchr(p, '\n', static_cast<size_t>(end - p)));
-        Line &l = lines->add();
+        Line &l = lines->emplace_back();
         l.p = p;
         if (!newline) {
             l.n = static_cast<size_t>(end - p);
@@ -373,42 +367,38 @@ void split_lines(const SourceFile &f, Array<Line> *lines)
 
 std::array<char, 2> no_function = {'-', 0};
 
-bool string_less(char *a, char *b)
-{
-    return strcmp(a, b) < 0;
-}
-
 int run_anchors(Context &c)
 {
-    Array<Finding> found;
+    common::vector<Finding> found;
     int minimum_lines = default_minimum_lines;
     if (c.lines > 0)
         minimum_lines = c.lines;
-    for (int fi = 0; fi < c.tree.n; fi++) {
+    for (int fi = 0; fi < std::ssize(c.tree); fi++) {
         const SourceFile &f = c.tree[fi];
         const char *rel = nullptr;
         if (!analysed_file(f.path, &rel))
             continue;
-        Array<Line> lines;
+        common::vector<Line> lines;
         split_lines(f, &lines);
-        Array<Function> functions;
+        common::vector<Function> functions;
         functions_of(lines, &functions);
         /* owner of each line (1-based), for the comments' findings */
-        char **owner = static_cast<char **>(
-            calloc(static_cast<size_t>(lines.n) + 3, sizeof(char *)));
-        for (int k = 0; k < functions.n; k++) {
+        char **owner =
+            static_cast<char **>(calloc(lines.size() + 3, sizeof(char *)));
+        for (int k = 0; k < std::ssize(functions); k++) {
             const Function &fn = functions[k];
-            for (int row = fn.start; row <= fn.end && row + 1 < lines.n + 3;
-                 row++)
+            for (int row = fn.start;
+                 row <= fn.end && row + 1 < std::ssize(lines) + 3; row++)
                 owner[row + 1] = fn.name;
             if (fn.end - fn.first + 1 < minimum_lines)
                 continue;
             bool cited = false;
-            for (int row = fn.start; row <= fn.end && row < lines.n; row++)
+            for (int row = fn.start; row <= fn.end && row < std::ssize(lines);
+                 row++)
                 cited = cited || has_citation(lines[row]);
             if (cited)
                 continue;
-            Finding &x = found.add();
+            Finding &x = found.emplace_back();
             x.kind = "uncited";
             x.file = rel;
             x.function = fn.name;
@@ -431,7 +421,7 @@ int run_anchors(Context &c)
             auto length = static_cast<size_t>(q + 2 - p);
             if (says_what_clang_does(p, length) && !has_marker(p, length)) {
                 int line = counter.at(static_cast<size_t>(p - f.text));
-                Finding &x = found.add();
+                Finding &x = found.emplace_back();
                 x.kind = "clang";
                 x.file = rel;
                 x.function = owner[line];
@@ -443,74 +433,21 @@ int run_anchors(Context &c)
         }
         free(owner);
     }
-    Array<char *> keys;
     int uncited = 0, clang = 0;
-    for (int k = 0; k < found.n; k++) {
-        const Finding &x = found[k];
-        keys.add() =
-            vtest_suite::text_format("%s %s %s", x.kind, x.file, x.function);
-        if (!strcmp(x.kind, "uncited"))
+    for (const Finding &x : found) {
+        if (!strcmp(x.kind, "uncited")) {
             uncited++;
-        else
-            clang++;
-    }
-    std::sort(keys.v, keys.v + keys.n, string_less);
-    int distinct = 0;
-    for (int k = 0; k < keys.n; k++)
-        if (k == 0 || strcmp(keys[k - 1], keys[k]))
-            keys[distinct++] = keys[k];
-    keys.n = distinct;
-    if (c.bless) {
-        char *path = c.path("src/scripts/cxx-spec-anchors.baseline");
-        FILE *out = fopen(path, "w");
-        free(path);
-        if (!out)
-            return 2;
-        fprintf(
-            out,
-            "# vtest --check cxx-spec-anchors --bless: what is there today\n");
-        for (int k = 0; k < distinct; k++)
-            fprintf(out, "%s\n", keys[k]);
-        fclose(out);
-        c.print("cxx-spec-anchors: %d findings written", distinct);
-        return 0;
-    }
-    Array<char *> listed;
-    baseline_read(c, "cxx-spec-anchors", &listed);
-    std::sort(listed.v, listed.v + listed.n, string_less);
-    int fresh = 0;
-    for (int k = 0; k < found.n; k++) {
-        const Finding &x = found[k];
-        char *key =
-            vtest_suite::text_format("%s %s %s", x.kind, x.file, x.function);
-        bool known = false;
-        for (int m = 0; m < listed.n && !known; m++)
-            known = !strcmp(listed[m], key);
-        free(key);
-        if (known)
-            continue;
-        if (!strcmp(x.kind, "uncited"))
             c.print("%s%s:%d: function %s of %d+ lines cites no [label]",
                     frontend, x.file, x.line, x.function, minimum_lines);
-        else
+        } else {
+            clang++;
             c.print("%s%s:%d: a comment says what clang does without "
                     "[ext:...] or [impl...]",
                     frontend, x.file, x.line);
-        fresh++;
+        }
     }
-    int stale = 0;
-    for (int m = 0; m < listed.n; m++) {
-        bool present = false;
-        for (int k = 0; k < keys.n && !present; k++)
-            present = !strcmp(listed[m], keys[k]);
-        if (present)
-            continue;
-        c.print("stale: %s (fixed: remove its line, or --bless)", listed[m]);
-        stale++;
-    }
-    c.print("cxx-spec-anchors: uncited %d, clang %d; %d new, %d stale", uncited,
-            clang, fresh, stale);
-    return verdict(c.check && (fresh || stale));
+    c.print("cxx-spec-anchors: uncited %d, clang %d", uncited, clang);
+    return verdict(c.check && !found.empty());
 }
 
 Check anchors = {.name = "cxx-spec-anchors",

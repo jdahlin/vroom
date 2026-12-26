@@ -73,7 +73,7 @@ Type *Checker::written_type(const TypeSyntax &syntax)
 {
     Type *t = program.convert(syntax, environment);
     if (!environment.module->in_core)
-        written_types.append({.at = syntax.at, .type = t});
+        written_types.push_back({.at = syntax.at, .type = t});
     return t;
 }
 
@@ -204,7 +204,7 @@ void Checker::check_defaults(const Generics &generics, const Environment &in)
     OwnedArray<Type *> arguments;
     bool has_any = false;
     for (uint32_t i = 0; i < in.arguments.count; i++) {
-        arguments.append(in.arguments[i]);
+        arguments.push_back(in.arguments[i]);
         const Generic &g = generics[i];
         if (!g.standard || g.constant)
             continue;

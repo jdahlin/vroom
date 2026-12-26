@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.inst]/3, /4: a class template specialization has the declarations
    of its static data members and scoped member enumerations, their
    definitions where they are needed */

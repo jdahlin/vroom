@@ -33,7 +33,7 @@ FixtureRun::FixtureRun(const FixtureSet &set) : set_(set)
 void FixtureRun::closure(bool *needed) const
 {
     /* a fixture needs only earlier ones: one pass from the last slot to the first */
-    for (int i = set_.slots_.n - 1; i >= 0; i--)
+    for (int i = static_cast<int>(set_.slots_.size()) - 1; i >= 0; i--)
         if (needed[i])
             for (int n : set_.slots_[i].needs)
                 needed[n] = true;
@@ -43,9 +43,9 @@ void FixtureRun::suite_up(const bool *needed)
 {
     FixtureFrame frame;
     frame.values_ = suite_values_;
-    frame.count_ = set_.slots_.n;
+    frame.count_ = static_cast<int>(set_.slots_.size());
     frame.set_ = &set_;
-    for (int i = 0; i < set_.slots_.n; i++) {
+    for (int i = 0; i < std::ssize(set_.slots_); i++) {
         const FixtureSet::Slot &s = set_.slots_[i];
         if (!needed[i] || s.scope != FixtureSuite)
             continue;
@@ -70,7 +70,7 @@ void FixtureRun::suite_up(const bool *needed)
 
 void FixtureRun::suite_down()
 {
-    for (int i = set_.slots_.n - 1; i >= 0; i--) {
+    for (int i = static_cast<int>(set_.slots_.size()) - 1; i >= 0; i--) {
         const FixtureSet::Slot &s = set_.slots_[i];
         if (!suite_values_[i])
             continue;
@@ -83,7 +83,7 @@ void FixtureRun::suite_down()
 
 bool FixtureRun::case_up(const bool *needed, FixtureFrame *frame, char **why)
 {
-    int n = set_.slots_.n;
+    int n = static_cast<int>(set_.slots_.size());
     frame->values_ = static_cast<void **>(
         calloc(static_cast<size_t>(n) + 1, sizeof(void *)));
     frame->count_ = n;
@@ -116,7 +116,7 @@ bool FixtureRun::case_up(const bool *needed, FixtureFrame *frame, char **why)
 
 void FixtureRun::case_down(const bool *needed, FixtureFrame *frame)
 {
-    for (int i = set_.slots_.n - 1; i >= 0; i--) {
+    for (int i = static_cast<int>(set_.slots_.size()) - 1; i >= 0; i--) {
         const FixtureSet::Slot &s = set_.slots_[i];
         if (!needed[i] || s.scope != FixtureCase || !frame->values_[i])
             continue;

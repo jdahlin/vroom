@@ -531,16 +531,16 @@ Type *Program::constant_definition(Function *f, List<Type *> outer,
         return types.definition(f, outer);
     OwnedArray<Type *> arguments;
     for (Type *argument : outer)
-        arguments.append(argument);
+        arguments.push_back(argument);
     for (uint32_t i = 0; i < f->generics.count; i++) {
         if (i < s.arguments.count)
-            arguments.append(convert_argument(
+            arguments.push_back(convert_argument(
                 *s.arguments[i], f->generics[i], in,
                 constant_kind(
                     f->generics[i], f->generics,
                     {.items = arguments.data() + outer.count, .count = i})));
         else
-            arguments.append(types.unknown());
+            arguments.push_back(types.unknown());
     }
     return types.definition(f, unit.pool.list(arguments));
 }
@@ -711,7 +711,7 @@ Type *Program::repeat_of(Expression &e, const Environment &asked)
     Environment in = asked;
     OwnedArray<Type *> known;
     for (Type *argument : in.arguments)
-        known.append(types.erase(argument));
+        known.push_back(types.erase(argument));
     in.arguments = {.items = known.data(), .count = known.size()};
     if (in.self)
         in.self = types.erase(in.self);
@@ -786,13 +786,13 @@ Type *Program::constant_of(Expression &e, Type *of, const Environment &asked)
                 return result;
             in.arguments =
                 unit.pool.list(in.arguments.items, in.arguments.count);
-            open_constants.append(
+            open_constants.push_back(
                 {.e = &e, .of = of, .in = in, .result = result});
             return result;
         }
         /* (evaluated for what the parameters stand for) */
         for (Type *argument : in.arguments)
-            known.append(types.erase(argument));
+            known.push_back(types.erase(argument));
         in.arguments = {.items = known.data(), .count = known.size()};
         if (in.self)
             in.self = types.erase(in.self);

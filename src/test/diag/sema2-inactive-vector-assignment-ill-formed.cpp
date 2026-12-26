@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.union]: no assignment through a pointer to an inactive member, a
    vector neither */
 typedef int V __attribute__((vector_size(8)));

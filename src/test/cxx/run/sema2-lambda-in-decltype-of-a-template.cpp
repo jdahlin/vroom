@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [expr.prim.lambda], [dcl.type.decltype]: lambda-expressions inside a
    decltype in the body of a template: Abseil asserts so without evaluating */
 template <class T> struct Core { T v; };

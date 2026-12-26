@@ -69,7 +69,7 @@ void lints_named(const Unit &unit, Name name, OwnedArray<Lint> &out)
     for (const LintRow &row : lints)
         if (unit.is_named(name, row.name) ||
             (row.group && unit.is_named(name, row.group)))
-            out.append(row.lint);
+            out.push_back(row.lint);
 }
 
 /* the level that the innermost attribute around `at` gives the lint itself */
@@ -119,7 +119,7 @@ void Unit::lint(Lint lint, Location at, const char *format, ...)
     vsnprintf(message.data(), message.size(), format, arguments);
     va_end(arguments);
     const auto length = static_cast<uint32_t>(strlen(message.data())) + 1;
-    found_lints.append(
+    found_lints.push_back(
         {.lint = lint, .at = at, .message = pool.list(message.data(), length)});
 }
 

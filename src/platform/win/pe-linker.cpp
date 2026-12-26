@@ -30,11 +30,12 @@
 #include <bit>
 #include <array>
 #include "common/attributes.h"
+#include "common/block-arena.h"
 #include "port/fd.h"
 #include "common/literal.h"
 #include "ld/ld.h"
 #include "common/digest.h"
-#include "common/hash.h"
+#include "common/hash-table.h"
 #include "common/leb128.h"
 #include "common/string-table.h"
 #include "common/vector.h"
@@ -64,67 +65,20 @@ static const char *pe_prog = "vlink";
 static int pe_error_count, pe_warning_count;
 static port::Dir pe_dirfd = port::CURRENT_DIR;
 
-static ld::PeFile **pe_objects; /* lld's objFileInstances */
-static uint32_t pe_object_count, pe_object_capacity;
-static ld::PeFile **pe_imports; /* lld's importFileInstances */
-static uint32_t pe_import_count, pe_import_capacity;
-static ld::PeSymbol **pe_globals; /* every global, in insertion order */
-static uint32_t pe_global_count, pe_global_capacity;
-static ld::PeSymbol **pe_hash;
-static uint32_t pe_hash_mask;
+static common::vector<ld::PeFile *> pe_objects; /* lld's objFileInstances */
+static common::vector<ld::PeFile *> pe_imports; /* lld's importFileInstances */
+static common::vector<ld::PeSymbol *>
+    pe_globals;                           /* every global, in insertion order */
+static common::HashIndex pe_global_index; /* of pe_globals, by name */
 static uint32_t pe_chunk_order;
 
 /* ---------------- memory: one arena per link ---------------- */
 
-struct PeArenaBlock {
-    PeArenaBlock *next;
-    size_t used, cap;
-};
-static PeArenaBlock *pe_arena;
-
-static VNORETURN void pe_oom()
-{
-    fputs("vlink: out of memory\n", stderr);
-    exit(1);
-}
-
-static void *pe_alloc(size_t n)
-{
-    n = (n + 15) & ~static_cast<size_t>(15);
-    if (!pe_arena || pe_arena->used + n > pe_arena->cap) {
-        size_t cap = 0;
-        if (n > (1u << 20)) {
-            cap = n;
-        } else {
-            cap = (1u << 20);
-        }
-        auto *b = static_cast<PeArenaBlock *>(
-            malloc(sizeof(PeArenaBlock) + 16 + cap));
-        if (!b)
-            pe_oom();
-        b->next = pe_arena;
-        b->used = 0;
-        b->cap = cap;
-        pe_arena = b;
-    }
-    void *p = reinterpret_cast<char *>(pe_arena + 1) + 16 + pe_arena->used;
-    pe_arena->used += n;
-    memset(p, 0, n);
-    return p;
-}
-
-static void pe_arena_free()
-{
-    while (pe_arena) {
-        PeArenaBlock *n = pe_arena->next;
-        free(pe_arena);
-        pe_arena = n;
-    }
-}
+static common::BlockArena<size_t{1} << 20> pe_memory;
 
 static char *pe_strndup(const char *s, size_t n)
 {
-    char *p = static_cast<char *>(pe_alloc(n + 1));
+    char *p = static_cast<char *>(pe_memory.allocate_zeroed(n + 1));
     memcpy(p, s, n);
     p[n] = 0;
     return p;
@@ -143,14 +97,12 @@ static char *pe_format(const char *fmt, ...)
     va_copy(aq, ap);
     int n = vsnprintf(nullptr, 0, fmt, ap);
     va_end(ap);
-    char *p = static_cast<char *>(pe_alloc(static_cast<size_t>(n) + 1));
+    char *p = static_cast<char *>(
+        pe_memory.allocate_zeroed(static_cast<size_t>(n) + 1));
     vsnprintf(p, static_cast<size_t>(n) + 1, fmt, aq);
     va_end(aq);
     return p;
 }
-
-/* a growable array of pointers in malloc memory (freed with the link) */
-#define PE_PUSH(v, n, cap, x) VVECTOR_APPEND(v, n, cap, x)
 
 /* ---------------- diagnostics ---------------- */
 
@@ -217,14 +169,6 @@ static const char *pe_file_name(const ld::PeFile *f)
     return pe_format("%s(%s)", pe_basename(f->parent), pe_basename(f->path));
 }
 
-static inline uint64_t pe_align_up(uint64_t v, uint64_t a)
-{
-    if (a) {
-        return (v + a - 1) / a * a;
-    }
-    return v;
-}
-
 } // namespace ld
 #include "pe-options.cpp"
 #include "pe-options-msvc.cpp"
@@ -255,35 +199,28 @@ namespace ld
 
 static void pe_state_reset()
 {
-    for (uint32_t i = 0; i < pe_object_count; i++)
-        free(pe_objects[i]->chunks);
-    free(cfg.exports);
-    free(cfg.align_comm);
-    free(cfg.alternate_names);
-    free(cfg.merges);
-    free(static_cast<void *>(cfg.includes));
-    free(static_cast<void *>(cfg.optional_includes));
-    free(static_cast<void *>(cfg.exclude_libs));
-    free(static_cast<void *>(cfg.exclude_symbols));
-    free(pe_objects);
-    free(pe_imports);
-    free(pe_globals);
-    free(pe_hash);
-    pe_objects = nullptr;
-    pe_imports = nullptr;
-    pe_globals = nullptr;
-    pe_hash = nullptr;
-    pe_object_count = pe_object_capacity = pe_import_count =
-        pe_import_capacity = 0;
-    pe_global_count = pe_global_capacity = pe_hash_mask = 0;
+    for (auto &pe_object : pe_objects)
+        pe_object->chunks.release();
+    cfg.exports.release();
+    cfg.align_comm.release();
+    cfg.alternate_names.release();
+    cfg.merges.release();
+    cfg.includes.release();
+    cfg.optional_includes.release();
+    cfg.exclude_libs.release();
+    cfg.exclude_symbols.release();
+    pe_objects.release();
+    pe_imports.release();
+    pe_globals.release();
+    pe_global_index.release();
     pe_chunk_order = 0;
     pe_error_count = pe_warning_count = 0;
     pe_input_reset();
     pe_resolve_reset();
     pe_layout_reset();
     pe_write_reset();
-    pe_arena_free();
-    memset(&cfg, 0, sizeof cfg);
+    pe_memory.release();
+    cfg = {};
 }
 
 static int pe_link_locked(int argc, char **argv, port::Dir dirfd, FILE *err)

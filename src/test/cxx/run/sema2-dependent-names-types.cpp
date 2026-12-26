@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.res]/4-/6, [temp.dep.type], [dcl.type.elab], [basic.lookup.qual]: the
    forms a type is named by through a dependent qualifier */
 struct Q {

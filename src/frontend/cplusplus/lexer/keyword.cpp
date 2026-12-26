@@ -19,6 +19,7 @@
  * (IdentifierTable.cpp, getKeywordStatus).
  */
 #include <algorithm>
+#include "common/hash-table.h"
 #include "common/keep-extremum.h"
 #include <array>
 #include "../cplusplus-internal.h"
@@ -78,36 +79,32 @@ constexpr KeywordDescription keyword_descriptions[] = {
 constexpr int keyword_count =
     sizeof keyword_descriptions / sizeof *keyword_descriptions;
 
-/* Build the table from keyword.inc so its indices remain the keyword IDs. */
-constexpr uint32_t keyword_hash(const char *spelling, size_t length)
+/* the keywords by spelling; an index is the keyword's ID */
+constexpr common::FixedHashIndex<1024> make_keyword_index()
 {
-    uint32_t h = 2166136261u;
-    for (auto entry : common::vspan(spelling, length))
-        h = (h ^ static_cast<unsigned char>(entry)) * 16777619u;
-    return h;
-}
-
-constexpr size_t keyword_slot_count = 1024;
-struct KeywordIndex {
-    std::array<uint16_t, keyword_slot_count> slots;
-};
-
-constexpr KeywordIndex make_keyword_index()
-{
-    KeywordIndex index{};
+    common::FixedHashIndex<1024> index;
     for (int i = 0; i < keyword_count; i++) {
         const KeywordDescription &keyword = keyword_descriptions[i];
-        size_t slot = keyword_hash(keyword.spelling, keyword.length) &
-                      (keyword_slot_count - 1);
-        while (index.slots[slot])
-            slot = (slot + 1) & (keyword_slot_count - 1);
-        index.slots[slot] = static_cast<uint16_t>(i + 1);
+        index.insert(common::hash_spelling(keyword.spelling, keyword.length),
+                     static_cast<uint32_t>(i));
     }
     return index;
 }
 
-static_assert(keyword_count < keyword_slot_count);
-constexpr KeywordIndex keyword_slots = make_keyword_index();
+constexpr auto keyword_index = make_keyword_index();
+
+/* the entry of the keyword table spelled so (-1: none) */
+int keyword_spelled(const char *spelling, size_t length)
+{
+    uint32_t at = keyword_index.find(
+        common::hash_spelling(spelling, length), [&](uint32_t i) {
+            return keyword_descriptions[i].length == length &&
+                   !memcmp(keyword_descriptions[i].spelling, spelling, length);
+        });
+    if (at == common::no_index)
+        return -1;
+    return static_cast<int>(at);
+}
 
 /* clang's KeywordStatus, in its order: the strongest condition wins */
 enum class KeywordStatus { Unknown, Disabled, Future, Extension, Enabled };
@@ -181,52 +178,32 @@ KeywordStatus keyword_status_of(const ImplementationDefinedBehavior &b,
 VPRIV int lookup_keyword(const ImplementationDefinedBehavior &behavior,
                          const char *spelling, size_t length)
 {
-    size_t slot = keyword_hash(spelling, length) & (keyword_slot_count - 1);
-    for (;;) {
-        uint16_t entry = keyword_slots.slots[slot];
-        if (!entry)
-            return -1;
-        int index = entry - 1;
-        const KeywordDescription &keyword = keyword_descriptions[index];
-        if (keyword.length == length &&
-            !memcmp(keyword.spelling, spelling, length)) {
-            /* [ext:clang_no_operator_names]: -fno-operator-names
-               makes and, or, ... identifiers */
-            if (keyword.flags.has(KeywordFlag::OperatorName) &&
-                !behavior.operator_names)
-                return -1;
-            KeywordStatus status = keyword_status_of(behavior, keyword.flags);
-            if (status == KeywordStatus::Enabled ||
-                status == KeywordStatus::Extension)
-                return index;
-            /* [ext:microsoft_declspec] clang's DeclSpecKeyword (-fms-extensions
-               or -fdeclspec): __declspec has no flag in TokenKinds.def */
-            if (!keyword.flags &&
-                (behavior.microsoft_extensions || behavior.declspec_keyword) &&
-                !strcmp(keyword.clang_name, "kw___declspec"))
-                return index;
-            return -1;
-        }
-        slot = (slot + 1) & (keyword_slot_count - 1);
-    }
+    int index = keyword_spelled(spelling, length);
+    if (index < 0)
+        return -1;
+    const KeywordDescription &keyword = keyword_descriptions[index];
+    /* [ext:clang_no_operator_names]: -fno-operator-names
+       makes and, or, ... identifiers */
+    if (keyword.flags.has(KeywordFlag::OperatorName) &&
+        !behavior.operator_names)
+        return -1;
+    KeywordStatus status = keyword_status_of(behavior, keyword.flags);
+    if (status == KeywordStatus::Enabled || status == KeywordStatus::Extension)
+        return index;
+    /* [ext:microsoft_declspec] clang's DeclSpecKeyword (-fms-extensions
+       or -fdeclspec): __declspec has no flag in TokenKinds.def */
+    if (!keyword.flags &&
+        (behavior.microsoft_extensions || behavior.declspec_keyword) &&
+        !strcmp(keyword.clang_name, "kw___declspec"))
+        return index;
+    return -1;
 }
 
 /* the entry of the keyword table spelled so, whatever the edition and
    extensions (the parser's table of what each entry is: parser::parser) */
 VPRIV int keyword_of_spelling(const char *spelling)
 {
-    size_t length = strlen(spelling);
-    size_t slot = keyword_hash(spelling, length) & (keyword_slot_count - 1);
-    for (;;) {
-        uint16_t entry = keyword_slots.slots[slot];
-        if (!entry)
-            return -1;
-        int index = entry - 1;
-        if (keyword_descriptions[index].length == length &&
-            !memcmp(keyword_descriptions[index].spelling, spelling, length))
-            return index;
-        slot = (slot + 1) & (keyword_slot_count - 1);
-    }
+    return keyword_spelled(spelling, strlen(spelling));
 }
 
 VPRIV const char *keyword_clang_name(int keyword)

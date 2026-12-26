@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.copy.assign]/7: an implicit assignment operator is deleted where the member's is private, also when a template argument asks */
 struct Zone {
     Zone() {}

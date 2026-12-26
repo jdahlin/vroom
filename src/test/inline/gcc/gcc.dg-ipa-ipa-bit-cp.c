@@ -1,3 +1,4 @@
+/*% xfail stage=link why=GCC's interprocedural bit propagation folds the call of link_error away; clang and vcc leave it */
 /* { dg-do run } */
 /* { dg-options "-fpermissive -O2 -w -fipa-bit-cp"  } */
 static int

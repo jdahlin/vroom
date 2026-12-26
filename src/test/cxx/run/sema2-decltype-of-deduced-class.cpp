@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.type]/4: decltype of a variable whose class is deduced at instantiation is dependent, one of an array is of its type */
 template <class... T> struct Overloaded : T... {
     using T::operator()...;

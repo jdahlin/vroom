@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [dcl.link] extern "C" (symbols = clang's), static_assert at
    namespace, class and block scope, member alias and empty declarations */
 extern "C" int add(int a, int b) { return a + b; }

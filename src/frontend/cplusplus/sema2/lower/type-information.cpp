@@ -54,13 +54,21 @@ static bool names_incomplete_class(Type type)
 Symbol Lowering::type_info(Type type)
 {
     type = context.unqualified(type);
-    if (auto c = type.as_class(); c && type.is_complete())
+    auto c = type.as_class();
+    if (c && context.microsoft_layout()) {
+        if (!symbols_of(*c).typeinfo)
+            symbols_of(*c).typeinfo = type_descriptor(type);
+        return *symbols_of(*c).typeinfo;
+    }
+    if (c && type.is_complete())
         return typeinfo_symbol(*c);
     for (const TypeInfoSymbol &made : type_infos)
         if (made.type == type)
             return made.symbol;
     Symbol made;
-    if (in_the_runtime_library(type)) {
+    if (context.microsoft_layout()) {
+        made = type_descriptor(type);
+    } else if (in_the_runtime_library(type)) {
         OwnedBuffer name;
         TypeInfoName(context, type).symbol(itanium::Terminal::TITypeinfo, name);
         made = back_end.declared_bytes(name.data(), name.size(), 16, 8);
@@ -213,7 +221,21 @@ void Lowering::begin_type_info(const TypeInfoName &name, Optional<Type> type,
     /* (the virtual table's address point: past the offset to top and the
        typeinfo pointer) */
     data.store_address(0, runtime_table(kind), 16);
-    data.store_address(8, spelled);
+    int64_t marked = 0;
+    if (type && many_type_infos(*type, linkage))
+        marked = INT64_MIN;
+    data.store_address(8, spelled, marked);
+}
+
+/* Apple's arm64: the type_info of one type may be several objects, one in
+   each image, whose names' text is compared: the top bit of the name's
+   address says so ([impl.clang]: of a type visible outside its image) */
+bool Lowering::many_type_infos(Type type, ObjectLinkage linkage) const
+{
+    return back_end.target() == vir::Target::A64Darwin &&
+           linkage != ObjectLinkage::Internal &&
+           linkage != ObjectLinkage::External &&
+           visibilities.of_type(type) == SymbolVisibility::Default;
 }
 
 Symbol Lowering::define_type_info(const TypeInfoName &name, Optional<Type> type,
@@ -231,6 +253,8 @@ void Lowering::type_info_visibility(Symbol made, Optional<Type> type,
 {
     if (!type)
         give_visibility(made, SymbolVisibility::Default);
+    else if (linkage == ObjectLinkage::Vague && many_type_infos(*type, linkage))
+        give_visibility(made, SymbolVisibility::Hidden);
     else if (linkage != ObjectLinkage::Internal)
         type_symbol_visibility(made, *type);
 }
@@ -244,16 +268,30 @@ Value Lowering::type_information(Expression e, FunctionBuilder &b)
     if (!object || !e.identifies_dynamic_type())
         return b.symbol_address(type_info(e.identified_type()).reference());
     Value at = address(*object, b);
-    if (object->kind() == ExpressionKind::Indirection) {
+    /* (Microsoft's __RTtypeid throws for a null pointer) */
+    Class c = *object->type().as_class();
+    bool microsoft = context.microsoft_layout();
+    if (object->kind() == ExpressionKind::Indirection &&
+        (!microsoft || !c.has_leading_table_pointer())) {
         BlockLabel null = b.label();
         BlockLabel made = b.label();
         b.branch_if(
             b.compare(Compare::Eq, at, b.integer(vir::Type::Ptr, 0), false),
             null, made);
         b.place(null);
-        runtime_call("__cxa_bad_typeid", {}, none_value, true, b);
+        if (microsoft)
+            runtime_call("__RTtypeid", {{b.integer(vir::Type::Ptr, 0)}},
+                         Scalar::Ptr, true, b);
+        else
+            runtime_call("__cxa_bad_typeid", {}, none_value, true, b);
         b.trap();
         b.place(made);
+    }
+    if (microsoft) {
+        Value offset{};
+        std::array<Value, 1> given = {polymorphic_part(c, at, offset, b)};
+        return runtime_call("__RTtypeid", {given.data(), given.size()},
+                            Scalar::Ptr, true, b);
     }
     Value table = b.load({.address = at, .scalar = Scalar::Ptr, .align = 8});
     return b.load({.address = b.offset(table, int64_t{-8}),
@@ -288,7 +326,24 @@ Value Lowering::dynamic_cast_value(Expression e, FunctionBuilder &b)
         b.branch_if(b.compare(Compare::Ne, object, null, false), given, done_);
         b.place(given);
     }
-    if (target.is_void()) {
+    if (context.microsoft_layout()) {
+        /* (__RTDynamicCast throws std::bad_cast of a reference) */
+        Value offset{};
+        object = polymorphic_part(*source.as_class(), object, offset, b);
+        std::array<Value, 5> given = {
+            object, b.convert(offset, Scalar::I64, Scalar::I32), object, object,
+            b.integer(vir::Type::I32, static_cast<int64_t>(reference))};
+        const char *name = "__RTCastToVoid";
+        uint32_t count = 1;
+        if (!target.is_void()) {
+            name = "__RTDynamicCast";
+            count = given.size();
+            given[2] = b.symbol_address(type_info(source).reference());
+            given[3] = b.symbol_address(type_info(target).reference());
+        }
+        b.store(result, runtime_call(name, {given.data(), count}, Scalar::Ptr,
+                                     reference, b));
+    } else if (target.is_void()) {
         Value table =
             b.load({.address = object, .scalar = Scalar::Ptr, .align = 8});
         Value top = b.load({.address = b.offset(table, int64_t{-16}),

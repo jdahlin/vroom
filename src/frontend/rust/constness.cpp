@@ -394,7 +394,7 @@ void Checker::check_constant_use(const Expression &e)
             return;
         OwnedArray<Type *> given;
         for (const Expression *item : e.items)
-            given.append(used_type(item));
+            given.push_back(used_type(item));
         const std::array<Type *, 2> arguments{
             f, types.tuple(unit.pool.list(given))};
         Unmet missing{.constness = e.called_from};

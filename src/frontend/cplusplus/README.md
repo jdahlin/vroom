@@ -1,26 +1,21 @@
 # C++ front end
 
 Written against the C++20 draft; cite `[label]/paragraph` ([AGENTS.md](../../../AGENTS.md) says how to fetch it).
-A clause's parser is `parser/CLAUSE/NAME.cpp` and its analysis `sema/CLAUSE/NAME.cpp`; a parser file never includes `sema.h` (`vtest --check cxx-layering`).
+A clause's parser is `parser/CLAUSE/NAME.cpp` and its analysis `sema2/rules/CLAUSE/NAME.cpp`; a parser file never includes `sema2/` (`vtest --check layering`).
 
-Preprocessing is [../pp/](../pp/).  There are two analyses: `sema/` (the default) and `sema2/` (`-fsema2`, C++20 and
-later), which is to replace it.  What goes away with `sema/` is marked below.
+Preprocessing is [../pp/](../pp/).
 
 | Path | What |
 |---|---|
 | [lexer/](lexer/) | tokens of phase 7, literals |
-| [parser/](parser/) | the syntax tree, shared by both analyses |
-| [sema/](sema/) | the default analysis (goes; the lexer, parser and driver still call seven of its files) |
-| [sema2/](sema2/) | the rewritten analysis and its lowering |
-| [abi/](abi/) | name mangling and class layout, Itanium and Microsoft (goes) |
-| [emit/](emit/) | symbols and data objects (goes) |
-| [vir-build/](vir-build/) | function bodies to VIR (goes) |
-| [driver/](driver/) | the entry from the compiler driver, prefixes and PCH |
+| [parser/](parser/) | the syntax tree |
+| [sema2/](sema2/) | the semantic analysis and its lowering to VIR |
+| [driver/](driver/) | the entry from the compiler driver |
 | [dump/](dump/) | developer outputs (`-fcxx-dump=`) |
-| [ext/](ext/) | the `__has_*` tables |
+| [ext/](ext/) | the `__has_*` tables, GNU and clang extensions |
 | [pragmas/](pragmas/) | pragmas |
 | [intro/](intro/) | the texts of the diagnostics |
 | [diff/](diff/) | which features each edition has |
 
-Conventions: [PLAN-cxx-spec.md](../../../doc/PLAN-cxx-spec.md).  The switch of analyses:
-[PLAN-sema2-migration.md](../../../doc/PLAN-sema2-migration.md).
+Conventions: [PLAN-cxx-spec.md](../../../doc/PLAN-cxx-spec.md).  What the first analysis did and
+this one does not: [PLAN-sema2-migration.md](../../../doc/PLAN-sema2-migration.md).

@@ -4,13 +4,13 @@ void f(int) {}
 int g(double) { return 0; }
 namespace ns { int value; void f(int) {} }
 
-// MSVC: ?f@@YAXXZ
-// MSVC: ?f@@YAXH@Z
-// MSVC: ?g@@YAHN@Z
-// MSVC: ?f@ns@@YAXH@Z
-// MSVC: ?value@ns@@3HA
+// MANGLE: ?f@@YAXXZ
+// MANGLE: ?f@@YAXH@Z
+// MANGLE: ?g@@YAHN@Z
+// MANGLE: ?f@ns@@YAXH@Z
+// MANGLE: ?value@ns@@3HA
 
 namespace a { namespace a { void f() {} } }
 namespace b { void b() {} }
-// MSVC: ?f@a@1@YAXXZ
-// MSVC: ?b@0@YAXXZ
+// MANGLE: ?f@a@1@YAXXZ
+// MANGLE: ?b@0@YAXXZ

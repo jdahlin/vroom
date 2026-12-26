@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.class.spec], [temp.deduct.type]/8: function types matched by a
    partial specialization and by a call's parameter */
 template <class T> struct A { static constexpr int n = 0; };

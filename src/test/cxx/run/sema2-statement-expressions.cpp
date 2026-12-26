@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: statement expressions ([ext:gnu_statement_expressions]): their
    value, the jumps out of them and the objects those destroy; labels as
    values and __label__ */

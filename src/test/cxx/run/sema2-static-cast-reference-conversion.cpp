@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fno-rtti */
+/* cxx-run-flags: -std=c++20  -fno-rtti */
 /* [expr.static.cast]/4, [over.match.ref], [dcl.init.aggr]/16: a cast to a
    reference by a conversion function, to its lvalue and to a temporary of
    the value, and an aggregate's element of class type given by one; the

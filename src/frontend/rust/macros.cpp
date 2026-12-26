@@ -137,7 +137,7 @@ static void append_comment_token(const Unit &unit, const Token &t,
         text = token_spelling(t.kind);
     if (t.kind != TokenKind::String) {
         for (const char c : text)
-            out.append(static_cast<uint8_t>(c));
+            out.push_back(static_cast<uint8_t>(c));
         return;
     }
     text = Unit::string_of(t);
@@ -150,15 +150,15 @@ static void append_comment_token(const Unit &unit, const Token &t,
             behind++;
         hashes = std::max(hashes, behind);
     }
-    out.append('r');
+    out.push_back('r');
     for (uint32_t i = 0; i < hashes; i++)
-        out.append('#');
-    out.append('"');
+        out.push_back('#');
+    out.push_back('"');
     for (const char c : text)
-        out.append(static_cast<uint8_t>(c));
-    out.append('"');
+        out.push_back(static_cast<uint8_t>(c));
+    out.push_back('"');
     for (uint32_t i = 0; i < hashes; i++)
-        out.append('#');
+        out.push_back('#');
 }
 
 void append_text(const Unit &unit, const Token *tokens, uint32_t count,
@@ -179,12 +179,12 @@ void append_text(const Unit &unit, const Token *tokens, uint32_t count,
             is_joined =
                 t.kind != TokenKind::Equal && before->kind != TokenKind::Equal;
         if (!is_joined && !ends_fragment && has_space_between(*before, t))
-            out.append(' ');
+            out.push_back(' ');
         if (t.is_comment)
             append_comment_token(unit, t, out);
         else
             for (char c : unit.text_at(t))
-                out.append(static_cast<uint8_t>(c));
+                out.push_back(static_cast<uint8_t>(c));
         before = &t;
     }
 }
@@ -248,8 +248,8 @@ List<Match> Transcriber::no_values()
 {
     List<Match> made;
     made.count = rule.variables;
-    made.items =
-        static_cast<Match *>(unit.pool.take(sizeof(Match) * (made.count + 1)));
+    made.items = static_cast<Match *>(
+        unit.pool.allocate(sizeof(Match) * (made.count + 1)));
     for (Match &m : made)
         m = {};
     return made;
@@ -268,14 +268,14 @@ void Transcriber::gather(uint32_t from, uint32_t to, List<Match> values)
         OwnedArray<List<Match>> gone_through;
         while (events[next]->kind == MatchEvent::Kind::Iteration) {
             next++;
-            gone_through.append(no_values());
+            gone_through.push_back(no_values());
             gather(i + 1, n.other, gone_through[gone_through.size() - 1]);
         }
         next++; /* Leave */
         for (uint32_t v = n.variable; v < n.variable + n.variables; v++) {
             OwnedArray<Match> each;
             for (const List<Match> &one : gone_through)
-                each.append(one[v]);
+                each.push_back(one[v]);
             values[v].each = unit.pool.list(each);
             values[v].repeats = true;
         }
@@ -289,10 +289,11 @@ uint32_t Transcriber::context(uint32_t outside)
         if (unit.expansions[made].outside == outside)
             return made;
     if (unit.expansions.empty())
-        unit.expansions.append({});
+        unit.expansions.push_back({});
     uint32_t made = unit.expansions.size();
-    unit.expansions.append({.macro = &macro, .outside = outside, .call = call});
-    contexts.append(made);
+    unit.expansions.push_back(
+        {.macro = &macro, .outside = outside, .call = call});
+    contexts.push_back(made);
     return made;
 }
 
@@ -314,7 +315,7 @@ void Transcriber::append(const Token &t)
         failed = true;
         return;
     }
-    out.append(t);
+    out.push_back(t);
 }
 
 static bool names_variable(const MacroNode &n)
@@ -372,10 +373,10 @@ void Transcriber::repeat(const MacroNode &start, uint32_t from,
     uint32_t times = 0;
     OwnedArray<const MacroNode *> named;
     for (uint32_t i = from + 1; i < start.other; i++) {
-        named.append(&rule.body[i]);
+        named.push_back(&rule.body[i]);
         if (rule.body[i].kind == MacroNode::Kind::Joined)
             for (const MacroNode &part : rule.body[i].parts)
-                named.append(&part);
+                named.push_back(&part);
     }
     for (const MacroNode *n : named) {
         if (failed || !names_variable(*n) || !values[n->variable].repeats)
@@ -401,7 +402,7 @@ void Transcriber::repeat(const MacroNode &start, uint32_t from,
         failed = true;
     }
     const uint32_t depth = around.size();
-    around.append({.count = times});
+    around.push_back({.count = times});
     for (uint32_t round = 0; round < times && !failed; round++) {
         around[depth].number = round;
         if (round && start.has_separator) {
@@ -447,7 +448,7 @@ void Transcriber::join(const MacroNode &n, List<Match> values)
                 text = {unit.text_of(word),
                         static_cast<size_t>(unit.length_of(word))};
             for (const char c : text)
-                joined.append(c);
+                joined.push_back(c);
         }
     }
     Token t = n.token;
@@ -506,7 +507,7 @@ void Transcriber::write(uint32_t from, uint32_t to, List<Match> values)
 bool Transcriber::run(const MatchEvent *last)
 {
     for (const MatchEvent *e = last; e; e = e->before)
-        events.append(e);
+        events.push_back(e);
     uint32_t count = events.size();
     for (uint32_t i = 0; i < count / 2; i++) {
         const MatchEvent *other = events[i];
@@ -569,16 +570,16 @@ void MacroSearch::givers(const Module *m, Name name,
     for (const Import *i = m->first_import; i; i = i->next_in_module)
         if (!i->all && i->name == name)
             if (const MacroRules *found = imported_by(*i, name, false)) {
-                out.append({.macro = found, .inside = i->inside});
+                out.push_back({.macro = found, .inside = i->inside});
                 is_named = true;
             }
     if (const Definitions *d = unit.definitions(m, name))
         if (d->macro && !is_named)
-            out.append({.macro = d->macro, .inside = d->macro->inside});
+            out.push_back({.macro = d->macro, .inside = d->macro->inside});
     for (const Import *i = m->first_import; i; i = i->next_in_module)
         if (i->all)
             if (const MacroRules *found = imported_by(*i, name, false))
-                out.append(
+                out.push_back(
                     {.macro = found, .is_glob = true, .inside = i->inside});
 }
 
@@ -676,9 +677,9 @@ const Module *MacroSearch::module_of(const Import &i, uint32_t segments)
     for (const Import *open : followed)
         if (open == &i)
             return nullptr;
-    followed.append(&i);
+    followed.push_back(&i);
     const Module *found = module(*i.path, segments);
-    followed.resize(followed.size() - 1);
+    followed.pop_back();
     return found;
 }
 

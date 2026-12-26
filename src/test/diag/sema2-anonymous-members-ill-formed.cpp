@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* uses of the members of anonymous unions: access, `this`, designators,
    structured bindings */
 struct A { struct { int a; union { int b = a; }; }; };

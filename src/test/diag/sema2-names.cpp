@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [expr.prim.id.unqual]: names sema2 analyses: variables of a block, of a
    function's parameters, of a namespace; constexpr variables in constant
    expressions; a variable named in its own initializer */

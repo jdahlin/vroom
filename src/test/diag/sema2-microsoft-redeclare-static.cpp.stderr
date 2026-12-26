@@ -1,0 +1,4 @@
+sema2-microsoft-redeclare-static.cpp:4:13: warning: redeclaring non-static 'f' as static is a Microsoft extension [-Wmicrosoft-redeclare-static]
+    4 | static void f(int)
+      |             ^
+1 warning generated.

@@ -6,6 +6,8 @@
  * two implementations (include/host-windows/host/attributes.h is the other).
  * An attribute a host cannot express is empty.
  */
+/* an empty member takes no room */
+#define VNO_UNIQUE_ADDRESS [[no_unique_address]]
 #define VNOINLINE __attribute__((noinline))
 #define VALWAYS_INLINE __attribute__((always_inline))
 #define VCOLD __attribute__((cold))

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.static], [class.mfct]: static members and members defined out of
    their class, ill-formed; clang's messages */
 struct Incomplete;

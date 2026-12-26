@@ -31,6 +31,9 @@ trait Fine {
     where
         Self: Takes<Self> + Sized;
 }
+trait ByParameter<T: std::ops::Deref<Target = Self>> {
+    fn f(self: &T) -> Box<dyn ByParameter<T>>; /* (no error for the `dyn`) */
+}
 fn a(_: &dyn OfSelf) {}
 fn b(_: &dyn InWhere) {}
 fn c(_: &dyn Method) {}

@@ -521,8 +521,10 @@ struct AssignmentExpression : ExpressionNode {
    a trait's hypothetical expression has ([meta.unary.prop]/8) */
 struct DeclaredValue : ExpressionNode {
     template <class At>
-    DeclaredValue(At at, Type result, ValueCategory category)
-        : ExpressionNode(at, result, category, ExpressionKind::Assigned, {})
+    DeclaredValue(At at, Type result, ValueCategory category,
+                  CoroutineValue which = {})
+        : ExpressionNode(at, result, category, ExpressionKind::Assigned,
+                         {.coroutine = which})
     {
     }
 };
@@ -532,7 +534,7 @@ struct AssignedValue : ExpressionNode {
     template <class At>
     AssignedValue(At at, Type result)
         : ExpressionNode(at, result, ValueCategory::Prvalue,
-                         ExpressionKind::Assigned, {})
+                         ExpressionKind::Assigned, {.coroutine = {}})
     {
     }
 };
@@ -608,10 +610,13 @@ struct IndirectCall : ExpressionNode {
                          ExpressionKind::IndirectCall,
                          {.call_through = {.callee = callee.index()}})
     {
-        /* (a function pointer's, or the function E1.*E2 designates) */
+        /* (a function or block pointer's, or the function E1.*E2
+           designates) */
         Type function = callee.type();
         if (auto pointer = function.as_pointer())
             function = pointer->pointee();
+        else if (auto block = function.as_block_pointer())
+            function = *block;
         returns(function.as_function_type()->return_type());
         record.payload.call_through.arguments =
             made_in().listed(arguments.span());
@@ -799,6 +804,17 @@ struct LambdaNode : ExpressionNode {
     }
 };
 
+/* [ext:clang_blocks]: a block literal of type `block`, with what the closure
+   object `closure` captures */
+struct BlockLiteralNode : ExpressionNode {
+    BlockLiteralNode(Location at, Expression closure, Type block)
+        : ExpressionNode(at, block, ValueCategory::Prvalue,
+                         ExpressionKind::BlockLiteral,
+                         {.unary = {.glvalue = closure.index()}})
+    {
+    }
+};
+
 /* [dcl.init.aggr]: an array of type `array` initialized element by element
    by `elements`, the last one every element from its place on */
 struct ArrayInitialization : ExpressionNode {
@@ -895,7 +911,9 @@ struct BracedListNode : ExpressionNode {
 };
 
 /* [expr.await]/4: "The await-expression has the same type and value
-   category as the await-resume expression.", the last of `parts` */
+   category as the await-resume expression.", `parts`: o, await-ready,
+   await-suspend and await-resume, then the address of the handle
+   await-suspend returns, if it does (it contains await-suspend) */
 struct AwaitNode : ExpressionNode {
     AwaitNode(Location at, const ScratchFrame<Expression> &parts)
         : ExpressionNode(at, parts[3].type(), parts[3].category(),
@@ -1021,17 +1039,27 @@ struct DependentOperationNode : ExpressionNode {
     template <class At>
     DependentOperationNode(At at, DependentForm form, uint8_t op,
                            CheckedSpan<const Expression> operands,
-                           Optional<Type> type = none_value)
-        : ExpressionNode(
-              at, Type::placeholder(), ValueCategory::Prvalue,
-              ExpressionKind::Dependent,
-              {.dependent = {.operands = {}, .form = form, .op = op}})
+                           Optional<Type> type = none_value,
+                           Optional<LookupPoint> written = none_value)
+        : ExpressionNode(at, Type::placeholder(), ValueCategory::Prvalue,
+                         ExpressionKind::Dependent,
+                         {.dependent = {.operands = {},
+                                        .form = form,
+                                        .op = op,
+                                        .scope = {},
+                                        .before = {}}})
     {
         if (type)
             typed(*type);
         else
             typed(made_in().dependent_type());
         record.payload.dependent.operands = made_in().listed(operands);
+        record.payload.dependent.scope = made_in().scope().index();
+        record.payload.dependent.before = made_in().next_declaration();
+        if (written) {
+            record.payload.dependent.scope = written->scope.index();
+            record.payload.dependent.before = written->before;
+        }
     }
 };
 
@@ -1126,9 +1154,10 @@ struct DependentScopeNameNode : ExpressionNode {
                                      .written = written,
                                      .alias = alias.name}})
     {
+        record.payload.scoped.alias_members = alias.members;
         if (alias.template_id) {
             record.payload.scoped.alias_id = *alias.template_id;
-            record.payload.scoped.alias_members = alias.members;
+            record.payload.scoped.alias_template = true;
         }
         typed(made_in().dependent_type());
     }
@@ -1136,8 +1165,8 @@ struct DependentScopeNameNode : ExpressionNode {
        and nothing else (Expression::only_function) */
     template <class At>
     DependentScopeNameNode(At at, Type named, WrittenQualifier written,
-                           Optional<Function> only)
-        : DependentScopeNameNode(at, named, written)
+                           Optional<Function> only, WrittenAlias alias = {})
+        : DependentScopeNameNode(at, named, written, alias)
     {
         if (only)
             record.payload.scoped.only = only->index();

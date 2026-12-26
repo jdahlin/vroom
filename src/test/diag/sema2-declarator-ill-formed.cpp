@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.meaning], [dcl.ptr]: declarators that give another type than an
    earlier declaration, and pointers where a rule wants another type */
 int *a;

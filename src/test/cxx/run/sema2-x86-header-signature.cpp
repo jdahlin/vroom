@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:gnu_library_builtins] a function with C language linkage is an
    instruction of the x86 headers by clang's whole signature: one of another
    return or parameter type is the program's own */

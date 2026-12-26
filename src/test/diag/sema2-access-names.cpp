@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.access]: a member's name is checked wherever it is used: a type
    alias, an enumerator a using-enum-declaration brings in, a nested
    enumeration in a nested-name-specifier, an unscoped enumeration's

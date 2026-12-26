@@ -63,7 +63,7 @@ int form_order(Sequence::Form form)
 /* cv-qualifiers `a` holds none of which `b` lacks */
 bool within(CvQualifiers a, CvQualifiers b)
 {
-    return (!a.const_ || b.const_) && (!a.volatile_ || b.volatile_);
+    return a.within(b);
 }
 
 bool qualification_converts(Type from, Type to)
@@ -114,6 +114,17 @@ bool ConversionSequenceRules::function_pointer_convertible(Type from, Type to)
            context.pointer_to_throwing(*function) == to.unqualified();
 }
 
+/* [over.ics.ref]/2: a reference to a pointer that may be bound to a temporary
+   is bound to the pointer the argument is converted to; else `to` */
+static Type converted_target(Type to)
+{
+    auto reference = to.as_reference();
+    if (reference && reference->referred().as_pointer() &&
+        (!reference->is_lvalue() || reference->referred().is_const()))
+        return reference->referred();
+    return to;
+}
+
 /* [temp.inst]/2: a class is completed ("implicitly instantiated") where
    "the completeness of the class type affects the semantics of the
    program": a conversion between two classes (derived to base, through
@@ -124,6 +135,7 @@ bool ConversionSequenceRules::function_pointer_convertible(Type from, Type to)
 Checked ConversionSequenceRules::complete_inspected(Type from, Type to,
                                                     Location at)
 {
+    to = converted_target(to);
     bool through_pointer = static_cast<bool>(to.as_pointer());
     Optional<Class> target;
     if (auto pointer = to.as_pointer())
@@ -193,9 +205,17 @@ Analysed<Sequence> ConversionSequenceRules::implicit(Expression argument,
         referred && referred->is_lvalue() && referred->referred().as_class() &&
         !referred->referred().is_const() && !argument.type().as_class())
         return bad();
-    if (Checked made =
-            complete_inspected(argument.type(), parameter, argument.where());
-        !made)
+    /* [over.best.ics]/4: "user-defined conversion sequences are not
+       considered": what the parameter's class has is not asked, only whether
+       it is the argument's or a base of it */
+    Checked made = done;
+    if (!user_defined && argument.kind() != ExpressionKind::BracedList &&
+        !converted_target(parameter).as_pointer())
+        made =
+            TemplateRules(context).complete(argument.type(), argument.where());
+    else
+        made = complete_inspected(argument.type(), parameter, argument.where());
+    if (!made)
         return made.failure();
     if (auto referred = parameter.as_reference())
         return reference(argument, *referred);
@@ -279,6 +299,11 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
     bool related = similar_types(t1, t2);
     bool to_base = !related && derived_to_base(t2, t1);
     related = related || to_base;
+    if (related && context.one_of_narrow_pointer(t1, t2))
+        return context.not_yet(argument.where(),
+                               "ext:microsoft_calling_convention",
+                               "a reference to what a __ptr32 pointer points "
+                               "to");
     bool compatible = false;
     if (to_base)
         compatible = within(cv2, cv1);
@@ -337,8 +362,9 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
         if (s.form == Sequence::Form::Bad)
             return s;
         /* /5.4.1: the result of the conversion function initializes the
-           reference: an rvalue reference no lvalue */
-        if (rvalue_reference && s.by && yields_lvalue(*s.by))
+           reference: an rvalue reference no lvalue (a list's elements are
+           converted, not it) */
+        if (rvalue_reference && !from_list && s.by && yields_lvalue(*s.by))
             return bad();
         s.temporary = true;
         lvalue = false;

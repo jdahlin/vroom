@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 // [expr.add]/1: a sum groups to the left, so it nests as deep as it is long;
 // generated code (tables, checksums) writes chains of thousands of terms.
 extern "C" int printf(const char *, ...);

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.protected]/1: a protected non-static data member named with its
    class's name in a member of a derived class is named through *this */
 struct Base {

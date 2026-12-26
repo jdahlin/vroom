@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [stmt.switch]/2: the labels beside an ill-formed one are compared, in
    clang's order: equal values, then each range [ext:gnu_case_ranges] that
    holds one, at the range */

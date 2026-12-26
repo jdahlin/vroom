@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [basic.lookup.elab]/1: a lookup for a type ignores the function that hides
    the base's enumeration */
 struct Allocator {

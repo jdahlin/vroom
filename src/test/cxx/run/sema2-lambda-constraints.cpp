@@ -1,4 +1,4 @@
-/* cxx-run-flags: -fsema2 -w */
+/* cxx-run-flags: -w */
 extern "C" int printf(const char *, ...);
 /* [temp.constr.constr]: a lambda-expression's constraints name the parameters
    of the concept or the variable template it is written in */

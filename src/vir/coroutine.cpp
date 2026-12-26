@@ -305,7 +305,7 @@ void CoroutineSplit::find_accesses()
 
 uint64_t CoroutineSplit::take(uint64_t size, uint64_t align)
 {
-    const uint64_t offset = (frame.size + align - 1) & ~(align - 1);
+    const uint64_t offset = valign_up(frame.size, align);
     frame.size = offset + size;
     frame.align = std::max(frame.align, static_cast<uint32_t>(align));
     return offset;

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [dcl.init.list]/7, [temp.dep.constexpr]: whether a value-dependent value
    narrows is each specialization's to say */
 struct Storage {

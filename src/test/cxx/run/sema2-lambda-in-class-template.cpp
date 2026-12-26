@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.inst], [expr.prim.lambda.closure]: a generic lambda in each place of a
    class template a lambda-expression can stand in: a default member
    initializer, a friend and a friend template defined in the class, a default

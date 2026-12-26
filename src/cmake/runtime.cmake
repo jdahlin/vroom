@@ -34,8 +34,7 @@ if((MSVC OR CMAKE_SYSTEM_NAME STREQUAL "Linux") AND NOT CMAKE_CROSSCOMPILING) # 
   set(vccrt_objects "")
   foreach(helper integer-divide.c integer-shift.c integer-float-convert.c integer-power.c small-float-convert.c
       complex-arithmetic.c float-rounding.c float-encoding.c quad-arithmetic.c quad-compare.c quad-convert.c
-      real-math.c libc-missing.c bzero.c cxa-support.c cpu-model.c cpuid.S stack-probe.S seh-handler.c seh-pad.S
-      static-guard.c)
+      real-math.c libc-missing.c bzero.c cxa-support.c cpu-model.c cpuid.S stack-probe.S seh-handler.c seh-pad.S)
     set(object "${CMAKE_BINARY_DIR}/vccrt/${helper}.obj")
     add_custom_command(OUTPUT "${object}"
       COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/vccrt"

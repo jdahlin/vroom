@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [temp.class] class templates named by template-ids
    ([temp.names]): type and non-type arguments ([temp.arg]), one
    specialization per argument list ([temp.type]), data members of the

@@ -1,0 +1,16 @@
+_Z4nextv global
+_Z6threadPv global
+_Z7dynamicIiET_v weak comdat
+_Z8constantv global
+_ZTH4made global
+_ZTW4made weak comdat hidden
+_ZTW5after weak comdat hidden
+_ZTW6before weak comdat hidden
+__cxx_global_var_init local
+__tls_guard local
+__tls_init local
+after global
+before global
+gnu global
+made global
+main global

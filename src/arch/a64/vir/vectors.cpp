@@ -181,6 +181,8 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
         uint32_t lane = 32;
         if (in->type == vir::Type::I16x8)
             lane = 16;
+        else if (in->type == vir::Type::I64x2)
+            lane = 64; /* (immh:immb is 64 + count, or 128 - count) */
         const uint32_t count = context->function->insns[in->b].b & (lane - 1);
         uint32_t word = 0x4f005400u | (lane + count) << 16; /* shl */
 

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [expr.cast]/4: the cast notation converts pointers to members both ways
    across an inaccessible base */
 struct Base {

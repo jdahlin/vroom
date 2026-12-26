@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.bit]/1, [temp.dep.expr]: the width is a static member of the
    dependent type, whose type the instantiation says */
 using size_t = decltype(sizeof 0);

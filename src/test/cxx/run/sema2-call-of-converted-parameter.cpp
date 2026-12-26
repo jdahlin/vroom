@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-units: sema2-call-of-converted-parameter-other.cpp */
 /* [abi:calls] a call of a function of another unit whose class parameter
    only the choice of its converting constructor completes, a specialization with its

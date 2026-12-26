@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 --target=x86_64-linux-gnu */
+/* diag-vxx-flags: -std=c++20  --target=x86_64-linux-gnu */
 /* diag-mode: -c */
 /* sema2: a definition with a parameter whose passing is not described yet is
    refused where leaving the parameter out would be wrong */

@@ -20,13 +20,13 @@ namespace vtest_suite
 namespace
 {
 
-void words_split(Array<char *> *out, const char *text)
+void words_split(common::vector<char *> *out, const char *text)
 {
     char *copy = text_dup(text);
     char *rest = copy;
     for (char *w = nullptr; (w = strsep(&rest, " "));)
         if (*w)
-            out->add() = text_dup(w);
+            out->push_back(text_dup(w));
 }
 
 void collect_pic(const Host &h, const Options &o, Collected *out)
@@ -48,45 +48,46 @@ void collect_pic(const Host &h, const Options &o, Collected *out)
             bool cxx = pass != 0;
             char *path = text_format("%s/%s", dir, names[i]);
             Test &test = collector.test(names[i]).source(path);
-            Array<char *> modes;
+            common::vector<char *> modes;
             for (const char *m :
                  {"-fno-pic", "-fPIE", "-fPIC", "-fpie", "-fpic", ""})
-                modes.add() = text_dup(m);
+                modes.push_back(text_dup(m));
             if (strstr(names[i], "tls")) {
                 for (const char *b : {"-fPIC", "-fno-pic"})
                     for (const char *m : tls_models)
-                        modes.add() = text_format("%s -ftls-model=%s", b, m);
+                        modes.push_back(text_format("%s -ftls-model=%s", b, m));
             } else if (cxx || !strncmp(names[i], "visibility", 10)) {
                 for (const char *b : bases)
                     for (const char *v : visibilities)
-                        modes.add() = text_format("%s -fvisibility=%s", b, v);
+                        modes.push_back(
+                            text_format("%s -fvisibility=%s", b, v));
                 if (cxx) {
                     for (const char *b : {"-fPIC", "-fno-pic"})
                         for (const char *v :
                              {"", " -fvisibility=hidden",
                               " -fno-visibility-inlines-hidden"})
-                            modes.add() = text_format(
-                                "%s -fvisibility-inlines-hidden%s", b, v);
+                            modes.push_back(text_format(
+                                "%s -fvisibility-inlines-hidden%s", b, v));
                 }
             }
-            for (int m = 0; m < modes.n; m++) {
-                Array<char *> argv;
+            for (int m = 0; m < std::ssize(modes); m++) {
+                common::vector<char *> argv;
                 if (cxx) {
-                    argv.add() = text_dup("-x");
-                    argv.add() = text_dup("c++");
+                    argv.push_back(text_dup("-x"));
+                    argv.push_back(text_dup("c++"));
                 }
-                argv.add() = text_dup("--target=aarch64-linux-gnu");
+                argv.push_back(text_dup("--target=aarch64-linux-gnu"));
                 if (cxx)
-                    argv.add() = text_dup("-O0");
+                    argv.push_back(text_dup("-O0"));
                 else
-                    argv.add() = text_dup("-O2");
-                argv.add() = text_dup("-c");
-                argv.add() = text_dup(names[i]);
+                    argv.push_back(text_dup("-O2"));
+                argv.push_back(text_dup("-c"));
+                argv.push_back(text_dup(names[i]));
                 words_split(&argv, modes[m]);
                 if (cxx)
-                    argv.add() = text_dup("-std=c++20");
-                argv.add() = text_dup("-o");
-                argv.add() = text_dup("@OBJECT@");
+                    argv.push_back(text_dup("-std=c++20"));
+                argv.push_back(text_dup("-o"));
+                argv.push_back(text_dup("@OBJECT@"));
                 const char *section = modes[m];
                 if (!*section)
                     section = "(default)";
@@ -109,15 +110,15 @@ void collect_pic(const Host &h, const Options &o, Collected *out)
     for (const char *target : {"aarch64-linux-gnu", "x86_64-linux-gnu"})
         for (const char *model : {"-fno-pic", "-fPIE", "-fPIC"})
             for (int data = 0; data < 2; data++) {
-                Array<char *> argv;
-                argv.add() = text_dup("v++");
-                argv.add() = text_format("--target=%s", target);
-                argv.add() = text_dup("-O2");
-                argv.add() = text_dup(model);
+                common::vector<char *> argv;
+                argv.push_back(text_dup("v++"));
+                argv.push_back(text_format("--target=%s", target));
+                argv.push_back(text_dup("-O2"));
+                argv.push_back(text_dup(model));
                 if (data)
-                    argv.add() = text_dup("-fdata-sections");
+                    argv.push_back(text_dup("-fdata-sections"));
                 for (const char *a : {"-c", "const-reloc.c", "-o", "@OBJECT@"})
-                    argv.add() = text_dup(a);
+                    argv.push_back(text_dup(a));
                 sections.probe(
                     {.argv = {},
                      .format = ProbeFormat::ObjectSections,

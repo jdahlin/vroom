@@ -15,85 +15,86 @@ namespace vtest_suite
 namespace
 {
 
-bool link_run(Array<char *> &a, const char *directory, const char *log);
+bool link_run(common::vector<char *> &a, const char *directory,
+              const char *log);
 
 /* link in a child (vlink keeps process-wide state); its diagnostics go to the file */
 bool link_program(const Host &h, const char *directory, const char *image,
                   const char *log, char **objects, int object_count,
                   char **extra, int extra_count, bool pie, bool static_link)
 {
-    Array<char *> a;
-    a.add() = text_dup("vlink");
+    common::vector<char *> a;
+    a.push_back(text_dup("vlink"));
     if (!strcmp(
             h.os,
             "windows")) { /* link.exe's command line; the libraries are on LIB */
-        a.add() = text_dup("/nologo");
-        a.add() = text_format("/OUT:%s", image);
-        a.add() = text_dup("/SUBSYSTEM:CONSOLE");
+        a.push_back(text_dup("/nologo"));
+        a.push_back(text_format("/OUT:%s", image));
+        a.push_back(text_dup("/SUBSYSTEM:CONSOLE"));
         for (int i = 0; i < object_count; i++)
-            a.add() = objects[i];
+            a.push_back(objects[i]);
         for (int i = 0; i < extra_count; i++)
-            a.add() = extra[i];
+            a.push_back(extra[i]);
         for (const char *lib : {"msvcrt.lib", "vcruntime.lib", "ucrt.lib",
                                 "kernel32.lib", "legacy_stdio_definitions.lib"})
-            a.add() = text_dup(lib);
-        a.add() = nullptr;
+            a.push_back(text_dup(lib));
+        a.push_back(nullptr);
         return link_run(a, directory, log);
     }
     if (!strcmp(
             h.os,
             "darwin")) { /* a Mach-O program: vlink picks the format from the objects; libSystem, no crt files */
-        a.add() = text_dup("-o");
-        a.add() = text_dup(image);
+        a.push_back(text_dup("-o"));
+        a.push_back(text_dup(image));
         for (int i = 0; i < object_count; i++)
-            a.add() = objects[i];
+            a.push_back(objects[i]);
         for (int i = 0; i < extra_count; i++)
-            a.add() = extra[i];
-        a.add() = text_dup("-lc");
-        a.add() = nullptr;
+            a.push_back(extra[i]);
+        a.push_back(text_dup("-lc"));
+        a.push_back(nullptr);
         return link_run(a, directory, log);
     }
     char *start = h.crt1, *begin = h.crtbegin, *end = h.crtend;
-    a.add() = text_dup("-no-pie");
+    a.push_back(text_dup("-no-pie"));
     if (pie) {
         a[1] = text_dup("-pie");
         start = h.scrt1;
         begin = h.crtbegin_s;
         end = h.crtend_s;
     }
-    a.add() = text_dup("-o");
-    a.add() = text_dup(image);
-    a.add() = text_dup("--eh-frame-hdr");
+    a.push_back(text_dup("-o"));
+    a.push_back(text_dup(image));
+    a.push_back(text_dup("--eh-frame-hdr"));
     if (static_link) { /* no loader: crtbeginT.o and the archives */
         a[1] = text_dup("-static");
         begin = h.crtbegin_t;
     } else {
-        a.add() = text_dup("--dynamic-linker");
-        a.add() = text_dup(h.dynamic_linker);
+        a.push_back(text_dup("--dynamic-linker"));
+        a.push_back(text_dup(h.dynamic_linker));
     }
-    a.add() = start;
-    a.add() = h.crti;
-    a.add() = begin;
+    a.push_back(start);
+    a.push_back(h.crti);
+    a.push_back(begin);
     for (int i = 0; i < object_count; i++)
-        a.add() = objects[i];
+        a.push_back(objects[i]);
     for (int i = 0; i < extra_count; i++)
-        a.add() = extra[i];
+        a.push_back(extra[i]);
     if (static_link) {
-        a.add() = text_dup("--start-group");
-        a.add() = h.libgcc;
-        a.add() = h.libgcc_eh;
-        a.add() = h.libc_a;
-        a.add() = text_dup("--end-group");
+        a.push_back(text_dup("--start-group"));
+        a.push_back(h.libgcc);
+        a.push_back(h.libgcc_eh);
+        a.push_back(h.libc_a);
+        a.push_back(text_dup("--end-group"));
     } else {
-        a.add() = h.libgcc;
-        a.add() = h.libgcc_s;
-        a.add() = h.libm;
-        a.add() = h.libc;
-        a.add() = h.libc_nonshared;
+        a.push_back(h.libgcc);
+        a.push_back(h.libgcc_s);
+        a.push_back(h.libm);
+        a.push_back(h.libc);
+        a.push_back(h.libc_nonshared);
     }
-    a.add() = end;
-    a.add() = h.crtn;
-    a.add() = nullptr;
+    a.push_back(end);
+    a.push_back(h.crtn);
+    a.push_back(nullptr);
     return link_run(a, directory, log);
 }
 
@@ -103,7 +104,7 @@ namespace
 {
 
 /* the linker as a program of its own */
-bool link_run(Array<char *> &a, const char *directory, const char *log)
+bool link_run(common::vector<char *> &a, const char *directory, const char *log)
 {
     /* this process has threads, and vlink keeps process-wide state */
     int log_fd = port::file_create(log);
@@ -113,9 +114,9 @@ bool link_run(Array<char *> &a, const char *directory, const char *log)
         if (slash) {
             *slash = 0;
 #ifdef _WIN32
-            a.v[0] = text_format("%s/vlink.exe", self.data());
+            a[0] = text_format("%s/vlink.exe", self.data());
 #else
-            a.v[0] = text_format("%s/vlink", self.data());
+            a[0] = text_format("%s/vlink", self.data());
 #endif
         }
     }
@@ -123,9 +124,9 @@ bool link_run(Array<char *> &a, const char *directory, const char *log)
     if (const char *other = getenv("VTEST_LINKER")) {
         char *found = tool_path(other);
         if (found)
-            a.v[0] = found;
+            a[0] = found;
     }
-    int status = port::process_run_in(a.v[0], a.v, directory, log_fd);
+    int status = port::process_run_in(a[0], a.data(), directory, log_fd);
     port::file_close(log_fd);
     return status == 0;
 }
@@ -197,17 +198,18 @@ void native_run(const char *image, const char *out, NativeResult *r)
 char *native_link_shared(const Host &h, const char *directory,
                          const char *image, char **objects, int object_count)
 {
-    Array<char *> a;
+    common::vector<char *> a;
     char *log = text_format("%s.link", image);
-    a.add() = text_dup("vlink");
-    a.add() = text_dup("-shared");
-    a.add() = text_dup("-o");
-    a.add() = text_dup(image);
+    a.push_back(text_dup("vlink"));
+    a.push_back(text_dup("-shared"));
+    a.push_back(text_dup("-o"));
+    a.push_back(text_dup(image));
     for (int i = 0; i < object_count; i++)
-        a.add() = objects[i];
-    a.add() = h.libc;
-    a.add() = text_dup(h.dynamic_linker); /* __tls_get_addr is the loader's */
-    a.add() = nullptr;
+        a.push_back(objects[i]);
+    a.push_back(h.libc);
+    a.push_back(
+        text_dup(h.dynamic_linker)); /* __tls_get_addr is the loader's */
+    a.push_back(nullptr);
     if (link_run(a, directory, log))
         return nullptr;
     size_t n = 0;

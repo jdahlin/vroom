@@ -84,7 +84,7 @@ Analysed<Expression>
 ExpressionRules::convert_vector(ClangConvertvectorExpression written)
 {
     auto operand = expression(syntax::converted_vector(written));
-    auto to = DeclarationRules(context).type_id(written.type_id());
+    auto to = DeclarationRules(context).only_type_id(written.type_id());
     if (auto poison = poisoned(operand, to))
         return *poison;
     Location at = context.location(written);

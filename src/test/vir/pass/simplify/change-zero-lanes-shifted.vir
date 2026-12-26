@@ -1,0 +1,22 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: yes
+-; EQUIV: @f 0x1000
+-; lanes of zeros shifted right are zeros, not the count
+vir 1
+target arm64-linux
+-sig %s = (int) -> none
+-func @f %s {
++sig %s0 = (int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+-  v1:i32x4 = vsplat 0:i32
+-  v2:i32x4 = ashr v1, 16:i32
+-  store.4 v0, v2
++  v1:i32x4 = vsplat 0
++  store.4 v0, v1
+  ret
+}
++; pass simplify @f: changed, 2 instructions

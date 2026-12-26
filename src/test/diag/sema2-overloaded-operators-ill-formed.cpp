@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [over.oper], [over.match.oper]: operator functions ill-formed, and
    operators no candidate or no single best candidate implements */
 

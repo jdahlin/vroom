@@ -1,4 +1,6 @@
 //% flags -fexceptions
+/* cxx-run-requires: os!=windows */
+/* (trivial_abi for Microsoft's ABI is refused) */
 // [except.ctor], [expr.new]/20: while the stack unwinds, a block's objects
 // live until their destructors run, so the arguments the matching placement
 // operator delete is given cannot take their storage

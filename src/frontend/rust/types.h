@@ -152,7 +152,6 @@ struct Capture {
 
 /* the type of a closure in one instance of the function it is written in */
 /* for a hash of what types and items are, each at one address */
-uint64_t mixed(uint64_t hash, uint64_t value);
 uint64_t address_of(const void *p);
 
 struct ClosureType {
@@ -284,8 +283,6 @@ struct Type {
     TypeParameter *parameter = nullptr;
     ClosureType *closure = nullptr;
 
-    Type *next_of_hash = nullptr;
-    uint64_t hash = 0;
     Layout *layout = nullptr;
     bool is_laying_out = false;
     /* what has no size at its end (Program::unsized_tail) */
@@ -470,7 +467,6 @@ class TypeTable
 
     Unit &unit;
     Program &program;
-    void grow();
     void name_type(const char *name, Type *type);
 
     struct NamedType {
@@ -479,8 +475,13 @@ class TypeTable
     };
     OwnedArray<NamedType> named_types;
 
-    List<Type *> buckets; /* a power of two of them */
-    size_t hashed = 0;    /* the types in them */
+    /* a type without unknowns, by its content */
+    struct Interned {
+        Type *type;
+        uint64_t hashed() const;
+        bool operator==(const Interned &other) const;
+    };
+    OwnedSet<Interned> interned;
     OwnedArray<Type *> trail;
     uint32_t next_serial = 0;
 };
@@ -492,12 +493,12 @@ class Spelled
     Spelled(TypeTable &types, Type *t)
     {
         types.spell(types.resolve(t, false), text);
-        text.append('\0');
+        text.push_back('\0');
     }
     Spelled(TypeTable &types, const TraitRef &t)
     {
         types.spell(t, text);
-        text.append('\0');
+        text.push_back('\0');
     }
     const char *c_str() const
     {

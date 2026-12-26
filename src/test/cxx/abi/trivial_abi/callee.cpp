@@ -59,6 +59,16 @@ int take_holds_plain(HoldsPlain h)
     return h.p.id;
 }
 
+int take_asks_plain(int before, AsksPlain a, int after)
+{
+    return before + a.p.id + static_cast<int>(a.second) + after;
+}
+
+int take_holds_asks_plain(HoldsAsksPlain h)
+{
+    return h.a.p.id;
+}
+
 int take_box_int(Box<int> b)
 {
     return b.value;

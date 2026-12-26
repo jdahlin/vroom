@@ -1,0 +1,12 @@
+--- a/Source/JavaScriptCore/wasm/WasmBBQJIT.cpp
++++ b/Source/JavaScriptCore/wasm/WasmBBQJIT.cpp
+@@ -5579,6 +5579,9 @@
+     }
+ }
+ 
++// WasmBBQJIT.h calls it from other translation units.
++template void BBQJIT::emitShuffle(Vector<Value, 8>&, Vector<Location, 8>&);
++
+ ControlData& BBQJIT::currentControlData()
+ {
+     return m_parser->controlStack().last().controlData;

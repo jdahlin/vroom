@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [over.match.viable]/3: no viable function, and clang's note for each
    candidate (its argument count, its object, its conversions) */
 struct U { int g(); int g(int); };

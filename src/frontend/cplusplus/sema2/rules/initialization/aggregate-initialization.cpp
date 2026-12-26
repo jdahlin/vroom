@@ -110,24 +110,33 @@ Analysed<Expression> InitializationRules::string_initialize(Type destination,
    element of the aggregate of which the current subaggregate is an
    element."; /4.2: "Otherwise, the element is copy-initialized from the
    corresponding initializer-clause" */
-Analysed<Expression> InitializationRules::aggregate_element(Type type,
-                                                            ListCursor &cursor,
-                                                            bool itself)
+Analysed<Expression>
+InitializationRules::aggregate_element(Type type, ListCursor &cursor,
+                                       Optional<DesignatedElement> named)
 {
     Expression clause = cursor.clause();
-    if (clause.kind() == ExpressionKind::Designated)
+    bool designated = clause.kind() == ExpressionKind::Designated;
+    auto c = type.as_class();
+    /* (a designator of the anonymous union's member) */
+    if (c && designated && c->anonymous_object() &&
+        designates(*c->anonymous_object()->as_data_member(),
+                   clause.designator().member))
+        return aggregate_class(*c, cursor, true);
+    if (designated)
         clause = clause.operand();
     if (clause.kind() == ExpressionKind::BracedList) {
         cursor.next++;
         braced_scalar(type, clause);
-        return list_initialize(type, clause, true);
+        /* ("or is initialized with the brace-or-equal-initializer of the
+           corresponding designated-initializer-clause") */
+        bool direct_list = named && named->direct;
+        Restore<bool> copies(converting, converting && !direct_list);
+        return list_initialize(type, clause, !direct_list);
     }
     if (initializes_from_string(type, clause)) {
         cursor.next++;
         return string_initialize(type, clause);
     }
-    bool designated = cursor.clause().kind() == ExpressionKind::Designated;
-    auto c = type.as_class();
     /* /16: "if the assignment-expression can initialize an element, the
        element is initialized.  Otherwise, if the element is itself a
        subaggregate, brace elision is assumed" */
@@ -148,11 +157,6 @@ Analysed<Expression> InitializationRules::aggregate_element(Type type,
             elided = !chosen->function && !chosen->ambiguous;
         }
     }
-    /* (a designator of the anonymous union's member) */
-    if (c && designated && c->anonymous_object() &&
-        designates(*c->anonymous_object()->as_data_member(),
-                   cursor.clause().designator().member))
-        return aggregate_class(*c, cursor, true);
     if (elided && designated)
         return context.not_yet(clause.where(), "dcl.init.aggr",
                                "brace elision of an anonymous union's "
@@ -164,7 +168,7 @@ Analysed<Expression> InitializationRules::aggregate_element(Type type,
         return vector_lanes(type, cursor, true);
     /* [ext:gnu_designated_initializers] (clang: neither a conversion nor a
        substitution has it) */
-    if (elided && itself) {
+    if (elided && named) {
         static constexpr const char *message =
             "brace elision for designated initializer is a C99 extension";
         if (context.errors_trapped())
@@ -237,7 +241,7 @@ Analysed<Expression> InitializationRules::designated_element(Type type,
     }
     ListCursor taken{.list = new (context)
                          BracedListNode(cursor.list.where(), own)};
-    auto value = aggregate_element(type, taken, true);
+    auto value = aggregate_element(type, taken, named);
     cursor.next += taken.next;
     return value;
 }
@@ -286,7 +290,18 @@ Analysed<Expression> InitializationRules::omitted_element(Declaration element,
             return failed;
         }
     }
-    return empty_list_initialize(type, at);
+    return omitted_value(type, at);
+}
+
+/* an element copy-initialized from an empty initializer list, the default
+   arguments of its constructor naming the closing brace, as clang's do */
+Analysed<Expression> InitializationRules::omitted_value(Type type, Location at)
+{
+    auto value = empty_list_initialize(type, at);
+    if (!value)
+        return value;
+    return SourceLocationRules(context).used_at(*value,
+                                                context.closing_brace(at));
 }
 
 Analysed<Expression> InitializationRules::empty_list_initialize(Type type,
@@ -833,8 +848,11 @@ InitializationRules::aggregate_array(Type type, ListCursor &cursor, bool elided)
     for (Given element_given : given)
         hole = hole || !element_given.value;
     Analysed<Expression> omitted(cursor.list);
+    uint32_t errors = context.errors();
     if (hole)
-        omitted = empty_list_initialize(element, at);
+        omitted = omitted_value(element, at);
+    if (omitted.diagnosed() && context.errors() == errors)
+        context.omitted_elements_refused();
     if (!omitted)
         return omitted.failure();
     ScratchFrame<Expression> listed(context.scratch);

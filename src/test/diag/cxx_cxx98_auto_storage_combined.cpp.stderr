@@ -1,4 +1,0 @@
-cxx_cxx98_auto_storage_combined.cpp:7:5: error: at most one storage-class-specifier shall appear in a given decl-specifier-seq ([dcl.stc])
-    7 |     auto static int x;
-      |     ^
-1 error generated.

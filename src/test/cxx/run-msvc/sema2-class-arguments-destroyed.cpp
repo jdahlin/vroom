@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [expr.call]/7, [impl.clang]: in the Microsoft ABI the function called destroys its class parameters, first to last; output = cl 19.52 */
 extern "C" int printf(const char *, ...);
 struct A { int i; A(int i) : i(i) {} A(const A &a) : i(a.i + 1) { printf("copy %d\n", i); } ~A() { printf("~A %d\n", i); i = 0; } };

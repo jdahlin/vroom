@@ -63,6 +63,11 @@ struct RunOptions {
     /* a frame address passed as a result's `sret` pointer is logged without its value: copy elision
        has a call write its result to its destination instead of a slot of its own */
     bool any_result_slot = false;
+    /* a call of the function to itself runs it, each activation with slots of its own, in place of a stub;
+       only for a function whose arguments and one result are in registers */
+    bool runs_itself = false;
+    /* every NaN that arithmetic makes is the same one: 7.4.2 leaves its sign and payload open */
+    bool one_nan = false;
 };
 
 struct RunReport {

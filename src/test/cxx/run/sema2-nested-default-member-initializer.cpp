@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.mem]/6: a nested class's default member initializers name members
    declared later in an enclosing class: twice nested, in an anonymous union,
    and of a constexpr defaulted constructor, which is constant only with the

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.alias]/2, [temp.param]: an alias's requires-expression with a generic
    lambda, named with the parameters of templates nested one, two and three
    deep and in another order: the lambda's own parameters are after theirs, and

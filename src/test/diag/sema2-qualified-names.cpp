@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [basic.lookup.qual] and [namespace.qual]/3 names a qualified
    lookup does not find, [dcl.meaning]/1 qualified declarator-ids of no
    earlier declaration, [namespace.memdef]/2 a definition outside an

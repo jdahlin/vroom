@@ -1,0 +1,25 @@
+sema2-os-log.cpp:6:38: error: format specifies type 'char *' but the argument has type 'N' [ext:builtins]
+    6 |   __builtin_os_log_format(buf, "%s", n);
+      |                                      ^
+sema2-os-log.cpp:9:7: error: cannot initialize a variable of type 'int' with an rvalue of type 'void *' [dcl.init]
+    9 |   int q = __builtin_os_log_format(buf, "%d", 3);
+      |       ^
+sema2-os-log.cpp:10:30: error: too few arguments to function call, expected at least 2, have 1 [expr.call]
+   10 |   __builtin_os_log_format(buf);
+      |                              ^
+sema2-os-log.cpp:11:27: error: too few arguments to function call, expected at least 2, have 0 [expr.call]
+   11 |   __builtin_os_log_format();
+      |                           ^
+sema2-os-log.cpp:12:32: error: os_log() format argument is not a string constant [ext:builtins]
+   12 |   __builtin_os_log_format(buf, s, 3);
+      |                                ^
+sema2-os-log.cpp:14:27: error: cannot initialize a variable of type 'void *' with an rvalue of type 'int' [dcl.init]
+   14 |   __builtin_os_log_format(3, "%d", 1.0);
+      |                           ^
+sema2-os-log.cpp:16:32: error: os_log() format argument is not a string constant [ext:builtins]
+   16 |   __builtin_os_log_format(buf, L"x");
+      |                                ^
+sema2-os-log.cpp:17:39: error: os_log() format argument is not a string constant [ext:builtins]
+   17 |   __builtin_os_log_format_buffer_size(3);
+      |                                       ^
+8 errors generated.

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [over.match.oper]/3.2: the unqualified lookup of an operator ignores the
    member functions it finds; a namespace's operator stays a candidate */
 struct V { int x; };

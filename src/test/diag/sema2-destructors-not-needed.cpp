@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* valid: nothing here needs the destructor of Pointer<Incomplete>, which has an error */
 struct Incomplete;
 template <class T> struct Pointer {

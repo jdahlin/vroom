@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.dep.expr]/3: in a member of the current instantiation, a range-for
    over an object of it whose begin() returns a specialization with the
    class among its arguments is type-dependent */

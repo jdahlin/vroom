@@ -11,13 +11,17 @@
  */
 #include "unexpanded-packs.h"
 #include "../basic/name-lookup.h"
+#include "../class/access.h"
 #include "../declaration/declarations.h"
+#include "specializations.h"
+#include "template-arguments.h"
 #include "templates.h"
 #include "../../context/equivalence.h"
 #include "constraint-order.h"
 #include "../overload/best-choice.h"
 #include "../overload/implicit-conversion-sequence.h"
 #include "../../context/specializations.h"
+#include "../class/classes.h"
 
 namespace cplusplus::sema2
 {
@@ -79,7 +83,7 @@ static void deducible(const Context &context, Type type, uint16_t depth,
         deducible(context, function->return_type(), depth, used);
         if (function->qualifiers().dependent_noexcept) {
             Expression of = context.expression(function->dependent_exception());
-            if (of.kind() == ExpressionKind::TemplateParameterValue)
+            if (of.is_parameter_alone())
                 deducible(of.template_parameter(), depth, used);
         }
         /* [temp.deduct.type]/5.7: a function parameter pack that is not the
@@ -103,7 +107,7 @@ static void deducible(const Context &context, Type type, uint16_t depth,
         Expression bound = context.expression(array->dependent_bound());
         /* [temp.deduct.type]/14: "The type of N in the type T[N] is
            std::size_t", which the parameter's type is deduced from */
-        if (bound.kind() == ExpressionKind::TemplateParameterValue) {
+        if (bound.is_parameter_alone()) {
             deducible(bound.template_parameter(), depth, used);
             deducible(context, bound.type(), depth, used);
         }
@@ -113,7 +117,7 @@ static void deducible(const Context &context, Type type, uint16_t depth,
        vector_size T alone ([impl.clang]) */
     if (type.is_dependent_bit_int()) {
         Expression width = context.expression(type.bit_int_width_expression());
-        if (width.kind() == ExpressionKind::TemplateParameterValue)
+        if (width.is_parameter_alone())
             deducible(width.template_parameter(), depth, used);
         return;
     }
@@ -122,7 +126,7 @@ static void deducible(const Context &context, Type type, uint16_t depth,
         if (!vector->has_dependent_size() || !vector->is_extended())
             return;
         Expression lanes = context.expression(vector->dependent_size());
-        if (lanes.kind() == ExpressionKind::TemplateParameterValue &&
+        if (lanes.is_parameter_alone() &&
             lanes.template_parameter().depth == depth &&
             lanes.template_parameter().index < used.size())
             used[lanes.template_parameter().index] = true;
@@ -168,7 +172,7 @@ static void deducible(const Context &context, const TemplateArgument &argument,
     case TemplateArgumentKind::Expression: {
         /* ([temp.deduct.type]/13: the parameter's own type too) */
         Expression e = context.expression(*argument.dependent);
-        if (e.kind() != ExpressionKind::TemplateParameterValue)
+        if (!e.is_parameter_alone())
             return;
         deducible(e.template_parameter(), depth, used);
         deducible(context, e.type(), depth, used);
@@ -279,10 +283,10 @@ distinct_parameters(Context &context, Template of,
  * the class template named in the simple-template-id"; its definition is
  * the class its instantiations are made from.
  */
-Checked DeclarationRules::partial_class_specialization(
+Checked SpecializationRules::partial_class_specialization(
     syntax::ClassSpecifier written, SimpleTemplateId id,
     const ScratchFrame<TemplateParameter> &parameters,
-    const TemplateConstraints &constraints)
+    const TemplateConstraints &constraints, SyntaxElement among)
 {
     auto of = specialized_template(id, DeclarationKind::Class);
     if (!of)
@@ -301,19 +305,22 @@ Checked DeclarationRules::partial_class_specialization(
         context.scope(), context.location(id), of->name(), *key);
     declared->set_pattern(context, pattern);
     AttributeEffects effects;
-    if (Checked checked = class_attributes(written, effects, *declared);
+    if (Checked checked =
+            ClassRules(rules, place)
+                .class_attributes(written, effects, *declared, among);
         !checked)
         return checked;
     pattern.add_symbol_attributes(context, effects.symbol);
-    auto defined = class_body(written, pattern);
+    auto defined = ClassRules(rules, place).class_body(written, pattern);
     if (!defined)
         return defined.failure();
     return done;
 }
 
 /* the template `id` names, whose specializations are of `kind` */
-Analysed<Template> DeclarationRules::specialized_template(SimpleTemplateId id,
-                                                          DeclarationKind kind)
+Analysed<Template>
+SpecializationRules::specialized_template(SimpleTemplateId id,
+                                          DeclarationKind kind)
 {
     SyntaxElement name_written = id.template_id().name();
     Name name = context.name(name_written);
@@ -523,7 +530,7 @@ earlier_partial(Context &context, SimpleTemplateId id, Template of,
 /* the partial specialization `id` of `of`, declared; the first
    declaration of one declared again with the same meaning (a class
    template's is defined with each: [basic.def.odr]/1) */
-Analysed<Template> DeclarationRules::partial_specialization(
+Analysed<Template> SpecializationRules::partial_specialization(
     Template of, SimpleTemplateId id,
     const ScratchFrame<TemplateParameter> &parameters,
     const TemplateConstraints &constraints)
@@ -546,8 +553,16 @@ Analysed<Template> DeclarationRules::partial_specialization(
     {
         Restore<bool> collecting(context.collecting_obligations, true);
         context.obligations.clear();
-        if (Checked checked = template_arguments(of, items, id, &arguments);
-            !checked)
+        /* [temp.class.spec]/10: "The usual access checking rules do not apply
+           to non-dependent names used to specify template arguments of the
+           simple-template-id of the partial specialization." ([impl.clang]:
+           of a variable template's they do) */
+        DeferredAccessCheck access(context);
+        Checked checked = TemplateArgumentRules(rules).template_arguments(
+            of, items, id, &arguments);
+        if (of.templated() == DeclarationKind::Class)
+            access.waived();
+        if (!checked)
             return checked.failure();
     }
     for (TemplateArgument argument : arguments)
@@ -643,6 +658,25 @@ bool TemplateRules::names_undeduced(Type p,
         undeduced = undeduced || (used[i] && !known);
     }
     return undeduced;
+}
+
+/* `const T &` of T = int & is no int's: such a parameter is not deduced
+   from */
+bool TemplateRules::names_specified_alone(
+    const TemplateArgument &parameter,
+    const ScratchFrame<Deduced> &deduced) const
+{
+    if (parameter.kind != TemplateArgumentKind::Type)
+        return false;
+    OwnedArray<bool> used;
+    for (uint32_t i = 0; i < deduced.size(); i++)
+        used.append(false);
+    Type type = context.bound_type(parameter.type);
+    deducible(context, type, depth, used);
+    bool specified = false;
+    for (uint32_t i = 0; i < used.size(); i++)
+        specified = specified || (used[i] && deduced[i].explicit_);
+    return specified && !names_undeduced(type, deduced);
 }
 
 /* the type of `named`, an argument of the partial specialization whose order
@@ -758,6 +792,8 @@ TemplateRules::partial_matches(Template of, Template partial,
         *partial.partial_of()->as_dependent_specialization();
     Specialization pattern = context.specialization(written);
     Restore<uint16_t> of_partial(depth, partial.depth());
+    /* ([temp.deduct]/8: access is part of the answer) */
+    ImmediateAccess immediate(context);
     ScratchFrame<Deduced> found(context.scratch);
     for (uint32_t i = 0; i < partial.parameter_count(); i++)
         found.append({});
@@ -961,6 +997,10 @@ void TemplateRules::partial_specializations(Template of,
     uint32_t own = found.size();
     for (Optional<Template> partial = from.first_partial(); partial;
          partial = partial->next_partial()) {
+        /* (/2: "as part of creating the members of the class template
+           specialization": not one declared after that) */
+        if (!(from == of) && !partial->index().precedes(of.index()))
+            continue;
         bool replaced = false;
         for (uint32_t i = 0; i < own; i++)
             replaced = replaced || same_arguments(context, found[i], *partial);

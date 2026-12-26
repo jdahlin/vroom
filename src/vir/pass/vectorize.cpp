@@ -4323,14 +4323,12 @@ void debug_values_cleared(State *state, uint32_t first_insn,
         for (uint32_t v = first_insn; v < end && !first; v++)
             if (state->block_of[v] == b && staged_phase(f->insns[v].op) != 0)
                 first = v;
-        for (uint32_t i = 0;
-             first && i < n && f->debug_value_count < VIR_MAX_DEBUG_VALUE; i++)
-            f->debug_values[f->debug_value_count++] =
-                vir::DebugValue{.before = first,
-                                .variable = variables[i],
-                                .value = 0,
-                                .sequence = 0,
-                                .constant = {}};
+        for (uint32_t i = 0; first && i < n; i++)
+            vir::debug_value_push(f, vir::DebugValue{.before = first,
+                                                     .variable = variables[i],
+                                                     .value = 0,
+                                                     .sequence = 0,
+                                                     .constant = {}});
     }
 }
 

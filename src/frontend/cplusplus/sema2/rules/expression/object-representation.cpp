@@ -135,7 +135,7 @@ Analysed<Expression> ExpressionRules::offset_of(GnuOffsetofExpression written)
 Analysed<Type> ExpressionRules::offsetof_type(GnuOffsetofExpression written)
 {
     Location at = context.location(written);
-    auto type = DeclarationRules(context).type_id(written.type_id());
+    auto type = DeclarationRules(context).only_type_id(written.type_id());
     if (!type || type->is_dependent())
         return type;
     auto c = type->as_class();

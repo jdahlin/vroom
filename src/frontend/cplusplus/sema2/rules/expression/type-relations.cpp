@@ -45,7 +45,8 @@ Expression declared_value(Context &context, Location at, Type t)
 }
 
 /* [meta.unary.prop]/9: well-formed or not, and "Access checking is performed
-   as if in a context unrelated to" the types */
+   as if in a context unrelated to" the types; of an unevaluated operand,
+   declval's ([declval]) */
 template <typename Analyse>
 Analysed<Optional<Expression>> unrelated(Context &context, Analyse analyse)
 {
@@ -54,6 +55,7 @@ Analysed<Optional<Expression>> unrelated(Context &context, Analyse analyse)
         global = *around;
     EnteredScope outside(context, global);
     OutsideFunction no_member(context);
+    Deeper unevaluated(context.within.unevaluated);
     return well_formed(context, analyse);
 }
 
@@ -159,7 +161,7 @@ ExpressionRules::direct_initialization(Location at,
         arguments[0].type().fundamental_type() == FundamentalType::StdNullptrT)
         return Optional<Expression>(arguments[0]);
     return unrelated(context, [&] {
-        return initialization.copy_initialize(destination, arguments[0]);
+        return initialization.direct_initialize(destination, at, arguments);
     });
 }
 
@@ -241,15 +243,49 @@ ExpressionRules::conversion_of(Location at, Type from, Type to)
     });
 }
 
-/* the non-static data members of a standard-layout class: [class.prop]/3.6,
-   all of one class, itself or a base */
-static void members_with_bases(Class c, ScratchFrame<DataMember> *members)
+/* a non-static data member or an unnamed bit-field, as [class.mem]/22
+   compares it */
+struct LayoutField {
+    Type type;
+    uint32_t width = 0;
+    uint32_t alignment = 0;
+    bool bit_field = false;
+    bool no_unique_address = false;
+};
+
+/* ... those of a standard-layout class: [class.prop]/3.6, all of one class,
+   itself or a base */
+static void members_with_bases(Class c, ScratchFrame<LayoutField> *members)
 {
     for (BaseClass base : c.bases())
         members_with_bases(base.base, members);
-    for (Declaration d : c.members())
-        if (auto member = d.as_data_member())
-            members->append(*member);
+    auto unnamed = c.first_unnamed_bit_field();
+    auto unnamed_before = [&](Optional<DataMember> member) {
+        while (unnamed) {
+            auto after = unnamed;
+            UnnamedBitField field = c.next_unnamed_bit_field(after);
+            if (member && member->index().precedes(field.before))
+                return;
+            unnamed = after;
+            members->append({.type = field.type,
+                             .width = field.width,
+                             .alignment = field.alignment,
+                             .bit_field = true});
+        }
+    };
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        unnamed_before(*member);
+        SymbolAttributes asked = member->symbol_attributes();
+        members->append({.type = member->type(),
+                         .width = member->declared_bit_width(),
+                         .alignment = asked.alignment,
+                         .bit_field = member->bit_width() != 0,
+                         .no_unique_address = asked.no_unique_address});
+    }
+    unnamed_before(none_value);
 }
 
 /* [class.mem]/23, [dcl.enum]/9: layout-compatible types */
@@ -288,11 +324,11 @@ Analysed<bool> ExpressionRules::layout_compatible(Location at, Type a, Type b,
     auto y = b.as_class();
     if (!x || !y || !x->is_standard_layout() || !y->is_standard_layout())
         return false;
-    if (auto known = compared.find(x->index(), y->index()))
+    if (auto known = kept_in(compared, {x->index(), y->index()}))
         return *known;
     auto found = classes_compatible(at, *x, *y, compared);
     if (found)
-        compared.replace(x->index(), y->index(), *found);
+        compared.insert_or_assign({x->index(), y->index()}, *found);
     return found;
 }
 
@@ -304,9 +340,9 @@ Analysed<bool> ExpressionRules::classes_compatible(Location at, Class x,
     bool unions = x.key() == ClassKey::Union;
     if (unions != (y.key() == ClassKey::Union))
         return false;
-    ScratchFrame<DataMember> left(context.scratch);
+    ScratchFrame<LayoutField> left(context.scratch);
     members_with_bases(x, &left);
-    ScratchFrame<DataMember> right(context.scratch);
+    ScratchFrame<LayoutField> right(context.scratch);
     members_with_bases(y, &right);
     if (left.size() != right.size())
         return false;
@@ -336,36 +372,43 @@ Analysed<bool> ExpressionRules::classes_compatible(Location at, Class x,
    no_unique_address attribute or neither is" ([impl.clang] neither, as
    CWG2759 has it, and with the same alignment-specifiers, as CWG2583, but of
    a union's) */
-Analysed<bool> ExpressionRules::members_compatible(Location at, DataMember a,
-                                                   DataMember b, bool unions,
+Analysed<bool> ExpressionRules::members_compatible(Location at,
+                                                   const LayoutField &a,
+                                                   const LayoutField &b,
+                                                   bool unions,
                                                    ComparedClasses &compared)
 {
-    if (a.bit_width() != b.bit_width())
+    if (a.bit_field != b.bit_field || a.width != b.width)
         return false;
-    SymbolAttributes one = a.symbol_attributes();
-    SymbolAttributes other = b.symbol_attributes();
-    if (one.no_unique_address || other.no_unique_address ||
-        (!unions && one.alignment != other.alignment))
+    if (a.no_unique_address || b.no_unique_address ||
+        (!unions && a.alignment != b.alignment))
         return false;
-    return layout_compatible(at, a.type(), b.type(), compared);
+    return layout_compatible(at, a.type, b.type, compared);
 }
 
 /* [meta.unary.prop] reference_constructs_from_temporary and
    reference_converts_from_temporary: "T is a reference type, and the
    initialization ... is well-formed and binds t to a temporary object
-   whose lifetime is not extended".  Asked directly where no user-defined
+   whose lifetime is not extended", as `T t(E)` (`direct`) or `T t = E`, of a
+   prvalue E where the source is no reference (LWG3819).  Asked directly where no user-defined
    conversion may take part: a source reference-related to the referred
    type ([dcl.init.ref]/4), and arithmetic types */
-Analysed<bool> ExpressionRules::binds_temporary(Location at, Type to, Type from)
+Analysed<bool> ExpressionRules::binds_temporary(Location at, Type to, Type from,
+                                                bool direct)
 {
     auto reference = to.as_reference();
     if (!reference)
         return false;
     Type target = reference->referred();
+    /* (a function is an lvalue) */
+    if (target.as_function_type())
+        return false;
     Type source = from;
-    if (auto given = from.as_reference()) {
+    if (auto given = from.as_reference())
         source = given->referred();
-    }
+    /* [expr.type]/2: a scalar prvalue's type is cv-unqualified */
+    else if (from.is_scalar())
+        source = from.unqualified();
     /* [dcl.init.ref]/5.3: an rvalue reference and a const lvalue reference
        bind a temporary */
     bool takes_rvalue =
@@ -408,8 +451,16 @@ Analysed<bool> ExpressionRules::binds_temporary(Location at, Type to, Type from)
         return false;
     /* a user-defined conversion: what the reference is bound to */
     Expression operand = declared_value(context, at, from);
+    if (!from.as_reference() && !from.as_function_type())
+        operand =
+            new (context) DeclaredValue(at, source, ValueCategory::Prvalue);
+    ScratchFrame<Expression> operands(context.scratch);
+    operands.append(operand);
     auto made = unrelated(context, [&] {
-        return hypothetical(context, at).copy_initialize(to, operand);
+        InitializationRules initialization = hypothetical(context, at);
+        if (direct)
+            return initialization.direct_initialize(to, at, operands);
+        return initialization.copy_initialize(to, operand);
     });
     if (!made)
         return made.failure();
@@ -426,18 +477,38 @@ Analysed<bool> ExpressionRules::binds_temporary(Location at, Type to, Type from)
 Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
                                               CheckedSpan<const Type> types)
 {
+    bool converts = trait == TypeTraitKind::IsConvertible ||
+                    trait == TypeTraitKind::IsNothrowConvertible;
+    /* ("complete types, cv void, or arrays of unknown bound") */
     auto complete = [&](Type t) -> Checked {
-        t = t.element_type();
-        auto c = t.unqualified().as_class();
+        if (auto array = t.as_array(); array && !array->has_bound())
+            return done;
+        auto c = t.element_type().unqualified().as_class();
         if (!c)
             return done;
         if (Checked made = TemplateRules(context).complete(*c); !made)
             return made;
-        if (!t.unqualified().is_complete())
-            return context.ill_formed(
-                at, "ext:clang_type_traits",
-                "incomplete type '{}' used in type trait expression", t);
-        return done;
+        /* ([impl.clang]: a conversion of or to one is tried like any) */
+        if (converts || Type::of_class(*c).is_complete())
+            return done;
+        bool required = trait == TypeTraitKind::IsLayoutCompatible ||
+                        trait == TypeTraitKind::IsVirtualBaseOf;
+        const char *use = "used in type trait expression";
+        if (required)
+            use = "where a complete type is required";
+        /* [impl.clang]: the first is an error in a template argument
+           deduction too */
+        auto reported = [&] {
+            Failed failed = context.ill_formed(
+                at, "ext:clang_type_traits", "incomplete type '{}' {}", t, use);
+            context.note(c->where(), "forward declaration of '{}'",
+                         Type::of_class(*c));
+            return failed;
+        };
+        if (required)
+            return reported();
+        Diagnostics::Reported outside_immediate_context(context);
+        return reported();
     };
     switch (trait) {
     case TypeTraitKind::IsBaseOf:
@@ -463,7 +534,9 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
     }
     case TypeTraitKind::ReferenceConstructsFromTemporary:
     case TypeTraitKind::ReferenceConvertsFromTemporary:
-        return binds_temporary(at, types[0], types[1]);
+        return binds_temporary(
+            at, types[0], types[1],
+            trait == TypeTraitKind::ReferenceConstructsFromTemporary);
     case TypeTraitKind::LtSynthesizesFromSpaceship:
     case TypeTraitKind::LeSynthesizesFromSpaceship:
     case TypeTraitKind::GtSynthesizesFromSpaceship:
@@ -518,6 +591,16 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
         return false;
     if (trivially && !calls_only_trivial(*expression))
         return false;
+    /* ([impl.clang]: no object of an incomplete class is made, the result or
+       a constructor's parameter) */
+    if (converts) {
+        if (types[1].as_class() && !types[1].is_complete())
+            return false;
+        for (Expression operand : expression->operands())
+            if (operand.is_prvalue() && operand.type().as_class() &&
+                !operand.type().is_complete())
+                return false;
+    }
     if (nothrow) {
         auto throwing = potentially_throwing(*expression);
         if (!throwing)
@@ -534,8 +617,7 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
         trait != TypeTraitKind::IsNothrowConvertible)
         return true;
     Type object = types[0];
-    if (trait == TypeTraitKind::IsConvertible ||
-        trait == TypeTraitKind::IsNothrowConvertible)
+    if (converts)
         object = types[1];
     object = object.element_type();
     auto c = object.as_class();

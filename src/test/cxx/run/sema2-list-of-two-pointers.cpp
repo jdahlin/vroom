@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* [support.initlist]: a std::initializer_list that is two pointers, as
    Microsoft's library has it, and [over.built]'s candidates of vectors and
    atomic objects for operands of class type */

@@ -7,38 +7,10 @@ CustomChecks:
       - BindName: root
         Message: "an element's index() is 0 for a token: to ask whether there is a child, test the element itself (if (x))"
         Level: Warning
-  - Name: vcc-syntax-positional-child
-    Query: |
-      match cxxOperatorCallExpr(hasOverloadedOperatorName("[]"), callee(cxxMethodDecl(ofClass(cxxRecordDecl(anyOf(hasName("SyntaxRef"), isDerivedFrom("SyntaxRef")))))), isExpansionInFileMatching("abi/itanium/mangling/|cplusplus/sema/")).bind("root")
-    Diagnostic:
-      - BindName: root
-        Message: "a child read by its position: read it through the node's view (syntax-views.inc, the ALTERNATIVES table of vtest gen syntax-views), which names it and checks the node's shape"
-        Level: Warning
   - Name: vcc-sema2-raw-syntax
     Query: |
       match callExpr(isExpansionInFileMatching("frontend/cplusplus/sema2/rules/([a-zA-Z0-9_-]+/)*[^/]+$"), callee(cxxMethodDecl(ofClass(cxxRecordDecl(hasAnyName("::cplusplus::SyntaxRef", "::cplusplus::SyntaxTail"))), hasAnyName("operator[]", "elements", "back", "children")))).bind("root")
     Diagnostic:
       - BindName: root
         Message: "sema2's rules read the syntax through its views and the named readers of sema2/syntax/ (syntax.h), never a child by its position or a node's raw elements"
-        Level: Warning
-  - Name: vcc-sema-handle-analysis-param
-    Query: |
-      match cxxMethodDecl(isConst(), ofClass(cxxRecordDecl(anyOf(hasName("Node"), isDerivedFrom("Node"), hasName("Base"), hasName("Enum")))), hasAnyParameter(hasType(references(qualType(isConstQualified(), hasDeclaration(cxxRecordDecl(hasName("SemanticAnalysis"))))))), isExpansionInFileMatching("include/frontend/cplusplus/sema/")).bind("root")
-    Diagnostic:
-      - BindName: root
-        Message: "read-only sema handle query takes SemanticAnalysis: use sema::current_analysis() instead"
-        Level: Warning
-  - Name: vcc-sema-range-entity-index
-    Query: |
-      match cxxForRangeStmt(hasLoopVariable(varDecl(hasType(namedDecl(hasName("EntityIndex"))))), hasRangeInit(hasType(namedDecl(anyOf(hasName("EntityRange"), hasName("MemberRun"), hasName("BaseRun"), hasName("DataMembers"), hasName("Bases"), hasName("VirtualBases"), hasName("BaseClasses"), hasName("Constructors"), hasName("DirectSubobjects")))))).bind("root")
-    Diagnostic:
-      - BindName: root
-        Message: "range-for loop discards typed sema handle into EntityIndex: bind the handle type directly"
-        Level: Warning
-  - Name: vcc-entity-index-loop-over-typed-range
-    Query: |
-      match cxxForRangeStmt(hasLoopVariable(varDecl(hasType(asString("EntityIndex")))), hasRangeInit(hasType(hasUnqualifiedDesugaredType(recordType(hasDeclaration(classTemplateSpecializationDecl(hasName("OwnedArray"), hasTemplateArgument(0, refersToType(hasDeclaration(namedDecl(hasAncestor(namespaceDecl(hasName("sema"))))))))))))), isExpansionInFileMatching("cplusplus/sema/basic/")).bind("root")
-    Diagnostic:
-      - BindName: root
-        Message: "a raw EntityIndex loop over a typed range: iterate the typed handle (a genuinely mixed chain stays EntityIndex)"
         Level: Warning

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.arg.explicit], [temp.over.link]: the explicit arguments of a
    dependent call wait for each candidate, which converts them to its own
    parameters' types, whatever the order of the declarations; those of a

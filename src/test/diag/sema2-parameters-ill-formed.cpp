@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.fct], [over.load], [dcl.fct.def.general]: what parameters may not
    do */
 int a(void x);              /* /4: a named void parameter */
@@ -15,3 +15,5 @@ struct T {
     int m(int);
     int m(int);             /* [class.mem]/5 */
 };
+int thrice(int p, int p, int p); /* each reported once */
+int tagged(struct s *p, int s);  /* a class of the name is no parameter */

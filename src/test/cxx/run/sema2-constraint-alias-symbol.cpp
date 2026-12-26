@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.names]/7, [temp.constr.decl]: a type-constraint whose argument is a
    constrained alias template's: the alias's constraint is part of the
    associated constraints, the symbol names the type-constraint alone */

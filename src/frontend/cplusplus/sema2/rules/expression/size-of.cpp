@@ -3,6 +3,7 @@
  */
 #include "../../context/restore.h"
 #include "expressions.h"
+#include "../template/template-arguments.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../declaration/declarations.h"
@@ -62,7 +63,25 @@ Analysed<Expression> ExpressionRules::size_or_alignment(UnaryOperation written)
     /* [impl.clang]: __alignof__ is mangled apart from alignof */
     bool vendor = alignof_ && context.spells(keyword, "__alignof__");
     AliasAlignment alias;
-    if (type_written) {
+    SyntaxElement in_parentheses;
+    /* /1: the parenthesized name of a type, which the parser may not know of
+       a member (one of an alias template's specialization) */
+    if (expression_written && !expression_written.is_token() &&
+        ParenthesizedOrThis::accepts(expression_written.kind()))
+        if (auto inner =
+                ParenthesizedOrThis(expression_written).parenthesized())
+            in_parentheses = inner.expression();
+    if (in_parentheses) {
+        DeclarationRules declarations(context);
+        auto named = TemplateArgumentRules(declarations)
+                         .member_type_named(in_parentheses);
+        if (!named)
+            return named.failure();
+        operand = *named;
+    }
+    if (operand) {
+        at = expression_written;
+    } else if (type_written) {
         auto type =
             DeclarationRules(context).type_id(type_written, false, alias);
         if (!type)
@@ -149,7 +168,7 @@ uint32_t ExpressionRules::declared_alignment(Expression e, uint32_t natural)
             return natural;
         auto of = member.scope().owner()->as_class();
         ObjectLayout layout = ClassLayout::member_layout_of(
-            *of, member, {.size = 0, .alignment = natural});
+            context, *of, member, {.size = 0, .alignment = natural});
         return layout.alignment;
     }
     return natural;
@@ -189,7 +208,7 @@ Analysed<Expression> ExpressionRules::measure(Location at, Location written,
                                   "invalid application of '{}' to a "
                                   "function type",
                                   spelled);
-    if (Checked made = TemplateRules(context).complete(type); !made)
+    if (Checked made = TemplateRules(context).complete(type, at); !made)
         return made.failure();
     if (!type.is_complete())
         return incomplete_operand(at, label, spelled, type);

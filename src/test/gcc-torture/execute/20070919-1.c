@@ -1,3 +1,4 @@
+/*% xfail stage=signal bug=T-c-vla-member */
 /* PR c/33238 */
 
 typedef __SIZE_TYPE__ size_t;

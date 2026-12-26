@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-requires: cpu=x86_64, os!=windows */
 /* [ext:clang_builtin_functions]: the __float128 math builtins are the
    library's functions of their names, or folded */

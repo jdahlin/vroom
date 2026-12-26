@@ -151,26 +151,10 @@ static int cfi_register_parse(as::Context *a, const char **pp, const char *e,
 
 static as::CfiInstruction *cfi_instruction_push(as::Context *a, uint8_t op)
 {
-    if (a->cfi_instruction_count == a->cfi_instruction_capacity) {
-        uint32_t nc;
-        if (a->cfi_instruction_capacity) {
-            nc = a->cfi_instruction_capacity * 2;
-        } else {
-            nc = 256;
-        }
-        auto *t = static_cast<as::CfiInstruction *>(
-            as::region_alloc(&a->definitions, sizeof(as::CfiInstruction) * nc));
-        if (a->cfi_instruction_count)
-            memcpy(t, a->cfi_instructions,
-                   sizeof *t * a->cfi_instruction_count);
-        a->cfi_instructions = t;
-        a->cfi_instruction_capacity = nc;
-    }
-    as::CfiInstruction *c = &a->cfi_instructions[a->cfi_instruction_count++];
-    memset(c, 0, sizeof *c);
+    as::CfiInstruction *c = &a->cfi_instructions.emplace_back();
     c->operation = op;
     c->label = as::label_temporary_define(a);
-    a->frame_descriptions[a->frame_description_count - 1].instruction_count++;
+    a->frame_descriptions.back().instruction_count++;
     return c;
 }
 
@@ -205,24 +189,7 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
         if (a->in_frame_description)
             return as::error_report(
                 a, "starting new .cfi frame before finishing the previous one");
-        if (a->frame_description_count == a->frame_description_capacity) {
-            uint32_t nc;
-            if (a->frame_description_capacity) {
-                nc = a->frame_description_capacity * 2;
-            } else {
-                nc = 64;
-            }
-            auto *t = static_cast<as::FrameDescription *>(as::region_alloc(
-                &a->definitions, sizeof(as::FrameDescription) * nc));
-            if (a->frame_description_count)
-                memcpy(t, a->frame_descriptions,
-                       sizeof *t * a->frame_description_count);
-            a->frame_descriptions = t;
-            a->frame_description_capacity = nc;
-        }
-        as::FrameDescription *f =
-            &a->frame_descriptions[a->frame_description_count++];
-        memset(f, 0, sizeof *f);
+        as::FrameDescription *f = &a->frame_descriptions.emplace_back();
         as::Text t = as::text_trim(p, e);
         if (t.length) {
             if (!as::text_equals(t, "simple"))
@@ -230,7 +197,7 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
             f->is_simple = 1;
         }
         f->start = as::label_temporary_define(a);
-        f->first_instruction = a->cfi_instruction_count;
+        f->first_instruction = a->cfi_instructions.size();
         if (a->object->machine == obj::EmX8664) {
             f->return_address_register = 16;
         } else {
@@ -243,8 +210,7 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
         return as::error_report(a,
                                 "this directive must appear between "
                                 ".cfi_startproc and .cfi_endproc directives");
-    as::FrameDescription *f =
-        &a->frame_descriptions[a->frame_description_count - 1];
+    as::FrameDescription *f = &a->frame_descriptions.back();
     if (AS_CFI_DIRECTIVE_IS("cfi_endproc")) {
         f->end = as::label_temporary_define(a);
         a->in_frame_description = 0;
@@ -301,8 +267,8 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
         return 0;
     }
     if (AS_CFI_DIRECTIVE_IS("cfi_escape")) {
-        auto *b = static_cast<uint8_t *>(
-            as::region_alloc(&a->definitions, static_cast<size_t>(e - p) + 1));
+        auto *b = static_cast<uint8_t *>(common::region_push(
+            &a->definitions, static_cast<size_t>(e - p) + 1, 8));
         uint32_t n = 0;
         while (p < e) {
             int64_t v;
@@ -382,7 +348,7 @@ VPRIV void eh_frame_emit(as::Context *a)
         as::error_report(a, "unfinished frame");
         return;
     }
-    if (!a->frame_description_count)
+    if (a->frame_descriptions.empty())
         return;
     int x86 = o->machine == obj::EmX8664, coff = o->format == obj::ObjCoff;
     /* .cfi_sections .debug_frame (DWARF5 6.4.1, no 'z' augmentation: CIE_id 0xffffffff, version 4, absolute pointers) */
@@ -428,13 +394,14 @@ VPRIV void eh_frame_emit(as::Context *a)
     struct {
         size_t off;
         as::Value v;
-    } *ptrs = static_cast<decltype(ptrs)>(as::region_alloc(
+    } *ptrs = static_cast<decltype(ptrs)>(common::region_push(
         &a->definitions,
         sizeof *ptrs *
-            (2 * static_cast<size_t>(a->frame_description_count) + 8)));
+            (2 * static_cast<size_t>(a->frame_descriptions.size()) + 8),
+        8));
     uint32_t nptrs = 0;
     size_t cap = 64;
-    for (uint32_t i = 0; i < a->frame_description_count; i++) {
+    for (uint32_t i = 0; i < a->frame_descriptions.size(); i++) {
         cap += 80 + 16 * static_cast<size_t>(
                              a->frame_descriptions[i].instruction_count);
         if ((coff || dbg) && (a->frame_descriptions[i].has_personality ||
@@ -444,17 +411,16 @@ VPRIV void eh_frame_emit(as::Context *a)
             return;
         }
     }
-    for (const auto &cfi_instruction :
-         common::vspan(a->cfi_instructions, a->cfi_instruction_count))
+    for (const auto &cfi_instruction : a->cfi_instructions)
         if (cfi_instruction.operation == as::AsCfiEscape)
             cap += static_cast<size_t>(cfi_instruction.offset);
-    as::ByteSpan b = {
-        .p = static_cast<uint8_t *>(as::region_alloc(&a->definitions, cap)),
-        .n = 0};
-    auto *pcbs = static_cast<size_t *>(as::region_alloc(
-        &a->definitions, sizeof(size_t) * a->frame_description_count));
-    auto *fde_cie = static_cast<uint32_t *>(as::region_alloc(
-        &a->definitions, sizeof(uint32_t) * a->frame_description_count));
+    as::ByteSpan b = {.p = static_cast<uint8_t *>(
+                          common::region_push(&a->definitions, cap, 8)),
+                      .n = 0};
+    auto *pcbs = static_cast<size_t *>(common::region_push(
+        &a->definitions, sizeof(size_t) * a->frame_descriptions.size(), 8));
+    auto *fde_cie = static_cast<uint32_t *>(common::region_push(
+        &a->definitions, sizeof(uint32_t) * a->frame_descriptions.size(), 8));
     /* MC pads to the pointer size in .debug_frame */
     uint32_t cie_alignment_mask = 3;
     if (dbg)
@@ -463,13 +429,13 @@ VPRIV void eh_frame_emit(as::Context *a)
        encoding, the LSDA's encoding, signal frame, simple, RA column, B key.
        MC orders two personalities by symbol address; here they keep the
        order they first appear in */
-    auto *ord = static_cast<uint32_t *>(as::region_alloc(
-        &a->definitions, sizeof(uint32_t) * a->frame_description_count));
-    auto *rank = static_cast<uint64_t *>(as::region_alloc(
-        &a->definitions, sizeof(uint64_t) * a->frame_description_count));
+    auto *ord = static_cast<uint32_t *>(common::region_push(
+        &a->definitions, sizeof(uint32_t) * a->frame_descriptions.size(), 8));
+    auto *rank = static_cast<uint64_t *>(common::region_push(
+        &a->definitions, sizeof(uint64_t) * a->frame_descriptions.size(), 8));
     decltype(a->frame_descriptions[0].personality.add) personalities[8];
     uint32_t npersonalities = 0;
-    for (uint32_t i = 0; i < a->frame_description_count; i++) {
+    for (uint32_t i = 0; i < a->frame_descriptions.size(); i++) {
         as::FrameDescription *f = &a->frame_descriptions[i];
         /* 0 none, else 1 + the personality's index among the distinct ones
            (at most 8: one CIE each) */
@@ -498,7 +464,7 @@ VPRIV void eh_frame_emit(as::Context *a)
         }
         ord[k] = i;
     }
-    for (uint32_t oi = 0; oi < a->frame_description_count; oi++) {
+    for (uint32_t oi = 0; oi < a->frame_descriptions.size(); oi++) {
         uint32_t i = ord[oi];
         as::FrameDescription *f = &a->frame_descriptions[i];
         uint32_t key = static_cast<uint32_t>(f->is_signal) << 30 |
@@ -761,7 +727,7 @@ VPRIV void eh_frame_emit(as::Context *a)
         }
         while ((b.n - st) & cie_alignment_mask)
             b.p[b.n++] = dwarf::DW_CFA_nop;
-        if (oi == a->frame_description_count - 1)
+        if (oi == a->frame_descriptions.size() - 1)
             while (b.n & 7)
                 b.p[b.n++] = 0; /* the section ends 8-aligned (MC) */
         auto len = static_cast<uint32_t>(b.n - st - 4);
@@ -779,7 +745,7 @@ VPRIV void eh_frame_emit(as::Context *a)
             abs32 = RX866432;
             abs64 = RX866464;
         }
-        for (auto entry : common::vspan(ord, a->frame_description_count)) {
+        for (auto entry : common::vspan(ord, a->frame_descriptions.size())) {
             uint32_t i = entry;
             as::FrameDescription *f = &a->frame_descriptions[i];
             uint32_t cie_label = as::symbol_temporary(a);
@@ -794,7 +760,7 @@ VPRIV void eh_frame_emit(as::Context *a)
         return;
     }
     if (coff) {
-        for (auto entry : common::vspan(ord, a->frame_description_count)) {
+        for (auto entry : common::vspan(ord, a->frame_descriptions.size())) {
             uint32_t i = entry;
             as::FrameDescription *f = &a->frame_descriptions[i];
             obj::elf_fixup(o, fr, at + pcbs[i], q + pcbs[i], RX866464,
@@ -807,16 +773,16 @@ VPRIV void eh_frame_emit(as::Context *a)
     /* the fixups in the order of their places (ld.bfd reads .rela.eh_frame that way): the FDEs' and the
 	   personality and LSDA pointers' */
     {
-        uint32_t nfix = 2 * a->frame_description_count + nptrs, n = 0;
+        uint32_t nfix = 2 * a->frame_descriptions.size() + nptrs, n = 0;
         struct {
             size_t off;
             uint32_t type;
             as::Value v;
-        } *fix = static_cast<decltype(fix)>(
-              as::region_alloc(&a->definitions, sizeof *fix * (nfix + 1))),
+        } *fix = static_cast<decltype(fix)>(common::region_push(
+              &a->definitions, sizeof *fix * (nfix + 1), 8)),
           t;
 
-        for (uint32_t i = 0; i < a->frame_description_count; i++) {
+        for (uint32_t i = 0; i < a->frame_descriptions.size(); i++) {
             as::FrameDescription *f = &a->frame_descriptions[i];
             fix[n].off = pcbs[i],
             fix[n].type = x86 ? static_cast<uint32_t>(RX8664Pc32)

@@ -13,6 +13,7 @@
 
 #include "common/bytes.h"
 
+#include "codegen/emit.h"
 #include "frontend/c/ast-builder.h"
 #include "frontend/c/cc.h"
 #include "frontend/cplusplus/print.h"
@@ -24,12 +25,6 @@ namespace cplusplus::sema2
 
 /* (of the targets, Windows x64 is the same code generator as x86-64
    Linux's) */
-bool BackEnd::linux_target() const
-{
-    int target = cc::ast_builder_options(&unit)->target;
-    return target == pp::PpLinuxX8664 || target == pp::PpLinuxAarch64;
-}
-
 vir::Target BackEnd::target() const
 {
     switch (cc::ast_builder_options(&unit)->target) {
@@ -50,8 +45,7 @@ bool BackEnd::rtti() const
 
 bool BackEnd::exceptions() const
 {
-    return cc::ast_builder_exceptions_enabled(&unit) &&
-           !cc::ast_builder_exceptions_ms(&unit);
+    return cc::ast_builder_exceptions_enabled(&unit);
 }
 
 bool BackEnd::no_exceptions() const
@@ -100,7 +94,26 @@ bool BackEnd::windows() const
 bool BackEnd::thread_runtime() const
 {
     int target = cc::ast_builder_options(&unit)->target;
-    return target != pp::PpWin64 && target != pp::PpDarwin;
+    return target != pp::PpWin64;
+}
+
+bool BackEnd::hides_thread_objects() const
+{
+    return cc::ast_builder_options(&unit)->target == pp::PpDarwin;
+}
+
+const char *BackEnd::thread_exit_function() const
+{
+    if (hides_thread_objects())
+        return "_tlv_atexit";
+    return "__cxa_thread_atexit";
+}
+
+void BackEnd::thread_wrapper(Symbol function)
+{
+    if (hides_thread_objects())
+        cc::ast_builder_symbol_preserve(&unit, function.reference(),
+                                        AstPreserveThread);
 }
 
 /* a defined symbol's storage and flags: global, or local to the object */
@@ -132,7 +145,7 @@ static void object_linkage(ObjectLinkage linkage, int &storage, uint32_t &flags)
 /* VIR has the signature.  From a function's C type the CPUs' lowerings read
    one thing, whether its result is a 32-bit integer, whose register's upper
    half nobody may read: `void` says no (returns_int32 says yes) */
-static cc::AstQualifiedType untold_function_type(cc::Context &unit)
+static cc::AstQualifiedType untold_function_type(cc::Unit &unit)
 {
     return cc::ast_builder_type_function(
         &unit, cc::ast_builder_type_basic(cc::AstTypeVoid));
@@ -254,6 +267,24 @@ Symbol BackEnd::declared_function(const char *name, size_t length)
     return Symbol(s);
 }
 
+Symbol BackEnd::library_function(std::string_view name)
+{
+    /* [impl.clang]: macOS has exp10 by its reserved name alone */
+    if (target() == vir::Target::A64Darwin) {
+        if (name == "exp10")
+            name = "__exp10";
+        else if (name == "exp10f")
+            name = "__exp10f";
+    }
+    return declared_function(name.data(), name.size());
+}
+
+void BackEnd::assembler_name(Symbol symbol, std::string_view name)
+{
+    cc::ast_builder_symbol_assembler_name(&unit, symbol.reference(),
+                                          name.data(), name.size());
+}
+
 Symbol BackEnd::weak_function(const char *name, size_t length)
 {
     Symbol made = declared_function(name, length);
@@ -270,7 +301,8 @@ uint32_t BackEnd::label(const char *name, size_t length)
 
 Symbol BackEnd::label_address(uint32_t label)
 {
-    return Symbol(cc::ast_builder_label_address_taken(&unit, label));
+    cc::ast_builder_label_address_taken(&unit, label);
+    return Symbol(codegen::codegen_label_reference(label));
 }
 
 static cc::AstBuilderAsmText assembly_text(CheckedSpan<const char> text)
@@ -281,7 +313,7 @@ static cc::AstBuilderAsmText assembly_text(CheckedSpan<const char> text)
     return made;
 }
 
-static cc::AstQualifiedType object_type(cc::Context &unit,
+static cc::AstQualifiedType object_type(cc::Unit &unit,
                                         codegen::gen::Scalar scalar);
 
 uint32_t BackEnd::assembly(const AssemblyText &text,
@@ -320,14 +352,14 @@ void BackEnd::file_assembly(CheckedSpan<const char> text)
 void BackEnd::function_body(Symbol function, const vir::Function &body,
                             const codegen::gen::NamedBlocks &named)
 {
-    cc::ast_builder_prebuilt_functions(&unit, target())
+    codegen::codegen_prebuilt_functions(&unit, target())
         ->add(function.reference(), &body, named);
 }
 
 /* the C AST's type of an object held in `scalar`: an integer type of its
    size and signedness, or a pointer (to void: only its size and
    alignment are read) */
-static cc::AstQualifiedType object_type(cc::Context &unit,
+static cc::AstQualifiedType object_type(cc::Unit &unit,
                                         codegen::gen::Scalar scalar)
 {
     using codegen::gen::Scalar;
@@ -380,7 +412,7 @@ bool BackEnd::has_x86_feature(Symbol function, const char *name)
 }
 
 /* (a half's lane is told by its size alone) */
-static cc::AstQualifiedType instruction_type(cc::Context &unit,
+static cc::AstQualifiedType instruction_type(cc::Unit &unit,
                                              BackEnd::InstructionType type)
 {
     if (!type.lane)
@@ -393,7 +425,7 @@ static cc::AstQualifiedType instruction_type(cc::Context &unit,
     return cc::ast_builder_type_vector(&unit, lane, type.lanes);
 }
 
-static Optional<BackEnd::Stencil> recorded(cc::Context &unit, uint32_t record,
+static Optional<BackEnd::Stencil> recorded(cc::Unit &unit, uint32_t record,
                                            Symbol function)
 {
     BackEnd::Stencil made{.record = record};
@@ -405,7 +437,7 @@ static Optional<BackEnd::Stencil> recorded(cc::Context &unit, uint32_t record,
 }
 
 static OwnedArray<cc::AstBuilderOperand>
-builtin_operands(cc::Context &unit,
+builtin_operands(cc::Unit &unit,
                  const OwnedArray<BackEnd::InstructionOperand> &operands)
 {
     OwnedArray<cc::AstBuilderOperand> made;
@@ -488,7 +520,7 @@ void BackEnd::always_inline(Symbol function)
 {
     cc::ast_builder_symbol_flags_add(&unit, function.reference(),
                                      cc::AstSymbolFlagAlwaysInline);
-    cc::ast_builder_prebuilt_functions(&unit, target())->always_inline_note();
+    codegen::codegen_prebuilt_functions(&unit, target())->always_inline_note();
 }
 
 void BackEnd::preserve(Symbol function, CallingConvention convention)
@@ -570,6 +602,12 @@ void BackEnd::requests(Symbol symbol, const SymbolAttributes &asked)
                                          cc::AstSymbolFlagNoinline);
 }
 
+bool BackEnd::asm_address_is_direct(const codegen::gen::FunctionBuilder &b,
+                                    codegen::gen::Value address, bool names_r12)
+{
+    return b.asm_address_is_direct(&unit, address, names_r12);
+}
+
 void BackEnd::thread_model(Symbol object, ThreadModel model)
 {
     /* (numbered as the back end's CcTls*) */
@@ -634,7 +672,7 @@ Symbol BackEnd::defined_object(const char *name, size_t length,
 
 /* an object of class type as the C symbol table holds it: an array of
    unsigned char of its size, aligned as the class */
-static cc::AstQualifiedType bytes_type(cc::Context &unit, uint64_t size)
+static cc::AstQualifiedType bytes_type(cc::Unit &unit, uint64_t size)
 {
     return cc::ast_builder_type_array(
         &unit, cc::ast_builder_type_basic(cc::AstTypeUnsignedChar), size, true);
@@ -690,17 +728,26 @@ void BackEnd::align(Symbol object, uint32_t alignment)
 
 /* the bytes of `symbol`, with the addresses as the unit's relocations */
 void BackEnd::raw_data(uint32_t symbol, CheckedSpan<const uint8_t> bytes,
-                       CheckedSpan<const StoredAddress> addresses)
+                       CheckedSpan<const StoredAddress> addresses,
+                       Optional<Symbol> before)
 {
     relocations.resize(0);
-    for (const StoredAddress &stored : addresses)
+    for (const StoredAddress &stored : addresses) {
+        uint8_t size = 8;
+        if (stored.in_image)
+            size = 4;
         relocations.append({.offset = stored.offset,
                             .reference = stored.symbol.reference(),
                             .addend = stored.addend,
-                            .size = 8,
-                            .image_relative = false});
+                            .size = size,
+                            .image_relative = stored.in_image});
+    }
+    uint32_t reference = 0;
+    if (before)
+        reference = before->reference();
     cc::ast_builder_symbol_raw_data(&unit, symbol, bytes.data(), bytes.size(),
-                                    relocations.data(), relocations.size());
+                                    relocations.data(), relocations.size(),
+                                    reference);
 }
 
 void BackEnd::contents(Symbol object, CheckedSpan<const uint8_t> bytes,
@@ -746,7 +793,7 @@ Symbol BackEnd::defined_contents(const char *name, size_t length,
                                         length, type, storage, flags, 0);
     cc::ast_builder_symbol_align(&unit, s, alignment);
     raw_data(s, {data.bytes.data(), data.bytes.size()},
-             {data.addresses.data(), data.addresses.size()});
+             {data.addresses.data(), data.addresses.size()}, data.before);
     cc::ast_builder_toplevel(&unit, s);
     return Symbol(s);
 }

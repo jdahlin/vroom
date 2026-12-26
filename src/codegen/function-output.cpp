@@ -13,6 +13,7 @@
 #include <array>
 #include <bit>
 #include "common/literal.h"
+#include "codegen/initializer-section.h"
 #include "codegen-internal.h"
 namespace codegen
 {
@@ -35,10 +36,10 @@ VPRIV void codegen_chunk_add(CodegenContext *e, uint64_t key, size_t start)
  * .tls$ ("dw"); a named section "xr", "dr" or "dw"; -ffunction-sections / -fdata-sections put each
  * in .text$NAME (.data$, .rdata$, .bss$) as a one_only COMDAT keyed by it; no .type or .size.
  */
-static void sym_header_coff(CodegenContext *e, common::Tbuf *b, uint32_t s,
+static void sym_header_coff(CodegenContext *e, common::Buffer *b, uint32_t s,
                             bool fn, const char *defsec)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     SymbolInfo y = SymbolInfo::of(c, s, false);
     const Attrs *a = codegen_symbol_attributes(c, s);
     bool global = y.storage != cc::AstStorageStatic && !y.local && y.name_id;
@@ -64,15 +65,27 @@ static void sym_header_coff(CodegenContext *e, common::Tbuf *b, uint32_t s,
         common::vtext_string_append(b, "\t.section\t");
         common::vtext_string_append(b, c->strs[a->section - 1].s);
         const char *selected_2 = nullptr;
+        /* (the linker merges sections of the same flags alone, and the tables
+           of the run-time library are read-only) */
+        const char *name = c->strs[a->section - 1].s;
+        bool table = c->o->microsoft_abi && !strncmp(name, ".CRT$", 5);
         if (fn) {
-            selected_2 = ",\"xr\"\n";
-        } else if ((AST_QUALIFIED_TYPE_QUALIFIERS(y.type) &
-                    cc::AstQualifierConst)) {
-            selected_2 = ",\"dr\"\n";
+            selected_2 = ",\"xr\"";
+        } else if (table || strstr(defsec, ".rdata")) {
+            selected_2 = ",\"dr\"";
         } else {
-            selected_2 = ",\"dw\"\n";
+            selected_2 = ",\"dw\"";
         }
         common::vtext_string_append(b, selected_2);
+        /* (dropped with the symbol it is given; one of the run-time library's
+           tables is a section of its own, so that those before and after it
+           are linked in the order they are written) */
+        if (a->comdat)
+            common::buffer_format_append(b, ",associative,\"%s\"",
+                                         c->strs[a->comdat - 1].s);
+        else if (table)
+            common::buffer_format_append(b, ",unique,%u", s);
+        common::vtext_char_append(b, '\n');
     } else if (linkonce || (c->o->sections & (fn ? 1 : 2))) {
         static const struct {
             const char *def, *base, *flags;
@@ -95,10 +108,13 @@ static void sym_header_coff(CodegenContext *e, common::Tbuf *b, uint32_t s,
             common::vtext_string_append(b, "\t.section\t");
             codegen_symbol_name_append(c, b, s, m[k].base);
             const char *selection = "one_only";
-            if (linkonce)
+            /* (as MSVC: one compiled without type information may be there) */
+            if (linkonce && y.raw && y.raw->before)
+                selection = "largest";
+            else if (linkonce)
                 selection = "discard";
-            common::vtext_format_append(b, ",\"%s\",%s,", m[k].flags,
-                                        selection);
+            common::buffer_format_append(b, ",\"%s\",%s,", m[k].flags,
+                                         selection);
             codegen_symbol_name_append(c, b, s);
             common::vtext_char_append(b, '\n');
         } else {
@@ -111,7 +127,7 @@ static void sym_header_coff(CodegenContext *e, common::Tbuf *b, uint32_t s,
 
 /* the end of a .section directive: s's COMDAT group, its own or the one it
    is given (ast_builder_symbol_comdat) */
-static void comdat_signature_append(cc::Context *c, common::Tbuf *b, uint32_t s)
+static void comdat_signature_append(cc::Unit *c, common::Buffer *b, uint32_t s)
 {
     const Attrs *a = codegen_symbol_attributes(c, s);
     if (a->comdat)
@@ -126,7 +142,7 @@ static void comdat_signature_append(cc::Context *c, common::Tbuf *b, uint32_t s)
  * signature is the symbol (the linker keeps one TU's copy).  defsec is the directive the object
  * would have otherwise: "\t.text\n", "\t.data\n", "\t.bss\n" or "\t.section\tNAME,\"FLAGS\",TYPE\n".
  */
-static void sym_section_comdat(cc::Context *c, common::Tbuf *b, uint32_t s,
+static void sym_section_comdat(cc::Unit *c, common::Buffer *b, uint32_t s,
                                const char *defsec)
 {
     const char *base = defsec + 1, *flags = "aw", *type = "@progbits";
@@ -154,15 +170,22 @@ static void sym_section_comdat(cc::Context *c, common::Tbuf *b, uint32_t s,
     prefix[base_length] = '.';
     common::vtext_string_append(b, "\t.section\t");
     codegen_symbol_name_append(c, b, s, prefix.data());
-    common::vtext_format_append(b, ",\"%.*sG\",%.*s,",
-                                static_cast<int>(flags_length), flags,
-                                static_cast<int>(type_length), type);
+    common::buffer_format_append(b, ",\"%.*sG\",%.*s,",
+                                 static_cast<int>(flags_length), flags,
+                                 static_cast<int>(type_length), type);
     comdat_signature_append(c, b, s);
+}
+
+/* whether `name` is `base` or base.SUFFIX */
+static bool section_name_is_of(const char *name, const char *base)
+{
+    size_t n = strlen(base);
+    return !strncmp(name, base, n) && (!name[n] || name[n] == '.');
 }
 
 /* the flag R put first in the flags of the .section directive written from
    `directive` on, which end the first `,"` after the name */
-static void section_retain(common::Tbuf *b, size_t directive)
+static void section_retain(common::Buffer *b, size_t directive)
 {
     size_t at = directive;
     while (at + 1 < b->n && !(b->p[at] == ',' && b->p[at + 1] == '"'))
@@ -174,14 +197,21 @@ static void section_retain(common::Tbuf *b, size_t directive)
     b->p[at + 2] = 'R';
 }
 
-VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
+VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
                                         uint32_t s, bool fn, const char *defsec,
                                         uint32_t align)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     SymbolInfo y = SymbolInfo::of(c, s, false);
     const Attrs *a = codegen_symbol_attributes(c, s);
     bool global = y.storage != cc::AstStorageStatic && !y.local && y.name_id;
+    /* [ext:gnu_attributes] aligned(N) of a function, less than the default
+       too (an A64 instruction is 4 bytes) */
+    if (fn && y.align) {
+        align = y.align;
+        if (!CODEGEN_IS_X64(c))
+            align = std::max(align, uint32_t{4});
+    }
     size_t h = codegen_item_open(e, CodegenItemText);
     /* (a local symbol's: the one it is given alone) */
     bool grouped =
@@ -214,10 +244,16 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
         const char *type = "@progbits";
         if (bss && !fn)
             type = "@nobits";
+        else if (!fn && section_name_is_of(sn, ".init_array"))
+            type = "@init_array";
+        else if (!fn && section_name_is_of(sn, ".fini_array"))
+            type = "@fini_array";
+        else if (!fn && section_name_is_of(sn, ".preinit_array"))
+            type = "@preinit_array";
         const char *group = "";
         if (grouped)
             group = "G";
-        common::vtext_format_append(b, R"(","%s%s",%s)", flags, group, type);
+        common::buffer_format_append(b, R"(","%s%s",%s)", flags, group, type);
         if (grouped) {
             common::vtext_char_append(b, ',');
             comdat_signature_append(c, b, s);
@@ -360,6 +396,11 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
         for (int k = 0; k < c->o->pfe_m; k++)
             common::vtext_string_append(b, "\tnop\n");
     }
+    if (!fn && y.raw && y.raw->before) {
+        common::vtext_string_append(b, "\t.quad\t");
+        codegen_reference_name_append(c, b, y.raw->before);
+        common::vtext_char_append(b, '\n');
+    }
     codegen_symbol_name_append(c, b, s);
     common::vtext_string_append(b, ":\n");
     if (fn && c->o->debug) {
@@ -370,7 +411,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
 }
 
 /* a constructor's or destructor's pointer: .init_array[.prio] / .fini_array[.prio], as clang */
-VPRIV void codegen_constructor_entry_append(cc::Context *c, common::Tbuf *b,
+VPRIV void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
                                             uint32_t s, bool fini)
 {
     const Attrs *a = codegen_symbol_attributes(c, s);
@@ -378,22 +419,22 @@ VPRIV void codegen_constructor_entry_append(cc::Context *c, common::Tbuf *b,
     if (CODEGEN_IS_WIN64(c) && c->o->microsoft_abi) {
         /* MSVC: the CRT walks the tables between __xc_a/__xc_z (.CRT$XCA..XCZ, the initializers; XCU
            is the user's) and __xt_a/__xt_z (.CRT$XTA..XTZ, the terminators), as clang writes them */
-        /* a priority orders the sections by their suffix: constructors XCT<prio> before XCU
+        /* a priority orders the sections by their suffix: constructors (initializer_section) before XCU
            (ascending), destructors, which run in the opposite order of the constructors, XTU
            first and then XTV<65535 - prio> (descending priority) */
         int prio = 0;
         if (a)
             prio = a->prio;
         if (fini && prio)
-            common::vtext_format_append(b, "\t.section\t.CRT$XTV%05d,\"dr\"",
-                                        65535 - prio);
+            common::buffer_format_append(b, "\t.section\t.CRT$XTV%05d,\"dr\"",
+                                         65535 - prio);
         else if (fini)
             common::vtext_string_append(b, "\t.section\t.CRT$XTU,\"dr\"");
-        else if (prio)
-            common::vtext_format_append(b, "\t.section\t.CRT$XCT%05d,\"dr\"",
-                                        prio);
         else
-            common::vtext_string_append(b, "\t.section\t.CRT$XCU,\"dr\"");
+            common::buffer_format_append(
+                b, "\t.section\t%s,\"dr\"",
+                codegen::initializer_section(static_cast<unsigned>(prio))
+                    .data());
         common::vtext_string_append(b, "\n\t.p2align\t3\n\t.quad\t");
         codegen_symbol_name_append(c, b, s);
         common::vtext_char_append(b, '\n');
@@ -416,7 +457,7 @@ VPRIV void codegen_constructor_entry_append(cc::Context *c, common::Tbuf *b,
         }
         common::vtext_string_append(b, selected);
         if (a && a->prio)
-            common::vtext_format_append(b, ".%05d", 65535 - a->prio);
+            common::buffer_format_append(b, ".%05d", 65535 - a->prio);
         common::vtext_string_append(b, ",\"dw\"\n\t.p2align\t3\n\t.quad\t");
         codegen_symbol_name_append(c, b, s);
         common::vtext_char_append(b, '\n');
@@ -439,10 +480,10 @@ VPRIV void codegen_constructor_entry_append(cc::Context *c, common::Tbuf *b,
         type = "@fini_array";
     if (a && a->comdat) {
         /* (kept or dropped with the function) */
-        common::vtext_format_append(b, ",\"awG\",%s,", type);
+        common::buffer_format_append(b, ",\"awG\",%s,", type);
         comdat_signature_append(c, b, s);
     } else {
-        common::vtext_format_append(b, ",\"aw\",%s\n", type);
+        common::buffer_format_append(b, ",\"aw\",%s\n", type);
     }
     common::vtext_string_append(b, "\t.p2align\t3\n");
     common::vtext_string_append(b,

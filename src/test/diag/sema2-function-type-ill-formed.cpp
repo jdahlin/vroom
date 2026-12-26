@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 T8b: function types, on clang's lines */
 int a(int g(int));
 void a(int (int));

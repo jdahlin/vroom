@@ -66,7 +66,8 @@ void SymbolPragmaRules::declared(Declaration entity)
         /* (redefine_extname of another entity of its name is reported) */
         if (!entity.has_c_language_linkage() && (p.weak || !global))
             continue;
-        applied = true;
+        /* (and waits on for one with C language linkage) */
+        applied = applied || entity.has_c_language_linkage();
         apply(context, p, entity);
     }
     if (applied)
@@ -88,9 +89,7 @@ void SymbolPragmaRules::apply_first(size_t count)
         if (declarations != 1 ||
             (!found->as_function() && !found->as_variable()))
             context.symbol_pragmas_waiting.append(p);
-        else if (p.other && p.weak)
-            apply(context, p, *found);
-        else if (!found->is_defined() ||
+        else if ((p.other && p.weak) || !found->is_defined() ||
                  (!p.weak && !found->has_c_language_linkage()))
             /* (one defined before the pragma is emitted as it was) */
             apply(context, p, *found);

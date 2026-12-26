@@ -14,7 +14,7 @@
 #include <string.h>
 #include <time.h>
 
-#include "common/intern.h"
+#include "port/intern.h"
 #include "common/fail.h"
 #include "frontend/pp/pp.h"
 #include "frontend/c/cc.h"
@@ -34,18 +34,6 @@
 
 namespace driver
 {
-
-struct Buffer {
-    char *data;
-    size_t length, capacity;
-    port::JobRegion *
-        region; /* the first 16 MB come from this per-thread region (driver_buffer_free puts it back) */
-};
-
-/* job-buffer.c */
-extern port::JobRegionPool buffer_pool;
-extern thread_local port::JobRegion
-    *buffer_region; /* this job's (driver_job_run) */
 
 /* what each argument is, for a command line with several inputs (job_run) */
 enum class InputWordKind : uint8_t {
@@ -97,13 +85,15 @@ struct Job {
         *pch_cwd; /* pch_cwd: the job's directory (NULL: the process's) */
     std::array<char, 8192>
         pch_header; /* #include lines of the PCH's header and its parents */
+    size_t
+        pch_defines_length; /* the PCH's part of command_line_defines, first */
     int pch_build, pch_emit, pch_no_validate, pch_ignore, pch_content,
         include_file_count; /* pch_emit: -emit-pch (pch_build: also a header language) */
     const char *
         include_first; /* the first -include: F.pch / F.gch beside it is an implicit PCH */
     std::array<const char *, 16>
         include_later; /* the others (clang warns when one of them has such a file) */
-    driver::Buffer predefines, command_line_defines, include_text,
+    common::Buffer predefines, command_line_defines, include_text,
         include_macros_text;
     /* no --target: the host's own userland (Darwin on a Mac, glibc aarch64 or x86-64 on Linux) */
     int darwin;
@@ -119,9 +109,9 @@ struct Job {
     int rust_overflow_checks;  /* -Coverflow-checks=: 1 on, 2 off; 0: by -O */
     int rust_debug_assertions; /* -Cdebug-assertions=, likewise */
     int rust_contract_checks;  /* -Zcontract-checks=: 1 on */
-    driver::Buffer rust_externals;     /* CompileOptions::externals */
-    driver::Buffer rust_configuration; /* --cfg, each with its NUL */
-    driver::Buffer rust_attributes;    /* -Zcrate-attr=, as those */
+    common::Buffer rust_externals;     /* CompileOptions::externals */
+    common::Buffer rust_configuration; /* --cfg, each with its NUL */
+    common::Buffer rust_attributes;    /* -Zcrate-attr=, as those */
     const char *
         resource_dir; /* -resource-dir=: Windows takes DIR/include in place of vcc's own headers */
     int no_builtin_includes; /* -nobuiltininc: Windows leaves out vcc's own headers (or DIR/include) */
@@ -135,7 +125,7 @@ struct Job {
     InputWords *input_words;  /* filled when the inputs are counted */
     char sysroot_directories
         [4]
-        [4200]; /* Windows: the system directories under it and -resource-dir's include (searchpath.c) */
+        [4200]; /* the system directories under it, and for Windows -resource-dir's include (searchpath.cpp) */
     int unicode;      /* -municode (Windows: UNICODE) */
     int target_linux; /* aarch64 Linux */
     int hosted, no_standard_includes, asm_mode, undefine_predefined,
@@ -192,6 +182,7 @@ struct Job {
         no_standard_cxx_includes;
     int rust; /* a Rust crate (frontend/rust): -x rust or a .rs file */
     int c_exceptions; /* C: -fexceptions (clang: off by default; C++ uses no_exceptions) */
+    int async_exceptions; /* -fasync-exceptions, which is refused */
     int trigraphs, standard, strict_standard, allow_implicit_int,
         allow_implicit_function, gnu89_inline, vcc_kernel,
         conversion_warning_flags;
@@ -208,15 +199,11 @@ extern thread_local as::Context *assembler;
 extern thread_local obj::ElfObj *object;
 extern thread_local uint8_t *object_buffer;
 
-/* job-buffer.c */
-VPRIV void buffer_append(driver::Buffer *b, const char *s, size_t n);
-VPRIV void buffer_append_string(driver::Buffer *b, const char *s);
-VPRIV void buffer_free(driver::Buffer *b);
-VPRIV void buffer_append_define(driver::Buffer *b, const char *d);
+/* predef.cpp */
+VPRIV void define_append(common::Buffer *b, const char *d);
 /* output.c */
 VPRIV const char *path_resolve(const char *cwd, const char *path, char *buf,
                                size_t cap);
-VPRIV int output_write_all(int fd, const char *p, size_t n);
 VPRIV bool output_temporary_name(char *t, size_t cap, const char *f);
 extern thread_local bool direct_output;
 VPRIV int output_file_write(const char *cwd, const char *path, const char *s,
@@ -277,6 +264,7 @@ VPRIV int pch_use(Job *job);
 VPRIV size_t defines_delta(const char *prefix, size_t prefix_length,
                            const char *unit, size_t unit_length, char *out,
                            size_t cap);
+VPRIV void pch_own_defines(const Job *job, common::Buffer *lines);
 VPRIV void pch_implicit(Job *job);
 VPRIV bool optimization_option(driver::Job *job, const char *a);
 VPRIV cc::Optimizations optimization_resolve(const struct driver::Job *job);

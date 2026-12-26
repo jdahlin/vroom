@@ -1,32 +1,29 @@
 /* The narrated style: each record told as sentences. */
-#include "../frontend/pp/pp-internal.h"
-#include "common/buffer.h"
-#include <ctype.h>
-#include <errno.h>
+#include "diag-internal.h"
 
-namespace pp
+namespace diag
 {
 
-static void diag_narrated_place_say(pp::Context *p, common::Buffer *b,
-                                    const char *what, uint32_t loc)
+static void narrated_place_say(diag::Engine *engine, common::Buffer *b,
+                               const char *what, uint32_t loc)
 {
     const char *name;
     uint32_t nl, line, col;
 
-    if (pp::diag_location_presumed(p, loc, &name, &nl, &line, &col))
+    if (diag::location_presumed(engine, loc, &name, &nl, &line, &col))
         common::buffer_format_append(b, "%s line %u, column %u", what, line,
                                      col);
 }
 
-VPRIV void diag_narrated_record_render(pp::Context *p, common::Buffer *b,
-                                       const pp::DiagRecord *d)
+VPRIV void narrated_record_render(diag::Engine *engine, common::Buffer *b,
+                                  const diag::Record *d)
 {
-    const pp::FileEntry *e;
+    diag::SourceFile e{};
 
-    if (pp::diag_head_render(p, b, d, &e)) {
-        const char *s = e->lex_file->src;
-        uint32_t ls = pp::lstart(s, d->loc - e->location_base),
-                 le = pp::lend(s, e->lex_file->size, ls);
+    if (diag::head_render(engine, b, d, &e)) {
+        const char *s = e.lex_file->src;
+        uint32_t ls = diag::lstart(s, d->loc - e.location_base),
+                 le = diag::lend(s, e.lex_file->size, ls);
 
         common::buffer_format_append(b, "  the source line is: ");
         while (ls < le && (s[ls] == ' ' || s[ls] == '\t'))
@@ -38,17 +35,17 @@ VPRIV void diag_narrated_record_render(pp::Context *p, common::Buffer *b,
             if (!d->span[i].label)
                 continue;
             common::buffer_string_append(b, "  ");
-            diag_narrated_place_say(p, b, "at", d->span[i].b);
+            narrated_place_say(engine, b, "at", d->span[i].b);
             common::buffer_format_append(b, ": %s\n", d->span[i].label);
         }
         if (d->label) {
             common::buffer_string_append(b, "  ");
-            diag_narrated_place_say(p, b, "at", d->loc);
+            narrated_place_say(engine, b, "at", d->loc);
             common::buffer_format_append(b, ": %s\n", d->label);
         }
     }
     for (uint32_t i = 0; i < d->nfix; i++) {
-        const pp::DiagRecordFixit *f = &d->fix[i];
+        const diag::RecordFixit *f = &d->fix[i];
 
         common::buffer_string_append(b, "  fix: ");
         if (f->b == f->e)
@@ -58,7 +55,7 @@ VPRIV void diag_narrated_record_render(pp::Context *p, common::Buffer *b,
         else
             common::buffer_format_append(b, "replace the text with '%s' ",
                                          f->s);
-        diag_narrated_place_say(p, b, "at", f->b);
+        narrated_place_say(engine, b, "at", f->b);
         common::buffer_string_append(b, "\n");
     }
     if (d->help)
@@ -67,10 +64,10 @@ VPRIV void diag_narrated_record_render(pp::Context *p, common::Buffer *b,
 
 /* the pending record (and its notes) to the error stream */
 
-VPRIV void diag_narrated_render(pp::Context *p, common::Buffer *b,
-                                pp::DiagRecord *d)
+VPRIV void narrated_render(diag::Engine *engine, common::Buffer *b,
+                           diag::Record *d)
 {
-    pp::diag_narrated_record_render(p, b, d);
+    diag::narrated_record_render(engine, b, d);
 }
 
-} // namespace pp
+} // namespace diag

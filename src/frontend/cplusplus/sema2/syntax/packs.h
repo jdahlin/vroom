@@ -43,6 +43,15 @@ inline bool fold_parts(FoldExpression written, ScratchFrame<SyntaxElement> *out)
     return ellipsis_first;
 }
 
+/* a fold-expression's ellipsis */
+inline SyntaxElement fold_ellipsis(FoldExpression written)
+{
+    for (SyntaxElement e : written.elements())
+        if (e.is(PreprocessingOpOrPunc::Ellipsis))
+            return e;
+    return {};
+}
+
 /* the id-expression in `written`, a type-id or an expression of it alone */
 inline SyntaxElement id_expression_in(SyntaxElement written)
 {

@@ -101,16 +101,16 @@ char *object_symbols_text(const char *path, const char **why)
         free(file);
         return nullptr;
     }
-    Array<Elf64_Shdr> sections;
+    common::vector<Elf64_Shdr> sections;
     for (int i = 0; i < header.e_shnum; i++)
-        sections.add() = read_at<Elf64_Shdr>(
+        sections.push_back(read_at<Elf64_Shdr>(
             file,
-            header.e_shoff + static_cast<uint64_t>(i) * sizeof(Elf64_Shdr));
+            header.e_shoff + static_cast<uint64_t>(i) * sizeof(Elf64_Shdr)));
     int count = header.e_shnum;
     /* the sections that are members of a group */
-    Array<bool> grouped;
+    common::vector<bool> grouped;
     for (int i = 0; i < count; i++)
-        grouped.add() = false;
+        grouped.push_back(false);
     for (int i = 0; i < count; i++) {
         const Elf64_Shdr &s = sections[i];
         if (s.sh_type != SHT_GROUP || !within(length, s.sh_offset, s.sh_size))
@@ -121,7 +121,7 @@ char *object_symbols_text(const char *path, const char **why)
                 grouped[static_cast<int>(member)] = true;
         }
     }
-    Array<char *> lines;
+    common::vector<char *> lines;
     for (int i = 0; i < count; i++) {
         const Elf64_Shdr &table = sections[i];
         if (table.sh_type != SHT_SYMTAB ||
@@ -163,26 +163,26 @@ char *object_symbols_text(const char *path, const char **why)
                 visibility = " hidden";
             if ((sym.st_other & 3) == STV_PROTECTED)
                 visibility = " protected";
-            lines.add() =
-                text_format("%s %s%s%s\n", name, binding, group, visibility);
+            lines.push_back(
+                text_format("%s %s%s%s\n", name, binding, group, visibility));
         }
     }
-    qsort(lines.v, static_cast<size_t>(lines.n), sizeof(char *), compare_lines);
+    qsort(lines.data(), lines.size(), sizeof(char *), compare_lines);
     size_t total = 1;
-    for (int i = 0; i < lines.n; i++)
+    for (int i = 0; i < std::ssize(lines); i++)
         total += strlen(lines[i]);
     char *text = static_cast<char *>(malloc(total));
     size_t at = 0;
-    for (int i = 0; i < lines.n; i++) {
+    for (int i = 0; i < std::ssize(lines); i++) {
         size_t n = strlen(lines[i]);
         memcpy(text + at, lines[i], n);
         at += n;
         free(lines[i]);
     }
     text[at] = 0;
-    free(lines.v);
-    free(grouped.v);
-    free(sections.v);
+    free(lines.data());
+    free(grouped.data());
+    free(sections.data());
     free(file);
     return text;
 }

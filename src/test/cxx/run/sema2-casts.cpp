@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [expr.cast], [expr.type.conv], [expr.static.cast] and
    [expr.reinterpret.cast] of arithmetic types, to bool from a pointer,
    to void; constants folded through them */

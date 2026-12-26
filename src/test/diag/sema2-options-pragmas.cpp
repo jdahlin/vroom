@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2  */
+/* diag-vxx-flags: -std=c++20   */
 /* sema2: the severity a #pragma diagnostic gives, from it to its pop */
 struct Pair {
     int a, b;

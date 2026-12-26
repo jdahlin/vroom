@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [ext:gnu_attributes]: attributes an error of the program depends on, once
    taken as hints: no_specializations ([impl.clang]:
    -Winvalid-specialization, an error by default) and tls_model */

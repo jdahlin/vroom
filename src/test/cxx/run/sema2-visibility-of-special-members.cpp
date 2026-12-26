@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:gnu_attributes]: a member declaration without decl-specifiers, a
    constructor's, destructor's or conversion function's, takes a
    visibility */

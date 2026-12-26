@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [temp.friend]/1: the access of a template that may instantiate to the
    befriended function is its instantiation's to check */
 int h(int);

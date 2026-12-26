@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.names]/7: a constrained alias template with dependent arguments in a
    default member initializer, a mem-initializer, a default argument and a
    noexcept-specifier is checked where that is instantiated, and not before */

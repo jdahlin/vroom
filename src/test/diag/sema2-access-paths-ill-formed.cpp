@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.access.base]/4, /5 and [class.protected]/1: a member named
    through a private or protected base, a conversion to an inaccessible
    base, a protected member through another class's object */

@@ -1,7 +1,6 @@
 sema2-binding-and-expansion-ill-formed.cpp:4:9: warning: keyword is hidden by macro definition [-Wkeyword-macro]
     4 | #define private public
       |         ^
-vcc: note: -fsema2: analysed what parsed, after syntax errors
 sema2-binding-and-expansion-ill-formed.cpp:7:9: warning: keyword is hidden by macro definition [-Wkeyword-macro]
     7 | #define override
       |         ^

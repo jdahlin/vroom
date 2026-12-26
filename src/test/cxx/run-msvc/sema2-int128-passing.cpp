@@ -1,5 +1,4 @@
 // std: c++20
-/* cxx-run-flags: -fsema2 */
 /* [abi:calls] how __int128, _Float16 and a class of one _Float16 alone are
    passed on Windows x64, as clang passes them: each function is also called
    through a type of the registers it is to read */

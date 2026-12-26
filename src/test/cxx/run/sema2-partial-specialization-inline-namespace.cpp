@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.local]/1, [namespace.def]: the injected-class-name of a partial
    specialization written outside the inline namespace its primary template
    is in is a template-name */

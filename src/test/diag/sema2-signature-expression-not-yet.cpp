@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [abi:expressions]: a dependent template argument the mangler
    has no production for yet is refused where the function template is
    declared, not met while lowering */

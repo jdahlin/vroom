@@ -25,10 +25,25 @@
  *         typeid ( type-id )
  */
 #include "../../cplusplus-internal.h"
-#include "frontend/cplusplus/builtin-registry.h"
 
 namespace cplusplus
 {
+
+/* where the names that follow a decltype-specifier, each after its '::' and
+   with any template-argument-list, end: tokens from the current one */
+static unsigned after_qualified_names(Parser &p, unsigned ahead)
+{
+    while (p.at(PreprocessingOpOrPunc::ColonColon, ahead)) {
+        ahead++;
+        if (p.at(StandardKeyword::Template, ahead))
+            ahead++;
+        if (!p.at_identifier(ahead))
+            return ahead;
+        unsigned arguments = p.template_id_length(ahead + 1);
+        ahead += 1 + arguments;
+    }
+    return ahead;
+}
 
 /*
  * [expr.post]/1: "Postfix expressions group left-to-right": what begins
@@ -127,6 +142,11 @@ NodeIndex Parser::postfix_expression()
                 return beyond_this_step(); /* decltype(auto)(x): P0849R8 */
             decltype_specifier();
             type = true;
+        } else if (at(PreprocessingOpOrPunc::LeftBrace,
+                      after_qualified_names(*this, group_end(1)))) {
+            /* (no { follows an id-expression: decltype(e)::T{x}) */
+            simple_type_specifier_with_name();
+            type = true;
         }
         break;
     default:
@@ -135,16 +155,20 @@ NodeIndex Parser::postfix_expression()
            explicit type conversion: __float128(x) */
         bool extension_type =
             (at(ExtensionKeyword::Float128) || at(ExtensionKeyword::Float16) ||
-             at(ExtensionKeyword::Bfloat16) || at(ExtensionKeyword::Int128) ||
-             at(ExtensionKeyword::Int64)) &&
+             at(ExtensionKeyword::Bfloat16) || at(ExtensionKeyword::Fp16) ||
+             at(ExtensionKeyword::Int128) || at(ExtensionKeyword::Int64)) &&
             (at(PreprocessingOpOrPunc::LeftParenthesis, 1) ||
              at(PreprocessingOpOrPunc::LeftBrace, 1));
         if (is_simple_type_keyword(k) || extension_type) {
             add_token();
             type = true;
+        } else if (pack_index_follows() && initializer_after_pack_index()) {
+            /* [ext:clang_pack_indexing] a simple-type-specifier */
+            clang_pack_index(SyntaxKind::ClangPackIndexSpecifier);
+            type = true;
         } else if (at_identifier() || at(PreprocessingOpOrPunc::ColonColon)) {
             unsigned length = 0;
-            const NameClass c = classify_name(0, &length, false);
+            const NameClass c = classify_name(0, &length, false, true);
             no_type = c == NameClass::NotAType && length == 1;
             if (c == NameClass::Type &&
                 !at(PreprocessingOpOrPunc::ColonColon, length)) {
@@ -155,6 +179,13 @@ NodeIndex Parser::postfix_expression()
                     simple_type_specifier_with_name();
                     type = true;
                 }
+            } else if ((c == NameClass::Dependent || c == NameClass::Unknown) &&
+                       length > 1 &&
+                       at(PreprocessingOpOrPunc::LeftBrace, length)) {
+                /* (no { follows an id-expression: a member of a class whose
+                   members the parser does not know, A<int>::type::B{x}) */
+                simple_type_specifier_with_name();
+                type = true;
             }
         }
         break;
@@ -210,7 +241,9 @@ NodeIndex Parser::postfix_expression_suffixes(size_t mark, TokenIndex first,
             } else if (at(PreprocessingOpOrPunc::LeftBrace)) {
                 if (!list_initialization_missing())
                     braced_init_list();
-            } else {
+            } else if (!at(PreprocessingOpOrPunc::RightBracket)) {
+                /* (analysis reports the subscript of nothing, with the operand's
+                   own errors) */
                 expression();
             }
             if (failed())

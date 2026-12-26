@@ -1,4 +1,3 @@
 gcc: accept
-vcc: reject
-verdict: we-reject
-error: 'arm_neon.h' file not found
+vcc: accept
+verdict: agree

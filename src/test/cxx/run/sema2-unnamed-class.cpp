@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: unnamed classes ([class.pre]/1), named for linkage by a typedef
    ([dcl.typedef]/9: _Z3useP1M, _ZNK1P3getEv), as a member's and a local
    variable's type, and unions aggregate-initialized ([dcl.init.aggr]/5,

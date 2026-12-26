@@ -11,7 +11,7 @@
 
 namespace cc
 {
-struct Context;
+struct Unit;
 } // namespace cc
 
 namespace codegen
@@ -20,7 +20,7 @@ namespace codegen
 /* whether C AST node n is an x86 builtin that is a stencil or one
    instruction: in_block, the operands its asm reads from the block (the
    others are its constants) */
-bool x64_stencil_operands(cc::Context *c, uint32_t n, uint32_t *in_block);
+bool x64_stencil_operands(cc::Unit *c, uint32_t n, uint32_t *in_block);
 
 /* a builtin as one x86 operator (vir::Op::X86) on vectors */
 struct X86Operator {
@@ -61,7 +61,7 @@ struct X86Operator {
 
 /* the operator of builtin call n (a C AST node) in function symbol fn; kind
    None: it is not one, or the function lacks the feature */
-X86Operator x64_operator_of(cc::Context *c, uint32_t n, uint32_t fn);
+X86Operator x64_operator_of(cc::Unit *c, uint32_t n, uint32_t fn);
 
 /* the code of the operator named mnemonic; with count >= 0, of the shift by
    that constant */

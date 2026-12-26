@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [expr.call]/13: a call in a template of a member function whose dependent
 // return type becomes a reference is an lvalue in the specialization
 template <class T> struct Traits {

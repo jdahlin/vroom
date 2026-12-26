@@ -1,0 +1,13 @@
+{
+  "name": "webkit-jsc",
+  "version": "2.54.6",
+  "description": "WebKit's JavaScriptCore and its jsc shell (the JSCOnly port: WTF, bmalloc and JavaScriptCore), from the WPE WebKit release",
+  "homepage": "https://webkit.org",
+  "license": "LGPL-2.0-or-later AND BSD-2-Clause",
+  "supports": "linux & (x64 | arm64)",
+  "dependencies": [
+    "icu",
+    { "name": "ruby", "host": true },
+    { "name": "vcpkg-cmake", "host": true }
+  ]
+}

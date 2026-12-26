@@ -108,7 +108,7 @@ struct LoadedUnit {
         vir::unit_init(&unit);
         if (!vir::parse(&unit, text.data(), text.size(), &error))
             throw std::runtime_error("the unit does not parse");
-        if (unit.function_count != 1)
+        if (unit.functions.size() != 1)
             throw Unsupported("not one function in the unit");
     }
     ~LoadedUnit()

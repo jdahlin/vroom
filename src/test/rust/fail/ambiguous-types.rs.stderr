@@ -40,6 +40,6 @@ ambiguous-types.rs:37:15: error: cannot find trait `Missing` [E0405]
 ambiguous-types.rs:45:33: error: missing generics for associated type `Lends::Lent` [E0107]
    45 |     fn left_out(&self) -> Self::Lent;
       |                                 ^
-ambiguous-types.rs:54:16: error: ambiguous associated type `Name` [E0223]
-   54 |     let _ = S::Name::MAX;
+ambiguous-types.rs:60:16: error: ambiguous associated type `Name` [E0223]
+   60 |     let _ = S::Name::MAX;
       |                ^

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [abi:class-types], [class.bit]: named, unnamed and zero-width bit-fields
    of classes with bases, packed, aligned and of templates: sizes,
    alignments and the bytes written, clang's for x86-64 and arm64 Linux */

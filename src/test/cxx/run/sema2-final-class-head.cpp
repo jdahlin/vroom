@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [class.pre]/1: the class-virt-specifier after a simple-template-id is not
 // the class's name; [temp.local]/1, [class.ctor], [class.dtor]: the
 // injected-class-name in such a partial specialization

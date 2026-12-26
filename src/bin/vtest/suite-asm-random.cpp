@@ -75,7 +75,7 @@ int run_gen_asm_shapes(vtest_check::Context &c)
 {
     AsmTarget target = AsmTarget::X64;
     uint64_t seed = 1;
-    for (int k = 0; k < c.files.n; k++) {
+    for (int k = 0; k < std::ssize(c.files); k++) {
         char *end = nullptr;
         const uint64_t number = strtoull(c.files[k], &end, 0);
         if (!strcmp(c.files[k], "aarch64")) {

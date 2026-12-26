@@ -497,6 +497,9 @@ bool ConstraintOrder::more_constrained(Function a, Function b)
         return false;
     if (!cb)
         return true;
+    /* (one friend, of two specializations of its class: one normal form) */
+    if (*ca == *cb)
+        return false;
     uint32_t p = normalize(*ca, 0, none_value);
     uint32_t q = normalize(*cb, 0, none_value);
     return subsumes(p, q) && !subsumes(q, p);

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 T8b: function types ([dcl.fct]/1) as parameters, adjusted to
    pointers ([dcl.fct]/5); accepted, as clang does */
 void a(int g(int));

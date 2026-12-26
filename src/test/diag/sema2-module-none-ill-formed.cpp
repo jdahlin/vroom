@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* no module unit: nothing may be exported ([module.interface]/1) */
 export int a;
 export { int b; }

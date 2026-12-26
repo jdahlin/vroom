@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:clang_bit_int]: the __wb literals, constant evaluation, and the
    generic builtins, at run time as in constant expressions */
 typedef unsigned _BitInt(10) u10;

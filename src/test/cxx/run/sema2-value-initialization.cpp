@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [dcl.init]/8.2: T() of a class without a user-provided default
    constructor: zero-initialized, then default-initialized by the implicit
    default constructor when that is non-trivial (default member

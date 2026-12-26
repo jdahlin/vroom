@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:gnu_vector_size], [impl.clang]: a scalar shifted by a vector is
    converted to the type of the vector's lanes, and the result is of an
    ext_vector_type whatever the vector's is */

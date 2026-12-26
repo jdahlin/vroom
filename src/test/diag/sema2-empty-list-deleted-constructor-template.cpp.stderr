@@ -1,0 +1,31 @@
+sema2-empty-list-deleted-constructor-template.cpp:27:11: error: call to deleted constructor of 'Defaulted' [dcl.fct.def.delete]
+   27 | Defaulted direct{};
+      |           ^
+sema2-empty-list-deleted-constructor-template.cpp:13:30: note: 'Defaulted' has been explicitly marked deleted here
+   13 |     template <class T = int> Defaulted() = delete;
+      |                              ^
+sema2-empty-list-deleted-constructor-template.cpp:28:11: error: call to deleted constructor of 'Defaulted' [dcl.fct.def.delete]
+   28 | Defaulted copied = {};
+      |           ^
+sema2-empty-list-deleted-constructor-template.cpp:13:30: note: 'Defaulted' has been explicitly marked deleted here
+   13 |     template <class T = int> Defaulted() = delete;
+      |                              ^
+sema2-empty-list-deleted-constructor-template.cpp:29:6: error: call to deleted constructor of 'Pack' [dcl.fct.def.delete]
+   29 | Pack pack{};
+      |      ^
+sema2-empty-list-deleted-constructor-template.cpp:17:27: note: 'Pack' has been explicitly marked deleted here
+   17 |     template <class... T> Pack(T...) = delete;
+      |                           ^
+sema2-empty-list-deleted-constructor-template.cpp:33:12: error: call to deleted constructor of 'Defaulted' [dcl.fct.def.delete]
+   33 |     return {};
+      |            ^
+sema2-empty-list-deleted-constructor-template.cpp:13:30: note: 'Defaulted' has been explicitly marked deleted here
+   13 |     template <class T = int> Defaulted() = delete;
+      |                              ^
+sema2-empty-list-deleted-constructor-template.cpp:37:5: error: call to deleted constructor of 'Defaulted' [dcl.fct.def.delete]
+   37 |     take({});
+      |     ^
+sema2-empty-list-deleted-constructor-template.cpp:13:30: note: 'Defaulted' has been explicitly marked deleted here
+   13 |     template <class T = int> Defaulted() = delete;
+      |                              ^
+5 errors generated.

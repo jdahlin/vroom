@@ -25,13 +25,13 @@ static bool section_header_is_content(const ld::ElfSectionHeader *s)
 VPRIV void input_sections_fill(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
-    ld::Object *o = ctx->inputs.objects.v[i];
+    ld::Object *o = ctx->inputs.objects[i];
     if (!o->file_bytes)
         return;
     for (uint32_t s = 0; s < o->section_header_count; s++) {
         const ld::ElfSectionHeader *h = &o->section_headers[s];
         ld::InputSection *is =
-            &ctx->inputs.sections.v[o->first_input_section + s];
+            &ctx->inputs.sections[o->first_input_section + s];
         is->object = o->index;
         is->section_header_index = s;
         is->output_section = LD_NONE;
@@ -41,8 +41,7 @@ VPRIV void input_sections_fill(void *arg, size_t i)
         if (h->sh_type == ld::ShtRela) {
             if (h->sh_info < o->section_header_count) {
                 ld::InputSection *t =
-                    &ctx->inputs.sections
-                         .v[o->first_input_section + h->sh_info];
+                    &ctx->inputs.sections[o->first_input_section + h->sh_info];
                 t->rela = reinterpret_cast<const ld::ElfRela *>(o->file_bytes +
                                                                 h->sh_offset);
                 t->rela_count =
@@ -108,8 +107,8 @@ VPRIV void gnu_property_drop(ld::Context *ctx)
 
     if (ctx->options.relocatable)
         return;
-    for (uint32_t i = 0; i < ctx->inputs.objects.n && property_mask; i++) {
-        ld::Object *o = ctx->inputs.objects.v[i];
+    for (uint32_t i = 0; i < ctx->inputs.objects.size() && property_mask; i++) {
+        ld::Object *o = ctx->inputs.objects[i];
         uint32_t f = 0;
 
         for (uint32_t s = 0; o->file_bytes && s < o->section_header_count;
@@ -117,7 +116,7 @@ VPRIV void gnu_property_drop(ld::Context *ctx)
             const ld::ElfSectionHeader *h = &o->section_headers[s];
 
             if (h->sh_type != ld::ShtNote ||
-                strcmp(ctx->inputs.sections.v[o->first_input_section + s].name,
+                strcmp(ctx->inputs.sections[o->first_input_section + s].name,
                        ".note.gnu.property"))
                 continue;
             const uint8_t *p = o->file_bytes + h->sh_offset,
@@ -150,9 +149,9 @@ VPRIV void gnu_property_drop(ld::Context *ctx)
 
         for (uint32_t s = 0; o->file_bytes && s < o->section_header_count; s++)
             if (o->section_headers[s].sh_type == ld::ShtNote &&
-                !strcmp(ctx->inputs.sections.v[o->first_input_section + s].name,
+                !strcmp(ctx->inputs.sections[o->first_input_section + s].name,
                         ".note.gnu.property"))
-                ctx->inputs.sections.v[o->first_input_section + s].kind =
+                ctx->inputs.sections[o->first_input_section + s].kind =
                     ld::LdSectionKindNone;
     }
 }

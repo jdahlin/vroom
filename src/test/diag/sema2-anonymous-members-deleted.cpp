@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* implicit members deleted by a member of an anonymous union or struct */
 struct S { S(); S(const S &); ~S(); int s; }; struct ND { ND() = delete; ND(int); ND(const ND &) = delete; ~ND(); int n; };
 struct A { union { struct { S s; int q; }; int i; }; A() : i(1) { } ~A() { } }; void ta(A &a) { A b(a); }

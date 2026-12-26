@@ -3,11 +3,8 @@
  * src/scripts/fetch-testsuites.sh gcc: the suite is not collected without it), built for and run on this
  * host.  The dg- directives are read by gcc-directives.cpp; what it does not understand is dropped
  * with its reason.  A dg-do run test must exit 0 (its output is not checked).  The torture files
- * run in the configuration of -O L (-O3: GCC's 3-loop options); skip.tsv (src/test/gcc-dg) lists
- * what clang, the oracle that made it, could not build or run (drop) and known vcc gaps (xfail).
- *
- * gcc-torture-execute: gcc.c-torture/execute/ieee and builtins, the same way; ieee runs with
- * -fno-inline, builtins with -fno-inline-functions, each builtin with its -lib.c and main.c.
+ * run in the configuration of -O L (-O3: GCC's 3-loop options).  A test that is known to fail has a
+ * copy in src/test/gcc-dg that says so in its first lines (directive.h), and that runs in its place.
  */
 #include "collect.h"
 #include "collector.h"
@@ -28,7 +25,7 @@ namespace
 const char *absent_reason =
     "needs work/testsuites/gcc (src/scripts/fetch-testsuites.sh gcc)";
 
-void level_extras(const Options &o, bool torture, Array<char *> *flags)
+void level_extras(const Options &o, bool torture, common::vector<char *> *flags)
 {
     if (!torture || strcmp(o.level, "-O3"))
         return;
@@ -36,7 +33,7 @@ void level_extras(const Options &o, bool torture, Array<char *> *flags)
         "-fomit-frame-pointer", "-funroll-loops", "-fpeel-loops", "-ftracer",
         "-finline-functions"};
     for (const char *f : loop)
-        flags->add() = text_dup(f);
+        flags->push_back(text_dup(f));
 }
 
 bool has_loop(const char *source)
@@ -61,12 +58,14 @@ bool has_loop(const char *source)
 }
 
 void one_test(const Host &h, const Options &o, Collector &collector,
-              Array<SkipEntry> &table, const char *suite, const char *root,
-              const char *relative, bool torture)
+              const char *root, const char *relative, bool torture)
 {
     char *name = text_dup(relative);
     name[strlen(name) - 2] = 0;
     char *path = text_format("%s/%s", root, relative);
+    char *dir = text_dup(path);
+    *strrchr(dir, '/') = 0;
+    path = marked_copy(h, "gcc-dg", relative, path);
     size_t length = 0;
     char *source = file_text(path, &length);
     DgConfiguration conf;
@@ -81,34 +80,32 @@ void one_test(const Host &h, const Options &o, Collector &collector,
                                    name));
         return;
     }
-    const SkipEntry *skip = skip_find(table, name);
-    if (skip && !strcmp(skip->verb, "drop")) {
-        collector.drop(text_format("%s: %s", name, skip->why));
+    DirectiveSpec spec;
+    if (!source_directives(h, o, collector, name, path, source, &spec))
         return;
-    }
-    Array<char *> companions;
-    char *dir = text_dup(path);
-    *strrchr(dir, '/') = 0;
-    for (int i = 0; i < conf.companions.n; i++) {
+    common::vector<char *> companions;
+    for (int i = 0; i < std::ssize(conf.companions); i++) {
         const char *c = conf.companions[i];
         size_t n = strlen(c);
         if (n < 2 || strcmp(c + n - 2, ".c")) {
             collector.drop(text_format("%s: non-C companion source", name));
             return;
         }
-        companions.add() = text_dup(c);
+        companions.push_back(text_format("%s/%s", dir, c));
     }
-    Array<char *> flags;
-    flags.add() = text_dup("-std=gnu23");
+    common::vector<char *> flags;
+    flags.push_back(text_dup("-std=gnu23"));
+    flags.push_back(text_format("-iquote%s", dir)); /* a copy's includes */
     level_extras(o, torture, &flags);
-    for (int i = 0; i < conf.flags.n; i++)
-        flags.add() = conf.flags[i];
+    for (int i = 0; i < std::ssize(conf.flags); i++)
+        flags.push_back(conf.flags[i]);
     Test &test = collector.test(name)
                      .source(path)
                      .native({})
                      .native_hosted()
                      .native_strict()
-                     .output_free();
+                     .output_free()
+                     .xfail(spec, h, o);
     for (char *flag : flags)
         test.native_flag(flag);
     for (char *companion : companions)
@@ -117,8 +114,6 @@ void one_test(const Host &h, const Options &o, Collector &collector,
         test.compile_only();
     if (!strcmp(conf.action, "link"))
         test.link_only();
-    if (skip)
-        test.xfail(skip->why);
 }
 
 void collect_dg(const Host &h, const Options &o, Collected *out)
@@ -129,9 +124,6 @@ void collect_dg(const Host &h, const Options &o, Collected *out)
         case_drop(out, "gcc-dg", absent_reason);
         return;
     }
-    Array<SkipEntry> table;
-    char *skip = text_format("%s/src/test/gcc-dg/skip.tsv", h.source_root);
-    skip_table_read(skip, &table);
     Collector collector;
     char **names = nullptr;
     int n = directory_names(root, ".c", &names);
@@ -155,13 +147,13 @@ void collect_dg(const Host &h, const Options &o, Collected *out)
             }
         }
         if (run)
-            one_test(h, o, collector, table, "gcc-dg", root, names[i], false);
+            one_test(h, o, collector, root, names[i], false);
     }
     char *torture = text_format("%s/torture", root);
     n = directory_names(torture, ".c", &names);
     for (int i = 0; i < n; i++) {
         char *relative = text_format("torture/%s", names[i]);
-        one_test(h, o, collector, table, "gcc-dg", root, relative, true);
+        one_test(h, o, collector, root, relative, true);
     }
     collector_cases("gcc-dg", collector, h, o, out);
 }

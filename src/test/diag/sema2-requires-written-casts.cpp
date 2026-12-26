@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [temp.over.link]/5: the casts a requires-expression writes are
    part of it, though they convert alike: two templates, a call of them
    ambiguous; renaming a parameter keeps them one */

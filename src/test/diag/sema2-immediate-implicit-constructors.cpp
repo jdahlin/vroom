@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [expr.const]: a class whose default member initializer calls a consteval
    function without a value has an immediate default constructor, and so has
    each class with such a subobject: the use of the outermost is the error */

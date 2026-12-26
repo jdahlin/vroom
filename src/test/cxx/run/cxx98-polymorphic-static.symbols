@@ -1,7 +1,6 @@
 _GLOBAL__sub_I_cxx98_polymorphic_static.cpp local
 _Z5localv global
 _ZGVZ5localvE6object local
-_ZN1AC2Ev weak comdat
 _ZN1AD0Ev weak comdat
 _ZN1AD2Ev weak comdat
 _ZTV1A weak comdat

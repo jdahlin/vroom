@@ -203,13 +203,4 @@ bool names_local_type(Type type)
     return names.local_type(type);
 }
 
-uint32_t unit_local_number(const Context &context, Declaration entity)
-{
-    /* (each counts among the unit's) */
-    uint32_t number = context.unit_number(entity);
-    if (entity.scope().function())
-        number = context.unit_number_in_function(entity);
-    return number;
-}
-
 } // namespace cplusplus::sema2

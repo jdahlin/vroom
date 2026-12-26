@@ -24,9 +24,10 @@ namespace cplusplus::sema2
    substatement, in the else form of the if statement) implicitly defines
    a block scope" */
 Analysed<Statement> StatementRules::substatement(SyntaxElement written,
-                                                 ScopeEntry entry)
+                                                 ScopeEntry entry,
+                                                 BlockNumber number)
 {
-    BlockScope block(context);
+    BlockScope block(context, number);
     context.restrict_entry(entry);
     Context::Nesting inner = context.nesting;
     inner.controlled = context.scope();

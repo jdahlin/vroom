@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.inst]: a default argument is instantiated once for a function: each call has the same closure type (two of one name did not assemble), so the same specialization and its static variable */
 template <class T> int count(T) { static int n = 0; return ++n; }
 template <class T> int free_one(int a = count([] { return 1; })) { return a; }

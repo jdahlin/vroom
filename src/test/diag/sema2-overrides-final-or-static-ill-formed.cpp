@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [class.virtual]/4: "If a virtual function f in some class B is marked with
    the virt-specifier final and in a class D derived from B a function D::f
    overrides B::f, the program is ill-formed."; [class.dtor]/13: an implicit

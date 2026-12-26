@@ -1,3 +1,6 @@
 clang: reject
-vcc: accept
-verdict: we-accept
+vcc: reject
+verdict: other-lines
+error: size of register 'rsp' does not match variable size
+reference lines: 8 13 25
+our lines: 8 13

@@ -1,0 +1,15 @@
+sema2-alias-constraint-in-expansion.cpp:7:45: error: constraints not satisfied for an alias template named here [temp.names]
+    7 | template<class U, class... T> struct each { static constexpr bool own = (same<id<T>, T> && ...); };
+      |                                             ^
+  ...
+   10 | bool b = each<float, int, float>::own;
+      |          - in instantiation of template class 'each<float, int, float>' requested here
+sema2-alias-constraint-in-expansion.cpp:10:10: note: in instantiation of template class 'each<float, int, float>' requested here
+sema2-alias-constraint-in-expansion.cpp:8:46: error: constraints not satisfied for an alias template named here [temp.names]
+    8 | template<class U, class... T> struct other { static constexpr bool own = (same<id<U>, T> && ...); };
+      |                                              ^
+  ...
+   12 | bool d = other<float, float>::own;
+      |          - in instantiation of template class 'other<float, float>' requested here
+sema2-alias-constraint-in-expansion.cpp:12:10: note: in instantiation of template class 'other<float, float>' requested here
+2 errors generated.

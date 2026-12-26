@@ -1,0 +1,36 @@
+{
+  "name": "webkit-wpe",
+  "version": "2.54.6",
+  "description": "WebKit's WPE port (WebCore, Skia, ANGLE and JavaScriptCore) with the headless platform",
+  "homepage": "https://wpewebkit.org",
+  "license": "LGPL-2.0-or-later AND BSD-2-Clause",
+  "supports": "linux & (x64 | arm64)",
+  "dependencies": [
+    "freetype",
+    "glib",
+    { "name": "glib", "host": true },
+    { "name": "gperf", "host": true },
+    { "name": "harfbuzz", "features": ["icu"] },
+    "fontconfig",
+    "icu",
+    "libepoxy",
+    "libgcrypt",
+    "libjpeg-turbo",
+    "libpng",
+    "libsoup",
+    "libtasn1",
+    "libwebp",
+    "libxkbcommon",
+    "libxml2",
+    { "name": "ruby", "host": true },
+    "sqlite3",
+    { "name": "vcpkg-cmake", "host": true },
+    { "name": "vcpkg-cmake-get-vars", "host": true },
+    "zlib"
+  ],
+  "features": {
+    "minibrowser": {
+      "description": "MiniBrowser and WPEWebDriver, with which web-platform-tests runs"
+    }
+  }
+}

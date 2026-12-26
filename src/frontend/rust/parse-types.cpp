@@ -206,7 +206,7 @@ TypeSyntax *Parser::type()
         OwnedArray<TypeSyntax *> elements;
         bool comma = true;
         while (comma && !at(TokenKind::RightParenthesis)) {
-            elements.append(type());
+            elements.push_back(type());
             comma = take(TokenKind::Comma);
         }
         expect(TokenKind::RightParenthesis);
@@ -246,7 +246,7 @@ TypeSyntax *Parser::type()
             }
             TypeSyntax *of = type_in("`fn` pointer parameters");
             if (!is_left_out)
-                parameters.append(of);
+                parameters.push_back(of);
             if (!take(TokenKind::Comma))
                 break;
         }
@@ -306,7 +306,7 @@ List<Lifetime> Parser::lifetimes()
 {
     OwnedArray<Lifetime> found;
     while (at(TokenKind::Lifetime)) {
-        found.append(lifetime());
+        found.push_back(lifetime());
         if (!take(TokenKind::Plus))
             break;
     }
@@ -392,7 +392,7 @@ TypeSyntax *Parser::allowed_impl(TypeSyntax *t)
         t->function = &f;
         t->number = opaques->size();
         /* (its bounds may name more of them) */
-        opaques->append(t);
+        opaques->push_back(t);
         OwnedArray<Predicate> predicates;
         bounds_of(t, t->bounds, t->may_be_unsized, predicates);
         outlived_by(*t);
@@ -408,14 +408,14 @@ TypeSyntax *Parser::allowed_impl(TypeSyntax *t)
     t = named_type(made.name, t->at);
     OwnedArray<Predicate> predicates;
     for (const Predicate &p : f.generics.predicates)
-        predicates.append(p);
+        predicates.push_back(p);
     bounds_of(t, made.bounds, made.may_be_unsized, predicates);
     made.outlives = bound_lifetimes;
     f.generics.predicates = unit.pool.list(predicates);
     OwnedArray<Generic> all;
     for (const Generic &g : f.generics)
-        all.append(g);
-    all.append(made);
+        all.push_back(g);
+    all.push_back(made);
     static_cast<List<Generic> &>(f.generics) = unit.pool.list(all);
     return t;
 }
@@ -448,7 +448,7 @@ void Parser::function_arguments(PathSegment &s)
     }
     OwnedArray<TypeSyntax *> parameters;
     while (!at(TokenKind::RightParenthesis) && !at(TokenKind::End)) {
-        parameters.append(parameter_of_bound());
+        parameters.push_back(parameter_of_bound());
         if (!take(TokenKind::Comma))
             break;
     }
@@ -553,13 +553,13 @@ void Parser::generic_arguments(PathSegment &s)
             if (binding.type->kind == TypeSyntax::Kind::Constant)
                 gate(binding.at, "min_generic_const_args",
                      "associated const equality is incomplete");
-            bindings.append(binding);
+            bindings.push_back(binding);
         } else if (at_associated(TokenKind::Colon)) {
             associated_bounds(s);
         } else if (at(TokenKind::Lifetime)) {
-            named.append(lifetime());
+            named.push_back(lifetime());
         } else {
-            arguments.append(generic_argument());
+            arguments.push_back(generic_argument());
         }
         if (!take(TokenKind::Comma))
             break;
@@ -668,8 +668,8 @@ void Parser::associated_bounds(PathSegment &s)
     of_trait->scope = scope;
     OwnedArray<PathSegment> segments;
     for (const PathSegment &before : of_trait->segments)
-        segments.append(before);
-    segments.append(s);
+        segments.push_back(before);
+    segments.push_back(s);
     segments.back().bindings = {};
     of_trait->segments = unit.pool.list(segments);
     named->path = unit.pool.make<Path>();
@@ -762,7 +762,7 @@ Path *Parser::path(bool in_expression)
         /* (associated_bounds() names the trait again) */
         p->segments = unit.pool.list(segments);
         leading = p;
-        segments.append(segment(in_expression));
+        segments.push_back(segment(in_expression));
     } while (take(TokenKind::PathSeparator));
     leading = around;
     p->segments = unit.pool.list(segments);
@@ -779,9 +779,9 @@ Pattern *Parser::pattern()
     if (!at(TokenKind::Or))
         return first;
     OwnedArray<Pattern *> alternatives;
-    alternatives.append(first);
+    alternatives.push_back(first);
     while (take(TokenKind::Or))
-        alternatives.append(pattern_alternative());
+        alternatives.push_back(pattern_alternative());
     auto *p = unit.pool.make<Pattern>();
     p->kind = Pattern::Kind::Or;
     p->at = start;
@@ -967,7 +967,7 @@ void Parser::field_patterns(Pattern *p, TokenKind end)
             fail(token_spelling(end));
         p->has_rest = p->has_rest || f.is_rest;
         if (!is_left_out)
-            fields.append(f);
+            fields.push_back(f);
         if (f.is_rest)
             before_rest = fields.size();
         if (!take(TokenKind::Comma))

@@ -7,7 +7,7 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O2
- * FLAGS: -std=c++20 -fsema2
+ * FLAGS: -std=c++20
  * MATCH: _ZTW1vIlE: \.weak\t_ZTH1vIlE
  */
 int first();

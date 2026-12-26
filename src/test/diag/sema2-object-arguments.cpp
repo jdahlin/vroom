@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 constexpr int n = 0;
 struct S { int n[3]; } constexpr s = {1, 2, 3};
 extern int m;

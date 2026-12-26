@@ -24,6 +24,7 @@
 #include "../declaration/declarations.h"
 #include "../initialization/initialization.h"
 #include "../../context/restore.h"
+#include "../declaration/structured-binding.h"
 
 namespace cplusplus::sema2
 {
@@ -87,6 +88,13 @@ static Optional<Class> required_class(TypeTraitKind trait, Type t)
 {
     WithoutExtents w = without_extents(t);
     auto c = w.element.unqualified().as_class();
+    /* [meta.unary.prop] is_empty, is_polymorphic, is_abstract: "If T is a
+       non-union class type, T shall be a complete type." */
+    bool of_no_union = trait == TypeTraitKind::IsEmpty ||
+                       trait == TypeTraitKind::IsPolymorphic ||
+                       trait == TypeTraitKind::IsAbstract;
+    if (of_no_union && c && c->key() == ClassKey::Union)
+        return none_value;
     switch (trait_row(trait).completeness) {
     case Completeness::None:
         return none_value;
@@ -122,6 +130,17 @@ static bool within_incomplete_class(Type t)
         within = *around;
     }
     return within != *c && !within.is_pattern() && !within.is_defined();
+}
+
+/* [impl.clang]: the traits that take no variable length array */
+static bool refuses_variable_arrays(TypeTraitKind trait)
+{
+    return trait == TypeTraitKind::IsBoundedArray ||
+           trait == TypeTraitKind::IsUnboundedArray ||
+           trait == TypeTraitKind::IsLayoutCompatible ||
+           trait == TypeTraitKind::IsPointerInterconvertibleBaseOf ||
+           trait == TypeTraitKind::IsImplicitLifetime ||
+           trait == TypeTraitKind::IsVirtualBaseOf;
 }
 
 /* the answer of a trait of one type */
@@ -250,7 +269,7 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
             /* (clang: a constructor template callable without arguments, its
                constraints not asked, is a default constructor that is not
                trivial; not so of __is_pod) */
-            return object && has_trivial_default(*k) &&
+            return object && k->has_trivial_default() &&
                    !k->has_default_constructor_template() &&
                    SpecialMemberRules(context).is_trivially_copyable(*k);
         return object && !atomic;
@@ -272,7 +291,8 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
        data members" and "no virtual, private, or protected direct base
        classes" (and no virtual function: not in the model) */
     case TypeTraitKind::IsAggregate:
-        if (u.as_array() || u.as_vector())
+        /* (and [impl.clang] a vector and a complex type) */
+        if (u.as_array() || u.as_vector() || u.as_complex())
             return true;
         if (auto k = u.as_class())
             return k->is_aggregate();
@@ -317,7 +337,7 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
        array of one, and a class whose default constructor is trivial */
     case TypeTraitKind::HasTrivialConstructor:
         if (auto element = e.as_class())
-            return has_trivial_default(*element);
+            return element->has_trivial_default();
         return !function && !is_void && !reference;
     /* __has_trivial_destructor: also a reference, and a deleted one */
     case TypeTraitKind::HasTrivialDestructor:
@@ -362,46 +382,37 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
     /* (not on the scratch stack: analysing the trait grows it) */
     OwnedArray<Type> types;
     DeclarationRules declarations(context);
-    /* each type is analysed whatever another's was */
-    Failures failures;
     for (uint32_t i = 0; i < arguments; i++) {
         if (argument[i].is(PreprocessingOpOrPunc::Ellipsis))
             continue;
         SyntaxElement id = syntax::trait_argument_type_id(argument[i]);
         if (!id && trait == TypeTraitKind::VectorElements) {
             auto operand = operand_type(argument[i]);
-            failures.add(operand);
-            if (operand)
-                types.append(*operand);
+            if (!operand)
+                return operand.failure();
+            types.append(*operand);
             continue;
         }
-        if (!id) {
-            failures.add(context.ill_formed(
-                argument[i], "ext:clang_type_traits", "expected a type"));
-            continue;
-        }
+        if (!id)
+            return context.ill_formed(argument[i], "ext:clang_type_traits",
+                                      "expected a type");
         /* (an unevaluated operand: its bounds are not evaluated) */
         BoundsCollector bounds(context);
-        auto type = declarations.type_id(id);
-        failures.add(type);
+        auto type = declarations.only_type_id(id);
         if (!type)
-            continue;
+            return type.failure();
         (void)bounds.take(context.location(id));
         if (auto array = type->as_array();
             array && array->is_variable() &&
-            trait == TypeTraitKind::StructuredBindingSize) {
-            failures.add(context.ill_formed(
-                id, "dcl.struct.bind", "type '{}' cannot be bound", *type));
-            continue;
-        }
+            trait == TypeTraitKind::StructuredBindingSize)
+            return context.ill_formed(id, "dcl.struct.bind",
+                                      "type '{}' cannot be bound", *type);
         if (auto array = type->as_array();
-            array && array->is_variable() &&
-            trait != TypeTraitKind::IsCppTriviallyRelocatable) {
-            failures.add(
-                context.not_yet(id, "ext:clang_vla",
-                                "a type trait of a variable length array"));
-            continue;
-        }
+            array && array->is_variable() && refuses_variable_arrays(*trait))
+            return context.ill_formed(id, "ext:clang_vla",
+                                      "variable length arrays are not "
+                                      "supported in '{}'",
+                                      shape.name);
         bool expanded = i + 1 < arguments &&
                         argument[i + 1].is(PreprocessingOpOrPunc::Ellipsis);
         if (expanded)
@@ -409,8 +420,6 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
         else
             types.append(*type);
     }
-    if (failures)
-        return failures.failed();
     return trait_value(context.location(keyword), *trait,
                        {types.data(), types.size()});
 }
@@ -426,6 +435,22 @@ Analysed<Type> ExpressionRules::operand_type(SyntaxElement written)
         return context.type_transformation(TypeTransformation::Typeof,
                                            context.dependent_decltype(*e));
     return e->type();
+}
+
+/* whether a default member initializer of `c`, or the one of the template it
+   is instantiated from, is not analysed yet */
+static bool initializers_wait(Class c)
+{
+    for (Declaration d : c.members()) {
+        if (!d.as_data_member())
+            continue;
+        DataMember written = *d.as_data_member();
+        if (auto origin = d.instantiated_from())
+            written = *origin->as_data_member();
+        if (written.has_default_initializer() && !written.default_initializer())
+            return true;
+    }
+    return false;
 }
 
 /* [ext:clang_type_traits] `which` asked about `types`; of a dependent
@@ -448,14 +473,14 @@ Analysed<Expression> ExpressionRules::trait_value(Location at,
     const TraitRow &shape = trait_row(which);
     /* [impl.clang], [class.mem]/6: the implicit default constructor of a
        class with default member initializers is not usable until the class
-       around it is complete: it is not constructible, there alone */
+       around it is complete: it is not constructible, there alone (a
+       specialization's are instantiated when they are needed) */
     if (which == TypeTraitKind::IsConstructible && types.size() == 1 &&
         within_incomplete_class(types[0])) {
         Class c = *types[0].unqualified().as_class();
         if (Checked made = TemplateRules(context).complete(c); !made)
             return made.failure();
-        if (c.has_default_member_initializer() &&
-            c.default_constructor_is_implicit())
+        if (initializers_wait(c) && c.default_constructor_is_implicit())
             return new (context)
                 TypeTraitExpression(at, result, 0, which, types);
     }
@@ -475,7 +500,7 @@ Analysed<Expression> ExpressionRules::trait_value(Location at,
             TypeTraitExpression(at, result, vector->lanes(), which, types);
     }
     if (which == TypeTraitKind::StructuredBindingSize) {
-        auto size = DeclarationRules(context).binding_size(at, types[0]);
+        auto size = StructuredBindingRules(context).binding_size(at, types[0]);
         if (!size)
             return size.failure();
         if (!*size)
@@ -503,6 +528,8 @@ Analysed<Expression> ExpressionRules::trait_value(Location at,
             Type named = types[0];
             if (shape.completeness == Completeness::Element)
                 named = c;
+            /* [impl.clang]: also in a template argument deduction */
+            Diagnostics::Reported outside_immediate_context(context);
             Failed failed = context.ill_formed(
                 at, "ext:clang_type_traits",
                 "incomplete type '{}' used in type trait expression", named);
@@ -565,7 +592,7 @@ Analysed<Expression> ExpressionRules::array_extent(
     if (!id || syntax::trait_argument_type_id(argument[1]))
         return context.not_yet(written, "ext:clang_type_traits",
                                "this form of __array_extent");
-    auto type = DeclarationRules(context).type_id(id);
+    auto type = DeclarationRules(context).only_type_id(id);
     if (!type)
         return type.failure();
     auto operand = expression(argument[1]);

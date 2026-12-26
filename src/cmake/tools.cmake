@@ -14,15 +14,16 @@ file(GLOB vtest_suite_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/suite-*.cpp") # 
 file(GLOB vtest_check_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/check*.cpp") # a check is one file, self-registering
 list(FILTER vtest_check_files EXCLUDE REGEX "check-forked-") # (the two ways to run a case in a process of its own: one is chosen below)
 set(vtest_files bin/vtest/vtest.cpp bin/vtest/fpu-state.cpp bin/vtest/asm-shapes.cpp bin/vtest/suite.cpp bin/vtest/run-record.cpp
-    bin/vtest/named-run.cpp bin/vtest/test-list.cpp bin/vtest/text.cpp bin/vtest/cli.cpp bin/vtest/option.cpp bin/vtest/fixture.cpp bin/vtest/collector.cpp bin/vtest/directive.cpp bin/vtest/vir-diff.cpp
+    bin/vtest/named-run.cpp bin/vtest/test-list.cpp bin/vtest/text.cpp bin/vtest/cli.cpp bin/vtest/option.cpp bin/vtest/fixture.cpp bin/vtest/collector.cpp bin/vtest/directive.cpp bin/vtest/vir-diff.cpp bin/vtest/vir-functions.cpp bin/vtest/virtest-text.cpp
     bin/vtest/run-definitions.cpp bin/vtest/collect.cpp bin/vtest/host.cpp bin/vtest/host-cpu.cpp
-  bin/vtest/expect.cpp bin/vtest/gcc-directives.cpp bin/vtest/msvc-run.cpp bin/vtest/snapshot.cpp bin/vtest/snapshot-elf.cpp bin/vtest/object-check.cpp bin/vtest/check.cpp bin/vtest/native.cpp bin/vtest/regex.cpp bin/vtest/source-check.cpp bin/vtest/spec-grammar.cpp bin/vtest/sema-claims.cpp bin/vtest/sema2-inventory.cpp
+  bin/vtest/expect.cpp bin/vtest/gcc-directives.cpp bin/vtest/verify-directives.cpp bin/vtest/msvc-run.cpp bin/vtest/snapshot.cpp bin/vtest/snapshot-elf.cpp bin/vtest/object-check.cpp bin/vtest/check.cpp bin/vtest/native.cpp bin/vtest/regex.cpp bin/vtest/source-check.cpp bin/vtest/spec-grammar.cpp bin/vtest/sema2-inventory.cpp
   ${vtest_suite_files} ${vtest_check_files})
 if(MSVC)
-  # (vtest reads ELF objects and images through include/host-windows/elf.h; the suites of Linux's process model are left out)
+  # (vtest reads ELF objects and images through include/host-elf/elf.h; the suites of Linux's process model are left out)
   set(vtest_windows_files ${vtest_files})
-  set(vtest_unavailable host-dispatch stress vlink-dyn vir-run-check vir-roundtrip vir-equiv vir-equiv-a64 vir-slots check-accounting interrupt probe-barrier probe-crash probe-outcomes s1-acceptance)
-  list(FILTER vtest_windows_files EXCLUDE REGEX "suite-(check-accounting|host-dispatch|stress|vlink-dyn|vir-run-check|vir-roundtrip|vir-equiv|vir-slots|interrupt|probe-barrier|probe-crash|probe-outcomes|s1-acceptance)\\.cpp$")
+  set(vtest_unavailable host-dispatch stress vlink-dyn vir-run-check vir-roundtrip vir-equiv vir-equiv-a64 vir-slots vir-random check-accounting interrupt probe-barrier probe-crash probe-outcomes s1-acceptance)
+  list(FILTER vtest_windows_files EXCLUDE REGEX "suite-(check-accounting|host-dispatch|stress|vlink-dyn|vir-run-check|vir-roundtrip|vir-equiv|vir-slots|vir-random|interrupt|probe-barrier|probe-crash|probe-outcomes|s1-acceptance)\\.cpp$")
+  list(FILTER vtest_windows_files EXCLUDE REGEX "(vir-functions|virtest-text)\\.cpp$") # (of the vir-slots and vir-random suites)
   set(vtest_files ${vtest_windows_files} bin/vtest/check-forked-windows.cpp bin/vtest/image-windows.cpp)
   set(vtest_link "")
 else()
@@ -103,9 +104,9 @@ endif()
 vcc_objects(pp_cxx_token_test_main SOURCES test/pp/cxx-token-test.cpp)
 vcc_tool(pp-cxx-token-test HOST_LIBS OBJECTS pp_cxx_token_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
-# ambient-analysis-test: isolation, concurrency, longjmp and prefix tests
-vcc_objects(ambient_analysis_test_main SOURCES test/cxx/ambient-analysis-test.cpp)
-vcc_tool(ambient-analysis-test HOST_LIBS OBJECTS ambient_analysis_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
+# lex-tokens-release-test: the lexer's tokens given back and lexed again (the test lex-tokens-release)
+vcc_objects(lex_tokens_release_test_main SOURCES test/lex/tokens-release-test.cpp)
+vcc_tool(lex-tokens-release-test HOST_LIBS OBJECTS lex_tokens_release_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # command-lines-test: the driver on command lines that gave a wrong result without a message
 vcc_objects(command_lines_test_main SOURCES test/driver/command-lines-test.cpp)
@@ -119,9 +120,17 @@ vcc_tool(sema2-model-test HOST_LIBS OBJECTS sema2_model_test_main lex lib ${LEX_
 set_source_files_properties(test/port/task-test.c PROPERTIES LANGUAGE CXX)
 vcc_objects(task_test_main SOURCES test/port/task-test.c)
 vcc_objects(task_port SOURCES port/task.cpp)
-vcc_objects(task_fail SOURCES common/fail.cpp)
+vcc_objects(task_fail SOURCES common/fail.cpp port/failure.cpp)
 vcc_tool(task-test OBJECTS task_test_main task_port task_fail)
 # process-test: port::process_run keeps argument boundaries and the exit code (the test process-test)
 vcc_objects(process_test_main SOURCES test/port/process-test.cpp)
 vcc_tool(process-test OBJECTS process_test_main)
+# seh-handler-test: Windows' exception handler (runtime/seh-handler.c) against a stand-in for its unwinder
+# (x86-64 Linux alone: the runtime's header has __float128, __int128 and _Float16, which cl and other hosts lack)
+set(seh_handler_test_dep "")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+  vcc_objects(seh_handler_test_main SOURCES test/runtime/seh-handler-test.c)
+  vcc_tool(seh-handler-test OBJECTS seh_handler_test_main)
+  set(seh_handler_test_dep seh-handler-test)
+endif()
 # vcc: every tool, the default target

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:clang_builtin_templates] __make_integer_seq and __type_pack_element:
    with known arguments, before ::, with dependent ones substituted, and an
    invalid one in a requires-expression */

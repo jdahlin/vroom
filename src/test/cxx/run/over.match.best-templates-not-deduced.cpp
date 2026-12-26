@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [over.match.best]/2.4 as clang applies it: beside a function that takes
 // the arguments exactly no template is deduced, so that a specialization
 // whose declaration is ill-formed outside the immediate context

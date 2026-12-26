@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.dep]/1: in a class template's body the constraint of its own member
    template, whose default argument names the class's parameter, is the
    instantiation's to check, however the call names the template */

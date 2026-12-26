@@ -10,12 +10,10 @@ namespace ld
 VPRIV void inputs_load(ld::Context *ctx)
 {
     bool lazy = false;
-    ld::InputVector ex = {.v = nullptr};
-    for (uint32_t i = 0; i < ctx->options.inputs.n; i++)
-        ld::input_expand(ctx, &ex, ctx->options.inputs.v[i], 0);
-    ctx->options.inputs.v = ex.v;
-    ctx->options.inputs.n = ex.n;
-    ctx->options.inputs.cap = ex.cap;
+    ld::InputVector ex;
+    for (uint32_t i = 0; i < ctx->options.inputs.size(); i++)
+        ld::input_expand(ctx, &ex, ctx->options.inputs[i], 0);
+    ctx->options.inputs = ex;
 
     for (const auto &input : ctx->options.inputs)
         if (!input.whole) {
@@ -24,72 +22,66 @@ VPRIV void inputs_load(ld::Context *ctx)
 
             lazy |= l > 2 && !strcmp(p + l - 2, ".a");
         }
-    for (uint32_t i = 0; i < ctx->options.inputs.n; i++) {
-        const char *p = ctx->options.inputs.v[i].path;
-        size_t n = ctx->options.inputs.v[i].size;
-        const uint8_t *b = ctx->options.inputs.v[i].buf;
+    for (uint32_t i = 0; i < ctx->options.inputs.size(); i++) {
+        const char *p = ctx->options.inputs[i].path;
+        size_t n = ctx->options.inputs[i].size;
+        const uint8_t *b = ctx->options.inputs[i].buf;
         if (n >= sizeof(ld::ElfFileHeader) && !memcmp(b, "\177ELF\2\1", 6) &&
             (reinterpret_cast<const ld::ElfFileHeader *>(b))->e_type == 3 &&
             !ctx->options.relocatable) {
-            if (ctx->options.inputs.v[i].static_only) {
+            if (ctx->options.inputs[i].static_only) {
                 ld::error_report(
                     ctx, "attempted static link of dynamic object %s", p);
                 continue;
             }
-            uint32_t before = ctx->dso.dsos.n;
-            ld::dso_add(ctx, p, b, n, ctx->options.inputs.v[i].as_needed);
-            if (lazy && ctx->dso.dsos.n > before)
-                VVEC_PUSH(ctx->inputs.pending,
-                          (VCC_LITERAL(ld::PendingMember,
-                                       .file_bytes =
-                                           (const uint8_t *)(uintptr_t)before,
-                                       .size = SIZE_MAX)),
-                          ld::region_alloc);
+            uint32_t before = ctx->dso.dsos.size();
+            ld::dso_add(ctx, p, b, n, ctx->options.inputs[i].as_needed);
+            if (lazy && ctx->dso.dsos.size() > before)
+                ctx->inputs.pending.push_back(VCC_LITERAL(
+                    ld::PendingMember,
+                    .file_bytes = (const uint8_t *)(uintptr_t)before,
+                    .size = SIZE_MAX));
             continue;
         }
         if (common::archive_format_detect(b, n) != common::VarchiveFormatNone) {
-            if (lazy && !ctx->options.inputs.v[i].whole) {
-                uint32_t before = ctx->inputs.pending.n,
-                         c0 = ctx->inputs.lazy_candidates.n;
+            if (lazy && !ctx->options.inputs[i].whole) {
+                uint32_t before = ctx->inputs.pending.size(),
+                         c0 = ctx->inputs.lazy_candidates.size();
 
                 ld::archive_add(ctx, p, b, n);
-                for (uint32_t k = before; k < ctx->inputs.pending.n; k++) {
-                    VVEC_PUSH(ctx->inputs.lazy_candidates,
-                              ctx->inputs.pending.v[k], ld::region_alloc);
-                    VVEC_PUSH(ctx->inputs.lazy_taken, 0, ld::region_alloc);
+                for (uint32_t k = before; k < ctx->inputs.pending.size(); k++) {
+                    ctx->inputs.lazy_candidates.push_back(
+                        ctx->inputs.pending[k]);
+                    ctx->inputs.lazy_taken.push_back(0);
                 }
-                ctx->inputs.pending.n = before;
+                ctx->inputs.pending.resize(before);
                 /* an input marker: the archive's members are read here */
-                VVEC_PUSH(ctx->inputs.pending,
-                          (VCC_LITERAL(ld::PendingMember, .path = NULL,
-                                       .file_bytes =
-                                           (const uint8_t *)(uintptr_t)
-                                               ctx->inputs.lazy_candidates.n,
-                                       .size = c0)),
-                          ld::region_alloc);
+                ctx->inputs.pending.push_back(VCC_LITERAL(
+                    ld::PendingMember, .path = NULL,
+                    .file_bytes = (const uint8_t *)(uintptr_t)
+                                      ctx->inputs.lazy_candidates.size(),
+                    .size = c0));
                 continue;
             }
             ld::archive_add(ctx, p, b, n);
             continue;
         }
-        VVEC_PUSH(ctx->inputs.pending,
-                  (VCC_LITERAL(ld::PendingMember, .path = p, .file_bytes = b,
-                               .size = n)),
-                  ld::region_alloc);
+        ctx->inputs.pending.push_back(VCC_LITERAL(ld::PendingMember, .path = p,
+                                                  .file_bytes = b, .size = n));
     }
     if (lazy) {
-        for (uint32_t i = 0; i < ctx->inputs.pending.n; i++)
-            if (ctx->inputs.pending.v[i].path)
-                ld::lazy_object_add(ctx, ctx->inputs.pending.v[i]);
-            else if (ctx->inputs.pending.v[i].size == SIZE_MAX)
+        for (uint32_t i = 0; i < ctx->inputs.pending.size(); i++)
+            if (ctx->inputs.pending[i].path)
+                ld::lazy_object_add(ctx, ctx->inputs.pending[i]);
+            else if (ctx->inputs.pending[i].size == SIZE_MAX)
                 ld::lazy_dso_add(
                     ctx, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(
-                             ctx->inputs.pending.v[i].file_bytes)));
+                             ctx->inputs.pending[i].file_bytes)));
             else
                 ld::lazy_archive_process(
-                    ctx, static_cast<uint32_t>(ctx->inputs.pending.v[i].size),
+                    ctx, static_cast<uint32_t>(ctx->inputs.pending[i].size),
                     static_cast<uint32_t>(reinterpret_cast<uintptr_t>(
-                        ctx->inputs.pending.v[i].file_bytes)));
+                        ctx->inputs.pending[i].file_bytes)));
         ctx->inputs.pending = ctx->inputs.lazy_order;
     }
     for (const auto &entry : ctx->inputs.pending) {
@@ -98,10 +90,10 @@ VPRIV void inputs_load(ld::Context *ctx)
         o->path = entry.path;
         o->file_bytes = entry.file_bytes;
         o->size = entry.size;
-        o->index = ctx->inputs.objects.n;
-        VVEC_PUSH(ctx->inputs.objects, o, ld::region_alloc);
+        o->index = ctx->inputs.objects.size();
+        ctx->inputs.objects.push_back(o);
     }
-    ld::parallel_for(ctx->inputs.objects.n, ld::object_parse, ctx);
+    ld::parallel_for(ctx->inputs.objects.size(), ld::object_parse, ctx);
     if (!ctx->options.max_page_size) {
         if (ctx->inputs.x86) {
             ctx->options.max_page_size = 4096;
@@ -113,32 +105,14 @@ VPRIV void inputs_load(ld::Context *ctx)
 
 VPRIV void input_sections_alloc(ld::Context *ctx, uint32_t from)
 {
-    uint32_t total = ctx->inputs.sections.n;
-    for (uint32_t i = from; i < ctx->inputs.objects.n; i++) {
-        ctx->inputs.objects.v[i]->first_input_section = total;
-        total += ctx->inputs.objects.v[i]->section_header_count;
+    uint32_t total = ctx->inputs.sections.size();
+    for (uint32_t i = from; i < ctx->inputs.objects.size(); i++) {
+        ctx->inputs.objects[i]->first_input_section = total;
+        total += ctx->inputs.objects[i]->section_header_count;
     }
-    if (total > ctx->inputs.sections.cap) {
-        uint32_t nc = 0;
-        if (ctx->inputs.sections.cap) {
-            nc = ctx->inputs.sections.cap;
-        } else {
-            nc = 1024;
-        }
-        while (nc < total + 1024)
-            nc *= 2;
-        auto *nv = static_cast<ld::InputSection *>(ld::region_alloc(
-            static_cast<size_t>(nc) * sizeof(ld::InputSection)));
-        if (ctx->inputs.sections.n)
-            memcpy(nv, ctx->inputs.sections.v,
-                   ctx->inputs.sections.n * sizeof(ld::InputSection));
-        ctx->inputs.sections.v = nv;
-        ctx->inputs.sections.cap = nc;
-    }
-    memset(&ctx->inputs.sections.v[ctx->inputs.sections.n], 0,
-           static_cast<size_t>(total - ctx->inputs.sections.n) *
-               sizeof(ld::InputSection));
-    ctx->inputs.sections.n = total;
+    if (total > ctx->inputs.sections.capacity())
+        ctx->inputs.sections.reserve(size_t{total} + 1024);
+    ctx->inputs.sections.resize(total);
 }
 
 VPRIV void global_table_init(ld::Context *ctx)

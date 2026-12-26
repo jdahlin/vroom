@@ -1,3 +1,4 @@
+/*% skip why=tests tcc's own -dt mode: several programs in one file */
 /* ARM64 inline assembly error tests.
    Verify that invalid assembly produces proper error messages.
    Run with -dt; skipped on non-arm64 architectures. */

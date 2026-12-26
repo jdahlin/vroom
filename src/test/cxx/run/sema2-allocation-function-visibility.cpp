@@ -1,4 +1,4 @@
-//% flags -fsema2 -fvisibility=hidden
+//% flags  -fvisibility=hidden
 /* (COFF has no visibility) */
 /* [replacement.functions]/2, [impl.clang]: the implicitly declared global
    allocation functions are of default visibility; the ones with

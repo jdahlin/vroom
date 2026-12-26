@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.inst]/2, [temp.deduct.call]/4.3: deducing the arguments of the template that the argument's class is a specialization of asks for no base class, and instantiates nothing; a base class is found all the same */
 template <class T> struct Bad {
     typename T::none x;

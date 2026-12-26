@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: enumerations in constant expressions: a const variable of
    enumeration type is potentially-constant ([expr.const]/3), a volatile
    one is not read; casts at the 64-bit boundaries of an enumeration's

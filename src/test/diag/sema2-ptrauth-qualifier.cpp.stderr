@@ -1,0 +1,100 @@
+sema2-ptrauth-qualifier.cpp:6:6: error: this target does not support pointer authentication [ext:clang_ptrauth_qualifier]
+    6 | int *SIGNED object;
+      |      ^
+sema2-ptrauth-qualifier.cpp:7:6: error: this target does not support pointer authentication [ext:clang_ptrauth_qualifier]
+    7 | int *__ptrauth(1) key_alone;
+      |      ^
+sema2-ptrauth-qualifier.cpp:8:12: error: this target does not support pointer authentication [ext:clang_ptrauth_qualifier]
+    8 | int *const __ptrauth(1) volatile among = 0;
+      |            ^
+sema2-ptrauth-qualifier.cpp:9:6: error: this target does not support pointer authentication [ext:clang_ptrauth_qualifier]
+    9 | int *__ptrauth(1) __ptrauth(2) twice;
+      |      ^
+sema2-ptrauth-qualifier.cpp:9:19: error: this target does not support pointer authentication [ext:clang_ptrauth_qualifier]
+    9 | int *__ptrauth(1) __ptrauth(2) twice;
+      |                   ^
+sema2-ptrauth-qualifier.cpp:10:1: error: this target does not support pointer authentication [ext:clang_ptrauth_qualifier]
+   10 | SIGNED Pointer before;
+      | ^
+sema2-ptrauth-qualifier.cpp:11:15: error: this target does not support pointer authentication [ext:clang_ptrauth_qualifier]
+   11 | const Pointer SIGNED after = 0;
+      |               ^
+sema2-ptrauth-qualifier.cpp:12:6: error: this target does not support pointer authentication [ext:clang_ptrauth_qualifier]
+   12 | long SIGNED number;
+      |      ^
+sema2-ptrauth-qualifier.cpp:13:8: error: this target does not support pointer authentication [ext:clang_ptrauth_qualifier]
+   13 | void (*SIGNED function)();
+      |        ^
+sema2-ptrauth-qualifier.cpp:14:21: error: this target does not support pointer authentication [ext:clang_ptrauth_qualifier]
+   14 | void parameter(int *SIGNED p);
+      |                     ^
+sema2-ptrauth-qualifier.cpp:15:6: error: this target does not support pointer authentication [ext:clang_ptrauth_qualifier]
+   15 | int *SIGNED result();
+      |      ^
+sema2-ptrauth-qualifier.cpp:17:6: error: '__ptrauth' qualifier must take between 1 and 3 arguments [ext:clang_ptrauth_qualifier]
+   17 | int *__ptrauth(1, 1, 1, 1) many;
+      |      ^
+sema2-ptrauth-qualifier.cpp:18:16: error: 99 does not identify a valid pointer authentication key for the current target [ext:clang_ptrauth_qualifier]
+   18 | int *__ptrauth(99, 7) no_key;
+      |                ^
+sema2-ptrauth-qualifier.cpp:19:19: error: invalid address discrimination flag '7'; '__ptrauth' requires '0' or '1' [ext:clang_ptrauth_qualifier]
+   19 | int *__ptrauth(0, 7, -1) no_flag;
+      |                   ^
+sema2-ptrauth-qualifier.cpp:19:22: error: invalid extra discriminator flag '-1'; '__ptrauth' requires a value between '0' and '65535' [ext:clang_ptrauth_qualifier]
+   19 | int *__ptrauth(0, 7, -1) no_flag;
+      |                      ^
+sema2-ptrauth-qualifier.cpp:20:22: error: invalid extra discriminator flag '65536'; '__ptrauth' requires a value between '0' and '65535' [ext:clang_ptrauth_qualifier]
+   20 | int *__ptrauth(0, 0, 65536) wide;
+      |                      ^
+sema2-ptrauth-qualifier.cpp:21:16: error: expression is not an integer constant expression [ext:clang_ptrauth_qualifier]
+   21 | int *__ptrauth(1.5) no_integer;
+      |                ^
+sema2-ptrauth-qualifier.cpp:23:16: error: expression is not an integer constant expression [ext:clang_ptrauth_qualifier]
+   23 | int *__ptrauth(number_of_keys) variable;
+      |                ^
+sema2-ptrauth-qualifier.cpp:24:5: error: '__ptrauth' qualifier only applies to pointer or pointer sized integer types; 'int' is invalid [ext:clang_ptrauth_qualifier]
+   24 | int __ptrauth(1) narrow;
+      |     ^
+sema2-ptrauth-qualifier.cpp:27:10: error: this target does not support pointer authentication [ext:clang_ptrauth_qualifier]
+   27 |     int *SIGNED field;
+      |          ^
+sema2-ptrauth-qualifier.cpp:29:13: error: '__ptrauth' qualifier only applies to pointer or pointer sized integer types; 'int Class::*' is invalid [ext:clang_ptrauth_qualifier]
+   29 | int Class::*__ptrauth(1) member;
+      |             ^
+sema2-ptrauth-qualifier.cpp:32:20: error: expression is not an integer constant expression [ext:clang_ptrauth_qualifier]
+   32 |     int *__ptrauth(Key) field;
+      |                    ^
+sema2-ptrauth-qualifier.cpp:35:7: error: this target does not support pointer authentication [ext:clang_ptrauth_qualifier]
+   35 |     T __ptrauth(1) value;
+      |       ^
+sema2-ptrauth-qualifier.cpp:36:8: error: this target does not support pointer authentication [ext:clang_ptrauth_qualifier]
+   36 |     T *__ptrauth(1) get();
+      |        ^
+sema2-ptrauth-qualifier.cpp:43:39: error: this target does not support pointer authentication [ext:clang_ptrauth_qualifier]
+   43 | template <class T> struct IsSigned<T *SIGNED> {
+      |                                       ^
+sema2-ptrauth-qualifier.cpp:46:29: error: this target does not support pointer authentication [ext:clang_ptrauth_qualifier]
+   46 | static_assert(IsSigned<int *SIGNED>::value);
+      |                             ^
+sema2-ptrauth-qualifier.cpp:47:30: error: this target does not support pointer authentication [ext:clang_ptrauth_qualifier]
+   47 | static_assert(__is_same(int *SIGNED, int *));
+      |                              ^
+sema2-ptrauth-qualifier.cpp:51:10: error: this target does not support pointer authentication [ext:clang_ptrauth_qualifier]
+   51 |     int *SIGNED copy = c->field;
+      |          ^
+sema2-ptrauth-qualifier.cpp:52:13: error: this target does not support pointer authentication [ext:clang_ptrauth_qualifier]
+   52 |     Pointer SIGNED second = copy;
+      |             ^
+sema2-ptrauth-qualifier.cpp:53:23: error: this target does not support pointer authentication [ext:clang_ptrauth_qualifier]
+   53 |     auto cast = (int *SIGNED)second;
+      |                       ^
+sema2-ptrauth-qualifier.cpp:54:27: error: this target does not support pointer authentication [ext:clang_ptrauth_qualifier]
+   54 |     auto made = new (int *SIGNED);
+      |                           ^
+sema2-ptrauth-qualifier.cpp:57:15: error: this target does not support pointer authentication [ext:clang_ptrauth_qualifier]
+   57 |     for (int *SIGNED p = copy; p;)
+      |               ^
+sema2-ptrauth-qualifier.cpp:58:13: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]
+   58 |         p = undeclared;
+      |             ^
+33 errors generated.

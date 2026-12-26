@@ -15,12 +15,13 @@ namespace vtest_check
 namespace
 {
 
-constexpr std::array<const char *, 15> allowed_headers = {
+constexpr std::array<const char *, 16> allowed_headers = {
     "utility",         "bit",     "type_traits",
     "concepts",        "limits",  "initializer_list",
     "cstdint",         "cstddef", "array",
     "algorithm",       "atomic",  "optional",
-    "source_location", "ranges",  "string_view"};
+    "source_location", "ranges",  "string_view",
+    "variant"};
 
 /* directories whose files are not part of vcc: test inputs, the compiled program's headers and
    run-time library, the host-only tools that link clang or Alive2, and vbuild */
@@ -190,7 +191,7 @@ int run_std_headers(Context &c)
                 .skips = exempt.data(),
                 .skip_count = exempt.size()};
     int bad = 0;
-    for (int i = 0; i < c.tree.n; i++) {
+    for (int i = 0; i < std::ssize(c.tree); i++) {
         const SourceFile &f = c.tree[i];
         if (!selected(s, f.path))
             continue;

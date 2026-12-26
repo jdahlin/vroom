@@ -26,15 +26,15 @@ struct Probe {
     char *flags = nullptr;
     char *mode = nullptr;
     char *expect = nullptr;
-    Array<char *> checks;
+    common::vector<char *> checks;
     char *source = nullptr;
 };
 
 struct Context {
     Host host = {};
     char *root = nullptr, *work = nullptr;
-    Array<Probe> probes;
-    Array<char *> variadic; /* "forward-direct:32-vector", ... */
+    common::vector<Probe> probes;
+    common::vector<char *> variadic; /* "forward-direct:32-vector", ... */
 };
 
 Host suite_host;
@@ -50,7 +50,7 @@ void parse_probes(Context *c)
         char *next = strstr(record, "\n@@ ");
         if (next)
             *next = 0;
-        Probe &p = c->probes.add();
+        Probe &p = c->probes.emplace_back();
         char *line_end = strchr(record, '\n');
         *line_end = 0;
         p.name = record;
@@ -67,7 +67,7 @@ void parse_probes(Context *c)
             else if (!strncmp(line, "expect ", 7))
                 p.expect = line + 7;
             else
-                p.checks.add() = line;
+                p.checks.push_back(line);
         }
         at = next;
     }
@@ -88,17 +88,18 @@ char *judge_probe(Context *c, int index, Probe &p)
     char *in = text_format("%s/p%d.c", c->work, index);
     char *out = text_format("%s/p%d.s", c->work, index);
     write_file(in, p.source);
-    Array<char *> a;
-    a.add() = text_dup("--target=x86_64-linux-gnu");
+    common::vector<char *> a;
+    a.push_back(text_dup("--target=x86_64-linux-gnu"));
     char *flags = text_dup(text_or_empty(p.flags));
     while (char *f = strsep(&flags, " "))
-        a.add() = text_dup(f);
-    a.add() = text_dup(p.mode);
-    a.add() = in;
-    a.add() = text_dup("-o");
-    a.add() = out;
+        a.push_back(text_dup(f));
+    a.push_back(text_dup(p.mode));
+    a.push_back(in);
+    a.push_back(text_dup("-o"));
+    a.push_back(out);
     char *err = nullptr;
-    int status = compile_capture(c->root, a.v, a.n, &err, nullptr);
+    int status = compile_capture(c->root, a.data(), static_cast<int>(a.size()),
+                                 &err, nullptr);
     if (!strcmp(p.expect, "ok")) {
         if (status)
             return text_format("rejected: %.400s", text_or_empty(err));
@@ -112,7 +113,7 @@ char *judge_probe(Context *c, int index, Probe &p)
                                text_or_empty(err));
         return nullptr;
     }
-    for (int i = 0; i < p.checks.n; i++) {
+    for (int i = 0; i < std::ssize(p.checks); i++) {
         size_t n = 0;
         char *assembly = file_text(out, &n);
         bool has = strstr(assembly, strchr(p.checks[i], ' ') + 1) != nullptr;
@@ -124,19 +125,20 @@ char *judge_probe(Context *c, int index, Probe &p)
 }
 
 /* S (assembly text or C source) to an object: C goes -S first when mode_c */
-char *to_object(const Context *c, Array<char *> *flags, const char *input,
-                const char *object)
+char *to_object(const Context *c, common::vector<char *> *flags,
+                const char *input, const char *object)
 {
-    Array<char *> a;
-    a.add() = text_dup("--target=x86_64-linux-gnu");
-    for (int i = 0; i < flags->n; i++)
-        a.add() = (*flags)[i];
-    a.add() = text_dup("-c");
-    a.add() = text_dup(input);
-    a.add() = text_dup("-o");
-    a.add() = text_dup(object);
+    common::vector<char *> a;
+    a.push_back(text_dup("--target=x86_64-linux-gnu"));
+    for (int i = 0; i < std::ssize(*flags); i++)
+        a.push_back((*flags)[i]);
+    a.push_back(text_dup("-c"));
+    a.push_back(text_dup(input));
+    a.push_back(text_dup("-o"));
+    a.push_back(text_dup(object));
     char *err = nullptr;
-    if (compile_capture(c->root, a.v, a.n, &err, nullptr))
+    if (compile_capture(c->root, a.data(), static_cast<int>(a.size()), &err,
+                        nullptr))
         return text_format("%s: %.400s", input, text_or_empty(err));
     return nullptr;
 }
@@ -144,16 +146,17 @@ char *to_object(const Context *c, Array<char *> *flags, const char *input,
 char *c_to_assembly(const Context *c, const char *feature, const char *input,
                     const char *output)
 {
-    Array<char *> a;
-    a.add() = text_dup("--target=x86_64-linux-gnu");
-    a.add() = text_format("-m%s", feature);
-    a.add() = text_dup("-O0");
-    a.add() = text_dup("-S");
-    a.add() = text_dup(input);
-    a.add() = text_dup("-o");
-    a.add() = text_dup(output);
+    common::vector<char *> a;
+    a.push_back(text_dup("--target=x86_64-linux-gnu"));
+    a.push_back(text_format("-m%s", feature));
+    a.push_back(text_dup("-O0"));
+    a.push_back(text_dup("-S"));
+    a.push_back(text_dup(input));
+    a.push_back(text_dup("-o"));
+    a.push_back(text_dup(output));
     char *err = nullptr;
-    if (compile_capture(c->root, a.v, a.n, &err, nullptr))
+    if (compile_capture(c->root, a.data(), static_cast<int>(a.size()), &err,
+                        nullptr))
         return text_format("%s: %.400s", input, text_or_empty(err));
     return nullptr;
 }
@@ -168,7 +171,7 @@ char *judge_variadic(Context *c, int index, const char *name)
     if (!strncmp(tag, "32", 2))
         feature = "avx";
     char *dir = text_format("%s/src/test/x86target/variadic", c->root);
-    Array<char *> none;
+    common::vector<char *> none;
     char *why = nullptr;
     char *caller_o = text_format("%s/v%d-caller.o", c->work, index);
     char *callee_o = text_format("%s/v%d-callee.o", c->work, index);
@@ -214,19 +217,20 @@ char *judge(void *, const Instance &instance)
 {
     Context *c = &instance.get(workspace);
     int index = instance.index;
-    if (index < c->probes.n)
+    if (index < std::ssize(c->probes))
         return judge_probe(c, index, c->probes[index]);
-    return judge_variadic(c, index, c->variadic[index - c->probes.n]);
+    return judge_variadic(
+        c, index, c->variadic[index - static_cast<int>(c->probes.size())]);
 }
 
-void variadic_names(const Host &h, Array<char *> *names)
+void variadic_names(const Host &h, common::vector<char *> *names)
 {
     if (!host_has_runtime(h))
         return;
     for (const char *tag : {"32-vector", "32-struct", "32-union", "64-vector",
                             "64-struct", "64-union"})
         for (const char *kind : {"direct", "indirect", "reverse"})
-            names->add() = text_format("%s:%s", kind, tag);
+            names->push_back(text_format("%s:%s", kind, tag));
 }
 
 const char *workspace_up(FixtureFrame &, Context &c)
@@ -251,9 +255,9 @@ int run_suite(const Host &h, const Options &o)
         names; /* (the cases are the probes, then the variadic calls: listed here, read again by the fixture) */
     names.root = text_dup(h.source_root);
     parse_probes(&names);
-    for (int i = 0; i < names.probes.n; i++)
+    for (int i = 0; i < std::ssize(names.probes); i++)
         collector.test(names.probes[i].name).uses({workspace});
-    Array<char *> variadic;
+    common::vector<char *> variadic;
     variadic_names(h, &variadic);
     for (char *name : variadic)
         collector.test(text_format("variadic-%s", name)).uses({workspace});

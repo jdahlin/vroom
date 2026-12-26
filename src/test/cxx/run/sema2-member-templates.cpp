@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [temp.mem]/1 member function templates of a class: called with
    deduced arguments, with explicit ones (a member access whose
    id-expression is a template-id, [temp.names]), a non-type parameter,

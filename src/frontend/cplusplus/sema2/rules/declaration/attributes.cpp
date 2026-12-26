@@ -124,6 +124,9 @@ constexpr auto rules = std::to_array<AttributeRule>({
     rule("no_unique_address", AttributeMeaning::NoUniqueAddress, standard,
          subject_bit(AttributeSubject::DataMember),
          "non-bit-field non-static data members", "dcl.attr.nouniqueaddr"),
+    rule("no_unique_address", AttributeMeaning::NoUniqueAddress,
+         scope_bit(Namespace::Msvc), subject_bit(AttributeSubject::DataMember),
+         "non-bit-field non-static data members", "dcl.attr.nouniqueaddr"),
     /* [dcl.attr.fallthrough]/1 (also clang's and GCC's), [dcl.attr.likelihood]/1:
        of statements (statements.h) */
     rule("fallthrough", AttributeMeaning::Fallthrough, standard | vendor,
@@ -141,7 +144,8 @@ constexpr auto rules = std::to_array<AttributeRule>({
     rule("visibility", AttributeMeaning::Visibility, vendor, anything, "",
          "ext:gnu_attributes"),
     rule("using_if_exists", AttributeMeaning::UsingIfExists, vendor, anything,
-         "", "namespace.udecl"),
+         "named declarations, types, and value declarations",
+         "namespace.udecl"),
     rule("abi_tag", AttributeMeaning::AbiTag, vendor, anything, "",
          "abi:mangle.abi-tag"),
     /*
@@ -174,6 +178,7 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("lifetimebound"),
     hint("unsafe_buffer_usage"),
     hint("require_explicit_initialization"),
+    hint("enforce_read_only_placement"),
     hint("reinitializes"),
     hint("may_alias"),
     hint("noescape"),
@@ -220,6 +225,7 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("speculative_load_hardening"),
     hint("no_speculative_load_hardening"),
     hint("cfi_canonical_jump_table"),
+    hint("cfi_unchecked_callee"),
     hint("lto_visibility_public"),
     rule("nodebug", AttributeMeaning::NoDebug, vendor, anything, "",
          "ext:gnu_attributes", false),
@@ -230,6 +236,17 @@ constexpr auto rules = std::to_array<AttributeRule>({
          "", "ext:clang_predefined_names", true),
     hint("preferred_type"),
     hint("swift_attr"),
+    hint("swift_name"),
+    hint("swift_async_name"),
+    hint("swift_private"),
+    hint("swift_newtype"),
+    hint("swift_wrapper"),
+    hint("swift_bridge"),
+    hint("swift_bridged_typedef"),
+    hint("swift_objc_members"),
+    hint("swift_error"),
+    hint("swift_async"),
+    hint("swift_async_error"),
     hint("cf_returns_retained"),
     hint("cf_consumed"),
     hint("analyzer_noreturn"),
@@ -249,6 +266,11 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("availability"),
     rule("suppress", AttributeMeaning::Hint, vendor | scope_bit(Namespace::Gsl),
          anything, "", "dcl.attr.grammar"),
+    /* -Wdangling-gsl */
+    rule("Owner", AttributeMeaning::Hint, scope_bit(Namespace::Gsl), anything,
+         "", "dcl.attr.grammar"),
+    rule("Pointer", AttributeMeaning::Hint, scope_bit(Namespace::Gsl), anything,
+         "", "dcl.attr.grammar"),
     /* -Wthread-safety and -Wconsumed */
     hint("capability"),
     hint("reentrant_capability"),
@@ -319,8 +341,7 @@ constexpr auto rules = std::to_array<AttributeRule>({
          "ext:clang_musttail"),
     /* [impl.clang]: known from Visual Studio 2022 17.3 on, whose version only
        Windows' target has; ignored on another */
-    rule("constexpr", AttributeMeaning::MsConstexpr,
-         scope_bit(Namespace::Other),
+    rule("constexpr", AttributeMeaning::MsConstexpr, scope_bit(Namespace::Msvc),
          function | subject_bit(AttributeSubject::Statement),
          "functions and return statements", "dcl.attr.grammar"),
     /* What the code generator or a call's rules do */
@@ -399,6 +420,10 @@ constexpr auto rules = std::to_array<AttributeRule>({
          "ext:gnu_vector_size", true),
     rule("ext_vector_type", AttributeMeaning::Vector, vendor, anything, "",
          "ext:clang_ext_vector_type", true),
+    rule("matrix_type", AttributeMeaning::Matrix, vendor, anything, "",
+         "ext:clang_matrix_type", true),
+    rule("address_space", AttributeMeaning::AddressSpace, vendor, anything, "",
+         "ext:clang_address_space", true),
     rule("type_visibility", AttributeMeaning::Visibility, vendor, anything, "",
          "ext:gnu_attributes", true),
 });
@@ -511,7 +536,8 @@ Checked annotation_argument(Context &context, SyntaxElement name, uint32_t i,
    that vcc has none of; the string is required, and each further argument
    shall be a constant expression, one that depends on a template's
    parameters where that is instantiated */
-Checked annotation(Context &context, const syntax::SyntaxAttribute &a)
+Checked annotation(Context &context, const syntax::SyntaxAttribute &a,
+                   AttributeSubject subject)
 {
     const char *written = context.annotation_name(a.name);
     ScratchFrame<SyntaxElement> items(context.scratch);
@@ -549,13 +575,16 @@ Checked annotation(Context &context, const syntax::SyntaxAttribute &a)
         }
         MemberAssertion kept{.condition = *analysed,
                              .written = SyntaxRef(a.arguments).index().index()};
-        if (context.scope().kind() == ScopeKind::Class)
+        Context::StatementAssertion waits{
+            .condition = kept.condition, .written = kept.written, .at = at};
+        if (subject == AttributeSubject::Class)
+            context.class_head_assertions.append(waits);
+        else if (context.scope().kind() == ScopeKind::Class)
             context.keep_static_assert(at, kept);
-        else if (context.scope().is_block())
-            context.statement_assertions.append({.condition = kept.condition,
-                                                 .written = kept.written,
-                                                 .at = at});
-        else
+        else if (context.scope().is_block()) {
+            waits.written = context.kept_syntax(a.arguments).index().index();
+            context.statement_assertions.append(waits);
+        } else
             failed.add(context.not_yet(items[i], "ext:gnu_attributes",
                                        "a dependent argument of this "
                                        "declaration's annotate attribute"));
@@ -609,6 +638,45 @@ Checked object_size_parameter(Context &context,
     return done;
 }
 
+/* [ext:gnu_attributes]: the priority of an init_priority, a constructor or
+   a destructor attribute (`named`), any integral constant expression */
+Analysed<uint32_t> written_priority(Context &context, SyntaxElement written,
+                                    const char *named)
+{
+    auto value = ExpressionRules(context).expression(written);
+    if (!value)
+        return value.failure();
+    if (value->is_type_dependent() || value->is_value_dependent())
+        return context.not_yet(written, "ext:gnu_attributes",
+                               "a dependent priority of an attribute");
+    if (!value->type().is_integral() &&
+        !value->type().is_unscoped_enumeration())
+        return context.ill_formed(written, "ext:gnu_attributes",
+                                  "'{}' attribute requires an integer constant",
+                                  named);
+    InitializationRules conversion(context,
+                                   {.kind = InitializedEntity::Kind::Argument,
+                                    .written = {},
+                                    .place = context.location(written)});
+    auto converted = conversion.converted_constant(
+        Type::fundamental(FundamentalType::LongLongInt), *value, "priority");
+    if (!converted)
+        return converted.failure();
+    if (!*converted)
+        return context.ill_formed(written, "ext:gnu_attributes",
+                                  "'{}' attribute requires an integer constant",
+                                  named);
+    auto priority = static_cast<int64_t>((**converted).low);
+    if (priority < INT32_MIN || priority > UINT32_MAX)
+        return context.ill_formed(
+            written, "ext:gnu_attributes",
+            "integer constant expression evaluates to value {} that cannot be "
+            "represented in a 32-bit unsigned integer type",
+            ModelInteger{.value = static_cast<uint64_t>(priority),
+                         .is_signed = true});
+    return static_cast<uint32_t>(priority);
+}
+
 /* [ext:gnu_attributes]: init_priority(N), 101 to 65535 (libc++'s own, in
    a system header, below) */
 Checked initialization_priority(Context &context,
@@ -616,12 +684,14 @@ Checked initialization_priority(Context &context,
                                 AttributeEffects &effects)
 {
     SyntaxElement only = syntax::attribute_only_argument(a.arguments);
-    if (!only || !only.is_token() ||
-        context.literal_kind(only) != LiteralKind::IntegerLiteral)
+    if (!only)
         return context.not_yet(a.name, "ext:gnu_attributes",
                                "an init_priority of this argument");
-    uint64_t priority = context.integer_literal_value(only);
-    if (priority > 65535)
+    auto written = written_priority(context, only, "init_priority");
+    if (!written)
+        return written.failure();
+    uint32_t priority = *written;
+    if (priority > UINT16_MAX)
         return context.ill_formed(only, "ext:gnu_attributes",
                                   "'init_priority' attribute requires integer "
                                   "constant between 0 and 65535 inclusive");
@@ -637,21 +707,21 @@ Checked initialization_priority(Context &context,
 }
 
 /* [ext:gnu_attributes] constructor or destructor, alone or with a
-   priority: "integer constant between 0 and 65535 inclusive" */
+   priority ([impl.clang]: any from 65535 on, a negative one too, is as
+   without one) */
 Checked at_start_or_exit(Context &context, const syntax::SyntaxAttribute &a,
                          AttributeMeaning meaning, AttributeEffects &effects)
 {
     SyntaxElement only = syntax::attribute_only_argument(a.arguments);
     if (only) {
-        uint64_t priority = UINT64_MAX;
-        if (only.is_token() &&
-            context.literal_kind(only) == LiteralKind::IntegerLiteral)
-            priority = context.integer_literal_value(only);
-        if (priority > 65535)
-            return context.not_yet(a.name, "ext:gnu_attributes",
-                                   "a constructor or destructor attribute "
-                                   "with this priority");
-        effects.symbol.priority = static_cast<uint16_t>(priority);
+        const char *named = "destructor";
+        if (meaning == AttributeMeaning::Constructor)
+            named = "constructor";
+        auto priority = written_priority(context, only, named);
+        if (!priority)
+            return priority.failure();
+        if (*priority < UINT16_MAX)
+            effects.symbol.priority = static_cast<uint16_t>(*priority);
     }
     if (meaning == AttributeMeaning::Constructor)
         effects.symbol.before_main = true;
@@ -930,6 +1000,42 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
             .extended = context.attribute_token(a).names("ext_vector_type")};
         return done;
     }
+    case AttributeMeaning::Matrix: {
+        if (effects.vector.at)
+            return context.not_yet(a.name, "ext:clang_matrix_type",
+                                   "a second type-making attribute");
+        /* (reported, it makes no type: no size) */
+        effects.vector.at = a.name;
+        if (!context.matrix_enabled()) {
+            Failed failed =
+                context.ill_formed(a.name, "ext:clang_matrix_type",
+                                   "matrix types extension is disabled. "
+                                   "Pass -fenable-matrix to enable it");
+            if (context.is_trapping())
+                return failed;
+            return done;
+        }
+        ScratchFrame<SyntaxElement> items(context.scratch);
+        syntax::attribute_argument_items(a.arguments, &items);
+        if (items.size() != 2)
+            return context.ill_formed(a.name, "ext:clang_matrix_type",
+                                      "'matrix_type' attribute requires "
+                                      "exactly 2 arguments");
+        effects.vector = {.columns = items[1], .at = a.name, .size = items[0]};
+        return done;
+    }
+    case AttributeMeaning::AddressSpace: {
+        SyntaxElement number = syntax::attribute_only_argument(a.arguments);
+        if (!number)
+            return context.ill_formed(a.name, r.subclause,
+                                      "'address_space' attribute takes one "
+                                      "argument");
+        if (effects.space.at)
+            return context.not_yet(a.name, r.subclause,
+                                   "a second address_space attribute");
+        effects.space = {.at = a.name, .number = number};
+        return done;
+    }
     default:
         break;
     }
@@ -1075,6 +1181,11 @@ Checked microsoft_attribute(Context &context, const syntax::SyntaxAttribute &a,
         token.names("process"))
         return done;
     /* of the Microsoft layout and its sections alone */
+    if (token.names("empty_bases") && context.microsoft_layout() && here &&
+        subject == AttributeSubject::Class) {
+        effects->symbol.empty_bases = true;
+        return done;
+    }
     bool layout = token.names("empty_bases") || token.names("layout_version") ||
                   token.names("code_seg");
     if (layout && !context.is_windows())
@@ -1108,6 +1219,14 @@ Checked microsoft_attribute(Context &context, const syntax::SyntaxAttribute &a,
     return done;
 }
 
+/* [ext:microsoft_calling_convention]: `a` is __ptr32, where a pointer can be
+   of 4 bytes */
+static bool narrows_pointer(Context &context, const syntax::SyntaxAttribute &a)
+{
+    return !a.other && context.has_narrow_pointers() &&
+           context.spells(a.name, "__ptr32");
+}
+
 Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
                   AttributeSubject subject,
                   Optional<AttributeEffects &> effects)
@@ -1127,6 +1246,14 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     /* (the parser keeps a calling convention in a declarator as a GNU
        specifier of its own) */
     if (is_convention_or_nullability(a.name)) {
+        /* (a parameter's are asked for again, once its pointer has taken
+           it) */
+        if (effects && narrows_pointer(context, a) &&
+            (effects->narrow ||
+             (subject == AttributeSubject::Type && effects->sizes_only))) {
+            effects->narrow = true;
+            return done;
+        }
         auto convention = calling_convention(context, a.name);
         if (!convention)
             return convention.failure();
@@ -1155,12 +1282,15 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         return context.not_yet(a.name, "dcl.attr.grammar", what.text());
     }
     const AttributeRule &r = *found;
-    /* (a ptr-operator's: a parameter's pass_object_size alone) */
+    /* (a ptr-operator's: a parameter's pass_object_size alone; those a
+       lambda-expression's operator() takes) */
     bool taken =
         effects &&
         (!effects->sizes_only ||
          r.meaning == AttributeMeaning::PassObjectSize ||
          r.meaning == AttributeMeaning::Cleanup ||
+         r.meaning == AttributeMeaning::DiagnoseIf ||
+         r.meaning == AttributeMeaning::AddressSpace ||
          (r.meaning == AttributeMeaning::Target && effects->passes_target));
     /* [dcl.attr.grammar]/5: "If an attribute-specifier-seq that
        appertains to some entity or statement contains an attribute ...
@@ -1218,9 +1348,11 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
                                       "'msvc::constexpr' attribute only "
                                       "applies to {}",
                                       r.applies_to);
-        if (!context.is_windows())
-            return done;
-        break;
+        /* (a call of one in a constant expression is refused as any
+           function's that is not constexpr) */
+        if (effects)
+            effects->microsoft_constexpr = a.name;
+        return done;
     case AttributeMeaning::Visibility:
         return visibility(context, a, subject, effects);
     case AttributeMeaning::NoDebug:
@@ -1228,7 +1360,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
             effects->symbol.no_debug.asked = true;
         return done;
     case AttributeMeaning::Annotate:
-        return annotation(context, a);
+        return annotation(context, a, subject);
     case AttributeMeaning::InternalLinkage:
         if (a.arguments && syntax::attribute_only_argument(a.arguments))
             return context.ill_formed(a.name, r.subclause,
@@ -1266,8 +1398,11 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
             return effect(context, a, r, *effects);
         break;
     case AttributeMeaning::VtableSigning:
-        if (effects && subject == AttributeSubject::Class)
-            effects->signs_vtable = a.name;
+        if (effects && subject == AttributeSubject::Class) {
+            effects->signs_vtable_again =
+                static_cast<bool>(effects->symbol.signs_vtable);
+            effects->symbol.signs_vtable = context.location(a.name);
+        }
         return vtable_signing(context, a);
     /* (Microsoft's calls destroy every parameter where they are defined) */
     case AttributeMeaning::TrivialAbi:
@@ -1277,7 +1412,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     /* [impl.clang]: "unknown attribute 'no_unique_address' ignored" with
        Microsoft's layout, whose own is msvc::no_unique_address */
     case AttributeMeaning::NoUniqueAddress:
-        if (context.is_windows())
+        if (context.microsoft_layout() == (r.scopes == standard))
             return done;
         if (taken)
             return effect(context, a, r, *effects);
@@ -1301,6 +1436,8 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Packed:
     case AttributeMeaning::Mode:
     case AttributeMeaning::Vector:
+    case AttributeMeaning::Matrix:
+    case AttributeMeaning::AddressSpace:
     case AttributeMeaning::InitPriority:
     case AttributeMeaning::PassObjectSize:
     case AttributeMeaning::DiagnoseIf:
@@ -1317,6 +1454,9 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
        members' names (the namespace's name is), but is one of the tags of
        their types */
     case AttributeMeaning::UsingIfExists:
+        if (effects && effects->of_using_declarator)
+            return effect(context, a, r, *effects);
+        return misplaced(context, a, r, named.text(), subject);
     case AttributeMeaning::AbiTag:
         if (taken)
             return effect(context, a, r, *effects);
@@ -1361,14 +1501,47 @@ struct FindNoreturn {
     }
 };
 
-struct FindVectorSize {
+bool makes_type(const AttributeRule &rule)
+{
+    return rule.meaning == AttributeMeaning::Vector ||
+           rule.meaning == AttributeMeaning::Matrix ||
+           rule.meaning == AttributeMeaning::AddressSpace;
+}
+
+struct FindThread {
+    Context &context;
+    SyntaxElement found{};
+
+    void operator()(const syntax::SyntaxAttribute &a)
+    {
+        if (a.declspec && !a.other &&
+            context.attribute_token(a).names("thread"))
+            found = a.name;
+    }
+};
+
+struct FindMadeType {
     Context &context;
     bool found = false;
 
     void operator()(const syntax::SyntaxAttribute &a)
     {
         auto rule = attribute_rule(context, a);
-        found = found || (rule && rule->meaning == AttributeMeaning::Vector);
+        found =
+            found || (rule && makes_type(*rule)) || narrows_pointer(context, a);
+    }
+};
+
+struct TakeMadeType {
+    Context &context;
+    AttributeEffects &effects;
+    Failures failed;
+
+    void operator()(const syntax::SyntaxAttribute &a)
+    {
+        auto rule = attribute_rule(context, a);
+        if (rule && makes_type(*rule))
+            failed.add(effect(context, a, *rule, effects));
     }
 };
 
@@ -1393,16 +1566,33 @@ bool has_nonnull(Context &context, SyntaxElement seq)
     return find.found;
 }
 
-bool has_vector_size(Context &context, SyntaxElement seq)
+bool makes_type(Context &context, SyntaxElement seq)
 {
-    FindVectorSize find{.context = context};
+    FindMadeType find{.context = context};
     syntax::each_attribute(seq, find);
     return find.found;
+}
+
+Checked type_making_attributes(Context &context, SyntaxElement seq,
+                               AttributeEffects &effects)
+{
+    TakeMadeType take{.context = context, .effects = effects, .failed = {}};
+    syntax::each_attribute(seq, take);
+    if (take.failed)
+        return take.failed.failed();
+    return done;
 }
 
 NoreturnAttribute noreturn_attribute(Context &context, SyntaxElement seq)
 {
     FindNoreturn find{.context = context};
+    syntax::each_attribute(seq, find);
+    return find.found;
+}
+
+SyntaxElement thread_attribute(Context &context, SyntaxElement seq)
+{
+    FindThread find{.context = context};
     syntax::each_attribute(seq, find);
     return find.found;
 }
@@ -1627,6 +1817,20 @@ Checked same_abi_tag(Context &context, Declaration declared,
                                   "declaration",
                                   *asked.abi_tag);
     return done;
+}
+
+Checked same_asm_label(Context &context, Declaration declared,
+                       const SymbolAttributes &asked, Location at)
+{
+    if (!asked.asm_label || declared.where() == at)
+        return done;
+    Optional<Name> earlier = declared.symbol_attributes().asm_label;
+    if (!earlier || *earlier == *asked.asm_label)
+        return done;
+    Failed failed =
+        context.ill_formed(at, "ext:gnu_asm_labels", "conflicting asm label");
+    context.note(declared.where(), "previous declaration is here");
+    return failed;
 }
 
 } // namespace cplusplus::sema2

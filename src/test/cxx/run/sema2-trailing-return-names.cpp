@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* [dcl.fct.def.general]/8, [impl.clang]: __PRETTY_FUNCTION__ of functions with a
    trailing return type, clang's spelling: "auto" only in a lambda */
 extern "C" int puts(const char *);

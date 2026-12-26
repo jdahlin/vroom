@@ -1,5 +1,4 @@
 // std: c++20
-/* cxx-run-flags: -fsema2 */
 /* [ext:clang_atomic] the values of _Atomic objects and the atomic builtins of
    objects of at most 8 bytes, which need no libatomic (src/test/atomic has
    the wide and odd sizes).  Returns the number of the check that fails. */

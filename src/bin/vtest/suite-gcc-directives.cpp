@@ -293,10 +293,10 @@ const char *workspace_up(FixtureFrame &, DirectiveContext &c)
     return nullptr;
 }
 
-char *joined(const char *head, Array<char *> &flags)
+char *joined(const char *head, common::vector<char *> &flags)
 {
     char *text = text_dup(head);
-    for (int i = 0; i < flags.n; i++)
+    for (int i = 0; i < std::ssize(flags); i++)
         text = text_format("%s %s", text, flags[i]);
     return text;
 }
@@ -326,12 +326,12 @@ char *judge_directives(void *, const Instance &instance)
             return text_format("%s: cannot write %s", c->name, path);
         fputs(c->source, f);
         fclose(f);
-        Array<char *> flags;
+        common::vector<char *> flags;
         bool present = false;
         const char *why = dg_legacy_options(path, "0", &flags, &present);
         if (why)
             actual = text_dup("refused");
-        else if (flags.n)
+        else if (!flags.empty())
             actual = joined("flags", flags);
         else
             actual = text_dup("no flags");

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.compare.default]/3: a subobject's comparison that the definition
    of the defaulted one is the first to instantiate is usable: what its
    probes fail at is theirs */

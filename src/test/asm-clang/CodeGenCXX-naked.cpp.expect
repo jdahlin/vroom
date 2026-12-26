@@ -1,4 +1,4 @@
 clang: accept
-vcc: refused
-verdict: refused
-refused: the rules of [ext.gnu] are not implemented yet: an unrecognized GNU or __declspec attribute: __attribute__ ( ( naked ) )
+vcc: reject
+verdict: we-reject
+error: vcc does not analyse the attribute 'naked' yet [dcl.attr.grammar]

@@ -1,3 +1,4 @@
+/*% skip why=tests tcc's own -dt mode: several programs in one file */
 #include <stdio.h>
 
 int atexit(void (*function)(void));

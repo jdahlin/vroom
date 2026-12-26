@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [stmt.ranged]/1.3, [temp.dep]/2: in a member of the current
    instantiation the range-for calls begin and end members only when both
    are found, argument-dependent ones otherwise, and waits for the

@@ -60,7 +60,7 @@ VPRIV bool codegen_constraint_immediate_fits(int ch, I128 v)
 VPRIV void codegen_expression_known_bits(CodegenContext *e, uint32_t n,
                                          uint64_t *k, uint64_t *v)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     int w = 0;
     if (codegen_type_is_integer(c, x->ty)) {

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 T5: references refused until a later step */
 int x = 1;
 int &(&a) = x;                 /* [dcl.ref]/5 forbids; clang accepts */

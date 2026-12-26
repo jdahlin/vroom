@@ -74,35 +74,36 @@ char *judge_vector(void *, const Instance &instance)
     char *text = file_text(path, &length);
     if (!text)
         return text_format("cannot read %s", path);
-    Array<char *> args;
-    args.add() = text_format("--target=%s-linux-gnu", target);
-    args.add() = text_dup("-O3");
-    args.add() = text_dup("-fvir-dump");
-    args.add() = text_dup("-S");
-    args.add() = text_dup(path);
-    args.add() = text_dup("-o");
-    args.add() = text_dup(port::NULL_DEVICE);
+    common::vector<char *> args;
+    args.push_back(text_format("--target=%s-linux-gnu", target));
+    args.push_back(text_dup("-O3"));
+    args.push_back(text_dup("-fvir-dump"));
+    args.push_back(text_dup("-S"));
+    args.push_back(text_dup(path));
+    args.push_back(text_dup("-o"));
+    args.push_back(text_dup(port::NULL_DEVICE));
     Capture capture;
     capture_begin(&capture);
     char *diagnostics = nullptr;
-    int status = compile_capture(s->root, args.v, args.n, &diagnostics);
+    int status = compile_capture(s->root, args.data(),
+                                 static_cast<int>(args.size()), &diagnostics);
     char *out = nullptr, *dump = nullptr;
     size_t out_length = 0, dump_length = 0;
     capture_end(&capture, &out, &out_length, &dump, &dump_length);
     if (status)
         return text_format("%s: does not compile:\n%s", name, diagnostics);
     /* the functions found: `; NAME` starts one, a vector type in a later line marks it */
-    Array<char *> names;
-    Array<bool> vectors;
+    common::vector<char *> names;
+    common::vector<bool> vectors;
     for (char *line = dump; *line;) {
         char *end = strchr(line, '\n');
         if (end)
             *end = 0;
         if (line[0] == ';' && line[1] == ' ') {
-            names.add() = line + 2;
-            vectors.add() = false;
-        } else if (names.n && has_vector_type(line))
-            vectors[vectors.n - 1] = true;
+            names.push_back(line + 2);
+            vectors.push_back(false);
+        } else if (!names.empty() && has_vector_type(line))
+            vectors.back() = true;
         if (!end)
             break;
         line = end + 1;
@@ -124,7 +125,7 @@ char *judge_vector(void *, const Instance &instance)
             if (kind[0] != 'X')
                 function = line + 11;
             int found = -1;
-            for (int i = 0; i < names.n; i++)
+            for (int i = 0; i < std::ssize(names); i++)
                 if (!strcmp(names[i], function))
                     found = i;
             const char *why = nullptr;
@@ -162,7 +163,7 @@ int run_vector(const Host &h, const Options &o)
         "workspace", FixtureSuite);
     char *directory = text_format("%s/src/test/vectorize", h.source_root);
     const std::array<const char *, 1> suffixes = {".c"};
-    Array<char *> files;
+    common::vector<char *> files;
     files_below(directory, suffixes.data(), 1, &files);
     for (char *file : files)
         collector.test(file)

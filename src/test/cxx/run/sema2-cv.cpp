@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-units: sema2-cv-other.cpp sema2-cv-another.cpp */
 /* sema2: [dcl.type.cv] cv-qualified variables and returns.  A const
    variable of namespace scope has internal linkage ([basic.link]/3.2):

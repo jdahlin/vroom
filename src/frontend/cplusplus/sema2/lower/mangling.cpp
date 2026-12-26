@@ -14,6 +14,7 @@
 #include "../model/type-trait.h"
 
 #include "common/fail.h"
+#include "common/keep-extremum.h"
 #include "frontend/cplusplus/print.h"
 
 #include <array>
@@ -421,7 +422,7 @@ void Mangler::closure_type_name(Closure closure)
         OwnedBuffer written;
         print(written.get(), "$_",
               static_cast<unsigned long long>(
-                  unit_local_number(context, closure.type())));
+                  context.unit_number(closure.type())));
         writer.source_name(written.data(), written.size());
         return;
     }
@@ -746,6 +747,8 @@ void Mangler::requires_clause(Optional<Expression> trailing, Function of)
     Restore<Optional<Class>> within(clause_class, none_value);
     if (auto owner = of.scope().owner())
         clause_class = owner->as_class();
+    /* (a class template's member's names its own parameters) */
+    Restore<Optional<Function>> own(signature_of, of);
     writer.write(itanium::Terminal::QRequiresClause);
     expression(*trailing);
 }
@@ -972,7 +975,9 @@ bool Mangler::takes_parameters_of(Template parameter,
         TemplateParameter a = parameter.parameter(i);
         TemplateParameter b = given.parameter(i);
         if (a.kind != b.kind || a.pack != b.pack ||
-            (a.kind == TemplateParameterKind::NonType && a.type != b.type))
+            (a.kind == TemplateParameterKind::NonType &&
+             equivalent(context, context.bound_type(a.type),
+                        context.bound_type(b.type)) != Equivalence::Same))
             return false;
         if (!same_constraint(constraint_of(a), constraint_of(b)))
             return false;
@@ -991,6 +996,21 @@ bool Mangler::takes_parameters_of(Template parameter,
    one, each Tp before it of a pack */
 void Mangler::template_param_decl(const TemplateParameter &parameter)
 {
+    /* (each parameter that the expansion of a pack made) */
+    if (parameter.expanded) {
+        for (TemplateArgument element :
+             context.specialization(*parameter.expanded).arguments()) {
+            TemplateParameter one = parameter;
+            one.expanded = none_value;
+            one.pack = false;
+            if (parameter.kind == TemplateParameterKind::NonType)
+                one.type = element.type;
+            else
+                one.template_ = element.template_index();
+            template_param_decl(one);
+        }
+        return;
+    }
     if (parameter.pack)
         writer.write(itanium::Terminal::TpPackParameterDecl);
     switch (parameter.kind) {
@@ -1167,8 +1187,9 @@ void Mangler::template_args(Specialization specialization,
                   !context.elements(argument).argument_count())))
                 template_param_decl(parameter);
             if (parameter.kind == TemplateParameterKind::Template &&
-                !takes_parameters_of(context.parameter_template(parameter),
-                                     argument))
+                (parameter.expanded ||
+                 !takes_parameters_of(context.parameter_template(parameter),
+                                      argument)))
                 template_param_decl(parameter);
         }
         template_arg(specialization.argument(i),
@@ -1779,9 +1800,12 @@ void Mangler::find_derived_tags(Declaration entity, Optional<Function> local_to)
     }
     if (!of || of->is_void())
         return;
+    /* (a template's own variable of a type to deduce has none yet) */
+    if (!of->as_array() && of->unqualified().is_undeduced())
+        return;
     Restore<bool> finding(finding_tags, true);
     Restore<bool> unit(names_unit_local);
-    size_t bytes = out->n;
+    size_t bytes = writer.written();
     uint32_t seen = candidates.size();
     size_t used = written_tags.used.size();
     size_t spelled = written_tags.spelled.size();
@@ -1789,7 +1813,7 @@ void Mangler::find_derived_tags(Declaration entity, Optional<Function> local_to)
     OwnedArray<Name> of_type;
     for (size_t i = used; i < written_tags.used.size(); i++)
         of_type.append_unique(written_tags.used[i]);
-    out->n = bytes;
+    writer.rewind(bytes);
     candidates.truncate(seen);
     written_tags.truncate(used, spelled);
     if (of_type.empty())
@@ -1800,7 +1824,7 @@ void Mangler::find_derived_tags(Declaration entity, Optional<Function> local_to)
     } else {
         encoding_with_tags(entity);
     }
-    out->n = bytes;
+    writer.rewind(bytes);
     candidates.truncate(seen);
     type_tagged = true;
     derived_tags.clear();
@@ -2029,7 +2053,7 @@ void Mangler::unnamed_type_name(Declaration entity)
         /* (`$_` and at most ten digits) */
         std::array<char, 16> spelled{'$', '_'};
         size_t length = 2;
-        uint32_t number = unit_local_number(context, entity);
+        uint32_t number = context.unit_number(entity);
         uint32_t scale = 1;
         while (number / scale >= 10)
             scale *= 10;
@@ -2244,6 +2268,9 @@ static itanium::Builtin builtin(FundamentalType which)
         return itanium::Builtin::Float16;
     case FundamentalType::Bfloat16:
         return itanium::Builtin::Bfloat16;
+    /* [ext:clang_float16] */
+    case FundamentalType::Fp16:
+        return itanium::Builtin::Fp16;
     /* [ext:gnu_float128] */
     case FundamentalType::Float128:
         return itanium::Builtin::Float128;
@@ -2653,6 +2680,12 @@ void Mangler::cv_qualifiers(CvQualifiers cv)
 {
     /* [abi:mangle.qualified-type]: a vendor extended qualifier precedes
        the CV-qualifiers ([ext:microsoft_unaligned], clang's name) */
+    if (cv.space) {
+        std::array<char, 8> name{};
+        snprintf(name.data(), name.size(), "AS%d", cv.space - 1);
+        writer.write(itanium::Terminal::UVendorQualifier);
+        writer.source_name(name.data());
+    }
     if (cv.unaligned_) {
         writer.write(itanium::Terminal::UVendorQualifier);
         writer.source_name("__unaligned");

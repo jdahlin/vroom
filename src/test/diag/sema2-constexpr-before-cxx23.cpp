@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* what a constexpr function may not be before C++23 (P2448R2, P2242R3), on the lines of clang; cxx/run/sema2-constexpr-without-constant-result.cpp has the same in C++23 */
 struct N {
     N();

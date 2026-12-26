@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: a defaulted comparison whose definition is ill-formed is an error
    where it is first used, and none unused, on clang's lines */
 struct Void {

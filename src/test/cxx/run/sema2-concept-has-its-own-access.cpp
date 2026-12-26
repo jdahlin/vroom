@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.access]/1, [temp.constr.atomic]/3: a concept asked for in a member or a
    friend uses no private name of the class, and is not satisfied there and
    refuted elsewhere; [impl.clang]: of a class being defined it finds the

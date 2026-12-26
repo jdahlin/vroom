@@ -1,4 +1,3 @@
 gcc: accept
-vcc: refused
-verdict: refused
-refused: cannot compile function 'f': VIR: inline asm: a vector output of this type, or of asm goto
+vcc: accept
+verdict: agree

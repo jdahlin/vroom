@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.bit]: bit-fields ill-formed; clang's messages */
 struct S {
     int neg : -1;              /* negative width */

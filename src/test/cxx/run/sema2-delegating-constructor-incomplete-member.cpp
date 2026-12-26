@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.base.init]/6, /12: a delegating constructor makes no subobject, so
    their destructors are not defined for it */
 static int released;

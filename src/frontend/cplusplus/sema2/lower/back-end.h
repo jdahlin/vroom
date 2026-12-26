@@ -24,7 +24,7 @@
 
 namespace cc
 {
-struct Context;
+struct Unit;
 } // namespace cc
 
 namespace cplusplus::sema2
@@ -56,6 +56,8 @@ struct StoredAddress {
     uint32_t offset;
     Symbol symbol;
     int64_t addend;
+    /* four bytes, from where the image is loaded (Windows) */
+    bool in_image = false;
 };
 
 /* an object's bytes as they are made, zeros at first, and the addresses
@@ -77,9 +79,19 @@ struct ObjectData {
         addresses.append(
             {.offset = offset, .symbol = symbol, .addend = addend});
     }
+    /* the address in the image, in four bytes */
+    void store_image_address(uint32_t offset, Symbol symbol)
+    {
+        addresses.append({.offset = offset,
+                          .symbol = symbol,
+                          .addend = 0,
+                          .in_image = true});
+    }
 
     OwnedArray<uint8_t> bytes;
     OwnedArray<StoredAddress> addresses;
+    /* (Windows) what the eight bytes before the object hold the address of */
+    Optional<Symbol> before;
 };
 
 /* a variable's symbol: global ([basic.link]/4), local to the object
@@ -131,12 +143,10 @@ constexpr bool is_vague(ObjectLinkage linkage)
 class BackEnd final : public codegen::gen::LaneTables
 {
   public:
-    explicit BackEnd(cc::Context &unit) : unit(unit)
+    explicit BackEnd(cc::Unit &unit) : unit(unit)
     {
     }
     vir::Target target() const;
-    /* the operating system is Linux */
-    bool linux_target() const;
     bool has_popcount(Symbol function);
     /* the widest vector register the function uses, and the widest with
        integer instructions, in bytes (x86-64: 0 without SSE2) */
@@ -187,8 +197,15 @@ class BackEnd final : public codegen::gen::LaneTables
                     Symbol function);
     bool windows() const;
     /* [basic.stc.thread]: the run-time support of thread_local variables is
-       the Itanium ABI's, not Windows' or Darwin's */
+       the Itanium ABI's, not Windows' */
     bool thread_runtime() const;
+    /* [impl.clang] ... on Darwin: a thread_local variable of external
+       linkage is known to other units by its wrapper alone, the destructors
+       are registered with dyld, and the wrappers keep the registers of
+       cxx_fast_tlscc */
+    bool hides_thread_objects() const;
+    const char *thread_exit_function() const;
+    void thread_wrapper(Symbol function);
     /* [basic.stc.thread]: the address of this thread's `object`, `defined`
        here or in another translation unit */
     codegen::gen::Value thread_address(Symbol object, bool defined,
@@ -196,8 +213,7 @@ class BackEnd final : public codegen::gen::LaneTables
     /* -frtti (clang's default): type_info objects, which the virtual
        tables point to ([abi:rtti]) */
     bool rtti() const;
-    /* [except]: exceptions unwind through this unit's functions (the
-       Itanium C++ ABI's; Microsoft's are not lowered) */
+    /* [except]: exceptions unwind through this unit's functions */
     bool exceptions() const;
     /* -fno-exceptions: nothing throws into a try block of this unit */
     bool no_exceptions() const;
@@ -220,6 +236,11 @@ class BackEnd final : public codegen::gen::LaneTables
     /* a function of external linkage defined in another translation unit
        ([basic.link]/2.1) */
     Symbol declared_function(const char *name, size_t length);
+    /* the C library's function `name`, by the name it has on the target */
+    Symbol library_function(std::string_view name);
+    /* [ext:gnu_asm_labels]: `name` is the object file's, as it is: without
+       the underscore Apple's names begin with */
+    void assembler_name(Symbol symbol, std::string_view name);
     /* [dcl.inline]/6: an inline function of external linkage defined in
        this unit, as in every unit that uses it: weak, in a COMDAT group of
        its own ([abi:vague]) */
@@ -252,6 +273,9 @@ class BackEnd final : public codegen::gen::LaneTables
                       const OwnedArray<AssemblyOperand> &operands,
                       const OwnedArray<CheckedSpan<const char>> &clobbers,
                       const OwnedArray<uint32_t> &labels);
+    /* a memory operand at `address` is printed without a register */
+    bool asm_address_is_direct(const codegen::gen::FunctionBuilder &b,
+                               codegen::gen::Value address, bool names_r12);
     /* [dcl.asm]: assembled with the translation unit */
     void file_assembly(CheckedSpan<const char> text);
     /* the function's result is a 32-bit integer: the ABI leaves the upper
@@ -349,13 +373,14 @@ class BackEnd final : public codegen::gen::LaneTables
   private:
     friend class DebugInformation;
     void raw_data(uint32_t symbol, CheckedSpan<const uint8_t> bytes,
-                  CheckedSpan<const StoredAddress> addresses);
+                  CheckedSpan<const StoredAddress> addresses,
+                  Optional<Symbol> before = none_value);
     struct ConstantWords {
         std::array<uint32_t, 16> words{};
         uint32_t count = 0;
         uint32_t symbol = 0;
     };
-    cc::Context &unit;
+    cc::Unit &unit;
     OwnedArray<ConstantWords> constant_vectors;
     /* raw_data's, for the unit to copy */
     OwnedArray<cc::RawRelocation> relocations;

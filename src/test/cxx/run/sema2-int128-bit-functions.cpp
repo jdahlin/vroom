@@ -1,5 +1,4 @@
 // std: c++20
-/* cxx-run-flags: -fsema2 */
 /* [impl.clang] the bit, rotation and alignment builtins of __int128 */
 extern "C" int printf(const char*, ...);
 typedef unsigned __int128 U; typedef __int128 I;

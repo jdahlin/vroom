@@ -116,7 +116,10 @@ class StatementRules
                                          const syntax::LabelKind &parts);
     Analysed<Statement> goto_statement(syntax::Jump written);
     Analysed<Statement> assembly_statement(GnuAsmStatement written);
-    Analysed<Expression> assembly_operand(const AssemblyPart &part);
+    /* before: the statement's operands in front of it */
+    Analysed<Expression>
+    assembly_operand(const AssemblyPart &part,
+                     const ScratchFrame<AssemblyPart> &before);
     Analysed<Statement> computed_goto(GnuComputedGoto written);
     Analysed<Statement> local_labels(GnuLocalLabelDeclaration written);
     /* [stmt.jump] */
@@ -135,12 +138,14 @@ class StatementRules
     /* [stmt.select] */
     Analysed<Statement> selection_statement(SelectionStatement written);
     Analysed<Statement> substatement(SyntaxElement written,
-                                     ScopeEntry entry = ScopeEntry::Free);
+                                     ScopeEntry entry = ScopeEntry::Free,
+                                     BlockNumber number = BlockNumber::Next);
     Analysed<Statement> consteval_if(SelectionStatement written,
                                      const syntax::SelectionParts &parts);
     Analysed<Statement> switch_statement(SelectionStatement written,
                                          syntax::SelectionParts parts);
     Analysed<Statement> labeled_statement(LabeledStatement written);
+    Analysed<Statement> labeled_by(LabeledStatement written);
     Checked nothing_left(Location at);
     /* [dcl.attr.grammar]/5: the attributes that appertain to a statement */
     Analysed<Statement> attributed_statement(AttributedStatement written);
@@ -150,7 +155,8 @@ class StatementRules
     Checked case_fits(Location at, Expression value, Type switch_type);
     /* [stmt.iter] */
     Analysed<Statement> iteration_statement(IterationStatement written);
-    Analysed<Statement> loop_body(SyntaxElement written);
+    Analysed<Statement> loop_body(SyntaxElement written,
+                                  BlockNumber number = BlockNumber::Next);
     Failed without_condition(SyntaxElement condition, SyntaxElement body,
                              Failed failed);
     Failed without_range(ForRangeDeclaration declaration, SyntaxElement body,

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.local]/1: the injected-class-name used as a template-name is its
    own class template, whatever other template of the name the namespace
    or its inline namespaces declare */

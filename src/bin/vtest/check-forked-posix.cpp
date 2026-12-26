@@ -101,12 +101,12 @@ void child_finish(Pool *pool, const Child &child, int status)
 
 void run_isolated(Pool *pool, int width)
 {
-    Array<Child> running;
+    common::vector<Child> running;
     int next = 0, live = 0;
     bool stopped =
         false; /* -x: after the first failure nothing more is started, what runs is drained */
-    while ((next < pool->picked.n && !stopped) || live) {
-        while (next < pool->picked.n && live < width && !stopped) {
+    while ((next < std::ssize(pool->picked) && !stopped) || live) {
+        while (next < std::ssize(pool->picked) && live < width && !stopped) {
             Child child = {};
             if (!child_start(pool->cases, pool, next, &child)) {
                 pool->verdicts[next].why = text_dup("fork failed");
@@ -117,7 +117,7 @@ void run_isolated(Pool *pool, int width)
                     stopped = true;
                 continue;
             }
-            running.add() = child;
+            running.push_back(child);
             live++;
             next++;
         }
@@ -139,15 +139,15 @@ void run_isolated(Pool *pool, int width)
             usleep(2000);
             continue;
         }
-        for (int i = 0; i < running.n; i++)
+        for (int i = 0; i < std::ssize(running); i++)
             if (running[i].pid == done) {
                 child_finish(pool, running[i], status);
                 if (pool->first && pool->verdicts[running[i].slot].why &&
                     verdict_is_failure(pool->verdicts[running[i].slot].why) &&
                     pool_failure_reached(pool))
                     stopped = true;
-                running[i] = running[running.n - 1];
-                running.n--;
+                running[i] = running.back();
+                running.pop_back();
                 live--;
                 break;
             }
@@ -266,7 +266,7 @@ char *fault_evidence(const SharedState *shared, int worker_id)
                               int verdict_fd, int journal_fd)
 {
     CheckCases *c = pool->cases;
-    int total = pool->picked.n;
+    int total = static_cast<int>(pool->picked.size());
     worker_fault_handlers_install(shared, worker_id);
     for (;;) {
         if (shared->stop.load(std::memory_order_relaxed))
@@ -355,7 +355,7 @@ bool worker_read_verdicts(Pool *pool, int fd)
         pos += sizeof rec;
         if (pos + rec.length > n)
             break;
-        if (rec.slot >= 0 && rec.slot < pool->picked.n) {
+        if (rec.slot >= 0 && rec.slot < std::ssize(pool->picked)) {
             pool->verdicts[rec.slot].judged = true;
             pool->verdicts[rec.slot].milliseconds = rec.milliseconds;
             if (rec.failed) {
@@ -400,12 +400,12 @@ void worker_save_journal(const Pool *pool, int worker_id, int gen,
 
 void run_forked(Pool *pool, int width)
 {
-    if (pool->isolate || width <= 0 || pool->picked.n <= 1) {
+    if (pool->isolate || width <= 0 || std::ssize(pool->picked) <= 1) {
         run_isolated(pool, std::max(width, 1));
         return;
     }
     width = std::min(width, max_workers);
-    width = std::min(width, pool->picked.n);
+    width = std::min(width, static_cast<int>(pool->picked.size()));
     void *mem = mmap(nullptr, sizeof(SharedState), PROT_READ | PROT_WRITE,
                      MAP_SHARED | MAP_ANONYMOUS, -1, 0);
     if (mem == MAP_FAILED) {
@@ -413,12 +413,12 @@ void run_forked(Pool *pool, int width)
         return;
     }
     auto *shared = static_cast<SharedState *>(mem);
-    size_t slots = static_cast<size_t>(pool->picked.n) * sizeof(int);
+    size_t slots = pool->picked.size() * sizeof(int);
     void *who = mmap(nullptr, slots, PROT_READ | PROT_WRITE,
                      MAP_SHARED | MAP_ANONYMOUS, -1, 0);
     if (who != MAP_FAILED) {
         pool->started_by = static_cast<int *>(who);
-        for (int i = 0; i < pool->picked.n; i++)
+        for (int i = 0; i < std::ssize(pool->picked); i++)
             pool->started_by[i] = -1;
     }
     shared->next.store(0, std::memory_order_relaxed);
@@ -503,7 +503,7 @@ void run_forked(Pool *pool, int width)
             if (crashed) {
                 int slot = shared->current_slot[static_cast<size_t>(i)].load(
                     std::memory_order_acquire);
-                if (slot >= 0 && slot < pool->picked.n &&
+                if (slot >= 0 && slot < std::ssize(pool->picked) &&
                     !pool->verdicts[slot].judged) {
                     pool->verdicts[slot].judged = true;
                     pool->verdicts[slot].evidence = fault_evidence(shared, i);
@@ -532,7 +532,8 @@ void run_forked(Pool *pool, int width)
             close(w.verdict_fd);
             close(w.journal_fd);
             if (crashed && !shared->stop.load(std::memory_order_relaxed) &&
-                shared->next.load(std::memory_order_relaxed) < pool->picked.n) {
+                shared->next.load(std::memory_order_relaxed) <
+                    std::ssize(pool->picked)) {
                 w.gen++;
                 timed_out[static_cast<size_t>(i)] = false;
                 shared->fault[static_cast<size_t>(i)].signal.store(
@@ -544,7 +545,7 @@ void run_forked(Pool *pool, int width)
         }
     }
     if (pool->started_by) {
-        for (int i = 0; i < pool->picked.n; i++)
+        for (int i = 0; i < std::ssize(pool->picked); i++)
             pool->verdicts[i].worker = pool->started_by[i];
         munmap(pool->started_by, slots);
         pool->started_by = nullptr;

@@ -12,6 +12,7 @@
  */
 #include "port/file-chunk.h"
 #include "common/attributes.h"
+#include <atomic>
 #include <direct.h>
 #include <stdarg.h>
 #include <errno.h>
@@ -460,12 +461,12 @@ inline void dir_scan_close(DirScan *scan)
 /* A scratch file nothing else sees, as the POSIX host's: a file of the temporary directory, removed at the close. */
 inline int file_temporary(const char *name, char *path, size_t cap)
 {
-    static long counter;
+    static std::atomic<long> counter;
     char directory[MAX_PATH];
 
     if (!GetTempPathA(sizeof directory, directory))
         return -1;
-    long n = InterlockedIncrement(&counter);
+    long n = ++counter;
     snprintf(path, cap, "%svtest-%lu-%ld-%s", directory, GetCurrentProcessId(),
              n, name);
     return _open(path, _O_RDWR | _O_CREAT | _O_TRUNC | _O_BINARY | _O_NOINHERIT,

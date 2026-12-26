@@ -6,6 +6,7 @@
 #include <bit>
 #include "builtin-signatures.h"
 #include "constant-expression.h"
+#include "../class/special-members.h"
 #include "../overload/user-conversion.h"
 #include "../template/templates.h"
 
@@ -377,7 +378,7 @@ Analysed<Type> BuiltinSignatures::object_pointer()
                             "member");
         /* [impl.clang]: of a class that is not trivially copyable, only a
            whole object a variable is */
-        if ((of->has_nontrivial_copy() || of->has_nontrivial_destructor()) &&
+        if (!SpecialMemberRules(context).is_trivially_copyable(*of) &&
             !is_address_of_variable(context, arguments[0], *object))
             return wrong(0, "a pointer to a trivially-copyable type");
     }

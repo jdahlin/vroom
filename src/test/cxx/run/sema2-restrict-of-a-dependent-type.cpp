@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:gnu_restrict]: __restrict of a template's parameter is checked once
    the type is known: a pointer or a reference has it, another type is a
    substitution failure in a signature ([temp.deduct]/8) */

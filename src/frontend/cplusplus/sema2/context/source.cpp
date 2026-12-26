@@ -1,6 +1,7 @@
 /*
  * source.cpp: the translation unit as written: the lexer's answers.
  */
+#include "common/format.h"
 #include "source.h"
 #include "../storage/storage.h"
 #include "../syntax/syntax.h"
@@ -16,6 +17,7 @@
 #include <string.h>
 
 #include "common/buffer.h"
+#include "frontend/assembly-constraint.h"
 
 namespace cplusplus::sema2
 {
@@ -91,7 +93,7 @@ static const char *operator_spelling(PreprocessingOpOrPunc op)
     // NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the lexer's table
 #define PREPROCESSING_OP_OR_PUNC(name, spelling, primary, clang_name)          \
     "operator" spelling,
-#include "../../lexer/operator-or-punctuator.inc"
+#include "frontend/cplusplus/operator-or-punctuator.inc"
 #undef PREPROCESSING_OP_OR_PUNC
     });
     if (op == PreprocessingOpOrPunc::Count)
@@ -173,9 +175,16 @@ Location SourceReader::location(SyntaxElement written) const
     return Location(written.first_token());
 }
 
-uint8_t SourceReader::alignment_limit(SyntaxRef written) const
+LayoutPragmas SourceReader::layout_pragmas(SyntaxElement written) const
 {
+    if (written.is_token())
+        return tokens.layout_pragma_at(written.token());
     return tokens.layout_pragma_at(written.first_token());
+}
+
+LayoutPragmas SourceReader::layout_pragmas(Location at) const
+{
+    return tokens.layout_pragma_at(at.token);
 }
 
 bool SourceReader::writes_bits(Location at) const
@@ -327,6 +336,8 @@ SourceReader::attribute_token(const syntax::SyntaxAttribute &a)
         made.scope = AttributeNamespace::Clang;
     if (scope.names("gsl"))
         made.scope = AttributeNamespace::Gsl;
+    if (scope.names("msvc"))
+        made.scope = AttributeNamespace::Msvc;
     return made;
 }
 
@@ -346,8 +357,19 @@ bool SourceReader::names_register(Name name) const
 {
     size_t length = 0;
     const char *given = spelling(name, &length);
-    int number = gnu_register_variable_number(is_x86_64(), given, length);
-    return number != gnu_register_unknown && number != gnu_register_foreign;
+    std::array<char, 16> word{};
+    if (length >= word.size())
+        return false;
+    memcpy(word.data(), given, length);
+    return frontend::assembly_register_is_known(is_x86_64(), word.data());
+}
+
+Optional<uint32_t> SourceReader::general_register(const char *name) const
+{
+    int number = gnu_register_variable_number(is_x86_64(), name, strlen(name));
+    if (number < 0)
+        return none_value;
+    return static_cast<uint32_t>(number);
 }
 
 Name SourceReader::name(SyntaxElement identifier)
@@ -621,6 +643,7 @@ SourceReader::fundamental_layout(FundamentalType type) const
         break;
     case FundamentalType::Float16:
     case FundamentalType::Bfloat16:
+    case FundamentalType::Fp16:
         bytes = 2;
         break;
     case FundamentalType::Float:
@@ -708,9 +731,19 @@ VaListForm SourceReader::va_list_form() const
     return VaListForm::Struct;
 }
 
+bool SourceReader::has_narrow_pointers() const
+{
+    return is_windows() && is_x86_64();
+}
+
 bool SourceReader::microsoft_layout() const
 {
     return tokens.files.behavior.microsoft_abi;
+}
+
+bool SourceReader::apple_layout() const
+{
+    return tokens.files.behavior.apple_layout;
 }
 
 bool SourceReader::microsoft_extensions() const
@@ -728,6 +761,29 @@ ObjectLayout SourceReader::pointer_layout() const
 {
     uint32_t bytes = tokens.files.behavior.pointer_width / 8u;
     return {.size = bytes, .alignment = bytes};
+}
+
+Optional<cc::OsLogLayout> SourceReader::os_log_layout(Expression format,
+                                                      uint32_t arguments) const
+{
+    Expression literal = format.without_conversions();
+    if (literal.kind() != ExpressionKind::StringLiteral)
+        return none_value;
+    auto characters = literal.type().as_array();
+    if (!characters || characters->element().unqualified() !=
+                           Type::fundamental(FundamentalType::Char))
+        return none_value;
+    StringUnits units = literal.string_units();
+    OwnedArray<char> text;
+    /* (to its first null character, as clang reads a format) */
+    bool ended = false;
+    for (uint32_t i = 0; i < units.count; i++) {
+        auto unit = static_cast<char>(code_unit(units, i));
+        ended = ended || !unit;
+        if (!ended)
+            text.append(unit);
+    }
+    return cc::os_log_layout({text.data(), text.size()}, arguments);
 }
 
 /* [basic.fundamental]/1: the signed integer types; /7: whether char is
@@ -753,12 +809,8 @@ Optional<uint64_t> SourceReader::nan_payload(Expression argument) const
         }
     }
     for (; i < units.count; i++, digits++) {
-        uint32_t unit = code_unit(units, i);
-        uint64_t digit = base;
-        if (unit >= '0' && unit <= '9')
-            digit = unit - '0';
-        else if ((unit | 0x20) >= 'a' && (unit | 0x20) <= 'f')
-            digit = (unit | 0x20) - 'a' + 10;
+        const auto digit = static_cast<uint32_t>(
+            common::hex_digit_value(static_cast<int>(code_unit(units, i))));
         if (digit >= base)
             return none_value;
         value = value * base + digit;
@@ -810,6 +862,18 @@ bool SourceReader::is_signed(FundamentalType type) const
     default:
         return false;
     }
+}
+
+bool SourceReader::represents_all(FundamentalType to, FundamentalType from,
+                                  unsigned from_width) const
+{
+    if (from == FundamentalType::Bool)
+        return true;
+    if (to == FundamentalType::Bool)
+        return !is_signed(from) && from_width == 1;
+    if (is_signed(from) == is_signed(to))
+        return width(to) >= from_width;
+    return !is_signed(from) && width(to) > from_width;
 }
 
 CheckedSpan<const Name> SourceReader::preferred_names()

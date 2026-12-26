@@ -1,13 +1,10 @@
 /* The standalone HTML page of a TU's diagnostics. */
-#include "../frontend/pp/pp-internal.h"
-#include "common/buffer.h"
-#include <ctype.h>
-#include <errno.h>
+#include "diag-internal.h"
 
-namespace pp
+namespace diag
 {
 
-static void diag_html_text_escape(common::Buffer *b, const char *s, size_t n)
+static void html_text_escape(common::Buffer *b, const char *s, size_t n)
 {
     bool open = false, link = false;
 
@@ -25,7 +22,7 @@ static void diag_html_text_escape(common::Buffer *b, const char *s, size_t n)
             link = j > u;
             if (link) {
                 common::buffer_string_append(b, "<a href=\"");
-                diag_html_text_escape(b, s + u, j - u);
+                html_text_escape(b, s + u, j - u);
                 common::buffer_string_append(b, "\">");
             }
             if (j < n && s[j] == '\033') {
@@ -82,25 +79,25 @@ static void diag_html_text_escape(common::Buffer *b, const char *s, size_t n)
 
 /* the TU's records as one standalone page: a summary, then each record as the vcc style
    shows it (source lines, labels, notes, help, diagrams), in colour */
-VPRIV void diag_html_page_write(pp::Context *p, common::Buffer *b)
+VPRIV void html_page_write(diag::Engine *engine, common::Buffer *b)
 {
     unsigned ne = 0, nw = 0;
     const char *main;
-    if (p->options->main) {
-        main = p->options->main;
+    if (engine->options->main) {
+        main = engine->options->main;
     } else {
         main = "";
     }
 
-    for (const pp::DiagRecord *d = p->diagnostic_head; d; d = d->next)
+    for (const diag::Record *d = engine->head; d; d = d->next)
         if (!d->dup)
-            ne += d->level >= pp::DiagLevelError,
-                nw += d->level == pp::DiagLevelWarning;
+            ne += d->level >= diag::LevelError,
+                nw += d->level == diag::LevelWarning;
     common::buffer_string_append(
         b, "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n"
            "<meta name=\"viewport\" content=\"width=device-width, "
            "initial-scale=1\">\n<title>vcc: ");
-    diag_html_text_escape(b, main, strlen(main));
+    html_text_escape(b, main, strlen(main));
     common::buffer_string_append(
         b,
         "</title>\n<style>\n"
@@ -130,7 +127,7 @@ VPRIV void diag_html_page_write(pp::Context *p, common::Buffer *b)
         "color:var(--warn)}"
         ".c34{color:var(--note)}.c35{color:var(--mag)}.c36{color:var(--note)}\n"
         "</style></head><body><main>\n<h1>");
-    diag_html_text_escape(b, main, strlen(main));
+    html_text_escape(b, main, strlen(main));
     const char *selected;
     if (ne == 1) {
         selected = "";
@@ -146,16 +143,16 @@ VPRIV void diag_html_page_write(pp::Context *p, common::Buffer *b)
     common::buffer_format_append(
         b, "</h1>\n<p class=\"sum\">%u error%s, %u warning%s</p>\n", ne,
         selected, nw, selected_2);
-    for (pp::DiagRecord *d = p->diagnostic_head; d; d = d->next) {
+    for (diag::Record *d = engine->head; d; d = d->next) {
         common::Buffer r = {.p = nullptr};
 
         if (d->dup)
             continue;
-        pp::diag_record_render_color(p, &r, d);
+        diag::record_render_color(engine, &r, d);
         const char *selected_3;
-        if (d->level >= pp::DiagLevelError) {
+        if (d->level >= diag::LevelError) {
             selected_3 = "error";
-        } else if (d->level == pp::DiagLevelWarning) {
+        } else if (d->level == diag::LevelWarning) {
             selected_3 = "warning";
         } else {
             selected_3 = "note";
@@ -168,13 +165,13 @@ VPRIV void diag_html_page_write(pp::Context *p, common::Buffer *b)
         } else {
             selected_4 = "";
         }
-        diag_html_text_escape(b, selected_4, r.n);
+        html_text_escape(b, selected_4, r.n);
         common::buffer_string_append(b, "</pre></section>\n");
         free(r.p);
     }
-    if (!p->diagnostic_head)
+    if (!engine->head)
         common::buffer_string_append(b, "<p>No diagnostics.</p>\n");
     common::buffer_string_append(b, "</main></body></html>\n");
 }
 
-} // namespace pp
+} // namespace diag

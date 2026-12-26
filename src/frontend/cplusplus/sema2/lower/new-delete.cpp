@@ -57,7 +57,8 @@ static Elements elements_of(Type type)
 }
 
 /* [abi:array-cookies]: the bytes before the elements: the count, and room
-   to align them; Apple's arm64: the element's size, then the count */
+   to align them; Apple's arm64: the element's size, then the count, then
+   the room; Microsoft's: the count, then the room */
 uint64_t Lowering::cookie_bytes(Type element) const
 {
     uint64_t least = 8;
@@ -66,8 +67,13 @@ uint64_t Lowering::cookie_bytes(Type element) const
     return std::max<uint64_t>(least, context.layout(element)->alignment);
 }
 
-Value Lowering::cookie_count(Value elements, FunctionBuilder &b)
+Value Lowering::cookie_count(Value elements, uint64_t cookie,
+                             FunctionBuilder &b)
 {
+    if (back_end.target() == vir::Target::A64Darwin)
+        return b.offset(elements, 8 - static_cast<int64_t>(cookie));
+    if (context.microsoft_layout())
+        return b.offset(elements, -static_cast<int64_t>(cookie));
     return b.offset(elements, int64_t{-8});
 }
 
@@ -172,7 +178,8 @@ Value Lowering::allocate(Expression e, Value size, uint64_t alignment,
                 live.append({.of = type,
                              .at = value,
                              .unwinding_only = handed,
-                             .argument = handed});
+                             .argument = handed,
+                             .parameter = !handed});
         } else {
             value = initial_value(type, argument, b);
         }
@@ -236,6 +243,10 @@ void Lowering::initialize_new_array(Expression e, Value first, Value count,
     if (initializer && initializer->kind() == ExpressionKind::Aggregate &&
         initializer->type().as_array())
         element = initializer->type().as_array()->element();
+    /* (a list for no elements) */
+    if (initializer && initializer->kind() == ExpressionKind::Aggregate &&
+        !initializer->argument_count())
+        return;
     auto c = element.as_class();
     if (!initializer && (!c || c->has_trivial_default_constructor()))
         return;
@@ -382,9 +393,9 @@ Value Lowering::new_expression(Expression e, FunctionBuilder &b)
     if (cookie) {
         first = b.offset(storage, static_cast<int64_t>(cookie));
         if (back_end.target() == vir::Target::A64Darwin)
-            b.store(word_at(b.offset(first, int64_t{-16})),
+            b.store(word_at(b.offset(first, -static_cast<int64_t>(cookie))),
                     word(layout.size, b));
-        b.store(word_at(cookie_count(first, b)), *count);
+        b.store(word_at(cookie_count(first, cookie, b)), *count);
         b.store(result, first);
     }
     auto initializer = e.object_initializer();
@@ -418,20 +429,56 @@ Value Lowering::new_expression(Expression e, FunctionBuilder &b)
 void Lowering::destroy_virtually(Class c, bool deleting, Value at,
                                  FunctionBuilder &b)
 {
+    /* (Microsoft's: one entry, ??_E, told which) */
+    if (context.microsoft_layout()) {
+        (void)destroy_through_table(
+            c, Flags<DeletingFlag>().with(DeletingFlag::Free, deleting), at, b);
+        return;
+    }
     uint32_t place =
         *c.virtual_destructor_slot() + static_cast<uint32_t>(deleting);
     Value entry = b.offset(b.load(pointer_at(at)), int64_t{8} * place);
-    call_destructor(b.load(pointer_at(entry)), at, destruction_throws(c), b);
+    call_destructor(b.load(pointer_at(entry)), deleting, at,
+                    destruction_throws(c), b);
 }
 
-void Lowering::call_destructor(Value callee, Value at, bool may_throw,
-                               FunctionBuilder &b)
+/* Microsoft's: `flags` of DeletingFlag.  The result is the object destroyed, of
+   which that of class `c` at `at` is a base */
+Value Lowering::destroy_through_table(Class c, Flags<DeletingFlag> flags,
+                                      Value at, FunctionBuilder &b)
+{
+    auto slot = virtual_slot(c, c.destructor());
+    if (!slot)
+        return at;
+    AbiSignature abi;
+    abi_signature({.member = true,
+                   .returns_object = true,
+                   .hidden = CallShape::Hidden::Flags},
+                  abi);
+    Value object = slot_object(at, c, *slot, b);
+    Value entry =
+        b.offset(b.load(pointer_at(object)), int64_t{8} * slot->index);
+    Value callee = b.load(pointer_at(entry));
+    std::array<Value, 2> given = {
+        b.to_piece(object, Scalar::Ptr),
+        b.to_piece(b.integer(vir::Type::I32, flags.raw()), Scalar::I32)};
+    before_call(destruction_throws(c), b);
+    Value made = b.call(callee, abi.signature, given.data(), given.size(),
+                        Scalar::Ptr, true);
+    b.unwind_to({});
+    return made;
+}
+
+void Lowering::call_destructor(Value callee, bool deleting, Value at,
+                               bool may_throw, FunctionBuilder &b)
 {
     AbiSignature abi;
-    abi_signature({.member = true}, abi);
+    bool returns = !deleting && structor_returns_object(true);
+    abi_signature({.member = true, .returns_object = returns}, abi);
     Value object = b.to_piece(at, Scalar::Ptr);
     before_call(may_throw, b);
-    (void)b.call(callee, abi.signature, &object, 1, Scalar::I32, false);
+    (void)b.call(callee, abi.signature, &object, 1, abi.result.scalar,
+                 abi.has_result);
     b.unwind_to({});
 }
 
@@ -493,6 +540,10 @@ void Lowering::delete_expression(Expression e, FunctionBuilder &b)
                        .usual = form.usual};
     if (form.usual.destroying) {
         deallocate(freed, b);
+    } else if (form.virtual_ && context.microsoft_layout()) {
+        /* /11: freed there, where the most derived object's size is known */
+        (void)destroy_through_table(
+            *c, {DeletingFlag::Free, DeletingFlag::Global}, object, b);
     } else if (form.virtual_) {
         /* /11: the global function, on the most derived object: its place
            is read before the destructor changes the table */
@@ -504,11 +555,14 @@ void Lowering::delete_expression(Expression e, FunctionBuilder &b)
         live.resize(mark);
         deallocate(freed, b);
     } else if (form.array) {
-        freed.size = none_value;
+        /* ([impl.clang]: Microsoft's ABI keeps no count for a sized
+           deallocation function's sake, which is given an element's) */
+        if (!context.microsoft_layout())
+            freed.size = none_value;
         if (form.cookie) {
             uint64_t cookie = cookie_bytes(elements.of);
             freed.storage = b.offset(object, -static_cast<int64_t>(cookie));
-            Value count = b.load(word_at(cookie_count(object, b)));
+            Value count = b.load(word_at(cookie_count(object, cookie, b)));
             Value bytes = b.binary(Binary::Mul, count, word(layout.size, b),
                                    false, false);
             freed.size =
@@ -556,13 +610,31 @@ void Lowering::destructor_body(const DestructorBody &body)
     Class c = body.of;
     begin_function(body.symbol, !destruction_throws(c));
     AbiSignature abi;
-    abi_signature({.member = true}, abi);
+    bool flags = body.deleting && context.microsoft_layout();
+    bool returns = flags || (!body.deleting && structor_returns_object(true));
+    CallShape shape{.member = true, .returns_object = returns};
+    if (flags)
+        shape.hidden = CallShape::Hidden::Flags;
+    abi_signature(shape, abi);
     vir::Function built{};
     FunctionBuilder b = body_builder(built, abi.signature);
-    Value object = b.parameter(object_group, Scalar::Ptr);
+    OwnedArray<Value> incoming;
+    incoming_pieces(abi, incoming, b);
+    Value object = incoming[object_group];
+    if (returns)
+        returned_object = object;
     if (auto declared = c.destructor())
         lowered = *declared;
     instrument(body.symbol, b);
+    if (flags) {
+        object = b.offset(object, -given_past(c, c.destructor()));
+        vector_deleting_body(
+            c, object, b.from_piece(incoming[abi.hidden_group], Scalar::I32),
+            b);
+        if (!failed)
+            (void)finish_body(c.where(), built, b);
+        return;
+    }
     if (body.deleting)
         free_object(c, object, b);
     else
@@ -586,9 +658,12 @@ void Lowering::destroy_complete_object(Class c, Value object,
     }
     /* [except.ctor]/3: the ones left are destroyed when one throws */
     Restore<Optional<uint32_t>> depth(unwinding_depth, live.size());
-    Value vtt = b.symbol_address(vtt_symbol(c).reference());
-    call_constructor(destructor_symbol(c, false), object, b,
-                     destruction_throws(c), BaseSubobject{.vtt = vtt});
+    BaseSubobject own;
+    if (!context.microsoft_layout())
+        own.vtt = b.symbol_address(vtt_symbol(c).reference());
+    call_structor(destructor_symbol(c, false), true,
+                  destructor_object(c, object, false, b), b,
+                  destruction_throws(c), own, hidden_parameter(c, true, false));
     for (Class base : std::views::reverse(order)) {
         if (!base.has_nontrivial_destructor())
             continue;
@@ -632,8 +707,7 @@ void Lowering::free_object(Class c, Value object, FunctionBuilder &b)
                 freed.storage = base_address(object, c, of, b);
         } else {
             guard_storage(freed);
-            call_constructor(destructor_symbol(c, true), object, b,
-                             destruction_throws(c));
+            destroy(c, object, b);
             live.resize(0);
         }
         deallocate(freed, b);
@@ -642,7 +716,11 @@ void Lowering::free_object(Class c, Value object, FunctionBuilder &b)
     if (destruction_throws(c) && back_end.exceptions())
         refuse(c.where(), "expr.delete",
                "a deleting destructor of a destructor that may throw");
-    call_constructor(destructor_symbol(c, true), object, b, false);
+    destroy(c, object, b);
+    if (context.microsoft_layout()) {
+        free_as_global(c, object, false, word(layout.size, b), b);
+        return;
+    }
     std::array<Value, 3> given = {object, word(layout.size, b),
                                   word(layout.alignment, b)};
     runtime_call("_ZdlPvmSt11align_val_t", {given.data(), given.size()},

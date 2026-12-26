@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -fsema2 -std=c++20 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20 -fsyntax-only */
 /* [dcl.constexpr]/3: literal parameter and return types of a definition */
 struct N { N(int); ~N(); };
 constexpr void a(int, N) {}

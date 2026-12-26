@@ -1,0 +1,11 @@
+_Z6calledPFiicEPFilsE global
+_ZN1AIA3_iJiisEEC2ITniTniTnsJLi3ELi3ELs4EEJXadL_Z4arr1EEXadL_Z4arr2EEEEE1XIJXspT0_EEEDpPAT___SUBSTPACK_ weak comdat
+_ZN1CIiEC2I2BBiTnT0_Li3EEEi1YIT_ES3_ weak comdat
+_ZN1DIJilEEC2IcsEEPFiPFiiT_EPFilT0_EES2_S5_il weak comdat
+_ZN1ZIJ1MS0_EE1hIJLi4ELi5EEEEiDpM_SUBSTPACK_AT__i weak comdat
+_ZN1ZIJiEE1gIJcEEEiiDpP1PI_SUBSTPACK_T_E weak comdat
+_ZN1ZIJilEE1fIJcsEEEiDp1PI_SUBSTPACK_T_E weak comdat
+arr1 global
+arr2 global
+arr3 global
+main global

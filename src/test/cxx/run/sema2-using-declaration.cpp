@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [namespace.udecl] using-declarations of a namespace's members:
    functions, overloaded by the region's own (/14, <cstdlib>'s
    `using ::abs; long abs(long);`), variables, types, enumerators, a

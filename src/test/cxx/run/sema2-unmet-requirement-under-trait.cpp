@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [expr.prim.req]/6, [meta.unary.prop]: a requirement not met while a type
    trait tries a constructor is no error of the trait's */
 struct Span {

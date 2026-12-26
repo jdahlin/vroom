@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* [expr.prim.id]/3: an immediate function's address is taken inside an
    immediate invocation or a constant expression, whatever is around it.
    [namespace.std]/6: std::move named in an unevaluated operand. */

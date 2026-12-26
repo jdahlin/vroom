@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.abstract]/2, /3: no object, member, array element, or parameter or
    return type of a function being defined is of abstract class type */
 struct A {

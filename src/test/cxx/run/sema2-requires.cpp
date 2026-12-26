@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* [expr.prim.req]: requires-expressions in concepts, static_assert and
    class template constraints */
 template <class T, class U> concept same_as = __is_same(T, U);

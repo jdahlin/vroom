@@ -17,62 +17,38 @@ VPRIV uint64_t headers_size(ld::Context *ctx)
 {
     uint64_t selected = 0;
     if (ctx->script.has_phdrs) {
-        selected = ctx->script.segments.n;
+        selected = ctx->script.segments.size();
     } else if (ctx->dyn.deflayout) {
         selected = ctx->dyn.def_nph;
     } else {
-        selected = ctx->layout.program_headers.n;
+        selected = ctx->layout.program_headers.size();
     }
     return sizeof(ld::ElfFileHeader) + selected * sizeof(ld::ElfProgramHeader);
 }
 
 /* ---------------- section assignment ---------------- */
 
-/* the input-section-name cache (ld_layout.name_cache): grown at half full, an
-   -ffunction-sections link has about as many names as sections */
-static void name_cache_grow(ld::Context *ctx)
-{
-    uint32_t ncap = (ctx->layout.name_cache_mask + 1) * 2;
-    auto *nc = static_cast<ld::NameCacheEntry *>(
-        ld::region_alloc(ncap * sizeof(ld::NameCacheEntry)));
-
-    memset(nc, 0, ncap * sizeof *nc);
-    for (uint32_t i = 0; i <= ctx->layout.name_cache_mask; i++)
-        if (ctx->layout.name_cache[i].name) {
-            uint32_t j = ctx->layout.name_cache[i].hash & (ncap - 1);
-
-            while (nc[j].name)
-                j = (j + 1) & (ncap - 1);
-            nc[j] = ctx->layout.name_cache[i];
-        }
-    ctx->layout.name_cache = nc;
-    ctx->layout.name_cache_mask = ncap - 1;
-}
-
 VPRIV uint32_t input_section_description_match(ld::Context *ctx,
                                                const char *name)
 {
-    size_t n = strlen(name);
-    uint32_t h = ld::name_hash(name, n);
-    uint32_t j = h & ctx->layout.name_cache_mask;
-    while (ctx->layout.name_cache[j].name) {
-        if (ctx->layout.name_cache[j].hash == h &&
-            !strcmp(ctx->layout.name_cache[j].name, name))
-            return ctx->layout.name_cache[j].input_description;
-        j = (j + 1) & ctx->layout.name_cache_mask;
-    }
+    /* (-ffunction-sections has about as many names as sections) */
+    auto [cached, added] =
+        ctx->layout.name_cache.try_emplace(ld::name_key(name), LD_NONE);
+    if (!added)
+        return cached->second;
     uint32_t res = LD_NONE;
-    for (uint32_t i = 0; i < ctx->script.commands.n && res == LD_NONE; i++) {
-        ld::Command *c = &ctx->script.commands.v[i];
+    for (uint32_t i = 0; i < ctx->script.commands.size() && res == LD_NONE;
+         i++) {
+        ld::Command *c = &ctx->script.commands[i];
         if (c->kind != ld::LdCommandOutputSection)
             continue;
-        ld::OutputSection *os = &ctx->script.sections.v[c->index];
-        for (uint32_t k = 0; k < os->commands.n && res == LD_NONE; k++) {
-            ld::Command *cc = &os->commands.v[k];
+        ld::OutputSection *os = &ctx->script.sections[c->index];
+        for (uint32_t k = 0; k < os->commands.size() && res == LD_NONE; k++) {
+            ld::Command *cc = &os->commands[k];
             if (cc->kind != ld::LdCommandInputSectionDescription)
                 continue;
             ld::InputSectionDescription *d =
-                &ctx->script.input_descriptions.v[cc->index];
+                &ctx->script.input_descriptions[cc->index];
             for (const auto &pattern :
                  common::vspan(d->patterns, d->pattern_count))
                 if (ld::pattern_match(&pattern, name)) {
@@ -81,10 +57,7 @@ VPRIV uint32_t input_section_description_match(ld::Context *ctx,
                 }
         }
     }
-    ctx->layout.name_cache[j] = VCC_LITERAL(
-        ld::NameCacheEntry, .name = name, .hash = h, .input_description = res);
-    if (++ctx->layout.name_cache_count * 2 > ctx->layout.name_cache_mask + 1)
-        ld::name_cache_grow(ctx);
+    cached->second = res;
     return res;
 }
 
@@ -119,7 +92,7 @@ VPRIV void section_ids_sort(ld::Context *ctx, uint32_t *ids, uint32_t n,
     auto *t = static_cast<ld::SectionSortEntry *>(ld::region_alloc(
         static_cast<uint64_t>(n) * sizeof(ld::SectionSortEntry)));
     for (uint32_t i = 0; i < n; i++) {
-        const ld::InputSection *is = &ctx->inputs.sections.v[ids[i]];
+        const ld::InputSection *is = &ctx->inputs.sections[ids[i]];
         t[i] = VCC_LITERAL(ld::SectionSortEntry, .section = ids[i]);
         if (order == ld::LdSectionOrderName)
             t[i].name = is->name;
@@ -167,12 +140,23 @@ VPRIV void section_commit(ld::Context *ctx, ld::OutputSection *os,
  * leading bits (lld getRankProximity) */
 enum {
     LdOrphanRankWrite = 1 << 14,
+    LdOrphanRankExecuteWrite = 1 << 13,
     LdOrphanRankExecute = 1 << 12,
     LdOrphanRankReadOnlyData = 1 << 11,
     LdOrphanRankNotRelro = 1 << 9,
     LdOrphanRankNotTls = 1 << 8,
     LdOrphanRankBss = 1 << 7
 };
+/* lld isRelroSection's names (an array's too: of mixed types, it is PROGBITS) */
+VPRIV bool section_name_is_relro(const char *name)
+{
+    return !strcmp(name, ".data.rel.ro") || !strcmp(name, ".bss.rel.ro") ||
+           !strcmp(name, ".ctors") || !strcmp(name, ".dtors") ||
+           !strcmp(name, ".jcr") || !strcmp(name, ".eh_frame") ||
+           !strcmp(name, ".fini_array") || !strcmp(name, ".init_array") ||
+           !strcmp(name, ".preinit_array");
+}
+
 VPRIV int orphan_section_rank(ld::Context *ctx, uint64_t flags, uint32_t type,
                               const char *name)
 {
@@ -180,22 +164,23 @@ VPRIV int orphan_section_rank(ld::Context *ctx, uint64_t flags, uint32_t type,
 
     if (!(flags & ld::ShfAlloc))
         return -1;
-    if ((flags & ld::ShfWrite)) {
-        r = ld::LdOrphanRankWrite;
-    } else if ((flags & ld::ShfExecinstr)) {
+    if ((flags & ld::ShfExecinstr)) {
         r = ld::LdOrphanRankExecute;
+        if (flags & ld::ShfWrite)
+            r = ld::LdOrphanRankExecuteWrite;
+    } else if ((flags & ld::ShfWrite)) {
+        r = ld::LdOrphanRankWrite;
     } else {
         r = ld::LdOrphanRankReadOnlyData;
     }
     bool relro = (flags & ld::ShfWrite) &&
                  ((flags & ld::ShfTls) || type == ld::ShtInitArray ||
                   type == ld::ShtFiniArray || type == ld::ShtPreinitArray ||
-                  !strcmp(name, ".got") || !strcmp(name, ".data.rel.ro") ||
-                  !strcmp(name, ".bss.rel.ro") || !strcmp(name, ".ctors") ||
-                  !strcmp(name, ".dtors") || !strcmp(name, ".jcr") ||
-                  !strcmp(name, ".eh_frame") ||
+                  !strcmp(name, ".got") || ld::section_name_is_relro(name) ||
                   (ctx->dyn.dynexe && !strcmp(name, ".dynamic")));
-    if (!relro)
+    /* (executable ones come before the RELRO run, not in it: those that are
+       RELRO by name are the last of them, for one PT_GNU_RELRO) */
+    if (relro == ((flags & ld::ShfExecinstr) != 0))
         r |= ld::LdOrphanRankNotRelro;
     if (!(flags & ld::ShfTls))
         r |= ld::LdOrphanRankNotTls;
@@ -205,11 +190,13 @@ VPRIV int orphan_section_rank(ld::Context *ctx, uint64_t flags, uint32_t type,
 }
 
 /* orphans sort by rank; .eh_frame_hdr and .eh_frame are lld synthetics, after
- * the input orphans of their rank, the header first */
-VPRIV uint64_t orphan_section_key(ld::Context *ctx, const ld::InputSection *is)
+ * the input orphans of their rank, the header first (flags, type: those of the
+ * output section) */
+VPRIV uint64_t orphan_section_key(ld::Context *ctx, const ld::InputSection *is,
+                                  uint64_t flags, uint32_t type)
 {
     auto r = static_cast<unsigned>(ld::orphan_section_rank(
-        ctx, is->flags, is->type,
+        ctx, flags, type,
         ctx->dyn.deflayout ? ld::default_output_section_name(is->name)
                            : is->name));
     unsigned syn = 0;
@@ -234,37 +221,25 @@ VPRIV int rank_proximity(int a, int b)
     return std::countl_zero(static_cast<unsigned>(a ^ b));
 }
 
-/* the rank of a script output section, from its first input section */
+/* the rank of an output section: that of the orphans it was made for, or from its first input section */
 VPRIV int output_section_rank(ld::Context *ctx, uint32_t oi)
 {
-    ld::OutputSection *os = &ctx->script.sections.v[oi];
+    ld::OutputSection *os = &ctx->script.sections[oi];
     for (const auto &command : os->commands)
         if (command.kind == ld::LdCommandInputSectionDescription &&
-            ctx->script.input_descriptions.v[command.index].sections.n) {
+            !ctx->script.input_descriptions[command.index].sections.empty()) {
+            if (os->orphan_rank)
+                return os->orphan_rank;
             ld::InputSection *is =
-                &ctx->inputs.sections
-                     .v[ctx->script.input_descriptions.v[command.index]
-                            .sections.v[0]];
+                &ctx->inputs
+                     .sections[ctx->script.input_descriptions[command.index]
+                                   .sections[0]];
             return ld::orphan_section_rank(
                 ctx, is->flags, is->type,
                 ctx->dyn.deflayout ? ld::default_output_section_name(is->name)
                                    : is->name);
         }
     return -1;
-}
-
-VPRIV void name_cache_init(ld::Context *ctx)
-{
-    if (ctx->layout.name_cache)
-        return;
-    uint32_t ncap = 1024;
-    while (ncap < ctx->inputs.sections.n / 4)
-        ncap *= 2;
-    ctx->layout.name_cache = static_cast<ld::NameCacheEntry *>(
-        ld::region_alloc(ncap * sizeof *ctx->layout.name_cache));
-    memset(ctx->layout.name_cache, 0, ncap * sizeof *ctx->layout.name_cache);
-    ctx->layout.name_cache_mask = ncap - 1;
-    ctx->layout.name_cache_count = 0;
 }
 
 /* __start_NAME / __stop_NAME with NAME a C identifier: the NAME, else NULL */

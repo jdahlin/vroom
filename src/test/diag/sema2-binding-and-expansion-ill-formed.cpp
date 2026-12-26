@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -pedantic */
+/* diag-vxx-flags: -std=c++20  -pedantic */
 /* what a structured binding of nothing, a closure type or an explicitly
    copied array is, and an expansion a placeholder is deduced from */
 #define private public

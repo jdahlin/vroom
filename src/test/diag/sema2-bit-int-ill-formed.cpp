@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [ext:clang_bit_int]: the widths clang has no _BitInt of, and no atomic
    operation on one */
 _BitInt(1) none;

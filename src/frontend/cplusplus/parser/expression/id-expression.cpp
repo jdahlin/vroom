@@ -117,30 +117,99 @@ bool Parser::ends_expression_at(unsigned ahead)
            at(PreprocessingOpOrPunc::Semicolon, ahead);
 }
 
-bool Parser::same_template_id(TokenIndex a, TokenIndex b, uint32_t length)
+/* Whether the tokens from the '<' at the current one, after a name that may
+   be a template's or a data member's, are better read as comparisons.  What
+   follows the '>' can begin an operand of it, and an operator that binds
+   weaker than '<' ([expr.rel]) divides the group: m<a || b> -c is
+   (m < a) || (b > -c).  Undivided, m<a> -c is the chain (m < a) > -c, which
+   no one writes and clang refuses. */
+bool Parser::angle_group_compares()
 {
+    unsigned end = angle_group_end(0);
+    if (!end || type_argument_follows())
+        return false;
+    if (at(PreprocessingOpOrPunc::Exclamation, end) ||
+        at(PreprocessingOpOrPunc::Tilde, end))
+        return true;
+    if (!at(PreprocessingOpOrPunc::Plus, end) &&
+        !at(PreprocessingOpOrPunc::Minus, end) &&
+        !at(PreprocessingOpOrPunc::Star, end) &&
+        !at(PreprocessingOpOrPunc::Ampersand, end) &&
+        !at(PreprocessingOpOrPunc::PlusPlus, end) &&
+        !at(PreprocessingOpOrPunc::MinusMinus, end) &&
+        !at(PreprocessingOpOrPunc::LeftBracket, end))
+        return false;
+    for (unsigned i = 1; i + 1 < end; i++) {
+        unsigned nested = group_end(i);
+        if (at(PreprocessingOpOrPunc::Less, i) && !less_than_operator(i))
+            nested = angle_group_end(i);
+        if (nested > i) {
+            i = nested - 1;
+            continue;
+        }
+        /* (the declarator of a type: const T &> or T &&,) */
+        bool declarator = i + 2 == end ||
+                          at(PreprocessingOpOrPunc::Comma, i + 1) ||
+                          at(PreprocessingOpOrPunc::Ellipsis, i + 1);
+        if (at(PreprocessingOpOrPunc::Comma, i) ||
+            at(PreprocessingOpOrPunc::BarBar, i) ||
+            at(PreprocessingOpOrPunc::EqualEqual, i) ||
+            at(PreprocessingOpOrPunc::ExclamationEqual, i) ||
+            at(PreprocessingOpOrPunc::Bar, i) ||
+            at(PreprocessingOpOrPunc::Caret, i) ||
+            at(PreprocessingOpOrPunc::Question, i) ||
+            (!declarator && (at(PreprocessingOpOrPunc::AmpersandAmpersand, i) ||
+                             at(PreprocessingOpOrPunc::Ampersand, i))))
+            return true;
+    }
+    return false;
+}
+
+/* whether token a, of the template-id a specialization was defined with, and
+   token b, of one written here, are the same: the parameters of the
+   template-heads around each by their positions ([temp.over.link]/6) */
+bool Parser::same_template_id_token(const SpecializationRegion &r, TokenIndex a,
+                                    TokenIndex b)
+{
+    if (tokens[a].kind == TokenKind::Identifier &&
+        tokens[b].kind == TokenKind::Identifier) {
+        const auto mine = names.template_parameter(
+            names.enclosing_region(r.region), tokens.identifier(a));
+        const auto theirs =
+            names.template_parameter(names.current(), tokens.identifier(b));
+        if (mine && theirs && mine->head == theirs->head)
+            return mine->index == theirs->index;
+    }
+    OwnedBuffer x, y;
+    tokens.spelling(a, x.get());
+    tokens.spelling(b, y.get());
+    return x.size() == y.size() && !memcmp(x.data(), y.data(), x.size());
+}
+
+/* whether the template-id at b is the one specialization r was defined with */
+bool Parser::same_template_id(const SpecializationRegion &r, TokenIndex b)
+{
+    const uint32_t length = r.end - r.first;
     if (b + length > position)
         return false;
-    for (uint32_t i = 0; i < length; i++) {
-        OwnedBuffer x, y;
-        tokens.spelling(a + i, x.get());
-        tokens.spelling(b + i, y.get());
-        if (x.size() != y.size() || memcmp(x.data(), y.data(), x.size()))
+    for (uint32_t i = 0; i < length; i++)
+        if (!same_template_id_token(r, r.first + i, b + i))
             return false;
-    }
     return true;
 }
 
 /*
- * whether the template-ids at a and b (of length_a and length_b tokens) are
+ * whether r's template-id and the one at b (of length_b tokens) are
  * the same but for their nested-name-specifiers: GraphTraits<ExplodedGraph *>
  * written under using-directives for GraphTraits<clang::ento::ExplodedGraph
  * *>.  The parser cannot resolve the names; a caller takes only a unique
  * match.
  */
-bool Parser::same_unqualified_template_id(TokenIndex a, uint32_t length_a,
+bool Parser::same_unqualified_template_id(const SpecializationRegion &r,
                                           TokenIndex b, uint32_t length_b)
 {
+    const TokenIndex a = r.first;
+    const uint32_t length_a = r.end - r.first;
     if (b + length_b > position)
         return false;
     uint32_t i = 0, k = 0;
@@ -161,14 +230,37 @@ bool Parser::same_unqualified_template_id(TokenIndex a, uint32_t length_a,
             k++;
         if (i == length_a || k == length_b)
             return i == length_a && k == length_b;
-        OwnedBuffer x, y;
-        tokens.spelling(a + i, x.get());
-        tokens.spelling(b + k, y.get());
-        if (x.size() != y.size() || memcmp(x.data(), y.data(), x.size()))
+        if (!same_template_id_token(r, a + i, b + k))
             return false;
         i++;
         k++;
     }
+}
+
+/* [temp.expl.spec]/7: the region of the explicit specialization of class
+   template `primary` that the template-id from `id_first` up to the current
+   token names, the template's own when none does */
+ScopeIndex Parser::specialization_region(ScopeIndex primary,
+                                         TokenIndex id_first)
+{
+    /* (the same arguments with other qualifiers: one such specialization
+       only) */
+    ScopeIndex loose = primary;
+    uint32_t loose_count = 0;
+    for (size_t i = specialization_regions.size(); i-- > 0;) {
+        const SpecializationRegion &r = specialization_regions[i];
+        if (r.primary != primary)
+            continue;
+        if (same_template_id(r, id_first))
+            return r.region;
+        if (same_unqualified_template_id(r, id_first, position - id_first)) {
+            loose = r.region;
+            loose_count++;
+        }
+    }
+    if (loose_count == 1)
+        return loose;
+    return primary;
 }
 
 NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
@@ -270,31 +362,7 @@ NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
                 qualifier_dependent = true;
             /* [temp.expl.spec]/7: an explicit specialization has its own
                members: those of the one these arguments name */
-            bool exact = false;
-            for (size_t i = specialization_regions.size(); i-- > 0;) {
-                const SpecializationRegion &r = specialization_regions[i];
-                if (r.primary == found &&
-                    same_template_id(r.first, id_first, r.end - r.first)) {
-                    *scope = r.region;
-                    exact = true;
-                    break;
-                }
-            }
-            /* (the same arguments with other qualifiers: one such
-               specialization only) */
-            ScopeIndex loose{};
-            uint32_t loose_count = 0;
-            for (size_t i = specialization_regions.size(); !exact && i-- > 0;) {
-                const SpecializationRegion &r = specialization_regions[i];
-                if (r.primary == found && same_unqualified_template_id(
-                                              r.first, r.end - r.first,
-                                              id_first, position - id_first)) {
-                    loose = r.region;
-                    loose_count++;
-                }
-            }
-            if (loose_count == 1)
-                *scope = loose;
+            *scope = specialization_region(found, id_first);
         } else if ((kind == NameKind::TypeName ||
                     kind == NameKind::TemplateName) &&
                    found && names.kind_of(found) == ScopeKind::Class &&
@@ -312,6 +380,15 @@ NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
                    template_keyword) {
             /* a member or base class the parser does not know */
             *known = false;
+        } else if (arguments) {
+            /* (of a function, variable or concept template, which the
+               lookup of a name before :: does not find: whatever the rest
+               is, analysis says that it is no class) */
+            *known = false;
+        } else if (!qualified && kind == NameKind::NotDeclared &&
+                   names_dependent_base_member(name)) {
+            *known = false;
+            qualifier_dependent = true;
         } else {
             /* [basic.lookup.qual]/1: "If the name found does not
                designate a namespace or a class, enumeration, or dependent
@@ -533,10 +610,6 @@ NodeIndex Parser::id_expression(bool member)
         size_t id_mark = begin_node();
         TokenIndex id_first = position;
         add_token();
-        /* (a name declared nowhere is analysis's to diagnose) */
-        if (kind == NameKind::NotDeclared && !template_keyword &&
-            (qualifier || member || !known || !undeclared_for_certain(name)))
-            unknown_name = true;
         /* [temp.names]/5: "A name prefixed by the keyword template shall be
            a template-id or the name shall refer to a class template or an
            alias template": after . or -> it names a member, never a class
@@ -568,7 +641,7 @@ NodeIndex Parser::id_expression(bool member)
             } else if (known && !member && !qualifier &&
                        (names_template(kind, false, false) ||
                         (kind == NameKind::NotDeclared &&
-                         undeclared_for_certain(name) &&
+                         undeclared_before_less(name) &&
                          angle_group_follows_call_with_arguments()))) {
                 /* ([impl.clang] before C++20 a name that lookup found
                    nothing for is one only where a call with arguments
@@ -587,15 +660,22 @@ NodeIndex Parser::id_expression(bool member)
                        !dependent_qualifier &&
                        (!member || member_name_may_be_template(
                                        name, qualifier != 0, known, scope))) {
+                /* (of a type the parser does not know, a decltype's, too:
+                   decltype(x)::v<int> && y) */
                 bool maybe_var =
-                    member && names.declared_as_member_variable_template(name);
+                    (member || (qualifier && !known)) &&
+                    names.declared_as_member_variable_template(name) &&
+                    (member || !angle_group_compares());
                 /* [temp.names]/3: a member function template named without
                    a call (g.f<3>, as an argument or an initializer) is
                    followed by a token that ends the expression, which no
                    comparison a < b > ... can be */
                 bool ends_expression = false;
-                if (member && !maybe_var &&
-                    names.declared_as_member_template(name)) {
+                /* (nor of a type the parser does not know, a decltype's:
+                   decltype(x)::m<3>) */
+                if ((member && !maybe_var &&
+                     names.declared_as_member_template(name)) ||
+                    (!member && !known)) {
                     unsigned after = angle_group_end(0);
                     ends_expression = after && ends_expression_at(after);
                 }
@@ -608,17 +688,25 @@ NodeIndex Parser::id_expression(bool member)
                        member variable template) an operator/punctuator follows.
                        The token scan first: a speculative parse per '<' of
                        r.a < r.b && r.a < r.b && ... is exponential */
-                    TentativeParse attempt(*this);
-                    template_id_rest(id_mark, id_first,
-                                     SyntaxKind::SimpleTemplateId);
-                    if (!failed() &&
-                        (at(PreprocessingOpOrPunc::LeftParenthesis) ||
-                         at(PreprocessingOpOrPunc::ColonColon) ||
-                         (maybe_var &&
-                          peek().kind == TokenKind::OperatorOrPunctuator) ||
-                         (ends_expression && ends_expression_at(0)))) {
-                        attempt.commit();
-                        unknown_name = false;
+                    bool template_id = false;
+                    {
+                        TentativeParse attempt(*this);
+                        template_id_rest(id_mark, id_first,
+                                         SyntaxKind::SimpleTemplateId);
+                        if (!failed() &&
+                            (at(PreprocessingOpOrPunc::LeftParenthesis) ||
+                             at(PreprocessingOpOrPunc::ColonColon) ||
+                             (maybe_var &&
+                              peek().kind == TokenKind::OperatorOrPunctuator) ||
+                             (ends_expression && ends_expression_at(0)))) {
+                            attempt.commit();
+                            template_id = true;
+                        }
+                    }
+                    /* (its node took the name's place) */
+                    if (!template_id) {
+                        pending.resize(id_mark);
+                        pending.append(SyntaxChild::token(id_first));
                     }
                 }
             }

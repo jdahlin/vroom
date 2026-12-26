@@ -1,4 +1,3 @@
 clang: accept
-vcc: refused
-verdict: refused
-refused: cannot compile function 'testXMM': VIR: inline asm: a vector input of this type
+vcc: accept
+verdict: agree

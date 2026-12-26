@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [basic.def]/5, [class.mem]/15, [stmt.return]/2, [temp.param]/6: what
    void may not do (the parser refuses the combinations [dcl.type]/2
    forbids: sema2-fundamental-combination) */

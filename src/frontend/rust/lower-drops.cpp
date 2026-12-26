@@ -526,7 +526,7 @@ void FunctionLowering::leave_block(size_t &first, size_t &last)
     size_t to = first;
     for (size_t i = first; i < last; i++) {
         if (!scheduled[i].outlives) {
-            own.append(scheduled[i]);
+            own.push_back(scheduled[i]);
             continue;
         }
         scheduled[to] = scheduled[i];
@@ -670,7 +670,7 @@ void CrateLowering::refuse_destructor(Type *t, Location at)
     for (const uint32_t refused : refused_drops)
         if (refused == at.at)
             return;
-    refused_drops.append(at.at);
+    refused_drops.push_back(at.at);
     const Spelled spelled(program.types, t);
     program.unit.error(at, "E0493",
                        "destructor of `%s` cannot be evaluated at compile-time",
@@ -786,7 +786,7 @@ void FunctionLowering::drop_parts(Type *t, Value address, Owned *place)
                    .place = place});
         for (uint32_t i = 0; i < t->length; i++) {
             if (scheduled.size() > rest)
-                scheduled.resize(scheduled.size() - 1);
+                scheduled.pop_back();
             drop_part(t, t->element, address, place, 0, i);
         }
         return;
@@ -823,7 +823,7 @@ void FunctionLowering::drop_parts(Type *t, Value address, Owned *place)
             if (!program.needs_drop(fields[i].type))
                 continue;
             if (scheduled.size() > rest)
-                scheduled.resize(scheduled.size() - 1);
+                scheduled.pop_back();
             drop_part(t, fields[i].type, address, place, n, i);
         }
         b.branch(end);
@@ -891,7 +891,7 @@ void FunctionLowering::free_box(Type *t, Value address)
     }
     OwnedArray<Value> arguments;
     for (const FieldLayout &field : fields)
-        arguments.append(load(
+        arguments.push_back(load(
             field.type, b.offset(address, static_cast<int64_t>(field.offset))));
     call_function(types.definition(program.box_free, t->arguments),
                   arguments.data(), {});
@@ -910,7 +910,7 @@ void FunctionLowering::run_drop(Type *of)
         leave({.type = of, .address = address});
         call_function(program.method_named(*program.drop_trait, "drop", of),
                       &address, {});
-        scheduled.resize(0);
+        scheduled.clear();
     }
     drop_parts(of, address, nullptr);
     if (!b.is_terminated())
@@ -923,8 +923,8 @@ Symbol CrateLowering::drop_symbol(Type *of)
     if (of->drop_symbol)
         return of->drop_symbol;
     of->drop_symbol = private_function(".Ldrop.%u");
-    pending_drops.append(of);
-    drops.append(of);
+    pending_drops.push_back(of);
+    drops.push_back(of);
     return of->drop_symbol;
 }
 

@@ -1,8 +1,8 @@
 /*
  * dump.h: the C++ front end's developer outputs, which the driver writes
  * for `vcc -x c++ -fsyntax-only -fcxx-dump=WHAT[,WHAT...] FILE`
- * (driver/compile.cpp).  src/scripts/cxx-lex.py, cxx-pp.py, cxx-parse.py and
- * vtest cxx-sema compare them with what clang says about the same file.
+ * (driver/compile.cpp).  src/scripts/cxx-lex.py, cxx-pp.py, and cxx-parse.py
+ * compare them with what clang says about the same file.
  *
  * Each output belongs to the phase that makes it: the translation unit is
  * taken only as far as the deepest output asked for, so that the
@@ -16,7 +16,6 @@
 #include <stdint.h>
 
 #include "frontend/cplusplus/parse.h"
-#include "frontend/cplusplus/sema.h"
 
 namespace cplusplus
 {
@@ -46,34 +45,13 @@ namespace cplusplus
       "parent kind, child kind, FILE:LINE:COL")                                \
     X(ParserStats, "parser-stats", Parsing,                                    \
       "tokens, nodes, tentative parses, lookups, unparsed nodes")              \
-    X(Analysis, "analysis", Analysis,                                          \
-      "per declaration: its kind, first and last token, and well-formed, "     \
-      "ill-formed, not-parsed or unsupported=[SUBCLAUSE]")                     \
-    X(Unsupported, "unsupported", Analysis,                                    \
-      "per construct without rules: [SUBCLAUSE] nonterminal FILE:LINE:COL, a " \
-      "tab and its detail, a tab and vcc's check; for a name held by a "       \
-      "declaration not analysed, a tab and held=FILE:LINE:COL of it")          \
     X(DeclarationClaims, "declaration-claims", Analysis,                       \
       "per declared name: the type analysis gave it")                          \
-    X(TypeClaims, "type-claims", Analysis,                                     \
-      "per typed expression: its type, value category and constant value")     \
     X(LookupClaims, "lookup-claims", Analysis,                                 \
       "per name lookup resolved: the declaration it found")                    \
-    X(CheckTree, "check-tree", Analysis,                                       \
-      "the semantic tree of each well-formed definition is complete: a "       \
-      "line per problem")                                                      \
-    X(Tree, "tree", Analysis,                                                  \
-      "the semantic tree of each definition, a node per line")                 \
-    X(Symbols, "symbols", Analysis,                                            \
-      "per function and variable of a well-formed declaration: its symbol")    \
-    X(MicrosoftSymbols, "microsoft-symbols", Analysis,                         \
-      "per declaration: its Microsoft x64 symbol, or unsupported")             \
-    X(MicrosoftLayoutClaims, "microsoft-layout-claims", Analysis,              \
-      "per complete class: Microsoft x64 size, alignment and member offsets")  \
     X(LayoutClaims, "layout-claims", Analysis,                                 \
       "per complete class: its size, data size and alignment, and the "        \
-      "offset of each base and non-static data member")                        \
-    X(Stats, "stats", Analysis, "declarations by result, types, entities")
+      "offset of each base and non-static data member")
 
 enum class DumpPhase { None, Preprocessing, Parsing, Analysis };
 
@@ -96,10 +74,6 @@ struct DumpRequest {
     /* -fcxx-speculation-limit=N: the parser's tentative parses per
        declaration (0: its default), to test the limit */
     uint32_t speculation_limit = 0;
-    /* -fcxx-dump-sections: a line `#cxx-dump NAME` before each analysis
-       output, so that one run's outputs can be told apart
-       (vtest cxx-sema asks for all of its outputs in one run) */
-    bool sections = false;
     bool has(DumpOutput d) const
     {
         return outputs & (1u << static_cast<uint32_t>(d));
@@ -114,11 +88,9 @@ bool dump_request_parse(const char *list, DumpRequest &r, const char **bad);
 /* -fcxx-dump=help: the table */
 void dump_help(common::Buffer *out);
 
-/* selftest: true when every check holds; a line per failure on out
-   (dump_selftest runs both) */
+/* selftest: true when every check holds; a line per failure on out */
 bool dump_selftest(common::Buffer *out);
 bool dump_parsing_selftest(common::Buffer *out);
-bool dump_analysis_selftest(common::Buffer *out);
 
 /* preprocessed: the C preprocessor's tokens, read to the end of the file */
 void dump_preprocessed(TokenStream &tokens, common::Buffer *out);
@@ -132,12 +104,6 @@ void dump_parser_tokens(const DumpRequest &r, SourceFiles &files,
    parser-stats */
 void dump_parsing(const DumpRequest &r, const SyntaxTree &tree,
                   TokenStream &tokens, Parser &p, common::Buffer *out);
-
-/* analysis, unsupported, declaration-claims, type-claims, lookup-claims,
-   check-tree, tree, symbols, layout-claims, stats */
-void dump_analysis(const DumpRequest &r, const SemanticAnalysis &analysis,
-                   const SyntaxTree &tree, TokenStream &tokens,
-                   common::Buffer *out);
 
 /* a token as clang -cc1 -dump-raw-tokens / -dump-tokens prints it */
 void dump_token(common::Buffer *out, const char *name, const char *spelling,

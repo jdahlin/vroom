@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [expr.prim.lambda.capture]/3: a simple-capture of a requires-expression's
    parameter, and a concept with a lambda-expression asked for in a template
    whose own parameters are unknown */

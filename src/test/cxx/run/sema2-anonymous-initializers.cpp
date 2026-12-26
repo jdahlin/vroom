@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fno-rtti */
+/* cxx-run-flags: -std=c++20  -fno-rtti */
 /* [class.union.anon]: default member initializers in nested anonymous unions
    and structs (`this` is the innermost one; clang 23 passes the enclosing
    object at run time, so its program returns 1), brace elision and

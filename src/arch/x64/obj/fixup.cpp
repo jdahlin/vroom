@@ -67,7 +67,7 @@ VPRIV void x64_patch(obj::ElfObj *o, obj::ElfFix *x, int64_t v)
                            "value of %lld is too large for field of %d byte%s",
                            static_cast<long long>(v), n, n > 1 ? "s" : "");
     }
-    obj::put(x->p, static_cast<uint64_t>(v), n);
+    common::bytes_store(x->p, static_cast<uint64_t>(v), n);
 }
 
 /* GOT and TLS relocations name their symbol (MC); TLS ones make it STT_TLS */

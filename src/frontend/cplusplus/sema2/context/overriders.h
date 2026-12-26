@@ -87,6 +87,9 @@ struct ReturnAdjustment {
     bool repeated = false;
 };
 ReturnAdjustment return_adjustment(Function f, Function overridden);
+/* the bytes from the result of `f` to that of `overridden`, by the overriders
+   between them where the base is met twice (none: the object says) */
+Optional<uint64_t> constant_return_offset(Function f, Function overridden);
 
 /* the final overrider of `member` in an object of class `most_derived` */
 VirtualMember final_overrider(Class most_derived, const VirtualMember &member);

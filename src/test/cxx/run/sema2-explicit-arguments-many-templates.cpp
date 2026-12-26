@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [temp.arg.explicit]/3: explicit arguments read for each of the
    many templates of one name, as <tuple>s get */
 namespace n {

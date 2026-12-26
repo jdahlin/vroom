@@ -22,7 +22,7 @@ bool Program::are_of_same(Impl &a, Impl &b)
         Impl &i = *impls[k];
         OwnedArray<Type *> unknown;
         for (uint32_t n = 0; n < i.generics.count; n++)
-            unknown.append(types.unknown());
+            unknown.push_back(types.unknown());
         of[k] = {.outer = i.generics,
                  .arguments = unit.pool.list(unknown),
                  .module = i.module};

@@ -99,9 +99,9 @@ static bool virbuild_pass_slots_drop_unused(CodegenContext *e)
                 d.constant = vir::Insn{};
             }
         }
-    for (uint32_t s = 0; s < context->slot_count; s++)
-        if (context->slots[s].final_slot != VIRBUILD_BLOCK_NONE)
-            context->slots[s].final_slot = to[context->slots[s].final_slot];
+    for (auto &slot : context->slots)
+        if (slot.final_slot != VIRBUILD_BLOCK_NONE)
+            slot.final_slot = to[slot.final_slot];
     /* the constant table hashes slotaddr's slot; the renumbering is one to one, so the
        constants stay distinct and the function canonical */
     vir::constants_rehash(f);
@@ -1012,7 +1012,7 @@ static void vir_count_changes(CodegenUnit *unit, uint32_t row,
  * not an alias, so no other symbol names its bytes */
 static bool virbuild_symbol_owns_storage(const void *data, uint32_t ref)
 {
-    const auto *c = static_cast<const cc::Context *>(data);
+    const auto *c = static_cast<const cc::Unit *>(data);
 
     if (CODEGEN_REFERENCE_KIND(ref) != CodegenReferenceSymbol)
         return false;
@@ -1130,32 +1130,17 @@ struct VirbuildPassTu {
 };
 
 static port::Mutex virbuild_pass_count_mutex = PORT_MUTEX_INIT;
-static VirbuildPassTu *virbuild_pass_count_units;
-static uint32_t vir_count_n, virbuild_pass_count_capacity;
+static common::vector<VirbuildPassTu> virbuild_pass_count_units;
 
-/* the TU's counters (made on first use); call with virbuild_pass_count_mutex held; NULL: out of memory */
+/* the TU's counters (made on first use); call with virbuild_pass_count_mutex held */
 static VirbuildPassTu *virbuild_pass_counts_find(CodegenUnit *unit)
 {
-    for (uint32_t i = 0; i < vir_count_n; i++)
-        if (virbuild_pass_count_units[i].unit == unit)
-            return &virbuild_pass_count_units[i];
-    if (vir_count_n == virbuild_pass_count_capacity) {
-        uint32_t nc = 0;
-        if (virbuild_pass_count_capacity) {
-            nc = 2 * virbuild_pass_count_capacity;
-        } else {
-            nc = 8;
-        }
-        auto *t = static_cast<VirbuildPassTu *>(
-            realloc(virbuild_pass_count_units, nc * sizeof(VirbuildPassTu)));
-
-        if (!t)
-            return nullptr;
-        virbuild_pass_count_units = t, virbuild_pass_count_capacity = nc;
-    }
-    virbuild_pass_count_units[vir_count_n] =
-        VCC_LITERAL(VirbuildPassTu, .unit = unit);
-    return &virbuild_pass_count_units[vir_count_n++];
+    for (VirbuildPassTu &counts : virbuild_pass_count_units)
+        if (counts.unit == unit)
+            return &counts;
+    virbuild_pass_count_units.push_back(
+        VCC_LITERAL(VirbuildPassTu, .unit = unit));
+    return &virbuild_pass_count_units.back();
 }
 
 static void virbuild_pass_count_add(CodegenUnit *unit, uint32_t row, bool ran,
@@ -1204,11 +1189,10 @@ VPRIV void virbuild_pass_note(CodegenUnit *unit, uint32_t row,
 static const char *virbuild_function_name(CodegenContext *e, char *buf,
                                           size_t n)
 {
-    const common::Vident *id =
-        &common::intern_ents[SymbolInfo::of(e->compile_context,
-                                            e->walk_state->function_symbol,
-                                            false)
-                                 .name_id];
+    const port::Vident *id =
+        &port::intern_ents[SymbolInfo::of(e->compile_context,
+                                          e->walk_state->function_symbol, false)
+                               .name_id];
 
     snprintf(buf, n, "%.*s", static_cast<int>(id->len), id->s);
     return buf;
@@ -1225,7 +1209,8 @@ static void virbuild_reference_name(void *context, uint32_t reference,
     uint32_t k = CODEGEN_REFERENCE_KIND(reference),
              i = CODEGEN_REFERENCE_INDEX(reference);
     std::array<char, 4096> text;
-    common::Tbuf t = {.p = text.data(), .n = 0, .cap = text.size() - 1};
+    common::Buffer t = {};
+    common::buffer_fixed(&t, text.data(), text.size());
 
     if (k >= kinds.size()) {
         snprintf(buffer, n, "ref.%u", reference);
@@ -1242,7 +1227,7 @@ static void virbuild_asm_template(void *context, uint32_t id, vir::Unit *u,
                                   vir::UnitAsm *out)
 {
     auto *e = static_cast<CodegenContext *>(context);
-    const cc::Context *c = e->compile_context;
+    const cc::Unit *c = e->compile_context;
     if (id &
         VIR_ASM_STENCIL) { /* an x86 builtin's stencil, not an asm statement */
         static constexpr std::array<const char *, 1> none = {nullptr};
@@ -1260,8 +1245,8 @@ static void virbuild_asm_template(void *context, uint32_t id, vir::Unit *u,
         return "";
     };
     auto strings = [&](uint32_t n) {
-        return static_cast<const char **>(vir::unit_allocate(
-            u, (static_cast<size_t>(n) + 1) * sizeof(char *)));
+        return static_cast<const char **>(
+            u->memory.allocate((static_cast<size_t>(n) + 1) * sizeof(char *)));
     };
 
     out->asm_template = string(a->tmpl);
@@ -1317,11 +1302,11 @@ VPRIV void virbuild_function_dump_after(CodegenContext *e, uint32_t i)
 
     virbuild_function_name(e, nm.data(), nm.size());
     if (w->dump_function) { /* the whole identifier, not nm's shortened copy */
-        const common::Vident *id =
-            &common::intern_ents[SymbolInfo::of(e->compile_context,
-                                                e->walk_state->function_symbol,
-                                                false)
-                                     .name_id];
+        const port::Vident *id =
+            &port::intern_ents[SymbolInfo::of(e->compile_context,
+                                              e->walk_state->function_symbol,
+                                              false)
+                                   .name_id];
         if (strlen(w->dump_function) != id->len ||
             memcmp(w->dump_function, id->s, id->len))
             return;
@@ -1465,7 +1450,8 @@ VPRIV void virbuild_pass_stats_print(CodegenUnit *unit)
                         static_cast<unsigned long long>(c->checked));
             fputc('\n', stderr);
         }
-        *t = virbuild_pass_count_units[--vir_count_n];
+        *t = virbuild_pass_count_units.back();
+        virbuild_pass_count_units.pop_back();
     }
     port::mutex_unlock(&virbuild_pass_count_mutex);
 }

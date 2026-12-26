@@ -7,12 +7,13 @@
  * and vir-build/synthesized.cpp.
  */
 #include "lowering.h"
-#include "mangling.h"
+#include "symbol-name.h"
 #include "../context/restore.h"
 
 namespace cplusplus::sema2
 {
 
+using codegen::gen::Binary;
 using codegen::gen::Compare;
 using codegen::gen::FunctionBuilder;
 using BlockLabel = codegen::gen::Label;
@@ -78,6 +79,11 @@ bool Lowering::declare_thread_variable(Variable v, ObjectLinkage linkage,
                          linkage == ObjectLinkage::InternalThread ||
                          made_where_named || !back_end.thread_runtime()))
         return true;
+    if (context.microsoft_layout()) {
+        thread_variables.append(
+            {.of = v, .object = *symbols[v.index()], .initialized = true});
+        return true;
+    }
     if (!back_end.thread_runtime()) {
         context.not_yet(v.where(), "basic.stc.thread",
                         "lowering a thread_local variable that code may "
@@ -89,19 +95,26 @@ bool Lowering::declare_thread_variable(Variable v, ObjectLinkage linkage,
     bool defined =
         v.is_defined() && v.explicitly() != Explicitly::InstantiatedElsewhere;
     OwnedBuffer name;
-    Mangler(context, name.get()).symbol(v);
+    SymbolName(context, name.get()).symbol(v);
     bool internal = linkage == ObjectLinkage::InternalThread;
     ThreadVariable made{.of = v,
                         .object = *symbols[v.index()],
-                        .wrapper = {},
+                        .wrapper = none_value,
                         .initializer = none_value,
+                        .initialized = initialized,
                         .defined = defined};
-    if (initialized) {
+    /* Apple's: the wrapper is the variable's one symbol, and does all */
+    bool own_object = back_end.hides_thread_objects() &&
+                      linkage == ObjectLinkage::ExternalThread;
+    if (initialized && (defined || !own_object)) {
         OwnedBuffer function;
         thread_function_name("_ZTH", name, function);
         if (!defined)
             made.initializer =
                 back_end.weak_function(function.data(), function.size());
+        else if (back_end.hides_thread_objects())
+            made.initializer = back_end.defined_function(function.data(),
+                                                         function.size(), true);
         else if (linkage == ObjectLinkage::InstantiatedThread)
             made.initializer = back_end.explicitly_instantiated_function(
                 function.data(), function.size());
@@ -110,19 +123,23 @@ bool Lowering::declare_thread_variable(Variable v, ObjectLinkage linkage,
                 function.data(), function.size(), internal);
         /* ([impl.clang]: weak, in no COMDAT group: what it calls is the
            unit's own) */
-        if (defined && is_vague(linkage))
+        if (defined && is_vague(linkage) && !back_end.hides_thread_objects())
             back_end.weak(*made.initializer);
     }
     OwnedBuffer function;
     thread_function_name("_ZTW", name, function);
-    if (internal) {
+    if (own_object && !defined) {
         made.wrapper =
-            back_end.defined_function(function.data(), function.size(), true);
+            back_end.declared_function(function.data(), function.size());
+    } else if (internal || own_object) {
+        made.wrapper = back_end.defined_function(function.data(),
+                                                 function.size(), internal);
     } else {
         made.wrapper = back_end.explicitly_instantiated_function(
             function.data(), function.size());
-        back_end.visibility(made.wrapper, "hidden");
+        back_end.visibility(*made.wrapper, "hidden");
     }
+    back_end.thread_wrapper(*made.wrapper);
     thread_variables.append(made);
     return true;
 }
@@ -134,12 +151,21 @@ Optional<Value> Lowering::thread_object(Variable v, FunctionBuilder &b)
     if (!variable_symbol(v))
         return none_value;
     auto made = thread_variable(v);
-    if (!made || !made->initializer)
+    if (!made || !made->initialized)
         return none_value;
+    if (!made->wrapper) {
+        initialize_thread_on_demand(b);
+        Value at = back_end.thread_address(made->object, v.is_defined(), b);
+        if (!v.type().as_reference())
+            return at;
+        return b.load({.address = at,
+                       .scalar = Scalar::Ptr,
+                       .align = codegen::gen::scalar_size(Scalar::Ptr)});
+    }
     codegen::gen::Signature signature;
     signature.result(Scalar::Ptr);
     Value nothing;
-    Value wrapper = b.symbol_address(made->wrapper.reference());
+    Value wrapper = b.symbol_address(made->wrapper->reference());
     /* (the initialization may exit by an exception) */
     before_call(true, b);
     Value at = b.call(wrapper, signature, &nothing, 0, Scalar::Ptr, true);
@@ -152,10 +178,12 @@ Optional<Value> Lowering::thread_object(Variable v, FunctionBuilder &b)
    what a reference refers to */
 void Lowering::thread_wrapper(ThreadVariable variable)
 {
+    if (!variable.wrapper || (!variable.defined && !variable.initializer))
+        return;
     codegen::gen::Signature signature;
     signature.result(Scalar::Ptr);
     vir::Function built{};
-    begin_function(variable.wrapper, false);
+    begin_function(*variable.wrapper, false);
     FunctionBuilder b = body_builder(built, signature);
     if (variable.initializer) {
         Value function = b.symbol_address(variable.initializer->reference());
@@ -242,26 +270,39 @@ void Lowering::thread_initialization()
    guard is one of the thread's, set once the object is made: "If the
    initialization exits by throwing an exception, the initialization is not
    complete, so it will be tried again" */
-void Lowering::thread_static_local(Variable v, Symbol guard, bool initialize_it,
+void Lowering::thread_static_local(const StaticLocal &local,
                                    const OwnedBuffer &name,
                                    ObjectLinkage linkage, FunctionBuilder &b)
 {
-    const codegen::gen::Place first = {
-        .address = back_end.thread_address(guard, true, b),
+    codegen::gen::Place first = {
+        .address = back_end.thread_address(local.guard, true, b),
         .scalar = Scalar::U8,
         .align = 8};
     BlockLabel unmade = b.label();
     BlockLabel done_ = b.label();
-    b.branch_if(b.load(first), done_, unmade);
+    Value bit = b.integer(vir::Type::I32, local.bit);
+    bool microsoft = context.microsoft_layout();
+    if (microsoft) {
+        /* (with those of the function's other variables) */
+        first.scalar = Scalar::I32;
+        first.align = 4;
+        b.branch_if(b.binary(Binary::And, b.load(first), bit, false, false),
+                    done_, unmade);
+    } else {
+        b.branch_if(b.load(first), done_, unmade);
+    }
     b.place(unmade);
     {
         Restore<Optional<const OwnedBuffer &>> named(naming);
         Restore<uint32_t> counted(naming_count, 0);
         Restore<ObjectLinkage> linked(naming_linkage, linkage);
         naming = name;
-        initialize_static(v, *symbols[v.index()], initialize_it, b);
+        initialize_static(local.of, *symbols[local.of.index()],
+                          local.initialize, b);
     }
-    b.store(first, b.integer(vir::Type::I32, 1));
+    if (microsoft)
+        bit = b.binary(Binary::Or, b.load(first), bit, false, false);
+    b.store(first, bit);
     b.branch(done_);
     b.place(done_);
 }

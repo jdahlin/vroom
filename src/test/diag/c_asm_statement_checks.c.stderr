@@ -1,0 +1,126 @@
+c_asm_statement_checks.c:22:9: error: invalid operand number in inline asm string
+   22 |     asm("%1" : : "r"(i));
+      |         ^
+c_asm_statement_checks.c:23:9: error: unknown symbolic operand name in inline assembly string
+   23 |     asm("%[no]" : : [yes] "r"(i));
+      |         ^
+c_asm_statement_checks.c:24:9: error: empty symbolic operand name in inline assembly string
+   24 |     asm("%[]" : : "r"(i));
+      |         ^
+c_asm_statement_checks.c:25:9: error: unterminated symbolic operand name in inline assembly string
+   25 |     asm("%[yes" : : [yes] "r"(i));
+      |         ^
+c_asm_statement_checks.c:26:9: error: invalid % escape in inline assembly string
+   26 |     asm("% 0" : : "r"(i));
+      |         ^
+c_asm_statement_checks.c:34:28: error: unsupported inline asm: input with type 'float' matching output with type 'int'
+   34 |     asm("" : "=r"(i) : "0"(f));
+      |                            ^
+c_asm_statement_checks.c:35:36: error: more than one input constraint matches the same output '0'
+   35 |     asm("" : "=r"(i) : "0"(1), "0"(2));
+      |                                    ^
+c_asm_statement_checks.c:36:30: error: unsupported inline asm: input with type 'int' matching output with type 'long'
+   36 |     asm("%1" : "=r"(l) : "0"(i));
+      |                              ^
+c_asm_statement_checks.c:38:28: error: unsupported inline asm: input with type 'struct four' matching output with type 'int'
+   38 |     asm("" : "=r"(i) : "0"(s));
+      |                            ^
+c_asm_statement_checks.c:39:19: error: impossible constraint in asm: cannot store value into a register
+   39 |     asm("" : "=r"(t) : "0"(i));
+      |                   ^
+c_asm_statement_checks.c:40:28: error: unsupported inline asm: input with type 'int' matching output with type 'struct four'
+   40 |     asm("" : "=m"(s) : "0"(i));
+      |                            ^
+c_asm_statement_checks.c:45:19: error: dereference of pointer to incomplete type 'struct incomplete'
+   45 |     asm("" : "=m"(*p));
+      |                   ^
+c_asm_statement_checks.c:46:20: error: dereference of pointer to incomplete type 'struct incomplete'
+   46 |     asm("" : : "m"(*p));
+      |                    ^
+c_asm_statement_checks.c:47:19: error: invalid lvalue in asm output
+   47 |     asm("" : "=m"(*q));
+      |                   ^
+c_asm_statement_checks.c:49:20: error: reference to a bit-field in asm output with a memory constraint '+m'
+   49 |     asm("" : "+m"(b->b));
+      |                    ^
+c_asm_statement_checks.c:54:14: error: output constraint contains an embedded null character
+   54 |     asm("" : "=r\0"(i));
+      |              ^
+c_asm_statement_checks.c:55:16: error: input constraint contains an embedded null character
+   55 |     asm("" : : "r\0"(i));
+      |                ^
+c_asm_statement_checks.c:56:18: error: clobber contains an embedded null character
+   56 |     asm("" : : : "memory\0");
+      |                  ^
+c_asm_statement_checks.c:63:29: error: asm-specifier for input or output variable conflicts with asm clobber list
+   63 |     asm("" : : "r"(bound) : "rcx");
+      |                             ^
+c_asm_statement_checks.c:64:25: error: asm-specifier for input or output variable conflicts with asm clobber list
+   64 |     asm("" : : "a"(i) : "al");
+      |                         ^
+c_asm_statement_checks.c:71:18: error: unknown register name 'nosuch' in asm
+   71 |     asm("" : : : "nosuch");
+      |                  ^
+c_asm_statement_checks.c:73:18: error: unknown register name '1000' in asm
+   73 |     asm("" : : : "1000");
+      |                  ^
+c_asm_statement_checks.c:80:20: error: value '32' out of range for constraint 'I'
+   80 |     asm("" : : "I"(32));
+      |                    ^
+c_asm_statement_checks.c:81:20: error: value '-129' out of range for constraint 'K'
+   81 |     asm("" : : "K"(-129));
+      |                    ^
+c_asm_statement_checks.c:82:20: error: value '3' out of range for constraint 'L'
+   82 |     asm("" : : "L"(3));
+      |                    ^
+c_asm_statement_checks.c:90:30: error: duplicate use of asm operand name "lab"
+   90 |     asm goto("" : : : : lab, lab);
+      |                              ^
+c_asm_statement_checks.c:91:38: error: duplicate use of asm operand name "lab"
+   91 |     asm goto("" : : [lab] "i"(0) : : lab);
+      |                                      ^
+c_asm_statement_checks.c:96:12: error: conflicting asm label
+   94 | int labelled asm("one");
+      |     - previous declaration is here
+   95 | extern int labelled asm("one");
+   96 | extern int labelled asm("two");
+      |            ^
+c_asm_statement_checks.c:94:5: note: previous declaration is here
+c_asm_statement_checks.c:98:6: error: conflicting asm label
+   97 | void called(void) asm("three");
+      |      - previous declaration is here
+   98 | void called(void) asm("four");
+      |      ^
+c_asm_statement_checks.c:97:6: note: previous declaration is here
+c_asm_statement_checks.c:105:6: error: cannot apply asm label to function after its first use
+  105 | void first_use(void) asm("five");
+      |      ^
+c_asm_statement_checks.c:108:14: error: size of register 'rsp' does not match variable size
+  108 | register int narrow asm("rsp");
+      |              ^
+c_asm_statement_checks.c:109:15: error: register 'r14' unsuitable for global register variables on this target
+  109 | register long other asm("r14");
+      |               ^
+c_asm_statement_checks.c:110:17: error: register 'xmm0' unsuitable for global register variables on this target
+  110 | register double vector asm("xmm0");
+      |                 ^
+c_asm_statement_checks.c:117:26: error: expected ':'
+  117 |     asm goto("" : "=r"(i));
+      |                          ^
+c_asm_statement_checks.c:118:25: error: expected identifier
+  118 |     asm goto("" : : : : );
+      |                         ^
+c_asm_statement_checks.c:119:17: error: expected ')'
+  119 |     asm("" : : : : lab);
+      |                 ^
+      |                 )
+c_asm_statement_checks.c:124:18: error: clobber contains an embedded null character
+  124 |     asm("" : : : "a\0b");
+      |                  ^
+c_asm_statement_checks.c:125:18: error: unknown register name 'nosuch1' in asm
+  125 |     asm("" : : : "nosuch1", "nosuch2");
+      |                  ^
+c_asm_statement_checks.c:126:23: error: invalid lvalue in asm input for constraint '*m'
+  126 |     asm("" : : "*m"(i + 1));
+      |                       ^
+39 errors generated.

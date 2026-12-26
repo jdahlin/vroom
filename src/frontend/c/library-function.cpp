@@ -477,7 +477,7 @@ CC_PRIVATE const char *library_header(cc::Context *c, uint32_t id)
 }
 
 /* "#include <hdr>" as a fix-it on d, where the file's includes are (or at its top) */
-CC_PRIVATE void library_include_fixit(cc::Context *c, pp::DiagRecord *d,
+CC_PRIVATE void library_include_fixit(cc::Context *c, diag::Record *d,
                                       uint32_t loc, const char *hdr)
 {
     uint32_t at = pp::include_point_find(c->p, loc);
@@ -486,8 +486,8 @@ CC_PRIVATE void library_include_fixit(cc::Context *c, pp::DiagRecord *d,
     if (at == UINT32_MAX)
         return;
     snprintf(b.data(), sizeof b, "#include <%s>\n", hdr);
-    pp::diag_record_fixit_add(c->p, d, at, at, b.data(),
-                              pp::DiagApplicabilityMaybe);
+    diag::record_fixit_add(pp::diagnostics(c->p), d, at, at, b.data(),
+                           diag::ApplicabilityMaybe);
 }
 
 /*
@@ -511,36 +511,37 @@ CC_PRIVATE uint32_t library_function_declare(cc::Context *c, uint32_t id,
         return 0; /* FILE * parameters: vcc has no FILE; alloca is the builtin */
     /* C89, or -Wno-error=implicit-function-declaration: clang's warning; else an error */
     if (c->o->std == 89 || c->o->implicit_fn) {
-        lv = pp::diag_warning_level(c->p, "implicit-function-declaration", true,
-                                    none, loc);
+        lv = diag::warning_level(pp::diagnostics(c->p),
+                                 "implicit-function-declaration", true, none,
+                                 loc);
     } else {
-        lv = pp::DiagLevelError;
+        lv = diag::LevelError;
     }
     if (lv >= 0) {
         const char *t = cc::tyname(c, fty);
-        pp::DiagRecord *d = nullptr;
+        diag::Record *d = nullptr;
 
-        pp::diag_report_site_pc = port::return_address();
-        if (lv == pp::DiagLevelError)
+        diag::report_site_pc = port::return_address();
+        if (lv == diag::LevelError)
             cc::report_error_limit(c), c->errors++;
         c->ndiag++;
         if (c->o->std == 89)
-            d = pp::diag_record_begin(
-                c->p, lv, loc,
+            d = diag::record_begin(
+                pp::diagnostics(c->p), lv, loc,
                 "implicitly declaring library function '%.*s' with type '%s'",
                 CC_IDENTIFIER(id), t);
         else
-            d = pp::diag_record_begin(
-                c->p, lv, loc,
+            d = diag::record_begin(
+                pp::diagnostics(c->p), lv, loc,
                 "call to undeclared library function '%.*s' with type '%s'; "
                 "ISO C99 and "
                 "later do not support implicit function declarations",
                 CC_IDENTIFIER(id), t);
-        pp::diag_record_flag_set(d, "implicit-function-declaration");
+        diag::record_flag_set(d, "implicit-function-declaration");
         d->werror =
-            lv == pp::DiagLevelError && (c->o->std == 89 || c->o->implicit_fn);
+            lv == diag::LevelError && (c->o->std == 89 || c->o->implicit_fn);
         cc::library_include_fixit(c, d, loc, f->hdr);
-        pp::diag_record_emit(c->p, d);
+        diag::record_emit(pp::diagnostics(c->p), d);
         cc::report_note(c, loc,
                         "include the header <%s> or explicitly provide a "
                         "declaration for '%.*s'",

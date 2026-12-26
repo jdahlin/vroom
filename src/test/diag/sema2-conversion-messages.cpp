@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: clang's messages for a return and an argument with no
    conversion, and -Wconstant-conversion of a named constant, a return
    and an argument */

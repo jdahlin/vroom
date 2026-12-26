@@ -14,6 +14,7 @@
 
 #include <array>
 
+#include "frontend/c/os-log.h"
 #include "../model/expression.h"
 #include "common/constant-arithmetic.h"
 #include "../model/constant-value.h"
@@ -90,6 +91,11 @@ class SourceReader
         return severities->severity_at_token(d, 0);
     }
     bool in_system_header(Location at) const;
+    /* in the order of the translation unit's tokens */
+    static bool is_before(Location a, Location b)
+    {
+        return a.token < b.token;
+    }
     /* [cfenv.syn], [impl.clang]: the rounding mode the pragmas leave at
        `at`; none seen: the default */
     SourceFiles::FloatingRoundingMode rounding_at(Location at) const;
@@ -103,7 +109,7 @@ class SourceReader
     {
         return tokens.files.behavior.template_depth;
     }
-    /* what the edition of -std= has (diff/language-features.inc) */
+    /* what the edition of -std= has (language-features.inc) */
     bool has(LanguageFeature feature) const
     {
         return tokens.files.behavior.has(feature);
@@ -118,10 +124,11 @@ class SourceReader
     {
         return tokens.files.behavior.enable_matrix;
     }
-    /* [impl.clang]: not with -fno-aligned-new */
+    /* [expr.new]/14, since C++17; [impl.clang]: or as -faligned-new says */
     bool aligned_new() const
     {
-        return tokens.files.behavior.aligned_new;
+        return tokens.files.behavior.aligned_new.value_or(
+            has(LanguageFeature::AlignedAllocation));
     }
     void severities_from(DiagnosticConsumer &consumer)
     {
@@ -129,10 +136,9 @@ class SourceReader
     }
     Location location(SyntaxElement written) const;
     Location location(SyntaxRef written) const;
-    /* [cpp.pragma]: the N of the #pragma pack(N) `written` begins under
-       (0: none; other_layout_pragma: another layout pragma) */
-    static constexpr uint8_t other_layout_pragma = 255;
-    uint8_t alignment_limit(SyntaxRef written) const;
+    /* [cpp.pragma]: those `written` begins under */
+    LayoutPragmas layout_pragmas(SyntaxElement written) const;
+    LayoutPragmas layout_pragmas(Location at) const;
     /* a literal at `at` with a base prefix: 0xff, 0377 or 0b1 */
     bool writes_bits(Location at) const;
     /* [ext:clang_pragma_attribute]: the target("...") features of the
@@ -151,6 +157,12 @@ class SourceReader
     /* the '}' that closes the brace at `open` (`open` itself when it is no
        brace) */
     Location closing_brace(Location open) const;
+    /* a place's number in the order of the translation unit's tokens: a
+       key for what is kept by its place */
+    static uint32_t number(Location at)
+    {
+        return at.token.index();
+    }
     /* `a` is written before `b` in the translation unit */
     static bool precedes(Location a, Location b)
     {
@@ -184,7 +196,14 @@ class SourceReader
        allow, and
        its attribute-namespace: none, gnu (also GNU's __attribute__),
        clang (also _Clang), or another */
-    enum class AttributeNamespace : uint8_t { None, Gnu, Clang, Gsl, Other };
+    enum class AttributeNamespace : uint8_t {
+        None,
+        Gnu,
+        Clang,
+        Gsl,
+        Msvc,
+        Other
+    };
     struct AttributeToken {
         std::array<char, 64> identifier{};
         size_t length = 0;
@@ -204,6 +223,9 @@ class SourceReader
     bool in_system_macro(Location at) const;
     /* [ext:gnu_asm_labels]: whether `name` is a register of the target */
     bool names_register(Name name) const;
+    /* ... the number of the one the target calls `name`, if it is a general
+       register */
+    Optional<uint32_t> general_register(const char *name) const;
     /* [ext:clang_predefined_names]: the names the preferred_name attributes
        of the translation unit give */
     CheckedSpan<const Name> preferred_names();
@@ -245,6 +267,10 @@ class SourceReader
        integer as strtoull reads it; none: another string, the C library's
        to read, or no string-literal */
     Optional<uint64_t> nan_payload(Expression argument) const;
+    /* the items of an os_log() format, a string literal of char, for so many
+       arguments after it; none: it is not one */
+    Optional<cc::OsLogLayout> os_log_layout(Expression format,
+                                            uint32_t arguments) const;
     /* an ordinary string-literal's characters as a name (an asm label's,
        a section's); none for another literal, or one with a null
        character or longer than a symbol may be here */
@@ -290,6 +316,10 @@ class SourceReader
        wchar_t's and long's widths) */
     unsigned width(FundamentalType type) const;
     bool is_signed(FundamentalType type) const;
+    /* [dcl.init.list]/7: `to`, an integer type, "can represent all the
+       values" of `from`, one of `from_width` bits (a bit-field's) */
+    bool represents_all(FundamentalType to, FundamentalType from,
+                        unsigned from_width) const;
     /* [support.types.layout]/3: "The type size_t is an
        implementation-defined unsigned integer type": unsigned long, or
        unsigned long long where long is narrower than 64 bits (Windows) */
@@ -302,14 +332,18 @@ class SourceReader
     FundamentalType uint64_type() const;
     /* [basic.fundamental], [impl.defined]: a fundamental type's size and
        alignment on the target (each the size, as the LP64 and LLP64
-       targets have them); none for void, _BitInt and the va_list types that
-       only the old analysis makes fundamental */
+       targets have them); none for void, _BitInt and the va_list types */
     Optional<ObjectLayout> fundamental_layout(FundamentalType type) const;
     /* [impl.clang]: what the target's __builtin_va_list is */
     VaListForm va_list_form() const;
     /* [abi:class-types]: the classes are laid out as Microsoft's compiler
        does */
     bool microsoft_layout() const;
+    /* [ext:microsoft_calling_convention]: __ptr32 makes a pointer of 4
+       bytes */
+    bool has_narrow_pointers() const;
+    /* ImplementationDefinedBehavior::apple_layout */
+    bool apple_layout() const;
     /* [ext:microsoft_declspec]: -fms-extensions */
     bool microsoft_extensions() const;
     /* [impl.clang]: AAPCS64's unnamed and zero-width bit-fields align the

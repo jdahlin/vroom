@@ -21,8 +21,8 @@ VPRIV uint32_t input_section_create(ld::Context *ctx, const char *name,
                            .input_description = LD_NONE,
                            .auxiliary_index = LD_NONE,
                            .kind = kind};
-    VVEC_PUSH(ctx->inputs.sections, is, ld::region_alloc);
-    return ctx->inputs.sections.n - 1;
+    ctx->inputs.sections.push_back(is);
+    return ctx->inputs.sections.size() - 1;
 }
 
 } // namespace ld

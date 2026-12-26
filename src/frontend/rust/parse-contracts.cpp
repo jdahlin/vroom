@@ -92,10 +92,11 @@ void Parser::contract_body(Block &into, const Contract &contract)
         Expression *closure = make(Expression::Kind::Closure, at);
         closure->left = condition_of(requires_it, statements);
         closure->left->ends_temporaries = true;
-        statements.append({.value = library_call(at, check_requires,
-                                                 unit.pool.list(&closure, 1)),
-                           .has_semicolon = true,
-                           .at = at});
+        statements.push_back(
+            {.value =
+                 library_call(at, check_requires, unit.pool.list(&closure, 1)),
+             .has_semicolon = true,
+             .at = at});
     }
     Expression *whole = make(Expression::Kind::Block, at);
     whole->block = body;
@@ -104,7 +105,7 @@ void Parser::contract_body(Block &into, const Contract &contract)
         Expression *built =
             library_call(at, build, unit.pool.list(&condition, 1));
         const Name name = unit.intern("ensured#");
-        statements.append(
+        statements.push_back(
             {.pattern = binding_of(name, at),
              .value = library_call(at, some, unit.pool.list(&built, 1)),
              .has_semicolon = true,

@@ -8,8 +8,8 @@
 namespace codegen
 {
 
-VPRIV bool em_sdivpow2(cc::Context *c, cc::AstQualifiedType ty, int op,
-                       I128 rhs, EmSdivpow2Recipe *r)
+VPRIV bool em_sdivpow2(cc::Unit *c, cc::AstQualifiedType ty, int op, I128 rhs,
+                       EmSdivpow2Recipe *r)
 {
     I128 d = 0;
     uint64_t mag = 0;

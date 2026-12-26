@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:clang_nullability]: among the specifiers a nullability asks for a
    pointer, a member pointer or a class marked _Nullable (some of std's need
    no mark); of a dependent type a substitution failure ([temp.deduct]/8) */

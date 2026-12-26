@@ -20,6 +20,11 @@ auto &Function::mutable_record(Context &context)
     return context.get_record(*this);
 }
 
+auto &Function::mutable_rare(Context &context)
+{
+    return context.rare_record(*this);
+}
+
 void Declaration::add_symbol_attributes(Context &context,
                                         const SymbolAttributes &added) const
 {
@@ -97,17 +102,17 @@ void Function::mark_inline_out_of_class(Context &context)
 
 void Function::mark_library_builtin(Context &context, BuiltinId id)
 {
-    mutable_record(context).library_builtin = id;
+    mutable_rare(context).library_builtin = id;
 }
 
 void Function::mark_header_instruction(Context &context, X86Operation operation)
 {
-    mutable_record(context).header_instruction = operation;
+    mutable_rare(context).header_instruction = operation;
 }
 
 void Function::mark_replaceable(Context &context, ReplaceableAllocation form)
 {
-    mutable_record(context).replaceable_allocation = form;
+    mutable_rare(context).replaceable_allocation = form;
 }
 
 void Function::declare_inline(Context &context, bool inline_)
@@ -135,18 +140,22 @@ void Function::mark_explicit(Context &context)
 
 void Function::explicit_if(Context &context, Expression condition)
 {
-    auto &record = mutable_record(context);
-    record.explicit_condition = condition.index();
+    mutable_rare(context).explicit_condition = condition.index();
 }
 
 void Function::constrain(Context &context, Expression trailing)
 {
-    mutable_record(context).trailing_requires_clause = trailing.index();
+    mutable_rare(context).trailing_requires_clause = trailing.index();
 }
 
 void Function::set_satisfied(Context &context, Satisfaction satisfied)
 {
-    mutable_record(context).satisfied = satisfied;
+    mutable_rare(context).satisfied = satisfied;
+}
+
+void Function::mark_refused(Context &context)
+{
+    mutable_record(context).refused = true;
 }
 
 void Function::mark_ineligible(Context &context)
@@ -195,7 +204,7 @@ void Function::mark_virtual(Context &context, Class of, bool final_, bool pure)
 
 void Function::assign_vtable_slot(Context &context, uint32_t given)
 {
-    mutable_record(context).vtable_slot = given;
+    mutable_rare(context).vtable_slot = given;
 }
 
 void Function::define(Context &context, Statement body,
@@ -206,28 +215,35 @@ void Function::define(Context &context, Statement body,
     record.body = body.index();
     record.definition_parameters = parameters;
     record.parameter_scope = parameter_scope.index();
-    record.defined_before = context.next_declaration();
     /* (its class's virtual tables are used by a constructor or destructor,
-       or emitted with a key function; not by a template's pattern: what it
-       defines uses them when it is instantiated, [temp.inst]/5) */
+       or emitted with its key function; not by a template's pattern: what
+       it defines uses them when it is instantiated, [temp.inst]/5) */
     bool structor = is_constructor() || name().is_destructor();
     auto of = object_class();
     /* (but a constructor destroys no object of its class,
        [class.base.init]/12 its subobjects alone) */
-    if (of && !is_pattern() && (structor || is_virtual()))
-        context.mark_constructed(*of, where(), name().is_destructor());
+    if (of && !is_pattern() &&
+        (structor || (is_virtual() && of->key_function() == *this))) {
+        ObjectUse use = ObjectUse::Made;
+        /* (a virtual table has its virtual destructor, implicit or not) */
+        if (name().is_destructor() ||
+            (!structor && of->virtual_destructor_slot()))
+            use = ObjectUse::MadeAndDestroyed;
+        context.mark_constructed(*of, where(), use);
+    }
     /* (those of a class that was marked while this was only declared;
        [class.base.init]/6: a delegating constructor's target makes them) */
-    if (of && !is_pattern() && structor &&
-        !(is_constructor() && member_initializer(*of)))
-        context.mark_subobjects(*of);
+    if (of && !is_pattern() && name().is_destructor())
+        context.mark_subobjects(*of, ObjectUse::Destroyed);
+    else if (of && !is_pattern() && structor && !member_initializer(*of))
+        context.mark_subobjects(*of, ObjectUse::MadeAndDestroyed);
 }
 
 void Function::deduce_return_type(Context &context, Type deduced)
 {
     auto &record = mutable_record(context);
-    if (!record.declared_return)
-        record.declared_return = record.return_type;
+    if (!rare().declared_return)
+        mutable_rare(context).declared_return = record.return_type;
     record.return_type = deduced.stored();
 }
 
@@ -271,7 +287,8 @@ void Function::mark_deleted(Context &context, Optional<Name> message)
     context.get_declaration(*this).defined = true;
     auto &record = mutable_record(context);
     record.deleted = true;
-    record.deleted_message = message;
+    if (message)
+        mutable_rare(context).deleted_message = message;
     /* [dcl.fct.def.default]/5: a function deleted on its first declaration
        is not user-provided; [class.default.ctor]/3, [class.dtor]/8: trivial
        then, but for what its subobjects' and virtual functions say */
@@ -300,24 +317,24 @@ void Function::mark_comparison_reported(Context &context)
     mutable_record(context).comparison_reported = true;
 }
 
-void Function::mark_comparison_redeclared(Context &context)
-{
-    mutable_record(context).comparison_redeclared = true;
-}
-
 void Function::mark_ill_formed_comparison(Context &context, bool ill_formed)
 {
     mutable_record(context).ill_formed_comparison = ill_formed;
 }
 
-void Function::mark_non_literal_variable(Context &context)
+void Function::mark_diagnosed_body(Context &context)
 {
-    mutable_record(context).non_literal_variable = true;
+    mutable_record(context).diagnosed_body = true;
 }
 
 void Function::body_failed(Context &context)
 {
     mutable_record(context).body_failed = true;
+}
+
+void Function::mark_failed_coroutine(Context &context)
+{
+    mutable_record(context).failed_coroutine = true;
 }
 
 void Function::mark_defaulted_later(Context &context)
@@ -348,7 +365,7 @@ void Function::mark_befriended_pattern(Context &context)
 
 void Function::mark_friend_of_instance(Context &context, Class made)
 {
-    mutable_record(context).friend_of_instance = made.index();
+    mutable_rare(context).friend_of_instance = made.index();
 }
 
 void Function::mark_friend_constraint_enclosing(Context &context)
@@ -427,7 +444,7 @@ void Function::mark_inherited(Context &context, Class of, Function constructor)
         mark_deleted(context);
     context.get_declaration(*this).defined = true;
     auto &record = mutable_record(context);
-    record.inherited_from = constructor.index();
+    mutable_rare(context).inherited_from = constructor.index();
     record.constructor = true;
     record.explicit_ = constructor.is_explicit();
     mark_inline(context);
@@ -473,11 +490,13 @@ void Function::set_member_initializers(
 {
     /* (the two lists in step: Function::member_initializer) */
     check_element(initialized.size() == initializers.size());
+    /* (none, and none before: nothing to record) */
+    if (initialized.empty() && rare().initialized.count == 0)
+        return;
     auto variables = list(context.storage.variable_lists, initialized);
     auto expressions = list(context.storage.expression_lists, initializers);
-    auto &record = mutable_record(context);
-    record.initialized = variables;
-    record.initializers = expressions;
+    mutable_rare(context).initialized = variables;
+    mutable_rare(context).initializers = expressions;
 }
 
 } // namespace cplusplus::sema2

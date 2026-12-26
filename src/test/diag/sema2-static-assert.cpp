@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: static_assert and extern "C", as clang diagnoses them */
 constexpr int N = 2;
 static_assert(true);

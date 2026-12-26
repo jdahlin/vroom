@@ -36,11 +36,23 @@ void DataMember::bind_initializer(Context &context,
                                   Expression value) const
 {
     check_element(home == &context.storage);
+    DeclarationIndex in;
     if (constructor)
-        context.storage.bound_initializers.replace(index(), *constructor,
-                                                   value.index());
-    else
-        context.storage.bound_initializers.replace(index(), value.index());
+        in = *constructor;
+    context.storage.bound_initializers.insert_or_assign({index(), in},
+                                                        value.index());
+}
+
+void Class::bind_base_construction(Context &context, Class base,
+                                   Optional<Function> constructor,
+                                   Expression call) const
+{
+    check_element(home == &context.storage);
+    DeclarationIndex in = index();
+    if (constructor)
+        in = constructor->index();
+    context.storage.bound_initializers.insert_or_assign({base.index(), in},
+                                                        call.index());
 }
 
 void DataMember::mark_overlapping(Context &context) const
@@ -63,6 +75,13 @@ void Context::mark_member_initialized(Class c)
     get_record(c).nontrivial_default_constructor = true;
 }
 
+bool Context::mark_subobject_calls_settled(Class c)
+{
+    bool known = get_record(c).subobject_calls_settled;
+    get_record(c).subobject_calls_settled = true;
+    return !known;
+}
+
 bool Context::mark_copies_declared(Class c)
 {
     bool known = get_record(c).copies_declared;
@@ -83,10 +102,23 @@ void Context::set_class_calls(Class c, ClassCalls calls)
     get_record(c).calls = calls;
 }
 
+void Context::set_copied(Class c, bool nontrivially, bool nontrivial_assignment)
+{
+    get_record(c).nontrivially_copied = nontrivially;
+    get_record(c).nontrivial_assignment = nontrivial_assignment;
+}
+
 void Context::set_plain(Class c, bool plain)
 {
-    get_record(c).plain_known = true;
-    get_record(c).plain = plain;
+    get_record(c).copies = ClassCopies::Other;
+    if (plain)
+        get_record(c).copies = ClassCopies::Plain;
+}
+
+void Context::mark_trivially_copyable(Class c)
+{
+    if (get_record(c).copies == ClassCopies::Other)
+        get_record(c).copies = ClassCopies::Trivial;
 }
 
 void Context::set_default_constructible(Class c, bool constructible)
@@ -100,35 +132,113 @@ void Context::mark_initializers_name_place(Class c)
     get_record(c).initializers_name_place = true;
 }
 
-void Context::mark_constructed(Class c, Location at, bool destroyed)
+void Context::mark_constructed(Class c, Location at, ObjectUse use)
 {
     /* ([temp.inst]/4: a templated entity's own definition makes no object:
        each instantiation of it does) */
     if (!c.is_defined() || scope().is_templated())
         return;
-    bool constructed = get_record(c).constructed;
-    if (constructed && (get_record(c).destroyed || !destroyed))
+    /* [temp.inst]/11 leaves it open; [impl.clang]: a trivial destructor is
+       not called, and needs no virtual table */
+    bool trivially_destroyed = !c.has_nontrivial_destructor();
+    if (trivially_destroyed && use == ObjectUse::Destroyed)
         return;
-    get_record(c).constructed = true;
-    get_record(c).destroyed = destroyed;
-    constructed_classes.append({.class_ = c, .at = at, .destroyed = destroyed});
+    bool made = use != ObjectUse::Destroyed && !get_record(c).constructed;
+    bool destroyed = use != ObjectUse::Made && !get_record(c).destroyed;
+    if (!made && !destroyed)
+        return;
+    if (within.in_default_argument) {
+        argument_objects.append({.class_ = c, .at = at, .use = use});
+        return;
+    }
+    if (made)
+        get_record(c).constructed = true;
+    if (destroyed)
+        get_record(c).destroyed = true;
+    constructed_classes.append({.class_ = c, .at = at, .use = use});
     /* (the subobjects with the first; a constructor or destructor defined
-       later marks them itself) */
-    if (!constructed &&
-        !(c.is_destroyed_elsewhere() && c.is_constructed_elsewhere()))
-        mark_subobjects(c);
+       later marks them itself: where one is another unit's, the other alone
+       does here) */
+    if (made && !c.is_constructed_elsewhere()) {
+        mark_subobjects(c, ObjectUse::MadeAndDestroyed);
+        mark_subobjects_defaulted(c);
+    } else if (destroyed && !trivially_destroyed && !c.is_destroyed_elsewhere())
+        mark_subobjects(c, ObjectUse::Destroyed);
 }
 
-void Context::mark_subobjects(Class c)
+void Context::default_argument_objects(Expression argument, uint32_t first)
+{
+    uint32_t count = argument_objects.size() - first;
+    if (count)
+        objects_of_argument.insert_or_assign(
+            argument.index(),
+            argument_object_runs.append({.first = first, .count = count}));
+}
+
+void Context::default_argument_used(Expression argument)
+{
+    auto known = objects_of_argument.find(argument.index());
+    if (known == objects_of_argument.end())
+        return;
+    ObjectRun run = argument_object_runs[known->second];
+    for (uint32_t i = run.first; i < run.first + run.count; i++) {
+        /* (a copy: another default argument's adds to them) */
+        ConstructedClass made = argument_objects[i];
+        if (made.default_constructor)
+            mark_default_constructor_used(made.class_, made.at);
+        else
+            mark_constructed(made.class_, made.at, made.use);
+    }
+}
+
+void Context::mark_subobjects(Class c, ObjectUse use)
 {
     for (BaseClass base : c.bases())
-        mark_constructed(base.base, Declaration(c).where());
+        mark_constructed(base.base, Declaration(c).where(), use);
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
         if (!member)
             continue;
         if (auto inner = member->type().element_type().as_class())
-            mark_constructed(*inner, Declaration(c).where());
+            mark_constructed(*inner, Declaration(c).where(), use);
+    }
+}
+
+void Context::mark_default_constructor_used(Class c, Location at)
+{
+    /* (as mark_constructed: in a template's pattern nothing is made) */
+    if (!c.is_defined() || scope().is_templated() ||
+        !c.default_constructor_is_implicit())
+        return;
+    if (within.in_default_argument) {
+        argument_objects.append({.class_ = c,
+                                 .at = at,
+                                 .use = ObjectUse::Made,
+                                 .default_constructor = true});
+        return;
+    }
+    mark_constructed(c, at, ObjectUse::Made);
+    /* (mark_constructed goes on where `c` declares no other constructor) */
+    if (!c.is_constructed_elsewhere() || get_record(c).default_constructor_used)
+        return;
+    get_record(c).default_constructor_used = true;
+    mark_subobjects(c, ObjectUse::MadeAndDestroyed);
+    mark_subobjects_defaulted(c);
+}
+
+void Context::mark_subobjects_defaulted(Class c)
+{
+    Location at = Declaration(c).where();
+    for (BaseClass base : c.bases())
+        mark_default_constructor_used(base.base, at);
+    if (c.key() == ClassKey::Union)
+        return;
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member || member->has_default_initializer())
+            continue;
+        if (auto inner = member->type().element_type().as_class())
+            mark_default_constructor_used(*inner, at);
     }
 }
 
@@ -139,6 +249,18 @@ bool Context::mark_default_constructed(Class c)
     return !known;
 }
 
+bool Context::mark_virtual_bases_asked(Class c)
+{
+    bool known = get_record(c).virtual_bases_asked;
+    get_record(c).virtual_bases_asked = true;
+    return !known;
+}
+
+void Context::refuse_default_construction(Class c)
+{
+    get_record(c).default_construction_refused = true;
+}
+
 void Context::set_default_construction(Class c, Expression call)
 {
     get_record(c).default_construction = call.index();
@@ -146,7 +268,8 @@ void Context::set_default_construction(Class c, Expression call)
 
 void Context::set_selected_default_constructor(Class c, Function selected)
 {
-    storage.selected_default_constructors.replace(c.index(), selected.index());
+    storage.selected_default_constructors.insert_or_assign(c.index(),
+                                                           selected.index());
 }
 
 void Context::set_deallocation(Class c, const DestructorDeallocation &chosen)
@@ -156,6 +279,27 @@ void Context::set_deallocation(Class c, const DestructorDeallocation &chosen)
     record.deallocation_parameters = chosen.parameters;
     if (chosen.function)
         record.deallocation = chosen.function->index();
+}
+
+void Context::set_array_deallocation(Class c,
+                                     const DestructorDeallocation &chosen)
+{
+    array_deallocations.insert_or_assign(c.index(), chosen);
+}
+
+Optional<DestructorDeallocation> Context::array_deallocation(Class c) const
+{
+    return kept_in(array_deallocations, c.index());
+}
+
+void Context::set_exception_copy(Class c, Expression copy)
+{
+    exception_copies.insert_or_assign(c.index(), copy);
+}
+
+Optional<Expression> Context::exception_copy(Class c) const
+{
+    return kept_in(exception_copies, c.index());
 }
 
 void Context::mark_deallocation_missing(Class c)
@@ -183,6 +327,11 @@ auto &Class::mutable_record(Context &context)
 auto &DataMember::mutable_record(Context &context)
 {
     return context.get_record(*this);
+}
+
+void Class::mark_aggregate_despite_constructors(Context &context)
+{
+    mutable_record(context).aggregate_despite_constructors = true;
 }
 
 void Class::record_properties(Context &context, const ClassProperties &found)
@@ -214,12 +363,25 @@ void Class::record_layout(Context &context, const LaidOutClass &laid_out)
         static_cast<uint8_t>(std::countr_zero(laid_out.natural_alignment));
     record.data_size = laid_out.data_size;
     record.pod_for_layout = laid_out.pod_for_layout;
-    record.holds_empty = laid_out.holds_empty;
+    record.largest_empty = laid_out.largest_empty;
     record.nonvirtual_size = laid_out.nonvirtual_size;
     record.nonvirtual_alignment = laid_out.nonvirtual_alignment;
-    record.required_alignment = laid_out.required_alignment;
+    record.required_alignment =
+        static_cast<uint8_t>(std::countr_zero(laid_out.required_alignment));
     record.ends_with_empty = laid_out.ends_with_empty;
     record.leads_with_empty = laid_out.leads_with_empty;
+    record.leading_table_pointer = laid_out.leading_table_pointer;
+    if (has_virtual_bases())
+        context.storage.bases[record.first_virtual_base].base_table_pointer =
+            laid_out.base_table_pointer;
+}
+
+void Class::keep_tail_padding(Context &context)
+{
+    auto &record = mutable_record(context);
+    record.pod_for_layout = true;
+    record.data_size = record.size;
+    record.nonvirtual_size = record.size;
 }
 
 void Class::place_unnamed_bit_field(Context &context, UnnamedBitFieldIndex at,
@@ -268,6 +430,12 @@ void BaseClass::place(Context &context, uint64_t at) const
 {
     check_element(base.stored_in(context.storage));
     context.storage.bases[record].offset = at;
+}
+
+void BaseClass::displace_construction(Context &context) const
+{
+    check_element(base.stored_in(context.storage));
+    context.storage.bases[record].construction_displacement = true;
 }
 
 void DataMember::place(Context &context, uint64_t at)

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [dcl.fct.def.default] a default constructor and a destructor
    defaulted in their class: not user-provided, so trivial or not as the
    implicit ones ([class.default.ctor]/3, [class.dtor]/8), and defined as

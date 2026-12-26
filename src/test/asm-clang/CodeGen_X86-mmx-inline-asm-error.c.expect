@@ -1,4 +1,6 @@
 clang: reject
-vcc: refused
-verdict: refused
-refused: cannot compile function 'g': VIR: inline asm: an output in no register or memory
+vcc: reject
+verdict: other-lines
+error: invalid output constraint '=@' in asm
+reference lines: 7 12 13 14
+our lines: 7

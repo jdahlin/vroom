@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.protected]/1: a protected member named by a qualified-id is reached through the object as written, not the base the qualifier converts it to: in lambda-expressions, local classes and templates */
 template <class E> struct Segment {
   protected:

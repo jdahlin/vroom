@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [stmt.dcl]/3, a switch's jump past an initialized declaration;
    [stmt.switch]/2, a case value the switch's type cannot represent; on
    clang's lines and with its messages */

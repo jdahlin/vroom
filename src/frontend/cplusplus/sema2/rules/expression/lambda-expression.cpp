@@ -18,6 +18,9 @@
  * ([temp.res]/8), and instantiated by each call.  In a template the
  * closure type is the pattern of each instantiation's own.
  */
+#include "../basic/function-name.h"
+#include "../../context/written-signature.h"
+#include "../template/unexpanded-packs.h"
 #include "../class/class-completion.h"
 #include "../declaration/coroutine-definition.h"
 #include "lambda.h"
@@ -25,10 +28,15 @@
 #include "../../context/unexpanded.h"
 #include "../class/special-members.h"
 #include "../declaration/attributes.h"
+#include "../overload/enable-if.h"
 #include "../initialization/initialization.h"
 #include "../statement/statements.h"
+#include "../template/constraint-expressions.h"
+#include "../template/template-parameters.h"
 #include "../template/templates.h"
 #include "../../syntax/lambda-expression.h"
+#include "../declaration/function-definition.h"
+#include "../declaration/placeholder-deduction.h"
 
 namespace cplusplus::sema2
 {
@@ -40,7 +48,7 @@ Expression LambdaRules::made(Location at, Closure closure,
 }
 
 /* the operator's body ([dcl.fct.def.general]) */
-Checked LambdaRules::body(LambdaExpression written, LambdaBody &lambda,
+Checked LambdaRules::body(syntax::CompoundStatement written, LambdaBody &lambda,
                           Type returns, FunctionParameters parameters)
 {
     Restore<uint32_t> evaluated(context.within.unevaluated, 0);
@@ -51,31 +59,37 @@ Checked LambdaRules::body(LambdaExpression written, LambdaBody &lambda,
     FunctionScope scope(context, returns, context.parameter_list(parameters),
                         lambda.call);
     context.nesting.member_defined = member_defined;
+    context.coroutine.definition = lambda.call->where();
     Scope parameter_scope = context.scope();
     lambda.constants = context.constant_names.size();
     ExpressionIndex start = context.next_expression();
     StatementRules statements(context);
-    auto analysed = statements.compound_statement(written.compound_statement());
+    auto analysed = statements.compound_statement(written);
     if (lambda.constexpr_)
-        if (Checked literal = DeclarationRules::literal_signature(
+        if (Checked literal = FunctionDefinitionRules::literal_signature(
                 context, *lambda.call, context.parameter_list(parameters));
             !literal)
             return literal.failure();
     bool has_result = true;
+    DeclarationRules declarations(context);
     if (lambda.constexpr_)
-        has_result =
-            static_cast<bool>(DeclarationRules(context).constexpr_result(
-                *lambda.call, static_cast<bool>(analysed)));
-    if (!analysed)
+        has_result = static_cast<bool>(
+            FunctionDefinitionRules(declarations)
+                .constexpr_result(*lambda.call, static_cast<bool>(analysed),
+                                  !analysed && !analysed.unsupported()));
+    if (!analysed) {
+        if (!analysed.unsupported())
+            (void)CoroutineRules::finish(context, *lambda.call, false);
         return analysed.failure();
+    }
     if (Checked deduced =
-            DeclarationRules(context).finish_return_deduction(*lambda.call);
+            PlaceholderRules(context).finish_return_deduction(*lambda.call);
         !deduced)
         return deduced.failure();
     if (Checked checked = constant_names_captured(lambda, start); !checked)
         return checked.failure();
     Function call = *lambda.call;
-    if (Checked checked = CoroutineRules::finish(context, call); !checked)
+    if (Checked checked = CoroutineRules::finish(context, call, true); !checked)
         return checked.failure();
     SpecialMemberRules special(context);
     special.prepare_calls(call);
@@ -184,7 +198,8 @@ LambdaRules::operator_constraints(LambdaExpression written, LambdaBody &lambda,
     DeclarationRules declarations(context);
     TemplateParameterList list = written.template_parameter_list();
     if (list)
-        if (Checked checked = declarations.default_arguments(list, &parameters);
+        if (Checked checked = TemplateParameterRules(declarations)
+                                  .default_arguments(list, &parameters);
             !checked)
             return checked.failure();
     for (TemplateParameter parameter : parameters) {
@@ -210,8 +225,10 @@ LambdaRules::operator_constraints(LambdaExpression written, LambdaBody &lambda,
         context.note(lambda.introducer, "lambda expression begins here");
     }
     if (list)
-        if (Checked checked = declarations.head_constraints(
-                list, written.requires_clause(), parameters, constraints);
+        if (Checked checked =
+                ConstraintRules(declarations)
+                    .head_constraints(list, written.requires_clause(),
+                                      parameters, constraints);
             !checked)
             return checked.failure();
     LambdaDeclarator declared = written.lambda_declarator();
@@ -222,8 +239,9 @@ LambdaRules::operator_constraints(LambdaExpression written, LambdaBody &lambda,
         region = *declarator;
     {
         EnteredScope in(context, region);
-        if (Checked checked = declarations.invented_constraints(
-                auto_, parameters, constraints);
+        if (Checked checked =
+                TemplateParameterRules(declarations)
+                    .invented_constraints(auto_, parameters, constraints);
             !checked)
             return checked.failure();
     }
@@ -237,13 +255,15 @@ LambdaRules::operator_constraints(LambdaExpression written, LambdaBody &lambda,
         /* (`this` is the enclosing function's, [expr.prim.lambda]/3) */
         auto trailing = [&] {
             EnteredScope in(context, region);
-            return declarations.clause_expression(
-                syntax::requires_clause_expression(declared.requires_clause()));
+            return ConstraintRules(declarations)
+                .clause_expression(syntax::requires_clause_expression(
+                    declared.requires_clause()));
         }();
         if (!trailing)
             return trailing.failure();
         constraints.trailing = *trailing;
-        if (Checked checked = declarations.conjoin(constraints, *trailing);
+        if (Checked checked =
+                ConstraintRules(declarations).conjoin(constraints, *trailing);
             !checked)
             return checked.failure();
     }
@@ -293,26 +313,33 @@ Checked LambdaRules::declarator_specifiers(LambdaDeclarator declared,
     }
     lambda.mutable_ = static_cast<bool>(specifiers.mutable_);
     if (specifiers.throws) {
-        FunctionParameters unused;
-        DeclarationRules(context).dynamic_exceptions(specifiers.throws, unused);
+        FunctionParameters thrown;
+        DeclarationRules rules(context);
+        rules.dynamic_exceptions(specifiers.throws, thrown);
+        if (Checked checked = rules.unexpected_exceptions(
+                context.location(specifiers.throws), thrown);
+            !checked)
+            return checked;
     }
     if (specifiers.static_)
         if (Checked checked =
                 static_lambda(specifiers, closure.has_lambda_capture());
             !checked)
             return checked;
-    if (Checked checked =
-            attributes(context, declared.attribute_specifier_seq(),
-                       AttributeSubject::Type);
-        !checked)
-        return checked;
     ScratchFrame<SyntaxElement> gnu(context.scratch);
     syntax::gnu_attribute_specifiers(SyntaxRef(declared), &gnu);
-    for (SyntaxElement e : gnu)
+    /* (a seq of GNU's alone is one of those) */
+    bool standard = true;
+    for (SyntaxElement e : gnu) {
+        standard = standard && !(e == declared.attribute_specifier_seq());
         if (Checked checked =
                 attributes(context, e, AttributeSubject::Function, effects);
             !checked)
             return checked;
+    }
+    if (standard)
+        return attributes(context, declared.attribute_specifier_seq(),
+                          AttributeSubject::Type);
     return done;
 }
 
@@ -368,6 +395,46 @@ void LambdaRules::declare_operator(
     }
 }
 
+/* the parameters and exception specification of a lambda-declarator */
+static Analysed<FunctionParameters>
+lambda_parameters(DeclarationRules &declarations, LambdaDeclarator written,
+                  FunctionParameters list, const AbbreviatedHead &generic)
+{
+    Context &context = declarations.context;
+    /* [basic.scope.param]/1 */
+    Scope region = context.parameter_region();
+    EnteredScope in(context, region);
+    /* [temp.res]/5.2.4: "parameter-declaration in a lambda-declarator" */
+    Restore<bool> implied(context.typename_implied, true);
+    DeclaratorPlace place;
+    if (!generic.placeholders.empty())
+        place.abbreviated = generic;
+    auto parameters =
+        declarations.parameter_clause(SyntaxRef(written), list, place);
+    if (!parameters)
+        return parameters;
+    list = *parameters;
+    /* (reported: the lambda-expression is analysed all the same) */
+    (void)defaults_to_the_end(context, context.parameter_list(list));
+    list.scope = region.index();
+    if (!written.noexcept_specifier())
+        return list;
+    list.noexcept_written = true;
+    SyntaxElement argument =
+        syntax::noexcept_argument(written.noexcept_specifier());
+    if (!argument) {
+        list.non_throwing = true;
+        return list;
+    }
+    auto found = declarations.exception_specification(argument);
+    if (!found)
+        return found.failure();
+    list.non_throwing = found->non_throwing;
+    if (found->state != ExceptionState::Known)
+        list.exception = context.exception_specification(*found);
+    return list;
+}
+
 Analysed<Expression> LambdaRules::expression(LambdaExpression written)
 {
     Location at = context.location(written);
@@ -402,9 +469,10 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     syntax::LambdaSpecifiers specifiers;
     EnteredScope members(context, closure_class.members());
     DeclarationRules declarations(context);
-    ScratchFrame<DeclarationRules::PlaceholderParameter> auto_(context.scratch);
+    ScratchFrame<PlaceholderParameter> auto_(context.scratch);
     if (declared)
-        declarations.placeholder_parameters(SyntaxRef(declared), &auto_);
+        TemplateParameterRules(declarations)
+            .placeholder_parameters(SyntaxRef(declared), &auto_);
     ScratchFrame<TemplateParameter> parameters(context.scratch);
     if (declared)
         if (Checked checked =
@@ -416,15 +484,27 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
        specified template-parameter-list, if any, to which is appended one
        invented type template-parameter for each occurrence of auto in the
        lambda's parameter-declaration-clause, in order of appearance" */
-    if (Checked checked = declarations.lambda_template_parameters(
-            written.template_parameter_list(), auto_, &parameters);
+    if (Checked checked =
+            TemplateParameterRules(declarations)
+                .lambda_template_parameters(written.template_parameter_list(),
+                                            auto_, &parameters);
         !checked)
         return checked.failure();
     bool generic = !parameters.empty();
+    /* (a call operator that is a template's, or a template: its
+       specializations spell their names from the lambda-declarator and
+       from what the lambda is in) */
+    if (lambda.in_template || generic) {
+        keep_declared_syntax(context, at, written);
+        if (lambda.enclosing)
+            keep_pretty_function_name(context, *lambda.enclosing);
+    }
     if (outer)
         lambda.generic_depth = outer->generic_depth;
+    if (generic)
+        lambda.own_depth = parameters[0].position.depth;
     if (generic && !lambda.generic_depth)
-        lambda.generic_depth = parameters[0].position.depth;
+        lambda.generic_depth = lambda.own_depth;
     Scope declared_in = context.scope();
     if (generic)
         declared_in = context.template_parameter_scope(parameters);
@@ -440,7 +520,10 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
         lambda.in_specifiers = !specifiers.parameters;
         if (lambda.in_specifiers)
             context.lambda_declarator = lambda;
-        auto clause = declarations.lambda_parameters(declared, list);
+        auto clause = lambda_parameters(declarations, declared, list,
+                                        {.clause = declared,
+                                         .placeholders = auto_,
+                                         .parameters = parameters});
         lambda.in_specifiers = false;
         if (!clause)
             return clause.failure();
@@ -453,8 +536,16 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
         if (declared.trailing_return_type()) {
             EnteredScope in(context,
                             *context.parameter_list(list).declarator_scope());
+            context.unexpanded_in_lambda = false;
             auto type = declarations.type_id(
                 declared.trailing_return_type().type_id(), true);
+            if (type)
+                if (Checked checked = expanded(
+                        context, *type,
+                        context.location(declared.trailing_return_type()),
+                        "declaration type");
+                    !checked)
+                    type = checked.failure();
             if (type)
                 returns = *type;
             else
@@ -464,6 +555,10 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     if (Checked checked = object_parameter(written, closure, specifiers, list);
         !checked)
         return checked.failure();
+    if (effects.diagnose_count)
+        if (Checked checked = EnableIfRules(context).diagnoses(effects, list);
+            !checked)
+            return checked.failure();
     TemplateConstraints constraints;
     if (Checked checked = operator_constraints(written, lambda, auto_,
                                                parameters, list, constraints);
@@ -489,10 +584,23 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     call.add_symbol_attributes(context, by_pragma);
     if (specifiers.static_)
         call.mark_static_member(context);
-    if (Checked analysed = body(written, lambda, returns, list); !analysed)
+    uint32_t packs = context.closure_pack_count();
+    bool unexpanded_return = !trailing && context.unexpanded_in_lambda;
+    context.unexpanded_in_lambda = false;
+    if (Checked analysed =
+            body(written.compound_statement(), lambda, returns, list);
+        !analysed) {
+        context.lambda_without_packs =
+            context.unexpanded_in_lambda &&
+            !names_packs_around(context, closure_class, packs);
         return analysed.failure();
-    if (!trailing)
+    }
+    if (!trailing) {
+        context.lambda_without_packs =
+            unexpanded_return &&
+            !names_packs_around(context, closure_class, packs);
         return trailing.failure();
+    }
     if (lambda.in_template) {
         implicit_packs(closure, call, explicit_captures);
         return new (context) LambdaNode(at, closure_class);
@@ -505,10 +613,84 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     return made(at, closure, values);
 }
 
+/* [ext:clang_blocks]: a block literal, analysed as a lambda-expression that
+   captures by copy; its type is a pointer to block of its body's type */
+Analysed<Expression> LambdaRules::block(ClangBlockLiteral written)
+{
+    Location at = context.location(written);
+    if (Checked checked = attributes(context, written.attribute_specifier_seq(),
+                                     AttributeSubject::Function);
+        !checked)
+        return checked.failure();
+    Class closure_class =
+        context.declare_closure(at, context.closure_function());
+    Closure closure = *closure_class.closure();
+    Optional<LambdaBody &> outer = context.active_lambda();
+    LambdaBody lambda{.closure = closure_class,
+                      .call = none_value,
+                      .outer = outer,
+                      .enclosing = context.enclosing_function(),
+                      .introducer = at,
+                      .capture_default = CaptureDefault::Copy,
+                      .in_template = context.in_template()};
+    if (outer)
+        lambda.generic_depth = outer->generic_depth;
+    Restore<Optional<Class>> around(context.lambda_closure, closure_class);
+    EnteredScope members(context, closure_class.members());
+    ScratchFrame<TemplateParameter> none(context.scratch);
+    FunctionParameters list = context.parameters_start();
+    if (LambdaDeclarator declared = written.lambda_declarator()) {
+        AttributeEffects effects;
+        syntax::LambdaSpecifiers specifiers;
+        if (Checked checked =
+                declarator_specifiers(declared, lambda, specifiers, effects);
+            !checked)
+            return checked.failure();
+        DeclarationRules declarations(context);
+        ScratchFrame<PlaceholderParameter> auto_(context.scratch);
+        auto clause = lambda_parameters(
+            declarations, declared, list,
+            {.clause = declared, .placeholders = auto_, .parameters = none});
+        if (!clause)
+            return clause.failure();
+        list = *clause;
+    }
+    list.object_cv = {.const_ = true};
+    declare_operator(lambda, none, Type::placeholder(), list,
+                     ConstexprKind::None, {});
+    (*lambda.call).mark_inline(context);
+    if (Checked analysed = body(written.compound_statement(), lambda,
+                                Type::placeholder(), list);
+        !analysed)
+        return analysed.failure();
+    if (lambda.in_template)
+        return block_of(at, new (context) LambdaNode(at, closure_class));
+    ClassCompletion(context).complete(closure_class);
+    ScratchFrame<Expression> values(context.scratch);
+    for (Optional<CaptureIndex> c = closure.first_capture(); c;
+         c = closure.next_capture(*c))
+        values.append(closure.capture(*c).initializer);
+    return block_of(at, made(at, closure, values));
+}
+
+Expression LambdaRules::block_of(Location at, Expression closure)
+{
+    /* (a template's: known in the instantiation) */
+    if (closure.kind() == ExpressionKind::Lambda)
+        return new (context) BlockLiteralNode(at, closure, closure.type());
+    Function call = *closure.type().as_class()->closure()->call_function();
+    FunctionParameters parameters = call.declared_parameters();
+    parameters.object_cv = {};
+    return new (context)
+        BlockLiteralNode(at, closure,
+                         context.block_pointer_to(context.function_type(
+                             call.return_type(), parameters)));
+}
+
 /* [temp.param], [dcl.spec.auto]/2: the parameters of a generic lambda's
    operator(): the written ones, then one invented for each auto of the
    parameter-declaration-clause */
-Checked DeclarationRules::lambda_template_parameters(
+Checked TemplateParameterRules::lambda_template_parameters(
     TemplateParameterList written,
     const ScratchFrame<PlaceholderParameter> &auto_,
     ScratchFrame<TemplateParameter> *parameters)
@@ -521,41 +703,6 @@ Checked DeclarationRules::lambda_template_parameters(
     if (Checked distinct = parameters_distinct(*parameters); !distinct)
         return distinct.failure();
     return invented_parameters(auto_, parameters);
-}
-
-Analysed<FunctionParameters>
-DeclarationRules::lambda_parameters(LambdaDeclarator written,
-                                    FunctionParameters list)
-{
-    /* [basic.scope.param]/1 */
-    Scope region = context.parameter_region();
-    EnteredScope in(context, region);
-    Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Other);
-    /* [temp.res]/5.2.4: "parameter-declaration in a lambda-declarator" */
-    Restore<bool> implied(context.typename_implied, true);
-    auto parameters = parameter_clause(SyntaxRef(written), list);
-    if (!parameters)
-        return parameters;
-    list = *parameters;
-    /* (reported: the lambda-expression is analysed all the same) */
-    (void)defaults_to_the_end(context, context.parameter_list(list));
-    list.scope = region.index();
-    if (!written.noexcept_specifier())
-        return list;
-    list.noexcept_written = true;
-    SyntaxElement argument =
-        syntax::noexcept_argument(written.noexcept_specifier());
-    if (!argument) {
-        list.non_throwing = true;
-        return list;
-    }
-    auto found = exception_specification(argument);
-    if (!found)
-        return found.failure();
-    list.non_throwing = found->non_throwing;
-    if (found->state != ExceptionState::Known)
-        list.exception = context.exception_specification(*found);
-    return list;
 }
 
 } // namespace cplusplus::sema2

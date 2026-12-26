@@ -509,7 +509,7 @@ Expression *Parser::struct_literal(Path *of)
         }
         matching = was_matching;
         if (!is_left_out)
-            fields.append(f);
+            fields.push_back(f);
         if (!take(TokenKind::Comma))
             break;
     }
@@ -528,9 +528,9 @@ Path *Parser::library_path(Location at,
     p->macro_crate = unit.core;
     p->is_made = true;
     OwnedArray<PathSegment> segments;
-    segments.append({.name = unit.intern("crate"), .at = at});
+    segments.push_back({.name = unit.intern("crate"), .at = at});
     for (const char *name : names)
-        segments.append({.name = unit.intern(name), .at = at});
+        segments.push_back({.name = unit.intern(name), .at = at});
     p->segments = unit.pool.list(segments);
     return p;
 }
@@ -697,7 +697,7 @@ void Parser::element(OwnedArray<Expression *> &items)
     Expression *e = expression();
     matching = was_matching;
     if (!is_left_out)
-        items.append(e);
+        items.push_back(e);
 }
 
 Expression *Parser::array()
@@ -742,8 +742,8 @@ void Parser::match_of_if(Expression &e)
     auto *any = unit.pool.make<Pattern>();
     any->at = e.at;
     OwnedArray<Arm> arms;
-    arms.append({.pattern = e.left->pattern, .body = e.third});
-    arms.append({.pattern = any, .body = e.right});
+    arms.push_back({.pattern = e.left->pattern, .body = e.third});
+    arms.push_back({.pattern = any, .body = e.right});
     e.kind = Expression::Kind::Match;
     e.is_if = true;
     e.arms = unit.pool.list(arms);
@@ -874,7 +874,7 @@ Expression *Parser::match_expression(Expression *of)
         }
         matching = was_matching;
         if (!given.is_left_out)
-            arms.append(arm);
+            arms.push_back(arm);
         if (!take(TokenKind::Comma) && !is_complete &&
             !at(TokenKind::RightBrace))
             fail(",");
@@ -962,7 +962,7 @@ Expression *Parser::closure()
             if (take(TokenKind::Colon))
                 p.type = type_in("closure parameters");
             if (!is_left_out)
-                parameters.append(p);
+                parameters.push_back(p);
             if (!take(TokenKind::Comma))
                 break;
         }
@@ -1022,7 +1022,7 @@ static List<uint8_t> float_text(Unit &unit, const Token &t)
         spelled.remove_suffix(static_cast<size_t>(unit.length_of(t.suffix)));
     OwnedArray<uint8_t> digits;
     for (char c : spelled)
-        digits.append(static_cast<uint8_t>(c));
+        digits.push_back(static_cast<uint8_t>(c));
     return unit.pool.list(digits);
 }
 
@@ -1233,9 +1233,10 @@ void Parser::let_statement(OwnedArray<Statement> &out)
     }
     s.has_semicolon = true;
     expect(TokenKind::Semicolon);
-    out.append(s);
+    out.push_back(s);
     if (matches_nothing(*s.pattern))
-        out.append({.value = endless(s.at), .has_semicolon = true, .at = s.at});
+        out.push_back(
+            {.value = endless(s.at), .has_semicolon = true, .at = s.at});
 }
 
 /* `{ 1 } #[cfg(...)] { 2 }`: behind what is left out, the block's end is that
@@ -1248,7 +1249,7 @@ void Parser::last_is_tail(OwnedArray<Statement> &out, Expression *&tail)
     if (last.has_semicolon || last.pattern || !last.value)
         return;
     tail = last.value;
-    out.resize(out.size() - 1);
+    out.pop_back();
 }
 
 void Parser::statement(OwnedArray<Statement> &out, Expression *&tail)
@@ -1285,7 +1286,7 @@ void Parser::statement(OwnedArray<Statement> &out, Expression *&tail)
         item(given);
         s.defines = textual;
         if (defines && !failed)
-            out.append(s);
+            out.push_back(s);
         if (given.is_left_out)
             last_is_tail(out, tail);
         for (const AttributeMacro &by : given.derived_by) {
@@ -1391,7 +1392,7 @@ void Parser::expression_statement(OwnedArray<Statement> &out, Expression *&tail)
     s.has_semicolon = take(TokenKind::Semicolon);
     if (!s.has_semicolon && !is_complete)
         fail(";");
-    out.append(s);
+    out.push_back(s);
 }
 
 } // namespace rust

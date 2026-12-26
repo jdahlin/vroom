@@ -168,9 +168,6 @@ template <typename Tag> constexpr size_t table_slot(RecordRef<Tag> r)
     return r.number();
 }
 
-using TemplateRef = RecordRef<struct FunctionTemplateTag>;
-using InstantiationRef = RecordRef<struct InstantiationTag>;
-
 } // namespace cplusplus
 
 #endif

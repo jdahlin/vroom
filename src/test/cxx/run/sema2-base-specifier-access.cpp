@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.access]/7: a base-specifier's names are used from the class: a friend's base may be a private member class */
 template <class T> class Subgraph;
 class Builder {

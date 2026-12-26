@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* [ext:gnu_attributes]: cleanup written in a ptr-operator is the variable's */
 extern "C" int printf(const char *, ...);
 

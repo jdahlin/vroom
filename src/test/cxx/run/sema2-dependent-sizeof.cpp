@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [temp.dep.constexpr]/3 sizeof and alignof of a dependent type
    or a type-dependent expression: in a default template-argument, in a
    member function of a class template and in a function template,

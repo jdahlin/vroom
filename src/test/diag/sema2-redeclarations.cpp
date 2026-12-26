@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 // [dcl.link]/5, [class.mem]/5, /20, /21, [class.friend], [class.nest]/3:
 // declarations that conflict with an earlier one.
 void linked();

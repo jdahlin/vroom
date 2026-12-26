@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [expr.const] a chain of constexpr variables each reading the one
    before it twice: each initializer is evaluated once, not once per read
    (2^40 times here).  The exit status is the number of wrong values */

@@ -1,4 +1,4 @@
-/* -fsema2's accesses of _Atomic objects are the instructions clang picks: a
+/* Accesses of _Atomic objects are the instructions clang picks: a
  * seq_cst load is a plain load, a seq_cst store an exchange, an addition a
  * locked one and any other read-modify-write a compare-exchange loop.  A
  * builtin's access and an addition of a 16-byte object call libatomic's
@@ -9,7 +9,7 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O2
- * FLAGS: -std=c++20 -fsema2
+ * FLAGS: -std=c++20
  * TEXT: load: \tmovl\tv\(%rip\), %eax
  * TEXT: store: \txchgl\t
  * MATCH: post: \tlock xaddl\t

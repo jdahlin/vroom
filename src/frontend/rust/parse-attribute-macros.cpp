@@ -43,7 +43,7 @@ bool Parser::item_attribute(Attributes &given)
         OwnedArray<Token> arguments;
         const uint32_t end = closing(position);
         for (uint32_t i = position + 1; i < end; i++)
-            arguments.append(tokens[i]);
+            arguments.push_back(tokens[i]);
         made.arguments = unit.pool.list(arguments);
         skip_tree();
     }
@@ -69,13 +69,13 @@ bool Parser::enter_attribute(const Attributes &given, const AttributeMacro &by,
     Token delimiter = tokens[by.from];
     delimiter.at = by.at;
     delimiter.kind = TokenKind::LeftParenthesis;
-    call.append(delimiter); /* (expand_rules() begins behind one) */
+    call.push_back(delimiter); /* (expand_rules() begins behind one) */
     if (!derives) {
-        call.append(delimiter);
+        call.push_back(delimiter);
         for (const Token &t : by.arguments)
-            call.append(t);
+            call.push_back(t);
         delimiter.kind = TokenKind::RightParenthesis;
-        call.append(delimiter);
+        call.push_back(delimiter);
     }
     for (uint32_t i = given.begins; i < position; i++) {
         bool is_given = i < by.from || i >= by.to;
@@ -83,10 +83,10 @@ bool Parser::enter_attribute(const Attributes &given, const AttributeMacro &by,
             if (derives && i >= other.from && i < other.to)
                 is_given = false;
         if (is_given)
-            call.append(tokens[i]);
+            call.push_back(tokens[i]);
     }
     delimiter.kind = TokenKind::End;
-    call.append(delimiter);
+    call.push_back(delimiter);
     outside = here();
     tokens = unit.pool.list(call);
     go_to(0);

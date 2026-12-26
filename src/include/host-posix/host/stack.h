@@ -2,6 +2,7 @@
 #define VCC_HOST_STACK_H
 /* The thread's stack bounds, POSIX: port::host::stack_low() is the lowest address the calling thread's
    stack may grow to (0 if unknown); main_stack_size() the main thread's limit. */
+#include "port/cpu.h"
 #include "port/fd.h"
 #include "port/sync.h"
 #include <array>
@@ -64,6 +65,10 @@ inline uintptr_t stack_main_low()
     }
     port::file_close(fd);
     if (!end || end < rl.rlim_cur)
+        return 0;
+    /* (Valgrind runs the program on a stack of its own, and the line is its) */
+    auto here = reinterpret_cast<uintptr_t>(port::frame_address());
+    if (here >= end || here < end - rl.rlim_cur)
         return 0;
     return end - rl.rlim_cur;
 }

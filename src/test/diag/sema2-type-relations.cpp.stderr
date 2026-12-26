@@ -1,9 +1,16 @@
 sema2-type-relations.cpp:6:15: error: incomplete type 'I' used in type trait expression [ext:clang_type_traits]
+    5 | struct I;
+      |        - forward declaration of 'I'
     6 | static_assert(__is_base_of(B, I));
       |               ^
+sema2-type-relations.cpp:5:8: note: forward declaration of 'I'
 sema2-type-relations.cpp:7:15: error: incomplete type 'I' used in type trait expression [ext:clang_type_traits]
+    5 | struct I;
+      |        - forward declaration of 'I'
+    6 | static_assert(__is_base_of(B, I));
     7 | static_assert(__is_constructible(I));
       |               ^
+sema2-type-relations.cpp:5:8: note: forward declaration of 'I'
 sema2-type-relations.cpp:8:15: error: type trait requires 2 arguments; have 1 argument [ext:clang_type_traits]
     8 | static_assert(__is_assignable(int));
       |               ^

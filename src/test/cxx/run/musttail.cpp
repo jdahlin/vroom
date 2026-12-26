@@ -1,3 +1,5 @@
+/* cxx-run-requires: os!=windows */
+/* (a musttail call with a class in memory is refused there) */
 // [ext:clang_musttail] [[clang::musttail]] is a jump at every level: chains
 // deep enough to overflow the stack if any link were an ordinary call
 extern "C" int printf(const char *, ...);

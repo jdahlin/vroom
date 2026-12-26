@@ -309,12 +309,11 @@ void Editor::debug_values_move()
         if (!end) {
             /* (a copy elsewhere carries a copy: cloned code assigns the variable too, and the
                original's block may go) */
-            if (q < old_insn_count && anchor[q] != VIR_BLOCK_NONE &&
-                f->debug_value_count < VIR_MAX_DEBUG_VALUE) {
+            if (q < old_insn_count && anchor[q] != VIR_BLOCK_NONE) {
                 vir::DebugValue copy = d;
 
                 copy.before = anchor[q];
-                f->debug_values[f->debug_value_count++] = copy;
+                vir::debug_value_push(f, copy);
             }
             continue;
         }

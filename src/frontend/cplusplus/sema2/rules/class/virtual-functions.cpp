@@ -4,6 +4,7 @@
  * overriding; their slots in the class's virtual table
  * ([abi:vtable-components]).
  */
+#include "virtual-functions.h"
 #include "../declaration/declarations.h"
 #include "../template/templates.h"
 #include "../../context/exception-specification.h"
@@ -16,8 +17,8 @@
 namespace cplusplus::sema2
 {
 
-void DeclarationRules::virt_specifiers(SyntaxElement seq,
-                                       VirtualSpecifiers &out)
+void VirtualFunctionRules::virt_specifiers(SyntaxElement seq,
+                                           VirtualSpecifiers &out) const
 {
     if (!seq)
         return;
@@ -159,7 +160,16 @@ static Checked return_type_overrides(Context &context, Function f, Class of,
        "shall be complete at the point of declaration of D::f or shall be
        the class type D" */
     if (Declaration(from->class_) != Declaration(to->class_)) {
-        if (!(from->class_ == of) && !from->class_.is_defined()) {
+        /* ([impl.clang]: "the class type D" is any class being defined, so
+           one that `of` is nested in; its bases are known) */
+        bool being_defined = from->class_.members().encloses(of.members());
+        /* ([temp.inst]/1: a specialization, a member class of one) */
+        if (!being_defined)
+            if (Checked complete =
+                    TemplateRules(context).complete(from->class_);
+                !complete)
+                return complete;
+        if (!being_defined && !from->class_.is_defined()) {
             failed = context.ill_formed(
                 f.where(), "class.virtual",
                 "return type of virtual function '{}' is not covariant with "
@@ -247,6 +257,21 @@ static Checked overrides(Context &context, Function f, Class of, bool deleted)
             if (deleted)
                 message = "deleted function '{}' cannot override a "
                           "non-deleted function";
+            Failed failed = context.ill_formed(f.where(), "class.virtual",
+                                               message, f.name());
+            overridden_here(context, each);
+            return failed;
+        }
+        /* /18: "A consteval virtual function shall not override a virtual
+           function that is not consteval.  A consteval virtual function shall
+           not be overridden by a virtual function that is not consteval" */
+        bool immediate = f.constexpr_kind() == ConstexprKind::Consteval;
+        if (immediate != (each.constexpr_kind() == ConstexprKind::Consteval)) {
+            const char *message = "non-consteval function '{}' cannot override "
+                                  "a consteval function";
+            if (immediate)
+                message = "consteval function '{}' cannot override a "
+                          "non-consteval function";
             Failed failed = context.ill_formed(f.where(), "class.virtual",
                                                message, f.name());
             overridden_here(context, each);
@@ -396,7 +421,7 @@ static Checked no_implicit_overrider(Context &context, Class of, Class derived,
     return done;
 }
 
-void DeclarationRules::completed_overriders(Context &context, Class of)
+void VirtualFunctionRules::completed(Class of)
 {
     if (!of.is_polymorphic() || of.bases().empty())
         return;
@@ -415,8 +440,7 @@ void DeclarationRules::completed_overriders(Context &context, Class of)
                                     {.of = base.base, .in = base.base});
 }
 
-Checked DeclarationRules::static_overrides_none(Context &context, Function f,
-                                                Class of)
+Checked VirtualFunctionRules::static_overrides_none(Function f, Class of)
 {
     OwnedArray<Function> overridden;
     /* (a template's is declared by its instantiations) */
@@ -459,7 +483,7 @@ static Checked no_laxer(Context &context, Location at,
     return result;
 }
 
-Checked DeclarationRules::exceptions_no_laxer(Context &context, Class of)
+Checked VirtualFunctionRules::exceptions_no_laxer(Class of)
 {
     if (!of.is_polymorphic() || of.bases().empty())
         return done;
@@ -494,9 +518,17 @@ Checked DeclarationRules::exceptions_no_laxer(Context &context, Class of)
     return result;
 }
 
-Checked DeclarationRules::instantiated_virtual_function(Context &context,
-                                                        Function f, Class of,
-                                                        Function pattern)
+void VirtualFunctionRules::nested_exceptions_no_laxer(Class of)
+{
+    for (Declaration member : of.members())
+        if (auto inner = member.as_class();
+            inner && inner->is_defined() && inner->scope() == of.members())
+            nested_exceptions_no_laxer(*inner);
+    (void)exceptions_no_laxer(of);
+}
+
+Checked VirtualFunctionRules::instantiated(Function f, Class of,
+                                           Function pattern)
 {
     f.mark_virtual_written(context, pattern.is_virtual_written(),
                            pattern.is_override_written());
@@ -514,15 +546,15 @@ Checked DeclarationRules::instantiated_virtual_function(Context &context,
     return done;
 }
 
-bool DeclarationRules::overrides_any(Function f, Class of)
+bool VirtualFunctionRules::overrides_any(Function f, Class of)
 {
     OwnedArray<Function> overridden;
     overridden_functions(f, of, overridden);
     return !overridden.empty();
 }
 
-Checked DeclarationRules::virtual_function(SyntaxElement id, Function f,
-                                           Class of, VirtualSpecifiers virtuals)
+Checked VirtualFunctionRules::declared(SyntaxElement id, Function f, Class of,
+                                       const VirtualSpecifiers &virtuals)
 {
     f.mark_virtual_written(context, static_cast<bool>(virtuals.virtual_),
                            static_cast<bool>(virtuals.override_));

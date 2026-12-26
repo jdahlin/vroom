@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [temp.names]/7, [temp.constr.atomic]/3: a constrained alias
    template inside a constraint: an unsatisfied one is "not satisfied" in
    each atomic constraint and requirement that uses it */

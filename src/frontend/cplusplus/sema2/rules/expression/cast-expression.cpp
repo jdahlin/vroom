@@ -15,10 +15,12 @@
 #include "lambda.h"
 #include "../overload/overloaded-address.h"
 #include "../template/templates.h"
+#include "../../context/evaluation/evaluator.h"
 #include "../../context/expression-nodes.h"
 #include "../conversion/standard-conversions.h"
 #include "../declaration/declarations.h"
 #include "../initialization/initialization.h"
+#include "../declaration/placeholder-deduction.h"
 
 namespace cplusplus::sema2
 {
@@ -116,9 +118,23 @@ Analysed<Expression> ExpressionRules::overloaded_operand(Location at, Type to,
         if (!only || only->kind() != ExpressionKind::OverloadSet)
             return only;
     }
+    /* [impl.clang]: the notation's reinterpret_cast too takes the one function
+       that has an address, of whatever type */
+    if (kinds == WrittenCast::Notation && function) {
+        auto matching = addresses.chosen(set, to);
+        if (!matching)
+            return matching.failure();
+        if (*matching)
+            return **matching;
+        auto only = addresses.only_addressable(set);
+        if (!only || only->kind() != ExpressionKind::OverloadSet)
+            return only;
+    }
     if (kinds != WrittenCast::Reinterpret)
         return addresses.resolved(set, to);
     auto alone = addresses.alone(set);
+    if (alone && alone->kind() == ExpressionKind::OverloadSet)
+        alone = addresses.only_addressable(set);
     if (!alone || alone->kind() != ExpressionKind::OverloadSet)
         return alone;
     Failed failed = context.ill_formed(at, "over.over",
@@ -281,6 +297,9 @@ Analysed<Expression> ExpressionRules::null_pointer_cast(Location at, Type to,
     Expression address = new (context) ConversionExpression(
         value, pointer_type(Type::fundamental(FundamentalType::Void)),
         ConversionKind::NullPointer);
+    /* ([impl.clang]: too small a type is an error with -fms-extensions too) */
+    if (context.layout(result)->size < context.pointer_layout().size)
+        return loses_information(at, to);
     return pointer_integer_cast(at, to, address, kinds);
 }
 
@@ -419,6 +438,10 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
                               static_cast<uint8_t>(kinds),
                               CheckedSpan<const Expression>(&operand, 1), to);
     }
+    /* [ext:microsoft_calling_convention]: only an integer becomes one here
+       (operand_of_cast has the way back) */
+    if (context.involves_narrow_pointer(to) && !operand.type().is_integral())
+        return narrow_pointer(context, at);
     if (Checked complete = enumeration_complete(at, to); !complete)
         return complete.failure();
     LambdaEscapes(context).converted(at, operand.type(), to);
@@ -454,10 +477,11 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
             return no_cast(at, kinds, operand, to);
         if (Checked used = not_member_function(operand); !used)
             return used.failure();
-        if (Checked used = discarded(operand); !used)
-            return used.failure();
+        auto value = discarded(operand);
+        if (!value)
+            return value.failure();
         return new (context) ConversionExpression(
-            at, operand, to.unqualified(), ConversionKind::ToVoid, kinds);
+            at, *value, to.unqualified(), ConversionKind::ToVoid, kinds);
     }
     if (to.as_array() && by_static)
         return array_cast(at, to, operand, kinds);
@@ -504,11 +528,14 @@ Analysed<Expression> ExpressionRules::class_cast(Location at, Type to, Class c,
     }
     ScratchFrame<Expression> arguments(context.scratch);
     arguments.append(operand);
-    return InitializationRules(context,
-                               {.kind = InitializedEntity::Kind::Temporary,
-                                .place = at,
-                                .cast = cast_spelling(kinds)})
-        .construct({}, at, c, arguments);
+    auto made = InitializationRules(context,
+                                    {.kind = InitializedEntity::Kind::Temporary,
+                                     .place = at,
+                                     .cast = cast_spelling(kinds)})
+                    .construct({}, at, c, arguments);
+    if (made)
+        context.constructed(*made, kinds, arguments.span());
+    return made;
 }
 
 /* [ext:clang_vla]: `made` after the bounds its type-id wrote */
@@ -557,7 +584,7 @@ Analysed<Expression> ExpressionRules::written_cast(SyntaxElement at,
         return also(to.failure(), written);
     Optional<Expression> written_bounds =
         bounds.take(context.location(type_id));
-    auto operand = operand_of_target(written);
+    auto operand = operand_of_cast(written, *to);
     if (!operand)
         return operand.failure();
     return with_bounds(written_bounds,
@@ -582,23 +609,70 @@ ExpressionRules::named_cast(PostfixOperation at,
     return written_cast(at, written.type_id(), written.operand(), kinds);
 }
 
+namespace
+{
+
 /* [basic.def.odr]/7: a function named by a discarded-value expression, the
    whole of it or what a conditional or a comma gives, is odr-used */
-Checked ExpressionRules::discarded(Expression e)
+Checked use_discarded(Context &context, Expression e)
 {
     if (context.in_template())
         return done;
     if (e.kind() == ExpressionKind::Conditional) {
-        if (Checked used = discarded(e.if_true()); !used)
+        if (Checked used = use_discarded(context, e.if_true()); !used)
             return used;
-        return discarded(e.if_false());
+        return use_discarded(context, e.if_false());
     }
     if (e.kind() == ExpressionKind::Comma)
-        return discarded(e.right());
+        return use_discarded(context, e.right());
     if (e.kind() == ExpressionKind::Name)
         if (auto function = e.named().as_function())
             return TemplateRules(context).use(*function, e.where());
     return done;
+}
+
+/* [expr.context]/2: "it is one of the following": an id-expression,
+   subscripting and indirection (a lane of a vector, or an Indirection), class
+   member access, a pointer-to-member operation, "conditional expression where
+   both the second and the third operands are one of these expressions, or
+   comma expression where the right operand is one of these expressions"
+   (parentheses are not in the model) */
+bool read_when_discarded(Expression e)
+{
+    switch (e.kind()) {
+    case ExpressionKind::Name:
+    case ExpressionKind::VectorElement:
+    case ExpressionKind::Indirection:
+    case ExpressionKind::Member:
+    case ExpressionKind::MemberPointerAccess:
+        return true;
+    case ExpressionKind::Conditional:
+        return read_when_discarded(e.if_true()) &&
+               read_when_discarded(e.if_false());
+    case ExpressionKind::Comma:
+        return read_when_discarded(e.right());
+    default:
+        return false;
+    }
+}
+
+} // namespace
+
+/* [expr.context]/2: "The lvalue-to-rvalue conversion is applied if and only
+   if the expression is a glvalue of volatile-qualified type and it is one of"
+   those (an array is not read: [conv.lval]/1 takes a non-array type;
+   [impl.clang]: nor is a class, which it does not copy, nor anything before
+   C++11, which has no such rule) */
+Analysed<Expression> ExpressionRules::discarded(Expression e)
+{
+    if (Checked used = use_discarded(context, e); !used)
+        return used.failure();
+    Type type = e.type();
+    if (e.is_prvalue() || !type.is_volatile() || type.is_void() ||
+        type.as_array() || type.as_class() || !read_when_discarded(e) ||
+        !context.has(LanguageFeature::GeneralizedConstantExpressions))
+        return e;
+    return InitializationRules(context).pointer_value(e);
 }
 
 /* [expr.type.conv]/2: "Otherwise, the expression is a prvalue of the
@@ -652,29 +726,43 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
     uint32_t count = clauses->operand_count();
     auto made = initialization.of_type(
         initialization.list_initialize(*to, *clauses, false), *to);
-    if (made)
+    if (made) {
         context.braced(*made, count);
+        initialization.written_object(*made);
+    }
     /* (T{e} is part of a template's symbol as written) */
     if (made && made->kind() == ExpressionKind::Dependent &&
         made->dependent_form() == DependentForm::Initialize) {
         Expression given = *clauses;
-        return made_dependent(context.location(at), DependentForm::Construct,
-                              static_cast<uint8_t>(DependentConstruct::Braced),
-                              CheckedSpan<const Expression>(&given, 1), *to);
+        auto written =
+            made_dependent(context.location(at), DependentForm::Construct,
+                           static_cast<uint8_t>(DependentConstruct::Braced),
+                           CheckedSpan<const Expression>(&given, 1), *to);
+        initialization.written_object(written);
+        return written;
     }
-    bool scalar = to->is_arithmetic() || to->as_enumeration();
-    if (made && scalar && context.in_template() &&
-        made->kind() != ExpressionKind::Dependent) {
-        /* ([dcl.init.list]/3.8: the enumeration's is the value T(v)) */
-        if (to->as_enumeration() && count == 1 &&
-            clauses->operand(0).type().is_arithmetic() &&
-            made->kind() == ExpressionKind::Conversion)
-            return Expression(new (context) ConversionExpression(
-                made->operand(), *to, made->conversion(), WrittenCast::Braced));
-        return Expression(new (context) ConversionExpression(
-            *made, *to, ConversionKind::Identity, WrittenCast::Braced));
-    }
-    return made;
+    if (!made)
+        return made.failure();
+    return braced_as_written(*made, *to, *clauses);
+}
+
+/* T{e} of a scalar T where the expression is part of a symbol: kept around
+   what initializes it */
+Expression ExpressionRules::braced_as_written(Expression made, Type to,
+                                              Expression clauses)
+{
+    bool scalar = to.is_arithmetic() || to.as_enumeration();
+    if (!scalar || !(context.in_template() || context.nesting.condition) ||
+        made.kind() == ExpressionKind::Dependent)
+        return made;
+    /* ([dcl.init.list]/3.8: the enumeration's is the value T(v)) */
+    if (to.as_enumeration() && clauses.operand_count() == 1 &&
+        clauses.operand(0).type().is_arithmetic() &&
+        made.kind() == ExpressionKind::Conversion)
+        return {new (context) ConversionExpression(
+            made.operand(), to, made.conversion(), WrittenCast::Braced)};
+    return {new (context) ConversionExpression(
+        made, to, ConversionKind::Identity, WrittenCast::Braced)};
 }
 
 /* P0849R8 (C++23's [expr.type.conv]/1): auto(x) and auto{x}, of the type
@@ -719,7 +807,7 @@ Analysed<Expression> ExpressionRules::decay_copy(Location at, Expression value,
                               static_cast<uint8_t>(form), values.span(),
                               context.dependent_type());
     }
-    auto deduced = DeclarationRules(context).deduced_type(
+    auto deduced = PlaceholderRules(context).deduced_type(
         at, none_value, Type::placeholder(), value);
     if (!deduced)
         return deduced.failure();
@@ -753,20 +841,52 @@ ExpressionRules::compound_literal(GnuCompoundLiteral written)
         bounds.take(context.location(parts.type));
     if (Checked made = TemplateRules(context).complete(*to); !made)
         return made.failure();
-    /* (an array's is an lvalue of static storage at namespace scope) */
-    if ((to->as_array() && !context.enclosing_function()) ||
-        to->as_reference() || to->is_void() || to->as_function_type() ||
+    if (to->as_reference() || to->is_void() || to->as_function_type() ||
         (to->as_class() && !to->is_complete()))
         return context.not_yet(written, "ext:gnu_compound_literals",
                                "a compound literal of this type");
     InitializationRules initialization(
         context,
         {.kind = InitializedEntity::Kind::Temporary, .written = written});
-    return with_bounds(
-        written_bounds,
-        initialization.of_type(initialization.list_initialize(
-                                   *to, BracedInitList(parts.list), true),
-                               *to));
+    auto made = initialization.of_type(
+        initialization.list_initialize(*to, BracedInitList(parts.list), true),
+        *to);
+    if (made && to->as_array() && of_namespace_scope())
+        return static_literal(*made);
+    return with_bounds(written_bounds, made);
+}
+
+/* whether what is analysed now is in no function, class or template */
+bool ExpressionRules::of_namespace_scope() const
+{
+    return !context.enclosing_function() && !context.within.unevaluated &&
+           !context.within.in_default_argument &&
+           context.scope().kind() == ScopeKind::Namespace;
+}
+
+/* ... "If the compound literal occurs outside the body of a function" ([impl.
+   clang]: of an array, in C++): `made` initializes an object of static storage
+   duration, the literal an lvalue */
+Analysed<Expression> ExpressionRules::static_literal(Expression made)
+{
+    Evaluator evaluator(context, EvaluationPurpose::Language);
+    EvaluationResult result = evaluator.static_object(made);
+    if (result.status == EvaluationStatus::Unsupported)
+        return context.not_yet(made.where(), "ext:gnu_compound_literals",
+                               "a compound literal of this type");
+    if (result.status != EvaluationStatus::Value) {
+        Location at = made.where();
+        if (result.at)
+            at = result.at->where();
+        return context.ill_formed(at, "ext:gnu_compound_literals",
+                                  "initializer element is not a compile-time "
+                                  "constant");
+    }
+    auto block = static_cast<uint32_t>(result.value.low);
+    context.compound_literal_blocks.append(block);
+    return Expression(new (context) ConstantResult(
+        made, made.type(), ValueCategory::Lvalue,
+        ConstantValue::of(ConstantAddress::of_temporary(block).value())));
 }
 
 /* [expr.type.conv]/2: "If the initializer is a parenthesized single
@@ -852,9 +972,12 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
                       .written = at,
                       .destination = destination_of(at),
                       .cast = cast_spelling(WrittenCast::Functional)});
-        return initialization.of_type(
+        auto made = initialization.of_type(
             initialization.direct_initialize(*to, context.location(at), values),
             *to);
+        if (made)
+            context.constructed(*made, WrittenCast::Functional, values.span());
+        return made;
     }
     return explicit_conversion(at, *to, values[0], WrittenCast::Functional);
 }

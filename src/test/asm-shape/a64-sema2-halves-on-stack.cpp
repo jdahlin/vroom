@@ -7,7 +7,7 @@
  *
  * TARGET: aarch64-linux-gnu
  * LEVEL: -O2
- * FLAGS: -std=c++20 -fsema2
+ * FLAGS: -std=c++20
  * MATCH: after: ldr\td[0-9]+, \[x29, #40\]
  * NO-MATCH: after: #48\]
  */

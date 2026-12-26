@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.copy.assign]/10: an implicit assignment operator that is not constexpr is no error; only one declared constexpr and defaulted is, before C++23 */
 template <class T> struct Indirect {
     int *location;

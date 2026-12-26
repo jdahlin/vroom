@@ -71,7 +71,7 @@ void ConstantBorrows::enter(const Block &b)
 {
     for (const Statement &s : b.statements)
         if (s.pattern && s.value && s.pattern->kind == Pattern::Kind::Binding)
-            variables.append({.local = s.pattern->local, .value = s.value});
+            variables.push_back({.local = s.pattern->local, .value = s.value});
 }
 
 bool ConstantBorrows::items_hold_cell(const Expression &e)

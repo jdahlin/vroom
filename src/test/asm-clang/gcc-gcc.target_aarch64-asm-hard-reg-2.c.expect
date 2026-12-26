@@ -1,6 +1,6 @@
 gcc: reject
 vcc: reject
 verdict: other-lines
-error: 'arm_sve.h' file not found
+error: use of undeclared identifier 'svuint32x2_t'; did you mean 'svuint32_t'?
 reference lines: 15 16
-our lines: 
+our lines: 11 12 14 15 16

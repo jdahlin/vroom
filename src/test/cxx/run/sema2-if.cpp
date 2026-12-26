@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [stmt.if] the substatement the condition chooses, an else-if
    chain, an init-statement whose object lives to the end of the
    statement, and the objects of a substatement ([stmt.select]/2) ended

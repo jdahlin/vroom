@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fexceptions */
+/* diag-vxx-flags: -std=c++20  -fexceptions */
 /* sema2: [except.spec]/4, an overriding function no laxer than the one it
    overrides, of a specialization and of a nested class too; a friend's
    exception specification is the function's, analysed with the class

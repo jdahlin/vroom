@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [class.pre]/2: a specialization of a final class template, of its partial
 // specializations and of a final member class template is final
 template <class T> class P final {};

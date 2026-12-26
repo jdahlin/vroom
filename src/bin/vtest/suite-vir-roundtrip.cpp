@@ -96,12 +96,12 @@ char *judge_dump(void *context, const Instance &instance)
     auto *d = static_cast<DumpContext *>(context);
     const char *relative = instance.test;
     char *source = text_format("%s/src/test/%s", d->root, relative);
-    Array<char *> args;
-    args.add() = text_format("--target=%s", d->triple);
-    args.add() = text_dup(d->level);
-    args.add() = text_dup("-nostdinc");
-    args.add() = text_format("-I%s/src/test/rt/include", d->root);
-    args.add() = text_format("-isystem%s/freestanding", d->headers);
+    common::vector<char *> args;
+    args.push_back(text_format("--target=%s", d->triple));
+    args.push_back(text_dup(d->level));
+    args.push_back(text_dup("-nostdinc"));
+    args.push_back(text_format("-I%s/src/test/rt/include", d->root));
+    args.push_back(text_format("-isystem%s/freestanding", d->headers));
     const std::array<const char *, 10> lenient = {
         "-fno-PIE",
         "-w",
@@ -114,16 +114,17 @@ char *judge_dump(void *context, const Instance &instance)
         "-fno-strict-aliasing",
         "-ffp-contract=off"};
     for (const char *f : lenient)
-        args.add() = text_dup(f);
-    args.add() = text_format("-fvir-dump-after=%s", d->after);
-    args.add() = text_dup("-fvir-dump-only");
-    args.add() = text_dup("-S");
-    args.add() = text_dup("-o");
-    args.add() = text_dup(port::NULL_DEVICE);
-    args.add() = source;
+        args.push_back(text_dup(f));
+    args.push_back(text_format("-fvir-dump-after=%s", d->after));
+    args.push_back(text_dup("-fvir-dump-only"));
+    args.push_back(text_dup("-S"));
+    args.push_back(text_dup("-o"));
+    args.push_back(text_dup(port::NULL_DEVICE));
+    args.push_back(source);
     /* (the job's own descriptors: the dump and the diagnostics come back together, in order) */
     char *dump = nullptr;
-    int status = compile_capture(d->root, args.v, args.n, &dump);
+    int status = compile_capture(d->root, args.data(),
+                                 static_cast<int>(args.size()), &dump);
     if (status)
         return nullptr; /* (rejected: other harnesses report it) */
     char *problems = text_dup("");
@@ -223,9 +224,9 @@ int run_dump(DumpContext *d, const Host &h, const Options &o)
     const std::array<const char *, 1> suffixes = {".c"};
     for (const char *s : suites) {
         char *directory = text_format("%s/src/test/%s", h.source_root, s);
-        Array<char *> files;
+        common::vector<char *> files;
         files_below(directory, suffixes.data(), 1, &files);
-        for (int i = 0; i < files.n; i++) {
+        for (int i = 0; i < std::ssize(files); i++) {
             char *name = text_format("%s/%s", s, files[i]);
             bool wanted = !d->corpus_count || d->full || d->coverage;
             for (size_t k = 0; k < d->corpus_count && !wanted; k++)

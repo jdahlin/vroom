@@ -3,6 +3,7 @@
  * of class type, as a call of the operator function overload resolution
  * chooses ([over.unary], [over.binary], [over.ass]).
  */
+#include "../overload/enable-if.h"
 #include "constant-expression.h"
 #include "decltype-operand.h"
 #include "expressions.h"
@@ -233,16 +234,42 @@ rewritten_operator(PreprocessingOpOrPunc op)
     }
 }
 
-/* [over.match.oper]/3.2: the unqualified lookup of operator `name`,
-   member functions ignored */
+/* [over.match.oper]/3.2: the unqualified lookup of operator `name`, from
+   where the template wrote it in an instantiation */
 Analysed<LookupResult> ExpressionRules::operator_lookup(Location at, Name name)
+{
+    if (!template_wrote)
+        return operator_lookup(at, name, context.scope(), none_value);
+    auto found = operator_lookup(at, name, template_wrote->scope,
+                                 template_wrote->before);
+    if (!found)
+        return found.failure();
+    /* ([temp.inst]/1: what a block of the template declares, the
+       specialization's block declares for its arguments) */
+    auto first = found->first_entry();
+    if (!first || !first->is_block_declaration())
+        return found;
+    auto made = operator_lookup(at, name, context.scope(), none_value);
+    if (!made)
+        return made.failure();
+    if (auto here = made->first_entry(); here && here->is_block_declaration())
+        return made;
+    return found;
+}
+
+/* ... from scope `from`, of the functions declared before `before`, member
+   functions ignored */
+Analysed<LookupResult>
+ExpressionRules::operator_lookup(Location at, Name name, Scope from,
+                                 Optional<DeclarationIndex> before)
 {
     LookupResult unqualified;
     bool simple_assignment =
         name.operator_token() == PreprocessingOpOrPunc::Equal;
     NameLookup lookup(context);
-    if (definition)
-        lookup.before(*definition);
+    if (before)
+        lookup.before(*before);
+    EnteredScope written_in(context, from);
     if (!simple_assignment) {
         auto found = lookup.unqualified(name, at);
         if (!found)
@@ -307,6 +334,12 @@ bool ExpressionRules::has_conversions(Expression operand)
     auto c = operand.type().as_class();
     if (!c)
         return false;
+    /* ([expr.prim.lambda.closure]/8: a generic lambda's are a conversion
+       function template's specializations, which visible() leaves out) */
+    if (c->is_closure() && !c->closure()->has_lambda_capture() &&
+        c->closure()->call_operator() &&
+        c->closure()->call_operator()->as_template())
+        return true;
     OwnedArray<Declaration> found;
     return UserConversionRules(context, false).visible(*c, found) &&
            !found.empty();
@@ -461,7 +494,7 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
     /* (/3.4: the rewritten candidates' functions, of another name for all
        but == and <=>) */
     Optional<PreprocessingOpOrPunc> rewritten;
-    if (right)
+    if (right && context.has(LanguageFeature::ThreeWayComparisonOperator))
         rewritten = rewritten_operator(primary);
     bool of_another_name = rewritten && *rewritten != primary;
     Name rewritten_name = Name::operator_of(rewritten.value_or(primary));
@@ -529,9 +562,7 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
         operands.set(0, *right);
         operands.set(1, left);
     }
-    auto called =
-        operator_call(at, chosen.function, operands, attempt.sequences,
-                      chosen.rewritten || chosen.reversed);
+    auto called = operator_call(at, chosen, operands, attempt.sequences);
     if (!called)
         return called.failure();
     if (!chosen.rewritten)
@@ -542,12 +573,14 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
     return Optional<Expression>(*result);
 }
 
-/* the call of operator function `f` chosen for `operands`, whose
+/* the call of the operator function `chosen` for `operands`, whose
    conversions are `sequences` */
 Analysed<Expression> ExpressionRules::operator_call(
-    Location at, Function f, const ScratchFrame<Expression> &operands,
-    const ScratchFrame<ConversionSequence> &sequences, bool rewritten)
+    Location at, const Candidate &chosen,
+    const ScratchFrame<Expression> &operands,
+    const ScratchFrame<ConversionSequence> &sequences)
 {
+    Function f = chosen.function;
     ScratchFrame<Type> parameters(context.scratch);
     for (Parameter parameter : f.parameters())
         parameters.append(parameter.type);
@@ -569,7 +602,7 @@ Analysed<Expression> ExpressionRules::operator_call(
        object, the rest its arguments */
     if (f.member_of())
         if (Checked checked = AccessRules(context).accessible(
-                at, f, *operands[0].type().as_class());
+                at, f, *operands[0].type().as_class(), chosen.introduction);
             !checked)
             return checked.failure();
     if (f.member_of() && !f.has_explicit_object()) {
@@ -584,6 +617,10 @@ Analysed<Expression> ExpressionRules::operator_call(
         if (object.category() == ValueCategory::Prvalue)
             object = new (context) Materialize(object);
         object = to_member_class(object, f);
+        if (Checked checked =
+                EnableIfRules(context).diagnose(at, f, converted, object);
+            !checked)
+            return checked.failure();
         Expression pointer = new (context) AddressOf(object.where(), object);
         call = Expression(new (context) MemberCall(at, f, pointer, converted,
                                                    false, assigns));
@@ -592,13 +629,13 @@ Analysed<Expression> ExpressionRules::operator_call(
            is interpreted as operator @ ( x , y )" */
         context.operators_chosen++;
         auto passed = pass_arguments(SyntaxElement(), at, parameters, operands,
-                                     written, sequences, 0, &converted);
+                                     written, sequences, 0, &converted, f);
         if (!passed)
             return passed.failure();
         call =
             Expression(new (context) CallExpression(at, f, converted, assigns));
     }
-    context.mark_operator_syntax(*call, rewritten);
+    context.mark_operator_syntax(*call, chosen.rewritten || chosen.reversed);
     call = call_made(context, *call);
     /* [expr.const]/13: an overloaded operator's call may be immediate */
     if (f.constexpr_kind() != ConstexprKind::Consteval)

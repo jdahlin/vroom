@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.over.link]: expressions that name different enumerators are not
    equivalent: two templates, not one declared twice */
 template <bool B, class X = void> struct If {};

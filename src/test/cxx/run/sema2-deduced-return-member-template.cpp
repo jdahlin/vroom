@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [dcl.spec.auto]/12: the return type of a member template of the current
    instantiation is deduced once it is instantiated */
 template <int... N> struct Sums {

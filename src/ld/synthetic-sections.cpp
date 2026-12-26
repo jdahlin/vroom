@@ -13,7 +13,7 @@ VPRIV void synthetic_sections_add(ld::Context *ctx)
         ld::ShfMerge | ld::ShfStrings, 1);
     {
         ld::InputSection *c =
-            &ctx->inputs.sections.v[ctx->output.comment_section];
+            &ctx->inputs.sections[ctx->output.comment_section];
         size_t n = strlen(ctx->options.comment) + 1;
         auto *d = static_cast<uint8_t *>(ld::region_alloc(n));
         memcpy(d, ctx->options.comment, n);
@@ -30,7 +30,7 @@ VPRIV void synthetic_sections_add(ld::Context *ctx)
         ctx->output.rela_dyn_section = ld::input_section_create(
             ctx, ".rela.dyn", ld::LdSectionKindDynamicRelocations, ld::ShtRela,
             ld::ShfAlloc, 8);
-        ctx->inputs.sections.v[ctx->output.rela_dyn_section].entry_size =
+        ctx->inputs.sections[ctx->output.rela_dyn_section].entry_size =
             sizeof(ld::ElfRela);
     }
     /* dynamic sections only under a script (the vDSO; vmlinux discards them): a
@@ -39,7 +39,7 @@ VPRIV void synthetic_sections_add(ld::Context *ctx)
         ctx->output.dynsym_section = ld::input_section_create(
             ctx, ".dynsym", ld::LdSectionKindDynamicSymbols, ld::ShtDynsym,
             ld::ShfAlloc, 8);
-        ctx->inputs.sections.v[ctx->output.dynsym_section].entry_size =
+        ctx->inputs.sections[ctx->output.dynsym_section].entry_size =
             sizeof(ld::ElfSymbol);
         ctx->output.dynstr_section = ld::input_section_create(
             ctx, ".dynstr", ld::LdSectionKindDynamicStrings, ld::ShtStrtab,
@@ -47,12 +47,12 @@ VPRIV void synthetic_sections_add(ld::Context *ctx)
         ctx->output.dynamic_section = ld::input_section_create(
             ctx, ".dynamic", ld::LdSectionKindDynamic, ld::ShtDynamic,
             ld::ShfAlloc | ld::ShfWrite, 8);
-        ctx->inputs.sections.v[ctx->output.dynamic_section].entry_size = 16;
+        ctx->inputs.sections[ctx->output.dynamic_section].entry_size = 16;
         if (ctx->script.version_definition_count) {
             ctx->output.versym_section = ld::input_section_create(
                 ctx, ".gnu.version", ld::LdSectionKindSymbolVersions,
                 SHT_GNU_VERSYM, ld::ShfAlloc, 2);
-            ctx->inputs.sections.v[ctx->output.versym_section].entry_size = 2;
+            ctx->inputs.sections[ctx->output.versym_section].entry_size = 2;
             ctx->output.verdef_section = ld::input_section_create(
                 ctx, ".gnu.version_d", ld::LdSectionKindVersionDefinitions,
                 SHT_GNU_VERDEF, ld::ShfAlloc, 4);
@@ -63,13 +63,13 @@ VPRIV void synthetic_sections_add(ld::Context *ctx)
         ctx->output.hash_section =
             ld::input_section_create(ctx, ".hash", ld::LdSectionKindHashTable,
                                      ld::ShtHash, ld::ShfAlloc, 4);
-        ctx->inputs.sections.v[ctx->output.hash_section].entry_size = 4;
+        ctx->inputs.sections[ctx->output.hash_section].entry_size = 4;
     }
     if (ctx->options.build_id) {
         ctx->output.build_id_section = ld::input_section_create(
             ctx, ".note.gnu.build-id", ld::LdSectionKindBuildId, ld::ShtNote,
             ld::ShfAlloc, 4);
-        ctx->inputs.sections.v[ctx->output.build_id_section].size =
+        ctx->inputs.sections[ctx->output.build_id_section].size =
             16 + (!strcmp(ctx->options.build_id, "md5")    ? 16
                   : !strcmp(ctx->options.build_id, "fast") ? 8
                                                            : 20);
@@ -78,9 +78,9 @@ VPRIV void synthetic_sections_add(ld::Context *ctx)
     for (uint32_t i = 0;
          ctx->options.eh_frame_header && !ctx->options.relocatable &&
          ctx->output.eh_frame_header_section == LD_NONE &&
-         i < ctx->inputs.sections.n;
+         i < ctx->inputs.sections.size();
          i++)
-        if (ld::eh_frame_is_input(ctx, &ctx->inputs.sections.v[i]))
+        if (ld::eh_frame_is_input(ctx, &ctx->inputs.sections[i]))
             ctx->output.eh_frame_header_section = ld::input_section_create(
                 ctx, ".eh_frame_hdr", ld::LdSectionKindEhFrameHeader,
                 ld::ShtProgbits, ld::ShfAlloc, 4);
@@ -92,7 +92,7 @@ VPRIV void synthetic_sections_add(ld::Context *ctx)
     ld::dyn_add_gotplt(ctx);
     ctx->output.symtab_section = ld::input_section_create(
         ctx, ".symtab", ld::LdSectionKindSymbolTable, ld::ShtSymtab, 0, 8);
-    ctx->inputs.sections.v[ctx->output.symtab_section].entry_size =
+    ctx->inputs.sections[ctx->output.symtab_section].entry_size =
         sizeof(ld::ElfSymbol);
     ctx->output.shstrtab_section = ld::input_section_create(
         ctx, ".shstrtab", ld::LdSectionKindSectionNameTable, ld::ShtStrtab, 0,

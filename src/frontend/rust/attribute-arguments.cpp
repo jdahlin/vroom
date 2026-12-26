@@ -352,8 +352,8 @@ void Parser::represent(Attributes &given)
     }
     OwnedArray<ReprHint> hints;
     for (const ReprHint &before : given.hints)
-        hints.append(before);
-    hints.append({.kind = found->kind, .at = where});
+        hints.push_back(before);
+    hints.push_back({.kind = found->kind, .at = where});
     given.hints = unit.pool.list(hints);
     switch (found->kind) {
     case ReprHint::Kind::C:

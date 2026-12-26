@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [impl.clang] __builtin_is_within_lifetime, a consteval function: P2641R4
    std::is_within_lifetime. The lines without an error are constant. */
 #define W __builtin_is_within_lifetime

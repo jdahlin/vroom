@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [abi:mangling-compression]: a dependent <template-prefix> and a dependent
    template template-argument as substitution candidates, clang's symbols */
 struct S {

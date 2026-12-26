@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only -Wno-unused-value */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only -Wno-unused-value */
 /* [expr.prim.id]/3: the address of an immediate function that no immediate
    invocation or constant expression around it takes */
 consteval int one() { return 1; }

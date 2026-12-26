@@ -360,8 +360,8 @@ List<Derived> Parser::with_derived(List<Derived> before, Derived last)
 {
     OwnedArray<Derived> all;
     for (const Derived &one : before)
-        all.append(one);
-    all.append(last);
+        all.push_back(one);
+    all.push_back(last);
     return unit.pool.list(all);
 }
 
@@ -374,8 +374,8 @@ void Parser::derive_list(Attributes &given, bool is_constant)
         if (const MacroRules *m = attribute_macro(MacroRule::Use::Derive)) {
             OwnedArray<AttributeMacro> named;
             for (const AttributeMacro &before : given.derived_by)
-                named.append(before);
-            named.append(
+                named.push_back(before);
+            named.push_back(
                 {.macro = m, .use = MacroRule::Use::Derive, .at = current.at});
             given.derived_by = unit.pool.list(named);
             if (!take(TokenKind::Comma))
@@ -561,7 +561,7 @@ void Parser::lint_level(Attributes &given, LintLevel level)
     advance();
     OwnedArray<LintRange> levels;
     for (const LintRange &before : given.levels)
-        levels.append(before);
+        levels.push_back(before);
     while (!at(TokenKind::End) && !closes(current.kind)) {
         /* (the one lint that is an error unless it is allowed) */
         if (level <= LintLevel::Warn)
@@ -571,7 +571,7 @@ void Parser::lint_level(Attributes &given, LintLevel level)
         if (at(TokenKind::Identifier) && !scope->in_core)
             lints_named(unit, current.name, named);
         for (const Lint lint : named)
-            levels.append({.lint = lint, .level = level});
+            levels.push_back({.lint = lint, .level = level});
         skip_tree();
     }
     expect(TokenKind::RightParenthesis);
@@ -586,15 +586,15 @@ void Parser::keep_levels(const Attributes &given, uint32_t first, uint32_t last)
                             tokens[last].at.at < from.at))
         last--;
     if (given.has_stability)
-        unit.stable_ranges.append({.expansion = from.expansion,
-                                   .from = from.at,
-                                   .to = tokens[last].at.at,
-                                   .is = given.stability});
+        unit.stable_ranges.push_back({.expansion = from.expansion,
+                                      .from = from.at,
+                                      .to = tokens[last].at.at,
+                                      .is = given.stability});
     for (LintRange r : given.levels) {
         r.expansion = from.expansion;
         r.from = from.at;
         r.to = tokens[last].at.at;
-        unit.lint_ranges.append(r);
+        unit.lint_ranges.push_back(r);
     }
 }
 
@@ -784,7 +784,7 @@ void Parser::attribute(Attributes &given)
         const uint32_t end = tokens.count;
         for (uint32_t n = position; n < end && !closes(tokens[n].kind); n++)
             if (tokens[n].kind == TokenKind::Identifier)
-                allowed.append(tokens[n].name);
+                allowed.push_back(tokens[n].name);
         given.allowed = unit.pool.list(allowed);
         skip_attribute_arguments();
     } else if (unit.is_named(name, "rustc_allowed_through_unstable_modules")) {
@@ -796,7 +796,7 @@ void Parser::attribute(Attributes &given)
         expect(TokenKind::LeftParenthesis);
         OwnedArray<Name> features;
         for (const Name before : scope->root()->features)
-            features.append(before);
+            features.push_back(before);
         while (!at(TokenKind::End) && !closes(current.kind)) {
             const TokenKind behind = ahead(1).kind;
             if (!scope->in_core && !at(TokenKind::Comma) &&
@@ -810,7 +810,7 @@ void Parser::attribute(Attributes &given)
                 continue;
             }
             if (at(TokenKind::Identifier) && !scope->in_core) {
-                features.append(current.name);
+                features.push_back(current.name);
                 if (is_choice(removed_features, unit.text_at(current)))
                     refuse(current.at, "E0557", "feature has been removed");
             }
@@ -840,11 +840,11 @@ void Parser::attribute(Attributes &given)
     } else if (unit.is_named(name, "register_tool")) {
         OwnedArray<Name> tools;
         for (const Name before : scope->root()->tools)
-            tools.append(before);
+            tools.push_back(before);
         const uint32_t end = closing(position);
         for (uint32_t n = position + 1; n < end; n++)
             if (tokens[n].kind == TokenKind::Identifier)
-                tools.append(tokens[n].name);
+                tools.push_back(tokens[n].name);
             else if (tokens[n].kind != TokenKind::Comma)
                 refuse(where, "E0539",
                        "malformed `register_tool` attribute input");
@@ -879,9 +879,9 @@ void Parser::attribute(Attributes &given)
         if (is_list) {
             OwnedArray<Name> names;
             for (const Name before : given.macros)
-                names.append(before);
+                names.push_back(before);
             while (at(TokenKind::Identifier)) {
-                names.append(identifier());
+                names.push_back(identifier());
                 if (!take(TokenKind::Comma))
                     break;
             }
@@ -944,7 +944,7 @@ void Parser::attribute(Attributes &given)
         expect(TokenKind::LeftParenthesis);
         OwnedArray<Path *> aliases;
         while (!at(TokenKind::RightParenthesis) && !at(TokenKind::End)) {
-            aliases.append(path(false));
+            aliases.push_back(path(false));
             if (!take(TokenKind::Comma))
                 break;
         }
@@ -1244,11 +1244,11 @@ bool Parser::target_configuration()
     while (at(TokenKind::Identifier) && !failed) {
         OwnedArray<char> name;
         for (const char c : std::string_view("target_"))
-            name.append(c);
+            name.push_back(c);
         for (const char c : std::string_view(
                  unit.text_of(current.name),
                  static_cast<size_t>(unit.length_of(current.name))))
-            name.append(c);
+            name.push_back(c);
         advance();
         expect(TokenKind::Equal);
         const List<char> kept = unit.pool.list(name);
@@ -1494,7 +1494,7 @@ void Parser::captured_generics()
     while (!at(TokenKind::Greater) && !at(TokenKind::ShiftRight) &&
            !at(TokenKind::End)) {
         if (at(TokenKind::Lifetime))
-            found.append(lifetime());
+            found.push_back(lifetime());
         else if (!take(TokenKind::SelfType))
             identifier();
         if (!take(TokenKind::Comma))
@@ -1512,7 +1512,7 @@ Constness Parser::constant_bound()
         gate(current.at, "const_trait_impl",
              "const trait impls are experimental");
         if (!allows_conditional && !matching)
-            conditional.append(current.at);
+            conditional.push_back(current.at);
         advance();
         advance();
         expect(TokenKind::RightBracket);
@@ -1560,11 +1560,11 @@ void Parser::make_async(Path &p)
     PathSegment &last = p.segments[p.segments.count - 1];
     OwnedArray<char> name;
     for (const char c : std::string_view("Async"))
-        name.append(c);
+        name.push_back(c);
     for (const char c :
          std::string_view(unit.text_of(last.name),
                           static_cast<size_t>(unit.length_of(last.name))))
-        name.append(c);
+        name.push_back(c);
     const List<char> kept = unit.pool.list(name);
     last.name = unit.intern(kept.items, kept.count);
 }
@@ -1587,11 +1587,11 @@ void Parser::bounds(List<Path *> &out, bool &may_be_unsized)
     bool captures = false;
     List<Lifetime> captured;
     for (Path *p : out)
-        found.append(p);
+        found.push_back(p);
     bool goes_on = true;
     while (goes_on) {
         if (at(TokenKind::Lifetime)) {
-            outlives.append(lifetime());
+            outlives.push_back(lifetime());
             if (!goes_on_with_bounds())
                 break;
             continue;
@@ -1650,7 +1650,7 @@ void Parser::bounds(List<Path *> &out, bool &may_be_unsized)
              unit.is_named(bound->last().name, "MetaSized")))
             may_be_unsized = true;
         else if (bound)
-            found.append(bound);
+            found.push_back(bound);
         if (is_wrapped)
             expect(TokenKind::RightParenthesis);
         goes_on = goes_on_with_bounds();
@@ -1684,7 +1684,7 @@ Parser::both_binders(const List<LifetimeParameter> &around,
     OwnedArray<LifetimeParameter> all;
     for (const List<LifetimeParameter> *of : {&around, &inner})
         for (const LifetimeParameter &p : *of)
-            all.append(p);
+            all.push_back(p);
     return unit.pool.list(all);
 }
 
@@ -1693,7 +1693,7 @@ Parser::both_binders(const List<LifetimeParameter> &around,
 void Parser::predicate_of(TypeSyntax *t, OwnedArray<Predicate> &out)
 {
     const uint32_t which = out.size();
-    out.append({.type = t, .binder = around_bound});
+    out.push_back({.type = t, .binder = around_bound});
     bool unused = false;
     List<Path *> found;
     bounds_of(t, found, unused, out);
@@ -1778,7 +1778,7 @@ Generics Parser::generics()
                 is_misplaced = true;
             }
             if (!given.is_left_out)
-                of_life.append(p);
+                of_life.push_back(p);
         } else if (take(TokenKind::Const)) {
             Generic g;
             g.at = current.at;
@@ -1795,7 +1795,7 @@ Generics Parser::generics()
             if (take(TokenKind::Equal))
                 g.standard = generic_argument();
             if (!given.is_left_out)
-                found.append(g);
+                found.push_back(g);
         } else {
             Generic g{.may_be_unsized = scope->root()->has_no_implicit_bounds};
             g.at = current.at;
@@ -1811,7 +1811,7 @@ Generics Parser::generics()
             if (take(TokenKind::Equal))
                 g.standard = type_in("generic parameter defaults");
             if (!given.is_left_out)
-                found.append(g);
+                found.push_back(g);
         }
         if (!take(TokenKind::Comma))
             break;
@@ -1850,9 +1850,9 @@ void Parser::where_clause(Generics &of)
     OwnedArray<Predicate> predicates;
     OwnedArray<LifetimeParameter> orders;
     for (const LifetimeParameter &p : of.orders)
-        orders.append(p);
+        orders.push_back(p);
     for (const Predicate &p : of.predicates)
-        predicates.append(p);
+        predicates.push_back(p);
     while (!at(TokenKind::LeftBrace) && !at(TokenKind::Semicolon) &&
            !at(TokenKind::Equal) &&
            (!at(TokenKind::OpenGroup) || current.fragment != Fragment::Block) &&
@@ -1864,7 +1864,7 @@ void Parser::where_clause(Generics &of)
             expect(TokenKind::Colon);
             const List<Lifetime> outlived = lifetimes();
             if (!is_left_out)
-                orders.append(
+                orders.push_back(
                     {.name = named.name, .at = named.at, .bounds = outlived});
             if (!take(TokenKind::Comma))
                 break;
@@ -1902,9 +1902,9 @@ void Parser::where_clause(Generics &of)
                       named->may_be_unsized, predicates);
             OwnedArray<Lifetime> outlives;
             for (const Lifetime &before : named->outlives)
-                outlives.append(before);
+                outlives.push_back(before);
             for (const Lifetime &more : bound_lifetimes)
-                outlives.append(more);
+                outlives.push_back(more);
             named->outlives = unit.pool.list(outlives);
         } else {
             TypeSyntax *subject = type_in("bounds");
@@ -1963,7 +1963,7 @@ void Parser::self_parameter(OwnedArray<Parameter> &out)
     expect(TokenKind::SelfValue);
     if (take(TokenKind::Colon))
         p.type = type_in(nullptr);
-    out.append(p);
+    out.push_back(p);
 }
 
 /* reference.items.traits.params.edition2018: until then a trait's functions
@@ -2020,7 +2020,7 @@ void Parser::function_parameters(Function *f)
         }
         p.type = type_in(in_foreign("`extern fn` parameters"));
         if (!is_left_out)
-            parameters.append(p);
+            parameters.push_back(p);
         if (!take(TokenKind::Comma))
             break;
     }
@@ -2132,7 +2132,7 @@ void Parser::read_later(UnreadBody made)
     made.expansions = expansions;
     made.depth = depth;
     made.allows_overflow = allows_overflow;
-    bodies.append(made);
+    bodies.push_back(made);
 }
 
 /* c's value, up to the semicolon: read later if it calls a macro */
@@ -2283,7 +2283,7 @@ void Parser::external_items(const ExternalItems &of)
             expect(TokenKind::Colon);
             c->annotation = type_in("the types of constants");
             expect(TokenKind::Semicolon);
-            unit.constants.append(c);
+            unit.constants.push_back(c);
             continue;
         }
         is_foreign = true;
@@ -2305,7 +2305,7 @@ void Parser::external_items(const ExternalItems &of)
             if (!f->link_name)
                 f->link_name = f->name;
         }
-        unit.functions.append(f);
+        unit.functions.push_back(f);
     }
 }
 
@@ -2350,7 +2350,7 @@ void Parser::variant_fields(Variant &v)
         f.written = {.items = tokens.items + from, .count = position - from};
         matching = was_matching;
         if (!is_left_out)
-            fields.append(f);
+            fields.push_back(f);
         if (!take(TokenKind::Comma))
             break;
     }
@@ -2400,9 +2400,9 @@ void Parser::structure(Visibility visible, const Attributes &given,
         expect(TokenKind::Semicolon);
     }
     a->variants = unit.pool.list(&v, 1);
-    unit.adts.append(a);
+    unit.adts.push_back(a);
     if (given.lang && !scope->root()->has_own_core)
-        unit.lang_items.append({.name = given.lang, .adt = a});
+        unit.lang_items.push_back({.name = given.lang, .adt = a});
     a->is_phantom = given.lang && unit.is_named(given.lang, "phantom_data");
     written_derives(*a, given.derives, written);
 }
@@ -2447,7 +2447,7 @@ void Parser::enumeration(Visibility visible, const Attributes &given)
         if (take(TokenKind::Equal))
             v.discriminant = expression();
         if (!own.is_left_out)
-            variants.append(v);
+            variants.push_back(v);
         if (!take(TokenKind::Comma))
             break;
     }
@@ -2462,9 +2462,9 @@ void Parser::enumeration(Visibility visible, const Attributes &given)
         has_fields = has_fields || v.shape != Variant::Shape::Unit;
     if (!has_fields && a->representation.is_c && a->representation.number)
         refuse(given.hints[0].at, "E0566", "conflicting representation hints");
-    unit.adts.append(a);
+    unit.adts.push_back(a);
     if (given.lang && !scope->root()->has_own_core)
-        unit.lang_items.append({.name = given.lang, .adt = a});
+        unit.lang_items.push_back({.name = given.lang, .adt = a});
     written_derives(*a, given.derives, written);
 }
 
@@ -2473,7 +2473,7 @@ void Parser::enumeration(Visibility visible, const Attributes &given)
 void Parser::defined_by(const Attributes &given, Function *f, Constant *c)
 {
     if (!given.defines.empty())
-        unit.definers.append(
+        unit.definers.push_back(
             {.function = f, .constant = c, .aliases = given.defines});
 }
 
@@ -2516,7 +2516,7 @@ void Parser::constant(Visibility visible, const Attributes &given)
         f->name = c->name;
         give_value(f, c, starts, true);
     }
-    unit.constants.append(c);
+    unit.constants.push_back(c);
     defined_by(given, nullptr, c);
 }
 
@@ -2639,9 +2639,9 @@ void Parser::use_tree(Visibility visible, bool is_global,
                 else
                     use_crate = crate_of(unit, current.at);
             }
-            prefix.append(segment(true));
+            prefix.push_back(segment(true));
             while (is_group && take(TokenKind::PathSeparator))
-                prefix.append(segment(true));
+                prefix.push_back(segment(true));
             if (is_group)
                 expect(TokenKind::CloseGroup);
         }
@@ -3044,7 +3044,7 @@ void Parser::trait(Visibility visible, const Attributes &given)
     if (take(TokenKind::Colon)) {
         OwnedArray<Predicate> predicates;
         for (const Predicate &p : t->generics.predicates)
-            predicates.append(p);
+            predicates.push_back(p);
         bounds_of(named_type(unit.intern("Self"), t->at), t->supertraits,
                   unused, predicates);
         t->outlives = bound_lifetimes;
@@ -3057,7 +3057,7 @@ void Parser::trait(Visibility visible, const Attributes &given)
     if (is_alias && !at(TokenKind::Where) && !at(TokenKind::Semicolon)) {
         OwnedArray<Predicate> predicates;
         for (const Predicate &p : t->generics.predicates)
-            predicates.append(p);
+            predicates.push_back(p);
         bounds_of(named_type(unit.intern("Self"), t->at), t->supertraits,
                   unused, predicates);
         t->generics.predicates = unit.pool.list(predicates);
@@ -3066,21 +3066,21 @@ void Parser::trait(Visibility visible, const Attributes &given)
     /* (where Self: A is trait B: A) */
     OwnedArray<Path *> supertraits;
     for (Path *super : t->supertraits)
-        supertraits.append(super);
+        supertraits.push_back(super);
     OwnedArray<Predicate> others;
     for (const Predicate &p : t->generics.predicates) {
         const Path *path = p.type->path;
         if (p.type->kind != TypeSyntax::Kind::Path || path->of ||
             path->segments.count != 1 ||
             !unit.is_named(path->segments[0].name, "Self")) {
-            others.append(p);
+            others.push_back(p);
             /* (an alias stands for its bounds, whatever they are on) */
             if (is_alias)
                 others[others.size() - 1].is_implied = true;
             continue;
         }
         for (Path *super : p.bounds)
-            supertraits.append(super);
+            supertraits.push_back(super);
     }
     t->supertraits = unit.pool.list(supertraits);
     t->generics.predicates = unit.pool.list(others);
@@ -3088,7 +3088,7 @@ void Parser::trait(Visibility visible, const Attributes &given)
         gate(t->at, "trait_alias", "trait aliases are experimental");
         t->is_alias = true;
         expect(TokenKind::Semicolon);
-        unit.traits.append(t);
+        unit.traits.push_back(t);
         alias_impl(*t);
         return;
     }
@@ -3098,7 +3098,7 @@ void Parser::trait(Visibility visible, const Attributes &given)
     Members members;
     OwnedArray<Predicate> implied;
     for (const Predicate &p : t->generics.predicates) {
-        implied.append(p);
+        implied.push_back(p);
         /* (where Self::A: B is type A: B) */
         if (is_of_self(unit, *p.type))
             implied.back().is_implied = true;
@@ -3119,11 +3119,11 @@ void Parser::trait(Visibility visible, const Attributes &given)
     t->constants = unit.pool.list(members.constants);
     t->may_overlap = given.may_overlap;
     t->is_built_in = given.is_built_in;
-    unit.traits.append(t);
+    unit.traits.push_back(t);
     if (given.lang && scope->root()->has_own_core)
         t->stands_for = unit.lang_trait(given.lang);
     else if (given.lang)
-        unit.lang_items.append({.name = given.lang, .trait = t});
+        unit.lang_items.push_back({.name = given.lang, .trait = t});
 }
 
 /* `trait A = B + C;`: every type that has B and C has A.
@@ -3140,10 +3140,10 @@ void Parser::alias_impl(const Trait &t)
     OwnedArray<Generic> generics;
     OwnedArray<TypeSyntax *> arguments;
     for (const Generic &g : t.generics) {
-        generics.append(g);
-        arguments.append(named_type(g.name, t.at));
+        generics.push_back(g);
+        arguments.push_back(named_type(g.name, t.at));
     }
-    generics.append(all);
+    generics.push_back(all);
     i->generics.predicates = t.generics.predicates;
     i->generics.lifetimes = t.generics.lifetimes;
     i->generics.orders = t.generics.orders;
@@ -3154,9 +3154,9 @@ void Parser::alias_impl(const Trait &t)
     i->trait_path->segments[0].arguments = unit.pool.list(arguments);
     OwnedArray<Lifetime> own;
     for (const LifetimeParameter &p : t.generics.lifetimes)
-        own.append({.name = p.name, .at = p.at});
+        own.push_back({.name = p.name, .at = p.at});
     i->trait_path->segments[0].lifetimes = unit.pool.list(own);
-    unit.impls.append(i);
+    unit.impls.push_back(i);
 }
 
 void Parser::trait_members(Trait *t, Members &out)
@@ -3190,7 +3190,7 @@ void Parser::trait_members(Trait *t, Members &out)
         if (take(TokenKind::Type)) {
             Alias *a = associated_alias(true);
             if (!end_item(start))
-                out.types.append(a);
+                out.types.push_back(a);
             continue;
         }
         if (at(TokenKind::Const) && ahead(1).kind == TokenKind::Identifier) {
@@ -3202,7 +3202,7 @@ void Parser::trait_members(Trait *t, Members &out)
             allows_conditional = are_constant;
             c->is_of_type = is_of_type;
             if (!end_item(start))
-                out.constants.append(c);
+                out.constants.push_back(c);
             continue;
         }
         Function qualified;
@@ -3245,7 +3245,7 @@ void Parser::trait_members(Trait *t, Members &out)
             f->intrinsic = Intrinsic::FunctionAddress;
         defined_by(given, f, nullptr);
         if (!end_item(start))
-            out.functions.append(f);
+            out.functions.push_back(f);
     }
 }
 
@@ -3303,11 +3303,11 @@ void Parser::implementation(bool is_partial, bool is_reserved)
     i->types = unit.pool.list(members.types);
     i->constants = unit.pool.list(members.constants);
     if (!is_left_out && (i->is_negative || i->is_reserved))
-        unit.refusals.append(i);
+        unit.refusals.push_back(i);
     else if (!is_left_out)
-        unit.impls.append(i);
+        unit.impls.push_back(i);
     if (!is_left_out && !i->trait_path && !i->types.empty())
-        unit.typed_impls.append(i);
+        unit.typed_impls.push_back(i);
 }
 
 /* an impl's items have names of their own in it */
@@ -3379,7 +3379,7 @@ void Parser::implementation_members(Impl *i, Members &out)
                 a->opaque->impl = i;
                 unit.has_opaque_items = true;
             }
-            out.types.append(a);
+            out.types.push_back(a);
             continue;
         }
         if (at(TokenKind::Const) && ahead(1).kind == TokenKind::Identifier) {
@@ -3396,7 +3396,7 @@ void Parser::implementation_members(Impl *i, Members &out)
                 continue;
             require_new(unit, out.constants, *c);
             defined_by(given, f, nullptr);
-            out.constants.append(c);
+            out.constants.push_back(c);
             continue;
         }
         Function qualified;
@@ -3438,7 +3438,7 @@ void Parser::implementation_members(Impl *i, Members &out)
             continue;
         require_new(unit, out.functions, *f);
         defined_by(given, f, nullptr);
-        out.functions.append(f);
+        out.functions.push_back(f);
     }
 }
 
@@ -3598,7 +3598,7 @@ void Parser::known_item(const Attributes &given)
         c->annotation->at = current.at;
         value_of(c);
         c->name = unit.intern("_");
-        unit.constants.append(c);
+        unit.constants.push_back(c);
         return;
     }
     const bool is_constant =
@@ -3699,7 +3699,7 @@ void Parser::known_item(const Attributes &given)
                            unit.is_named(given.lang, "drop_glue")))
             f->intrinsic = Intrinsic::DropInPlace;
         if (given.lang && !scope->root()->has_own_core)
-            unit.lang_items.append({.name = given.lang, .function = f});
+            unit.lang_items.push_back({.name = given.lang, .function = f});
         /* (one in a function's body is not run: nothing names it) */
         if (given.is_test && scope->nearest() == scope) {
             auto *test = unit.pool.make<TestCase>();
@@ -3710,7 +3710,7 @@ void Parser::known_item(const Attributes &given)
             unit.error(f->at, nullptr,
                        "`self` parameter is only allowed in associated "
                        "functions");
-        unit.functions.append(f);
+        unit.functions.push_back(f);
         return;
     }
     TokenKind kind = current.kind;
@@ -3734,7 +3734,7 @@ void Parser::known_item(const Attributes &given)
             constant(visible, given);
             return;
         }
-        unit.aliases.append(alias(false, visible));
+        unit.aliases.push_back(alias(false, visible));
         if (at(TokenKind::Where))
             unit.error(current.at, nullptr,
                        "where clauses are not allowed after the type for type "
@@ -3910,10 +3910,10 @@ void Parser::function_body(Block &into, Function *function,
             is_never = is_never || matches_nothing(*p.pattern);
     if (is_never) {
         OwnedArray<Statement> statements;
-        statements.append(
+        statements.push_back(
             {.value = endless(into.at), .has_semicolon = true, .at = into.at});
         for (const Statement &s : into.statements)
-            statements.append(s);
+            statements.push_back(s);
         into.statements = unit.pool.list(statements);
     }
     if (function && function->coroutine != Coroutine::None)

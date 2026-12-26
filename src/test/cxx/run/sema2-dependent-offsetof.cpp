@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* offsetof, sizeof and alignof of a member or local class of a template, of
    the template itself and of its base, used inside it: the layout is the
    instantiation's ([temp.dep.constexpr]) */

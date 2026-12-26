@@ -34,7 +34,14 @@ class SourceLocationRules
        those of its class (its enclosing class, of an anonymous union or
        struct); and those of its class for `constructor`, now defined */
     Checked bind_initializer(DataMember member);
-    Checked bind_constructor(Function constructor);
+    Checked bind_constructor(Function constructor, Location at);
+    /* /9 too: a base or member of `of` that `constructor` (none, or
+       `implicit`: the implicit default one, or one made as it is)
+       default-initializes by a constructor of `made`, whose default
+       arguments name the place: the call is made for each */
+    Checked bind_construction(Declaration subobject, Class made, Class of,
+                              Optional<Function> constructor, bool implicit,
+                              Location at);
 
   private:
     Optional<DeclarationIndex> function_here() const;
@@ -54,8 +61,8 @@ class SourceLocationRules
                                 Optional<DeclarationIndex> in);
     Analysed<Class> implementation_class(Location written);
     Checked bind(DataMember member, Class of, Optional<Function> constructor,
-                 Optional<Function> implicit = {});
-    Checked bind_members(Class inner, Function constructor);
+                 Location at, Optional<Function> implicit = {});
+    Checked bind_members(Class inner, Function constructor, Location at);
     Context &context;
 };
 

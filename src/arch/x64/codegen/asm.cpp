@@ -87,7 +87,7 @@ VPRIV int x64_asm_register_find(const char *s)
 }
 
 /* a register's name for an operand of size bytes; h: the high byte (ah ...) */
-static void x64_asm_register_append(common::Tbuf *b, int r, int size, bool h)
+static void x64_asm_register_append(common::Buffer *b, int r, int size, bool h)
 {
     static const auto n64 = std::to_array<const char *const>(
         {"rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi"});
@@ -131,7 +131,8 @@ static void x64_asm_register_append(common::Tbuf *b, int r, int size, bool h)
 }
 
 /* a local label of this function, as print.c names it */
-static void x64_asm_label_append(CodegenContext *e, common::Tbuf *b, uint32_t l)
+static void x64_asm_label_append(CodegenContext *e, common::Buffer *b,
+                                 uint32_t l)
 {
     common::vtext_string_append(b, ".LBB");
     common::vtext_unsigned_append(b, e->walk_state->function_symbol);
@@ -141,7 +142,7 @@ static void x64_asm_label_append(CodegenContext *e, common::Tbuf *b, uint32_t l)
 
 /* a memory operand as AT&T text; mark: a local's displacement is the printer's to place (the
    Windows frame: X_ASMFRAME, then the offset below the save area) */
-static void x64_asm_memory_append(cc::Context *c, common::Tbuf *b,
+static void x64_asm_memory_append(cc::Unit *c, common::Buffer *b,
                                   const CodegenLvalue *l, bool mark)
 {
     if (l->kind == CodegenLvalueSymbol) {
@@ -215,12 +216,12 @@ VPRIV void x64_callee_save_use(CodegenContext *e, int r)
     }
 }
 
-VPRIV void x64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
+VPRIV void x64_asm_template_append(CodegenContext *e, common::Buffer *rb,
                                    const AstAsmStatement *a, uint32_t loc,
                                    const X64AsmOperand *op, uint32_t nplus,
                                    const uint32_t *labels, uint32_t serial)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const char *tp = c->strs[a->tmpl - 1].s;
     uint32_t nops = a->nout + a->nin;
     bool basic = !a->extended;
@@ -288,16 +289,15 @@ VPRIV void x64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
 
                 for (uint32_t i = 0; i < nops; i++)
                     if (op[i].name &&
-                        common::intern_ents[op[i].name].len == len &&
-                        !memcmp(common::intern_ents[op[i].name].s, p + 1, len))
+                        port::intern_ents[op[i].name].len == len &&
+                        !memcmp(port::intern_ents[op[i].name].s, p + 1, len))
                         idx = static_cast<int>(i);
                 if (idx < 0)
                     for (uint32_t k = 0; k < a->nlabel; k++) {
                         const Label *lb = &c->labels[a->labels[k]];
 
-                        if (common::intern_ents[lb->name].len == len &&
-                            !memcmp(common::intern_ents[lb->name].s, p + 1,
-                                    len))
+                        if (port::intern_ents[lb->name].len == len &&
+                            !memcmp(port::intern_ents[lb->name].s, p + 1, len))
                             idx = static_cast<int>(nops + nplus + k);
                     }
                 if (idx < 0)
@@ -385,9 +385,19 @@ VPRIV void x64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
                     }
                     break;
                 }
-                case X64AsmOperandMemory:
-                    x64_asm_memory_append(c, rb, &o->lvalue, true);
+                case X64AsmOperandMemory: {
+                    CodegenLvalue place = o->lvalue;
+                    /* %H: the eight bytes after; %P: a symbol alone, as a
+                       call names it */
+                    if (mod == 'H')
+                        place.offset += 8;
+                    if (mod == 'P' && place.kind == CodegenLvalueSymbol)
+                        codegen_reference_offset_append(c, rb, place.reference,
+                                                        place.offset);
+                    else
+                        x64_asm_memory_append(c, rb, &place, true);
                     break;
+                }
                 case X64AsmOperandX87: {
                     const char *selected_6 = nullptr;
                     if (o->register_number) {
@@ -432,7 +442,7 @@ VPRIV int x64_asm_register_lookup(const char *s)
     return x64_asm_register_find(s);
 }
 
-VPRIV void x64_asm_flag_output_append(common::Tbuf *rb, const char *condition,
+VPRIV void x64_asm_flag_output_append(common::Buffer *rb, const char *condition,
                                       int r)
 {
     common::vtext_string_append(rb, "\n\tset");

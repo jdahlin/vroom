@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [expr.new]/22: a new array's initializer-clauses give its first elements,
    the rest are value-initialized */
 extern "C" int printf(const char *, ...);

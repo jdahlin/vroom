@@ -93,7 +93,9 @@ DeclarationRules::decltype_specifier(DecltypeSpecifier written,
                                    "of a typedef-name of another alignment");
         *alias = *carried;
     }
-    return decltype_of_operand(context, *e, e->parentheses() != 0);
+    Type kept = decltype_of_operand(context, *e, e->parentheses() != 0);
+    context.keeps_written_parameters(kept);
+    return kept;
 }
 
 } // namespace cplusplus::sema2

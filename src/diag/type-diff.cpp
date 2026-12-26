@@ -1,14 +1,12 @@
 /* The type diff: two types with the differing parts marked. */
-#include "../frontend/pp/pp-internal.h"
-#include "common/buffer.h"
+#include "diag-internal.h"
 #include <ctype.h>
-#include <errno.h>
 
 #define DIAG_COLOR_TYPE_OLD                                                    \
     "\033[0;1;32m" /* type diff: the part only the first type has */
 #define DIAG_COLOR_TYPE_NEW "\033[0;1;35m" /* ... and the second */
 
-namespace pp
+namespace diag
 {
 
 /* ---------------- type diff (colour only) ---------------- */
@@ -16,8 +14,8 @@ namespace pp
 /* the message with the parts in which its two quoted types differ highlighted
    (GCC 15's contrasting colours): the tokens of the first that are not in the
    second, and the other way round, after their common prefix and suffix */
-VPRIV void diag_type_diff_render(common::Buffer *b, const pp::DiagRecord *d,
-                                 const char *plain)
+VPRIV void type_diff_render(common::Buffer *b, const diag::Record *d,
+                            const char *plain)
 {
     const char *m = d->msg, *q[4];
     int nq = 0;
@@ -68,4 +66,4 @@ VPRIV void diag_type_diff_render(common::Buffer *b, const pp::DiagRecord *d,
     }
 }
 
-} // namespace pp
+} // namespace diag

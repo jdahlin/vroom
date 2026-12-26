@@ -22,7 +22,7 @@ preprocessor (`src/frontend/pp/`); the state of the rest is in [STATUS.md](STATU
   extension), the comment says so and names the paper (P1949R7 for
   identifiers, P2290R3 for `\u{}`, P0330R8 for `z`).
 - **Extensions are named, gated and kept apart.**  Each one is a row of
-  `ext/extensions.inc` (`EXTENSION(name, vendor, reference)`, vendor `gnu`,
+  `extensions.inc` (`EXTENSION(name, vendor, reference)`, vendor `gnu`,
   `clang`, `microsoft` or `vcc`, and where that implementation documents
   it); code asks `behavior.has(extension::name)`, so each can be turned off.
   The code is in `ext/VENDOR/` where it can be (`ext/gnu/line-marker.cpp`,
@@ -36,7 +36,7 @@ preprocessor (`src/frontend/pp/`); the state of the rest is in [STATUS.md](STATU
   used in the front end's code: an if/else, a switch, a table or a small
   named helper says the same more plainly.  `vtest --check conditional-operator` holds it.
 - **Memory is held by owners** (`src/include/frontend/cplusplus/owned.h`:
-  `owned_array`, `owned_buffer`, `owned_string`, RAII): no `free()`,
+  `OwnedArray` (`common/owned-array.h`'s), `OwnedBuffer`, `OwnedString`, RAII): no `free()`,
   `malloc()`, `realloc()` or `strdup()` outside that header.  The pre-commit
   hook `no-raw-allocation` enforces it, and CI runs it on every file.
 - **C++23 without exceptions, RTTI or the allocating standard library.**  Only the headers

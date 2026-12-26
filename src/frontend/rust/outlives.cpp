@@ -65,17 +65,20 @@ void OutlivesCheck::follow(uint32_t from)
     by.resize(table.regions.size());
     for (uint32_t &one : by)
         one = 0;
-    open.resize(0);
-    open.append(from);
-    for (uint32_t i = 0; i < open.size(); i++)
+    open.clear();
+    open.push_back(from);
+    uint32_t next = 0;
+    while (next < open.size()) {
+        const auto at = open[next++];
         for (uint32_t n = table.first_constraint; n < table.constraints.size();
              n++) {
             const RegionConstraint &c = table.constraints[n];
-            if (c.longer != open[i] || by[c.shorter] || c.shorter == from)
+            if (c.longer != at || by[c.shorter] || c.shorter == from)
                 continue;
             by[c.shorter] = n + 1;
-            open.append(c.shorter);
+            open.push_back(c.shorter);
         }
+    }
 }
 
 bool OutlivesCheck::is_known(uint32_t longer, uint32_t shorter) const
@@ -112,7 +115,7 @@ bool OutlivesCheck::is_reported(uint32_t parameter, uint32_t to)
 bool OutlivesCheck::is_declared(uint32_t longer, uint32_t shorter) const
 {
     OwnedArray<uint32_t> reached;
-    reached.append(longer);
+    reached.push_back(longer);
     for (uint32_t i = 0; i < reached.size(); i++) {
         if (reached[i] == shorter || reached[i] == static_region)
             return true;
@@ -121,7 +124,7 @@ bool OutlivesCheck::is_declared(uint32_t longer, uint32_t shorter) const
             for (const uint32_t one : reached)
                 is_new = is_new && one != c.shorter;
             if (is_new)
-                reached.append(c.shorter);
+                reached.push_back(c.shorter);
         }
     }
     return false;
@@ -284,25 +287,28 @@ void OutlivesCheck::require_all_above(uint32_t own)
     for (const RegionConstraint &c : table.known)
         if (c.shorter == own && c.longer < table.first_region &&
             c.longer != static_region)
-            above.append(c.longer);
+            above.push_back(c.longer);
     if (above.empty())
-        above.append(static_region);
+        above.push_back(static_region);
     const uint32_t count = table.regions.size();
     OwnedArray<bool> leads;
     leads.resize(count);
     for (bool &one : leads)
         one = false;
-    open.resize(0);
-    open.append(own);
-    for (uint32_t i = 0; i < open.size(); i++)
+    open.clear();
+    open.push_back(own);
+    uint32_t next = 0;
+    while (next < open.size()) {
+        const auto at = open[next++];
         for (uint32_t n = table.first_constraint; n < table.constraints.size();
              n++) {
             const RegionConstraint &c = table.constraints[n];
-            if (c.shorter != open[i] || leads[c.longer] || c.longer == own)
+            if (c.shorter != at || leads[c.longer] || c.longer == own)
                 continue;
             leads[c.longer] = true;
-            open.append(c.longer);
+            open.push_back(c.longer);
         }
+    }
     for (uint32_t from = static_region + 1; from < table.first_region; from++) {
         if (!leads[from] || is_declared(from, own))
             continue;
@@ -394,7 +400,7 @@ void check_formed(Program &program, const Adt &a, const Environment &in)
     program.unit.quiet++;
     for (const Variant &v : a.variants)
         for (const FieldSyntax &f : v.fields)
-            fields.append(
+            fields.push_back(
                 table.convert(*f.type, program.convert(*f.type, in), own));
     /* (reference.trait-bounds: a field's `&'a T` says T: 'a, but no field says
        T: 'static) */
@@ -436,12 +442,12 @@ static RegionScope trait_scope(Program &program, RegionTable &table,
         if (n < last.lifetimes.count &&
             program.unit.is_named(last.lifetimes[n].name, "static"))
             one.region = static_region;
-        names.append(one);
+        names.push_back(one);
     }
     for (uint32_t n = 0; n < last.arguments.count; n++) {
         if (n + 1 >= in.trait.arguments.count)
             break;
-        arguments.append(
+        arguments.push_back(
             table.convert(*last.arguments[n], in.trait.arguments[n + 1], own));
         table.imply(arguments.back());
     }
@@ -481,10 +487,11 @@ void check_formed(Program &program, const Impl &i, const Environment &in)
                 continue;
             OwnedArray<RegionName> all;
             for (const RegionName &one : names)
-                all.append(one);
+                all.push_back(one);
             for (uint32_t n = 0; n < count; n++)
-                all.append({.name = declared->generics.lifetimes[n].name,
-                            .region = inner.names[own.names.count + n].region});
+                all.push_back(
+                    {.name = declared->generics.lifetimes[n].name,
+                     .region = inner.names[own.names.count + n].region});
             RegionScope there = of;
             there.names = {.items = all.data(), .count = all.size()};
             table.require_bounds(t, declared->outlives, there, a->type->at);
@@ -507,30 +514,31 @@ void check_not_stricter(Program &program, const Impl &i, const Environment &in,
     OwnedArray<RegionName> names;
     for (const Generics *of : {&in.outer, &in.inner})
         for (const LifetimeParameter &p : of->lifetimes)
-            names.append({.name = p.name,
-                          .region = table.fresh(Region::Kind::Named, p.name)});
+            names.push_back(
+                {.name = p.name,
+                 .region = table.fresh(Region::Kind::Named, p.name)});
     own.names = program.unit.pool.list(names);
     OwnedArray<RegionType> arguments;
     for (Type *argument : in.arguments)
-        arguments.append(table.fresh(argument));
+        arguments.push_back(table.fresh(argument));
     own.arguments = program.unit.pool.list(arguments);
     program.unit.quiet++;
     own.self = table.convert(*i.self_type, in.self, own);
     table.imply(own.self);
     table.know(i.generics, own);
     RegionScope there = trait_scope(program, table, i, own);
-    names.resize(0);
+    names.clear();
     for (const RegionName &one : there.names)
-        names.append(one);
+        names.push_back(one);
     for (uint32_t n = 0; n < lifetimes; n++)
-        names.append(
+        names.push_back(
             {.name = declared.lifetimes[n].name,
              .region = own.names[i.generics.lifetimes.count + n].region});
-    arguments.resize(0);
+    arguments.clear();
     for (const RegionType &one : there.arguments)
-        arguments.append(one);
+        arguments.push_back(one);
     for (uint32_t n = i.generics.count; n < own.arguments.count; n++)
-        arguments.append(own.arguments[n]);
+        arguments.push_back(own.arguments[n]);
     there.names = program.unit.pool.list(names);
     there.arguments = program.unit.pool.list(arguments);
     there.in.inner = declared;
@@ -544,7 +552,7 @@ void check_not_stricter(Program &program, const Impl &i, const Environment &in,
         const TypeSyntax &t = *f->parameters[n].type;
         table.imply(table.convert(t, program.convert(t, in), own));
     }
-    table.constraints.resize(0);
+    table.constraints.clear();
     table.require_known(all, own);
     program.unit.quiet--;
     OutlivesCheck(program, table, {}).run_declared();

@@ -1,0 +1,37 @@
+sema2-access-of-specializations.cpp:15:24: error: 'Hidden' is a private member of 'Kept' [class.access]
+   15 |     using Type = Kept::Hidden;
+      |                        ^
+sema2-access-of-specializations.cpp:8:11: note: implicitly declared private here
+    8 |     using Hidden = int;
+      |           ^
+sema2-access-of-specializations.cpp:16:21: error: 'value' is a private member of 'Kept' [class.access]
+   16 |     char room[Kept::value];
+      |                     ^
+sema2-access-of-specializations.cpp:9:26: note: implicitly declared private here
+    9 |     static constexpr int value = 3;
+      |                          ^
+sema2-access-of-specializations.cpp:17:11: error: 'In' is a private member of 'Kept' [class.access]
+   17 |     Kept::In defined() { return {}; }
+      |           ^
+sema2-access-of-specializations.cpp:10:12: note: implicitly declared private here
+   10 |     struct In { int x; };
+      |            ^
+sema2-access-of-specializations.cpp:19:17: error: 'value' is a private member of 'Kept' [class.access]
+   19 |     T t = Kept::value;
+      |                 ^
+sema2-access-of-specializations.cpp:9:26: note: implicitly declared private here
+    9 |     static constexpr int value = 3;
+      |                          ^
+sema2-access-of-specializations.cpp:26:11: note: in instantiation of template class 'Use<char>' requested here
+   26 | Use<char> refused;
+      |           ^
+sema2-access-of-specializations.cpp:18:27: error: 'In' is a private member of 'Kept' [class.access]
+   18 |     struct Nested { Kept::In in; };
+      |                           ^
+sema2-access-of-specializations.cpp:10:12: note: implicitly declared private here
+   10 |     struct In { int x; };
+      |            ^
+sema2-access-of-specializations.cpp:27:19: note: in instantiation of template class 'Use::Nested' requested here
+   27 | Use<char>::Nested in_refused;
+      |                   ^
+5 errors generated.

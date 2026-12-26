@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [temp.inst]: a failed initializer in an instantiated body leaves its
    variable declared: the statements after it are analysed; [expr.prim.fold],
    [expr.new]/8 */

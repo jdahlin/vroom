@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++23 -fsema2 */
+/* cxx-run-flags: -std=c++23 */
 /* P0847R7: this T self as the first parameter of a member function, an operator, a member template and a lambda; C++23 */
 template <class T, class U> struct Same { static constexpr bool v = false; };
 template <class T> struct Same<T, T> { static constexpr bool v = true; };

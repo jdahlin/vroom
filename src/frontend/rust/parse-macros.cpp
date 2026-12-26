@@ -61,7 +61,7 @@ void Parser::macro_repetition(MacroNodes &out, Location dollar)
     repeat.kind = MacroNode::Kind::Repeat;
     repeat.at = dollar;
     repeat.variable = out.variables.size();
-    out.nodes.append(repeat);
+    out.nodes.push_back(repeat);
     advance();
     macro_nodes(out, end);
     depth--;
@@ -110,7 +110,7 @@ void Parser::macro_repetition(MacroNodes &out, Location dollar)
     MacroNode end_node;
     end_node.kind = MacroNode::Kind::RepeatEnd;
     end_node.other = start;
-    out.nodes.append(end_node);
+    out.nodes.push_back(end_node);
 }
 
 /* $name in what a rule becomes, $name:fragment in its matcher.  false: a
@@ -129,7 +129,7 @@ bool Parser::macro_variable(MacroNodes &out, Location dollar, Name name)
         if (made.variable == count)
             return false;
         advance();
-        out.nodes.append(made);
+        out.nodes.push_back(made);
         return true;
     }
     if (made.variable != count) {
@@ -137,7 +137,7 @@ bool Parser::macro_variable(MacroNodes &out, Location dollar, Name name)
         stop();
         return true;
     }
-    out.variables.append(name);
+    out.variables.push_back(name);
     advance();
     const uint32_t edition = unit.edition_at(current.at, *scope);
     if (!take(TokenKind::Colon)) {
@@ -157,7 +157,7 @@ bool Parser::macro_variable(MacroNodes &out, Location dollar, Name name)
         made.fragment = Fragment::PatternAlternative;
     made.is_older = edition < 2024 || unit.is_named(fragment, "expr_2021");
     advance();
-    out.nodes.append(made);
+    out.nodes.push_back(made);
     return true;
 }
 
@@ -192,7 +192,7 @@ void Parser::macro_expression_of_variables(MacroNodes &out,
     expect(TokenKind::LeftParenthesis);
     MacroNodes written;
     for (const Name name : out.variables)
-        written.variables.append(name);
+        written.variables.push_back(name);
     macro_nodes(written, end);
     if (failed)
         return;
@@ -200,12 +200,12 @@ void Parser::macro_expression_of_variables(MacroNodes &out,
     for (const MacroNode &n : written.nodes)
         if (n.kind == MacroNode::Kind::Variable ||
             n.token.kind != TokenKind::Comma)
-            parts.append(n);
+            parts.push_back(n);
     /* (a level is last) */
     if (made.kind != MacroNode::Kind::Joined && !parts.empty() &&
         parts[parts.size() - 1].token.kind == TokenKind::Integer) {
         made.level = static_cast<uint32_t>(parts[parts.size() - 1].token.value);
-        parts.resize(parts.size() - 1);
+        parts.pop_back();
     }
     const bool is_of_variable = made.kind == MacroNode::Kind::Ignored ||
                                 made.kind == MacroNode::Kind::TimesCount;
@@ -224,7 +224,7 @@ void Parser::macro_expression_of_variables(MacroNodes &out,
     }
     advance();
     expect(TokenKind::RightBrace);
-    out.nodes.append(made);
+    out.nodes.push_back(made);
 }
 
 /* the tokens up to `end` as nodes */
@@ -241,7 +241,7 @@ void Parser::macro_nodes(MacroNodes &out, uint32_t end)
         }
         if (!take(TokenKind::Dollar)) {
             advance();
-            out.nodes.append(token);
+            out.nodes.push_back(token);
             continue;
         }
         if (at(TokenKind::LeftParenthesis)) {
@@ -255,7 +255,7 @@ void Parser::macro_nodes(MacroNodes &out, uint32_t end)
             named.at = token.at;
             token.token = named;
             advance();
-            out.nodes.append(token);
+            out.nodes.push_back(token);
             continue;
         }
         if (at(TokenKind::LeftBrace) && !out.is_matcher) {
@@ -267,7 +267,7 @@ void Parser::macro_nodes(MacroNodes &out, uint32_t end)
             gate(token.at, "macro_metavar_expr",
                  "meta-variable expressions are unstable");
             advance();
-            out.nodes.append(token);
+            out.nodes.push_back(token);
             continue;
         }
         Name name = word_of(unit, current);
@@ -277,7 +277,7 @@ void Parser::macro_nodes(MacroNodes &out, uint32_t end)
             fail("a macro variable");
             return;
         }
-        out.nodes.append(token);
+        out.nodes.push_back(token);
     }
 }
 
@@ -306,10 +306,10 @@ MacroRule Parser::macro_rule(bool has_arrow)
         delimiter.token = current;
         delimiter.token.kind = TokenKind::LeftParenthesis;
         delimiter.at = current.at;
-        nodes.nodes.append(delimiter);
+        nodes.nodes.push_back(delimiter);
         rule_side(nodes);
         delimiter.token.kind = TokenKind::RightParenthesis;
-        nodes.nodes.append(delimiter);
+        nodes.nodes.push_back(delimiter);
     } else if (rule.use == MacroRule::Use::Derive) {
         rule_side(nodes);
     }
@@ -321,7 +321,7 @@ MacroRule Parser::macro_rule(bool has_arrow)
     if (has_arrow)
         expect(TokenKind::FatArrow);
     rule.matcher = unit.pool.list(nodes.nodes);
-    nodes.nodes.resize(0);
+    nodes.nodes.clear();
     nodes.is_matcher = false;
     rule_side(nodes);
     rule.body = unit.pool.list(nodes.nodes);
@@ -364,7 +364,7 @@ void Parser::macro_definition(const Attributes &given)
     advance();
     OwnedArray<MacroRule> rules;
     while (position < end && !failed) {
-        rules.append(macro_rule(true));
+        rules.push_back(macro_rule(true));
         if (position < end)
             expect(TokenKind::Semicolon);
     }
@@ -420,12 +420,12 @@ void Parser::item_macro(Visibility visible)
         }
     OwnedArray<MacroRule> rules;
     if (at(TokenKind::LeftParenthesis)) {
-        rules.append(macro_rule(false));
+        rules.push_back(macro_rule(false));
     } else {
         const uint32_t end = closing(position);
         expect(TokenKind::LeftBrace);
         while (position < end && !failed) {
-            rules.append(macro_rule(true));
+            rules.push_back(macro_rule(true));
             if (!take(TokenKind::Comma))
                 take(TokenKind::Semicolon);
         }
@@ -725,22 +725,22 @@ List<Token> Parser::matched_tokens(Fragment kind)
     group.fragment = kind;
     group.at = first.at;
     if (is_group)
-        taken.append(group);
+        taken.push_back(group);
     if (position > from)
-        taken.append(first);
+        taken.push_back(first);
     for (uint32_t i = from + 1; i < position; i++)
-        taken.append(tokens[i]);
+        taken.push_back(tokens[i]);
     if (current.at.at != tokens[position].at.at) {
         Token half = tokens[position];
         if (position == from)
             half = first;
         half.kind = first_half(half.kind);
         half.length = current.at.at - half.at.at;
-        taken.append(half);
+        taken.push_back(half);
     }
     group.kind = TokenKind::CloseGroup;
     if (is_group)
-        taken.append(group);
+        taken.push_back(group);
     return unit.pool.list(taken);
 }
 
@@ -773,15 +773,15 @@ bool Parser::match_rule(const MacroRule &rule, uint32_t end,
     using Kind = MatchEvent::Kind;
     const List<MacroNode> &nodes = rule.matcher;
     OwnedArray<MatchThread> now, next, at_fragment;
-    now.append({});
+    now.push_back({});
     for (;;) {
         const bool at_end = position >= end;
         uint32_t complete = 0;
-        next.resize(0);
-        at_fragment.resize(0);
+        next.clear();
+        at_fragment.clear();
         while (!now.empty()) {
             MatchThread t = now[now.size() - 1];
-            now.resize(now.size() - 1);
+            now.pop_back();
             if (t.node == nodes.count) {
                 if (at_end) {
                     complete++;
@@ -793,7 +793,7 @@ bool Parser::match_rule(const MacroRule &rule, uint32_t end,
             switch (n.kind) {
             case MacroNode::Kind::Token:
                 if (!at_end && same_token(unit, n.token, current))
-                    next.append({.node = t.node + 1, .last = t.last});
+                    next.push_back({.node = t.node + 1, .last = t.last});
                 break;
             case MacroNode::Kind::Variable:
                 /* (`_` and `const { }` since 2024) */
@@ -801,16 +801,16 @@ bool Parser::match_rule(const MacroRule &rule, uint32_t end,
                     (at(TokenKind::Const) || at_word("_")))
                     break;
                 if (!at_end && begins(n.fragment))
-                    at_fragment.append(t);
+                    at_fragment.push_back(t);
                 break;
             case MacroNode::Kind::Repeat: {
                 const MatchEvent *entered =
                     event_after(unit, t.last, Kind::Enter);
                 if (n.operation != TokenKind::Plus)
-                    now.append(
+                    now.push_back(
                         {.node = n.other + 1,
                          .last = event_after(unit, entered, Kind::Leave)});
-                now.append(
+                now.push_back(
                     {.node = t.node + 1,
                      .last = event_after(unit, entered, Kind::Iteration)});
                 break;
@@ -823,17 +823,17 @@ bool Parser::match_rule(const MacroRule &rule, uint32_t end,
                 break; /* (no matcher has one) */
             case MacroNode::Kind::RepeatEnd: {
                 const MacroNode &start = nodes[n.other];
-                now.append({.node = t.node + 1,
-                            .last = event_after(unit, t.last, Kind::Leave)});
+                now.push_back({.node = t.node + 1,
+                               .last = event_after(unit, t.last, Kind::Leave)});
                 if (start.operation == TokenKind::Question)
                     break;
                 MatchThread again{
                     .node = n.other + 1,
                     .last = event_after(unit, t.last, Kind::Iteration)};
                 if (!start.has_separator)
-                    now.append(again);
+                    now.push_back(again);
                 else if (!at_end && same_token(unit, start.token, current))
-                    next.append(again);
+                    next.push_back(again);
                 break;
             }
             }
@@ -855,7 +855,7 @@ bool Parser::match_rule(const MacroRule &rule, uint32_t end,
         if (at_fragment.empty()) {
             advance();
             for (const MatchThread &t : next)
-                now.append(t);
+                now.push_back(t);
             continue;
         }
         const MatchThread &t = at_fragment[0];
@@ -864,7 +864,7 @@ bool Parser::match_rule(const MacroRule &rule, uint32_t end,
         made->tokens = matched_tokens(nodes[t.node].fragment);
         if (failed)
             return false;
-        now.append({.node = t.node + 1, .last = made});
+        now.push_back({.node = t.node + 1, .last = made});
     }
 }
 
@@ -908,14 +908,14 @@ Stream Parser::here() const
 void Parser::nest()
 {
     expansions++;
-    unit.nestings.append(nested);
+    unit.nestings.push_back(nested);
     nested = unit.nestings.size() - 1;
 }
 
 void Parser::note_call(const Path &name)
 {
     if (!matching && !failed && !scope->in_core)
-        unit.macro_calls.append(
+        unit.macro_calls.push_back(
             {.path = &name, .textual = textual, .inside = nested});
 }
 
@@ -972,10 +972,10 @@ bool Parser::enter_selection(const Path &name, Stream &outside)
     }
     OwnedArray<Token> made;
     for (uint32_t i = from; i < to; i++)
-        made.append(tokens[i]);
+        made.push_back(tokens[i]);
     Token after = tokens[end];
     after.kind = TokenKind::End;
-    made.append(after);
+    made.push_back(after);
     go_to(end);
     advance();
     outside = here();
@@ -1147,7 +1147,7 @@ bool Parser::expand_rules(const MacroRules &m, MacroRule::Use use, uint32_t end,
         }
         Token after = tokens[end];
         after.kind = TokenKind::End;
-        made.append(after);
+        made.push_back(after);
         return true;
     }
     if (farthest >= end || !farthest) {
@@ -1337,7 +1337,7 @@ bool Parser::macro_statement(OwnedArray<Statement> &out, Expression *&tail)
         return true;
     }
     s.has_semicolon = take(TokenKind::Semicolon);
-    out.append(s);
+    out.push_back(s);
     return true;
 }
 

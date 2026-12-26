@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [namespace.udecl]/3: a using-declarator in a class template may name a
    class that only its dependent base derives from */
 struct Result {

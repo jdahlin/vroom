@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.dep.type]/9: the arguments of a template-id passed to a member alias
 // template of a dependent specialization are converted to the template they name
 // (the standard library's __select_int, a base of __conditional_t)

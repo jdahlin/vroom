@@ -24,7 +24,7 @@ foreach(d IN LISTS vcc_includes)
 endforeach()
 vcc_glob(bin_SRC bin/*/*.cpp)
 set(cxx_check_SRC ${as_SRC} ${AS_FILES} ${obj_SRC} ${LIB_SRC} ${LEX_SRC} ${PP_SRC}
-  ${cc_SRC} ${pp_SRC} ${codegen_SRC} ${driver_SRC} ${vir_SRC} ${gen_SRC} ${VIRA_SRC}
+  ${cc_SRC} ${diag_SRC} ${pp_SRC} ${codegen_SRC} ${driver_SRC} ${vir_SRC} ${gen_SRC} ${VIRA_SRC}
   vir/synthetic-target.cpp ${LD_SRC} ${ld_SRC} ${bin_SRC} port/darwin/pmc.cpp)
 list(REMOVE_DUPLICATES cxx_check_SRC)
 list(SORT cxx_check_SRC)

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [dcl.type.decltype]/1: decltype of a constexpr variable whose type a template's instantiation deduces */
 template <class T, T v> struct Constant {
     static constexpr T value = v;

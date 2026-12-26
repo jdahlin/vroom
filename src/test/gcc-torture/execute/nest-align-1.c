@@ -1,3 +1,4 @@
+/*% xfail stage=compile why=nested functions, a GCC extension clang does not have either */
 /* Test for alignment handling when a variable is accessed by nested
    function.  */
 /* Origin: Joey Ye <joey.ye@intel.com> */

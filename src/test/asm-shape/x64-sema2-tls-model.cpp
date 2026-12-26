@@ -6,7 +6,7 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O2
- * FLAGS: -std=c++20 -fsema2 -fPIC
+ * FLAGS: -std=c++20  -fPIC
  * MATCH: _Z7of_unitv: __tls_get_addr
  * NO-MATCH: _Z10of_programv: __tls_get_addr
  * MATCH: _Z10of_programv: @GOTTPOFF

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [expr.prim.id]: an immediate function named without &, converted to a
    pointer or bound to a reference, is no more allowed than with it */
 consteval int c() { return 1; }

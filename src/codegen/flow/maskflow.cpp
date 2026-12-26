@@ -3,63 +3,18 @@
 namespace codegen
 {
 
-static bool em_flow_live_grow(EmFlowLive *live, uint32_t blocks)
-{
-    if (blocks <= live->capacity)
-        return true;
-    uint32_t capacity = 0;
-    if (live->capacity) {
-        capacity = live->capacity;
-    } else {
-        capacity = 16;
-    }
-    while (capacity < blocks) {
-        if (capacity > UINT32_MAX / 2) {
-            capacity = blocks;
-        } else {
-            capacity = capacity * 2;
-        }
-    }
-    if (static_cast<uint64_t>(capacity) > SIZE_MAX / sizeof(uint64_t))
-        return false;
-    /* Keep each old pointer valid if any later allocation fails. Capacity is
-	 * committed only when all buffers can accommodate the new function. */
-    auto *m = static_cast<uint64_t *>(
-        realloc(live->in, static_cast<size_t>(capacity) * sizeof(uint64_t)));
-    if (!m)
-        return false;
-    live->in = m;
-    m = static_cast<uint64_t *>(
-        realloc(live->out, static_cast<size_t>(capacity) * sizeof(*m)));
-    if (!m)
-        return false;
-    live->out = m;
-    auto *q = static_cast<uint32_t *>(
-        realloc(live->queue, static_cast<size_t>(capacity) * sizeof(uint32_t)));
-    if (!q)
-        return false;
-    live->queue = q;
-    auto *queued = static_cast<uint8_t *>(
-        realloc(live->queued, static_cast<size_t>(capacity)));
-    if (!queued)
-        return false;
-    live->queued = queued;
-    live->capacity = capacity;
-    return true;
-}
-
 VPRIV bool em_flow_liveness(const EmFlowGraph *g, const EmFlowTransfer *t,
                             EmFlowLive *live, uint32_t budget)
 {
     live->valid = false;
     live->work = 0;
-    if (!budget || !g->valid || !g->has_pred || !g->blocks || !t ||
-        !em_flow_live_grow(live, g->blocks))
+    if (!budget || !g->valid || !g->has_pred || !g->blocks || !t)
         return false;
     uint32_t n = g->blocks, head = 0, tail = 0, pending = n;
-    memset(live->in, 0, static_cast<size_t>(n) * sizeof(*live->in));
-    memset(live->out, 0, static_cast<size_t>(n) * sizeof(*live->out));
-    memset(live->queued, 1, static_cast<size_t>(n));
+    live->in.assign(n, 0);
+    live->out.assign(n, 0);
+    live->queued.assign(n, 1);
+    live->queue.resize_for_overwrite(n);
     /* Reverse order usually propagates acyclic facts in a single visit. */
     for (uint32_t i = 0; i < n; i++)
         live->queue[i] = n - 1 - i;
@@ -110,10 +65,10 @@ VPRIV bool em_flow_liveness(const EmFlowGraph *g, const EmFlowTransfer *t,
 
 VPRIV void em_flow_live_free(EmFlowLive *live)
 {
-    free(live->in);
-    free(live->out);
-    free(live->queue);
-    free(live->queued);
-    memset(live, 0, sizeof(*live));
+    live->in.release();
+    live->out.release();
+    live->queue.release();
+    live->queued.release();
+    *live = {};
 }
 } // namespace codegen

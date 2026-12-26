@@ -1,0 +1,29 @@
+sema2-recovery-after-syntax-errors.cpp:7:1: error: an elaborated-type-specifier alone only as class-key attribute-specifier-seq_opt identifier ; ([dcl.type.elab])
+    7 | struct Y::I;
+      | ^
+sema2-recovery-after-syntax-errors.cpp:10:55: error: expected '}' after the expression ([expr.prim.req.compound])
+   10 | template <typename T> concept Broken = requires { { a ... }; };
+      |                                                       ^
+sema2-recovery-after-syntax-errors.cpp:11:1: error: a decl-specifier-seq in a declaration at namespace scope ([dcl.spec])
+   11 | Broken<int> f();
+      | ^
+sema2-recovery-after-syntax-errors.cpp:12:24: error: expected '}' or ',' after an enumerator-definition ([dcl.enum])
+   12 | enum Values { first = 1; second, third };
+      |                        ^
+sema2-recovery-after-syntax-errors.cpp:16:10: error: expected ')' to close the '(' on line 16
+   16 | int y = h(
+      |          ^
+sema2-recovery-after-syntax-errors.cpp:8:13: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]
+    8 | int after = undeclared;
+      |             ^
+sema2-recovery-after-syntax-errors.cpp:13:15: error: static assertion failed due to requirement 'third == 3' [dcl.pre]
+   13 | static_assert(third == 3);
+      |               ^     - expression evaluates to '2 == 3'
+sema2-recovery-after-syntax-errors.cpp:13:21: note: expression evaluates to '2 == 3'
+sema2-recovery-after-syntax-errors.cpp:14:41: error: 'int' is not a class, namespace, or enumeration [basic.lookup.qual]
+   14 | template <typename T> void g(int x = T::error) {}
+      |                                         ^
+   15 | void h() { g<int>(); }
+      |            - in instantiation of default function argument expression for 'g' required here
+sema2-recovery-after-syntax-errors.cpp:15:12: note: in instantiation of default function argument expression for 'g' required here
+8 errors generated.

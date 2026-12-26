@@ -46,6 +46,15 @@ class Enumeration : public Declaration
     bool is_dependent() const;
     /* ... of a dependent enum-base, the type written */
     Optional<Type> dependent_base() const;
+    Location base_where() const;
+    /* [dcl.enum]/3: the underlying type of its `i`th redeclaration, which an
+       instantiation compares (none: no more) */
+    struct RedeclaredBase {
+        Type type;
+        Location where;
+        bool defines = false;
+    };
+    Optional<RedeclaredBase> redeclared_base(uint32_t i) const;
     bool has_signed_values() const;
     /* [conv.prom]/3, /4: the type a prvalue of it promotes to */
     FundamentalType promotion_type() const;

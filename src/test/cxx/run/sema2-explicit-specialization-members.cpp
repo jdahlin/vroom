@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.expl.spec]/16: member templates of a class template's
    specialization, specialized */
 template <class T> struct A {

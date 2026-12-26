@@ -20,15 +20,17 @@ using codegen::gen::SwitchArm;
 using codegen::gen::Value;
 
 /* the objects from `first` to `last` destroyed, the last made first, but the
-   function's result when it is returned (`result_made`) */
+   function's result when it is returned (`result_made`); of a coroutine
+   destroyed where it is `suspended`, the parts of an object, too */
 void Lowering::destroy_live(uint32_t first, uint32_t last, FunctionBuilder &b,
-                            bool result_made)
+                            bool result_made, bool suspended)
 {
     Restore<Optional<uint32_t>> depth(unwinding_depth);
     for (uint32_t i = last; i > first; i--) {
         /* (a copy: lowering a cleanup may append) */
         LiveObject object = live[i - 1];
-        if (object.unwinding_only || (result_made && object.is_result))
+        if ((object.unwinding_only && !(suspended && object.is_made())) ||
+            (result_made && object.is_result))
             continue;
         /* (one that throws unwinds through those around it) */
         unwinding_depth = i - 1;
@@ -43,9 +45,16 @@ void Lowering::destroy_live(uint32_t first, uint32_t last, FunctionBuilder &b,
    a label not reached yet, which destroys them on a path of its own */
 void Lowering::end_scope(uint32_t mark, FunctionBuilder &b)
 {
-    using codegen::gen::Label;
     if (!b.is_terminated())
         destroy_live(mark, live.size(), b);
+    leave_by_gotos(mark, b);
+    live.resize(mark);
+}
+
+/* ... the paths of those gotos */
+void Lowering::leave_by_gotos(uint32_t mark, FunctionBuilder &b)
+{
+    using codegen::gen::Label;
     /* (each goto's mark is at most the live objects', so they are in the
        order of their marks) */
     if (!pending_gotos.empty() &&
@@ -66,7 +75,6 @@ void Lowering::end_scope(uint32_t mark, FunctionBuilder &b)
         if (reached)
             b.place(rest);
     }
-    live.resize(mark);
 }
 
 /* (a function's body is lowered once for each of its symbols, its labels
@@ -181,17 +189,19 @@ void Lowering::goto_label(Label label, FunctionBuilder &b)
 }
 
 /* [stmt.dcl]/3: the variables of a declaration no control reaches, which a
-   jump may pass when they are not initialized: their objects alone */
+   jump may pass when they are not initialized, and which statements behind a
+   label that nothing reaches either may name: their objects alone */
 void Lowering::unreached_variables(Statement s, FunctionBuilder &b)
 {
     for (Variable v : s.variables()) {
         if (v.storage_duration() == StorageDuration::Static && !v.binding() &&
             back_end.is_unoptimized())
             static_local(v, b);
-        if (v.storage_duration() == StorageDuration::Static ||
-            v.initializer() || v.type().as_reference())
+        if (v.storage_duration() == StorageDuration::Static || v.binding())
             continue;
-        if (context.layout(v.type()))
+        if (v.type().as_reference())
+            local_slot(v, Scalar::Ptr, b);
+        else if (context.layout(v.type()))
             place_local(v, temporary(v.type(), b));
     }
 }

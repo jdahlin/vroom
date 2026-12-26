@@ -6,7 +6,7 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O0
- * FLAGS: -fsema2 -std=c++20
+ * FLAGS: -std=c++20
  * NO-TEXT: written: callq\t_ZN7Written
  * NO-TEXT: defaulted: callq\t_ZN9Defaulted
  * NO-TEXT: copied: callq\t_ZN9Defaulted

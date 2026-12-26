@@ -111,7 +111,7 @@ Features common_features(bool is_arm)
            feature_named("x87", is_arm);
 }
 
-void write_features(Features of, cplusplus::OwnedArray<char> &out)
+void write_features(Features of, common::Owned<common::vector<char>> &out)
 {
     for (size_t i = 0; i < x86_features.size(); i++) {
         if (!(of >> i & 1))
@@ -120,9 +120,9 @@ void write_features(Features of, cplusplus::OwnedArray<char> &out)
         if (name.empty())
             name = x86_features[i].name;
         if (!out.empty())
-            out.append(',');
+            out.push_back(',');
         for (const char c : name)
-            out.append(c);
+            out.push_back(c);
     }
 }
 

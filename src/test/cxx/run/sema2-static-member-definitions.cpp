@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.static], [temp.inst]/3: a template's static data member or variable
    template defined after its use, whose definition gives the array's bound,
    that is explicitly specialized, or whose default constructor its definition

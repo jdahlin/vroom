@@ -47,7 +47,8 @@ void append_number(OwnedArray<uint8_t> &out, Bits value)
     constexpr uint32_t base = 10;
     if (value >= base)
         append_number(out, value / base);
-    out.append(static_cast<uint8_t>('0' + static_cast<uint32_t>(value % base)));
+    out.push_back(
+        static_cast<uint8_t>('0' + static_cast<uint32_t>(value % base)));
 }
 
 /* concat!(literals): a string */
@@ -58,14 +59,14 @@ Expression *Parser::concatenated(Expression *call, TokenKind end)
     while (!at(end) && !failed) {
         const Expression *e = expression();
         if (e->kind == Expression::Kind::Negate) {
-            text.append('-');
+            text.push_back('-');
             e = e->left;
         }
         switch (e->kind) {
         case Expression::Kind::String:
         case Expression::Kind::Float:
             for (uint8_t c : e->text)
-                text.append(c);
+                text.push_back(c);
             break;
         case Expression::Kind::Integer:
             append_number(text, e->value);
@@ -75,7 +76,7 @@ Expression *Parser::concatenated(Expression *call, TokenKind end)
             break;
         case Expression::Kind::Bool:
             for (const char *c = spelled(e->value != 0); *c; c++)
-                text.append(static_cast<uint8_t>(*c));
+                text.push_back(static_cast<uint8_t>(*c));
             break;
         default:
             if (!failed)
@@ -103,7 +104,7 @@ Expression *Parser::field_offset(Expression *call, TokenKind end)
     bool goes_on = true;
     while (goes_on && !failed) {
         Expression *part = make(Expression::Kind::Field, current.at);
-        parts.append(part);
+        parts.push_back(part);
         goes_on = false;
         if (at(TokenKind::Integer)) {
             part->value = current.value;
@@ -116,7 +117,7 @@ Expression *Parser::field_offset(Expression *call, TokenKind end)
             for (const char c : digits.substr(0, digits.size() - goes_on)) {
                 if (c == '.') {
                     part = make(Expression::Kind::Field, current.at);
-                    parts.append(part);
+                    parts.push_back(part);
                 } else if (c >= '0' && c <= '9') {
                     part->value =
                         part->value * 10 + static_cast<unsigned char>(c - '0');
@@ -141,7 +142,7 @@ static List<uint8_t> bytes_of(Unit &unit, std::string_view text)
 {
     OwnedArray<uint8_t> bytes;
     for (const char c : text)
-        bytes.append(static_cast<uint8_t>(c));
+        bytes.push_back(static_cast<uint8_t>(c));
     return unit.pool.list(bytes);
 }
 
@@ -151,10 +152,10 @@ void Parser::joined_bytes(const Expression &e, OwnedArray<uint8_t> &out)
     switch (e.kind) {
     case Expression::Kind::ByteString:
         for (const uint8_t c : e.text)
-            out.append(c);
+            out.push_back(c);
         return;
     case Expression::Kind::Integer:
-        out.append(static_cast<uint8_t>(e.value));
+        out.push_back(static_cast<uint8_t>(e.value));
         return;
     case Expression::Kind::Array:
         for (const Expression *item : e.items)
@@ -190,8 +191,8 @@ Expression *Parser::environment(Expression *call, TokenKind end, bool is_option)
         return call;
     OwnedArray<char> key;
     for (const uint8_t c : name->text)
-        key.append(static_cast<char>(c));
-    key.append('\0');
+        key.push_back(static_cast<char>(c));
+    key.push_back('\0');
     /* (what the program asks for, not an option of the compiler's) */
     const char *value = getenv(key.data()); /* NOLINT(concurrency-mt-unsafe) */
     if (value) {
@@ -239,21 +240,21 @@ List<uint8_t> Parser::module_path()
     OwnedArray<const Module *> modules;
     const Module *m = scope->nearest();
     for (; m->parent; m = m->parent->nearest())
-        modules.append(m);
+        modules.push_back(m);
     if (is_keyword(m->name)) {
-        text.append('r');
-        text.append('#');
+        text.push_back('r');
+        text.push_back('#');
     }
     unit.write_crate(*m, text);
     for (size_t i = modules.size(); i-- > 0;) {
-        text.append(':');
-        text.append(':');
+        text.push_back(':');
+        text.push_back(':');
         if (is_keyword(modules[i]->name)) {
-            text.append('r');
-            text.append('#');
+            text.push_back('r');
+            text.push_back('#');
         }
         for (int c = 0; c < unit.length_of(modules[i]->name); c++)
-            text.append(unit.text_of(modules[i]->name)[c]);
+            text.push_back(unit.text_of(modules[i]->name)[c]);
     }
     return bytes_of(unit, {text.data(), text.size()});
 }
@@ -363,7 +364,7 @@ Expression *Parser::token_macro(Name macro, TokenKind end, Expression *call)
             for (char c : std::string_view(
                      unit.text_of(current.name),
                      static_cast<size_t>(unit.length_of(current.name))))
-                joined.append(c);
+                joined.push_back(c);
             advance();
             take(TokenKind::Comma);
         }
@@ -398,7 +399,7 @@ Expression *Parser::token_macro(Name macro, TokenKind end, Expression *call)
         call->kind = Expression::Kind::String;
         OwnedArray<uint8_t> text;
         for (const char *c = place.source->path; *c; c++)
-            text.append(static_cast<uint8_t>(*c));
+            text.push_back(static_cast<uint8_t>(*c));
         call->text = unit.pool.list(text);
     } else {
         call->kind = Expression::Kind::Integer;

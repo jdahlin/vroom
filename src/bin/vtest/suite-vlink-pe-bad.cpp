@@ -9,6 +9,7 @@
  * It must link or fail with an "error:" line; a crash takes this process down, which the asan job
  * shows as the sanitizer's report.  The unchanged inputs must link.
  */
+#include "common/bytes.h"
 #include "collect.h"
 #include "collector.h"
 #include "port/tree.h"

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [ext:clang_using_declarator_attributes]: a using_if_exists
    declarator that names nothing declares its name all the same */
 int x = 42;

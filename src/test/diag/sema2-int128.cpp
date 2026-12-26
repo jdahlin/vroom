@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [ext:gnu_int128] the declarations and constants clang
    accepts */
 __int128 a;

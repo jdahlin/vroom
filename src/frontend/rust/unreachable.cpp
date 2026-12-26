@@ -222,7 +222,7 @@ void ReachCheck::parts(Expression *e)
         return;
     case Kind::Break:
         if (e->loop)
-            left.append(e->loop);
+            left.push_back(e->loop);
         break;
     default:
         break;
@@ -243,7 +243,7 @@ void ReachCheck::parts(Expression *e)
         if (item->kind == Kind::Closure)
             expression(item);
     if (e->kind == Kind::Try && e->loop)
-        left.append(e->loop);
+        left.push_back(e->loop);
 }
 
 void ReachCheck::expression(Expression *e, bool is_read)

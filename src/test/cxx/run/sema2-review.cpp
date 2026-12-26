@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* the accepted halves of PR #1516's review findings: requirements that
    are false, partial specialization matching, qualified concept-ids in
    mangled names, union initialization */

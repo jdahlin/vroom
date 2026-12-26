@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.mem]/1: member function templates declared without a body, used
    unevaluated; static and not */
 struct S {

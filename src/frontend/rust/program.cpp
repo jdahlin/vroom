@@ -296,7 +296,7 @@ List<Type *> Program::arguments_of(const PathSegment &s,
             unit.gate(*unit.root, at, unit.written(of[i].unstable),
                       unit.joined("use of unstable library feature `",
                                   unit.written(of[i].unstable), "`"));
-        arguments.append(
+        arguments.push_back(
             convert_argument(*s.arguments[i], of[i], in,
                              constant_kind(of[i], of,
                                            {.items = arguments.data(),
@@ -311,7 +311,7 @@ List<Type *> Program::arguments_of(const PathSegment &s,
         static_cast<List<Generic> &>(before.inner) = {.items = of.items,
                                                       .count = i};
         before.arguments = {.items = arguments.data(), .count = i};
-        arguments.append(convert_argument(*of[i].standard, of[i], before));
+        arguments.push_back(convert_argument(*of[i].standard, of[i], before));
     }
     if ((arguments.size() != of.count && !left_out) ||
         s.arguments.count > of.count)
@@ -320,7 +320,7 @@ List<Type *> Program::arguments_of(const PathSegment &s,
                    unit.length_of(s.name), unit.text_of(s.name), of.count,
                    std::max(arguments.size(), s.arguments.count));
     while (arguments.size() < of.count)
-        arguments.append(types.unknown());
+        arguments.push_back(types.unknown());
     return unit.pool.list(arguments);
 }
 
@@ -350,9 +350,9 @@ Type *Program::constant_kind(const Generic &g, const List<Generic> &of,
     OwnedArray<Type *> arguments;
     for (uint32_t i = 0; i < of.count; i++) {
         if (i < before.count)
-            arguments.append(before[i]);
+            arguments.push_back(before[i]);
         else
-            arguments.append(types.unknown());
+            arguments.push_back(types.unknown());
     }
     Environment in;
     static_cast<List<Generic> &>(in.inner) = of;
@@ -485,7 +485,7 @@ bool Program::is_ambiguous(const Path &path, uint32_t at, const Type &of,
     if (!first)
         return true;
     if (unit.is_named(first->name, "Self"))
-        return !in.trait;
+        return in.is_inherent;
     return !type_of_segment(*first, in);
 }
 
@@ -723,7 +723,7 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
     case TypeSyntax::Kind::Function: {
         OwnedArray<Type *> elements;
         for (const TypeSyntax *element : syntax.elements)
-            elements.append(convert(*element, in));
+            elements.push_back(convert(*element, in));
         if (syntax.kind == TypeSyntax::Kind::Tuple)
             return types.tuple(unit.pool.list(elements));
         Type *result = types.unit_type;
@@ -799,9 +799,9 @@ Environment Program::open_trait(Trait &t)
     in.self = types.parameter(
         {.name = name, .is_self = true, .may_be_unsized = !is_sized});
     OwnedArray<Type *> all;
-    all.append(in.self);
+    all.push_back(in.self);
     for (Type *argument : in.arguments)
-        all.append(argument);
+        all.push_back(argument);
     in.trait = {.trait = &t, .arguments = unit.pool.list(all)};
     scope->in.self = in.self;
     scope->in.trait = in.trait;
@@ -841,7 +841,7 @@ void Program::open_generics(const Generics &of, Environment &in)
 {
     OwnedArray<Type *> arguments;
     for (const Generic &g : of)
-        arguments.append(parameter_for(g, some_argument(g)));
+        arguments.push_back(parameter_for(g, some_argument(g)));
     in.outer = of;
     in.arguments = unit.pool.list(arguments);
     open_scope(in);
@@ -860,21 +860,21 @@ Type *Program::with_parameters(Type *definition)
     const Function &f = *definition->function;
     OwnedArray<const Generic *> generics;
     if (f.trait) {
-        generics.append(nullptr); /* Self */
+        generics.push_back(nullptr); /* Self */
         for (const Generic &g : f.trait->generics)
-            generics.append(&g);
+            generics.push_back(&g);
     } else if (f.impl) {
         for (const Generic &g : f.impl->generics)
-            generics.append(&g);
+            generics.push_back(&g);
     }
     for (const Generic &g : f.generics)
-        generics.append(&g);
+        generics.push_back(&g);
     OwnedArray<Type *> arguments;
     for (uint32_t i = 0; i < generics.size(); i++) {
         Type *argument = definition->arguments[i];
         const Generic *g = generics[i];
         if (g && is_transparent(g->bounds)) {
-            arguments.append(argument);
+            arguments.push_back(argument);
             continue;
         }
         if (!g) {
@@ -882,16 +882,16 @@ Type *Program::with_parameters(Type *definition)
             const bool is_sized = extends(*f.trait, *sized_trait) ||
                                   unit.asks_size(f.trait->generics, self) ||
                                   unit.asks_size(f.generics, self);
-            arguments.append(types.parameter({.name = self,
-                                              .stands_for = argument,
-                                              .is_self = true,
-                                              .may_be_unsized = !is_sized}));
+            arguments.push_back(types.parameter({.name = self,
+                                                 .stands_for = argument,
+                                                 .is_self = true,
+                                                 .may_be_unsized = !is_sized}));
             continue;
         }
         argument = parameter_for(*g, argument);
         if (unit.asks_size(f.generics, g->name))
             argument->parameter->may_be_unsized = false;
-        arguments.append(argument);
+        arguments.push_back(argument);
     }
     Type *viewed =
         types.definition(definition->function, unit.pool.list(arguments));
@@ -917,6 +917,7 @@ Type *Program::with_parameters(Type *definition)
     if (f.impl) {
         made->in.self = nullptr;
         made->in.self = self_of(*f.impl, made->in);
+        made->in.is_inherent = !f.impl->trait_path;
     }
     made->in = environment_of(viewed);
     made->known_subjects = 0;
@@ -941,6 +942,7 @@ Environment Program::environment_of(Type *definition)
     } else if (f.impl) {
         in.outer = f.impl->generics;
         in.self = self_of(*f.impl, in);
+        in.is_inherent = !f.impl->trait_path;
         if (f.impl->trait)
             in.trait = convert_trait(*f.impl->trait_path, in.self, in, false);
     }
@@ -953,7 +955,7 @@ SignatureTypes Program::signature_of(Type *definition)
     Environment in = environment_of(definition);
     OwnedArray<Type *> parameters;
     for (const Parameter &p : f.parameters)
-        parameters.append(convert(*p.type, in));
+        parameters.push_back(convert(*p.type, in));
     SignatureTypes signature{.parameters = unit.pool.list(parameters),
                              .result = types.unit_type};
     if (f.result)
@@ -968,7 +970,7 @@ Type *Program::opened_result(const Function &f, Environment &in)
         return types.unit_type;
     OwnedArray<Type *> unknown;
     for (uint32_t i = 0; i < f.opaques.count; i++)
-        unknown.append(types.unknown());
+        unknown.push_back(types.unknown());
     in.opened = unit.pool.list(unknown);
     return convert(*f.result, in);
 }
@@ -1004,9 +1006,9 @@ SignatureTypes Program::closure_signature(Type *closure)
     const ClosureType &c = *closure->closure;
     OwnedArray<Type *> parameters;
     if (!c.captures.empty())
-        parameters.append(types.reference(closure, false));
+        parameters.push_back(types.reference(closure, false));
     for (Type *t : c.parameters)
-        parameters.append(t);
+        parameters.push_back(t);
     return {.parameters = unit.pool.list(parameters), .result = c.result};
 }
 
@@ -1055,9 +1057,9 @@ Type *Program::implementation_of(Type *definition)
         return definition;
     OwnedArray<Type *> arguments;
     for (Type *argument : found.arguments)
-        arguments.append(argument);
+        arguments.push_back(argument);
     for (uint32_t i = outer; i < definition->arguments.count; i++)
-        arguments.append(definition->arguments[i]);
+        arguments.push_back(definition->arguments[i]);
     /* (E0049, found where the impl is checked) */
     if (arguments.size() != generic_count(*own))
         return nullptr;

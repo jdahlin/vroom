@@ -200,7 +200,7 @@ Pattern *bytes_pattern(Unit &unit, const Pattern &p)
         element->first->kind = Expression::Kind::Integer;
         element->first->at = p.at;
         element->first->value = byte;
-        fields.append(
+        fields.push_back(
             {.position = fields.size(), .at = p.at, .pattern = element});
     }
     auto *made = unit.pool.make<Pattern>();
@@ -217,7 +217,7 @@ void CoverageSearch::expand(Row row, OwnedArray<Row> &out)
     Row made{program.unit.pool.list(row.items, row.count), row.is_wanted};
     made[0] = head;
     if (!head || head->kind != Pattern::Kind::Or) {
-        out.append(made);
+        out.push_back(made);
         return;
     }
     for (uint32_t n = 0; n < head->alternatives.count; n++) {
@@ -240,7 +240,7 @@ Row CoverageSearch::tail_after(Row row, const Pattern *head, uint32_t fields)
 {
     OwnedArray<Pattern *> made;
     for (uint32_t i = 0; i < fields; i++)
-        made.append(nullptr);
+        made.push_back(nullptr);
     if (head)
         for (const FieldPattern &f : head->fields) {
             if (f.is_rest)
@@ -251,7 +251,7 @@ Row CoverageSearch::tail_after(Row row, const Pattern *head, uint32_t fields)
             made[position] = f.pattern;
         }
     for (uint32_t i = 1; i < row.count; i++)
-        made.append(row[i]);
+        made.push_back(row[i]);
     return {program.unit.pool.list(made), row.is_wanted};
 }
 
@@ -263,21 +263,22 @@ bool CoverageSearch::misses_variant(const OwnedArray<Row> &rows,
     OwnedArray<Column> fields;
     if (v) {
         for (uint32_t i = 0; i < v->fields.count; i++)
-            fields.append(
+            fields.push_back(
                 {.type = program.field_type(columns[0].type, *v, i),
                  .is_valid = columns[0].is_valid && !v->adt->is_union,
                  .is_hidden = !sees(&module, v->fields[i].visibility)});
     } else {
         for (Type *element : t->arguments)
-            fields.append({.type = element, .is_valid = columns[0].is_valid});
+            fields.push_back(
+                {.type = element, .is_valid = columns[0].is_valid});
     }
     auto count = fields.size();
     for (uint32_t i = 1; i < columns.count; i++)
-        fields.append(columns[i]);
+        fields.push_back(columns[i]);
     OwnedArray<Row> left;
     for (Row row : rows)
         if (!row[0] || !v || row[0]->variant == v)
-            left.append(tail_after(row, row[0], count));
+            left.push_back(tail_after(row, row[0], count));
     return misses(left, program.unit.pool.list(fields));
 }
 
@@ -314,7 +315,7 @@ bool CoverageSearch::misses_literal(const OwnedArray<Row> &rows,
         for (Row other : rows)
             if (!other[0] || (other.items == row.items) ||
                 is_same_literal(*other[0], *row[0]))
-                left.append(rest_of(other));
+                left.push_back(rest_of(other));
         if (misses(left, others))
             return true;
     }
@@ -328,7 +329,7 @@ bool CoverageSearch::misses_rest(const OwnedArray<Row> &rows,
     OwnedArray<Row> left;
     for (Row row : rows)
         if (!row[0])
-            left.append(rest_of(row));
+            left.push_back(rest_of(row));
     return misses(left,
                   {.items = columns.items + 1, .count = columns.count - 1});
 }
@@ -361,16 +362,16 @@ bool CoverageSearch::misses_length(const OwnedArray<Row> &rows,
     for (uint32_t length = least; length <= most; length++) {
         OwnedArray<Column> fields;
         for (uint32_t i = 0; i < length; i++)
-            fields.append(
+            fields.push_back(
                 {.type = t->element, .is_valid = columns[0].is_valid});
         for (uint32_t i = 1; i < columns.count; i++)
-            fields.append(columns[i]);
+            fields.push_back(columns[i]);
         OwnedArray<Row> left;
         for (Row row : rows) {
             const Pattern *head = row[0];
             if (!head || length_of(*head) == length ||
                 (head->has_rest && length_of(*head) < length))
-                left.append(tail_after(row, head, length));
+                left.push_back(tail_after(row, head, length));
         }
         if (misses(left, program.unit.pool.list(fields)))
             return true;
@@ -395,18 +396,18 @@ bool CoverageSearch::misses_number(const OwnedArray<Row> &rows,
         last = 0x10ffff;
     }
     OwnedArray<Bits> starts;
-    starts.append(first);
+    starts.push_back(first);
     if (t->is(Type::Kind::Character)) {
         /* (the surrogates, which are no characters) */
-        starts.append(0xd800);
-        starts.append(0xe000);
+        starts.push_back(0xd800);
+        starts.push_back(0xe000);
     }
     for (Row row : rows) {
         if (!row[0])
             continue;
-        starts.append(row[0]->low ^ bias);
+        starts.push_back(row[0]->low ^ bias);
         if ((row[0]->high ^ bias) != last)
-            starts.append((row[0]->high ^ bias) + 1);
+            starts.push_back((row[0]->high ^ bias) + 1);
     }
     std::sort(starts.data(), starts.data() + starts.size(),
               [](Bits a, Bits b) { return a < b; });
@@ -420,7 +421,7 @@ bool CoverageSearch::misses_number(const OwnedArray<Row> &rows,
         for (Row row : rows)
             if (!row[0] ||
                 ((row[0]->low ^ bias) <= at && at <= (row[0]->high ^ bias)))
-                left.append(rest_of(row));
+                left.push_back(rest_of(row));
         if (misses(left,
                    {.items = columns.items + 1, .count = columns.count - 1}))
             return true;
@@ -433,9 +434,9 @@ bool CoverageSearch::misses_number(const OwnedArray<Row> &rows,
     for (Row row : rows) {
         const bool is_range = row[0] && row[0]->kind == Pattern::Kind::Range;
         if (!row[0] || (is_range && !row[0]->last))
-            above.append(rest_of(row));
+            above.push_back(rest_of(row));
         if (!row[0] || (is_range && !row[0]->first))
-            below.append(rest_of(row));
+            below.push_back(rest_of(row));
     }
     const List<Column> others{.items = columns.items + 1,
                               .count = columns.count - 1};
@@ -567,7 +568,7 @@ Coverage patterns_cover(Program &program, const Module &in,
     CoverageSearch search(program, in);
     OwnedArray<Row> rows;
     for (Pattern *p : patterns)
-        rows.append({program.unit.pool.list(&p, 1), false});
+        rows.push_back({program.unit.pool.list(&p, 1), false});
     Column column = column_of(matched);
     bool misses = search.misses(rows, {.items = &column, .count = 1});
     if (search.is_too_large())
@@ -614,10 +615,10 @@ bool UnreachedPatterns::is_reached(Pattern *p, const Choice *chosen,
     search.chosen = chosen;
     OwnedArray<Row> rows;
     for (Pattern *other : before)
-        rows.append({program.unit.pool.list(&other, 1), false});
+        rows.push_back({program.unit.pool.list(&other, 1), false});
     if (chosen && !is_guarded)
-        rows.append({program.unit.pool.list(&p, 1), false});
-    rows.append({program.unit.pool.list(&p, 1), true});
+        rows.push_back({program.unit.pool.list(&p, 1), false});
+    rows.push_back({program.unit.pool.list(&p, 1), true});
     return search.misses(rows, {.items = &column, .count = 1}) ||
            search.is_too_large();
 }
@@ -649,7 +650,7 @@ void UnreachedPatterns::arm(Pattern *p, bool is_guarded)
         program.unit.lint(Lint::UnreachablePatterns, p->at,
                           "unreachable pattern");
     if (!is_guarded)
-        before.append(p);
+        before.push_back(p);
 }
 
 } // namespace

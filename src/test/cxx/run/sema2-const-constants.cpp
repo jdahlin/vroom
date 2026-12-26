@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-units: sema2-const-constants-other.cpp */
 /* sema2: constants through const variables ([expr.const]/3, /4: a
    non-volatile const integral variable initialized by a constant

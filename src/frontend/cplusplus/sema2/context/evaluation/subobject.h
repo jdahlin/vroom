@@ -67,11 +67,25 @@ bool find_subobject(const Context &context, Type root, uint32_t offset,
                     FoundSubobject &found,
                     Optional<uint32_t> through = none_value);
 
+/* what a pointer designates of an object: a subobject of `type` at
+   `offset` */
+struct Designated {
+    uint32_t offset = 0;
+    Type type;
+};
+/* where the ways to two subobjects of one object part: at two elements of an
+   array or two members of one access, or one is in the other (None); at two
+   base classes, a base class and a member, or members of different access */
+enum class Divergence : uint8_t { None, Bases, BaseAndMember, Access };
+Divergence divergence(const Context &context, Type root, Designated a,
+                      Designated b);
+
 /* [expr.const]/5.8: "a non-volatile object ... that is usable in constant
    expressions" (/4: "a non-mutable subobject"): the subobject of type
    `target` at `offset` of a `root` is, or has, a mutable one */
 /* whether an object of the type has a mutable subobject */
 bool has_mutable(Type type);
+bool holds_value(Type type);
 bool reads_mutable(const Context &context, Type root, uint32_t offset,
                    Type target);
 
@@ -207,6 +221,9 @@ bool each_value(const Context &context, Type type, uint32_t offset,
 /* [class.bit]: the bytes a bit-field's bits are in, from its offset
    (object.cpp) */
 uint32_t bit_field_bytes(DataMember member);
+/* the bytes of `type` that are its own (a base class subobject's tail padding
+   may be another's) */
+uint32_t own_size(const Context &context, Type type);
 /* ... and those bytes given `bits`, the other bits kept */
 void set_bit_field_bits(uint8_t *bytes, DataMember member,
                         common::UInt128 bits);

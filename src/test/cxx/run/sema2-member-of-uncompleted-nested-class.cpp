@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.inst]/2: a member access in a template's body completes the nested
    class of the specialization before it names the member */
 template <class V> struct Cache {

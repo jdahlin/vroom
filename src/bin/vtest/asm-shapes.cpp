@@ -20,6 +20,7 @@
  * The answers come from interpret(), which runs the same statement list on plain integers: no
  * compiler is the oracle, and clang and gcc agreeing with it checks the generator.
  */
+#include "common/hash.h"
 #include "asm-shapes.h"
 #include <algorithm>
 #include <array>
@@ -38,10 +39,7 @@ struct Random {
     uint64_t state = 0;
     uint64_t next()
     {
-        uint64_t z = (state += 0x9e3779b97f4a7c15ULL);
-        z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
-        z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
-        return z ^ (z >> 31);
+        return common::splitmix64(&state);
     }
     int below(int n)
     {
@@ -54,30 +52,6 @@ struct Random {
     bool chance(int percent)
     {
         return below(100) < percent;
-    }
-};
-
-struct Text {
-    char *bytes = nullptr;
-    size_t size = 0, capacity = 0;
-    VFORMAT(2, 3) void print(const char *format, ...)
-    {
-        while (true) {
-            va_list ap;
-            va_start(ap, format);
-            const int n = vsnprintf(bytes + size, capacity - size, format, ap);
-            va_end(ap);
-            if (n < 0)
-                abort();
-            if (size + static_cast<size_t>(n) < capacity) {
-                size += static_cast<size_t>(n);
-                return;
-            }
-            capacity = (capacity + static_cast<size_t>(n)) * 2 + 4096;
-            bytes = static_cast<char *>(realloc(bytes, capacity));
-            if (!bytes)
-                abort();
-        }
     }
 };
 
@@ -158,11 +132,11 @@ struct Statement {
     int d = -1, a = -1, b = -1, c = -1;
     uint64_t k1 = 0, k2 = 0;
     int offset = 0;
-    Array<Statement>
+    common::vector<Statement>
         body; /* If, Loop; Asm: what follows it (calls, then the temporaries' uses) */
     /* Asm */
-    Array<Operand> operands; /* the outputs first */
-    Array<Step> steps;
+    common::vector<Operand> operands; /* the outputs first */
+    common::vector<Step> steps;
     std::array<int, 2> clobbers = {-1, -1};
     bool clobbers_memory = false, is_volatile = false;
     bool jumps =
@@ -173,8 +147,8 @@ struct Statement {
 };
 
 struct Function {
-    Array<Variable> variables;
-    Array<Statement> body;
+    common::vector<Variable> variables;
+    common::vector<Statement> body;
     int live =
         0; /* the variables [0, live) are initialized and hashed at the end */
     int index = 0; /* the loop counter's variable */
@@ -305,7 +279,7 @@ struct Generator {
     Statement arithmetic(int d);
     Statement call();
     Statement statement(int depth);
-    void statements(Array<Statement> *list, int count, int depth);
+    void statements(common::vector<Statement> *list, int count, int depth);
     Statement asm_statement();
     void asm_operands(Statement *s);
     bool asm_steps(Statement *s);
@@ -363,7 +337,7 @@ Statement Generator::call()
 bool Generator::fix(const Statement &s, Operand *o)
 {
     const int candidate = random.below(fixed_register_count());
-    for (int k = 0; k < s.operands.n; k++) {
+    for (int k = 0; k < std::ssize(s.operands); k++) {
         const Operand &other = s.operands[k];
         if (other.fixed != candidate)
             continue;
@@ -419,7 +393,7 @@ void Generator::asm_operands(Statement *s)
                 memory_taken = true;
             }
             room--;
-            s->operands.add() = o;
+            s->operands.push_back(o);
             continue;
         }
         bool vector_output = vectors && random.chance(40);
@@ -433,8 +407,8 @@ void Generator::asm_operands(Statement *s)
             vector_output = kind == VariableKind::Vector;
             o.reads = random.chance(50);
         } else {
-            v = function->variables.n;
-            Variable &t = function->variables.add();
+            v = static_cast<int>(function->variables.size());
+            Variable &t = function->variables.emplace_back();
             t.kind = VariableKind::Temporary;
             t.vector = vector_output;
             t.bits = 64;
@@ -458,7 +432,7 @@ void Generator::asm_operands(Statement *s)
             if (fixed_registers && !o.tied && random.chance(50))
                 fix(*s, &o);
         }
-        s->operands.add() = o;
+        s->operands.push_back(o);
     }
 
     const int inputs = random.between(0, 5);
@@ -468,7 +442,7 @@ void Generator::asm_operands(Statement *s)
         if (pick < 12) {
             o.kind = OperandKind::Immediate;
             o.value = static_cast<uint64_t>(random.below(4096));
-            s->operands.add() = o;
+            s->operands.push_back(o);
             continue;
         }
         if (pick < 26) {
@@ -483,19 +457,19 @@ void Generator::asm_operands(Statement *s)
                 memory_taken = true;
             }
             room--;
-            s->operands.add() = o;
+            s->operands.push_back(o);
             continue;
         }
         if (vectors && pick < 50) {
             o.kind = OperandKind::Vector;
             o.variable = vector();
             if (o.variable >= 0)
-                s->operands.add() = o;
+                s->operands.push_back(o);
             continue;
         }
         o.variable = integer(true);
         /* the same variable as an output's, on purpose: the value before the asm */
-        for (int j = 0; j < s->operands.n && random.chance(30); j++) {
+        for (int j = 0; j < std::ssize(s->operands) && random.chance(30); j++) {
             const Operand &other = s->operands[j];
             if (other.output && other.kind == OperandKind::Register &&
                 variable(other.variable).kind == VariableKind::Integer)
@@ -506,7 +480,7 @@ void Generator::asm_operands(Statement *s)
         else if (fixed_registers && random.chance(40))
             fix(*s, &o);
         room--;
-        s->operands.add() = o;
+        s->operands.push_back(o);
     }
     /* a clobbered register, really overwritten */
     for (int &clobber : s->clobbers) {
@@ -517,7 +491,7 @@ void Generator::asm_operands(Statement *s)
             clobberable = static_cast<int>(arm64_registers.size()) - 3;
         const int candidate = random.below(clobberable);
         bool used = s->clobbers[0] == candidate;
-        for (int k = 0; k < s->operands.n; k++)
+        for (int k = 0; k < std::ssize(s->operands); k++)
             used = used || s->operands[k].fixed == candidate;
         if (used)
             continue;
@@ -541,7 +515,7 @@ struct Body {
     }
     Step &step(Action action, int d, int a)
     {
-        Step &n = s->steps.add();
+        Step &n = s->steps.emplace_back();
         n.action = action;
         n.d = d;
         n.a = a;
@@ -630,7 +604,7 @@ struct Body {
     int source(int d)
     {
         for (int tries = 0; tries < 30; tries++) {
-            const int k = g->random.below(s->operands.n);
+            const int k = g->random.below(static_cast<int>(s->operands.size()));
             if (k != d && is_readable(k))
                 return k;
         }
@@ -679,33 +653,35 @@ struct Body {
 bool Generator::asm_steps(Statement *s)
 {
     Body body = {.g = this, .s = s};
-    Array<int> early, late, stores, inputs;
+    common::vector<int> early, late, stores, inputs;
 
-    for (int k = 0; k < s->operands.n; k++) {
+    for (int k = 0; k < std::ssize(s->operands); k++) {
         const Operand &o = s->operands[k];
         if (!o.output)
-            inputs.add() = k;
+            inputs.push_back(k);
         else if (o.kind == OperandKind::Memory)
-            stores.add() = k;
+            stores.push_back(k);
         else if (o.early)
-            early.add() = k;
+            early.push_back(k);
         else
-            late.add() = k;
+            late.push_back(k);
     }
-    for (const Array<int> *list : {&early, &late, &inputs})
-        for (int k = list->n - 1; k > 0; k--)
-            std::swap(list->v[k], list->v[random.below(k + 1)]);
-    for (int k = 0; k < early.n; k++)
+    for (common::vector<int> *list : {&early, &late, &inputs})
+        for (int k = static_cast<int>(list->size()) - 1; k > 0; k--)
+            std::swap((*list)[k], (*list)[random.below(k + 1)]);
+    for (int k = 0; k < std::ssize(early); k++)
         body.first_write(early[k]);
     /* the sweep: every input (and the old value of a + output) is read after those writes */
-    for (int k = 0; k < inputs.n && early.n; k++)
+    for (int k = 0; k < std::ssize(inputs) && static_cast<int>(early.size());
+         k++)
         for (int tries = 0; tries < 4; tries++) {
-            const int d = early[random.below(early.n)];
+            const int d = early[random.below(static_cast<int>(early.size()))];
             if (body.fold(d, inputs[k]))
                 break;
             if (s->operands[inputs[k]].kind == OperandKind::Memory) {
                 /* (arm64 has no add from memory: what the load replaces moves on first) */
-                const int other = early[random.below(early.n)];
+                const int other =
+                    early[random.below(static_cast<int>(early.size()))];
                 if (other != d && body.is_general(d) &&
                     body.is_general(other) && body.fold(other, d)) {
                     body.move(d, inputs[k]);
@@ -713,14 +689,14 @@ bool Generator::asm_steps(Statement *s)
                 }
             }
         }
-    for (int k = 0; k < stores.n; k++) {
+    for (int k = 0; k < std::ssize(stores); k++) {
         const int m = stores[k];
         /* an output that is also read: loaded before it is overwritten */
-        if (s->operands[m].reads && early.n)
-            body.fold(early[random.below(early.n)], m);
+        if (s->operands[m].reads && !early.empty())
+            body.fold(early[random.below(static_cast<int>(early.size()))], m);
         int from = -1;
         for (int tries = 0; tries < 30 && from < 0; tries++) {
-            const int a = random.below(s->operands.n);
+            const int a = random.below(static_cast<int>(s->operands.size()));
             if (body.is_general(a) && body.is_readable(a) && body.bits(a) == 64)
                 from = a;
         }
@@ -730,28 +706,31 @@ bool Generator::asm_steps(Statement *s)
         body.step(action, m, from); /* (from < 0: stores zero) */
         body.mark(from);
     }
-    for (int k = 0; k < late.n; k++)
+    for (int k = 0; k < std::ssize(late); k++)
         body.first_write(late[k]);
     /* every register written so far is the body's own: mix them */
     for (int k = random.below(4); k > 0; k--) {
-        if (early.n + late.n < 2)
+        if (static_cast<int>(early.size()) + std::ssize(late) < 2)
             break;
-        int at = random.below(early.n + late.n);
+        int at = random.below(static_cast<int>(early.size()) +
+                              static_cast<int>(late.size()));
         int d = -1;
-        if (at < early.n)
+        if (at < std::ssize(early))
             d = early[at];
         else
-            d = late[at - early.n];
+            d = late[at - static_cast<int>(early.size())];
         const int a = body.source(d);
         if (a >= 0)
             body.fold(d, a);
     }
-    for (int k = 0; k < late.n + early.n && s->jumps; k++) {
+    for (int k = 0;
+         k < std::ssize(late) + static_cast<int>(early.size()) && s->jumps;
+         k++) {
         int d = -1;
-        if (k < late.n)
+        if (k < std::ssize(late))
             d = late[k];
         else
-            d = early[k - late.n];
+            d = early[k - static_cast<int>(late.size())];
         if (!body.is_general(d))
             continue;
         s->jump = d;
@@ -760,7 +739,7 @@ bool Generator::asm_steps(Statement *s)
         s->label = function->label_count++;
         break;
     }
-    for (int k = 0; k < inputs.n; k++)
+    for (int k = 0; k < std::ssize(inputs); k++)
         if (!body.read[static_cast<size_t>(inputs[k])])
             return false;
     return true;
@@ -770,8 +749,8 @@ bool Generator::asm_steps(Statement *s)
 void Generator::asm_uses(Statement *s)
 {
     if (random.chance(40))
-        s->body.add() = call();
-    for (int k = 0; k < s->operands.n; k++) {
+        s->body.push_back(call());
+    for (int k = 0; k < std::ssize(s->operands); k++) {
         const Operand &o = s->operands[k];
         if (!o.output || o.variable < 0 ||
             variable(o.variable).kind != VariableKind::Temporary)
@@ -781,9 +760,9 @@ void Generator::asm_uses(Statement *s)
         Statement use = arithmetic(random.below(function->live));
         use.a = o.variable;
         use.b = use.d;
-        s->body.add() = use;
+        s->body.push_back(use);
         if (random.chance(10))
-            s->body.add() = call();
+            s->body.push_back(call());
     }
 }
 
@@ -792,14 +771,14 @@ Statement Generator::asm_statement()
     Statement s;
     while (true) {
         const int labels = function->label_count;
-        const int variables = function->variables.n;
+        const int variables = static_cast<int>(function->variables.size());
         s = {};
         s.jumps = random.chance(20);
         asm_operands(&s);
-        if (s.operands.n && s.operands[0].output && asm_steps(&s))
+        if (!s.operands.empty() && s.operands[0].output && asm_steps(&s))
             break;
         function->label_count = labels;
-        function->variables.n = variables;
+        function->variables.resize(static_cast<size_t>(variables));
     }
     s.is_volatile = random.chance(50);
     s.clobbers_memory = random.chance(20);
@@ -828,11 +807,12 @@ Statement Generator::statement(int depth)
     return s;
 }
 
-void Generator::statements(Array<Statement> *list, int count, int depth)
+void Generator::statements(common::vector<Statement> *list, int count,
+                           int depth)
 {
     for (int k = 0; k < count; k++) {
         const Statement s = statement(depth);
-        list->add() = s;
+        list->push_back(s);
     }
 }
 
@@ -844,7 +824,7 @@ void Generator::generate(Function *f)
         live = random.between(6, 14);
     const bool vectors = random.chance(30);
     for (int k = 0; k < live; k++) {
-        Variable &v = f->variables.add();
+        Variable &v = f->variables.emplace_back();
         v.bits = random_bits();
         if (k > 0 && vectors && random.chance(35)) {
             v.kind = VariableKind::Vector;
@@ -857,9 +837,9 @@ void Generator::generate(Function *f)
         }
     }
     f->live = live;
-    f->index = f->variables.n;
-    f->variables.add().kind = VariableKind::Index;
-    f->body.add() = asm_statement();
+    f->index = static_cast<int>(f->variables.size());
+    f->variables.emplace_back().kind = VariableKind::Index;
+    f->body.push_back(asm_statement());
     statements(&f->body, random.between(0, 3), 0);
 }
 
@@ -889,7 +869,7 @@ struct Machine {
             memory_words)];
     }
     void run_asm(const Statement &s);
-    void run(const Array<Statement> &list);
+    void run(const common::vector<Statement> &list);
 };
 
 uint64_t change(uint64_t *p, uint64_t x)
@@ -907,7 +887,7 @@ uint64_t mix(uint64_t a, uint64_t b, uint64_t c)
 void Machine::run_asm(const Statement &s)
 {
     std::array<uint64_t, 32> reg = {};
-    for (int k = 0; k < s.operands.n; k++) {
+    for (int k = 0; k < std::ssize(s.operands); k++) {
         const Operand &o = s.operands[k];
         uint64_t &r = reg[static_cast<size_t>(k)];
         if (o.kind == OperandKind::Immediate)
@@ -919,7 +899,7 @@ void Machine::run_asm(const Statement &s)
         else if (!o.output || o.reads)
             r = of(o.variable);
     }
-    for (int k = 0; k < s.steps.n; k++) {
+    for (int k = 0; k < std::ssize(s.steps); k++) {
         const Step &t = s.steps[k];
         uint64_t a = 0, b = 0;
         if (t.a >= 0)
@@ -969,7 +949,7 @@ void Machine::run_asm(const Statement &s)
             break;
         }
     }
-    for (int k = 0; k < s.operands.n; k++) {
+    for (int k = 0; k < std::ssize(s.operands); k++) {
         const Operand &o = s.operands[k];
         if (o.output && o.kind != OperandKind::Memory)
             assign(o.variable, reg[static_cast<size_t>(k)]);
@@ -978,9 +958,9 @@ void Machine::run_asm(const Statement &s)
         assign(s.jump_variable, of(s.jump_variable) ^ s.k1);
 }
 
-void Machine::run(const Array<Statement> &list)
+void Machine::run(const common::vector<Statement> &list)
 {
-    for (int k = 0; k < list.n; k++) {
+    for (int k = 0; k < std::ssize(list); k++) {
         const Statement &s = list[k];
         switch (s.kind) {
         case StatementKind::Asm:
@@ -1053,7 +1033,7 @@ uint64_t answer(AsmTarget target, const Function &f, uint64_t x,
     Machine m;
     m.target = target;
     m.function = &f;
-    if (static_cast<size_t>(f.variables.n) > m.value.size())
+    if (f.variables.size() > m.value.size())
         abort();
     for (int k = 0; k < memory_words; k++)
         m.memory[static_cast<size_t>(k)] = x + static_cast<uint64_t>(k) * 11;
@@ -1077,7 +1057,7 @@ struct Writer {
     AsmTarget target = AsmTarget::X64;
     const Generator *generator = nullptr;
     const Function *function = nullptr;
-    Text *out = nullptr;
+    common::Buffer *out = nullptr;
 
     char *name(int v) const
     {
@@ -1120,16 +1100,18 @@ struct Writer {
     }
     void indent(int depth) const
     {
-        out->print("%*s", 4 * depth, "");
+        common::buffer_format_append(out, "%*s", 4 * depth, "");
     }
     /* v = the u64 EXPRESSION */
     void assign(int depth, int v, const char *expression) const
     {
         indent(depth);
         if (function->variables[v].vector)
-            out->print("%s = from_bits(%s);\n", name(v), expression);
+            common::buffer_format_append(out, "%s = from_bits(%s);\n", name(v),
+                                         expression);
         else
-            out->print("%s = (%s)(%s);\n", name(v), type(v), expression);
+            common::buffer_format_append(out, "%s = (%s)(%s);\n", name(v),
+                                         type(v), expression);
     }
     char *reference(int k, int bits) const;
     char *vector_reference(int k) const
@@ -1150,7 +1132,7 @@ struct Writer {
     }
     void operand(const Statement &s, int k) const;
     void asm_statement(int depth, const Statement &s) const;
-    void statements(int depth, const Array<Statement> &list) const;
+    void statements(int depth, const common::vector<Statement> &list) const;
     void definition(int number) const;
 };
 
@@ -1208,48 +1190,54 @@ void Writer::step(const Statement &s, const Step &t) const
     switch (t.action) {
     case Action::Move:
         if (to_vector && from == OperandKind::Vector)
-            out->print("movaps %s, %s", a, d);
+            common::buffer_format_append(out, "movaps %s, %s", a, d);
         else if (!to_vector && from == OperandKind::Register && t.bits == 32)
-            out->print("movl %s, %s", a, reference(t.d, 32));
+            common::buffer_format_append(out, "movl %s, %s", a,
+                                         reference(t.d, 32));
         else if (!to_vector && from == OperandKind::Register && t.bits < 32)
-            out->print("movz%sl %s, %s", suffix, a, reference(t.d, 32));
+            common::buffer_format_append(out, "movz%sl %s, %s", suffix, a,
+                                         reference(t.d, 32));
         else
-            out->print("movq %s, %s", a, d);
+            common::buffer_format_append(out, "movq %s, %s", a, d);
         break;
     case Action::Add:
         if (to_vector)
-            out->print("paddq %s, %s", a, d);
+            common::buffer_format_append(out, "paddq %s, %s", a, d);
         else
-            out->print("add%s %s, %s", suffix, a, reference(t.d, t.bits));
+            common::buffer_format_append(out, "add%s %s, %s", suffix, a,
+                                         reference(t.d, t.bits));
         break;
     case Action::Xor:
-        out->print("xor%s %s, %s", suffix, a, reference(t.d, t.bits));
+        common::buffer_format_append(out, "xor%s %s, %s", suffix, a,
+                                     reference(t.d, t.bits));
         break;
     case Action::Sum:
-        out->print("leaq (%s,%s), %s", a, reference(t.b, 64), d);
+        common::buffer_format_append(out, "leaq (%s,%s), %s", a,
+                                     reference(t.b, 64), d);
         break;
     case Action::Literal:
         if (to_vector)
-            out->print("pxor %s, %s", d, d);
+            common::buffer_format_append(out, "pxor %s, %s", d, d);
         else
-            out->print("movq $%llu, %s",
-                       static_cast<unsigned long long>(t.value), d);
+            common::buffer_format_append(
+                out, "movq $%llu, %s", static_cast<unsigned long long>(t.value),
+                d);
         break;
     case Action::AddValue:
-        out->print("addq $%llu, %s", static_cast<unsigned long long>(t.value),
-                   d);
+        common::buffer_format_append(
+            out, "addq $%llu, %s", static_cast<unsigned long long>(t.value), d);
         break;
     case Action::Load:
-        out->print("movq %s, %s", a, d);
+        common::buffer_format_append(out, "movq %s, %s", a, d);
         break;
     case Action::LoadAdd:
-        out->print("addq %s, %s", a, d);
+        common::buffer_format_append(out, "addq %s, %s", a, d);
         break;
     case Action::Store:
-        out->print("movq %s, %%[o%d]", a, t.d);
+        common::buffer_format_append(out, "movq %s, %%[o%d]", a, t.d);
         break;
     case Action::StoreAdd:
-        out->print("addq %s, %%[o%d]", a, t.d);
+        common::buffer_format_append(out, "addq %s, %%[o%d]", a, t.d);
         break;
     }
 }
@@ -1278,41 +1266,47 @@ void Writer::step_arm64(const Statement &s, const Step &t) const
     switch (t.action) {
     case Action::Move:
         if (to_vector || from == OperandKind::Vector)
-            out->print("fmov %s, %s", d, a);
+            common::buffer_format_append(out, "fmov %s, %s", d, a);
         else if (t.bits < 32)
-            out->print("%s %s, %s", extend, reference(t.d, 32), a);
+            common::buffer_format_append(out, "%s %s, %s", extend,
+                                         reference(t.d, 32), a);
         else
-            out->print("mov %s, %s", reference(t.d, t.bits), a);
+            common::buffer_format_append(out, "mov %s, %s",
+                                         reference(t.d, t.bits), a);
         break;
     case Action::Add:
         if (t.bits < 64)
-            out->print("add %s, %s, %s, %s", d, d, a, extend);
+            common::buffer_format_append(out, "add %s, %s, %s, %s", d, d, a,
+                                         extend);
         else
-            out->print("add %s, %s, %s", d, d, a);
+            common::buffer_format_append(out, "add %s, %s, %s", d, d, a);
         break;
     case Action::Xor:
-        out->print("eor %s, %s, %s", reference(t.d, t.bits),
-                   reference(t.d, t.bits), a);
+        common::buffer_format_append(out, "eor %s, %s, %s",
+                                     reference(t.d, t.bits),
+                                     reference(t.d, t.bits), a);
         break;
     case Action::Sum:
-        out->print("add %s, %s, %s", d, a, reference(t.b, 64));
+        common::buffer_format_append(out, "add %s, %s, %s", d, a,
+                                     reference(t.b, 64));
         break;
     case Action::Literal:
         if (to_vector)
-            out->print("movi %s, #0", d);
+            common::buffer_format_append(out, "movi %s, #0", d);
         else
-            out->print("mov %s, #%llu", d,
-                       static_cast<unsigned long long>(t.value));
+            common::buffer_format_append(
+                out, "mov %s, #%llu", d,
+                static_cast<unsigned long long>(t.value));
         break;
     case Action::AddValue:
-        out->print("add %s, %s, #%llu", d, d,
-                   static_cast<unsigned long long>(t.value));
+        common::buffer_format_append(out, "add %s, %s, #%llu", d, d,
+                                     static_cast<unsigned long long>(t.value));
         break;
     case Action::Load:
-        out->print("ldr %s, %s", d, a);
+        common::buffer_format_append(out, "ldr %s, %s", d, a);
         break;
     case Action::Store:
-        out->print("str %s, %%[o%d]", a, t.d);
+        common::buffer_format_append(out, "str %s, %%[o%d]", a, t.d);
         break;
     case Action::LoadAdd:
     case Action::StoreAdd:
@@ -1350,43 +1344,45 @@ void Writer::operand(const Statement &s, int k) const
         letter = "rm";
         break;
     case OperandKind::Immediate:
-        out->print("[o%d] \"i\"(%llu)", k,
-                   static_cast<unsigned long long>(o.value));
+        common::buffer_format_append(out, "[o%d] \"i\"(%llu)", k,
+                                     static_cast<unsigned long long>(o.value));
         return;
     }
-    out->print("[o%d] \"%s%s%s\"(", k, prefix, early, letter);
+    common::buffer_format_append(out, "[o%d] \"%s%s%s\"(", k, prefix, early,
+                                 letter);
     if (o.kind == OperandKind::Memory && o.variable < 0)
-        out->print("memory[(i + %d) & 7])", o.offset);
+        common::buffer_format_append(out, "memory[(i + %d) & 7])", o.offset);
     else if (bound(o))
-        out->print("%s)", register_variable(k));
+        common::buffer_format_append(out, "%s)", register_variable(k));
     else
-        out->print("%s)", name(o.variable));
+        common::buffer_format_append(out, "%s)", name(o.variable));
 }
 
 void Writer::asm_statement(int depth, const Statement &s) const
 {
     indent(depth);
-    out->print("{\n");
+    common::buffer_format_append(out, "{\n");
     depth++;
-    for (int k = 0; k < s.operands.n; k++) {
+    for (int k = 0; k < std::ssize(s.operands); k++) {
         const Operand &o = s.operands[k];
         if (o.output && o.variable >= 0 &&
             function->variables[o.variable].kind == VariableKind::Temporary) {
             indent(depth);
-            out->print("%s %s;\n", type(o.variable), name(o.variable));
+            common::buffer_format_append(out, "%s %s;\n", type(o.variable),
+                                         name(o.variable));
         }
     }
-    for (int k = 0; k < s.operands.n; k++) {
+    for (int k = 0; k < std::ssize(s.operands); k++) {
         const Operand &o = s.operands[k];
         if (!bound(o))
             continue;
         indent(depth);
-        out->print("register %s %s __asm__(\"%s\")", type(o.variable),
-                   register_variable(k),
-                   generator->fixed_register(o.fixed).name);
+        common::buffer_format_append(out, "register %s %s __asm__(\"%s\")",
+                                     type(o.variable), register_variable(k),
+                                     generator->fixed_register(o.fixed).name);
         if (!o.output || o.reads)
-            out->print(" = %s", name(o.variable));
-        out->print(";\n");
+            common::buffer_format_append(out, " = %s", name(o.variable));
+        common::buffer_format_append(out, ";\n");
     }
     indent(depth);
     const char *kind = "";
@@ -1394,101 +1390,108 @@ void Writer::asm_statement(int depth, const Statement &s) const
         kind = " goto";
     else if (s.is_volatile)
         kind = " __volatile__";
-    out->print("__asm__%s(", kind);
+    common::buffer_format_append(out, "__asm__%s(", kind);
     for (const int clobber : s.clobbers) {
         if (clobber < 0)
             continue;
-        out->print("\"");
+        common::buffer_format_append(out, "\"");
         if (target == AsmTarget::X64)
-            out->print("mov $-1, %%%%%s",
-                       generator->fixed_register(clobber).name);
+            common::buffer_format_append(
+                out, "mov $-1, %%%%%s",
+                generator->fixed_register(clobber).name);
         else
-            out->print("mov %s, #-1", generator->fixed_register(clobber).name);
-        out->print("\\n\\t\"\n");
+            common::buffer_format_append(
+                out, "mov %s, #-1", generator->fixed_register(clobber).name);
+        common::buffer_format_append(out, "\\n\\t\"\n");
         indent(depth + 2);
     }
-    for (int k = 0; k < s.steps.n; k++) {
+    for (int k = 0; k < std::ssize(s.steps); k++) {
         if (k)
             indent(depth + 2);
-        out->print("\"");
+        common::buffer_format_append(out, "\"");
         step(s, s.steps[k]);
-        out->print("\\n\\t\"\n");
+        common::buffer_format_append(out, "\\n\\t\"\n");
     }
     if (s.jump >= 0) {
         indent(depth + 2);
         if (target == AsmTarget::X64)
-            out->print("\"testl $1, %s\\n\\tjnz %%l[L%d]\\n\\t\"\n",
-                       reference(s.jump, 32), s.label);
+            common::buffer_format_append(
+                out, "\"testl $1, %s\\n\\tjnz %%l[L%d]\\n\\t\"\n",
+                reference(s.jump, 32), s.label);
         else
-            out->print("\"tbnz %s, #0, %%l[L%d]\\n\\t\"\n",
-                       reference(s.jump, 64), s.label);
+            common::buffer_format_append(out,
+                                         "\"tbnz %s, #0, %%l[L%d]\\n\\t\"\n",
+                                         reference(s.jump, 64), s.label);
     }
     indent(depth + 2);
-    out->print(": ");
+    common::buffer_format_append(out, ": ");
     const char *separator = "";
-    for (int k = 0; k < s.operands.n; k++)
+    for (int k = 0; k < std::ssize(s.operands); k++)
         if (s.operands[k].output) {
-            out->print("%s", separator);
+            common::buffer_format_append(out, "%s", separator);
             operand(s, k);
             separator = ", ";
         }
-    out->print("\n");
+    common::buffer_format_append(out, "\n");
     indent(depth + 2);
-    out->print(": ");
+    common::buffer_format_append(out, ": ");
     separator = "";
-    for (int k = 0; k < s.operands.n; k++) {
+    for (int k = 0; k < std::ssize(s.operands); k++) {
         const Operand &o = s.operands[k];
         if (o.tied) {
-            out->print("%s\"%d\"((%s)%s)", separator, k, type(o.variable),
-                       name(o.source));
+            common::buffer_format_append(out, "%s\"%d\"((%s)%s)", separator, k,
+                                         type(o.variable), name(o.source));
             separator = ", ";
         } else if (!o.output) {
-            out->print("%s", separator);
+            common::buffer_format_append(out, "%s", separator);
             operand(s, k);
             separator = ", ";
         }
     }
-    out->print("\n");
+    common::buffer_format_append(out, "\n");
     indent(depth + 2);
-    out->print(": \"cc\"");
+    common::buffer_format_append(out, ": \"cc\"");
     for (const int clobber : s.clobbers)
         if (clobber >= 0)
-            out->print(", \"%s\"", generator->fixed_register(clobber).name);
+            common::buffer_format_append(
+                out, ", \"%s\"", generator->fixed_register(clobber).name);
     if (s.clobbers_memory)
-        out->print(", \"memory\"");
+        common::buffer_format_append(out, ", \"memory\"");
     if (s.jump >= 0)
-        out->print("\n%*s: L%d", 4 * (depth + 2), "", s.label);
-    out->print(");\n");
+        common::buffer_format_append(out, "\n%*s: L%d", 4 * (depth + 2), "",
+                                     s.label);
+    common::buffer_format_append(out, ");\n");
     if (s.jump >= 0) {
         /* (a register variable's value is copied out on both paths) */
         indent(depth);
-        out->print("skipped = 0;\n");
-        out->print("L%d:;\n", s.label);
+        common::buffer_format_append(out, "skipped = 0;\n");
+        common::buffer_format_append(out, "L%d:;\n", s.label);
     }
-    for (int k = 0; k < s.operands.n; k++) {
+    for (int k = 0; k < std::ssize(s.operands); k++) {
         const Operand &o = s.operands[k];
         if (bound(o) && o.output) {
             indent(depth);
-            out->print("%s = %s;\n", name(o.variable), register_variable(k));
+            common::buffer_format_append(out, "%s = %s;\n", name(o.variable),
+                                         register_variable(k));
         }
     }
     if (s.jump >= 0) {
         indent(depth);
-        out->print("if (!skipped)\n");
+        common::buffer_format_append(out, "if (!skipped)\n");
         assign(depth + 1, s.jump_variable,
                text_format("%s ^ 0x%llxull", value(s.jump_variable),
                            static_cast<unsigned long long>(s.k1)));
         indent(depth);
-        out->print("skipped = 1;\n");
+        common::buffer_format_append(out, "skipped = 1;\n");
     }
     statements(depth, s.body);
     indent(depth - 1);
-    out->print("}\n");
+    common::buffer_format_append(out, "}\n");
 }
 
-void Writer::statements(int depth, const Array<Statement> &list) const
+void Writer::statements(int depth, const common::vector<Statement> &list) const
 {
-    for (int k = 0; k < list.n; k++) {
+    for (int k = 0; k < std::ssize(list); k++) {
         const Statement &s = list[k];
         switch (s.kind) {
         case StatementKind::Asm:
@@ -1524,9 +1527,10 @@ void Writer::statements(int depth, const Array<Statement> &list) const
         case StatementKind::CellCall:
             /* (the variable is read before the call, which may change it) */
             indent(depth);
-            out->print("before = %s;\n", value(s.d));
+            common::buffer_format_append(out, "before = %s;\n", value(s.d));
             indent(depth);
-            out->print("returned = change(&%s, %s);\n", name(s.b), value(s.a));
+            common::buffer_format_append(out, "returned = change(&%s, %s);\n",
+                                         name(s.b), value(s.a));
             assign(depth, s.d, "before ^ returned");
             break;
         case StatementKind::Mix:
@@ -1536,19 +1540,21 @@ void Writer::statements(int depth, const Array<Statement> &list) const
             break;
         case StatementKind::If:
             indent(depth);
-            out->print("if (%s & 0x%llxull) {\n", value(s.a),
-                       static_cast<unsigned long long>(s.k1));
+            common::buffer_format_append(out, "if (%s & 0x%llxull) {\n",
+                                         value(s.a),
+                                         static_cast<unsigned long long>(s.k1));
             statements(depth + 1, s.body);
             indent(depth);
-            out->print("}\n");
+            common::buffer_format_append(out, "}\n");
             break;
         case StatementKind::Loop:
             indent(depth);
-            out->print("for (int n%d = 0; n%d < %llu; n%d++) {\n", depth, depth,
-                       static_cast<unsigned long long>(s.k1), depth);
+            common::buffer_format_append(
+                out, "for (int n%d = 0; n%d < %llu; n%d++) {\n", depth, depth,
+                static_cast<unsigned long long>(s.k1), depth);
             statements(depth + 1, s.body);
             indent(depth);
-            out->print("}\n");
+            common::buffer_format_append(out, "}\n");
             break;
         }
     }
@@ -1556,27 +1562,32 @@ void Writer::statements(int depth, const Array<Statement> &list) const
 
 void Writer::definition(int number) const
 {
-    out->print("NI static u64 asm_case_%d(u64 x, u64 *memory, u64 n)\n{\n",
-               number);
+    common::buffer_format_append(
+        out, "NI static u64 asm_case_%d(u64 x, u64 *memory, u64 n)\n{\n",
+        number);
     for (int k = 0; k < function->live; k++) {
         indent(1);
         const char *alignment = "";
         if (function->variables[k].aligned)
             alignment = " __attribute__((aligned(64)))";
-        out->print("%s %s%s;\n", type(k), name(k), alignment);
+        common::buffer_format_append(out, "%s %s%s;\n", type(k), name(k),
+                                     alignment);
     }
-    out->print("    u64 hash = 0, before, returned;\n    int skipped = 1;\n"
-               "    (void)before, (void)returned;\n");
+    common::buffer_format_append(
+        out, "    u64 hash = 0, before, returned;\n    int skipped = 1;\n"
+             "    (void)before, (void)returned;\n");
     for (int k = 0; k < function->live; k++)
         assign(1, k, text_format("x * %d + (x >> %d)", 2 * k + 3, k + 1));
-    out->print("    for (u64 i = 0; i < n; i++) {\n");
+    common::buffer_format_append(out, "    for (u64 i = 0; i < n; i++) {\n");
     statements(2, function->body);
-    out->print("    }\n");
+    common::buffer_format_append(out, "    }\n");
     for (int k = 0; k < function->live; k++)
-        out->print("    hash = hash * 31 + %s;\n", value(k));
-    out->print("    for (int k = 0; k < 8; k++)\n"
-               "        hash = hash * 31 + memory[k];\n"
-               "    (void)skipped;\n    return hash;\n}\n\n");
+        common::buffer_format_append(out, "    hash = hash * 31 + %s;\n",
+                                     value(k));
+    common::buffer_format_append(out,
+                                 "    for (int k = 0; k < 8; k++)\n"
+                                 "        hash = hash * 31 + memory[k];\n"
+                                 "    (void)skipped;\n    return hash;\n}\n\n");
 }
 
 } // namespace
@@ -1591,17 +1602,20 @@ char *asm_shapes_program(AsmTarget target, uint64_t seed)
         {{.x = 1, .n = 1},
          {.x = 0x123456789abcdef1ULL, .n = 3},
          {.x = 0xfffffffffffffff5ULL, .n = 6}}};
-    Text out;
+    common::Buffer out = {};
     const char *cpu = "x86-64";
     if (target == AsmTarget::Arm64)
         cpu = "aarch64";
-    out.print("/* Generated by vtest --gen asm-shapes %s %llu: inline asm "
-              "constraint shapes, the answers\n"
-              " * from the generator's own model "
-              "(src/bin/vtest/asm-shapes.cpp).  Exits 0, or with\n"
-              " * N + 1 for asm_case_N, the first wrong one. */\n",
-              cpu, static_cast<unsigned long long>(seed));
-    out.print(
+    common::buffer_format_append(
+        &out,
+        "/* Generated by vtest --gen asm-shapes %s %llu: inline asm "
+        "constraint shapes, the answers\n"
+        " * from the generator's own model "
+        "(src/bin/vtest/asm-shapes.cpp).  Exits 0, or with\n"
+        " * N + 1 for asm_case_N, the first wrong one. */\n",
+        cpu, static_cast<unsigned long long>(seed));
+    common::buffer_format_append(
+        &out,
         "typedef unsigned char u8;\ntypedef unsigned short u16;\n"
         "typedef unsigned int u32;\ntypedef unsigned long long u64;\n"
         "#define NI __attribute__((noinline))\n\n"
@@ -1629,14 +1643,16 @@ char *asm_shapes_program(AsmTarget target, uint64_t seed)
         writer.function = &f;
         writer.definition(number++);
     }
-    out.print("NI static u64 run(u64 (*f)(u64, u64 *, u64), u64 x, u64 n)\n"
+    common::buffer_format_append(
+        &out, "NI static u64 run(u64 (*f)(u64, u64 *, u64), u64 x, u64 n)\n"
               "{\n    u64 memory[8];\n    for (u64 k = 0; k < 8; k++)\n"
               "        memory[k] = x + k * 11;\n"
               "    return f(x, memory, n);\n}\n\nint main(void)\n{\n");
     number = 0;
     for (const Function &f : functions) {
         for (const Run &r : runs)
-            out.print(
+            common::buffer_format_append(
+                &out,
                 "    if (run(asm_case_%d, 0x%llxull, %llu) != "
                 "0x%llxull)\n        return %d;\n",
                 number, static_cast<unsigned long long>(r.x),
@@ -1645,8 +1661,8 @@ char *asm_shapes_program(AsmTarget target, uint64_t seed)
                 number + 1);
         number++;
     }
-    out.print("    return 0;\n}\n");
-    return out.bytes;
+    common::buffer_format_append(&out, "    return 0;\n}\n");
+    return out.p;
 }
 
 } // namespace vtest_suite

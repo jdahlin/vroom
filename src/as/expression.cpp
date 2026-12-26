@@ -7,6 +7,8 @@
  * what is known now: absolute symbols, equal symbols and two symbols defined in the same frag; a
  * difference across frags stays a value for the fixup or variable-item code.  Parsing never allocates
  * outside the context and reports through as_error_report. */
+#include "common/format.h"
+#include "common/hash.h"
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "as-internal.h"
@@ -29,14 +31,14 @@ VPRIV void value_fold(as::Context *a, as::Value *v)
     if (v->add) {
         obj::ElfSym *y = obj::elf_symp(o, v->add);
         if (y->flags & obj::EsymAbs) {
-            v->c += static_cast<int64_t>(y->value);
+            v->c = static_cast<int64_t>(static_cast<uint64_t>(v->c) + y->value);
             v->add = 0;
         }
     }
     if (v->sub) {
         obj::ElfSym *y = obj::elf_symp(o, v->sub);
         if (y->flags & obj::EsymAbs) {
-            v->c -= static_cast<int64_t>(y->value);
+            v->c = static_cast<int64_t>(static_cast<uint64_t>(v->c) - y->value);
             v->sub = 0;
         }
     }
@@ -96,12 +98,7 @@ static int number_parse(as::ExpressionReader *l, as::Value *v)
         p += 2;
         const char *s = p;
         while (p < e && as::char_is_hex_digit(static_cast<unsigned char>(*p))) {
-            x = x * 16 +
-                static_cast<uint64_t>(
-                    as::char_is_digit(static_cast<unsigned char>(*p))
-                        ? *p - '0'
-                        : (as::char_to_lower(static_cast<unsigned char>(*p)) -
-                           'a' + 10));
+            x = x * 16 + static_cast<uint64_t>(common::hex_digit_value(*p));
             p++;
         }
         if (p == s)
@@ -122,7 +119,7 @@ static int number_parse(as::ExpressionReader *l, as::Value *v)
             uint32_t num = 0;
             for (const char *q = s; q < p; q++)
                 num = num * 10 + static_cast<uint32_t>(*q - '0');
-            as::NumericLabel *nl = as::numeric_label_find(l->context, num);
+            as::NumericLabel *nl = &l->context->numeric_labels[num];
             uint32_t y;
             if (*p == 'b') {
                 if (!nl->current)
@@ -159,6 +156,17 @@ static int number_parse(as::ExpressionReader *l, as::Value *v)
     l->cursor = p;
     *v = VCC_LITERAL(as::Value, 0, 0, (int64_t)x);
     return 0;
+}
+
+/* the register named [s, end) as a value, the same for the same register: a hash
+   of its name in lower case */
+static as::Value register_value(const char *s, const char *end)
+{
+    uint64_t h = common::fnv1a_seed;
+    for (; s < end; s++)
+        h = common::hash_fnv1a_byte(h, static_cast<uint8_t>(as::char_to_lower(
+                                           static_cast<unsigned char>(*s))));
+    return VCC_LITERAL(as::Value, 0, 0, (int64_t)(h >> 2) | ((int64_t)1 << 61));
 }
 
 static int expression_primary_parse(as::ExpressionReader *l, as::Value *v)
@@ -239,14 +247,8 @@ static int expression_primary_parse(as::ExpressionReader *l, as::Value *v)
             p++;
         if (p == s)
             return as::error_report(a, "unknown token in expression");
-        uint64_t h = 1469598103934665603ull;
-        for (const char *q = s; q < p; q++)
-            h = (h ^ static_cast<uint64_t>(
-                         as::char_to_lower(static_cast<unsigned char>(*q)))) *
-                1099511628211ull;
         l->cursor = p;
-        *v = VCC_LITERAL(as::Value, 0, 0,
-                         (int64_t)(h >> 2) | ((int64_t)1 << 61));
+        *v = as::register_value(s, p);
         return 0;
     }
     if (as::char_is_digit(static_cast<unsigned char>(c)))
@@ -312,20 +314,14 @@ static int expression_primary_parse(as::ExpressionReader *l, as::Value *v)
         }
         uint32_t y = as::symbol_intern(a, s, static_cast<size_t>(p - s));
         *v = VCC_LITERAL(as::Value, y, 0, 0);
-        if (a->register_alias_count) {
+        if (!a->register_aliases.empty()) {
             const char *rn = as::register_alias_find(a, y);
             if (rn) { /* an alias of a register: as the register */
-                uint64_t h = 1469598103934665603ull;
-                for (const char *q = rn; *q; q++)
-                    h = (h ^ static_cast<uint64_t>(as::char_to_lower(
-                                 static_cast<unsigned char>(*q)))) *
-                        1099511628211ull;
-                *v = VCC_LITERAL(as::Value, 0, 0,
-                                 (int64_t)(h >> 2) | ((int64_t)1 << 61));
+                *v = as::register_value(rn, rn + strlen(rn));
                 return 0;
             }
         }
-        if (a->variable_count) {
+        if (!a->variables.empty()) {
             as::Variable *vr = as::variable_slot_find(a, y, 0);
             /* (COFF: a variable naming a symbol stays itself; at the end it is that symbol's alias, MC) */
             if (vr && vr->value.add != static_cast<uint32_t>(-1) &&
@@ -461,7 +457,7 @@ static int operator_apply(as::Context *a, int op, as::Value *x, as::Value *y)
         if (op == '-') {
             r.add = y->sub;
             r.sub = y->add;
-            r.c = -y->c;
+            r.c = static_cast<int64_t>(0 - static_cast<uint64_t>(y->c));
         }
         if ((x->add && r.add) || (x->sub && r.sub)) {
             /* try to cancel: x.add - r.sub etc. handled by fold below */
@@ -478,7 +474,12 @@ static int operator_apply(as::Context *a, int op, as::Value *x, as::Value *y)
                 return as::error_report(
                     a, "expression too complex for a relocation");
             }
-            as::Value res = {.add = 0, .sub = 0, .c = x->c + r.c + t.c + u.c};
+            as::Value res = {
+                .add = 0,
+                .sub = 0,
+                .c = static_cast<int64_t>(
+                    static_cast<uint64_t>(x->c) + static_cast<uint64_t>(r.c) +
+                    static_cast<uint64_t>(t.c) + static_cast<uint64_t>(u.c))};
             if (t.add)
                 res.add = t.add;
             if (t.sub)
@@ -503,7 +504,8 @@ static int operator_apply(as::Context *a, int op, as::Value *x, as::Value *y)
         if (!(x->sub)) {
             x->sub = r.sub;
         }
-        x->c += r.c;
+        x->c = static_cast<int64_t>(static_cast<uint64_t>(x->c) +
+                                    static_cast<uint64_t>(r.c));
         as::value_fold(a, x);
         return 0;
     }
@@ -526,14 +528,9 @@ static int operator_apply(as::Context *a, int op, as::Value *x, as::Value *y)
                                  static_cast<uint64_t>(q));
         break;
     case '/':
-        if (!q)
-            return as::error_report(a, "division by zero");
-        r = p / q;
-        break;
     case '%':
-        if (!q)
+        if (!obj::elf_expr_op(op, p, q, &r))
             return as::error_report(a, "division by zero");
-        r = p % q;
         break;
     case 'L':
         r = static_cast<int64_t>(static_cast<uint64_t>(p) << (q & 63));

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [class.access]/4: a member named by an unqualified name in a
    member function is access checked too, protected ones through the
    implicit object ([class.protected]/1) */

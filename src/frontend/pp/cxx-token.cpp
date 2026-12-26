@@ -7,6 +7,7 @@
 #include <array>
 #include <string.h>
 #include <bit>
+#include "common/format.h"
 #include "frontend/pp/cxx.h"
 #include "pp-internal.h"
 
@@ -154,6 +155,25 @@ static const pp::Ptok *cxx_touching(pp::Context *p, const pp::Ptok *t)
     return &p->cxx_ahead;
 }
 
+/* [cpp.concat]/3: whether the token ahead is the ud-suffix written at the end
+   of the literal t with an operand of ## after it: ""_a ## b is one literal */
+static bool cxx_suffix_pasted_on(const pp::Context *p, const pp::Ptok *t)
+{
+    const pp::Ptok &n = p->cxx_ahead;
+    const char *suffix = t->s + t->len;
+    uint32_t length = 0;
+
+    while (
+        pp::character_is_identifier(static_cast<unsigned char>(suffix[length])))
+        length++;
+    /* (a pasted spelling is padded, that of a macro's replacement goes on) */
+    return n.kind == lex::LexTokenIdentifier && n.loc == t->loc &&
+           !n.s[n.len] &&
+           !(n.flags &
+             (lex::LexTokenFlagSpaceBefore | lex::LexTokenFlagLineStart)) &&
+           n.len >= length && !memcmp(n.s, suffix, length);
+}
+
 /* "::" with the padding every spelling has */
 static constexpr std::array<char, 32> colon_colon{"::"};
 
@@ -164,7 +184,7 @@ static void cxx_join(pp::Context *p, pp::Ptok *t)
         /* replayed: each spelling apart, so the joined one is made */
         uint32_t len = t->len + p->cxx_ahead.len;
         char *s = static_cast<char *>(
-            common::arena_alloc(&p->permanent_region, len + 17));
+            common::region_alloc(&p->permanent_region, len + 17));
 
         memcpy(s, t->s, t->len);
         memcpy(s + t->len, p->cxx_ahead.s, p->cxx_ahead.len);
@@ -179,42 +199,36 @@ static void cxx_join(pp::Context *p, pp::Ptok *t)
 /* [lex.pptoken]/2, [lex.comment], [lex.string]: what the lexer could not
    make a token of, said as clang says it; out of line, rare */
 /* [lex.charset]: a universal-character-name outside a literal may not stand
-   for a character that can be written itself, or for a control character */
+   for a character that can be written itself, or for a control character, and
+   names one */
 static VNOINLINE VCOLD void cxx_ucn_report(pp::Context *p, const pp::Ptok *k)
 {
-    const char *s = k->s;
+    for (uint32_t i = 0; i < k->len; i++) {
+        lex::UniversalCharacterName name =
+            lex::universal_character_name(k->s + i, k->len - i);
+        const uint32_t value = name.code_point;
+        const uint32_t at = k->loc + i;
 
-    for (uint32_t i = 0; i + 2 < k->len; i++) {
-        if (s[i] != '\\' || (s[i + 1] != 'u' && s[i + 1] != 'U'))
+        if (!name.length)
             continue;
-        uint32_t j = i + 2, value = 0, digits = 4;
-        bool braced = s[j] == '{';
-
-        if (s[i + 1] == 'U')
-            digits = 8;
-        if (braced)
-            j++, digits = k->len;
-        for (uint32_t n = 0; n < digits && j < k->len; n++, j++) {
-            int c = static_cast<unsigned char>(s[j]), d = 0;
-
-            if (c >= '0' && c <= '9')
-                d = c - '0';
-            else if ((c | 0x20) >= 'a' && (c | 0x20) <= 'f')
-                d = (c | 0x20) - 'a' + 10;
-            else
-                break;
-            if (value < 0x1000000)
-                value = value * 16 + static_cast<uint32_t>(d);
+        if (k->s[i + 1] == 'N' && value == UINT32_MAX) {
+            PP_ERROR(p, at + 3, "'%.*s' is not a valid Unicode character name",
+                     static_cast<int>(name.length - 4), k->s + i + 3);
+            return;
+        }
+        if (value > 0x10ffff || (value >= 0xd800 && value <= 0xdfff)) {
+            PP_ERROR(p, at, "invalid universal character");
+            return;
         }
         if (value >= 0xa0 || value == '$' || value == '@' || value == '`')
             continue;
         if (value >= 0x20 && value < 0x7f)
-            PP_ERROR(p, k->loc + i,
+            PP_ERROR(p, at,
                      "character '%c' cannot be specified by a universal "
                      "character name",
                      static_cast<int>(value));
         else
-            PP_ERROR(p, k->loc + i,
+            PP_ERROR(p, at,
                      "universal character name refers to a control character");
         return;
     }
@@ -391,7 +405,10 @@ void cxx_token_next(pp::Context *p, pp::CxxToken *t)
     int cxx = p->options->cxx;
     t->reserved_suffix = touched && cxx >= 11 && cxx < 98 &&
                          !pp::cxx_replayed(p) && (*end < '0' || *end > '9');
-    if (!(n = pp::cxx_touching(p, k)) || n->kind != lex::LexTokenIdentifier)
+    n = pp::cxx_touching(p, k);
+    if (!n && touched && pp::cxx_suffix_pasted_on(p, k))
+        n = &p->cxx_ahead;
+    if (!n || n->kind != lex::LexTokenIdentifier)
         return;
     t->reserved_suffix = false;
     if (!pp::literal_suffix(cxx, k->kind, n->s, n->len)) {

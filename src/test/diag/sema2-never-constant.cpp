@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.constexpr]/6: "if no argument values exist such that an invocation
    of the function or constructor could be an evaluated subexpression of a
    core constant expression ... the program is ill-formed, no diagnostic

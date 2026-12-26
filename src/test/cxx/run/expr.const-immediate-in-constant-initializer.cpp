@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++23 -fsema2 */
+/* cxx-run-flags: -std=c++23 */
 /* P2564R3: the constant initializer of a variable is an immediate function
    context: the address of an immediate function may be taken in it */
 consteval int one()

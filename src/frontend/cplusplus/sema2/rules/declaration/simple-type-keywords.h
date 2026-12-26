@@ -30,6 +30,11 @@ class SimpleTypeKeywords
     }
     /* [ext:clang_bit_int]: none, or signed or unsigned alone, as beside a
        _BitInt */
+    /* no keyword at all */
+    bool none() const
+    {
+        return key == 0 && alone_count == 0 && complexes == 0;
+    }
     bool signedness_only() const;
     /* Table 14: the type of the row the keywords are, if one is */
     Optional<FundamentalType> type() const;

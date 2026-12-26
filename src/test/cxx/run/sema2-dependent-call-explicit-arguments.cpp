@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.arg.explicit]: explicit template arguments of a dependent call
    are converted by each candidate by itself, whatever the declarations'
    order; an address of a template-id converts them the same way. */

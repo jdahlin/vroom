@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [temp.deduct]/8: an error in the instantiation of a class is not in the
    immediate context of the deduction */
 template <class T> struct Bits { static_assert(sizeof(T) == 8, "Unsupported type"); static constexpr int len = 52; };

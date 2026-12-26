@@ -25,7 +25,7 @@ namespace
 struct NoSimdContext {
     char *root = nullptr;
     char *directory = nullptr;
-    Array<char *> flags; /* the C suites' shared flags and the level */
+    common::vector<char *> flags; /* the C suites' shared flags and the level */
 };
 
 Host suite_host;
@@ -37,8 +37,8 @@ const char *workspace_up(FixtureFrame &, NoSimdContext &c)
     c.root = text_dup(suite_host.source_root);
     c.directory = text_format("%s/src/test/vcc", suite_host.source_root);
     c_native_flags(suite_host, suite_options, &c.flags, false, true, false);
-    c.flags.add() = text_dup(
-        "--target=x86_64-linux-gnu"); /* (the target, whatever the host is) */
+    c.flags.push_back(text_dup(
+        "--target=x86_64-linux-gnu")); /* (the target, whatever the host is) */
     return nullptr;
 }
 
@@ -96,9 +96,9 @@ char *judge_file(void *, const Instance &instance)
         return text_format("cannot read %s", path);
     if (opts_in(text))
         return nullptr;
-    Array<char *> args;
-    for (int k = 0; k < s->flags.n; k++)
-        args.add() = s->flags.v[k];
+    common::vector<char *> args;
+    for (int k = 0; k < std::ssize(s->flags); k++)
+        args.push_back(s->flags[k]);
     /* (the test's own flags: its vcc-flags comment) */
     if (const char *at = strstr(text, "vcc-flags: ")) {
         const char *end = strstr(at, "*/");
@@ -108,16 +108,17 @@ char *judge_file(void *, const Instance &instance)
             char *rest = list;
             for (char *w = nullptr; (w = strsep(&rest, " \t\n"));)
                 if (*w)
-                    args.add() = text_dup(w);
+                    args.push_back(text_dup(w));
         }
     }
     for (const char *a :
          std::array<const char *, 4>{"-mgeneral-regs-only", "-S", "-o", "-"})
-        args.add() = text_dup(a);
-    args.add() = path;
+        args.push_back(text_dup(a));
+    args.push_back(path);
     char *diagnostics = nullptr, *assembly = nullptr;
     int status =
-        compile_capture(s->root, args.v, args.n, &diagnostics, &assembly);
+        compile_capture(s->root, args.data(), static_cast<int>(args.size()),
+                        &diagnostics, &assembly);
     if (status)
         return nullptr; /* refused: clean */
     const char *why = nullptr;
@@ -161,7 +162,7 @@ int run_no_simd(const Host &h, const Options &o)
         "workspace", FixtureSuite);
     char *directory = text_format("%s/src/test/vcc", h.source_root);
     const std::array<const char *, 1> suffixes = {".c"};
-    Array<char *> files;
+    common::vector<char *> files;
     files_below(directory, suffixes.data(), 1, &files);
     for (char *file : files)
         collector.test(file).uses({workspace});

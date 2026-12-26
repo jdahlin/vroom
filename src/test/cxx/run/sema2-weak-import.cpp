@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:weak_import]: a declaration's symbol is weak and may be null, a
    definition's is not */
 namespace case1

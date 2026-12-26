@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* after a syntax error, what parsed is checked: [expr.const] here */
 int broken(int n)
 {

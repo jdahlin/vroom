@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.friend]/9, [namespace.memdef]/3: a constrained friend template of a
    class template only declared, its constraint of no enclosing parameter,
    is the namespace's: declared there first by the friend declaration, found

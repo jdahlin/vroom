@@ -1,5 +1,5 @@
 // std: c++20
-/* cxx-run-flags: -fsema2 -fexceptions */
+/* cxx-run-flags: -fexceptions */
 /* cxx-run-requires: os!=windows */
 /* [ext:clang_float16] _Float16 and __bf16: conversions, arithmetic with
    clang's excess precision, comparisons, static data, calls, structs,

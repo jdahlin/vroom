@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* lambda-expressions in signatures, captures, default arguments, vector operands of classes */
 
 namespace n1 {

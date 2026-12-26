@@ -42,7 +42,7 @@ NodeIndex Parser::namespace_definition()
     if (at(StandardKeyword::Extension))
         return beyond_this_step();
     SyntaxKind kind = SyntaxKind::UnnamedNamespaceDefinition;
-    unsigned entered = 0;
+    ScopeIndex outside = names.current();
     if (at_identifier() && at(PreprocessingOpOrPunc::ColonColon, 1)) {
         if (attributes)
             return violates("no attribute-specifier-seq in a "
@@ -67,7 +67,6 @@ NodeIndex Parser::namespace_definition()
             if (!at_identifier())
                 return expected("an identifier", "namespace.def");
             names.enter_namespace(tokens.identifier(position), inline_part);
-            entered++;
             add_token();
             names_in_specifier++;
             if (!at(PreprocessingOpOrPunc::ColonColon))
@@ -88,7 +87,6 @@ NodeIndex Parser::namespace_definition()
                 add_token(); /* :: */
                 bool inline_last = accept(StandardKeyword::Inline);
                 names.enter_namespace(tokens.identifier(position), inline_last);
-                entered++;
                 add_token();
                 break;
             }
@@ -97,11 +95,9 @@ NodeIndex Parser::namespace_definition()
     } else if (at_identifier()) {
         kind = SyntaxKind::NamedNamespaceDefinition;
         names.enter_namespace(tokens.identifier(position), inline_);
-        entered++;
         add_token();
     } else {
         names.enter_namespace(0, inline_);
-        entered++;
     }
     /* [namespace.def]: an attribute-specifier-seq is before the name */
     if (at(PreprocessingOpOrPunc::LeftBracket) &&
@@ -125,14 +121,34 @@ NodeIndex Parser::namespace_definition()
     enclosing_braces++;
     declaration_seq(true);
     enclosing_braces--;
-    for (unsigned i = 0; i < entered; i++)
-        names.leave();
+    /* not the enclosing region: the namespace may be a member of the inline
+       namespace set of the one it was reopened from */
+    names.reenter(outside);
     if (failed())
         return 0;
     if (!accept(PreprocessingOpOrPunc::RightBrace))
         return expected("'}' to end the namespace-body", "namespace.def");
     return finish_node(kind, mark, first);
 }
+
+/* the lookups of a using-directive or a namespace-alias-definition */
+class NamespacesOnly
+{
+  public:
+    explicit NamespacesOnly(DeclaredNames &names) : names(names)
+    {
+        names.namespaces_only = true;
+    }
+    ~NamespacesOnly()
+    {
+        names.namespaces_only = false;
+    }
+    NamespacesOnly(const NamespacesOnly &) = delete;
+    NamespacesOnly &operator=(const NamespacesOnly &) = delete;
+
+  private:
+    DeclaredNames &names;
+};
 
 /*
  * [namespace.alias]:
@@ -159,6 +175,7 @@ NodeIndex Parser::namespace_alias_definition()
     TokenIndex specifier_first = position;
     ScopeIndex scope = 0;
     bool known = false;
+    NamespacesOnly lookup(names);
     NodeIndex qualifier = nested_name_specifier(&scope, &known);
     if (failed())
         return 0;
@@ -172,9 +189,7 @@ NodeIndex Parser::namespace_alias_definition()
     else
         kind = names.lookup_unqualified(tokens.identifier(position), nominated);
     if (kind != NameKind::NamespaceName)
-        /* [namespace.alias]/1: a namespace-name is required; a name the
-           parser does not know may be a later step's */
-        return beyond_this_step();
+        return expected("a namespace-name", "namespace.alias");
     add_token();
     if (qualifier)
         finish_node(SyntaxKind::QualifiedNamespaceSpecifier, specifier_mark,
@@ -207,6 +222,7 @@ NodeIndex Parser::using_directive()
     add_token(); /* namespace */
     ScopeIndex scope = 0;
     bool known = false;
+    NamespacesOnly lookup(names);
     NodeIndex qualifier = nested_name_specifier(&scope, &known);
     if (failed())
         return 0;
@@ -225,7 +241,7 @@ NodeIndex Parser::using_directive()
         kind = names.lookup_unqualified_nested(tokens.identifier(position),
                                                nominated);
     if (kind != NameKind::NamespaceName)
-        return beyond_this_step();
+        return expected("a namespace-name", "namespace.udir");
     add_token();
     if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the using-directive", "namespace.udir");

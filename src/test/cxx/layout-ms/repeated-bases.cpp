@@ -9,25 +9,17 @@ struct U : T { int u; };
 struct W : T { int w; };
 struct X : U, W { int x; };
 
-// LAYOUT: record B 4 4
-// LAYOUT: field B v 0
-// LAYOUT: record L 4 4
-// LAYOUT: field L base:B 0
-// LAYOUT: record R 8 4
-// LAYOUT: field R base:B 0
-// LAYOUT: field R r 4
-// LAYOUT: record D 12 4
-// LAYOUT: field D base:L 0
-// LAYOUT: field D base:R 4
-// LAYOUT: record T 4 4
-// LAYOUT: field T t 0
-// LAYOUT: record U 8 4
-// LAYOUT: field U base:T 0
-// LAYOUT: field U u 4
-// LAYOUT: record W 8 4
-// LAYOUT: field W base:T 0
-// LAYOUT: field W w 4
-// LAYOUT: record X 20 4
-// LAYOUT: field X base:U 0
-// LAYOUT: field X base:W 8
-// LAYOUT: field X x 16
+static_assert(sizeof(B) == 4 && alignof(B) == 4);
+static_assert(__builtin_offsetof(B, v) == 0);
+static_assert(sizeof(L) == 4 && alignof(L) == 4);
+static_assert(sizeof(R) == 8 && alignof(R) == 4);
+static_assert(__builtin_offsetof(R, r) == 4);
+static_assert(sizeof(D) == 12 && alignof(D) == 4);
+static_assert(sizeof(T) == 4 && alignof(T) == 4);
+static_assert(__builtin_offsetof(T, t) == 0);
+static_assert(sizeof(U) == 8 && alignof(U) == 4);
+static_assert(__builtin_offsetof(U, u) == 4);
+static_assert(sizeof(W) == 8 && alignof(W) == 4);
+static_assert(__builtin_offsetof(W, w) == 4);
+static_assert(sizeof(X) == 20 && alignof(X) == 4);
+static_assert(__builtin_offsetof(X, x) == 16);

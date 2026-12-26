@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [dcl.fct]/18: abbreviated function templates: of a namespace, of a class,
 // outside it, beside a written template-head, constrained and declared again
 template <class T> concept C = sizeof(T) >= 4;

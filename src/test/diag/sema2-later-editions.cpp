@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* what C++23 adds is refused in C++20, each by its LanguageFeature */
 struct S {
     int v;

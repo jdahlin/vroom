@@ -15,10 +15,10 @@ namespace vtest_suite
 #include "vtest-probes.inc"
 
 const char *collect_outcome_probes(const Host &host,
-                                   Array<OutcomeProbe> &probes)
+                                   common::vector<OutcomeProbe> &probes)
 {
     for (const OutcomeProbe &compiled : compiled_probes) {
-        OutcomeProbe &probe = probes.add();
+        OutcomeProbe &probe = probes.emplace_back();
         probe = compiled;
         char *path = text_format("%s/src/test/vtest-outcomes/%s",
                                  host.source_root, probe.file);
@@ -48,7 +48,7 @@ namespace
 
 char *judge(void *data, const Instance &instance)
 {
-    auto &probes = *static_cast<Array<OutcomeProbe> *>(data);
+    auto &probes = *static_cast<common::vector<OutcomeProbe> *>(data);
     if (probes[instance.index].run())
         return text_dup("fails on purpose");
     return nullptr;
@@ -56,7 +56,7 @@ char *judge(void *data, const Instance &instance)
 
 int run_suite(const Host &host, const Options &o)
 {
-    Array<OutcomeProbe> probes;
+    common::vector<OutcomeProbe> probes;
     if (const char *error = collect_outcome_probes(host, probes)) {
         fprintf(stderr, "probe-outcomes: %s\n", error);
         return 2;

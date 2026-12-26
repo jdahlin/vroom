@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.arg]/2: X::Y as a type argument where only the base class, a template's argument, says that Y is a type */
 template <class A> struct Scope {
     A *of;

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.copy.assign]: the right operand binds to the copy assignment's
    reference parameter, and its bytes are read by the copy, after the left
    operand is evaluated (here the left changes the right object). */

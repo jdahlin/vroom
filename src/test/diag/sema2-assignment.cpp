@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [expr.ass], as clang diagnoses it: what is not a modifiable
    lvalue, a right operand of no conversion, invalid compound operands,
    warnings of the right operand, assignments in constant expressions */

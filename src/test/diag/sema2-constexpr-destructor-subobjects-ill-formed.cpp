@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.constexpr]/5: the first subobject whose destructor is not constexpr:
    implicit and defaulted ones are as their own subobjects' are, and none
    where the class has a virtual base class */

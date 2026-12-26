@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.access]/8: a default argument's names are used from where it is declared, not from the call */
 template <class T> class Scope {
   protected:

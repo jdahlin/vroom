@@ -16,10 +16,19 @@
 #define file_digit_separators_join vlex_digitsep_ref
 #define file_c89_convert vlex_c89_ref
 #define file_without_digraphs vlex_nodigraphs_ref
+#define file_dollars_split vlex_dollars_ref
 #define file_load_uncached vlex_load_uncached_ref
 #define identifiers_not_interned vlex_no_intern_ref
 #define file_prefetch vlex_prefetch_ref
 #define scratch_size vlex_scratch_size_ref
 #define token_spell vlex_spell_ref
 #define token_name vtok_name_ref
+#define universal_character_name vlex_universal_character_name_ref
+#define identifier_escape_length vlex_identifier_escape_length_ref
+#define file_identifier_characters vlex_identifier_characters_ref
+#define dialect_characters vlex_dialect_characters_ref
+#define cache_contents_release vlex_contents_release_ref
+#define contents_given_back vlex_contents_given_back_ref
+#define file_bytes_restore vlex_bytes_restore_ref
+#define file_tokens_restore vlex_tokens_restore_ref
 #include "../../frontend/lex/lex.cpp"

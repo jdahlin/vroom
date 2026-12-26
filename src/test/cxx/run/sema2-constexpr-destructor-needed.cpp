@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.inst]/4: a constexpr destructor of a class template's
    specialization is defined when it is needed, not with the class, and
    constant evaluation finds it */

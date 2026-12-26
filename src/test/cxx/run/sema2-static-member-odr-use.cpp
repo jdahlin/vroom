@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -w */
+/* cxx-run-flags: -std=c++20  -w */
 /* [basic.def.odr]/5, [temp.inst]/7: a static data member of a class
    template specialization (and a variable template's) is defined where it
    is odr-used, a discarded-value expression too: its dynamic initialization

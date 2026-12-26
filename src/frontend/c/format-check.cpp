@@ -157,11 +157,11 @@ static int format_check_class(cc::Context *c, cc::AstQualifiedType t)
 
 struct FormatCheckState {
     cc::Context *c;
-    uint32_t node;    /* the AST_NODE_STRING */
-    pp::DiagSpan all; /* the format string expression */
+    uint32_t node;  /* the AST_NODE_STRING */
+    diag::Span all; /* the format string expression */
     const char *s;
     uint32_t n;
-    pp::DiagSpan
+    diag::Span
         via; /* the format argument when the string is a const variable's initializer */
     bool isvia;
 };
@@ -256,13 +256,13 @@ struct FormatSpecification {
 };
 
 static bool format_check_report(cc::FormatCheckState *x, const char *flag,
-                                uint32_t loc, const pp::DiagSpan *r, int nr,
-                                const pp::DiagFixit *fx, int nfx,
-                                const char *fmt, ...) VFORMAT(8, 9);
+                                uint32_t loc, const diag::Span *r, int nr,
+                                const diag::Fixit *fx, int nfx, const char *fmt,
+                                ...) VFORMAT(8, 9);
 static bool format_check_report(cc::FormatCheckState *x, const char *flag,
-                                uint32_t loc, const pp::DiagSpan *r, int nr,
-                                const pp::DiagFixit *fx, int nfx,
-                                const char *fmt, ...)
+                                uint32_t loc, const diag::Span *r, int nr,
+                                const diag::Fixit *fx, int nfx, const char *fmt,
+                                ...)
 {
     std::array<char, 512> buf;
     va_list ap;
@@ -272,11 +272,11 @@ static bool format_check_report(cc::FormatCheckState *x, const char *flag,
     va_end(ap);
     bool on = false;
 
-    pp::diag_next_id =
-        pp::diag_format_id_find(fmt); /* (the message is formatted here) */
+    diag::next_id =
+        diag::format_id_find(fmt); /* (the message is formatted here) */
     if (x->isvia) {
         /* clang: the warning at the argument (or the format argument), the specifier in a note */
-        pp::DiagSpan vr[2] = {x->via, nr >= 2 ? r[1] : x->via};
+        diag::Span vr[2] = {x->via, nr >= 2 ? r[1] : x->via};
 
         int selected = 0;
         if (nr >= 2) {
@@ -292,7 +292,7 @@ static bool format_check_report(cc::FormatCheckState *x, const char *flag,
         }
         on = cc::report_warning(x->c, flag, true, nullptr, selected_2, vr,
                                 selected, nullptr, 0, "%s", buf.data());
-        pp::diag_next_id = nullptr;
+        diag::next_id = nullptr;
         if (on)
             cc::report(x->c, "note",
                        nr && nr < 2 ? loc
@@ -303,13 +303,13 @@ static bool format_check_report(cc::FormatCheckState *x, const char *flag,
     }
     on = cc::report_warning(x->c, flag, true, nullptr, loc, r, nr, fx, nfx,
                             "%s", buf.data());
-    pp::diag_next_id = nullptr;
+    diag::next_id = nullptr;
     return on;
 }
 
 /* the range of bytes [b, e) */
 static bool format_check_span(cc::FormatCheckState *x, uint32_t b, uint32_t e,
-                              pp::DiagSpan *r)
+                              diag::Span *r)
 {
     uint32_t end = 0, lb = cc::format_check_location(x, b),
              le = e ? cc::format_check_location_end(x, e - 1, &end) : 0;
@@ -654,8 +654,8 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
             c->syms[c->fn].attrs && c->attr[c->syms[c->fn].attrs].fmt)
             return; /* the format parameter of a format function */
         if (!cst && (cc::type_is_pointer(c, t) || cc::type_is_array(c, t))) {
-            pp::DiagSpan r = cc::node_range(c, args[fi]);
-            pp::DiagFixit fx = {.b = r.b, .e = r.b, .s = "\"%s\", ", .app = 0};
+            diag::Span r = cc::node_range(c, args[fi]);
+            diag::Fixit fx = {.b = r.b, .e = r.b, .s = "\"%s\", ", .app = 0};
 
             if (cc::report_warning(c, "format-security", true, nullptr, r.b, &r,
                                    1, nullptr, 0,
@@ -705,7 +705,7 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
         uint32_t p = 0;
         char lc[6];
         const cc::FormatTableEntry *row = nullptr;
-        pp::DiagSpan sr;
+        diag::Span sr;
         bool havesr = false;
         uint32_t cv = 0;
 
@@ -717,7 +717,7 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
         f.start = i, f.pos = -1, f.wstar = f.pstar = -1, f.wpos = f.ppos = -1;
         p = i + 1;
         if (p >= n) {
-            pp::DiagSpan r;
+            diag::Span r;
 
             if (cc::format_check_span(&x, i, n, &r))
                 cc::format_check_report(&x, "format", r.b, &r, 1, nullptr, 0,
@@ -809,7 +809,7 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
         }
         f.le = p;
         if (p >= n) {
-            pp::DiagSpan r;
+            diag::Span r;
 
             if (cc::format_check_span(&x, i, n, &r))
                 cc::format_check_report(&x, "format", r.b, &r, 1, nullptr, 0,
@@ -924,7 +924,7 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
                 return;
             if (tab[0].fix[cl] != 0 &&
                 tab[0].fix[cl] != 255) { /* tab[0]: "d", int */
-                std::array<pp::DiagSpan, 2> r = {
+                std::array<diag::Span, 2> r = {
                     sr, cc::node_range(c, args[first - 1 + ai])};
 
                 uint32_t td = atd[first - 1 + ai];
@@ -1069,8 +1069,7 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
                         lm.data(), conv) &&
                     (lm[0] == 'L' || lm[0] == 'q') &&
                     strchr("diouxXbBnDOU", conv)) {
-                    pp::DiagFixit fx = {
-                        .b = l, .e = l + 1, .s = "ll", .app = 0};
+                    diag::Fixit fx = {.b = l, .e = l + 1, .s = "ll", .app = 0};
 
                     cc::report(c, "note", l, nullptr, 0, &fx, 1,
                                "did you mean to use 'll'?");
@@ -1089,7 +1088,7 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
             uint32_t an = 0, code = 0;
             cc::AstQualifiedType t = 0;
             int cl = 0;
-            std::array<pp::DiagSpan, 2> r;
+            std::array<diag::Span, 2> r;
 
             if (ai >= ndata) {
                 uint32_t l = cc::format_check_location(&x, f.conv);
@@ -1119,7 +1118,7 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
             }
             {
                 std::array<char, 64> ft;
-                pp::DiagFixit fx;
+                diag::Fixit fx;
                 bool en = AST_TYPE_KIND(c, t) == cc::AstTypeEnum;
 
                 std::array<char, 8> lcb;
@@ -1173,7 +1172,7 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
                         cl >= cc::CcFormatTypePointerChar &&
                             cl <= cc::CcFormatTypePointerUnsignedChar,
                         ft.data(), sizeof(ft));
-                    fx = VCC_LITERAL(pp::DiagFixit, sr.b, sr.e, ft.data(), 0);
+                    fx = VCC_LITERAL(diag::Fixit, sr.b, sr.e, ft.data(), 0);
                 }
                 const char *selected_4 = nullptr;
                 if (en && !td) {
@@ -1181,7 +1180,7 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
                 } else {
                     selected_4 = "";
                 }
-                pp::DiagFixit *selected_5 = nullptr;
+                diag::Fixit *selected_5 = nullptr;
                 if (code > 1) {
                     selected_5 = &fx;
                 } else {
@@ -1198,7 +1197,7 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
         return;
     for (uint32_t ai = 0; ai < ndata; ai++)
         if (!(covered[ai >> 6] >> (ai & 63) & 1)) {
-            pp::DiagSpan r = x.all;
+            diag::Span r = x.all;
 
             if (x.isvia) /* (clang: the literal's range, no note) */
                 cc::report_warning(c, "format-extra-args", true, nullptr,

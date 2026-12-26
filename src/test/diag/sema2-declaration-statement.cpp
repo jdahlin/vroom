@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [stmt.dcl]: declaration-statements sema2 analyses: variables of a
    block, blocks within blocks, names that hide outer ones */
 struct S {

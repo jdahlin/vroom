@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fno-rtti */
+/* cxx-run-flags: -std=c++20  -fno-rtti */
 /* [dcl.fct.def.delete]: deleted function templates, members and friends take
    part in overload resolution; [dcl.fct.def.default]/5: a class template's
    members defaulted after their first declaration */

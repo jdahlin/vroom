@@ -1,6 +1,7 @@
 /* The script's =fill patterns between and after input sections. */
 
 #include <array>
+#include "common/bytes.h"
 #include "ld-internal.h"
 #include "common/span.h"
 
@@ -17,11 +18,11 @@ static void gap_fill(uint8_t *b, uint64_t n, const uint8_t f[4])
 }
 VPRIV void gap_fills_write(ld::Context *ctx)
 {
-    for (uint32_t c = 0; c < ctx->script.commands.n; c++) {
-        if (ctx->script.commands.v[c].kind != ld::LdCommandOutputSection)
+    for (uint32_t c = 0; c < ctx->script.commands.size(); c++) {
+        if (ctx->script.commands[c].kind != ld::LdCommandOutputSection)
             continue;
         ld::OutputSection *os =
-            &ctx->script.sections.v[ctx->script.commands.v[c].index];
+            &ctx->script.sections[ctx->script.commands[c].index];
         /* without =FILL lld pads executable sections with the target's trap
 		   instruction: int3 on x86-64 */
         bool trap =
@@ -37,19 +38,17 @@ VPRIV void gap_fills_write(ld::Context *ctx)
         }
         if (!v)
             continue;
-        std::array<uint8_t, 4> f = {
-            static_cast<uint8_t>(v >> 24), static_cast<uint8_t>(v >> 16),
-            static_cast<uint8_t>(v >> 8),
-            static_cast<uint8_t>(v)}; /* big-endian (lld readFill) */
+        std::array<uint8_t, 4> f{};
+        vbytes_store_u32_be(f.data(), v); /* (lld readFill) */
         uint8_t *b = ctx->output.image + os->offset;
         uint64_t at = 0;
         for (const auto &command : os->commands) {
             if (command.kind != ld::LdCommandInputSectionDescription)
                 continue;
             ld::InputSectionDescription *d =
-                &ctx->script.input_descriptions.v[command.index];
+                &ctx->script.input_descriptions[command.index];
             for (auto section : d->sections) {
-                ld::InputSection *is = &ctx->inputs.sections.v[section];
+                ld::InputSection *is = &ctx->inputs.sections[section];
                 if (is->offset > at)
                     ld::gap_fill(b + at, is->offset - at, f.data());
                 at = is->offset + is->size;

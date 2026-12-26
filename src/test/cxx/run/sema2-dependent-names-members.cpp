@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [expr.ref], [temp.names]/5, [class.dtor]: members of dependent objects and
    of the current instantiation */
 struct Inner { int v = 1; };

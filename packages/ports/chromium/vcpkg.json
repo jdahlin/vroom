@@ -1,0 +1,8 @@
+{
+  "name": "chromium",
+  "version": "159.0.8154.112",
+  "description": "Chromium's headless_shell (content, Blink, V8, net), built from the release archive by v++",
+  "homepage": "https://www.chromium.org",
+  "license": "BSD-3-Clause",
+  "supports": "linux & x64"
+}

@@ -6,6 +6,7 @@
  * [class.compare.secondary]/2 describes, made of the comparisons an
  * expression would make.
  */
+#include "virtual-functions.h"
 #include "defaulted-comparison.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/statement-nodes.h"
@@ -201,8 +202,7 @@ Checked ComparisonRules::declared(Function function, Class of,
     Type reference = context.reference_to(
         context.qualified(object, CvQualifiers{.const_ = true}), true);
     if (member && !function.object_class())
-        return context.not_yet(where, "class.compare.default",
-                               "a static comparison operator function");
+        return Failed{Failure::Diagnosed};
     FunctionParameters given = function.declared_parameters();
     if (member && given.object_ref == RefQualifier::Rvalue)
         return context.ill_formed(where, "class.compare.default",
@@ -343,7 +343,7 @@ Checked ComparisonRules::declare_equality(Class of)
 Checked ComparisonRules::implicit_virtual(Function made, Function from,
                                           Class of)
 {
-    bool overrides = DeclarationRules::overrides_any(made, of);
+    bool overrides = VirtualFunctionRules::overrides_any(made, of);
     if (!overrides && from.is_override_written() && !from.is_virtual_written())
         return context.ill_formed(from.where(), "class.virtual",
                                   "only virtual member functions can be "
@@ -355,8 +355,7 @@ Checked ComparisonRules::implicit_virtual(Function made, Function from,
                                   made.name());
     if (!overrides && !from.is_virtual_written())
         return done;
-    return DeclarationRules::instantiated_virtual_function(context, made, of,
-                                                           from);
+    return VirtualFunctionRules(context).instantiated(made, of, from);
 }
 
 /* /1: "A definition of a comparison operator as defaulted that appears in a
@@ -413,6 +412,9 @@ Checked ComparisonRules::define_after_declaration(Function function, Class of,
                                   "defaulting this {} would delete it after "
                                   "its first declaration",
                                   kind_of(function.name()));
+    /* [dcl.fct.def.default]/5: "defined at the point where it is explicitly
+       defaulted", used in this unit or not */
+    TemplateRules(context).use_compared(function, at);
     return done;
 }
 

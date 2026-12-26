@@ -126,6 +126,8 @@ class ClassDeduction
         const ScratchFrame<TemplateArgument> &map, Type returns);
     /* a template parameter as the one at `position` of another
        template-head, its type and default argument substituted */
+    Analysed<StoredType> parameter_type(Substitution &substitution, Location at,
+                                        StoredType written);
     Checked renumber(Substitution &substitution, Location at,
                      TemplateParameterPosition position,
                      TemplateParameter &parameter);

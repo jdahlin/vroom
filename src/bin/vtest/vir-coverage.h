@@ -39,7 +39,7 @@ inline bool coverage_add(const char *text, size_t length)
 
     vir::unit_init(&u);
     if (vir::parse(&u, text, length, &err)) {
-        for (uint32_t i = 0; i < u.function_count; i++) {
+        for (uint32_t i = 0; i < u.functions.size(); i++) {
             vir::Function f{};
             vir::function_load(&f, &u, i);
             for (uint32_t k = 0; k < f.insn_count; k++) {

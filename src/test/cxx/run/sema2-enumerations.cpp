@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [dcl.enum] enumerations at run time: enumerators as constants,
    parameters and variables of enumeration type (mangled as their names),
    their integral promotion ([conv.prom]/3, /4), comparisons of a scoped

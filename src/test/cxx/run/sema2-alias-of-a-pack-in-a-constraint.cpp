@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.constr.atomic]/3: a constraint names an alias template with an expansion among its arguments (libc++ tuple, C++23) */
 struct True {
     static constexpr bool value = true;

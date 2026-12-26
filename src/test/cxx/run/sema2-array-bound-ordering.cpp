@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.spec.partial.order], [temp.deduct.type]/8: partial specializations
 // whose arguments are arrays of a parameter's bound, ordered by deducing one's
 // bound from the other's parameter (the standard library's extent_v)

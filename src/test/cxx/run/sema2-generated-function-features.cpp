@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -mno-popcnt */
+/* cxx-run-flags: -std=c++20  -mno-popcnt */
 /* cxx-run-requires: cpu=x86_64, os!=windows */
 /* sema2: [ext:gnu_attributes] target: a function made for the program (an
    initializer, a thread's, an implicit member, a thunk) has its own

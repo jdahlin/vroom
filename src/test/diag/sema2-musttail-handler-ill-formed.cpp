@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fexceptions */
+/* diag-vxx-flags: -std=c++20  -fexceptions */
 /* sema2: [ext:clang_musttail]: a tail call out of a handler leaves a catch
    block, as out of a try block */
 struct D { ~D(); };

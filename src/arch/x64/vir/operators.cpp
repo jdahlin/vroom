@@ -1209,7 +1209,7 @@ static uint32_t halves_subtract(vir::Function *f)
 /* a constant offset from a symbol that the code reaches without the GOT: symbol+offset(%rip) is
    one address.  Through the GOT each offset would load the symbol's address again.  (16 MB: how
    far from a symbol the small code model may reach, clang's limit too) */
-static bool symbol_offset(cc::Context *c, const vir::Function *f,
+static bool symbol_offset(cc::Unit *c, const vir::Function *f,
                           const vir::Insn &in, int64_t *offset)
 {
     constexpr int64_t OFFSET_END = int64_t{16} << 20;
@@ -1231,7 +1231,7 @@ static bool symbol_offset(cc::Context *c, const vir::Function *f,
 }
 
 /* those sums as the symbol's address with an addend; how many */
-static uint32_t symbols_offset(cc::Context *c, vir::Function *f)
+static uint32_t symbols_offset(cc::Unit *c, vir::Function *f)
 {
     uint32_t made = 0;
     int64_t offset = 0;
@@ -1370,8 +1370,8 @@ static bool operators_combine(vir::Function *f, bool sse41, uint64_t *changes)
 }
 
 /* the pass (pass-table.cpp's x86-operators row); whether it changed f */
-VPRIV bool x64_vir_operators_combine(cc::Context *c, vir::Function *f,
-                                     bool sse41, uint64_t *changes)
+VPRIV bool x64_vir_operators_combine(cc::Unit *c, vir::Function *f, bool sse41,
+                                     uint64_t *changes)
 {
     const uint32_t constants = constants_broadcast(f);
     const bool combined = operators_combine(f, sse41, changes);

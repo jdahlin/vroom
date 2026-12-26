@@ -15,7 +15,7 @@ namespace codegen
 
 /* jump to l if n's truth == jump_if; returns the constant truth or -1 */
 /* e >> 0, e << 0: e */
-static uint32_t codegen_expression_shift_zero_strip(cc::Context *c, uint32_t n)
+static uint32_t codegen_expression_shift_zero_strip(cc::Unit *c, uint32_t n)
 {
     while (N(n)->op == cc::AstNodeBinary &&
            (N(n)->aux == lex::LexTokenLessLess ||
@@ -29,8 +29,7 @@ static uint32_t codegen_expression_shift_zero_strip(cc::Context *c, uint32_t n)
 }
 
 /* the same value, without side effects (integer or pointer, nothing volatile) */
-static bool codegen_expression_is_same_pure(cc::Context *c, uint32_t a,
-                                            uint32_t b)
+static bool codegen_expression_is_same_pure(cc::Unit *c, uint32_t a, uint32_t b)
 {
     const cc::Node *x = nullptr, *y = nullptr;
 
@@ -66,7 +65,7 @@ static bool codegen_expression_is_same_pure(cc::Context *c, uint32_t a,
 }
 
 /* a comparison of two integers as the outcomes it holds for (1 <, 2 ==, 4 >) and its operands */
-static int codegen_comparison_outcomes(cc::Context *c, uint32_t n, uint32_t *l,
+static int codegen_comparison_outcomes(cc::Unit *c, uint32_t n, uint32_t *l,
                                        uint32_t *r)
 {
     const cc::Node *x = N(n);
@@ -101,7 +100,7 @@ static int codegen_comparison_outcomes(cc::Context *c, uint32_t n, uint32_t *l,
 }
 
 /* the values of an integer type */
-static bool codegen_type_range(cc::Context *c, cc::AstQualifiedType t, I128 *lo,
+static bool codegen_type_range(cc::Unit *c, cc::AstQualifiedType t, I128 *lo,
                                I128 *hi)
 {
     uint64_t sz = 0;
@@ -119,7 +118,7 @@ static bool codegen_type_range(cc::Context *c, cc::AstQualifiedType t, I128 *lo,
 }
 
 /* an interval holding every value of pure integer expression n, with variable s in [slo, shi] */
-static bool codegen_expression_range(cc::Context *c, uint32_t n, uint32_t s,
+static bool codegen_expression_range(cc::Unit *c, uint32_t n, uint32_t s,
                                      I128 slo, I128 shi, I128 *lo, I128 *hi)
 {
     const cc::Node *x = N(n);
@@ -170,8 +169,8 @@ static bool codegen_expression_range(cc::Context *c, uint32_t n, uint32_t s,
 }
 
 /* comparison n with s in [slo, shi]: 0 or 1 when the intervals decide it, -1 */
-static int codegen_expression_range_compare(cc::Context *c, uint32_t n,
-                                            uint32_t s, I128 slo, I128 shi)
+static int codegen_expression_range_compare(cc::Unit *c, uint32_t n, uint32_t s,
+                                            I128 slo, I128 shi)
 {
     const cc::Node *x = N(n);
     I128 alo = 0, ahi = 0, blo = 0, bhi = 0;
@@ -240,9 +239,8 @@ static int codegen_expression_range_compare(cc::Context *c, uint32_t n,
 }
 
 /* the range of local s where comparison n (s OP constant) has truth t */
-static bool codegen_comparison_variable_range(cc::Context *c, uint32_t n,
-                                              bool t, uint32_t *s, I128 *lo,
-                                              I128 *hi)
+static bool codegen_comparison_variable_range(cc::Unit *c, uint32_t n, bool t,
+                                              uint32_t *s, I128 *lo, I128 *hi)
 {
     const cc::Node *x = N(n);
     int op = 0;
@@ -301,7 +299,7 @@ static bool codegen_comparison_variable_range(cc::Context *c, uint32_t n,
 static bool codegen_float_local_has_fact(CodegenContext *e, uint32_t n,
                                          uint8_t f)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     cc::Value cv;
 
@@ -321,7 +319,7 @@ static bool codegen_float_local_has_fact(CodegenContext *e, uint32_t n,
 
 VPRIV int codegen_condition_fold(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     uint32_t l1 = 0, r1 = 0, l2 = 0, r2 = 0, s = 0;
     int m1 = 0, m2 = 0, m = 0;

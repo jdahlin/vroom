@@ -5,6 +5,7 @@
  *         { statement-seq_opt }
  */
 #include "../../context/statement-nodes.h"
+#include "../basic/qualified-lookup.h"
 #include "../expression/constant-expression.h"
 #include "../template/implied-checks.h"
 #include "statements.h"
@@ -36,9 +37,13 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
                                    bool value, ScopeEntry entry)
 {
     /* (a template's body the parse did not finish) */
-    if (SyntaxElement kept = syntax::unparsed_statements(written))
+    if (SyntaxElement kept = syntax::unparsed_statements(written)) {
+        if (Checked checked = QualifiedNameRules(context).kept_names(kept);
+            !checked)
+            return checked.failure();
         return context.not_yet(kept, "stmt.block",
                                "statements the parser kept as tokens");
+    }
     BlockScope block(context);
     context.restrict_entry(entry);
     ScratchFrame<sema2::Statement> statements(context.scratch);
@@ -58,6 +63,8 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
         ImpliedChecks checks(context, context.saved_checks);
         uint32_t asserted = context.statement_assertions.size();
         auto analysed = statement(s);
+        (void)ConstantExpressionRules(context).check_invocations(
+            context.enclosing_function());
         for (uint32_t i = asserted; i < context.statement_assertions.size();
              i++) {
             const Context::StatementAssertion &kept =
@@ -98,7 +105,7 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
     bool of_function =
         context.scope().enclosing()->kind() == ScopeKind::FunctionParameters;
     if (of_function)
-        ConstantExpressionRules(context).check_addressed(
+        (void)ConstantExpressionRules(context).check_addressed(
             context.enclosing_function());
     if (failed) {
         /* (a statement expression's value, for its own refusals) */

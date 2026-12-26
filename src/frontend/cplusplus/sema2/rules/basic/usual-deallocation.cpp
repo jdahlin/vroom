@@ -109,6 +109,14 @@ Optional<Function> virtual_destructor(Class c)
     return none_value;
 }
 
+bool dispatches_destructor(Class c)
+{
+    if (!virtual_destructor(c) || c.is_final())
+        return false;
+    auto declared = c.destructor();
+    return !declared || !declared->is_final();
+}
+
 /* (a class once, however many paths lead to it) */
 static LookupResult deallocation_functions(Context &context, Class c, Name name,
                                            IndexSet<DeclarationIndex> &searched)

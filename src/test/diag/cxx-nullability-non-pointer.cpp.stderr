@@ -1,13 +1,18 @@
-cxx-nullability-non-pointer.cpp:9:1: error: a nullability specifier cannot be applied to a non-pointer type ([ext.clang])
+cxx-nullability-non-pointer.cpp:7:9: error: nullability specifier '_Nonnull' cannot be applied to non-pointer type 'int' [ext:clang_nullability]
+    7 | typedef _Nonnull int (X::*moved_to_member_pointer)(int);
+      |         ^
+cxx-nullability-non-pointer.cpp:8:9: error: nullability specifier '_Nonnull' cannot be applied to non-pointer type 'int' [ext:clang_nullability]
+    8 | typedef _Nonnull int *pointer;
+      |         ^
+cxx-nullability-non-pointer.cpp:9:9: error: nullability specifier '_Nonnull' cannot be applied to non-pointer type 'int' [ext:clang_nullability]
     9 | typedef _Nonnull int number;
-      | ^
-cxx-nullability-non-pointer.cpp:11:5: error: a nullability specifier cannot be applied to a non-pointer type ([ext.clang])
+      |         ^
+cxx-nullability-non-pointer.cpp:11:5: error: constraints not satisfied for an alias template named here [temp.names]
    11 |     typedef _Nonnull T type;
       |     ^
-cxx-nullability-non-pointer.cpp:14:1: error: the implicit instantiation of this specialization is ill-formed ([temp.inst])
+  ...
    14 | AddNonNull<int>::type bad;
-      | ^
-cxx-nullability-non-pointer.cpp:14:1: error: the implicit instantiation of this specialization is ill-formed ([temp.inst])
-   14 | AddNonNull<int>::type bad;
-      | ^
+      | - in instantiation of template class 'AddNonNull<int>' requested here
+cxx-nullability-non-pointer.cpp:14:1: note: in instantiation of template class 'AddNonNull<int>' requested here
 4 errors generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

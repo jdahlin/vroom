@@ -29,7 +29,7 @@
 
 #if VCC_ASAN
 #include <sanitizer/asan_interface.h>
-#define VASAN_WINDOW ((size_t)1 << 20)
+#define VASAN_WINDOW (static_cast<size_t>(1) << 20)
 #endif
 
 namespace common

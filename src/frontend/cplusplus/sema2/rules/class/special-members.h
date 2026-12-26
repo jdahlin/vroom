@@ -74,6 +74,8 @@ Class variant_class(Class c);
    member of `c` that `f`, a member of it, is; none of another function */
 Optional<CopyMember> copy_member(Function f, Class c);
 
+class InitializationRules;
+
 class SpecialMemberRules
 {
   public:
@@ -112,6 +114,8 @@ class SpecialMemberRules
                     const UninitializedSubobject &missing);
 
     Optional<Function> selected_default_constructor(Class c);
+    /* ... whether it finds a deleted one, of a template or of several */
+    bool chooses_deleted_default(Class c);
     /* ... or the deleted one, for a message on it */
     Function named_default_constructor(Class c);
     static bool has_constructor_template(Context &context, Class c);
@@ -135,11 +139,21 @@ class SpecialMemberRules
     };
     SubobjectCalls subobject_calls(Class c);
     void settle_trivial_abi(Class c, bool usable);
+    struct MicrosoftCalls {
+        /* it has a copy constructor that is not deleted */
+        bool copyable = false;
+        /* a trivial one, and a trivial destructor */
+        bool trivial = false;
+        /* a trivial one, and it fits in a register */
+        bool in_register = false;
+    };
+    MicrosoftCalls microsoft_calls(Class c);
     Checked parameters_destroyed(Function f);
     /* an object of `c` is copied and assigned as its bytes, whatever the
        argument: it declares no constructor template, copy or move member
        or destructor, and its subobjects' classes are plain too */
     bool is_plain(Class c);
+    bool copies_bytes(Class c);
     /* [class.copy.ctor]/14, [class.copy.assign]/12: the implicit
        definition of `f`, a defaulted copy or move member that is used */
     Checked define_defaulted(Function f);
@@ -169,6 +183,13 @@ class SpecialMemberRules
     inherited_ellipsis(Function f, const ScratchFrame<Expression> &arguments);
     /* the definition of `f`, an inherited constructor that is used */
     Checked define_inherited(Function f);
+    /* what it calls for its base classes: a call with its own parameters,
+       declared in `parameters`, and the constructors called so */
+    Analysed<Expression> forwarding_call(InitializationRules &initialization,
+                                         Function constructor, Scope parameters,
+                                         Location at);
+    void subobject_constructors(Class of, Function constructor,
+                                OwnedArray<Function> &out);
     /* [dcl.fct.def.default]/4: `f`, defaulted at `at` after its first
        declaration, defined there */
     Checked define_after_declaration(Function f, Location at);

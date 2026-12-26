@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [dcl.fct.default]: default arguments of functions, redeclarations,
    members (a complete-class context, [class.mem]/7), constructors,
    function templates and class templates' members, evaluated at each

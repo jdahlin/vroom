@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -ftemplate-depth=7 */
+/* diag-vxx-flags: -std=c++20  -ftemplate-depth=7 */
 /* sema2: [temp.inst]/16: as clang, -ftemplate-depth=N allows the nesting one
    past N: eight default arguments and eight classes under 7 are accepted */
 template <int N> struct F { static int f(int n = F<N - 1>::f()) { return n; } };

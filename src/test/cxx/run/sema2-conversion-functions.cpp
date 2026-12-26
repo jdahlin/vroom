@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fno-rtti */
+/* cxx-run-flags: -std=c++20  -fno-rtti */
 /* [class.conv.fct]: conversion functions of a class, of its base, virtual,
    defined outside their class, deduced, explicit; to values, references and
    classes, and in the contextual conversions, switch conditions, array

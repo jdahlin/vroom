@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [dcl.inline] inline functions declared at namespace scope, in
    a class and redeclared inline, and inline variables at namespace scope
    and as static data members ([class.static.data]/4): each emitted weak,

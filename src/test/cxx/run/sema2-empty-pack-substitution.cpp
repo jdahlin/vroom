@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.deduct]/7: the declaration of a template parameter pack is
    substituted into though the pack has no element, so an invalid type in it
    fails the deduction */

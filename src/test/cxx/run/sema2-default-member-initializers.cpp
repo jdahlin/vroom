@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [class.mem]/10 default member initializers, run by the implicit
    default constructor ([class.default.ctor]/4) of a default-initialized
    local: in declaration order, naming members declared later and `this`,

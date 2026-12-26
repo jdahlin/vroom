@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.local]: what a local class may not name of its function, and the
    members it may not have */
 void use(int);

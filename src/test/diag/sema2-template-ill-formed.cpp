@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [temp.pre], [temp.param], [temp.local]: what a template-declaration may
    not do */
 template <class T, class T> int a();           /* [temp.local]/6 */

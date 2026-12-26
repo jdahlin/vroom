@@ -141,8 +141,7 @@ conditional_sequence(Context &context, Expression from, Expression to)
            T2 at least as cv-qualified) */
         CvQualifiers x = t1.qualifiers();
         CvQualifiers y = t2.qualifiers();
-        bool within = (!x.const_ || y.const_) && (!x.volatile_ || y.volatile_);
-        if (!within || !(*a == *b || a->derives_from(*b)))
+        if (!x.within(y) || !(*a == *b || a->derives_from(*b)))
             return ConditionalSequence{};
         return ConditionalSequence{.parameter = t2};
     }
@@ -282,6 +281,34 @@ Checked ExpressionRules::conditional_candidates(Location question,
     return done;
 }
 
+/* [impl.clang]: two values of vector types no operator takes together: of
+   two extended ones of one size the first's type is the result's */
+Analysed<Type> ExpressionRules::vectors_chosen(Location question,
+                                               Expression if_true,
+                                               Expression &if_false)
+{
+    Type x = if_true.type().unqualified();
+    Type y = if_false.type().unqualified();
+    VectorType a = *x.as_vector();
+    VectorType b = *y.as_vector();
+    if (is_bool_vector(a) || is_bool_vector(b))
+        return invalid_operands(question, if_true, if_false);
+    if (!a.is_extended() || !b.is_extended())
+        return context.ill_formed(question, "ext:gnu_vector_size",
+                                  "cannot convert between vector type '{}' and "
+                                  "vector type '{}' as implicit conversion "
+                                  "would cause truncation",
+                                  y, x);
+    if (context.layout(x)->size != context.layout(y)->size)
+        return context.ill_formed(question, "ext:clang_ext_vector_type",
+                                  "cannot convert between vector values of "
+                                  "different size ('{}' and '{}')",
+                                  x, y);
+    if_false = new (context)
+        ConversionExpression(if_false, x, ConversionKind::VectorBits);
+    return x;
+}
+
 /* /7: "Lvalue-to-rvalue, array-to-pointer, and function-to-pointer
    standard conversions are performed on the second and third operands",
    which then have the same type, or are brought to one, the result's */
@@ -332,8 +359,7 @@ Analysed<Type> ExpressionRules::conditional_prvalues(Location at,
         if (!common)
             return common.failure();
         if (!*common)
-            return context.not_yet(at, "ext:gnu_vector_size",
-                                   "a conditional of vectors of these types");
+            return vectors_chosen(question, if_true, if_false);
         return if_true.type();
     }
     Type null = Type::fundamental(FundamentalType::StdNullptrT);

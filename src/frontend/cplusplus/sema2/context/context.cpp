@@ -57,8 +57,36 @@ void Context::braced(Expression e, uint32_t clauses)
 {
     Storage::ExpressionRecord &r = storage.expressions[e.index()];
     if (clauses < UINT8_MAX && (r.kind == ExpressionKind::Construct ||
-                                r.kind == ExpressionKind::Aggregate))
-        r.payload.call.clauses = static_cast<uint8_t>(clauses + 1);
+                                r.kind == ExpressionKind::Aggregate)) {
+        r.payload.call.written = WrittenCast::Braced;
+        r.payload.call.clauses = static_cast<uint8_t>(clauses);
+    }
+}
+
+void Context::constructed(Expression made, WrittenCast written,
+                          CheckedSpan<const Expression> arguments)
+{
+    Storage::ExpressionRecord &r = storage.expressions[made.index()];
+    if (r.kind != ExpressionKind::Construct &&
+        r.kind != ExpressionKind::Aggregate)
+        return;
+    /* (a prvalue of the class itself: T(T(x)) makes no second object, and
+       the model has no node for the cast around it) */
+    if (arguments.size() == 1 && arguments[0].index() == made.index())
+        written = WrittenCast::Implicit;
+    r.payload.call.written = written;
+    r.payload.call.clauses =
+        static_cast<uint8_t>(std::min<size_t>(arguments.size(), UINT8_MAX));
+}
+
+/* [diff.cpp14.dcl.dcl]/3: the exception specification is part of the type
+   since C++17 */
+FunctionQualifiers Context::type_qualifiers(ParameterList parameters) const
+{
+    FunctionQualifiers made = parameters.qualifiers();
+    if (!has(LanguageFeature::ExceptionSpecificationInType))
+        made.non_throwing = false;
+    return made;
 }
 
 Type Context::type_of(Function function)
@@ -67,8 +95,115 @@ Type Context::type_of(Function function)
     ParameterList parameters = function.parameters();
     for (Parameter parameter : parameters)
         types.append(parameter.type.unqualified());
-    return Type::function_of(storage, function.return_type(), types.span(),
-                             parameters.qualifiers());
+    Type made = Type::function_of(storage, function.return_type(), types.span(),
+                                  type_qualifiers(parameters));
+    parameters_written(parameters, made, WrittenApart::Declared);
+    return made;
+}
+
+void Context::parameters_written(ParameterList list, Type function,
+                                 WrittenApart where)
+{
+    if (!microsoft_layout())
+        return;
+    bool found = false;
+    for (Parameter parameter : list) {
+        CvQualifiers cv = parameter.type.qualifiers();
+        bool pointer =
+            parameter.type.as_pointer() || parameter.type.as_member_pointer();
+        found = found || parameter.adjustment == ParameterAdjustment::Array ||
+                (pointer && (cv.const_ || cv.volatile_ || cv.restrict_));
+    }
+    if (!found)
+        return;
+    auto at = apart.try_emplace(*function.stored().compound_record(), where);
+    if (where == WrittenApart::Type)
+        at.first->second = where;
+}
+
+bool Context::written_apart(FunctionType function) const
+{
+    auto found = apart.find(*function.type().stored().compound_record());
+    return found != apart.end() && found->second == WrittenApart::Type;
+}
+
+void Context::parameters_written_apart(FunctionType function)
+{
+    apart.insert_or_assign(*function.type().stored().compound_record(),
+                           WrittenApart::Type);
+}
+
+void Context::written_as(FunctionType pattern, FunctionType built)
+{
+    auto found = apart.find(*pattern.type().stored().compound_record());
+    if (found == apart.end())
+        return;
+    WrittenApart where = found->second;
+    if (where == WrittenApart::Type)
+        parameters_written_apart(built);
+    else
+        (void)apart.try_emplace(*built.type().stored().compound_record(),
+                                where);
+}
+
+void Context::keeps_written_parameters(Type type)
+{
+    if (apart.empty())
+        return;
+    Optional<Type> inner;
+    if (auto pointer = type.as_pointer())
+        inner = pointer->pointee();
+    else if (auto reference = type.as_reference())
+        inner = reference->referred();
+    else if (auto array = type.as_array())
+        inner = array->element();
+    else if (auto member = type.as_member_pointer())
+        inner = member->member_type();
+    if (inner) {
+        keeps_written_parameters(*inner);
+        return;
+    }
+    auto function = type.as_function_type();
+    if (!function)
+        return;
+    if (apart.contains(*type.stored().compound_record()))
+        parameters_written_apart(*function);
+    keeps_written_parameters(function->return_type());
+    for (Type parameter : function->parameter_types())
+        keeps_written_parameters(parameter);
+}
+
+void Context::declaration_analysed()
+{
+    if (syntax_release && analysed_declaration.is_node())
+        (*syntax_release).release_through(analysed_declaration.index());
+    analysed_declaration = SyntaxElement();
+}
+
+SyntaxElement Context::kept_syntax(SyntaxElement written, bool declaration)
+{
+    if (!syntax_release || !written.is_node())
+        return written;
+    NodeIndex kept = (*syntax_release).keep(written.index(), declaration);
+    return {SyntaxRef(kept)};
+}
+
+Optional<SyntaxElement> Context::kept_declaration(Location where) const
+{
+    return kept_in(kept_declarations, SourceReader::number(where));
+}
+
+void Context::keep_declaration(Location where, SyntaxElement written)
+{
+    (void)kept_declarations.try_emplace(SourceReader::number(where), written);
+}
+
+Optional<Location> Context::open_definition(Function f) const
+{
+    for (size_t i = open_definitions.size(); i-- > 0;)
+        if (open_definitions[i].function == f)
+            return location(open_definitions[i].body);
+    return none_value;
 }
 
 void *Context::node_slot()
@@ -86,6 +221,13 @@ Expression Context::append(const Storage::ExpressionRecord &record)
         record.kind == ExpressionKind::Assignment)
         binaries++;
     return {storage, storage.expressions.append(record)};
+}
+
+void Context::give_back(Expression read)
+{
+    if (storage.expressions.following(read.index()) ==
+        storage.expressions.next())
+        storage.expressions.truncate(read.index());
 }
 
 Run<ExpressionIndex> Context::listed(CheckedSpan<const Expression> expressions)
@@ -346,7 +488,7 @@ void Context::enter_block()
 Optional<Label> Context::find_label(Name name) const
 {
     for (Optional<Scope> s = current; s; s = s->enclosing()) {
-        if (auto found = storage.label_names.first(s->index(), name))
+        if (auto found = kept_in(storage.label_names, {s->index(), name}))
             return Label(storage, *found);
         if (s->kind() != ScopeKind::Block)
             return none_value;
@@ -364,7 +506,7 @@ Label Context::make_label(Name name, Location at, bool local)
                                                .where = at,
                                                .scope = none_value,
                                                .before = none_value}));
-    storage.label_names.add(region.index(), name, made.index());
+    storage.label_names.try_emplace({region.index(), name}, made.index());
     function_labels.append(made);
     return made;
 }
@@ -482,14 +624,10 @@ void Context::publish(DeclarationIndex made)
 void Context::hide(DeclarationIndex made)
 {
     Storage::DeclarationRecord &record = storage.declarations[made];
-    Storage::ScopeRecord &here = storage.scopes[record.scope];
+    Storage::HiddenKey key = storage.hidden_key(Declaration(storage, made));
     record.hidden = true;
-    record.next = here.hidden;
-    here.hidden = made;
-    if (storage.hidden_names.first(record.scope, record.name))
-        storage.hidden_names.replace(record.scope, record.name, made);
-    else
-        storage.hidden_names.add(record.scope, record.name, made);
+    record.next = storage.newest_hidden(record.scope, key);
+    storage.hidden_names.insert_or_assign({record.scope, key}, made);
 }
 
 DeclarationIndex Context::declare(Name name, Location at, Declared declared)
@@ -521,13 +659,14 @@ bool Context::hides_types(DeclarationIndex introduction) const
 void Context::record_initializer_check(Expression initializer, Expression held)
 {
     check_element(initializer.stored_in(storage) && held.stored_in(storage));
-    storage.initializer_checks.replace(initializer.index(), held.index());
+    storage.initializer_checks.insert_or_assign(initializer.index(),
+                                                held.index());
 }
 
 Optional<Expression> Context::initializer_check(Expression initializer) const
 {
     check_element(initializer.stored_in(storage));
-    if (auto held = storage.initializer_checks.find(initializer.index()))
+    if (auto held = kept_in(storage.initializer_checks, initializer.index()))
         return expression(*held);
     return none_value;
 }
@@ -537,9 +676,12 @@ void Context::record_local_instance(Variable pattern, Variable instance)
     check_element(Declaration(pattern).stored_in(storage) &&
                   Declaration(instance).stored_in(storage));
     if (auto function = instance.scope().function())
-        storage.local_instances.add(Declaration(pattern).index(),
-                                    Declaration(*function).index(),
-                                    Declaration(instance).index());
+        storage.local_instances.try_emplace(
+            {Declaration(pattern).index(), Declaration(*function).index()},
+            Declaration(instance).index());
+    if (instance.storage_duration() != StorageDuration::Automatic)
+        static_patterns.try_emplace(Declaration(instance).index(),
+                                    Declaration(pattern).index());
 }
 
 Optional<Variable> Context::local_instance(Variable pattern,
@@ -547,8 +689,9 @@ Optional<Variable> Context::local_instance(Variable pattern,
 {
     check_element(Declaration(pattern).stored_in(storage) &&
                   Declaration(function).stored_in(storage));
-    if (auto found = storage.local_instances.find(
-            Declaration(pattern).index(), Declaration(function).index()))
+    if (auto found =
+            kept_in(storage.local_instances, {Declaration(pattern).index(),
+                                              Declaration(function).index()}))
         return Declaration(storage, *found).as_variable();
     return none_value;
 }
@@ -571,7 +714,7 @@ void Context::chain_name(ScopeIndex in, Name name, DeclarationIndex made)
             if (names_type(*same) && hides_types(made)) {
                 storage.declarations[*same].same_name = here.hidden_types;
                 here.hidden_types = *same;
-                storage.names.replace(in, name, made);
+                storage.names.insert_or_assign({in, name}, made);
                 return;
             }
         }
@@ -698,9 +841,11 @@ void Context::add_parameter(FunctionParameters &list, Parameter parameter)
                            .where = parameter.where,
                            .name = parameter.name,
                            .has_default = parameter.has_default,
+                           .default_refused = parameter.default_refused,
                            .object_size = parameter.object_size,
                            .alias_alignment = parameter.alias_alignment,
                            .written_by_alias = parameter.written_by_alias,
+                           .adjustment = parameter.adjustment,
                            .explicit_object = parameter.explicit_object};
     if (parameter.default_argument)
         record.default_argument = parameter.default_argument->index();
@@ -919,9 +1064,7 @@ Function Context::builtin_function(const BuiltinDescriptor &builtin,
         constexpr_kind = ConstexprKind::Consteval;
     Function made = declare_hidden_function(global, at, name, returns, list,
                                             constexpr_kind);
-    storage
-        .functions[storage.declarations[made.index()].detail.function_record()]
-        .builtin = static_cast<uint16_t>(row + 1);
+    rare_record(made).builtin = static_cast<uint16_t>(row + 1);
     if (builtin.noreturn_)
         made.mark_noreturn(*this);
     if (!first)
@@ -951,9 +1094,8 @@ Declaration Context::next_friend(Optional<FriendIndex> &cursor) const
 Optional<Function> Context::hidden_friend(Scope target, Name name,
                                           ParameterList parameters) const
 {
-    if (!storage.hidden_names.first(target.index(), name))
-        return none_value;
-    for (Optional<DeclarationIndex> d = storage.scopes[target.index()].hidden;
+    for (Optional<DeclarationIndex> d = storage.newest_hidden(
+             target.index(), storage.hidden_key(name, parameters));
          d; d = storage.declarations[*d].next) {
         if (storage.declarations[*d].name != name)
             continue;
@@ -973,9 +1115,8 @@ Optional<Function> Context::hidden_friend(Scope target, Name name,
 
 Optional<Template> Context::hidden_template(Scope target, Name name) const
 {
-    if (!storage.hidden_names.first(target.index(), name))
-        return none_value;
-    for (Optional<DeclarationIndex> d = storage.scopes[target.index()].hidden;
+    for (Optional<DeclarationIndex> d =
+             storage.newest_hidden(target.index(), storage.hidden_key(name));
          d; d = storage.declarations[*d].next) {
         if (storage.declarations[*d].name != name)
             continue;
@@ -988,9 +1129,8 @@ Optional<Template> Context::hidden_template(Scope target, Name name) const
 
 Optional<Variable> Context::hidden_variable(Scope target, Name name) const
 {
-    if (!storage.hidden_names.first(target.index(), name))
-        return none_value;
-    for (Optional<DeclarationIndex> d = storage.scopes[target.index()].hidden;
+    for (Optional<DeclarationIndex> d =
+             storage.newest_hidden(target.index(), storage.hidden_key(name));
          d; d = storage.declarations[*d].next) {
         if (storage.declarations[*d].name != name)
             continue;
@@ -1009,7 +1149,8 @@ Class Context::declare_hidden_class(Scope target, Location at, Name name,
         {.detail = DeclarationDetail::class_type(storage.classes.next())},
         target);
     if (target.is_block())
-        local_types.append({.type = declared});
+        local_types.append(target.function(),
+                           {.type = declared, .block = blocks.current});
     /* (its region is enclosed by the namespace's) */
     Scope outer = current;
     current = target;
@@ -1027,12 +1168,16 @@ void Context::reveal(Declaration hidden)
 {
     DeclarationIndex made = hidden.index();
     Storage::DeclarationRecord &record = storage.declarations[made];
-    Storage::ScopeRecord &here = storage.scopes[record.scope];
-    /* off the hidden list */
-    if (here.hidden == made) {
-        here.hidden = record.next;
+    /* off its key's chain */
+    Storage::HiddenKey key = storage.hidden_key(hidden);
+    DeclarationIndex before = *storage.newest_hidden(record.scope, key);
+    if (before == made) {
+        if (record.next)
+            storage.hidden_names.insert_or_assign({record.scope, key},
+                                                  *record.next);
+        else
+            storage.hidden_names.erase({record.scope, key});
     } else {
-        DeclarationIndex before = *here.hidden;
         while (storage.declarations[before].next != made)
             before = *storage.declarations[before].next;
         storage.declarations[before].next = record.next;
@@ -1153,6 +1298,14 @@ void BoundsCollector::refuse_dependent()
     written.resize(mark);
 }
 
+const Context::CoroutineParts &Context::coroutine_parts(Function of) const
+{
+    for (uint32_t i = coroutines.size(); i-- > 0;)
+        if (coroutines[i].of == of)
+            return coroutines[i];
+    VBUG("a coroutine without its parts");
+}
+
 void Context::set_written_bounds(Variable variable, Expression bounds)
 {
     storage.variable_bounds.append(
@@ -1203,23 +1356,67 @@ Variable Context::declare_variable(Location at, Name name, Type type,
                                     .internal = specifics.internal}));
     if (specifics.defined && specifics.duration != StorageDuration::Automatic &&
         made.scope().is_block())
-        local_statics.append(made.index());
+        local_statics.append(
+            made.scope().function(),
+            {.variable = made.index(), .block = blocks.current});
     return made;
 }
 
 uint32_t Context::local_static_number(Variable local) const
 {
-    auto function = local.scope().function();
     uint32_t number = 0;
-    for (DeclarationIndex at : local_statics) {
-        if (at == local.index())
+    for (LocalStatic at : local_statics.of(local.scope().function())) {
+        if (at.variable == local.index())
             break;
-        Declaration other(storage, at);
-        if (same_symbol_name(other, local) &&
-            other.scope().function() == function)
+        if (same_symbol_name(Declaration(storage, at.variable), local))
             number++;
     }
     return number;
+}
+
+uint32_t Context::static_guard_number(Variable local) const
+{
+    if (auto from = static_patterns.find(Declaration(local).index());
+        from != static_patterns.end())
+        return static_guard_number(
+            *Declaration(storage, from->second).as_variable());
+    uint32_t number = 0;
+    for (LocalStatic at : local_statics.of(local.scope().function())) {
+        if (at.variable == Declaration(local).index())
+            break;
+        Variable other = *Declaration(storage, at.variable).as_variable();
+        if (!other.is_thread_local())
+            number++;
+    }
+    return number;
+}
+
+OwnedArray<Variable> Context::block_statics(Variable local) const
+{
+    OwnedArray<Variable> found;
+    for (LocalStatic at : local_statics.of(local.scope().function()))
+        found.append(*Declaration(storage, at.variable).as_variable());
+    return found;
+}
+
+uint32_t Context::block_number(Declaration local) const
+{
+    if (auto from = local.instantiated_from())
+        return block_number(*from);
+    auto function = local.scope().function();
+    if (local.as_variable()) {
+        if (auto from = static_patterns.find(local.index());
+            from != static_patterns.end())
+            return block_number(Declaration(storage, from->second));
+        for (LocalStatic at : local_statics.of(function))
+            if (at.variable == local.index())
+                return at.block;
+        return 0;
+    }
+    for (BlockType at : local_types.of(function))
+        if (at.type == local.index())
+            return at.block;
+    return 0;
 }
 
 Variable Context::declare_hidden_variable(Scope target, Location at, Name name,
@@ -1242,10 +1439,14 @@ Type Context::function_type(Type returns, FunctionParameters list)
     for (Parameter parameter : parameter_list(list))
         types.append(parameter.type.unqualified());
     Optional<ExpressionIndex> condition;
-    if (parameter_list(list).exception_state() == ExceptionState::Dependent)
+    if (has(LanguageFeature::ExceptionSpecificationInType) &&
+        parameter_list(list).exception_state() == ExceptionState::Dependent)
         condition = parameter_list(list).dependent_exception().index();
-    return Type::function_of(storage, returns, types.span(),
-                             parameter_list(list).qualifiers(), condition);
+    Type made =
+        Type::function_of(storage, returns, types.span(),
+                          type_qualifiers(parameter_list(list)), condition);
+    parameters_written(parameter_list(list), made, WrittenApart::Type);
+    return made;
 }
 
 Optional<Type> Context::with_convention(Type type, CallingConvention convention)
@@ -1253,7 +1454,9 @@ Optional<Type> Context::with_convention(Type type, CallingConvention convention)
     if (auto function = type.as_function_type()) {
         FunctionQualifiers given = function->qualifiers();
         given.convention = convention;
-        return function->with_qualifiers(storage, given);
+        Type made = function->with_qualifiers(storage, given);
+        written_as(*function, *made.as_function_type());
+        return made;
     }
     CvQualifiers cv = type.qualifiers();
     if (auto pointer = type.as_pointer()) {
@@ -1280,7 +1483,9 @@ Optional<Type> Context::with_convention(Type type, CallingConvention convention)
 
 Type Context::pointer_to_throwing(FunctionType function)
 {
-    return pointer_to(function.without_noexcept(storage));
+    Type made = function.without_noexcept(storage);
+    written_as(function, *made.as_function_type());
+    return pointer_to(made);
 }
 
 FunctionParameters Context::parameters_of(FunctionType type, Location at)
@@ -1303,6 +1508,46 @@ void Context::remember_constant(Variable variable, Optional<uint64_t> value)
         record.constant = ConstantState::Constant;
         record.value = *value;
     }
+}
+
+/* what a pointer to `member` as a member of its type's class adds to an
+   offset in the class that declares it: [conv.mem]/2 a base's offset in a
+   derived class, [expr.static.cast]/12 the reverse */
+int64_t Context::member_adjustment(Type pointer, uint64_t value,
+                                   Class owner) const
+{
+    if (auto offset = member_offset_of_value(value))
+        return *offset;
+    Class c = *pointer.as_member_pointer()->class_type().as_class();
+    if (Declaration(c) == Declaration(owner))
+        return 0;
+    if (auto up = c.find_base(owner); up.count)
+        return static_cast<int64_t>(up.first_offset);
+    return -static_cast<int64_t>(owner.find_base(c).first_offset);
+}
+
+void Context::refuse_constant(Variable variable)
+{
+    storage
+        .variables[storage.declarations[variable.index()]
+                       .detail.variable_record()]
+        .constant = ConstantState::Refused;
+}
+
+void Context::refuse_initializer(Variable variable)
+{
+    storage
+        .variables[storage.declarations[variable.index()]
+                       .detail.variable_record()]
+        .initializer_refused = true;
+}
+
+void Context::keep_temporaries(Variable variable)
+{
+    storage
+        .variables[storage.declarations[variable.index()]
+                       .detail.variable_record()]
+        .keeps_temporaries = true;
 }
 
 bool Context::begin_constant(Variable variable)
@@ -1404,17 +1649,18 @@ void Context::deduce_return_type(Function function, Type deduced)
 {
     auto &record = storage.functions[storage.declarations[function.index()]
                                          .detail.function_record()];
-    record.declared_return = record.return_type;
+    rare_record(function).declared_return = record.return_type;
     record.return_type = deduced.stored();
     return_type = deduced;
 }
 
 void Context::complete_variable_type(Variable variable, Type completed)
 {
-    storage
-        .variables[storage.declarations[variable.index()]
-                       .detail.variable_record()]
-        .type = completed.stored();
+    Storage::VariableRecord &record =
+        storage.variables[storage.declarations[variable.index()]
+                              .detail.variable_record()];
+    record.type = completed.stored();
+    record.completed_array = true;
 }
 
 Template
@@ -1658,13 +1904,17 @@ void Context::redeclare_template(
     check_element(parameters.size() == t.count);
     /* (the two lists in step) */
     for (auto [stored, parameter] : std::views::zip(
-             storage.template_parameters.run(t.first, t.count), parameters))
+             storage.template_parameters.run(t.first, t.count), parameters)) {
+        /* (the definition's names are the ones clang prints) */
+        if (definition)
+            stored.name = parameter.name;
         if (parameter.default_argument) {
             stored.default_argument = parameter.default_argument;
             stored.default_type = parameter.default_type;
             stored.default_template = parameter.default_template;
             stored.default_value = parameter.default_value;
         }
+    }
     if (definition)
         d.defined = true;
 }
@@ -1744,7 +1994,8 @@ Class Context::declare_class(Location at, Name name, ClassKey key)
          .defined = false,
          .internal = false});
     if (current.is_block())
-        local_types.append({.type = declared});
+        local_types.append(current.function(),
+                           {.type = declared, .block = blocks.current});
     storage.classes.append(
         Storage::ClassRecord{.members = region(declared, ScopeKind::Class),
                              .key = key,
@@ -1763,7 +2014,8 @@ Enumeration Context::declare_enumeration(Location at, Name name, bool scoped,
          .defined = false,
          .internal = false});
     if (current.is_block())
-        local_types.append({.type = declared});
+        local_types.append(current.function(),
+                           {.type = declared, .block = blocks.current});
     storage.enumerations.append(
         {.members = region(declared, ScopeKind::Enumeration),
          .first = none_value,
@@ -1822,12 +2074,34 @@ void Context::pattern_enumerator(Enumerator declared,
     storage.compound_types.depend_on(of.index());
 }
 
-void Context::depend_on_base(Enumeration of, Type base)
+void Context::redeclared_with_base(Enumeration of,
+                                   const Enumeration::RedeclaredBase &base)
+{
+    RedeclaredBaseIndex made = storage.redeclared_bases.next();
+    storage.redeclared_bases.append({.type = base.type.stored(),
+                                     .where = base.where,
+                                     .defines = base.defines,
+                                     .next = none_value});
+    Storage::EnumerationRecord &record =
+        storage.enumerations[storage.declarations[of.index()]
+                                 .detail.enumeration_record()];
+    if (!record.redeclared_bases) {
+        record.redeclared_bases = made;
+        return;
+    }
+    RedeclaredBaseIndex last = *record.redeclared_bases;
+    while (auto next = storage.redeclared_bases[last].next)
+        last = *next;
+    storage.redeclared_bases[last].next = made;
+}
+
+void Context::depend_on_base(Enumeration of, Type base, Location where)
 {
     Storage::EnumerationRecord &record =
         storage.enumerations[storage.declarations[of.index()]
                                  .detail.enumeration_record()];
     record.dependent_base = base.stored();
+    record.base_where = where;
     record.dependent = true;
     storage.compound_types.depend_on(of.index());
 }
@@ -1871,12 +2145,19 @@ DataMember Context::declare_data_member(Location at, Name name, Type type,
                                .internal = false}));
 }
 
-void Context::make_bit_field(DataMember member, uint8_t width)
+/* [class.bit]/1: its value has no more bits than its type */
+void Context::make_bit_field(DataMember member, uint32_t declared)
 {
+    uint64_t width = std::min<uint32_t>(declared, UINT8_MAX);
+    if (!member.type().is_dependent())
+        if (auto natural = layout(member.type()))
+            width = std::min(width, natural->size * 8);
+    if (declared > width)
+        member.add_symbol_attributes(*this, {.declared_width = declared});
     storage
         .variables[storage.declarations[member.index()]
                        .detail.variable_record()]
-        .bit_width = width;
+        .bit_width = static_cast<uint8_t>(width);
 }
 
 bool Context::lays_out_bit_fields() const
@@ -1908,24 +2189,38 @@ void Context::name_for_linkage(Declaration unnamed, Name name)
     storage.declarations[unnamed.index()].name = name;
 }
 
-uint32_t Context::unit_number(Declaration unnamed) const
+void Context::declarator_names(Type declared, Name name)
 {
-    uint32_t number = 0;
-    for (; number < unit_numbers.size(); number++)
-        if (unit_numbers[number] == unnamed.index())
-            return number;
-    unit_numbers.append(unnamed.index());
-    return number;
+    Optional<Declaration> unnamed;
+    if (auto c = declared.as_class())
+        unnamed = *c;
+    if (auto enumeration = declared.as_enumeration())
+        unnamed = *enumeration;
+    if (unnamed && unnamed->name() == Name(0) && !(name == Name(0)))
+        declarator_named.try_emplace(unnamed->index(), name);
 }
 
-uint32_t Context::unit_number_in_function(Declaration unnamed) const
+Optional<Name> Context::named_after(Declaration unnamed) const
 {
-    uint32_t number = 0;
-    auto function = unnamed.scope().function();
-    for (uint32_t i = 0; i < unit_number(unnamed); i++)
-        if (Declaration(storage, unit_numbers[i]).scope().function() ==
-            function)
-            number++;
+    if (auto found = declarator_named.find(unnamed.index());
+        found != declarator_named.end())
+        return found->second;
+    if (auto from = unnamed.instantiated_from())
+        return named_after(*from);
+    return none_value;
+}
+
+uint32_t Context::unit_number(Declaration unnamed) const
+{
+    if (auto asked = unit_numbers.find(unnamed.index());
+        asked != unit_numbers.end())
+        return asked->second;
+    /* (each counts among the unit's) */
+    uint32_t number = unit_numbered++;
+    if (auto function = unnamed.scope().function()) {
+        number = numbered_in[function->index()]++;
+    }
+    unit_numbers.insert_or_assign(unnamed.index(), number);
     return number;
 }
 
@@ -2029,15 +2324,13 @@ uint32_t Context::local_unit_number(Declaration local) const
 {
     uint32_t number = 0;
     auto function = local.scope().function();
-    for (DeclarationIndex asked : local_unit_numbers) {
+    for (DeclarationIndex asked : local_unit_numbers.of(function)) {
         if (asked == local.index())
             return number;
-        Declaration other(storage, asked);
-        if (same_symbol_name(other, local) &&
-            other.scope().function() == function)
+        if (same_symbol_name(Declaration(storage, asked), local))
             number++;
     }
-    local_unit_numbers.append(local.index());
+    local_unit_numbers.append(function, local.index());
     return number;
 }
 
@@ -2048,15 +2341,12 @@ uint32_t Context::local_number(Declaration local, bool entities) const
         return local_number(*from, entities);
     uint32_t number = 0;
     uint32_t declared = 0;
-    auto function = local.scope().function();
-    for (BlockType at : local_types) {
+    for (BlockType at : local_types.of(local.scope().function())) {
         if (entities && at.again)
             continue;
-        Declaration other(storage, at.type);
         if (at.type == local.index() && !at.redundant)
             number = declared;
-        if (same_symbol_name(other, local) &&
-            other.scope().function() == function)
+        if (same_symbol_name(Declaration(storage, at.type), local))
             declared++;
     }
     return number;
@@ -2072,16 +2362,22 @@ Declaration Context::declare_type_alias(Location at, Name name, Type type)
                               .internal = false})};
 }
 
-void Context::declare_unresolved_using(Location at, Name name)
+Declaration Context::declare_unresolved_using(Location at, Name name)
 {
-    declare(name, at,
-            {.detail = DeclarationDetail::unresolved_using(),
-             .defined = true,
-             .internal = false});
+    return {storage, declare(name, at,
+                             {.detail = DeclarationDetail::unresolved_using(),
+                              .defined = true,
+                              .internal = false})};
 }
 
 void Context::keep_static_assert(Location at, MemberAssertion assertion)
 {
+    /* (each specialization reads the declaration again) */
+    if (assertion.written)
+        assertion.written =
+            kept_syntax(SyntaxElement(SyntaxRef(NodeIndex(assertion.written))))
+                .index()
+                .index();
     VariableRecordIndex record =
         storage.variables.append({.type = assertion.condition.type().stored(),
                                   .initializer = assertion.condition.index(),
@@ -2096,6 +2392,12 @@ void Context::keep_friend(Location at, DependentFriend friend_,
                           CheckedSpan<const TemplateArgument> arguments)
 {
     friend_.arguments = arguments.size();
+    /* (befriend_named reads the declarator-id again) */
+    if (!friend_.written_token)
+        friend_.written =
+            kept_syntax(SyntaxElement(SyntaxRef(NodeIndex(friend_.written))))
+                .index()
+                .index();
     Run<TemplateArgument> run{.first = storage.template_arguments.next(),
                               .count = friend_.arguments};
     for (const TemplateArgument &argument : arguments)
@@ -2141,6 +2443,8 @@ Declaration Context::declare_base_using(Location at, Name name,
         flags |= 2;
     if (using_.resolved)
         flags |= 4;
+    if (using_.if_exists)
+        flags |= 8;
     VariableRecordIndex record =
         storage.variables.append({.type = using_.qualifier.stored(),
                                   .initializer = none_value,
@@ -2228,6 +2532,13 @@ void Context::bases_complete(Class derived)
         for (BaseClass inner : base.base.virtual_bases())
             add(inner);
     }
+    if (microsoft_layout()) {
+        for (BaseClass base : direct)
+            if (!record.primary_base && !base.virtual_ &&
+                base.base.has_leading_table_pointer())
+                record.primary_base = base.base.index();
+        return;
+    }
     auto primary = primary_base_of(derived, pointer_layout().size);
     if (!primary)
         return;
@@ -2261,26 +2572,65 @@ static bool holds_nothing(Class c)
     return empty;
 }
 
+/* the class being defined whose layout the virtual table slots of `c` await:
+   the innermost one `c` is nested in, or a base class's */
+Optional<DeclarationIndex> Context::slots_awaiting(Class c)
+{
+    for (Optional<Scope> at = c.members().enclosing(); at; at = at->enclosing())
+        if (auto owner = at->owner();
+            owner && owner->as_class() && !owner->is_defined())
+            return owner->index();
+    for (BaseClass direct : c.bases())
+        if (auto known = slots_await.find(direct.base.index());
+            known != slots_await.end() && known->second)
+            return known->second;
+    return none_value;
+}
+
+bool Context::assign_slots(Class c)
+{
+    VtableSlots slots = assign_vtable_slots(*this, c);
+    auto awaited = slots_awaiting(c);
+    Storage::ClassRecord &record = get_record(c);
+    record.vtable_functions = slots.functions;
+    record.destructor_slot = slots.destructor;
+    if (awaited)
+        slots_awaited.insert(*awaited);
+    if (awaited || slots_await.contains(c.index()))
+        slots_await.insert_or_assign(c.index(), awaited);
+    return awaited.has_value();
+}
+
+void Context::settle_vtable_slots(Class laid_out)
+{
+    OwnedArray<DeclarationIndex> still;
+    /* (a base class was defined, so appended, before its derived ones) */
+    for (DeclarationIndex each : awaiting_enclosing_layout) {
+        Class c = *Declaration(storage, each).as_class();
+        bool awaits_other = *slots_await.find(each)->second != laid_out.index();
+        if (awaits_other || assign_slots(c))
+            still.append(each);
+    }
+    awaiting_enclosing_layout = std::move(still);
+}
+
 void Context::define_class(Class defined)
 {
     storage.declarations[defined.index()].defined = true;
     get_record(defined).empty = holds_nothing(defined);
     /* (a member refused: no layout, so nothing reads a wrong one) */
     if (!get_record(defined).member_refused) {
-        /* (virtual bases are placed as the Itanium ABI says on every
-           target) */
-        if (microsoft_layout() && !defined.has_virtual_bases())
+        if (microsoft_layout())
             MicrosoftClassLayout(*this, defined).run();
         else
             ClassLayout(*this, defined).run();
     }
-    VtableSlots slots;
-    if (defined.is_polymorphic())
-        slots = assign_vtable_slots(*this, defined);
+    if (defined.is_polymorphic() && assign_slots(defined))
+        awaiting_enclosing_layout.append(defined.index());
+    if (slots_awaited.contains(defined.index()))
+        settle_vtable_slots(defined);
     uint32_t unions = count_union_objects(defined);
     Storage::ClassRecord &record = get_record(defined);
-    record.vtable_functions = slots.functions;
-    record.destructor_slot = slots.destructor;
     record.union_objects = unions;
     record.fundamental_type_info =
         Declaration(defined).name() == library_names().fundamental_type_info;
@@ -2322,6 +2672,11 @@ EnableIfIndex Context::enable_if(EnableIf made, bool first_of_its_kind)
     return storage.enable_ifs.append(made);
 }
 
+void Context::replace_enable_if(EnableIfIndex at, const EnableIf &made)
+{
+    storage.enable_ifs[at] = made;
+}
+
 void Context::set_conditions(Function function, EnableIfIndex first)
 {
     Storage::FunctionRecord &record = get_record(function);
@@ -2341,7 +2696,7 @@ void Context::set_symbol_attributes(Declaration entity,
 {
     const DeclarationDetail &detail = get_declaration(entity).detail;
     if (entity.kind() == DeclarationKind::Function)
-        storage.functions[detail.function_record()].symbol =
+        rare_record(*entity.as_function()).symbol =
             storage.symbol_attributes.append(asked);
     else if (entity.kind() == DeclarationKind::Variable ||
              entity.kind() == DeclarationKind::DataMember ||
@@ -2420,7 +2775,7 @@ bool Context::vector_bits_convert(Type from, Type to) const
 
 /* [impl.clang] Microsoft's inheritance model of a class without virtual
    bases: multiple where an adjustment of `this` may be needed */
-static bool multiple_inheritance_model(Class c)
+bool Context::multiple_inheritance_model(Class c)
 {
     Class at = c;
     while (!at.bases().empty()) {
@@ -2491,8 +2846,29 @@ Optional<uint64_t> Context::flexible_extent(Type type,
     return found;
 }
 
+bool Context::involves_narrow_pointer(Type type) const
+{
+    if (!storage.narrow_pointers)
+        return false;
+    while (type.qualifiers().space != CvQualifiers::narrow) {
+        if (auto pointer = type.as_pointer())
+            type = pointer->pointee();
+        else if (auto reference = type.as_reference())
+            type = reference->referred();
+        else if (auto array = type.as_array())
+            type = array->element();
+        else if (auto member = type.as_member_pointer())
+            type = member->member_type();
+        else
+            return false;
+    }
+    return true;
+}
+
 Optional<ObjectLayout> Context::layout(Type type) const
 {
+    if (type.is_narrow_pointer())
+        return ObjectLayout{.size = 4, .alignment = 4};
     if (type.as_pointer() || type.as_reference() || type.as_block_pointer())
         return pointer_layout();
     /* [abi:member-pointers]: a pointer to data member is a ptrdiff_t; to
@@ -2515,6 +2891,15 @@ Optional<ObjectLayout> Context::layout(Type type) const
     }
     if (auto vector = type.as_vector())
         return vector_layout(*vector);
+    /* [ext:clang_matrix_type]: laid out as an array of its elements, column
+       by column */
+    if (auto column = type.matrix_column()) {
+        auto one = layout(*column);
+        if (!one)
+            return none_value;
+        return ObjectLayout{.size = one->size * type.matrix_columns(),
+                            .alignment = one->alignment};
+    }
     /* [ext:clang_atomic] [impl.clang]: T's size rounded up to a power of
        two, at least a byte, and aligned to it, up to the 16 bytes an
        atomic operation may be wide; a larger one is laid out as T is */
@@ -2694,15 +3079,20 @@ namespace cplusplus::sema2
 /* the declarator-id of `d`: its first identifier but an attribute's or a
    nested-name-specifier's, ahead of its parameters, bound and trailing
    return type (false: none, an operator's) */
-bool Context::name_refused(SyntaxElement d, bool ill_formed_template)
+bool Context::name_refused(SyntaxElement d, Lost lost)
 {
     if (!d)
         return false;
     if (d.is_identifier()) {
-        refused_names.append({.scope = current.index(),
-                              .name = name(d),
-                              .origin = last_refusal(),
-                              .ill_formed_template = ill_formed_template});
+        bool ill_formed = lost.why == Failure::Diagnosed;
+        uint32_t origin = last_refusal();
+        if (ill_formed)
+            origin = last_report();
+        refused_names.append(
+            {.scope = current.index(),
+             .name = name(d),
+             .origin = origin,
+             .ill_formed_template = lost.of_template && ill_formed});
         return true;
     }
     if (d.is_token() || AttributeSpecifierSeq::accepts(d.kind()) ||
@@ -2713,7 +3103,7 @@ bool Context::name_refused(SyntaxElement d, bool ill_formed_template)
         /* (an unnamed bit-field's width follows) */
         if (child.is(PreprocessingOpOrPunc::Colon))
             return false;
-        if (name_refused(child, ill_formed_template))
+        if (name_refused(child, lost))
             return true;
     }
     return false;
@@ -2752,7 +3142,6 @@ void Context::names_refused(SyntaxElement e, Lost lost)
         return;
     if (syntax::TemplateDeclaration::accepts(e.kind()))
         lost.of_template = true;
-    bool no_candidate = lost.of_template && lost.why == Failure::Diagnosed;
     if (SimpleDeclaration::accepts(e.kind()) ||
         MemberSimpleDeclaration::accepts(e.kind())) {
         /* (its declarators are its other children, one of any kind or a
@@ -2765,9 +3154,9 @@ void Context::names_refused(SyntaxElement e, Lost lost)
                         MemberDeclarators::accepts(child.kind()) ||
                         IdentifierList::accepts(child.kind()))) {
                 for (SyntaxElement one : child.elements())
-                    name_refused(one, no_candidate);
+                    name_refused(one, lost);
             } else {
-                name_refused(child, no_candidate);
+                name_refused(child, lost);
             }
         }
         return;
@@ -2775,7 +3164,7 @@ void Context::names_refused(SyntaxElement e, Lost lost)
     if (FunctionDefinition::accepts(e.kind())) {
         FunctionDefinition d(e);
         names_refused(d.decl_specifier_seq(), lost);
-        name_refused(syntax::function_declarator(d), no_candidate);
+        name_refused(syntax::function_declarator(d), lost);
         return;
     }
     if (AliasDeclaration::accepts(e.kind())) {
@@ -2872,6 +3261,22 @@ void Context::definition_refused(Class c)
     refused_names.append({.scope = c.scope().index(),
                           .name = c.name(),
                           .origin = last_refusal()});
+}
+
+bool Context::is_refused_parameter(Declaration named) const
+{
+    if (refused_parameters.empty() || !named.as_variable())
+        return false;
+    return std::ranges::find(refused_parameters, named.where()) !=
+           refused_parameters.end();
+}
+
+bool Context::has_refused_default(Variable parameter) const
+{
+    if (refused_defaults.empty())
+        return false;
+    return std::ranges::find(refused_defaults, parameter.where()) !=
+           refused_defaults.end();
 }
 
 Optional<uint32_t> Context::refused(Scope region, Name name) const

@@ -305,11 +305,31 @@ NodeIndex Parser::template_argument()
         bool dependent = false;
         NameKind kind = names.lookup_unqualified(tokens.identifier(position),
                                                  region, dependent);
-        if (kind == NameKind::NamespaceName || kind == NameKind::TypeName)
+        bool region_named =
+            kind == NameKind::NamespaceName || kind == NameKind::TypeName;
+        /* [impl.clang] the argument is read with the :: meant */
+        if (region_named && at_identifier(2) &&
+            tokens.read_as_scope(position + 1)) {
+            violation("'::' after a namespace-name in a nested-name-specifier, "
+                      "not ':'",
+                      "expr.prim.id.qual", position + 1);
+        } else if (region_named)
             return violates_whatever_the_names(
                 "'::' after a namespace-name in a nested-name-specifier, "
                 "not ':'",
                 "expr.prim.id.qual", position + 1);
+    }
+    /* decltype(e)::T::x, a value or a type by what e is: an id-expression,
+       which analysis takes for the type it names (member_type_named) */
+    if (at(StandardKeyword::Decltype) &&
+        at(PreprocessingOpOrPunc::ColonColon, group_end(1))) {
+        TentativeParse attempt(*this);
+        NodeIndex n = constant_expression();
+        if (!failed() && n && tree[n].kind == SyntaxKind::QualifiedId &&
+            tokens[position - 1].kind == TokenKind::Identifier) {
+            attempt.commit();
+            return n;
+        }
     }
     FailureState as_type;
     {

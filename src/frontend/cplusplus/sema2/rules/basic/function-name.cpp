@@ -386,7 +386,7 @@ static bool function_prefix(Context &context, const PrettyNames &names,
    `function`'s or a class around it (a pack as "Ts = <int, double>") */
 static void append_bindings(Context &context, const PrettyNames &names,
                             DiagnosticText &out, Specialization s,
-                            Function function, bool &any)
+                            Optional<Function> function, bool &any)
 {
     Template of = s.of();
     uint32_t invented = 0;
@@ -406,7 +406,8 @@ static void append_bindings(Context &context, const PrettyNames &names,
         any = true;
         if (!parameter.invented) {
             context.append_name(out, *parameter.name);
-        } else if (!invented_parameter_name(context, out, function, place)) {
+        } else if (!function ||
+                   !invented_parameter_name(context, out, *function, place)) {
             out.append("auto:");
             out.append_integer(i + 1, false);
         }
@@ -425,12 +426,15 @@ static void append_bindings(Context &context, const PrettyNames &names,
    first */
 static void append_enclosing_bindings(Context &context,
                                       const PrettyNames &names,
-                                      DiagnosticText &out, Function f)
+                                      DiagnosticText &out, Declaration of)
 {
-    auto closure = f.member_of();
+    Optional<Function> f = of.as_function();
+    Optional<Class> closure;
+    if (f)
+        closure = f->member_of();
     bool lambda_call = closure && closure->is_closure();
     OwnedArray<Declaration> chain;
-    for (Optional<Declaration> d = Declaration(f); d; d = declared_in(*d))
+    for (Optional<Declaration> d = of; d; d = declared_in(*d))
         chain.append(*d);
     bool any = false;
     for (size_t i = chain.size(); i-- > 0;) {
@@ -445,7 +449,7 @@ static void append_enclosing_bindings(Context &context,
             continue;
         /* (a lambda's in a function template's specialization has the
            enclosing classes' bindings, not the function's) */
-        if (lambda_call && !(*function == f))
+        if (lambda_call && !(*function == *f))
             continue;
         if (auto s = function->specialization())
             append_bindings(context, names, out, *s, *function, any);
@@ -503,6 +507,66 @@ static void append_parameter_types(Context &context, Function of,
     out.append("...");
 }
 
+/* the parameter of an implicit copy or move constructor, whose class clang
+   names as in its own scope: "const S &" */
+static void append_implicit_parameter(Context &context,
+                                      const PrettyNames &names, Function of,
+                                      DiagnosticText &out)
+{
+    for (Parameter parameter : of.parameters()) {
+        ReferenceType reference = *parameter.type.as_reference();
+        Type referred = reference.referred();
+        if (referred.qualifiers().const_)
+            out.append("const ");
+        if (referred.qualifiers().volatile_)
+            out.append("volatile ");
+        names.append_class(out, *referred.as_class());
+        if (reference.is_lvalue())
+            out.append(" &");
+        else
+            out.append(" &&");
+    }
+}
+
+void keep_pretty_function_name(Context &context, Declaration in)
+{
+    for (Optional<Declaration> d = in; d; d = declared_in(*d))
+        if (auto f = d->as_function())
+            keep_written_signature(context, *f);
+}
+
+void keep_function_declarator(Context &context, Function function,
+                              SyntaxElement definition)
+{
+    /* (a friend a class template defines and a local class's member are
+       not templated themselves) */
+    if (!function.is_templated() && !context.scope().is_templated() &&
+        !FunctionDefinition(definition).function_body().defaulted())
+        return;
+    /* (a class template's member is kept as its class declares it) */
+    if (context.kept_declaration(function.where()))
+        return;
+    context.keep_declaration(function.where(),
+                             context.kept_syntax(definition, true));
+}
+
+void keep_member_declarator(Context &context, Function member)
+{
+    /* (the class's scope: a member template's own parameters are around
+       it in an ordinary class too) */
+    Optional<Scope> in = member.scope();
+    while (in && in->kind() == ScopeKind::TemplateParameters)
+        in = in->enclosing();
+    if (!in || !in->is_templated())
+        return;
+    if (!context.declaring_member)
+        keep_written_signature(context, member);
+    else if (!context.kept_declaration(member.where()))
+        context.keep_declaration(
+            member.where(),
+            context.kept_syntax(context.declaring_member, true));
+}
+
 bool append_pretty_function_name(Context &context, DiagnosticText &out,
                                  Declaration in, FunctionSpelling spelling)
 {
@@ -517,6 +581,7 @@ bool append_pretty_function_name(Context &context, DiagnosticText &out,
         out.append("::");
         context.append_name(out, in.name());
         out.append("()");
+        append_enclosing_bindings(context, names, out, in);
         return true;
     }
     Function f = *in.as_function();
@@ -527,14 +592,13 @@ bool append_pretty_function_name(Context &context, DiagnosticText &out,
         return !out.truncated();
     }
     bool signature = spelling == FunctionSpelling::MicrosoftSignature;
-    bool implicit_default =
-        f.is_implicit() && f.is_constructor() && f.parameters().empty();
     Optional<Class> injected = enclosing_specialization(f);
     WrittenSignature written;
     if (f.inherited_from())
         append_parameter_types(context, f, written.parameters);
-    else if (!implicit_default &&
-             !written_signature(context, f, injected, written))
+    else if (f.is_implicit() && f.is_constructor())
+        append_implicit_parameter(context, names, f, written.parameters);
+    else if (!written_signature(context, f, injected, written))
         return false;
     DiagnosticText declarator;
     if (signature)

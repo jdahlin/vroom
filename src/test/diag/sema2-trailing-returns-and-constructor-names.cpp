@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 
 /* [dcl.fct]/2, [dcl.spec.auto]: trailing return types and placeholders */
 namespace n1

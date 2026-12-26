@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.inst]/2: a member function's signature that names a type of a member class: the specialization's, before the member class is needed complete */
 template <class C> struct Interpreter {
     class Thread {

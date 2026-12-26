@@ -308,12 +308,12 @@ class RegionTable
     /* a new binder, and a new lifetime of one */
     uint32_t new_binder()
     {
-        binders.append(0);
+        binders.push_back(0);
         return bound_region | (binders.size() - 1);
     }
     uint32_t bound_by(uint32_t binder)
     {
-        binders.append(binder);
+        binders.push_back(binder);
         return bound_region | (binders.size() - 1);
     }
     uint32_t known_as(uint32_t region) const
@@ -393,7 +393,7 @@ class RegionTable
     void append(const RegionType &of, OwnedArray<uint32_t> &out)
     {
         for (const uint32_t region : of.regions)
-            out.append(region);
+            out.push_back(region);
     }
     /* the impl's generics by what its header has in the place of `of` */
     void match(const TypeSyntax &s, const RegionType &of, RegionScope &in);

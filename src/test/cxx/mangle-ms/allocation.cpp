@@ -4,8 +4,8 @@ void *operator new[](decltype(sizeof 0)) { return 0; }
 void operator delete(void *) noexcept {}
 void operator delete[](void *) noexcept {}
 void operator delete(void *, decltype(sizeof 0)) noexcept {}
-// MSVC: ??2@YAPEAX_K@Z
-// MSVC: ??_U@YAPEAX_K@Z
-// MSVC: ??3@YAXPEAX@Z
-// MSVC: ??_V@YAXPEAX@Z
-// MSVC: ??3@YAXPEAX_K@Z
+// MANGLE: ??2@YAPEAX_K@Z
+// MANGLE: ??_U@YAPEAX_K@Z
+// MANGLE: ??3@YAXPEAX@Z
+// MANGLE: ??_V@YAXPEAX@Z
+// MANGLE: ??3@YAXPEAX_K@Z

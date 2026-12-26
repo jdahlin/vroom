@@ -1,6 +1,5 @@
 /* vcc front end: the per-TU tables and the entry points (cc_translation_unit_init, cc_translation_unit_run, cc_translation_unit_free), the translation unit */
 #include "port/sync.h"
-#include "codegen/gen.h"
 #include <array>
 #include <atomic>
 
@@ -49,12 +48,24 @@ CC_PRIVATE void *heap_allocate(cc::Context *c, size_t n)
     return r;
 }
 
+void *HeapTableAllocator::allocate(size_t bytes) const
+{
+    return cc::heap_allocate(cc::context_of(context), bytes);
+}
+
+void *HeapTableAllocator::allocate_zeroed(size_t bytes) const
+{
+    void *p = cc::heap_allocate(cc::context_of(context), bytes);
+    memset(p, 0, bytes);
+    return p;
+}
+
 /* ---------------- driver ---------------- */
 
 CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
                                       const cc::Options *o)
 {
-    memset(c, 0, sizeof(*c));
+    memset(static_cast<void *>(c), 0, sizeof(*c));
     c->ptr_lo = 1;
     c->p = p;
     c->ext_off = -1; /* (cc_extension_is_enabled: computed at its first use) */
@@ -97,10 +108,10 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
     c->tlasm = static_cast<uint32_t *>(port::job_region_acquire(
         &cc::regions[14], static_cast<size_t>(1) << 24, "cc.tlasm"));
     c->heap = c->hp = static_cast<char *>(port::job_region_acquire(
-        &cc::regions[15], static_cast<size_t>(1) << 32, "cc.heap"));
+        &cc::regions[15], static_cast<size_t>(1) << 31, "cc.heap"));
     c->ptrc = static_cast<uint32_t *>(port::job_region_acquire(
         &cc::regions[16], static_cast<size_t>(1) << 30, "cc.ptrc"));
-    c->span = static_cast<pp::DiagSpan *>(port::job_region_acquire(
+    c->span = static_cast<diag::Span *>(port::job_region_acquire(
         &cc::regions[17], static_cast<size_t>(1) << 31, "cc.span"));
     c->lzt = static_cast<cc::LazyToken *>(port::job_region_acquire(
         &cc::regions[18], static_cast<size_t>(1) << 32, "cc.lzt"));
@@ -110,7 +121,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
         &cc::regions[20], static_cast<size_t>(1) << 31, "cc.lzs"));
     c->paren = static_cast<cc::NodeParentheses *>(port::job_region_acquire(
         &cc::regions[21], static_cast<size_t>(1) << 30, "cc.paren"));
-    c->hend = c->heap + (static_cast<size_t>(1) << 32);
+    c->hend = c->heap + (static_cast<size_t>(1) << 31);
 #if VCC_ASAN
     c->heap_poisoned = c->heap;
 #endif
@@ -120,14 +131,14 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
         cc::heap_allocate(c, c->capdops * sizeof(cc::DeclaratorOperation)));
     c->ndops = 0;
     cc::record_scratch_thread.n = 0;
-    c->tyhcap = 1 << 16;
-    c->tyhash = static_cast<uint32_t *>(
-        cc::heap_allocate(c, c->tyhcap * sizeof(uint32_t)));
-    memset(c->tyhash, 0, c->tyhcap * sizeof(uint32_t));
-    c->fnhcap = 1 << 14;
-    c->fnhash = static_cast<uint32_t *>(
-        cc::heap_allocate(c, c->fnhcap * sizeof(uint32_t)));
-    memset(c->fnhash, 0, c->fnhcap * sizeof(uint32_t));
+    const cc::HeapTableAllocator heap{c};
+    c->string_index = cc::HeapIndex(heap);
+    c->psabi_calls = decltype(c->psabi_calls)(heap);
+    c->prototype_tags = decltype(c->prototype_tags)(heap);
+    c->type_index = cc::HeapIndex(heap);
+    c->type_index.reserve(1 << 13);
+    c->function_type_index = cc::HeapIndex(heap);
+    c->function_type_index.reserve(1 << 11);
     /* index 0 of every table is "none" */
     c->nsym = c->nnode = c->types.ntag = c->nlabel = c->nattr = c->nstr = 1;
     memset(c->cplx, 0, sizeof(c->cplx));
@@ -150,15 +161,9 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
         c->types.ty[k].canon = static_cast<uint32_t>(k);
         c->types.nty++;
     }
-    for (int k = 0; k < cc::AstTypePointer;
-         k++) { /* make them findable by cc_type_intern */
-        uint32_t h = cc::type_hash(&c->types.ty[k]), m = c->tyhcap - 1, i = 0;
-
-        for (i = h & m; c->tyhash[i]; i = (i + 1) & m)
-            ;
-        if (k)
-            c->tyhash[i] = static_cast<uint32_t>(k);
-    }
+    for (uint32_t k = 1; k < cc::AstTypePointer;
+         k++) /* make them findable by cc_type_intern */
+        c->type_index.insert(cc::type_hash(&c->types.ty[k]), k);
     int selected = 0;
     if (o->target == pp::PpWin64) {
         selected = cc::AstTypeUnsignedLongLong;
@@ -183,20 +188,20 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
     c->t_char16 = cc::type_basic(cc::AstTypeUnsignedShort);
     c->t_char32 = cc::type_basic(cc::AstTypeUnsignedInt);
     c->id_func =
-        common::intern_copy("__func__\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 8);
+        port::intern_copy("__func__\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 8);
     c->id_ms_va_start =
-        common::intern_copy("__va_start\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 10);
+        port::intern_copy("__va_start\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 10);
     c->id_function =
-        common::intern_copy("__FUNCTION__\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 12);
-    c->id_pretty = common::intern_copy(
+        port::intern_copy("__FUNCTION__\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 12);
+    c->id_pretty = port::intern_copy(
         "__PRETTY_FUNCTION__\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 19);
     c->id_null[0] =
-        common::intern_copy("_Nonnull\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 8);
+        port::intern_copy("_Nonnull\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 8);
     c->id_null[1] =
-        common::intern_copy("_Nullable\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 9);
-    c->id_null[2] = common::intern_copy(
+        port::intern_copy("_Nullable\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 9);
+    c->id_null[2] = port::intern_copy(
         "_Null_unspecified\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 17);
-    c->id_null[3] = common::intern_copy(
+    c->id_null[3] = port::intern_copy(
         "_Nullable_result\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 16);
     c->depth = 0;
     /* predeclared: __builtin_va_list, __int128_t, __uint128_t */
@@ -214,7 +219,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
 			   *reg_save_area; } __builtin_va_list[1] */
             uint32_t ti = cc::tag_new(
                 c, cc::AstTypeStruct,
-                common::intern_copy(
+                port::intern_copy(
                     "__va_list_tag\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 13),
                 0);
             cc::Tag *r = &c->types.tags[ti];
@@ -235,7 +240,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
             /* struct __va_list { void *__stack, *__gr_top, *__vr_top; int __gr_offs, __vr_offs; } */
             uint32_t ti =
                 cc::tag_new(c, cc::AstTypeStruct,
-                            common::intern_copy(
+                            port::intern_copy(
                                 "__va_list\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 9),
                             0);
             cc::Tag *r = &c->types.tags[ti];
@@ -256,7 +261,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
         c->t_valist = vl;
         s = cc::symbol_new(
             c, cc::AstSymbolTypedef,
-            common::intern_copy(
+            port::intern_copy(
                 "__builtin_va_list\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 17),
             vl, 0);
         cc::symbol_bind(c, s);
@@ -264,21 +269,20 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
             pp::PpWin64) { /* clang: the Microsoft va_list on every x86-64 OS (Linux: ms_valist_typedef) */
             s = cc::symbol_new(
                 c, cc::AstSymbolTypedef,
-                common::intern_copy(
+                port::intern_copy(
                     "__builtin_ms_va_list\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 20),
                 cc::type_pointer(c, cc::type_basic(cc::AstTypeChar)), 0);
             cc::symbol_bind(c, s);
         }
         s = cc::symbol_new(
             c, cc::AstSymbolTypedef,
-            common::intern_copy("__int128_t\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
-                                10),
+            port::intern_copy("__int128_t\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 10),
             cc::type_basic(cc::AstTypeInt128), 0);
         cc::symbol_bind(c, s);
         s = cc::symbol_new(
             c, cc::AstSymbolTypedef,
-            common::intern_copy("__uint128_t\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
-                                11),
+            port::intern_copy("__uint128_t\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+                              11),
             cc::type_basic(cc::AstTypeUint128), 0);
         cc::symbol_bind(c, s);
         /* Clang exposes these builtin types even without +sve: libc uses them
@@ -292,7 +296,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
                  "__SVCount_t"});
 
             for (size_t i = 0; i < std::size(names); i++) {
-                uint32_t name = common::intern_cstr(names[i]);
+                uint32_t name = port::intern_cstr(names[i]);
                 /* Sizeless to the language (sizeof is an error); the size is the
 				   emitter's frame slot: the architectural maximum, a 2048-bit Z
 				   register or its 256-bit predicate. */
@@ -381,10 +385,10 @@ CC_PRIVATE void translation_unit_free(cc::Context *c)
     port::job_region_release(&cc::regions[21],
                              CC_TRANSLATION_UNIT_USED_BYTES(
                                  c->nnode, c->paren)); /* indexed by node */
-    free(c->cases);
-    free(c->pweak);
+    c->cases.release();
+    c->pweak.release();
     free(c->utd);
-    free(c->rtq);
+    c->rtq.release();
 #undef CC_TRANSLATION_UNIT_USED_BYTES
     port::job_region_pool_give(&cc::region_pool, cc::regions);
     cc::regions = nullptr;
@@ -423,13 +427,13 @@ CC_PRIVATE cc::Context *translation_unit_open(pp::Context *p,
 
 CC_PRIVATE void translation_unit_close(cc::Context *c)
 {
-    codegen::gen::PrebuiltFunctions::destroy(c->prebuilt_functions);
     cc::translation_unit_free(c);
     free(c->tyb);
     free(c);
 }
 
-int translation_unit_run(pp::Context *p, const cc::Options *o)
+int translation_unit_run(pp::Context *p, const cc::Options *o,
+                         cc::UnitEmit *emit)
 {
     auto *c = static_cast<cc::Context *>(malloc(sizeof(cc::Context)));
     int errors = 0;
@@ -449,17 +453,17 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
     if (getenv("VCC_TEST_VBUG") != nullptr)
         [[unlikely]] /* test hook: vcc-driver.py, an internal error in a job */
         VBUG("VCC_TEST_VBUG");
-    c->drb = nullptr, c->ndrb = c->cdrb = 0;
+    c->drb = {};
     if (cc::replay_coverage_is_active())
-        cc::replay_coverage_boundary(c), c->ndrb = 0; /* (allocates) */
+        c->drb.reserve(4096); /* (its memory: the coverage is on) */
     cc::replay_region_begin(c);
     if (!setjmp(c->bail)) {
-        driver::declaration_cache_begin(c);
+        cc::declaration_cache_begin(c);
         cc::token_fetch(c, &c->tk[0]);
         c->ntk = 1;
         cc::translation_unit_parse(c);
         cc::lazy_body_closure(c);
-        if (c->npweak) [[unlikely]]
+        if (!c->pweak.empty()) [[unlikely]]
             cc::pragma_weak_finish(c);
         /* clang: a tentative definition of a never completed struct/union/enum */
         for (uint32_t i = 1; i < c->nsym; i++) {
@@ -491,12 +495,12 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
     if (o->dump_layouts && !c->errors)
         cc::layout_check(c);
     if (o->emit && !c->errors && !pp::error_count(p))
-        c->errors += codegen_unit_emit(c, o);
+        c->errors += emit(c, o);
     errors = c->errors;
-    if (c->drb)
+    if (c->drb.data())
         cc::replay_coverage_finish(c);
     cc::replay_region_end(c);
-    driver::declaration_cache_end(c);
+    cc::declaration_cache_end(c);
     cc::translation_unit_free(c);
     free(c->tyb);
     free(c);
@@ -507,7 +511,7 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
 
 CC_PRIVATE void translation_unit_parse(cc::Context *c)
 {
-    cc::RecoveryPoint r;
+    cc::RecoveryPoint r{};
 
     if (CC_RECOVERY_ARM(c, &r))
         cc::recovery_restore(
@@ -517,8 +521,8 @@ CC_PRIVATE void translation_unit_parse(cc::Context *c)
         if (c->dr_on) [[unlikely]]
             cc::replay_region_close(
                 c); /* (a recording open; before a snapshot can be taken) */
-        driver::declaration_cache_boundary(c);
-        if (c->drb) [[unlikely]]
+        cc::declaration_cache_boundary(c);
+        if (c->drb.data()) [[unlikely]]
             cc::replay_coverage_boundary(c);
         if (c->dr && cc::replay_boundary(c)) [[unlikely]]
             continue; /* replayed: at a boundary again */

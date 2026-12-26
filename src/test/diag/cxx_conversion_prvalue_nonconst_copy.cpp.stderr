@@ -1,8 +1,5 @@
-cxx_conversion_prvalue_nonconst_copy.cpp:10:5: error: overload resolution fails when there is no viable function for 'C', and the invocation is ill-formed ([over.match])
-    5 | struct C { C(C&); };
-      |            - candidate not viable: no conversion from 'C' to 'C &' for argument 1
-  ...
+cxx_conversion_prvalue_nonconst_copy.cpp:10:3: error: non-const lvalue reference to type 'C' cannot bind to a temporary of type 'D' [dcl.init.ref]
    10 | C c = f;
-      |     ^
-cxx_conversion_prvalue_nonconst_copy.cpp:5:12: note: candidate not viable: no conversion from 'C' to 'C &' for argument 1
+      |   ^
 1 error generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

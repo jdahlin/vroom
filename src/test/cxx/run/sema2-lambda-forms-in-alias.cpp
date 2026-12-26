@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.alias]/2: "When a template-id refers to the specialization of an alias
    template, it is equivalent to the associated type obtained by substitution
    of its template-arguments for the template-parameters in the

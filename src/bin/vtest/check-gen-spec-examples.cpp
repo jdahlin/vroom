@@ -334,31 +334,32 @@ int completion(Context &c, const char *stable, int k, const char *code,
     return 1;
 }
 
-void add_candidate(Array<Candidate> *o, const char *name, const char *pre,
-                   const char *suf)
+void add_candidate(common::vector<Candidate> *o, const char *name,
+                   const char *pre, const char *suf)
 {
-    Candidate &cand = o->add();
+    Candidate &cand = o->emplace_back();
     cand.name = vtest_suite::text_dup(name);
     cand.prefix = vtest_suite::text_dup(pre);
     cand.suffix = vtest_suite::text_dup(suf);
 }
 
-Array<Candidate> candidates(Context &c, const char *clause, const char *stable,
-                            int k, const char *code,
-                            const Array<char *> &earlier)
+common::vector<Candidate> candidates(Context &c, const char *clause,
+                                     const char *stable, int k,
+                                     const char *code,
+                                     const common::vector<char *> &earlier)
 {
-    Array<Candidate> out;
+    common::vector<Candidate> out;
     char *comp_pre = nullptr;
     char *comp_suf = nullptr;
     if (completion(c, stable, k, code, &comp_pre, &comp_suf) == 1) {
-        Candidate &cand = out.add();
+        Candidate &cand = out.emplace_back();
         cand.name = vtest_suite::text_dup("completion");
         cand.prefix = comp_pre;
         cand.suffix = comp_suf;
     }
     char *prior = vtest_suite::text_dup("");
-    Array<char *> list = earlier;
-    for (int i = 0; i < list.n; i++)
+    common::vector<char *> list = earlier;
+    for (int i = 0; i < std::ssize(list); i++)
         prior = concat(prior, blank_errors(list[i]));
     bool has_prior = *prior != 0;
     add_candidate(&out, "plain", "", "");
@@ -399,22 +400,22 @@ struct Example {
     char *label = nullptr;
     char *para = nullptr;
     char *code = nullptr;
-    Array<char *> earlier;
+    common::vector<char *> earlier;
 };
 
-void collect_dirs(const char *dir, Array<char *> *out)
+void collect_dirs(const char *dir, common::vector<char *> *out)
 {
-    out->add() = vtest_suite::text_dup(dir);
+    out->push_back(vtest_suite::text_dup(dir));
     port::DirList entries(dir);
     if (!entries)
         return;
-    Array<char *> names;
+    common::vector<char *> names;
     while (const char *name = entries.next()) {
         if (!strcmp(name, ".") || !strcmp(name, ".."))
             continue;
-        names.add() = vtest_suite::text_dup(name);
+        names.push_back(vtest_suite::text_dup(name));
     }
-    for (int i = 0; i < names.n; i++) {
+    for (int i = 0; i < std::ssize(names); i++) {
         char *path = vtest_suite::text_format("%s/%s", dir, names[i]);
         struct stat st = {};
         if (stat(path, &st) == 0 && S_ISDIR(st.st_mode))
@@ -422,9 +423,9 @@ void collect_dirs(const char *dir, Array<char *> *out)
     }
 }
 
-Array<char *> files_of(const char *dir)
+common::vector<char *> files_of(const char *dir)
 {
-    Array<char *> names;
+    common::vector<char *> names;
     port::DirList entries(dir);
     if (!entries)
         return names;
@@ -432,23 +433,23 @@ Array<char *> files_of(const char *dir)
         char *path = vtest_suite::text_format("%s/%s", dir, name);
         struct stat st = {};
         if (stat(path, &st) == 0 && !S_ISDIR(st.st_mode))
-            names.add() = vtest_suite::text_dup(name);
+            names.push_back(vtest_suite::text_dup(name));
     }
-    std::sort(names.v, names.v + names.n, string_less);
+    std::sort(names.begin(), names.end(), string_less);
     return names;
 }
 
-void all_examples(const char *spec, Array<Example> *out)
+void all_examples(const char *spec, common::vector<Example> *out)
 {
-    Array<char *> dirs;
+    common::vector<char *> dirs;
     collect_dirs(spec, &dirs);
-    std::sort(dirs.v, dirs.v + dirs.n, string_less);
+    std::sort(dirs.begin(), dirs.end(), string_less);
     size_t spec_length = strlen(spec);
-    Array<char *> stables;
-    Array<Array<char *>> priors;
-    for (int di = 0; di < dirs.n; di++) {
-        Array<char *> names = files_of(dirs[di]);
-        for (int fi = 0; fi < names.n; fi++) {
+    common::vector<char *> stables;
+    common::vector<common::vector<char *>> priors;
+    for (int di = 0; di < std::ssize(dirs); di++) {
+        common::vector<char *> names = files_of(dirs[di]);
+        for (int fi = 0; fi < std::ssize(names); fi++) {
             const char *f = names[fi];
             if (!ends_with(f, ".md") || !strcmp(f, "README.md") ||
                 !strcmp(f, "grammar-index.md"))
@@ -501,7 +502,7 @@ void all_examples(const char *spec, Array<Example> *out)
                 size_t start = i;
                 i = static_cast<size_t>(end - text) + 18;
                 /* the code blocks of the example */
-                Array<char *> blocks;
+                common::vector<char *> blocks;
                 for (const char *p = body; p < end;) {
                     const char *open = strstr(p, "```cpp\n");
                     if (!open || open >= end)
@@ -510,11 +511,11 @@ void all_examples(const char *spec, Array<Example> *out)
                     const char *close = strstr(code, "```");
                     if (!close)
                         break;
-                    blocks.add() =
-                        dup_n(code, static_cast<size_t>(close - code));
+                    blocks.push_back(
+                        dup_n(code, static_cast<size_t>(close - code)));
                     p = close + 3;
                 }
-                if (!blocks.n)
+                if (blocks.empty())
                     continue;
                 k++;
                 /* the last paragraph number before the example */
@@ -532,7 +533,7 @@ void all_examples(const char *spec, Array<Example> *out)
                 }
                 scan = start;
                 char *joined = vtest_suite::text_dup("");
-                for (int b = 0; b < blocks.n; b++) {
+                for (int b = 0; b < std::ssize(blocks); b++) {
                     size_t bl = strlen(blocks[b]);
                     while (bl && blocks[b][bl - 1] == '\n')
                         bl--;
@@ -540,7 +541,7 @@ void all_examples(const char *spec, Array<Example> *out)
                         joined, vtest_suite::text_format(
                                     "%.*s\n", static_cast<int>(bl), blocks[b]));
                 }
-                Example &e = out->add();
+                Example &e = out->emplace_back();
                 e.clause = clause;
                 e.stable = stable;
                 e.k = k;
@@ -548,16 +549,18 @@ void all_examples(const char *spec, Array<Example> *out)
                 e.para = last_para;
                 e.code = elide(joined);
                 int slot = -1;
-                for (int s = 0; s < stables.n; s++)
+                for (int s = 0; s < std::ssize(stables); s++)
                     if (!strcmp(stables[s], stable))
                         slot = s;
                 if (slot < 0) {
-                    stables.add() = stable;
-                    priors.add();
-                    slot = stables.n - 1;
+                    stables.push_back(stable);
+                    priors.emplace_back();
+                    slot = static_cast<int>(stables.size()) - 1;
                 }
-                e.earlier = priors.v[slot];
-                priors.v[slot].add() = e.code;
+                /* (its own: priors[slot] moves when it grows) */
+                for (char *before : priors[slot])
+                    e.earlier.push_back(before);
+                priors[slot].push_back(e.code);
             }
         }
     }
@@ -574,10 +577,10 @@ int run_spec_examples(Context &c)
 {
     const char *draft = "n4861";
     char *spec_override = nullptr;
-    for (int i = 0; i < c.files.n; i++) {
-        if (!strcmp(c.files[i], "--draft") && i + 1 < c.files.n)
+    for (int i = 0; i < std::ssize(c.files); i++) {
+        if (!strcmp(c.files[i], "--draft") && i + 1 < std::ssize(c.files))
             draft = c.files[++i];
-        else if (!strcmp(c.files[i], "--spec") && i + 1 < c.files.n)
+        else if (!strcmp(c.files[i], "--spec") && i + 1 < std::ssize(c.files))
             spec_override = c.files[++i];
     }
     if (c.check) {
@@ -620,7 +623,7 @@ int run_spec_examples(Context &c)
         c.print("cannot read %s", manifest);
         return 1;
     }
-    Array<Row> rows;
+    common::vector<Row> rows;
     for (const char *p = text; *p;) {
         const char *e = strchr(p, '\n');
         size_t n = strlen(p);
@@ -628,11 +631,11 @@ int run_spec_examples(Context &c)
             n = static_cast<size_t>(e - p);
         if (*p != '#' && n) {
             char *line = dup_n(p, n);
-            Array<char *> fields;
+            common::vector<char *> fields;
             for (char *rest = line, *f = nullptr; (f = strsep(&rest, "\t"));)
-                fields.add() = f;
-            if (fields.n >= 5) {
-                Row &r = rows.add();
+                fields.push_back(f);
+            if (std::ssize(fields) >= 5) {
+                Row &r = rows.emplace_back();
                 r.file = fields[0];
                 r.rule = fields[3];
                 r.first_line = atoi(fields[4]);
@@ -642,26 +645,26 @@ int run_spec_examples(Context &c)
             break;
         p = e + 1;
     }
-    Array<Example> examples;
+    common::vector<Example> examples;
     all_examples(spec, &examples);
     int made = 0;
-    for (int i = 0; i < examples.n; i++) {
-        Example &e = examples.v[i];
+    for (int i = 0; i < std::ssize(examples); i++) {
+        Example &e = examples[i];
         char *rel =
             vtest_suite::text_format("%s/%s.%d.cpp", e.clause, e.stable, e.k);
         Row *row = nullptr;
-        for (int r = 0; r < rows.n; r++)
+        for (int r = 0; r < std::ssize(rows); r++)
             if (!rows[r].used && !strcmp(rows[r].file, rel))
-                row = &rows.v[r];
+                row = &rows[r];
         if (!row)
             continue;
         row->used = true;
-        Array<Candidate> list =
+        common::vector<Candidate> list =
             candidates(c, e.clause, e.stable, e.k, e.code, e.earlier);
         Candidate *chosen = nullptr;
-        for (int k = 0; k < list.n && !chosen; k++)
+        for (int k = 0; k < std::ssize(list) && !chosen; k++)
             if (!strcmp(list[k].name, row->rule))
-                chosen = &list.v[k];
+                chosen = &list[k];
         if (!chosen) {
             c.print("%s: rule %s no longer applies: rerun "
                     "src/tools/gen-spec-examples.py",
@@ -703,7 +706,7 @@ int run_spec_examples(Context &c)
     }
     int left = 0;
     const char *first_left = nullptr;
-    for (int r = 0; r < rows.n; r++) {
+    for (int r = 0; r < std::ssize(rows); r++) {
         if (!rows[r].used) {
             left++;
             if (!first_left)

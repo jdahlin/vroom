@@ -29,6 +29,7 @@ NodeIndex Parser::clang_convertvector_expression()
     if (!accept(PreprocessingOpOrPunc::Comma))
         return expected("',' after the vector", "ext.clang");
     FlagSet greater(greater_is_operator, true);
+    FlagSet only(type_id_only, true);
     type_id();
     if (failed())
         return 0;

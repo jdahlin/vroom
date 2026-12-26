@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [abi:class-types]: no base's tail padding is reused
    (Microsoft's layout) */
 class Hidden {

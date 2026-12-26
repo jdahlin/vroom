@@ -253,13 +253,6 @@ up.  An option overrides the level whatever their order.
 | `-fredundant-extensions` | `-O1` | VIR: an `ext` of the same type or an `and` with a mask whose operand already fits, by known bits through block parameters and loops, is its operand (`vir/pass/redundant-extensions.cpp`) |
 | `-fstrict-aliasing` | `-O1` | type-based aliasing, as clang's default: a load or store carries an alias class from its C type (signed and unsigned share one, an enum is its underlying type, all pointers are one), and a store of one class does not write what a load of another reads (the tag of VIR's `load` and `store`, SPEC-vir.md 7.2, `vir::may_alias`): the simplifier's load forwarding keeps a load across it (vir/pass/simplify/load-forwarding.cpp) and `-fhoist-loop-loads` moves a load past it.  Character types, records, unions, vectors, atomics, copies and `memcpy` alias everything, as does any access through a union member.  A TU with a `may_alias` attribute, and C++, has none yet (the type does not keep the attribute) |
 
-With a C++ prefix (`-fcxx-prefix=`) the prefix's declarations get symbols,
-and its inline functions code, only when the file uses them;
-`-fno-cxx-prefix-lazy` turns that off.  `-fcxx-prefix-early` instantiates
-every template the prefix uses at its end; a translation unit that declares
-what those instantiations should have seen fails, so the caller must compile it
-without the prefix (vbuild does).
-
 Besides these, the options clang has: `-fno-jump-tables`,
 `-fno-optimize-sibling-calls`, `-fomit-frame-pointer`.
 

@@ -45,19 +45,19 @@ struct Machine {
 
     Machine()
     {
-        states.append({});
-        states.append({});
+        states.push_back({});
+        states.push_back({});
     }
     uint32_t state()
     {
-        states.append({});
+        states.push_back({});
         return states.size() - 1;
     }
     void add(uint32_t from, Edge e)
     {
         e.next = states[from].first_edge;
         states[from].first_edge = static_cast<int32_t>(edges.size());
-        edges.append(e);
+        edges.push_back(e);
     }
     void find_ends();
     bool is_too_large() const
@@ -141,7 +141,7 @@ class MachineMatch
         : search(by), pool(memory), source(of), target(into), is_any(any)
     {
         for (size_t n = 0; n < source.states.size(); n++)
-            known.append(nullptr);
+            known.push_back(nullptr);
     }
     bool matches();
 
@@ -176,7 +176,7 @@ void MachineMatch::enter(uint32_t state, States &out) const
     for (const uint32_t other : out)
         if (other == state)
             return;
-    out.append(state);
+    out.push_back(state);
     for (int32_t i = target.states[state].first_edge; i >= 0;) {
         const Edge &e = target.edges[static_cast<size_t>(i)];
         if (e.kind == Edge::Kind::Skip)
@@ -380,9 +380,9 @@ bool TransmuteSearch::read_adt(Machine &m, Type *t, uint32_t from, uint32_t to)
     OwnedArray<Piece> pieces;
     if (a.is_union) {
         for (const FieldLayout &field : layout.variants[0]) {
-            pieces.resize(0);
-            pieces.append({.size = program.layout_of(field.type).size,
-                           .type = field.type});
+            pieces.clear();
+            pieces.push_back({.size = program.layout_of(field.type).size,
+                              .type = field.type});
             if (!read_pieces(m, pieces, layout.size, from, to))
                 return false;
         }
@@ -394,17 +394,18 @@ bool TransmuteSearch::read_adt(Machine &m, Type *t, uint32_t from, uint32_t to)
     for (const Variant &v : a.variants) {
         if (!layout.may_be(v.index))
             continue;
-        pieces.resize(0);
+        pieces.clear();
         for (const FieldLayout &field : layout.variants[v.index])
-            pieces.append({.offset = field.offset,
-                           .size = program.layout_of(field.type).size,
-                           .type = field.type});
+            pieces.push_back({.offset = field.offset,
+                              .size = program.layout_of(field.type).size,
+                              .type = field.type});
         if (layout.is_tagless && v.index != layout.largest)
-            pieces.append({.offset = layout.tag.offset,
-                           .size = codegen::gen::scalar_size(layout.tag.scalar),
-                           .tag = layout.value_of(v.index)});
+            pieces.push_back(
+                {.offset = layout.tag.offset,
+                 .size = codegen::gen::scalar_size(layout.tag.scalar),
+                 .tag = layout.value_of(v.index)});
         else if (a.is_enum && !layout.is_single && !layout.is_tagless)
-            pieces.append({.size = tag_size, .tag = tag_of(v)});
+            pieces.push_back({.size = tag_size, .tag = tag_of(v)});
         if (!read_pieces(m, pieces, layout.size, from, to))
             return false;
     }
@@ -475,9 +476,9 @@ bool TransmuteSearch::read(Machine &m, Type *t, uint32_t from, uint32_t to)
         OwnedArray<Piece> pieces;
         const Layout &layout = program.layout_of(t);
         for (const FieldLayout &field : layout.variants[0])
-            pieces.append({.offset = field.offset,
-                           .size = program.layout_of(field.type).size,
-                           .type = field.type});
+            pieces.push_back({.offset = field.offset,
+                              .size = program.layout_of(field.type).size,
+                              .type = field.type});
         return read_pieces(m, pieces, layout.size, from, to);
     }
     case Type::Kind::Adt:
@@ -515,7 +516,7 @@ bool TransmuteSearch::may_be(Type *from, Type *to)
     for (const Pair &p : asked)
         if (p.from == from && p.to == to)
             return true;
-    asked.append({.from = from, .to = to});
+    asked.push_back({.from = from, .to = to});
     if (program.unsized_tail(from) || program.unsized_tail(to))
         return false;
     Machine source, target;

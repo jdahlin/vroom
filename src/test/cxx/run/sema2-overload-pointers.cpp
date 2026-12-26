@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [basic.lookup.argdep]/2: a function type's parameter of reference type
    associates the class it refers to; [over.ics.rank]/3.2.5: an int*
    prefers f(int*) to f(const int*), a const int* has only the second */

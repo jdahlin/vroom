@@ -1,4 +1,3 @@
-vcc: note: -fsema2: analysed what parsed, after syntax errors
 sema2-trailing-returns-and-constructor-names.cpp:38:42: error: at most one defining-type-specifier, not auto after another ([dcl.type])
    38 | struct AStruct {}; void a_struct(AStruct auto);
       |                                          ^

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* What clang says after a parse the grammar has no rule for, or of names and
    literals the parser alone sees. */
 enum class Color;

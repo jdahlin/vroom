@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.variadic]/5: a member alias template expanding its class's pack with
 // its own, named in a template with a pack of that template's: one expansion
 // still, expanded when the arguments are known

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // The same in a function template, the closure instantiated.
 template<class A,class B>constexpr bool same=false; template<class A>constexpr bool same<A,A> =true;
 template<class T>int t(T x){

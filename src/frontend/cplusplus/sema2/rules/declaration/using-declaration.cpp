@@ -15,9 +15,11 @@
  */
 
 #include "declarations.h"
+#include "../module/modules.h"
 #include "../basic/qualified-lookup.h"
 #include "../template/templates.h"
 #include "../../syntax/syntax.h"
+#include "using-declaration.h"
 
 namespace cplusplus::sema2
 {
@@ -31,15 +33,18 @@ void using_attribute_extension(Context &context, SyntaxElement written)
                                   "to appear here");
 }
 
-Checked DeclarationRules::using_declaration(UsingDeclaration written)
+Checked UsingRules::using_declaration(UsingDeclaration written)
 {
     using_attribute_extension(context,
                               syntax::using_leading_attributes(written));
+    /* (of each using-declarator) */
+    AttributeEffects leading;
+    leading.of_using_declarator = true;
     if (Checked checked =
             attributes(context, syntax::using_leading_attributes(written),
-                       AttributeSubject::Declared);
+                       AttributeSubject::Declared, leading);
         !checked)
-        return checked.failure();
+        return checked;
     ScratchFrame<syntax::ListedUsing> declarators(context.scratch);
     syntax::using_declarators(written, &declarators);
     if (declarators.empty())
@@ -56,36 +61,40 @@ Checked DeclarationRules::using_declaration(UsingDeclaration written)
                                         "unexpanded parameter packs");
             continue;
         }
-        AttributeEffects effects;
-        Checked read = done;
-        for (uint32_t i = 0; i < listed.attribute_count; i++)
-            using_attribute_extension(context, listed.attributes[i]);
-        for (uint32_t i = 0; i < listed.attribute_count; i++)
-            if (Checked one = attributes(context, listed.attributes[i],
-                                         AttributeSubject::Declared, effects);
-                !one)
-                read = one;
-        /* (an attribute but using_if_exists that would change something) */
-        if (read &&
-            (listed.more || !(effects.symbol == SymbolAttributes()) ||
-             effects.mode || effects.vector.at || effects.condition_count))
-            read = context.not_yet(d, "namespace.udecl",
-                                   "an attribute of a using-declarator other "
-                                   "than using_if_exists");
-        if (!read) {
-            result = read;
+        auto if_exists = using_if_exists(listed, leading);
+        if (!if_exists) {
+            result = if_exists.failure();
             continue;
         }
         if (Checked declared = using_declarator(
-                d, syntax::using_declarator_typename(d), effects.if_exists);
+                d, syntax::using_declarator_typename(d), *if_exists);
             !declared)
             result = declared;
     }
     return result;
 }
 
-Checked DeclarationRules::using_declarator(UsingDeclarator written,
-                                           bool typename_, bool if_exists)
+Analysed<bool> UsingRules::using_if_exists(const syntax::ListedUsing &listed,
+                                           const AttributeEffects &leading)
+{
+    for (uint32_t i = 0; i < listed.attribute_count; i++)
+        using_attribute_extension(context, listed.attributes[i]);
+    AttributeEffects effects = leading;
+    Failures failures;
+    for (uint32_t i = 0; i < listed.attribute_count; i++)
+        failures.add(attributes(context, listed.attributes[i],
+                                AttributeSubject::Declared, effects));
+    if (failures)
+        return failures.failed();
+    if (listed.more || !effects.asks_nothing_else() || effects.condition_count)
+        return context.not_yet(listed.written, "namespace.udecl",
+                               "an attribute of a using-declarator other "
+                               "than using_if_exists");
+    return effects.if_exists;
+}
+
+Checked UsingRules::using_declarator(UsingDeclarator written, bool typename_,
+                                     bool if_exists)
 {
     SyntaxElement id = written.identifier();
     if (!id)
@@ -104,7 +113,8 @@ Checked DeclarationRules::using_declarator(UsingDeclarator written,
     if (!region)
         return region.failure();
     Name name = context.name(id);
-    auto found = QualifiedNameRules(context).lookup(*region, name, id);
+    auto found = QualifiedNameRules(context).introduced(*region, name,
+                                                        context.location(id));
     if (!found)
         return found.failure();
     /* [basic.scope.hiding]/2: the class or enumeration a name of the
@@ -126,8 +136,12 @@ Checked DeclarationRules::using_declarator(UsingDeclarator written,
     if (found->empty()) {
         /* [ext:clang_using_declarator_attributes]: with using_if_exists a
            using-declarator that names nothing is ignored */
-        if (if_exists)
-            return unresolved_introduced(id, name);
+        if (if_exists) {
+            auto introduced = unresolved_introduced(context.location(id), name);
+            if (!introduced)
+                return introduced.failure();
+            return done;
+        }
         if (region->kind() == QualifiedRegion::Kind::Global)
             return context.ill_formed(id, "namespace.udecl",
                                       "no member named '{}' in the global "
@@ -172,7 +186,8 @@ Checked DeclarationRules::using_declarator(UsingDeclarator written,
             context.note(target.where(), "target of using declaration");
             return failed;
         }
-        if (Checked exported = exported_target(id, target); !exported)
+        if (Checked exported = ModuleRules(context).exported_target(id, target);
+            !exported)
             return exported.failure();
         if (auto introduced = introduce(context.location(id), target);
             !introduced)
@@ -183,25 +198,24 @@ Checked DeclarationRules::using_declarator(UsingDeclarator written,
 
 /* a using_if_exists using-declarator that names nothing still declares its
    name, beside no other declaration of it */
-Checked DeclarationRules::unresolved_introduced(SyntaxElement id, Name name)
+Analysed<Optional<Declaration>> UsingRules::unresolved_introduced(Location at,
+                                                                  Name name)
 {
-    Location at = context.location(id);
     LookupResult here = context.declarations_here(name);
     if (auto earlier = here.first()) {
         if (earlier->kind() == DeclarationKind::UnresolvedUsing)
-            return done;
+            return Optional<Declaration>();
         Failed failed = context.ill_formed(
-            id, "namespace.udecl",
+            at, "namespace.udecl",
             "target of using declaration conflicts with declaration already "
             "in scope");
         context.note(earlier->where(), "conflicting declaration");
         return failed;
     }
-    context.declare_unresolved_using(at, name);
-    return done;
+    return Optional<Declaration>(context.declare_unresolved_using(at, name));
 }
 
-Failed DeclarationRules::template_id_named(UsingDeclarator written)
+Failed UsingRules::template_id_named(UsingDeclarator written)
 {
     return context.ill_formed(written, "namespace.udecl",
                               "using declaration cannot refer to a template "
@@ -209,8 +223,8 @@ Failed DeclarationRules::template_id_named(UsingDeclarator written)
 }
 
 /* [namespace.udecl]/1: `target` introduced in the current scope */
-Analysed<Optional<Declaration>> DeclarationRules::introduce(Location id,
-                                                            Declaration target)
+Analysed<Optional<Declaration>> UsingRules::introduce(Location id,
+                                                      Declaration target)
 {
     LookupResult here = context.declarations_here(target.name());
     /* (a class or enumeration another name of the scope hides) */
@@ -236,6 +250,9 @@ Analysed<Optional<Declaration>> DeclarationRules::introduce(Location id,
         if (earlier == target)
             return Optional<Declaration>();
         if (NameLookup::same_entity(earlier, target))
+            return Optional<Declaration>();
+        if (earlier.kind() == DeclarationKind::UnresolvedUsing &&
+            target.kind() == DeclarationKind::UnresolvedUsing)
             return Optional<Declaration>();
         /* [basic.scope.hiding]/2: a class's or enumeration's name beside a
            variable's, function's or enumerator's is hidden by it */

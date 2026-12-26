@@ -23,7 +23,7 @@ VPRIV void codegen_reference_note(CodegenContext *e, uint32_t ref)
 VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref)
 {
     CodegenUnit *unit = e->unit;
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     codegen_log_append(e, CodegenLogReference, ref);
     if (CODEGEN_REFERENCE_KIND(ref) == CodegenReferenceString) {
@@ -59,7 +59,7 @@ VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref)
                 codegen_fatal_report(e, y.location,
                                      "internal error: '%s' is referenced but "
                                      "its body was never parsed",
-                                     common::intern_ents[y.name_id].s);
+                                     port::intern_ents[y.name_id].s);
             if (!(y.flags & cc::AstSymbolFlagDefined) || !y.has_body ||
                 (y.storage != cc::AstStorageStatic &&
                  !(y.flags & cc::AstSymbolFlagLinkonce)))

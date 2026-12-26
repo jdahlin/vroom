@@ -6,6 +6,7 @@
 #include <array>
 #include <stdio.h>
 
+#include "common/format.h"
 #include "../cplusplus-internal.h"
 #include "common/hash.h"
 #include "common/span.h"
@@ -21,40 +22,19 @@ uint32_t hash_spelling(const char *s, size_t n)
 
 uint32_t IdentifierTable::intern(const char *s, size_t n)
 {
-    uint32_t h = hash_spelling(s, n);
-    if (slots.size() < 2 * entries.size() + 16) {
-        /* grow the table to keep it at most half full */
-        size_t size = 1024;
-        if (!slots.empty())
-            size = slots.size() * 2;
-        slots.resize(size);
-        memset(slots.data(), 0, size * sizeof(uint32_t));
-        for (uint32_t i = 0; i < entries.size(); i++) {
-            size_t k = entries[i].hash & (size - 1);
-            while (slots[k])
-                k = (k + 1) & (size - 1);
-            slots[k] = i + 1;
-        }
+    auto [number, added] =
+        index.try_emplace(hash_spelling(s, n), entries.size(), [&](uint32_t i) {
+            const Entry &e = entries[i];
+            return e.length == n &&
+                   !memcmp(spellings.data() + e.spelling_offset, s, n);
+        });
+    if (added) {
+        entries.append({.spelling_offset = spellings.size(),
+                        .length = static_cast<uint32_t>(n)});
+        memcpy(spellings.extend(n + 1), s, n);
+        spellings[spellings.size() - 1] = 0;
     }
-    size_t mask = slots.size() - 1;
-    for (size_t k = h & mask;; k = (k + 1) & mask) {
-        uint32_t slot = slots[k];
-        if (!slot) {
-            Entry e{};
-            e.spelling_offset = spellings.size();
-            e.length = static_cast<uint32_t>(n);
-            e.hash = h;
-            memcpy(spellings.extend(n + 1), s, n);
-            spellings[spellings.size() - 1] = 0;
-            entries.append(e);
-            slots[k] = entries.size();
-            return entries.size() - 1;
-        }
-        const Entry &e = entries[slot - 1];
-        if (e.hash == h && e.length == n &&
-            !memcmp(spellings.data() + e.spelling_offset, s, n))
-            return slot - 1;
-    }
+    return number;
 }
 
 namespace
@@ -84,14 +64,15 @@ void append_utf8(common::Buffer *out, uint32_t c)
 /* the value of a hexadecimal digit */
 uint32_t hexadecimal_value(char c)
 {
-    if (is_digit(static_cast<unsigned char>(c)))
-        return static_cast<uint32_t>(c - '0');
-    return static_cast<uint32_t>((c | 32) - 'a' + 10);
+    return static_cast<uint32_t>(common::hex_digit_value(c));
 }
+
+} // namespace
 
 /* the code point of the universal-character-name at s[i] ('\' 'u' or 'U'
    or 'N'), and its length; 0 if there is none */
-size_t universal_character_name(const char *s, size_t n, size_t i, uint32_t *c)
+VPRIV size_t universal_character_name(const char *s, size_t n, size_t i,
+                                      uint32_t *c)
 {
     if (i + 1 >= n || s[i] != '\\')
         return 0;
@@ -113,7 +94,7 @@ size_t universal_character_name(const char *s, size_t n, size_t i, uint32_t *c)
                 v = v * 16 + hexadecimal_value(s[k]);
             }
         *c = v;
-        if (!v)
+        if (!v || v == UINT32_MAX)
             return 0;
         return close + 1 - i;
     }
@@ -132,8 +113,6 @@ size_t universal_character_name(const char *s, size_t n, size_t i, uint32_t *c)
     *c = v;
     return 2 + digits;
 }
-
-} // namespace
 
 /* [lex.charset]/2: a universal-character-name designates the character
    whose code point it gives, so ü and the character itself spell one

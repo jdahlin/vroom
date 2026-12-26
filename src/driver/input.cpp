@@ -9,6 +9,8 @@
  * error (status 2).
  */
 #include "common/attributes.h"
+#include <algorithm>
+#include "common/vector.h"
 #include "port/fd.h"
 #include "driver-internal.h"
 
@@ -19,29 +21,14 @@ namespace driver
 static VNOINLINE VCOLD int input_stdin_read(int fd, int errfd, const char **src,
                                             size_t *len)
 {
-    static thread_local char *ib;
-    static thread_local size_t icap;
+    static thread_local common::vector<char> ib;
     size_t n = 0;
 
     for (;;) {
         ptrdiff_t k;
 
-        if (icap - n < 65536) {
-            size_t selected;
-            if (icap) {
-                selected = icap * 2;
-            } else {
-                selected = static_cast<size_t>(1 << 20);
-            }
-            char *nb = static_cast<char *>(realloc(ib, icap = selected));
-
-            if (!nb) {
-                dprintf(errfd, "vcc: error: out of memory reading stdin\n");
-                return 1;
-            }
-            ib = nb;
-        }
-        k = port::file_read_bytes(fd, ib + n, icap - n);
+        ib.reserve(std::max(n + 65536, size_t{1} << 20));
+        k = port::file_read_bytes(fd, ib.data() + n, ib.capacity() - n);
         if (k < 0 && errno == EINTR)
             continue;
         if (k < 0) {
@@ -58,7 +45,7 @@ static VNOINLINE VCOLD int input_stdin_read(int fd, int errfd, const char **src,
             return 1;
         }
     }
-    *src = ib, *len = n;
+    *src = ib.data(), *len = n;
     return 0;
 }
 

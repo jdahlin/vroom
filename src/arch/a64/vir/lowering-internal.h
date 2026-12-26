@@ -103,15 +103,10 @@ struct A64VirContext {
 };
 
 struct A64VirThreadState {
-    int64_t *slot_offsets, *spill_offsets;
-    uint32_t *labels, *chases, *path, *order, *order_positions, *head_labels,
-        *epilogue_labels;
-    uint8_t *needs_fallthrough;
-    uint32_t order_capacity, order_position_capacity, head_label_capacity,
-        fallthrough_capacity, epilogue_label_capacity;
-    uint8_t *uses, *low32;
-    uint32_t slot_offset_capacity, spill_offset_capacity, label_capacity,
-        chase_capacity, path_capacity, uses_capacity, low32_capacity;
+    common::vector<int64_t> slot_offsets, spill_offsets;
+    common::vector<uint32_t> labels, chases, path, order, order_positions,
+        head_labels, epilogue_labels;
+    common::vector<uint8_t> needs_fallthrough, uses, low32;
 };
 
 static inline bool a64_vir_value_is_constant(const vir::Function *f, uint32_t v)
@@ -305,6 +300,10 @@ VPRIV int a64_vir_operand_float_register(A64VirContext *a64_vir_context,
 VPRIV void a64_vir_register_spill(A64VirContext *l_context, uint8_t src,
                                   uint32_t s, int t);
 VPRIV void vl_edit(A64VirContext *context, const vir::Edit *x);
+/* value v, a constant or in its spill slot, to register dst, through general
+   register t */
+VPRIV void a64_vir_register_load(A64VirContext *context, uint8_t dst,
+                                 uint32_t v, int t);
 VPRIV void a64_vir_edge_moves_emit(A64VirContext *context, uint32_t g);
 VPRIV uint32_t a64_vir_block_label(A64VirContext *context, uint32_t t);
 VPRIV bool a64_vir_block_is_skipped(A64VirContext *context2, uint32_t b);
@@ -368,8 +367,8 @@ VPRIV void a64_vir_function_body_lower(A64VirContext *context31);
 /* inline-assembly.cpp */
 VPRIV void a64_vir_asm_lower(A64VirContext *context32, uint32_t b,
                              const vir::Insn *in, uint8_t res);
-VPRIV void a64_vir_sve_access(common::Tbuf *rb, const char *op, uint32_t d);
-VPRIV void a64_vir_pair_access(common::Tbuf *rb, const char *op, uint32_t d);
+VPRIV void a64_vir_sve_access(common::Buffer *rb, const char *op, uint32_t d);
+VPRIV void a64_vir_pair_access(common::Buffer *rb, const char *op, uint32_t d);
 /* moves.cpp: a move between VIR register bytes of one class */
 VPRIV void a64_vir_register_copy(A64VirContext *context33, uint8_t dst,
                                  uint8_t src);

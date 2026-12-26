@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.expl.spec]/16, [temp.mem]/1: the members of a member template that is
    explicitly specialized for one class, defined outside it: `template<>` and the
    template's own head */

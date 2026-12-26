@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [namespace.udecl], ill-formed using-declarations (clang's messages) */
 namespace N { int f(int); struct S {}; int v; namespace I {} enum E { e1 }; }
 struct C { int m; };

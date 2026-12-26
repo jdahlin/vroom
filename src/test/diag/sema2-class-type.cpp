@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.pre]/1: "A class is a type": variables, data members, return
    types of class type, named by a type-name, an elaborated-type-specifier
    or the class-specifier itself */

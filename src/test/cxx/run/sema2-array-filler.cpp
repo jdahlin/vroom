@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [dcl.init.aggr]/5: the elements past the initializers, of default member
    initializers, addresses among them */
 namespace case1

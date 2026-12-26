@@ -24,7 +24,7 @@ Analysed<Type> TypeTransformationRules::written(ClangTypeTransformation written)
     if (!which || !operand)
         return context.not_yet(written, "ext.clang",
                                "this type transformation");
-    auto type = DeclarationRules(context).type_id(operand);
+    auto type = DeclarationRules(context).only_type_id(operand);
     if (!type)
         return type.failure();
     return transformed(context.location(written), *which, *type);
@@ -49,6 +49,7 @@ Type TypeTransformationRules::without(Type type, CvQualifiers removed)
     CvQualifiers left = type.qualifiers();
     left.const_ = left.const_ && !removed.const_;
     left.volatile_ = left.volatile_ && !removed.volatile_;
+    left.restrict_ = left.restrict_ && !removed.restrict_;
     return type.unqualified().qualified(left);
 }
 
@@ -76,12 +77,30 @@ Analysed<Type> TypeTransformationRules::with_signedness(Location at, Type type,
         Pair{.signed_ = FundamentalType::Int128,
              .unsigned_ = FundamentalType::UnsignedInt128},
     };
+    const char *name = "make_unsigned";
+    if (to_signed)
+        name = "make_signed";
+    /* (an enumeration's type is chosen by its underlying one) */
+    Type represented = type;
+    if (!type.as_array() && type.unqualified().is_enumeration())
+        represented = Type::fundamental(type.unqualified().representation());
+    /* [ext:clang_bit_int]: the type of the same width, but there is no
+       signed one of a single bit */
+    if (!type.as_array() && is_bit_int(represented.fundamental_type())) {
+        unsigned width = bit_int_width(represented.fundamental_type());
+        if (width == 1)
+            return context.ill_formed(at, "meta.trans.sign",
+                                      "'{}' is only compatible with "
+                                      "non-_BitInt(1) integers and enum types, "
+                                      "but was given '{}'",
+                                      name, type);
+        return Type::fundamental(bit_int_type(width, !to_signed))
+            .qualified(type.qualifiers());
+    }
     Optional<Pair> found;
-    bool integral =
-        !type.as_array() &&
-        (type.unqualified().is_enumeration() ||
-         (type.unqualified().is_integral() &&
-          !(type.unqualified() == Type::fundamental(FundamentalType::Bool))));
+    bool integral = !type.as_array() && represented.is_integral() &&
+                    !(represented.unqualified() ==
+                      Type::fundamental(FundamentalType::Bool));
     if (integral) {
         Type operand = type.unqualified();
         for (Pair pair : pairs)
@@ -95,16 +114,18 @@ Analysed<Type> TypeTransformationRules::with_signedness(Location at, Type type,
                     layout->size)
                 found = pair;
     }
-    if (!found) {
-        const char *name = "make_unsigned";
-        if (to_signed)
-            name = "make_signed";
+    if (!found && represented != type)
+        return context.ill_formed(at, "meta.trans.sign",
+                                  "'{}' is only compatible with non-bool "
+                                  "integers and enum types, but was given "
+                                  "'{}' whose underlying type is '{}'",
+                                  name, type, represented);
+    if (!found)
         return context.ill_formed(at, "meta.trans.sign",
                                   "'{}' is only compatible with non-bool "
                                   "integers and enum types, but was given "
                                   "'{}'",
                                   name, type);
-    }
     FundamentalType made = found->unsigned_;
     if (to_signed)
         made = found->signed_;
@@ -140,9 +161,9 @@ Analysed<Type> TypeTransformationRules::transformed(Location at,
     case TypeTransformation::RemoveVolatile:
         return without(operand, {.volatile_ = true});
     case TypeTransformation::AliasNamed:
-    case TypeTransformation::RemoveRestrict:
-        /* (sema2's types have no restrict) */
         return operand;
+    case TypeTransformation::RemoveRestrict:
+        return without(operand, {.restrict_ = true});
     case TypeTransformation::RemoveReference:
     case TypeTransformation::Typeof:
         return referred;
@@ -183,7 +204,8 @@ Analysed<Type> TypeTransformationRules::transformed(Location at,
             return context.pointer_to(array->element());
         if (referred.as_function_type())
             return context.pointer_to(referred);
-        return without(referred, cv);
+        return without(referred,
+                       {.const_ = true, .volatile_ = true, .restrict_ = true});
     case TypeTransformation::MakeSigned:
         return with_signedness(at, operand, true);
     case TypeTransformation::MakeUnsigned:

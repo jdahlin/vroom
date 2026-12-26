@@ -28,7 +28,7 @@ VPRIV const pp::PpContext *file_context_current(const pp::Context *p)
 static void token_number_make(pp::Context *p, pp::Ptok *t, unsigned long long v)
 {
     char *b =
-        static_cast<char *>(common::arena_alloc(&p->temporary_region, 40));
+        static_cast<char *>(common::region_alloc(&p->temporary_region, 40));
     int n = pp::unsigned_format(b, v);
 
     memset(b + n, 0, 16);
@@ -58,7 +58,7 @@ static void token_string_make(pp::Context *p, pp::Ptok *t, const char *s,
                               size_t n)
 {
     char *b = static_cast<char *>(
-             common::arena_alloc(&p->temporary_region, 2 * n + 24)),
+             common::region_alloc(&p->temporary_region, 2 * n + 24)),
          *w = b;
 
     *w++ = '"';
@@ -83,7 +83,7 @@ static void token_string_make(pp::Context *p, pp::Ptok *t, const char *s,
 static void token_unread(pp::Context *p, const pp::Ptok *t)
 {
     auto *c = static_cast<pp::Ptok *>(
-        common::arena_alloc(&p->temporary_region, sizeof(pp::Ptok)));
+        common::region_alloc(&p->temporary_region, sizeof(pp::Ptok)));
 
     *c = *t;
     pp::context_tokens_push(p, c, 1, 0, 0, 0);
@@ -360,17 +360,17 @@ static VNOINLINE VCOLD void counter_extension_warn(pp::Context *p, uint32_t loc)
 {
     static const auto g =
         std::to_array<const char *const>({"pedantic", nullptr});
-    pp::DiagInfo d = {.what = "warning",
-                      .loc = loc,
-                      .r = nullptr,
-                      .nr = 0,
-                      .fx = nullptr,
-                      .nfx = 0,
-                      .ms = "__COUNTER__",
-                      .mlen = 11};
+    diag::Info d = {.what = "warning",
+                    .loc = loc,
+                    .r = nullptr,
+                    .nr = 0,
+                    .fx = nullptr,
+                    .nfx = 0,
+                    .ms = "__COUNTER__",
+                    .mlen = 11};
 
-    if (pp::diag_warning_report(p, "c2y-extensions", false, g.data(), &d,
-                                "'__COUNTER__' is a C2y extension"))
+    if (diag::warning_report(&p->diagnostics, "c2y-extensions", false, g.data(),
+                             &d, "'__COUNTER__' is a C2y extension"))
         PP_HEADER_CACHE_REGION_REJECT(p);
 }
 
@@ -458,7 +458,7 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
         }
 
         PP_HEADER_CACHE_REGION_REJECT(p);
-        struct tm tm;
+        struct tm tm{};
         port::FileStat st;
 
         /* clang: __TIMESTAMP__ is the current file's mtime */
@@ -518,7 +518,7 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
                 l--;
             }
             d = static_cast<char *>(
-                common::arena_alloc(&p->temporary_region, l + 16));
+                common::region_alloc(&p->temporary_region, l + 16));
             memcpy(d, "pragma ", 7);
             dn = 7;
             for (size_t i = 1; i + 1 < l; i++) {
@@ -571,7 +571,7 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
             n += l;
         }
         char *d = static_cast<char *>(
-            common::arena_alloc(&p->temporary_region, n + 16));
+            common::region_alloc(&p->temporary_region, n + 16));
 
         memcpy(d, text.data(), n);
         if (pp::pragma_run(p, d, n, t->loc, t, 0)) {

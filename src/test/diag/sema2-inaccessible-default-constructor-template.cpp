@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [class.base.init]/9: a base or member is default-initialized by a
    constructor template's specialization the constructor may not use */
 class X { template <class U = int> X() {} };

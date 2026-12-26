@@ -13,7 +13,7 @@ namespace codegen
 /* symbol index may be the C library's function of its name: not static, no asm label, no
    -fno-builtin */
 static bool virbuild_symbol_is_library(const CodegenUnit *unit,
-                                       const cc::Context *c, uint32_t index)
+                                       const cc::Unit *c, uint32_t index)
 {
     const SymbolInfo y = SymbolInfo::of(c, index, false);
 
@@ -30,13 +30,13 @@ static bool virbuild_symbol_is_library(const CodegenUnit *unit,
 /* the function that math-calls computes for a call of symbol index, NULL if none.  The name means
    the library's also where the unit defines it, as clang, but for sqrt */
 VPRIV const vir::MathFunction *codegen_math_function(const CodegenUnit *unit,
-                                                     const cc::Context *c,
+                                                     const cc::Unit *c,
                                                      uint32_t index)
 {
     const SymbolInfo y = SymbolInfo::of(c, index, false);
     if (!y.name_id)
         return nullptr;
-    const common::Vident &spelled = common::intern_ents[y.name_id];
+    const port::Vident &spelled = port::intern_ents[y.name_id];
     const vir::MathFunction *m =
         vir::math_function_find(spelled.s, spelled.len);
     if (!m || !virbuild_symbol_is_library(unit, c, index) ||
@@ -51,7 +51,7 @@ VPRIV const vir::MathFunction *codegen_math_function(const CodegenUnit *unit,
 static const char *virbuild_library_callee(CodegenContext *e,
                                            const vir::Insn *fn)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     if (fn->op != vir::Op::Symaddr || fn->b || fn->c)
         return nullptr;
@@ -95,7 +95,7 @@ static const char *virbuild_library_callee(CodegenContext *e,
    the C library's (not defined here, static, an asm label, -fno-builtin) */
 static bool virbuild_memcmp_callee(CodegenContext *e, const vir::Insn *fn)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     if (fn->op != vir::Op::Symaddr ||
         CODEGEN_REFERENCE_KIND(fn->a) != CodegenReferenceSymbol || fn->b ||

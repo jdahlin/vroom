@@ -1,4 +1,5 @@
-cxx-reference-value-init.cpp:4:9: error: a reference cannot be value-initialized ([expr.type.conv])
+cxx-reference-value-init.cpp:4:9: error: reference to type 'int' requires an initializer [dcl.init]
     4 | int n = IR();
       |         ^
 1 error generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

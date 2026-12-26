@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.alias]/2, [temp.param]/8: an alias template's parameter given a
 // dependent argument is still a prvalue to the operators of its
 // defining-type-id (std::function's decay, which no constructor got past)

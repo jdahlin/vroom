@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [conv]: no standard conversion of these, on clang's lines */
 int x;
 int *p = &x;

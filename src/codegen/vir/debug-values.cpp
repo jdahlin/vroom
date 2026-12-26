@@ -35,32 +35,22 @@ VPRIV void debug_local_declared(CodegenContext *e, uint32_t local)
         return;
     VirbuildContext *context = e->vir_builder;
 
-    if (context->debug_memory_record_count + 2 >
-        context->debug_memory_record_capacity) {
-        uint32_t capacity = 2 * context->debug_memory_record_capacity + 64;
-        void *grown = realloc(context->debug_memory_records,
-                              capacity * sizeof *context->debug_memory_records);
-
-        if (!grown)
-            virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
-        context->debug_memory_records = static_cast<uint32_t *>(grown);
-        context->debug_memory_record_capacity = capacity;
-    }
-    context->debug_memory_records[context->debug_memory_record_count++] =
-        context->f.debug_value_count;
-    context->debug_memory_records[context->debug_memory_record_count++] = local;
-    vir::debug_value_add(&context->f, e->debug_locals[local].symbol, 0);
+    const uint32_t record = context->f.debug_value_count;
+    if (!vir::debug_value_add(&context->f, e->debug_locals[local].symbol, 0))
+        return;
+    context->debug_memory_records.push_back(record);
+    context->debug_memory_records.push_back(local);
 }
 
 VPRIV void debug_local_constant(CodegenContext *e, uint32_t s, int64_t value,
                                 bool wide)
 {
-    uint32_t before = e->debug_local_count;
+    uint32_t before = e->debug_locals.size();
 
     if (!e->unit->options->debug || !e->vir_builder)
         return;
     codegen_debug_local_add(e, s, 0, false, false);
-    if (e->debug_local_count == before)
+    if (e->debug_locals.size() == before)
         return;
     /* (a variable with no slot: its declaration's `mem` record is dropped at the end) */
     e->debug_locals[before].is_variable = true;
@@ -74,13 +64,13 @@ VPRIV void debug_local_constant(CodegenContext *e, uint32_t s, int64_t value,
         type = vir::Type::I32;
         bits = static_cast<uint32_t>(bits);
     }
-    vir::debug_value_add(f, e->debug_locals[before].symbol, 0);
-    if (!vir::is_failed())
-        f->debug_values[f->debug_value_count - 1].constant =
-            vir::Insn{.op = vir::Op::Iconst,
-                      .type = type,
-                      .b = static_cast<uint32_t>(bits),
-                      .c = static_cast<uint32_t>(bits >> 32)};
+    vir::DebugValue *record =
+        vir::debug_value_add(f, e->debug_locals[before].symbol, 0);
+    if (record)
+        record->constant = vir::Insn{.op = vir::Op::Iconst,
+                                     .type = type,
+                                     .b = static_cast<uint32_t>(bits),
+                                     .c = static_cast<uint32_t>(bits >> 32)};
 }
 
 /* the named locals left in frame slots: a `mem` record at the entry (their scope's blocks say
@@ -90,9 +80,8 @@ VPRIV void debug_locals_in_memory(CodegenContext *e)
 {
     VirbuildContext *context = e->vir_builder;
     vir::Function *f = &context->f;
-    uint32_t n = context->debug_memory_record_count, dropped = 0;
+    uint32_t n = context->debug_memory_records.size(), dropped = 0;
 
-    context->debug_memory_record_count = 0;
     if (!n)
         return;
     SlotAtOffset *index = slots_by_offset(context);
@@ -101,19 +90,19 @@ VPRIV void debug_locals_in_memory(CodegenContext *e)
         vir::DebugValue &r = f->debug_values[context->debug_memory_records[p]];
         const CodegenDebugLocal &l =
             e->debug_locals[context->debug_memory_records[p + 1]];
-        uint32_t limit = context->slot_count;
+        uint32_t limit = context->slots.size();
 
         if (l.is_variable) { /* (a constant: it has its own record) */
             r.sequence = UINT32_MAX;
             dropped++;
             continue;
         }
-        if (l.is_indirect)
+        if (l.is_indirect || f->debug_values_dropped)
             continue; /* (none: the slot holds its address) */
         if (l.slot_limit && l.slot_limit < limit)
             limit = l.slot_limit;
         /* the latest slot at its offset, whatever it is */
-        uint32_t k = slot_at_offset_find(index, context->slot_count, l.offset,
+        uint32_t k = slot_at_offset_find(index, context->slots.size(), l.offset,
                                          limit, [](uint32_t) { return true; });
 
         if (k == VIRBUILD_BLOCK_NONE)
@@ -129,6 +118,7 @@ VPRIV void debug_locals_in_memory(CodegenContext *e)
                                    .c = 0};
     }
     free(index);
+    context->debug_memory_records.clear();
     if (!dropped)
         return;
     uint32_t kept = 0;
@@ -145,38 +135,23 @@ VPRIV void debug_locations_build(CodegenContext *e, vir::Function *f,
     VirbuildContext *context = e->vir_builder;
 
     vir::debug_locations_free(&context->debug_locations);
-    context->debug_point_count = 0;
-    e->debug_range_count = 0;
+    context->debug_points.clear();
+    e->debug_ranges.clear();
     if (!e->unit->options->debug || !f->debug_value_count)
         return;
     vir::debug_locations_build(f, regs, &context->allocation,
                                &context->debug_locations);
-    uint32_t n = 0;
-
-    auto *points = static_cast<uint32_t *>(
-        realloc(context->debug_points,
-                (2ull * context->debug_locations.run_count + 1) * 4));
-
-    if (!points)
-        common::out_of_memory();
-    context->debug_points = points;
-    auto *done = static_cast<uint8_t *>(
-        realloc(context->debug_point_done,
-                2ull * context->debug_locations.run_count + 1));
-
-    if (!done)
-        common::out_of_memory();
-    context->debug_point_done = done;
-    for (const auto &r : common::vspan(context->debug_locations.runs,
-                                       context->debug_locations.run_count)) {
-        context->debug_points[n++] = r.start;
-        context->debug_points[n++] = r.end;
+    context->debug_points.clear();
+    for (const auto &r : context->debug_locations.runs) {
+        context->debug_points.push_back(r.start);
+        context->debug_points.push_back(r.end);
     }
-    std::sort(context->debug_points, context->debug_points + n,
+    std::sort(context->debug_points.begin(), context->debug_points.end(),
               [](uint32_t a, uint32_t b) { return a < b; });
-    context->debug_point_count = static_cast<uint32_t>(
-        std::unique(context->debug_points, context->debug_points + n) -
-        context->debug_points);
+    context->debug_points.resize(
+        static_cast<size_t>(std::unique(context->debug_points.begin(),
+                                        context->debug_points.end()) -
+                            context->debug_points.begin()));
 }
 
 VPRIV void debug_points_lower(CodegenContext *e, VirbuildLowering *d,
@@ -185,21 +160,15 @@ VPRIV void debug_points_lower(CodegenContext *e, VirbuildLowering *d,
 {
     VirbuildContext *context = e->vir_builder;
 
-    if (!context->debug_point_count)
+    if (context->debug_points.empty())
         return;
-    memset(context->debug_point_done, 0, context->debug_point_count);
+    context->debug_point_done.assign(context->debug_points.size(), 0);
     d->mark = mark;
-    d->points = context->debug_points;
-    d->point_count = context->debug_point_count;
-    d->point_done = context->debug_point_done;
-    auto *folded = static_cast<uint8_t *>(
-        realloc(context->debug_folded, d->f->insn_count + 1ull));
-
-    if (!folded)
-        common::out_of_memory();
-    context->debug_folded = folded;
-    memset(folded, 0, d->f->insn_count + 1ull);
-    d->folded = folded;
+    d->points = context->debug_points.data();
+    d->point_count = context->debug_points.size();
+    d->point_done = context->debug_point_done.data();
+    context->debug_folded.assign(d->f->insn_count + size_t{1}, 0);
+    d->folded = context->debug_folded.data();
     d->record_count = record_count;
 }
 
@@ -208,13 +177,12 @@ namespace
 /* a point's mark, if the lowering made it (UINT32_MAX: none) */
 uint32_t debug_point_mark(const VirbuildContext *context, uint32_t point)
 {
-    const uint32_t *p =
-        std::lower_bound(context->debug_points,
-                         context->debug_points + context->debug_point_count,
-                         point, [](uint32_t a, uint32_t b) { return a < b; });
-    auto id = static_cast<uint32_t>(p - context->debug_points);
+    const uint32_t *p = std::lower_bound(
+        context->debug_points.begin(), context->debug_points.end(), point,
+        [](uint32_t a, uint32_t b) { return a < b; });
+    auto id = static_cast<uint32_t>(p - context->debug_points.begin());
 
-    if (id == context->debug_point_count || *p != point ||
+    if (id == context->debug_points.size() || *p != point ||
         !context->debug_point_done[id])
         return UINT32_MAX;
     return id;
@@ -237,9 +205,8 @@ VPRIV void debug_ranges_make(CodegenContext *e, const vir::Function *f,
 {
     const VirbuildContext *context = e->vir_builder;
 
-    e->debug_range_count = 0;
-    for (const auto &r : common::vspan(context->debug_locations.runs,
-                                       context->debug_locations.run_count)) {
+    e->debug_ranges.clear();
+    for (const auto &r : context->debug_locations.runs) {
         codegen::DebugRange q = {.symbol = r.variable,
                                  .start = debug_point_mark(context, r.start),
                                  .end = debug_point_mark(context, r.end),
@@ -290,7 +257,7 @@ VPRIV void debug_scope_values_end(CodegenContext *e, uint32_t scope)
 {
     if (!e->unit->options->debug || !debug_note_open(e))
         return;
-    for (uint32_t i = e->debug_scopes[scope].locals; i;
+    for (uint32_t i = e->debug_scopes[scope - 1].locals; i;
          i = e->debug_locals[i - 1].next_in_scope)
         vir::debug_value_add(&e->vir_builder->f, e->debug_locals[i - 1].symbol,
                              0);

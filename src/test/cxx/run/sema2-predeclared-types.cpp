@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [impl.clang]: the typedef-names __builtin_va_list, __int128_t and
 // __uint128_t, which no declaration introduces.
 // The va_list struct is a class the compiler declares (x86-64's in an

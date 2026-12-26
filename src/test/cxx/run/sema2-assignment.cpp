@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [expr.ass] simple and compound assignment of arithmetic and
    pointer objects: globals, locals, parameters, references, through a
    pointer, volatile, chained (right to left), an assignment as an lvalue,

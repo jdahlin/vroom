@@ -42,6 +42,9 @@ struct InitializedEntity {
        (when `written` is empty) */
     Optional<Location> place;
     Optional<Class> constructed;
+    /* [class.copy.ctor]: a subobject its class's copy or move constructor
+       copies */
+    bool copied_subobject = false;
     /* [dcl.init.list]/3.7: a constructor's argument from a list's
        element, whose narrowing is the list's error */
     bool from_list = false;
@@ -57,6 +60,8 @@ struct InitializedEntity {
        a default member initializer, the member's type: a T() of that class
        makes the member itself */
     Optional<Type> destination;
+    /* [stmt.return]/2: of a Return, the class of the returned object */
+    Optional<Class> returned;
     /* of a Temporary a cast makes: the cast, as clang's errors name it */
     const char *cast = "";
     /* an aggregate's element made from a parenthesized list's */
@@ -112,6 +117,7 @@ class InitializationRules
     /* [stmt.return]/2: the result of type `returns`, initialized from a
        return statement's operand */
     Analysed<Expression> returned_value(Type returns, Expression operand);
+    bool call_measured(Function trivial) const;
     /* [class.copy.elision]/3: the variable of automatic storage duration
        the operand of a return, co_return or throw names is moved from */
     static bool is_implicitly_movable(Expression operand);
@@ -147,6 +153,8 @@ class InitializationRules
        constexpr, with `initializer`, whose value it then has; an error at
        `at` when that is no constant expression.  A dependent one is
        checked in each instantiation ([temp.res]/8) */
+    /* [dcl.constexpr]/10: the type a constexpr variable has, once known */
+    Checked literal_type(Location at, Type type);
     Checked check_constexpr(Location at, Variable variable,
                             Expression initializer);
     /* [dcl.constinit]/2: the same of a constinit one, whose specifier (or
@@ -258,7 +266,7 @@ class InitializationRules
        subobjects, but those `initialized` names, used at `at` */
     Checked default_initialize_subobjects(
         Class of, CheckedSpan<const Declaration> initialized, Location at,
-        SubobjectsOf constructor = SubobjectsOf::Written);
+        SubobjectsOf subobjects, Optional<Function> constructor);
     /* [conv.array], [conv.func], [conv.lval]: `e` as a prvalue, an array
        or a function as a pointer */
     Analysed<Expression> pointer_value(Expression e);
@@ -275,6 +283,19 @@ class InitializationRules
        a variable of type `declared`, found not to be a constant
        expression, is not one */
     void explain_not_constant(Expression prvalue, Type declared);
+    /* the error of a constexpr variable without a constant initializer */
+    Failed not_constant(Location at, Variable variable);
+    /* whether the initializer `initialize` was given is well-formed, and its
+       conversion is not */
+    bool refused_conversion() const
+    {
+        return conversion_refused;
+    }
+    /* [impl.clang]: `variable` has no constant initializer when that of an
+       array's omitted elements is ill-formed and was reported where it is
+       written (a default argument, a default member initializer); of the
+       clauses there are, their own error is the only one */
+    void check_omitted_elements(Variable variable, Location constinit_at);
     /* [intro.execution]/5: the warnings of clang's on the operations of a
        full-expression whose operands are known: a division by zero, a
        shift count out of range, an overflow ([expr.pre]/4) */
@@ -301,6 +322,10 @@ class InitializationRules
     /* [support.initlist]: E of std::initializer_list<E> */
     Optional<Type> initializer_list_element(Type type) const;
     bool is_initializer_list(Template of) const;
+    /* Expression::is_written_object: `made` is of an expression T{...}.
+       Not a std::initializer_list's, whose array is not a temporary that a
+       member written there is bound to ([dcl.init.list]/6) */
+    void written_object(Expression made);
     /* [dcl.init]/7: an object of type `type`, a class's or an array's */
     Analysed<Optional<Expression>> default_initialize(SyntaxElement written,
                                                       Location at, Type type);
@@ -352,7 +377,9 @@ class InitializationRules
     Analysed<Expression> of_type(Analysed<Expression> made, Type type);
 
     /* [basic.def.odr]/7: `constructor` is called: its definition */
-    Checked use_constructor(Function constructor);
+    Checked use_constructor(Function constructor, Location at);
+    void initialize_defaults(Location at, Class c, Function constructor,
+                             uint32_t given);
     /* `constructor` called for `arguments`, converted by `sequences` when
        there are some */
     Analysed<Expression> constructor_call(
@@ -367,11 +394,11 @@ class InitializationRules
   private:
     /* [temp.inst]/2: the class `type` is (of) needs to be complete */
     Checked complete(Type type);
-    Analysed<Expression> designated_clause(SyntaxElement designation,
+    Analysed<Expression> designated_clause(syntax::ListClause written,
                                            Expression clause);
     Analysed<Expression> designated_part(SyntaxElement designation,
                                          const syntax::DesignatorParts &one,
-                                         Expression clause);
+                                         Expression clause, bool braces);
     Analysed<uint32_t> designator_index(SyntaxElement written);
     /* the element of type `type` the designated clause at `cursor`
        designates, from it and the clauses it takes */
@@ -382,9 +409,10 @@ class InitializationRules
                       Expression clause);
     Analysed<Expression> string_initialize(Type destination,
                                            Expression literal);
-    /* `itself`: the clause designates the element, not a part of it */
-    Analysed<Expression> aggregate_element(Type type, ListCursor &cursor,
-                                           bool itself = false);
+    /* `named`: what designates the element itself, not a part of it */
+    Analysed<Expression>
+    aggregate_element(Type type, ListCursor &cursor,
+                      Optional<DesignatedElement> named = none_value);
     /* recovery (doc/PLAN-sema2-recovery.md, SR5): the other elements are
        initialized after one that failed so.  Not under a Trap, and not
        after a diagnosed one of a call's argument, whose function is then
@@ -403,6 +431,7 @@ class InitializationRules
     Checked reordered(Declaration before, Declaration member,
                       Expression earlier, Expression clause);
     Analysed<Expression> omitted_element(Declaration element, Location at);
+    Analysed<Expression> omitted_value(Type type, Location at);
     Analysed<Expression> empty_list_initialize(Type type, Location at);
     Analysed<Expression> aggregate_class(Class c, ListCursor &cursor,
                                          bool elided);
@@ -459,6 +488,7 @@ class InitializationRules
     Analysed<Expression>
     parenthesized_array(Type type, Location at,
                         const ScratchFrame<Expression> &values);
+    Analysed<Expression> copy_of_listed(Type type, Expression list);
     Analysed<Expression>
     parenthesized_aggregate(Class c, Location at,
                             const ScratchFrame<Expression> &values);
@@ -524,6 +554,10 @@ class InitializationRules
     warn_fault(Expression binary, const OperationValue &value, bool known_left);
     Context &context;
     ConstantExpressionRules constants;
+    bool conversion_refused = false;
+    /* check_omitted_elements: those refused before */
+    uint32_t refused_omissions = context.refused_omissions();
+    Failed not_constinit(Location at, Location specifier);
     /* `value` gives the flexible array member of type `member` elements */
     static bool fills_flexible(Type member, Expression value);
     /* a constant's narrowing was diagnosed ([dcl.init.list]/7) */

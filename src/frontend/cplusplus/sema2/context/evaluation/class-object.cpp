@@ -20,7 +20,7 @@ static bool may_need_destruction(Type type)
 /* the bytes of `type` that are its own: a base class subobject's tail
    padding may be another's ([abi:class-types]), and an empty object's
    byte */
-static uint32_t own_size(const Context &context, Type type)
+uint32_t own_size(const Context &context, Type type)
 {
     if (auto c = type.as_class(); c && c->is_empty())
         return 0;
@@ -40,10 +40,12 @@ bool Evaluator::has_virtual_base(Type type)
 
 /* [dcl.constexpr]/3.4: a constexpr constructor's "class shall not have any
    virtual base classes": none makes this object */
+static constexpr const char *no_constexpr_constructor =
+    "a class with a virtual base class has no constexpr constructor";
+
 Evaluated Evaluator::virtual_base_object(Expression init)
 {
-    return stated(init, "a class with a virtual base class has no constexpr "
-                        "constructor");
+    return stated(init, no_constexpr_constructor);
 }
 
 /* [basic.life] */
@@ -52,13 +54,19 @@ Evaluated Evaluator::make(Location at, Type type,
 {
     uint64_t size = 0;
     uint32_t unions = 0;
+    if (has_virtual_base(type)) {
+        failure = {.status = EvaluationStatus::NotConstant,
+                   .violation = Violation::Stated,
+                   .place = at,
+                   .what = no_constexpr_constructor};
+        return {};
+    }
     if (type.as_reference()) {
         size = context.pointer_layout().size;
     } else {
         auto layout = context.layout(type);
         auto counted = union_objects(type);
-        if (!layout || !counted || has_virtual_base(type) ||
-            layout->size > object_size_limit)
+        if (!layout || !counted || layout->size > object_size_limit)
             return unsupported(at, "expr.const", "an object of this type");
         size = layout->size;
         unions = *counted;
@@ -145,6 +153,9 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
         }
         return scalar && store(init, place, type, scalar.constant(), bit_field);
     }
+    Restore<ExtendedIn> within(extended_in);
+    if (extended_in == ExtendedIn::Initializer && init.is_written_object())
+        extended_in = ExtendedIn::WrittenObject;
     switch (init.kind()) {
     case ExpressionKind::Aggregate:
         if (array)
@@ -160,7 +171,8 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
         if (array && from.kind() == ExpressionKind::StringLiteral)
             return string_elements(place, *array, from);
         Evaluated source = locate(from);
-        return source && copy(place, source.address(), type, init);
+        return source && copy(place, source.address(), type, init) &&
+               (!c || fully_initialized(place, *c, init));
     }
     case ExpressionKind::Constant:
         return copy(place,
@@ -191,6 +203,9 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
         Evaluated condition = prvalue(init.condition());
         if (!condition)
             return false;
+        /* (clang extends the temporaries of its operands, T{...} or not) */
+        if (extended_in == ExtendedIn::Initializer)
+            extended_in = ExtendedIn::Temporary;
         if (condition.value)
             return initialize(place, type, init.if_true(), extend);
         return initialize(place, type, init.if_false(), extend);
@@ -215,6 +230,8 @@ bool Evaluator::aggregate(ConstantAddress place, Class c, Expression init,
                           bool extend)
 {
     extend = extend && !init.from_parentheses();
+    bool constructs = constructing_from && *constructing_from == init &&
+                      !init.from_parentheses();
     AggregateElements elements(c, init);
     bool whole = true;
     bool pointers = init.lists_two_pointers();
@@ -236,6 +253,9 @@ bool Evaluator::aggregate(ConstantAddress place, Class c, Expression init,
         }
         if (pointers)
             first = member_place(place, *element->member);
+        Restore<Optional<Expression>> from(constructing_from);
+        if (constructs)
+            constructing_from = element->initializer;
         if (!element->member) {
             ConstantAddress at =
                 place.moved(static_cast<uint32_t>(element->offset));
@@ -255,8 +275,9 @@ bool Evaluator::aggregate(ConstantAddress place, Class c, Expression init,
         Restore<ConstantAddress> outer(frame.object);
         if (element->by_default())
             frame.object = place;
-        if (!initialize_member(place, *element->member, element->initializer,
-                               extend)) {
+        if (!initialize_member(
+                place, *element->member, element->initializer,
+                extend || (constructs && element->keeps_temporaries()))) {
             if (!overlooked())
                 return false;
             whole = false;
@@ -273,7 +294,13 @@ bool Evaluator::initialize_member(ConstantAddress object, DataMember member,
     Optional<DataMember> bit_field;
     if (member.bit_width())
         bit_field = member;
-    return initialize(place, member.type(), init, extend, bit_field);
+    bool variant = member.scope().owner()->as_class()->key() == ClassKey::Union;
+    if (variant)
+        filling.append(object);
+    bool made = initialize(place, member.type(), init, extend, bit_field);
+    if (variant)
+        filling.resize(filling.size() - 1);
+    return made;
 }
 
 /* [dcl.init.aggr]/5: an array's elements in order, the last initializer
@@ -282,6 +309,8 @@ bool Evaluator::array_elements(ConstantAddress place, ArrayType array,
                                Expression init, bool extend)
 {
     extend = extend && !init.from_parentheses();
+    bool constructs = constructing_from && *constructing_from == init &&
+                      !init.from_parentheses();
     Type element = array.element();
     auto layout = context.layout(element);
     Expression::Arguments elements = init.arguments();
@@ -304,6 +333,9 @@ bool Evaluator::array_elements(ConstantAddress place, ArrayType array,
         if (i == array.bound())
             return whole;
         element_indexes.append(i);
+        Restore<Optional<Expression>> from(constructing_from);
+        if (constructs)
+            constructing_from = given;
         bool made = initialize(place.moved(i * size), element, given, extend);
         element_indexes.resize(element_indexes.size() - 1);
         if (!made && !overlooked())
@@ -330,6 +362,11 @@ bool Evaluator::array_elements(ConstantAddress place, ArrayType array,
             return false;
         }
         element_indexes.append(i);
+        /* ([impl.clang]: these last too, though a constructor called at run
+           time ends the temporaries with each element) */
+        Restore<Optional<Expression>> from(constructing_from);
+        if (constructs)
+            constructing_from = last;
         bool made = initialize(at, element, last, extend);
         element_indexes.resize(element_indexes.size() - 1);
         if (!made)
@@ -416,8 +453,13 @@ bool Evaluator::default_initialize(ConstantAddress place, Type type,
     auto c = type.as_class();
     if (!c)
         return true;
+    /* ([impl.clang]: a definition's evaluation makes no call) */
+    if (defining && depth == 1 && !c->has_trivial_default_constructor())
+        return static_cast<bool>(violated(Violation::None, at));
     if (!c->default_constructor_is_implicit()) {
         auto construction = c->default_construction();
+        if (c->default_construction_refused())
+            return static_cast<bool>(violated(Violation::None, at));
         if (!construction) {
             (void)unsupported(at, "this default-initialization");
             return false;
@@ -436,7 +478,18 @@ bool Evaluator::default_initialize(ConstantAddress place, Type type,
     if (c->has_trivial_default_constructor() && !c->is_polymorphic())
         return true;
     Restore<ConstantAddress> self(frame.object, place);
-    return default_members(place, *c, none_value, at);
+    uint32_t mark = memory.top();
+    return default_members(place, *c, none_value, at) &&
+           end_kept_temporaries(mark, at);
+}
+
+/* the constructor is left: so end the temporaries made since `mark` that its
+   default member initializers keep (ConstructedMember::keeps_temporaries) */
+bool Evaluator::end_kept_temporaries(uint32_t mark, Expression at)
+{
+    for (uint32_t i = mark; i < memory.top(); i++)
+        memory[i].extended = false;
+    return end_full_expression(mark, at);
 }
 
 /* [class.base.init]/13: the bases, then the members, in order, each from
@@ -448,8 +501,11 @@ bool Evaluator::default_members(ConstantAddress place, Class c,
     bool written = constructor && !constructor->initializers().empty();
     /* /6: a delegating constructor's target makes the whole object */
     if (written)
-        if (auto target = constructor->member_initializer(c))
-            return initialize(place, Type::of_class(c), *target);
+        if (auto target = constructor->member_initializer(c)) {
+            uint32_t temporaries = memory.top();
+            return initialize(place, Type::of_class(c), *target) &&
+                   end_full_expression(temporaries, *target);
+        }
     bool whole = true;
     for (BaseClass base : c.bases()) {
         ConstantAddress there = place.moved(static_cast<uint32_t>(base.offset));
@@ -457,9 +513,14 @@ bool Evaluator::default_members(ConstantAddress place, Class c,
         Optional<Expression> initializer;
         if (written)
             initializer = constructor->member_initializer(base.base);
+        uint32_t temporaries = memory.top();
+        if (!initializer)
+            initializer = c.base_construction_in(base.base, constructor);
         bool made = false;
+        Restore<Optional<Expression>> from(constructing_from, initializer);
         if (initializer)
-            made = initialize(there, type, *initializer);
+            made = initialize(there, type, *initializer) &&
+                   end_full_expression(temporaries, *initializer);
         else
             made = default_initialize(there, type, at);
         if (!made && !overlooked())
@@ -495,14 +556,30 @@ bool Evaluator::initialize_members(ConstantAddress place, Class c,
         Restore<ConstantAddress> constructed(frame.object);
         if (found->by_default)
             frame.object = place;
+        /* [class.base.init]/7: "The initialization performed by each
+           mem-initializer constitutes a full-expression" */
+        uint32_t temporaries = memory.top();
+        Restore<Optional<Beginning>> begins(
+            beginning,
+            Beginning{.object = place, .of = c, .member = member.index()});
         bool made = false;
+        Restore<Optional<Expression>> from(constructing_from,
+                                           found->initializer);
         if (found->initializer)
-            made = initialize_member(place, member, *found->initializer, false);
+            made = initialize_member(place, member, *found->initializer,
+                                     found->keeps_temporaries()) &&
+                   end_full_expression(temporaries, *found->initializer);
         else if (found->anonymous)
             made =
                 initialize_members(there, *found->anonymous, constructor, at);
-        else
+        else {
+            /* (its lifetime begins here: what an earlier initializer stored
+               is gone) */
+            if (constructor && !constructor->initializers().empty())
+                memset(view(there)->mask + there.offset(), 0,
+                       own_size(context, member.type()));
             made = default_initialize(there, member.type(), at);
+        }
         if (!made && !overlooked())
             return false;
         whole = whole && made;
@@ -518,8 +595,8 @@ bool Evaluator::copy(ConstantAddress to, ConstantAddress from, Type type,
 {
     /* (nothing is read of an object without members, whatever is known of
        it, but a union's object representation) */
-    if (auto c = type.as_class();
-        c && c->is_empty() && c->key() != ClassKey::Union)
+    if (type.as_class() && !holds_value(type) &&
+        type.as_class()->key() != ClassKey::Union)
         return true;
     if (!ready(from, at))
         return false;
@@ -586,20 +663,29 @@ uint16_t Evaluator::union_position(Class c, Declaration member)
     return position;
 }
 
-/* [class.union]/2: `member` becomes the active one, and another's
-   lifetime ends */
-void Evaluator::activate(ConstantAddress union_, Class c, Declaration member)
+/* the position of the member of the union at `union_` that is active (none: a
+   place no object is at) */
+Optional<uint16_t *> Evaluator::active_member(ConstantAddress union_, Class c)
 {
-    uint16_t position = union_position(c, member);
     auto in = view(union_);
     FoundSubobject found;
     if (!in ||
         !find_subobject(context, context.bound_type(in->type), union_.offset(),
                         Type::of_class(c), none_value, found))
+        return none_value;
+    return in->active + found.union_;
+}
+
+/* [class.union]/2: `member` becomes the active one, and another's
+   lifetime ends */
+void Evaluator::activate(ConstantAddress union_, Class c, Declaration member)
+{
+    uint16_t position = union_position(c, member);
+    auto now = active_member(union_, c);
+    if (!now || **now == position)
         return;
-    uint16_t *member_of = in->active + found.union_;
-    if (*member_of == position)
-        return;
+    uint16_t *member_of = *now;
+    auto in = view(union_);
     /* (zeros, as padding is: static data has the bytes as they are) */
     uint32_t size = own_size(context, Type::of_class(c));
     memset(in->bytes + union_.offset(), 0, size);
@@ -713,10 +799,82 @@ bool Evaluator::end_temporaries(TemporaryRange range, Expression at)
     return true;
 }
 
+/* whether a part of the object of `type` at `offset` that is destroyed with
+   it has been: an element of an array, a subobject of a class whose
+   destructor is not trivial */
+bool Evaluator::part_destroyed(uint32_t object, Type type,
+                               uint32_t offset) const
+{
+    if (auto array = type.as_array()) {
+        auto layout = context.layout(array->element());
+        for (uint32_t i = 0; layout && i < array->bound(); i++)
+            if (part_destroyed(object, array->element(),
+                               offset +
+                                   i * static_cast<uint32_t>(layout->size)))
+                return true;
+        return false;
+    }
+    auto c = type.as_class();
+    auto layout = context.layout(type);
+    if (layout &&
+        memory.subobject_ended(object, offset, own_size(context, type),
+                               class_index(type)))
+        return true;
+    if (!c || !may_need_destruction(type) || c->key() == ClassKey::Union)
+        return false;
+    bool ended = false;
+    for (BaseClass base : c->bases())
+        ended = ended ||
+                part_destroyed(object, Type::of_class(base.base),
+                               offset + static_cast<uint32_t>(base.offset));
+    for (Declaration d : c->members())
+        if (auto member = d.as_data_member(); member && !member->bit_width())
+            ended = ended || part_destroyed(object, member->type(),
+                                            offset + static_cast<uint32_t>(
+                                                         member->offset()));
+    return ended;
+}
+
+/* [basic.life]/9: "If a program ends the lifetime of an object of type T with
+   static ..., thread ..., or automatic ... storage duration and if T has a
+   non-trivial destructor, and another object of the original type does not
+   occupy that same storage location when the implicit destructor call takes
+   place, the behavior of the program is undefined" ([impl.clang]: whatever
+   T is) */
+bool Evaluator::still_there(uint32_t place)
+{
+    const ConstantMemory::Object &object = memory[place];
+    auto name = memory.named_by(place);
+    if (!name || object.temporary || object.alias)
+        return true;
+    Type type = context.bound_type(object.block.type);
+    /* ([impl.clang]: a definition's evaluation knows no destructor's object,
+       and ends with the first statement that has no value) */
+    if (defining && depth == 1 &&
+        (overlooked_count || may_need_destruction(type)))
+        return true;
+    if (memory.find(object.serial) &&
+        (!memory.any_part_ended() || !part_destroyed(object.serial, type, 0)))
+        return true;
+    auto variable = context.declaration(*name).as_variable();
+    if (!variable)
+        return true;
+    failure = {.status = EvaluationStatus::NotConstant,
+               .violation = Violation::DestroyedBefore,
+               .at = frame.call,
+               .place = variable->where(),
+               .variable = variable};
+    return false;
+}
+
 /* [stmt.jump]/2: the objects a scope declared end with it, in reverse */
 Evaluator::Flow Evaluator::leave(uint32_t mark, Flow flow)
 {
     for (uint32_t i = memory.top(); flow.jump != Jump::Failed && i-- > mark;) {
+        if (!still_there(i)) {
+            flow = failed();
+            break;
+        }
         if (!memory[i].destroyed)
             continue;
         memory[i].destroyed = false;

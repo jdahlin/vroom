@@ -118,7 +118,7 @@ class MoveCheck
     void write(OwnedArray<char> &out, const char *text) const
     {
         while (*text)
-            out.append(*text++);
+            out.push_back(*text++);
     }
 
     Program &program;
@@ -148,14 +148,14 @@ class MoveCheck
 
 void MoveCheck::find_tracked()
 {
-    tracked.append(0);
+    tracked.push_back(0);
     for (uint32_t id = 1; id < count; id++) {
         const FlowPlace &p = flow.places[id];
         if (!p.parent) {
             if (p.step == Step::Static)
-                tracked.append(0);
+                tracked.push_back(0);
             else
-                tracked.append(id);
+                tracked.push_back(id);
             continue;
         }
         const Type *whole = TypeTable::known(flow.places[p.parent].type);
@@ -168,9 +168,9 @@ void MoveCheck::find_tracked()
         else
             goes_along = goes_along && p.step == Step::Element;
         if (goes_along)
-            tracked.append(id);
+            tracked.push_back(id);
         else
-            tracked.append(tracked[p.parent]);
+            tracked.push_back(tracked[p.parent]);
     }
 }
 
@@ -272,23 +272,23 @@ void MoveCheck::solve()
     targets.resize(flow.edges.size());
     OwnedArray<uint32_t> next;
     for (uint32_t i = 0; i < blocks; i++)
-        next.append(first[i]);
+        next.push_back(first[i]);
     for (const FlowEdge &edge : flow.edges)
         targets[next[edge.from]++] = edge.to;
 
     OwnedArray<uint32_t> open;
     is_known[0] = true;
-    open.append(0);
+    open.push_back(0);
     while (!open.empty()) {
         const uint32_t block = open[open.size() - 1];
-        open.resize(open.size() - 1);
+        open.pop_back();
         load(block, state);
         const FlowBlock &b = flow.blocks[block];
         for (uint32_t i = 0; i < b.count; i++)
             apply(flow.events[b.first + i], state);
         for (uint32_t i = first[block]; i < first[block + 1]; i++)
             if (join(targets[i], state))
-                open.append(targets[i]);
+                open.push_back(targets[i]);
     }
 }
 
@@ -329,10 +329,10 @@ void MoveCheck::find_moves(uint32_t block, uint32_t at, uint32_t place,
         uint32_t block = 0, before = 0;
     };
     OwnedArray<Open> open;
-    open.append({.block = block, .before = at});
+    open.push_back({.block = block, .before = at});
     while (!open.empty()) {
         const Open here = open[open.size() - 1];
-        open.resize(open.size() - 1);
+        open.pop_back();
         bool ends = false;
         for (uint32_t i = here.before;
              i-- > flow.blocks[here.block].first && !ends;) {
@@ -345,7 +345,7 @@ void MoveCheck::find_moves(uint32_t block, uint32_t at, uint32_t place,
                 for (const uint32_t other : found)
                     is_new = is_new && other != i;
                 if (is_new)
-                    found.append(i);
+                    found.push_back(i);
                 ends = true;
             }
             if ((e.kind == Event::Assign || e.kind == Event::Set ||
@@ -359,7 +359,7 @@ void MoveCheck::find_moves(uint32_t block, uint32_t at, uint32_t place,
             if (edge.to == here.block && !seen[edge.from]) {
                 seen[edge.from] = true;
                 const FlowBlock &from = flow.blocks[edge.from];
-                open.append(
+                open.push_back(
                     {.block = edge.from, .before = from.first + from.count});
             }
     }
@@ -380,11 +380,11 @@ void MoveCheck::report(uint32_t block, uint32_t at, uint32_t place,
             is_new = is_new && other != root;
         if (!is_new)
             return;
-        without.append(root);
+        without.push_back(root);
         OwnedArray<char> name;
         if (!describe(root, name))
             write(name, "_");
-        name.append('\0');
+        name.push_back('\0');
         const char *text = "used binding `%s` isn't initialized";
         if (e.kind == Event::Assign)
             text = "partially assigned binding `%s` isn't fully initialized";
@@ -416,8 +416,8 @@ void MoveCheck::report(uint32_t block, uint32_t at, uint32_t place,
         return;
     }
     for (const uint32_t one : found)
-        moves.append(one);
-    reported.append(made);
+        moves.push_back(one);
+    reported.push_back(made);
 }
 
 /* a part is given a value of what has none.  (a union that has moved has one
@@ -440,7 +440,7 @@ void MoveCheck::report_moves()
         if (one.is_partial)
             partially = "partially ";
         if (describe(one.place, name)) {
-            name.append('\0');
+            name.push_back('\0');
             unit.error(one.at, "E0382", "%s of %smoved value: `%s`", one.verb,
                        partially, name.data());
         } else {
@@ -486,7 +486,7 @@ void MoveCheck::check_dropped(const FlowEvent &e, const FlowState &state)
     Unmet missing;
     if (program.is_constant_drop(t, flow.called_from, missing))
         return;
-    not_dropped.append(where);
+    not_dropped.push_back(where);
     unit.error(where, "E0493",
                "destructor of `%s` cannot be evaluated at compile-time",
                Spelled(program.types, t).c_str());
@@ -573,12 +573,12 @@ void MoveCheck::report_shared(const FlowEvent &e, uint32_t shared)
     const FlowPlace &p = flow.places[shared];
     OwnedArray<char> name, of;
     const bool has_name = describe(e.place, name);
-    name.append('\0');
+    name.push_back('\0');
     if (p.step == Step::Dereference)
         static_cast<void>(describe(p.parent, of));
     else
         static_cast<void>(describe(shared, of));
-    of.append('\0');
+    of.push_back('\0');
     const char *code = "E0596";
     const char *text = "cannot borrow `%s` as mutable, as %s";
     if (!has_name)
@@ -633,13 +633,13 @@ void MoveCheck::check_mutable(const FlowEvent &e)
                 other.count++;
                 return;
             }
-        borrowed.append({.variable = shared, .count = 1, .first = e});
+        borrowed.push_back({.variable = shared, .count = 1, .first = e});
         return;
     }
     for (const Location &other : not_mutable)
         if (other.at == e.at.at && other.expansion == e.at.expansion)
             return;
-    not_mutable.append(e.at);
+    not_mutable.push_back(e.at);
     report_shared(e, shared);
 }
 
@@ -686,11 +686,11 @@ void MoveCheck::check_owned(const FlowEvent &e)
     for (const Location &other : not_owned)
         if (other.at == at.at && other.expansion == at.expansion)
             return;
-    not_owned.append(at);
+    not_owned.push_back(at);
     OwnedArray<char> name;
     if (!describe(e.place, name))
         write(name, "_");
-    name.append('\0');
+    name.push_back('\0');
     if (!of) {
         const char *text = "cannot move out of static item `%s`";
         if (flow.places[root_of(e.place)].step == Step::Variable)
@@ -724,8 +724,8 @@ void MoveCheck::report_guarded(const FlowEvent &e)
 {
     OwnedArray<char> name;
     const bool has_name = describe_place(unit, flow, e.place, name);
-    name.append('`');
-    name.append('\0');
+    name.push_back('`');
+    name.push_back('\0');
     const char *of = "value", *quote = "";
     if (has_name) {
         of = name.data();
@@ -802,14 +802,14 @@ void MoveCheck::run()
 static void write_text(const char *text, OwnedArray<char> &out)
 {
     while (*text)
-        out.append(*text++);
+        out.push_back(*text++);
 }
 
 static void write_name(const Unit &unit, Name name, OwnedArray<char> &out)
 {
     const char *text = unit.text_of(name);
     for (int i = 0; i < unit.length_of(name); i++)
-        out.append(text[i]);
+        out.push_back(text[i]);
 }
 
 /* how the program writes it, about; false: it has no name */
@@ -827,7 +827,7 @@ bool describe_place(const Unit &unit, const Flow &flow, uint32_t place,
     case Step::Temporary:
         return false;
     case Step::Dereference:
-        out.append('*');
+        out.push_back('*');
         return describe_place(unit, flow, p.parent, out);
     case Step::Index:
     case Step::Element:
@@ -843,7 +843,7 @@ bool describe_place(const Unit &unit, const Flow &flow, uint32_t place,
         whole = flow.places[whole].parent;
     if (!describe_place(unit, flow, whole, out))
         return false;
-    out.append('.');
+    out.push_back('.');
     const Type *t = TypeTable::known(flow.places[p.parent].type);
     if (t->is(Type::Kind::Adt)) {
         const Variant *variant = p.variant;

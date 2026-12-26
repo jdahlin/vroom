@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 T10: typedef-names, on clang's lines */
 typedef int F(int);
 typedef long F(int);           /* [dcl.typedef]/6 */

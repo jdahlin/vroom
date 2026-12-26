@@ -191,6 +191,28 @@ StatementRules::attributed_statement(AttributedStatement written)
         JumpNode(StatementKind::Fallthrough, context.location(written));
 }
 
+/* a statement that executes nothing, which the next statement after a
+   fallthrough statement is not: a null statement ([stmt.expr]/1), a block of
+   such ones, a static_assert or a declaration of no variable */
+static bool executes_nothing(Statement s)
+{
+    switch (s.kind()) {
+    case StatementKind::Expression:
+        return !s.operand();
+    case StatementKind::StaticAssert:
+        return true;
+    case StatementKind::Declaration:
+        return s.variables().empty();
+    case StatementKind::Compound:
+        for (Statement inner : s.statements())
+            if (!executes_nothing(inner))
+                return false;
+        return true;
+    default:
+        return false;
+    }
+}
+
 /* [dcl.attr.fallthrough]/1: the fallthrough statement executed last in
    `s`, whose next statement is the one after `s`: s itself, or the last
    of a labeled or compound statement, or of either substatement of an if
@@ -207,7 +229,8 @@ static Optional<Statement> pending_fallthrough(Statement s)
     case StatementKind::Compound: {
         Optional<Statement> last;
         for (Statement inner : s.statements())
-            last = inner;
+            if (!executes_nothing(inner))
+                last = inner;
         if (!last)
             return none_value;
         return pending_fallthrough(*last);
@@ -245,9 +268,7 @@ Checked StatementRules::fallthrough_precedes_label(Statement block, bool last)
 {
     Optional<Statement> pending;
     for (Statement s : block.statements()) {
-        /* (a static_assert executes nothing: a declaration of no variable) */
-        if (s.kind() == StatementKind::StaticAssert ||
-            (s.kind() == StatementKind::Declaration && s.variables().empty()))
+        if (executes_nothing(s))
             continue;
         Statement next = s;
         while (next.kind() == StatementKind::Label)

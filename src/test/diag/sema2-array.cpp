@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 T6: arrays ([dcl.array]); accepted, as clang does */
 constexpr int n = 4;
 int a[3];

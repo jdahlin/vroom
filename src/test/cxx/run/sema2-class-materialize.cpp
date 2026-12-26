@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [dcl.init.ref]/5.3, [conv.rval]: the copy assignment's const X& bound
    to a prvalue materializes a temporary, made before the left operand is
    evaluated; chained assignments bind the lvalue result */

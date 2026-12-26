@@ -44,6 +44,10 @@ Optional<Function> usual_deallocation(const LookupResult &found,
    (none: it is not virtual) */
 Optional<Function> virtual_destructor(Class c);
 
+/* whether an object of class `c` is destroyed through its virtual table: not
+   where `c` or its destructor is final, [impl.clang] at every level */
+bool dispatches_destructor(Class c);
+
 /* [class.free]/4: the declarations of `name` in `c`, or else in its base
    classes */
 LookupResult class_deallocation_functions(Context &context, Class c, Name name);

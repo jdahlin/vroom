@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [over.match.oper] operators of class operands as calls of
    operator functions: members ([over.binary]/1: x.operator@(y)) and
    non-members found by unqualified and argument-dependent lookup

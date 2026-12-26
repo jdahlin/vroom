@@ -31,6 +31,8 @@ struct CaptureParts {
     bool reference = false;
     bool this_ = false;
     bool star = false;
+    /* the ellipsis is after the initializer */
+    bool misplaced = false;
 };
 
 inline CaptureParts capture_parts(SyntaxElement written)
@@ -51,9 +53,10 @@ inline CaptureParts capture_parts(SyntaxElement written)
             parts.star = true;
         else if (e.is(StandardKeyword::This))
             parts.this_ = true;
-        else if (e.is(PreprocessingOpOrPunc::Ellipsis))
+        else if (e.is(PreprocessingOpOrPunc::Ellipsis)) {
             parts.ellipsis = e;
-        else if (e.is_identifier())
+            parts.misplaced = static_cast<bool>(parts.initializer);
+        } else if (e.is_identifier())
             parts.identifier = e;
         else if (!e.is_token())
             parts.initializer = Initializer(e);

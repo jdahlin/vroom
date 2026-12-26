@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.inst]/2: a call in a class template of a member template whose
    default template argument names the class's parameter is the
    specialization's in each instantiation */

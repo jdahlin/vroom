@@ -21,6 +21,8 @@ struct Environment {
     Generics outer, inner;
     List<Type *> arguments;
     Type *self = nullptr;
+    /* that of an impl without a trait: Self::Name has none to be looked up in */
+    bool is_inherent = false;
     /* ... or the type that has these generics, in its own bounds */
     Adt *adt = nullptr;
     /* what declares Self::Name, in a trait or an impl of one */

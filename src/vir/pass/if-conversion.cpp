@@ -93,6 +93,15 @@ struct Pass {
         return ed->resolve(v);
     }
 
+    /* x's third operand is the value v (a select's or an fma's; elsewhere c is an index into
+       extra or an immediate, which is no value to resolve) */
+    bool third_value_is(const vir::Insn &x, uint32_t v) const
+    {
+        return vir::operand_kind_is_value(
+                   vir::opcode_info(x.op).operand_kinds[2]) &&
+               resolve(x.c) == v;
+    }
+
     /* a and b compute the same: the same pure expression, budget bounding the search */
     bool same_expression(uint32_t a, uint32_t b, uint32_t *budget) const
     {
@@ -317,7 +326,8 @@ struct Pass {
             for (uint32_t q = ab; q < ae; q++)
                 for (uint32_t j = 0; j < nm; j++)
                     if (resolve(f->insns[q].a) == m[j] ||
-                        resolve(f->insns[q].b) == m[j])
+                        resolve(f->insns[q].b) == m[j] ||
+                        third_value_is(f->insns[q], m[j]))
                         return cond;
         }
         return v;

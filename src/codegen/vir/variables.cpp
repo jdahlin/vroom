@@ -18,89 +18,14 @@ static uint64_t virbuild_variable_key(uint32_t b, uint32_t var)
     return static_cast<uint64_t>(b) << 32 | var;
 }
 
-/* every entry of the table empty */
-VPRIV void virbuild_variable_table_clear(VirbuildContext *context)
+VPRIV uint32_t *virbuild_variable_find(CodegenContext *e, uint32_t b,
+                                       uint32_t var)
 {
-    if (!++context->variable_generation) { /* (the generations wrapped) */
-        if (context->variable_entry_allocated)
-            memset(context->variable_entries, 0,
-                   context->variable_entry_allocated *
-                       sizeof *context->variable_entries);
-        context->variable_generation = 1;
-    }
-}
-
-VPRIV uint32_t *virbuild_variable_slot(CodegenContext *e, uint32_t b,
-                                       uint32_t var, bool add)
-{
-    VirbuildContext *context = e->vir_builder;
-    uint64_t key = virbuild_variable_key(b, var) + 1;
-
-    if (add && (context->variable_entry_count + 1) * 2 >
-                   context->variable_entry_capacity) {
-        /* the next size, inside the allocation when a larger function left one: the table a
-		 * function probes is as large as it needs, not as the largest one seen needed */
-        uint32_t oc = context->variable_entry_capacity, nc = oc * 2, n = 0;
-        if (!oc)
-            nc = VIRBUILD_VARIABLE_TABLE_INITIAL;
-        auto *live = static_cast<VirbuildVariableEntry *>(
-            malloc((static_cast<size_t>(context->variable_entry_count) + 1) *
-                   sizeof(VirbuildVariableEntry)));
-
-        if (!live)
-            virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
-        for (const auto &variable_entry :
-             common::vspan(context->variable_entries, oc))
-            if (variable_entry.generation == context->variable_generation)
-                live[n++] = variable_entry;
-        if (nc > context->variable_entry_allocated) {
-            free(context->variable_entries);
-            context->variable_entries = static_cast<VirbuildVariableEntry *>(
-                calloc(nc, sizeof *context->variable_entries));
-            if (!context->variable_entries) {
-                context->variable_entry_capacity =
-                    context->variable_entry_allocated = 0;
-                free(live);
-                virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
-            }
-            context->variable_entry_allocated = nc;
-            context->variable_generation = 1;
-        } else {
-            virbuild_variable_table_clear(context);
-        }
-        context->variable_entry_capacity = nc;
-        for (const auto &entry : common::vspan(live, n)) {
-            uint32_t j =
-                static_cast<uint32_t>(entry.key * 0x9e3779b97f4a7c15ull >> 40) &
-                (nc - 1);
-
-            while (context->variable_entries[j].generation ==
-                   context->variable_generation)
-                j = (j + 1) & (nc - 1);
-            context->variable_entries[j] = entry;
-            context->variable_entries[j].generation =
-                context->variable_generation;
-        }
-        free(live);
-    }
-    if (!context->variable_entry_capacity)
+    auto &definitions = e->vir_builder->variable_definitions;
+    auto at = definitions.find(virbuild_variable_key(b, var));
+    if (at == definitions.end())
         return nullptr;
-    for (uint32_t j = static_cast<uint32_t>(key * 0x9e3779b97f4a7c15ull >> 40) &
-                      (context->variable_entry_capacity - 1);
-         ; j = (j + 1) & (context->variable_entry_capacity - 1)) {
-        if (context->variable_entries[j].generation !=
-            context->variable_generation) {
-            if (!add)
-                return nullptr;
-            context->variable_entries[j].key = key;
-            context->variable_entries[j].generation =
-                context->variable_generation;
-            context->variable_entry_count++;
-            return &context->variable_entries[j].value;
-        }
-        if (context->variable_entries[j].key == key)
-            return &context->variable_entries[j].value;
-    }
+    return &at->second;
 }
 
 VPRIV void virbuild_variable_write(CodegenContext *e, uint32_t var, uint32_t b,
@@ -108,7 +33,8 @@ VPRIV void virbuild_variable_write(CodegenContext *e, uint32_t var, uint32_t b,
 {
     /* (the block writes a variable: not empty, whatever its instructions) */
     e->vir_builder->f.blocks[b].pad |= VIRBUILD_BLOCK_WRITES;
-    *virbuild_variable_slot(e, b, var, true) = v;
+    e->vir_builder->variable_definitions.insert_or_assign(
+        virbuild_variable_key(b, var), v);
 }
 
 /* the type a read of type ty is made with: the walker's writes of an int may be wider */
@@ -170,7 +96,7 @@ VPRIV uint32_t virbuild_variable_read(CodegenContext *e, uint32_t var,
                                       uint32_t b, vir::Type ty)
 {
     VirbuildContext *context = e->vir_builder;
-    uint32_t *d = virbuild_variable_slot(e, b, var, false);
+    uint32_t *d = virbuild_variable_find(e, b, var);
 
     if (d)
         return *d;
@@ -179,11 +105,8 @@ VPRIV uint32_t virbuild_variable_read(CodegenContext *e, uint32_t var,
     uint32_t slot = virbuild_slot_private(e, bytes);
     uint32_t v = virbuild_slot_load(e, b, slot, type);
 
-    context->joins = static_cast<VirbuildJoin *>(common::vector_reserve(
-        context->joins, &context->join_capacity, context->join_count + 1,
-        sizeof *context->joins));
-    context->joins[context->join_count++] = {
-        .block = b, .var = var, .slot = slot, .type = type};
+    context->joins.push_back(
+        {.block = b, .var = var, .slot = slot, .type = type});
     virbuild_variable_write(e, var, b, v);
     return v;
 }
@@ -201,8 +124,8 @@ static void virbuild_joins_find(CodegenContext *e)
     uint32_t *work = visited + blocks;
 
     memset(visited, 0, 4 * blocks);
-    context->store_count = 0;
-    for (uint32_t i = 0; i < context->join_count; i++) {
+    context->stores.clear();
+    for (uint32_t i = 0; i < context->joins.size(); i++) {
         VirbuildJoin join = context->joins[i];
         uint32_t n = 0, b = join.block;
 
@@ -221,21 +144,16 @@ static void virbuild_joins_find(CodegenContext *e)
             b = VIRBUILD_BLOCK_NONE;
             while (n && b == VIRBUILD_BLOCK_NONE) {
                 uint32_t q = work[--n];
-                const uint32_t *d =
-                    virbuild_variable_slot(e, q, join.var, false);
+                const uint32_t *d = virbuild_variable_find(e, q, join.var);
 
                 if (!d) {
                     b = q;
                     continue;
                 }
-                context->stores =
-                    static_cast<VirbuildStore *>(common::vector_reserve(
-                        context->stores, &context->store_capacity,
-                        context->store_count + 1, sizeof *context->stores));
-                context->stores[context->store_count++] = {.block = q,
-                                                           .value = *d,
-                                                           .slot = join.slot,
-                                                           .type = join.type};
+                context->stores.push_back({.block = q,
+                                           .value = *d,
+                                           .slot = join.slot,
+                                           .type = join.type});
             }
             if (b == VIRBUILD_BLOCK_NONE)
                 break;
@@ -251,9 +169,9 @@ VPRIV bool virbuild_joins_store(CodegenContext *e)
     vir::Function *f = &context->f;
 
     virbuild_joins_find(e);
-    if (!context->store_count)
+    if (context->stores.empty())
         return true;
-    std::sort(context->stores, context->stores + context->store_count,
+    std::sort(context->stores.begin(), context->stores.end(),
               [](const VirbuildStore &x, const VirbuildStore &y) {
                   if (x.block != y.block)
                       return x.block < y.block;
@@ -262,7 +180,7 @@ VPRIV bool virbuild_joins_store(CodegenContext *e)
     vir::Editor editor(f);
 
     context->editor = &editor;
-    for (uint32_t i = 0; i < context->store_count;) {
+    for (uint32_t i = 0; i < context->stores.size();) {
         uint32_t q = context->stores[i].block;
         uint32_t first = f->blocks[q].first,
                  last = first + f->blocks[q].insn_count - 1;
@@ -272,7 +190,8 @@ VPRIV bool virbuild_joins_store(CodegenContext *e)
             if (!vir::opcode_is_constant(f->insns[v].op))
                 editor.copy(v);
         context->edit_at = last;
-        for (; i < context->store_count && context->stores[i].block == q; i++) {
+        for (; i < context->stores.size() && context->stores[i].block == q;
+             i++) {
             const VirbuildStore &s = context->stores[i];
 
             virbuild_slot_store(

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [temp.pre]: template-declarations sema2 analyses: function and variable
    templates, their redeclarations and default template-arguments */
 template <class T> int f();

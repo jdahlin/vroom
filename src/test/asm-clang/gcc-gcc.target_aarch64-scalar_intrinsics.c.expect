@@ -1,4 +1,4 @@
 gcc: accept
 vcc: reject
 verdict: we-reject
-error: 'arm_neon.h' file not found
+error: call to undeclared function 'vaddd_u64'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]

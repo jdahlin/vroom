@@ -1,8 +1,6 @@
 /*
- * claims.cpp: what analysis decided, a line each, in the rows of the old
- * analysis's -fcxx-dump outputs (dump/analysis.cpp, dump/type-claims.h), so
- * that `vtest sema2-claims` can compare the two (doc/PLAN-sema2-migration.md,
- * "Verification").  Written after a refusal too: the declarations analysed
+ * claims.cpp: what analysis decided, a line each: -fcxx-dump=
+ * declaration-claims, lookup-claims and layout-claims (dump/dump.h).  Written after a refusal too: the declarations analysed
  * have their claims.  What no row can say (a class's type by name, a
  * template's pattern) has none.
  */
@@ -75,6 +73,12 @@ bool write_unqualified(Type type, common::Buffer *out)
     FundamentalType which = type.fundamental_type();
     if (which == FundamentalType::None)
         return false;
+    if (is_bit_int(which)) {
+        if (bit_int_is_unsigned(which))
+            print(out, "unsigned ");
+        print(out, "_BitInt(", bit_int_width(which), ")");
+        return true;
+    }
     print(out, fundamental_type_name(which));
     return true;
 }
@@ -99,8 +103,8 @@ bool write_type(Type type, common::Buffer *out)
         print(out, "::vcc_claim::const_<");
     if (cv.volatile_)
         print(out, "::vcc_claim::volatile_<");
-    /* (the claims have no spelling of __unaligned) */
-    if (cv.unaligned_)
+    /* (the claims have no spelling of __unaligned and address_space) */
+    if (cv.unaligned_ || cv.space)
         return false;
     if (cv.restrict_)
         print(out, "::vcc_claim::restrict_<");
@@ -272,7 +276,7 @@ void Context::write_declaration_claims(common::Buffer *out)
             if (variable->is_defined() && array && !array->has_bound())
                 continue;
         } else if (auto function = d.as_function()) {
-            if (function->is_noreturn() ||
+            if (function->is_noreturn() || function->is_refused() ||
                 function->parameters().exception_state() !=
                     ExceptionState::Known)
                 continue;
@@ -353,8 +357,13 @@ void Context::write_layout_claims(common::Buffer *out)
         print(out, "\t", static_cast<unsigned long long>(c->size()), "\t",
               static_cast<unsigned long long>(c->data_size()), "\t",
               c->alignment(), "\n");
-        if (c->is_dynamic() && !c->primary_base())
+        bool own_pointer = c->is_dynamic();
+        if (microsoft_layout())
+            own_pointer = c->has_leading_table_pointer();
+        if (own_pointer && !c->primary_base())
             print(out, "vptr\t0\n");
+        if (microsoft_layout() && c->has_virtual_bases())
+            print(out, "vbptr\t", c->base_table_pointer(), "\n");
         /* the old rows' order: the non-virtual direct bases by offset,
            declaration order among equal ones; the members; the virtual
            bases as constructed */
@@ -381,7 +390,7 @@ void Context::write_layout_claims(common::Buffer *out)
                 print(out, "bits\t",
                       static_cast<unsigned long long>(field->offset() * 8 +
                                                       field->bit_shift()),
-                      "\t", unsigned{field->bit_width()}, "\t");
+                      "\t", unsigned{field->declared_bit_width()}, "\t");
             else
                 print(out, "field\t",
                       static_cast<unsigned long long>(field->offset()), "\t");
@@ -391,8 +400,13 @@ void Context::write_layout_claims(common::Buffer *out)
         write_unnamed_claims(*c, unnamed, none_value, out);
         OwnedArray<Class> constructed;
         construction_order(*c, constructed);
-        for (Class v : constructed)
-            write_base_claim(*this, *c->virtual_base(v), out);
+        for (Class v : constructed) {
+            BaseClass base = *c->virtual_base(v);
+            if (base.construction_displacement)
+                print(out, "vtordisp\t",
+                      static_cast<unsigned long long>(base.offset - 4), "\n");
+            write_base_claim(*this, base, out);
+        }
     }
 }
 

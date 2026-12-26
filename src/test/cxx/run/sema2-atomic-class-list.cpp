@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [dcl.init.list]/3.2: an _Atomic(class) is initialized by a list of one
    object of the class or of one derived from it */
 namespace case1

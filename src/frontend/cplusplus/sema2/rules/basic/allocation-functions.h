@@ -78,6 +78,9 @@ class AllocationRules
                                      bool destroying, Type wanted);
     /* (chosen and usable, not yet instantiated) */
     Analysed<Function> selected(Deallocated of, Location at);
+    /* [impl.clang], Microsoft's ABI: an array's too */
+    void array_for_destructor(Class c, Location at);
+    void declared_destructor_deallocation(Class c);
     Analysed<DestructorDeallocation> for_destructor(Class c, Location at);
     void implicit_declaration(Location at, Name name,
                               CheckedSpan<const Type> parameters);

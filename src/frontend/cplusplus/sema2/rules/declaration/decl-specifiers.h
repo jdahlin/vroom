@@ -10,6 +10,8 @@
 namespace cplusplus::sema2
 {
 
+class DeferredMembers;
+
 /* [dcl.constexpr]: constexpr or consteval, or neither, and where it is
    written */
 struct ConstexprSpecifier {
@@ -25,9 +27,31 @@ struct StorageClassSpecifier {
     SyntaxElement at;
 };
 
+/* [dcl.spec]: what a declaration knows of its decl-specifier-seq before it is
+   read; the type-ids in it start from the defaults */
+struct SpecifiersPlace {
+    /* a typedef-name's alignment, where another than its type's */
+    Optional<AliasAlignment &> alias;
+    /* a parameter's: what GNU's attributes among them ask */
+    Optional<AttributeEffects &> parameter;
+    /* [dcl.spec.auto]/6: what is analysed, where a placeholder is not
+       allowed, in clang's words */
+    const char *without_placeholder = "here";
+    /* [temp.res]/5: in no context where a dependent qualified name is taken
+       for a type */
+    bool needs_typename = false;
+    /* [temp.explicit]/4: of an explicit instantiation */
+    bool explicit_instantiation = false;
+    /* [class.mem]/6: in a class being defined: what waits for the outermost
+       of them to be complete */
+    Optional<DeferredMembers &> deferred;
+};
+
 /* [dcl.spec]: the decl-specifiers that are no type-specifier and that
    analysis has rules for */
 struct DeclSpecifiers {
+    /* the decl-specifier-seq they were read from */
+    SyntaxElement written;
     /* [dcl.typedef] */
     bool typedef_ = false;
     /* [dcl.constexpr] */
@@ -52,6 +76,10 @@ struct DeclSpecifiers {
     /* ... with const or volatile, of no type: ill-formed, in words that
        depend on the declarator */
     bool only_qualifiers = false;
+    /* [impl.clang]: they name a type that no lookup finds, which was
+       reported: a function's definition is analysed as of int, for the errors
+       of the rest of it */
+    bool type_unknown = false;
     /* [dcl.fct.spec]/3: explicit, where it is written */
     SyntaxElement explicit_;
     /* [dcl.fct.spec]/4: explicit ( constant-expression ): false, or
@@ -68,12 +96,18 @@ struct DeclSpecifiers {
        is written, in a declaration that may have it */
     bool thread_allowed = false;
     SyntaxElement thread_;
+    /* [impl.clang]: Microsoft's __declspec(thread), which code may
+       initialize as a thread_local's */
+    bool thread_by_code = false;
     ThreadStorage thread_storage() const;
     /* [diff.cpp17.dcl.dcl]/1: register, in a declaration that may have it
        (clang's register variables, [ext:gnu_asm_labels]) */
     bool register_allowed = false;
     SyntaxElement register_;
     SyntaxElement placeholder;
+    /* [diff.cpp03.dcl.dcl]/1: C++03's storage-class-specifier auto, beside a
+       type-specifier (clang's extension) */
+    SyntaxElement auto_storage;
     /* [dcl.type.auto.deduct]/6: its type-constraint, if any */
     SyntaxElement type_constraint;
     /* ... the type the specifiers name carries the type-constraint (not a

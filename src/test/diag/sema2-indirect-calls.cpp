@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [expr.call]/1 calls through a function pointer that agree with
    no parameter count ([over.match.viable]/2), and a callee that is no
    function or function pointer, as clang diagnoses them */

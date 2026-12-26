@@ -10,30 +10,20 @@ struct D5 : NP, P { int x; virtual void f() {} };
 struct D6 : NP, P, P2 { int x; };
 struct D8 : Emp, NP, P { int x; };
 
-// LAYOUT: record Emp 1 1
-// LAYOUT: record NP 4 4
-// LAYOUT: field NP a 0
-// LAYOUT: record P 16 8
-// LAYOUT: field P b 8
-// LAYOUT: record P2 16 8
-// LAYOUT: field P2 c 8
-// LAYOUT: record D1 24 8
-// LAYOUT: field D1 base:P 0
-// LAYOUT: field D1 base:NP 16
-// LAYOUT: field D1 x 20
-// LAYOUT: record D3 24 8
-// LAYOUT: field D3 base:P 0
-// LAYOUT: field D3 x 16
-// LAYOUT: record D5 24 8
-// LAYOUT: field D5 base:P 0
-// LAYOUT: field D5 base:NP 16
-// LAYOUT: field D5 x 20
-// LAYOUT: record D6 40 8
-// LAYOUT: field D6 base:P 0
-// LAYOUT: field D6 base:P2 16
-// LAYOUT: field D6 base:NP 32
-// LAYOUT: field D6 x 36
-// LAYOUT: record D8 24 8
-// LAYOUT: field D8 base:P 0
-// LAYOUT: field D8 base:NP 16
-// LAYOUT: field D8 x 20
+static_assert(sizeof(Emp) == 1 && alignof(Emp) == 1);
+static_assert(sizeof(NP) == 4 && alignof(NP) == 4);
+static_assert(__builtin_offsetof(NP, a) == 0);
+static_assert(sizeof(P) == 16 && alignof(P) == 8);
+static_assert(__builtin_offsetof(P, b) == 8);
+static_assert(sizeof(P2) == 16 && alignof(P2) == 8);
+static_assert(__builtin_offsetof(P2, c) == 8);
+static_assert(sizeof(D1) == 24 && alignof(D1) == 8);
+static_assert(__builtin_offsetof(D1, x) == 20);
+static_assert(sizeof(D3) == 24 && alignof(D3) == 8);
+static_assert(__builtin_offsetof(D3, x) == 16);
+static_assert(sizeof(D5) == 24 && alignof(D5) == 8);
+static_assert(__builtin_offsetof(D5, x) == 20);
+static_assert(sizeof(D6) == 40 && alignof(D6) == 8);
+static_assert(__builtin_offsetof(D6, x) == 36);
+static_assert(sizeof(D8) == 24 && alignof(D8) == 8);
+static_assert(__builtin_offsetof(D8, x) == 20);

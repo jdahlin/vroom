@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.type.cv], [basic.type.qualifier]: what a cv-qualified type may
    not do */
 const int a;                  /* [dcl.init]/7 */

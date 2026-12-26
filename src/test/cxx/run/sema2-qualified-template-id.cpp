@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.arg.explicit]: a qualified template-id called, with arguments and
    with none, in a template too */
 namespace n

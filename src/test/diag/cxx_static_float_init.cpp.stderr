@@ -1,4 +1,0 @@
-cxx_static_float_init.cpp:6:31: warning: an in-class initializer for a static data member of floating-point type is a GNU extension [-Wgnu-static-float-init]
-    6 | struct A { static const float x = 5.0f; };
-      |                               ^
-1 warning generated.

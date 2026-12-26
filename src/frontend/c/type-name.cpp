@@ -337,8 +337,9 @@ CC_PRIVATE const char *tyname(cc::Context *c, cc::AstQualifiedType t)
     return o->p;
 }
 
-const char *type_diagnostic_name(cc::Context *c, cc::AstQualifiedType t)
+const char *type_diagnostic_name(cc::Unit *unit, cc::AstQualifiedType t)
 {
+    cc::Context *c = cc::context_of(unit);
     return cc::tyname(c, t);
 }
 

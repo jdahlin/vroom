@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [except.spec] noexcept-specifiers as part of the function type
    ([dcl.fct]/8, mangled Do), the conversion of a pointer to a noexcept
    function to a pointer to a function ([conv.fctptr]) and noexcept(e)

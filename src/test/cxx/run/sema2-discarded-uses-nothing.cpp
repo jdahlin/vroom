@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [basic.def.odr]/2, [stmt.if]/2: an expression in a discarded statement outside a template odr-uses nothing: no definition is instantiated for it */
 template <class T> int only_char(T t)
 {

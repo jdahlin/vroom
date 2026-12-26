@@ -6,6 +6,7 @@
  * aggregate-initialization.cpp's.
  */
 #include "initialization.h"
+#include "../template/implied-checks.h"
 #include "../template/class-deduction.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
@@ -57,18 +58,21 @@ Analysed<uint32_t> InitializationRules::designator_index(SyntaxElement written)
 }
 
 Analysed<Expression>
-InitializationRules::designated_clause(SyntaxElement designation,
+InitializationRules::designated_clause(syntax::ListClause written,
                                        Expression clause)
 {
     ScratchFrame<syntax::DesignatorParts> parts(context.scratch);
-    syntax::list_designators(designation, &parts);
+    syntax::list_designators(written.designation, &parts);
     /* [ext:gnu_designated_initializers]: `.a[1].b = x` is the clause of the
        element `.a` designates, itself designated by `[1]`, and so on */
     Expression designated = clause;
+    bool braces = written.direct;
     for (uint32_t k = parts.size(); k > 0; k--) {
-        auto made = designated_part(designation, parts[k - 1], designated);
+        auto made = designated_part(written.designation, parts[k - 1],
+                                    designated, braces);
         if (!made)
             return made;
+        braces = false;
         designated = *made;
     }
     return designated;
@@ -78,9 +82,9 @@ InitializationRules::designated_clause(SyntaxElement designation,
 Analysed<Expression>
 InitializationRules::designated_part(SyntaxElement designation,
                                      const syntax::DesignatorParts &one,
-                                     Expression clause)
+                                     Expression clause, bool braces)
 {
-    DesignatedElement element{.member = Name(0)};
+    DesignatedElement element{.member = Name(0), .direct = braces};
     if (one.identifier) {
         element.member = context.name(one.identifier);
         return new (context) DesignatedNode(designation, clause, element);
@@ -151,14 +155,18 @@ Analysed<Expression> InitializationRules::braced_list(BracedInitList list)
     ScratchFrame<Expression> clauses(context.scratch);
     /* the clauses are independent of each other */
     Failures failures;
+    ExpansionChecks checks(context);
     for (syntax::ListClause one : written) {
+        checks.begin();
         auto value = clause(one.item);
         /* [temp.variadic]/5 */
-        if (value && one.expansion)
+        if (value && one.expansion) {
+            checks.expanded(one.expansion, *value);
             value =
                 ExpressionRules(context).pack_expansion(one.expansion, *value);
+        }
         if (value && one.designation)
-            value = designated_clause(one.designation, *value);
+            value = designated_clause(one, *value);
         if (value) {
             clauses.append(*value);
             continue;
@@ -229,24 +237,35 @@ bool InitializationRules::is_initializer_list(Template of) const
     return false;
 }
 
+void InitializationRules::written_object(Expression made)
+{
+    if (!initializer_list_element(made.type()))
+        context.mark_written_object(made);
+}
+
 /* [temp.dep.expr]: a list-initialization made at instantiation; the current
-   instantiation's too where it cannot be made yet, incomplete or a default
-   member initializer of its still to be written */
+   instantiation's too where it cannot be made yet, incomplete, a default
+   member initializer of its still to be written or of a dependent base, whose
+   constructors it may inherit */
 bool InitializationRules::list_awaits_instantiation(Type destination,
                                                     Expression list)
 {
     auto later = destination.as_class();
-    bool by_constructor = false;
-    if (later && !destination.is_dependent() && destination.is_complete() &&
-        !later->is_aggregate())
+    /* (by a constructor of the class, or a conversion function to another
+       type) */
+    bool by_conversion = false;
+    bool constructed = later && !destination.is_dependent() &&
+                       destination.is_complete() && !later->is_aggregate();
+    if (!later || constructed)
         for (Expression clause : list.arguments())
-            by_constructor = by_constructor ||
-                             ExpressionRules(context).converts_at_instantiation(
-                                 clause.type(), destination);
-    return destination.is_dependent() || by_constructor ||
+            by_conversion = by_conversion ||
+                            ExpressionRules(context).converts_at_instantiation(
+                                clause.type(), destination);
+    return destination.is_dependent() || by_conversion ||
            list.is_type_dependent() ||
            (later && Declaration(*later).is_pattern() &&
-            (!destination.is_complete() || awaits_initializer(*later)));
+            (!destination.is_complete() || awaits_initializer(*later) ||
+             later->dependent_base_count() != 0));
 }
 
 Expression InitializationRules::dependent_list(Type destination,
@@ -286,7 +305,13 @@ Analysed<Expression> InitializationRules::aggregate_list_initialize(
             Restore<bool> directly(direct, true);
             return construct(entity.written, list.where(), c, one);
         }
-        return copy_initialize(destination, *single);
+        auto made = copy_initialize(destination, *single);
+        /* ([impl.clang]: {b ? T{x} : T{y}} is as T{b ? T{x} : T{y}}, and
+           {T(x)} as T{T(x)}) */
+        if (made && (made->kind() == ExpressionKind::Conditional ||
+                     made->kind() == ExpressionKind::Aggregate))
+            written_object(*made);
+        return made;
     }
     /* (a library's initializer_list that is an aggregate: [impl.clang]
        /3.6 all the same) */

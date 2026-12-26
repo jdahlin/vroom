@@ -34,14 +34,18 @@ CandidateFunctions::of(Template t,
                        CheckedSpan<const TemplateArgument> specified)
 {
     ScratchFrame<Expression> all(context.scratch);
-    return templates.call_candidate(t, matched(t, all), specified);
+    Diagnostics::Question deduction(context);
+    return deduction.settled(
+        templates.call_candidate(t, matched(t, all), specified));
 }
 
 Analysed<Optional<Function>> CandidateFunctions::of_written(
     Template t, CheckedSpan<const TemplateArgument> written, Location at)
 {
     ScratchFrame<Expression> all(context.scratch);
-    return templates.written_candidate(t, matched(t, all), written, at);
+    Diagnostics::Question deduction(context);
+    return deduction.settled(
+        templates.written_candidate(t, matched(t, all), written, at));
 }
 
 Checked CandidateFunctions::consider(OverloadResolution &resolution,

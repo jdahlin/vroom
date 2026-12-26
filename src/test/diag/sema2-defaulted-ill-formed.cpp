@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [dcl.fct.def.default] a defaulted default constructor that the
    implicit one's rules delete, used; clang's errors and notes (not yet
    its -Wdefaulted-function-deleted at the declaration) */

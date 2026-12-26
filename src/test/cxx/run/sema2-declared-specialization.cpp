@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.expl.spec]: explicit specializations declared without a
    definition, one defined later */
 template<class T> struct S { static int of() { return 1; } };

@@ -1,0 +1,8 @@
+vtest-expect exit=0
+void V<int, char>::swap(V<T, A> &) [T = int, A = char]
+void Z<int, char>::swap(Z<U, B> &) [U = int, B = char]
+void W<int, 3>::swap(W<T, value-parameter-0-1> &) [T = int]
+void Y<int, char>::swap(Y<type-parameter-0-0, type-parameter-0-1...> &)
+void Out<int>::In<L>::f(In<template-parameter-1-0> *, Out<T> *) [T = int]
+void paren(int *, char)
+int *M::member(int) const

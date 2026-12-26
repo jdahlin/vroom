@@ -57,11 +57,10 @@ bool parser_ignores(const char *name, size_t length)
 } // namespace
 
 /* [impl.clang] an annotate attribute whose arguments have a rule to be asked:
-   its string alone or with literals, each a constant expression, has none
-   (the old analysis asks none) */
+   its string alone or with literals, each a constant expression, has none */
 bool Parser::at_annotation(unsigned ahead, std::string_view name)
 {
-    if (!tokens.files.behavior.sema2 || name != "annotate")
+    if (name != "annotate")
         return false;
     if (!at(PreprocessingOpOrPunc::LeftParenthesis, ahead + 1))
         return true;
@@ -75,8 +74,6 @@ bool Parser::at_annotation(unsigned ahead, std::string_view name)
 
 bool Parser::at_annotation(unsigned ahead)
 {
-    if (!tokens.files.behavior.sema2)
-        return false;
     OwnedBuffer spelling;
     tokens.spelling(position + ahead, spelling.get());
     const char *name = {};
@@ -89,8 +86,7 @@ bool Parser::at_annotation(unsigned ahead)
    which name declarations */
 bool Parser::at_named_lock(unsigned ahead, std::string_view name)
 {
-    if (!tokens.files.behavior.sema2 ||
-        !at(PreprocessingOpOrPunc::LeftParenthesis, ahead + 1) ||
+    if (!at(PreprocessingOpOrPunc::LeftParenthesis, ahead + 1) ||
         at(PreprocessingOpOrPunc::RightParenthesis, ahead + 2))
         return false;
     return name != "capability" && name != "lockable" &&

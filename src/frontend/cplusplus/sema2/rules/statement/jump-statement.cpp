@@ -15,6 +15,7 @@
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "../declaration/placeholder-deduction.h"
 
 namespace cplusplus::sema2
 {
@@ -25,6 +26,13 @@ Analysed<Statement> StatementRules::jump_statement(syntax::Jump written)
     case StandardKeyword::Return: {
         auto made = return_statement(written);
         context.return_refused = context.return_refused || !made;
+        /* ([impl.clang]: one of an undeclared name alone is none, another
+           with an error in its operand is kept) */
+        SyntaxElement operand = syntax::return_operand(written);
+        bool none = made.diagnosed() && operand && context.undeclared &&
+                    syntax::is_one_token(operand) &&
+                    *context.undeclared == context.location(operand);
+        context.return_accepted = context.return_accepted || !none;
         return made;
     }
     case StandardKeyword::Break:
@@ -38,6 +46,23 @@ Analysed<Statement> StatementRules::jump_statement(syntax::Jump written)
     }
 }
 
+static Analysed<Expression> returned_operand(Context &context,
+                                             SyntaxElement operand)
+{
+    /* [ext:microsoft_calling_convention]: a cast to a __ptr32 pointer may be
+       returned, as <basetsd.h> does in PtrToPtr32 */
+    auto returns = context.enclosing_return_type();
+    if (returns && returns->is_narrow_pointer()) {
+        SyntaxElement cast = operand;
+        while (!cast.is_token() && ParenthesizedOrThis::accepts(cast.kind()) &&
+               ParenthesizedOrThis(cast).parenthesized())
+            cast = ParenthesizedOrThis(cast).parenthesized().expression();
+        if (!cast.is_token() && CastNotation::accepts(cast.kind()))
+            return ExpressionRules(context).unconverted_operand(operand);
+    }
+    return InitializationRules(context).clause(operand);
+}
+
 /* [stmt.return]/2: "The expr-or-braced-init-list of a return statement is
    called its operand." */
 Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
@@ -48,18 +73,14 @@ Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
         return context.ill_formed(written, "except.handle",
                                   "return in the catch of a function try "
                                   "block of a constructor is illegal");
-    /* [stmt.return.coroutine]/1: "A coroutine shall not enclose a return
-       statement ([stmt.return])." */
-    if (context.coroutine.promise || context.coroutine.templated)
-        return context.ill_formed(written, "stmt.return.coroutine",
-                                  "return statement not allowed in "
-                                  "coroutine; did you mean 'co_return'?");
+    /* (reported once the body is known to be a coroutine's or not,
+       CoroutineRules::finish) */
     if (!context.coroutine.returns)
         context.coroutine.returns = context.location(written);
     uint32_t binaries = context.binary_count();
     Optional<Expression> value;
     if (operand) {
-        auto analysed = InitializationRules(context).clause(operand);
+        auto analysed = returned_operand(context, operand);
         if (!analysed)
             return analysed.failure();
         if (Checked checked =
@@ -103,7 +124,7 @@ StatementRules::returned(Location at, Optional<Expression> value, bool checked)
                                           "initializer list");
             return new (context) ReturnNode(at, value);
         }
-        auto deduced = DeclarationRules(context).deduce_return(*f, at, value);
+        auto deduced = PlaceholderRules(context).deduce_return(*f, at, value);
         if (!deduced)
             return deduced.failure();
         returns = *deduced;
@@ -122,6 +143,9 @@ StatementRules::returned(Location at, Optional<Expression> value, bool checked)
         (!value || (value->type().is_void() &&
                     value->kind() != ExpressionKind::BracedList)))
         return new (context) ReturnNode(at, value);
+    if (auto within = context.enclosing_function();
+        !value && within && within->constexpr_kind() != ConstexprKind::None)
+        Function(*within).mark_diagnosed_body(context);
     if (!value)
         return context.ill_formed(at, "stmt.return",
                                   "a return statement without an operand "
@@ -151,8 +175,10 @@ StatementRules::returned(Location at, Optional<Expression> value, bool checked)
                                   "function that returns void");
     /* "the return statement initializes the returned object by
        copy-initialization ([dcl.init]) from the operand." */
-    InitializationRules initialization(
-        context, {.kind = InitializedEntity::Kind::Return, .written = {}});
+    InitializationRules initialization(context,
+                                       {.kind = InitializedEntity::Kind::Return,
+                                        .written = {},
+                                        .returned = returns.as_class()});
     auto result = initialization.returned_value(returns, *value);
     if (!result)
         return result.failure();

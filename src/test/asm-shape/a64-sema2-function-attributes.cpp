@@ -9,7 +9,7 @@
  *
  * TARGET: aarch64-linux-gnu
  * LEVEL: -O2
- * FLAGS: -std=c++20 -fsema2 -fstack-protector-strong
+ * FLAGS: -std=c++20  -fstack-protector-strong
  * MATCH: _Z13calls_inlinedv: mov\tx0, #0x1
  * MATCH: _Z14calls_noinlinev: (bl|b)\t.*_Z10not_inlinev
  * MATCH: _Z11calls_noipav: (bl|b)\t.*_Z7not_ipav

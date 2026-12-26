@@ -7,6 +7,7 @@
  */
 #include <stdio.h>
 
+#include "common/bytes.h"
 #include "frontend/pp/pp.h"
 #include "port/memory.h"
 #include "port/path.h"
@@ -91,7 +92,7 @@ bool SourceFile::open(const char *path)
 bool SourceFile::map(int fd, size_t length)
 {
     size_t page = port::page_size();
-    size_t all = (length + source_file_padding + page - 1) / page * page;
+    size_t all = valign_up(length + source_file_padding, page);
     /* the whole range in zero pages, then the file over its front */
     const void *at = port::file_map_padded(fd, length, all);
     if (!at)
@@ -291,6 +292,7 @@ void SourceFiles::share_from(const SourceFiles &base)
     pack_pragma = base.pack_pragma;
     ms_struct_pragma = base.ms_struct_pragma;
     other_layout_pragma = base.other_layout_pragma;
+    displacement_stack.clone_from(base.displacement_stack);
     pack_stack.clone_from(base.pack_stack);
     pack_labels.clone_from(base.pack_labels);
     pack_label_names.clear();

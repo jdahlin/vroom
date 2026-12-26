@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.stc]: storage classes sema2 analyses: static and extern functions
    and variables, their redeclarations, static locals, mutable members */
 static int f();

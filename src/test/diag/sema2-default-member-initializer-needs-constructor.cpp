@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [class.mem]/10: a default member initializer that needs the implicit
    default constructor of its class, or itself in an unevaluated operand */
 struct Plain {

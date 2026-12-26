@@ -44,16 +44,18 @@ The layout follows PostgreSQL's: generic code in the component directories, code
 - `common/`: the shared library, portable C (headers in `include/common/`;
   `include/common/common.h` is its overview and invariants; unit tests in
   `test/common/`, `vtest --tests -R unit-common`).  One failure path (`fail.h`:
-  `vjob_fail`, `vout_of_memory`, `VBUG`); regions (`region.h`), the byte
-  buffer `vbuffer` (`buffer.h`) and the emitter's text buffer
-  (`text-buffer.h`), growable arrays (`vector.h`), tail-merged string tables
-  (`string-table.h`: ELF, COFF and PE), `string-index.h` and the
-  string hash (`hash.h`), the identifier table (`intern.cpp`), `bytes.h`,
+  `vjob_fail`, `vout_of_memory`, `VBUG`); regions over reserved
+  address space (`region.h`), arenas (`block-arena.h`), the byte buffer
+  `vbuffer` (`buffer.h`) and the emitter's text buffer
+  (`text-buffer.h`), growable arrays (`vector.h`; `owned-array.h`, checked and by typed indexes; `stable-array.h`, whose
+  elements never move), tail-merged string tables
+  (`string-table.h`: ELF, COFF and PE), the hash tables
+  (`hash-table.h`, the only ones) and the hashes (`hash.h`), `bytes.h`,
   `leb128.h`, `format.h`, the operations of constant folding
   (`constant-arithmetic.h`, over `softfloat.h`), the ar archive reader (`archive-reader.cpp`), digests (`digest-xxh3.cpp`, `digest-blake3.cpp`,
   `digest-sha256.cpp`), C++ names from their mangling (`itanium-demangle.cpp`), binary128 and x87 soft float (`softfloat.h`),
   `bigint.h`, scoped resources through `cleanup` (`scoped-cleanup.h`:
-  VAUTOFREE, VAUTOCLOSE, VLOCK; not across a longjmp), attributes
+  `AutoFree`, `ScopeExit`; not across a longjmp), attributes
   (`attributes.h`: VUSE, VNONNULL) and overflow-checked bounds for sizes
   read from input files (`checked-arithmetic.h`).  `common_SRC` in the
   CMakeLists.txt; every tool links it.
@@ -65,8 +67,11 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   noprint pass`), job regions kept from one job
   to the next (`job-regions.h`), file mapping, reading and writing (`file.h`), clocks
   (`clock.h`), `std::thread`'s interface without a C++ library (`thread.h`;
-  test `src/test/port/thread-test.cpp`), thread counters (`performance-counters.h`), the stack guard
-  (`stack-guard.h`), CRC32C (`crc32c.h`), `-march=native` on x86
+  test `src/test/port/thread-test.cpp`), thread counters (`performance-counters.h`) and a job's by phase
+  (`phase-times.h`), the stack guard
+  (`stack-guard.h`), locks (`sync.h`: `Lock`, `VLOCK`), the identifier table
+  (`intern.h`), response files (`response-files.h`), what a failure prints
+  and unlocks (`failure.cpp`), CRC32C (`crc32c.h`), `-march=native` on x86
   (`x86native.h`), the shared thread pool and CPU budget (`task.h`,
   `vtask_*`: parallel-for, jobs, blocking regions;
   `-j`/`VCC_JOBS`), Apple PMU counters
@@ -78,8 +83,9 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   `windows.h` and `malloc.h` reach: `x86intrin.h`, `emmintrin.h`,
   `xmmintrin.h`, `mm_malloc.h`) are Windows x64's compiler headers in place
   of clang's resource directory (`-resource-dir=DIR` selects clang's).
-- `diag/`: the diagnostics engine (records, text styles, JSON, SARIF,
-  HTML; ids in `diagnostic-ids.inc`).
+- `diag/`: the diagnostics engine (`include/diag/diag.h`: records, text styles, JSON,
+  SARIF, HTML; ids in `diagnostic-ids.inc`), below the preprocessor, which tells it
+  what a location is (`diag::SourceMap`).
 - `frontend/`: the language side, from bytes to a typed AST
   (`cplusplus/` is C++, `c/` is C, `rust/` a first subset of Rust: `doc/PLAN-rust.md`).
   - `lex/`: SIMD lexer and token cache (`bin/lextest/` drives it).
@@ -129,7 +135,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   of compiler-rt; v++ spawns the vlink beside it).
   One compile job from a clang command line (`job.cpp` calls the
   pieces: `cmdline.cpp`, `searchpath.cpp`, `predef.cpp`, `depfile.cpp`, `output.cpp`, ...;
-  `driver-internal.h`), the declaration cache (`declaration-cache.cpp`), `--explain` pages (`explain.inc`).
+  `driver-internal.h`), `--explain` pages (`explain.inc`).
 - `bin/<prog>/`: one directory per program's main: `v++/` (the driver for parity
   tests), `vasm/`, `lextest/` (with `lexpmc.sh`), `virtest/`,
   `viralloc/`, `vtest/` (the test runner, doc/TESTING.md).
@@ -197,6 +203,8 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   and prototypes the files share; a shared function is `VPRIV` (extern).  Every file
   compiles alone (no unity build: it made the C++ front end one 35 s TU), and each
   module's internal header is precompiled.
+  What code generation is given of a C unit is `cc::Unit`
+  (`include/frontend/c/unit.h`); the parser's `cc::Context` stays in `frontend/c/`.
 - `test/`: the test inputs (`test/vcc/` our regression tests, `diag/`,
   `vir/`, `abi/`, `vas/`, the vendored `gcc-torture/`, `tcc-tests2/`,
   `c90/`, ...; the runtime in `rt/`) and `test/fuzz/` (doc/TESTING.md, "Fuzzing").

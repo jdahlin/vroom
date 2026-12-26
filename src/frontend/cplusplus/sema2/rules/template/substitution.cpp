@@ -319,6 +319,25 @@ Substitution::of_operands(Expression pattern,
                 !complete)
                 return complete.failure();
     }
+    /* [over.match.class.deduct]/1: a call of a static member function of the
+       class that is deduced, chosen once the class is known */
+    if (outside_of && outside_of->named.is_dependent() &&
+        pattern.kind() == ExpressionKind::Call && named &&
+        within_outside(*named)) {
+        auto qualifier = type_outside(*named->scope().owner());
+        if (!qualifier)
+            return qualifier.failure();
+        if (!*qualifier)
+            return invalid_arguments(at);
+        ScratchFrame<Expression> operands(context.scratch);
+        operands.append(new (context) DependentScopeNameNode(
+            at, context.dependent_name_type(**qualifier, named->name()),
+            {.levels = 1}));
+        for (Expression argument : substituted)
+            operands.append(argument);
+        return ExpressionRules(context).made_dependent(
+            at, DependentForm::Call, 0, operands.span(), none_value);
+    }
     if (named) {
         if (Checked found = member_specialization(*named); !found)
             return found.failure();
@@ -454,6 +473,24 @@ static Expression name_like(Context &context, Location at, Expression pattern,
     return new (context) VariableName(at, variable, type);
 }
 
+/* [basic.def.odr]/4: `name`, in a lambda-expression's body, of a variable
+   around it that is usable in constant expressions: an odr-use of it, known
+   once the body is made, captures it */
+Expression Substitution::constant_named(Expression name)
+{
+    auto lambda = context.active_lambda();
+    Variable variable = *name.named().as_variable();
+    if (lambda && context.within.unevaluated == 0)
+        if (auto object = LambdaRules::static_referent(variable))
+            return new (context) VariableName(name.where(), *object);
+    if (lambda && context.within.unevaluated == 0 &&
+        variable.storage_duration() == StorageDuration::Automatic &&
+        !Declaration(lambda->closure).index().precedes(name.named().index()) &&
+        name.named().scope().is_block())
+        context.constant_names.append({.name = name});
+    return name;
+}
+
 /* the variable `pattern` names in the instantiation (none: its operands, of
    which it has none, say what it is) */
 Analysed<Optional<Expression>> Substitution::named(Expression pattern)
@@ -471,13 +508,21 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
                 !defined)
                 return defined.failure();
             return Optional<Expression>(
-                name_like(context, at, pattern, *variable));
+                constant_named(name_like(context, at, pattern, *variable)));
         }
     /* ([temp.inst]: ... of a generic lambda's body, whose call operator is
        instantiated apart from the body around it) */
     if (auto local = from.as_variable())
         if (auto made = enclosing_instance(*local))
-            return Optional<Expression>(name_like(context, at, pattern, *made));
+            return Optional<Expression>(
+                constant_named(name_like(context, at, pattern, *made)));
+    /* (of a function that is no template's: the variable itself) */
+    if (auto local = from.as_variable();
+        local && context.active_lambda() && !from.is_pattern() &&
+        from.scope().is_block() && !(context.within.unevaluated > 0) &&
+        local->is_potentially_constant())
+        return Optional<Expression>(
+            constant_named(name_like(context, at, pattern, *local)));
     /* (one the pattern failed to capture, which its instantiations report
        again as clang's do) */
     if (auto local = from.as_variable();
@@ -495,6 +540,7 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
        constant expression reads) */
     if (auto local = from.as_variable();
         local && !local->type().is_dependent() &&
+        !ExpressionRules::associates_current_instantiation(local->type()) &&
         (context.within.unevaluated > 0 || context.constraint_depth > 0)) {
         bool same = local->storage_duration() == StorageDuration::Automatic &&
                     !local->is_potentially_constant();
@@ -544,6 +590,19 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
     return Optional<Expression>();
 }
 
+/* whether `c` is a specialization whose first arguments are `given` */
+static bool specialized_with(Class c, CheckedSpan<const TemplateArgument> given)
+{
+    auto of = c.specialization();
+    if (!of || given.size() > of->argument_count())
+        return false;
+    uint32_t i = 0;
+    for (const TemplateArgument &one : given)
+        if (!(of->argument(i++) == one))
+            return false;
+    return true;
+}
+
 /* [class.dtor], [expr.prim.id.dtor]: a dependent destructor call, analysed
    again of the substituted object */
 Analysed<Expression> Substitution::destroyed(Expression pattern)
@@ -558,6 +617,14 @@ Analysed<Expression> Substitution::destroyed(Expression pattern)
         unfound && unfound->qualifier.is_placeholder()) {
         auto c = made->type().as_class();
         bool named_it = c && Declaration(*c).name() == unfound->name;
+        if (named_it && unfound->arguments) {
+            ScratchFrame<TemplateArgument> given(context.scratch);
+            auto valid =
+                substituted_written_arguments(*unfound->arguments, given);
+            if (!valid)
+                return valid.failure();
+            named_it = *valid && specialized_with(*c, given.span());
+        }
         if (c && !named_it)
             for (Declaration d : context.lookup_in(c->members(), unfound->name))
                 if (auto alias = d.as_type_alias())
@@ -602,19 +669,41 @@ void Substitution::mark_objects(Expression pattern, Expression made)
     /* (a new-expression destroys no object, and a constructor the class
        declares makes its subobjects where it is defined) */
     bool of_new = new_initializer && *new_initializer == pattern;
-    if (made.is_prvalue())
+    ObjectUse use = ObjectUse::MadeAndDestroyed;
+    if (of_new)
+        use = ObjectUse::Made;
+    /* ([stmt.return]/2: the object a return statement initializes is its
+       caller's, which destroys it) */
+    bool returned =
+        pattern.kind() == ExpressionKind::Dependent &&
+        pattern.dependent_form() == DependentForm::Initialize &&
+        static_cast<InitializedEntity::Kind>(pattern.dependent_operator()) ==
+            InitializedEntity::Kind::Return;
+    if (made.is_prvalue() && !returned)
         if (auto c = made.type().as_class();
             c && !(of_new && c->is_constructed_elsewhere()))
-            context.mark_constructed(*c, at, !of_new);
+            context.mark_constructed(*c, at, use);
     switch (made.kind()) {
+    case ExpressionKind::Construct:
+        if (made.called().is_defaulted() && made.argument_count() == 0)
+            context.mark_default_constructor_used(*made.type().as_class(), at);
+        break;
+    case ExpressionKind::ValueInitialize:
+        if (auto c = made.type().element_type().as_class())
+            context.mark_default_constructor_used(*c, at);
+        break;
     case ExpressionKind::New: {
         /* [expr.new]/24: the destructor is potentially invoked for the
            elements of an array */
         Type allocated = made.type().as_pointer()->pointee();
         bool array = made.new_form().counted || allocated.as_array();
         auto c = allocated.element_type().as_class();
+        if (!array)
+            use = ObjectUse::Made;
         if (c && (array || !c->is_constructed_elsewhere()))
-            context.mark_constructed(*c, at, array);
+            context.mark_constructed(*c, at, use);
+        if (c && !made.object_initializer())
+            context.mark_default_constructor_used(*c, at);
         break;
     }
     case ExpressionKind::Delete: {
@@ -625,13 +714,13 @@ void Substitution::mark_objects(Expression pattern, Expression made)
         if (!pointer || (form.usual.destroying && !form.virtual_))
             break;
         if (auto c = pointer->pointee().element_type().as_class())
-            context.mark_constructed(*c, at);
+            context.mark_constructed(*c, at, ObjectUse::Destroyed);
         break;
     }
     case ExpressionKind::Destroy:
         if (auto c = made.destroyed_type().as_class();
             c && !c->is_pattern() && !c->is_destroyed_elsewhere())
-            context.mark_constructed(*c, at);
+            context.mark_constructed(*c, at, ObjectUse::Destroyed);
         break;
     default:
         break;
@@ -664,9 +753,13 @@ Analysed<Expression> Substitution::expression(Expression pattern)
     /* [ext:microsoft_declspec]: a property used as a value is read */
     if (made && made->kind() == ExpressionKind::Property) {
         ExpressionRules expressions(context);
-        expressions.definition = definition;
-        return expressions.property_read(*made);
+        made = expressions.property_read(*made);
     }
+    if (made)
+        if (Checked known = ExpressionRules::no_narrow_pointer(
+                context, made->where(), *made);
+            !known)
+            return known.failure();
     return made;
 }
 
@@ -871,6 +964,12 @@ SubstitutedByKind Substitution::of_kind(Expression pattern)
         return requires_expression(pattern);
     case ExpressionKind::Requirement:
         VBUG("a requirement substituted apart from its requires-expression");
+    case ExpressionKind::BlockLiteral: {
+        auto closure = expression(pattern.operand());
+        if (!closure)
+            return closure.failure();
+        return LambdaRules(context).block_of(at, *closure);
+    }
     case ExpressionKind::LabelAddress:
         return StatementRules(context).address_of_label(at,
                                                         pattern.label().name());

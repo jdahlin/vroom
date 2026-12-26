@@ -18,6 +18,7 @@
  * the preprocessor compares identifiers by id.
  */
 #include <stdbool.h>
+#include <atomic>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -107,6 +108,14 @@ static inline bool token_is_comparison(int op)
            op == lex::LexTokenEqualEqual || op == lex::LexTokenExclamationEqual;
 }
 
+/* what the characters of an identifier are, where the dialects differ */
+struct IdentifierCharacters {
+    /* U+2202, U+2207 and U+221E: C++'s and C23's, clang's extension */
+    bool mathematical;
+    /* \u and \U: not C89's */
+    bool universal_names;
+};
+
 struct Token {
     uint32_t off; /* byte offset in the file */
     uint32_t len; /* raw length in the file (splices included) */
@@ -128,6 +137,15 @@ struct File {
         fixdep; /* utils/fixdep.cpp's CONFIG_ names in src, set once with __atomic */
     uint64_t dev,
         ino; /* the file's identity (0, 0: unknown): #pragma once, as clang */
+    /* which of these it has, where a dialect lexes it otherwise */
+    IdentifierCharacters dialect_characters;
+    /* when the file was last modified as it was read, in nanoseconds (0:
+       unknown), by which bytes read again are known to be the same */
+    uint64_t modified;
+    /* its bytes were given back and the file is no longer what was read:
+       src is blanks, with the line ends where the caller knows them
+       (file_bytes_need) */
+    bool text_lost;
 };
 
 /* clang's name for a token kind (as in -dump-raw-tokens) */
@@ -143,6 +161,21 @@ size_t scratch_size(size_t size);
 extern thread_local int
     identifiers_not_interned; /* this thread: no interning (ids 0) */
 uint32_t tokenize(const char *src, size_t n, lex::Token *out, void *scratch);
+/* this thread: what the last text tokenized has (File::dialect_characters) */
+extern thread_local IdentifierCharacters dialect_characters;
+
+/* [lex.charset]: the universal-character-name at `s`, the named and the
+   delimited ones too (P2071R2, P2290R3): its length, 0 when there is none,
+   and its character, UINT32_MAX when it names none */
+struct UniversalCharacterName {
+    size_t length = 0;
+    uint32_t code_point = UINT32_MAX;
+};
+UniversalCharacterName universal_character_name(const char *s, size_t n);
+/* the length of the one at `s` that an identifier has, its `first` character
+   or a later one; else 0 */
+size_t identifier_escape_length(const char *s, size_t n, bool first,
+                                IdentifierCharacters allowed);
 
 /* cleaned spelling (splices removed) into buf; returns its length */
 size_t token_spell(const char *src, const lex::Token *t, char *buf);
@@ -163,10 +196,53 @@ const lex::File *file_from_text(const char *path, const char *text,
  * f itself when it has none */
 const lex::File *file_trigraphs_replace(const lex::File *f, bool raw_strings);
 /* C23, C++14: f with tokens that take digit separators (1'000) into their pp-numbers */
-const lex::File *file_digit_separators_join(const lex::File *f);
+const lex::File *file_digit_separators_join(const lex::File *f,
+                                            IdentifierCharacters allowed);
 const lex::File *file_c89_convert(const lex::File *f);
 const lex::File *file_without_digraphs(const lex::File *f);
+/* f with the identifiers of a dialect that has the characters `allowed`; f
+   itself when it has none where that differs.  (Before file_dollars_split,
+   after what lexes the text again) */
+const lex::File *file_identifier_characters(const lex::File *f,
+                                            IdentifierCharacters allowed,
+                                            bool digraphs);
+/* assembler-with-cpp: f with '$' a token of its own, no identifier character;
+ * f itself when it has none in a name or number */
+const lex::File *file_dollars_split(const lex::File *f);
 void cache_flush(); /* only with no lookups in flight */
+/* What the cache holds of every file, its bytes and its tokens, given back
+   to the system; the records of the files stay.  For a process that reads
+   no file again (its one translation unit is preprocessed): a File's src
+   and tok then read as zeroes until file_bytes_need and file_tokens_restore
+   make them again, and so do a macro's body and parameter list
+   (frontend/pp), which nothing restores. */
+void cache_contents_release();
+extern std::atomic<bool> contents_given_back;
+/* f's tokens, lexed again (on any thread) when they were given back; the
+   caller lets no other thread read f->tok meanwhile */
+void file_tokens_restore(const lex::File *f);
+/* f's bytes, read again from its path when they were given back: for
+   text to show, never for a value (a line number, a column), which must
+   not depend on what the file is by then.  False when the file is not the
+   one that was read (gone, another size or time): src is then f->size
+   blanks and f->text_lost is set. */
+bool file_bytes_restore(const lex::File *f, const uint32_t *line_ends,
+                        uint32_t line_end_count);
+/* before f->src is read where the cache's contents may have been given
+   back: after the translation unit is preprocessed.  line_ends: where the
+   lines of f end, for the blank lines of a file that is lost; only the
+   call that finds it lost places them, so what shows text asks with them
+   first (pp::file_text_need, by which a diagnostic gets its file before it
+   quotes or colours a line; the line table's own scan needs none: the
+   tables are made before the bytes go). */
+inline bool file_bytes_need(const lex::File *f,
+                            const uint32_t *line_ends = nullptr,
+                            uint32_t line_end_count = 0)
+{
+    if (contents_given_back.load(std::memory_order_relaxed)) [[unlikely]]
+        return file_bytes_restore(f, line_ends, line_end_count);
+    return true;
+}
 /* The cache epoch: an answer of an older epoch is checked against the file system once before it is used again. */
 uint32_t vcache_epoch();
 /* A new epoch: files may have changed since the last one (a build ran a generator).  Any time, lookups in flight or not.

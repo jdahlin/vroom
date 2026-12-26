@@ -1,4 +1,5 @@
 /* vcc front end: literals: numbers, characters, strings */
+#include "common/format.h"
 #include "port/cpu.h"
 #include <array>
 #include <bit>
@@ -82,7 +83,7 @@ literal_range_warn(cc::Context *c, const pp::Ptok *t, const char *s, size_t k,
     int kd = AST_TYPE_KIND(c, ty);
     bool q = cc::type_is_float128(c, ty);
     const char *lim = nullptr;
-    pp::DiagRecord *d = nullptr;
+    diag::Record *d = nullptr;
 
     if (!big) {
         size_t i = 0;
@@ -131,21 +132,21 @@ literal_range_warn(cc::Context *c, const pp::Ptok *t, const char *s, size_t k,
         lim);
     if (!d)
         return;
-    pp::diag_record_label_add(c->p, d, t->loc, pp::token_end_find(c->p, t->loc),
-                              nullptr);
+    diag::record_label_add(pp::diagnostics(c->p), d, t->loc,
+                           pp::token_end_find(c->p, t->loc), nullptr);
     if (kd == cc::AstTypeLongDouble &&
         !q) { /* a constant binary128 holds: written for Arm Linux */
         U128 v = common::softfloat_parse(s, k);
         unsigned ex = static_cast<unsigned>(v >> 112) & 0x7fff;
 
         if (ex != 0x7fff && v << 1)
-            pp::diag_record_help_set(
-                c->p, d,
-                "'long double' is 'double' on Apple; on Arm "
-                "Linux it has 128 bits, %s",
-                big ? "up to 1.19E+4932" : "down to 6.48E-4966");
+            diag::record_help_set(pp::diagnostics(c->p), d,
+                                  "'long double' is 'double' on Apple; on Arm "
+                                  "Linux it has 128 bits, %s",
+                                  big ? "up to 1.19E+4932"
+                                      : "down to 6.48E-4966");
     }
-    pp::diag_record_emit(c->p, d);
+    diag::record_emit(pp::diagnostics(c->p), d);
 }
 
 static uint32_t literal_number_parse_text(cc::Context *c, const pp::Ptok *t,
@@ -156,7 +157,6 @@ static uint32_t literal_number_parse_text(cc::Context *c, const pp::Ptok *t,
     U128 v = 0;
     bool over = false, over128 = false, u = false, isf = false, wb = false;
     int l = 0;
-    std::array<char, 256> buf;
 
     /* floating? */
     if (n > 1 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
@@ -199,8 +199,6 @@ static uint32_t literal_number_parse_text(cc::Context *c, const pp::Ptok *t,
                                              : cc::AstTypeLongDouble);
         else if (k < n)
             ty = cc::type_basic(cc::AstTypeLongDouble);
-        if (k >= sizeof(buf))
-            k = sizeof(buf) - 1;
         if (cc::type_is_float128(c, ty)) {
             U128 q = common::softfloat_parse_with_precision(
                 s, k, cc::float_precision_bits(c, ty));
@@ -210,11 +208,12 @@ static uint32_t literal_number_parse_text(cc::Context *c, const pp::Ptok *t,
                 cc::literal_range_warn(c, t, s, k, ty, ex == 0x7fff);
             return cc::node_float128_new(c, q, ty, t->loc);
         }
-        memcpy(buf.data(), s, k);
-        buf[k] = 0;
+        char *text = VALLOCA(char, k + 1); /* s is not NUL terminated */
+        memcpy(text, s, k);
+        text[k] = 0;
         d = AST_TYPE_KIND(c, ty) == cc::AstTypeFloat
-                ? static_cast<double>(strtof(buf.data(), nullptr))
-                : strtod(buf.data(), nullptr); /* one rounding */
+                ? static_cast<double>(strtof(text, nullptr))
+                : strtod(text, nullptr); /* one rounding */
         if (isinf(d) || d == 0) [[unlikely]]
             cc::literal_range_warn(c, t, s, k, ty, isinf(d));
         return cc::node_float_new(c, d, ty, t->loc);
@@ -230,18 +229,12 @@ static uint32_t literal_number_parse_text(cc::Context *c, const pp::Ptok *t,
     } else if (s[0] == '0')
         base = 8;
     for (; i < n; i++) {
-        unsigned d = 0;
         char ch = s[i];
 
         if (ch == '\'')
             continue;
-        if (ch >= '0' && ch <= '9')
-            d = static_cast<unsigned>(ch - '0');
-        else if (base == 16 && ch >= 'a' && ch <= 'f')
-            d = static_cast<unsigned>(ch - 'a' + 10);
-        else if (base == 16 && ch >= 'A' && ch <= 'F')
-            d = static_cast<unsigned>(ch - 'A' + 10);
-        else
+        const auto d = static_cast<unsigned>(common::hex_digit_value(ch));
+        if (d > 9 && (base != 16 || d > 15))
             break;
         if (d >= base) {
             const char *selected = nullptr;
@@ -484,15 +477,8 @@ static uint32_t literal_character_parse(cc::Context *c, const char **ps,
         s++;
         v = 0;
         while (reinterpret_cast<const char *>(s) < e &&
-               ((*s >= '0' && *s <= '9') ||
-                ((*s | 32) >= 'a' && (*s | 32) <= 'f'))) {
-            uint32_t selected = 0;
-            if (*s <= '9') {
-                selected = static_cast<uint32_t>(*s - '0');
-            } else {
-                selected = static_cast<uint32_t>((*s | 32) - 'a' + 10);
-            }
-            auto digit = selected;
+               common::hex_digit_value(*s) >= 0) {
+            auto digit = static_cast<uint32_t>(common::hex_digit_value(*s));
 
             overflow |= v > (limit - digit) / 16;
             v = v * 16 + digit;
@@ -524,8 +510,7 @@ static uint32_t literal_character_parse(cc::Context *c, const char **ps,
         v = 0;
         for (int k = 0; k < nd && reinterpret_cast<const char *>(s) < e;
              k++, s++)
-            v = v * 16 + static_cast<uint32_t>(
-                             *s <= '9' ? *s - '0' : (*s | 32) - 'a' + 10);
+            v = v * 16 + static_cast<uint32_t>(common::hex_digit_value(*s));
         *wide_ok = false; /* caller encodes */
         *ps = reinterpret_cast<const char *>(s);
         return v | 0x80000000u; /* marks a code point */
@@ -608,8 +593,9 @@ CC_PRIVATE uint32_t literal_string_parse(cc::Context *c)
 {
     uint32_t loc = cc::tok(c)->loc;
     int kind = lex::LexTokenString;
-    size_t count = 0, cap = 8;
-    pp::Ptok local[8], *tokens = local;
+    common::Owned<
+        common::vector<pp::Ptok, common::InlineAllocator<8 * sizeof(pp::Ptok)>>>
+        tokens;
 
     /* The final prefix applies to every token, even a narrow escape before
 	 * the prefixed token. Save the complete run before decoding; pp's
@@ -617,18 +603,7 @@ CC_PRIVATE uint32_t literal_string_parse(cc::Context *c)
     pp::temporary_hold(c->p, 1);
     while (cc::token_kind_is_string(cc::tok(c)->kind)) {
         pp::Ptok *t = cc::tok(c);
-        if (count == cap) {
-            cap *= 2;
-            auto *more =
-                static_cast<pp::Ptok *>(malloc(cap * sizeof(pp::Ptok)));
-            if (!more)
-                cc::report_fatal(c, loc, "out of memory");
-            memcpy(more, tokens, count * sizeof(*more));
-            if (tokens != local)
-                free(tokens);
-            tokens = more;
-        }
-        tokens[count++] = *t;
+        tokens.push_back(*t);
         if (t->kind != lex::LexTokenString) {
             if (kind != lex::LexTokenString && kind != t->kind)
                 cc::report_error(c, t->loc,
@@ -639,11 +614,10 @@ CC_PRIVATE uint32_t literal_string_parse(cc::Context *c)
         }
         cc::next(c);
     }
-    uint32_t r = cc::literal_string_build(c, common::vspan(tokens, count), loc);
+    uint32_t r = cc::literal_string_build(
+        c, common::vspan(tokens.data(), tokens.size()), loc);
 
     pp::temporary_hold(c->p, 0);
-    if (tokens != local)
-        free(tokens);
     return r;
 }
 
@@ -670,6 +644,7 @@ CC_PRIVATE uint32_t literal_string_build(
             s = pp::token_spell(
                 t, tmp = static_cast<char *>(malloc(t->len + 1)), &sl);
         e = s + sl - 1;
+        const char *spelling = s; /* t->s, or its copy without the splices */
         /* each source byte gives at most 4 bytes */
         if (buf + n + sl * 4 + 16 > c->hend) [[unlikely]] {
             cc::report_fatal(
@@ -680,7 +655,7 @@ CC_PRIVATE uint32_t literal_string_build(
 
         while (*s != '"')
             s++;
-        if (s > t->s && s[-1] == 'R') {
+        if (s > spelling && s[-1] == 'R') {
             /* a raw string: R"delim( chars )delim", no escapes; each byte as it is (narrow) or as
                UTF-8's code point (wide) */
             const char *open = static_cast<const char *>(

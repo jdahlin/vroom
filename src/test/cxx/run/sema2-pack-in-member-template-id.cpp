@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.variadic]/5: a pack named only by the template arguments of a
    member's template-id is one the expansion expands */
 template <int... I> struct Sequence {};

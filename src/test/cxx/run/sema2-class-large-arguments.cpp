@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [abi:calls]: a class over 64 bytes is passed and returned in memory on
    every target, decided by its size before its fields are expanded (one
    of 100000 bytes is classified in constant time,

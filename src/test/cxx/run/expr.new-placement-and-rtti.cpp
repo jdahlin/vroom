@@ -1,5 +1,5 @@
 /* cxx-run-requires: os!=windows */
-/* (sema2 refuses a try-block for the Microsoft ABI; __dynamic_cast is the Itanium run time's) */
+/* (its std::type_info and std::bad_cast are the Itanium run time's) */
 //% flags -fexceptions
 /* [expr.new], [expr.delete], [expr.typeid], [expr.dynamic.cast]: class and
    placement allocation functions with their deallocation when a constructor

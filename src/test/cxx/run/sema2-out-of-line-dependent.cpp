@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.mem.func]/1, [temp.over.link]/5: a member defined outside its class
 // template whose parameters' types have dependent expressions, written again
 // there: a non-type argument, an array bound, a decltype

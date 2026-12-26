@@ -10,16 +10,16 @@ namespace
 {
 
 struct Lines {
-    Array<const char *> start;
-    Array<int> length; /* without the newline */
+    common::vector<const char *> start;
+    common::vector<int> length; /* without the newline */
 };
 
 void split(const char *text, Lines *out)
 {
     for (const char *at = text; *at;) {
         int n = static_cast<int>(strcspn(at, "\n"));
-        out->start.add() = at;
-        out->length.add() = n;
+        out->start.push_back(at);
+        out->length.push_back(n);
         at += n;
         if (*at == '\n')
             at++;
@@ -37,19 +37,20 @@ bool marked(const Lines &l, int i)
     return l.length[i] > 0 && (l.start[i][0] == '-' || l.start[i][0] == '+');
 }
 
-void append(Array<char> *out, char marker, const char *text, int length)
+void append(common::vector<char> *out, char marker, const char *text,
+            int length)
 {
     if (marker)
-        out->add() = marker;
+        out->push_back(marker);
     for (int k = 0; k < length; k++)
-        out->add() = text[k];
-    out->add() = '\n';
+        out->push_back(text[k]);
+    out->push_back('\n');
 }
 
-char *finish(Array<char> *out)
+char *finish(common::vector<char> *out)
 {
-    out->add() = 0;
-    return out->v;
+    out->push_back(0);
+    return out->data();
 }
 
 } // namespace
@@ -84,18 +85,19 @@ bool vir_diff_make(const char *input, const char *expected, char **diff,
     Lines a, b;
     split(input, &a);
     split(expected, &b);
-    for (int i = 0; i < a.start.n; i++)
+    for (int i = 0; i < std::ssize(a.start); i++)
         if (marked(a, i)) {
             *error = text_format("input line %d starts with a marker", i + 1);
             return false;
         }
-    for (int j = 0; j < b.start.n; j++)
+    for (int j = 0; j < std::ssize(b.start); j++)
         if (marked(b, j)) {
             *error =
                 text_format("expected line %d starts with a marker", j + 1);
             return false;
         }
-    const int n = a.start.n, m = b.start.n;
+    const int n = static_cast<int>(a.start.size()),
+              m = static_cast<int>(b.start.size());
     /* the longest common subsequence, suffix lengths */
     int *lcs = static_cast<int *>(
         calloc(static_cast<size_t>((n + 1) * (m + 1)), sizeof(int)));
@@ -107,7 +109,7 @@ bool vir_diff_make(const char *input, const char *expected, char **diff,
             else
                 at(i, j) = std::max(at(i + 1, j), at(i, j + 1));
         }
-    Array<char> out;
+    common::vector<char> out;
     int i = 0, j = 0;
     while (i < n || j < m) {
         if (i < n && j < m && same(a, i, b, j)) {
@@ -132,8 +134,8 @@ bool vir_diff_project(const char *diff, char **input, char **expected,
 {
     Lines l;
     split(diff, &l);
-    Array<char> in, ex;
-    for (int i = 0; i < l.start.n; i++) {
+    common::vector<char> in, ex;
+    for (int i = 0; i < std::ssize(l.start); i++) {
         const char *s = l.start[i];
         const int n = l.length[i];
         if (n > 0 && s[0] == '-')
@@ -145,7 +147,7 @@ bool vir_diff_project(const char *diff, char **input, char **expected,
             append(&ex, 0, s, n);
         }
     }
-    if (!l.start.n) {
+    if (l.start.empty()) {
         *error = text_dup("empty diff");
         return false;
     }

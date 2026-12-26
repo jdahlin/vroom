@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* [dcl.fct.default]/4, [temp.inst]: functions a template's body declares, their
    default arguments made with each instantiation and distinct from those of
    other scopes; calls of them overloaded by the instantiation's types */

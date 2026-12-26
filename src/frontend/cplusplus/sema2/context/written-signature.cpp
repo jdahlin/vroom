@@ -8,7 +8,6 @@
  * followed.
  */
 #include "written-signature.h"
-#include "frontend/cplusplus/syntax-parts.h"
 
 namespace cplusplus::sema2
 {
@@ -18,6 +17,13 @@ static void spelled(Context &context, TokenIndex t, OwnedBuffer &out)
 {
     out.get()->n = 0;
     context.spelling(SyntaxElement::from_token(t), out.get());
+}
+
+/* a node's children in a list, for a walk that looks behind or ahead */
+static void listed_elements(SyntaxElement node, OwnedArray<SyntaxElement> &out)
+{
+    for (SyntaxElement part : node.elements())
+        out.append(part);
 }
 
 static bool token_is(Context &context, TokenIndex t, const char *text)
@@ -78,24 +84,155 @@ static void join_element(Context &context, SyntaxElement e, DiagnosticText &out)
         join_token(context, t, out);
 }
 
+/* [impl.clang] a template-parameter without a name, by its place:
+   "type-parameter-0-1" */
+static void append_place(DiagnosticText &out, const TemplateParameter &of)
+{
+    switch (of.kind) {
+    case TemplateParameterKind::Type:
+        out.append("type");
+        break;
+    case TemplateParameterKind::NonType:
+        out.append("value");
+        break;
+    case TemplateParameterKind::Template:
+        out.append("template");
+        break;
+    }
+    out.append("-parameter-");
+    out.append_integer(of.position.depth, false);
+    out.append("-");
+    out.append_integer(of.position.index, false);
+}
+
+/* whether the place `at` is in the declaration of the translation unit's
+   sequence that is being analysed: the syntax before it was given back */
+static bool in_analysed_declaration(Context &context, Location at)
+{
+    SyntaxElement whole = context.analysed_declaration;
+    return whole.is_node() &&
+           !SourceReader::precedes(at, context.location(whole)) &&
+           SourceReader::precedes(at, context.location_after(whole));
+}
+
+/* the last child of `node` that begins no later than the place `at`, and
+   is no empty node; the children are in the order of their places, and a
+   namespace or a class has many */
+static SyntaxElement child_at(Context &context, SyntaxElement node, Location at)
+{
+    SyntaxElements children = node.elements();
+    uint32_t low = 0;
+    uint32_t high = children.size();
+    while (low < high) {
+        uint32_t middle = low + (high - low) / 2;
+        if (SourceReader::precedes(at, context.location(children[middle])))
+            high = middle;
+        else
+            low = middle + 1;
+    }
+    while (low > 0) {
+        SyntaxElement c = children[low - 1];
+        if (!c.is_node() || c.first_token() != c.end_token())
+            return c;
+        low--;
+    }
+    return {};
+}
+
+/* the simple-template-id whose name is at `at` */
+static Optional<SyntaxElement> template_id_at(Context &context, Location at)
+{
+    if (auto kept = context.kept_declaration(at)) {
+        if (!*kept)
+            return none_value;
+        return kept;
+    }
+    if (!in_analysed_declaration(context, at))
+        return none_value;
+    SyntaxElement node = context.analysed_declaration;
+    while (node && node.is_node()) {
+        if (node.is(SyntaxKind::SimpleTemplateId) &&
+            context.location(node) == at)
+            return node;
+        node = child_at(context, node, at);
+    }
+    return none_value;
+}
+
+static bool is_binary(SyntaxElement e)
+{
+    return e.is(SyntaxKind::MultiplicativeExpression) ||
+           e.is(SyntaxKind::AdditiveExpression) ||
+           e.is(SyntaxKind::ShiftExpression) ||
+           e.is(SyntaxKind::CompareExpression) ||
+           e.is(SyntaxKind::RelationalExpression) ||
+           e.is(SyntaxKind::EqualityExpression) ||
+           e.is(SyntaxKind::AndExpression) ||
+           e.is(SyntaxKind::ExclusiveOrExpression) ||
+           e.is(SyntaxKind::InclusiveOrExpression) ||
+           e.is(SyntaxKind::LogicalAndExpression) ||
+           e.is(SyntaxKind::LogicalOrExpression) ||
+           e.is(SyntaxKind::ConditionalExpression);
+}
+
+/* [impl.clang] a template-argument as it is written: a space around a binary
+   operator and before a declarator's parenthesis */
+static void append_written(Context &context, SyntaxElement e,
+                           DiagnosticText &out)
+{
+    if (e.is_token()) {
+        join_token(context, e.token(), out);
+        return;
+    }
+    if ((e.is(SyntaxKind::AbstractDeclarator) ||
+         e.is(SyntaxKind::PtrAbstractDeclarator) ||
+         e.is(SyntaxKind::NoptrAbstractDeclarator) ||
+         e.is(SyntaxKind::ParametersAndQualifiers)) &&
+        token_is(context, e.first_token(), "(") && !out.empty() &&
+        (word_character(out.last()) || out.last() == '>'))
+        out.append(" ");
+    bool binary = is_binary(e);
+    bool first = true;
+    for (SyntaxElement c : e.elements()) {
+        if (binary && !first && out.last() != ' ')
+            out.append(" ");
+        /* ([temp.names]/3: a >> ends two lists, each of which has it) */
+        if (e.is(SyntaxKind::SimpleTemplateId) && c.is_token() &&
+            token_is(context, c.token(), ">>"))
+            join(out, ">", 1);
+        else
+            append_written(context, c, out);
+        first = false;
+    }
+}
+
 /* "<T, U...>" of the class template whose specialization `injected` is */
-static bool append_injected_arguments(Context &context, Class injected,
+static void append_injected_arguments(Context &context, Class injected,
                                       DiagnosticText &out)
 {
-    Template of = injected.instantiation_arguments().of();
+    /* (a specialization's own template-id, whose name is there) */
+    Class written = injected.instantiation_pattern().value_or(injected);
+    if (auto id = template_id_at(context, written.where())) {
+        DiagnosticText whole;
+        append_written(context, *id, whole);
+        if (const char *arguments = strchr(whole.text(), '<'))
+            out.append(arguments);
+        return;
+    }
+    Template of = injected.specialization()->of();
     out.append("<");
     for (uint32_t k = 0; k < of.parameter_count(); k++) {
         if (k)
             out.append(", ");
         TemplateParameter parameter = of.parameter(k);
-        if (!parameter.name)
-            return false;
-        context.append_name(out, *parameter.name);
+        if (parameter.name)
+            context.append_name(out, *parameter.name);
+        else
+            append_place(out, parameter);
         if (parameter.pack)
             out.append("...");
     }
     out.append(">");
-    return true;
 }
 
 /* a decl-specifier-seq as a type: the specifiers that are no type's left
@@ -153,15 +290,23 @@ static bool written_base(Context &context, SyntaxElement seq,
             continue;
         }
         join_token(context, first, text);
-        /* C alone in a member of C<T>: C<T> */
-        if (!injected || !c.is_identifier() ||
-            !(context.name(c) == injected->name()))
+        /* C alone in a member of C<T>, or of a class in it: C<T> */
+        Optional<Class> named;
+        if (c.is_identifier())
+            named = injected;
+        while (named &&
+               !(named->specialization() && context.name(c) == named->name())) {
+            auto owner = named->scope().owner();
+            named = none_value;
+            if (owner)
+                named = owner->as_class();
+        }
+        if (!named)
             continue;
         if (i + 1 < specifiers.size() && specifiers[i + 1].is_token() &&
             token_is(context, specifiers[i + 1].token(), "<"))
             continue;
-        if (!append_injected_arguments(context, *injected, text))
-            return false;
+        append_injected_arguments(context, *named, text);
     }
     if (text.empty())
         return false;
@@ -405,10 +550,26 @@ static bool written_parameters(Context &context, SyntaxElement list,
     return true;
 }
 
-/* the innermost declaration or lambda-expression around the place `at` */
+/* the innermost declaration or lambda-expression around the place `at`:
+   one a template kept, or one of the declaration being analysed */
+static Optional<SyntaxElement> found_declaration(Context &context, Location at);
+
 static Optional<SyntaxElement> declaration_at(Context &context, Location at)
 {
-    auto node = SyntaxElement(context.translation_unit);
+    if (auto kept = context.kept_declaration(at)) {
+        if (!*kept)
+            return none_value;
+        return kept;
+    }
+    return found_declaration(context, at);
+}
+
+/* ... in the declaration being analysed */
+static Optional<SyntaxElement> found_declaration(Context &context, Location at)
+{
+    if (!in_analysed_declaration(context, at))
+        return none_value;
+    SyntaxElement node = context.analysed_declaration;
     Optional<SyntaxElement> found;
     while (node.is_node()) {
         if (node.is(SyntaxKind::FunctionDefinition) ||
@@ -416,15 +577,7 @@ static Optional<SyntaxElement> declaration_at(Context &context, Location at)
             node.is(SyntaxKind::MemberDeclaration) ||
             node.is(SyntaxKind::LambdaExpression))
             found = node;
-        /* the last child that begins no later than `at` */
-        SyntaxElement next;
-        for (SyntaxElement c : node.elements()) {
-            if (c.is_node() && c.first_token() == c.end_token())
-                continue;
-            if (SourceReader::precedes(at, context.location(c)))
-                break;
-            next = c;
-        }
+        SyntaxElement next = child_at(context, node, at);
         if (!next)
             break;
         node = next;
@@ -483,8 +636,16 @@ static bool declared_syntax(Context &context, Function f, DeclaredSyntax &out)
     /* a lambda's call operator, or its specialization: the lambda's */
     bool lambda = owner && owner->is_closure();
     Location at = f.where();
-    if (lambda)
+    if (lambda) {
         at = owner->where();
+    } else if (!context.kept_declaration(at)) {
+        /* (a function whose body is being analysed: that definition's
+           declarator, as clang prints it, and not an earlier
+           declaration's; a class template's member was kept as its class
+           declares it, which is what clang prints of it) */
+        if (auto body = context.open_definition(f))
+            at = *body;
+    }
     auto found = declaration_at(context, at);
     if (!found)
         return false;
@@ -564,8 +725,9 @@ static bool declared_syntax(Context &context, Function f, DeclaredSyntax &out)
     for (SyntaxElement c : declarator.elements()) {
         if (c.is(SyntaxKind::TrailingReturnType))
             out.trailing = c;
-        /* a function returning a pointer to function, (*f(int))(char) */
-        if (c.is_token() && token_is(context, c.token(), "("))
+        /* a function returning a pointer to function, (*f(int))(char); not
+           (f)(int) */
+        if (c.is(SyntaxKind::PtrDeclarator))
             return false;
         if (c.is(SyntaxKind::ParametersAndQualifiers)) {
             for (SyntaxElement part : c.elements())
@@ -575,6 +737,34 @@ static bool declared_syntax(Context &context, Function f, DeclaredSyntax &out)
         }
     }
     return static_cast<bool>(out.parameters);
+}
+
+void keep_written_signature(Context &context, Function function)
+{
+    auto owner = function.member_of();
+    bool lambda = owner && owner->is_closure();
+    Location where = function.where();
+    Location at = where;
+    if (lambda) {
+        where = owner->where();
+        at = where;
+    } else if (auto body = context.open_definition(function)) {
+        at = *body;
+    }
+    if (context.kept_declaration(where))
+        return;
+    if (auto found = found_declaration(context, at))
+        context.keep_declaration(where, context.kept_syntax(*found, true));
+}
+
+void keep_declared_syntax(Context &context, Location where,
+                          SyntaxElement declaration)
+{
+    if (context.kept_declaration(where))
+        return;
+    /* (what declared_syntax and written_signature read of it: all but a
+       body) */
+    context.keep_declaration(where, context.kept_syntax(declaration, true));
 }
 
 bool written_signature(Context &context, Function function,

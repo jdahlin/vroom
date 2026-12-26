@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [except.spec]/4: an overriding function's exception specification is not
    weaker than the overridden function's, in a class, a nested class and a
    class template's specialization; one defined as deleted may be (clang

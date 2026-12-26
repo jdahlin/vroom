@@ -1,0 +1,36 @@
+sema2-subobject-pointers.cpp:11:16: error: constexpr variable 'x' must be initialized by a constant expression [dcl.constexpr]
+   11 | constexpr bool x = &d.a < &d.c;
+      |                ^        - comparison of address of base class subobject to field has unspecified value
+sema2-subobject-pointers.cpp:11:25: note: comparison of address of base class subobject to field has unspecified value
+sema2-subobject-pointers.cpp:18:16: error: constexpr variable 'l1' must be initialized by a constant expression [dcl.constexpr]
+   18 | constexpr long l1 = &arr[0][3] - &arr[1][0];
+      |                ^               - subtracted pointers are not elements of the same array
+sema2-subobject-pointers.cpp:18:32: note: subtracted pointers are not elements of the same array
+sema2-subobject-pointers.cpp:23:16: error: constexpr variable 'l3' must be initialized by a constant expression [dcl.constexpr]
+   23 | constexpr long l3 = &m.b - &m.a;
+      |                ^         - subtracted pointers are not elements of the same array
+sema2-subobject-pointers.cpp:23:26: note: subtracted pointers are not elements of the same array
+sema2-subobject-pointers.cpp:34:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   29 |     constexpr bool ordered() const { return &a < &b; }
+      |                                                - comparison of address of fields with differing access specifiers has unspecified value
+  ...
+   34 | static_assert(Mixed().ordered());
+      |               ^
+sema2-subobject-pointers.cpp:29:48: note: comparison of address of fields with differing access specifiers has unspecified value
+sema2-subobject-pointers.cpp:44:16: error: constexpr variable 'bases' must be initialized by a constant expression [dcl.constexpr]
+   44 | constexpr bool bases = &both.l < &both.r;
+      |                ^               - comparison of addresses of subobjects of different base classes has unspecified value
+sema2-subobject-pointers.cpp:44:32: note: comparison of addresses of subobjects of different base classes has unspecified value
+sema2-subobject-pointers.cpp:45:16: error: constexpr variable 'base_and_member' must be initialized by a constant expression [dcl.constexpr]
+   45 | constexpr bool base_and_member = &both.r < &both.own;
+      |                ^                         - comparison of address of base class subobject to field has unspecified value
+sema2-subobject-pointers.cpp:45:42: note: comparison of address of base class subobject to field has unspecified value
+sema2-subobject-pointers.cpp:46:17: error: constexpr variable 'beyond' must be initialized by a constant expression [dcl.constexpr]
+   46 | constexpr Both *beyond = (Both *)((Left *)&both + 1);
+      |                 ^                               - cannot access derived class of pointer past the end of object
+sema2-subobject-pointers.cpp:46:49: note: cannot access derived class of pointer past the end of object
+sema2-subobject-pointers.cpp:48:16: error: constexpr variable 'past' must be initialized by a constant expression [dcl.constexpr]
+   48 | constexpr int *past = &grid[2][0];
+      |                ^           - cannot access array element of pointer past the end of object
+sema2-subobject-pointers.cpp:48:28: note: cannot access array element of pointer past the end of object
+8 errors generated.

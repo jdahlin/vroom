@@ -310,6 +310,30 @@ int no_linker(int, char **, void *)
     return 1;
 }
 
+/* a --sysroot has the C library's headers and libstdc++'s, never the host's */
+void sysroot_headers()
+{
+    std::array<char, 4096> path{}, option{};
+
+    for (const char *part :
+         {"sys", "sys/usr", "sys/usr/include", "sys/usr/include/x86_64-linux-gnu", "sys/usr/include/c++",
+          "sys/usr/include/c++/12", "sys/usr/lib", "sys/usr/lib/gcc", "sys/usr/lib/gcc/x86_64-linux-gnu",
+          "sys/usr/lib/gcc/x86_64-linux-gnu/12"}) {
+        snprintf(path.data(), path.size(), "%s/%s", directory, part);
+        port::path_make_directory(path.data());
+    }
+    write_text("sys/usr/include/stdlib.h", "int stdlib_below;\n");
+    write_text("sys/usr/include/x86_64-linux-gnu/multi.h", "int multi_below;\n");
+    write_text("sys/usr/include/c++/12/vector", "int vector_below;\n");
+    write_text("sys.cpp", "#include <stdlib.h>\n#include <multi.h>\n#include <vector>\n");
+    write_text("host.cpp", "#include <stdio.h>\n");
+    snprintf(option.data(), option.size(), "--sysroot=%s/sys", directory);
+    CHECK(run({LINUX, option.data(), "-c", "sys.cpp", "-o", "x.o"}) == 0);
+    CHECK(contains("x.o", "stdlib_below") && contains("x.o", "multi_below") && contains("x.o", "vector_below"));
+    CHECK(run({LINUX, option.data(), "-c", "host.cpp", "-o", "x.o"}) != 0);
+    CHECK(contains("messages", "'stdio.h' file not found"));
+}
+
 /* a --sysroot with Rust's library is looked past for the C one only where a
    Rust crate is linked */
 void rust_sysroot()
@@ -343,6 +367,44 @@ void rust_sysroot()
 
 } // namespace
 
+/* the page of a unit's diagnostics, with one and with none */
+static void diagnostics_page()
+{
+    CHECK(run({"-fsyntax-only", "-fdiagnostics-add-output=html:file=page.html", "wrong.c"}) != 0);
+    CHECK(contains("page.html", "<section class=\"error\"><pre>"));
+    CHECK(contains("page.html", "<p class=\"sum\">1 error, 0 warnings</p>"));
+    CHECK(run({"-fsyntax-only", "-fdiagnostics-add-output=html:file=page.html", "a.c"}) == 0);
+    CHECK(contains("page.html", "<p>No diagnostics.</p>\n"));
+}
+
+/* a unit with a precompiled header goes to the analysis it has without one: sema2 from C++20, whose
+   messages end in the rule */
+static void precompiled_header()
+{
+    write_text("p.h", "int in_header();\n");
+    write_text("p.cpp", "int a = in_header() + nowhere;\n");
+    CHECK(run({"-std=c++20", "-x", "c++-header", "p.h", "-o", "p.pch"}) == 0);
+    CHECK(run({"-std=c++20", "-Xclang", "-include-pch", "-Xclang", "p.pch", "-c", "p.cpp", "-o", "x.o"}) != 0);
+    CHECK(contains("messages", "use of undeclared identifier 'nowhere' [basic.lookup.unqual]"));
+    CHECK(!contains("messages", "undeclared identifier 'in_header'"));
+
+    /* the header keeps the macros it was built with; the unit's own hold behind it.  The same for a header
+       built on another one, and for C */
+    write_text("p.h", "#ifdef M\nenum { in_p = M };\n#else\nenum { in_p = 0 };\n#endif\n");
+    write_text("q.h", "enum { in_q = M };\n");
+    write_text("p.cpp", "static_assert(in_p == 0 && M == 7);\n");
+    write_text("q.cpp", "static_assert(in_p == 0 && in_q == 7 && M + N == 8);\n");
+    write_text("m.h", "#define M 7\n");
+    write_text("p.c", "_Static_assert(in_p == 0 && M == 7, \"\");\n");
+    CHECK(run({"-std=c++20", "-x", "c++-header", "p.h", "-o", "p.pch"}) == 0);
+    CHECK(run({"-std=c++20", "-DM=7", "-include-pch", "p.pch", "-c", "p.cpp", "-o", "x.o"}) == 0);
+    CHECK(run({"-std=c++20", "-imacros", "m.h", "-include-pch", "p.pch", "-c", "p.cpp", "-o", "x.o"}) == 0);
+    CHECK(run({"-std=c++20", "-DM=7", "-include-pch", "p.pch", "-x", "c++-header", "q.h", "-o", "q.pch"}) == 0);
+    CHECK(run({"-std=c++20", "-DM=7", "-DN=1", "-include-pch", "q.pch", "-c", "q.cpp", "-o", "x.o"}) == 0);
+    CHECK(run({"-x", "c-header", "p.h", "-o", "p.pch"}) == 0);
+    CHECK(run({"-DM=7", "-include-pch", "p.pch", "-c", "p.c", "-o", "x.o"}) == 0);
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 2) {
@@ -364,5 +426,8 @@ int main(int argc, char **argv)
     failure_in_walk();
     header_made_later();
     rust_sysroot();
+    sysroot_headers();
+    precompiled_header();
+    diagnostics_page();
     return check_failures != 0;
 }

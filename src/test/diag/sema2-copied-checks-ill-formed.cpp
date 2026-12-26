@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.fct.spec]/2: a bit-field is not virtual */
 struct S {
     virtual int x : 3;

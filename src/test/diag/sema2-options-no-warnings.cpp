@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -w -Werror */
+/* diag-vxx-flags: -std=c++20  -w -Werror */
 /* sema2: -w goes before -Werror and a pragma's error */
 struct Pair {
     int a, b;

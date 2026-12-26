@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [class.copy.assign]/12: the implicit copy assignment of a
    polymorphic class copies its subobjects, not the virtual table pointer:
    the left object's dynamic type stays (no .symbols: clang defines the

@@ -1,4 +1,6 @@
 //% flags -std=c++17
+/* cxx-run-requires: os!=windows */
+/* (a name that is refused there) */
 // [abi:mangle.template-arg] a pointer to member as a template argument: X ad L _Z <encoding of the
 // member> E E, a member function with its parameter types; a null one L <type> 0 E (clang's
 // CodeGenCXX/mangle.cpp test4, test6, mangle-template.cpp test6)

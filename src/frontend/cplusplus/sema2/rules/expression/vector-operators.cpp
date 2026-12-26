@@ -153,6 +153,24 @@ Checked ExpressionRules::vector_lanes_known(Location at, VectorType vector)
                            "an operation on a vector of this element type");
 }
 
+/* [temp.dep.constexpr]: whether the value of `scalar`, the instantiation's,
+   decides if a lane of `element` type holds it ([impl.clang]: an integer
+   converted to a floating-point type is judged by its type) */
+static bool may_fit(Expression scalar, Type element)
+{
+    return scalar.is_value_dependent() &&
+           scalar.type().is_floating_point() == element.is_floating_point();
+}
+
+/* ... of an operand of a vector operator: the operator is made at
+   instantiation */
+static bool depends_on_fit(Expression operand, VectorType vector)
+{
+    Type type = operand.type().unqualified();
+    return type.is_arithmetic() && !(type == vector.element()) &&
+           !vector.is_extended() && may_fit(operand, vector.element());
+}
+
 /* the scalar operand of a vector operator, converted to the element type
    and in every lane of `vector`; [impl.clang]: an operand of a vector_size
    vector shall lose nothing (clang: "as implicit conversion would cause
@@ -165,10 +183,31 @@ Analysed<Expression> ExpressionRules::vector_operand(Location at,
 {
     Type from = scalar.type().unqualified();
     Type element = vector.element();
-    if (from.is_enumeration())
-        return context.not_yet(at, "ext:gnu_vector_size",
-                               "a vector operator on an enumeration's value");
-    if (!from.is_arithmetic() ||
+    if (from.is_enumeration() && !from.is_scoped_enumeration()) {
+        /* [impl.clang]: an unscoped enumeration's is no scalar of the lanes'
+           but as a shift's count (clang has a FIXME for it) */
+        if (may_lose) {
+            scalar = ConversionRules(context).promote_enumeration(scalar);
+            from = scalar.type().unqualified();
+        } else if (context.layout(from)->size ==
+                   context.layout(vector.type())->size) {
+            return context.not_yet(at, "ext:gnu_vector_size",
+                                   "a vector operator on an enumeration's "
+                                   "value of the vector's size");
+        } else if (vector.is_extended()) {
+            return context.ill_formed(at, "ext:clang_ext_vector_type",
+                                      "cannot convert between vector values of "
+                                      "different size ('{}' and '{}')",
+                                      vector.type(), from);
+        } else {
+            return context.ill_formed(at, "ext:gnu_vector_size",
+                                      "cannot convert between scalar type '{}' "
+                                      "and vector type '{}' as implicit "
+                                      "conversion would cause truncation",
+                                      from, vector.type());
+        }
+    }
+    if (from.is_scoped_enumeration() || !from.is_arithmetic() ||
         (element.is_integral() && from.is_floating_point()))
         return context.ill_formed(at, "ext:gnu_vector_size",
                                   "cannot convert between vector and "
@@ -180,7 +219,8 @@ Analysed<Expression> ExpressionRules::vector_operand(Location at,
         if (from.fundamental_type() != FundamentalType::Bool)
             return context.not_yet(at, "ext:clang_ext_vector_type",
                                    "a vector of bool and an integer");
-    } else if (!(from == element) && !may_lose && !vector.is_extended()) {
+    } else if (!(from == element) && !may_lose && !vector.is_extended() &&
+               !may_fit(scalar, element)) {
         FundamentalType a = from.representation();
         FundamentalType b = element.representation();
         auto known = ConstantExpressionRules(context).evaluate(
@@ -286,6 +326,13 @@ Analysed<Expression> ExpressionRules::vector_binary(Location at,
     Type result = vector.type();
     if (rule == LaneRule::Compare)
         result = vector_mask(vector);
+    if (depends_on_fit(left, vector) || depends_on_fit(right, vector)) {
+        std::array operands = {left, right};
+        return made_dependent(
+            at, DependentForm::Binary, static_cast<uint8_t>(op),
+            CheckedSpan<const Expression>(operands.data(), operands.size()),
+            result);
+    }
     return new (context) BinaryExpression(at, op, a, b, result);
 }
 
@@ -307,7 +354,7 @@ Analysed<Expression> ExpressionRules::vector_shift(Location at,
             if (is_bool_vector(*vector))
                 return invalid_operands(at, left, right);
         }
-        if (lane.is_floating_point())
+        if (lane.is_floating_point() || lane.is_scoped_enumeration())
             return context.ill_formed(at, "ext:gnu_vector_size",
                                       "used type '{}' where integer is "
                                       "required",
@@ -381,6 +428,13 @@ Analysed<Expression> ExpressionRules::vector_logical(Location at, bool and_,
     if (is_bool_vector(vector))
         return invalid_operands(at, left, right);
     Type mask = vector_mask(vector);
+    if (depends_on_fit(left, vector) || depends_on_fit(right, vector)) {
+        std::array operands = {left, right};
+        return made_dependent(
+            at, DependentForm::Logical, static_cast<uint8_t>(and_),
+            CheckedSpan<const Expression>(operands.data(), operands.size()),
+            mask);
+    }
     Expression zero = vector_zero(at, vector);
     Expression l = new (context)
         BinaryExpression(at, BinaryOperator::NotEqual, a, zero, mask);

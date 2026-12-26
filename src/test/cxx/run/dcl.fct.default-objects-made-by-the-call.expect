@@ -1,0 +1,6 @@
+vtest-expect exit=0
+deref 1
+1
+deref 2
+4
+9

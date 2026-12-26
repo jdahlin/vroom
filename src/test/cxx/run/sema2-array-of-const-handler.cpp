@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fexceptions */
+/* cxx-run-flags: -std=c++20  -fexceptions */
 /* [except.handle]/3, [abi:rtti-layout]: a handler of a reference or pointer to
    an array of const objects */
 namespace case1

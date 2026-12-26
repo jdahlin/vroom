@@ -78,6 +78,21 @@ struct LabelAssumptions {
     }
 };
 
+/* [stmt.label]: what a label labels.  P2324R2 (C++23): one that ends a
+   compound-statement is followed by an implied null statement; before it
+   that is clang's extension */
+Analysed<Statement> StatementRules::labeled_by(LabeledStatement written)
+{
+    if (syntax::Statement labeled = written.statement())
+        return statement(labeled);
+    Location brace = context.location_after(written);
+    if (!context.has(LanguageFeature::LabelsAnywhere))
+        context.extension_warning(brace, "c++23-extensions",
+                                  "label at end of compound statement is a "
+                                  "C++23 extension");
+    return new (context) ExpressionStatementNode(brace, none_value);
+}
+
 Analysed<Statement>
 StatementRules::identifier_label(LabeledStatement written,
                                  const syntax::LabelKind &parts)
@@ -95,7 +110,7 @@ StatementRules::identifier_label(LabeledStatement written,
     if (!label)
         return label.failure();
     jumps_in_constexpr(at);
-    auto labeled = statement(written.statement());
+    auto labeled = labeled_by(written);
     if (!labeled)
         return labeled.failure();
     return new (context) LabelNode(StatementKind::Label, at, *label, *labeled);

@@ -167,15 +167,15 @@ VPRIV ld::ExpressionValue expression_eval(ld::Context *ctx, ld::Expression *e)
                            .index = e->symbol, .value = 0, .alignment = 1);
     case ld::LdExpressionLoadAddress:
         return ld::expression_value_absolute_make(
-            ctx->script.sections.v[e->symbol].address); /* LMA == VMA here */
+            ctx->script.sections[e->symbol].address); /* LMA == VMA here */
     case ld::LdExpressionSizeof:
         return ld::expression_value_absolute_make(
-            ctx->script.sections.v[e->symbol].size);
+            ctx->script.sections[e->symbol].size);
     case ld::LdExpressionAlignof:
         return ld::expression_value_absolute_make(
-            ctx->script.sections.v[e->symbol].address_alignment);
+            ctx->script.sections[e->symbol].address_alignment);
     case ld::LdExpressionAlignOneArgument:
-        return ld::expression_value_absolute_make(ld::value_align_up(
+        return ld::expression_value_absolute_make(valign_up(
             ctx->layout.dot,
             ld::alignment_check(
                 ctx, ld::expression_value_resolve(
@@ -213,8 +213,7 @@ VPRIV ld::ExpressionValue expression_eval(ld::Context *ctx, ld::Expression *e)
     case ld::LdExpressionAssert:
         if (!ld::expression_value_resolve(
                 ctx, ld::expression_eval(ctx, e->first_operand)))
-            VVEC_PUSH(ctx->script.assert_failures, e->message,
-                      ld::region_alloc);
+            ctx->script.assert_failures.push_back(e->message);
         return ld::expression_value_absolute_make(ctx->layout.dot);
     case ld::LdExpressionDefined: {
         ld::GlobalSymbol *s = &ctx->symbols.globals[e->symbol];

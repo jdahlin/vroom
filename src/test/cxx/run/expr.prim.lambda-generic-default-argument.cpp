@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [abi:closure-types]: the operator() of a generic lambda in a member function's
 // default argument is Z <function> Ed <number>, not that of one in its body.
 struct J{int h(int x=[](auto a){return a;}(1)){return x+[](auto a){return a+100;}(1);}

@@ -1,4 +1,9 @@
-cxx_instantiated_call_undeclared.cpp:8:26: error: use of an undeclared identifier ([basic.lookup.unqual])
+cxx_instantiated_call_undeclared.cpp:8:26: error: no matching function for call to 'g' [over.match.viable]
     8 |     friend void h(A a) { g(a); }
       |                          ^
+  ...
+   11 | void test() { h(a); }
+      |               - in instantiation of member function 'h' requested here
+cxx_instantiated_call_undeclared.cpp:11:15: note: in instantiation of member function 'h' requested here
 1 error generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

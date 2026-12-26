@@ -1,0 +1,19 @@
+sema2-template-arguments-at-instantiation.cpp:21:11: error: expected ';' after the declaration ([dcl.pre])
+   21 | g<int>::Y e;
+      |           ^
+sema2-template-arguments-at-instantiation.cpp:8:3: error: no viable constructor or deduction guide for deduction of template arguments of 'B' [over.match.viable]
+    8 | B b(42, 43);
+      |   ^
+sema2-template-arguments-at-instantiation.cpp:9:44: error: no matching function for call to 'True' [over.match.viable]
+    9 | template <typename T> auto f(T t) { return True<t>(); }
+      |                                            ^
+   10 | int a = f(1);
+      |         - in instantiation of function template specialization 'f' requested here
+sema2-template-arguments-at-instantiation.cpp:10:9: note: in instantiation of function template specialization 'f' requested here
+sema2-template-arguments-at-instantiation.cpp:17:24: error: no matching function for call to 'f' [over.match.viable]
+   17 | int c = Z<int, long>().f(P<long, char>{1, 2}, P<long, short>{3, 4});
+      |                        ^
+sema2-template-arguments-at-instantiation.cpp:18:24: error: no matching member function for call to 'f' [over.match.viable]
+   18 | int d = Z<int, long>().f(P<int, char>{1, 2});
+      |                        ^
+5 errors generated.

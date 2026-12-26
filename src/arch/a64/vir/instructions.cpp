@@ -1049,7 +1049,7 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
                 e, &e->eh_lsda, CODEGEN_REFERENCE_INDEX(in->a))));
         return;
     case vir::Op::Resume: { /* _Unwind_Resume(exception) */
-        cc::Context *c = e->compile_context;
+        cc::Unit *c = e->compile_context;
         int r = a64_vir_operand_general_register(context, 0, RX16);
         uint32_t ref =
             CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, c->eh_resume_sym);

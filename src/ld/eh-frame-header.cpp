@@ -27,42 +27,41 @@ VPRIV void eh_frame_header_write(ld::Context *ctx)
     uint64_t hva =
         ld::input_section_address(ctx, ctx->output.eh_frame_header_section, 0);
     uint8_t *h =
-        ctx->output.image + ctx->script.sections.v[ho].offset +
-        ctx->inputs.sections.v[ctx->output.eh_frame_header_section].offset;
+        ctx->output.image + ctx->script.sections[ho].offset +
+        ctx->inputs.sections[ctx->output.eh_frame_header_section].offset;
     struct Entry {
         uint64_t pc, fde; /* the function's start and its FDE */
     };
-    auto *t = static_cast<Entry *>(
-        ld::region_alloc((ctx->layout.eh_frame_fdes.n + 1) * sizeof(Entry)));
+    auto *t = static_cast<Entry *>(ld::region_alloc(
+        (ctx->layout.eh_frame_fdes.size() + 1) * sizeof(Entry)));
     uint32_t n = 0;
     uint64_t ehva = 0;
 
-    for (uint32_t k = 0; k < ctx->layout.eh_frame_fdes.n; k++) {
-        uint32_t f = ctx->layout.eh_frame_fdes.v[k],
+    for (uint32_t k = 0; k < ctx->layout.eh_frame_fdes.size(); k++) {
+        uint32_t f = ctx->layout.eh_frame_fdes[k],
                  fo = ld::input_section_output_section(ctx, f);
-        const uint8_t *b = ctx->output.image +
-                           ctx->script.sections.v[fo].offset +
-                           ctx->inputs.sections.v[f].offset;
+        const uint8_t *b = ctx->output.image + ctx->script.sections[fo].offset +
+                           ctx->inputs.sections[f].offset;
         uint64_t fva = ld::input_section_address(ctx, f, 0);
 
         if (!k)
-            ehva = ctx->script.sections.v[fo].address;
+            ehva = ctx->script.sections[fo].address;
         t[n].pc =
             fva + 8 +
             static_cast<uint64_t>(
-                static_cast<int64_t>(static_cast<int32_t>(ld::u32_load(
+                static_cast<int64_t>(static_cast<int32_t>(vbytes_load_u32(
                     b + 8)))); /* initial_location: pcrel sdata4 (vcc, clang) */
         t[n].fde = fva;
         n++;
     }
-    if (!ctx->layout.eh_frame_fdes.n && ctx->inputs.sections.n)
-        for (uint32_t i = 0; i < ctx->inputs.sections.n; i++)
-            if (!strcmp(ctx->inputs.sections.v[i].name, ".eh_frame") &&
-                ctx->inputs.sections.v[i].kind == ld::LdSectionKindNormal &&
+    if (ctx->layout.eh_frame_fdes.empty() && !ctx->inputs.sections.empty())
+        for (uint32_t i = 0; i < ctx->inputs.sections.size(); i++)
+            if (!strcmp(ctx->inputs.sections[i].name, ".eh_frame") &&
+                ctx->inputs.sections[i].kind == ld::LdSectionKindNormal &&
                 ld::input_section_output_section(ctx, i) <
-                    ctx->script.sections.n) {
-                ehva = ctx->script.sections
-                           .v[ld::input_section_output_section(ctx, i)]
+                    ctx->script.sections.size()) {
+                ehva = ctx->script
+                           .sections[ld::input_section_output_section(ctx, i)]
                            .address;
                 break;
             }
@@ -82,11 +81,11 @@ VPRIV void eh_frame_header_write(ld::Context *ctx)
     h[1] = dwarf::DW_EH_PE_pcrel | dwarf::DW_EH_PE_sdata4;
     h[2] = dwarf::DW_EH_PE_udata4;
     h[3] = dwarf::DW_EH_PE_datarel | dwarf::DW_EH_PE_sdata4;
-    ld::u32_store(h + 4, static_cast<uint32_t>(ehva - (hva + 4)));
-    ld::u32_store(h + 8, m);
+    vbytes_store_u32(h + 4, static_cast<uint32_t>(ehva - (hva + 4)));
+    vbytes_store_u32(h + 8, m);
     for (uint32_t k = 0; k < m; k++) {
-        ld::u32_store(h + 12 + 8 * k, static_cast<uint32_t>(t[k].pc - hva));
-        ld::u32_store(h + 16 + 8 * k, static_cast<uint32_t>(t[k].fde - hva));
+        vbytes_store_u32(h + 12 + 8 * k, static_cast<uint32_t>(t[k].pc - hva));
+        vbytes_store_u32(h + 16 + 8 * k, static_cast<uint32_t>(t[k].fde - hva));
     }
 }
 

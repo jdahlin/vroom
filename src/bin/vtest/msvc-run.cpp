@@ -42,21 +42,22 @@ struct Program {
 
 /* DIRECTORY's programs the job can run, those of the names in SHADOW left out */
 void programs_add(const char *root, const char *directory,
-                  const Array<char *> &shadow, Array<Program> *out)
+                  const common::vector<char *> &shadow,
+                  common::vector<Program> *out)
 {
     char **names = nullptr;
     int n =
         directory_names(text_format("%s/%s", root, directory), ".cpp", &names);
     for (int i = 0; i < n; i++) {
         bool shadowed = false;
-        for (int k = 0; k < shadow.n; k++)
+        for (int k = 0; k < std::ssize(shadow); k++)
             shadowed |= !strcmp(shadow[k], names[i]);
         char *source = file_text(
             text_format("%s/%s/%s", root, directory, names[i]), nullptr);
         if (shadowed || !source || !program_selectable(source) ||
             !target_meets(source))
             continue;
-        Program &p = out->add();
+        Program &p = out->emplace_back();
         p.stem = text_dup(names[i]);
         *strrchr(p.stem, '.') = 0;
         p.directory = text_dup(directory);
@@ -72,22 +73,22 @@ MsvcSelection msvc_run_select(const char *root, int count)
     char **twins = nullptr;
     int n = directory_names(text_format("%s/src/test/cxx/run-msvc", root),
                             ".cpp", &twins);
-    Array<char *> shadow;
+    common::vector<char *> shadow;
     for (int i = 0; i < n; i++)
-        shadow.add() = twins[i];
-    Array<Program> kept;
+        shadow.push_back(twins[i]);
+    common::vector<Program> kept;
     programs_add(root, "src/test/cxx/run-msvc", {}, &kept);
     programs_add(root, "src/test/cxx/run", shadow, &kept);
-    int step = std::max(1, kept.n / std::max(count, 1));
+    int step = std::max(1, static_cast<int>(kept.size()) / std::max(count, 1));
     MsvcSelection s = {.sources = text_dup(""), .expected = text_dup("")};
-    for (int i = 0; i < kept.n; i += step) {
+    for (int i = 0; i < std::ssize(kept); i += step) {
         const Program &p = kept[i];
         char *path = text_format("%s/%s.cpp", p.directory, p.stem);
         char *source = file_text(text_format("%s/%s", root, path), nullptr);
-        Array<char *> flags;
+        common::vector<char *> flags;
         run_flag_words(source, path, &flags);
         s.sources = text_format("%s%s %s", s.sources, p.stem, path);
-        for (int f = 0; f < flags.n; f++)
+        for (int f = 0; f < std::ssize(flags); f++)
             s.sources = text_format("%s %s", s.sources, flags[f]);
         s.sources = text_format("%s\n", s.sources);
         Expectation e;
