@@ -1340,11 +1340,14 @@ Type *Checker::check_kind(Expression *e, Type *expected)
                           program.convert(*e->offset->of, environment));
             OwnedArray<Type *> parts;
             e->value = program.offset_of(*e->offset, environment, &parts);
-            for (Type *part : parts)
-                if (!part->is(Type::Kind::Slice) ||
-                    !unit.has_feature(*environment.module->root(),
-                                      "offset_of_slice"))
+            /* (a slice, or a struct that ends with one) */
+            const bool allows_slices = unit.has_feature(
+                *environment.module->root(), "offset_of_slice");
+            for (Type *part : parts) {
+                const Type *tail = program.unsized_tail(part);
+                if (!allows_slices || !tail || !tail->is(Type::Kind::Slice))
                     require_size(e->at, part);
+            }
             return types.usize;
         }
         return check_integer(e, expected);

@@ -2315,7 +2315,8 @@ void RegionTable::prove_asked(const RegionType &t, const RegionTrait &asked,
 void RegionTable::prove_super(const RegionType &t, const RegionTrait &asked)
 {
     const Type &self = *TypeTable::known(t.type);
-    if (self.arguments.count < self.trait->generics.count)
+    /* (`dyn Send` has no supertraits) */
+    if (!self.trait || self.arguments.count < self.trait->generics.count)
         return;
     const List<uint32_t> its =
         opened(t.regions.items + 1, t.regions.count - 1, Region::Kind::Found);
