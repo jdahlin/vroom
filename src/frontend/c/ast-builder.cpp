@@ -626,6 +626,12 @@ void ast_builder_symbol_align(cc::Unit *unit, uint32_t s, uint32_t alignment)
     common::keep_max(unit->syms[s].align, alignment);
 }
 
+void ast_builder_symbol_imported(cc::Unit *unit, uint32_t s)
+{
+    cc::Context *c = cc::context_of(unit);
+    ast_builder_attributes(c, s)->dll = cc::CcDllimport;
+}
+
 void ast_builder_symbol_attribute_flags_add(cc::Unit *unit, uint32_t s,
                                             uint32_t flags)
 {

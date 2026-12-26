@@ -71,14 +71,15 @@ void load_spec(Spec &spec);
 
 struct ExtRow {
     int line = 0;
-    char *extension = nullptr;
+    char *extension = nullptr; /* its enumerator of Extension */
     char *nonterminal = nullptr;
-    char *alternative = nullptr; /* null for TERMINALS */
+    char *alternative = nullptr; /* null for a row with .terminals */
 };
 
 struct ExtName {
     char *name = nullptr;
     char *vendor = nullptr;
+    char *enumerator = nullptr;
 };
 
 struct ExtPair {

@@ -165,6 +165,7 @@ struct Job {
     int comments, no_line_markers;
     int dump_macros, show_includes, dump_defines, syntax_only,
         preprocess_explicit, layout_checks, lint, ms_anonymous_structs,
+        ms_extensions, /* 0: the target's default, -1: none */
         short_wchar, strict_flex_arrays,
         /* array-bounds among -fsanitize= and among -fsanitize-trap= */
         sanitize_array_bounds, sanitize_trap_array_bounds, token_hash,

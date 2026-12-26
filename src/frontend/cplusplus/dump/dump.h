@@ -41,7 +41,7 @@ namespace cplusplus
       "per declaration: its kind, first and last token, erroneous and "        \
       "unparsed parts")                                                        \
     X(SyntaxConformance, "syntax-conformance", Parsing,                        \
-      "per child node its productions do not allow (syntax-views.inc): "       \
+      "per child node its productions do not allow (syntax-views.h): "         \
       "parent kind, child kind, FILE:LINE:COL")                                \
     X(ParserStats, "parser-stats", Parsing,                                    \
       "tokens, nodes, tentative parses, lookups, unparsed nodes")              \

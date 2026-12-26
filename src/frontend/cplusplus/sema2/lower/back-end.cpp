@@ -502,6 +502,11 @@ void BackEnd::selectany(Symbol symbol)
                                          cc::AstSymbolFlagComdat);
 }
 
+void BackEnd::imported(Symbol symbol)
+{
+    cc::ast_builder_symbol_imported(&unit, symbol.reference());
+}
+
 void BackEnd::weak(Symbol symbol)
 {
     cc::ast_builder_symbol_flags_add(&unit, symbol.reference(),

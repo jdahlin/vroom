@@ -68,8 +68,10 @@ static const char *target_features_parse(int argc, char **argv,
             for (auto bit : bits) {
                 x86_feature_apply(features, bit, false);
                 for (unsigned w = 0; w < X86_FEATURE_WORDS; w++) {
-                    off->bits[w] |= x86_feature_deps[bit][0].bits[w];
-                    on->bits[w] &= ~x86_feature_deps[bit][0].bits[w];
+                    uint64_t cleared =
+                        x86_feature_deps[bit].disabled_with.bits[w];
+                    off->bits[w] |= cleared;
+                    on->bits[w] &= ~cleared;
                 }
                 disabled->bits[bit / 64] |= UINT64_C(1) << (bit % 64);
             }
@@ -149,10 +151,7 @@ static const char *target_features_parse(int argc, char **argv,
             else
                 off->bits[w] |= change, on->bits[w] &= ~change;
         }
-        if (!enable)
-            disabled->bits[bit / 64] |= UINT64_C(1) << (bit % 64);
-        else
-            disabled->bits[bit / 64] &= ~(UINT64_C(1) << (bit % 64));
+        x64::feature_mark(disabled, static_cast<unsigned>(bit), !enable);
     }
     *raw = *features;
     x86_features_finish(features, *disabled);

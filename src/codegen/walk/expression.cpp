@@ -3916,13 +3916,6 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
             return walk_value_convert_t<Target>(
                 e, v, codegen_type_primitive(cc::AstTypeFloat),
                 codegen_type_primitive(cc::AstTypeDouble));
-        } else if (CODEGEN_IS_WIN64(c) && x->c == 1 && !c->syms[s].body &&
-                   c->syms[s].sc != cc::AstStorageStatic &&
-                   CODEGEN_IDENTIFIER_IS(c->syms[s].name, "alloca")) {
-            /* a declared alloca is clang's library builtin; MinGW has no such function */
-            if (args != argbuf.data())
-                free(args);
-            return walk_alloca_t<Target>(e, c->lists[x->b]);
         } else {
             codegen_reference_note(
                 e, CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, s));

@@ -891,6 +891,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                              cc::tyname(c, t));
             ds.invalid = true;
         }
+        int errors = c->errors;
         s = cc::declaration_bind(c, &ds, &d, t, file);
         if (c->o->debug && !file && c->fn && ds.sc == cc::AstStorageStatic &&
             c->syms[s].kind == cc::AstSymbolVariable) [[unlikely]]
@@ -936,6 +937,17 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
             d.at.fnabi || ds.at.fnabi)
             t = c->syms[s]
                     .ty; /* declare made it a vector / applied mode or ms_abi/sysv_abi: initialize that */
+        if (cc::type_is_function(c, t) && ds.sc != cc::AstStorageStatic &&
+            cc::is_microsoft_alloca(c, d.name)) [[unlikely]] {
+            /* (another type than an earlier declaration's is reported) */
+            if (c->errors == errors && !cc::has_type_of_alloca(c, t))
+                cc::report_error(c, d.loc, "conflicting types for '%.*s'",
+                                 CC_IDENTIFIER(d.name));
+            else if (cc::token_is(c, lex::LexTokenLeftBrace))
+                cc::report_error(c, d.loc,
+                                 "definition of builtin function '%.*s'",
+                                 CC_IDENTIFIER(d.name));
+        }
         if (cc::type_is_function(c, t) &&
             cc::token_is(c, lex::LexTokenLeftBrace)) {
             if (!file)

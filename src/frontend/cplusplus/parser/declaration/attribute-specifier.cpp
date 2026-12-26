@@ -145,7 +145,10 @@ bool Parser::at_ignored_attribute_specifier()
         if (!ignored && ns_length && name_is(ns, ns_length, "gsl"))
             ignored = name_is(name, length, "Owner") ||
                       name_is(name, length, "Pointer");
-        if (!ignored && !name_is(name, length, "musttail") &&
+        /* (analysis has rules for them: gnu_attribute_analysed) */
+        bool shared = vendor && (name_is(name, length, "dllimport") ||
+                                 name_is(name, length, "dllexport"));
+        if (!ignored && !shared && !name_is(name, length, "musttail") &&
             !(!ns_length && find_standard_attribute(name, length)))
             ignored = !cpp_attribute_value(tokens.files.behavior, ns, ns_length,
                                            name, length);

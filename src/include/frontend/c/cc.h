@@ -526,7 +526,7 @@ static inline int tls_model_parse(const char *m)
     return 0;
 }
 
-enum { CcDisabledBuiltinWords = 6 }; /* generated libbuiltins.inc indices */
+enum { CcDisabledBuiltinWords = 6 }; /* generated libbuiltins.h indices */
 
 /*
  * The optimizations an option turns on or off, one row each: X(field, "NAME", LEVEL) is
@@ -645,6 +645,7 @@ struct
     int microsoft_abi; /* Microsoft x64 environment, distinct from MinGW */
     int unsigned_char;
     int ms_anon; /* -fms-anonymous-structs / -fms-extensions: "struct S;" members */
+    int ms_extensions; /* -fms-extensions (the MSVC target's default): _alloca */
     int strict_flex_arrays; /* -fstrict-flex-arrays=0..3 */
     int trap_array_bounds; /* -fsanitize=array-bounds -fsanitize-trap=array-bounds */
     int short_wchar; /* -fshort-wchar (always on for Windows: wchar_t is unsigned short) */

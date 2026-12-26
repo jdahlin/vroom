@@ -1574,7 +1574,8 @@ static uint64_t opt_sig(const cc::Options *o)
                    static_cast<uint64_t>(!!o->fast_math) << 27 |
                    static_cast<uint64_t>(!!o->c2y) << 28 |
                    static_cast<uint64_t>(o->strict_flex_arrays) << 29 |
-                   static_cast<uint64_t>(!!o->ms_bitfields) << 31;
+                   static_cast<uint64_t>(!!o->ms_bitfields) << 31 |
+                   static_cast<uint64_t>(!!o->ms_extensions) << 32;
     for (auto disabled_builtin : o->disabled_builtins)
         sig = common::hash_combine(sig, disabled_builtin);
     if (PP_IS_X86_64(o->target)) {

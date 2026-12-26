@@ -248,6 +248,7 @@ Analysed<Expression> ExpressionRules::unconverted_operand(SyntaxElement written)
         [&](ClangSourceLocationExpression e) -> Result {
             return SourceLocationRules(context).written(e);
         },
+        [&](MicrosoftUuidofExpression e) -> Result { return uuidof(e); },
         [&](ClangPackIndexExpression e) -> Result {
             return pack_index_expression(e);
         },

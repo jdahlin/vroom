@@ -1127,6 +1127,8 @@ class Lowering
        condition and the second operand to use; the caller restores
        `common` */
     void share_common(Expression conditional, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value stack_space(Expression e, codegen::gen::Value size,
+                                    codegen::gen::FunctionBuilder &b);
     codegen::gen::Value microsoft_list_start(Expression e,
                                              codegen::gen::FunctionBuilder &b);
     Optional<codegen::gen::Value>

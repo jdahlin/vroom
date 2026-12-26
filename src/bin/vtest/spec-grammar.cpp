@@ -442,141 +442,106 @@ static bool word_char_at(const char *p)
     return is_word(*p);
 }
 
+/* Q past PREFIX and the word after it (null if Q does not start so, after spaces): the word in
+   *WORD */
+static const char *row_word(const char *q, const char *prefix, char **word)
+{
+    while (space_at(q))
+        q += space_at(q);
+    size_t n = strlen(prefix);
+    if (strncmp(q, prefix, n))
+        return nullptr;
+    q += n;
+    const char *start = q;
+    while (word_char_at(q))
+        q++;
+    if (q == start)
+        return nullptr;
+    *word = dup_n(start, static_cast<size_t>(q - start));
+    return q;
+}
+
+/* Q past PREFIX and the string literal after it (null if Q does not start so, after spaces): the
+   literal's characters, escapes as written, in *VALUE */
+static const char *row_string(const char *q, const char *prefix, char **value)
+{
+    while (space_at(q))
+        q += space_at(q);
+    size_t n = strlen(prefix);
+    if (strncmp(q, prefix, n) || q[n] != '"')
+        return nullptr;
+    q += n + 1;
+    const char *start = q;
+    while (*q && *q != '"' && *q != '\n') {
+        if (*q == '\\' && q[1])
+            q++;
+        q++;
+    }
+    if (q == start || *q != '"')
+        return nullptr;
+    *value = dup_n(start, static_cast<size_t>(q - start));
+    return q + 1;
+}
+
+/* extensions.h's rows:
+   {.extension = Extension::NAME, .name = "name", .vendor = ExtensionVendor::VENDOR, ...}, */
 void extension_index(const char *text, common::vector<ExtName> *out)
 {
     for (const char *p = text; *p; p++) {
         if (p != text && p[-1] != '\n')
             continue;
-        if (strncmp(p, "EXTENSION(", 10))
-            continue;
-        const char *q = p + 10;
-        if (!word_char_at(q))
-            continue;
-        while (word_char_at(q))
-            q++;
-        if (*q != ',')
-            continue;
-        q++;
-        while (space_at(q))
-            q += space_at(q);
-        if (*q != '"')
-            continue;
-        const char *name = ++q;
-        while (word_char_at(q))
-            q++;
-        if (q == name || *q != '"')
-            continue;
-        char *n = dup_n(name, static_cast<size_t>(q - name));
-        q++;
-        if (*q != ',')
-            continue;
-        q++;
-        while (space_at(q))
-            q += space_at(q);
-        const char *vendor = q;
-        while (word_char_at(q))
-            q++;
-        if (q == vendor || *q != ',')
+        char *enumerator = nullptr, *n = nullptr, *vendor = nullptr;
+        const char *q = row_word(p, "{.extension = Extension::", &enumerator);
+        if (q)
+            q = row_string(q, ", .name = ", &n);
+        if (q)
+            q = row_word(q, ", .vendor = ExtensionVendor::", &vendor);
+        if (!q || *q != ',')
             continue;
         bool found = false;
         for (int i = 0; i < std::ssize(*out); i++)
             if (!strcmp((*out)[i].name, n)) {
-                (*out)[i].vendor =
-                    dup_n(vendor, static_cast<size_t>(q - vendor));
+                (*out)[i].vendor = vendor;
+                (*out)[i].enumerator = enumerator;
                 found = true;
             }
         if (!found) {
             ExtName &e = out->emplace_back();
             e.name = n;
-            e.vendor = dup_n(vendor, static_cast<size_t>(q - vendor));
+            e.vendor = vendor;
+            e.enumerator = enumerator;
         }
     }
 }
 
+/* ext/grammar.h's rows:
+   {.extension = Extension::NAME, .nonterminal = "nonterminal", .alternative = "alternative"},
+   {.extension = Extension::NAME, .nonterminal = "nonterminal", .terminals = "where"}, */
 void extension_grammar(const char *text, common::vector<ExtRow> *rows)
 {
     LineCounter lc;
     lc.text = text;
-    const char *p = text;
-    while (*p) {
-        if (p != text && p[-1] != '\n') {
-            p++;
+    for (const char *p = text; *p; p++) {
+        if (p != text && p[-1] != '\n')
             continue;
-        }
-        bool production = !strncmp(p, "PRODUCTION(", 11);
-        bool terminals = !strncmp(p, "TERMINALS(", 10);
-        if (!production && !terminals) {
-            p++;
+        char *extension = nullptr, *nonterminal = nullptr, *value = nullptr;
+        const char *q = row_word(p, "{.extension = Extension::", &extension);
+        if (q)
+            q = row_string(q, ", .nonterminal = ", &nonterminal);
+        if (!q)
             continue;
-        }
-        const char *q = p + 10;
-        if (production)
-            q++;
-        while (space_at(q))
-            q += space_at(q);
-        const char *ext = q;
-        while (word_char_at(q))
-            q++;
-        if (q == ext || *q != ',') {
-            p++;
+        const char *end = row_string(q, ", .alternative = ", &value);
+        bool production = end != nullptr;
+        if (!end)
+            end = row_string(q, ", .terminals = ", &value);
+        if (!end || *end != '}')
             continue;
-        }
-        char *extension = dup_n(ext, static_cast<size_t>(q - ext));
-        q++;
-        while (space_at(q))
-            q += space_at(q);
-        if (*q != '"') {
-            p++;
-            continue;
-        }
-        const char *nt = ++q;
-        while (*q && *q != '"')
-            q++;
-        if (q == nt || *q != '"') {
-            p++;
-            continue;
-        }
-        char *nonterminal = dup_n(nt, static_cast<size_t>(q - nt));
-        q++;
-        if (*q != ',') {
-            p++;
-            continue;
-        }
-        q++;
-        while (space_at(q))
-            q += space_at(q);
-        char *value = vtest_suite::text_dup("");
-        int literals = 0;
-        bool ok = true;
-        while (*q == '"') {
-            const char *s = ++q;
-            while (*q && *q != '"') {
-                if (*q == '\\' && q[1])
-                    q++;
-                q++;
-            }
-            if (*q != '"') {
-                ok = false;
-                break;
-            }
-            char *piece = dup_n(s, static_cast<size_t>(q - s));
-            value = vtest_suite::text_format("%s%s", value, piece);
-            literals++;
-            q++;
-            while (space_at(q))
-                q += space_at(q);
-        }
-        if (!ok || !literals || *q != ')') {
-            p++;
-            continue;
-        }
         ExtRow &r = rows->emplace_back();
         r.line = lc.at(static_cast<size_t>(p - text));
         r.extension = extension;
         r.nonterminal = nonterminal;
         if (production)
             r.alternative = replace_all(value, "\\\"", "\"");
-        p = q + 1;
     }
 }
 

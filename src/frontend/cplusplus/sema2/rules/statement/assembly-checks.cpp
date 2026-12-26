@@ -314,6 +314,17 @@ Checked AssemblyChecks::immediate(Context &context, Expression input,
     const frontend::AssemblyImmediate wanted =
         frontend::assembly_immediate(context.is_x86_64(), constraint);
     Type type = input.type();
+    /* [ext:microsoft_declspec]: the loader knows where an imported one is */
+    Optional<Declaration> addressed;
+    if (input.kind() == ExpressionKind::AddressOf ||
+        (input.kind() == ExpressionKind::Conversion && type.as_pointer()))
+        addressed = input.operand().declaration();
+    if ((wanted.required || strcmp(constraint, "i") == 0) && addressed &&
+        context.is_imported(*addressed))
+        return context.ill_formed(input.where(), "ext:gnu_asm_statements",
+                                  "invalid operand for inline asm constraint "
+                                  "'{}'",
+                                  constraint);
     if (!wanted.required || input.is_type_dependent() ||
         input.is_value_dependent() ||
         (!type.is_integral() && !type.is_unscoped_enumeration()))

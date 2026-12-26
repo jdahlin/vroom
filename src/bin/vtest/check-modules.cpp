@@ -237,7 +237,7 @@ constexpr auto places = std::to_array<Place>({
     {.start = "src/platform/win/pe-", .module = Module::Linker},
 
     {.start = "src/include/arch/a64/", .module = Module::A64Encoder},
-    {.start = "src/arch/a64/a64sysreg.inc", .module = Module::Assembler},
+    {.start = "src/arch/a64/a64sysreg.h", .module = Module::Assembler},
 
     {.start = "src/diag/", .module = Module::Diagnostics},
     {.start = "src/include/diag/", .module = Module::Diagnostics},

@@ -798,6 +798,13 @@ class ExpressionRules
     type_identification(PostfixOperationTypeidOperation written);
     Analysed<Expression> typeid_value(Location at, Type type,
                                       Optional<Expression> operand);
+    /* [ext:microsoft_uuidof] (uuidof.cpp); ... of a type, or of the
+       analysed operand's */
+    Analysed<Expression> uuidof(MicrosoftUuidofExpression written);
+    Analysed<Expression> guid_of(Location at, Type type,
+                                 Optional<Expression> operand);
+    /* the object of the GUID `name` names, of type const `guid` */
+    Analysed<Variable> guid_object(Location at, Class guid, Name name);
     /* [expr.dynamic.cast] */
     Analysed<Expression> dynamic_cast_value(Location at, Type to,
                                             Expression operand);

@@ -1243,6 +1243,8 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
     /* [temp.res]/1: the definition's names were bound where it is; the
        instantiation is in the template's scope, the parameters of the
        specialization in its function parameter scope */
+    Restore<Optional<Function>> instantiated(context.body_instantiated,
+                                             pattern);
     Scope around = pattern.scope();
     /* ([class.local]/1: a local class's member, in the scope of the
        specialization's function, whose block-scope declarations it finds) */

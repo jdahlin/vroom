@@ -4,7 +4,10 @@
  * parts of the grammar that are not written yet (doc/PLAN-cxx-parse.md).
  */
 #include <array>
+#include <string_view>
 #include "../cplusplus-internal.h"
+#include "../lexer/keyword.h"
+#include "ext/extension-keywords.h"
 
 namespace cplusplus
 {
@@ -12,29 +15,12 @@ namespace cplusplus
 namespace
 {
 
-/* the lexer's keyword table, in its order (keyword.cpp's
-   keyword_descriptions: the same rows), for finding a spelling's entry at
-   compile time */
-constexpr auto lexer_keywords = std::to_array<const char *>({
-#define KEYWORD(spelling, clang_name, flags) spelling,
-#include "../lexer/keyword.inc"
-#undef KEYWORD
-});
-
-/* a and b are the same string */
-consteval bool same_spelling(const char *a, const char *b)
+/* the entry of the lexer's keyword table (lexer/keyword.h) spelled so, -1 if
+   none: found at compile time */
+consteval int keyword_entry(std::string_view spelling)
 {
-    for (; *a == *b; a++, b++)
-        if (*a == '\0')
-            return true;
-    return false;
-}
-
-/* the entry of the lexer's table spelled so, -1 if none */
-consteval int keyword_entry(const char *spelling)
-{
-    for (size_t i = 0; i < lexer_keywords.size(); i++)
-        if (same_spelling(lexer_keywords[i], spelling))
+    for (size_t i = 0; i < keyword_descriptions.size(); i++)
+        if (keyword_descriptions[i].spelling == spelling)
             return static_cast<int>(i);
     return -1;
 }
@@ -57,55 +43,24 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
 {
     names.dependent_bases_last = tokens.files.behavior.microsoft_compatibility;
     /* each entry of the lexer's keyword table as the standard's keyword it
-       is, or an extension's */
-    struct Named {
-        const char *spelling;
-        StandardKeyword keyword;
-    };
-    static constexpr auto standard = std::to_array<Named>({
-#define STANDARD_KEYWORD(name, spelling) {spelling, StandardKeyword::name},
-#include "frontend/cplusplus/keywords.inc"
-#undef STANDARD_KEYWORD
-    });
-    /* ... and an extension's keywords, when the extension is on */
-    struct Alternate {
-        const char *spelling;
-        StandardKeyword keyword;
-        Extension from;
-    };
-    static constexpr auto alternates = std::to_array<Alternate>({
-#define ALTERNATE_KEYWORD(spelling, keyword, extension_)                       \
-    {spelling, StandardKeyword::keyword, Extension::extension_},
-#include "ext/extension-keywords.inc"
-    });
-    struct Own {
-        const char *spelling;
-        ExtensionKeyword keyword;
-        Extension from;
-    };
-    static constexpr auto owns = std::to_array<Own>({
-#define EXTENSION_KEYWORD(name, spelling, extension_)                          \
-    {spelling, ExtensionKeyword::name, Extension::extension_},
-#include "ext/extension-keywords.inc"
-    });
+       is (standard_keywords), or an extension's, when the extension is on
+       (ext/extension-keywords.h) */
     /* the standard's rows whatever the extensions, found at compile time;
        a later row of the same spelling wins, as the rows' order says */
     static constexpr auto standard_kinds = [] {
-        std::array<StandardKeyword, lexer_keywords.size()> kinds = {};
+        std::array<StandardKeyword, keyword_descriptions.size()> kinds = {};
         for (StandardKeyword &k : kinds)
             k = StandardKeyword::Extension;
-        for (const Named &n : standard)
+        for (const StandardKeywordDescription &n : standard_keywords)
             if (int i = keyword_entry(n.spelling); i >= 0)
                 kinds[static_cast<size_t>(i)] = n.keyword;
         return kinds;
     }();
-    static constexpr auto alternate_entries = keyword_entries(alternates);
-    static constexpr auto own_entries = keyword_entries(owns);
+    static constexpr auto alternate_entries =
+        keyword_entries(alternate_keywords);
+    static constexpr auto own_entries = keyword_entries(extension_keywords);
     const ImplementationDefinedBehavior &behavior = tokens.files.behavior;
     size_t size = standard_kinds.size();
-    /* (keyword.cpp's table is made from the same rows) */
-    if (static_cast<size_t>(keyword_table_size()) != size)
-        VBUG("the parser's and the lexer's keyword tables differ");
     keyword_kinds.resize(size);
     extension_kinds.resize(size);
     for (size_t i = 0; i < size; i++) {
@@ -113,14 +68,15 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
         extension_kinds[i] = ExtensionKeyword::None;
     }
     /* ... and the rows of the extensions that are on */
-    for (size_t k = 0; k < alternates.size(); k++)
-        if (alternate_entries[k] >= 0 && behavior.has(alternates[k].from))
+    for (size_t k = 0; k < alternate_keywords.size(); k++)
+        if (alternate_entries[k] >= 0 &&
+            behavior.has(alternate_keywords[k].from))
             keyword_kinds[static_cast<size_t>(alternate_entries[k])] =
-                alternates[k].keyword;
-    for (size_t k = 0; k < owns.size(); k++)
-        if (own_entries[k] >= 0 && behavior.has(owns[k].from))
+                alternate_keywords[k].keyword;
+    for (size_t k = 0; k < extension_keywords.size(); k++)
+        if (own_entries[k] >= 0 && behavior.has(extension_keywords[k].from))
             extension_kinds[static_cast<size_t>(own_entries[k])] =
-                owns[k].keyword;
+                extension_keywords[k].keyword;
     /* [ext:clang_type_trait_names]: the token stream makes a trait's
        keyword an identifier when no '(' follows */
     if (behavior.has(Extension::ClangTypeTraitNames)) {
@@ -191,6 +147,7 @@ bool Parser::at_expression_extension_keyword()
     case ExtensionKeyword::SourceLocation:
     case ExtensionKeyword::SourceLocationValue:
     case ExtensionKeyword::PredefinedName:
+    case ExtensionKeyword::Uuidof:
         return true;
     default:
         return false;

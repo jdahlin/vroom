@@ -404,11 +404,14 @@ static cc::Options job_build_cc_options(const driver::Job *job,
                                         const driver::Environment *env,
                                         char *dbgdir, size_t dbgdir_size)
 {
+    bool ms_extensions =
+        job->ms_extensions > 0 || (job->target_msvc && !job->ms_extensions);
     cc::Options co = {
         .target = job->pp_options.target,
         .microsoft_abi = job->target_msvc,
         .unsigned_char = job->pp_options.unsigned_char,
-        .ms_anon = job->ms_anonymous_structs || job->target_msvc,
+        .ms_anon = job->ms_anonymous_structs || ms_extensions,
+        .ms_extensions = ms_extensions,
         .strict_flex_arrays = job->strict_flex_arrays,
         .trap_array_bounds =
             job->sanitize_array_bounds && job->sanitize_trap_array_bounds,

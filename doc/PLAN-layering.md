@@ -230,3 +230,6 @@ LY6 done 2026-12-25: 24 lines left.
 
 LY8 done 2026-12-25: 6 includes left, all `internal`: `driver` on 5 `ppdata-*.inc` and
 `codegen` on the assembler's `operand.h`.
+
+2026-12-26: 1 line left.  The predefine tables the driver read out of `frontend/pp/` are its
+own headers now (`driver/predef-data*.h`); `frontend/pp/ppdata*.h` keeps the `__has_*` answers.

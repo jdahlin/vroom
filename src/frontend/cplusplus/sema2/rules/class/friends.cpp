@@ -949,7 +949,9 @@ FriendRules::friend_class(syntax::ElaboratedClassSpecifier written)
                                      AttributeSubject::Class, effects);
         !checked)
         return checked.failure();
-    if (!(effects.symbol.without_visibility() == SymbolAttributes()) ||
+    SymbolAttributes others = effects.symbol.without_visibility();
+    others.guid = none_value;
+    if (!(others == SymbolAttributes()) ||
         (written.attribute_specifier_seq() &&
          (written.nested_name_specifier() || written.simple_template_id())))
         return context.not_yet(written, "dcl.type.elab",
@@ -1005,6 +1007,12 @@ FriendRules::friend_class(syntax::ElaboratedClassSpecifier written)
                 named->where() != context.location(written.identifier()))
                 ClassRules(rules).note_displacement(written.identifier(),
                                                     *named);
+            if (Checked same = same_guid(context, *named, effects.symbol,
+                                         context.location(written));
+                !same)
+                return same.failure();
+            named->add_symbol_attributes(context,
+                                         {.guid = effects.symbol.guid});
             return Type::of_class(*named);
         }
         /* /2: "If the identifier ... resolves to a typedef-name ..., the

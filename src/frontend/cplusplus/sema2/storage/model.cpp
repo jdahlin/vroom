@@ -667,6 +667,11 @@ bool Expression::identifies_dynamic_type() const
         .identified.evaluated;
 }
 
+bool Expression::identifies_guid() const
+{
+    return home->expressions[slot].of(ExpressionKind::TypeId).identified.guid;
+}
+
 Expression Expression::dependent_object() const
 {
     return {*home, home->expressions[slot]
@@ -751,7 +756,7 @@ bool Expression::is_value_dependent() const
     case ExpressionKind::Noexcept:
         /* ([impl.clang]: typeid of a type never throws) */
         if (operand().kind() == ExpressionKind::TypeId &&
-            !operand().identified_object())
+            !operand().identifies_guid() && !operand().identified_object())
             return false;
         return operand().is_value_dependent() ||
                operand().has_dependent_exception();
@@ -1814,6 +1819,12 @@ StorageDuration Variable::storage_duration() const
 bool Declaration::has_c_language_linkage() const
 {
     return home->declarations[slot].c_language;
+}
+
+bool Declaration::has_c_symbol() const
+{
+    return has_c_language_linkage() && !has_internal_linkage() &&
+           name().is_identifier();
 }
 
 /* (the bit beside a MemberAccess's that marks it written) */

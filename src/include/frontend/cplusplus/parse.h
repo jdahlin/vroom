@@ -22,6 +22,8 @@
 #include "frontend/cplusplus/table-index.h"
 #include "frontend/cplusplus/cplusplus.h"
 #include "frontend/cplusplus/flags.h"
+#include "frontend/cplusplus/keywords.h"
+#include "frontend/cplusplus/syntax-kinds.h"
 #include "port/cpu.h"
 #include "frontend/pp/cxx.h"
 #include <array>
@@ -249,12 +251,8 @@ class TokenStream
 
 /* ---- the syntax tree ---------------------------------------------------- */
 
-enum class SyntaxKind : uint16_t {
-#define SYNTAX_NODE(name, nonterminal, subclause) name,
-#include "frontend/cplusplus/syntax-kinds.inc"
-#undef SYNTAX_NODE
-    Count
-};
+/* SyntaxKind: syntax-kinds.h */
+
 /* the nonterminal as the standard spells it, and the subclause that defines
    it ("" for the scaffolding kinds) */
 const char *syntax_kind_name(SyntaxKind kind);
@@ -1088,18 +1086,9 @@ struct ParserStatistics {
     uint64_t beyond_step = 0;
 };
 
-/* [lex.key] Table 5, as keywords.inc names them */
-enum class StandardKeyword : uint8_t {
-    None,
-#define STANDARD_KEYWORD(name, spelling) name,
-#include "frontend/cplusplus/keywords.inc"
-#undef STANDARD_KEYWORD
-    /* a keyword of the lexer's table that the standard does not reserve:
-       an extension's (__attribute__, _Atomic, __int128, ...) */
-    Extension,
-};
+/* [lex.key] Table 5: StandardKeyword, keywords.h */
 
-/* the keywords of an extension's own grammar (ext/extension-keywords.inc),
+/* the keywords of an extension's own grammar (ext/extension-keywords.h),
    when the extension is on */
 enum class ExtensionKeyword : uint8_t {
     None,
@@ -1135,6 +1124,8 @@ enum class ExtensionKeyword : uint8_t {
     Declspec,
     /* [ext:microsoft_unaligned] __unaligned, _unaligned */
     Unaligned,
+    /* [ext:microsoft_uuidof] __uuidof, _uuidof */
+    Uuidof,
     /* [ext:clang_ptrauth_qualifier] __ptrauth */
     Ptrauth,
     /* [ext:microsoft_seh] __try, __finally, __leave (and their _
@@ -1767,6 +1758,8 @@ class Parser
     NodeIndex clang_generic_selection();
     /* ---- ext/clang/source-location.cpp: __builtin_source_location() */
     NodeIndex clang_source_location_expression();
+    /* ---- ext/microsoft/uuidof.cpp: __uuidof(T), __uuidof(e) */
+    NodeIndex microsoft_uuidof_expression();
     /* ---- ext/gnu/typeof.cpp: typeof(e), typeof(T) */
     NodeIndex gnu_typeof_specifier();
     /* ---- ext/clang/atomic.cpp: _Atomic(T) */
