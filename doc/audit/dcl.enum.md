@@ -91,8 +91,8 @@ on main since this audit started.
 ## Clang deviations found
 
 - `enum U::E : int {}` where `U::E` comes from `using G::E;`: clang 23
-  accepts it; /4 excludes an enumeration "introduced by a
-  using-declaration" (src/test/cxx/sema/known-differences.txt).
+  accepts it, and sema2 as clang; /4 excludes an enumeration "introduced by
+  a using-declaration".
 - clang's own SemaCXX/inline-namespace-redeclarations.cpp:32-34
   (`enum class alias::E { test = value }`, `value` looked up from the
   enumeration's semantic parent, an inline namespace) fails under clang 23

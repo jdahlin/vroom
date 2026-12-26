@@ -17,7 +17,8 @@
  *
  * A line of src/test/cxx/sema/known-differences.txt (a mistake of clang 23's, with the reason) may
  * differ, and one the test marks "0+ {{}}" need not have an error: whatever is said there passes it (a
- * test that the front end does not crash).  src/test/cxx/sema2/clang-cxx20.tsv is the expectation: a run that agreed there must agree now, and
+ * test that the front end does not crash).  A line that no run needs any more fails a run of the
+ * whole suite: it goes.  src/test/cxx/sema2/clang-cxx20.tsv is the expectation: a run that agreed there must agree now, and
  * a run that agrees now and did not there asks for `vtest sema2 --bless` in the commit that made
  * the fix.  The summary counts the outcomes and the subclauses most refused: what to write next.
  */
@@ -82,6 +83,7 @@ struct Run {
     common::vector<int> errors; /* clang's error lines */
     common::vector<int>
         syntax; /* ... of those its parser reports: an error of ours there is right */
+    common::vector<int> excused; /* the known differences it needed */
     int fatal = 0; /* the line of clang's fatal error, which ends its run */
     int crash = 0; /* the line clang crashed at: it judged none from there on */
     Outcome outcome = Outcome::NotYet;
@@ -407,18 +409,27 @@ void run_one(Run &r)
         line = next + 1;
     }
     int counted = 0;
-    for (int i = 0; i < std::ssize(lines); i++)
-        if (contains(r.errors, lines[i]) ||
-            (!contains(r.syntax, lines[i]) && !differs(r, lines[i])))
+    for (int number : lines) {
+        bool clangs = contains(r.errors, number);
+        if (!clangs && contains(r.syntax, number))
+            continue;
+        if (!clangs && differs(r, number))
+            r.excused.push_back(number);
+        else
             counted++;
+    }
     bool same = true;
     for (int i = 0; i < std::ssize(r.errors); i++) {
         bool ours = contains(lines, r.errors[i]);
         /* (clang's own mistake, which sema2 need not make) */
-        if (!ours && (differs(r, r.errors[i]) || any_answer(r, r.errors[i])))
+        if (!ours && differs(r, r.errors[i])) {
+            r.excused.push_back(r.errors[i]);
             counted++;
-        else
+        } else if (!ours && any_answer(r, r.errors[i])) {
+            counted++;
+        } else {
             same = same && ours;
+        }
     }
     same = same && counted == std::ssize(r.errors);
     if (same) {
@@ -534,6 +545,34 @@ void summary_print()
     tally_print("refusals by subclause", every, every_counts);
 }
 
+/* the known differences that no run needed, printed; how many */
+int stale_differences()
+{
+    int stale = 0;
+    for (const char *row = suite.differences; row; row = strchr(row, '\n')) {
+        row++;
+        const char *line = row + strcspn(row, " \n");
+        while (line > row && *line != ':')
+            line--;
+        if (line == row)
+            continue;
+        int number = atoi(line + 1);
+        bool needed = false;
+        for (const Run &r : suite.runs)
+            needed =
+                needed || (strlen(r.test) == static_cast<size_t>(line - row) &&
+                           !strncmp(r.test, row, strlen(r.test)) &&
+                           contains(r.excused, number));
+        if (needed)
+            continue;
+        printf("FAIL known-differences.txt: %.*s:%d is no difference any "
+               "more: remove its line\n",
+               static_cast<int>(line - row), row, number);
+        stale++;
+    }
+    return stale;
+}
+
 /* the C++20 runs of the record at `relative`, taken for arm64 Linux or for x86-64 */
 bool record_load(const Host &h, const char *relative, bool arm64)
 {
@@ -641,8 +680,11 @@ int run_sema2(const Host &h, const Options &o)
     /* (a selection's other runs have no outcome to count) */
     bool partial = static_cast<int>(o.filters.size()) || !o.nodes.empty() ||
                    o.markers || o.failed_only || o.replay;
-    if (!partial)
+    if (!partial) {
         summary_print();
+        if (stale_differences())
+            status = 1;
+    }
     if (o.inventory) {
         common::vector<const InventoryUnit *> units;
         for (const Run &r : suite.runs)

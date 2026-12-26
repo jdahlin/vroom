@@ -1069,28 +1069,18 @@ static int codegen_prepass_node_walk(CodegenPrepassState *state, uint32_t n)
         if (x->aux == cc::AstCallMusttail)
             state->unit->symbol_flags[state->fn] |= CodegenSymbolNoInline;
 
-        if (callee &&
-            ((codegen_symbol_attributes(c, callee)->flags &
-              CcAttributeFlagTailReturnsTwice) ||
-             CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "setjmp") ||
-             CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "_setjmp") ||
-             CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "sigsetjmp") ||
-             CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "__sigsetjmp"))) {
+        if (callee && ((codegen_symbol_attributes(c, callee)->flags &
+                        CcAttributeFlagTailReturnsTwice) ||
+                       codegen_name_returns_twice(c->syms[callee].name))) {
             codegen_prepass_frame_exposed(state);
             state->unit->function_flags[state->fn] |= CodegenNodeCallsSetjmp;
+            /* VIR: a function calling setjmp is not inlined (as LLVM): the caller's promoted
+               locals would take their values at the setjmp after a longjmp */
+            if (state->unit->once)
+                state->unit->once[state->fn] |= 2;
         }
         if (callee && codegen_symbol_attributes(c, callee)->error_fn)
             state->unit->symbol_flags[state->fn] |= CodegenSymbolMustFold;
-        /* VIR: a function calling setjmp is not inlined (as LLVM): the caller's promoted
-		   locals would take their values at the setjmp after a longjmp */
-        if (callee && state->unit->once &&
-            ((codegen_symbol_attributes(c, callee)->flags &
-              CcAttributeFlagTailReturnsTwice) ||
-             CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "setjmp") ||
-             CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "_setjmp") ||
-             CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "sigsetjmp") ||
-             CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "__sigsetjmp")))
-            state->unit->once[state->fn] |= 2;
         if (callee)
             codegen_prepass_call_edge(state, callee, n);
         lab = codegen_prepass_node_walk(state, x->a);
