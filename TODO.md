@@ -278,8 +278,8 @@ by its effect, whoever found it and however sure it is.
   (`struct D { int q; }; struct Y : D { int v; }; union U { int a; Y b; }; constexpr int f() { U u{1}; u.b.q = 6;
   return u.b.q; }`: `locate_assigned` does not go through the derived-to-base conversion).  An array or pointer is taken for a `bool` template argument,
   `noexcept` or `explicit`, which clang refuses.  Each with a run test.
-- [ ] **R24-167 The rest of C++ for Windows.**  Names, calls, array cookies of `x86_64-pc-windows-msvc` , class layout, virtual tables, RTTI and the initialization of variables are made; refused are
-  landing pads (so most code needs `-fno-exceptions`), pointers to members of classes with virtual bases,
+- [ ] **R24-167 The rest of C++ for Windows.**  Names, calls, array cookies of `x86_64-pc-windows-msvc` , class layout, virtual tables, RTTI, the initialization of variables and exceptions are made; refused are
+  a throw-expression that awaits, pointers to members of classes with virtual bases,
   some places of `[[msvc::no_unique_address]]` members, and names that hold the address of a subobject or a pointer to a virtual member; all C++ for MinGW is.  SPEC-msvc-mangling.md has the
   names that are refused.  Of Microsoft's library `<cstdio>` and `<cstring>` compile; `<type_traits>` does not (a partial
   specialization per calling convention, `__vectorcall`, is one of the same type here) and `<vector>`, `<string>`,
@@ -308,12 +308,9 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-175 arm64: a vector under 8 bytes as a parameter or result** (`typedef short v __attribute__((vector_size(4)))`) is
   refused, on Linux and macOS: clang passes it in a general register (1 to 4 bytes, on Apple's stack 4) and returns
   2 lanes of `char` in v0 widened.  *Validate:* `cxx/run/{sema2-vector-operators,vector-lane-operations*}` for arm64.
-- [ ] **R24-172 [P] MSVC exceptions in vcc's runtime** (`src/runtime/seh-handler.c`; C++ needs R24-167 first), found by CodeRabbit on
-  #1316: (1) a reference catch binds to the copy the handler makes with the registered copy constructor, not to the thrown
-  object (`HandlerType` adjectives say which it is); (2) the original allocation of a thrown object is not released after a vcc
-  handler caught it; (3) a bare `throw;` rethrows the handler's copy while the new throw is dispatched; (4) a copy constructor
-  with defaulted parameters (`B(const B&, int = 71)`) is registered directly and needs a thunk that takes (to, from).
-  *Validate:* `cxx/run/except.*` on Windows and a test for each.
+- [ ] **R24-172 C's `setjmp` on Windows.**  Microsoft's `_setjmp(buffer)` is told its caller's frame in `%rdx`, which `longjmp`
+  unwinds to; C++ passes it (`sets_jump`, `sema2/lower/lowering.cpp`), C leaves the register as it is.
+  *Validate:* `asm-shape`, as `x64-msvc-exceptions.cpp`'s `jumps`, in C.
 - [ ] **R24-168 A shared header prefix for C++** (`-fcxx-prefix=`, `vbuild --shared-prefix`), on sema2: what made Skia's
   library build in 6 s (doc/PLAN-cxx-prefix.md).  What it stood on has no caller now: `pp::main_enter` and
   the frozen prefix in `frontend/pp/translation-unit.cpp`, `share_from` in the lexer and parser, `stable-array.h`'s

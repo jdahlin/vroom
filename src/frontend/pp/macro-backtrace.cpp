@@ -148,8 +148,8 @@ static void expansion_note_scan(pp::Context *p, diag::Record *top,
     if (loc) {
         diag::Record *n = diag::record_begin(
             &p->diagnostics, diag::LevelNote, loc, "expanded from macro '%.*s'",
-            static_cast<int>(common::intern_ents[m->name].len),
-            common::intern_ents[m->name].s);
+            static_cast<int>(port::intern_ents[m->name].len),
+            port::intern_ents[m->name].s);
 
         if (len > 1 &&
             rng) /* (clang: the diagnostic's own ranges mapped into the macro; none, none) */
@@ -544,9 +544,8 @@ static bool expansion_help_build(pp::Context *p, diag::Record *k,
         return false;
     diag::record_help_set(
         &p->diagnostics, k, "the expansion of '%.*s' here: `%.*s`",
-        static_cast<int>(common::intern_ents[fr[n - 1].m->name].len),
-        common::intern_ents[fr[n - 1].m->name].s, static_cast<int>(out.n),
-        out.s);
+        static_cast<int>(port::intern_ents[fr[n - 1].m->name].len),
+        port::intern_ents[fr[n - 1].m->name].s, static_cast<int>(out.n), out.s);
     return true;
 }
 
@@ -584,8 +583,8 @@ static void expansion_note_add(pp::Context *p, diag::Record *top,
             &p->diagnostics, diag::LevelNote, fr[static_cast<size_t>(i)].loc,
             "expanded from macro '%.*s'",
             static_cast<int>(
-                common::intern_ents[fr[static_cast<size_t>(i)].m->name].len),
-            common::intern_ents[fr[static_cast<size_t>(i)].m->name].s);
+                port::intern_ents[fr[static_cast<size_t>(i)].m->name].len),
+            port::intern_ents[fr[static_cast<size_t>(i)].m->name].s);
         if (rng) /* (clang: the diagnostic's own ranges mapped into the macro) */
             diag::record_label_add(
                 &p->diagnostics, k, fr[static_cast<size_t>(i)].loc,
@@ -624,8 +623,8 @@ VPRIV bool fixit_is_in_macro(const pp::Context *p, uint32_t b, uint32_t e)
         e - f->location_base > j)
         return false;
     {
-        uint32_t id = common::intern_find(s + i, j - i,
-                                          common::intern_hash(s + i, j - i));
+        uint32_t id =
+            port::intern_find(s + i, j - i, port::intern_hash(s + i, j - i));
 
         return id && static_cast<bool>(pp::macro_table_get(p, id));
     }

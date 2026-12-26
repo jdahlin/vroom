@@ -163,7 +163,7 @@ static void body_tokens_append(cc::Context *c, const char *text, uint32_t loc,
     lex::identifiers_not_interned = not_interned;
     for (auto &token : common::vspan(toks, count))
         if (token.kind == lex::LexTokenIdentifier)
-            token.id = common::intern_copy(src + token.off, token.len);
+            token.id = port::intern_copy(src + token.off, token.len);
     *first = c->nlzt;
     for (const auto &token : common::vspan(toks, count)) {
         pp::Ptok t;
@@ -342,7 +342,7 @@ CC_PRIVATE uint32_t builtin_body_apply(cc::Context *c, const cc::BodyBinding *k,
     cc::scope_open(c);
     {
         uint32_t s = cc::symbol_new(c, cc::AstSymbolTypedef,
-                                    common::intern_cstr("__T"), t, loc);
+                                    port::intern_cstr("__T"), t, loc);
 
         c->syms[s].sc = cc::AstStorageTypedef;
         c->syms[s].flags |=
@@ -351,7 +351,7 @@ CC_PRIVATE uint32_t builtin_body_apply(cc::Context *c, const cc::BodyBinding *k,
     }
     if (k->type == cc::BodyTArgument && cc::type_is_integer(c, t)) {
         uint32_t s = cc::symbol_new(c, cc::AstSymbolBodyArgument,
-                                    common::intern_cstr("__N"),
+                                    port::intern_cstr("__N"),
                                     cc::type_basic(cc::AstTypeInt), loc);
 
         c->syms[s].body =
@@ -372,7 +372,7 @@ CC_PRIVATE uint32_t builtin_body_apply(cc::Context *c, const cc::BodyBinding *k,
         word[len] = 0;
         name += len + (name[len] == ' ');
         s = cc::symbol_new(c, cc::AstSymbolBodyArgument,
-                           common::intern_cstr(word.data()),
+                           port::intern_cstr(word.data()),
                            AST_NODE(value[i])->ty, loc);
         c->syms[s].body = value[i];
         cc::symbol_bind(c, s);
@@ -501,9 +501,9 @@ uint32_t x86_header_call_build(cc::Context *c, const char *name, size_t length,
     }
     cc::scope_open(c);
     if (n) {
-        uint32_t s = cc::symbol_new(c, cc::AstSymbolBodyArgument,
-                                    common::intern_cstr("__x"),
-                                    AST_NODE(value)->ty, loc);
+        uint32_t s =
+            cc::symbol_new(c, cc::AstSymbolBodyArgument,
+                           port::intern_cstr("__x"), AST_NODE(value)->ty, loc);
 
         c->syms[s].body = value;
         cc::symbol_bind(c, s);
@@ -572,7 +572,7 @@ uint32_t x86_pcmpstr_body_build(cc::Context *c, unsigned kind, unsigned imm,
         uint32_t value = cc::conversion_decay(c, bound[i]);
         value = cc::lowering_save(c, value, &pre[i]);
         uint32_t s = cc::symbol_new(c, cc::AstSymbolBodyArgument,
-                                    common::intern_cstr(names[i]),
+                                    port::intern_cstr(names[i]),
                                     AST_NODE(value)->ty, loc);
         c->syms[s].body = value;
         cc::symbol_bind(c, s);
@@ -680,7 +680,7 @@ uint32_t x86_lanes_body_build(cc::Context *c, const char *op,
     for (unsigned i = 0; i < n; i++) {
         uint32_t value = cc::lowering_save(c, args[i], &pre[i]);
         uint32_t s = cc::symbol_new(c, cc::AstSymbolBodyArgument,
-                                    common::intern_cstr(names[i]),
+                                    port::intern_cstr(names[i]),
                                     AST_NODE(value)->ty, loc);
         c->syms[s].body = value;
         cc::symbol_bind(c, s);

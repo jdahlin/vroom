@@ -5,10 +5,9 @@
  *
  *   common::AutoFree p = malloc_typed;   free(p) at the end of the block
  *   common::AutoFree<bool> seen = nullptr;  (the type when there is no pointer to deduce it from)
- *   (port::File, in port/fd.h, closes a descriptor; port::MappedFile, in port/file.h, unmaps)
- *   port::MappedFile m;                  unmapped at the end (port/file.h)
- *   common::Lock g{mu};                  unlocked at the end; g.unlock() drops it early
  *   common::ScopeExit done{[&] { ... }}; runs the lambda at the end
+ *   The host's: port::File (port/fd.h) closes a descriptor, port::MappedFile
+ *   (port/file.h) unmaps, port::Lock and VLOCK (port/sync.h) unlock
  *
  * The variables are the resource: they convert to the pointer or the
  * descriptor, and assigning one replaces it without giving the old back (a
@@ -34,8 +33,6 @@
 #define VCC_COMMON_SCOPED_CLEANUP_H
 
 #include <stdlib.h>
-#include "port/fd.h"
-#include "port/sync.h"
 
 namespace common
 {
@@ -81,31 +78,6 @@ template <class T> class AutoFree
 };
 template <class T> AutoFree(T *) -> AutoFree<T>;
 
-class Lock
-{
-  public:
-    explicit Lock(port::Mutex &m) : m_(&m)
-    {
-        port::mutex_lock(m_);
-    }
-    Lock(const Lock &) = delete;
-    Lock &operator=(const Lock &) = delete;
-    ~Lock()
-    {
-        unlock();
-    }
-    void unlock()
-    {
-        if (m_) {
-            port::mutex_unlock(m_);
-            m_ = nullptr;
-        }
-    }
-
-  private:
-    port::Mutex *m_;
-};
-
 template <class F> class ScopeExit
 {
   public:
@@ -124,13 +96,4 @@ template <class F> class ScopeExit
 };
 
 } // namespace common
-
-#define VDEFER_CAT2(a, b) a##b
-#define VDEFER_CAT(a, b) VDEFER_CAT2(a, b)
-/* VLOCK(mu): the lock is held to the end of the block (a name is made up) */
-#define VLOCK(mu)                                                              \
-    common::Lock VDEFER_CAT(vlock_, __LINE__)                                  \
-    {                                                                          \
-        mu                                                                     \
-    }
 #endif

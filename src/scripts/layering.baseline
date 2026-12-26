@@ -1,25 +1,7 @@
 # vtest --check layering: what is there today, to be taken out (doc/PLAN-layering.md); add no line
-above src/common/fail.cpp src/include/port/fd.h
-above src/common/fail.cpp src/include/port/sync.h
-above src/common/intern.cpp src/include/port/cpu.h
-above src/common/intern.cpp src/include/port/crc32c.h
-above src/common/intern.cpp src/include/port/job-regions.h
-above src/common/intern.cpp src/include/port/memory.h
-above src/common/intern.cpp src/include/port/sync.h
-above src/common/response-files.cpp src/include/port/fd.h
-above src/include/common/buffer.h src/include/port/file.h
-above src/include/common/intern.h src/include/port/crc32c.h
-above src/include/common/response-files.h src/include/port/fd.h
-above src/include/common/scoped-cleanup.h src/include/port/fd.h
-above src/include/common/scoped-cleanup.h src/include/port/sync.h
-above src/include/common/text-buffer.h src/include/port/job-regions.h
-above src/include/common/text-buffer.h src/include/port/memory.h
 internal src/arch/x64/codegen/obj.cpp src/arch/x64/as/operand.h
 internal src/driver/predef.cpp src/frontend/pp/ppdata-cxx.inc
 internal src/driver/predef.cpp src/frontend/pp/ppdata-msvc.inc
 internal src/driver/predef.cpp src/frontend/pp/ppdata-predef.inc
 internal src/driver/predef.cpp src/frontend/pp/ppdata-win64.inc
 internal src/driver/predef.cpp src/frontend/pp/ppdata-x86.inc
-io src/common/fail.cpp stderr
-io src/include/common/cmdlib.h puts
-io src/include/common/cmdlib.h stdout

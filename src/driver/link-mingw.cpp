@@ -28,6 +28,7 @@
 
 #include <limits.h>
 #include "common/span.h"
+#include "port/file.h"
 
 namespace driver
 {

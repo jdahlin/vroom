@@ -38,7 +38,7 @@ def system_includes(root):
 R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SRC = f'{R}/src'
 SCP = ['-P', '2222', '-o', 'UserKnownHostsFile=run/known_hosts', '-o', 'LogLevel=ERROR']
-LIBRARY = ['common/fail.cpp', 'common/constant-arithmetic.cpp', 'port/reserve.cpp', 'port/task.cpp',
+LIBRARY = ['common/fail.cpp', 'port/failure.cpp', 'common/constant-arithmetic.cpp', 'port/reserve.cpp', 'port/task.cpp',
            'port/windows/directory.cpp']
 
 

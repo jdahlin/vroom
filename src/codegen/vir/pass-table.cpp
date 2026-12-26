@@ -1189,11 +1189,10 @@ VPRIV void virbuild_pass_note(CodegenUnit *unit, uint32_t row,
 static const char *virbuild_function_name(CodegenContext *e, char *buf,
                                           size_t n)
 {
-    const common::Vident *id =
-        &common::intern_ents[SymbolInfo::of(e->compile_context,
-                                            e->walk_state->function_symbol,
-                                            false)
-                                 .name_id];
+    const port::Vident *id =
+        &port::intern_ents[SymbolInfo::of(e->compile_context,
+                                          e->walk_state->function_symbol, false)
+                               .name_id];
 
     snprintf(buf, n, "%.*s", static_cast<int>(id->len), id->s);
     return buf;
@@ -1303,11 +1302,11 @@ VPRIV void virbuild_function_dump_after(CodegenContext *e, uint32_t i)
 
     virbuild_function_name(e, nm.data(), nm.size());
     if (w->dump_function) { /* the whole identifier, not nm's shortened copy */
-        const common::Vident *id =
-            &common::intern_ents[SymbolInfo::of(e->compile_context,
-                                                e->walk_state->function_symbol,
-                                                false)
-                                     .name_id];
+        const port::Vident *id =
+            &port::intern_ents[SymbolInfo::of(e->compile_context,
+                                              e->walk_state->function_symbol,
+                                              false)
+                                   .name_id];
         if (strlen(w->dump_function) != id->len ||
             memcmp(w->dump_function, id->s, id->len))
             return;

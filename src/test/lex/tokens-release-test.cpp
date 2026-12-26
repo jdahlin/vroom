@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "common/intern.h"
+#include "port/intern.h"
 #include "frontend/lex/lex.h"
 #include "port/thread.h"
 
@@ -26,7 +26,7 @@ int main(int argc, char **argv)
 {
     if (argc != 3)
         return fail("usage: tokens-release-test FILE OTHER");
-    common::intern_init();
+    port::intern_init();
     const lex::File *first = lex::file_get(argv[1], strlen(argv[1]));
     if (!first || first->ntok < 16)
         return fail("the first file is not read");

@@ -1,6 +1,5 @@
 // std: c++20
 /* cxx-run-flags: -fexceptions */
-/* cxx-run-requires: os!=windows */
 /* [ext:clang_float16] halves in static data, unions, structured bindings,
    new, member pointers and exceptions */
 extern "C" int printf(const char*, ...);

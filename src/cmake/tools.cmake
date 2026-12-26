@@ -120,9 +120,17 @@ vcc_tool(sema2-model-test HOST_LIBS OBJECTS sema2_model_test_main lex lib ${LEX_
 set_source_files_properties(test/port/task-test.c PROPERTIES LANGUAGE CXX)
 vcc_objects(task_test_main SOURCES test/port/task-test.c)
 vcc_objects(task_port SOURCES port/task.cpp)
-vcc_objects(task_fail SOURCES common/fail.cpp)
+vcc_objects(task_fail SOURCES common/fail.cpp port/failure.cpp)
 vcc_tool(task-test OBJECTS task_test_main task_port task_fail)
 # process-test: port::process_run keeps argument boundaries and the exit code (the test process-test)
 vcc_objects(process_test_main SOURCES test/port/process-test.cpp)
 vcc_tool(process-test OBJECTS process_test_main)
+# seh-handler-test: Windows' exception handler (runtime/seh-handler.c) against a stand-in for its unwinder
+# (x86-64 Linux alone: the runtime's header has __float128, __int128 and _Float16, which cl and other hosts lack)
+set(seh_handler_test_dep "")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+  vcc_objects(seh_handler_test_main SOURCES test/runtime/seh-handler-test.c)
+  vcc_tool(seh-handler-test OBJECTS seh_handler_test_main)
+  set(seh_handler_test_dep seh-handler-test)
+endif()
 # vcc: every tool, the default target

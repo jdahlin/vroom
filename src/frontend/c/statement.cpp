@@ -345,7 +345,7 @@ static bool asm_matching_is_valid(cc::Context *c, const char *s,
         if (*s == '[') {
             size_t length = strcspn(s + 1, "]");
             for (size_t k = 0; k < outs.size(); k += 3) {
-                const common::Vident *name = &common::intern_ents[outs[k]];
+                const port::Vident *name = &port::intern_ents[outs[k]];
                 if (outs[k] && name->len == length &&
                     !memcmp(name->s, s + 1, length))
                     output = k / 3;
@@ -572,8 +572,8 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
                 cc::report_error(
                     c, AST_NODE(a->ops[i].expr)->loc,
                     "duplicate use of asm operand name \"%.*s\"",
-                    static_cast<int>(common::intern_ents[a->ops[i].name].len),
-                    common::intern_ents[a->ops[i].name].s);
+                    static_cast<int>(port::intern_ents[a->ops[i].name].len),
+                    port::intern_ents[a->ops[i].name].s);
                 break;
             }
     a->nclob = clob.size();

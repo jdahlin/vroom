@@ -1791,7 +1791,7 @@ CC_PRIVATE void builtin_table_init()
 
         memcpy(s, cc::builtin_table[i].name, l);
         memset(s + l, 0, 17);
-        id = common::intern_copy(s, l);
+        id = port::intern_copy(s, l);
         if (!cc::builtin_directory[id >> CC_DIRECTORY_BITS]) {
             auto *pg = static_cast<uint32_t *>(
                 common::allocated(calloc(CC_DIRECTORY_PAGE, sizeof(uint32_t))));

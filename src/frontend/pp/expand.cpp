@@ -750,7 +750,7 @@ static pp::Ptok paste_tokens(pp::Context *p, uint32_t eloc, const pp::Ptok *l,
         (lex::LexTokenFlagLineStart | lex::LexTokenFlagSpaceBefore |
          pp::PpTokenFlagFromMacro); /* (PP_TOKEN_FLAG_FROM_MACRO: diagnostics) */
     if (k == lex::LexTokenIdentifier) {
-        t.id = common::intern_copy(b, t.len);
+        t.id = port::intern_copy(b, t.len);
     } else {
         t.id = 0;
     }

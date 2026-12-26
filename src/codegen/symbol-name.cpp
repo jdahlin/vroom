@@ -215,8 +215,8 @@ SymbolInfo SymbolInfo::of(const cc::Unit *c, uint32_t s, bool canonical)
                 .align = y.align};
     }
     if (info.name_id) {
-        info.name = common::intern_ents[info.name_id].s;
-        info.name_length = common::intern_ents[info.name_id].len;
+        info.name = port::intern_ents[info.name_id].s;
+        info.name_length = port::intern_ents[info.name_id].len;
     }
     return info;
 }

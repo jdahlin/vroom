@@ -1,0 +1,57 @@
+_Z11conversionsv global
+_Z4fillPcii global
+_Z4kepti global
+_Z4leftv global
+_Z5raisei global
+_Z6nestedv global
+_Z6objectv global
+_Z8returnedv global
+_ZGVZ11conversionsvE5whole local
+_ZN5FirstC2Ev weak comdat
+_ZN5WholeC1Ev weak comdat
+_ZN6Called10overriddenEv weak comdat
+_ZN6Called5plainEv weak comdat
+_ZN6CalledC2Ev weak comdat
+_ZN6HiddenC2Ev weak comdat
+_ZN6SecondC2Ev weak comdat
+_ZN6SharedC2Ev weak comdat
+_ZN7CountedC2ERKS_i weak comdat
+_ZN7CountedC2Ei weak comdat
+_ZN7CountedD2Ev weak comdat
+_ZTI5First weak comdat
+_ZTI5Whole weak comdat
+_ZTI6Called weak comdat
+_ZTI6Hidden weak comdat
+_ZTI6Second weak comdat
+_ZTI6Shared weak comdat
+_ZTI7Counted weak comdat
+_ZTIFivE weak comdat
+_ZTIM6CalledFivE weak comdat
+_ZTIP5Whole weak comdat
+_ZTIP6Second weak comdat
+_ZTIP6Shared weak comdat
+_ZTIPK5Whole weak comdat
+_ZTIPK6Shared weak comdat
+_ZTS5First weak comdat
+_ZTS5Whole weak comdat
+_ZTS6Called weak comdat
+_ZTS6Hidden weak comdat
+_ZTS6Second weak comdat
+_ZTS6Shared weak comdat
+_ZTS7Counted weak comdat
+_ZTSFivE weak comdat
+_ZTSM6CalledFivE weak comdat
+_ZTSP5Whole weak comdat
+_ZTSP6Second weak comdat
+_ZTSP6Shared weak comdat
+_ZTSPK5Whole weak comdat
+_ZTSPK6Shared weak comdat
+_ZTT5Whole weak comdat
+_ZTV5Whole weak comdat
+_ZTV6Called weak comdat
+_ZZ11conversionsvE5whole local
+__clang_call_terminate weak comdat hidden
+alive global
+copies global
+main global
+thrown_at global

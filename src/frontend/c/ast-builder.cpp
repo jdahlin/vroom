@@ -347,7 +347,7 @@ static uint32_t ast_builder_identifier(cc::Context *c, const char *name,
     padded = static_cast<char *>(cc::heap_allocate(c, length + 17));
     memcpy(padded, name, length);
     memset(padded + length, 0, 17);
-    return common::intern_copy(padded, length);
+    return port::intern_copy(padded, length);
 }
 
 uint32_t ast_builder_symbol(cc::Unit *unit, int kind, const char *name,
@@ -680,7 +680,7 @@ void ast_builder_exceptions_ready(cc::Unit *unit, bool cxx)
     cc::Context *c = cc::context_of(unit);
     if (!c->o->eh && !c->o->ms_eh)
         return;
-    if (c->eh_resume_sym && !(cxx && !c->eh_begin_catch_sym))
+    if (c->eh_resume_sym && (c->o->ms_eh || !cxx || c->eh_begin_catch_sym))
         return;
     if (!c->eh_resume_sym)
         c->eh_resume_sym =
@@ -689,9 +689,7 @@ void ast_builder_exceptions_ready(cc::Unit *unit, bool cxx)
        the unit's tail names; C's cannot match a catch type) */
     if (c->o->ms_eh) {
         /* [ext:microsoft] the handler named by .seh_handler, and the resume
-           that continues an unwind (libvccrt); no catch yet (EW3) */
-        c->eh_begin_catch_sym =
-            ast_builder_runtime_function(c, "__cxa_begin_catch", true);
+           that ends a cleanup (vccrt); C++ calls its own of runtime/seh-handler.c */
         c->eh_terminate_sym = ast_builder_runtime_function(c, "abort", false);
         c->eh_personality = "__vccxx_handler";
         c->eh_personality_sym =
@@ -1320,12 +1318,6 @@ uint32_t ast_builder_end_catch_function(cc::Unit *unit)
 bool ast_builder_exceptions_enabled(cc::Unit *unit)
 {
     return unit->o->eh != 0 || unit->o->ms_eh != 0;
-}
-
-/* [ext:microsoft] exceptions on x86_64-pc-windows-msvc: only the throw-expression is lowered (doc/PLAN-msvc.md EW1) */
-bool ast_builder_exceptions_ms(cc::Unit *unit)
-{
-    return unit->o->ms_eh != 0;
 }
 
 bool ast_builder_has_popcount(cc::Unit *unit, uint32_t s)

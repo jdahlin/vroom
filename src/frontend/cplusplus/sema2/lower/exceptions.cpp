@@ -2,7 +2,8 @@
  * exceptions.cpp: [except] in VIR (doc/PLAN-vir-eh.md): what an exception
  * leaving a scope undoes, the landing pads of the calls that may throw, the
  * throw-expression and the try block, by the Itanium C++ ABI's run-time
- * library ([abi:eh-level-ii-c-abi]).
+ * library ([abi:eh-level-ii-c-abi]).  Microsoft's differs in what is thrown
+ * and in how a handler begins and ends (microsoft-exceptions.cpp).
  *
  * The cleanups of what is lowered are the list `live`.  The first call that
  * unwinds through an entry gives it a node; the nodes' code is written at
@@ -48,7 +49,6 @@ void Lowering::begin_unwinding(bool terminates)
     resume_block = none_value;
     terminate_block = none_value;
     terminate_pad = none_value;
-    pad_missing = false;
     function_terminates = terminates;
     parameters_live = 0;
     stack_object = false;
@@ -133,10 +133,11 @@ uint32_t Lowering::unwind_node(uint32_t depth, FunctionBuilder &b)
         /* (the stack a variable length array took: this function runs on
            after it in a handler alone) */
         bool needless = entry.kind == LiveObject::Kind::Object;
+        /* (nor in Microsoft's, whose end sets the stack back) */
         if (needless && entry.of)
             needless = trivially_destructible(*entry.of);
         else if (needless)
-            needless = !handler_around(outer);
+            needless = context.microsoft_layout() || !handler_around(outer);
         if (needless)
             continue;
         unwind_nodes.append({.entry = entry,
@@ -151,17 +152,13 @@ uint32_t Lowering::unwind_node(uint32_t depth, FunctionBuilder &b)
 
 Optional<BlockLabel> Lowering::unwind_pad(FunctionBuilder &b)
 {
-    if (!back_end.exceptions() && !back_end.microsoft_exceptions())
+    if (!back_end.exceptions())
         return none_value;
     uint32_t node = 0;
     if (!cleaning_up)
         node = unwind_node(unwinding_depth.value_or(live.size()), b);
     if (!node && !cleaning_up && !function_terminates)
         return none_value;
-    if (back_end.microsoft_exceptions()) {
-        pad_missing = true;
-        return none_value;
-    }
     if (!exception_symbols)
         exception_symbols = back_end.exception_symbols();
     b.personality(exception_symbols->personality.reference());
@@ -246,10 +243,18 @@ void Lowering::unwind_block(uint32_t node, FunctionBuilder &b)
     if (entry.kind == LiveObject::Kind::Try) {
         TryRegion region = try_regions[entry.action];
         Value selector = b.load(selector_at(*selector_slot));
+        /* (Microsoft's cleanups run apart, with no handler chosen) */
+        BlockLabel unhandled = b.label();
+        bool cleanup_alone = context.microsoft_layout();
         /* [except.handle]/4: "The handlers for a try block are tried in
            order of appearance." */
         for (uint32_t i = 0; i < region.count; i++) {
             TryHandler one = try_handlers[region.first + i];
+            if (!one.type && cleanup_alone) {
+                b.branch_if(selector, one.at, unhandled);
+                b.place(unhandled);
+                break;
+            }
             if (!one.type) {
                 b.branch(one.at);
                 return;
@@ -270,10 +275,6 @@ void Lowering::finish_unwinding(Location at, FunctionBuilder &b)
 {
     b.unwind_to({});
     cleaning_up = true;
-    if (pad_missing)
-        refuse(at, "except.ctor",
-               "what an exception leaves to do in this function by "
-               "Microsoft's ABI (-fno-exceptions has none)");
     for (uint32_t node = 1; node <= unwind_nodes.size() && !failed; node++) {
         if (unwind_nodes[node - 1].pad)
             landing_pad(node, b);
@@ -281,6 +282,16 @@ void Lowering::finish_unwinding(Location at, FunctionBuilder &b)
     }
     if (failed)
         return;
+    BlockLabel terminates = b.label();
+    if (terminate_block && context.microsoft_layout()) {
+        /* (as in unwind_block) */
+        if (!resume_block)
+            resume_block = b.label();
+        b.place(*terminate_block);
+        b.branch_if(b.load(selector_at(*selector_slot)), terminates,
+                    *resume_block);
+        terminate_block = terminates;
+    }
     if (resume_block) {
         b.place(*resume_block);
         b.resume(b.load(pointer_at(*exception_slot)));
@@ -300,6 +311,13 @@ void Lowering::finish_unwinding(Location at, FunctionBuilder &b)
         signature.parameter(Scalar::Ptr);
         Value exception =
             b.to_piece(b.load(pointer_at(*exception_slot)), Scalar::Ptr);
+        if (context.microsoft_layout()) {
+            runtime_call("__vccxx_terminate", {&exception, 1}, none_value,
+                         false, b);
+            b.trap();
+            cleaning_up = false;
+            return;
+        }
         if (!terminating) {
             static constexpr const char *name = "__clang_call_terminate";
             terminating = back_end.inline_function(name, strlen(name));
@@ -372,11 +390,19 @@ void Lowering::clean_up(const LiveObject &entry, FunctionBuilder &b)
                      b);
         break;
     case LiveObject::Kind::Handled:
+        if (context.microsoft_layout()) {
+            end_microsoft_handler(entry, b);
+            break;
+        }
         runtime_call("__cxa_end_catch", {}, none_value, entry.throws, b);
         break;
-    case LiveObject::Kind::Guard:
-        runtime_call("__cxa_guard_abort", {&entry.at, 1}, none_value, false, b);
+    case LiveObject::Kind::Guard: {
+        const char *aborts = "__cxa_guard_abort";
+        if (context.microsoft_layout())
+            aborts = "_Init_thread_abort";
+        runtime_call(aborts, {&entry.at, 1}, none_value, false, b);
         break;
+    }
     case LiveObject::Kind::Cleanup:
         run_cleanup(entry, b);
         break;
@@ -493,10 +519,22 @@ void Lowering::destroy_elements(Class c, Value begin, Value extent,
     b.place(done_);
 }
 
+/* [expr.throw]/3: "A throw-expression with no operand rethrows the
+   currently handled exception" ([abi:eh-2.5.4]) */
+void Lowering::rethrow(FunctionBuilder &b)
+{
+    if (context.microsoft_layout()) {
+        throw_microsoft(none_value, Type::fundamental(FundamentalType::Void),
+                        {}, b);
+        return;
+    }
+    runtime_call("__cxa_rethrow", {}, none_value, true, b);
+    b.trap();
+}
+
 /* [except.throw]/3: "Throwing an exception copy-initializes a temporary
    object, called the exception object", in memory of the run-time
-   library's (/4), which __cxa_throw takes over; /9: with no operand, the
-   exception being handled again ([abi:eh-2.5.4]) */
+   library's (/4), which __cxa_throw takes over */
 void Lowering::throw_expression(Expression e, FunctionBuilder &b)
 {
     /* (with -fno-exceptions a system header's is thrown all the same) */
@@ -507,17 +545,21 @@ void Lowering::throw_expression(Expression e, FunctionBuilder &b)
     }
     auto operand = e.thrown();
     if (!operand) {
-        runtime_call("__cxa_rethrow", {}, none_value, true, b);
-        b.trap();
+        rethrow(b);
         return;
     }
     Type type = operand->type().unqualified();
     auto layout = context.layout(type);
     auto scalar = scalar_of(type);
     auto c = type.as_class();
-    bool object_value = c || is_wide(type) || type.as_complex();
+    bool object_value = c || is_wide(type) || type.as_complex() ||
+                        points_to_member_function(type);
     if (!layout || (!scalar && !object_value)) {
         refuse(e.where(), "except.throw", "an exception of this type");
+        return;
+    }
+    if (context.microsoft_layout()) {
+        throw_microsoft(operand, type, *layout, b);
         return;
     }
     Symbol information = type_info(type);
@@ -530,13 +572,7 @@ void Lowering::throw_expression(Expression e, FunctionBuilder &b)
                        .kind = LiveObject::Kind::Exception,
                        .unwinding_only = true};
     live.append(storage);
-    if (object_value)
-        initialize_object(*operand, object, false, b);
-    else
-        b.store({.address = object,
-                 .scalar = *scalar,
-                 .align = codegen::gen::scalar_size(*scalar)},
-                expression(*operand, b));
+    initialize_exception(*operand, type, object, b);
     retire(mark);
     Value destructor = b.integer(vir::Type::Ptr, 0);
     if (c && c->has_nontrivial_destructor())
@@ -546,6 +582,21 @@ void Lowering::throw_expression(Expression e, FunctionBuilder &b)
     runtime_call("__cxa_throw", {given.data(), given.size()}, none_value, true,
                  b);
     b.trap();
+}
+
+void Lowering::initialize_exception(Expression operand, Type type, Value object,
+                                    FunctionBuilder &b)
+{
+    if (type.as_class() || is_wide(type) || type.as_complex() ||
+        points_to_member_function(type)) {
+        initialize_object(operand, object, false, b);
+        return;
+    }
+    Scalar scalar = *scalar_of(type);
+    b.store({.address = object,
+             .scalar = scalar,
+             .align = codegen::gen::scalar_size(scalar)},
+            expression(operand, b));
 }
 
 /* [except.pre]: the body, whose exceptions unwind to the handlers; each
@@ -560,13 +611,13 @@ void Lowering::try_statement(Statement s, FunctionBuilder &b,
         refuse(s.where(), "except.pre", "a try block without exceptions");
         return;
     }
-    TryRegion region{.first = try_handlers.size(), .count = 0};
+    TryRegion region = try_region(b);
     for (Statement one : s.handlers()) {
         if (disabled)
             break;
         TryHandler made{.type = none_value, .at = b.label()};
         if (auto type = one.caught_type())
-            made.type = type_info(*type);
+            made.type = caught_as(*type);
         try_handlers.append(made);
         region.count++;
     }
@@ -576,6 +627,8 @@ void Lowering::try_statement(Statement s, FunctionBuilder &b,
     marker.action = try_regions.size();
     try_regions.append(region);
     live.append(marker);
+    if (region.stack)
+        b.store(pointer_at(*region.stack), b.stack_save());
     bool constructor = whole && whole->is_constructor();
     bool destructor = whole && whole->name().is_destructor();
     if (constructor)
@@ -605,7 +658,7 @@ void Lowering::try_statement(Statement s, FunctionBuilder &b,
         uint32_t i = region.first;
         for (Statement one : s.handlers()) {
             b.place(try_handlers[i++].at);
-            handler(one, constructor || destructor, done_, b);
+            handler(one, marker.action, constructor || destructor, done_, b);
             if (failed)
                 return;
         }
@@ -613,12 +666,32 @@ void Lowering::try_statement(Statement s, FunctionBuilder &b,
     b.place(done_);
 }
 
+/* a try block's handlers, those made from here on */
+Lowering::TryRegion Lowering::try_region(FunctionBuilder &b)
+{
+    TryRegion made{.first = try_handlers.size()};
+    if (back_end.exceptions() && context.microsoft_layout()) {
+        /* (a coroutine keeps it anew when it goes on) */
+        Restore<bool> on_stack(b.on_stack, true);
+        made.stack = b.slot(8, 8);
+    }
+    return made;
+}
+
+/* what the landing pads' tables name a handler's type by */
+Symbol Lowering::caught_as(Type type)
+{
+    if (context.microsoft_layout())
+        return handler_type(type);
+    return type_info(type);
+}
+
 /* [except.handle]: __cxa_begin_catch gives the exception object (of a
    pointer type, the pointer itself, converted), the variable is
    initialized from it, and __cxa_end_catch ends the handler however it is
    left ([abi:eh-2.5.3]) */
-void Lowering::handler(Statement s, bool rethrows, BlockLabel done_,
-                       FunctionBuilder &b)
+void Lowering::handler(Statement s, uint32_t region, bool rethrows,
+                       BlockLabel done_, FunctionBuilder &b)
 {
     uint32_t mark = live.size();
     DebugBlock block(debug);
@@ -630,10 +703,18 @@ void Lowering::handler(Statement s, bool rethrows, BlockLabel done_,
         .of = none_value, .at = {}, .kind = LiveObject::Kind::Handled};
     handled.throws = !type || type->as_class() ||
                      (variable && variable->type().as_reference());
+    handled.action = region;
+    if (context.microsoft_layout()) {
+        /* (the library's failure to destroy the exception terminates) */
+        handled.throws = false;
+        handled.at = exception;
+    }
     Restore<Optional<Value>> outer(caught_object);
     bool by_value = variable && !variable->type().as_reference();
     bool copied = by_value && type->as_class();
-    if (copied) {
+    if (context.microsoft_layout()) {
+        begin_microsoft_handler(handled, variable, copied, b);
+    } else if (copied) {
         /* [except.terminate]/1.1: an exception out of the variable's copy
            calls std::terminate */
         caught_object = runtime_call("__cxa_get_exception_ptr", {&exception, 1},
@@ -673,8 +754,7 @@ void Lowering::handler(Statement s, bool rethrows, BlockLabel done_,
            if control reaches the end of a handler of the function-try-block
            of a constructor or destructor." */
         if (rethrows) {
-            runtime_call("__cxa_rethrow", {}, none_value, true, b);
-            b.trap();
+            rethrow(b);
         } else {
             destroy_live(mark, live.size(), b);
             b.branch(done_);

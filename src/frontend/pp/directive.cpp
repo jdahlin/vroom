@@ -288,7 +288,7 @@ static uint32_t pragma_macro_name_read(const char *s, size_t n)
 
         memcpy(b, s, static_cast<size_t>(q - s));
         memset(b + (q - s), 0, 17);
-        return common::intern_copy(b, static_cast<size_t>(q - s));
+        return port::intern_copy(b, static_cast<size_t>(q - s));
     }
 }
 
@@ -317,7 +317,7 @@ static void pragma_poison_warn(pp::Context *p, const char *text, const char *s,
 
         memcpy(b, w, n);
         memset(b + n, 0, 17);
-        if (pp::macro_read(p, common::intern_copy(b, n)).macro()) {
+        if (pp::macro_read(p, port::intern_copy(b, n)).macro()) {
             PP_HEADER_CACHE_REGION_REJECT(p); /* (a replay would not warn) */
             uint32_t at = loc;
 
@@ -428,7 +428,7 @@ static VNOINLINE uint32_t pragma_word_id(const char *w, size_t n)
 
     memcpy(b, w, n);
     memset(b + n, 0, 17);
-    return common::intern_copy(b, n);
+    return port::intern_copy(b, n);
 }
 
 static bool pragma_names_macro(pp::Context *p, const char *s, const char *e)
@@ -841,8 +841,8 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
                 "supported");
             diag::report_extended(
                 &p->diagnostics, &n, "expansion of macro '%.*s' requested here",
-                static_cast<int>(common::intern_ents[p->collecting_name].len),
-                common::intern_ents[p->collecting_name].s);
+                static_cast<int>(port::intern_ents[p->collecting_name].len),
+                port::intern_ents[p->collecting_name].s);
             return 0;
         }
         pp::include_run(p, c, b + 1, e, static_cast<int>(d->kind), loc);

@@ -19,6 +19,7 @@
 #include "driver/options-help.h"
 #include "driver-internal.h"
 #include "ld/usage.h"
+#include "port/fd.h"
 
 namespace driver
 {
@@ -1073,6 +1074,10 @@ constexpr auto option_defs = std::to_array<OptionDef>({
            "Enable exception handling.", ArgKind::Flag, handle_exceptions),
     opt_fn(OptionGroup::Language, "-fno-exceptions", nullptr,
            "Disable exception handling.", ArgKind::Flag, handle_exceptions),
+    opt_flag(OptionGroup::Language, "-fasync-exceptions", nullptr,
+             &Job::async_exceptions, 1),
+    opt_flag(OptionGroup::Language, "-fno-async-exceptions", nullptr,
+             &Job::async_exceptions, 0),
     opt_flag(OptionGroup::Language, "-ftrigraphs", "Enable trigraph sequences.",
              &Job::trigraphs, 1),
     opt_flag(OptionGroup::Language, "-trigraphs", nullptr, &Job::trigraphs, 1),

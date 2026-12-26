@@ -1,5 +1,4 @@
 /* cxx-run-flags: -std=c++20 -fno-exceptions */
-/* cxx-run-requires: os!=windows */
 /* [dcl.fct.def.coroutine]/13: a const parameter's copy is copied, another's
    moved; [class.free]/1: a member template operator new is static;
    [dcl.spec.auto]/15: a template's coroutine of deduced type that nothing

@@ -6,7 +6,7 @@
  */
 #include "frontend/c/unit.h"
 #include "common/asan.h"
-#include "common/intern.h"
+#include "port/intern.h"
 #include "common/vector.h"
 #include "frontend/lex/keywords.h"
 
